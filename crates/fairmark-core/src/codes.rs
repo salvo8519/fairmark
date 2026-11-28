@@ -581,6 +581,45 @@ pub const CATALOGUE: &[CodeEntry] = &[
     },
 ];
 
+/// The version of the catalogue schema, snapshotted as `schemas/codes/v<N>.json` (R18, decision
+/// 3). A code added to the catalogue after this version is released needs the next version: the
+/// snapshot of a released version never changes.
+pub const CODES_SCHEMA_VERSION: u32 = 1;
+
+/// The catalogue schema (R18): `$defs/ErrorCode` and `$defs/WarningCode`, each the enum of the
+/// codes of that kind in the order of the table, and nothing else. The root states its version,
+/// `x-fairmark-codes-version`. The schemas of results do not refer to it with `$ref`, so a
+/// client still accepts a code it does not know (ADR 0014 G8).
+pub fn codes_schema() -> serde_json::Value {
+    let of = |kind: CodeKind| -> Vec<&'static str> {
+        CATALOGUE
+            .iter()
+            .filter(|e| e.kind == kind)
+            .map(|e| e.code)
+            .collect()
+    };
+    serde_json::json!({
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "Fairmark error and warning codes",
+        "description": "Every code of the catalogue of this version: `ErrorCode` for the code of \
+            an error report, `WarningCode` for the code of an entry of `diagnostics.warnings`. A \
+            later version may add codes; a client accepts a code it does not know.",
+        "x-fairmark-codes-version": CODES_SCHEMA_VERSION,
+        "$defs": {
+            "ErrorCode": {
+                "description": "The stable code of an error, `FM-E` and three digits.",
+                "type": "string",
+                "enum": of(CodeKind::Error),
+            },
+            "WarningCode": {
+                "description": "The stable code of a warning, `FM-W` and three digits.",
+                "type": "string",
+                "enum": of(CodeKind::Warning),
+            },
+        },
+    })
+}
+
 /// The catalogue response `{engine_version, entries}` (R15), filtered by `kind` (`error` or
 /// `warning`) and by `code`, every channel returning it unchanged.
 pub fn codes(kind: Option<&str>, code: Option<&str>) -> Result<serde_json::Value> {
@@ -876,6 +915,60 @@ mod tests {
                 "code": "FM-E999", "kind": "error", "meaning": "m", "reasons": ["enum"],
                 "pointer_root": null, "fix": "f", "methods": [], "added_in": "v"
             })
+        );
+    }
+
+    /// The codes of `kind` in the table, in its order.
+    fn codes_of(kind: CodeKind) -> Vec<&'static str> {
+        CATALOGUE
+            .iter()
+            .filter(|e| e.kind == kind)
+            .map(|e| e.code)
+            .collect()
+    }
+
+    /// The enums of `$defs/ErrorCode` and `$defs/WarningCode` of a catalogue schema.
+    fn enums(schema: &Value) -> (Vec<&str>, Vec<&str>) {
+        let of = |name: &str| -> Vec<&str> {
+            schema["$defs"][name]["enum"]
+                .as_array()
+                .unwrap_or_else(|| panic!("$defs/{name}/enum"))
+                .iter()
+                .map(|c| c.as_str().unwrap())
+                .collect()
+        };
+        (of("ErrorCode"), of("WarningCode"))
+    }
+
+    /// R18, AC12: the catalogue schema lists every code of the table as an enum of its kind,
+    /// and nothing else; its root states its version.
+    #[test]
+    fn the_catalogue_schema_enums_are_the_catalogue() {
+        let schema = codes_schema();
+        let (errors, warnings) = enums(&schema);
+        assert_eq!(errors, codes_of(CodeKind::Error));
+        assert_eq!(warnings, codes_of(CodeKind::Warning));
+        assert_eq!(errors.len() + warnings.len(), CATALOGUE.len());
+        assert_eq!(schema["x-fairmark-codes-version"], CODES_SCHEMA_VERSION);
+        let defs: Vec<&String> = schema["$defs"].as_object().unwrap().keys().collect();
+        assert_eq!(defs, ["ErrorCode", "WarningCode"]);
+    }
+
+    /// R18, decision 3: the snapshot of the current version, `schemas/codes/v<N>.json`, lists
+    /// the codes of the table, so a code added without regenerating (or, once the version is
+    /// released, without a new version) fails here and in `schema_snapshots.py --check`.
+    #[test]
+    fn the_catalogue_snapshot_lists_the_catalogue() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join(format!("../../schemas/codes/v{CODES_SCHEMA_VERSION}.json"));
+        let text = std::fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("{}: {e}; run `uv run just generate`", path.display()));
+        let snapshot: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(
+            enums(&snapshot),
+            enums(&codes_schema()),
+            "{} is stale: run `uv run just generate`",
+            path.display()
         );
     }
 

@@ -67,6 +67,13 @@ fn codes(kind: Option<&str>, code: Option<&str>) -> PyResult<String> {
         .map_err(engine_error)
 }
 
+/// JSON Schema of the catalogue of error and warning codes, snapshotted as
+/// `schemas/codes/v<N>.json` (SPEC-0014 R18); used by the snapshot script.
+#[pyfunction]
+fn codes_schema() -> String {
+    fairmark_core::codes_schema().to_string()
+}
+
 #[pymodule]
 fn _engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("ENGINE_VERSION", fairmark_core::ENGINE_VERSION)?;
@@ -77,5 +84,6 @@ fn _engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(output_schema, m)?)?;
     m.add_function(wrap_pyfunction!(result_schema, m)?)?;
     m.add_function(wrap_pyfunction!(codes, m)?)?;
+    m.add_function(wrap_pyfunction!(codes_schema, m)?)?;
     Ok(())
 }

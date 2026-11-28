@@ -8,6 +8,8 @@ Layout (ADR 0009, ADR 0014 G8):
     schemas/envelope/v<N>.json         the result envelope of envelope version N (SPEC-0012):
                                        `{method, value, explain, diagnostics, meta}`, `value`
                                        described by the output snapshot of each method
+    schemas/codes/v<N>.json            the catalogue of error and warning codes, version N
+                                       (SPEC-0014 R18): the enum of every code of each kind
 
 Rules, the same for inputs and outputs:
 - the schemas of the current version are regenerated from the engine; files of earlier
@@ -42,6 +44,12 @@ value removed from an enumeration; also inside `$defs`, `items`, `anyOf` and `on
 The envelope snapshot follows the rules of an output, against the envelope version; it is
 recorded in the index under `envelope`.
 
+The catalogue snapshot (`codes`, recorded in the index under `codes`) has its own version,
+`codes::CODES_SCHEMA_VERSION` of the core (SPEC-0014 decision 3). While a version is
+unreleased it follows the rules of an output (a code may be added, never removed); once
+released it never changes: a new code needs the next version, and `--check`, the write and
+`--diff-against` refuse a released catalogue snapshot that changed.
+
 Additive for an output: a new field (required or not), a value added to an enumeration
 (maintainer decision of 2026-11-09, ADR 0014 G8: clients accept enumeration values they do
 not know), documentation. The output snapshot of a version is recorded in the index as `output_file`
@@ -55,6 +63,8 @@ import hashlib
 import json
 import re
 import sys
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -119,10 +129,6 @@ ENVELOPE = "envelope"
 ENVELOPE_SOURCE = "tvm.npv"
 
 
-def envelope_file(version: str) -> str:
-    return f"{ENVELOPE}/v{version}.json"
-
-
 def refs(node: Any) -> set[str]:
     """Names of the `$defs` a (sub)schema refers to."""
     found: set[str] = set()
@@ -175,6 +181,50 @@ def current_envelope() -> tuple[str, str]:
     return version, dump(schema)
 
 
+CODES = "codes"
+
+
+def current_codes() -> tuple[str, str]:
+    """(catalogue version, snapshot text) for the engine as built."""
+    from fairmark import _engine
+
+    schema = json.loads(_engine.codes_schema())
+    version = str(schema["x-fairmark-codes-version"])
+    return version, dump({"$id": f"urn:fairmark:schema:{CODES}:v{version}", **schema})
+
+
+@dataclass(frozen=True)
+class Standalone:
+    """A snapshot with a version of its own, outside the methods: the envelope, the catalogue.
+
+    `frozen_when_released`: a released version never changes, not even additively (the
+    catalogue); otherwise the current version may change additively (the envelope, G8).
+    """
+
+    name: str
+    build: Callable[[], tuple[str, str]]
+    frozen_when_released: bool
+
+    def file(self, version: str) -> str:
+        return f"{self.name}/v{version}.json"
+
+
+# `build` looks the function up at call time, so that tests can replace it.
+STANDALONE = (
+    Standalone(ENVELOPE, lambda: current_envelope(), frozen_when_released=False),
+    Standalone(CODES, lambda: current_codes(), frozen_when_released=True),
+)
+
+
+def current_standalone() -> dict[str, tuple[str, str]]:
+    """name -> (version, snapshot text) of every standalone snapshot, for the engine as built."""
+    return {item.name: item.build() for item in STANDALONE}
+
+
+def released(record: Mapping[str, Any] | None) -> bool:
+    return record is not None and record.get("introduced_in", UNRELEASED) != UNRELEASED
+
+
 def output_file(method: str, version: str) -> str:
     return f"{method}/v{version}.output.json"
 
@@ -209,15 +259,17 @@ def load_index(path: Path) -> dict[str, Any]:
 def build_index(
     schemas: dict[str, tuple[str, str, str]],
     index_path: Path,
-    envelope: tuple[str, str] | None = None,
+    standalone: Mapping[str, tuple[str, str]] | None = None,
 ) -> dict[str, Any]:
     index = load_index(index_path)
-    if envelope is not None:
-        version, text = envelope
-        entry = index.setdefault(ENVELOPE, {"versions": {}})
+    for item in STANDALONE:
+        if standalone is None or item.name not in standalone:
+            continue
+        version, text = standalone[item.name]
+        entry = index.setdefault(item.name, {"versions": {}})
         entry["current"] = version
         record = entry["versions"].get(version, {"introduced_in": UNRELEASED})
-        record["file"] = envelope_file(version)
+        record["file"] = item.file(version)
         record["sha256"] = sha256(text)
         entry["versions"][version] = record
     methods: dict[str, Any] = index.setdefault("methods", {})
@@ -381,9 +433,10 @@ def diff_against(base: Path) -> int:
                     output=is_output,
                 )
                 breaking += [f"v{version} {p}" for p in problems]
-    envelope_rewritten, envelope_breaking = diff_envelope(base)
-    rewritten += envelope_rewritten
-    breaking += envelope_breaking
+    for item in STANDALONE:
+        item_rewritten, item_breaking = diff_standalone(base, item)
+        rewritten += item_rewritten
+        breaking += item_breaking
     if rewritten:
         report("Schema history rewritten (published versions are immutable)", rewritten)
         return 4
@@ -405,41 +458,45 @@ def diff_against(base: Path) -> int:
     return 0
 
 
-def diff_envelope(base: Path) -> tuple[list[str], list[str]]:
-    """(history rewritten, breaking changes) of the envelope snapshots against the base."""
-    base_entry = load_index(base / "index.json").get(ENVELOPE)
+def diff_standalone(base: Path, item: Standalone) -> tuple[list[str], list[str]]:
+    """(history rewritten, breaking changes) of a standalone snapshot against the base."""
+    name = item.name
+    base_entry = load_index(base / "index.json").get(name)
     if base_entry is None:
         return [], []
-    head_entry = load_index(INDEX).get(ENVELOPE)
+    head_entry = load_index(INDEX).get(name)
     if head_entry is None:
-        return ["envelope: entry removed from the index"], []
+        return [f"{name}: entry removed from the index"], []
     rewritten, breaking = [], []
     if int(head_entry["current"]) < int(base_entry["current"]):
-        rewritten.append("envelope: current version went back")
-    current_version = current_envelope()[0]
+        rewritten.append(f"{name}: current version went back")
+    current_version = item.build()[0]
     for version, record in base_entry.get("versions", {}).items():
-        name = record["file"]
+        file = record["file"]
         head_record = head_entry.get("versions", {}).get(version)
-        if head_record is None or head_record["file"] != name:
-            rewritten.append(f"{name}: removed from the index or renamed")
+        if head_record is None or head_record["file"] != file:
+            rewritten.append(f"{file}: removed from the index or renamed")
             continue
-        released, stamped = record["introduced_in"], head_record["introduced_in"]
-        if stamped != released and (released != UNRELEASED or not RELEASE.match(stamped)):
-            rewritten.append(f"{name}: introduced_in changed from {released} to {stamped}")
-        old_file, new_file = base / name, SCHEMAS / name
+        was, stamped = record["introduced_in"], head_record["introduced_in"]
+        if stamped != was and (was != UNRELEASED or not RELEASE.match(stamped)):
+            rewritten.append(f"{file}: introduced_in changed from {was} to {stamped}")
+        old_file, new_file = base / file, SCHEMAS / file
         if not new_file.exists():
-            rewritten.append(f"{name}: removed")
+            rewritten.append(f"{file}: removed")
             continue
         old_text, new_text = (f.read_text(encoding="utf-8") for f in (old_file, new_file))
         if old_text == new_text:
             if head_record.get("sha256") != record["sha256"]:
-                rewritten.append(f"{name}: hash changed in the index")
+                rewritten.append(f"{file}: hash changed in the index")
             continue
         if version != current_version:
-            rewritten.append(f"{name}: an earlier version changed")
+            rewritten.append(f"{file}: an earlier version changed")
             continue
-        problems = classify("envelope", json.loads(old_text), json.loads(new_text), output=True)
-        breaking += [f"envelope v{version} {p}" for p in problems]
+        if item.frozen_when_released and released(record):
+            rewritten.append(f"{file}: a released version changed (give it a new version)")
+            continue
+        problems = classify(name, json.loads(old_text), json.loads(new_text), output=True)
+        breaking += [f"{name} v{version} {p}" for p in problems]
     return rewritten, breaking
 
 
@@ -474,23 +531,33 @@ def check() -> int:
         path = SCHEMAS / output_file(method, version)
         if not path.exists() or path.read_text(encoding="utf-8") != output_text:
             problems.append(f"{method} v{version}: output snapshot missing or stale")
-    envelope = current_envelope()
-    path = SCHEMAS / envelope_file(envelope[0])
-    if not path.exists() or path.read_text(encoding="utf-8") != envelope[1]:
-        problems.append(f"envelope v{envelope[0]}: snapshot missing or stale")
+    standalone = current_standalone()
+    index = load_index(INDEX)
+    for item in STANDALONE:
+        version, text = standalone[item.name]
+        path = SCHEMAS / item.file(version)
+        if not path.exists() or path.read_text(encoding="utf-8") != text:
+            record = index.get(item.name, {}).get("versions", {}).get(version)
+            if item.frozen_when_released and released(record):
+                problems.append(
+                    f"{item.name} v{version}: released and no longer current; give it a new version"
+                )
+            else:
+                problems.append(f"{item.name} v{version}: snapshot missing or stale")
     if not INDEX.exists() or INDEX.read_text(encoding="utf-8") != dump_index(
-        build_index(schemas, INDEX, envelope)
+        build_index(schemas, INDEX, standalone)
     ):
         problems.append("schemas/index.json is stale")
     indexed = set()
-    for record in load_index(INDEX).get(ENVELOPE, {}).get("versions", {}).values():
-        indexed.add(record["file"])
-        path = SCHEMAS / record["file"]
-        if not path.exists():
-            problems.append(f"{record['file']}: listed in the index but missing")
-        elif sha256(path.read_text(encoding="utf-8")) != record.get("sha256"):
-            problems.append(f"{record['file']}: content does not match its recorded hash")
-    for entry in load_index(INDEX).get("methods", {}).values():
+    for item in STANDALONE:
+        for record in index.get(item.name, {}).get("versions", {}).values():
+            indexed.add(record["file"])
+            path = SCHEMAS / record["file"]
+            if not path.exists():
+                problems.append(f"{record['file']}: listed in the index but missing")
+            elif sha256(path.read_text(encoding="utf-8")) != record.get("sha256"):
+                problems.append(f"{record['file']}: content does not match its recorded hash")
+    for entry in index.get("methods", {}).values():
         for record in entry.get("versions", {}).values():
             pairs = [("file", "sha256"), ("output_file", "output_sha256")]
             for file_key, hash_key in pairs:
@@ -535,18 +602,23 @@ def write() -> int:
             )
         ):
             refused.append(f"{method} v{version}: an earlier version would be overwritten")
-    envelope = current_envelope()
-    envelope_entry = load_index(INDEX).get(ENVELOPE)
-    if envelope_entry:
-        record = envelope_entry.get("versions", {}).get(envelope[0])
-        if int(envelope[0]) < int(envelope_entry["current"]):
-            refused.append(f"envelope: current version would go back to v{envelope[0]}")
-        elif (
-            record
-            and envelope_entry["current"] != envelope[0]
-            and record["sha256"] != sha256(envelope[1])
-        ):
-            refused.append(f"envelope v{envelope[0]}: an earlier version would be overwritten")
+    standalone = current_standalone()
+    for item in STANDALONE:
+        version, text = standalone[item.name]
+        entry = load_index(INDEX).get(item.name)
+        if not entry:
+            continue
+        record = entry.get("versions", {}).get(version)
+        if int(version) < int(entry["current"]):
+            refused.append(f"{item.name}: current version would go back to v{version}")
+        elif record and record["sha256"] != sha256(text):
+            if entry["current"] != version:
+                refused.append(f"{item.name} v{version}: an earlier version would be overwritten")
+            elif item.frozen_when_released and released(record):
+                refused.append(
+                    f"{item.name} v{version}: a released version would be overwritten (give "
+                    "it a new version)"
+                )
     if refused:
         report(
             "Refusing to rewrite schema history (bump the method version instead; to undo a "
@@ -560,11 +632,13 @@ def write() -> int:
         path.write_text(text, encoding="utf-8", newline="\n")
         out = SCHEMAS / output_file(method, version)
         out.write_text(output_text, encoding="utf-8", newline="\n")
-    path = SCHEMAS / envelope_file(envelope[0])
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(envelope[1], encoding="utf-8", newline="\n")
+    for item in STANDALONE:
+        version, text = standalone[item.name]
+        path = SCHEMAS / item.file(version)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8", newline="\n")
     INDEX.write_text(
-        dump_index(build_index(schemas, INDEX, envelope)), encoding="utf-8", newline="\n"
+        dump_index(build_index(schemas, INDEX, standalone)), encoding="utf-8", newline="\n"
     )
     return 0
 
@@ -574,8 +648,7 @@ def stamp_release(version: str) -> int:
     index = load_index(INDEX)
     stamped = 0
     entries = [*index.get("methods", {}).values()]
-    if ENVELOPE in index:
-        entries.append(index[ENVELOPE])
+    entries += [index[item.name] for item in STANDALONE if item.name in index]
     for entry in entries:
         for record in entry.get("versions", {}).values():
             if record.get("introduced_in") == UNRELEASED:

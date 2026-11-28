@@ -1,0 +1,66 @@
+{
+  "$defs": {
+    "ErrorCode": {
+      "description": "The stable code of an error, `FM-E` and three digits.",
+      "enum": [
+        "FM-E001",
+        "FM-E002",
+        "FM-E003",
+        "FM-E004",
+        "FM-E005",
+        "FM-E006",
+        "FM-E007",
+        "FM-E008",
+        "FM-E009",
+        "FM-E010",
+        "FM-E011",
+        "FM-E012",
+        "FM-E013",
+        "FM-E014",
+        "FM-E015",
+        "FM-E016",
+        "FM-E017",
+        "FM-E018",
+        "FM-E019",
+        "FM-E020",
+        "FM-E021",
+        "FM-E022",
+        "FM-E023",
+        "FM-E024",
+        "FM-E025",
+        "FM-E026",
+        "FM-E027",
+        "FM-E028"
+      ],
+      "type": "string"
+    },
+    "WarningCode": {
+      "description": "The stable code of a warning, `FM-W` and three digits.",
+      "enum": [
+        "FM-W001",
+        "FM-W002",
+        "FM-W003",
+        "FM-W004",
+        "FM-W005",
+        "FM-W006",
+        "FM-W007",
+        "FM-W008",
+        "FM-W009",
+        "FM-W010",
+        "FM-W011",
+        "FM-W012",
+        "FM-W013",
+        "FM-W014",
+        "FM-W015",
+        "FM-W016",
+        "FM-W017"
+      ],
+      "type": "string"
+    }
+  },
+  "$id": "urn:fairmark:schema:codes:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Every code of the catalogue of this version: `ErrorCode` for the code of an error report, `WarningCode` for the code of an entry of `diagnostics.warnings`. A later version may add codes; a client accepts a code it does not know.",
+  "title": "Fairmark error and warning codes",
+  "x-fairmark-codes-version": 1
+}

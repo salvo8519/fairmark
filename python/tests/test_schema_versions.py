@@ -186,7 +186,7 @@ def test_a_released_entry_of_the_index_is_immutable(repo: tuple[Path, Path]) -> 
 
 def unreleased(index: dict[str, Any]) -> None:
     """Mark every version as not yet released, as on main between two releases."""
-    for entry in [*index["methods"].values(), index["envelope"]]:
+    for entry in [*index["methods"].values(), index["envelope"], index["codes"]]:
         for record in entry["versions"].values():
             record["introduced_in"] = snap.UNRELEASED
 
@@ -197,10 +197,11 @@ def test_stamping_a_release_is_allowed(repo: tuple[Path, Path]) -> None:
     edit(base / "index.json", unreleased)
     edit(head / "index.json", unreleased)
     index = json.loads((base / "index.json").read_text(encoding="utf-8"))
-    # Every method version and the envelope version (SPEC-0012 R17).
+    # Every method version, the envelope version (SPEC-0012 R17) and the catalogue version
+    # (SPEC-0014 R18).
     assert snap.stamp_release("0.1.0") == sum(
         len(e["versions"]) for e in index["methods"].values()
-    ) + len(index["envelope"]["versions"])
+    ) + len(index["envelope"]["versions"]) + len(index["codes"]["versions"])
     assert snap.diff_against(base) == 0
 
 
@@ -440,3 +441,92 @@ def test_no_current_output_schema_holds_a_diagnostic() -> None:
         record = entry["versions"][entry["current"]]
         schema = json.loads((snap.SCHEMAS / record["output_file"]).read_text(encoding="utf-8"))
         assert not fields(schema) & {"not_computed", "checks", "not_defined"}, method
+
+
+# ---- the catalogue of codes (SPEC-0014 R18, decision 3)
+
+
+def codes_snapshot(head: Path) -> tuple[str, dict[str, Any]]:
+    index = snap.load_index(head / "index.json")
+    version = index["codes"]["current"]
+    return version, json.loads((head / f"codes/v{version}.json").read_text(encoding="utf-8"))
+
+
+def engine_with_codes(monkeypatch: pytest.MonkeyPatch, version: str, change: Any) -> None:
+    """An engine whose catalogue schema is the current one, changed by `change`."""
+    data = json.loads(snap.current_codes()[1])
+    change(data)
+    data["$id"] = f"urn:fairmark:schema:codes:v{version}"
+    data["x-fairmark-codes-version"] = int(version)
+    monkeypatch.setattr(snap, "current_codes", lambda: (version, snap.dump(data)))
+
+
+def add_code(data: dict[str, Any]) -> None:
+    data["$defs"]["WarningCode"]["enum"].append("FM-W999")
+
+
+def release_codes(index: dict[str, Any]) -> None:
+    for record in index["codes"]["versions"].values():
+        record["introduced_in"] = "0.1.0"
+
+
+def test_the_catalogue_snapshot_lists_every_code_of_the_engine() -> None:
+    """AC12 in part: `schemas/codes/v<N>.json` holds the enum of the error codes and the enum
+    of the warning codes, and nothing else."""
+    version, data = codes_snapshot(snap.SCHEMAS)
+    assert data["$id"] == f"urn:fairmark:schema:codes:v{version}"
+    assert set(data["$defs"]) == {"ErrorCode", "WarningCode"}
+    errors, warnings = (data["$defs"][k]["enum"] for k in ("ErrorCode", "WarningCode"))
+    assert all(c.startswith("FM-E") and len(c) == 7 for c in errors)
+    assert all(c.startswith("FM-W") and len(c) == 7 for c in warnings)
+    assert snap.current_codes() == (version, snap.dump(data))
+
+
+def test_a_code_added_to_an_unreleased_catalogue_version_is_additive(
+    repo: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    base, head = repo
+    edit(
+        base / "index.json",
+        lambda d: d["codes"]["versions"]["1"].__setitem__("introduced_in", snap.UNRELEASED),
+    )
+    shutil.copy(base / "index.json", head / "index.json")
+    engine_with_codes(monkeypatch, "1", add_code)
+    assert snap.check() == 1
+    assert snap.write() == 0
+    assert snap.check() == 0
+    assert snap.diff_against(base) == 0
+
+
+def test_a_code_removed_from_the_catalogue_is_breaking(
+    repo: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    base, _ = repo
+    engine_with_codes(monkeypatch, "1", lambda d: d["$defs"]["ErrorCode"]["enum"].remove("FM-E002"))
+    assert snap.write() == 0
+    assert snap.diff_against(base) == 3
+
+
+def test_a_released_catalogue_version_never_changes(
+    repo: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Decision 3: a new code after a release needs the next catalogue version."""
+    base, head = repo
+    edit(base / "index.json", release_codes)
+    edit(head / "index.json", release_codes)
+    engine_with_codes(monkeypatch, "1", add_code)
+    assert snap.check() == 1
+    before = (head / "codes/v1.json").read_text(encoding="utf-8")
+    assert snap.write() == 4
+    assert (head / "codes/v1.json").read_text(encoding="utf-8") == before
+    # Written by hand anyway, the history is rewritten.
+    edit(head / "codes/v1.json", add_code)
+    assert snap.diff_against(base) == 4
+    # The next version is a new snapshot; the released one stays as it was.
+    (head / "codes/v1.json").write_text(before, encoding="utf-8", newline="\n")
+    engine_with_codes(monkeypatch, "2", add_code)
+    assert snap.write() == 0
+    assert snap.check() == 0
+    assert (head / "codes/v1.json").read_text(encoding="utf-8") == before
+    assert snap.load_index(head / "index.json")["codes"]["current"] == "2"
+    assert snap.diff_against(base) == 0
