@@ -23,6 +23,7 @@
 
 pub mod analysis;
 pub mod coc;
+pub mod codes;
 pub mod dates;
 pub mod dcf;
 pub mod diagnostics;

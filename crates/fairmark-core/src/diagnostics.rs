@@ -120,7 +120,8 @@ pub struct Warning {
 }
 
 /// The root a warning pointer is written from (catalogue column "Pointer root").
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
 pub enum PointerRoot {
     /// The input the client sent (inside an analysis, under `/base_input`).
     Input,
@@ -128,8 +129,20 @@ pub enum PointerRoot {
     Envelope,
 }
 
+/// A doc comment joined into one line: each of its lines starts with the space after `///`, which
+/// separates it from the line before; the first is dropped.
+const fn doc_text(doc: &'static str) -> &'static str {
+    match doc.as_bytes().split_first() {
+        Some((b' ', rest)) => match std::str::from_utf8(rest) {
+            Ok(text) => text,
+            Err(_) => panic!("a doc comment is UTF-8"),
+        },
+        _ => doc,
+    }
+}
+
 /// Declares the warning codes: one line `Variant = "FM-Wnnn",` each, read by the catalogue
-/// test (R16).
+/// test (R16), after the doc comment that states the meaning of the code.
 macro_rules! warning_codes {
     ($($(#[doc = $doc:literal])+ $variant:ident = $code:literal,)+) => {
         /// The code of a warning of the catalogue (`docs/en/reference/warnings.md`): `FM-W`
@@ -148,6 +161,14 @@ macro_rules! warning_codes {
             pub const fn code(self) -> &'static str {
                 match self {
                     $(WarningCode::$variant => $code,)+
+                }
+            }
+
+            /// What the warning means: its doc comment, the meaning of its entry in the code
+            /// catalogue (`codes.rs`), written only here.
+            pub const fn meaning(self) -> &'static str {
+                match self {
+                    $(WarningCode::$variant => doc_text(concat!($($doc),+)),)+
                 }
             }
         }
