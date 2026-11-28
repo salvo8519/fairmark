@@ -72,6 +72,10 @@ const INHERITED: &str = "an analysis reports the codes of the method it evaluate
     `base_input`, a cell, a scenario, a bar or the solved evaluation); no golden, contract or \
     fixture case of this analysis evaluates an input that raises it";
 
+/// The reason of a reading code for a method whose input has no decimal field.
+const NO_DECIMAL: &str = "its input has no decimal field (dates, whole numbers and choices only), \
+    so no value of it is read as a decimal";
+
 /// The base of an error entry: its code, added in the first alpha; the entry gives the rest.
 const fn error(code: &'static str) -> CodeEntry {
     CodeEntry {
@@ -173,7 +177,6 @@ pub const CATALOGUE: &[CodeEntry] = &[
         fix: "Rates are decimal fractions: 10% is `0.10`; a nominal rate with compounding is \
             checked per compounding period ($r/m$)",
         methods: methods!(analyses, "dcf.fcfe", "dcf.fcff", "loans.amortisation_schedule", "loans.instalment", "loans.number_of_instalments", "rates.convert", "rates.real_nominal", "ratios.debt_service", "tv.compare", "tv.limited_horizon", "tvm.annuity", "tvm.future_value", "tvm.irr", "tvm.mirr", "tvm.npv", "tvm.perpetuity", "tvm.present_value", "tvm.xirr", "tvm.xnpv"),
-        unobserved: &[("analysis.*", INHERITED)],
         ..error("FM-E003")
     },
     CodeEntry {
@@ -458,6 +461,10 @@ pub const CATALOGUE: &[CodeEntry] = &[
         fix: "Give the value with at most 28 decimal places and 28 significant digits, or use \
             the rounded value the warning reports",
         methods: methods!(every),
+        unobserved: &[
+            ("dates.schedule", NO_DECIMAL),
+            ("dates.year_fraction", NO_DECIMAL),
+        ],
         ..warning(WarningCode::RoundedOnReading)
     },
     CodeEntry {
@@ -565,6 +572,11 @@ pub const CATALOGUE: &[CodeEntry] = &[
         fix: "Send decimals as strings, or as JSON numbers that no library converts to floats; \
             in Python use `Decimal` or strings",
         methods: methods!(every),
+        unobserved: &[(
+            "dates.year_fraction",
+            "its input holds dates and choices only, no number, so no value of it can arrive as \
+             a binary float",
+        )],
         ..warning(WarningCode::ArrivedAsBinaryFloat)
     },
 ];
@@ -802,11 +814,11 @@ mod tests {
                 assert!(!reason.trim().is_empty(), "{} {method}: no reason", e.code);
                 let declared = match (e.methods, *method) {
                     (Methods::Every, "*") => true,
+                    (Methods::Every, id) => crate::METHODS.iter().any(|m| m.id == id),
                     (Methods::Listed(listed), "analysis.*") => {
                         listed.iter().any(|m| m.starts_with(ANALYSIS))
                     }
                     (Methods::Listed(listed), id) => listed.contains(&id),
-                    (Methods::Every, _) => false,
                 };
                 assert!(declared, "{} {method}: not a declared method", e.code);
             }

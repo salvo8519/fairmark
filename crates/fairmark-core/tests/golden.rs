@@ -13,6 +13,9 @@ use serde::Deserialize;
 #[path = "../src/test_profile.rs"]
 mod test_profile;
 
+#[allow(dead_code)]
+mod common;
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Case {
@@ -97,23 +100,9 @@ impl Case {
     }
 }
 
-fn golden_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    for entry in std::fs::read_dir(dir).expect("golden dir") {
-        let path = entry.unwrap().path();
-        if path.is_dir() {
-            golden_files(&path, out);
-        } else if path.extension().is_some_and(|e| e == "yaml") {
-            out.push(path);
-        }
-    }
-}
-
 #[test]
 fn golden_cases() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/golden");
-    let mut files = Vec::new();
-    golden_files(&root, &mut files);
-    files.sort();
+    let files = common::golden_files();
     assert!(!files.is_empty(), "no golden cases found");
 
     let mut failures = Vec::new();
@@ -397,9 +386,7 @@ fn analysis_results_are_deterministic_and_name_their_inner_method() {
             other => other.clone(),
         }
     }
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/golden");
-    let mut files = Vec::new();
-    golden_files(&root, &mut files);
+    let files = common::golden_files();
     let mut checked = 0;
     // The folder name, not the path text: separators differ on Windows.
     let in_analysis = |f: &&PathBuf| {
@@ -865,10 +852,7 @@ fn key_order_changes_neither_envelope_nor_error_report() {
         z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
         z ^ (z >> 31)
     };
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/golden");
-    let mut files = Vec::new();
-    golden_files(&root, &mut files);
-    files.sort();
+    let files = common::golden_files();
     let files = test_profile::sample(files, |f| f.parent().map(Path::to_path_buf));
     let (mut checked, mut errors) = (0, 0);
     let mut failures = Vec::new();
@@ -991,10 +975,7 @@ fn choice_objects(
 /// unknown field.
 #[test]
 fn a_choice_with_two_keys_is_one_length_entry() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/golden");
-    let mut files = Vec::new();
-    golden_files(&root, &mut files);
-    files.sort();
+    let files = common::golden_files();
     // Inputs that succeed and hold a choice, with their choice objects; in the mutants
     // profile, a sample of them per method.
     let cases: Vec<_> = files

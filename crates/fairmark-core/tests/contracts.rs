@@ -5,58 +5,10 @@
 //! texts must appear in `explain.conventions`). Data lives in files so that adding a method never
 //! touches a shared test, and parallel work does not conflict.
 
-use std::path::{Path, PathBuf};
+#[allow(dead_code)]
+mod common;
 
-use serde::Deserialize;
-use serde_json::Value;
-
-const MAX: &str = "79228162514264337593543950335";
-const MIN: &str = "-79228162514264337593543950335";
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Contract {
-    method: String,
-    extreme_inputs: Vec<Value>,
-    conventions: Vec<ConventionCase>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ConventionCase {
-    input: Value,
-    expect: Vec<String>,
-}
-
-fn substitute(v: &Value) -> Value {
-    match v {
-        Value::String(s) if s == "MAX" => Value::String(MAX.to_owned()),
-        Value::String(s) if s == "MIN" => Value::String(MIN.to_owned()),
-        Value::Array(a) => Value::Array(a.iter().map(substitute).collect()),
-        Value::Object(o) => {
-            Value::Object(o.iter().map(|(k, v)| (k.clone(), substitute(v))).collect())
-        }
-        other => other.clone(),
-    }
-}
-
-fn contracts() -> Vec<(PathBuf, Contract)> {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/contracts");
-    let mut files: Vec<PathBuf> = std::fs::read_dir(&dir)
-        .expect("tests/contracts")
-        .map(|e| e.unwrap().path())
-        .filter(|p| p.extension().is_some_and(|e| e == "yaml"))
-        .collect();
-    files.sort();
-    files
-        .into_iter()
-        .map(|p| {
-            let c: Contract = serde_norway::from_str(&std::fs::read_to_string(&p).unwrap())
-                .unwrap_or_else(|e| panic!("{}: {e}", p.display()));
-            (p, c)
-        })
-        .collect()
-}
+use common::{contracts, substitute};
 
 #[test]
 fn every_method_has_a_contract_file_and_every_file_a_method() {
