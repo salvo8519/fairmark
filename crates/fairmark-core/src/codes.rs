@@ -10,7 +10,7 @@
 use schemars::JsonSchema;
 use serde::{Serialize, Serializer};
 
-use crate::diagnostics::PointerRoot;
+use crate::diagnostics::{PointerRoot, WarningCode};
 use crate::error::{FairmarkError, Reason, Result};
 
 /// The kind of a code: `FM-Ennn` for an error, `FM-Wnnn` for a warning.
@@ -60,16 +60,566 @@ pub struct CodeEntry {
     pub unobserved: &'static [(&'static str, &'static str)],
 }
 
-/// The table: one entry per code, ordered by code, errors first.
-pub const CATALOGUE: &[CodeEntry] = &[];
+/// The engine version that introduced the codes published with it.
+const FIRST_ALPHA: &str = "0.1.0-alpha.1";
+
+/// The release of milestone M3, which introduces the codes of SPEC-0014 (decision P6); the
+/// release task corrects it if the release takes another name.
+const MILESTONE_RELEASE: &str = "0.1.0";
+
+/// The reason of a code an analysis reports for the method it evaluates and no case observes.
+const INHERITED: &str = "an analysis reports the codes of the method it evaluates (the check of \
+    `base_input`, a cell, a scenario, a bar or the solved evaluation); no golden, contract or \
+    fixture case of this analysis evaluates an input that raises it";
+
+/// The base of an error entry: its code, added in the first alpha; the entry gives the rest.
+const fn error(code: &'static str) -> CodeEntry {
+    CodeEntry {
+        code,
+        kind: CodeKind::Error,
+        meaning: "",
+        reasons: &[],
+        pointer_root: None,
+        fix: "",
+        methods: Methods::Listed(&[]),
+        added_in: FIRST_ALPHA,
+        unobserved: &[],
+    }
+}
+
+/// The base of a warning entry, from its declaration: the code, the meaning and the pointer root
+/// are those of the declaration, added in the first alpha; the entry gives the rest.
+const fn warning(code: WarningCode) -> CodeEntry {
+    CodeEntry {
+        code: code.code(),
+        kind: CodeKind::Warning,
+        meaning: code.meaning(),
+        reasons: &[],
+        pointer_root: Some(code.root()),
+        fix: "",
+        methods: Methods::Listed(&[]),
+        added_in: FIRST_ALPHA,
+        unobserved: &[],
+    }
+}
+
+/// `methods!(every)`, `methods!("a.b", ...)`, or `methods!(analyses, "a.b", ...)` for a code of
+/// methods an analysis can evaluate, which every analysis method then reports too. Ids in
+/// alphabetical order, the analyses first.
+macro_rules! methods {
+    (every) => {
+        Methods::Every
+    };
+    (analyses $(, $id:literal)*) => {
+        Methods::Listed(&[
+            "analysis.goal_seek",
+            "analysis.scenarios",
+            "analysis.sensitivity",
+            "analysis.tornado"
+            $(, $id)*
+        ])
+    };
+    ($($id:literal),+) => {
+        Methods::Listed(&[$($id),+])
+    };
+}
+
+/// The table: one entry per code, ordered by code, errors first. The meaning and the fix of an
+/// error, and the fix of a warning, are written only here; the meaning of a warning only in its
+/// declaration (`diagnostics.rs`).
+pub const CATALOGUE: &[CodeEntry] = &[
+    CodeEntry {
+        meaning: "Invalid input: wrong type, missing required field, unknown field, a field \
+            given twice, unknown value of a choice; the message names the field by its JSON \
+            pointer and keeps the values expected, for example ``invalid input at \
+            `/terminal/tv.gordon/first_flow`: missing required field `first_flow`; add it`` or \
+            ``invalid input at `/stages/0/projection`: unknown variant `constant`, expected one \
+            of `given`, `constant_growth`, `linear_decline` ``; only a malformed JSON text (a \
+            syntax error, a truncated input) gives the line and column instead. Also: in \
+            `dates.schedule` and the timelines of `series.project`, both of `frequency` and \
+            `period_months` (in `dates.schedule` also neither; the message names both pointers), \
+            a `period_months` of 0, or a `number_of_periods` outside 1 to 10000; in \
+            `series.project`, a growth rate of −1 or lower as given or after conversion (named \
+            by its pointer, for example `/growth/per_period/growth_rates/1`), a `per_period` \
+            list without one rate per growth step, a missing or inapplicable `growth_basis`, and \
+            a `timing` missing with a `schedule` timeline or given with a `periods` timeline",
+        reasons: &[Reason::Syntax, Reason::Missing, Reason::UnknownField, Reason::Duplicate, Reason::Type, Reason::Enum, Reason::Conflict, Reason::Requires, Reason::Sign, Reason::Blank, Reason::Range, Reason::Length],
+        fix: "Correct the field the pointer names: add a missing field, remove or rename an \
+            unknown one, use one of the values listed; give exactly one of `frequency` and \
+            `period_months`; `fairmark schema <method>` gives the full input",
+        methods: methods!(every),
+        ..error("FM-E001")
+    },
+    CodeEntry {
+        meaning: "Empty cash flow series",
+        reasons: &[Reason::Length],
+        fix: "Provide at least one cash flow",
+        methods: methods!(analyses, "ratios.debt_service", "tvm.irr", "tvm.npv", "tvm.present_value", "tvm.xirr", "tvm.xnpv"),
+        unobserved: &[("analysis.*", INHERITED)],
+        ..error("FM-E002")
+    },
+    CodeEntry {
+        meaning: "Rate out of range: the rate per period, or per compounding period, is at or \
+            below −100%; the message names the rate by its JSON pointer, for example \
+            `/wacc_per_period/3` or `/inflation` in the DCF or `/finance_rate` in `tvm.mirr`; in \
+            the DCF a rate converted with expected inflation that reaches −100% (possible only \
+            at the edge of the decimal range) keeps the pointer of the rate as given and adds \
+            the inflation it was converted with; for a nominal rate with $m$ compounding periods \
+            a year (`rates.convert`, `tvm.xnpv`, `loans.*`) the message names the rate, for \
+            example `/rate`, and states the rule that applies: the rate per compounding period \
+            $r/m$ must be greater than −1, so the rate must be greater than $-m$; `tvm.irr` and \
+            `tvm.xirr` apply the same rule to `guess`, before any iteration, and name `/guess`",
+        reasons: &[Reason::Range],
+        fix: "Rates are decimal fractions: 10% is `0.10`; a nominal rate with compounding is \
+            checked per compounding period ($r/m$)",
+        methods: methods!(analyses, "dcf.fcfe", "dcf.fcff", "loans.amortisation_schedule", "loans.instalment", "loans.number_of_instalments", "rates.convert", "rates.real_nominal", "ratios.debt_service", "tv.compare", "tv.limited_horizon", "tvm.annuity", "tvm.future_value", "tvm.irr", "tvm.mirr", "tvm.npv", "tvm.perpetuity", "tvm.present_value", "tvm.xirr", "tvm.xnpv"),
+        unobserved: &[("analysis.*", INHERITED)],
+        ..error("FM-E003")
+    },
+    CodeEntry {
+        meaning: "Growth ≥ discount rate (terminal value, perpetuity); in the DCF and in \
+            `tvm.perpetuity` the message names the growth and the rate by their JSON pointers; \
+            in the DCF, when the terminal rate was converted with expected inflation, it also \
+            names the inflation field",
+        reasons: &[Reason::Range],
+        fix: "The Gordon model needs g < r; for a converted terminal rate, also check the \
+            expected inflation",
+        methods: methods!(analyses, "dcf.fcfe", "dcf.fcff", "tv.compare", "tv.gordon", "tv.h_model", "tv.normalised_income", "tv.value_driver", "tvm.perpetuity"),
+        unobserved: &[("analysis.*", INHERITED)],
+        ..error("FM-E004")
+    },
+    CodeEntry {
+        meaning: "IRR or XIRR solver did not converge; the message names the solver",
+        reasons: &[],
+        fix: "The rate may lie outside the decimal range or far from `guess`: give a `guess` \
+            near the expected rate",
+        methods: methods!(analyses, "tvm.irr", "tvm.xirr"),
+        unobserved: &[("analysis.*", INHERITED)],
+        ..error("FM-E005")
+    },
+    CodeEntry {
+        meaning: "`cash_flows` has no positive or no negative amount",
+        reasons: &[Reason::Sign],
+        fix: "IRR, XIRR and MIRR need both outflows and inflows",
+        methods: methods!(analyses, "tvm.irr", "tvm.mirr", "tvm.xirr"),
+        unobserved: &[("analysis.*", INHERITED)],
+        ..error("FM-E006")
+    },
+    CodeEntry {
+        meaning: "Unknown method or tool",
+        reasons: &[Reason::Enum],
+        fix: "See `fairmark methods`",
+        methods: methods!(analyses),
+        ..error("FM-E007")
+    },
+    CodeEntry {
+        meaning: "Arithmetic overflow",
+        reasons: &[],
+        fix: "Inputs out of a realistic range",
+        methods: methods!(every),
+        unobserved: &[("*", "an overflow needs inputs at the edge of the decimal range: the extreme contract cases reach it in most methods; every other method computes with checked arithmetic, which reports any overflow as this code")],
+        ..error("FM-E008")
+    },
+    CodeEntry {
+        meaning: "Invalid date: malformed, impossible (`2023-02-29`) or outside 1900-01-01 to \
+            2199-12-31; a date read from the input is named by its JSON pointer, for example \
+            `/cash_flows/1/date`; a schedule (`dates.schedule`, or the `schedule` timeline of \
+            `series.project` at `/timeline/schedule/number_of_periods`) whose generated end date \
+            falls after 2199-12-31 is named at `/number_of_periods`, with the first date out of \
+            range and the last period that fits",
+        reasons: &[Reason::Type, Reason::Range],
+        fix: "Write dates as ISO 8601 `YYYY-MM-DD` within the supported range; for a schedule, \
+            give fewer periods or a shorter period length",
+        methods: methods!(analyses, "dates.schedule", "dates.year_fraction", "ratios.covenants", "series.project", "statements.reorganise", "tvm.xirr", "tvm.xnpv"),
+        unobserved: &[("analysis.*", INHERITED)],
+        ..error("FM-E009")
+    },
+    CodeEntry {
+        meaning: "A cash flow is dated before the valuation date",
+        reasons: &[Reason::Range],
+        fix: "Move the valuation date to or before the earliest flow, or omit it to use the \
+            earliest flow date",
+        methods: methods!(analyses, "tvm.xnpv"),
+        unobserved: &[("analysis.*", INHERITED)],
+        ..error("FM-E010")
+    },
+    CodeEntry {
+        meaning: "No single rate can be isolated: more than one rate sets the present value to \
+            zero, a repeated root is possible, or the sign changes of the flows show that \
+            another rate exists; the message lists the intervals",
+        reasons: &[],
+        fix: "The IRR is ambiguous: use `tvm.npv` at the cost of capital, or `tvm.mirr` with \
+            explicit rates",
+        methods: methods!(analyses, "tvm.irr", "tvm.xirr"),
+        unobserved: &[("analysis.*", INHERITED)],
+        ..error("FM-E011")
+    },
+    CodeEntry {
+        meaning: "Internal error: a defect in Fairmark, not in the input",
+        reasons: &[],
+        fix: "Report it with the `input_hash`; the input is never needed",
+        methods: methods!(every),
+        unobserved: &[("*", "a defect of the engine, not a condition of the input: no valid case raises it, and a case that did would be a defect to fix")],
+        ..error("FM-E012")
+    },
+    CodeEntry {
+        meaning: "Goal seek: the output minus the target has the same sign at both ends of the \
+            bracket",
+        reasons: &[],
+        fix: "Widen the bracket so that the target lies between the outputs at its two ends",
+        methods: methods!("analysis.goal_seek"),
+        ..error("FM-E013")
+    },
+    CodeEntry {
+        meaning: "Goal seek did not reach the tolerance within `max_iterations`; also returned \
+            when the output jumps across the target (discontinuity)",
+        reasons: &[],
+        fix: "Raise `max_iterations` or the tolerance; check that the output is continuous in \
+            the variable",
+        methods: methods!("analysis.goal_seek"),
+        ..error("FM-E014")
+    },
+    CodeEntry {
+        meaning: "An analysis pointer (`variable`, override `pointer`, `output`) does not \
+            resolve to a decimal",
+        reasons: &[],
+        fix: "Use an RFC 6901 pointer to an existing decimal field, for example `/discount_rate`",
+        methods: methods!(analyses),
+        ..error("FM-E015")
+    },
+    CodeEntry {
+        meaning: "The analysis needs more than 10,000 evaluations of the inner method, or more \
+            than 1,000,000 evaluations × values in `base_input`",
+        reasons: &[],
+        fix: "Split the request into smaller tables, or shorten the inner input",
+        methods: methods!(analyses),
+        ..error("FM-E016")
+    },
+    CodeEntry {
+        meaning: "An analysis method was asked to evaluate another analysis method",
+        reasons: &[Reason::Conflict],
+        fix: "Run the inner analysis directly; analyses do not nest",
+        methods: methods!(analyses),
+        ..error("FM-E017")
+    },
+    CodeEntry {
+        meaning: "A terminal value input is outside its economic domain: a return on new \
+            invested capital or a capitalisation rate of zero or below, a multiple or metric of \
+            zero or below, a finite horizon outside 1 to 10,000 periods, a negative half-life, \
+            or a negative asset value, liability, liquidation cost or tax on gains",
+        reasons: &[Reason::Range],
+        fix: "Check the sign and the unit of the field named in the message; obligations belong \
+            in `liabilities`, not as negative assets",
+        methods: methods!(analyses, "dcf.fcfe", "dcf.fcff", "tv.compare", "tv.exit_multiple", "tv.h_model", "tv.limited_horizon", "tv.liquidation", "tv.normalised_income", "tv.value_driver"),
+        unobserved: &[("analysis.*", INHERITED)],
+        ..error("FM-E018")
+    },
+    CodeEntry {
+        meaning: "Enterprise and equity measures are mixed: a comparison of terminal values \
+            declared on one basis contains an exit multiple, a normalised income or a \
+            liquidation of the other basis, or the terminal technique of a DCF is an exit \
+            multiple, a normalised income or a liquidation of the other basis (P/E and P/BV are \
+            equity; EV/EBITDA, EV/EBIT, EV/Sales are enterprise; `dcf.fcff` is enterprise, \
+            `dcf.fcfe` is equity); `tv.value_driver` inside `dcf.fcfe` (its terms, NOPAT and \
+            RONIC, are firm-level quantities, SPEC-0001 Decision 23); a net financial position \
+            given to `dcf.fcfe`, whose FCFE already include the debt",
+        reasons: &[Reason::Conflict],
+        fix: "Use one basis throughout: an enterprise multiple with an enterprise comparison or \
+            `dcf.fcff`, P/E or P/BV with an equity comparison or `dcf.fcfe`, and declare a \
+            normalised income or a liquidation on the basis of the comparison or of the DCF; \
+            with `dcf.fcfe`, remove the net financial position and give cash that the FCFE do \
+            not reflect in `non_operating_assets`, or value the enterprise with `dcf.fcff`",
+        methods: methods!(analyses, "dcf.fcfe", "dcf.fcff", "tv.compare"),
+        unobserved: &[("analysis.*", INHERITED)],
+        ..error("FM-E019")
+    },
+    CodeEntry {
+        meaning: "Balloon amount out of range: negative, not lower than the principal, or given \
+            with a `bullet` schedule",
+        reasons: &[Reason::Requires, Reason::Range],
+        fix: "Give a balloon amount of at least 0 and lower than the principal; omit it for \
+            `bullet`",
+        methods: methods!(analyses, "loans.amortisation_schedule", "loans.instalment"),
+        unobserved: &[("analysis.*", INHERITED)],
+        ..error("FM-E020")
+    },
+    CodeEntry {
+        meaning: "The instalment never repays the loan: it is 0 or below, or it does not exceed \
+            the interest of the first period, whatever the sign of the rate",
+        reasons: &[Reason::Range],
+        fix: "Raise `instalment` above 0 and above periodic rate × principal (for payments in \
+            advance, periodic rate × principal / (1 + periodic rate))",
+        methods: methods!(analyses, "loans.number_of_instalments"),
+        unobserved: &[("analysis.*", INHERITED)],
+        ..error("FM-E021")
+    },
+    CodeEntry {
+        meaning: "Principal grace period not lower than the number of instalments, or given with \
+            a `bullet` schedule",
+        reasons: &[Reason::Requires, Reason::Range],
+        fix: "Give fewer grace periods than instalments; omit them for `bullet`, which is \
+            interest only until the last instalment",
+        methods: methods!(analyses, "loans.amortisation_schedule"),
+        unobserved: &[("analysis.*", INHERITED)],
+        ..error("FM-E022")
+    },
+    CodeEntry {
+        meaning: "With rounding, the outstanding balance would become negative before the last \
+            period, or the final-period adjustment would make the last principal portion or \
+            instalment negative",
+        reasons: &[Reason::Range],
+        fix: "Round to more decimal places, or check that the loan is large enough for the \
+            rounding chosen",
+        methods: methods!(analyses, "loans.amortisation_schedule"),
+        unobserved: &[("analysis.*", INHERITED)],
+        ..error("FM-E023")
+    },
+    CodeEntry {
+        meaning: "The cash flows and the discount rates of a DCF are declared in different terms \
+            (`nominal` and `real`) and no expected inflation is given",
+        reasons: &[Reason::Requires],
+        fix: "Give expected inflation (`inflation`, or `inflation_per_period` with \
+            `terminal_inflation`), so that the discount rates are converted to the terms of the \
+            cash flows by the exact Fisher relation; or restate the discount rates or the cash \
+            flows in the same terms, so that `cash_flow_terms` equals `discount_rate_terms`. \
+            When one of the two was not given, it defaults to `nominal`; the message names it \
+            and the value to give",
+        methods: methods!(analyses, "dcf.fcfe", "dcf.fcff"),
+        unobserved: &[("analysis.*", INHERITED)],
+        ..error("FM-E024")
+    },
+    CodeEntry {
+        meaning: "A count of a DCF does not match its stages: a `given` stage with more or fewer \
+            flows than its `periods`, rates or expected inflation per period not one per period \
+            of the explicit horizon, a base flow missing for a generated first stage, or a base \
+            flow given when the first stage is `given`",
+        reasons: &[Reason::Missing, Reason::Requires, Reason::Length],
+        fix: "Give exactly one flow, rate or inflation per period, as the message states; give \
+            `base_flow` only when the first stage is `constant_growth` or `linear_decline`",
+        methods: methods!(analyses, "dcf.fcfe", "dcf.fcff"),
+        unobserved: &[("analysis.*", INHERITED)],
+        ..error("FM-E025")
+    },
+    CodeEntry {
+        meaning: "The financial statements do not reconcile (`statements.reorganise`): a total \
+            given differs from the sum of its components, a net amount from gross less \
+            accumulated, total assets from total liabilities and equity, the profit of equity \
+            item A.IX from item 21 of the income statement, an \"of which\" part (B10 c, or B10 \
+            a and b without it, within B10 a to c included) or an amount beyond one year exceeds \
+            its aggregate, a split of an override does not sum to the year's aggregate, the \
+            amounts beyond one year of the parts of a split of shareholder loans exceed a part \
+            or differ from the loans', a total of the reclassified form differs from its value \
+            derived by Appendix B, total funds invested differ from the sources of a \
+            reclassified balance sheet, or of a statutory one once the separate lines taken as \
+            zero are counted (item A, and lines D and E presented within C.II or D; the message \
+            names them, while with every item given the difference is `FM-E012`), an adjustment \
+            (or the interest cost of the employee severance indemnity) exceeds what remains in \
+            its source, or the current part of a lease liability exceeds the liability; the \
+            message names both sides by the JSON pointers of the items read and gives both \
+            amounts and the difference. The comparison is exact, with no tolerance, and uses \
+            only items given (a part presented within C.II or D counts as given): a relation \
+            with a side missing, or resting on item A or an \"of which\" part taken as zero, is \
+            not checked and reported as `not_checked`",
+        reasons: &[Reason::Reconcile],
+        fix: "Correct the amount the message names, give the item taken as zero that is not \
+            zero, or leave out one side of the relation to have it reported as not checked; for \
+            statements filed in euro units, give the rounding reserve within other reserves \
+            (A.VI) so that the totals reconcile",
+        methods: methods!(analyses, "statements.reorganise"),
+        unobserved: &[("analysis.*", INHERITED)],
+        ..error("FM-E026")
+    },
+    CodeEntry {
+        meaning: "Below the minimum input of a method (ADR 0014 G10.1; `ratios.*`, SPEC-0007 \
+            R12): no output has every input it needs (for `ratios.covenants`, no covenant can be \
+            tested or decided by its rule), so the result would be made only of nulls; the \
+            message names the method and lists the alternative sets of inputs, any one of which \
+            is enough, for example ``give at least one of these sets of inputs: \
+            [`/closing/cash`] or [`/closing/current_assets`]``",
+        reasons: &[Reason::Missing],
+        fix: "Give every input of one of the sets listed; the method choices alone compute \
+            nothing",
+        methods: methods!(analyses, "ratios.capital_structure", "ratios.covenants", "ratios.debt_service", "ratios.liquidity", "ratios.profitability", "ratios.working_capital"),
+        unobserved: &[("analysis.*", INHERITED)],
+        ..error("FM-E027")
+    },
+    CodeEntry {
+        meaning: "Unknown catalogue code: a single code was requested that the catalogue does \
+            not hold; the codes it holds are listed in `expected`",
+        reasons: &[Reason::Enum],
+        fix: "Use one of the codes listed in `expected`, or leave out the code to read the \
+            whole catalogue",
+        // Raised by the catalogue channels, never by a method.
+        methods: Methods::Listed(&[]),
+        added_in: MILESTONE_RELEASE,
+        ..error("FM-E028")
+    },
+    CodeEntry {
+        fix: "Give the value with at most 28 decimal places and 28 significant digits, or use \
+            the rounded value the warning reports",
+        methods: methods!(every),
+        ..warning(WarningCode::RoundedOnReading)
+    },
+    CodeEntry {
+        fix: "Check the sign of `base_value`: a negative base is projected as given",
+        methods: methods!(analyses, "series.project"),
+        unobserved: &[("analysis.*", INHERITED)],
+        ..warning(WarningCode::NegativeBaseValue)
+    },
+    CodeEntry {
+        fix: "Check the sign of the projection; give the flows of the stage explicitly with \
+            `projection` `given` when a growth of a negative flow is not intended",
+        methods: methods!(analyses, "dcf.fcfe", "dcf.fcff"),
+        unobserved: &[("analysis.*", INHERITED)],
+        ..warning(WarningCode::GrowthOnNegativeFlow)
+    },
+    CodeEntry {
+        fix: "Raise the perpetual growth to at least the expected inflation, or keep it to value \
+            a decline in real terms after the horizon",
+        methods: methods!(analyses, "dcf.fcfe", "dcf.fcff"),
+        unobserved: &[("analysis.*", INHERITED)],
+        ..warning(WarningCode::PerpetualGrowthBelowInflation)
+    },
+    CodeEntry {
+        fix: "Give a terminal value in `terminal` (`given`, or a `tv.*` technique), or include \
+            an exit value in the last flow",
+        methods: methods!(analyses, "dcf.fcfe", "dcf.fcff"),
+        unobserved: &[("analysis.*", INHERITED)],
+        ..warning(WarningCode::NoTerminalValue)
+    },
+    CodeEntry {
+        fix: "Check the sign of the given terminal value; keep it negative for a cost at the \
+            horizon, such as a decommissioning cost",
+        methods: methods!(analyses, "dcf.fcfe", "dcf.fcff"),
+        unobserved: &[("analysis.*", INHERITED)],
+        ..warning(WarningCode::NegativeGivenTerminalValue)
+    },
+    CodeEntry {
+        fix: "Read the terminal value weight as not meaningful; the terminal value and the value \
+            are reported as computed",
+        methods: methods!(analyses, "dcf.fcfe", "dcf.fcff"),
+        unobserved: &[("analysis.*", INHERITED)],
+        ..warning(WarningCode::TerminalValueWeightNotMeaningful)
+    },
+    CodeEntry {
+        fix: "Align the growth of the last explicit period with the perpetual growth, or extend \
+            the explicit horizon until the growth is steady",
+        methods: methods!(analyses, "dcf.fcfe", "dcf.fcff"),
+        unobserved: &[("analysis.*", INHERITED)],
+        ..warning(WarningCode::LastGrowthDiffersFromPerpetualGrowth)
+    },
+    CodeEntry {
+        fix: "Give `terminal_discount_time` `horizon` for a price at a date, unless discounting \
+            it half a period earlier is intended",
+        methods: methods!(analyses, "dcf.fcfe", "dcf.fcff"),
+        unobserved: &[("analysis.*", INHERITED)],
+        ..warning(WarningCode::PriceAtDateDiscountedAtHalfPeriod)
+    },
+    CodeEntry {
+        fix: "Give `terminal_discount_time` `mid_period` for a perpetuity-growth terminal value \
+            under mid-period timing, unless discounting it at the horizon is intended",
+        methods: methods!(analyses, "dcf.fcfe", "dcf.fcff"),
+        unobserved: &[("analysis.*", INHERITED)],
+        ..warning(WarningCode::PerpetuityDiscountedAtHorizon)
+    },
+    CodeEntry {
+        fix: "Check the net financial position, the bridge items and the flows; a negative \
+            equity value is reported as computed, not floored at zero",
+        methods: methods!(analyses, "dcf.fcfe", "dcf.fcff"),
+        unobserved: &[("analysis.*", INHERITED)],
+        ..warning(WarningCode::NegativeEquityValue)
+    },
+    CodeEntry {
+        fix: "Give `net_financial_position` to value the equity",
+        methods: methods!(analyses, "dcf.fcff"),
+        unobserved: &[("analysis.*", INHERITED)],
+        ..warning(WarningCode::NoNetFinancialPosition)
+    },
+    CodeEntry {
+        fix: "List the other items of the net financial position in `other_items`, or give `[]` \
+            for none",
+        methods: methods!(analyses, "ratios.capital_structure", "ratios.debt_service"),
+        unobserved: &[("analysis.*", INHERITED)],
+        ..warning(WarningCode::NoOtherItemsOfNetFinancialPosition)
+    },
+    CodeEntry {
+        fix: "Give the reserve balance in `debt_schedule.reserve_balance`, or 0 for none",
+        methods: methods!(analyses, "ratios.debt_service"),
+        unobserved: &[("analysis.*", INHERITED)],
+        ..warning(WarningCode::NoReserveBalance)
+    },
+    CodeEntry {
+        fix: "Give the treatment of the write-down in `treatments`, `operating` or `investing`, \
+            to confirm or change its place",
+        methods: methods!(analyses, "statements.reorganise"),
+        unobserved: &[("analysis.*", INHERITED)],
+        ..warning(WarningCode::WriteDownBelowEbitdaByDefault)
+    },
+    CodeEntry {
+        fix: "Read the results as not independently verified, or evaluate a method whose status \
+            is `available`",
+        methods: methods!(analyses),
+        ..warning(WarningCode::EvaluatedMethodPreview)
+    },
+    CodeEntry {
+        fix: "Send decimals as strings, or as JSON numbers that no library converts to floats; \
+            in Python use `Decimal` or strings",
+        methods: methods!(every),
+        ..warning(WarningCode::ArrivedAsBinaryFloat)
+    },
+];
 
 /// The catalogue response `{engine_version, entries}` (R15), filtered by `kind` (`error` or
 /// `warning`) and by `code`, every channel returning it unchanged.
 pub fn codes(kind: Option<&str>, code: Option<&str>) -> Result<serde_json::Value> {
-    let _ = (kind, code);
-    Err(FairmarkError::Internal(
-        "the catalogue response is not written yet",
-    ))
+    let kind = kind.map(CodeKind::parse).transpose()?;
+    if let Some(code) = code {
+        if !CATALOGUE.iter().any(|e| e.code == code) {
+            return Err(FairmarkError::UnknownCode(code.to_owned()));
+        }
+    }
+    let entries: Vec<&CodeEntry> = CATALOGUE
+        .iter()
+        .filter(|e| kind.is_none_or(|k| e.kind == k))
+        .filter(|e| code.is_none_or(|c| e.code == c))
+        .collect();
+    serde_json::to_value(CodesResponse {
+        engine_version: crate::ENGINE_VERSION,
+        entries,
+    })
+    .map_err(|_| FairmarkError::Internal("the catalogue response is not serialisable"))
+}
+
+/// The catalogue response (R15).
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct CodesResponse {
+    /// The version of the engine that holds the catalogue.
+    pub engine_version: &'static str,
+    /// The entries selected, ordered by code, errors first.
+    pub entries: Vec<&'static CodeEntry>,
+}
+
+impl CodeKind {
+    /// Every kind, as written in a filter.
+    const ALL: [(&'static str, CodeKind); 2] =
+        [("error", CodeKind::Error), ("warning", CodeKind::Warning)];
+
+    /// The kind written as `text`; an unknown kind is `FM-E001` `enum`, with no pointer because
+    /// the filter is not part of an input (decision P4).
+    fn parse(text: &str) -> Result<Self> {
+        Self::ALL
+            .iter()
+            .find(|(name, _)| *name == text)
+            .map(|(_, kind)| *kind)
+            .ok_or_else(|| {
+                FairmarkError::InvalidInput(format!(
+                    "unknown catalogue kind '{text}', expected `error` or `warning`"
+                ))
+                .because(Reason::Enum)
+                .expected(Self::ALL.iter().map(|(name, _)| *name))
+                .fix("give `error` or `warning`, or leave out the kind to read every code")
+            })
+    }
 }
 
 impl Serialize for Methods {
@@ -274,6 +824,16 @@ mod tests {
             let found = entry(code).unwrap_or_else(|| panic!("{code} has no entry"));
             assert_eq!(found.added_in, "0.1.0-alpha.1", "{code}");
         }
+    }
+
+    /// Decision P6: `FM-E028` is added in the release of the milestone; 45 codes in all.
+    #[test]
+    fn fm_e028_is_added_in_the_milestone_release() {
+        let found = entry("FM-E028").unwrap();
+        assert_eq!(found.added_in, "0.1.0");
+        assert_eq!(found.reasons, [Reason::Enum]);
+        assert_eq!(found.methods, Methods::Listed(&[]));
+        assert_eq!(CATALOGUE.len(), 45);
     }
 
     /// The response writes `methods` as `"every"` or a list, and leaves out `unobserved`.

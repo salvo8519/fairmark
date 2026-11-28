@@ -1,7 +1,8 @@
 //! Typed errors with stable, documented codes.
 //!
 //! Codes never change meaning once released: agents and integrations can
-//! match on them. The catalogue lives in `docs/en/reference/errors.md`.
+//! match on them. The meaning, reasons and fix of every code are written once, in the code
+//! catalogue (`codes.rs`), which checks the codes of this file against its table.
 
 use rust_decimal::Decimal;
 use schemars::JsonSchema;
@@ -232,6 +233,11 @@ pub enum FairmarkError {
     /// of them in `errors`. Built only by [`Found`], with two or more errors.
     #[error("{}", .0.first())]
     Several(Box<Several>),
+
+    /// A single code was requested from the code catalogue that it does not hold (SPEC-0014
+    /// R16); the argument is not part of an input, so the report has no pointer.
+    #[error("unknown catalogue code '{0}'")]
+    UnknownCode(String),
 }
 
 /// An error and the details of its report (`FairmarkError::Detailed`).
@@ -592,6 +598,7 @@ impl FairmarkError {
             Self::CountMismatch(_) => "FM-E025",
             Self::StatementsDoNotReconcile(_) => "FM-E026",
             Self::BelowMinimumInput(_) => "FM-E027",
+            Self::UnknownCode(_) => "FM-E028",
             // Carriers: the code of the error carried, of the first error found.
             Self::Detailed(d) => d.error.code(),
             Self::Several(s) => s.first().code(),
@@ -915,6 +922,19 @@ impl FairmarkError {
                     ..Details::default()
                 }
             }
+            Self::UnknownCode(_) => Details {
+                reason: Some(Reason::Enum),
+                expected: crate::codes::CATALOGUE
+                    .iter()
+                    .map(|e| e.code.to_owned())
+                    .collect(),
+                fix: Some(
+                    "use one of the codes in `expected`, or leave out the code to read the whole \
+                     catalogue"
+                        .to_owned(),
+                ),
+                ..Details::default()
+            },
             Self::UnknownMethod(_) => Details {
                 reason: Some(Reason::Enum),
                 expected: crate::registry::METHODS
@@ -1340,6 +1360,7 @@ pub(crate) mod samples {
             found.push(FairmarkError::InvalidInput("b".to_owned()));
             found.into_error()
         },
+        FairmarkError::UnknownCode(_) => FairmarkError::UnknownCode(text()),
     }
 
     fn text() -> String {
@@ -1466,7 +1487,8 @@ mod tests {
                 | FairmarkError::TermsMismatch(_)
                 | FairmarkError::CountMismatch(_)
                 | FairmarkError::StatementsDoNotReconcile(_)
-                | FairmarkError::BelowMinimumInput(_) => true,
+                | FairmarkError::BelowMinimumInput(_)
+                | FairmarkError::UnknownCode(_) => true,
                 FairmarkError::Detailed(d) => input_condition(&d.error),
                 FairmarkError::Several(s) => input_condition(s.first()),
             }

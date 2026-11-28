@@ -176,42 +176,42 @@ macro_rules! warning_codes {
 }
 
 warning_codes! {
-    /// A decimal of the input has more digits than a decimal holds and is rounded as it is
-    /// read (ADR 0014 G7).
+    /// A decimal of the input has more digits than a decimal holds and is rounded as it is read
+    /// (ADR 0014 G7)
     RoundedOnReading = "FM-W001",
-    /// `series.project`: the base value is negative.
+    /// The base value is negative, so a positive growth makes the values more negative
     NegativeBaseValue = "FM-W002",
-    /// `dcf.*`: a growth is applied to a negative flow, once per period.
+    /// A growth is applied to a negative flow, once per period
     GrowthOnNegativeFlow = "FM-W003",
-    /// `dcf.*`: the nominal perpetual growth is below the expected inflation of the terminal
-    /// phase.
+    /// The nominal perpetual growth is below the expected inflation of the terminal phase
     PerpetualGrowthBelowInflation = "FM-W004",
-    /// `dcf.*`: no terminal value is included.
+    /// No terminal value is included, given or by default
     NoTerminalValue = "FM-W005",
-    /// `dcf.*`: a given terminal value is negative.
+    /// A given terminal value is negative
     NegativeGivenTerminalValue = "FM-W006",
-    /// `dcf.*`: the terminal value is negative, so its weight is not meaningful.
+    /// The terminal value is negative, so its weight is not meaningful
     TerminalValueWeightNotMeaningful = "FM-W007",
-    /// `dcf.*`: the growth of the last explicit period differs from the perpetual growth.
+    /// The growth of the last explicit period differs from the perpetual growth
     LastGrowthDiffersFromPerpetualGrowth = "FM-W008",
-    /// `dcf.*`: a price at a date is discounted at N − 0.5.
+    /// A price at a date (exit multiple, liquidation, residual value, given value) is discounted at
+    /// N − 0.5
     PriceAtDateDiscountedAtHalfPeriod = "FM-W009",
-    /// `dcf.*`: under mid-period timing a perpetuity-growth terminal value is discounted at N.
+    /// Under mid-period timing a perpetuity-growth terminal value is discounted at N
     PerpetuityDiscountedAtHorizon = "FM-W010",
-    /// `dcf.*`: the equity value is negative.
+    /// The equity value is negative
     NegativeEquityValue = "FM-W011",
-    /// `dcf.fcff`: no net financial position given; zero is subtracted.
+    /// No net financial position given: zero is subtracted
     NoNetFinancialPosition = "FM-W012",
-    /// `ratios.*`: no other items of a net financial position given.
+    /// No other items of a net financial position given: the default `[]` decides it
     NoOtherItemsOfNetFinancialPosition = "FM-W013",
-    /// `ratios.debt_service`: no reserve balance given.
+    /// No reserve balance given: the LLCR assumes no reserve account
     NoReserveBalance = "FM-W014",
-    /// `statements.reorganise`: a write-down is placed below EBITDA by the default treatment.
+    /// A non-zero B10 c or B10 d is placed below EBITDA by the default treatment `operating`
     WriteDownBelowEbitdaByDefault = "FM-W015",
-    /// `analysis.*`: the evaluated method is preview (ADR 0012).
+    /// The method an analysis evaluates is `preview` (ADR 0012)
     EvaluatedMethodPreview = "FM-W016",
-    /// A value of the input arrived as a binary floating-point number: an adapter read a JSON
-    /// number as a float before the engine saw it, so digits beyond about 17 may be lost.
+    /// A value of the input arrived at the adapter as a binary floating-point number: a client
+    /// library read a JSON number as a float, so digits beyond about 17 may be lost
     ArrivedAsBinaryFloat = "FM-W017",
 }
 

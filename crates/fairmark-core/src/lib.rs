@@ -47,6 +47,7 @@ pub mod tv;
 pub mod tvm;
 pub mod types;
 
+pub use codes::{codes, CodeEntry, CodeKind, CodesResponse, Methods, CATALOGUE};
 pub use error::{FairmarkError, Result};
 pub use method::Method;
 pub use registry::{
