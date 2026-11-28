@@ -2636,6 +2636,203 @@ mod tests {
         assert!(checked > crate::test_profile::pick(600, 80), "{checked}");
     }
 
+    /// The entries of a refused input: the report itself, or each of its `errors`.
+    fn refusals(e: FairmarkError) -> Vec<Value> {
+        let report = serde_json::to_value(e.to_report()).unwrap();
+        match report["errors"].as_array() {
+            Some(errors) if !errors.is_empty() => errors.clone(),
+            _ => vec![report],
+        }
+    }
+
+    /// `(code, pointer, message)` of every warning of a result.
+    fn warnings(result: &Value) -> Vec<(String, String, String)> {
+        result["diagnostics"]["warnings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|w| {
+                (
+                    w["code"].as_str().unwrap().to_owned(),
+                    w["pointer"].as_str().unwrap_or_default().to_owned(),
+                    w["message"].as_str().unwrap().to_owned(),
+                )
+            })
+            .collect()
+    }
+
+    /// The pointers of the FM-W018 warnings of a result.
+    fn thousands_groups(result: &Value) -> Vec<String> {
+        warnings(result)
+            .into_iter()
+            .filter(|(code, _, _)| code == "FM-W018")
+            .map(|(_, pointer, _)| pointer)
+            .collect()
+    }
+
+    fn run(id: &str, input: &Value) -> Value {
+        crate::registry::run(id, &input.to_string()).unwrap_or_else(|e| panic!("{id}: {e}"))
+    }
+
+    /// SPEC-0014 AC20 (R28): under `standard`, a decimal string with a comma or with more than
+    /// one point is refused with `FM-E001` `type` at its pointer, and its fix names the
+    /// declaration `number_format` `it`.
+    #[test]
+    fn a_comma_or_several_points_is_refused_with_the_italian_format_named() {
+        let input = serde_json::json!({
+            "rate": "0.1",
+            "cash_flows": ["-1.000,5", "1.000.000", "1,5", "100"]
+        });
+        let e = crate::registry::run("tvm.npv", &input.to_string()).unwrap_err();
+        let entries = refusals(e);
+        for at in ["/cash_flows/0", "/cash_flows/1", "/cash_flows/2"] {
+            let entry = entries
+                .iter()
+                .find(|e| e["pointer"] == at)
+                .unwrap_or_else(|| panic!("{at}: {entries:?}"));
+            assert_eq!(entry["code"], "FM-E001", "{at}");
+            assert_eq!(entry["reason"], "type", "{at}");
+            let fix = entry["fix"].as_str().unwrap();
+            assert!(
+                fix.contains("number_format") && fix.contains("`it`"),
+                "{at}: {fix}"
+            );
+        }
+        // A string outside the grammar without a comma or a second point keeps the plain fix.
+        let e = crate::registry::run("tvm.npv", r#"{"rate": "0.1", "cash_flows": ["1e"]}"#)
+            .unwrap_err();
+        let fix = refusals(e)[0]["fix"].as_str().unwrap().to_owned();
+        assert!(!fix.contains("number_format"), "{fix}");
+    }
+
+    /// SPEC-0014 AC20 (R29): under `standard`, a string of one Italian thousands group at an
+    /// amount field is read in the G7 grammar (`"12.500"` is 12.5, `"1.000"` is 1) and raises
+    /// `FM-W018` at its pointer, naming the value read, the Italian reading and `number_format`
+    /// `it`, in another method and in a statements amount alike.
+    #[test]
+    fn one_thousands_group_at_an_amount_is_read_as_written_and_warned() {
+        for (given, read, italian) in [("12.500", "12.5", "12500"), ("1.000", "1", "1000")] {
+            let base = serde_json::json!({"payment": read, "rate": "0.05", "timing": "ordinary"});
+            let mut input = base.clone();
+            input["payment"] = Value::from(given);
+            let (out, plain) = (run("tvm.perpetuity", &input), run("tvm.perpetuity", &base));
+            assert_eq!(out["value"], plain["value"], "{given}");
+            assert_eq!(
+                out["meta"]["input_hash"], plain["meta"]["input_hash"],
+                "{given}"
+            );
+            let found: Vec<_> = warnings(&out)
+                .into_iter()
+                .filter(|(code, _, _)| code == "FM-W018")
+                .collect();
+            assert_eq!(found.len(), 1, "{given}: {found:?}");
+            let (_, pointer, message) = &found[0];
+            assert_eq!(pointer, "/payment");
+            for part in [given, read, italian, "number_format", "`it`"] {
+                assert!(message.contains(part), "{given}: {part} not in {message}");
+            }
+        }
+        // A statements amount.
+        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/golden/statements.reorganise/abridged-aggregates.yaml");
+        let case: Value = serde_norway::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+        let at = "/years/0/statutory/balance_sheet/receivables/prepayments_and_accrued_income";
+        let mut input = case["input"].clone();
+        *input.pointer_mut(at).unwrap() = Value::from("30.000");
+        let mut plain = input.clone();
+        *plain.pointer_mut(at).unwrap() = Value::from("30");
+        let (out, plain) = (
+            run("statements.reorganise", &input),
+            run("statements.reorganise", &plain),
+        );
+        assert_eq!(out["value"], plain["value"]);
+        assert_eq!(thousands_groups(&out), [at]);
+    }
+
+    /// SPEC-0014 AC20 (R29): `FM-W018` is raised under `/base_input` of an analysis, but not
+    /// for the value of `base_input` that goal seek replaces with its variable.
+    #[test]
+    fn a_thousands_group_in_base_input_is_warned_unless_goal_seek_replaces_it() {
+        let base = serde_json::json!({"rate": "0.1", "cash_flows": ["-1.000", "600", "1.000"]});
+        let sensitivity = serde_json::json!({
+            "method": "tvm.npv", "base_input": base, "output_pointer": "/npv",
+            "rows": {"variable_pointer": "/rate", "values": ["0.05", "0.1"]}
+        });
+        assert_eq!(
+            thousands_groups(&run("analysis.sensitivity", &sensitivity)),
+            ["/base_input/cash_flows/0", "/base_input/cash_flows/2"]
+        );
+        let goal_seek = serde_json::json!({
+            "method": "tvm.npv", "base_input": base, "variable_pointer": "/cash_flows/0",
+            "output_pointer": "/npv", "target": "0", "bracket": ["-5000", "0"]
+        });
+        assert_eq!(
+            thousands_groups(&run("analysis.goal_seek", &goal_seek)),
+            ["/base_input/cash_flows/2"]
+        );
+    }
+
+    /// SPEC-0014 AC20 (R29, decisions 17 and 20): a beta, a multiple and a rate written as one
+    /// thousands group, a string with integer part 0, a string with one or four decimals and a
+    /// JSON number raise no `FM-W018`.
+    #[test]
+    fn no_thousands_group_warning_outside_amount_strings() {
+        let cases = [
+            (
+                "coc.cost_of_equity",
+                serde_json::json!({"risk_free_rate": "0.03", "levered_beta": "1.150",
+                    "equity_risk_premium": "0.05"}),
+            ),
+            (
+                "tv.exit_multiple",
+                serde_json::json!({"multiple": "8.500", "metric": "ebitda", "metric_value": "125"}),
+            ),
+            (
+                "tvm.npv",
+                serde_json::json!({"rate": "1.025", "cash_flows": ["-100", "60", "60"]}),
+            ),
+        ];
+        for (id, input) in cases {
+            let out = crate::registry::run(id, &input.to_string())
+                .unwrap_or_else(|e| panic!("{id}: {e}"));
+            assert!(thousands_groups(&out).is_empty(), "{id}");
+        }
+        for payment in ["\"0.095\"", "\"1.5\"", "\"12.5000\"", "12.500"] {
+            let text = format!(r#"{{"payment": {payment}, "rate": "0.05", "timing": "ordinary"}}"#);
+            let out = crate::registry::run("tvm.perpetuity", &text).unwrap();
+            assert!(thousands_groups(&out).is_empty(), "{payment}");
+        }
+    }
+
+    /// Decision P9: the warnings of a result are the method's own, then `FM-W001`, `FM-W018`
+    /// and `FM-W017`, each by pointer.
+    #[test]
+    fn reading_warnings_follow_the_method_warnings_in_their_order() {
+        let input = serde_json::json!({
+            "rate": "0.1",
+            "cash_flows": ["-1.000", "600.0000000000000000000000000000001", "1.000"]
+        });
+        let options = crate::registry::RunOptions {
+            binary_floats: vec!["/rate".to_owned()],
+        };
+        let out = crate::registry::run_with("tvm.npv", &input.to_string(), &options).unwrap();
+        let order: Vec<(String, String)> = warnings(&out)
+            .into_iter()
+            .map(|(code, pointer, _)| (code, pointer))
+            .collect();
+        let expected = [
+            ("FM-W001", "/cash_flows/1"),
+            ("FM-W018", "/cash_flows/0"),
+            ("FM-W018", "/cash_flows/2"),
+            ("FM-W017", "/rate"),
+        ];
+        assert_eq!(
+            order,
+            expected.map(|(c, p)| (c.to_owned(), p.to_owned())),
+            "{order:?}"
+        );
+    }
+
     #[test]
     fn levenshtein_counts_edits() {
         assert_eq!(levenshtein("wac", "wacc"), 1);

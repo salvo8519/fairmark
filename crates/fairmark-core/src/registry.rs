@@ -2433,7 +2433,11 @@ mod tests {
                     let hash = |o: &Value| o["meta"]["input_hash"].clone();
                     failures.push(format!(
                         "{name} {at}: null {} the absent key{}",
-                        if missing { "is not reported as" } else { "differs from" },
+                        if missing {
+                            "is not reported as"
+                        } else {
+                            "differs from"
+                        },
                         if hash(&null) == hash(&absent) {
                             String::new()
                         } else {
@@ -2583,7 +2587,12 @@ mod tests {
             properties_of(root, extra, &format!("{at}/{{}}"), seen, out);
         }
         for key in ["anyOf", "oneOf", "allOf"] {
-            for branch in node.get(key).and_then(Value::as_array).into_iter().flatten() {
+            for branch in node
+                .get(key)
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
                 properties_of(root, branch, at, seen, out);
             }
         }
@@ -2646,6 +2655,123 @@ mod tests {
             }
         }
         assert!(marked > 200, "{marked}");
+        assert!(
+            failures.is_empty(),
+            "{} failures:\n{}",
+            failures.len(),
+            failures.join("\n")
+        );
+    }
+
+    /// The paths of the fields marked as amounts in the internal input schema of `id`, written
+    /// as [`properties_of`] writes them.
+    fn marked_paths(id: &str) -> std::collections::BTreeSet<String> {
+        let Some(schema) = schema_of(id) else {
+            return Default::default();
+        };
+        let schema = serde_json::to_value(schema).unwrap();
+        let mut all = Vec::new();
+        properties_of(&schema, &schema, "", &mut Vec::new(), &mut all);
+        all.into_iter()
+            .filter(|(_, property)| marked_as_amount(property))
+            .map(|(path, _)| path)
+            .collect()
+    }
+
+    /// True when the field at `at` of the input `input` of method `id` is marked as an amount:
+    /// the element of a marked list included, and under `/base_input` the field of the method
+    /// an analysis names.
+    fn is_marked_amount(
+        marks: &std::collections::BTreeMap<&str, std::collections::BTreeSet<String>>,
+        id: &str,
+        input: &Value,
+        at: &str,
+    ) -> bool {
+        let (id, at) = match at.strip_prefix("/base_input") {
+            Some(rest) if id.starts_with("analysis.") && rest.starts_with('/') => {
+                (input["method"].as_str().unwrap_or_default(), rest)
+            }
+            _ => (id, at),
+        };
+        let path: String = at
+            .split('/')
+            .skip(1)
+            .map(|t| {
+                if !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit()) {
+                    "/*".to_owned()
+                } else {
+                    format!("/{}", t.replace("~1", "/").replace("~0", "~"))
+                }
+            })
+            .collect();
+        let Some(marked) = marks.get(id) else {
+            return false;
+        };
+        marked.contains(&path)
+            || path
+                .strip_suffix("/*")
+                .is_some_and(|list| marked.contains(list))
+    }
+
+    /// The pointers of the FM-W018 warnings of a result.
+    fn thousands_group_warnings(result: &Value) -> std::collections::BTreeSet<String> {
+        result["diagnostics"]["warnings"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|w| w["code"] == "FM-W018")
+            .filter_map(|w| w["pointer"].as_str().map(str::to_owned))
+            .collect()
+    }
+
+    /// SPEC-0014 AC34 in part (R29): over the golden inputs of every method, each decimal
+    /// string set in turn to one Italian thousands group (`"1.000"`) raises `FM-W018` at its
+    /// pointer exactly when the field is marked as an amount, and nowhere else; goal seek never
+    /// warns for the value of its variable, which it replaces.
+    #[test]
+    fn a_thousands_group_is_warned_exactly_at_the_marked_fields() {
+        let mut failures = Vec::new();
+        let (mut warned, mut silent) = (0u32, 0u32);
+        let marks = METHODS.iter().map(|m| (m.id, marked_paths(m.id))).collect();
+        for (name, id, input) in golden_results() {
+            let Ok(out) = run(&id, &input.to_string()) else {
+                continue;
+            };
+            let before = thousands_group_warnings(&out);
+            let replaced = (id == "analysis.goal_seek")
+                .then(|| input["variable_pointer"].as_str())
+                .flatten()
+                .map(|v| format!("/base_input{v}"));
+            let mut all = Vec::new();
+            leaves(&input, String::new(), &mut all);
+            for (at, leaf) in all {
+                if !matches!(&leaf, Value::String(s) if crate::reading::is_decimal_text(s)) {
+                    continue;
+                }
+                let Ok(out) = run(
+                    &id,
+                    &with(&input, &at, &Some(Value::from("1.000"))).to_string(),
+                ) else {
+                    continue;
+                };
+                let marked = is_marked_amount(&marks, &id, &input, &at)
+                    && replaced.as_deref() != Some(at.as_str());
+                let mut expected = before.clone();
+                expected.remove(&at);
+                if marked {
+                    expected.insert(at.clone());
+                    warned += 1;
+                } else {
+                    silent += 1;
+                }
+                let found = thousands_group_warnings(&out);
+                if found != expected {
+                    failures.push(format!("{name} {at}: {found:?}, expected {expected:?}"));
+                }
+            }
+        }
+        assert!(warned > pick(1000, 40), "{warned}");
+        assert!(silent > pick(500, 20), "{silent}");
         assert!(
             failures.is_empty(),
             "{} failures:\n{}",
