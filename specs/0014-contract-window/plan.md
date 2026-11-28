@@ -586,3 +586,10 @@ Taken by the maintainer on the open points of this plan. Each is applied in the 
 - **P18. Statements items taken as zero (R6):** left to this plan; chosen option: each item of
   `TAKEN_AS_ZERO` gains `"default": "0"` in the v3 schema, with its condition in the
   description, and AC5 checks it; destination defaults gain no keyword.
+- **P19. Cash flows of `tvm.npv`, `tvm.irr` and `tvm.mirr` (R29):** decided by the maintainer on
+  28 November 2026. Their descriptions state no unit, but they are amounts: PR 2 marks the three
+  `cash_flows` declarations `x-fairmark-unit: "amount"`, and the AC34 test lists them as the only
+  marked fields whose description does not yet say "in currency units". PR 4 adds "in currency
+  units" to the three descriptions with the version bump and removes the exception. The other
+  fields of the "uncertain" list of `inventory.md` take the unit of another field (the variable
+  of an analysis, the output of a goal seek, the series of `series.project`) and stay unmarked.

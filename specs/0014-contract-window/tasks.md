@@ -30,7 +30,7 @@ A core (`crates/fairmark-core/src/codes.rs`, `error.rs`, `diagnostics.rs`, `lib.
 documentation (`scripts/`, `schemas/codes/`, `i18n/`, `docs/`, `justfile`, `changes/`).
 
 ### Preparation
-- [ ] T1 `scripts/contract_window.py` (read-only) with `inventory`, `golden` and `values`, run on
+- [x] T1 `scripts/contract_window.py` (read-only) with `inventory`, `golden` and `values`, run on
   `main`; commits `inventory.md` (with the candidate amount fields of every method, from the unit
   stated in each decimal field's description), `golden-impact.md`, `golden-impact.json` and
   `values-before.json` in this folder. Any row of the R30 table the script does not confirm, any
