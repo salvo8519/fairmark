@@ -314,15 +314,34 @@ pub fn method(id: &str) -> Result<&'static MethodInfo> {
 /// True when `pointer` names, in the input `input` of method `id`, a field that takes a whole
 /// number (an integer of the schema), not a decimal.
 pub(crate) fn takes_whole_number(id: &str, input: &Value, pointer: &str) -> bool {
-    let Ok(info) = method(id) else {
-        return false;
-    };
-    let schema = crate::reading::cached_schema(info.id, || {
+    internal_schema(id)
+        .is_some_and(|schema| crate::reading::takes_whole_number(&schema, input, pointer))
+}
+
+/// The input schema of method `id` as the engine reads it, built once per method: the
+/// published [`input_schema`] with the annotations only the reading uses (the amount marks,
+/// SPEC-0014 R29); `None` for an unknown method.
+pub(crate) fn internal_schema(id: &str) -> Option<std::sync::Arc<Value>> {
+    let info = method(id).ok()?;
+    Some(crate::reading::cached_schema(info.id, || {
         schema_of(info.id)
             .and_then(|s| serde_json::to_value(s).ok())
             .unwrap_or(Value::Null)
-    });
-    crate::reading::takes_whole_number(&schema, input, pointer)
+    }))
+}
+
+/// For an analysis `id`, the input schema of the method its input names and the value of
+/// `base_input`, which that method reads; `None` for any other method, or when the input names
+/// no known method or holds no `base_input`.
+pub(crate) fn base_input<'a>(
+    id: &str,
+    input: &'a Value,
+) -> Option<(std::sync::Arc<Value>, &'a Value)> {
+    if !id.starts_with("analysis.") {
+        return None;
+    }
+    let schema = internal_schema(input.get("method")?.as_str()?)?;
+    Some((schema, input.get(crate::reading::BASE_INPUT)?))
 }
 
 /// JSON Schema (2020-12) of a method's input.
@@ -607,35 +626,22 @@ fn rounded_on_reading(id: &str, input_json: &str) -> Vec<(String, String)> {
     let Ok(input) = serde_json::from_str::<Value>(input_json) else {
         return Vec::new();
     };
-    let schema_of_method = |id: &str| {
-        method(id).ok().map(|info| {
-            crate::reading::cached_schema(info.id, || {
-                schema_of(info.id)
-                    .and_then(|s| serde_json::to_value(s).ok())
-                    .unwrap_or(Value::Null)
-            })
-        })
-    };
     let mut found = Vec::new();
-    if let Some(schema) = schema_of_method(id) {
+    if let Some(schema) = internal_schema(id) {
         found.extend(crate::reading::rounded_on_reading(&schema, &input, ""));
     }
-    if id.starts_with("analysis.") {
-        if let (Some(inner), Some(base)) = (input["method"].as_str(), input.get("base_input")) {
-            if let Some(schema) = schema_of_method(inner) {
-                // Goal seek replaces the value of its variable in `base_input`: that value is
-                // never used, so its rounding is not reported (final review of #279).
-                let replaced = (id == "analysis.goal_seek")
-                    .then(|| input["variable_pointer"].as_str())
-                    .flatten()
-                    .map(|v| format!("/base_input{v}"));
-                found.extend(
-                    crate::reading::rounded_on_reading(&schema, base, "/base_input")
-                        .into_iter()
-                        .filter(|(pointer, _)| replaced.as_deref() != Some(pointer.as_str())),
-                );
-            }
-        }
+    if let Some((schema, base)) = base_input(id, &input) {
+        // Goal seek replaces the value of its variable in `base_input`: that value is never
+        // used, so its rounding is not reported (final review of #279).
+        let replaced = (id == "analysis.goal_seek")
+            .then(|| input["variable_pointer"].as_str())
+            .flatten()
+            .map(|v| format!("/base_input{v}"));
+        found.extend(
+            crate::reading::rounded_on_reading(&schema, base, "/base_input")
+                .into_iter()
+                .filter(|(pointer, _)| replaced.as_deref() != Some(pointer.as_str())),
+        );
     }
     found.sort_by(|a, b| crate::diagnostics::pointer_cmp(&a.0, &b.0));
     found

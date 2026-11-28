@@ -321,36 +321,61 @@ fn schema_documents_the_defaults() {
     }
 }
 
-/// Code review of #197: an explicit `null` is not a way to ask for the default; it is refused
-/// with `FM-E001`, the pointer and the fix, for every field with a documented default.
+/// SPEC-0014 R1 and R2 (replacing the refusal of the code review of #197): an explicit `null`
+/// for a field with a documented default reads as the absent key, so the default is applied and
+/// listed in `meta.defaults_applied`, and the result is the result of the input without the key.
 #[test]
-fn explicit_null_is_refused_for_defaulted_fields() {
-    let cases: Vec<(&str, Value)> = vec![
-        ("/timing", json!({"timing": null})),
-        ("/terminal", json!({"terminal": null})),
-        ("/cash_flow_terms", json!({"cash_flow_terms": null})),
-        ("/discount_rate_terms", json!({"discount_rate_terms": null})),
+fn explicit_null_takes_the_default_of_defaulted_fields() {
+    let cases: Vec<(&str, &str, Value)> = vec![
+        ("/timing", "timing", json!({"timing": null})),
+        ("/terminal", "terminal", json!({"terminal": null})),
+        (
+            "/cash_flow_terms",
+            "cash_flow_terms",
+            json!({"cash_flow_terms": null}),
+        ),
+        (
+            "/discount_rate_terms",
+            "discount_rate_terms",
+            json!({"discount_rate_terms": null}),
+        ),
         (
             "/stages/0/periods",
+            "periods",
             json!({"stages": [{"flows": FLOWS, "periods": null}]}),
         ),
         (
             "/stages/0/projection",
+            "projection",
             json!({"stages": [{"flows": FLOWS, "projection": null}]}),
         ),
     ];
-    for (pointer, patch) in cases {
+    for (pointer, key, patch) in cases {
         let mut v = minimal();
         for (k, x) in patch.as_object().unwrap() {
             v[k] = x.clone();
         }
-        let e = run("dcf.fcff", &v.to_string()).unwrap_err();
-        assert_eq!(e.code(), "FM-E001", "{pointer}");
-        let m = e.to_string();
-        assert!(m.contains(&format!("`{pointer}`")), "{pointer}: {m}");
+        let null = run("dcf.fcff", &v.to_string()).unwrap();
+        let mut absent = v.clone();
+        let parent = pointer.rsplit_once('/').unwrap().0;
+        absent
+            .pointer_mut(parent)
+            .unwrap()
+            .as_object_mut()
+            .unwrap()
+            .shift_remove(key);
+        assert_eq!(
+            null,
+            run("dcf.fcff", &absent.to_string()).unwrap(),
+            "{pointer}"
+        );
         assert!(
-            m.contains("leave the field out to use the default, or give a value"),
-            "{pointer}: {m}"
+            null["meta"]["defaults_applied"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|d| d["pointer"] == pointer),
+            "{pointer}"
         );
     }
 }

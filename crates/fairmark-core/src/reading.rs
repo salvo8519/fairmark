@@ -32,10 +32,13 @@ pub(crate) fn parse<M: crate::method::Method>(
     input_json: &str,
     source: Source,
 ) -> Result<M::Input> {
-    // Every decimal written with an exponent is read as its plain digits (ADR 0014 G7), so
-    // that `1e-30` is rounded and reported as `0.000…1` is, never refused for its form.
+    // A caller's text is prepared once before it is read (SPEC-0014 R1 to R5): a `null`
+    // member reads as an absent key, and a decimal written with an exponent as its plain
+    // digits. The engine's own inputs are built from a text already prepared.
     let normalised = match source {
-        Source::Caller => plain_exponents(&schema_value::<M::Input>(M::ID), input_json),
+        Source::Caller => normalise(&schema_value::<M::Input>(M::ID), input_json, |value| {
+            crate::registry::base_input(M::ID, value).map(|(schema, _)| schema)
+        }),
         Source::Engine => None,
     };
     let input_json = normalised.as_deref().unwrap_or(input_json);
@@ -267,18 +270,55 @@ pub(crate) fn plain_digits(text: &str) -> Option<String> {
     Some(if negative { format!("-{plain}") } else { plain })
 }
 
-/// `text` with every decimal of the input written with an exponent rewritten in plain
-/// digits, strings as strings and JSON numbers as numbers, nothing else changed; `None` when
-/// no decimal has an exponent or the text is not JSON. A decimal is recognised by the
-/// method's `schema`, so a label such as `"1e5"` is never touched.
-pub(crate) fn plain_exponents(schema: &Value, text: &str) -> Option<String> {
-    if !text.bytes().any(|b| b == b'e' || b == b'E') {
-        return None;
-    }
+/// The member of an analysis input that holds the input of the method it evaluates, read with
+/// the schema of that method.
+pub(crate) const BASE_INPUT: &str = "base_input";
+
+/// The one pass that prepares the text of a caller's input before it is read (SPEC-0014 R1 to
+/// R5, ADR 0014 G3 and G7), or `None` when it changes nothing or the text is not JSON:
+///
+/// 1. every member given as `null` whose key the object's schema defines is removed, at every
+///    depth where the schema walk knows the object (a choice is followed only where its branch
+///    is certain), so that it reads as an absent key: an optional field takes its default and
+///    is listed in `meta.defaults_applied`, a required field is reported as missing at its
+///    pointer with the fix of a missing field. A key the object does not define, or one given
+///    twice, keeps its `null`, so that it is refused as such. Array elements are never removed;
+/// 2. every decimal written with an exponent is rewritten in plain digits, strings as strings
+///    and JSON numbers as numbers, so that `1e-30` is rounded and reported as `0.000…1` is,
+///    never refused for its form. A decimal is recognised by the schema, so a label such as
+///    `"1e5"` is never touched.
+///
+/// `schema` is the input schema of the method; `inner` gives, from the input, the schema of the
+/// method whose input [`BASE_INPUT`] holds (an analysis), so that `base_input` is prepared as
+/// that method reads it. Nothing else changes: removing a member shifts no other pointer, and a
+/// rewritten decimal stays in its place. An input without `null` members and exponents keeps
+/// its text, so its `meta.input_hash` does not change (decision P2).
+pub(crate) fn normalise(
+    schema: &Value,
+    text: &str,
+    inner: impl Fn(&Value) -> Option<std::sync::Arc<Value>>,
+) -> Option<String> {
     let value: Value = serde_json::from_str(text).ok()?;
-    let walk = UnknownKeys {
+    let outer = UnknownKeys {
         root: schema,
         found: Vec::new(),
+    };
+    let inner_schema = inner(&value);
+    let base = UnknownKeys {
+        root: inner_schema.as_deref().unwrap_or(&Value::Null),
+        found: Vec::new(),
+    };
+    let base_value = value.get(BASE_INPUT).unwrap_or(&Value::Null);
+    // The walk, the tokens relative to its root and the value they are read in.
+    let walk_of = |tokens: &[String]| -> (&UnknownKeys<'_>, usize, &Value) {
+        match tokens.split_first() {
+            Some((first, rest))
+                if inner_schema.is_some() && first == BASE_INPUT && !rest.is_empty() =>
+            {
+                (&base, 1, base_value)
+            }
+            _ => (&outer, 0, &value),
+        }
     };
     let mut out = String::with_capacity(text.len());
     let mut scan = Scan {
@@ -288,12 +328,25 @@ pub(crate) fn plain_exponents(schema: &Value, text: &str) -> Option<String> {
         changed: false,
     };
     let mut path = Vec::new();
-    scan.value(&mut path, &mut |tokens, raw| {
+    let mut rewrite = |tokens: &[String], raw: &str| {
         let plain = plain_digits(raw)?;
-        walk.schema_at(tokens, &value)
+        let (walk, skip, root) = walk_of(tokens);
+        walk.schema_at(&tokens[skip..], root)
             .is_some_and(|field| walk.is_decimal(&field))
             .then_some(plain)
-    })?;
+    };
+    let mut absent = |tokens: &[String]| {
+        let (walk, skip, root) = walk_of(tokens);
+        let Some((key, parent)) = tokens[skip..].split_last() else {
+            return false;
+        };
+        let Some(Value::Object(map)) = root.pointer(&pointer(parent).unwrap_or_default()) else {
+            return false;
+        };
+        walk.schema_at(parent, root)
+            .is_some_and(|schema| walk.defines(&schema, map, key))
+    };
+    scan.value(&mut path, &mut rewrite, &mut absent)?;
     let end = text.len();
     scan.copy_to(end);
     let changed = scan.changed;
@@ -309,6 +362,9 @@ struct Scan<'a, 'o> {
 }
 
 type Rewrite<'f> = dyn FnMut(&[String], &str) -> Option<String> + 'f;
+
+/// True when the member at the tokens, given as `null`, reads as an absent key.
+type Absent<'f> = dyn FnMut(&[String]) -> bool + 'f;
 
 impl Scan<'_, '_> {
     fn bytes(&self) -> &[u8] {
@@ -342,35 +398,63 @@ impl Scan<'_, '_> {
         None
     }
 
-    fn value(&mut self, path: &mut Vec<String>, rewrite: &mut Rewrite<'_>) -> Option<()> {
+    fn value(
+        &mut self,
+        path: &mut Vec<String>,
+        rewrite: &mut Rewrite<'_>,
+        absent: &mut Absent<'_>,
+    ) -> Option<()> {
         self.skip_space();
         match *self.bytes().get(self.at)? {
             b'{' => {
+                let start = self.out.len();
                 self.copy_to(self.at + 1);
+                // Each member as copied: its text in `out`, its key, and whether it is a `null`
+                // that reads as an absent key.
+                let mut members: Vec<(std::ops::Range<usize>, String, bool)> = Vec::new();
                 loop {
                     self.skip_space();
                     if self.bytes().get(self.at) == Some(&b'}') {
                         self.copy_to(self.at + 1);
-                        return Some(());
+                        break;
                     }
+                    let member = self.out.len();
                     let end = self.string_end()?;
                     let key: String = serde_json::from_str(&self.text[self.at..end]).ok()?;
                     self.copy_to(end);
                     self.skip_space();
                     self.copy_to(self.at + 1); // ':'
-                    path.push(key);
-                    self.value(path, rewrite)?;
+                    path.push(key.clone());
+                    let value_at = self.out.len();
+                    self.value(path, rewrite, absent)?;
+                    let removed = self.out[value_at..].trim() == "null" && absent(path);
                     path.pop();
+                    members.push((member..self.out.len(), key, removed));
                     self.skip_space();
                     match *self.bytes().get(self.at)? {
                         b',' => self.copy_to(self.at + 1),
                         b'}' => {
                             self.copy_to(self.at + 1);
-                            return Some(());
+                            break;
                         }
                         _ => return None,
                     }
                 }
+                // A key given twice keeps its `null`: the repeated key is refused as such.
+                let once = |key: &str| members.iter().filter(|(_, k, _)| k == key).count() == 1;
+                if members.iter().any(|(_, k, removed)| *removed && once(k)) {
+                    let kept: Vec<String> = members
+                        .iter()
+                        .filter(|(_, k, removed)| !(*removed && once(k)))
+                        .map(|(range, _, _)| self.out[range.clone()].to_owned())
+                        .collect();
+                    self.out.truncate(start);
+                    self.out.push('{');
+                    self.out.push_str(&kept.join(","));
+                    self.out.push('}');
+                    self.changed = true;
+                }
+                Some(())
             }
             b'[' => {
                 self.copy_to(self.at + 1);
@@ -382,7 +466,7 @@ impl Scan<'_, '_> {
                         return Some(());
                     }
                     path.push(index.to_string());
-                    self.value(path, rewrite)?;
+                    self.value(path, rewrite, absent)?;
                     path.pop();
                     index += 1;
                     self.skip_space();
@@ -2102,6 +2186,24 @@ impl UnknownKeys<'_> {
         (keys.len() >= 2).then_some(keys)
     }
 
+    /// True when the object `map` under `schema` defines the property `key`: in the branch of a
+    /// choice when it is certain, otherwise in every branch, as the tag of an internally tagged
+    /// choice is (a key whose meaning depends on an uncertain branch is not known).
+    fn defines(&self, schema: &Value, map: &serde_json::Map<String, Value>, key: &str) -> bool {
+        if let Some(shape) = self.object_shape(schema, map) {
+            return shape.properties.contains_key(key);
+        }
+        let objects: Vec<Value> = self
+            .branches(schema)
+            .into_iter()
+            .filter(|b| has_type(b, "object") || b.get("properties").is_some())
+            .collect();
+        !objects.is_empty()
+            && objects
+                .iter()
+                .all(|b| self.shape(b).properties.contains_key(key))
+    }
+
     /// The schema of the value at `tokens`, following the input where a choice must be made.
     fn schema_at(&self, tokens: &[String], value: &Value) -> Option<Value> {
         let mut schema = self.resolve(self.root);
@@ -2566,12 +2668,24 @@ mod tests {
                 assert!(!r.text().contains(other.text()), "{r:?} contains {other:?}");
             }
         }
-        let err = crate::registry::run(
-            "dcf.fcff",
-            r#"{"stages": [{"flows": [1]}], "wacc": "0.1", "timing": null}"#,
-        )
-        .unwrap_err();
-        assert_eq!(err.details().reason, Some(Reason::Type));
+    }
+
+    /// SPEC-0014 R1 and R2: a defaulted field of the DCF given as `null`, once refused (SPEC-0001
+    /// Decision 24), reads as the absent key: its default is applied and reported.
+    #[test]
+    fn a_null_defaulted_field_takes_its_default() {
+        let absent = r#"{"stages": [{"flows": [1]}], "wacc": "0.1"}"#;
+        let null = r#"{"stages": [{"flows": [1]}], "wacc": "0.1", "timing": null}"#;
+        let (absent, null) = (
+            crate::registry::run("dcf.fcff", absent).unwrap(),
+            crate::registry::run("dcf.fcff", null).unwrap(),
+        );
+        assert_eq!(null, absent);
+        assert!(null["meta"]["defaults_applied"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|d| d["pointer"] == "/timing"));
     }
 
     /// Maintainer instruction of 2026-11-09 (item A): the walk for unknown keys never reports a
@@ -2831,6 +2945,47 @@ mod tests {
             expected.map(|(c, p)| (c.to_owned(), p.to_owned())),
             "{order:?}"
         );
+    }
+
+    /// `reading::normalise`: a `null` member the object does not define, or one given twice,
+    /// keeps its `null` and is refused as such; a `null` at a defined key and a decimal written
+    /// with an exponent are prepared in `base_input` with the schema of the method it is read by.
+    #[test]
+    fn normalise_removes_only_the_null_members_the_schema_defines() {
+        let refused = |text: &str| {
+            let e = crate::registry::run("tvm.npv", text).unwrap_err();
+            refusals(e)
+                .iter()
+                .map(|e| (e["pointer"].clone(), e["reason"].clone()))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            refused(r#"{"rate": "0.1", "cash_flows": ["1"], "zz": null}"#),
+            [(Value::from("/zz"), Value::from("unknown_field"))]
+        );
+        assert_eq!(
+            refused(r#"{"rate": "0.1", "rate": null, "cash_flows": ["1"]}"#),
+            [(Value::from("/rate"), Value::from("duplicate"))]
+        );
+        let sensitivity = |base: Value| {
+            serde_json::json!({
+                "method": "tvm.npv", "base_input": base, "output_pointer": "/npv",
+                "rows": {"variable_pointer": "/rate", "values": ["0.05", "0.1"]}
+            })
+        };
+        let plain = run(
+            "analysis.sensitivity",
+            &sensitivity(serde_json::json!({"rate": "0.1", "cash_flows": ["-100", "60"]})),
+        );
+        let prepared = run(
+            "analysis.sensitivity",
+            &sensitivity(serde_json::json!({"rate": "0.1", "cash_flows": ["-1e2", "60"]})),
+        );
+        assert_eq!(prepared["value"], plain["value"]);
+        let base = serde_json::json!({"rate": "0.1", "cash_flows": ["-100", "60"], "zz": null});
+        let e = crate::registry::run("analysis.sensitivity", &sensitivity(base).to_string())
+            .unwrap_err();
+        assert_eq!(refusals(e)[0]["pointer"], "/base_input/zz");
     }
 
     #[test]
