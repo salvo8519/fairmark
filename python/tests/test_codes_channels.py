@@ -131,19 +131,25 @@ def resource_uri(kind: str | None, code: str | None) -> str | None:
     return RESOURCE_BY_KIND.get(kind)
 
 
+async def read_resource(uri: str) -> Any:
+    """The result of reading `uri` through an MCP client, or the `MCPError` it raised: the
+    client raises it inside its task group, so it is caught before the client closes."""
+    async with Client(mcp_server._build_server()) as client:
+        try:
+            return await client.read_resource(uri)
+        except MCPError as err:
+            return err
+
+
 def via_mcp_resource(kind: str | None, code: str | None) -> Answer | None:
     uri = resource_uri(kind, code)
     if uri is None:
         return None  # no resource carries both filters, or an unknown kind
 
-    async def read() -> Any:
-        async with Client(mcp_server._build_server()) as client:
-            return await client.read_resource(uri)
-
-    try:
-        result = anyio.run(read)
-    except MCPError as err:
-        return "error", err.data
+    result = anyio.run(read_resource, uri)
+    if isinstance(result, MCPError):
+        # A refusal is a JSON-RPC error whose `data` is the whole error report.
+        return "error", result.data
     (content,) = result.contents
     assert content.uri == uri
     assert content.mime_type == "application/json"
@@ -332,12 +338,11 @@ def test_the_tool_refuses_arguments_it_does_not_define(arguments: Any) -> None:
 
 
 def test_an_unknown_resource_is_refused() -> None:
-    async def read() -> Any:
-        async with Client(mcp_server._build_server()) as client:
-            return await client.read_resource("fairmark://nothing")
-
-    with pytest.raises(MCPError):
-        anyio.run(read)
+    refusal = anyio.run(read_resource, "fairmark://nothing")
+    assert isinstance(refusal, MCPError)
+    assert refusal.data["code"] == "FM-E001"
+    assert refusal.data["reason"] == "enum"
+    assert "fairmark://codes/{code}" in refusal.data["expected"]
 
 
 def test_an_unknown_method_tool_is_still_fm_e007() -> None:

@@ -30,7 +30,7 @@ def test_mcp_without_the_extra_says_how_to_install_it(
 
 def test_mcp_lists_all_tools_by_default() -> None:
     listed = anyio.run(mcp_server.list_tools)
-    assert len(listed) == len(METHODS)
+    assert len(listed) == len(METHODS) + 1  # and the code catalogue, SPEC-0014 R14
     assert all("examples" in t.input_schema for t in listed)
 
 
@@ -47,7 +47,8 @@ def test_mcp_areas_and_compact() -> None:
         return await mcp_server.list_tools(areas=["statements"], compact=True)
 
     tools_ = anyio.run(listed)
-    assert [t.name for t in tools_] == ["fairmark_statements_reorganise"]
+    # The code catalogue is listed whatever `areas` selects (decision P14).
+    assert [t.name for t in tools_] == ["fairmark_statements_reorganise", "fairmark_codes"]
     assert '"default": null' not in json.dumps(tools_[0].input_schema)
 
 

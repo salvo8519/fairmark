@@ -1,4 +1,6 @@
-"""MCP server exposing every Fairmark method as a tool.
+"""MCP server exposing every Fairmark method as a tool, and the code catalogue as the tool
+``fairmark_codes`` and the resources ``fairmark://codes``, ``fairmark://codes/errors``,
+``fairmark://codes/warnings`` and ``fairmark://codes/{code}``.
 
 Two transports:
 
@@ -25,7 +27,7 @@ from collections.abc import Iterable
 from typing import Any
 
 from . import ENGINE_VERSION, tools
-from ._core import methods
+from ._core import FairmarkError, codes, methods
 from ._logging import configure, log_event
 
 INSTRUCTIONS = (
@@ -39,7 +41,8 @@ INSTRUCTIONS = (
     "description says 'Status: preview' has not completed independent verification: tell "
     "the user when a result comes from it. A refused call returns error.pointer (the "
     "argument to correct), error.reason, error.expected and error.fix: correct every entry of "
-    "error.errors before calling again."
+    "error.errors before calling again. The meaning and the fix of every error and warning "
+    "code are in the tool fairmark_codes and the resource fairmark://codes."
 )
 
 logger = logging.getLogger("fairmark.mcp")
@@ -48,7 +51,8 @@ logger = logging.getLogger("fairmark.mcp")
 async def list_tools(*, areas: Iterable[str] | None = None, compact: bool = False) -> list[Any]:
     """One MCP tool per method, with its status and version in `_meta`: `fairmark/status`
     (ADR 0012) and `fairmark/method_version` (ADR 0014 G8). A client compares the version with
-    `meta.method_version` of each result to notice that the method changed.
+    `meta.method_version` of each result to notice that the method changed. The tool
+    `fairmark_codes` (the code catalogue, not a method) is always listed and has no `_meta`.
 
     ``areas`` and ``compact`` are passed to ``fairmark.tools.definitions``.
     """
@@ -63,10 +67,14 @@ async def list_tools(*, areas: Iterable[str] | None = None, compact: bool = Fals
             annotations=types.ToolAnnotations(
                 read_only_hint=True, idempotent_hint=True, open_world_hint=False
             ),
-            _meta={
-                "fairmark/status": catalogue[d["name"]]["status"],
-                "fairmark/method_version": catalogue[d["name"]]["version"],
-            },
+            _meta=(
+                {
+                    "fairmark/status": catalogue[d["name"]]["status"],
+                    "fairmark/method_version": catalogue[d["name"]]["version"],
+                }
+                if d["name"] in catalogue
+                else None
+            ),
         )
         for d in tools.definitions(compact=compact, areas=areas)
     ]
@@ -97,6 +105,98 @@ def call_tool(name: str, arguments: Any) -> Any:
     )
 
 
+CODES_URI = "fairmark://codes"
+"""The resource of the whole code catalogue (SPEC-0014 R14, decision P5)."""
+
+# The resources of one kind: the last segment of the URI and the kind it selects.
+_KIND_RESOURCES = {"errors": "error", "warnings": "warning"}
+_CODE_TEMPLATE = CODES_URI + "/{code}"
+_JSON = "application/json"
+
+
+def list_resources() -> list[Any]:
+    """The resources of the code catalogue: the whole catalogue, its errors and its warnings.
+    One entry is read through the template of ``list_resource_templates``."""
+    from mcp import types
+
+    return [
+        types.Resource(
+            uri=CODES_URI,
+            name="codes",
+            title="Fairmark code catalogue",
+            description="Every error code (FM-Ennn) and warning code (FM-Wnnn): meaning, "
+            "reasons, fix, methods and the engine version that introduced it.",
+            mime_type=_JSON,
+        ),
+        *(
+            types.Resource(
+                uri=f"{CODES_URI}/{segment}",
+                name=f"codes-{segment}",
+                title=f"Fairmark {kind} codes",
+                description=f"The {kind} codes of the Fairmark code catalogue.",
+                mime_type=_JSON,
+            )
+            for segment, kind in _KIND_RESOURCES.items()
+        ),
+    ]
+
+
+def list_resource_templates() -> list[Any]:
+    """The template of one entry of the code catalogue, ``fairmark://codes/{code}``."""
+    from mcp import types
+
+    return [
+        types.ResourceTemplate(
+            uri_template=_CODE_TEMPLATE,
+            name="code",
+            title="One Fairmark code",
+            description="One entry of the code catalogue, for example fairmark://codes/FM-E004; "
+            "an unknown code is refused with error FM-E028.",
+            mime_type=_JSON,
+        )
+    ]
+
+
+def _resource_filters(uri: str) -> tuple[str | None, str | None]:
+    """The filters ``(kind, code)`` a catalogue URI names. An URI outside the catalogue is
+    refused with ``FM-E001`` ``enum``, the resource forms in ``expected``."""
+    if uri == CODES_URI:
+        return None, None
+    segment = uri.removeprefix(CODES_URI + "/") if uri.startswith(CODES_URI + "/") else ""
+    if segment in _KIND_RESOURCES:
+        return _KIND_RESOURCES[segment], None
+    if segment and "/" not in segment:
+        return None, segment
+    expected = [CODES_URI, *(f"{CODES_URI}/{s}" for s in _KIND_RESOURCES), _CODE_TEMPLATE]
+    message = f"unknown resource: {uri}"
+    report = {"code": "FM-E001", "message": message, "reason": "enum", "expected": expected}
+    raise FairmarkError("FM-E001", message, report)
+
+
+def read_resource(uri: str) -> Any:
+    """One read of a catalogue resource: the engine's catalogue response as JSON text. A
+    refusal (an unknown code is ``FM-E028``) is the JSON-RPC error ``-32602`` (invalid params)
+    whose ``data`` is the whole error report, as the tool returns it in ``error``."""
+    from mcp import types
+    from mcp.shared.exceptions import MCPError
+    from mcp.types import INVALID_PARAMS
+
+    try:
+        kind, code = _resource_filters(uri)
+        response = codes(kind=kind, code=code)
+    except FairmarkError as err:
+        log_event(logger, "resource_read", uri=uri, outcome=err.code)
+        raise MCPError(INVALID_PARAMS, err.message, err.report) from None
+    log_event(logger, "resource_read", uri=uri, outcome="ok")
+    return types.ReadResourceResult(
+        contents=[
+            types.TextResourceContents(
+                uri=uri, mime_type=_JSON, text=json.dumps(response, ensure_ascii=False)
+            )
+        ]
+    )
+
+
 MISSING_EXTRA = 'The MCP server needs the extra: pip install "fairmark[mcp]"'
 
 
@@ -124,12 +224,24 @@ def _build_server(areas: Iterable[str] | None = None, compact: bool = False) -> 
     async def on_call_tool(ctx: Any, params: Any) -> Any:
         return call_tool(params.name, params.arguments or {})
 
+    async def on_list_resources(ctx: Any, params: Any) -> Any:
+        return types.ListResourcesResult(resources=list_resources())
+
+    async def on_list_resource_templates(ctx: Any, params: Any) -> Any:
+        return types.ListResourceTemplatesResult(resource_templates=list_resource_templates())
+
+    async def on_read_resource(ctx: Any, params: Any) -> Any:
+        return read_resource(params.uri)
+
     return Server(
         "fairmark",
         version=ENGINE_VERSION,
         instructions=INSTRUCTIONS,
         on_list_tools=on_list_tools,
         on_call_tool=on_call_tool,
+        on_list_resources=on_list_resources,
+        on_list_resource_templates=on_list_resource_templates,
+        on_read_resource=on_read_resource,
     )
 
 
