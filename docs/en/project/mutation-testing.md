@@ -93,18 +93,19 @@ run. A run is split into shards so that each fits its budget:
 
 | Run | Run minutes per shard | Mutants per shard | Maximum shards | Job limit |
 | --- | --- | --- | --- | --- |
-| Pull request | 30 | 54 | 8 | 40 minutes |
-| Weekly slice | 45 | 84 | 4 | 55 minutes |
+| Pull request | 30 | 46 | 8 | 40 minutes |
+| Weekly slice | 45 | 72 | 4 | 55 minutes |
 
-With `seconds_per_mutant` = 30, `baseline_minutes` = 3 and `setup_minutes` = 10. The summary of
-every run prints the mean time per mutant it measured: when it moves away from
-`seconds_per_mutant`, update the estimate (and the slices if needed) in a pull request.
+With `seconds_per_mutant` = 35 (33 s measured in November 2026), `baseline_minutes` = 3 and
+`setup_minutes` = 10. The summary of every run prints the mean time per mutant it measured:
+when it moves away from `seconds_per_mutant`, update the estimate (and the slices if needed) in
+a pull request. A slice that fitted 3 shards at the earlier estimate of 30 s fits 4 at 35 s.
 
 ## Weekly rotation
 
 The weekly workflow tests one slice of the core. The slices are listed in
 `tests/mutants/budget.toml`: groups of source files of the core, each sized to fit the weekly
-budget (at most 3 shards today). A large file is split into parts: with `parts = 3`
+budget (at most 4 shards). A large file is split into parts: with `parts = 3`
 (`reading.rs`), part k tests the mutants k, k + 3, k + 6, ... of its list, round-robin. The
 slice of a week is number w mod n, where w counts the ISO weeks (Monday to Sunday, UTC) since
 Monday 5 January 1970 and n is the number of slices after the parts are expanded.
