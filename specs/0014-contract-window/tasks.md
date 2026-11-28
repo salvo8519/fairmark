@@ -109,14 +109,14 @@ C documentation (`docs/`, `i18n/`, `changes/`).
   multiple, `"1.025"` as a rate, `"0.095"`, `"1.5"`, `"12.5000"` and the JSON number `12.500`
   raise nothing; over the golden inputs, FM-W018 only at marked fields [R28, R29; AC20, AC34 in
   part]
-- [ ] T17 [P] Lane B, `python/tests/test_floats.py`: a nested float and an array element through
+- [x] T17 [P] Lane B, `python/tests/test_floats.py`: a nested float and an array element through
   `fairmark.run`, `fairmark.run_json` and a helper raise one `FM-W017` at their pointer; `int`,
   `Decimal` and `str` raise nothing; same `value` and `meta.input_hash` as the shortest decimal
   text; identical warnings and conventions through the SDK, function calling, MCP and LangChain
   [R33; AC22 to AC25]
 
 ### Implementation
-- [ ] T18 [P] Lane B: the Python golden runner loads YAML decimals as `Decimal`; the order rule
+- [x] T18 [P] Lane B: the Python golden runner loads YAML decimals as `Decimal`; the order rule
   of `test_golden_conformance.py` places `FM-W018` after `FM-W001` and before `FM-W017`
   (decision P9). No golden file changes [R29, R33]
 - [ ] T19 Lane A: `reading::normalise`, one pass for `Source::Caller`: `null` members of
@@ -128,7 +128,7 @@ C documentation (`docs/`, `i18n/`, `changes/`).
 - [ ] T21 Lane A: the fix of R28 in `grammar_error`; `FM-W018` declared in `diagnostics.rs`, its
   catalogue entry in `codes.rs`, emitted by `registry::read_findings` beside `FM-W001` at amount
   fields only, in the order of decision P9 [R28, R29]
-- [ ] T22 Lane B: `float_pointers` moved to `_core.py`; `_run_text` passes the pointers of every
+- [x] T22 Lane B: `float_pointers` moved to `_core.py`; `_run_text` passes the pointers of every
   float of a mapping input, merged with `binary_floats`; `tools.dispatch` reuses it [R33]
 
 ### Documentation (lane C, after T21 and T22)
