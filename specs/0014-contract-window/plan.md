@@ -4,7 +4,7 @@ Status: active (SPEC-0014 approved by the maintainer on 2026-11-28). Issues #352
 The spec is the source of truth; this plan says how, in which order and in which pull requests.
 The points where the spec read two ways, or did not match the code, were answered by the
 maintainer on 2026-11-28; they are listed in "Decisions of 2026-11-28" at the end, and each
-design choice that rests on one names it ("decision Pn"). Decision P10 amended the spec (R29,
+design choice that rests on one names it ("decision P<n>"). Decision P10 amended the spec (R29,
 AC20, AC34, decision 20 of the spec).
 
 ## Delivery: four pull requests, one version bump

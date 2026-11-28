@@ -2,7 +2,7 @@
 
 Status: active (SPEC-0014 approved on 2026-11-28, amended the same day by decision 20 of the
 spec). Issues #352, #266, #263. Plan: `plan.md`; the maintainer's answers to its open points are
-in its section "Decisions of 2026-11-28", cited below as "decision Pn".
+in its section "Decisions of 2026-11-28", cited below as "decision P<n>".
 
 Rules: test first (a test task is committed failing, or shown to fail on a mutation when the
 property already holds, before the task that makes it pass); one task per commit; `[P]` tasks
