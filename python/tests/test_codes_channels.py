@@ -79,7 +79,9 @@ def via_cli(kind: str | None, code: str | None) -> Answer | None:
     if kind not in flags:
         return None  # the CLI has a flag per kind: an unknown kind cannot be written
     args = [str(cli_binary()), "codes", *flags[kind], *([code] if code else [])]
-    done = subprocess.run(args, capture_output=True, text=True, check=False)
+    # The CLI writes UTF-8 on every platform; the locale encoding of Windows (cp1252 before
+    # Python 3.15) would misread a character such as the minus sign.
+    done = subprocess.run(args, capture_output=True, encoding="utf-8", check=False)
     if done.returncode == 0:
         return "ok", json.loads(done.stdout)
     return "error", json.loads(done.stderr)["error"]
