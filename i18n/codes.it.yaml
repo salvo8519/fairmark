@@ -1,0 +1,254 @@
+# Italian `meaning` and `fix` of every code of the catalogue (SPEC-0014 R17, decision 14),
+# keyed by code. The English text lives only in the core (crates/fairmark-core/src/codes.rs and
+# the warning declarations of diagnostics.rs); scripts/codes_reference.py writes the generated
+# tables of docs/it/reference/errors.md and warnings.md from it, and scripts/i18n.py check fails
+# when a code is missing here or one is listed that the catalogue does not hold. Terms follow
+# i18n/glossary.yaml.
+FM-E001:
+  meaning: 'Input non valido: tipo errato, campo obbligatorio mancante, campo sconosciuto, campo indicato
+    due volte, valore sconosciuto di una scelta; il messaggio indica il campo con il suo JSON Pointer
+    e riporta i valori ammessi, per esempio ``invalid input at `/terminal/tv.gordon/first_flow`: missing
+    required field `first_flow`; add it`` o ``invalid input at `/stages/0/projection`: unknown variant
+    `constant`, expected one of `given`, `constant_growth`, `linear_decline` ``; solo un testo JSON malformato
+    (un errore di sintassi, un input troncato) indica invece la riga e la colonna. Inoltre: in `dates.schedule`
+    e nella `timeline` di `series.project`, entrambi `frequency` e `period_months` (in `dates.schedule`
+    anche nessuno dei due; il messaggio indica entrambi i pointer), un `period_months` pari a 0, oppure
+    un `number_of_periods` fuori dall''intervallo da 1 a 10000; in `series.project`, un tasso di crescita
+    pari a −1 o inferiore, come indicato o dopo la conversione (indicato con il suo pointer, per esempio
+    `/growth/per_period/growth_rates/1`), una lista `per_period` senza un tasso per ogni passo di crescita,
+    un `growth_basis` mancante o non applicabile, e un `timing` mancante con una `timeline` di tipo `schedule`
+    o indicato con una `timeline` di tipo `periods`'
+  fix: 'Correggi il campo indicato dal pointer: aggiungi un campo mancante, elimina o rinomina un campo
+    sconosciuto, usa uno dei valori elencati; indica esattamente uno tra `frequency` e `period_months`;
+    `fairmark schema <method>` fornisce l''input completo'
+FM-E002:
+  meaning: Serie di flussi di cassa vuota
+  fix: Fornisci almeno un flusso di cassa
+FM-E003:
+  meaning: 'Tasso fuori intervallo: il tasso per periodo, o per periodo di capitalizzazione, è pari o
+    inferiore a −100%; il messaggio indica il tasso con il suo JSON Pointer, per esempio `/wacc_per_period/3`
+    o `/inflation` nel DCF o `/finance_rate` in `tvm.mirr`; nel DCF un tasso convertito con l''inflazione
+    attesa che raggiunge −100% (possibile solo al limite dell''intervallo dei decimali) mantiene il pointer
+    del tasso fornito e aggiunge l''inflazione con cui è stato convertito; per un tasso nominale con $m$
+    periodi di capitalizzazione all''anno (`rates.convert`, `tvm.xnpv`, `loans.*`) il messaggio indica
+    il tasso, per esempio `/rate`, e la regola applicabile: il tasso per periodo di capitalizzazione $r/m$
+    deve essere maggiore di −1, quindi il tasso deve essere maggiore di $-m$; `tvm.irr` e `tvm.xirr` applicano
+    la stessa regola a `guess`, prima di ogni iterazione, e indicano `/guess`'
+  fix: 'I tassi sono frazioni decimali: 10% è `0.10`; un tasso nominale con capitalizzazione è verificato
+    per periodo di capitalizzazione ($r/m$)'
+FM-E004:
+  meaning: Crescita ≥ tasso di attualizzazione (valore terminale, rendita perpetua); nel DCF e in `tvm.perpetuity`
+    il messaggio indica la crescita e il tasso con i loro JSON Pointer; nel DCF, quando il tasso terminale
+    è stato convertito con l'inflazione attesa, indica anche il campo dell'inflazione
+  fix: Il modello di Gordon richiede g < r; per un tasso terminale convertito, verificare anche l'inflazione
+    attesa
+FM-E005:
+  meaning: L'algoritmo del TIR o dell'XIRR non converge; il messaggio indica l'algoritmo
+  fix: 'Il tasso può trovarsi fuori dall''intervallo dei decimali o lontano da `guess`: indica un `guess`
+    vicino al tasso atteso'
+FM-E006:
+  meaning: '`cash_flows` non contiene alcun importo positivo o alcun importo negativo'
+  fix: TIR, XIRR e MIRR richiedono sia uscite sia entrate
+FM-E007:
+  meaning: Metodo o tool sconosciuto
+  fix: Vedi `fairmark methods`
+FM-E008:
+  meaning: Overflow aritmetico
+  fix: Input fuori da un intervallo realistico
+FM-E009:
+  meaning: 'Data non valida: malformata, inesistente (`2023-02-29`) o fuori dall''intervallo 1900-01-01
+    - 2199-12-31; una data letta dall''input è indicata con il suo JSON Pointer, per esempio `/cash_flows/1/date`;
+    uno schedule (`dates.schedule`, oppure la `timeline` di tipo `schedule` di `series.project` in `/timeline/schedule/number_of_periods`)
+    la cui data di fine generata cade dopo il 2199-12-31 è indicato in `/number_of_periods`, con la prima
+    data fuori intervallo e l''ultimo periodo che rientra'
+  fix: Scrivi le date in formato ISO 8601 `YYYY-MM-DD` entro l'intervallo supportato; per uno schedule,
+    indica meno periodi o una lunghezza del periodo più breve
+FM-E010:
+  meaning: Un flusso ha una data anteriore alla data di valutazione
+  fix: Sposta la data di valutazione alla data del primo flusso o prima, oppure omettila per usare la
+    data del primo flusso
+FM-E011:
+  meaning: 'Nessun tasso unico può essere isolato: più tassi annullano il valore attuale, è possibile
+    una radice multipla, oppure i cambi di segno dei flussi indicano che esiste un altro tasso; il messaggio
+    elenca gli intervalli'
+  fix: 'Il TIR è ambiguo: usa `tvm.npv` al costo del capitale, oppure `tvm.mirr` con tassi espliciti'
+FM-E012:
+  meaning: 'Errore interno: un difetto di Fairmark, non dell''input'
+  fix: Segnalarlo con l'`input_hash`; l'input non serve mai
+FM-E013:
+  meaning: 'Ricerca obiettivo: l''output meno il valore obiettivo ha lo stesso segno a entrambi gli estremi
+    dell''intervallo di ricerca'
+  fix: Amplia l'intervallo di ricerca in modo che il valore obiettivo sia compreso tra gli output ai due
+    estremi
+FM-E014:
+  meaning: La ricerca obiettivo non ha raggiunto la tolleranza entro `max_iterations`; restituito anche
+    quando l'output salta oltre il valore obiettivo (discontinuità)
+  fix: Aumenta `max_iterations` o la tolleranza; verifica che l'output sia continuo nella variabile
+FM-E015:
+  meaning: Un puntatore di un'analisi (`variable`, `output` o il `pointer` di una modifica di scenario)
+    non si risolve in un decimale
+  fix: Usa un JSON Pointer RFC 6901 a un campo decimale esistente, ad esempio `/discount_rate`
+FM-E016:
+  meaning: L'analisi richiede più di 10.000 valutazioni del metodo interno, oppure più di 1.000.000 di
+    valutazioni × valori in `base_input`
+  fix: Suddividi la richiesta in tabelle più piccole o riduci l'input interno
+FM-E017:
+  meaning: A un metodo di analisi è stato chiesto di valutare un altro metodo di analisi
+  fix: Esegui direttamente l'analisi interna; le analisi non si annidano
+FM-E018:
+  meaning: 'Un input del valore terminale è fuori dal suo dominio economico: rendimento del nuovo capitale
+    investito o tasso di capitalizzazione pari a zero o negativi, multiplo o grandezza di riferimento
+    pari a zero o negativi, orizzonte finito fuori dall''intervallo da 1 a 10.000 periodi, H negativo,
+    oppure valore di realizzo, passività, costo di liquidazione o imposte sulle plusvalenze negativi'
+  fix: Controlla il segno e l'unità del campo indicato nel messaggio; le obbligazioni vanno in `liabilities`,
+    non come attività negative
+FM-E019:
+  meaning: 'Grandezze enterprise ed equity mescolate: un confronto di valori terminali dichiarato su un
+    approccio contiene un multiplo di uscita, un reddito normalizzato o una liquidazione dell''altro approccio,
+    oppure la tecnica del valore terminale di un DCF è un multiplo di uscita, un reddito normalizzato
+    o una liquidazione dell''altro approccio (P/E e P/BV sono equity side; EV/EBITDA, EV/EBIT, EV/Sales
+    sono asset side; `dcf.fcff` è asset side, `dcf.fcfe` è equity side); `tv.value_driver` in `dcf.fcfe`
+    (i suoi parametri, NOPAT e RONIC, sono grandezze a livello d''impresa, SPEC-0001 Decision 23); una
+    posizione finanziaria netta fornita a `dcf.fcfe`, i cui FCFE includono già il debito'
+  fix: 'Usa un solo approccio: un multiplo enterprise in un confronto asset side o in `dcf.fcff`, il P/E
+    o il P/BV in un confronto equity side o in `dcf.fcfe`, e dichiara un reddito normalizzato o una liquidazione
+    sull''approccio del confronto o del DCF; con `dcf.fcfe`, elimina la posizione finanziaria netta e
+    indica in `non_operating_assets` la liquidità che i FCFE non riflettono, oppure valuta l''enterprise
+    value con `dcf.fcff`'
+FM-E020:
+  meaning: 'Balloon fuori intervallo: negativo, non inferiore al capitale, oppure indicato con un piano
+    `bullet`'
+  fix: Indica un balloon di almeno 0 e inferiore al capitale; omettilo per `bullet`
+FM-E021:
+  meaning: 'La rata non rimborsa mai il finanziamento: è pari a 0 o negativa, oppure non supera la quota
+    interessi del primo periodo, qualunque sia il segno del tasso'
+  fix: Aumenta `instalment` oltre 0 e oltre tasso periodico × capitale (per rate anticipate, tasso periodico
+    × capitale / (1 + tasso periodico))
+FM-E022:
+  meaning: Preammortamento non inferiore al numero delle rate, oppure indicato con un piano `bullet`
+  fix: Indica meno periodi di preammortamento che rate; omettili per `bullet`, che prevede solo interessi
+    fino all'ultima rata
+FM-E023:
+  meaning: Con l'arrotondamento, il debito residuo diventerebbe negativo prima dell'ultimo periodo, oppure
+    la rettifica dell'ultima rata renderebbe negativa l'ultima quota capitale o l'ultima rata
+  fix: Arrotonda a più decimali, oppure verifica che il finanziamento sia abbastanza grande per l'arrotondamento
+    scelto
+FM-E024:
+  meaning: I flussi di cassa e i tassi di attualizzazione di un DCF sono dichiarati in termini diversi
+    (`nominal` e `real`) e non è fornita l'inflazione attesa
+  fix: Fornire l'inflazione attesa (`inflation`, oppure `inflation_per_period` con `terminal_inflation`),
+    in modo che i tassi di attualizzazione siano convertiti nei termini dei flussi di cassa con la relazione
+    di Fisher esatta; oppure esprimere i tassi di attualizzazione o i flussi di cassa negli stessi termini,
+    in modo che `cash_flow_terms` coincida con `discount_rate_terms`. Quando uno dei due non è fornito,
+    assume il valore predefinito `nominal`; il messaggio lo indica insieme al valore da fornire
+FM-E025:
+  meaning: 'Un conteggio di un DCF non corrisponde agli stage: uno stage `given` con più o meno flussi
+    dei suoi `periods`, tassi o inflazione attesa per periodo non uno per ogni periodo dell''orizzonte
+    esplicito, un base flow (flusso dell''anno base) mancante per un primo stage generato, oppure fornito
+    quando il primo stage è `given`'
+  fix: Fornire esattamente un flusso, un tasso o un'inflazione per periodo, come indica il messaggio;
+    fornire `base_flow` solo quando il primo stage è `constant_growth` o `linear_decline`
+FM-E026:
+  meaning: 'Il bilancio non quadra (`statements.reorganise`): un totale fornito differisce dalla somma
+    delle sue componenti, un valore netto dal lordo meno il fondo, il totale attivo dal totale passivo
+    e patrimonio netto, l''utile della voce A.IX del patrimonio netto dalla voce 21 del conto economico,
+    una parte "di cui" (compresa B10 c, o in sua assenza B10 a e b, entro B10 a-c) o un importo esigibile
+    oltre l''esercizio successivo supera il suo aggregato, la ripartizione di un override non somma all''aggregato
+    dell''anno, gli importi esigibili oltre l''esercizio successivo delle parti di una ripartizione dei
+    debiti verso soci per finanziamenti superano una parte o differiscono da quello dei debiti verso soci,
+    un totale della forma riclassificata differisce dal valore derivato secondo l''Appendice B, il totale
+    degli impieghi (`total_funds_invested`) differisce dalle fonti di un esercizio in forma riclassificata,
+    oppure di uno in forma civilistica una volta contate le voci separate considerate pari a zero (la
+    voce A, e le voci D ed E esposte all''interno di C.II o di D; il messaggio le indica, mentre con tutte
+    le voci fornite la differenza è `FM-E012`), una rettifica (o l''onere finanziario del trattamento
+    di fine rapporto) supera quanto resta nella sua voce di origine, oppure la parte corrente di una passività
+    per leasing supera la passività; il messaggio indica entrambi i lati con i JSON pointer delle voci
+    lette, i due importi e la differenza. Il confronto è esatto, senza tolleranza, e usa solo voci fornite
+    (una parte esposta all''interno di C.II o di D conta come fornita): una relazione con un lato mancante,
+    o che si basa sulla voce A o su una parte "di cui" considerate pari a zero, non è verificata ed è
+    riportata come `not_checked`'
+  fix: Correggere l'importo indicato dal messaggio, fornire la voce considerata pari a zero che non è
+    zero, oppure omettere un lato della relazione per riceverla come non verificata; per i bilanci depositati
+    in unità di euro, fornire la riserva da arrotondamento nelle altre riserve (A.VI) in modo che i totali
+    quadrino
+FM-E027:
+  meaning: 'Input sotto la soglia minima di un metodo (ADR 0014 G10.1; `ratios.*`, SPEC-0007 R12): nessun
+    output ha tutti gli input che gli servono (per `ratios.covenants`, nessun covenant può essere verificato
+    o deciso dalla sua regola), quindi il risultato sarebbe fatto solo di null; il messaggio indica il
+    metodo ed elenca gli insiemi alternativi di input, ciascuno dei quali basta, per esempio ``give at
+    least one of these sets of inputs: [`/closing/cash`] or [`/closing/current_assets`]``'
+  fix: Fornire tutti gli input di uno degli insiemi elencati; le sole scelte di metodo non calcolano nulla
+FM-E028:
+  meaning: 'Codice del catalogo sconosciuto: è stato richiesto un singolo codice che il catalogo non contiene;
+    i codici che contiene sono elencati in `expected`'
+  fix: Usa uno dei codici elencati in `expected`, oppure ometti il codice per leggere l'intero catalogo
+FM-W001:
+  meaning: Un decimale dell'input ha più cifre di quante un decimale ne contenga ed è arrotondato alla
+    lettura (ADR 0014 G7)
+  fix: Indica il valore con al massimo 28 cifre decimali e 28 cifre significative, oppure usa il valore
+    arrotondato riportato dall'avvertenza
+FM-W002:
+  meaning: Il valore base è negativo, quindi una crescita positiva rende i valori più negativi
+  fix: 'Verifica il segno di `base_value`: una base negativa è proiettata così come è indicata'
+FM-W003:
+  meaning: Una crescita è applicata a un flusso negativo, una volta per periodo
+  fix: Verifica il segno della proiezione; indica esplicitamente i flussi dello stadio con `projection`
+    `given` quando la crescita di un flusso negativo non è voluta
+FM-W004:
+  meaning: La crescita perpetua nominale è inferiore all'inflazione attesa della fase terminale
+  fix: Porta la crescita perpetua almeno al livello dell'inflazione attesa, oppure mantienila per valutare
+    un declino in termini reali dopo l'orizzonte
+FM-W005:
+  meaning: Nessun valore terminale è incluso, per scelta o per valore predefinito
+  fix: Indica un valore terminale in `terminal` (`given`, o una tecnica `tv.*`), oppure includi un valore
+    di uscita nell'ultimo flusso
+FM-W006:
+  meaning: Un valore terminale fornito è negativo
+  fix: Verifica il segno del valore terminale fornito; mantienilo negativo per un costo all'orizzonte,
+    come un costo di smantellamento
+FM-W007:
+  meaning: Il valore terminale è negativo, quindi il suo peso non è significativo
+  fix: Considera il peso del valore terminale non significativo; il valore terminale e il valore sono
+    riportati come calcolati
+FM-W008:
+  meaning: La crescita dell'ultimo periodo esplicito è diversa dalla crescita perpetua
+  fix: Allinea la crescita dell'ultimo periodo esplicito alla crescita perpetua, oppure estendi l'orizzonte
+    esplicito finché la crescita è stabile
+FM-W009:
+  meaning: Un prezzo a una data (multiplo di uscita, liquidazione, valore residuo, valore fornito) è attualizzato
+    a N − 0,5
+  fix: Indica `terminal_discount_time` `horizon` per un prezzo a una data, a meno che non si voglia attualizzarlo
+    mezzo periodo prima
+FM-W010:
+  meaning: Con la tempistica a metà periodo un valore terminale a crescita perpetua è attualizzato a N
+  fix: Indica `terminal_discount_time` `mid_period` per un valore terminale a crescita perpetua con la
+    tempistica a metà periodo, a meno che non si voglia attualizzarlo all'orizzonte
+FM-W011:
+  meaning: L'equity value è negativo
+  fix: Verifica la posizione finanziaria netta, le voci di raccordo e i flussi; un equity value negativo
+    è riportato come calcolato, non portato a zero
+FM-W012:
+  meaning: 'Posizione finanziaria netta non fornita: si sottrae zero'
+  fix: Indica `net_financial_position` per valutare l'equity value
+FM-W013:
+  meaning: 'Altre voci di una posizione finanziaria netta non fornite: la determina il valore predefinito
+    `[]`'
+  fix: Elenca le altre voci della posizione finanziaria netta in `other_items`, oppure indica `[]` se
+    non ce ne sono
+FM-W014:
+  meaning: 'Saldo della riserva non fornito: il LLCR non considera alcun conto di riserva'
+  fix: Indica il saldo della riserva in `debt_schedule.reserve_balance`, oppure 0 se non c'è
+FM-W015:
+  meaning: Un B10 c o un B10 d diverso da zero è collocato sotto l'EBITDA dalla classificazione predefinita
+    `operating`
+  fix: Indica la classificazione della svalutazione in `treatments`, `operating` o `investing`, per confermarne
+    o cambiarne la collocazione
+FM-W016:
+  meaning: Il metodo valutato da un'analisi è in anteprima (`preview`, ADR 0012)
+  fix: Considera i risultati come non verificati in modo indipendente, oppure valuta un metodo con stato
+    `available`
+FM-W017:
+  meaning: 'Un valore dell''input è arrivato all''adapter come numero in virgola mobile binaria: una libreria
+    client ha letto un numero JSON come float, quindi le cifre oltre circa 17 possono essere perse'
+  fix: Invia i decimali come stringhe, o come numeri JSON che nessuna libreria converte in float; in Python
+    usa `Decimal` o stringhe

@@ -59,10 +59,12 @@ def meta(path: Path) -> dict[str, str]:
 
 
 def languages() -> dict[str, dict[str, list[str]]]:
+    """The configuration of each language edition: `i18n/<lang>.yaml`. Other files of `i18n/`
+    are content keyed by language (the glossary, `codes.<lang>.yaml` of the code tables)."""
     return {
         p.stem: yaml.safe_load(p.read_text(encoding="utf-8"))
         for p in sorted((ROOT / "i18n").glob("*.yaml"))
-        if p.stem != "glossary"
+        if p.stem != "glossary" and "." not in p.stem
     }
 
 
