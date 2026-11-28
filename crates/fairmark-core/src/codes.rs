@@ -8,7 +8,7 @@
 //! of this module check that both agree with the table (R10).
 
 use schemars::JsonSchema;
-use serde::{Serialize, Serializer};
+use serde::{Deserialize, Serialize, Serializer};
 
 use crate::diagnostics::{PointerRoot, WarningCode};
 use crate::error::{FairmarkError, Reason, Result};
@@ -46,6 +46,9 @@ pub struct CodeEntry {
     /// error whose report has `reason` `null`.
     pub reasons: &'static [Reason],
     /// The root a warning pointer is written from, `input` or `envelope`; `null` for an error.
+    /// A warning emitted inside an analysis other than goal seek can have a `null` pointer
+    /// whatever its root: FM-W007 and FM-W011 say when.
+    #[schemars(required)]
     pub pointer_root: Option<PointerRoot>,
     /// How to resolve the condition, in English; guidance, not contract.
     pub fix: &'static str,
@@ -75,6 +78,10 @@ const INHERITED: &str = "an analysis reports the codes of the method it evaluate
 /// The reason of a reading code for a method whose input has no decimal field.
 const NO_DECIMAL: &str = "its input has no decimal field (dates, whole numbers and choices only), \
     so no value of it is read as a decimal";
+
+/// The reason of `FM-E008` for a dates method.
+const DATE_ARITHMETIC: &str = "it counts days and periods between dates within 1900 to 2199, \
+    which stay far inside the decimal range: its checked arithmetic cannot reach the limit";
 
 /// The base of an error entry: its code, added in the first alpha; the entry gives the rest.
 const fn error(code: &'static str) -> CodeEntry {
@@ -128,9 +135,10 @@ macro_rules! methods {
     };
 }
 
-/// The table: one entry per code, ordered by code, errors first. The meaning and the fix of an
-/// error, and the fix of a warning, are written only here; the meaning of a warning only in its
-/// declaration (`diagnostics.rs`).
+/// The table: one entry per code, ordered by code, errors first. The meaning of an error and
+/// the general fix of every code are written only here; the meaning of a warning only in its
+/// declaration (`diagnostics.rs`). An error report carries its own fix, specific to the field
+/// it names; the report of `FM-E028`, which names no field, carries the fix of its entry.
 pub const CATALOGUE: &[CodeEntry] = &[
     CodeEntry {
         meaning: "Invalid input: wrong type, missing required field, unknown field, a field \
@@ -193,7 +201,6 @@ pub const CATALOGUE: &[CodeEntry] = &[
     },
     CodeEntry {
         meaning: "IRR or XIRR solver did not converge; the message names the solver",
-        reasons: &[],
         fix: "The rate may lie outside the decimal range or far from `guess`: give a `guess` \
             near the expected rate",
         methods: methods!(analyses, "tvm.irr", "tvm.xirr"),
@@ -211,16 +218,31 @@ pub const CATALOGUE: &[CodeEntry] = &[
     CodeEntry {
         meaning: "Unknown method or tool",
         reasons: &[Reason::Enum],
-        fix: "See `fairmark methods`",
+        fix: "Use one of the method ids in `expected` (`fairmark methods`, `fm.methods()`)",
         methods: methods!(analyses),
         ..error("FM-E007")
     },
     CodeEntry {
         meaning: "Arithmetic overflow",
-        reasons: &[],
-        fix: "Inputs out of a realistic range",
+        fix: "Check the units and magnitudes of the inputs: rates are decimal fractions and \
+            amounts are in currency units; a decimal holds at most about 7.9 × 10^28",
         methods: methods!(every),
-        unobserved: &[("*", "an overflow needs inputs at the edge of the decimal range: the extreme contract cases reach it in most methods; every other method computes with checked arithmetic, which reports any overflow as this code")],
+        unobserved: &[
+            ("dates.schedule", DATE_ARITHMETIC),
+            ("dates.year_fraction", DATE_ARITHMETIC),
+            (
+                "tvm.irr",
+                "the rate search treats an overflow at a trial rate as a rate it cannot evaluate \
+                 and tries others, so inputs at the edge of the decimal range end as FM-E005 or \
+                 FM-E011; the present value at the rate found is near zero",
+            ),
+            (
+                "ratios.covenants",
+                "an overflow of a tested value or of a headroom is reported as a covenant not \
+                 tested, `not_tested_code` `overflow`; only the count of covenants of a summary \
+                 is still checked, and no input holds enough covenants to reach the limit",
+            ),
+        ],
         ..error("FM-E008")
     },
     CodeEntry {
@@ -250,7 +272,6 @@ pub const CATALOGUE: &[CodeEntry] = &[
         meaning: "No single rate can be isolated: more than one rate sets the present value to \
             zero, a repeated root is possible, or the sign changes of the flows show that \
             another rate exists; the message lists the intervals",
-        reasons: &[],
         fix: "The IRR is ambiguous: use `tvm.npv` at the cost of capital, or `tvm.mirr` with \
             explicit rates",
         methods: methods!(analyses, "tvm.irr", "tvm.xirr"),
@@ -259,7 +280,6 @@ pub const CATALOGUE: &[CodeEntry] = &[
     },
     CodeEntry {
         meaning: "Internal error: a defect in Fairmark, not in the input",
-        reasons: &[],
         fix: "Report it with the `input_hash`; the input is never needed",
         methods: methods!(every),
         unobserved: &[("*", "a defect of the engine, not a condition of the input: no valid case raises it, and a case that did would be a defect to fix")],
@@ -268,7 +288,6 @@ pub const CATALOGUE: &[CodeEntry] = &[
     CodeEntry {
         meaning: "Goal seek: the output minus the target has the same sign at both ends of the \
             bracket",
-        reasons: &[],
         fix: "Widen the bracket so that the target lies between the outputs at its two ends",
         methods: methods!("analysis.goal_seek"),
         ..error("FM-E013")
@@ -276,7 +295,6 @@ pub const CATALOGUE: &[CodeEntry] = &[
     CodeEntry {
         meaning: "Goal seek did not reach the tolerance within `max_iterations`; also returned \
             when the output jumps across the target (discontinuity)",
-        reasons: &[],
         fix: "Raise `max_iterations` or the tolerance; check that the output is continuous in \
             the variable",
         methods: methods!("analysis.goal_seek"),
@@ -285,7 +303,6 @@ pub const CATALOGUE: &[CodeEntry] = &[
     CodeEntry {
         meaning: "An analysis pointer (`variable`, override `pointer`, `output`) does not \
             resolve to a decimal",
-        reasons: &[],
         fix: "Use an RFC 6901 pointer to an existing decimal field, for example `/discount_rate`",
         methods: methods!(analyses),
         ..error("FM-E015")
@@ -293,7 +310,6 @@ pub const CATALOGUE: &[CodeEntry] = &[
     CodeEntry {
         meaning: "The analysis needs more than 10,000 evaluations of the inner method, or more \
             than 1,000,000 evaluations × values in `base_input`",
-        reasons: &[],
         fix: "Split the request into smaller tables, or shorten the inner input",
         methods: methods!(analyses),
         ..error("FM-E016")
@@ -452,8 +468,7 @@ pub const CATALOGUE: &[CodeEntry] = &[
         reasons: &[Reason::Enum],
         fix: "Use one of the codes listed in `expected`, or leave out the code to read the \
             whole catalogue",
-        // Raised by the catalogue channels, never by a method.
-        methods: Methods::Listed(&[]),
+        // Raised by the catalogue channels, never by a method: no `methods`.
         added_in: MILESTONE_RELEASE,
         ..error("FM-E028")
     },
@@ -502,8 +517,8 @@ pub const CATALOGUE: &[CodeEntry] = &[
         ..warning(WarningCode::NegativeGivenTerminalValue)
     },
     CodeEntry {
-        fix: "Read the terminal value weight as not meaningful; the terminal value and the value \
-            are reported as computed",
+        fix: "Nothing to correct: read the terminal value weight as not meaningful; the terminal \
+            value and the value are reported as computed",
         methods: methods!(analyses, "dcf.fcfe", "dcf.fcff"),
         unobserved: &[("analysis.*", INHERITED)],
         ..warning(WarningCode::TerminalValueWeightNotMeaningful)
@@ -537,7 +552,8 @@ pub const CATALOGUE: &[CodeEntry] = &[
         ..warning(WarningCode::NegativeEquityValue)
     },
     CodeEntry {
-        fix: "Give `net_financial_position` to value the equity",
+        fix: "Give `net_financial_position` to value the equity, with zero amounts when there \
+            is no debt and no cash",
         methods: methods!(analyses, "dcf.fcff"),
         unobserved: &[("analysis.*", INHERITED)],
         ..warning(WarningCode::NoNetFinancialPosition)
@@ -550,14 +566,15 @@ pub const CATALOGUE: &[CodeEntry] = &[
         ..warning(WarningCode::NoOtherItemsOfNetFinancialPosition)
     },
     CodeEntry {
-        fix: "Give the reserve balance in `debt_schedule.reserve_balance`, or 0 for none",
+        fix: "Give the reserve balance in `/debt_schedule/reserve_balance`, or 0 for none",
         methods: methods!(analyses, "ratios.debt_service"),
         unobserved: &[("analysis.*", INHERITED)],
         ..warning(WarningCode::NoReserveBalance)
     },
     CodeEntry {
-        fix: "Give the treatment of the write-down in `treatments`, `operating` or `investing`, \
-            to confirm or change its place",
+        fix: "Give the treatment of the write-down in `treatments` \
+            (`write_downs_of_fixed_assets` or `write_downs_of_receivables`), `operating` or \
+            `investing`, to confirm or change its place",
         methods: methods!(analyses, "statements.reorganise"),
         unobserved: &[("analysis.*", INHERITED)],
         ..warning(WarningCode::WriteDownBelowEbitdaByDefault)
@@ -620,13 +637,65 @@ pub fn codes_schema() -> serde_json::Value {
     })
 }
 
-/// The catalogue response `{engine_version, entries}` (R15), filtered by `kind` (`error` or
-/// `warning`) and by `code`, every channel returning it unchanged.
-pub fn codes(kind: Option<&str>, code: Option<&str>) -> Result<serde_json::Value> {
-    let kind = kind.map(CodeKind::parse).transpose()?;
+/// The filters of the code catalogue. Both are optional; `null` is the same as absent, and no
+/// filter returns every code.
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CodesRequest {
+    /// Only the codes of this kind.
+    // Read as text, so that an unknown kind is refused as decision P4 states (no pointer: the
+    // filter is not part of a method input); described as the choice it is.
+    #[schemars(with = "Option<CodeKind>")]
+    #[serde(default)]
+    pub kind: Option<String>,
+    /// Only this code, for example `FM-E004`; an unknown code is refused with error `FM-E028`,
+    /// which lists every known code in `expected`.
+    #[serde(default)]
+    pub code: Option<String>,
+}
+
+/// The JSON Schema of the arguments of a catalogue request (`CodesRequest`), from which the
+/// adapters build the definition of the tool `fairmark_codes`.
+pub fn codes_request_schema() -> serde_json::Value {
+    serde_json::to_value(schemars::schema_for!(CodesRequest)).unwrap_or(serde_json::Value::Null)
+}
+
+/// The general fix of a code of the catalogue; empty for a code it does not hold.
+pub(crate) fn fix_of(code: &str) -> &'static str {
+    CATALOGUE
+        .iter()
+        .find(|e| e.code == code)
+        .map_or("", |e| e.fix)
+}
+
+/// The catalogue response for the arguments of a request written as JSON (R15): the arguments
+/// are read by the engine's input reader, so every channel refuses a malformed request in the
+/// same way, then answered by [`codes`].
+pub fn codes_json(arguments_json: &str) -> Result<serde_json::Value> {
+    let request: CodesRequest = crate::reading::parse_request(arguments_json)?;
+    let kind = request.kind.as_deref().map(CodeKind::parse).transpose()?;
+    codes(kind, request.code.as_deref())
+}
+
+/// The catalogue response `{engine_version, entries}` (R15), filtered by `kind` and by `code`,
+/// every channel returning it unchanged. A code whose kind contradicts `kind` is refused, never
+/// answered with no entry (constitution IX).
+pub fn codes(kind: Option<CodeKind>, code: Option<&str>) -> Result<serde_json::Value> {
     if let Some(code) = code {
-        if !CATALOGUE.iter().any(|e| e.code == code) {
+        let Some(entry) = CATALOGUE.iter().find(|e| e.code == code) else {
             return Err(FairmarkError::UnknownCode(code.to_owned()));
+        };
+        if let Some(kind) = kind.filter(|k| *k != entry.kind) {
+            return Err(FairmarkError::InvalidInput(format!(
+                "the code '{code}' is {} code, not {} code",
+                entry.kind.article(),
+                kind.article()
+            ))
+            .because(Reason::Conflict)
+            .fix(format!(
+                "leave out the kind, or give `{}` for this code",
+                entry.kind.name()
+            )));
         }
     }
     let entries: Vec<&CodeEntry> = CATALOGUE
@@ -651,23 +720,37 @@ pub struct CodesResponse {
 }
 
 impl CodeKind {
-    /// Every kind, as written in a filter.
-    const ALL: [(&'static str, CodeKind); 2] =
-        [("error", CodeKind::Error), ("warning", CodeKind::Warning)];
+    /// The kind as written in a filter and in an entry.
+    pub fn name(self) -> &'static str {
+        match self {
+            CodeKind::Error => "error",
+            CodeKind::Warning => "warning",
+        }
+    }
+
+    /// The kind with its article, for a message.
+    fn article(self) -> &'static str {
+        match self {
+            CodeKind::Error => "an error",
+            CodeKind::Warning => "a warning",
+        }
+    }
+
+    /// Every kind.
+    const ALL: [CodeKind; 2] = [CodeKind::Error, CodeKind::Warning];
 
     /// The kind written as `text`; an unknown kind is `FM-E001` `enum`, with no pointer because
-    /// the filter is not part of an input (decision P4).
+    /// the filter is not part of a method input (decision P4).
     fn parse(text: &str) -> Result<Self> {
         Self::ALL
-            .iter()
-            .find(|(name, _)| *name == text)
-            .map(|(_, kind)| *kind)
+            .into_iter()
+            .find(|kind| kind.name() == text)
             .ok_or_else(|| {
                 FairmarkError::InvalidInput(format!(
                     "unknown catalogue kind '{text}', expected `error` or `warning`"
                 ))
                 .because(Reason::Enum)
-                .expected(Self::ALL.iter().map(|(name, _)| *name))
+                .expected(Self::ALL.map(CodeKind::name))
                 .fix("give `error` or `warning`, or leave out the kind to read every code")
             })
     }
@@ -1018,14 +1101,17 @@ mod tests {
     #[test]
     fn the_response_by_kind_keeps_that_kind() {
         let all = codes(None, None).unwrap();
-        for kind in ["error", "warning"] {
+        for kind in CodeKind::ALL {
             let response = codes(Some(kind), None).unwrap();
-            let want: Vec<&Value> = entries(&all).iter().filter(|e| e["kind"] == kind).collect();
-            assert!(!want.is_empty(), "{kind}");
+            let want: Vec<&Value> = entries(&all)
+                .iter()
+                .filter(|e| e["kind"] == kind.name())
+                .collect();
+            assert!(!want.is_empty(), "{kind:?}");
             assert_eq!(
                 entries(&response).iter().collect::<Vec<_>>(),
                 want,
-                "{kind}"
+                "{kind:?}"
             );
             assert_eq!(response["engine_version"], crate::ENGINE_VERSION);
         }
@@ -1044,19 +1130,39 @@ mod tests {
                 serde_json::to_value(entry(code).unwrap()).unwrap()
             );
         }
-        // Both filters apply together: a code of the other kind gives no entry.
+        // Both filters apply together.
         assert_eq!(
-            entries(&codes(Some("error"), Some("FM-E004")).unwrap()).len(),
+            entries(&codes(Some(CodeKind::Error), Some("FM-E004")).unwrap()).len(),
             1
         );
-        assert!(entries(&codes(Some("warning"), Some("FM-E004")).unwrap()).is_empty());
+    }
+
+    /// Constitution IX: a code of the other kind is refused, never answered with no entry:
+    /// `FM-E001` `conflict`, no pointer (decision P4), naming the kind of the code.
+    #[test]
+    fn a_code_of_the_other_kind_is_refused_as_a_conflict() {
+        for (kind, code, named) in [
+            (CodeKind::Warning, "FM-E004", "an error code"),
+            (CodeKind::Error, "FM-W001", "a warning code"),
+        ] {
+            let error = codes(Some(kind), Some(code)).unwrap_err();
+            assert_eq!(error.code(), "FM-E001");
+            let report = report(error);
+            assert_eq!(report["reason"], "conflict");
+            assert_eq!(report["pointer"], Value::Null);
+            let message = report["message"].as_str().unwrap();
+            assert!(
+                message.contains(code) && message.contains(named),
+                "{message}"
+            );
+        }
     }
 
     /// R16, AC10, decision P4: an unknown code is `FM-E028`, `reason` `enum`, every known code
     /// in `expected`, `pointer` `null`.
     #[test]
     fn an_unknown_code_is_fm_e028_with_the_known_codes() {
-        for kind in [None, Some("error"), Some("warning")] {
+        for kind in [None, Some(CodeKind::Error), Some(CodeKind::Warning)] {
             let error = codes(kind, Some("FM-E999")).unwrap_err();
             assert_eq!(error.code(), "FM-E028");
             let report = report(error);
@@ -1076,8 +1182,11 @@ mod tests {
     /// `pointer` `null`.
     #[test]
     fn an_unknown_kind_is_fm_e001_enum_with_the_kinds() {
-        for code in [None, Some("FM-E004")] {
-            let error = codes(Some("errors"), code).unwrap_err();
+        for arguments in [
+            r#"{"kind": "errors"}"#,
+            r#"{"kind": "errors", "code": "FM-E004"}"#,
+        ] {
+            let error = codes_json(arguments).unwrap_err();
             assert_eq!(error.code(), "FM-E001");
             let report = report(error);
             assert_eq!(report["reason"], "enum");
@@ -1085,5 +1194,119 @@ mod tests {
             assert_eq!(report["expected"], json!(["error", "warning"]));
             assert!(report["message"].as_str().unwrap().contains("errors"));
         }
+    }
+
+    /// R15: the arguments of a request are read by the engine's input reader; `null` is the
+    /// same as absent, and malformed arguments are refused with the report of a method input.
+    #[test]
+    fn the_arguments_of_a_request_are_read_by_the_engine() {
+        let all = codes(None, None).unwrap();
+        for arguments in ["{}", r#"{"kind": null, "code": null}"#] {
+            assert_eq!(codes_json(arguments).unwrap(), all, "{arguments}");
+        }
+        assert_eq!(
+            codes_json(r#"{"kind": "warning", "code": "FM-W017"}"#).unwrap(),
+            codes(Some(CodeKind::Warning), Some("FM-W017")).unwrap()
+        );
+        for (arguments, pointer, reason) in [
+            ("[]", "", "type"),
+            (r#"{"kinds": "error"}"#, "/kinds", "unknown_field"),
+            (r#"{"code": 4}"#, "/code", "type"),
+            (r#"{"kind": ["error"]}"#, "/kind", "type"),
+            ("{", "", "syntax"),
+        ] {
+            let report = report(codes_json(arguments).unwrap_err());
+            assert_eq!(report["code"], "FM-E001", "{arguments}");
+            assert_eq!(report["reason"], reason, "{arguments}");
+            if reason != "syntax" {
+                assert_eq!(report["pointer"], pointer, "{arguments}");
+            }
+        }
+    }
+
+    /// The schema of the arguments states the two optional filters and the two kinds, with
+    /// their meaning, and refuses any other argument.
+    #[test]
+    fn the_request_schema_states_the_filters() {
+        let schema = codes_request_schema();
+        assert_eq!(schema["additionalProperties"], false);
+        let properties = schema["properties"].as_object().unwrap();
+        assert_eq!(properties.keys().collect::<Vec<_>>(), ["kind", "code"]);
+        assert!(schema.get("required").is_none());
+        let text = schema.to_string();
+        for kind in CodeKind::ALL {
+            assert!(
+                text.contains(&format!("\"const\":\"{}\"", kind.name())),
+                "{text}"
+            );
+        }
+    }
+
+    /// The response has the shape of the schema derived from its types: the same fields, all
+    /// required, and `methods` described as `"every"` or a list of distinct ids.
+    #[test]
+    fn the_response_has_the_shape_of_its_schema() {
+        let schema = serde_json::to_value(schemars::schema_for!(CodesResponse)).unwrap();
+        let keys =
+            |v: &Value| -> BTreeSet<String> { v.as_object().unwrap().keys().cloned().collect() };
+        let required = |v: &Value| -> BTreeSet<String> {
+            v["required"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|k| k.as_str().unwrap().to_owned())
+                .collect()
+        };
+        let response = codes(None, None).unwrap();
+        assert_eq!(keys(&response), keys(&schema["properties"]));
+        assert_eq!(keys(&response), required(&schema));
+        let entry_schema = &schema["$defs"]["CodeEntry"];
+        assert_eq!(required(entry_schema), keys(&entry_schema["properties"]));
+        for entry in entries(&response) {
+            assert_eq!(
+                keys(entry),
+                keys(&entry_schema["properties"]),
+                "{}",
+                entry["code"]
+            );
+        }
+        assert_eq!(
+            schema["$defs"]["CodeMethods"]["oneOf"],
+            json!([
+                {"type": "string", "const": "every"},
+                {"type": "array", "items": {"type": "string"}, "uniqueItems": true}
+            ])
+        );
+        assert!(schema["$defs"]["CodeMethods"]["description"]
+            .as_str()
+            .unwrap()
+            .contains("every"));
+        assert!(entry_schema["properties"]["methods"]["$ref"]
+            .as_str()
+            .unwrap()
+            .ends_with("/CodeMethods"));
+    }
+
+    /// The meaning of a warning is its doc comment joined into one line, written as declared.
+    #[test]
+    fn a_warning_meaning_is_its_doc_comment_as_written() {
+        assert_eq!(
+            entry("FM-W006").unwrap().meaning,
+            "A given terminal value is negative"
+        );
+        assert_eq!(
+            entry("FM-W009").unwrap().meaning,
+            "A price at a date (exit multiple, liquidation, residual value, given value) is \
+             discounted at N − 0.5"
+        );
+    }
+
+    /// The report of `FM-E028` carries the fix of its entry, written once.
+    #[test]
+    fn the_fm_e028_report_carries_the_fix_of_its_entry() {
+        let report = report(codes(None, Some("FM-E999")).unwrap_err());
+        assert_eq!(report["fix"], entry("FM-E028").unwrap().fix);
+        assert!(!entry("FM-E028").unwrap().fix.is_empty());
+        assert_eq!(fix_of("FM-E999"), "");
     }
 }

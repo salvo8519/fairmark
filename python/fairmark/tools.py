@@ -40,7 +40,14 @@ from functools import cache
 from importlib import resources
 from typing import Any
 
-from ._core import FairmarkError, codes, input_schema, methods, run_json
+from ._core import (
+    FairmarkError,
+    _codes_json,
+    _codes_request_schema,
+    input_schema,
+    methods,
+    run_json,
+)
 
 PREFIX = "fairmark_"
 
@@ -468,31 +475,14 @@ def definitions(
     return out
 
 
-_CODES_ARGUMENTS = ("kind", "code")
-"""The arguments of ``fairmark_codes``, in the order of its schema; both optional."""
-
 _CODES_EXAMPLE = {"code": "FM-E004"}
 
 
 def _codes_definition(portable: bool) -> dict[str, Any]:
-    """The definition of ``fairmark_codes``: the filters of ``fairmark.codes``, both optional.
-    The engine validates them; the schema states them for the model."""
-    parameters: dict[str, Any] = {
-        "type": "object",
-        "properties": {
-            "kind": {
-                "type": "string",
-                "enum": ["error", "warning"],
-                "description": "Only the codes of this kind. Values: `error` (FM-Ennn, a "
-                "refused call); `warning` (FM-Wnnn, an entry of `diagnostics.warnings`).",
-            },
-            "code": {
-                "type": "string",
-                "description": "Only this code, for example FM-E004; an unknown code is "
-                "refused with error FM-E028, which lists every known code in `expected`.",
-            },
-        },
-    }
+    """The definition of ``fairmark_codes``: the arguments schema the engine builds for a
+    catalogue request, prepared as the schema of a method tool."""
+    schema = _inline(_codes_request_schema())
+    parameters = _finish(_single_types(_portable(schema) if portable else schema))
     description = (
         "Fairmark code catalogue. The meaning, the possible reasons, the suggested fix, the "
         "methods that can emit it and the engine version that introduced it, for every error "
@@ -502,57 +492,8 @@ def _codes_definition(portable: bool) -> dict[str, Any]:
     if portable:
         description += f" Input example: {_compact_json(_CODES_EXAMPLE)}."
     else:
-        parameters["additionalProperties"] = False
         parameters["examples"] = [_CODES_EXAMPLE]
     return {"name": CODES_TOOL, "description": description, "parameters": parameters}
-
-
-def _input_error(pointer: str, reason: str, message: str, expected: list[str], fix: str) -> Any:
-    """An error of the arguments of ``fairmark_codes``, in the shape of an engine report."""
-    report = {
-        "code": "FM-E001",
-        "message": message,
-        "pointer": pointer,
-        "reason": reason,
-        "expected": expected,
-        "fix": fix,
-    }
-    return FairmarkError("FM-E001", message, report)
-
-
-def _codes_call(arguments: Any) -> dict[str, Any]:
-    """``fairmark_codes``: the arguments checked against the tool schema (an unknown or
-    mistyped argument is refused, never ignored), then the engine's response unchanged. A
-    ``null`` argument is the same as an absent one."""
-    if not isinstance(arguments, Mapping):
-        raise _input_error(
-            "",
-            "type",
-            "invalid input: the arguments are not a JSON object",
-            ["an object with the optional fields `kind` and `code`"],
-            "send the arguments as one JSON object, `{}` for the whole catalogue",
-        )
-    for key in arguments:
-        if key not in _CODES_ARGUMENTS:
-            raise _input_error(
-                f"/{_token(key)}",
-                "unknown_field",
-                f"invalid input at `/{_token(key)}`: unknown field `{key}`, expected `kind` "
-                "or `code`; remove or rename it",
-                list(_CODES_ARGUMENTS),
-                f"remove `{key}`, or rename it to one of the fields in `expected`",
-            )
-    for key in _CODES_ARGUMENTS:
-        value = arguments.get(key)
-        if value is not None and not isinstance(value, str):
-            raise _input_error(
-                f"/{key}",
-                "type",
-                f"invalid input at `/{key}`: invalid type, expected a string",
-                ["a string"],
-                f"give `{key}` as a string",
-            )
-    return codes(kind=arguments.get("kind"), code=arguments.get("code"))
 
 
 def anthropic(
@@ -702,7 +643,13 @@ def dispatch(name: str, arguments: Mapping[str, Any] | str) -> dict[str, Any]:
     """
     try:
         if name == CODES_TOOL:
-            return _codes_call(json.loads(arguments) if isinstance(arguments, str) else arguments)
+            # The engine reads the arguments (SPEC-0014 R15): they are passed through as JSON.
+            if isinstance(arguments, str):
+                text = arguments
+            else:
+                value = dict(arguments) if isinstance(arguments, Mapping) else arguments
+                text = json.dumps(value, default=str)
+            return _codes_json(text)
         # A JSON number in text arguments is read exactly (ADR 0014 G7), never as a binary float.
         if isinstance(arguments, str):
             return run_json(method_id(name), json.loads(arguments, parse_float=Decimal))

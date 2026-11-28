@@ -56,3 +56,17 @@ def test_a_release_needs_an_empty_legacy_list(tmp_path: Path) -> None:
     evidence.write_text("specs: {}\nlegacy: []\n", encoding="utf-8")
     assert release.legacy_methods(evidence) == []
     assert release.legacy_methods() == [], "the repository's legacy list must be empty"
+
+
+def test_a_code_added_in_a_later_version_blocks_the_release() -> None:
+    entries = [
+        {"code": "FM-E001", "added_in": "0.1.0-alpha.1"},
+        {"code": "FM-E028", "added_in": "0.1.0"},
+    ]
+    assert release.codes_added_later("0.1.0", entries) == []
+    assert release.codes_added_later("0.1.0-alpha.2", entries) == ["FM-E028 (0.1.0)"]
+
+
+def test_the_catalogue_names_only_released_or_planned_versions() -> None:
+    for entry in release.catalogue_entries():
+        assert release.SEMVER.match(entry["added_in"]), entry

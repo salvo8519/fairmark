@@ -35,6 +35,12 @@ RULES: list[tuple[str, str, str]] = [
         "error codes changed: update docs/en/reference/errors.md",
     ),
     (
+        r"^crates/fairmark-core/src/(codes|diagnostics)\.rs$",
+        r"^(docs/en/reference/(errors|warnings)\.md|i18n/codes\.[a-z]+\.yaml)$",
+        "code catalogue changed: regenerate its tables (uv run just generate) and update "
+        "i18n/codes.it.yaml",
+    ),
+    (
         r"^crates/fairmark-core/src/(?P<area>[a-z_]+)(?:\.rs|/.*\.rs)$",
         r"^docs/en/methods/{area}-.*\.md$",
         "method area '{area}' changed: update its methodology page(s) in docs/en/methods/",

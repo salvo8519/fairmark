@@ -12,15 +12,20 @@ generated: a message is guidance, not contract (decision P7).
     python scripts/codes_reference.py            # write the tables (run by `just generate`)
     python scripts/codes_reference.py --check    # fail if stale (`just check-generated`)
 
-`translation_problems(lang)` reports the codes missing from `i18n/codes.<lang>.yaml` and the
-codes it lists that the catalogue does not hold; `--check` and the writer fail on them, so an
-edition is never generated with a gap. The check lives here, where the engine is built, rather
-than in `scripts/i18n.py`, which runs without it.
+    python scripts/codes_reference.py --stamp FM-E008 FM-W013   # after translating them
+
+`translation_problems(lang)` reports the codes missing from `i18n/codes.<lang>.yaml`, the codes
+it lists that the catalogue does not hold, and the codes translated from an older English text:
+each entry keeps in `source` the hash of the English `meaning` and `fix` it was translated from,
+as a translated page keeps the hash of its English page. `--check`, the writer and
+`scripts/i18n.py check` fail on them, so an edition is never generated with a gap or a stale
+text. `--stamp CODE...` records the current hash once the translation of those codes is updated.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -91,6 +96,12 @@ def translations(lang: str) -> dict[str, dict[str, str]]:
     return data
 
 
+def source_hash(entry: Mapping[str, Any]) -> str:
+    """The hash of the English `meaning` and `fix` of an entry, which its translation records."""
+    text = f"{entry['meaning']}\n{entry['fix']}"
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
+
+
 def translation_problems(
     lang: str, entries: Sequence[Mapping[str, Any]] | None = None
 ) -> list[str]:
@@ -108,7 +119,32 @@ def translation_problems(
         for field in ("meaning", "fix"):
             if not isinstance(texts, dict) or not str(texts.get(field) or "").strip():
                 problems.append(f"{rel}: {code} has no `{field}`")
+    for entry in entries:
+        texts = data.get(entry["code"])
+        if isinstance(texts, dict) and texts.get("source") != source_hash(entry):
+            problems.append(
+                f"{rel}: {entry['code']} is translated from an older English text; update it, "
+                f"then: python scripts/codes_reference.py --stamp {entry['code']}"
+            )
     return problems
+
+
+def stamp(codes: Sequence[str], lang: str = "it") -> int:
+    """Record in `i18n/codes.<lang>.yaml` the hash of the current English text of `codes`."""
+    entries = {e["code"]: e for e in catalogue()}
+    path = translation_file(lang)
+    text = path.read_text(encoding="utf-8")
+    header = "".join(line for line in text.splitlines(keepends=True) if line.startswith("#"))
+    data = translations(lang)
+    for code in codes:
+        if code not in entries or code not in data:
+            print(f"{code}: not in the catalogue or not translated in {path.name}")
+            return 1
+        data[code]["source"] = source_hash(entries[code])
+    body = yaml.safe_dump(data, allow_unicode=True, sort_keys=False, width=100)
+    path.write_text(header + body, encoding="utf-8", newline="\n")
+    print(f"Stamped {', '.join(codes)} in {path.relative_to(ROOT).as_posix()}")
+    return 0
 
 
 def literal(text: str) -> str:
@@ -226,7 +262,12 @@ def write() -> int:
 def main() -> None:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--check", action="store_true", help="fail if a table is stale")
+    parser.add_argument(
+        "--stamp", nargs="+", metavar="CODE", help="record the English text the codes translate"
+    )
     args = parser.parse_args()
+    if args.stamp:
+        sys.exit(stamp(args.stamp))
     sys.exit(check() if args.check else write())
 
 

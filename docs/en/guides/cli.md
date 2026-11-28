@@ -34,7 +34,8 @@ fairmark codes FM-E004                             # one entry
 `fairmark codes` prints the [code catalogue](../reference/errors.md#the-code-catalogue): for
 each code its meaning, the `reason` values it can carry, the fix, the methods that can emit it
 and the engine version that introduced it. An unknown code exits with `1` and error `FM-E028`,
-whose `expected` lists every known code.
+whose `expected` lists every known code; a code of the other kind, such as
+`fairmark codes --errors FM-W001`, exits with `1` and `FM-E001` `conflict`.
 
 Example input:
 

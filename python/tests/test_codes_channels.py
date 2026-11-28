@@ -226,10 +226,39 @@ def test_a_code_selects_one_entry() -> None:
     assert entry["code"] == "FM-E004" and entry["kind"] == "error"
 
 
-def test_a_code_of_the_other_kind_selects_nothing() -> None:
-    status, response = via_python("warning", "FM-E004")  # type: ignore[misc]
-    assert status == "ok"
-    assert response["entries"] == []
+def test_a_code_of_the_other_kind_is_refused_on_every_channel() -> None:
+    # Constitution IX: a contradictory request is refused, never answered with no entry.
+    got = answers("warning", "FM-E004")
+    assert {"python", "tool", "tool_text", "mcp_tool"} <= set(got)
+    assert len({canonical(answer) for answer in got.values()}) == 1
+    status, report = got["python"]
+    assert status == "error"
+    assert report["code"] == "FM-E001"
+    assert report["reason"] == "conflict"
+    assert report["pointer"] is None
+    assert "an error code" in report["message"]
+
+
+@pytest.mark.parametrize(
+    ("arguments", "pointer", "reason"),
+    [
+        ([], "", "type"),
+        ({"kinds": "error"}, "/kinds", "unknown_field"),
+        ({"code": 4}, "/code", "type"),
+        ('{"kind": "error"', None, "syntax"),
+    ],
+)
+def test_the_engine_reads_the_tool_arguments(arguments: Any, pointer: Any, reason: str) -> None:
+    out = tools.dispatch("fairmark_codes", arguments)
+    report = out["error"]
+    assert report["code"] == "FM-E001"
+    assert report["reason"] == reason
+    if pointer is not None:
+        assert report["pointer"] == pointer
+
+
+def test_null_arguments_are_absent() -> None:
+    assert tools.dispatch("fairmark_codes", {"kind": None, "code": None}) == full()
 
 
 # ---------------------------------------------------------------------------------------------
@@ -298,7 +327,11 @@ def test_the_tool_takes_the_two_filters(portable: bool) -> None:
     parameters = tool["parameters"]
     assert parameters["type"] == "object"
     assert set(parameters["properties"]) == {"kind", "code"}
-    assert parameters["properties"]["kind"]["enum"] == ["error", "warning"]
+    # The schema of an optional choice, as for a method tool: an enum, nullable unless portable.
+    kind = parameters["properties"]["kind"]
+    choices = [kind, *kind.get("anyOf", [])]
+    assert [c["enum"] for c in choices if "enum" in c] == [["error", "warning"]]
+    assert parameters.get("additionalProperties", False) is False
     assert parameters.get("required", []) == []
 
 

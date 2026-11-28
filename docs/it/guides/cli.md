@@ -1,6 +1,6 @@
 ---
 source: guides/cli.md
-source_hash: 3337a40cf991
+source_hash: 912ba348e4b1
 ---
 # Riga di comando
 
@@ -39,7 +39,9 @@ fairmark codes FM-E004                             # una sola voce
 `fairmark codes` stampa il [catalogo dei codici](../reference/errors.md#il-catalogo-dei-codici):
 per ogni codice il significato, i valori di `reason` che può avere, la correzione, i metodi che
 possono emetterlo e la versione del motore che lo ha introdotto. Un codice sconosciuto termina
-con `1` e l'errore `FM-E028`, il cui `expected` elenca tutti i codici noti.
+con `1` e l'errore `FM-E028`, il cui `expected` elenca tutti i codici noti; un codice
+dell'altro tipo, come `fairmark codes --errors FM-W001`, termina con `1` e `FM-E001`
+`conflict`.
 
 Esempio di input:
 

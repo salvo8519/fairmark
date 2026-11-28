@@ -1,6 +1,6 @@
 ---
 source: reference/errors.md
-source_hash: e0b16daa3c43
+source_hash: bc53f02c73ad
 ---
 # Codici di errore
 
@@ -215,18 +215,42 @@ emetterlo, la radice da cui è scritto il pointer di un'avvertenza e la versione
 lo ha introdotto. Ogni canale legge lo stesso catalogo: `fairmark codes` da riga di comando,
 `fm.codes()` in Python, il tool `fairmark_codes` nel function calling e via MCP, e le risorse
 MCP `fairmark://codes`, `fairmark://codes/errors`, `fairmark://codes/warnings` e
-`fairmark://codes/{code}`. Il suo JSON Schema è conservato in `schemas/codes/v1.json`.
-Richiedere un codice che il catalogo non contiene è l'errore `FM-E028`, con tutti i codici
-noti in `expected`.
+`fairmark://codes/{code}`. Gli elenchi dei suoi codici sono pubblicati in
+`schemas/codes/v1.json`.
+
+Il motore legge i filtri su ogni canale, `kind` (`error` o `warning`) e `code`, entrambi
+facoltativi, con `null` equivalente all'assenza:
+
+- un codice che il catalogo non contiene è l'errore `FM-E028`, con tutti i codici noti in
+  `expected`;
+- un tipo sconosciuto è `FM-E001` `enum`, e un codice dell'altro tipo (`kind` `warning` con un
+  codice di errore) è `FM-E001` `conflict`: una richiesta contraddittoria è rifiutata, mai
+  risolta senza alcuna voce;
+- argomenti che non sono un oggetto, un argomento sconosciuto o un valore del tipo sbagliato
+  sono rifiutati come l'input di un metodo, con il pointer dell'argomento.
 
 Come è mantenuto il catalogo: le voci sono scritte una sola volta, nel core
-(`crates/fairmark-core/src/codes.rs`). Un test fallisce quando una variante di errore o un
-codice di avvertenza non ha una voce, oppure quando un caso golden o di contratto mostra un
-metodo che emette un codice che la sua voce non elenca; un metodo elencato che non si vede mai
-emettere il codice deve dichiararne il motivo. Le tabelle qui sotto e in
-[codici di avvertenza](warnings.md) sono generate dal catalogo da
-`scripts/codes_reference.py`, quindi la documentazione non può divergere dal motore. I codici
-non sono mai riutilizzati né rinumerati.
+(`crates/fairmark-core/src/codes.rs`); il significato di un'avvertenza è scritto nella sua
+dichiarazione (`diagnostics.rs`). Tre controlli lo mantengono completo e vero:
+
+- i test del core falliscono quando una variante di errore o una dichiarazione di avvertenza
+  non ha una voce, quando una voce non ha una variante o una dichiarazione, quando due voci
+  hanno lo stesso codice, o quando un significato o una correzione sono vuoti;
+- un test di copertura esegue ogni caso golden, ogni caso di contratto, le fixture di
+  `crates/fairmark-core/tests/fixtures/codes_coverage.yaml` e input che costruisce (un input che
+  non è un oggetto, un decimale con troppe cifre, un valore segnalato come float, una richiesta
+  oltre il limite di valutazioni). Fallisce quando un codice osservato non ha una voce, è
+  osservato per un metodo che la sua voce non elenca o ha una `reason` che la sua voce non
+  elenca; quando un metodo elencato da una voce non è mai osservato e nessun motivo lo spiega
+  (un motivo può coprire ogni analisi, o ogni metodo di una voce dichiarata per tutti i metodi);
+  e quando un motivo non copre più alcun metodo;
+- `scripts/codes_reference.py --check` (in `just check` e in CI) e `scripts/i18n.py check`
+  falliscono quando una tabella generata qui sotto o in [codici di avvertenza](warnings.md)
+  differisce dal catalogo, o quando l'edizione italiana (`i18n/codes.it.yaml`) non contiene un
+  codice, ne contiene uno sconosciuto o traduce un testo inglese superato.
+
+La prosa delle due pagine, compresa la tabella "Dove punta ogni avvertenza", è scritta a mano.
+I codici non sono mai riutilizzati né rinumerati.
 
 ## Codici
 
@@ -239,8 +263,8 @@ non sono mai riutilizzati né rinumerati.
 | `FM-E004` | Crescita ≥ tasso di attualizzazione (valore terminale, rendita perpetua); nel DCF e in `tvm.perpetuity` il messaggio indica la crescita e il tasso con i loro JSON Pointer; nel DCF, quando il tasso terminale è stato convertito con l'inflazione attesa, indica anche il campo dell'inflazione | `range` | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `dcf.fcfe`, `dcf.fcff`, `tv.compare`, `tv.gordon`, `tv.h_model`, `tv.normalised_income`, `tv.value_driver`, `tvm.perpetuity` | Il modello di Gordon richiede g < r; per un tasso terminale convertito, verificare anche l'inflazione attesa | 0.1.0-alpha.1 |
 | `FM-E005` | L'algoritmo del TIR o dell'XIRR non converge; il messaggio indica l'algoritmo | `null` | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `tvm.irr`, `tvm.xirr` | Il tasso può trovarsi fuori dall'intervallo dei decimali o lontano da `guess`: indica un `guess` vicino al tasso atteso | 0.1.0-alpha.1 |
 | `FM-E006` | `cash_flows` non contiene alcun importo positivo o alcun importo negativo | `sign` | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `tvm.irr`, `tvm.mirr`, `tvm.xirr` | TIR, XIRR e MIRR richiedono sia uscite sia entrate | 0.1.0-alpha.1 |
-| `FM-E007` | Metodo o tool sconosciuto | `enum` | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado` | Vedi `fairmark methods` | 0.1.0-alpha.1 |
-| `FM-E008` | Overflow aritmetico | `null` | tutti i metodi | Input fuori da un intervallo realistico | 0.1.0-alpha.1 |
+| `FM-E007` | Metodo o tool sconosciuto | `enum` | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado` | Usa uno degli id di metodo in `expected` (`fairmark methods`, `fm.methods()`) | 0.1.0-alpha.1 |
+| `FM-E008` | Overflow aritmetico | `null` | tutti i metodi | Verifica unità e ordini di grandezza degli input: i tassi sono frazioni decimali e gli importi sono in unità di valuta; un decimale contiene al massimo circa 7,9 × 10^28 | 0.1.0-alpha.1 |
 | `FM-E009` | Data non valida: malformata, inesistente (`2023-02-29`) o fuori dall'intervallo 1900-01-01 - 2199-12-31; una data letta dall'input è indicata con il suo JSON Pointer, per esempio `/cash_flows/1/date`; uno schedule (`dates.schedule`, oppure la `timeline` di tipo `schedule` di `series.project` in `/timeline/schedule/number_of_periods`) la cui data di fine generata cade dopo il 2199-12-31 è indicato in `/number_of_periods`, con la prima data fuori intervallo e l'ultimo periodo che rientra | `type`, `range` | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `dates.schedule`, `dates.year_fraction`, `ratios.covenants`, `series.project`, `statements.reorganise`, `tvm.xirr`, `tvm.xnpv` | Scrivi le date in formato ISO 8601 `YYYY-MM-DD` entro l'intervallo supportato; per uno schedule, indica meno periodi o una lunghezza del periodo più breve | 0.1.0-alpha.1 |
 | `FM-E010` | Un flusso ha una data anteriore alla data di valutazione | `range` | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `tvm.xnpv` | Sposta la data di valutazione alla data del primo flusso o prima, oppure omettila per usare la data del primo flusso | 0.1.0-alpha.1 |
 | `FM-E011` | Nessun tasso unico può essere isolato: più tassi annullano il valore attuale, è possibile una radice multipla, oppure i cambi di segno dei flussi indicano che esiste un altro tasso; il messaggio elenca gli intervalli | `null` | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `tvm.irr`, `tvm.xirr` | Il TIR è ambiguo: usa `tvm.npv` al costo del capitale, oppure `tvm.mirr` con tassi espliciti | 0.1.0-alpha.1 |

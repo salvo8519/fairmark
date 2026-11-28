@@ -48,8 +48,8 @@ pub mod tvm;
 pub mod types;
 
 pub use codes::{
-    codes, codes_schema, CodeEntry, CodeKind, CodesResponse, Methods, CATALOGUE,
-    CODES_SCHEMA_VERSION,
+    codes, codes_json, codes_request_schema, codes_schema, CodeEntry, CodeKind, CodesRequest,
+    CodesResponse, Methods, CATALOGUE, CODES_SCHEMA_VERSION,
 };
 pub use error::{FairmarkError, Result};
 pub use method::Method;

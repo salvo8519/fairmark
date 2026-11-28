@@ -189,7 +189,8 @@ warning_codes! {
     NoTerminalValue = "FM-W005",
     /// A given terminal value is negative
     NegativeGivenTerminalValue = "FM-W006",
-    /// The terminal value is negative, so its weight is not meaningful
+    /// The terminal value is negative, so its weight is not meaningful; inside an analysis other
+    /// than goal seek the pointer is `null`, because the result it names is not returned
     TerminalValueWeightNotMeaningful = "FM-W007",
     /// The growth of the last explicit period differs from the perpetual growth
     LastGrowthDiffersFromPerpetualGrowth = "FM-W008",
@@ -198,11 +199,13 @@ warning_codes! {
     PriceAtDateDiscountedAtHalfPeriod = "FM-W009",
     /// Under mid-period timing a perpetuity-growth terminal value is discounted at N
     PerpetuityDiscountedAtHorizon = "FM-W010",
-    /// The equity value is negative
+    /// The equity value is negative; inside an analysis other than goal seek the pointer is
+    /// `null`, because the result it names is not returned
     NegativeEquityValue = "FM-W011",
     /// No net financial position given: zero is subtracted
     NoNetFinancialPosition = "FM-W012",
-    /// No other items of a net financial position given: the default `[]` decides it
+    /// No other items of a net financial position given: the default `[]` is applied, so no
+    /// other item enters the net financial position
     NoOtherItemsOfNetFinancialPosition = "FM-W013",
     /// No reserve balance given: the LLCR assumes no reserve account
     NoReserveBalance = "FM-W014",
@@ -211,7 +214,8 @@ warning_codes! {
     /// The method an analysis evaluates is `preview` (ADR 0012)
     EvaluatedMethodPreview = "FM-W016",
     /// A value of the input arrived at the adapter as a binary floating-point number: a client
-    /// library read a JSON number as a float, so digits beyond about 17 may be lost
+    /// library read a JSON number as a float, so digits beyond about 17 may be lost; reported
+    /// today for function calling with parsed arguments, the MCP server and LangChain
     ArrivedAsBinaryFloat = "FM-W017",
 }
 

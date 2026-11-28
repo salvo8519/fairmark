@@ -46,3 +46,39 @@ def test_a_stale_table_is_reported(monkeypatch: Any) -> None:
     entries = codes_reference.catalogue()
     changed = [{**entries[0], "fix": entries[0]["fix"] + " (changed)"}, *entries[1:]]
     assert codes_reference.stale(changed)
+
+
+def test_a_translation_of_an_older_english_text_is_reported() -> None:
+    entries = codes_reference.catalogue()
+    assert codes_reference.translation_problems("it", entries) == []
+    changed = [{**entries[0], "meaning": entries[0]["meaning"] + " (changed)"}, *entries[1:]]
+    problems = codes_reference.translation_problems("it", changed)
+    assert problems == [
+        "i18n/codes.it.yaml: FM-E001 is translated from an older English text; update it, "
+        "then: python scripts/codes_reference.py --stamp FM-E001"
+    ]
+
+
+def test_the_hash_covers_the_meaning_and_the_fix() -> None:
+    entry = {"meaning": "a", "fix": "b"}
+    base = codes_reference.source_hash(entry)
+    assert len(base) == 12
+    assert codes_reference.source_hash({**entry, "fix": "c"}) != base
+    assert codes_reference.source_hash({**entry, "meaning": "c"}) != base
+
+
+def test_stamp_records_the_current_hash(tmp_path: Any, monkeypatch: Any) -> None:
+    source = codes_reference.translation_file("it")
+    copy = tmp_path / source.name
+    copy.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+    monkeypatch.setattr(codes_reference, "I18N", tmp_path)
+    monkeypatch.setattr(codes_reference, "ROOT", tmp_path)
+    data = codes_reference.translations("it")
+    data["FM-E008"]["source"] = "000000000000"
+    import yaml
+
+    copy.write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    assert any("FM-E008" in p for p in codes_reference.translation_problems("it"))
+    assert codes_reference.stamp(["FM-E008"]) == 0
+    assert codes_reference.translation_problems("it") == []
+    assert codes_reference.stamp(["FM-E999"]) == 1

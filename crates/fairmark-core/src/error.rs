@@ -928,11 +928,8 @@ impl FairmarkError {
                     .iter()
                     .map(|e| e.code.to_owned())
                     .collect(),
-                fix: Some(
-                    "use one of the codes in `expected`, or leave out the code to read the whole \
-                     catalogue"
-                        .to_owned(),
-                ),
+                // The fix of the catalogue entry, written once (SPEC-0014 R9).
+                fix: Some(crate::codes::fix_of("FM-E028").to_owned()),
                 ..Details::default()
             },
             Self::UnknownMethod(_) => Details {

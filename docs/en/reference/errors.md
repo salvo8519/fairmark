@@ -198,15 +198,39 @@ written from and the engine version that introduced it. Every channel reads the 
 catalogue: `fairmark codes` on the command line, `fm.codes()` in Python, the tool
 `fairmark_codes` in function calling and over MCP, and the MCP resources
 `fairmark://codes`, `fairmark://codes/errors`, `fairmark://codes/warnings` and
-`fairmark://codes/{code}`. Its JSON Schema is kept in `schemas/codes/v1.json`. Asking for a
-code the catalogue does not hold is error `FM-E028`, with every known code in `expected`.
+`fairmark://codes/{code}`. The lists of its codes are published in `schemas/codes/v1.json`.
+
+The engine reads the filters on every channel, `kind` (`error` or `warning`) and `code`, both
+optional, `null` the same as absent:
+
+- a code the catalogue does not hold is error `FM-E028`, with every known code in `expected`;
+- an unknown kind is `FM-E001` `enum`, and a code of the other kind (`kind` `warning` with an
+  error code) is `FM-E001` `conflict`: a contradictory request is refused, never answered with
+  no entry;
+- arguments that are not an object, an unknown argument or a value of the wrong type are
+  refused as the input of a method is, with the pointer of the argument.
 
 How the catalogue is kept: the entries are written once, in the core
-(`crates/fairmark-core/src/codes.rs`). A test fails when an error variant or a warning code has
-no entry, or when a golden or contract case shows a method emitting a code that its entry
-does not list; a listed method never seen emitting the code must state why. The tables below and in
-[warning codes](warnings.md) are generated from the catalogue by `scripts/codes_reference.py`,
-so the documentation cannot drift from the engine. Codes are never reused or renumbered.
+(`crates/fairmark-core/src/codes.rs`); the meaning of a warning is written in its declaration
+(`diagnostics.rs`). Three checks keep it complete and true:
+
+- the tests of the core fail when an error variant or a warning declaration has no entry, when
+  an entry has no variant or declaration, when two entries share a code, or when a meaning or a
+  fix is empty;
+- a coverage test runs every golden case, every contract case, the fixtures of
+  `crates/fairmark-core/tests/fixtures/codes_coverage.yaml` and inputs it builds (an input that
+  is not an object, a decimal with too many digits, a value reported as a float, a request over
+  the evaluation limit). It fails when a code observed has no entry, is observed for a method
+  its entry does not list or carries a `reason` its entry does not list; when a method an entry
+  lists is never observed and no reason says why (one reason may cover every analysis, or every
+  method of an entry declared for every method); and when a reason no longer covers any method;
+- `scripts/codes_reference.py --check` (in `just check` and CI) and `scripts/i18n.py check` fail
+  when a generated table below or in [warning codes](warnings.md) differs from the catalogue,
+  or when the Italian edition (`i18n/codes.it.yaml`) lacks a code, holds an unknown one or
+  translates an older English text.
+
+The prose of both pages, including the table "Where each warning points", is written by hand.
+Codes are never reused or renumbered.
 
 ## Codes
 
@@ -219,8 +243,8 @@ so the documentation cannot drift from the engine. Codes are never reused or ren
 | `FM-E004` | Growth ≥ discount rate (terminal value, perpetuity); in the DCF and in `tvm.perpetuity` the message names the growth and the rate by their JSON pointers; in the DCF, when the terminal rate was converted with expected inflation, it also names the inflation field | `range` | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `dcf.fcfe`, `dcf.fcff`, `tv.compare`, `tv.gordon`, `tv.h_model`, `tv.normalised_income`, `tv.value_driver`, `tvm.perpetuity` | The Gordon model needs g < r; for a converted terminal rate, also check the expected inflation | 0.1.0-alpha.1 |
 | `FM-E005` | IRR or XIRR solver did not converge; the message names the solver | `null` | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `tvm.irr`, `tvm.xirr` | The rate may lie outside the decimal range or far from `guess`: give a `guess` near the expected rate | 0.1.0-alpha.1 |
 | `FM-E006` | `cash_flows` has no positive or no negative amount | `sign` | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `tvm.irr`, `tvm.mirr`, `tvm.xirr` | IRR, XIRR and MIRR need both outflows and inflows | 0.1.0-alpha.1 |
-| `FM-E007` | Unknown method or tool | `enum` | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado` | See `fairmark methods` | 0.1.0-alpha.1 |
-| `FM-E008` | Arithmetic overflow | `null` | every method | Inputs out of a realistic range | 0.1.0-alpha.1 |
+| `FM-E007` | Unknown method or tool | `enum` | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado` | Use one of the method ids in `expected` (`fairmark methods`, `fm.methods()`) | 0.1.0-alpha.1 |
+| `FM-E008` | Arithmetic overflow | `null` | every method | Check the units and magnitudes of the inputs: rates are decimal fractions and amounts are in currency units; a decimal holds at most about 7.9 × 10^28 | 0.1.0-alpha.1 |
 | `FM-E009` | Invalid date: malformed, impossible (`2023-02-29`) or outside 1900-01-01 to 2199-12-31; a date read from the input is named by its JSON pointer, for example `/cash_flows/1/date`; a schedule (`dates.schedule`, or the `schedule` timeline of `series.project` at `/timeline/schedule/number_of_periods`) whose generated end date falls after 2199-12-31 is named at `/number_of_periods`, with the first date out of range and the last period that fits | `type`, `range` | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `dates.schedule`, `dates.year_fraction`, `ratios.covenants`, `series.project`, `statements.reorganise`, `tvm.xirr`, `tvm.xnpv` | Write dates as ISO 8601 `YYYY-MM-DD` within the supported range; for a schedule, give fewer periods or a shorter period length | 0.1.0-alpha.1 |
 | `FM-E010` | A cash flow is dated before the valuation date | `range` | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `tvm.xnpv` | Move the valuation date to or before the earliest flow, or omit it to use the earliest flow date | 0.1.0-alpha.1 |
 | `FM-E011` | No single rate can be isolated: more than one rate sets the present value to zero, a repeated root is possible, or the sign changes of the flows show that another rate exists; the message lists the intervals | `null` | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `tvm.irr`, `tvm.xirr` | The IRR is ambiguous: use `tvm.npv` at the cost of capital, or `tvm.mirr` with explicit rates | 0.1.0-alpha.1 |

@@ -145,8 +145,8 @@ fn dispatch(cmd: Command) -> Result<serde_json::Value, serde_json::Value> {
             warnings,
         } => {
             let kind = match (errors, warnings) {
-                (true, _) => Some("error"),
-                (_, true) => Some("warning"),
+                (true, _) => Some(fairmark_core::CodeKind::Error),
+                (_, true) => Some(fairmark_core::CodeKind::Warning),
                 _ => None,
             };
             fairmark_core::codes(kind, code.as_deref()).map_err(core)

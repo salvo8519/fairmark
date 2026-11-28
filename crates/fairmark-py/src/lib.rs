@@ -56,15 +56,22 @@ fn result_schema(method: &str) -> PyResult<String> {
         .map_err(engine_error)
 }
 
-/// The catalogue of error and warning codes, `{engine_version, entries}`, filtered by `kind`
-/// (`error` or `warning`) and by `code` (SPEC-0014 R13). Raises `EngineError` with FM-E028 for
-/// an unknown code and FM-E001 for an unknown kind.
+/// The catalogue of error and warning codes, `{engine_version, entries}`, for the arguments of
+/// a request written as JSON, `{"kind": ..., "code": ...}` (SPEC-0014 R13, R15). The engine reads
+/// the arguments; raises `EngineError` with FM-E001 for malformed arguments or an unknown kind
+/// and FM-E028 for an unknown code.
 #[pyfunction]
-#[pyo3(signature = (kind = None, code = None))]
-fn codes(kind: Option<&str>, code: Option<&str>) -> PyResult<String> {
-    fairmark_core::codes(kind, code)
+fn codes(arguments_json: &str) -> PyResult<String> {
+    fairmark_core::codes_json(arguments_json)
         .map(|v| v.to_string())
         .map_err(engine_error)
+}
+
+/// JSON Schema of the arguments of a catalogue request, from which the tool `fairmark_codes` is
+/// defined.
+#[pyfunction]
+fn codes_request_schema() -> String {
+    fairmark_core::codes_request_schema().to_string()
 }
 
 /// JSON Schema of the catalogue of error and warning codes, snapshotted as
@@ -84,6 +91,7 @@ fn _engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(output_schema, m)?)?;
     m.add_function(wrap_pyfunction!(result_schema, m)?)?;
     m.add_function(wrap_pyfunction!(codes, m)?)?;
+    m.add_function(wrap_pyfunction!(codes_request_schema, m)?)?;
     m.add_function(wrap_pyfunction!(codes_schema, m)?)?;
     Ok(())
 }

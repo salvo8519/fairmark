@@ -1,6 +1,6 @@
 ---
 source: guides/function-calling.md
-source_hash: 3181af8c2570
+source_hash: 44602d824d38
 ---
 # Function calling
 
@@ -49,7 +49,9 @@ Ogni elenco di definizioni termina con il tool `fairmark_codes`, qualunque cosa 
 [catalogo dei codici](../reference/errors.md#il-catalogo-dei-codici), lo stesso di
 `fm.codes()`, così il modello può consultare il significato e la correzione di ogni `code` che
 riceve, in un report di errore o in `diagnostics.warnings`. Entrambi gli argomenti sono
-facoltativi: `kind` (`error` o `warning`) e `code` (per esempio `FM-E004`).
+facoltativi: `kind` (`error` o `warning`) e `code` (per esempio `FM-E004`). Li legge il
+motore, quindi un argomento sbagliato torna come report di errore, come per un metodo (vedi
+[il catalogo dei codici](../reference/errors.md#il-catalogo-dei-codici)).
 `fm.tools.method_id` non lo converte, perché non indica alcun metodo.
 
 In Python, `fm.FairmarkError` ha gli stessi campi come attributi: `err.pointer`,
