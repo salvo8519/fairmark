@@ -217,6 +217,11 @@ warning_codes! {
     /// library read a JSON number as a float, so digits beyond about 17 may be lost; reported
     /// today for function calling with parsed arguments, the MCP server and LangChain
     ArrivedAsBinaryFloat = "FM-W017",
+    /// A decimal string of an amount field is written as one Italian thousands group (for
+    /// example `12.500`): it is read with the point as the decimal separator (12.5), as the
+    /// standard number format reads it, and the warning gives the value an Italian reading would
+    /// give (12500); rates, betas, multiples, factors and counts never raise it (SPEC-0014 R29)
+    ItalianThousandsGroup = "FM-W018",
 }
 
 impl WarningCode {

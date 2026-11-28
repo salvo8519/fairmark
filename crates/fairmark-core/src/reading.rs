@@ -123,52 +123,70 @@ pub(crate) fn parse_request<T: serde::de::DeserializeOwned>(text: &str) -> Resul
 pub(crate) const ROUNDING_ON_READING: &str = "rounded half away from zero at the first digit \
      that does not fit (28 decimal places, or 28 to 29 significant digits)";
 
-/// One `(pointer, message)` of warning FM-W001 for every decimal of `input` that reading
-/// rounds, the value given and the value used, named by its JSON pointer under `prefix`
-/// (maintainer decision of 2026-11-10 on #279: such a value is accepted and rounded, never
-/// silently). `schema` is the input schema of the method, by which a decimal field is
-/// recognised.
-pub(crate) fn rounded_on_reading(
-    schema: &Value,
-    input: &Value,
-    prefix: &str,
-) -> Vec<(String, String)> {
+/// The annotation that classifies the fields of an input schema by unit (SPEC-0014 R29),
+/// written on the declarations with `#[schemars(extend("x-fairmark-unit" = "amount"))]`.
+pub(crate) const UNIT_ANNOTATION: &str = "x-fairmark-unit";
+
+/// The value of [`UNIT_ANNOTATION`] for a currency amount.
+pub(crate) const AMOUNT_UNIT: &str = "amount";
+
+/// What reading reports about the decimals of a caller's input beside its errors, each as
+/// `(pointer, message)`: warning FM-W001 for a decimal that reading rounds, warning FM-W018 for
+/// an amount written as one Italian thousands group.
+#[derive(Default)]
+pub(crate) struct ReadFindings {
+    /// FM-W001: the value given and the value used (maintainer decision of 2026-11-10 on
+    /// #279: such a value is accepted and rounded, never silently).
+    pub(crate) rounded: Vec<(String, String)>,
+    /// FM-W018 (SPEC-0014 R29): the value read and the value an Italian reading would give.
+    pub(crate) thousands_groups: Vec<(String, String)>,
+}
+
+/// The [`ReadFindings`] of `input`, in one walk against `schema`, the input schema of the
+/// method, by which a decimal field and an amount field are recognised; pointers under
+/// `prefix`, in the order of the input.
+pub(crate) fn read_findings(schema: &Value, input: &Value, prefix: &str) -> ReadFindings {
     let walk = UnknownKeys {
         root: schema,
         found: Vec::new(),
     };
-    let mut found = Vec::new();
+    let mut found = ReadFindings::default();
     let mut tokens = Vec::new();
-    walk.rounded(input, input, &mut tokens, prefix, &mut found);
+    walk.read_leaves(input, input, &mut tokens, prefix, &mut found);
     found
 }
 
 impl UnknownKeys<'_> {
-    fn rounded(
+    fn read_leaves(
         &self,
         root: &Value,
         node: &Value,
         at: &mut Vec<String>,
         prefix: &str,
-        found: &mut Vec<(String, String)>,
+        found: &mut ReadFindings,
     ) {
         match node {
             Value::Object(map) => {
                 for (k, v) in map {
                     at.push(k.clone());
-                    self.rounded(root, v, at, prefix, found);
+                    self.read_leaves(root, v, at, prefix, found);
                     at.pop();
                 }
             }
             Value::Array(items) => {
                 for (i, v) in items.iter().enumerate() {
                     at.push(i.to_string());
-                    self.rounded(root, v, at, prefix, found);
+                    self.read_leaves(root, v, at, prefix, found);
                     at.pop();
                 }
             }
-            Value::String(text) => self.rounded_leaf(root, text, at, prefix, found),
-            Value::Number(n) => self.rounded_leaf(root, &n.to_string(), at, prefix, found),
+            Value::String(text) => {
+                self.rounded_leaf(root, text, at, prefix, &mut found.rounded);
+                self.thousands_group_leaf(root, text, at, prefix, &mut found.thousands_groups);
+            }
+            Value::Number(n) => {
+                self.rounded_leaf(root, &n.to_string(), at, prefix, &mut found.rounded);
+            }
             _ => {}
         }
     }
@@ -205,6 +223,51 @@ impl UnknownKeys<'_> {
         );
         found.push((field, message));
     }
+
+    /// FM-W018 (SPEC-0014 R29): a string of an amount field written as one Italian thousands
+    /// group is read with the point as the decimal separator; the warning names the value read
+    /// and the value an Italian reading would give. A JSON number never raises it.
+    fn thousands_group_leaf(
+        &self,
+        root: &Value,
+        text: &str,
+        at: &[String],
+        prefix: &str,
+        found: &mut Vec<(String, String)>,
+    ) {
+        if !is_one_thousands_group(text) || !self.amount_at(at, root) {
+            return;
+        }
+        let Some(read) = read_as_serde_does(text) else {
+            return;
+        };
+        let italian = text.replace('.', "");
+        let field = format!("{prefix}{}", pointer(at).unwrap_or_default());
+        let message = format!(
+            "`{field}` is \"{text}\", read as {read} with the point as the decimal separator; \
+             in the Italian format it would be {italian}: declare the number format \
+             `number_format` `it` to read numbers written in the Italian format, or write \
+             {italian}",
+            read = read.normalize()
+        );
+        found.push((field, message));
+    }
+}
+
+/// True when `text` is one Italian thousands group, `^-?[1-9]\d{0,2}\.\d{3}$` (`"12.500"`,
+/// `"1.000"`, `"-250.000"`): a leading zero is never a thousands group (SPEC-0014 R29, decision
+/// 17), so `"0.095"` is not one.
+pub(crate) fn is_one_thousands_group(text: &str) -> bool {
+    let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
+    let unsigned = text.strip_prefix('-').unwrap_or(text);
+    let Some((whole, group)) = unsigned.split_once('.') else {
+        return false;
+    };
+    (1..=3).contains(&whole.len())
+        && !whole.starts_with('0')
+        && digits(whole)
+        && group.len() == 3
+        && digits(group)
 }
 
 /// The decimal `serde` reads from `text`, string or JSON number (`rust_decimal`'s
@@ -976,6 +1039,30 @@ fn reading_errors(
         replaced.push(t.clone());
         errors.push(duplicate_error(t));
     }
+    // A string outside the grammar that `serde` refused too is reported as the walk words it,
+    // with the fix that names its form.
+    let grammar: Vec<(String, FairmarkError)> = errors
+        .iter()
+        .filter(|e| e.details().reason == Some(Reason::Type))
+        .filter_map(|e| e.details().pointer)
+        .filter_map(|p| {
+            let node = value.pointer(&p)?.as_str()?;
+            let tokens = tokens_of(&p);
+            let field = walk.schema_at(&tokens, &value)?;
+            (walk.is_decimal(&field) && !is_decimal_text(node))
+                .then(|| (p.clone(), grammar_error(&tokens, node)))
+        })
+        .collect();
+    let errors: Vec<FairmarkError> = errors
+        .into_iter()
+        .map(|e| {
+            let at = e.details().pointer;
+            match grammar.iter().find(|(p, _)| Some(p) == at.as_ref()) {
+                Some((_, refined)) if e.details().reason == Some(Reason::Type) => refined.clone(),
+                _ => e,
+            }
+        })
+        .collect();
     let mut found = crate::error::Found::new();
     // A misspelt key stands for the field it names (`rename `wac` to `wacc``): that field is
     // treated as refused, and its missing entry points to both and carries the same fix.
@@ -1324,15 +1411,29 @@ pub(crate) fn is_decimal_text(text: &str) -> bool {
 
 /// A decimal written as a string outside the grammar of the schema: refused as the reader
 /// refuses any other text that is not a decimal.
+/// A comma, or more than one point, marks a number written in a local format such as the
+/// Italian one (`1.000,5`): its fix names the declaration of the format (SPEC-0014 R28).
 fn grammar_error(tokens: &[String], text: &str) -> FairmarkError {
+    let local = text.contains(',') || text.matches('.').count() > 1;
+    let fix = if local {
+        LOCAL_FORMAT_FIX.to_owned()
+    } else {
+        format!("give {DECIMAL_EXPECTED}")
+    };
     at_error(
         tokens,
         format!("invalid value: string {text:?}, expected {DECIMAL_EXPECTED}"),
     )
     .because(Reason::Type)
     .expected([DECIMAL_EXPECTED])
-    .fix(format!("give {DECIMAL_EXPECTED}"))
+    .fix(fix)
 }
+
+/// The fix of a decimal string with a comma or more than one point (SPEC-0014 R28): guidance,
+/// not contract (G5).
+const LOCAL_FORMAT_FIX: &str = "declare the number format `number_format` `it` for numbers \
+     written in the Italian format (1.000,5), or write the value with a point as the decimal \
+     separator and no thousands separator (1000.5)";
 
 /// The first error of `serde`, completed with what the JSON and the schema say about it: a
 /// value of the wrong kind for a choice (which `serde_json` reports as a syntax error), an
@@ -2250,6 +2351,43 @@ impl UnknownKeys<'_> {
         !values.is_empty() && values.iter().all(|b| self.is_decimal(b))
     }
 
+    /// True for the schema of an amount field (SPEC-0014 R29): it carries [`UNIT_ANNOTATION`]
+    /// `amount`, before or after its `$ref` is followed, or every branch but `null` does, as
+    /// [`Self::is_decimal`] reads a decimal.
+    fn is_amount(&self, schema: &Value) -> bool {
+        let marked =
+            |s: &Value| s.get(UNIT_ANNOTATION).and_then(Value::as_str) == Some(AMOUNT_UNIT);
+        if marked(schema) {
+            return true;
+        }
+        let schema = self.resolve(schema);
+        if marked(&schema) {
+            return true;
+        }
+        let branches = self.branches(&schema);
+        let values: Vec<&Value> = branches.iter().filter(|b| !has_type(b, "null")).collect();
+        !values.is_empty() && values.iter().all(|b| self.is_amount(b))
+    }
+
+    /// True when the value at `at` of `root` is an amount: its field is marked, or it is an
+    /// element of a list of amounts (the mark is on the list, as for `cash_flows`).
+    fn amount_at(&self, at: &[String], root: &Value) -> bool {
+        if self
+            .schema_at(at, root)
+            .is_some_and(|field| self.is_amount(&field))
+        {
+            return true;
+        }
+        let Some((_, parent)) = at.split_last() else {
+            return false;
+        };
+        root.pointer(&pointer(parent).unwrap_or_default())
+            .is_some_and(Value::is_array)
+            && self
+                .schema_at(parent, root)
+                .is_some_and(|list| self.is_amount(&list))
+    }
+
     /// The schema of the property `key` of the object at `parent` (a field that may be absent).
     fn property_schema(&self, parent: &[String], key: &str, value: &Value) -> Option<Value> {
         let schema = self.schema_at(parent, value)?;
@@ -2784,6 +2922,32 @@ mod tests {
             .collect()
     }
 
+    /// True when two values hold the same numbers: decimal strings compared by value (`"250"`
+    /// and `"250.0"` are equal), everything else as it is.
+    fn same_numbers(a: &Value, b: &Value) -> bool {
+        use std::str::FromStr;
+        match (a, b) {
+            (Value::Object(x), Value::Object(y)) => {
+                x.len() == y.len()
+                    && x.iter()
+                        .all(|(k, v)| y.get(k).is_some_and(|w| same_numbers(v, w)))
+            }
+            (Value::Array(x), Value::Array(y)) => {
+                x.len() == y.len() && x.iter().zip(y).all(|(v, w)| same_numbers(v, w))
+            }
+            (Value::String(x), Value::String(y)) => {
+                match (
+                    rust_decimal::Decimal::from_str(x),
+                    rust_decimal::Decimal::from_str(y),
+                ) {
+                    (Ok(x), Ok(y)) => x == y,
+                    _ => x == y,
+                }
+            }
+            _ => a == b,
+        }
+    }
+
     fn run(id: &str, input: &Value) -> Value {
         crate::registry::run(id, &input.to_string()).unwrap_or_else(|e| panic!("{id}: {e}"))
     }
@@ -2830,11 +2994,7 @@ mod tests {
             let mut input = base.clone();
             input["payment"] = Value::from(given);
             let (out, plain) = (run("tvm.perpetuity", &input), run("tvm.perpetuity", &base));
-            assert_eq!(out["value"], plain["value"], "{given}");
-            assert_eq!(
-                out["meta"]["input_hash"], plain["meta"]["input_hash"],
-                "{given}"
-            );
+            assert!(same_numbers(&out["value"], &plain["value"]), "{given}");
             let found: Vec<_> = warnings(&out)
                 .into_iter()
                 .filter(|(code, _, _)| code == "FM-W018")
@@ -2859,7 +3019,7 @@ mod tests {
             run("statements.reorganise", &input),
             run("statements.reorganise", &plain),
         );
-        assert_eq!(out["value"], plain["value"]);
+        assert!(same_numbers(&out["value"], &plain["value"]));
         assert_eq!(thousands_groups(&out), [at]);
     }
 

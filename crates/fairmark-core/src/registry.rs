@@ -352,10 +352,7 @@ pub fn input_schema(id: &str) -> Result<Value> {
         .map_err(|e| FairmarkError::InvalidInput(e.to_string()))
 }
 
-/// The annotation that classifies the amount fields of an input schema (SPEC-0014 R29): the
-/// unit of the field, `"amount"` for a currency amount. Written on the declarations with
-/// `#[schemars(extend("x-fairmark-unit" = "amount"))]`.
-pub(crate) const UNIT_ANNOTATION: &str = "x-fairmark-unit";
+use crate::reading::UNIT_ANNOTATION;
 
 /// The input schema the engine reads, as it is published: without the annotations that the
 /// method versions of SPEC-0014 publish with their version bump, so that the snapshots of the
@@ -625,9 +622,16 @@ fn execute<M: Method>(input_json: &str, source: Source, options: &RunOptions) ->
     // A decimal with more digits than a `Decimal` holds is rounded as it is read; the caller is
     // told, once, here for every method and adapter (ADR 0014 G7), with warning FM-W001.
     // Values an analysis builds (`Source::Engine`) come from an input already reported.
+    // An amount written as one Italian thousands group is read as written and the caller is
+    // told, with warning FM-W018 (SPEC-0014 R29). The order is that of decision P9: the
+    // method's warnings, then FM-W001, FM-W018 and FM-W017, each by pointer.
     if source == Source::Caller {
-        for (pointer, message) in rounded_on_reading(M::ID, input_json) {
+        let findings = read_findings(M::ID, input_json);
+        for (pointer, message) in findings.rounded {
             explain.warn(WarningCode::RoundedOnReading, Some(pointer), message);
+        }
+        for (pointer, message) in findings.thousands_groups {
+            explain.warn(WarningCode::ItalianThousandsGroup, Some(pointer), message);
         }
         for (pointer, message) in binary_floats(input_json, &options.binary_floats) {
             explain.warn(WarningCode::ArrivedAsBinaryFloat, Some(pointer), message);
@@ -655,32 +659,35 @@ fn execute<M: Method>(input_json: &str, source: Source, options: &RunOptions) ->
     serde_json::to_value(envelope).map_err(|e| FairmarkError::InvalidInput(e.to_string()))
 }
 
-/// The decimals of `input_json` that reading rounds, for method `id`, as `(pointer, message)`
-/// of warning FM-W001, ordered by pointer so that the order of the keys of the input changes
-/// nothing (SPEC-0012 R13); for an analysis, also those of its `base_input`, read by the method
-/// it names and located under `/base_input`.
-fn rounded_on_reading(id: &str, input_json: &str) -> Vec<(String, String)> {
+/// What reading reports about the decimals of `input_json` for method `id`
+/// ([`crate::reading::ReadFindings`]: warnings FM-W001 and FM-W018), each list ordered by
+/// pointer so that the order of the keys of the input changes nothing (SPEC-0012 R13); for an
+/// analysis, also those of its `base_input`, read by the method it names and located under
+/// `/base_input`. Goal seek replaces the value of its variable in `base_input`: that value is
+/// never used, so nothing is reported for it (final review of #279).
+fn read_findings(id: &str, input_json: &str) -> crate::reading::ReadFindings {
+    let mut found = crate::reading::ReadFindings::default();
     let Ok(input) = serde_json::from_str::<Value>(input_json) else {
-        return Vec::new();
+        return found;
     };
-    let mut found = Vec::new();
     if let Some(schema) = internal_schema(id) {
-        found.extend(crate::reading::rounded_on_reading(&schema, &input, ""));
+        found = crate::reading::read_findings(&schema, &input, "");
     }
     if let Some((schema, base)) = base_input(id, &input) {
-        // Goal seek replaces the value of its variable in `base_input`: that value is never
-        // used, so its rounding is not reported (final review of #279).
         let replaced = (id == "analysis.goal_seek")
             .then(|| input["variable_pointer"].as_str())
             .flatten()
             .map(|v| format!("/base_input{v}"));
-        found.extend(
-            crate::reading::rounded_on_reading(&schema, base, "/base_input")
-                .into_iter()
-                .filter(|(pointer, _)| replaced.as_deref() != Some(pointer.as_str())),
-        );
+        let used = |(pointer, _): &(String, String)| replaced.as_deref() != Some(pointer.as_str());
+        let inner = crate::reading::read_findings(&schema, base, "/base_input");
+        found.rounded.extend(inner.rounded.into_iter().filter(used));
+        found
+            .thousands_groups
+            .extend(inner.thousands_groups.into_iter().filter(used));
     }
-    found.sort_by(|a, b| crate::diagnostics::pointer_cmp(&a.0, &b.0));
+    for list in [&mut found.rounded, &mut found.thousands_groups] {
+        list.sort_by(|a, b| crate::diagnostics::pointer_cmp(&a.0, &b.0));
+    }
     found
 }
 
@@ -2598,21 +2605,22 @@ mod tests {
         !branches.is_empty() && branches.iter().all(|b| holds_decimals(root, b))
     }
 
-    /// Every property of `node` and of the objects within it, once per schema node:
-    /// `(path, property schema)`, the path written from the input root with `*` for an array
-    /// element and the branches of a choice at the path of the choice.
+    /// Every property of `node` and of the objects within it, at every path where it can be
+    /// given: `(path, property schema)`, the path written from the input root with `*` for an
+    /// array element and the branches of a choice at the path of the choice. `within` holds the
+    /// schema nodes being walked, so that a recursive schema is walked once.
     fn properties_of<'a>(
         root: &'a Value,
         node: &'a Value,
         at: &str,
-        seen: &mut Vec<*const Value>,
+        within: &mut Vec<*const Value>,
         out: &mut Vec<(String, &'a Value)>,
     ) {
         let node = resolved(root, node);
-        if seen.contains(&(node as *const Value)) {
+        if within.contains(&(node as *const Value)) {
             return;
         }
-        seen.push(node);
+        within.push(node);
         for (key, property) in node
             .get("properties")
             .and_then(Value::as_object)
@@ -2621,13 +2629,13 @@ mod tests {
         {
             let path = format!("{at}/{key}");
             out.push((path.clone(), property));
-            properties_of(root, property, &path, seen, out);
+            properties_of(root, property, &path, within, out);
         }
         if let Some(items) = node.get("items") {
-            properties_of(root, items, &format!("{at}/*"), seen, out);
+            properties_of(root, items, &format!("{at}/*"), within, out);
         }
         if let Some(extra) = node.get("additionalProperties").filter(|a| a.is_object()) {
-            properties_of(root, extra, &format!("{at}/{{}}"), seen, out);
+            properties_of(root, extra, &format!("{at}/{{}}"), within, out);
         }
         for key in ["anyOf", "oneOf", "allOf"] {
             for branch in node
@@ -2636,9 +2644,10 @@ mod tests {
                 .into_iter()
                 .flatten()
             {
-                properties_of(root, branch, at, seen, out);
+                properties_of(root, branch, at, within, out);
             }
         }
+        within.pop();
     }
 
     /// True when the schema node carries the amount mark of SPEC-0014 R29.

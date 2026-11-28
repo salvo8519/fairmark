@@ -3,9 +3,9 @@
 //!
 //! Every golden case, every contract case and the fixtures of `fixtures/codes_coverage.yaml` run
 //! through the engine, with a few inputs built here: an input that is not an object for every
-//! method, an input whose decimal has more digits than a decimal holds and an input with a value
-//! reported as a binary float, for every method, and a request over the evaluation limit for every
-//! analysis. Each code of a result or of an error report is recorded with the method run; the code
+//! method, an input whose decimal has more digits than a decimal holds, an input with a decimal
+//! written as one Italian thousands group and an input with a value reported as a binary float,
+//! for every method, and a request over the evaluation limit for every analysis. Each code of a result or of an error report is recorded with the method run; the code
 //! of a method an analysis evaluates is recorded with the analysis. The observed pairs must be
 //! declared in the catalogue, and each declared pair never observed must carry its reason.
 
@@ -126,6 +126,14 @@ fn with_more_digits(input: &Value, pointer: &str) -> Value {
     changed
 }
 
+/// `input` with the decimal at `pointer` written as one Italian thousands group, `"1.000"`, which
+/// raises FM-W018 at an amount field (SPEC-0014 R29).
+fn with_thousands_group(input: &Value, pointer: &str) -> Value {
+    let mut changed = input.clone();
+    *changed.pointer_mut(pointer).unwrap() = Value::from("1.000");
+    changed
+}
+
 /// The requests built here, which no case file holds: one over the evaluation limit for every
 /// analysis (`FM-E016`), on a base input of 20 001 values.
 fn requests_over_the_limit() -> Vec<(&'static str, Value)> {
@@ -226,6 +234,18 @@ fn observe() -> Observed {
                 let codes = observed.run(m.id, &with_more_digits(input, leaf), &plain);
                 if codes.contains("FM-W001") {
                     break 'rounded;
+                }
+            }
+        }
+        // Each decimal written as one Italian thousands group (FM-W018), until the code is
+        // raised: only an amount field raises it.
+        'groups: for input in inputs {
+            let mut leaves = Vec::new();
+            decimal_leaves(input, "", &mut leaves);
+            for leaf in &leaves {
+                let codes = observed.run(m.id, &with_thousands_group(input, leaf), &plain);
+                if codes.contains("FM-W018") {
+                    break 'groups;
                 }
             }
         }
