@@ -1,6 +1,6 @@
 ---
 source: guides/cli.md
-source_hash: ecb8521bba07
+source_hash: 3337a40cf991
 ---
 # Riga di comando
 
@@ -31,7 +31,15 @@ fairmark run dcf.fcff --input company.json         # risultato completo: value, 
 fairmark run dcf.fcff --input company.json --value-only
 cat company.json | fairmark run dcf.fcff           # funziona anche da stdin
 fairmark verify result.json --input company.json   # riproduce e confronta
+fairmark codes                                     # catalogo dei codici di errore e di avvertenza
+fairmark codes --warnings                          # solo le avvertenze (--errors: solo gli errori)
+fairmark codes FM-E004                             # una sola voce
 ```
+
+`fairmark codes` stampa il [catalogo dei codici](../reference/errors.md#il-catalogo-dei-codici):
+per ogni codice il significato, i valori di `reason` che può avere, la correzione, i metodi che
+possono emetterlo e la versione del motore che lo ha introdotto. Un codice sconosciuto termina
+con `1` e l'errore `FM-E028`, il cui `expected` elenca tutti i codici noti.
 
 Esempio di input:
 

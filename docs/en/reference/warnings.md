@@ -41,6 +41,9 @@ input.
 
 ## Catalogue
 
+The engine serves these entries on every channel, with the error codes, as the
+[code catalogue](errors.md#the-code-catalogue).
+
 <!-- generated:codes:start (scripts/codes_reference.py) -->
 | Code | Meaning | Methods | Pointer root | Fix | Added in |
 | --- | --- | --- | --- | --- | --- |

@@ -1,6 +1,6 @@
 ---
 source: guides/mcp.md
-source_hash: 2d2f3f777e39
+source_hash: c73e993588ef
 ---
 # Server MCP
 
@@ -85,6 +85,10 @@ finanziari.
   metodo: un valore aggiunto a un'enumerazione di output non è una modifica incompatibile,
   quindi un client accetta un valore che non conosce (per esempio mostrandolo come testo)
   invece di rifiutare il risultato.
+- Il tool `fairmark_codes` e le risorse `fairmark://codes`, `fairmark://codes/errors`,
+  `fairmark://codes/warnings` e `fairmark://codes/{code}`: il
+  [catalogo dei codici](../reference/errors.md#il-catalogo-dei-codici), intero, per tipo o
+  una sola voce. Un codice sconosciuto è rifiutato con `FM-E028`.
 - Istruzioni del server che chiedono al modello di usare i tool per ogni numero, di citare
   `explain.steps`, di dichiarare all'utente quando un risultato proviene da un metodo in
   anteprima e di presentare ogni risultato come un calcolo sotto la responsabilità

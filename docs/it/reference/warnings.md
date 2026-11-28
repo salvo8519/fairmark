@@ -1,6 +1,6 @@
 ---
 source: reference/warnings.md
-source_hash: a32e38562d5e
+source_hash: 08468f37424c
 ---
 # Codici delle avvertenze
 
@@ -46,6 +46,9 @@ pointer, con gli indici degli array confrontati come numeri. L'ordine non dipend
 delle chiavi dell'input.
 
 ## Catalogo
+
+Il motore espone queste voci su ogni canale, insieme ai codici di errore, come
+[catalogo dei codici](errors.md#il-catalogo-dei-codici).
 
 <!-- generated:codes:start (scripts/codes_reference.py) -->
 | Codice | Significato | Metodi | Radice del pointer | Correzione | Aggiunto in |

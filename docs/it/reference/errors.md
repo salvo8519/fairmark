@@ -1,6 +1,6 @@
 ---
 source: reference/errors.md
-source_hash: 87a40febc2ec
+source_hash: e0b16daa3c43
 ---
 # Codici di errore
 
@@ -206,6 +206,27 @@ conosce. I codici sollevati durante il calcolo (`FM-E005`, `FM-E008`, da `FM-E01
 `FM-E014`) hanno `reason` `null`, come `FM-E015` e `FM-E016`, che hanno un solo significato
 ciascuno; `FM-E015` indica comunque il campo che contiene il pointer dell'analisi
 (`/variable`, `/output`, `/outputs/k`, il `pointer` di una modifica).
+
+## Il catalogo dei codici
+
+Il motore contiene un unico catalogo di tutti i codici di errore e di avvertenza: il
+significato, i valori di `reason` che il codice può avere, la correzione, i metodi che possono
+emetterlo, la radice da cui è scritto il pointer di un'avvertenza e la versione del motore che
+lo ha introdotto. Ogni canale legge lo stesso catalogo: `fairmark codes` da riga di comando,
+`fm.codes()` in Python, il tool `fairmark_codes` nel function calling e via MCP, e le risorse
+MCP `fairmark://codes`, `fairmark://codes/errors`, `fairmark://codes/warnings` e
+`fairmark://codes/{code}`. Il suo JSON Schema è conservato in `schemas/codes/v1.json`.
+Richiedere un codice che il catalogo non contiene è l'errore `FM-E028`, con tutti i codici
+noti in `expected`.
+
+Come è mantenuto il catalogo: le voci sono scritte una sola volta, nel core
+(`crates/fairmark-core/src/codes.rs`). Un test fallisce quando una variante di errore o un
+codice di avvertenza non ha una voce, oppure quando un caso golden o di contratto mostra un
+metodo che emette un codice che la sua voce non elenca; un metodo elencato che non si vede mai
+emettere il codice deve dichiararne il motivo. Le tabelle qui sotto e in
+[codici di avvertenza](warnings.md) sono generate dal catalogo da
+`scripts/codes_reference.py`, quindi la documentazione non può divergere dal motore. I codici
+non sono mai riutilizzati né rinumerati.
 
 ## Codici
 

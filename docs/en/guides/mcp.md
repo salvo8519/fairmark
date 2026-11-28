@@ -75,6 +75,10 @@ financial values.
 - Results that may gain new enumeration values within a method version: a value added to an
   output enumeration is not a breaking change, so a client accepts a value it does not know
   (for example by showing it as text) instead of rejecting the result.
+- The tool `fairmark_codes` and the resources `fairmark://codes`, `fairmark://codes/errors`,
+  `fairmark://codes/warnings` and `fairmark://codes/{code}`: the
+  [code catalogue](../reference/errors.md#the-code-catalogue), whole, by kind or one entry.
+  An unknown code is refused with `FM-E028`.
 - Server instructions telling the model to use the tools for every number, to cite
   `explain.steps`, to tell the user when a result comes from a preview method, and to present
   every result as a calculation under the user's responsibility, never as advice (see the

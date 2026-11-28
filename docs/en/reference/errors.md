@@ -190,6 +190,24 @@ codes raised during the computation (`FM-E005`, `FM-E008`, `FM-E011` to `FM-E014
 names the field that holds the analysis pointer (`/variable`, `/output`, `/outputs/k`, an
 override `pointer`).
 
+## The code catalogue
+
+The engine holds one catalogue of every error and warning code: its meaning, the `reason`
+values it can carry, the fix, the methods that can emit it, the root a warning pointer is
+written from and the engine version that introduced it. Every channel reads the same
+catalogue: `fairmark codes` on the command line, `fm.codes()` in Python, the tool
+`fairmark_codes` in function calling and over MCP, and the MCP resources
+`fairmark://codes`, `fairmark://codes/errors`, `fairmark://codes/warnings` and
+`fairmark://codes/{code}`. Its JSON Schema is kept in `schemas/codes/v1.json`. Asking for a
+code the catalogue does not hold is error `FM-E028`, with every known code in `expected`.
+
+How the catalogue is kept: the entries are written once, in the core
+(`crates/fairmark-core/src/codes.rs`). A test fails when an error variant or a warning code has
+no entry, or when a golden or contract case shows a method emitting a code that its entry
+does not list; a listed method never seen emitting the code must state why. The tables below and in
+[warning codes](warnings.md) are generated from the catalogue by `scripts/codes_reference.py`,
+so the documentation cannot drift from the engine. Codes are never reused or renumbered.
+
 ## Codes
 
 <!-- generated:codes:start (scripts/codes_reference.py) -->
