@@ -59,8 +59,9 @@ name = "dates and rates"
 files = ["dates.rs", "rates.rs"]
 
 [[slice]]
-name = "errors, diagnostics and shared types"
+name = "errors, codes, diagnostics and shared types"
 files = [
+  "codes.rs",
   "error.rs",
   "diagnostics.rs",
   "explain.rs",
