@@ -22,7 +22,7 @@ from typing import Any
 
 import jsonschema
 import pytest
-import yaml
+from golden_yaml import load_case
 
 import fairmark as fm
 
@@ -282,7 +282,7 @@ def run_case(case: dict[str, Any]) -> tuple[dict[str, Any] | None, dict[str, Any
 
 @pytest.mark.parametrize("path", CASES, ids=lambda p: f"{p.parent.name}/{p.stem}")
 def test_golden_result_conforms_to_the_committed_snapshots(path: Path) -> None:
-    case = yaml.safe_load(path.read_text(encoding="utf-8"))
+    case = load_case(path)
     raw, report = run_case(case)
     envelope_version = str(history()["envelope"]["current"])
     if raw is not None:
@@ -321,7 +321,7 @@ def golden_result(folder: str, name: str | None = None) -> tuple[str, dict[str, 
     for path in paths:
         if name is not None and path.stem != name:
             continue
-        case = yaml.safe_load(path.read_text(encoding="utf-8"))
+        case = load_case(path)
         raw, _ = run_case(case)
         if raw is not None:
             return case["method"], raw
@@ -388,7 +388,7 @@ def test_a_date_that_is_not_a_date_is_caught() -> None:
 
 
 def test_an_error_report_with_an_extra_field_is_caught() -> None:
-    case = yaml.safe_load((GOLDEN / "tvm.npv" / "error-report-misspelt-fields.yaml").read_text())
+    case = load_case(GOLDEN / "tvm.npv" / "error-report-misspelt-fields.yaml")
     _, report = run_case(case)
     assert report is not None
     assert error_problems(report, "1") == []
@@ -460,16 +460,16 @@ def default_order_problems(method: str, version: str, pointers: list[str]) -> li
 
 
 def warning_order_key(warning: dict[str, Any]) -> tuple[Any, ...]:
-    """Method warnings first, in the order the method emits them; then every FM-W001 by
-    pointer; then every FM-W017 by pointer (R9)."""
-    rank = {"FM-W001": 1, "FM-W017": 2}.get(warning["code"], 0)
+    """Method warnings first, in the order the method emits them; then every FM-W001, every
+    FM-W018 and every FM-W017, each by pointer (SPEC-0013 R9; SPEC-0014 decision P9)."""
+    rank = {"FM-W001": 1, "FM-W018": 2, "FM-W017": 3}.get(warning["code"], 0)
     return (rank, pointer_key(warning.get("pointer") or "") if rank else [])
 
 
 def order_problems(raw: dict[str, Any]) -> list[str]:
     """The envelope lists of a result that depart from their documented order (SPEC-0013 R9):
-    defaults applied in input order; warnings of the method first, then FM-W001 and FM-W017 by
-    pointer; outputs not computed by pointer; checks by result block, then id."""
+    defaults applied in input order; warnings of the method first, then FM-W001, FM-W018 and
+    FM-W017 by pointer; outputs not computed by pointer; checks by result block, then id."""
     diagnostics = raw["diagnostics"]
     meta = raw["meta"]
     found = default_order_problems(
@@ -499,7 +499,7 @@ def error_order_problems(report: dict[str, Any]) -> list[str]:
 
 @pytest.mark.parametrize("path", CASES, ids=lambda p: f"{p.parent.name}/{p.stem}")
 def test_envelope_lists_follow_their_documented_order(path: Path) -> None:
-    case = yaml.safe_load(path.read_text(encoding="utf-8"))
+    case = load_case(path)
     raw, report = run_case(case)
     found = order_problems(raw) if raw is not None else error_order_problems(report or {})
     assert not found, found
@@ -524,12 +524,14 @@ def ordered_result() -> dict[str, Any]:
         },
         "diagnostics": {
             "not_computed": [{"pointer": "/value/periods/2"}, {"pointer": "/value/periods/10"}],
-            # Method warnings first, then FM-W001 by pointer, then FM-W017 by pointer.
+            # Method warnings first, then FM-W001, FM-W018 and FM-W017, each by pointer.
             "warnings": [
                 {"code": "FM-W012", "pointer": "/net_financial_position"},
                 {"code": "FM-W005", "pointer": None},
                 {"code": "FM-W001", "pointer": "/stages/2/flows"},
                 {"code": "FM-W001", "pointer": "/stages/10/flows"},
+                {"code": "FM-W018", "pointer": "/net_financial_position/cash"},
+                {"code": "FM-W018", "pointer": "/stages/0/flows/1"},
                 {"code": "FM-W017", "pointer": "/rate"},
                 {"code": "FM-W017", "pointer": "/wacc"},
             ],
@@ -572,6 +574,24 @@ def test_reading_warnings_out_of_pointer_order_are_caught() -> None:
     warnings = raw["diagnostics"]["warnings"]
     warnings[2], warnings[3] = warnings[3], warnings[2]  # FM-W001 /stages/10 before /stages/2
     assert any(p.startswith("warnings") for p in order_problems(raw))
+
+
+@pytest.mark.parametrize(
+    ("moved", "to", "why"),
+    [
+        (4, 1, "FM-W018 before the FM-W001 entries"),
+        (6, 4, "FM-W017 before the FM-W018 entries"),
+        (5, 4, "FM-W018 out of pointer order"),
+    ],
+)
+def test_the_amount_warning_sits_between_the_reading_warnings(
+    moved: int, to: int, why: str
+) -> None:
+    """SPEC-0014 decision P9: FM-W018 after every FM-W001 and before every FM-W017."""
+    raw = ordered_result()
+    warnings = raw["diagnostics"]["warnings"]
+    warnings.insert(to, warnings.pop(moved))
+    assert any(p.startswith("warnings") for p in order_problems(raw)), why
 
 
 def test_a_default_out_of_input_schema_order_is_caught() -> None:

@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 import yaml
+from golden_yaml import load_case, loads
 
 import fairmark as fm
 
@@ -17,7 +18,7 @@ CASES = sorted(GOLDEN.rglob("*.yaml"))
 
 @pytest.mark.parametrize("path", CASES, ids=lambda p: f"{p.parent.name}/{p.stem}")
 def test_golden(path: Path) -> None:
-    case = yaml.safe_load(path.read_text(encoding="utf-8"))
+    case = load_case(path)
     if "expect_error" in case:
         with pytest.raises(fm.FairmarkError) as err:
             fm.run(case["method"], case["input"])
@@ -221,7 +222,7 @@ VALUE_ONLY = (
 
 @pytest.mark.parametrize("path", CASES, ids=lambda p: f"{p.parent.name}/{p.stem}")
 def test_golden_case_shape(path: Path) -> None:
-    case = yaml.safe_load(path.read_text(encoding="utf-8"))
+    case = load_case(path)
     assert set(case) <= NEW_CASE_KEYS, f"unknown keys: {set(case) - NEW_CASE_KEYS}"
     assert ("expect" in case) != ("expect_error" in case), "exactly one of expect, expect_error"
     if "expect" in case:
@@ -558,7 +559,7 @@ def test_a_positional_error_entry_is_refused(tmp_path: Path) -> None:
 
 
 def test_no_golden_file_holds_a_retired_section() -> None:
-    held = [p for p in CASES if set(yaml.safe_load(p.read_text(encoding="utf-8"))) & set(RETIRED)]
+    held = [p for p in CASES if set(load_case(p)) & set(RETIRED)]
     assert held == []
 
 
@@ -597,3 +598,56 @@ def test_an_empty_key_is_refused(tmp_path: Path, extra: dict[str, Any]) -> None:
         test_golden_case_shape(write_case(tmp_path, case))
     with pytest.raises(AssertionError, match="empty key"):
         check_result(case, semantic_parts())
+
+
+# SPEC-0014 R33, T18: a float given to the SDK raises FM-W017, so the runner reads the decimals
+# of a golden file as `Decimal`, never as binary floats.
+def floats_in(node: Any, at: str = "") -> list[str]:
+    if isinstance(node, float):
+        return [at]
+    if isinstance(node, dict):
+        return [f for k, v in node.items() for f in floats_in(v, f"{at}/{k}")]
+    if isinstance(node, list):
+        return [f for i, v in enumerate(node) for f in floats_in(v, f"{at}/{i}")]
+    return []
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("0.095", Decimal("0.095")),
+        ("-12.50", Decimal("-12.50")),
+        ("1_000.5", Decimal("1000.5")),
+        ("1.0e+3", Decimal("1.0e+3")),
+        (".5", Decimal("0.5")),
+        ("-.inf", Decimal("-Infinity")),
+        ("7", 7),
+        ("'0.1'", "0.1"),
+    ],
+)
+def test_the_runner_reads_yaml_decimals_as_decimal(text: str, expected: Any) -> None:
+    value = loads(f"x: {text}")["x"]
+    assert type(value) is type(expected) and value == expected
+
+
+def test_the_runner_refuses_a_base_60_number() -> None:
+    with pytest.raises(yaml.constructor.ConstructorError, match="base-60"):
+        loads("x: 1:30.5")
+
+
+def test_a_yaml_decimal_in_a_golden_input_raises_no_float_warning(tmp_path: Path) -> None:
+    path = tmp_path / "case.yaml"
+    path.write_text("method: tvm.npv\ninput: {rate: 0.1, cash_flows: [-100, 60.5, 60.5]}\n")
+    case = load_case(path)
+    assert floats_in(case) == []
+    result = fm.run(case["method"], case["input"])
+    assert [w for w in result.warnings if w["code"] == "FM-W017"] == []
+    assert (
+        result.value["npv"]
+        == fm.run("tvm.npv", {"rate": "0.1", "cash_flows": ["-100", "60.5", "60.5"]}).value["npv"]
+    )
+
+
+def test_no_golden_case_is_read_with_a_float() -> None:
+    held = {p.name: floats_in(load_case(p)) for p in CASES}
+    assert {name: found for name, found in held.items() if found} == {}
