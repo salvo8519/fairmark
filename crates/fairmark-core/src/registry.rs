@@ -2497,4 +2497,160 @@ mod tests {
             failures.join("\n")
         );
     }
+
+    /// The descriptions that give a field the unit of another field or of a series (SPEC-0014
+    /// inventory, "uncertain"): such a field is never classified as an amount.
+    const UNIT_ELSEWHERE: [&str; 4] = [
+        "in its units",
+        "in the output's units",
+        "in the variable's units",
+        "units of the series",
+    ];
+
+    /// Decision P19: the cash flows of `tvm.npv`, `tvm.irr` and `tvm.mirr` are amounts whose
+    /// descriptions do not yet state "in currency units". PR 4 of SPEC-0014 adds the words with
+    /// the version bump and removes this exception.
+    const MARKED_WITHOUT_UNIT: [(&str, &str); 3] = [
+        ("tvm.irr", "/cash_flows"),
+        ("tvm.mirr", "/cash_flows"),
+        ("tvm.npv", "/cash_flows"),
+    ];
+
+    /// `node` with its `$ref` (to `#/$defs/...`) followed.
+    fn resolved<'a>(root: &'a Value, node: &'a Value) -> &'a Value {
+        let mut node = node;
+        for _ in 0..32 {
+            match node
+                .get("$ref")
+                .and_then(Value::as_str)
+                .and_then(|r| r.strip_prefix('#'))
+                .and_then(|r| root.pointer(r))
+            {
+                Some(target) => node = target,
+                None => break,
+            }
+        }
+        node
+    }
+
+    /// True for the schema of a decimal, of an optional decimal or of a list of them.
+    fn holds_decimals(root: &Value, node: &Value) -> bool {
+        let node = resolved(root, node);
+        if node.get("pattern").and_then(Value::as_str) == Some(r"^-?\d+(\.\d+)?([eE]\d+)?$") {
+            return true;
+        }
+        if let Some(items) = node.get("items") {
+            return holds_decimals(root, items);
+        }
+        let branches: Vec<&Value> = ["anyOf", "oneOf"]
+            .iter()
+            .filter_map(|k| node.get(*k).and_then(Value::as_array))
+            .flatten()
+            .filter(|b| resolved(root, b).get("type") != Some(&Value::from("null")))
+            .collect();
+        !branches.is_empty() && branches.iter().all(|b| holds_decimals(root, b))
+    }
+
+    /// Every property of `node` and of the objects within it, once per schema node:
+    /// `(path, property schema)`, the path written from the input root with `*` for an array
+    /// element and the branches of a choice at the path of the choice.
+    fn properties_of<'a>(
+        root: &'a Value,
+        node: &'a Value,
+        at: &str,
+        seen: &mut Vec<*const Value>,
+        out: &mut Vec<(String, &'a Value)>,
+    ) {
+        let node = resolved(root, node);
+        if seen.contains(&(node as *const Value)) {
+            return;
+        }
+        seen.push(node);
+        for (key, property) in node
+            .get("properties")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten()
+        {
+            let path = format!("{at}/{key}");
+            out.push((path.clone(), property));
+            properties_of(root, property, &path, seen, out);
+        }
+        if let Some(items) = node.get("items") {
+            properties_of(root, items, &format!("{at}/*"), seen, out);
+        }
+        if let Some(extra) = node.get("additionalProperties").filter(|a| a.is_object()) {
+            properties_of(root, extra, &format!("{at}/{{}}"), seen, out);
+        }
+        for key in ["anyOf", "oneOf", "allOf"] {
+            for branch in node.get(key).and_then(Value::as_array).into_iter().flatten() {
+                properties_of(root, branch, at, seen, out);
+            }
+        }
+    }
+
+    /// True when the schema node carries the amount mark of SPEC-0014 R29.
+    fn marked_as_amount(node: &Value) -> bool {
+        node.get("x-fairmark-unit").and_then(Value::as_str) == Some("amount")
+    }
+
+    /// True when any node of `value` has the key `name`.
+    fn has_key(value: &Value, name: &str) -> bool {
+        match value {
+            Value::Object(map) => map.contains_key(name) || map.values().any(|v| has_key(v, name)),
+            Value::Array(items) => items.iter().any(|v| has_key(v, name)),
+            _ => false,
+        }
+    }
+
+    /// SPEC-0014 AC34 in part (R29, decision P10): in the internal input schema of every method,
+    /// a decimal field is marked `x-fairmark-unit: "amount"` if and only if its description
+    /// states currency units and does not give it the unit of another field; the only marked
+    /// fields without the words are those of [`MARKED_WITHOUT_UNIT`]. The published input schema
+    /// carries no mark until the version bump of PR 4, so `schemas/` does not change.
+    #[test]
+    fn amount_fields_are_marked_by_their_unit() {
+        let mut failures = Vec::new();
+        let mut marked = 0u32;
+        for info in METHODS {
+            let schema = serde_json::to_value(schema_of(info.id).unwrap()).unwrap();
+            let mut all = Vec::new();
+            properties_of(&schema, &schema, "", &mut Vec::new(), &mut all);
+            for (path, property) in all {
+                let description = property
+                    .get("description")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_lowercase();
+                let exception = MARKED_WITHOUT_UNIT.contains(&(info.id, path.as_str()));
+                let amount = holds_decimals(&schema, property)
+                    && description.contains("currency unit")
+                    && !UNIT_ELSEWHERE.iter().any(|m| description.contains(m));
+                let is_marked = marked_as_amount(property);
+                marked += u32::from(is_marked);
+                if is_marked != (amount || exception) {
+                    failures.push(format!(
+                        "{} {path}: marked {is_marked}, amount by its description {amount}",
+                        info.id
+                    ));
+                }
+                if exception && description.contains("currency unit") {
+                    failures.push(format!(
+                        "{} {path}: states currency units, remove it from the exceptions",
+                        info.id
+                    ));
+                }
+            }
+            if has_key(&input_schema(info.id).unwrap(), "x-fairmark-unit") {
+                failures.push(format!("{}: the published input schema is marked", info.id));
+            }
+        }
+        assert!(marked > 200, "{marked}");
+        assert!(
+            failures.is_empty(),
+            "{} failures:\n{}",
+            failures.len(),
+            failures.join("\n")
+        );
+    }
 }
