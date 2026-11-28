@@ -14,8 +14,8 @@ changing anything: its principles override convenience.
 | Path | What lives there |
 | --- | --- |
 | `crates/fairmark-core/` | ALL financial logic. Methods, decimal math, explain, registry, errors. No I/O. |
-| `crates/fairmark-cli/` | `fairmark` binary (methods / schema / run / verify). Adapter only. |
-| `crates/fairmark-py/` | PyO3 bridge: 5 functions, JSON strings across the boundary. |
+| `crates/fairmark-cli/` | `fairmark` binary (methods / schema / codes / run / verify). Adapter only. |
+| `crates/fairmark-py/` | PyO3 bridge: 8 functions (`run`, `methods`, `input_schema`, `output_schema`, `result_schema`, `codes`, `codes_request_schema`, `codes_schema`), JSON strings across the boundary. |
 | `python/fairmark/` | Pythonic API, `tools.py` (function calling), `mcp_server.py`. Adapters only. |
 | `tests/golden/` | Golden cases shared by Rust and Python. Human-reviewed. |
 | `schemas/` | Versioned JSON Schema snapshots: `<method>/v<N>.json` (input) and `<method>/v<N>.output.json` (output) for every method version, `index.json` with the history (the "migrations"). Earlier versions are immutable. |

@@ -1,6 +1,6 @@
 ---
 source: guides/function-calling.md
-source_hash: 133cfedc3a7f
+source_hash: 44602d824d38
 ---
 # Function calling
 
@@ -43,6 +43,16 @@ out = fm.tools.dispatch("fairmark_loans_instalment",
                          "timing": "ordinary", "periodic_rate": "0.01"})
 [e["pointer"] for e in out["error"]["errors"]]   # ['/principal', '/number_of_instalments']
 ```
+
+Ogni elenco di definizioni termina con il tool `fairmark_codes`, qualunque cosa selezioni
+`areas`. Non è un metodo: restituisce il
+[catalogo dei codici](../reference/errors.md#il-catalogo-dei-codici), lo stesso di
+`fm.codes()`, così il modello può consultare il significato e la correzione di ogni `code` che
+riceve, in un report di errore o in `diagnostics.warnings`. Entrambi gli argomenti sono
+facoltativi: `kind` (`error` o `warning`) e `code` (per esempio `FM-E004`). Li legge il
+motore, quindi un argomento sbagliato torna come report di errore, come per un metodo (vedi
+[il catalogo dei codici](../reference/errors.md#il-catalogo-dei-codici)).
+`fm.tools.method_id` non lo converte, perché non indica alcun metodo.
 
 In Python, `fm.FairmarkError` ha gli stessi campi come attributi: `err.pointer`,
 `err.pointers`, `err.reason`, `err.expected`, `err.fix`, `err.missing_any_of` e

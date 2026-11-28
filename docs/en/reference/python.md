@@ -18,6 +18,7 @@ import fairmark as fm
 ::: fairmark.Result
 ::: fairmark.Step
 ::: fairmark.FairmarkError
+::: fairmark.codes
 
 ## Methods
 

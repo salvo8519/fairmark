@@ -41,25 +41,54 @@ input.
 
 ## Catalogue
 
-| Code | Condition | Methods | Pointer root | Message pattern | Added in |
+The engine serves these entries on every channel, with the error codes, as the
+[code catalogue](errors.md#the-code-catalogue).
+
+<!-- generated:codes:start (scripts/codes_reference.py) -->
+| Code | Meaning | Methods | Pointer root | Fix | Added in |
 | --- | --- | --- | --- | --- | --- |
-| `FM-W001` | A decimal of the input has more digits than a decimal holds and is rounded as it is read (ADR 0014 G7) | every method | input: the field | `` `{pointer}` has more digits than a decimal holds: given {text}, used {used}, rounded half away from zero ... `` | 0.1.0 |
-| `FM-W002` | The base value is negative, so a positive growth makes the values more negative | `series.project` | input: `/base_value` | `the base value {v} is negative, ...` | 0.1.0 |
-| `FM-W003` | A growth is applied to a negative flow, once per period | `dcf.fcff`, `dcf.fcfe` | input: `/stages/{i}`, the generated stage | `period {k}: growth {g} applied to a negative flow ({prev}); ...` | 0.1.0 |
-| `FM-W004` | The nominal perpetual growth is below the expected inflation of the terminal phase | `dcf.fcff`, `dcf.fcfe` | input: the growth of the technique, `/terminal/{id}/growth` or `/terminal/tv.h_model/long_term_growth` | `the perpetual growth {g} (nominal) is below the expected inflation of the terminal phase {pi}: ...` | 0.1.0 |
-| `FM-W005` | No terminal value is included, given or by default | `dcf.fcff`, `dcf.fcfe` | input: `/terminal` | `no terminal value is included: the value covers the {n} explicit flows only; ...` | 0.1.0 |
-| `FM-W006` | A given terminal value is negative | `dcf.fcff`, `dcf.fcfe` | input: `/terminal/given/value` | `the given terminal value {v} is negative (for example a decommissioning cost); ...` | 0.1.0 |
-| `FM-W007` | The terminal value is negative, so its weight is not meaningful | `dcf.fcff`, `dcf.fcfe` | envelope: `/value/terminal_value_weight`; inside an analysis other than goal seek, `null` (the inner result is not returned) | `the terminal value is negative, so the terminal value weight is not meaningful ...` | 0.1.0 |
-| `FM-W008` | The growth of the last explicit period differs from the perpetual growth | `dcf.fcff`, `dcf.fcfe` | input: the growth of the technique, as for `FM-W004` | `the growth of the last explicit period ({a}) differs from the perpetual growth of the terminal value ({g})` | 0.1.0 |
-| `FM-W009` | A price at a date (exit multiple, liquidation, residual value, given value) is discounted at N − 0.5 | `dcf.fcff`, `dcf.fcfe` | input: `/terminal_discount_time` | `{what}; discounting it at N − 0.5 brings it forward half a period; ...` | 0.1.0 |
-| `FM-W010` | Under mid-period timing a perpetuity-growth terminal value is discounted at N | `dcf.fcff`, `dcf.fcfe` | input: `/terminal_discount_time` | `under mid-period timing a perpetuity-growth terminal value is commonly discounted at N − 0.5, ...` | 0.1.0 |
-| `FM-W011` | The equity value is negative | `dcf.fcff`, `dcf.fcfe` | envelope: `/value/equity_value`; inside an analysis other than goal seek, `null` | `the equity value is negative ({v}): {reason}; it is reported as computed, not floored at zero` | 0.1.0 |
-| `FM-W012` | No net financial position given: zero is subtracted | `dcf.fcff` | input: `/net_financial_position` | `no net financial position given (...): zero is subtracted, so the equity value equals the enterprise value...` | 0.1.0 |
-| `FM-W013` | No other items of a net financial position given: the default `[]` decides it | `ratios.capital_structure`, `ratios.debt_service` | input: `/{closing,opening}/net_financial_position/other_items` | `no other items of the net financial position given (...): the net financial position is gross debt less cash; ...` | 0.1.0 |
-| `FM-W014` | No reserve balance given: the LLCR assumes no reserve account | `ratios.debt_service` | input: `/debt_schedule/reserve_balance` | `no reserve balance given (...): nothing is added to the present value of CFADS, ...` | 0.1.0 |
-| `FM-W015` | A non-zero B10 c or B10 d is placed below EBITDA by the default treatment `operating` | `statements.reorganise` | input: `/treatments/write_downs_of_fixed_assets` or `/treatments/write_downs_of_receivables` | `year {name}: {item} ({v}) is in {line}, below EBITDA, by the default ...` | 0.1.0 |
-| `FM-W016` | The method an analysis evaluates is `preview` (ADR 0012) | `analysis.*` | input: `/method` | `Evaluated method {id} is preview: its results have not been independently verified ...` | 0.1.0 |
-| `FM-W017` | A value of the input arrived at the adapter as a binary floating-point number: a client library read a JSON number as a float, so digits beyond about 17 may be lost | every method, only where an outside library converts JSON numbers to floats: function calling with a dict, the MCP server, LangChain; never for a float given to the Python SDK (see below) | input: the field | `` `{pointer}` arrived as a binary floating-point number ({value}): a JSON number may have lost digits before Fairmark read it; ... `` | 0.1.0 |
+| `FM-W001` | A decimal of the input has more digits than a decimal holds and is rounded as it is read (ADR 0014 G7) | every method | `input` | Give the value with at most 28 decimal places and 28 significant digits, or use the rounded value the warning reports | 0.1.0-alpha.1 |
+| `FM-W002` | The base value is negative, so a positive growth makes the values more negative | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `series.project` | `input` | Check the sign of `base_value`: a negative base is projected as given | 0.1.0-alpha.1 |
+| `FM-W003` | A growth is applied to a negative flow, once per period | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `dcf.fcfe`, `dcf.fcff` | `input` | Check the sign of the projection; give the flows of the stage explicitly with `projection` `given` when a growth of a negative flow is not intended | 0.1.0-alpha.1 |
+| `FM-W004` | The nominal perpetual growth is below the expected inflation of the terminal phase | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `dcf.fcfe`, `dcf.fcff` | `input` | Raise the perpetual growth to at least the expected inflation, or keep it to value a decline in real terms after the horizon | 0.1.0-alpha.1 |
+| `FM-W005` | No terminal value is included, given or by default | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `dcf.fcfe`, `dcf.fcff` | `input` | Give a terminal value in `terminal` (`given`, or a `tv.*` technique), or include an exit value in the last flow | 0.1.0-alpha.1 |
+| `FM-W006` | A given terminal value is negative | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `dcf.fcfe`, `dcf.fcff` | `input` | Check the sign of the given terminal value; keep it negative for a cost at the horizon, such as a decommissioning cost | 0.1.0-alpha.1 |
+| `FM-W007` | The terminal value is negative, so its weight is not meaningful; inside an analysis other than goal seek the pointer is `null`, because the result it names is not returned | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `dcf.fcfe`, `dcf.fcff` | `envelope` | Nothing to correct: read the terminal value weight as not meaningful; the terminal value and the value are reported as computed | 0.1.0-alpha.1 |
+| `FM-W008` | The growth of the last explicit period differs from the perpetual growth | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `dcf.fcfe`, `dcf.fcff` | `input` | Align the growth of the last explicit period with the perpetual growth, or extend the explicit horizon until the growth is steady | 0.1.0-alpha.1 |
+| `FM-W009` | A price at a date (exit multiple, liquidation, residual value, given value) is discounted at N − 0.5 | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `dcf.fcfe`, `dcf.fcff` | `input` | Give `terminal_discount_time` `horizon` for a price at a date, unless discounting it half a period earlier is intended | 0.1.0-alpha.1 |
+| `FM-W010` | Under mid-period timing a perpetuity-growth terminal value is discounted at N | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `dcf.fcfe`, `dcf.fcff` | `input` | Give `terminal_discount_time` `mid_period` for a perpetuity-growth terminal value under mid-period timing, unless discounting it at the horizon is intended | 0.1.0-alpha.1 |
+| `FM-W011` | The equity value is negative; inside an analysis other than goal seek the pointer is `null`, because the result it names is not returned | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `dcf.fcfe`, `dcf.fcff` | `envelope` | Check the net financial position, the bridge items and the flows; a negative equity value is reported as computed, not floored at zero | 0.1.0-alpha.1 |
+| `FM-W012` | No net financial position given: zero is subtracted | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `dcf.fcff` | `input` | Give `net_financial_position` to value the equity, with zero amounts when there is no debt and no cash | 0.1.0-alpha.1 |
+| `FM-W013` | No other items of a net financial position given: the default `[]` is applied, so no other item enters the net financial position | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `ratios.capital_structure`, `ratios.debt_service` | `input` | List the other items of the net financial position in `other_items`, or give `[]` for none | 0.1.0-alpha.1 |
+| `FM-W014` | No reserve balance given: the LLCR assumes no reserve account | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `ratios.debt_service` | `input` | Give the reserve balance in `/debt_schedule/reserve_balance`, or 0 for none | 0.1.0-alpha.1 |
+| `FM-W015` | A non-zero B10 c or B10 d is placed below EBITDA by the default treatment `operating` | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `statements.reorganise` | `input` | Give the treatment of the write-down in `treatments` (`write_downs_of_fixed_assets` or `write_downs_of_receivables`), `operating` or `investing`, to confirm or change its place | 0.1.0-alpha.1 |
+| `FM-W016` | The method an analysis evaluates is `preview` (ADR 0012) | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado` | `input` | Read the results as not independently verified, or evaluate a method whose status is `available` | 0.1.0-alpha.1 |
+| `FM-W017` | A value of the input arrived at the adapter as a binary floating-point number: a client library read a JSON number as a float, so digits beyond about 17 may be lost; reported today for function calling with parsed arguments, the MCP server and LangChain | every method | `input` | Send decimals as strings, or as JSON numbers that no library converts to floats; in Python use `Decimal` or strings | 0.1.0-alpha.1 |
+<!-- generated:codes:end -->
+
+## Where each warning points
+
+The table gives the root of each pointer; the field it names is:
+
+| Code | Pointer |
+| --- | --- |
+| `FM-W001` | input: the field |
+| `FM-W002` | input: `/base_value` |
+| `FM-W003` | input: `/stages/{i}`, the generated stage |
+| `FM-W004` | input: the growth of the technique, `/terminal/{id}/growth` or `/terminal/tv.h_model/long_term_growth` |
+| `FM-W005` | input: `/terminal` |
+| `FM-W006` | input: `/terminal/given/value` |
+| `FM-W007` | envelope: `/value/terminal_value_weight`; inside an analysis other than goal seek, `null` (the inner result is not returned) |
+| `FM-W008` | input: the growth of the technique, as for `FM-W004` |
+| `FM-W009` | input: `/terminal_discount_time` |
+| `FM-W010` | input: `/terminal_discount_time` |
+| `FM-W011` | envelope: `/value/equity_value`; inside an analysis other than goal seek, `null` |
+| `FM-W012` | input: `/net_financial_position` |
+| `FM-W013` | input: `/{closing,opening}/net_financial_position/other_items` |
+| `FM-W014` | input: `/debt_schedule/reserve_balance` |
+| `FM-W015` | input: `/treatments/write_downs_of_fixed_assets` or `/treatments/write_downs_of_receivables` |
+| `FM-W016` | input: `/method` |
+| `FM-W017` | input: the field |
 
 ## Floats and the limit of FM-W017
 

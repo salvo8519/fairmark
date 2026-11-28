@@ -120,7 +120,8 @@ pub struct Warning {
 }
 
 /// The root a warning pointer is written from (catalogue column "Pointer root").
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
 pub enum PointerRoot {
     /// The input the client sent (inside an analysis, under `/base_input`).
     Input,
@@ -128,8 +129,20 @@ pub enum PointerRoot {
     Envelope,
 }
 
+/// A doc comment joined into one line: each of its lines starts with the space after `///`, which
+/// separates it from the line before; the first is dropped.
+const fn doc_text(doc: &'static str) -> &'static str {
+    match doc.as_bytes().split_first() {
+        Some((b' ', rest)) => match std::str::from_utf8(rest) {
+            Ok(text) => text,
+            Err(_) => panic!("a doc comment is UTF-8"),
+        },
+        _ => doc,
+    }
+}
+
 /// Declares the warning codes: one line `Variant = "FM-Wnnn",` each, read by the catalogue
-/// test (R16).
+/// test (R16), after the doc comment that states the meaning of the code.
 macro_rules! warning_codes {
     ($($(#[doc = $doc:literal])+ $variant:ident = $code:literal,)+) => {
         /// The code of a warning of the catalogue (`docs/en/reference/warnings.md`): `FM-W`
@@ -150,47 +163,59 @@ macro_rules! warning_codes {
                     $(WarningCode::$variant => $code,)+
                 }
             }
+
+            /// What the warning means: its doc comment, the meaning of its entry in the code
+            /// catalogue (`codes.rs`), written only here.
+            pub const fn meaning(self) -> &'static str {
+                match self {
+                    $(WarningCode::$variant => doc_text(concat!($($doc),+)),)+
+                }
+            }
         }
     };
 }
 
 warning_codes! {
-    /// A decimal of the input has more digits than a decimal holds and is rounded as it is
-    /// read (ADR 0014 G7).
+    /// A decimal of the input has more digits than a decimal holds and is rounded as it is read
+    /// (ADR 0014 G7)
     RoundedOnReading = "FM-W001",
-    /// `series.project`: the base value is negative.
+    /// The base value is negative, so a positive growth makes the values more negative
     NegativeBaseValue = "FM-W002",
-    /// `dcf.*`: a growth is applied to a negative flow, once per period.
+    /// A growth is applied to a negative flow, once per period
     GrowthOnNegativeFlow = "FM-W003",
-    /// `dcf.*`: the nominal perpetual growth is below the expected inflation of the terminal
-    /// phase.
+    /// The nominal perpetual growth is below the expected inflation of the terminal phase
     PerpetualGrowthBelowInflation = "FM-W004",
-    /// `dcf.*`: no terminal value is included.
+    /// No terminal value is included, given or by default
     NoTerminalValue = "FM-W005",
-    /// `dcf.*`: a given terminal value is negative.
+    /// A given terminal value is negative
     NegativeGivenTerminalValue = "FM-W006",
-    /// `dcf.*`: the terminal value is negative, so its weight is not meaningful.
+    /// The terminal value is negative, so its weight is not meaningful; inside an analysis other
+    /// than goal seek the pointer is `null`, because the result it names is not returned
     TerminalValueWeightNotMeaningful = "FM-W007",
-    /// `dcf.*`: the growth of the last explicit period differs from the perpetual growth.
+    /// The growth of the last explicit period differs from the perpetual growth
     LastGrowthDiffersFromPerpetualGrowth = "FM-W008",
-    /// `dcf.*`: a price at a date is discounted at N − 0.5.
+    /// A price at a date (exit multiple, liquidation, residual value, given value) is discounted at
+    /// N − 0.5
     PriceAtDateDiscountedAtHalfPeriod = "FM-W009",
-    /// `dcf.*`: under mid-period timing a perpetuity-growth terminal value is discounted at N.
+    /// Under mid-period timing a perpetuity-growth terminal value is discounted at N
     PerpetuityDiscountedAtHorizon = "FM-W010",
-    /// `dcf.*`: the equity value is negative.
+    /// The equity value is negative; inside an analysis other than goal seek the pointer is
+    /// `null`, because the result it names is not returned
     NegativeEquityValue = "FM-W011",
-    /// `dcf.fcff`: no net financial position given; zero is subtracted.
+    /// No net financial position given: zero is subtracted
     NoNetFinancialPosition = "FM-W012",
-    /// `ratios.*`: no other items of a net financial position given.
+    /// No other items of a net financial position given: the default `[]` is applied, so no
+    /// other item enters the net financial position
     NoOtherItemsOfNetFinancialPosition = "FM-W013",
-    /// `ratios.debt_service`: no reserve balance given.
+    /// No reserve balance given: the LLCR assumes no reserve account
     NoReserveBalance = "FM-W014",
-    /// `statements.reorganise`: a write-down is placed below EBITDA by the default treatment.
+    /// A non-zero B10 c or B10 d is placed below EBITDA by the default treatment `operating`
     WriteDownBelowEbitdaByDefault = "FM-W015",
-    /// `analysis.*`: the evaluated method is preview (ADR 0012).
+    /// The method an analysis evaluates is `preview` (ADR 0012)
     EvaluatedMethodPreview = "FM-W016",
-    /// A value of the input arrived as a binary floating-point number: an adapter read a JSON
-    /// number as a float before the engine saw it, so digits beyond about 17 may be lost.
+    /// A value of the input arrived at the adapter as a binary floating-point number: a client
+    /// library read a JSON number as a float, so digits beyond about 17 may be lost; reported
+    /// today for function calling with parsed arguments, the MCP server and LangChain
     ArrivedAsBinaryFloat = "FM-W017",
 }
 

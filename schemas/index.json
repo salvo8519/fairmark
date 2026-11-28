@@ -1,4 +1,14 @@
 {
+  "codes": {
+    "current": "1",
+    "versions": {
+      "1": {
+        "file": "codes/v1.json",
+        "introduced_in": "unreleased",
+        "sha256": "472053025dd7ea155b8461e8f1a1dbacebae8a90de470346ceb27db946888320"
+      }
+    }
+  },
   "envelope": {
     "current": "1",
     "versions": {

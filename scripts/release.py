@@ -58,6 +58,20 @@ def legacy_methods(path: Path = ROOT / "specs/method-evidence.yaml") -> list[str
     return list(data.get("legacy") or [])
 
 
+def codes_added_later(version: str, entries: list[dict[str, str]]) -> list[str]:
+    """The codes of the catalogue whose ``added_in`` is a later version than ``version``: a
+    release must name the version that ships each code (SPEC-0014 decision P6)."""
+    return [f"{e['code']} ({e['added_in']})" for e in entries if key(e["added_in"]) > key(version)]
+
+
+def catalogue_entries() -> list[dict[str, str]]:
+    """The entries of the code catalogue, as the engine builds it."""
+    import fairmark
+
+    entries: list[dict[str, str]] = fairmark.codes()["entries"]
+    return entries
+
+
 def ready(version: str, offline: bool) -> int:
     results: list[tuple[bool, str]] = []
 
@@ -109,6 +123,17 @@ def ready(version: str, offline: bool) -> int:
     ]:
         ok, last_line = run(sys.executable, *cmd[1:])
         record(ok, f"{label}" + ("" if ok else f": {last_line}"))
+
+    later = codes_added_later(version, catalogue_entries())
+    record(
+        not later,
+        "every code is added in this version or earlier"
+        + (
+            f": {', '.join(later)} (set `added_in` in crates/fairmark-core/src/codes.rs)"
+            if later
+            else ""
+        ),
+    )
 
     legacy = legacy_methods()
     record(

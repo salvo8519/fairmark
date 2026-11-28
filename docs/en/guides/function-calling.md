@@ -38,6 +38,15 @@ out = fm.tools.dispatch("fairmark_loans_instalment",
 [e["pointer"] for e in out["error"]["errors"]]   # ['/principal', '/number_of_instalments']
 ```
 
+Every definition list ends with the tool `fairmark_codes`, whatever `areas` selects. It is
+not a method: it returns the [code catalogue](../reference/errors.md#the-code-catalogue), the
+same as `fm.codes()`, so a model can look up the meaning and the fix of any `code` it receives,
+in an error report or in `diagnostics.warnings`. Both arguments are optional: `kind`
+(`error` or `warning`) and `code` (for example `FM-E004`). The engine reads them, so a wrong
+argument comes back as an error report like that of a method (see
+[the code catalogue](../reference/errors.md#the-code-catalogue)). `fm.tools.method_id` does not
+map it, because it names no method.
+
 In Python, `fm.FairmarkError` carries the same fields as attributes: `err.pointer`,
 `err.pointers`, `err.reason`, `err.expected`, `err.fix`, `err.missing_any_of` and
 `err.errors`.

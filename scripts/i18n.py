@@ -59,10 +59,12 @@ def meta(path: Path) -> dict[str, str]:
 
 
 def languages() -> dict[str, dict[str, list[str]]]:
+    """The configuration of each language edition: `i18n/<lang>.yaml`. Other files of `i18n/`
+    are content keyed by language (the glossary, `codes.<lang>.yaml` of the code tables)."""
     return {
         p.stem: yaml.safe_load(p.read_text(encoding="utf-8"))
         for p in sorted((ROOT / "i18n").glob("*.yaml"))
-        if p.stem != "glossary"
+        if p.stem != "glossary" and "." not in p.stem
     }
 
 
@@ -134,6 +136,26 @@ def stamp(path: Path) -> None:
     print(f"Stamped {path.relative_to(ROOT)} against {rel} ({data['source_hash']}).")
 
 
+def catalogue_problems() -> list[str]:
+    """The gaps of every translation of the code catalogue (`i18n/codes.<lang>.yaml`, SPEC-0014
+    R17), read through the built engine by `scripts/codes_reference.py`."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    try:
+        import codes_reference
+    except ImportError as err:
+        return [f"cannot read the code catalogue: {err}"]
+    try:
+        entries = codes_reference.catalogue()
+    except ImportError:
+        return ["the engine is not built: run `uv sync` to check the code catalogue translations"]
+    return [
+        problem
+        for lang in codes_reference.LANGUAGES
+        if lang != "en"
+        for problem in codes_reference.translation_problems(lang, entries)
+    ]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("command", choices=["status", "check", "stamp", "todo"])
@@ -157,11 +179,17 @@ def main() -> None:
         print(f"\n{done}/{len(rows)} pages translated and current.")
         return
     problems = [r for r in rows if r[3] and r[2] != "translated"]
+    codes = catalogue_problems()
     if problems:
         print("Translations out of date or missing (English is the source):")
         for lang, rel, state, _ in problems:
             print(f"  {lang}: {state:<8} {rel}")
         print("Run the translate skill, then: uv run python scripts/i18n.py stamp <file>")
+    if codes:
+        print("Translations of the code catalogue out of date or missing:")
+        for problem in codes:
+            print(f"  {problem}")
+    if problems or codes:
         sys.exit(1)
     print("All required translations are current.")
 

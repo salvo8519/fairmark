@@ -168,7 +168,8 @@ def check_list(inspector: Inspector, report: list[str]) -> None:
             f"(python/fairmark/tools.py)\n{stderr[-3000:]}"
         )
     tools = first_json(stdout)["tools"]
-    expected = sorted(fm.tools.tool_name(m["id"]) for m in fm.methods())
+    # One tool per method, and the code catalogue (SPEC-0014 R14), listed whatever `areas` says.
+    expected = sorted([*(fm.tools.tool_name(m["id"]) for m in fm.methods()), fm.tools.CODES_TOOL])
     names = sorted(t["name"] for t in tools)
     if names != expected:
         missing, extra = sorted(set(expected) - set(names)), sorted(set(names) - set(expected))
@@ -186,10 +187,11 @@ def check_options(inspector: Inspector, report: list[str]) -> None:
     if code != 0:
         raise Failure(f"tools/list with --areas and --compact failed ({code})\n{stderr[-2000:]}")
     tools = first_json(stdout)["tools"]
-    names = [t["name"] for t in tools]
-    if names != ["fairmark_statements_reorganise"]:
+    names = sorted(t["name"] for t in tools)
+    if names != ["fairmark_codes", "fairmark_statements_reorganise"]:
         raise Failure(f"--areas statements --compact listed {names}")
-    if '"default": null' in json.dumps(tools[0]["inputSchema"]):
+    statements = next(t for t in tools if t["name"] == "fairmark_statements_reorganise")
+    if '"default": null' in json.dumps(statements["inputSchema"]):
         raise Failure("--compact: the schema still lists null defaults")
     report.append("server options --areas and --compact: reach the protocol")
 

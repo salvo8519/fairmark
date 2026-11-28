@@ -389,17 +389,17 @@ These points could look like numerical changes. Each one is left to the maintain
   `"1."`, `" 0.1"`, `"1_000"`, `"1,000"`, `"1.000,5"`, `"1e"`, `"--1"` and more): the published
   pattern (checked with a JSON Schema validator), the core reader and the Python, CLI, MCP and
   function-calling channels give the same verdict for each string.
-- **AC7** (R9, R10) — A test fails when a code is emitted without an entry, when an entry has no
+- [x] **AC7** (R9, R10) — A test fails when a code is emitted without an entry, when an entry has no
   emission site, or when a `FairmarkError` variant or a warning declaration has a code that
   differs from the table.
-- **AC8** (R11) — After the full test suite, the observed pairs of method and code are a subset
+- [x] **AC8** (R11) — After the full test suite, the observed pairs of method and code are a subset
   of the declared pairs; each declared pair that is never observed carries a reason.
-- **AC9** (R12 to R15) — Cross-channel test: `fairmark codes`, `fairmark.codes()`, the MCP tool,
+- [x] **AC9** (R12 to R15) — Cross-channel test: `fairmark codes`, `fairmark.codes()`, the MCP tool,
   the MCP resource and the function-calling tool, each without a filter, with `--errors`, with
   `--warnings` and with one code, return identical JSON after canonical serialisation.
-- **AC10** (R16) — Requesting `FM-E999` returns `FM-E028` with `reason` `enum` and the known
+- [x] **AC10** (R16) — Requesting `FM-E999` returns `FM-E028` with `reason` `enum` and the known
   codes in `expected`, on every channel.
-- **AC11** (R17) — Editing an entry of the table without regenerating makes
+- [x] **AC11** (R17) — Editing an entry of the table without regenerating makes
   `scripts/docs_sync.py` fail. The generated tables list every code once.
 - **AC12** (R18, R31) — The envelope v2 schema and the outputs of `analysis.sensitivity` v3 and
   `analysis.scenarios` v3 constrain `code` with the code patterns and the reference to

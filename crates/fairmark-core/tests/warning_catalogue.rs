@@ -5,13 +5,18 @@
 //!
 //! The check reads the sources as text, so that a planted code or literal can be tested without
 //! compiling it. A code is declared in `src/diagnostics.rs` as `Variant = "FM-Wnnn"` and
-//! emitted as `WarningCode::Variant`.
+//! emitted as `WarningCode::Variant` anywhere but the code catalogue (`src/codes.rs`), which
+//! names every code to describe it.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 /// The file that holds the warning API: the only one that may write a `warning` text.
 const API: &str = "diagnostics.rs";
+
+/// The code catalogue, which names every warning code to describe it: a mention there is not an
+/// emission site (SPEC-0014 R9).
+const CODE_CATALOGUE: &str = "codes.rs";
 
 /// `(file name, production text)` of every source file of the core: the text before its unit
 /// tests module.
@@ -121,7 +126,9 @@ fn breaches(sources: &[(String, String)], catalogue: &str) -> Vec<String> {
         if name == API {
             continue;
         }
-        used.extend(emitted(text));
+        if name != CODE_CATALOGUE {
+            used.extend(emitted(text));
+        }
         for line in warning_literals(text) {
             out.push(format!(
                 "src/{name}: a warning written outside the API: {line}"
@@ -225,6 +232,24 @@ fn the_check_fails_on_a_planted_code_or_literal() {
             "FM-W009 is in the catalogue but not declared"
         ]
     );
+    // A code named only by the code catalogue has no emission site.
+    let found = breaches(
+        &[
+            (API.to_owned(), api.to_owned()),
+            (
+                "user.rs".to_owned(),
+                "fn f(ex: &mut Explain) { ex.warn(WarningCode::First, None, \"x\"); }\n".to_owned(),
+            ),
+            (
+                CODE_CATALOGUE.to_owned(),
+                "const C: [CodeEntry; 2] = [warning(WarningCode::First), \
+                 warning(WarningCode::Second)];\n"
+                    .to_owned(),
+            ),
+        ],
+        catalogue,
+    );
+    assert_eq!(found, ["FM-W002 (Second) has no emission site"]);
     // Literals in a unit tests module are not production code.
     assert_eq!(
         production("fn a() {}\n#[cfg(test)]\nmod tests { \"warning: x\" }"),

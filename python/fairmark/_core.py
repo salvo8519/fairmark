@@ -509,3 +509,37 @@ def result_schema(method: str) -> dict[str, Any]:
     """JSON Schema (2020-12) of a method's whole result envelope (method, value, explain,
     meta), with ``value`` described by :func:`output_schema`."""
     return copy.deepcopy(_schema("result", method))
+
+
+def codes(kind: str | None = None, code: str | None = None) -> dict[str, Any]:
+    """The catalogue of error and warning codes, as the engine builds it.
+
+    Returns ``{"engine_version": ..., "entries": [...]}``, the entries ordered by code, errors
+    first. Each entry has ``code``, ``kind`` (``"error"`` or ``"warning"``), ``meaning``,
+    ``reasons`` (the ``reason`` values an error report can carry), ``pointer_root`` (for a
+    warning, the root its pointer is written from), ``fix``, ``methods`` (the method ids that
+    can emit the code, or ``"every"``) and ``added_in`` (the engine version that introduced it).
+
+    ``kind`` keeps one kind; ``code`` keeps one entry, for example ``"FM-E004"``; both apply
+    together, and a code of the other kind raises ``FM-E001`` with ``reason`` ``"conflict"``.
+    An unknown code raises :class:`FairmarkError` ``FM-E028`` with every known code in
+    ``expected``; an unknown kind raises ``FM-E001`` with ``reason`` ``"enum"``.
+    """
+    return _codes_json(json.dumps({"kind": kind, "code": code}))
+
+
+def _codes_json(arguments_json: str) -> dict[str, Any]:
+    """The catalogue response for the arguments of a request written as JSON, read by the
+    engine (the tool ``fairmark_codes`` passes its arguments through it unchanged)."""
+    try:
+        response: dict[str, Any] = json.loads(_engine.codes(arguments_json))
+    except _engine.EngineError as err:
+        _raise(err)
+        raise  # unreachable
+    return response
+
+
+def _codes_request_schema() -> dict[str, Any]:
+    """JSON Schema of the arguments of a catalogue request, built by the engine."""
+    schema: dict[str, Any] = json.loads(_engine.codes_request_schema())
+    return schema

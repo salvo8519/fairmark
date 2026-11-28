@@ -15,7 +15,7 @@
 [estimate]
 # Mean time of one mutant (incremental build and test run, mutants test profile) on a
 # GitHub-hosted ubuntu-latest runner, rounded up. Unviable mutants (build only) are faster.
-seconds_per_mutant = 30
+seconds_per_mutant = 35
 # Unmutated baseline in the scratch directory: full build and one test run.
 baseline_minutes = 3
 # Checkout, toolchain, cargo-mutants and the upload of the results.
@@ -59,8 +59,9 @@ name = "dates and rates"
 files = ["dates.rs", "rates.rs"]
 
 [[slice]]
-name = "errors, diagnostics and shared types"
+name = "errors, codes, diagnostics and shared types"
 files = [
+  "codes.rs",
   "error.rs",
   "diagnostics.rs",
   "explain.rs",

@@ -121,6 +121,9 @@ A method may be available only when all of the following hold:
 - the roadmap, the translations, the schema snapshots and the version files are current;
 - every available method meets the promotion rule and none is available on legacy grounds
   (see [Method status](#method-status));
+- no code of the [code catalogue](../reference/errors.md#the-code-catalogue) is added in a
+  later version than the one released: when a code is planned for a milestone release and ships
+  earlier, its `added_in` is set to the version that ships it;
 - `main` is green, no open pull request carries `numerical-change`, and the roadmap agrees with
   GitHub.
 

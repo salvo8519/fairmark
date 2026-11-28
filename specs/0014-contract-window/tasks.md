@@ -39,48 +39,49 @@ documentation (`scripts/`, `schemas/codes/`, `i18n/`, `docs/`, `justfile`, `chan
   [R6, R7, R29, R30; decision 15; Numerical change points 1 to 3]
 
 ### Tests (lane A)
-- [ ] T2 Catalogue tests in `codes.rs`: one entry per `FairmarkError` variant (exhaustive
+- [x] T2 Catalogue tests in `codes.rs`: one entry per `FairmarkError` variant (exhaustive
   helper) and per warning declaration, no entry without one, identical codes, order by code,
   `Every` for `FM-E001`, `FM-W001` and `FM-W017` [R9, R10, R11; AC7]
-- [ ] T3 Response tests: `codes()` without filter, by kind, by code; `FM-E999` gives `FM-E028`,
+- [x] T3 Response tests: `codes()` without filter, by kind, by code; `FM-E999` gives `FM-E028`,
   `reason` `enum`, every known code in `expected`, `pointer` `null`; an unknown `kind` gives
   `FM-E001` `enum` with `["error", "warning"]` (decision P4) [R15, R16; AC10]
 
 ### Implementation (lane A)
-- [ ] T4 `codes.rs`: `CodeEntry`, `CodeKind`, `Methods`, the table of the 44 codes (`added_in`
+- [x] T4 `codes.rs`: `CodeEntry`, `CodeKind`, `Methods`, the table of the 44 codes (`added_in`
   `0.1.0-alpha.1`, decision P6), `codes()`; `FairmarkError::UnknownCode` (`FM-E028`, `added_in`
   the milestone's release); exports in `lib.rs` [R9, R10, R15, R16]
-- [ ] T5 Coverage test `crates/fairmark-core/tests/codes_coverage.rs` over golden inputs,
+- [x] T5 Coverage test `crates/fairmark-core/tests/codes_coverage.rs` over golden inputs,
   contract cases and the spec's fixtures (decision P8), and the `unobserved` reasons of the
   table [R11; AC8]
 
 ### Adapters (lane B, after T4)
-- [ ] T6 Cross-channel test `python/tests/test_codes_channels.py`, failing: CLI, `fairmark.codes`,
+- [x] T6 Cross-channel test `python/tests/test_codes_channels.py`, failing: CLI, `fairmark.codes`,
   MCP tool, the four MCP resource URIs (decision P5), function-calling tool, each without filter,
   by kind, by code and with `FM-E999`; canonical JSON identical [R12 to R16; AC9, AC10]
-- [ ] T7 [P] CLI `fairmark codes [--errors | --warnings] [CODE]` and its tests in
+- [x] T7 [P] CLI `fairmark codes [--errors | --warnings] [CODE]` and its tests in
   `crates/fairmark-cli/tests/` [R12]
-- [ ] T8 [P] PyO3 `codes(kind=None, code=None)`; `fairmark.codes` in `_core.py` and
+- [x] T8 [P] PyO3 `codes(arguments_json)` and `codes_request_schema()` (as built: the engine
+  reads the filters of every channel, review of PR 1); `fairmark.codes` in `_core.py` and
   `__init__.py`; `AGENTS.md` repository map (PyO3 functions) [R13]
-- [ ] T9 Function-calling `fairmark_codes` in every builder and in `dispatch`, listed whatever
+- [x] T9 Function-calling `fairmark_codes` in every builder and in `dispatch`, listed whatever
   `areas` selects (decision P14); MCP tool and resources in `mcp_server.py` [R14]
 
 ### Generation and documentation (lane C, after T4)
-- [ ] T10 [P] `schemas/codes/v1.json`: `codes::CODES_SCHEMA_VERSION`, entry `codes` in
+- [x] T10 [P] `schemas/codes/v1.json`: `codes::CODES_SCHEMA_VERSION`, entry `codes` in
   `scripts/schema_snapshots.py` (write, check, diff, stamp), test that the enums equal the
   catalogue; `uv run just generate` [R18; AC12 in part]
-- [ ] T11 [P] `scripts/codes_reference.py`: generated regions of the "Codes" and "Catalogue"
+- [x] T11 [P] `scripts/codes_reference.py`: generated regions of the "Codes" and "Catalogue"
   tables in `docs/en/reference/errors.md`, `warnings.md` and their Italian editions, with
   `i18n/codes.it.yaml`, without the "Message pattern" column (decision P7); check mode in
   `scripts/docs_sync.py`; completeness of `i18n/codes.it.yaml` in `scripts/i18n.py check`;
   `just generate` runs it; the hand-maintained catalogue test of SPEC-0012 R16 replaced [R17;
   AC11]
-- [ ] T12 Prose: catalogue channels in `errors.md` and `warnings.md` ("How the catalogue is
+- [x] T12 Prose: catalogue channels in `errors.md` and `warnings.md` ("How the catalogue is
   kept"), the CLI, Python, MCP and function-calling references, `skills/fairmark/SKILL.md`;
   release fragment; Italian edition through `/translate` [R12 to R17]
 
 ### Verification
-- [ ] T13 `uv run just check`, `uv run just docs`; `schemas/` differs from `main` only by
+- [x] T13 `uv run just check`, `uv run just docs`; `schemas/` differs from `main` only by
   `schemas/codes/`; `contract_window.py compare` identical to `values-before.json`; one
   `code-reviewer` pass, every finding fixed; AC7 to AC11 ticked in `spec.md`
 

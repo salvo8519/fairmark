@@ -1,6 +1,6 @@
 ---
 source: reference/python.md
-source_hash: 4deec4823905
+source_hash: 5fc8bd0fa159
 ---
 # API Python
 
@@ -24,6 +24,7 @@ La documentazione delle singole funzioni è generata dal codice sorgente ed è i
 ::: fairmark.Result
 ::: fairmark.Step
 ::: fairmark.FairmarkError
+::: fairmark.codes
 
 ## Metodi
 

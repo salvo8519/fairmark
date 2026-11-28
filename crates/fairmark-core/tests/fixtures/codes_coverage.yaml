@@ -1,0 +1,56 @@
+# Fixtures of SPEC-0014 R11 (AC8, decision P8): inputs that raise a code for a method where no
+# golden or contract case raises it. `crates/fairmark-core/tests/codes_coverage.rs` runs them with
+# the golden and contract cases, and checks that each one still raises its `code`.
+- {method: tvm.npv, code: FM-E002, why: an empty cash flow series, input: {rate: '0.1', cash_flows: []}}
+- {method: tvm.npv, code: FM-E003, why: a rate of -100%, input: {rate: '-1', cash_flows: ['-100', '60']}}
+- {method: tvm.irr, code: FM-E002, why: an empty cash flow series, input: {cash_flows: []}}
+- {method: tvm.irr, code: FM-E003, why: a guess of -100%, input: {cash_flows: ['-100', '110'], guess: '-1'}}
+- {method: tvm.irr, code: FM-E005, why: a rate beyond the grid that Newton does not reach, input: {cash_flows: ['-1', '1000000000000000']}}
+- {method: tvm.irr, code: FM-E006, why: no negative flow, input: {cash_flows: ['100', '110']}}
+- {method: tvm.xirr, code: FM-E002, why: an empty cash flow series, input: {cash_flows: []}}
+- {method: tvm.xirr, code: FM-E003, why: a guess of -100%, input: {cash_flows: [{date: '2024-01-01', amount: '-100'}, {date: '2025-01-01', amount: '110'}], guess: '-1'}}
+- {method: tvm.xirr, code: FM-E005, why: a rate beyond the grid that Newton does not reach, input: {cash_flows: [{date: '2024-01-01', amount: '-1'}, {date: '2024-01-02', amount: '1000000000'}]}}
+- {method: tvm.xirr, code: FM-E006, why: no negative flow, input: {cash_flows: [{date: '2024-01-01', amount: '100'}, {date: '2025-01-01', amount: '110'}]}}
+- {method: tvm.xirr, code: FM-E009, why: a date that does not exist, input: {cash_flows: [{date: '2024-02-30', amount: '-100'}, {date: '2025-01-01', amount: '110'}]}}
+- {method: tvm.xnpv, code: FM-E002, why: an empty cash flow series, input: {rate: '0.1', cash_flows: []}}
+- {method: tvm.xnpv, code: FM-E003, why: a rate of -100%, input: {rate: '-1', cash_flows: [{date: '2024-01-01', amount: '-100'}, {date: '2025-01-01', amount: '110'}]}}
+- {method: tvm.mirr, code: FM-E003, why: a finance rate of -100%, input: {cash_flows: ['-100', '60'], finance_rate: '-1', reinvest_rate: '0.1'}}
+- {method: tvm.mirr, code: FM-E006, why: no negative flow, input: {cash_flows: ['100', '60'], finance_rate: '0.1', reinvest_rate: '0.1'}}
+- {method: tvm.present_value, code: FM-E002, why: an empty cash flow series, input: {cash_flows: [], rate: '0.1', timing: mid_period}}
+- {method: tvm.present_value, code: FM-E003, why: a rate of -100%, input: {cash_flows: ['1'], rate: '-1', timing: mid_period}}
+- {method: tvm.annuity, code: FM-E003, why: a rate of -100%, input: {payment: '1', rate: '-1', periods: 3, timing: due}}
+- {method: tvm.perpetuity, code: FM-E003, why: a rate of -100%, input: {payment: '1', rate: '-1', timing: ordinary}}
+- {method: rates.real_nominal, code: FM-E003, why: an inflation of -100%, input: {rate: '0.05', inflation: '-1', direction: to_real}}
+- {method: loans.amortisation_schedule, code: FM-E003, why: a periodic rate of -100%, input: {principal: '60000', periodic_rate: '-1', number_of_instalments: 12, timing: ordinary, amortisation_type: french}}
+- {method: tv.limited_horizon, code: FM-E003, why: a rate of -100%, input: {flow: '100', rate: '-1', periods: 10}}
+- {method: tv.compare, code: FM-E003, why: a rate of -100% for a limited horizon, input: {rate: '-1', basis: enterprise, techniques: [{tv.limited_horizon: {flow: '100', periods: 10}}]}}
+- {method: tv.compare, code: FM-E004, why: a growth above the rate, input: {rate: '0.10', basis: enterprise, techniques: [{tv.gordon: {growth: '0.12', next_flow: '100'}}]}}
+- {method: tv.compare, code: FM-E018, why: a return on new invested capital of zero, input: {rate: '0.10', basis: enterprise, techniques: [{tv.value_driver: {nopat_next: '100', growth: '0.03', ronic: '0'}}]}}
+- {method: tv.gordon, code: FM-E004, why: a growth above the rate, input: {rate: '0.09', growth: '0.10', last_flow: '100'}}
+- {method: tv.h_model, code: FM-E004, why: a long-term growth above the rate, input: {last_flow: '100', short_term_growth: '0.10', long_term_growth: '0.10', half_life: '5', rate: '0.09'}}
+- {method: tv.h_model, code: FM-E018, why: a negative half-life, input: {last_flow: '100', short_term_growth: '0.10', long_term_growth: '0.03', half_life: '-5', rate: '0.09'}}
+- {method: tv.value_driver, code: FM-E004, why: a growth above the rate, input: {nopat_next: '100', growth: '0.12', ronic: '0.10', rate: '0.10'}}
+- {method: ratios.capital_structure, code: FM-W013, why: no other items of the net financial position, input: {balances: closing, closing: {equity: '2000', total_assets: '6000', fixed_assets: '3500', non_current_liabilities: '1800', net_financial_position: {gross_debt: '2200', cash: '300'}}}}
+- {method: dcf.fcfe, code: FM-W004, why: a perpetual growth below the expected inflation, input: {stages: [{periods: 3, projection: given, flows: ['100', '110', '120']}], cash_flow_terms: nominal, discount_rate_terms: nominal, cost_of_equity: '0.11', inflation: '0.03', timing: end_of_period, terminal: {tv.gordon: {growth: '0.02', first_flow: last_flow_grown}}}}
+- {method: dcf.fcfe, code: FM-W006, why: a negative given terminal value, input: {stages: [{periods: 3, projection: given, flows: ['100', '110', '120']}], cash_flow_terms: nominal, discount_rate_terms: nominal, cost_of_equity: '0.11', timing: end_of_period, terminal: {given: {value: '-50'}}}}
+- {method: dcf.fcfe, code: FM-W007, why: a negative terminal value, input: {stages: [{periods: 3, projection: given, flows: ['100', '110', '120']}], cash_flow_terms: nominal, discount_rate_terms: nominal, cost_of_equity: '0.11', timing: end_of_period, terminal: {given: {value: '-50'}}}}
+- {method: dcf.fcfe, code: FM-W010, why: a perpetuity discounted at the horizon under mid-period timing, input: {stages: [{periods: 3, projection: given, flows: ['100', '110', '120']}], cash_flow_terms: nominal, discount_rate_terms: nominal, cost_of_equity: '0.11', timing: mid_period, terminal_discount_time: horizon, terminal: {tv.gordon: {growth: '0.02', first_flow: last_flow_grown}}}}
+- {method: analysis.goal_seek, code: FM-E007, why: an unknown method, input: {method: tvm.nope, base_input: {}, variable_pointer: /rate, output_pointer: /npv, target: '0', bracket: ['0', '1']}}
+- {method: analysis.scenarios, code: FM-E007, why: an unknown method, input: {method: tvm.nope, base_input: {}, output_pointers: [/npv], scenarios: [{name: a, overrides: [{pointer: /rate, value: '0.05'}]}]}}
+- {method: analysis.sensitivity, code: FM-E007, why: an unknown method, input: {method: tvm.nope, base_input: {}, output_pointer: /npv, rows: {variable_pointer: /rate, values: ['0.05']}}}
+- {method: analysis.tornado, code: FM-E007, why: an unknown method, input: {method: tvm.nope, base_input: {}, output_pointer: /npv, variables: [{variable_pointer: /rate, low: '0.05', high: '0.15'}]}}
+- {method: analysis.scenarios, code: FM-E015, why: an output pointer that resolves to nothing, input: {method: tvm.npv, base_input: {rate: '0.1', cash_flows: ['-100', '60']}, output_pointers: [/nope], scenarios: [{name: a, overrides: [{pointer: /rate, value: '0.05'}]}]}}
+- {method: analysis.sensitivity, code: FM-E015, why: a variable pointer that resolves to nothing, input: {method: tvm.npv, base_input: {rate: '0.1', cash_flows: ['-100', '60']}, output_pointer: /npv, rows: {variable_pointer: /nope, values: ['0.05']}}}
+- {method: analysis.tornado, code: FM-E015, why: a variable pointer that resolves to nothing, input: {method: tvm.npv, base_input: {rate: '0.1', cash_flows: ['-100', '60']}, output_pointer: /npv, variables: [{variable_pointer: /nope, low: '0.05', high: '0.15'}]}}
+- {method: analysis.scenarios, code: FM-E017, why: an analysis evaluating an analysis, input: {method: analysis.tornado, base_input: {}, output_pointers: [/npv], scenarios: [{name: a, overrides: [{pointer: /rate, value: '0.05'}]}]}}
+- {method: analysis.sensitivity, code: FM-E017, why: an analysis evaluating an analysis, input: {method: analysis.tornado, base_input: {}, output_pointer: /npv, rows: {variable_pointer: /rate, values: ['0.05']}}}
+- {method: analysis.tornado, code: FM-E017, why: an analysis evaluating an analysis, input: {method: analysis.tornado, base_input: {}, output_pointer: /npv, variables: [{variable_pointer: /rate, low: '0.05', high: '0.15'}]}}
+- {method: analysis.tornado, code: FM-E003, why: a variable set to a rate of -100%, input: {method: tvm.npv, base_input: {rate: '0.1', cash_flows: ['-100', '60']}, output_pointer: /npv, variables: [{variable_pointer: /rate, low: '-1', high: '0.15'}]}}
+- {method: dcf.fcff, code: FM-W003, why: a growth applied to a negative base flow, input: {stages: [{periods: 2, projection: constant_growth, growth: '0.05'}], base_flow: '-100', cash_flow_terms: nominal, discount_rate_terms: nominal, wacc: '0.10', timing: end_of_period, terminal: {tv.gordon: {growth: '0.02', first_flow: last_flow_grown}}, net_financial_position: {gross_debt: '0', cash: '0'}}}
+- {method: dcf.fcff, code: FM-E018, why: a return on new invested capital of zero in the terminal value, input: {stages: [{periods: 2, projection: given, flows: ['100', '110']}], cash_flow_terms: nominal, discount_rate_terms: nominal, wacc: '0.10', timing: end_of_period, terminal: {tv.value_driver: {nopat_next: '100', growth: '0.03', ronic: '0'}}, net_financial_position: {gross_debt: '0', cash: '0'}}}
+- {method: dcf.fcfe, code: FM-E004, why: a terminal growth above the cost of equity, input: {stages: [{periods: 3, projection: given, flows: ['100', '110', '120']}], cash_flow_terms: nominal, discount_rate_terms: nominal, cost_of_equity: '0.11', timing: end_of_period, terminal: {tv.gordon: {growth: '0.12', first_flow: last_flow_grown}}}}
+- {method: dcf.fcfe, code: FM-E018, why: a negative tax on gains in a liquidation terminal value, input: {stages: [{periods: 3, projection: given, flows: ['100', '110', '120']}], cash_flow_terms: nominal, discount_rate_terms: nominal, cost_of_equity: '0.11', timing: end_of_period, terminal: {tv.liquidation: {assets: [{label: plant, value: '100'}], liabilities: [], liquidation_costs: [], tax_on_gains: '-1', basis: equity}}}}
+- {method: tvm.perpetuity, code: FM-E008, why: a payment near the decimal limit over a rate near zero, input: {payment: '79000000000000000000000000000', rate: '0.0000000001', timing: ordinary}}
+- {method: tvm.xnpv, code: FM-E008, why: two amounts near the decimal limit whose sum overflows, input: {rate: '0.1', cash_flows: [{date: '2024-01-01', amount: '79000000000000000000000000000'}, {date: '2025-01-01', amount: '79000000000000000000000000000'}]}}
+- {method: tv.value_driver, code: FM-E008, why: an operating profit near the decimal limit over a spread near zero, input: {nopat_next: '79000000000000000000000000000', growth: '0.03', ronic: '0.1', rate: '0.0300000001'}}
+- {method: tv.compare, code: FM-E008, why: a flow near the decimal limit over a spread near zero, input: {rate: '0.0300000001', basis: enterprise, techniques: [{tv.gordon: {growth: '0.03', next_flow: '79000000000000000000000000000'}}]}}

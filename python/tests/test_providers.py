@@ -26,7 +26,8 @@ def walk(node, visit):
 @pytest.mark.parametrize("provider", sorted(fm.tools.PROVIDERS))
 def test_every_provider_has_one_tool_per_method(provider: str) -> None:
     defs = fm.tools.for_provider(provider)
-    assert len(defs) == len(fm.methods())
+    # One tool per method, and the code catalogue (SPEC-0014 R14).
+    assert len(defs) == len(fm.methods()) + 1
 
 
 def test_unknown_provider_is_rejected() -> None:
@@ -108,7 +109,7 @@ def test_mcp_tools_carry_the_status() -> None:
 
     assert "preview" in mcp_server.INSTRUCTIONS
     status = {fm.tools.tool_name(m["id"]): m["status"] for m in fm.methods()}
-    tools = anyio.run(mcp_server.list_tools)
+    tools = [t for t in anyio.run(mcp_server.list_tools) if t.name != fm.tools.CODES_TOOL]
     assert {t.name for t in tools} == set(status)
     for t in tools:
         assert t.meta is not None and t.meta["fairmark/status"] == status[t.name]
@@ -119,6 +120,8 @@ def test_available_descriptions_are_unchanged_and_preview_titles_are_marked() ->
     """Available tools keep the exact description they had before ADR 0012."""
     by_name = {fm.tools.tool_name(m["id"]): m for m in fm.methods()}
     for d in fm.tools.definitions():
+        if d["name"] == fm.tools.CODES_TOOL:  # the code catalogue, not a method
+            continue
         m = by_name[d["name"]]
         if m["status"] == "available":
             assert d["description"] == f"{m['title']}. {m['description']}{fm.tools._AGENT_RULE}"

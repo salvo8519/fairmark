@@ -17,6 +17,9 @@ provider.
     tools.definitions(compact=True)      # smaller schemas for large methods
     tools.definitions(areas=["dcf", "tvm"])   # only the tools of some areas
 
+Besides one tool per method, every list holds ``fairmark_codes`` (``CODES_TOOL``), the
+catalogue of error and warning codes, whatever ``areas`` selects.
+
 Every definition keeps the meaning of each enum value in the description, and carries input
 examples taken from golden cases (``tool_examples.json``).
 
@@ -37,9 +40,21 @@ from functools import cache
 from importlib import resources
 from typing import Any
 
-from ._core import FairmarkError, input_schema, methods, run_json
+from ._core import (
+    FairmarkError,
+    _codes_json,
+    _codes_request_schema,
+    input_schema,
+    methods,
+    run_json,
+)
 
 PREFIX = "fairmark_"
+
+CODES_TOOL = PREFIX + "codes"
+"""The tool that returns the catalogue of error and warning codes (SPEC-0014 R14). It is not a
+method: ``method_id`` does not know it, and every tool list holds it whatever ``areas``
+selects."""
 
 _AGENT_RULE = (
     " Always use this tool instead of computing the numbers yourself. When reporting, cite"
@@ -418,6 +433,9 @@ def definitions(
     model sees the status before it calls the tool; ``fm.methods()`` reports it as data.
     Every enum value is listed with its meaning in the description ("Values: ..."), and the
     schema carries input examples taken from golden cases (``examples(method)``).
+
+    The last definition is always ``fairmark_codes`` (``CODES_TOOL``), the catalogue of error
+    and warning codes, whatever ``areas`` selects.
     """
     wanted = _selected(areas)
     out = []
@@ -453,7 +471,29 @@ def definitions(
                 "parameters": schema,
             }
         )
+    out.append(_codes_definition(portable))
     return out
+
+
+_CODES_EXAMPLE = {"code": "FM-E004"}
+
+
+def _codes_definition(portable: bool) -> dict[str, Any]:
+    """The definition of ``fairmark_codes``: the arguments schema the engine builds for a
+    catalogue request, prepared as the schema of a method tool."""
+    schema = _inline(_codes_request_schema())
+    parameters = _finish(_single_types(_portable(schema) if portable else schema))
+    description = (
+        "Fairmark code catalogue. The meaning, the possible reasons, the suggested fix, the "
+        "methods that can emit it and the engine version that introduced it, for every error "
+        "code (FM-Ennn) and warning code (FM-Wnnn). Call it to explain a `code` of an error "
+        "report or of `diagnostics.warnings`; give no argument for the whole catalogue."
+    )
+    if portable:
+        description += f" Input example: {_compact_json(_CODES_EXAMPLE)}."
+    else:
+        parameters["examples"] = [_CODES_EXAMPLE]
+    return {"name": CODES_TOOL, "description": description, "parameters": parameters}
 
 
 def anthropic(
@@ -570,17 +610,18 @@ def langchain(*, compact: bool = False, areas: Iterable[str] | str | None = None
     ]
 
 
+def _token(key: object) -> str:
+    """A key as a JSON pointer token (RFC 6901): `~` and `/` escaped."""
+    return str(key).replace("~", "~0").replace("/", "~1")
+
+
 def float_pointers(value: Any, at: str = "") -> list[str]:
     """The JSON pointer of every Python float in tool arguments: a value that arrived as a
     binary floating-point number."""
     if isinstance(value, float):
         return [at]
     if isinstance(value, Mapping):
-        return [
-            found
-            for k, v in value.items()
-            for found in float_pointers(v, f"{at}/{str(k).replace('~', '~0').replace('/', '~1')}")
-        ]
+        return [found for k, v in value.items() for found in float_pointers(v, f"{at}/{_token(k)}")]
     if isinstance(value, list):
         return [found for i, v in enumerate(value) for found in float_pointers(v, f"{at}/{i}")]
     return []
@@ -597,8 +638,18 @@ def dispatch(name: str, arguments: Mapping[str, Any] | str) -> dict[str, Any]:
     sentence), ``missing_any_of`` (``FM-E027`` only: alternative sets of arguments, any one of
     which is enough) and ``errors`` (every input error found, the first equal to the top level).
     Correct every entry of ``errors`` before calling again.
+
+    ``fairmark_codes`` returns the code catalogue (``fairmark.codes``) instead of an envelope.
     """
     try:
+        if name == CODES_TOOL:
+            # The engine reads the arguments (SPEC-0014 R15): they are passed through as JSON.
+            if isinstance(arguments, str):
+                text = arguments
+            else:
+                value = dict(arguments) if isinstance(arguments, Mapping) else arguments
+                text = json.dumps(value, default=str)
+            return _codes_json(text)
         # A JSON number in text arguments is read exactly (ADR 0014 G7), never as a binary float.
         if isinstance(arguments, str):
             return run_json(method_id(name), json.loads(arguments, parse_float=Decimal))

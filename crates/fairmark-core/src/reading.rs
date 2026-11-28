@@ -89,6 +89,29 @@ pub(crate) fn parse<M: crate::method::Method>(
     }
 }
 
+/// Reads the arguments of a request that is not a method input, such as the filters of the
+/// code catalogue (SPEC-0014 R15): the same reading as a method input, so a text that is not
+/// JSON, an argument that is not an object, an unknown argument or a value of the wrong type is
+/// refused with the same report, named by its JSON pointer. The first error is reported: such a
+/// request has few arguments and no checks of its own.
+pub(crate) fn parse_request<T: serde::de::DeserializeOwned>(text: &str) -> Result<T> {
+    // `serde` would read a struct from a positional array: the arguments must be an object.
+    let value: Value = serde_json::from_str(text).map_err(syntax_error)?;
+    if !value.is_object() {
+        return Err(FairmarkError::InvalidInput(
+            "invalid type: the arguments are not a JSON object, expected an object".to_owned(),
+        )
+        .because(Reason::Type)
+        .expected(["a JSON object"])
+        .fix("send the arguments as one JSON object, `{}` for none")
+        .located(""));
+    }
+    let mut de = serde_json::Deserializer::from_str(text);
+    let request = serde_path_to_error::deserialize(&mut de).map_err(|e| input_error(e).0)?;
+    de.end().map_err(syntax_error)?;
+    Ok(request)
+}
+
 /// The rule by which a decimal with more digits than a `Decimal` holds is rounded as the input
 /// is read (`rust_decimal`'s parser, the same for a string and a JSON number): the digits kept
 /// are those that fit (28 decimal places, or fewer when the 96-bit mantissa, 28 to 29

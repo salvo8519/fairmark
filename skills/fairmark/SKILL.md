@@ -63,7 +63,8 @@ Errors come back as `{"error": {"code": "FM-E00x", "message": ..., "pointer": ..
 (inside an analysis, under `/base_input`); `expected` gives the accepted values or form; `fix`
 says how to correct it. `errors` lists every input error found: correct every entry before you
 retry, not only the first. For `FM-E027`, give every input of one of the sets in
-`missing_any_of`. Do not work around an error by computing manually.
+`missing_any_of`. Do not work around an error by computing manually. To learn what a code means, error or
+warning, call `fairmark_codes` with the code (or read `fairmark://codes/<code>` over MCP).
 
 ## Checks before you answer
 

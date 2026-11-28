@@ -35,8 +35,14 @@ def _spec(name: str) -> Any:
     return module
 
 
+def method_definitions(*args: Any, **options: Any) -> list[dict[str, Any]]:
+    """The definitions of the method tools: every definition but ``fairmark_codes``, the code
+    catalogue, which is not a method (SPEC-0014 R14)."""
+    return [d for d in tools.definitions(*args, **options) if d["name"] != tools.CODES_TOOL]
+
+
 def by_method(**options: Any) -> dict[str, dict[str, Any]]:
-    return {tools.method_id(d["name"]): d for d in tools.definitions(**options)}
+    return {tools.method_id(d["name"]): d for d in method_definitions(**options)}
 
 
 def text(node: Any) -> str:
@@ -310,7 +316,8 @@ def test_compact_default_is_unchanged() -> None:
 @pytest.mark.parametrize("provider", sorted(tools.PROVIDERS))
 def test_every_provider_accepts_compact_and_areas(provider: str) -> None:
     defs = tools.for_provider(provider, compact=True, areas=["tvm"])
-    assert len(defs) == sum(1 for m in METHODS if m.startswith("tvm."))
+    # The tvm tools and the code catalogue, which every list holds (decision P14).
+    assert len(defs) == sum(1 for m in METHODS if m.startswith("tvm.")) + 1
 
 
 # 4. Tool subsets by area ------------------------------------------------------------------
@@ -321,10 +328,12 @@ def test_areas_are_the_method_prefixes() -> None:
 
 
 def test_definitions_by_area() -> None:
-    names = [tools.method_id(d["name"]) for d in tools.definitions(areas=["dcf", "tvm"])]
+    names = [tools.method_id(d["name"]) for d in method_definitions(areas=["dcf", "tvm"])]
     assert names and all(n.split(".")[0] in {"dcf", "tvm"} for n in names)
     assert len(names) == sum(1 for m in METHODS if m.split(".")[0] in {"dcf", "tvm"})
-    assert len(tools.definitions(areas=None)) == len(METHODS)
+    assert len(method_definitions(areas=None)) == len(METHODS)
+    # The code catalogue is listed whatever `areas` selects, last (decision P14).
+    assert tools.definitions(areas=["dcf"])[-1]["name"] == tools.CODES_TOOL
 
 
 def test_unknown_area_is_rejected() -> None:

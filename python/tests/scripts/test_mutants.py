@@ -367,7 +367,7 @@ def test_plan_sizes_the_shards_and_refuses_more_than_the_budget(
         == 0
     )
     plan = json.loads(capsys.readouterr().out)
-    assert (plan["mutants"], plan["shards"], plan["per_shard"]) == (100, 2, 84)
+    assert (plan["mutants"], plan["shards"], plan["per_shard"]) == (100, 2, 72)
     assert [m["shard"] for m in plan["matrix"]] == ["1/6", "4/6"]
     assert "shards=2" in out.read_text(encoding="utf-8")
     assert (tmp_path / "s.txt").read_text(encoding="utf-8") == "0 1/6\n1 4/6\n"

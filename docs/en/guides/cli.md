@@ -26,7 +26,16 @@ fairmark run dcf.fcff --input company.json         # full result: value, explain
 fairmark run dcf.fcff --input company.json --value-only
 cat company.json | fairmark run dcf.fcff           # stdin works too
 fairmark verify result.json --input company.json   # reproduce and compare
+fairmark codes                                     # catalogue of error and warning codes
+fairmark codes --warnings                          # warning codes only (--errors: errors only)
+fairmark codes FM-E004                             # one entry
 ```
+
+`fairmark codes` prints the [code catalogue](../reference/errors.md#the-code-catalogue): for
+each code its meaning, the `reason` values it can carry, the fix, the methods that can emit it
+and the engine version that introduced it. An unknown code exits with `1` and error `FM-E028`,
+whose `expected` lists every known code; a code of the other kind, such as
+`fairmark codes --errors FM-W001`, exits with `1` and `FM-E001` `conflict`.
 
 Example input:
 

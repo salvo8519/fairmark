@@ -5,7 +5,9 @@ description: Prepare a Fairmark release — readiness, version bump, release not
 
 1. Run `uv run python scripts/release.py ready X.Y.Z[-alpha.N]` and stop if it fails: it
    checks the version policy (`docs/en/project/releases.md`), the milestones the version
-   requires, release notes, roadmap, translations, schemas, `main` and open numerical changes.
+   requires, release notes, roadmap, translations, schemas, the `added_in` version of every
+   code of the catalogue, `main` and open numerical changes. When a code's `added_in` names a
+   later version, set it in `crates/fairmark-core/src/codes.rs` to the version being released.
    Then confirm that every numerical change since the last tag has its `Numerical-change:`
    trailer (`git log vPREV..HEAD --grep Numerical-change`).
 2. `uv run python scripts/version.py bump <major|minor|patch|X.Y.Z[-rc.N]>`: the single

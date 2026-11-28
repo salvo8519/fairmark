@@ -1,7 +1,8 @@
 //! Typed errors with stable, documented codes.
 //!
 //! Codes never change meaning once released: agents and integrations can
-//! match on them. The catalogue lives in `docs/en/reference/errors.md`.
+//! match on them. The meaning, reasons and fix of every code are written once, in the code
+//! catalogue (`codes.rs`), which checks the codes of this file against its table.
 
 use rust_decimal::Decimal;
 use schemars::JsonSchema;
@@ -232,6 +233,11 @@ pub enum FairmarkError {
     /// of them in `errors`. Built only by [`Found`], with two or more errors.
     #[error("{}", .0.first())]
     Several(Box<Several>),
+
+    /// A single code was requested from the code catalogue that it does not hold (SPEC-0014
+    /// R16); the argument is not part of an input, so the report has no pointer.
+    #[error("unknown catalogue code '{0}'")]
+    UnknownCode(String),
 }
 
 /// An error and the details of its report (`FairmarkError::Detailed`).
@@ -592,6 +598,7 @@ impl FairmarkError {
             Self::CountMismatch(_) => "FM-E025",
             Self::StatementsDoNotReconcile(_) => "FM-E026",
             Self::BelowMinimumInput(_) => "FM-E027",
+            Self::UnknownCode(_) => "FM-E028",
             // Carriers: the code of the error carried, of the first error found.
             Self::Detailed(d) => d.error.code(),
             Self::Several(s) => s.first().code(),
@@ -915,6 +922,16 @@ impl FairmarkError {
                     ..Details::default()
                 }
             }
+            Self::UnknownCode(_) => Details {
+                reason: Some(Reason::Enum),
+                expected: crate::codes::CATALOGUE
+                    .iter()
+                    .map(|e| e.code.to_owned())
+                    .collect(),
+                // The fix of the catalogue entry, written once (SPEC-0014 R9).
+                fix: Some(crate::codes::fix_of("FM-E028").to_owned()),
+                ..Details::default()
+            },
             Self::UnknownMethod(_) => Details {
                 reason: Some(Reason::Enum),
                 expected: crate::registry::METHODS
@@ -1205,6 +1222,150 @@ impl CustomRefusal {
 pub type Result<T> = std::result::Result<T, FairmarkError>;
 
 #[cfg(test)]
+pub(crate) mod samples {
+    //! One value of every variant of [`FairmarkError`], for the tests that must cover them all
+    //! (the class of each variant, the code catalogue of `codes.rs`).
+
+    use super::*;
+
+    /// Declares, for each variant, its pattern and one value of it. The patterns form a `match`
+    /// without a wildcard, so a new variant does not compile until it has a value here; each
+    /// value is checked against its own pattern.
+    macro_rules! every_variant {
+        ($($pattern:pat => $sample:expr,)+) => {
+            /// One value of every variant, carriers included, in the order of the enum.
+            pub(crate) fn every_variant() -> Vec<FairmarkError> {
+                fn exhaustive(e: &FairmarkError) {
+                    match e {
+                        $($pattern => {})+
+                    }
+                }
+                let samples = vec![$($sample),+];
+                let mut each = samples.iter();
+                $(
+                    let sample = each.next();
+                    assert!(
+                        matches!(sample, Some($pattern)),
+                        "{sample:?} is not {}",
+                        stringify!($pattern)
+                    );
+                )+
+                samples.iter().for_each(exhaustive);
+                samples
+            }
+        };
+    }
+
+    every_variant! {
+        FairmarkError::InvalidInput(_) => FairmarkError::InvalidInput(text()),
+        FairmarkError::EmptyCashFlows => FairmarkError::EmptyCashFlows,
+        FairmarkError::RateOutOfRange(_) => FairmarkError::RateOutOfRange(Decimal::ONE),
+        FairmarkError::GrowthNotBelowRate { .. } => FairmarkError::GrowthNotBelowRate {
+            growth: Decimal::ONE,
+            rate: Decimal::ONE,
+        },
+        FairmarkError::NoConvergence { .. } => FairmarkError::NoConvergence {
+            solver: "IRR",
+            iterations: 1,
+        },
+        FairmarkError::NoSignChange { .. } => FairmarkError::NoSignChange { netted: false },
+        FairmarkError::UnknownMethod(_) => FairmarkError::UnknownMethod(text()),
+        FairmarkError::Overflow(_) => FairmarkError::Overflow("x"),
+        FairmarkError::InvalidDate(_) => FairmarkError::InvalidDate(text()),
+        FairmarkError::FlowBeforeValuationDate { .. } => FairmarkError::FlowBeforeValuationDate {
+            date: text(),
+            valuation_date: text(),
+        },
+        FairmarkError::MultipleRates(_) => FairmarkError::MultipleRates(text()),
+        FairmarkError::Internal(_) => FairmarkError::Internal("x"),
+        FairmarkError::TargetNotBracketed(_) => FairmarkError::TargetNotBracketed(text()),
+        FairmarkError::GoalSeekNoConvergence { .. } => FairmarkError::GoalSeekNoConvergence {
+            iterations: 1,
+            detail: text(),
+        },
+        FairmarkError::InvalidPointer { .. } => FairmarkError::InvalidPointer {
+            pointer: text(),
+            reason: text(),
+        },
+        FairmarkError::EvaluationLimit(_) => FairmarkError::EvaluationLimit(text()),
+        FairmarkError::NestedAnalysis(_) => FairmarkError::NestedAnalysis(text()),
+        FairmarkError::TerminalValueDomain(_) => FairmarkError::TerminalValueDomain(text()),
+        FairmarkError::MixedBasis(_) => FairmarkError::MixedBasis(text()),
+        FairmarkError::BalloonOutOfRange(_) => FairmarkError::BalloonOutOfRange(text()),
+        FairmarkError::LoanNeverRepaid { .. } => FairmarkError::LoanNeverRepaid {
+            instalment: Decimal::ONE,
+            interest: Decimal::ONE,
+        },
+        FairmarkError::GracePeriodOutOfRange(_) => FairmarkError::GracePeriodOutOfRange(text()),
+        FairmarkError::RoundingTooCoarse(_) => FairmarkError::RoundingTooCoarse(text()),
+        FairmarkError::DiscountRateOutOfRange { .. } => FairmarkError::DiscountRateOutOfRange {
+            field: text(),
+            rate: Decimal::ONE,
+            converted_with: None,
+        },
+        FairmarkError::CompoundedRateOutOfRange { .. } => {
+            FairmarkError::CompoundedRateOutOfRange {
+                field: text(),
+                rate: Decimal::ONE,
+                periods_per_year: 2,
+            }
+        },
+        FairmarkError::GuessOutOfRange { .. } => FairmarkError::GuessOutOfRange {
+            guess: Decimal::ONE,
+            periods_per_year: 1,
+        },
+        FairmarkError::GrowthNotBelowTerminalRate { .. } => {
+            FairmarkError::GrowthNotBelowTerminalRate {
+                growth_field: text(),
+                growth: Decimal::ONE,
+                rate_field: text(),
+                rate: Decimal::ONE,
+                converted_with: None,
+            }
+        },
+        FairmarkError::InvalidInputAt { .. } => FairmarkError::InvalidInputAt {
+            pointer: text(),
+            detail: text(),
+        },
+        FairmarkError::InvalidDateAt { .. } => FairmarkError::InvalidDateAt {
+            pointer: text(),
+            detail: text(),
+        },
+        FairmarkError::TermsMismatch(_) => FairmarkError::TermsMismatch(text()),
+        FairmarkError::CountMismatch(_) => FairmarkError::CountMismatch(text()),
+        FairmarkError::StatementsDoNotReconcile(_) => {
+            FairmarkError::StatementsDoNotReconcile(Box::new(Reconciliation {
+                left_name: text(),
+                left: Decimal::ONE,
+                right_name: text(),
+                right: Decimal::ONE,
+                difference: Decimal::ONE,
+                fix: text(),
+                pointers: Vec::new(),
+            }))
+        },
+        FairmarkError::BelowMinimumInput(_) => {
+            FairmarkError::BelowMinimumInput(Box::new(MinimumInput {
+                method: "x",
+                missing_any_of: Vec::new(),
+            }))
+        },
+        FairmarkError::Detailed(_) => FairmarkError::Overflow("x").at("/x", Reason::Range),
+        FairmarkError::Several(_) => {
+            let mut found = Found::new();
+            found.push(FairmarkError::InvalidInput("a".to_owned()));
+            found.push(FairmarkError::InvalidInput("b".to_owned()));
+            found.into_error()
+        },
+        FairmarkError::UnknownCode(_) => FairmarkError::UnknownCode(text()),
+    }
+
+    fn text() -> String {
+        "x".to_owned()
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -1323,98 +1484,13 @@ mod tests {
                 | FairmarkError::TermsMismatch(_)
                 | FairmarkError::CountMismatch(_)
                 | FairmarkError::StatementsDoNotReconcile(_)
-                | FairmarkError::BelowMinimumInput(_) => true,
+                | FairmarkError::BelowMinimumInput(_)
+                | FairmarkError::UnknownCode(_) => true,
                 FairmarkError::Detailed(d) => input_condition(&d.error),
                 FairmarkError::Several(s) => input_condition(s.first()),
             }
         }
-        let d = Decimal::ONE;
-        let text = || "x".to_owned();
-        let every = [
-            FairmarkError::InvalidInput(text()),
-            FairmarkError::EmptyCashFlows,
-            FairmarkError::RateOutOfRange(d),
-            FairmarkError::GrowthNotBelowRate { growth: d, rate: d },
-            FairmarkError::NoConvergence {
-                solver: "IRR",
-                iterations: 1,
-            },
-            FairmarkError::NoSignChange { netted: false },
-            FairmarkError::UnknownMethod(text()),
-            FairmarkError::Overflow("x"),
-            FairmarkError::InvalidDate(text()),
-            FairmarkError::FlowBeforeValuationDate {
-                date: text(),
-                valuation_date: text(),
-            },
-            FairmarkError::MultipleRates(text()),
-            FairmarkError::Internal("x"),
-            FairmarkError::TargetNotBracketed(text()),
-            FairmarkError::GoalSeekNoConvergence {
-                iterations: 1,
-                detail: text(),
-            },
-            FairmarkError::InvalidPointer {
-                pointer: text(),
-                reason: text(),
-            },
-            FairmarkError::EvaluationLimit(text()),
-            FairmarkError::NestedAnalysis(text()),
-            FairmarkError::TerminalValueDomain(text()),
-            FairmarkError::MixedBasis(text()),
-            FairmarkError::BalloonOutOfRange(text()),
-            FairmarkError::LoanNeverRepaid {
-                instalment: d,
-                interest: d,
-            },
-            FairmarkError::GracePeriodOutOfRange(text()),
-            FairmarkError::RoundingTooCoarse(text()),
-            FairmarkError::DiscountRateOutOfRange {
-                field: text(),
-                rate: d,
-                converted_with: None,
-            },
-            FairmarkError::CompoundedRateOutOfRange {
-                field: text(),
-                rate: d,
-                periods_per_year: 2,
-            },
-            FairmarkError::GuessOutOfRange {
-                guess: d,
-                periods_per_year: 1,
-            },
-            FairmarkError::GrowthNotBelowTerminalRate {
-                growth_field: text(),
-                growth: d,
-                rate_field: text(),
-                rate: d,
-                converted_with: None,
-            },
-            FairmarkError::InvalidInputAt {
-                pointer: text(),
-                detail: text(),
-            },
-            FairmarkError::InvalidDateAt {
-                pointer: text(),
-                detail: text(),
-            },
-            FairmarkError::TermsMismatch(text()),
-            FairmarkError::CountMismatch(text()),
-            FairmarkError::StatementsDoNotReconcile(Box::new(Reconciliation {
-                left_name: text(),
-                left: d,
-                right_name: text(),
-                right: d,
-                difference: d,
-                fix: text(),
-                pointers: Vec::new(),
-            })),
-            FairmarkError::BelowMinimumInput(Box::new(MinimumInput {
-                method: "x",
-                missing_any_of: Vec::new(),
-            })),
-            FairmarkError::Overflow("x").at("/x", Reason::Range),
-        ];
+        let every = samples::every_variant();
         for e in &every {
             assert_eq!(e.is_input_error(), input_condition(e), "{e:?}");
         }
