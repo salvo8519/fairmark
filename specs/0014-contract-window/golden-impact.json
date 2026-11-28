@@ -1,0 +1,451 @@
+{
+ "categories": {
+  "amount-thousands-group": "4. Any method, FM-W018 (R29)",
+  "amount-thousands-group-info": "4b. Any method, FM-W018 in a case that asserts no warning (R29)",
+  "legacy-wording": "5. Any method, wording of a null or comma input (R3, R28)",
+  "meta-bookkeeping": "6. Any method, versions and hashes",
+  "null-in-input": "8. Any method, `null` in the input outside the statements amounts (R1 to R4)",
+  "statements-adjustment-pointers": "3. Statements, expected pointers into adjustments (R22, R23)",
+  "statements-adjustments": "2. Statements, adjustments (R22)",
+  "statements-undated-years": "1. Statements, undated multi-year input (R19)",
+  "statements-year-order": "1b. Statements, dated years not in ascending order (R20)"
+ },
+ "contracts": {
+  "tests/contracts/statements.reorganise.yaml extreme_inputs/1": {
+   "statements-adjustments": [
+    "/adjustments/0: operating_cash, 1 amounts"
+   ]
+  },
+  "tests/contracts/statements.reorganise.yaml extreme_inputs/4": {
+   "statements-adjustments": [
+    "/adjustments/0: investing, 1 amounts",
+    "/adjustments/1: non_recurring, 1 amounts",
+    "/adjustments/2: lease, 1 amounts"
+   ]
+  }
+ },
+ "counts": {
+  "amount-thousands-group-info": 1,
+  "meta-bookkeeping": 1,
+  "null-in-input": 1,
+  "statements-adjustment-pointers": 9,
+  "statements-adjustments": 27,
+  "statements-year-order": 1
+ },
+ "files": {
+  "tests/golden/dcf.fcff/error-explicit-null-timing.yaml": {
+   "categories": {
+    "null-in-input": [
+     "/timing (error case: refused today, reads as absent under R1)"
+    ]
+   },
+   "needs_approval": true,
+   "sha256": "47f981ec74a1b05078a28260e87dc061ddcef4f23d3088896d2b9ec165eae85c"
+  },
+  "tests/golden/dcf.free_cash_flows/full-precision-rate-form.yaml": {
+   "categories": {
+    "amount-thousands-group-info": [
+     "/periods/0/other_adjustments/0/value = '777.777' (amount)"
+    ]
+   },
+   "needs_approval": false,
+   "sha256": "edcd84f228d6ee01ace4e23913231ef2cd19256b5d263c942cbbeb47ac3834d4"
+  },
+  "tests/golden/statements.reorganise/adjustment-accrued-interest.yaml": {
+   "adjustment_pointers": {
+    "/adjustments/0/amounts/0": "/adjustments/0/amount"
+   },
+   "categories": {
+    "statements-adjustment-pointers": [
+     "expect /years/0/balance_sheet/sources/net_financial_position/composition/5/source_pointer: /adjustments/0"
+    ],
+    "statements-adjustments": [
+     "/adjustments/0: accrued_interest, 1 amounts"
+    ]
+   },
+   "needs_approval": true,
+   "sha256": "45656fd71f7450d21a7c331cd6a7ee833e38c33a35098c579ec9e2cd92436012"
+  },
+  "tests/golden/statements.reorganise/adjustment-debt-like-provision.yaml": {
+   "adjustment_pointers": {
+    "/adjustments/0/amounts/0": "/adjustments/0/amount"
+   },
+   "categories": {
+    "statements-adjustments": [
+     "/adjustments/0: debt_like_provision, 1 amounts"
+    ]
+   },
+   "needs_approval": true,
+   "sha256": "9a0aabe2b389d644267fcaf52d3ae2fd51ecbab18b6b2435b9eeb99d5c94217d"
+  },
+  "tests/golden/statements.reorganise/adjustment-dividends-declared.yaml": {
+   "adjustment_pointers": {
+    "/adjustments/0/amounts/1": "/adjustments/0/amount"
+   },
+   "categories": {
+    "statements-adjustments": [
+     "/adjustments/0: dividends_declared, 2 amounts, 1 null"
+    ]
+   },
+   "needs_approval": true,
+   "sha256": "135e89524f74cfc21a9e64ee2b25a7d31632d01ec3ff66490c65222a60f9fbb2"
+  },
+  "tests/golden/statements.reorganise/adjustment-financial-receivable.yaml": {
+   "adjustment_pointers": {
+    "/adjustments/0/amounts/0": "/adjustments/0/amount"
+   },
+   "categories": {
+    "statements-adjustment-pointers": [
+     "expect /years/0/balance_sheet/sources/net_financial_position/composition/4/source_pointer: /adjustments/0"
+    ],
+    "statements-adjustments": [
+     "/adjustments/0: financial_receivable, 1 amounts"
+    ]
+   },
+   "needs_approval": true,
+   "sha256": "5e08aa647caba184f8f8cfc17e7a7ee0b8a1006532962b4c70df532424af0255"
+  },
+  "tests/golden/statements.reorganise/adjustment-investing.yaml": {
+   "adjustment_pointers": {
+    "/adjustments/0/amounts/0": "/adjustments/0/amount",
+    "/adjustments/1/amounts/0": "/adjustments/1/amount"
+   },
+   "categories": {
+    "statements-adjustment-pointers": [
+     "expect /years/0/income_statement/reconciliations/operating_profit/lines/0/source_pointers/0: /adjustments/0/amounts/0",
+     "expect /years/0/income_statement/reconciliations/operating_profit/lines/1/source_pointers/0: /adjustments/1/amounts/0"
+    ],
+    "statements-adjustments": [
+     "/adjustments/0: investing, 1 amounts",
+     "/adjustments/1: investing, 1 amounts"
+    ]
+   },
+   "needs_approval": true,
+   "sha256": "6361d9b6a9c504008d84ad1449081812674c3fae33d1910f792318628f1706d9"
+  },
+  "tests/golden/statements.reorganise/adjustment-lease.yaml": {
+   "adjustment_pointers": {
+    "/adjustments/0/amounts/0": "/adjustments/0"
+   },
+   "categories": {
+    "statements-adjustment-pointers": [
+     "expect /years/0/income_statement/reconciliations/operating_profit/lines/0/source_pointers/0: /adjustments/0/amounts/0/payments",
+     "expect /years/0/income_statement/reconciliations/operating_profit/lines/1/source_pointers/0: /adjustments/0/amounts/0/depreciation",
+     "expect /years/0/income_statement/reconciliations/profit_before_financing_and_taxes/lines/0/source_pointers/0: /adjustments/0/amounts/0/payments",
+     "expect /years/0/income_statement/reconciliations/profit_before_financing_and_taxes/lines/1/source_pointers/0: /adjustments/0/amounts/0/depreciation"
+    ],
+    "statements-adjustments": [
+     "/adjustments/0: lease, 1 amounts"
+    ]
+   },
+   "needs_approval": true,
+   "sha256": "a3c017e0f340c4902cb7b92481e95dae9ab1458a809c230eadcedccd73ef7251"
+  },
+  "tests/golden/statements.reorganise/adjustment-non-current-trade-payables.yaml": {
+   "adjustment_pointers": {
+    "/adjustments/0/amounts/0": "/adjustments/0/amount"
+   },
+   "categories": {
+    "statements-adjustment-pointers": [
+     "expect /years/0/balance_sheet/sources/net_financial_position/composition/5/source_pointer: /adjustments/0"
+    ],
+    "statements-adjustments": [
+     "/adjustments/0: non_current_trade_payables, 1 amounts"
+    ]
+   },
+   "needs_approval": true,
+   "sha256": "a8cf7a5c887fcd95e8a043d6567bbf4060931eb63506e9d550f54217c6eed737"
+  },
+  "tests/golden/statements.reorganise/adjustment-non-operating-asset.yaml": {
+   "adjustment_pointers": {
+    "/adjustments/0/amounts/0": "/adjustments/0/amount"
+   },
+   "categories": {
+    "statements-adjustments": [
+     "/adjustments/0: non_operating_asset, 1 amounts"
+    ]
+   },
+   "needs_approval": true,
+   "sha256": "8852511131680200af4d0d83d341965196dd9182c81f81451ecd729a1c287f8e"
+  },
+  "tests/golden/statements.reorganise/adjustment-non-recurring.yaml": {
+   "adjustment_pointers": {
+    "/adjustments/0/amounts/0": "/adjustments/0/amount",
+    "/adjustments/1/amounts/0": "/adjustments/1/amount",
+    "/adjustments/2/amounts/0": "/adjustments/2/amount"
+   },
+   "categories": {
+    "statements-adjustment-pointers": [
+     "expect /years/0/income_statement/reconciliations/operating_profit/lines/0/source_pointers/0: /adjustments/0/amounts/0",
+     "expect /years/0/income_statement/reconciliations/operating_profit/lines/1/source_pointers/0: /adjustments/1/amounts/0",
+     "expect /years/0/income_statement/reconciliations/operating_profit/lines/2/source_pointers/0: /adjustments/2/amounts/0",
+     "expect /years/0/income_statement/reconciliations/profit_before_financing_and_taxes/lines/0/source_pointers/0: /adjustments/0/amounts/0",
+     "expect /years/0/income_statement/reconciliations/profit_before_financing_and_taxes/lines/1/source_pointers/0: /adjustments/1/amounts/0",
+     "expect /years/0/income_statement/reconciliations/profit_before_financing_and_taxes/lines/2/source_pointers/0: /adjustments/2/amounts/0"
+    ],
+    "statements-adjustments": [
+     "/adjustments/0: non_recurring, 1 amounts",
+     "/adjustments/1: non_recurring, 1 amounts",
+     "/adjustments/2: non_recurring, 1 amounts"
+    ]
+   },
+   "needs_approval": true,
+   "sha256": "f3f977c9410aa4db49456b79c3dde5376d065624994938ebcae374e43d23bc9d"
+  },
+  "tests/golden/statements.reorganise/adjustment-operating-cash.yaml": {
+   "adjustment_pointers": {
+    "/adjustments/0/amounts/0": "/adjustments/0/amount"
+   },
+   "categories": {
+    "statements-adjustments": [
+     "/adjustments/0: operating_cash, 1 amounts"
+    ]
+   },
+   "needs_approval": true,
+   "sha256": "5cac04ea4d97a70330229287ab5b55acaaa52528dd84b9d85aa528c86a69c1a8"
+  },
+  "tests/golden/statements.reorganise/adjustment-tax-instalments.yaml": {
+   "adjustment_pointers": {
+    "/adjustments/0/amounts/0": "/adjustments/0/amount"
+   },
+   "categories": {
+    "statements-adjustments": [
+     "/adjustments/0: tax_instalments, 1 amounts"
+    ]
+   },
+   "needs_approval": true,
+   "sha256": "955b197345dc62d3d70c4cf2b3bce2bfc22a969c8934d34787fdb3dd178cf42f"
+  },
+  "tests/golden/statements.reorganise/dividends-declared.yaml": {
+   "adjustment_pointers": {
+    "/adjustments/0/amounts/0": "/adjustments/0/amount"
+   },
+   "categories": {
+    "statements-adjustments": [
+     "/adjustments/0: dividends_declared, 1 amounts"
+    ]
+   },
+   "needs_approval": true,
+   "sha256": "f039cd7604f623520312dd3f67ebde5154d0e220550c2b6ba54ede36359801b7"
+  },
+  "tests/golden/statements.reorganise/error-adjustment-larger-than-source-income-statement.yaml": {
+   "adjustment_pointers": {
+    "/adjustments/0/amounts/0": "/adjustments/0/amount"
+   },
+   "categories": {
+    "statements-adjustments": [
+     "/adjustments/0: investing, 1 amounts"
+    ]
+   },
+   "needs_approval": true,
+   "sha256": "e3258aabfc2d9669950d338b711be2b254098fa0a1f74dd8a739fb9b09b657b5"
+  },
+  "tests/golden/statements.reorganise/error-adjustment-larger-than-source.yaml": {
+   "adjustment_pointers": {
+    "/adjustments/0/amounts/0": "/adjustments/0/amount"
+   },
+   "categories": {
+    "statements-adjustments": [
+     "/adjustments/0: operating_cash, 1 amounts"
+    ]
+   },
+   "needs_approval": true,
+   "sha256": "94a1746bb0908e036316f8a8ae1fdd6e5f0036eaf11c16a7b3d32b95227b2efd"
+  },
+  "tests/golden/statements.reorganise/error-adjustment-on-reclassified.yaml": {
+   "adjustment_pointers": {
+    "/adjustments/0/amounts/0": "/adjustments/0/amount"
+   },
+   "categories": {
+    "statements-adjustments": [
+     "/adjustments/0: operating_cash, 1 amounts"
+    ]
+   },
+   "needs_approval": true,
+   "sha256": "9a252676398dabb17f3766e6105fd7f514f60aa586a2f70f633a252726271685"
+  },
+  "tests/golden/statements.reorganise/error-amounts-length.yaml": {
+   "adjustment_pointers": {
+    "/adjustments/0/amounts/0": "/adjustments/0/amount",
+    "/adjustments/0/amounts/1": "/adjustments/1/amount"
+   },
+   "categories": {
+    "statements-adjustments": [
+     "/adjustments/0: operating_cash, 2 amounts"
+    ]
+   },
+   "needs_approval": true,
+   "sha256": "8c0d2e5e4b538298a5dc387e0a4df22a5ac0d3740cbdb5cc787271b347efeb5e"
+  },
+  "tests/golden/statements.reorganise/error-blank-reason.yaml": {
+   "adjustment_pointers": {
+    "/adjustments/0/amounts/0": "/adjustments/0/amount"
+   },
+   "categories": {
+    "statements-adjustments": [
+     "/adjustments/0: operating_cash, 1 amounts"
+    ]
+   },
+   "needs_approval": true,
+   "sha256": "0aea72bd2fed297e44cbc6c63c3fb305f317ae84a75ca5342926b4ce65a1d041"
+  },
+  "tests/golden/statements.reorganise/error-dates-newest-first.yaml": {
+   "categories": {
+    "statements-year-order": [
+     "dates as given: 2024-12-31, 2023-12-31"
+    ]
+   },
+   "needs_approval": true,
+   "sha256": "59366fc18acec420126c25d87752725827c1c33e754258b94fb90e2e9b7b9300"
+  },
+  "tests/golden/statements.reorganise/error-interest-cost-larger-than-personnel-costs.yaml": {
+   "adjustment_pointers": {
+    "/adjustments/0/amounts/0": "/adjustments/0/amount",
+    "/adjustments/0/interest_cost/0": "/adjustments/0/interest_cost"
+   },
+   "categories": {
+    "statements-adjustments": [
+     "/adjustments/0: debt_like_provision, 1 amounts"
+    ]
+   },
+   "needs_approval": true,
+   "sha256": "1ccea18aee98ce742b3e3d189ee343de2fc7277ad669b1fd1a65e89cd2734c14"
+  },
+  "tests/golden/statements.reorganise/error-interest-cost-on-provisions.yaml": {
+   "adjustment_pointers": {
+    "/adjustments/0/amounts/0": "/adjustments/0/amount",
+    "/adjustments/0/interest_cost/0": "/adjustments/0/interest_cost"
+   },
+   "categories": {
+    "statements-adjustments": [
+     "/adjustments/0: debt_like_provision, 1 amounts"
+    ]
+   },
+   "needs_approval": true,
+   "sha256": "998b86c57bbb039fc8b13f2db9d997e5d06e16ad064b0c32e3286cd50bbd24a0"
+  },
+  "tests/golden/statements.reorganise/error-investing-on-revenue.yaml": {
+   "adjustment_pointers": {
+    "/adjustments/0/amounts/0": "/adjustments/0/amount"
+   },
+   "categories": {
+    "statements-adjustments": [
+     "/adjustments/0: investing, 1 amounts"
+    ]
+   },
+   "needs_approval": true,
+   "sha256": "3ce2967185da961862ecb73c5f8cb44f198ddb979c64b42bf3fb8b3259568f6d"
+  },
+  "tests/golden/statements.reorganise/error-lease-liability-current.yaml": {
+   "adjustment_pointers": {
+    "/adjustments/0/amounts/0": "/adjustments/0"
+   },
+   "categories": {
+    "statements-adjustments": [
+     "/adjustments/0: lease, 1 amounts"
+    ]
+   },
+   "needs_approval": true,
+   "sha256": "697680ab8a2bedcc360c96ae41836ca35f60928764b8beb745d8d24dce6ef654"
+  },
+  "tests/golden/statements.reorganise/error-negative-lease-amount.yaml": {
+   "adjustment_pointers": {
+    "/adjustments/0/amounts/0": "/adjustments/0"
+   },
+   "categories": {
+    "statements-adjustments": [
+     "/adjustments/0: lease, 1 amounts"
+    ]
+   },
+   "needs_approval": true,
+   "sha256": "91f799183f11b414079dbf8c5f7a361ee47467ed77eea70d9bf61f922ffa1553"
+  },
+  "tests/golden/statements.reorganise/error-non-recurring-write-downs-of-financial-assets.yaml": {
+   "adjustment_pointers": {
+    "/adjustments/0/amounts/0": "/adjustments/0/amount"
+   },
+   "categories": {
+    "statements-adjustments": [
+     "/adjustments/0: non_recurring, 1 amounts"
+    ]
+   },
+   "needs_approval": true,
+   "sha256": "f3202776bc4b9c04253d83f2794cb07cbb990f7e19e6c06b077fd918d19118ea"
+  },
+  "tests/golden/statements.reorganise/error-report-lease-pointers.yaml": {
+   "adjustment_pointers": {
+    "/adjustments/0/amounts/0": "/adjustments/0"
+   },
+   "categories": {
+    "statements-adjustment-pointers": [
+     "expect_error_report /pointer: /adjustments/0/amounts/0/liability_current",
+     "expect_error_report /pointers/0: /adjustments/0/amounts/0/liability_current",
+     "expect_error_report /pointers/1: /adjustments/0/amounts/0/liability"
+    ],
+    "statements-adjustments": [
+     "/adjustments/0: lease, 1 amounts"
+    ]
+   },
+   "needs_approval": true,
+   "sha256": "add3bb6ccd0dee2fb55cdb45390cf70562968f4876b864999e600632749cf187"
+  },
+  "tests/golden/statements.reorganise/lease-restatement.yaml": {
+   "adjustment_pointers": {
+    "/adjustments/0/amounts/0": "/adjustments/0"
+   },
+   "categories": {
+    "statements-adjustment-pointers": [
+     "expect /years/0/income_statement/reconciliations/operating_profit/lines/0/source_pointers/0: /adjustments/0/amounts/0/payments",
+     "expect /years/0/income_statement/reconciliations/operating_profit/lines/1/source_pointers/0: /adjustments/0/amounts/0/depreciation",
+     "expect /years/0/income_statement/reconciliations/profit_before_financing_and_taxes/lines/0/source_pointers/0: /adjustments/0/amounts/0/payments",
+     "expect /years/0/income_statement/reconciliations/profit_before_financing_and_taxes/lines/1/source_pointers/0: /adjustments/0/amounts/0/depreciation"
+    ],
+    "statements-adjustments": [
+     "/adjustments/0: lease, 1 amounts"
+    ]
+   },
+   "needs_approval": true,
+   "sha256": "2850bbe6e1ef07d7039b9508c34f349b0c1a854e93d44ab7c5bc4e0e425bf952"
+  },
+  "tests/golden/statements.reorganise/severance-indemnity-interest-cost-without-personnel-costs.yaml": {
+   "adjustment_pointers": {
+    "/adjustments/0/amounts/0": "/adjustments/0/amount",
+    "/adjustments/0/interest_cost/0": "/adjustments/0/interest_cost"
+   },
+   "categories": {
+    "statements-adjustments": [
+     "/adjustments/0: debt_like_provision, 1 amounts"
+    ]
+   },
+   "needs_approval": true,
+   "sha256": "3d9054181f16019956ed9394a6731fb9b17f46c07f9075e2eb00b0ba51b1ee84"
+  },
+  "tests/golden/statements.reorganise/severance-indemnity-interest-cost.yaml": {
+   "adjustment_pointers": {
+    "/adjustments/0/amounts/0": "/adjustments/0/amount",
+    "/adjustments/0/interest_cost/0": "/adjustments/0/interest_cost"
+   },
+   "categories": {
+    "statements-adjustment-pointers": [
+     "expect /years/0/income_statement/reconciliations/operating_profit/lines/0/source_pointers/0: /adjustments/0/interest_cost/0",
+     "expect /years/0/income_statement/reconciliations/profit_before_financing_and_taxes/lines/0/source_pointers/0: /adjustments/0/interest_cost/0"
+    ],
+    "statements-adjustments": [
+     "/adjustments/0: debt_like_provision, 1 amounts"
+    ]
+   },
+   "needs_approval": true,
+   "sha256": "57dbc7e29b02c2287e86be5bd8e6e153f764814f431215e9ff91d4efa60f5e74"
+  },
+  "tests/golden/tv.compare/seven-techniques.yaml": {
+   "categories": {
+    "meta-bookkeeping": [
+     "expect /results/0/method_version: 1"
+    ]
+   },
+   "needs_approval": true,
+   "sha256": "173b2f63b9ece14f4a309ec1a32c7ea3fb9f6fbdbaab9c55b9367cfab4274aab"
+  }
+ },
+ "golden_files": 666
+}
