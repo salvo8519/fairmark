@@ -2363,4 +2363,138 @@ mod tests {
         assert!(checked > pick(1700, 700), "{checked}");
         assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
+
+    /// The JSON pointer of every member of every object of `value`, at any depth, and of every
+    /// element of every array, in document order: `(pointer, is_member)`.
+    fn positions(value: &Value, at: &str, out: &mut Vec<(String, bool)>) {
+        match value {
+            Value::Object(map) => {
+                for (k, v) in map {
+                    let p = format!("{at}/{}", k.replace('~', "~0").replace('/', "~1"));
+                    out.push((p.clone(), true));
+                    positions(v, &p, out);
+                }
+            }
+            Value::Array(items) => {
+                for (i, v) in items.iter().enumerate() {
+                    let p = format!("{at}/{i}");
+                    out.push((p.clone(), false));
+                    positions(v, &p, out);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// What a caller receives for `input`: the result envelope, or the error report.
+    fn outcome(id: &str, input: &Value) -> Value {
+        match run(id, &input.to_string()) {
+            Ok(out) => out,
+            Err(e) => serde_json::json!({"error": e.to_report()}),
+        }
+    }
+
+    /// The entries of an error outcome: the report itself, or each of its `errors`.
+    fn entries(outcome: &Value) -> Vec<&Value> {
+        let Some(report) = outcome.get("error") else {
+            return Vec::new();
+        };
+        match report["errors"].as_array() {
+            Some(errors) if !errors.is_empty() => errors.iter().collect(),
+            _ => vec![report],
+        }
+    }
+
+    /// SPEC-0014 AC1, AC2 and AC4 (R1 to R3, R5): on every golden input, each member of every
+    /// object, at any depth (`base_input` of an analysis included), set to `null` gives exactly
+    /// what the same input without the key gives: the same envelope, `meta.defaults_applied`
+    /// and `meta.input_hash` included, for a member that is not required; the same error report,
+    /// `FM-E001` `missing` at the member's pointer with the fix of a missing field, for a
+    /// required one.
+    #[test]
+    fn a_null_member_reads_as_an_absent_key() {
+        let mut failures = Vec::new();
+        let (mut optional, mut required) = (0u32, 0u32);
+        for (name, id, input) in golden_results() {
+            let mut all = Vec::new();
+            positions(&input, "", &mut all);
+            for (at, _) in all.into_iter().filter(|(_, member)| *member) {
+                let absent = outcome(&id, &with(&input, &at, &None));
+                let null = outcome(&id, &with(&input, &at, &Some(Value::Null)));
+                let missing = entries(&absent)
+                    .iter()
+                    .any(|e| e["pointer"] == at.as_str() && e["reason"] == "missing");
+                if missing {
+                    required += 1;
+                } else if absent.get("error").is_none() {
+                    optional += 1;
+                }
+                if null != absent {
+                    let hash = |o: &Value| o["meta"]["input_hash"].clone();
+                    failures.push(format!(
+                        "{name} {at}: null {} the absent key{}",
+                        if missing { "is not reported as" } else { "differs from" },
+                        if hash(&null) == hash(&absent) {
+                            String::new()
+                        } else {
+                            " (input_hash differs)".to_owned()
+                        }
+                    ));
+                }
+            }
+        }
+        assert!(optional > pick(500, 40), "{optional}");
+        assert!(required > pick(500, 40), "{required}");
+        assert!(
+            failures.is_empty(),
+            "{} failures:\n{}",
+            failures.len(),
+            failures.join("\n")
+        );
+    }
+
+    /// The array elements whose `null` keeps its meaning of `statements.reorganise` v2 until
+    /// v3 (decision P11): "does not apply" in `amounts`, "not given" in `interest_cost`.
+    fn null_element_has_a_meaning(id: &str, at: &str) -> bool {
+        let tokens: Vec<&str> = at.split('/').collect();
+        id == "statements.reorganise"
+            && matches!(
+                tokens.as_slice(),
+                ["", "adjustments", _, "amounts" | "interest_cost", _]
+            )
+    }
+
+    /// SPEC-0014 AC3 (R4): on every golden input, an array element set to `null` is refused
+    /// with `FM-E001` `type` at the element's pointer, in every method with an array input,
+    /// except the elements of `statements.reorganise` v2 that give `null` a meaning (decision
+    /// P11).
+    #[test]
+    fn a_null_array_element_is_refused_at_its_pointer() {
+        let mut failures = Vec::new();
+        let mut checked = 0u32;
+        for (name, id, input) in golden_results() {
+            let mut all = Vec::new();
+            positions(&input, "", &mut all);
+            for (at, _) in all.into_iter().filter(|(_, member)| !*member) {
+                if null_element_has_a_meaning(&id, &at) {
+                    continue;
+                }
+                let null = outcome(&id, &with(&input, &at, &Some(Value::Null)));
+                checked += 1;
+                let refused = entries(&null)
+                    .iter()
+                    .any(|e| e["pointer"] == at.as_str() && e["reason"] == "type");
+                if !refused {
+                    failures.push(format!("{name} {at}: {}", null.get("error").is_some()));
+                }
+            }
+        }
+        assert!(checked > pick(500, 20), "{checked}");
+        assert!(
+            failures.is_empty(),
+            "{} failures:\n{}",
+            failures.len(),
+            failures.join("\n")
+        );
+    }
 }
