@@ -93,16 +93,16 @@ the input types of every theme module for the amount marks); B Python (`python/f
 C documentation (`docs/`, `i18n/`, `changes/`).
 
 ### Tests
-- [ ] T14 [P] Lane A, `registry.rs` tests: each optional field of every golden input set to
+- [x] T14 [P] Lane A, `registry.rs` tests: each optional field of every golden input set to
   `null` gives the envelope of the input without the key, defaults applied included; equal
   `meta.input_hash`; a required field `null` is `FM-E001` `missing` at its pointer; a `null`
   array element is `type` at its pointer in every method with an array input except
   `statements.reorganise` v2 (decision P11) [R1 to R5; AC1 to AC4]
-- [ ] T15 Lane A, `registry.rs` tests of the amount classification: every decimal field whose
+- [x] T15 Lane A, `registry.rs` tests of the amount classification: every decimal field whose
   description states a currency amount is marked `x-fairmark-unit: "amount"` in the internal
   input schema and no other field is; the published `input_schema` carries no mark until PR 4
   [R29; AC34 in part]
-- [ ] T16 Lane A, `reading.rs` tests: `"1.000,5"` and `"1.000.000"` are `type` with a fix naming
+- [x] T16 Lane A, `reading.rs` tests: `"1.000,5"` and `"1.000.000"` are `type` with a fix naming
   `number_format` `it`; `"12.500"` and `"1.000"` read as 12.5 and 1 with `FM-W018` at their
   pointer, in a statements amount and in an amount field of another method, under `/base_input`
   in an analysis, not for the variable of a goal seek; `"1.150"` as a beta, `"8.500"` as a
@@ -119,13 +119,13 @@ C documentation (`docs/`, `i18n/`, `changes/`).
 - [ ] T18 [P] Lane B: the Python golden runner loads YAML decimals as `Decimal`; the order rule
   of `test_golden_conformance.py` places `FM-W018` after `FM-W001` and before `FM-W017`
   (decision P9). No golden file changes [R29, R33]
-- [ ] T19 Lane A: `reading::normalise`, one pass for `Source::Caller`: `null` members of
+- [x] T19 Lane A: `reading::normalise`, one pass for `Source::Caller`: `null` members of
   properties not required removed at every depth, `base_input` with the schema of its method; a
   required `null` reported as `missing`; `plain_exponents` folded into the pass [R1 to R5]
-- [ ] T20 Lane A: the amount marks, `#[schemars(extend("x-fairmark-unit" = "amount"))]` on every
+- [x] T20 Lane A: the amount marks, `#[schemars(extend("x-fairmark-unit" = "amount"))]` on every
   amount field of the list reviewed in T1; `reading::is_amount`; `registry::published()` removing
   the marks from the published input schema; `schemas/` unchanged [R29; AC34 in part]
-- [ ] T21 Lane A: the fix of R28 in `grammar_error`; `FM-W018` declared in `diagnostics.rs`, its
+- [x] T21 Lane A: the fix of R28 in `grammar_error`; `FM-W018` declared in `diagnostics.rs`, its
   catalogue entry in `codes.rs`, emitted by `registry::read_findings` beside `FM-W001` at amount
   fields only, in the order of decision P9 [R28, R29]
 - [ ] T22 Lane B: `float_pointers` moved to `_core.py`; `_run_text` passes the pointers of every
