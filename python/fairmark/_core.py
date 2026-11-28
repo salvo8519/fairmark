@@ -509,3 +509,24 @@ def result_schema(method: str) -> dict[str, Any]:
     """JSON Schema (2020-12) of a method's whole result envelope (method, value, explain,
     meta), with ``value`` described by :func:`output_schema`."""
     return copy.deepcopy(_schema("result", method))
+
+
+def codes(kind: str | None = None, code: str | None = None) -> dict[str, Any]:
+    """The catalogue of error and warning codes, as the engine builds it.
+
+    Returns ``{"engine_version": ..., "entries": [...]}``, the entries ordered by code, errors
+    first. Each entry has ``code``, ``kind`` (``"error"`` or ``"warning"``), ``meaning``,
+    ``reasons`` (the ``reason`` values an error report can carry), ``pointer_root`` (for a
+    warning, the root its pointer is written from), ``fix``, ``methods`` (the method ids that
+    can emit the code, or ``"every"``) and ``added_in`` (the engine version that introduced it).
+
+    ``kind`` keeps one kind; ``code`` keeps one entry, for example ``"FM-E004"``; both apply
+    together. An unknown code raises :class:`FairmarkError` ``FM-E028`` with every known code
+    in ``expected``; an unknown kind raises ``FM-E001`` with ``reason`` ``"enum"``.
+    """
+    try:
+        response: dict[str, Any] = json.loads(_engine.codes(kind, code))
+    except _engine.EngineError as err:
+        _raise(err)
+        raise  # unreachable
+    return response
