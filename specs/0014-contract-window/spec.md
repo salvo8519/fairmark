@@ -265,15 +265,22 @@ Contract of v2 today (`crates/fairmark-core/src/statements/input.rs`, `validate.
   value (for example "declare number_format it, or write 1000.5 for 1.000,5"). The reader is
   shared, so this applies in every method. The wording of the fix is guidance, not contract
   (G5).
-- **R29** — WHEN, under `number_format` `standard`, a decimal string of any method matches the
-  pattern of one Italian thousands group, `^-?[1-9]\d{0,2}\.\d{3}$` (`"12.500"`, `"1.000"`,
-  `"250.000"`), THE ENGINE SHALL read it in the G7 grammar (`"12.500"` = 12.5) and add the new
-  warning `FM-W018` at its pointer. The warning names the value read, the value an Italian
-  reading would give (12500), and suggests declaring `number_format` `it`. A value with integer
-  part `0` (`"0.095"`) is not a thousands group and raises nothing, so common rates are not
-  warned (decision 17). JSON numbers raise nothing. This is one rule for every method, not only statements
-  amounts. It is a warning, not a refusal: the string is a valid decimal and may be what the
-  caller meant (decision 11, amended by decision 16; ADR 0014, "Refuse, warn or accept").
+- **R29** — WHEN, under `number_format` `standard`, a decimal string of a field whose unit is a
+  currency amount matches the pattern of one Italian thousands group, `^-?[1-9]\d{0,2}\.\d{3}$`
+  (`"12.500"`, `"1.000"`, `"250.000"`), THE ENGINE SHALL read it in the G7 grammar (`"12.500"` =
+  12.5) and add the new warning `FM-W018` at its pointer. The warning names the value read, the
+  value an Italian reading would give (12500), and suggests declaring `number_format` `it`. A
+  value with integer part `0` (`"0.095"`) is not a thousands group and raises nothing (decision
+  17). A field whose unit is not a currency amount never raises `FM-W018`: a rate, a beta
+  `"1.150"`, a multiple `"8.500"`, a factor or a count. JSON numbers raise nothing. The rule is
+  the same in every method, for every amount field, statements amounts and the amounts of other
+  methods alike. THE ENGINE SHALL mark every decimal field whose unit is a currency amount, in
+  every new input schema, with the annotation `x-fairmark-unit: "amount"`, written by the schema
+  generator from one classification of the input fields held in the core, so that tools and
+  agents can see which fields are amounts; the warning and the annotation read the same
+  classification. It is a warning, not a refusal: the string is a valid decimal and may be what
+  the caller meant (decision 11, amended by decisions 16 and 20; ADR 0014, "Refuse, warn or
+  accept").
 
 ### D. Versioning
 - **R30** — Every method whose published input or output schema changes in this window SHALL
@@ -417,9 +424,15 @@ These points could look like numerical changes. Each one is left to the maintain
 - **AC20** (R28, R29) — `"1.000,5"` and `"1.000.000"` return `FM-E001` `type` with the rewritten
   value in the fix, which also names `number_format` `it`. Under `standard`, `"12.500"` is read
   as 12.5 and `"1.000"` as 1, each with `FM-W018` at its pointer naming the value read, the
-  Italian reading (12500, 1000) and `number_format` `it`, in a statements amount and in a field
-  of another method alike. `"0.095"`, `"1.5"`, `"12.5000"` and the JSON number `12.500` raise
-  nothing.
+  Italian reading (12500, 1000) and `number_format` `it`, in a statements amount and in an
+  amount field of another method alike. `"0.095"`, `"1.5"`, `"12.5000"` and the JSON number
+  `12.500` raise nothing; `"1.150"` given as a beta, `"8.500"` as a multiple and `"1.025"` as a
+  rate raise nothing.
+- **AC34** (R29) — In every new input schema, every decimal field whose unit is a currency amount
+  carries `x-fairmark-unit: "amount"` and no other field does; a test checks the annotation
+  against the classification of the core and against the unit stated in each field's
+  description. Over the golden inputs of every method, a string matching one Italian thousands
+  group raises `FM-W018` exactly at the fields the annotation marks.
 - **AC21** (R30, R32) — `schemas/index.json` shows exactly one new version for each method
   marked "yes" in the table, and none for the others. The migration page lists every one.
 - **AC22** (R33) — A `float` in a nested field (for example `/terminal/tv.gordon/growth`) given
@@ -465,7 +478,9 @@ These points could look like numerical changes. Each one is left to the maintain
 - Minimum input (G10): unchanged for every method. For `statements.reorganise`, one year with at
   least one amount, and a date for every year when there is more than one.
 - Input schema changes: breaking for `statements.reorganise` (R19, R22). Widening for the other
-  41 inputs (R6, R7). Each takes a new version (R30, decision 2).
+  41 inputs (R6, R7). Each takes a new version (R30, decision 2). Every new input schema also
+  marks its amount fields with `x-fairmark-unit: "amount"` (R29, decision 20), an annotation that
+  constrains nothing.
 - Output changes: `statements.reorganise` (`input_pointer` on years and adjustments,
   `amounts_unit`, the block of R26); the two analysis outputs and the envelope (R18).
 - New adapter entry points: CLI `codes`, `fairmark.codes`, MCP `fairmark_codes` tool and
@@ -532,7 +547,8 @@ for R19 to R29 are added with an independent source: the v2 case of the same dat
   built per format, the published input schemas that describe `standard`, and how to add a
   profile. The CLI and Python references document the option; the function-calling reference
   documents the `number_format` of every builder; the MCP reference documents `--number-format`
-  at start, in stdio and HTTP modes. ADR 0014 gains the guideline "Refuse, warn or accept" (no
+  at start, in stdio and HTTP modes. The page also states that `FM-W018` concerns amount fields
+  only and that the input schemas mark them with `x-fairmark-unit: "amount"`. ADR 0014 gains the guideline "Refuse, warn or accept" (no
   Italian edition of the ADR exists).
 - CHANGELOG entries with `!` for the breaking statements change.
 
@@ -582,8 +598,8 @@ requirements and tables above.
     valid decimal and may be a legitimate amount in thousands. The warning names the field, the
     value read and the value an Italian reading would give. Strings with a comma or with more
     than one point stay refused under `standard` (R28). Amended by decision 16: the warning
-    covers every decimal string of every method that matches one Italian thousands group, and
-    it suggests `number_format` `it` (R29).
+    covers every method and suggests `number_format` `it` (R29). Amended by decision 20: only
+    the amount fields of every method.
 12. **Unknown code and names:** new error `FM-E028`; names `fairmark codes`,
     `fairmark.codes()`, `fairmark_codes` and `fairmark://codes` confirmed (R12 to R16).
 13. **`methods` of an entry:** declared in the table, checked so that the observed pairs are a
@@ -598,7 +614,8 @@ text (R33).
 
 16. **Declared number format** (maintainer, 2026-11-28): the run option `number_format`
     (`standard`, `it`) replaces guessing a local format. The format is declared, never inferred
-    (constitution VII and IX; R34 to R37; ADR 0014, "Refuse, warn or accept").
+    (constitution VII and IX; R34 to R37; ADR 0014, "Refuse, warn or accept"). Its extension of
+    `FM-W018` to every decimal is narrowed by decision 20.
 17. **Leading zero** (maintainer, 2026-11-28): a leading zero is never a thousands group.
     `"0.095"` raises no `FM-W018` under `standard` and is refused under `it` (R29, R35).
 18. **`pointer` `null` for an unknown `number_format`** (maintainer, 2026-11-28): a declared
@@ -607,6 +624,11 @@ text (R33).
     MCP server fix `number_format` at configuration. The tool schemas declare that format's
     pattern and `dispatch` reads calls in it, so the schema the model sees and the grammar the
     engine applies are the same (R38).
+20. **Amended on 2026-11-28 by the maintainer: FM-W018 on amount fields only.** The warning
+    applies to decimal strings of fields whose unit is a currency amount, never to a rate, a
+    beta, a multiple, a factor or a count. The new input schemas mark amount fields with
+    `x-fairmark-unit: "amount"`, written by the schema generator from one classification held
+    in the core (R29, AC20, AC34).
 
 The two sources marked "to verify" (Unicode CLDR locale `it`; IFRS 18 and IAS 1 paragraphs)
 remain flagged. They are confirmed before any public page cites them (ADR 0018).

@@ -2,18 +2,19 @@
 
 Status: active (SPEC-0014 approved by the maintainer on 2026-11-28). Issues #352, #266 and #263.
 The spec is the source of truth; this plan says how, in which order and in which pull requests.
-Points where the spec reads two ways, or does not match the code, are listed in "Open points
-for the maintainer" at the end. None of them is resolved silently: each design choice that
-depends on one is marked "(proposal, open point Pn)".
+The points where the spec read two ways, or did not match the code, were answered by the
+maintainer on 2026-11-28; they are listed in "Decisions of 2026-11-28" at the end, and each
+design choice that rests on one names it ("decision Pn"). Decision P10 amended the spec (R29,
+AC20, AC34, decision 20 of the spec).
 
 ## Delivery: four pull requests, one version bump
 
 | PR | Title (Conventional Commits) | Issue | Requirements | Changes a published snapshot | Tier |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `feat(errors): one code catalogue, exposed on every channel` | #352 | R9 to R17, R18 (the new `schemas/codes/v1.json` only) | No (one new snapshot, additive) | Substantial |
-| 2 | `feat(schemas): null equals absent, one number grammar, floats warned on every channel` | #266 (part) | R1 to R5 (run time; R4 outside statements), R8, R28, R29, R33 | No | Substantial |
-| 3 | `feat(schemas): declared number format through every channel` | #266 (part) | R34, R35, R37, R38; R7 (single definition) | No | Substantial |
-| 4 | `feat(statements)!: statements v3 and the contract window version bump` | #263 | R4 (statements), R6, R7 (published), R18 (wiring), R19 to R27, R30 to R32, R36 | Yes: the single bump | Numerical change (see "Review tier") |
+| 1 | `feat(errors): one code catalogue, exposed on every channel` | closes #352 | R9 to R17, R18 (the new `schemas/codes/v1.json` only) | No (one new snapshot, additive) | Substantial |
+| 2 | `feat(schemas): null equals absent, one number grammar, floats warned on every channel` | references #266 | R1 to R5 (run time; R4 outside statements), R8, R28, R29 (classification of amount fields included), R33 | No | Substantial |
+| 3 | `feat(schemas): declared number format through every channel` | closes #266 | R34, R35, R37, R38; R7 (single definition) | No | Substantial |
+| 4 | `feat(statements)!: statements v3 and the contract window version bump` | closes #263, references #352 and #266 | R4 (statements), R6, R7 (published), R18 (wiring), R19 to R27, R29 (published annotation), R30 to R32, R36 | Yes: the single bump | Numerical change (decision P16) |
 
 Order: PR 1, then PR 2, then PR 3, then PR 4. PR 2 needs the catalogue of PR 1 (the new warning
 `FM-W018` is an entry of the table). PR 3 extends the normalisation pass that PR 2 introduces.
@@ -29,13 +30,14 @@ earlier version. Therefore:
 - a bump made first, to "open" the window, would put new versions on `main` that every later
   pull request would then have to change, which the same check refuses.
 
-So every change that alters a snapshot (R6, R7 published pattern, R18 wiring, R31, R36 and the
-whole statements v3 contract, a breaking input change) lands in PR 4, together with the single
+So every change that alters a snapshot (R6, R7 published pattern, R18 wiring, the
+`x-fairmark-unit` annotation of R29, R31, R36 and the whole statements v3 contract, a breaking
+input change) lands in PR 4, together with the single
 bump. PRs 1 to 3 deliver everything that changes no snapshot: the catalogue and its channels,
 the run-time reading rules and the number format option. A guard task in each of them proves
 that `schemas/` is unchanged except for the new `schemas/codes/v1.json` of PR 1.
 
-Consequence, stated for the maintainer (open point P1): between the merge of PR 2 and the merge
+Consequence, accepted by the maintainer (decision P1): between the merge of PR 2 and the merge
 of PR 4, `main` reads `null`, warns `FM-W018` and Python floats, and accepts `number_format`
 under the current method versions. No number changes and no schema changes, so ADR 0009 does
 not require a bump for these changes alone, but no release is cut from `main` until PR 4 is
@@ -51,8 +53,10 @@ outputs into this folder; nothing else is changed.
   (pattern `^-?\d+(\.\d+)?([eE]\d+)?$` today), the properties that are not required and refuse
   `null`, the `default` keywords that hold `null` or are missing for a field the method reports
   in `meta.defaults_applied`, and every array whose items admit `null` (the candidates of R4 and
-  of "Numerical change" point 3). It prints the table of R30 as the script derives it and the
-  differences from the spec. Output: `inventory.md`.
+  of "Numerical change" point 3). It also lists, per method, the decimal fields whose
+  description states a currency amount: the candidate amount fields that PR 2 marks (R29). It
+  prints the table of R30 as the script derives it and the differences from the spec. Output:
+  `inventory.md`.
 - `golden` reads every file of `tests/golden/` and lists, per file, why it is affected (the
   categories below) and the keys or input paths concerned. Output: `golden-impact.md` (for the
   maintainer's named approval) and `golden-impact.json` (read by `restate` in PR 4).
@@ -95,13 +99,13 @@ digits.
 defaults are filled in. Because the pass removes `null` members before reading, an input with a
 `null` member and the same input without the key read to the same typed value and give the same
 hash, by construction; AC4 tests it as a property. The hash of an input that contains no `null`
-does not change (open point P2).
+does not change (decision P2).
 
 **Array elements (R4).** Every `Vec<T>` of a non-optional `T` already refuses a `null` element
 with `FM-E001` `type` at the element's pointer. The only arrays whose elements admit `null` are
 the statements `amounts` and `interest_cost` of v2 (T1 confirms), where `null` means "does not
 apply". R4 therefore lands with statements v3 in PR 4; PR 2 adds the test for every other method
-and records statements v2 as the one known exception until then (open point P11).
+and records statements v2 as the one known exception until then (decision P11).
 
 **Grammar (R7, R8).** One definition, `number_format::DECIMAL_PATTERN`
 (`^-?\d+(\.\d+)?([eE][+-]?\d+)?$`), next to the reader `is_decimal_text` that implements it; a
@@ -118,15 +122,38 @@ names `number_format` `it` and the rewritten value (`declare number_format it, o
 for 1.000,5`). The rewritten value is computed by the Italian reader of PR 3; in PR 2 the fix
 names the declaration only, and PR 3 adds the rewritten value.
 
+**Amount fields: one classification in the core (R29, decision 20 of the spec).** Every input
+field whose unit is a currency amount carries one attribute on its declaration, next to the doc
+comment that already states the unit: `#[schemars(extend("x-fairmark-unit" = "amount"))]`. The
+attribute is the classification, and the only one: a field is an amount if and only if its
+schema node carries `x-fairmark-unit: "amount"`. One function, `reading::is_amount(schema)`
+(same `$ref` and branch handling as `is_decimal`), reads it for the warning; the schema generator
+publishes it unchanged. A shared type keeps its marks wherever it is used (`tv::Line.value`,
+`dcf::BridgeClaim` amounts, the statements nodes), so the rule follows the type, not the method.
+A newtype `Amount` was considered and rejected: it would touch the arithmetic of every method
+for a property that only reading and the schema need.
+
+How PR 2 knows the amount fields before the schemas publish them: the attribute lands in PR 2,
+so the internal input schema that the reading walk uses (`reading::schema_value`,
+`registry::schema_of`, one cache) carries the mark from PR 2 on. Only the published schema waits
+for PR 4: `registry::input_schema`, which feeds `schemas/`, the Python SDK and the tool builders,
+removes `x-fairmark-unit` through one function, `published()`, until PR 4 deletes that removal in
+the bump pull request. `schemas/` therefore stays byte-identical in PR 2 and PR 3, and the
+warning already reads the final classification. A test (AC34) checks the classification both
+ways against the unit stated in each decimal field's description ("in currency units"): a field
+described as an amount without the mark, or marked without the description, fails. T1 lists the
+candidate fields from the current schemas, so the review of the marks is a review of one list.
+
 **One Italian thousands group (R29).** A new warning code, `FM-W018`, declared in
 `diagnostics.rs` and in the catalogue. Detection lives beside FM-W001 in
 `registry::rounded_on_reading`, renamed `read_findings`: one walk of the input against the
 schema yields the FM-W001 and FM-W018 findings, for the input and for `base_input` (pointers
 under `/base_input`); the variable replaced by `analysis.goal_seek` is filtered out for both,
-as for FM-W001 today. A string at a decimal field matching `^-?[1-9]\d{0,2}\.\d{3}$` raises it;
-JSON numbers and strings with integer part `0` never do. Order in `diagnostics.warnings`: the
-method's warnings, then FM-W001, then FM-W018, then FM-W017, each of the last three by pointer
-(proposal, open point P9; `python/tests/test_golden_conformance.py` encodes the order).
+as for FM-W001 today. A string at an amount field matching `^-?[1-9]\d{0,2}\.\d{3}$` raises it;
+a rate, a beta, a multiple, a factor or a count never does, nor a JSON number or a string with
+integer part `0`. Order in `diagnostics.warnings`: the method's warnings, then FM-W001, then
+FM-W018, then FM-W017, each of the last three by pointer (decision P9;
+`python/tests/test_golden_conformance.py` encodes the order).
 
 **Python floats on every Python channel (R33).** `tools.float_pointers` moves to
 `python/fairmark/_core.py` and `_run_text` calls it whenever the input is a mapping, merging the
@@ -160,12 +187,15 @@ this spec, records each `(method, code)` it observes in results and error report
 codes of an analysis attributed to the analysis), and checks that the observed pairs are a subset
 of the declared ones and that every declared pair never observed is in `unobserved` with a
 reason (AC8). `FM-E001`, `FM-W001` and `FM-W017` are `Every` (decision 13). The recording lives
-in the test, not in the core (constitution V). Scope of "the full test suite": open point P8.
+in the test, not in the core (constitution V). This test is the scope of "the full test suite"
+(decision P8).
 
 **The response (R15, R16).** `pub fn codes(kind: Option<&str>, code: Option<&str>) ->
 Result<Value>` in `codes.rs` builds `{engine_version, entries}`. A single unknown code returns
 the new variant `FairmarkError::UnknownCode`, code `FM-E028`, `reason` `enum`, every known code
-in `expected` (pointer: open point P4). The function is the only producer; every channel returns
+in `expected`, `pointer` `null` on every channel (decision P4). An unknown `kind` is refused by
+the core as `FM-E001` `enum`, `expected` `["error", "warning"]`, `pointer` `null`, a further case
+of a `null` pointer for an argument that is not part of an input, like decision 18 of the spec. The function is the only producer; every channel returns
 its JSON unchanged, so AC9 compares canonical serialisations.
 
 **Channels (R12 to R14).**
@@ -178,11 +208,11 @@ its JSON unchanged, so AC9 compares canonical serialisations.
 - Function calling (`python/fairmark/tools.py`): `definitions()` appends one `fairmark_codes`
   tool (`{kind?, code?}`, both optional) for every provider builder; `dispatch` routes the name
   to `fairmark.codes` before `method_id`, so `FM-E007` stays the error of an unknown method tool.
-  Whether `areas` filters it out: open point P14 (proposal: always listed).
+  It is always listed, whatever `areas` selects (decision P14).
 - MCP (`python/fairmark/mcp_server.py`): the same tool through `tools.definitions`, and resources
   through `on_list_resources` and `on_read_resource`: `fairmark://codes`, and, so that AC9 can
   apply its filters to the resource, `fairmark://codes/errors`, `fairmark://codes/warnings` and
-  `fairmark://codes/{code}` (proposal, open point P5).
+  `fairmark://codes/{code}` (decision P5).
 
 **Generated tables (R17).** `scripts/codes_reference.py` reads `fairmark.codes()` and writes the
 "Codes" table of `docs/en/reference/errors.md` and the "Catalogue" table of
@@ -190,7 +220,12 @@ its JSON unchanged, so AC9 compares canonical serialisations.
 Italian pages with `meaning` and `fix` from `i18n/codes.it.yaml` (keyed by code). `uv run just
 generate` runs it; `scripts/docs_sync.py` runs it in check mode and fails on a stale table (AC11);
 `scripts/i18n.py check` fails when `i18n/codes.it.yaml` lacks a code or holds one the catalogue
-does not. The prose of both pages stays hand-written. Columns: open point P7.
+does not. The prose of both pages stays hand-written. Columns: code, meaning, reasons (errors),
+methods, pointer root (warnings), fix, added in; the "Message pattern" column of today's warning
+table is dropped, because the message is guidance, not contract, and the entry has no such field
+(decision P7). `added_in` is `0.1.0-alpha.1` for the 44 existing codes, and the release name of
+the milestone for `FM-E028` and `FM-W018`, corrected by the release task if the release differs
+(decision P6).
 
 **Code constraints in schemas (R18).**
 - PR 1: `schemas/codes/v1.json` with `$defs` holding the enum of the error codes and the enum of
@@ -200,11 +235,11 @@ does not. The prose of both pages stays hand-written. Columns: open point P7.
   without a new catalogue version fails `--check` (decision 3).
 - PR 4: the `JsonSchema` of `WarningCode` and of the error report `code`, and the `{code,
   message}` cells of `analysis.sensitivity` and `analysis.scenarios`, gain the patterns
-  `^FM-W[0-9]{3}$` and `^FM-E[0-9]{3}$` and the reference to the catalogue schema. A `$ref` to
-  the enum would refuse a code the client does not know, contrary to G8, and a versioned
-  reference would tie the immutable envelope v2 to `codes/v1` (open point P3). Proposal: the
-  annotation `x-fairmark-codes: "urn:fairmark:schema:codes"`, which names the catalogue without
-  constraining.
+  `^FM-W[0-9]{3}$` and `^FM-E[0-9]{3}$` and the reference to the catalogue schema, written as
+  the unversioned annotation `x-fairmark-codes: "urn:fairmark:schema:codes"`, which names the
+  catalogue without constraining (decision P3). A `$ref` to the enum would refuse a code the
+  client does not know, contrary to G8, and a versioned reference would tie the immutable
+  envelope v2 to `codes/v1`.
 
 ### C. Declared number format (R34 to R38, PR 3; R36 in PR 4)
 
@@ -238,7 +273,8 @@ the option in the convention only and PR 4 adds the field with envelope v2.
 **Adapters.**
 - CLI: `--number-format <TEXT>` on `run`, passed as text to `RunOptions::new`, so an unknown value
   gives the core's `FM-E001` report, the same as on the other channels (AC29), not a `clap`
-  usage error. `verify` reads `meta.number_format` of the saved result (open point P17).
+  usage error. `verify` re-runs with the `meta.number_format` of the saved result, from envelope
+  v2 on (decision P17; the reading of the saved field lands in PR 4).
 - PyO3: `run(method, input_json, binary_floats=None, number_format=None)` and a seventh function
   `number_formats()`.
 - Python: `fairmark.run(..., number_format=None)`, `fairmark.run_json(...)` and every method
@@ -247,11 +283,14 @@ the option in the convention only and PR 4 adds the field with envelope v2.
   `gemini`, `for_provider`, `langchain`) takes `number_format="standard"`. `_decimals_as_strings`
   declares the pattern of the format from `number_formats()`; the tool description and each
   decimal field's description state the format. No schema gains a `number_format` property
-  (AC33). The portable profile removes `pattern` today, which AC31 does not allow: open point
-  P12. Binding `dispatch` to the format of the tools built: open point P13 (proposal:
-  `dispatch(name, arguments, *, number_format="standard")` plus a `Toolset` object returned by
-  `fairmark.tools.toolset(number_format=...)` whose builders and `dispatch` share the format;
-  LangChain closures bind it, so the model never chooses it).
+  (AC33). The portable profile keeps no pattern, as today, and states the format in the tool
+  description and in each decimal field's description (decision P12); AC31 applies its pattern
+  checks to the full profile and its description checks to both. `x-fairmark-unit` follows the
+  same rule from PR 4 on: kept in the full profile, removed with `pattern` in the portable one,
+  where the field description already states the unit. Binding `dispatch` to the format
+  (decision P13): `dispatch(name, arguments, *, number_format="standard")`, plus a `Toolset`
+  object returned by `fairmark.tools.toolset(number_format=...)` whose builders and `dispatch`
+  share the format; LangChain closures bind it, so the model never chooses it.
 - MCP: `--number-format` at start, in stdio and HTTP; `_build_server` passes it to
   `tools.definitions` and to `tools.dispatch`. An unknown value stops the server at start with
   the core's report.
@@ -292,6 +331,18 @@ All in `crates/fairmark-core/src/statements/` (scope `statements`).
 - **Treatments (R27).** `#[schemars(default = ...)]` gives `"default": "operating"` to the two
   write-down treatments, and the `Treatments` object loses its `null`-valued default. The
   condition of `apply_defaults` and of FM-W015 does not change.
+- **Items taken as zero (decision P18).** Each item of `TAKEN_AS_ZERO` (D1, D2, D3 and the
+  separate lines presented within another aggregate) gains `"default": "0"` in the v3 schema,
+  with its description stating when the default applies, as R27 does for the treatments. These
+  are defaults of input fields, listed in `meta.defaults_applied` with value `"0"`, so G3 asks for
+  the keyword and AC5 checks it. The keyword is declared on each field
+  (`#[schemars(default = ...)]`), and a test checks that the fields with `"default": "0"` are
+  exactly the keys of `TAKEN_AS_ZERO`, so the table stays the single source of the rule. Where the item is a field of a type shared with other fields
+  (`WithMaturity.total` of `prepayments_and_accrued_income` and of
+  `accruals_and_deferred_income`, which `financial_debt` and `shareholder_loans` also use), the
+  input gets its own type for those two nodes, so that the default is stated only where it
+  applies. Destination defaults (`DefaultApplied::destination`) are not values of an input field
+  and gain no keyword.
 - **Version.** `Reorganise::VERSION = "3"` in the bump commit (below).
 
 ### E. Central schema generator and the single bump (PR 4)
@@ -301,8 +352,9 @@ schema is built twice, by `registry::schema_of` and by `reading::schema_value`, 
 `schema_for!`. Both call `schema::input::<T>()`, which applies, through a `schemars` transform on
 every subschema: the G7 pattern from `number_format::DECIMAL_PATTERN` in place of the pattern
 `schemars` writes for `Decimal`; a type admitting `null` for every property that is not required
-(R6); removal of every `default` keyword whose value is or contains `null`; and the real
-defaults declared on the fields. One cache (`reading::cached_schema`) serves both callers.
+(R6); removal of every `default` keyword whose value is or contains `null`; the real defaults
+declared on the fields; and the `x-fairmark-unit` marks of PR 2, now published (`published()`
+no longer removes them, R29). One cache (`reading::cached_schema`) serves both callers.
 `reading::UnknownKeys::is_decimal` compares with the same constant. Output and result schemas go
 through `schema::output::<T>()` and `schema::result::<T>()` (today `serialize_schema`), which add
 the code constraints of R18.
@@ -310,8 +362,8 @@ the code constraints of R18.
 **Envelope v2 (R31).** `ENVELOPE_VERSION = 2`; `Meta.number_format` (R36); code patterns and the
 catalogue reference (R18).
 
-**The bump, once and mechanically (R30).** After its check (T32), the bump is the second commit
-of PR 4 (T33), before any other change of the pull request. It changes the `VERSION` constant of
+**The bump, once and mechanically (R30).** After its check (T34), the bump is the second commit
+of PR 4 (T35), before any other change of the pull request. It changes the `VERSION` constant of
 the 42 methods marked "yes" in the R30 table (and only those, as confirmed by T1) and runs
 `uv run just generate`. `scripts/schema_snapshots.py write` then:
 
@@ -339,7 +391,8 @@ Generated files touched by several lanes (`schemas/`, `docs/en/reference/methods
 - **PR 2, PR 3:** none (guard task in each).
 - **PR 4:**
   - inputs, 42 methods: G7 pattern on every decimal field; `null` admitted for every property not
-    required; real `default` keywords, no `null` defaults. Widening for 41 inputs, breaking for
+    required; real `default` keywords, no `null` defaults; `x-fairmark-unit: "amount"` on every
+    amount field (an annotation, it constrains nothing). Widening for 41 inputs, breaking for
     `statements.reorganise` (R19, R22, R24 to R27). Each takes a new version (R30, decision 2).
   - outputs: `statements.reorganise` v3 (`years` chronological with `input_pointer`,
     `adjustments_applied[].input_pointer` replacing `index`, `amounts_unit`, source pointers);
@@ -385,7 +438,8 @@ mutation shown to fail) before the change that makes it pass.
 | Stale generated table | `python/tests/test_docs_sync.py` (or the existing docs-sync test) | AC11 |
 | Code constraints and `codes/v1.json` | `test_schema_contract.py` | AC12 |
 | Statements years, adjustments, shorthand, unit, block, treatments | `statements/*.rs` tests and new golden cases | AC13 to AC19 |
-| Comma, several points, FM-W018 | `reading.rs`, `registry.rs` tests | AC20 |
+| Comma, several points, FM-W018 on amounts only | `reading.rs`, `registry.rs` tests | AC20 |
+| Amount classification against descriptions, FM-W018 at marked fields only (PR 2); published annotation (PR 4) | `registry.rs` tests, `test_schema_contract.py` | AC34 |
 | One new version per method | `scripts/contract_window.py versions` in `just check` for PR 4 | AC21 |
 | Python floats | `python/tests/test_floats.py` (new) | AC22 to AC25 |
 | Italian grammar | `number_format.rs` tests | AC26 |
@@ -421,8 +475,9 @@ names the categories T1 lists and what is already known:
    `index` of `adjustments_applied`, in `expect`, `expect_checks` and `expect_errors`. These are
    values the user acts on, not numbers; their new text comes from the mapping of category 2.
    They are listed one by one for approval.
-4. **Any method, FM-W018 (R29).** A case whose input holds a decimal string matching one Italian
-   thousands group and that asserts warnings or their count. Expected: none.
+4. **Any method, FM-W018 (R29).** A case whose input holds, at an amount field, a decimal string
+   matching one Italian thousands group, and that asserts warnings or their count. Expected:
+   none.
 5. **Any method, wording of legacy cases (R3, R28).** A case of the SPEC-0013 list that asserts
    the message, `reason` or fix of a required field given `null` or of a string with a comma.
    Expected: none; if any, the assertion is removed with approval, not updated (tests/README.md).
@@ -440,13 +495,11 @@ PR 4.
   only). The verification task runs `compare` against `values-before.json` and attaches it; if
   it showed any difference in a number, the pull request would move to the numerical-change
   path.
-- **PR 4: Numerical change tier.** The AGENTS.md table places a pull request that bumps a method
-  version or changes golden files in this tier, whatever its numbers do, as SPEC-0012 did. Gate:
-  `code-reviewer` and `numerical-auditor` before merge. The auditor's task is the proof above:
-  `compare` shows identical values for every case and the restated statements cases reproduce
-  their v2 values (AC15, AC27). The brief of this plan expected Substantial plus the auditor only
-  if a number could change; the tier table of AGENTS.md is stricter for this pull request (open
-  point P16).
+- **PR 4: Numerical change tier (decision P16).** The pull request bumps method versions and
+  edits golden files, as SPEC-0012 did. Gate: `code-reviewer` and `numerical-auditor` before
+  merge. The auditor checks that every golden value is identical before and after: `compare`
+  against `values-before.json` for every case, the restated statements cases reproducing their
+  v2 values (AC15) and the Italian rewrite giving the same values and hashes (AC27).
 
 ## Documentation
 - PR 1: `docs/en/reference/errors.md` and `warnings.md` (generated tables, catalogue channels,
@@ -475,15 +528,18 @@ PR 4.
 - **The walk stops recognising decimals.** If the generator and `is_decimal` disagreed, the
   grammar, FM-W001 and FM-W018 would silently stop. Mitigation: a test that every method with a
   decimal field has at least one field recognised, and the AC6 corpus through the engine.
-- **False positives of FM-W018 (R29).** A three-decimal value with integer part 1 to 999 that is
-  not an amount (a beta `"1.150"`, a multiple `"8.500"`, a factor `"1.025"`) is warned in every
-  method. The spec decides it for every decimal (decision 16); the risk is noise in agent
-  workflows (open point P10).
+- **A wrong amount classification (R29).** An amount field left unmarked loses FM-W018; a rate
+  marked as an amount gains false warnings. Mitigation: the marks are reviewed as one list (T1),
+  and AC34 checks them both ways against the unit stated in each field's description.
+- **Pull requests that do not close an issue.** By decision P15, PR 2 references #266 instead of
+  closing it. If `scripts/conventions.py` requires `Closes #<issue>` in every body, PR 2 fails
+  the check; gate G0 of `tasks.md` reads the rule first, and a waiver, if needed, is asked of the
+  maintainer before the pull request is opened.
 - **Floats in the Python golden runner.** Without the `Decimal` loader, every Python golden case
   with an unquoted decimal would gain FM-W017. Mitigation: the loader lands before R33 in PR 2.
 - **Cross-channel drift.** Every channel transports the core's JSON; the AC9, AC29 and AC30 tests
   compare canonical serialisations, so an adapter that reshapes anything fails.
-- **Mid-window state of `main`.** See P1. No release between PR 2 and PR 4.
+- **Mid-window state of `main`.** See decision P1. No release between PR 2 and PR 4.
 - **Rejected: bump first.** New versions on `main` would be immutable for the later pull requests
   (see "Why the bump and statements v3 share the last pull request").
 - **Rejected: an integration branch with pull requests into it.** It bypasses the squash-merge
@@ -494,59 +550,39 @@ PR 4.
 - **Rejected: statements v3 as a second implementation beside v2 until the bump.** Two versions of
   the same method in the core duplicate the statements module for no user benefit.
 
-## Open points for the maintainer
-Each is a place where the spec, read against the code, admits two readings or cannot be met as
-written. The plan states a proposal; nothing is implemented on a proposal before it is
-confirmed.
+## Decisions of 2026-11-28
+Taken by the maintainer on the open points of this plan. Each is applied in the design above.
 
-- **P1. Run-time changes before the bump.** PRs 2 and 3 change reading behaviour (null, FM-W018,
-  float warnings, `number_format`) under the current method versions; only snapshots wait for PR
-  4. Confirm, with no release until PR 4 is merged.
-- **P2. R5 and "Numerical change" point 2.** The spec expects removing `null` members to change
-  hashes. With the normalisation pass, hashes change only for statements v3 (its canonical input
-  changes); an input without `null` keeps its hash. Confirm that R5 is met by equality, not by a
-  new canonical form.
-- **P3. R18 "a reference to the catalogue schema".** A `$ref` to the enums refuses unknown codes
-  (contrary to G8); a versioned URI binds envelope v2 to `codes/v1` forever. Proposal:
-  unversioned annotation `x-fairmark-codes`.
-- **P4. Pointer of `FM-E028`, and an unknown `kind` filter.** The spec does not state the
-  `pointer` of `FM-E028` (`null`, as for `FM-E007`, or `/code` on tool channels), nor the error of
-  an unknown `kind`. Proposal: `null` on every channel, `kind` validated by the core as `FM-E001`
-  `enum` with `["error", "warning"]`, a further case of `pointer` `null` like decision 18.
-- **P5. MCP resource and filters.** R14 gives the resource no filters; AC9 applies every filter to
-  it. Proposal: four resource URIs (above).
-- **P6. `added_in` of the 44 existing codes.** `warnings.md` says `0.1.0`; the published release
-  is `0.1.0-alpha.1`. And for `FM-E028` and `FM-W018`, the release is not known while the code is
-  written. Proposal: `0.1.0-alpha.1` for the existing codes, the milestone's release name for the
-  new ones, corrected by the release task if it differs.
-- **P7. Columns of the generated warning table.** R9 has no "message pattern" field, which the
-  current table shows. Drop the column, or add a field to the entry.
-- **P8. "The full test suite" of R11.** The plan observes pairs in one Rust test over golden
-  cases, contract cases and the spec's fixtures; pairs met only in Python tests are not
-  observed. Confirm the scope.
-- **P9. Order of FM-W018.** Not stated by the spec. Proposal: after FM-W001, before FM-W017, by
+- **P1. Run-time changes before the bump:** accepted; PRs 2 and 3 change reading behaviour under
+  the current method versions, and no release is cut from `main` until PR 4 is merged.
+- **P2. R5:** met by equality (`null` member and absent key give the same hash), not by a new
+  canonical form; only statements v3 changes its hashes.
+- **P3. Catalogue reference (R18):** the unversioned annotation
+  `x-fairmark-codes: "urn:fairmark:schema:codes"`, no `$ref`.
+- **P4. `FM-E028` and `kind`:** `pointer` `null` on every channel; an unknown `kind` is `FM-E001`
+  `enum`, `expected` `["error", "warning"]`, `pointer` `null`.
+- **P5. MCP resources:** `fairmark://codes`, `fairmark://codes/errors`,
+  `fairmark://codes/warnings` and `fairmark://codes/{code}`.
+- **P6. `added_in`:** `0.1.0-alpha.1` for the 44 existing codes; the milestone's release name for
+  `FM-E028` and `FM-W018`, corrected by the release task if it differs.
+- **P7. Generated warning table:** the "Message pattern" column is dropped.
+- **P8. Scope of R11:** one Rust coverage test over golden cases, contract cases and the spec's
+  fixtures.
+- **P9. Order of the warnings:** method warnings, then FM-W001, FM-W018 and FM-W017, each by
   pointer.
-- **P10. FM-W018 on non-amount fields.** See risks; confirm decision 16 as written.
-- **P11. R4 for statements v2.** `null` elements keep their v2 meaning until PR 4; R4 applies to
-  statements with v3.
-- **P12. Portable tool profile.** `_portable` strips `pattern` (Gemini and the local runtimes),
-  which AC31 requires; proposal: keep the pattern of the format in portable schemas too, or
-  accept a description-only statement of the format for portable providers.
-- **P13. Binding `dispatch` to a format.** `dispatch` is a module function without state;
-  "fix the option in `fairmark.tools.dispatch` for those tools" needs either a keyword the
-  integrator repeats or a bound object. Proposal above (`toolset`).
-- **P14. `fairmark_codes` and `areas`.** Proposal: always listed.
-- **P15. Issues and pull requests.** Four pull requests, three issues: PRs 2 and 3 are both under
-  #266, and PR 4 also completes R18 of #352 and R36 of #266. A pull request must close a roadmap
-  issue, so the plan proposes, through `/roadmap-update`, one issue for PR 3 (declared number
-  format) and one for the window bump, or closing #266 with PR 3 and #352 with PR 1 while PR 4
-  closes #263 and references the others.
-- **P16. Review tier of PR 4.** Numerical-change tier by the AGENTS.md table (version bump, golden
-  files edited), not Substantial.
-- **P17. `fairmark verify` and the format.** Proposal: `verify` re-runs with the
-  `meta.number_format` of the saved result, available from envelope v2.
-- **P18. Statements defaults taken as zero (R6).** Items of a statutory balance sheet taken as
-  zero (D1, D2) are listed in `meta.defaults_applied` with value `"0"`. R6 asks a `default`
-  keyword for every defaulted field: confirm whether these items gain `"default": "0"` in the v3
-  schema (and in AC5), or are treated like the destination defaults, which are not field
-  defaults.
+- **P10. FM-W018:** amount fields only; spec amended (R29, AC20, AC34, decision 20 of the spec);
+  amount fields marked `x-fairmark-unit: "amount"`, classified in PR 2, published in PR 4.
+- **P11. R4 for statements:** applies with v3; `null` elements keep their v2 meaning until PR 4.
+- **P12. Portable tool profile:** keeps no pattern; the format is stated in the tool and field
+  descriptions.
+- **P13. `dispatch` and the format:** keyword `number_format` on `dispatch`, plus a `toolset`
+  object whose builders and `dispatch` share the format.
+- **P14. `fairmark_codes` and `areas`:** always listed.
+- **P15. Issues:** PR 1 closes #352, PR 2 references #266, PR 3 closes #266, PR 4 closes #263 and
+  references #352 and #266; no new issues.
+- **P16. Review tier of PR 4:** numerical change; `code-reviewer` and `numerical-auditor` before
+  merge, the auditor checking that every golden value is identical to `values-before.json`.
+- **P17. `fairmark verify`:** re-runs with the `meta.number_format` of the saved result.
+- **P18. Statements items taken as zero (R6):** left to this plan; chosen option: each item of
+  `TAKEN_AS_ZERO` gains `"default": "0"` in the v3 schema, with its condition in the
+  description, and AC5 checks it; destination defaults gain no keyword.
