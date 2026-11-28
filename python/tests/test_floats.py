@@ -166,8 +166,15 @@ def test_json_text_carries_no_float() -> None:
 def test_given_pointers_are_merged_with_the_floats_found() -> None:
     """`binary_floats` given to `run_json` is merged with the floats of the mapping, each once."""
     inputs = with_value(NESTED[1], NESTED[2])
-    out = fm.run_json(METHOD, inputs, binary_floats=[NESTED[0], ELEMENT[0]])
-    assert float_pointers(out) == sorted([ELEMENT[0], NESTED[0]])
+    for given in ([NESTED[0], ELEMENT[0]], [ELEMENT[0], NESTED[0]]):
+        out = fm.run_json(METHOD, inputs, binary_floats=given)
+        assert float_pointers(out) == sorted([ELEMENT[0], NESTED[0]])
+
+
+def test_a_float_in_a_tuple_is_reported() -> None:
+    """A tuple is sent as a JSON array: its float elements are reported like a list's."""
+    out = fm.run_json("tvm.npv", {"rate": "0.1", "cash_flows": ("-100", 60.5, "60.5")})
+    assert float_pointers(out) == ["/cash_flows/1"]
 
 
 # ------------------------------------------------------------ the same on every channel (AC25)

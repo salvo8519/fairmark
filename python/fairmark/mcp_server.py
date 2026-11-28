@@ -88,7 +88,8 @@ def call_tool(name: str, arguments: Any) -> Any:
 
     started = time.perf_counter()
     # A JSON number read as a binary float by the MCP library is reported by the engine as
-    # warning FM-W017: `tools.dispatch` passes its pointer; the envelope is not changed here.
+    # warning FM-W017: `tools.dispatch` runs it through `run_json`, which passes its pointer;
+    # the envelope is not changed here.
     out = tools.dispatch(name, arguments)
     log_event(
         logger,
