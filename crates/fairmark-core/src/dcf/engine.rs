@@ -87,6 +87,7 @@ pub struct Stage {
     /// For `given`: the flows of the stage in currency units, exactly one per period, in the
     /// terms of `cash_flow_terms`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub flows: Option<Vec<Decimal>>,
     /// For `given`, instead of `flows`: the line items of each period (EBIT, taxes on EBIT,
     /// depreciation and amortisation, capital expenditure, change in net working capital,
@@ -258,6 +259,7 @@ macro_rules! dcf_input {
             pub stages: Vec<$crate::dcf::engine::Stage>,
             $(#[$base_flow_doc])*
             #[serde(default, skip_serializing_if = "Option::is_none")]
+            #[schemars(extend("x-fairmark-unit" = "amount"))]
             pub base_flow: Option<::rust_decimal::Decimal>,
             $(#[$notional_doc])*
             #[serde(default, skip_serializing_if = "Option::is_none")]

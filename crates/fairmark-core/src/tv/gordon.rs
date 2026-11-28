@@ -26,10 +26,12 @@ pub struct GordonInput {
     /// Flow of the first period after the horizon, CF_{N+1}, in currency units (for example a
     /// normalised flow). Give this or `last_flow`, not both.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub next_flow: Option<Decimal>,
     /// Flow of the last explicit period, CF_N, in currency units; grown by `growth` to
     /// CF_{N+1}. Give this or `next_flow`, not both.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub last_flow: Option<Decimal>,
     /// Upper bound for the perpetual growth, decimal fraction per period (for example the
     /// risk-free rate or the nominal growth of the economy). Default: none, reported as absent.
@@ -46,9 +48,11 @@ pub struct GordonTerms {
     pub growth: Decimal,
     /// Flow at N + 1, in currency units. Give this or `last_flow`, not both.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub next_flow: Option<Decimal>,
     /// Flow at N, in currency units, grown by `growth`. Give this or `next_flow`, not both.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub last_flow: Option<Decimal>,
 }
 

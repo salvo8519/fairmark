@@ -25,6 +25,7 @@ pub struct LiquidationInput {
     /// or positive.
     pub liquidation_costs: Vec<Line>,
     /// Tax on the gains realised, as an amount in currency units, zero or positive.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub tax_on_gains: Decimal,
     /// `enterprise` (the liabilities listed exclude financial debt: the value is an enterprise
     /// value) or `equity` (financial debt included: the value is an equity value). Required, no

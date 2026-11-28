@@ -21,16 +21,20 @@ use crate::num;
 pub struct CapitalStructureBalances {
     /// Shareholders' equity, in currency units. May be negative.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub equity: Option<Decimal>,
     /// Total assets, in currency units.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub total_assets: Option<Decimal>,
     /// Fixed (non-current) assets, in currency units.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub fixed_assets: Option<Decimal>,
     /// Non-current (medium and long-term) liabilities, financial and operating, in currency
     /// units.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub non_current_liabilities: Option<Decimal>,
     /// Net financial position with its composition, in currency units.
     #[serde(default, skip_serializing_if = "Option::is_none")]

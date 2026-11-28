@@ -46,6 +46,7 @@ pub struct ContractualAmount {
     /// units. Absent or null: not given, and the covenant is not tested (`missing_input`)
     /// unless a denominator given zero or negative decides it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub amount: Option<Decimal>,
 }
 

@@ -19,6 +19,7 @@ use crate::num::{div, mul, sub};
 pub struct ValueDriverInput {
     /// Net operating profit after tax of the first period after the horizon, NOPAT_{N+1}, in
     /// currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub nopat_next: Decimal,
     /// Perpetual growth, decimal fraction per period, greater than -1 and below `rate`.
     pub growth: Decimal,
@@ -37,6 +38,7 @@ pub struct ValueDriverInput {
 #[serde(deny_unknown_fields)]
 pub struct ValueDriverTerms {
     /// NOPAT_{N+1}, in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub nopat_next: Decimal,
     /// Perpetual growth, decimal fraction per period, below the shared rate.
     pub growth: Decimal,

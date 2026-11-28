@@ -20,15 +20,19 @@ use crate::num;
 pub struct LiquidityBalances {
     /// Current assets, inventories and cash included, in currency units.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub current_assets: Option<Decimal>,
     /// Inventories (part of current assets), in currency units.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub inventories: Option<Decimal>,
     /// Cash and cash equivalents (part of current assets), in currency units.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub cash: Option<Decimal>,
     /// Current liabilities, in currency units.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub current_liabilities: Option<Decimal>,
 }
 

@@ -344,10 +344,44 @@ pub(crate) fn base_input<'a>(
     Some((schema, input.get(crate::reading::BASE_INPUT)?))
 }
 
-/// JSON Schema (2020-12) of a method's input.
+/// JSON Schema (2020-12) of a method's input, as published (see [`published`]).
 pub fn input_schema(id: &str) -> Result<Value> {
     let schema = schema_of(id).ok_or_else(|| FairmarkError::UnknownMethod(id.to_owned()))?;
-    serde_json::to_value(schema).map_err(|e| FairmarkError::InvalidInput(e.to_string()))
+    serde_json::to_value(schema)
+        .map(published)
+        .map_err(|e| FairmarkError::InvalidInput(e.to_string()))
+}
+
+/// The annotation that classifies the amount fields of an input schema (SPEC-0014 R29): the
+/// unit of the field, `"amount"` for a currency amount. Written on the declarations with
+/// `#[schemars(extend("x-fairmark-unit" = "amount"))]`.
+pub(crate) const UNIT_ANNOTATION: &str = "x-fairmark-unit";
+
+/// The input schema the engine reads, as it is published: without the annotations that the
+/// method versions of SPEC-0014 publish with their version bump, so that the snapshots of the
+/// current versions (`schemas/`), the Python SDK and the tool builders do not change before it
+/// (plan of SPEC-0014, decision P10). Today the amount marks ([`UNIT_ANNOTATION`]); the version
+/// bump of PR 4 deletes this removal.
+fn published(schema: Value) -> Value {
+    without_unit_annotation(schema)
+}
+
+/// `schema` without [`UNIT_ANNOTATION`] at any depth. A type shared by an input and an output
+/// (a line of the liquidation, a dated cash flow) carries the mark of its input fields, which
+/// classifies input fields only (SPEC-0014 R29): an output schema never carries it.
+fn without_unit_annotation(mut schema: Value) -> Value {
+    fn strip(node: &mut Value) {
+        match node {
+            Value::Object(map) => {
+                map.shift_remove(UNIT_ANNOTATION);
+                map.values_mut().for_each(strip);
+            }
+            Value::Array(items) => items.iter_mut().for_each(strip),
+            _ => {}
+        }
+    }
+    strip(&mut schema);
+    schema
 }
 
 /// JSON Schema (2020-12) of a method's output: the `value` of its result envelope, as the
@@ -360,7 +394,9 @@ pub fn input_schema(id: &str) -> Result<Value> {
 /// is additive (ADR 0014 G8).
 pub fn output_schema(id: &str) -> Result<Value> {
     let schema = output_schema_of(id).ok_or_else(|| FairmarkError::UnknownMethod(id.to_owned()))?;
-    serde_json::to_value(schema).map_err(|e| FairmarkError::InvalidInput(e.to_string()))
+    serde_json::to_value(schema)
+        .map(without_unit_annotation)
+        .map_err(|e| FairmarkError::InvalidInput(e.to_string()))
 }
 
 /// JSON Schema (2020-12) of a method's whole result envelope (`method`, `value`, `explain`,
@@ -374,8 +410,9 @@ pub fn output_schema(id: &str) -> Result<Value> {
 /// version, `x-fairmark-envelope-version` (SPEC-0012), snapshotted as `schemas/envelope/v<N>.json`.
 pub fn result_schema(id: &str) -> Result<Value> {
     let schema = result_schema_of(id).ok_or_else(|| FairmarkError::UnknownMethod(id.to_owned()))?;
-    let mut result =
-        serde_json::to_value(schema).map_err(|e| FairmarkError::InvalidInput(e.to_string()))?;
+    let mut result = serde_json::to_value(schema)
+        .map(without_unit_annotation)
+        .map_err(|e| FairmarkError::InvalidInput(e.to_string()))?;
     let mut error = error_schema();
     let error_defs = error
         .as_object_mut()
@@ -2606,7 +2643,7 @@ mod tests {
 
     /// True when the schema node carries the amount mark of SPEC-0014 R29.
     fn marked_as_amount(node: &Value) -> bool {
-        node.get("x-fairmark-unit").and_then(Value::as_str) == Some("amount")
+        node.get(UNIT_ANNOTATION).and_then(Value::as_str) == Some("amount")
     }
 
     /// True when any node of `value` has the key `name`.
@@ -2622,7 +2659,8 @@ mod tests {
     /// a decimal field is marked `x-fairmark-unit: "amount"` if and only if its description
     /// states currency units and does not give it the unit of another field; the only marked
     /// fields without the words are those of [`MARKED_WITHOUT_UNIT`]. The published input schema
-    /// carries no mark until the version bump of PR 4, so `schemas/` does not change.
+    /// carries no mark until the version bump of PR 4, so `schemas/` does not change; an output
+    /// schema never carries one.
     #[test]
     fn amount_fields_are_marked_by_their_unit() {
         let mut failures = Vec::new();
@@ -2636,6 +2674,9 @@ mod tests {
                     .get("description")
                     .and_then(Value::as_str)
                     .unwrap_or_default()
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ")
                     .to_lowercase();
                 let exception = MARKED_WITHOUT_UNIT.contains(&(info.id, path.as_str()));
                 let amount = holds_decimals(&schema, property)
@@ -2656,8 +2697,13 @@ mod tests {
                     ));
                 }
             }
-            if has_key(&input_schema(info.id).unwrap(), "x-fairmark-unit") {
+            if has_key(&input_schema(info.id).unwrap(), UNIT_ANNOTATION) {
                 failures.push(format!("{}: the published input schema is marked", info.id));
+            }
+            if has_key(&output_schema(info.id).unwrap(), UNIT_ANNOTATION)
+                || has_key(&result_schema(info.id).unwrap(), UNIT_ANNOTATION)
+            {
+                failures.push(format!("{}: an output schema is marked", info.id));
             }
         }
         assert!(marked > 200, "{marked}");

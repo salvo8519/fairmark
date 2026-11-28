@@ -27,6 +27,7 @@ pub struct Adjustment {
     pub label: String,
     /// Amount in currency units: positive for an inflow (for example proceeds from a disposal),
     /// negative for an outflow.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub value: Decimal,
 }
 
@@ -35,19 +36,24 @@ pub struct Adjustment {
 #[serde(deny_unknown_fields)]
 pub struct FreeCashFlowLines {
     /// EBIT (earnings before interest and taxes) of the period, in currency units; any sign.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub ebit: Decimal,
     /// Taxes on EBIT of the period, in currency units, positive for a tax paid (amounts form).
     /// Give it for every period and omit `notional_tax_rate`, or omit it everywhere and give
     /// `notional_tax_rate`. Default: none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub operating_taxes: Option<Decimal>,
     /// Depreciation and amortisation of the period, in currency units, zero or more; added back.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub depreciation_and_amortisation: Decimal,
     /// Capital expenditure of the period, in currency units, zero or more; subtracted.
     /// Disposals go in `other_adjustments` with a positive sign.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub capital_expenditure: Decimal,
     /// Change in net working capital of the period, in currency units: positive for an
     /// increase, which absorbs cash and is subtracted; negative for a decrease.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub change_in_net_working_capital: Decimal,
     /// Other labelled adjustments, each positive for an inflow and negative for an outflow.
     /// Default: none.
@@ -56,10 +62,12 @@ pub struct FreeCashFlowLines {
     /// Interest expense of the period, in currency units, zero or more. Give it with
     /// `net_borrowing`, for every period or for none, to obtain the FCFE. Default: none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub interest_expense: Option<Decimal>,
     /// Net borrowing of the period, in currency units: positive for new borrowing, negative for
     /// net repayment. Give it with `interest_expense`. Default: none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub net_borrowing: Option<Decimal>,
 }
 

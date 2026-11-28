@@ -25,6 +25,7 @@ pub struct BridgeClaim {
     /// Not empty.
     pub label: String,
     /// Amount at the valuation date, in currency units, zero or more; subtracted.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub value: Decimal,
     /// How the amount was measured, stated by the analyst: `book_value`, `market_value`,
     /// `fair_value`, `present_value` or `other` (then describe it in `basis_note`). Required,
