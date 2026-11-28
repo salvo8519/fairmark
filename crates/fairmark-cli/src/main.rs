@@ -42,6 +42,18 @@ enum Command {
         #[arg(long)]
         value_only: bool,
     },
+    /// Print the catalogue of error and warning codes: every code by default, one kind with
+    /// --errors or --warnings, one entry with a code such as FM-E004.
+    Codes {
+        /// The code to print, for example FM-E004; an unknown code is error FM-E028.
+        code: Option<String>,
+        /// Print only the error codes (FM-Ennn).
+        #[arg(long, conflicts_with = "warnings")]
+        errors: bool,
+        /// Print only the warning codes (FM-Wnnn).
+        #[arg(long)]
+        warnings: bool,
+    },
     /// Re-run a saved result's input and check the hash and value match.
     Verify {
         /// Result file produced by `fairmark run`.
@@ -127,6 +139,18 @@ fn dispatch(cmd: Command) -> Result<serde_json::Value, serde_json::Value> {
             fairmark_core::input_schema(&method)
         }
         .map_err(core),
+        Command::Codes {
+            code,
+            errors,
+            warnings,
+        } => {
+            let kind = match (errors, warnings) {
+                (true, _) => Some("error"),
+                (_, true) => Some("warning"),
+                _ => None,
+            };
+            fairmark_core::codes(kind, code.as_deref()).map_err(core)
+        }
         Command::Run {
             method,
             input,
