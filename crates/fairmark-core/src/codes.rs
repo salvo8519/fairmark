@@ -11,7 +11,7 @@ use schemars::JsonSchema;
 use serde::{Serialize, Serializer};
 
 use crate::diagnostics::PointerRoot;
-use crate::error::Reason;
+use crate::error::{FairmarkError, Reason, Result};
 
 /// The kind of a code: `FM-Ennn` for an error, `FM-Wnnn` for a warning.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
@@ -63,8 +63,17 @@ pub struct CodeEntry {
 /// The table: one entry per code, ordered by code, errors first.
 pub const CATALOGUE: &[CodeEntry] = &[];
 
+/// The catalogue response `{engine_version, entries}` (R15), filtered by `kind` (`error` or
+/// `warning`) and by `code`, every channel returning it unchanged.
+pub fn codes(kind: Option<&str>, code: Option<&str>) -> Result<serde_json::Value> {
+    let _ = (kind, code);
+    Err(FairmarkError::Internal(
+        "the catalogue response is not written yet",
+    ))
+}
+
 impl Serialize for Methods {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
         match self {
             Methods::Every => serializer.serialize_str("every"),
             Methods::Listed(ids) => ids.serialize(serializer),
@@ -93,10 +102,11 @@ impl JsonSchema for Methods {
 mod tests {
     use std::collections::BTreeSet;
 
+    use serde_json::{json, Value};
+
     use super::*;
     use crate::diagnostics::WarningCode;
     use crate::error::samples::every_variant;
-    use crate::FairmarkError;
 
     const ANALYSIS: &str = "analysis.";
 
@@ -295,5 +305,120 @@ mod tests {
                 "pointer_root": null, "fix": "f", "methods": [], "added_in": "v"
             })
         );
+    }
+
+    fn entries(response: &Value) -> &Vec<Value> {
+        response["entries"].as_array().expect("entries")
+    }
+
+    fn report(error: FairmarkError) -> Value {
+        serde_json::to_value(error.to_report()).unwrap()
+    }
+
+    /// R15: without a filter, the whole table, in its order, with the engine version; every
+    /// entry has the fields of R9 and nothing else.
+    #[test]
+    fn the_response_without_filter_is_the_whole_catalogue() {
+        let response = codes(None, None).unwrap();
+        let keys: Vec<&String> = response.as_object().unwrap().keys().collect();
+        assert_eq!(keys, ["engine_version", "entries"]);
+        assert_eq!(response["engine_version"], crate::ENGINE_VERSION);
+        assert_eq!(
+            entries(&response),
+            &CATALOGUE
+                .iter()
+                .map(|e| serde_json::to_value(e).unwrap())
+                .collect::<Vec<_>>()
+        );
+        for e in entries(&response) {
+            let fields: Vec<&String> = e.as_object().unwrap().keys().collect();
+            assert_eq!(
+                fields,
+                [
+                    "code",
+                    "kind",
+                    "meaning",
+                    "reasons",
+                    "pointer_root",
+                    "fix",
+                    "methods",
+                    "added_in"
+                ]
+            );
+        }
+        assert_eq!(codes(None, None).unwrap(), response, "deterministic");
+    }
+
+    /// R12, R15: a kind keeps the entries of that kind, in the order of the table.
+    #[test]
+    fn the_response_by_kind_keeps_that_kind() {
+        let all = codes(None, None).unwrap();
+        for kind in ["error", "warning"] {
+            let response = codes(Some(kind), None).unwrap();
+            let want: Vec<&Value> = entries(&all).iter().filter(|e| e["kind"] == kind).collect();
+            assert!(!want.is_empty(), "{kind}");
+            assert_eq!(
+                entries(&response).iter().collect::<Vec<_>>(),
+                want,
+                "{kind}"
+            );
+            assert_eq!(response["engine_version"], crate::ENGINE_VERSION);
+        }
+    }
+
+    /// R12, R15: a code gives the response with that single entry.
+    #[test]
+    fn the_response_by_code_is_that_entry() {
+        for code in ["FM-E004", "FM-W017"] {
+            let response = codes(None, Some(code)).unwrap();
+            let found = entries(&response);
+            assert_eq!(found.len(), 1, "{code}");
+            assert_eq!(found[0]["code"], code);
+            assert_eq!(
+                found[0],
+                serde_json::to_value(entry(code).unwrap()).unwrap()
+            );
+        }
+        // Both filters apply together: a code of the other kind gives no entry.
+        assert_eq!(
+            entries(&codes(Some("error"), Some("FM-E004")).unwrap()).len(),
+            1
+        );
+        assert!(entries(&codes(Some("warning"), Some("FM-E004")).unwrap()).is_empty());
+    }
+
+    /// R16, AC10, decision P4: an unknown code is `FM-E028`, `reason` `enum`, every known code
+    /// in `expected`, `pointer` `null`.
+    #[test]
+    fn an_unknown_code_is_fm_e028_with_the_known_codes() {
+        for kind in [None, Some("error"), Some("warning")] {
+            let error = codes(kind, Some("FM-E999")).unwrap_err();
+            assert_eq!(error.code(), "FM-E028");
+            let report = report(error);
+            assert_eq!(report["code"], "FM-E028");
+            assert_eq!(report["reason"], "enum");
+            assert_eq!(report["pointer"], Value::Null);
+            assert_eq!(
+                report["expected"],
+                json!(CATALOGUE.iter().map(|e| e.code).collect::<Vec<_>>())
+            );
+            assert!(report["message"].as_str().unwrap().contains("FM-E999"));
+            assert_eq!(report["errors"].as_array().unwrap().len(), 1);
+        }
+    }
+
+    /// Decision P4: an unknown kind is `FM-E001`, `reason` `enum`, `expected` the two kinds,
+    /// `pointer` `null`.
+    #[test]
+    fn an_unknown_kind_is_fm_e001_enum_with_the_kinds() {
+        for code in [None, Some("FM-E004")] {
+            let error = codes(Some("errors"), code).unwrap_err();
+            assert_eq!(error.code(), "FM-E001");
+            let report = report(error);
+            assert_eq!(report["reason"], "enum");
+            assert_eq!(report["pointer"], Value::Null);
+            assert_eq!(report["expected"], json!(["error", "warning"]));
+            assert!(report["message"].as_str().unwrap().contains("errors"));
+        }
     }
 }
