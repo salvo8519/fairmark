@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import shutil
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +17,8 @@ _spec = importlib.util.spec_from_file_location(
 )
 assert _spec and _spec.loader
 snap = importlib.util.module_from_spec(_spec)
+# Registered before it runs: on Python 3.12 a dataclass looks up its module in sys.modules.
+sys.modules[_spec.name] = snap
 _spec.loader.exec_module(snap)
 
 

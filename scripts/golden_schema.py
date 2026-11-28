@@ -90,6 +90,8 @@ def schema_history(repo: Path) -> dict[str, Any]:
     )
     if spec and spec.loader:
         module = importlib.util.module_from_spec(spec)
+        # Registered before it runs: on Python 3.12 a dataclass looks up its module there.
+        sys.modules[spec.name] = module
         spec.loader.exec_module(module)
         if hasattr(module, "schema_history"):
             history: dict[str, Any] = module.schema_history()
