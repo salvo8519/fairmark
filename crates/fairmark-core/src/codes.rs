@@ -598,8 +598,8 @@ pub const CATALOGUE: &[CodeEntry] = &[
     },
     CodeEntry {
         fix: "Write the amount without a thousands separator (12500), or, when it is meant as \
-            written, with the decimals it has (12.5); numbers written in the Italian format are \
-            read exactly once `number_format` `it` is declared",
+            written, with the decimals it has (12.5); or declare the number format \
+            `number_format` `it` to read numbers written in the Italian format",
         // The methods with an amount field (SPEC-0014 R29), and the analyses, which read the
         // `base_input` of those methods; checked against the marks of the input schemas.
         methods: methods!(
@@ -1014,6 +1014,21 @@ mod tests {
         assert_eq!(CATALOGUE.len(), 46);
     }
 
+    /// True when `schema` marks a field as an amount anywhere ([`crate::reading::UNIT_ANNOTATION`]
+    /// with the value [`crate::reading::AMOUNT_UNIT`]).
+    fn marks_amount(schema: &Value) -> bool {
+        match schema {
+            Value::Object(map) => {
+                map.get(crate::reading::UNIT_ANNOTATION)
+                    .and_then(Value::as_str)
+                    == Some(crate::reading::AMOUNT_UNIT)
+                    || map.values().any(marks_amount)
+            }
+            Value::Array(items) => items.iter().any(marks_amount),
+            _ => false,
+        }
+    }
+
     /// SPEC-0014 R29: `FM-W018` is declared for exactly the methods whose input schema marks an
     /// amount field, and for every analysis, which reads the `base_input` of those methods.
     #[test]
@@ -1023,8 +1038,7 @@ mod tests {
             .map(|m| m.id)
             .filter(|id| {
                 id.starts_with("analysis.")
-                    || crate::registry::internal_schema(id)
-                        .is_some_and(|s| s.to_string().contains(r#""x-fairmark-unit":"amount""#))
+                    || crate::registry::internal_schema(id).is_some_and(|s| marks_amount(&s))
             })
             .collect();
         marked.sort_unstable();

@@ -311,6 +311,6 @@ FM-W018:
     come la legge il formato numerico standard, e l''avvertenza indica il valore che darebbe una lettura
     italiana (12500); tassi, beta, multipli, fattori e conteggi non la generano mai'
   fix: Scrivi l'importo senza separatore delle migliaia (12500) oppure, se è inteso così come è scritto,
-    con i decimali che ha (12.5); i numeri scritti in formato italiano sono letti esattamente quando si
-    dichiara `number_format` `it`
-  source: c0b9a9fea6ae
+    con i decimali che ha (12.5); oppure dichiara il formato numerico `number_format` `it` per leggere
+    i numeri scritti in formato italiano
+  source: 986ec1901bf7

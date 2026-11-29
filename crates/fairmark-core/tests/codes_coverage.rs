@@ -5,7 +5,8 @@
 //! through the engine, with a few inputs built here: an input that is not an object for every
 //! method, an input whose decimal has more digits than a decimal holds, an input with a decimal
 //! written as one Italian thousands group and an input with a value reported as a binary float,
-//! for every method, and a request over the evaluation limit for every analysis. Each code of a result or of an error report is recorded with the method run; the code
+//! for every method, and a request over the evaluation limit for every analysis. Each code of
+//! a result or of an error report is recorded with the method run; the code
 //! of a method an analysis evaluates is recorded with the analysis. The observed pairs must be
 //! declared in the catalogue, and each declared pair never observed must carry its reason.
 

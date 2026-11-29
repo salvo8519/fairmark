@@ -140,8 +140,8 @@ C documentation (`docs/`, `i18n/`, `changes/`).
 ### Verification
 - [ ] T24 `uv run just check`, `uv run just docs`; `schemas/` identical to `main`;
   `contract_window.py compare`: identical values, diagnostics differ only as T1 predicted; one
-  `code-reviewer` pass, every finding fixed; AC1 to AC4 (outside statements), AC20, AC22 to AC25
-  ticked, AC34 in part
+  `code-reviewer` pass, every finding fixed; AC1 to AC4 (outside statements), AC22 to AC25
+  ticked; AC20 and AC34 in part (the rewritten value of AC20 and `number_format` come with PR 3)
 
 ## PR 3 — `feat(schemas): declared number format through every channel` (closes #266)
 Branch `feat/266-number-format`, after PR 2 is merged. Tier: Substantial. Lanes: A core

@@ -1,6 +1,6 @@
 ---
 source: reference/warnings.md
-source_hash: 0c61fef20655
+source_hash: 07dbdfcb2e07
 ---
 # Codici delle avvertenze
 
@@ -71,7 +71,7 @@ Il motore espone queste voci su ogni canale, insieme ai codici di errore, come
 | `FM-W015` | Un B10 c o un B10 d diverso da zero è collocato sotto l'EBITDA dalla classificazione predefinita `operating` | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `statements.reorganise` | `input` | Indica la classificazione della svalutazione in `treatments` (`write_downs_of_fixed_assets` o `write_downs_of_receivables`), `operating` o `investing`, per confermarne o cambiarne la collocazione | 0.1.0-alpha.1 |
 | `FM-W016` | Il metodo valutato da un'analisi è in anteprima (`preview`, ADR 0012) | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado` | `input` | Considera i risultati come non verificati in modo indipendente, oppure valuta un metodo con stato `available` | 0.1.0-alpha.1 |
 | `FM-W017` | Un valore dell'input è arrivato all'adapter come numero in virgola mobile binaria: un `float` Python dato all'SDK, o un numero JSON che una libreria client ha letto come float, quindi le cifre oltre circa 17 possono essere perse; segnalato su ogni canale Python (l'SDK, il function calling, il server MCP e LangChain) | tutti i metodi | `input` | Invia i decimali come stringhe, o come numeri JSON che nessuna libreria converte in float; in Python usa `Decimal` o stringhe | 0.1.0-alpha.1 |
-| `FM-W018` | Una stringa decimale di un campo di importo è scritta come un solo gruppo di migliaia in formato italiano (per esempio `12.500`): è letta con il punto come separatore decimale (dodici e mezzo, `12.5`), come la legge il formato numerico standard, e l'avvertenza indica il valore che darebbe una lettura italiana (12500); tassi, beta, multipli, fattori e conteggi non la generano mai | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `dcf.fcfe`, `dcf.fcff`, `dcf.free_cash_flows`, `loans.amortisation_schedule`, `loans.instalment`, `loans.number_of_instalments`, `ratios.capital_structure`, `ratios.covenants`, `ratios.debt_service`, `ratios.liquidity`, `ratios.profitability`, `ratios.working_capital`, `statements.reorganise`, `tv.compare`, `tv.exit_multiple`, `tv.gordon`, `tv.h_model`, `tv.limited_horizon`, `tv.liquidation`, `tv.normalised_income`, `tv.value_driver`, `tvm.annuity`, `tvm.future_value`, `tvm.irr`, `tvm.mirr`, `tvm.npv`, `tvm.perpetuity`, `tvm.present_value`, `tvm.xirr`, `tvm.xnpv` | `input` | Scrivi l'importo senza separatore delle migliaia (12500) oppure, se è inteso così come è scritto, con i decimali che ha (12.5); i numeri scritti in formato italiano sono letti esattamente quando si dichiara `number_format` `it` | 0.1.0 |
+| `FM-W018` | Una stringa decimale di un campo di importo è scritta come un solo gruppo di migliaia in formato italiano (per esempio `12.500`): è letta con il punto come separatore decimale (dodici e mezzo, `12.5`), come la legge il formato numerico standard, e l'avvertenza indica il valore che darebbe una lettura italiana (12500); tassi, beta, multipli, fattori e conteggi non la generano mai | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `dcf.fcfe`, `dcf.fcff`, `dcf.free_cash_flows`, `loans.amortisation_schedule`, `loans.instalment`, `loans.number_of_instalments`, `ratios.capital_structure`, `ratios.covenants`, `ratios.debt_service`, `ratios.liquidity`, `ratios.profitability`, `ratios.working_capital`, `statements.reorganise`, `tv.compare`, `tv.exit_multiple`, `tv.gordon`, `tv.h_model`, `tv.limited_horizon`, `tv.liquidation`, `tv.normalised_income`, `tv.value_driver`, `tvm.annuity`, `tvm.future_value`, `tvm.irr`, `tvm.mirr`, `tvm.npv`, `tvm.perpetuity`, `tvm.present_value`, `tvm.xirr`, `tvm.xnpv` | `input` | Scrivi l'importo senza separatore delle migliaia (12500) oppure, se è inteso così come è scritto, con i decimali che ha (12.5); oppure dichiara il formato numerico `number_format` `it` per leggere i numeri scritti in formato italiano | 0.1.0 |
 <!-- generated:codes:end -->
 
 ## Dove punta ogni avvertenza
@@ -97,6 +97,7 @@ La tabella indica la radice di ogni pointer; il campo che nomina è:
 | `FM-W015` | input: `/treatments/write_downs_of_fixed_assets` o `/treatments/write_downs_of_receivables` |
 | `FM-W016` | input: `/method` |
 | `FM-W017` | input: il campo |
+| `FM-W018` | input: il campo |
 
 ## I float su ogni canale Python (FM-W017)
 
@@ -115,13 +116,19 @@ e tassi passare `Decimal` o stringhe, soprattutto per i valori calcolati.
 Il formato numerico standard legge il punto come separatore decimale. Una stringa decimale
 scritta come un solo gruppo di migliaia italiano, da una a tre cifre che non iniziano con zero,
 un punto ed esattamente tre cifre (`"12.500"`, `"-1.500"`, non `"0.500"`), è valida, quindi è
-letta come è scritta (12,5); quando il campo è un importo, il motore aggiunge l'avvertenza
+letta come è scritta (dodici e mezzo, `12.5`); quando il campo è un importo, il motore aggiunge l'avvertenza
 `FM-W018` con il valore che darebbe una lettura italiana (12500). Tassi, beta, multipli, fattori
-e conteggi non la generano mai: su questi campi `"0.125"` è un decimale qualsiasi. I campi di
+e conteggi non la generano mai: un beta di `"1.150"` o un fattore di crescita di `"1.025"` è
+un decimale qualsiasi. I campi di
 importo sono quelli la cui descrizione indica unità di valuta, più i flussi di cassa di
 `tvm.npv`, `tvm.irr` e `tvm.mirr`. Una stringa con la virgola decimale o con più punti
 (`"1.000,5"`, `"1.000.000"`) non è un numero del formato standard ed è rifiutata con `FM-E001`
 `type`.
+
+Limite noto: la correzione di entrambi indica l'opzione di esecuzione `number_format` `it`, che
+non è ancora disponibile; arriva con la prossima modifica della contract window (SPEC-0014),
+prima del prossimo rilascio. Fino ad allora, scrivere i numeri con il punto come separatore
+decimale e senza separatore delle migliaia.
 
 ## Avvertenze in un'analisi
 
@@ -131,6 +138,13 @@ dopo la propria `FM-W016`. `analysis.goal_seek` riporta invece le avvertenze del
 risolta, con i pointer del suo risultato sotto `/value/inner_value`. Una cella, uno scenario o
 una barra che fallisce mantiene il suo errore compatto `{code, message}` e non aggiunge
 avvertenze.
+
+Le avvertenze sull'input così come è stato letto (`FM-W001`, `FM-W018`, `FM-W017`) indicano i
+valori di `base_input` con i loro pointer, tranne il valore che il goal seek sostituisce con la
+sua variabile: quel valore non è mai usato, quindi non porta avvertenze. I valori che
+un'analisi indica per un altro campo (i valori di `rows` e `columns`, i valori degli override,
+`low` e `high` del tornado, `target` e `bracket` del goal seek) prendono l'unità di quel campo
+e non sono classificati come importi: non generano mai `FM-W018`.
 
 ## Come è mantenuto il catalogo
 

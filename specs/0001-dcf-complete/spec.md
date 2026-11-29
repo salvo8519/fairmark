@@ -406,7 +406,8 @@ nominal before taxes; a leading exit multiple.
   `explain.conventions` and in `meta.defaults_applied`, through the registry and through the
   typed Rust call alike; `meta.defaults_applied` is omitted when empty; the warning for no
   terminal value, for a negative given value and for a given value at N − 0.5 is reported; an
-  explicit `null` for a defaulted field, a terminal rate or inflation not used, a terminal
+  explicit `null` for a defaulted field (superseded by SPEC-0014 R1 and R2, 2026-11-28: it reads
+  as absent), a terminal rate or inflation not used, a terminal
   discounting time with no terminal value or with the default timing, and two terminal options
   return `FM-E001` with the pointer and, where a default is involved, a message that says so;
   the schema keeps the version 3 constraints, with the defaults in the descriptions.
@@ -424,7 +425,8 @@ nominal before taxes; a leading exit multiple.
   Decision 24, an additive change of `dcf.fcff` version 3 and `dcf.fcfe` version 1: only
   `stages` (and a discount rate) is required; `stages[].projection`, `stages[].periods`,
   `cash_flow_terms`, `discount_rate_terms`, `timing` and `terminal` have documented defaults,
-  an explicit `null` for them is refused; `terminal` takes the new options `given` and
+  an explicit `null` for them is refused (superseded by SPEC-0014 R1 and R2, 2026-11-28: it reads
+  as absent); `terminal` takes the new options `given` and
   `none`. Output change:
   the version 2 `enterprise_value` (present values only) is the version 3
   `value_of_operations`; the version 3 `enterprise_value` includes the non-operating assets.
@@ -720,7 +722,8 @@ the source verification.
       golden case (see "Recorded approval of the numerical change").
       Recorded with the code review and the numerical audit of #197 (2026-11-08), within the
       decision: an explicit `null` for a field with a default is refused (`FM-E001`, leave the
-      field out to use the default, or give a value); a terminal discounting time with the
+      field out to use the default, or give a value; superseded by SPEC-0014 R1 and R2,
+      2026-11-28: an explicit `null` reads as absent and takes the default); a terminal discounting time with the
       default timing names the default in the message; a `given` terminal value discounted at
       N − 0.5 carries the warning of an amount stated at a date ("given: the analyst's
       terminal value at the horizon N"), as an exit multiple, a liquidation and a limited

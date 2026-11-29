@@ -11,6 +11,7 @@ import yaml
 from golden_yaml import load_case, loads
 
 import fairmark as fm
+from fairmark._core import float_pointers
 
 GOLDEN = Path(__file__).resolve().parents[2] / "tests" / "golden"
 CASES = sorted(GOLDEN.rglob("*.yaml"))
@@ -601,15 +602,9 @@ def test_an_empty_key_is_refused(tmp_path: Path, extra: dict[str, Any]) -> None:
 
 
 # SPEC-0014 R33, T18: a float given to the SDK raises FM-W017, so the runner reads the decimals
-# of a golden file as `Decimal`, never as binary floats.
-def floats_in(node: Any, at: str = "") -> list[str]:
-    if isinstance(node, float):
-        return [at]
-    if isinstance(node, dict):
-        return [f for k, v in node.items() for f in floats_in(v, f"{at}/{k}")]
-    if isinstance(node, list):
-        return [f for i, v in enumerate(node) for f in floats_in(v, f"{at}/{i}")]
-    return []
+# of a golden file as `Decimal`, never as binary floats; the floats are found by the function
+# the SDK itself uses.
+floats_in = float_pointers
 
 
 @pytest.mark.parametrize(

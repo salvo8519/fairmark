@@ -350,9 +350,9 @@ fn fm_w017_a_value_that_arrived_as_a_binary_float() {
     let message = warnings[0]["message"].as_str().unwrap();
     assert_eq!(
         message,
-        "`/rate` arrived as a binary floating-point number (0.009166666666666667): a JSON \
-         number may have lost digits before Fairmark read it; send decimals as strings, for \
-         example \"0.095\", to keep every digit"
+        "`/rate` arrived as a binary floating-point number (0.009166666666666667), which may \
+         have lost digits before Fairmark read it; send decimals as strings, for example \
+         \"0.095\", or in Python as `Decimal`, to keep every digit"
     );
     let echo = format!("warning FM-W017: {message}");
     assert_eq!(conventions(&out).iter().filter(|c| **c == echo).count(), 1);

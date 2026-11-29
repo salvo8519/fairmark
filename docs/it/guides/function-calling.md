@@ -1,6 +1,6 @@
 ---
 source: guides/function-calling.md
-source_hash: fad1c30ea4fd
+source_hash: 5a654d45a5ff
 ---
 # Function calling
 

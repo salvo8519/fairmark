@@ -1,6 +1,6 @@
 ---
 source: reference/errors.md
-source_hash: 52bcdca8fa87
+source_hash: 468dbfa81f95
 ---
 # Codici di errore
 
@@ -120,10 +120,12 @@ terminale rifiutata, un `principal` rifiutato non nasconde un tasso fuori interv
   gruppo di migliaia italiano in un campo di importo (`"12.500"`) è letta come è scritta e genera
   l'avvertenza `FM-W018` (vedi [codici di avvertenza](warnings.md)).
 - **`null` equivale all'assenza.** Un membro `null` di un oggetto si legge come se il campo non
-  fosse fornito, a ogni profondità: un campo facoltativo prende il suo valore predefinito
-  documentato, elencato in `meta.defaults_applied`, e un campo obbligatorio indicato come `null`
-  è `missing` al suo pointer. Un elemento di un array non è un membro: `null` in un elenco di
-  decimali è `type`, salvo dove il campo documenta `null` come "non fornito" per quel periodo.
+  fosse fornito, a ogni profondità: un campo facoltativo non è fornito (se ha un valore
+  predefinito documentato lo prende, elencato in `meta.defaults_applied`), e un campo
+  obbligatorio indicato come `null` è `missing` al suo pointer. Un elemento di un array non è un
+  membro: `null` in un elenco di decimali è `type`, salvo nelle voci per anno di una rettifica di
+  `statements.reorganise` (`amounts`, `interest_cost`), dove `null` mantiene il significato
+  documentato.
 - **Cifre oltre quelle che un decimale contiene.** Un decimale contiene 28 cifre decimali e da
   28 a 29 cifre significative. Un valore con più cifre, come stringa o come numero JSON, è
   accettato e arrotondato alla lettura dell'input: si tengono le cifre che entrano e decide la

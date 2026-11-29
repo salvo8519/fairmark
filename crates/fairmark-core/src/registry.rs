@@ -633,7 +633,7 @@ fn execute<M: Method>(input_json: &str, source: Source, options: &RunOptions) ->
         for (pointer, message) in findings.thousands_groups {
             explain.warn(WarningCode::ItalianThousandsGroup, Some(pointer), message);
         }
-        for (pointer, message) in binary_floats(input_json, &options.binary_floats) {
+        for (pointer, message) in binary_floats(M::ID, input_json, &options.binary_floats) {
             explain.warn(WarningCode::ArrivedAsBinaryFloat, Some(pointer), message);
         }
     }
@@ -674,10 +674,7 @@ fn read_findings(id: &str, input_json: &str) -> crate::reading::ReadFindings {
         found = crate::reading::read_findings(&schema, &input, "");
     }
     if let Some((schema, base)) = base_input(id, &input) {
-        let replaced = (id == "analysis.goal_seek")
-            .then(|| input["variable_pointer"].as_str())
-            .flatten()
-            .map(|v| format!("/base_input{v}"));
+        let replaced = replaced_value(id, &input);
         let used = |(pointer, _): &(String, String)| replaced.as_deref() != Some(pointer.as_str());
         let inner = crate::reading::read_findings(&schema, base, "/base_input");
         found.rounded.extend(inner.rounded.into_iter().filter(used));
@@ -691,16 +688,30 @@ fn read_findings(id: &str, input_json: &str) -> crate::reading::ReadFindings {
     found
 }
 
+/// The pointer of the value of `base_input` that goal seek replaces with its variable: that
+/// value is never used, so no reading warning names it (final review of #279).
+fn replaced_value(id: &str, input: &Value) -> Option<String> {
+    (id == "analysis.goal_seek")
+        .then(|| input["variable_pointer"].as_str())
+        .flatten()
+        .map(|v| format!("/base_input{v}"))
+}
+
 /// `(pointer, message)` of warning FM-W017 for each pointer of `pointers` that names a value of
-/// the input, once, ordered by pointer (SPEC-0012 R13, decision 15 of 2026-11-17).
-fn binary_floats(input_json: &str, pointers: &[String]) -> Vec<(String, String)> {
+/// the input, once, ordered by pointer (SPEC-0012 R13, decision 15 of 2026-11-17); as for
+/// FM-W001 and FM-W018, not for the value goal seek replaces.
+fn binary_floats(id: &str, input_json: &str, pointers: &[String]) -> Vec<(String, String)> {
     if pointers.is_empty() {
         return Vec::new();
     }
     let Ok(input) = serde_json::from_str::<Value>(input_json) else {
         return Vec::new();
     };
-    let mut sorted: Vec<&String> = pointers.iter().collect();
+    let replaced = replaced_value(id, &input);
+    let mut sorted: Vec<&String> = pointers
+        .iter()
+        .filter(|p| replaced.as_deref() != Some(p.as_str()))
+        .collect();
     sorted.sort_by(|a, b| crate::diagnostics::pointer_cmp(a, b));
     sorted.dedup();
     sorted
@@ -710,9 +721,9 @@ fn binary_floats(input_json: &str, pointers: &[String]) -> Vec<(String, String)>
                 (
                     p.clone(),
                     format!(
-                        "`{p}` arrived as a binary floating-point number ({v}): a JSON number may \
-                         have lost digits before Fairmark read it; send decimals as strings, for \
-                         example \"0.095\", to keep every digit"
+                        "`{p}` arrived as a binary floating-point number ({v}), which may have \
+                         lost digits before Fairmark read it; send decimals as strings, for \
+                         example \"0.095\", or in Python as `Decimal`, to keep every digit"
                     ),
                 )
             })
@@ -2590,7 +2601,9 @@ mod tests {
     /// True for the schema of a decimal, of an optional decimal or of a list of them.
     fn holds_decimals(root: &Value, node: &Value) -> bool {
         let node = resolved(root, node);
-        if node.get("pattern").and_then(Value::as_str) == Some(r"^-?\d+(\.\d+)?([eE]\d+)?$") {
+        if node.get("pattern").and_then(Value::as_str)
+            == Some(crate::reading::SCHEMA_DECIMAL_PATTERN)
+        {
             return true;
         }
         if let Some(items) = node.get("items") {
@@ -2652,7 +2665,7 @@ mod tests {
 
     /// True when the schema node carries the amount mark of SPEC-0014 R29.
     fn marked_as_amount(node: &Value) -> bool {
-        node.get(UNIT_ANNOTATION).and_then(Value::as_str) == Some("amount")
+        node.get(UNIT_ANNOTATION).and_then(Value::as_str) == Some(crate::reading::AMOUNT_UNIT)
     }
 
     /// True when any node of `value` has the key `name`.

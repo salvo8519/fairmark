@@ -119,7 +119,7 @@ def test_every_float_of_the_input_is_reported(channel: Any) -> None:
     """A nested float and an array element in one input: one FM-W017 each, by pointer."""
     inputs = with_value(NESTED[1], NESTED[2])
     inputs["wacc_per_period"][2] = ELEMENT[2]
-    assert float_pointers(channel(inputs)) == sorted([ELEMENT[0], NESTED[0]])
+    assert float_pointers(channel(inputs)) == [NESTED[0], ELEMENT[0]]
 
 
 @pytest.mark.parametrize("channel", SDK, ids=SDK_IDS)
@@ -150,11 +150,22 @@ def test_a_decimal_or_a_string_raises_nothing(
 
 
 @pytest.mark.parametrize("channel", SDK, ids=SDK_IDS)
-def test_an_int_raises_nothing(channel: Any) -> None:
-    """AC24: an `int` in a decimal field raises no warning."""
-    out = channel(with_value(("terminal", "tv.gordon", "normalised_next_flow"), 3140))
+@pytest.mark.parametrize(
+    "path",
+    [("terminal", "tv.gordon", "normalised_next_flow"), ("stages", 0, "flows", 2)],
+    ids=["nested", "array-element"],
+)
+def test_an_int_raises_nothing(channel: Any, path: tuple[Any, ...]) -> None:
+    """AC24: an `int` in a decimal field, nested or an array element, raises no warning and
+    gives the value and input hash of the same number as text."""
+    node: Any = BASE
+    for step in path:
+        node = node[step]
+    out = channel(with_value(path, int(node)))
+    plain = channel(BASE)
     assert float_pointers(out) == []
-    assert out["value"] == channel(BASE)["value"]
+    assert out["value"] == plain["value"]
+    assert out["meta"]["input_hash"] == plain["meta"]["input_hash"]
 
 
 def test_json_text_carries_no_float() -> None:
@@ -168,7 +179,7 @@ def test_given_pointers_are_merged_with_the_floats_found() -> None:
     inputs = with_value(NESTED[1], NESTED[2])
     for given in ([NESTED[0], ELEMENT[0]], [ELEMENT[0], NESTED[0]]):
         out = fm.run_json(METHOD, inputs, binary_floats=given)
-        assert float_pointers(out) == sorted([ELEMENT[0], NESTED[0]])
+        assert float_pointers(out) == [NESTED[0], ELEMENT[0]]
 
 
 def test_a_float_in_a_tuple_is_reported() -> None:

@@ -109,10 +109,11 @@ hide a refused terminal growth, a refused `principal` does not hide a rate out o
   written as one Italian thousands group in an amount field (`"12.500"`) is read as written and
   raises warning `FM-W018` (see [warning codes](warnings.md)).
 - **`null` is the same as absent.** A `null` member of an object reads as if the field were not
-  given, at every depth: an optional field takes its documented default, listed in
-  `meta.defaults_applied`, and a required field given as `null` is `missing` at its pointer.
-  An element of an array is not a member: `null` in a list of decimals is `type`, except where
-  the field documents `null` as "not given" for that period.
+  given, at every depth: an optional field is not given (one with a documented default takes
+  it, listed in `meta.defaults_applied`), and a required field given as `null` is `missing` at
+  its pointer. An element of an array is not a member: `null` in a list of decimals is `type`,
+  except in the per-year entries of an adjustment of `statements.reorganise` (`amounts`,
+  `interest_cost`), where `null` keeps its documented meaning.
 - **Digits beyond what a decimal holds.** A decimal holds 28 decimal places and 28 to 29
   significant digits. A value with more digits, as a string or as a JSON number, is accepted
   and rounded as the input is read: the digits that fit are kept and the first digit dropped

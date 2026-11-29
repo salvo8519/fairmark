@@ -245,9 +245,9 @@ impl UnknownKeys<'_> {
         let field = format!("{prefix}{}", pointer(at).unwrap_or_default());
         let message = format!(
             "`{field}` is \"{text}\", read as {read} with the point as the decimal separator; \
-             in the Italian format it would be {italian}: declare the number format \
-             `number_format` `it` to read numbers written in the Italian format, or write \
-             {italian}",
+             in the Italian format it would be {italian}: write {italian} if that is the amount \
+             meant, or declare the number format `number_format` `it` to read numbers written \
+             in the Italian format",
             read = read.normalize()
         );
         found.push((field, message));
@@ -257,7 +257,7 @@ impl UnknownKeys<'_> {
 /// True when `text` is one Italian thousands group, `^-?[1-9]\d{0,2}\.\d{3}$` (`"12.500"`,
 /// `"1.000"`, `"-250.000"`): a leading zero is never a thousands group (SPEC-0014 R29, decision
 /// 17), so `"0.095"` is not one.
-pub(crate) fn is_one_thousands_group(text: &str) -> bool {
+fn is_one_thousands_group(text: &str) -> bool {
     let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
     let unsigned = text.strip_prefix('-').unwrap_or(text);
     let Some((whole, group)) = unsigned.split_once('.') else {
@@ -1378,7 +1378,7 @@ fn repair(
 }
 
 /// The pattern the input schemas give a decimal today, by which the walk recognises one.
-const SCHEMA_DECIMAL_PATTERN: &str = r"^-?\d+(\.\d+)?([eE]\d+)?$";
+pub(crate) const SCHEMA_DECIMAL_PATTERN: &str = r"^-?\d+(\.\d+)?([eE]\d+)?$";
 
 /// True when `text` follows the grammar of a decimal written as a string, ADR 0014 G7:
 /// `^-?\d+(\.\d+)?([eE][+-]?\d+)?$` (`rust_decimal` alone would also read `+0.1`, `.1` or
@@ -1431,9 +1431,9 @@ fn grammar_error(tokens: &[String], text: &str) -> FairmarkError {
 
 /// The fix of a decimal string with a comma or more than one point (SPEC-0014 R28): guidance,
 /// not contract (G5).
-const LOCAL_FORMAT_FIX: &str = "declare the number format `number_format` `it` for numbers \
-     written in the Italian format (1.000,5), or write the value with a point as the decimal \
-     separator and no thousands separator (1000.5)";
+const LOCAL_FORMAT_FIX: &str = "write the value with a point as the decimal separator and no \
+     thousands separator (1000.5 for 1.000,5), or declare the number format `number_format` `it` \
+     for numbers written in the Italian format";
 
 /// The first error of `serde`, completed with what the JSON and the schema say about it: a
 /// value of the wrong kind for a choice (which `serde_json` reports as a syntax error), an
@@ -2976,11 +2976,42 @@ mod tests {
                 "{at}: {fix}"
             );
         }
-        // A string outside the grammar without a comma or a second point keeps the plain fix.
-        let e = crate::registry::run("tvm.npv", r#"{"rate": "0.1", "cash_flows": ["1e"]}"#)
-            .unwrap_err();
-        let fix = refusals(e)[0]["fix"].as_str().unwrap().to_owned();
-        assert!(!fix.contains("number_format"), "{fix}");
+        // A string outside the grammar without a comma or a second point keeps the plain fix,
+        // one point included.
+        for text in ["1e", "1.", "+0.1", ".5"] {
+            let input = serde_json::json!({"rate": "0.1", "cash_flows": [text]});
+            let e = crate::registry::run("tvm.npv", &input.to_string()).unwrap_err();
+            let fix = refusals(e)[0]["fix"].as_str().unwrap().to_owned();
+            assert!(!fix.contains("number_format"), "{text}: {fix}");
+        }
+    }
+
+    /// The exact rule of one Italian thousands group (R29, decision 17): one to three digits
+    /// not starting with zero, a point, exactly three digits, an optional leading minus.
+    #[test]
+    fn one_thousands_group_follows_its_exact_rule() {
+        for text in ["1.000", "12.500", "-12.500", "999.999", "-1.500"] {
+            assert!(super::is_one_thousands_group(text), "{text}");
+        }
+        for text in [
+            "1250.000",
+            "012.500",
+            "0.500",
+            "1.00",
+            "1.0000",
+            "+1.000",
+            "1.000.000",
+            "1,000",
+            "12500",
+            "-",
+            "-.500",
+            "1.",
+            ".500",
+            "1a.500",
+            "1.5a0",
+        ] {
+            assert!(!super::is_one_thousands_group(text), "{text}");
+        }
     }
 
     /// SPEC-0014 AC20 (R29): under `standard`, a string of one Italian thousands group at an
