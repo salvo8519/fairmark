@@ -49,6 +49,7 @@ def profitability(
     closing: Mapping[str, Any] | None = None,
     opening: Mapping[str, Any] | None = None,
     leverage: Mapping[str, Any] | None = None,
+    number_format: str | None = None,
 ) -> Result:
     """ROE, ROI, ROA, ROS, margins, capital turnover and the ROE decompositions.
 
@@ -90,6 +91,7 @@ def profitability(
             opening=opening,
             leverage=leverage,
         ),
+        number_format=number_format,
     )
 
 
@@ -98,6 +100,7 @@ def capital_structure(
     balances: Balances,
     closing: Mapping[str, Any] | None = None,
     opening: Mapping[str, Any] | None = None,
+    number_format: str | None = None,
 ) -> Result:
     """D/E, NFP/E, equity ratio, primary and secondary structure margins and coverage.
 
@@ -108,6 +111,7 @@ def capital_structure(
     return run(
         "ratios.capital_structure",
         _payload(balances=balances, closing=closing, opening=opening),
+        number_format=number_format,
     )
 
 
@@ -116,13 +120,18 @@ def liquidity(
     balances: Balances,
     closing: Mapping[str, Any] | None = None,
     opening: Mapping[str, Any] | None = None,
+    number_format: str | None = None,
 ) -> Result:
     """Current, quick and cash ratios, net working capital and treasury margin.
 
     Balance sheets: ``current_assets``, ``inventories``, ``cash``, ``current_liabilities``.
     Every amount is optional.
     """
-    return run("ratios.liquidity", _payload(balances=balances, closing=closing, opening=opening))
+    return run(
+        "ratios.liquidity",
+        _payload(balances=balances, closing=closing, opening=opening),
+        number_format=number_format,
+    )
 
 
 def working_capital(
@@ -132,6 +141,7 @@ def working_capital(
     income_statement: Mapping[str, Any] | None = None,
     closing: Mapping[str, Any] | None = None,
     opening: Mapping[str, Any] | None = None,
+    number_format: str | None = None,
 ) -> Result:
     """Days sales, inventory and payable outstanding and the cash conversion cycle.
 
@@ -148,6 +158,7 @@ def working_capital(
             closing=closing,
             opening=opening,
         ),
+        number_format=number_format,
     )
 
 
@@ -160,6 +171,7 @@ def debt_service(
     closing: Mapping[str, Any] | None = None,
     debt_schedule: Mapping[str, Any] | None = None,
     opening: Mapping[str, Any] | None = None,
+    number_format: str | None = None,
 ) -> Result:
     """Interest cover, NFP / EBITDA, DSCR per period and LLCR.
 
@@ -182,10 +194,13 @@ def debt_service(
             opening=opening,
             debt_schedule=debt_schedule,
         ),
+        number_format=number_format,
     )
 
 
-def covenants(*, covenants: Sequence[Mapping[str, Any]]) -> Result:
+def covenants(
+    *, covenants: Sequence[Mapping[str, Any]], number_format: str | None = None
+) -> Result:
     """Test covenants on the numerator and denominator defined by the loan agreement.
 
     Each covenant: ``name``; ``test_date`` (``"YYYY-MM-DD"``, the amounts refer to the period
@@ -220,4 +235,6 @@ def covenants(*, covenants: Sequence[Mapping[str, Any]]) -> Result:
     >>> c["outcome"], c["value"] == Decimal("3.50"), c["value_unrounded"] == Decimal("3.504")
     ('passed', True, True)
     """
-    return run("ratios.covenants", {"covenants": [dict(c) for c in covenants]})
+    return run(
+        "ratios.covenants", {"covenants": [dict(c) for c in covenants]}, number_format=number_format
+    )

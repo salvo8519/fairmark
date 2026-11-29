@@ -59,6 +59,7 @@ def instalment(
     balloon_amount: Number | None = None,
     decimal_places: int | None = None,
     rounding_mode: RoundingMode | None = None,
+    number_format: str | None = None,
 ) -> Result:
     """Constant instalment of a loan, with an optional balloon amount and rounding.
 
@@ -78,7 +79,7 @@ def instalment(
     }
     if balloon_amount is not None:
         payload["balloon_amount"] = balloon_amount
-    return run("loans.instalment", payload)
+    return run("loans.instalment", payload, number_format=number_format)
 
 
 def number_of_instalments(
@@ -90,6 +91,7 @@ def number_of_instalments(
     compounding: Compounding | None = None,
     payment_frequency: PaymentFrequency | None = None,
     periodic_rate: Number | None = None,
+    number_format: str | None = None,
 ) -> Result:
     """Number of instalments that repays a loan, the exact number of periods and the final
     instalment.
@@ -104,7 +106,7 @@ def number_of_instalments(
         "timing": timing,
         **_rate_form(rate, compounding, payment_frequency, periodic_rate),
     }
-    return run("loans.number_of_instalments", payload)
+    return run("loans.number_of_instalments", payload, number_format=number_format)
 
 
 def amortisation_schedule(
@@ -121,6 +123,7 @@ def amortisation_schedule(
     balloon_amount: Number | None = None,
     decimal_places: int | None = None,
     rounding_mode: RoundingMode | None = None,
+    number_format: str | None = None,
 ) -> Result:
     """Amortisation schedule: one row per period with instalment, interest portion, principal
     portion and outstanding balance, the totals and the final-period adjustment.
@@ -147,4 +150,4 @@ def amortisation_schedule(
         payload["principal_grace_periods"] = principal_grace_periods
     if balloon_amount is not None:
         payload["balloon_amount"] = balloon_amount
-    return run("loans.amortisation_schedule", payload)
+    return run("loans.amortisation_schedule", payload, number_format=number_format)

@@ -24,12 +24,16 @@ AnnuityTiming = Literal["ordinary", "due"]
 DatedFlows = Iterable[tuple[DateLike, Number]]
 
 
-def npv(rate: Number, cash_flows: Sequence[Number]) -> Result:
+def npv(rate: Number, cash_flows: Sequence[Number], *, number_format: str | None = None) -> Result:
     """Net present value. The first cash flow is at t = 0 and is not discounted."""
-    return run("tvm.npv", {"rate": rate, "cash_flows": list(cash_flows)})
+    return run(
+        "tvm.npv", {"rate": rate, "cash_flows": list(cash_flows)}, number_format=number_format
+    )
 
 
-def irr(cash_flows: Sequence[Number], *, guess: Number | None = None) -> Result:
+def irr(
+    cash_flows: Sequence[Number], *, guess: Number | None = None, number_format: str | None = None
+) -> Result:
     """Internal rate of return, solved deterministically.
 
     Raises ``FairmarkError`` with code ``FM-E011`` when more than one rate solves the equation.
@@ -37,7 +41,7 @@ def irr(cash_flows: Sequence[Number], *, guess: Number | None = None) -> Result:
     payload: dict[str, Any] = {"cash_flows": list(cash_flows)}
     if guess is not None:
         payload["guess"] = guess
-    return run("tvm.irr", payload)
+    return run("tvm.irr", payload, number_format=number_format)
 
 
 def _dated(cash_flows: DatedFlows) -> list[dict[str, Any]]:
@@ -50,6 +54,7 @@ def present_value(
     timing: PeriodTiming,
     rate: Number | None = None,
     period_rates: Sequence[Number] | None = None,
+    number_format: str | None = None,
 ) -> Result:
     """Present value of the flows of periods 1..n, with one rate or one rate per period.
 
@@ -62,7 +67,7 @@ def present_value(
         payload["rate"] = rate
     if period_rates is not None:
         payload["period_rates"] = list(period_rates)
-    return run("tvm.present_value", payload)
+    return run("tvm.present_value", payload, number_format=number_format)
 
 
 def xnpv(
@@ -72,6 +77,7 @@ def xnpv(
     valuation_date: DateLike | None = None,
     day_count: DayCount | None = None,
     compounding: Compounding | None = None,
+    number_format: str | None = None,
 ) -> Result:
     """Net present value of dated flows ``[(date, amount), ...]`` at the valuation date.
 
@@ -85,7 +91,7 @@ def xnpv(
         payload["compounding"] = compounding
     if valuation_date is not None:
         payload["valuation_date"] = valuation_date
-    return run("tvm.xnpv", payload)
+    return run("tvm.xnpv", payload, number_format=number_format)
 
 
 def xirr(
@@ -94,6 +100,7 @@ def xirr(
     day_count: DayCount | None = None,
     compounding: Compounding | None = None,
     guess: Number | None = None,
+    number_format: str | None = None,
 ) -> Result:
     """Annual rate at which the XNPV of dated flows is zero.
 
@@ -107,10 +114,16 @@ def xirr(
         payload["compounding"] = compounding
     if guess is not None:
         payload["guess"] = guess
-    return run("tvm.xirr", payload)
+    return run("tvm.xirr", payload, number_format=number_format)
 
 
-def mirr(cash_flows: Sequence[Number], finance_rate: Number, reinvest_rate: Number) -> Result:
+def mirr(
+    cash_flows: Sequence[Number],
+    finance_rate: Number,
+    reinvest_rate: Number,
+    *,
+    number_format: str | None = None,
+) -> Result:
     """Modified internal rate of return (ECMA-376 MIRR). The first flow is at t = 0."""
     return run(
         "tvm.mirr",
@@ -119,6 +132,7 @@ def mirr(cash_flows: Sequence[Number], finance_rate: Number, reinvest_rate: Numb
             "finance_rate": finance_rate,
             "reinvest_rate": reinvest_rate,
         },
+        number_format=number_format,
     )
 
 
@@ -129,6 +143,7 @@ def annuity(
     *,
     timing: AnnuityTiming,
     growth: Number | None = None,
+    number_format: str | None = None,
 ) -> Result:
     """Present and future value of a level (default) or growing annuity, ordinary or due."""
     payload: dict[str, Any] = {
@@ -139,17 +154,22 @@ def annuity(
     }
     if growth is not None:
         payload["growth"] = growth
-    return run("tvm.annuity", payload)
+    return run("tvm.annuity", payload, number_format=number_format)
 
 
 def perpetuity(
-    payment: Number, rate: Number, *, timing: AnnuityTiming, growth: Number | None = None
+    payment: Number,
+    rate: Number,
+    *,
+    timing: AnnuityTiming,
+    growth: Number | None = None,
+    number_format: str | None = None,
 ) -> Result:
     """Present value of a level (default) or growing perpetuity (Gordon), ordinary or due."""
     payload: dict[str, Any] = {"payment": payment, "rate": rate, "timing": timing}
     if growth is not None:
         payload["growth"] = growth
-    return run("tvm.perpetuity", payload)
+    return run("tvm.perpetuity", payload, number_format=number_format)
 
 
 def future_value(
@@ -159,6 +179,7 @@ def future_value(
     timing: AnnuityTiming,
     present_value: Number | None = None,
     payment: Number | None = None,
+    number_format: str | None = None,
 ) -> Result:
     """Value at t = n of a present amount and level payments at a rate per period.
 
@@ -173,4 +194,4 @@ def future_value(
         payload["present_value"] = present_value
     if payment is not None:
         payload["payment"] = payment
-    return run("tvm.future_value", payload)
+    return run("tvm.future_value", payload, number_format=number_format)
