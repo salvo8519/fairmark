@@ -226,6 +226,79 @@ def test_python_numbers_under_standard_are_sent_as_before() -> None:
     assert fm.run_json(METHOD, exact) == fm.run_json(METHOD, {"rate": "0", "cash_flows": ["1.500"]})
 
 
+def test_python_number_subclasses_are_written_as_numbers() -> None:
+    """A subclass of `float` (a numpy or pandas value) is a JSON number in every format."""
+
+    class Measured(float):
+        def __repr__(self) -> str:
+            return f"Measured({float(self)!r})"
+
+    plain = fm.run_json(METHOD, {"rate": "0.1", "cash_flows": [-100, 50.5]})
+    for number_format, rate in (("standard", "0.1"), ("it", "0,1")):
+        inputs = {"rate": rate, "cash_flows": [-100, Measured(50.5)]}
+        out = fm.run_json(METHOD, inputs, number_format=number_format)
+        assert out["value"] == plain["value"], number_format
+        assert out["meta"]["input_hash"] == plain["meta"]["input_hash"], number_format
+        assert [w["pointer"] for w in out["diagnostics"]["warnings"]] == ["/cash_flows/1"]
+
+
+# An analysis: `base_input` is read in the declared format too, so the same values written in
+# either format, or held as `Decimal`, give one value and one input hash (R37, AC30).
+GOAL_SEEK = "analysis.goal_seek"
+GOAL_SEEK_INPUTS: dict[str, dict[str, Any]] = {
+    number_format: {
+        "method": "tvm.future_value",
+        "base_input": {"payment": "2000", "rate": rate, "periods": 35, "timing": "due"},
+        "variable_pointer": "/rate",
+        "output_pointer": "/future_value",
+        "target": "80000",
+        "bracket": [low, high],
+    }
+    for number_format, rate, low, high in (
+        ("standard", "0.05", "0.001", "0.05"),
+        ("it", "0,05", "0,001", "0,05"),
+    )
+}
+GOAL_SEEK_DECIMALS: dict[str, Any] = {
+    "method": "tvm.future_value",
+    "base_input": {
+        "payment": Decimal("2000"),
+        "rate": Decimal("0.05"),
+        "periods": 35,
+        "timing": "due",
+    },
+    "variable_pointer": "/rate",
+    "output_pointer": "/future_value",
+    "target": Decimal("80000"),
+    "bracket": [Decimal("0.001"), Decimal("0.05")],
+}
+
+
+def test_an_analysis_gives_one_value_and_hash_in_every_format_and_channel() -> None:
+    goal_seek_tool = tools.tool_name(GOAL_SEEK)
+    answers: dict[str, Answer] = {}
+    for number_format in FORMATS:
+        text = GOAL_SEEK_INPUTS[number_format]
+        answers[f"run_json {number_format}"] = python_call(
+            lambda: fm.run_json(GOAL_SEEK, text, number_format=number_format)  # noqa: B023
+        )
+        answers[f"decimals {number_format}"] = python_call(
+            lambda: fm.run_json(GOAL_SEEK, GOAL_SEEK_DECIMALS, number_format=number_format)  # noqa: B023
+        )
+        answers[f"cli {number_format}"] = cli(
+            "run", GOAL_SEEK, "--number-format", number_format, stdin=json.dumps(text)
+        )
+        answers[f"dispatch {number_format}"] = dispatched(
+            tools.dispatch(goal_seek_tool, text, number_format=number_format)
+        )
+    for name, (status, out) in answers.items():
+        assert status == "ok", (name, out)
+    hashes = {name: out["meta"]["input_hash"] for name, (_, out) in answers.items()}
+    values = {name: canonical(out["value"]) for name, (_, out) in answers.items()}
+    assert len(set(hashes.values())) == 1, hashes
+    assert len(set(values.values())) == 1, values
+
+
 # ---------------------------------------------------------------------------------------------
 # AC29: an unknown format is FM-E001 `enum`, pointer null, on every channel
 # ---------------------------------------------------------------------------------------------

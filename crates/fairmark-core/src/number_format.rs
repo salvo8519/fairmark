@@ -54,6 +54,15 @@ impl NumberFormat {
         }
     }
 
+    /// The decimal separator of the format, with which an adapter writes a decimal it holds as
+    /// a value (a Python `Decimal`) as a string of this format: the adapter never reads one.
+    pub const fn decimal_separator(self) -> &'static str {
+        match self {
+            NumberFormat::Standard => ".",
+            NumberFormat::It => ",",
+        }
+    }
+
     /// What the format reads, in words, for the descriptions of the adapters.
     pub const fn description(self) -> &'static str {
         match self {
@@ -66,7 +75,9 @@ impl NumberFormat {
                 "Italian format: a decimal string has a comma as the decimal separator and may \
                  have points between groups of three digits of the whole part, with no \
                  exponent, for example 1.000,5, 12.500 (twelve thousand five hundred) or 0,10. \
-                 JSON numbers are read as in the standard format."
+                 JSON numbers are read as in the standard format. The numbers in the field \
+                 descriptions are written in the standard format: write 0.10 as 0,10 and 3.504 \
+                 as 3,504."
             }
         }
     }
@@ -226,6 +237,7 @@ pub fn number_formats() -> Value {
                 serde_json::json!({
                     "id": f.id(),
                     "pattern": f.pattern(),
+                    "decimal_separator": f.decimal_separator(),
                     "description": f.description(),
                 })
             })
@@ -356,15 +368,23 @@ mod tests {
                 .keys()
                 .map(String::as_str)
                 .collect();
-            assert_eq!(keys, ["id", "pattern", "description"]);
+            assert_eq!(keys, ["id", "pattern", "decimal_separator", "description"]);
             assert_eq!(entry["id"], format.id());
             assert_eq!(entry["pattern"], format.pattern());
             assert_eq!(entry["description"], format.description());
+            assert_eq!(entry["decimal_separator"], format.decimal_separator());
+            // A decimal written with the separator of the format is read back as written.
+            let written = format!("-1234{}5", format.decimal_separator());
+            assert_eq!(format.to_standard(&written).as_deref(), Some("-1234.5"));
             assert_eq!(serde_json::to_value(format).unwrap(), format.id());
         }
         assert_eq!(NumberFormat::Standard.pattern(), DECIMAL_PATTERN);
         assert_eq!(NumberFormat::It.pattern(), ITALIAN_DECIMAL_PATTERN);
         assert!(NumberFormat::It.description().contains("1.000,5"));
+        // Under `it` the model is told that the examples of the descriptions are standard.
+        assert!(NumberFormat::It
+            .description()
+            .contains("write 0.10 as 0,10"));
         assert!(NumberFormat::Standard.description().contains("1000.5"));
     }
 

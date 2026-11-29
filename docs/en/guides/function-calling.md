@@ -193,5 +193,7 @@ tools = italian.anthropic()                           # schemas with the Italian
 result = italian.dispatch(name, arguments)            # "1.000,5" is read as 1000.5
 ```
 
-The model never chooses the format: no tool has a `number_format` argument. An unknown format
+The model never chooses the format: no tool has a `number_format` argument. Under `"it"` the
+tools carry no input examples, which are written in the standard format; the descriptions give
+examples in the Italian format instead. An unknown format
 raises the engine's `FM-E001` report. See [number formats](../reference/number-formats.md).

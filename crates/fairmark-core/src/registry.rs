@@ -3322,6 +3322,48 @@ mod tests {
         );
     }
 
+    /// A text that is not JSON is refused as a syntax error under a declared format: its
+    /// decimals are never read in the standard grammar instead, which would point at a value
+    /// that is right in the declared format (review of SPEC-0014 PR 3).
+    #[test]
+    fn a_malformed_text_is_a_syntax_error_under_a_declared_format() {
+        let text = r#"{"rate": "0,1", "cash_flows": ["-100", "5" "6"]}"#;
+        let options = RunOptions::new(Vec::new(), Some("it")).unwrap();
+        let e = run_with("tvm.npv", text, &options).unwrap_err();
+        let report = serde_json::to_value(e.to_report()).unwrap();
+        assert_eq!(report["reason"], "syntax", "{report}");
+        assert_eq!(report["pointer"], Value::Null, "{report}");
+        assert_eq!(
+            report["fix"], "send one well-formed JSON object",
+            "{report}"
+        );
+    }
+
+    /// A user string holding the character of the internal mark (U+001F) is refused as written,
+    /// in both formats: the mark of a refused Italian string cannot be forged.
+    #[test]
+    fn a_user_string_with_the_mark_character_is_refused_as_written() {
+        for format in [None, Some("it")] {
+            let options = RunOptions::new(Vec::new(), format).unwrap();
+            let input =
+                serde_json::json!({"rate": "0,1\u{1f}it\u{1f}", "cash_flows": ["-100", "50"]});
+            let e = run_with("tvm.npv", &input.to_string(), &options).unwrap_err();
+            let report = serde_json::to_value(e.to_report()).unwrap();
+            let entry = if report["errors"].is_array() {
+                report["errors"][0].clone()
+            } else {
+                report.clone()
+            };
+            assert_eq!(entry["pointer"], "/rate", "{format:?}: {report}");
+            assert_eq!(entry["reason"], "type", "{format:?}: {report}");
+            let message = entry["message"].as_str().unwrap();
+            assert!(
+                !message.contains("fairmark-number-format"),
+                "{format:?}: {message}"
+            );
+        }
+    }
+
     /// SPEC-0014 R35: every golden input run as written with `it` refuses exactly its decimal
     /// strings outside the Italian grammar, each at its pointer with the Italian form, and the
     /// mark of a refused string never reaches the report.

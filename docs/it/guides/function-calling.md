@@ -1,6 +1,6 @@
 ---
 source: guides/function-calling.md
-source_hash: 6d096460934c
+source_hash: b8e307d8efd7
 ---
 # Function calling
 
@@ -210,6 +210,8 @@ tools = italian.anthropic()                           # schemi con il pattern it
 result = italian.dispatch(name, arguments)            # "1.000,5" è letto come 1000,5
 ```
 
-Il modello non sceglie mai il formato: nessun tool ha un argomento `number_format`. Un formato
+Il modello non sceglie mai il formato: nessun tool ha un argomento `number_format`. Con `"it"`
+i tool non portano esempi di input, che sono scritti nel formato standard; le descrizioni danno
+invece esempi nel formato italiano. Un formato
 sconosciuto solleva il report `FM-E001` del motore. Vedi
 [formati numerici](../reference/number-formats.md).

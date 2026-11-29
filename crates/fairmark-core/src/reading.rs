@@ -47,6 +47,14 @@ pub(crate) fn parse<M: crate::method::Method>(
         ),
         Source::Engine => None,
     };
+    // A text that is not JSON cannot be prepared: under a declared format other than the
+    // standard one it is refused as a syntax error, as under the standard format, instead of
+    // reading its decimals in the standard grammar (review of SPEC-0014 PR 3).
+    if normalised.is_none() && source == Source::Caller && format != NumberFormat::Standard {
+        if let Err(e) = serde_json::from_str::<Value>(input_json) {
+            return Err(syntax_error(e));
+        }
+    }
     let input_json = normalised.as_deref().unwrap_or(input_json);
     let mut de = serde_json::Deserializer::from_str(input_json);
     // The next error `serde` raises on a text, for the reading of every error.

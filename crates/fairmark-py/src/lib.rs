@@ -25,6 +25,8 @@ fn run(
     binary_floats: Option<Vec<String>>,
     number_format: Option<&str>,
 ) -> PyResult<String> {
+    // The option is read before the method and the input: `fairmark._core._number_format`
+    // relies on it to obtain the engine's report for an unknown format with an empty run.
     let options = fairmark_core::RunOptions::new(binary_floats.unwrap_or_default(), number_format)
         .map_err(engine_error)?;
     fairmark_core::run_with(method, input_json, &options)

@@ -70,11 +70,12 @@ _REPORT_DEFAULTS: dict[str, Any] = {
 }
 
 
-def _encode(obj: Any) -> Any:
+def _encode(obj: Any, decimal_separator: str = ".") -> Any:
     if isinstance(obj, Decimal):
         # Fixed-point notation, exact: Decimal("1E-7") -> "0.0000001". The engine also reads
         # an exponent with a sign (ADR 0014 G7), but plain digits are what an analyst reads.
-        return format(obj, "f")
+        # The separator is that of the declared number format, given by the engine.
+        return format(obj, "f").replace(".", decimal_separator)
     if isinstance(obj, datetime):
         raise TypeError("pass a datetime.date (calendar date), not a datetime: dates carry no time")
     if isinstance(obj, date):
@@ -485,29 +486,6 @@ def _non_finite_as_text(value: Any) -> Any:
     return value
 
 
-def _key(key: Any) -> str:
-    """A mapping key as JSON text, as ``json.dumps`` writes it."""
-    return json.dumps({key: None}, default=_encode)[1:-7]
-
-
-def _with_numbers(value: Any) -> str:
-    """``value`` as JSON text in which every finite ``Decimal`` and ``float`` is a JSON number
-    written with its exact digits (``Decimal`` in plain notation, a float as its shortest
-    representation) instead of a string. A JSON number is read the same way in every number
-    format (SPEC-0014 R34), whereas a string is read in the declared one: under ``it`` the text
-    ``"1.500"`` is 1500, not one and a half. A non-finite value is written as text, which the
-    engine refuses at its pointer."""
-    if isinstance(value, Decimal):
-        return format(value, "f") if value.is_finite() else json.dumps(format(value, "f"))
-    if isinstance(value, float):
-        return repr(value) if math.isfinite(value) else json.dumps(repr(value))
-    if isinstance(value, Mapping):
-        return "{" + ", ".join(f"{_key(k)}: {_with_numbers(v)}" for k, v in value.items()) + "}"
-    if isinstance(value, list | tuple):
-        return "[" + ", ".join(_with_numbers(v) for v in value) + "]"
-    return json.dumps(value, default=_encode)
-
-
 def _run_text(
     method: str,
     inputs: Mapping[str, Any] | str,
@@ -520,17 +498,20 @@ def _run_text(
     shortest decimal text (``_encode``), so no value and no ``meta.input_hash`` changes. JSON
     text holds no float: its numbers are read exactly (ADR 0014 G7).
 
-    ``number_format`` is passed to the engine as text, unread (SPEC-0014 R34). Under a format
-    other than ``standard`` a ``Decimal`` or a float of a mapping input is sent as a JSON
-    number (``_with_numbers``), so that it keeps its value whatever the format."""
+    ``number_format`` is passed to the engine as text, unread (SPEC-0014 R34). A ``Decimal``
+    of a mapping input is written as a string in that format, with the decimal separator the
+    engine gives for it (``"0,05"`` under ``it``), and a float as a JSON number, which every
+    format reads alike: the engine reads both to the same value as under ``standard``, so the
+    result and ``meta.input_hash`` do not depend on the format (R37)."""
     if isinstance(inputs, str):
         payload, found = inputs, []
     else:
         found = float_pointers(inputs)
-        if number_format in (None, _STANDARD):
-            payload = json.dumps(_non_finite_as_text(dict(inputs)), default=_encode)
-        else:
-            payload = _with_numbers(dict(inputs))
+        separator = _number_format(number_format or _STANDARD)["decimal_separator"]
+        payload = json.dumps(
+            _non_finite_as_text(dict(inputs)),
+            default=functools.partial(_encode, decimal_separator=separator),
+        )
     pointers = list(dict.fromkeys([*binary_floats, *found]))
     try:
         return _engine.run(method, payload, pointers, number_format)
