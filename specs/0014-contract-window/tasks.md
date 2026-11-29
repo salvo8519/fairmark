@@ -187,7 +187,7 @@ B adapters (`crates/fairmark-cli/`, `crates/fairmark-py/`, `python/fairmark/`,
   `/translate`, glossary terms [R29, R34 to R38]
 
 ### Verification
-- [ ] T33 `uv run just check`, `uv run just docs`; `schemas/` identical to `main`;
+- [x] T33 `uv run just check`, `uv run just docs`; `schemas/` identical to `main`;
   `contract_window.py compare` identical; one `code-reviewer` pass, every finding fixed; AC6,
   AC26, AC29 to AC33 ticked, AC27 and AC28 in part
 

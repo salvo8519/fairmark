@@ -194,6 +194,7 @@ result = italian.dispatch(name, arguments)            # "1.000,5" is read as 100
 ```
 
 The model never chooses the format: no tool has a `number_format` argument. Under `"it"` the
-tools carry no input examples, which are written in the standard format; the descriptions give
-examples in the Italian format instead. An unknown format
-raises the engine's `FM-E001` report. See [number formats](../reference/number-formats.md).
+tools carry no input examples, which are written in the standard format; the tool description
+gives examples in the Italian format and states that the numbers in the field descriptions are
+written in the standard format. An unknown format raises the engine's `FM-E001` report. See
+[number formats](../reference/number-formats.md).

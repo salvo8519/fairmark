@@ -385,7 +385,7 @@ These points could look like numerical changes. Each one is left to the maintain
 - **AC5** (R6) — Conformance test over every new input schema: every property that is not
   required admits `null`, and every documented default appears as a `default` keyword with a
   value that is not `null`.
-- **AC6** (R7, R8) — Conformance corpus (`"1"`, `"-0.5"`, `"1e-1"`, `"1E+3"`, `"+0.1"`, `".1"`,
+- [x] **AC6** (R7, R8) — Conformance corpus (`"1"`, `"-0.5"`, `"1e-1"`, `"1E+3"`, `"+0.1"`, `".1"`,
   `"1."`, `" 0.1"`, `"1_000"`, `"1,000"`, `"1.000,5"`, `"1e"`, `"--1"` and more): the published
   pattern (checked with a JSON Schema validator), the core reader and the Python, CLI, MCP and
   function-calling channels give the same verdict for each string.
@@ -446,7 +446,7 @@ These points could look like numerical changes. Each one is left to the maintain
 - **AC25** (R33) — Cross-channel test: the same input with the same floats gives identical
   `diagnostics.warnings` and `explain.conventions` through the Python SDK, function calling, the
   MCP server and LangChain.
-- **AC26** (R35) — With `number_format` `it`: `"12.500"` = 12500, `"1.000,5"` = 1000.5,
+- [x] **AC26** (R35) — With `number_format` `it`: `"12.500"` = 12500, `"1.000,5"` = 1000.5,
   `"0,10"` = 0.10, `"-1.234,56"` = -1234.56, `"1000"` = 1000, each without a warning. The
   conventions contain the Italian-format line. `"1,000.5"`, `"0.095"`, `"12.50"` and `"1e-3"`
   are refused with `FM-E001` `type` and a fix.
@@ -455,21 +455,21 @@ These points could look like numerical changes. Each one is left to the maintain
   original with `standard`. Only `explain.conventions` and `meta.number_format` differ.
 - **AC28** (R34, R36) — Without the option, `meta.number_format` is `standard` and no convention
   line is added. JSON numbers in an input run with `it` are read as with `standard`.
-- **AC29** (R34) — `number_format` `fr` (not yet a value) returns `FM-E001` `enum` with `pointer`
+- [x] **AC29** (R34) — `number_format` `fr` (not yet a value) returns `FM-E001` `enum` with `pointer`
   `null` and `expected` `["standard", "it"]`, on every channel.
-- **AC30** (R34 to R38) — Cross-channel test, run once with `standard` and once with `it`: the
+- [x] **AC30** (R34 to R38) — Cross-channel test, run once with `standard` and once with `it`: the
   same input through `fairmark.run`, `fairmark.run_json`, a method helper, the CLI
   `--number-format`, the MCP server started with `--number-format` (stdio and HTTP) and the
   function-calling tools built with `number_format` give identical envelopes and identical error
   reports.
-- **AC31** (R38) — In the tool schemas built with `it`, the pattern of every decimal field
+- [x] **AC31** (R38) — In the tool schemas built with `it`, the pattern of every decimal field
   accepts `"1.000,5"`, `"12500"` and `"0,10"` and refuses `"1,000.5"` (checked with a JSON Schema
   validator). In those built with `standard`, it is the G7 pattern. Each tool description and
   each decimal field description states the format.
-- **AC32** (R38) — A call dispatched through tools built with `it`, with `"1.000,5"`, gives the
+- [x] **AC32** (R38) — A call dispatched through tools built with `it`, with `"1.000,5"`, gives the
   same `value` and `meta.input_hash` as the call through `standard` tools with `"1000.5"`, and
   `meta.number_format` is `it`.
-- **AC33** (R38) — No generated tool schema has a `number_format` argument. A call through `it`
+- [x] **AC33** (R38) — No generated tool schema has a `number_format` argument. A call through `it`
   tools is read as `it` whatever the model writes, and a `standard` string outside the Italian
   grammar is refused with `FM-E001` `type`.
 
