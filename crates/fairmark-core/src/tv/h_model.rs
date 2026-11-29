@@ -21,6 +21,7 @@ use crate::num::{add, div, mul, one_plus, sub};
 #[serde(deny_unknown_fields)]
 pub struct HModelInput {
     /// Flow of the last explicit period, CF_N, in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub last_flow: Decimal,
     /// Growth at the start of the decline, g_s, decimal fraction per period, greater than -1.
     pub short_term_growth: Decimal,
@@ -44,6 +45,7 @@ pub struct HModelInput {
 #[serde(deny_unknown_fields)]
 pub struct HModelTerms {
     /// CF_N, in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub last_flow: Decimal,
     /// g_s, decimal fraction per period.
     pub short_term_growth: Decimal,

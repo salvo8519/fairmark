@@ -30,16 +30,20 @@ pub enum OperatingReturnBase {
 pub struct ProfitabilityIncome {
     /// Revenue of the period, in currency units.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub revenue: Option<Decimal>,
     /// EBITDA of the period, in currency units, as defined in `ebitda_definition` (the EBITDA
     /// margin needs both).
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub ebitda: Option<Decimal>,
     /// EBIT (operating result) of the period, in currency units.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub ebit: Option<Decimal>,
     /// Net income of the period, in currency units.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub net_income: Option<Decimal>,
 }
 
@@ -50,17 +54,21 @@ pub struct ProfitabilityIncome {
 pub struct ProfitabilityBalances {
     /// Shareholders' equity, in currency units. May be negative.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub equity: Option<Decimal>,
     /// Total assets, in currency units.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub total_assets: Option<Decimal>,
     /// Operating invested capital, in currency units. Used when `operating_return_base` is
     /// `invested_capital` (ROI and capital turnover); not used otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub invested_capital: Option<Decimal>,
     /// Debt D of the leverage form, in currency units, on the basis chosen in
     /// `leverage.debt_basis`. Used when `leverage` is given; not used otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub debt: Option<Decimal>,
 }
 
@@ -85,13 +93,16 @@ pub struct LeverageInputs {
     /// Financial charges of the period, in currency units; i = financial charges / D. Absent
     /// or null: not given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub financial_charges: Option<Decimal>,
     /// Income taxes of the period, in currency units; t = taxes / pre-tax income. Absent or
     /// null: not given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub taxes: Option<Decimal>,
     /// Income before taxes of the period, in currency units. Absent or null: not given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub pre_tax_income: Option<Decimal>,
 }
 

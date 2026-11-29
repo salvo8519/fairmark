@@ -314,21 +314,71 @@ pub fn method(id: &str) -> Result<&'static MethodInfo> {
 /// True when `pointer` names, in the input `input` of method `id`, a field that takes a whole
 /// number (an integer of the schema), not a decimal.
 pub(crate) fn takes_whole_number(id: &str, input: &Value, pointer: &str) -> bool {
-    let Ok(info) = method(id) else {
-        return false;
-    };
-    let schema = crate::reading::cached_schema(info.id, || {
+    internal_schema(id)
+        .is_some_and(|schema| crate::reading::takes_whole_number(&schema, input, pointer))
+}
+
+/// The input schema of method `id` as the engine reads it, built once per method: the
+/// published [`input_schema`] with the annotations only the reading uses (the amount marks,
+/// SPEC-0014 R29); `None` for an unknown method.
+pub(crate) fn internal_schema(id: &str) -> Option<std::sync::Arc<Value>> {
+    let info = method(id).ok()?;
+    Some(crate::reading::cached_schema(info.id, || {
         schema_of(info.id)
             .and_then(|s| serde_json::to_value(s).ok())
             .unwrap_or(Value::Null)
-    });
-    crate::reading::takes_whole_number(&schema, input, pointer)
+    }))
 }
 
-/// JSON Schema (2020-12) of a method's input.
+/// For an analysis `id`, the input schema of the method its input names and the value of
+/// `base_input`, which that method reads; `None` for any other method, or when the input names
+/// no known method or holds no `base_input`.
+pub(crate) fn base_input<'a>(
+    id: &str,
+    input: &'a Value,
+) -> Option<(std::sync::Arc<Value>, &'a Value)> {
+    if !id.starts_with("analysis.") {
+        return None;
+    }
+    let schema = internal_schema(input.get("method")?.as_str()?)?;
+    Some((schema, input.get(crate::reading::BASE_INPUT)?))
+}
+
+/// JSON Schema (2020-12) of a method's input, as published (see [`published`]).
 pub fn input_schema(id: &str) -> Result<Value> {
     let schema = schema_of(id).ok_or_else(|| FairmarkError::UnknownMethod(id.to_owned()))?;
-    serde_json::to_value(schema).map_err(|e| FairmarkError::InvalidInput(e.to_string()))
+    serde_json::to_value(schema)
+        .map(published)
+        .map_err(|e| FairmarkError::InvalidInput(e.to_string()))
+}
+
+use crate::reading::UNIT_ANNOTATION;
+
+/// The input schema the engine reads, as it is published: without the annotations that the
+/// method versions of SPEC-0014 publish with their version bump, so that the snapshots of the
+/// current versions (`schemas/`), the Python SDK and the tool builders do not change before it
+/// (plan of SPEC-0014, decision P10). Today the amount marks ([`UNIT_ANNOTATION`]); the version
+/// bump of PR 4 deletes this removal.
+fn published(schema: Value) -> Value {
+    without_unit_annotation(schema)
+}
+
+/// `schema` without [`UNIT_ANNOTATION`] at any depth. A type shared by an input and an output
+/// (a line of the liquidation, a dated cash flow) carries the mark of its input fields, which
+/// classifies input fields only (SPEC-0014 R29): an output schema never carries it.
+fn without_unit_annotation(mut schema: Value) -> Value {
+    fn strip(node: &mut Value) {
+        match node {
+            Value::Object(map) => {
+                map.shift_remove(UNIT_ANNOTATION);
+                map.values_mut().for_each(strip);
+            }
+            Value::Array(items) => items.iter_mut().for_each(strip),
+            _ => {}
+        }
+    }
+    strip(&mut schema);
+    schema
 }
 
 /// JSON Schema (2020-12) of a method's output: the `value` of its result envelope, as the
@@ -341,7 +391,9 @@ pub fn input_schema(id: &str) -> Result<Value> {
 /// is additive (ADR 0014 G8).
 pub fn output_schema(id: &str) -> Result<Value> {
     let schema = output_schema_of(id).ok_or_else(|| FairmarkError::UnknownMethod(id.to_owned()))?;
-    serde_json::to_value(schema).map_err(|e| FairmarkError::InvalidInput(e.to_string()))
+    serde_json::to_value(schema)
+        .map(without_unit_annotation)
+        .map_err(|e| FairmarkError::InvalidInput(e.to_string()))
 }
 
 /// JSON Schema (2020-12) of a method's whole result envelope (`method`, `value`, `explain`,
@@ -355,8 +407,9 @@ pub fn output_schema(id: &str) -> Result<Value> {
 /// version, `x-fairmark-envelope-version` (SPEC-0012), snapshotted as `schemas/envelope/v<N>.json`.
 pub fn result_schema(id: &str) -> Result<Value> {
     let schema = result_schema_of(id).ok_or_else(|| FairmarkError::UnknownMethod(id.to_owned()))?;
-    let mut result =
-        serde_json::to_value(schema).map_err(|e| FairmarkError::InvalidInput(e.to_string()))?;
+    let mut result = serde_json::to_value(schema)
+        .map(without_unit_annotation)
+        .map_err(|e| FairmarkError::InvalidInput(e.to_string()))?;
     let mut error = error_schema();
     let error_defs = error
         .as_object_mut()
@@ -569,11 +622,18 @@ fn execute<M: Method>(input_json: &str, source: Source, options: &RunOptions) ->
     // A decimal with more digits than a `Decimal` holds is rounded as it is read; the caller is
     // told, once, here for every method and adapter (ADR 0014 G7), with warning FM-W001.
     // Values an analysis builds (`Source::Engine`) come from an input already reported.
+    // An amount written as one Italian thousands group is read as written and the caller is
+    // told, with warning FM-W018 (SPEC-0014 R29). The order is that of decision P9: the
+    // method's warnings, then FM-W001, FM-W018 and FM-W017, each by pointer.
     if source == Source::Caller {
-        for (pointer, message) in rounded_on_reading(M::ID, input_json) {
+        let findings = read_findings(M::ID, input_json);
+        for (pointer, message) in findings.rounded {
             explain.warn(WarningCode::RoundedOnReading, Some(pointer), message);
         }
-        for (pointer, message) in binary_floats(input_json, &options.binary_floats) {
+        for (pointer, message) in findings.thousands_groups {
+            explain.warn(WarningCode::ItalianThousandsGroup, Some(pointer), message);
+        }
+        for (pointer, message) in binary_floats(M::ID, input_json, &options.binary_floats) {
             explain.warn(WarningCode::ArrivedAsBinaryFloat, Some(pointer), message);
         }
     }
@@ -599,58 +659,59 @@ fn execute<M: Method>(input_json: &str, source: Source, options: &RunOptions) ->
     serde_json::to_value(envelope).map_err(|e| FairmarkError::InvalidInput(e.to_string()))
 }
 
-/// The decimals of `input_json` that reading rounds, for method `id`, as `(pointer, message)`
-/// of warning FM-W001, ordered by pointer so that the order of the keys of the input changes
-/// nothing (SPEC-0012 R13); for an analysis, also those of its `base_input`, read by the method
-/// it names and located under `/base_input`.
-fn rounded_on_reading(id: &str, input_json: &str) -> Vec<(String, String)> {
+/// What reading reports about the decimals of `input_json` for method `id`
+/// ([`crate::reading::ReadFindings`]: warnings FM-W001 and FM-W018), each list ordered by
+/// pointer so that the order of the keys of the input changes nothing (SPEC-0012 R13); for an
+/// analysis, also those of its `base_input`, read by the method it names and located under
+/// `/base_input`. Goal seek replaces the value of its variable in `base_input`: that value is
+/// never used, so nothing is reported for it (final review of #279).
+fn read_findings(id: &str, input_json: &str) -> crate::reading::ReadFindings {
+    let mut found = crate::reading::ReadFindings::default();
     let Ok(input) = serde_json::from_str::<Value>(input_json) else {
-        return Vec::new();
+        return found;
     };
-    let schema_of_method = |id: &str| {
-        method(id).ok().map(|info| {
-            crate::reading::cached_schema(info.id, || {
-                schema_of(info.id)
-                    .and_then(|s| serde_json::to_value(s).ok())
-                    .unwrap_or(Value::Null)
-            })
-        })
-    };
-    let mut found = Vec::new();
-    if let Some(schema) = schema_of_method(id) {
-        found.extend(crate::reading::rounded_on_reading(&schema, &input, ""));
+    if let Some(schema) = internal_schema(id) {
+        found = crate::reading::read_findings(&schema, &input, "");
     }
-    if id.starts_with("analysis.") {
-        if let (Some(inner), Some(base)) = (input["method"].as_str(), input.get("base_input")) {
-            if let Some(schema) = schema_of_method(inner) {
-                // Goal seek replaces the value of its variable in `base_input`: that value is
-                // never used, so its rounding is not reported (final review of #279).
-                let replaced = (id == "analysis.goal_seek")
-                    .then(|| input["variable_pointer"].as_str())
-                    .flatten()
-                    .map(|v| format!("/base_input{v}"));
-                found.extend(
-                    crate::reading::rounded_on_reading(&schema, base, "/base_input")
-                        .into_iter()
-                        .filter(|(pointer, _)| replaced.as_deref() != Some(pointer.as_str())),
-                );
-            }
-        }
+    if let Some((schema, base)) = base_input(id, &input) {
+        let replaced = replaced_value(id, &input);
+        let used = |(pointer, _): &(String, String)| replaced.as_deref() != Some(pointer.as_str());
+        let inner = crate::reading::read_findings(&schema, base, "/base_input");
+        found.rounded.extend(inner.rounded.into_iter().filter(used));
+        found
+            .thousands_groups
+            .extend(inner.thousands_groups.into_iter().filter(used));
     }
-    found.sort_by(|a, b| crate::diagnostics::pointer_cmp(&a.0, &b.0));
+    for list in [&mut found.rounded, &mut found.thousands_groups] {
+        list.sort_by(|a, b| crate::diagnostics::pointer_cmp(&a.0, &b.0));
+    }
     found
 }
 
+/// The pointer of the value of `base_input` that goal seek replaces with its variable: that
+/// value is never used, so no reading warning names it (final review of #279).
+fn replaced_value(id: &str, input: &Value) -> Option<String> {
+    (id == "analysis.goal_seek")
+        .then(|| input["variable_pointer"].as_str())
+        .flatten()
+        .map(|v| format!("/base_input{v}"))
+}
+
 /// `(pointer, message)` of warning FM-W017 for each pointer of `pointers` that names a value of
-/// the input, once, ordered by pointer (SPEC-0012 R13, decision 15 of 2026-11-17).
-fn binary_floats(input_json: &str, pointers: &[String]) -> Vec<(String, String)> {
+/// the input, once, ordered by pointer (SPEC-0012 R13, decision 15 of 2026-11-17); as for
+/// FM-W001 and FM-W018, not for the value goal seek replaces.
+fn binary_floats(id: &str, input_json: &str, pointers: &[String]) -> Vec<(String, String)> {
     if pointers.is_empty() {
         return Vec::new();
     }
     let Ok(input) = serde_json::from_str::<Value>(input_json) else {
         return Vec::new();
     };
-    let mut sorted: Vec<&String> = pointers.iter().collect();
+    let replaced = replaced_value(id, &input);
+    let mut sorted: Vec<&String> = pointers
+        .iter()
+        .filter(|p| replaced.as_deref() != Some(p.as_str()))
+        .collect();
     sorted.sort_by(|a, b| crate::diagnostics::pointer_cmp(a, b));
     sorted.dedup();
     sorted
@@ -660,9 +721,9 @@ fn binary_floats(input_json: &str, pointers: &[String]) -> Vec<(String, String)>
                 (
                     p.clone(),
                     format!(
-                        "`{p}` arrived as a binary floating-point number ({v}): a JSON number may \
-                         have lost digits before Fairmark read it; send decimals as strings, for \
-                         example \"0.095\", to keep every digit"
+                        "`{p}` arrived as a binary floating-point number ({v}), which may have \
+                         lost digits before Fairmark read it; send decimals as strings, for \
+                         example \"0.095\", or in Python as `Decimal`, to keep every digit"
                     ),
                 )
             })
@@ -2362,5 +2423,434 @@ mod tests {
         }
         assert!(checked > pick(1700, 700), "{checked}");
         assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    /// The JSON pointer of every member of every object of `value`, at any depth, and of every
+    /// element of every array, in document order: `(pointer, is_member)`.
+    fn positions(value: &Value, at: &str, out: &mut Vec<(String, bool)>) {
+        match value {
+            Value::Object(map) => {
+                for (k, v) in map {
+                    let p = format!("{at}/{}", k.replace('~', "~0").replace('/', "~1"));
+                    out.push((p.clone(), true));
+                    positions(v, &p, out);
+                }
+            }
+            Value::Array(items) => {
+                for (i, v) in items.iter().enumerate() {
+                    let p = format!("{at}/{i}");
+                    out.push((p.clone(), false));
+                    positions(v, &p, out);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// What a caller receives for `input`: the result envelope, or the error report.
+    fn outcome(id: &str, input: &Value) -> Value {
+        match run(id, &input.to_string()) {
+            Ok(out) => out,
+            Err(e) => serde_json::json!({"error": e.to_report()}),
+        }
+    }
+
+    /// The entries of an error outcome: the report itself, or each of its `errors`.
+    fn entries(outcome: &Value) -> Vec<&Value> {
+        let Some(report) = outcome.get("error") else {
+            return Vec::new();
+        };
+        match report["errors"].as_array() {
+            Some(errors) if !errors.is_empty() => errors.iter().collect(),
+            _ => vec![report],
+        }
+    }
+
+    /// SPEC-0014 AC1, AC2 and AC4 (R1 to R3, R5): on every golden input, each member of every
+    /// object, at any depth (`base_input` of an analysis included), set to `null` gives exactly
+    /// what the same input without the key gives: the same envelope, `meta.defaults_applied`
+    /// and `meta.input_hash` included, for a member that is not required; the same error report,
+    /// `FM-E001` `missing` at the member's pointer with the fix of a missing field, for a
+    /// required one.
+    #[test]
+    fn a_null_member_reads_as_an_absent_key() {
+        let mut failures = Vec::new();
+        let (mut optional, mut required) = (0u32, 0u32);
+        for (name, id, input) in golden_results() {
+            let mut all = Vec::new();
+            positions(&input, "", &mut all);
+            for (at, _) in all.into_iter().filter(|(_, member)| *member) {
+                let absent = outcome(&id, &with(&input, &at, &None));
+                let null = outcome(&id, &with(&input, &at, &Some(Value::Null)));
+                let missing = entries(&absent)
+                    .iter()
+                    .any(|e| e["pointer"] == at.as_str() && e["reason"] == "missing");
+                if missing {
+                    required += 1;
+                } else if absent.get("error").is_none() {
+                    optional += 1;
+                }
+                if null != absent {
+                    let hash = |o: &Value| o["meta"]["input_hash"].clone();
+                    failures.push(format!(
+                        "{name} {at}: null {} the absent key{}",
+                        if missing {
+                            "is not reported as"
+                        } else {
+                            "differs from"
+                        },
+                        if hash(&null) == hash(&absent) {
+                            String::new()
+                        } else {
+                            " (input_hash differs)".to_owned()
+                        }
+                    ));
+                }
+            }
+        }
+        assert!(optional > pick(500, 40), "{optional}");
+        assert!(required > pick(500, 40), "{required}");
+        assert!(
+            failures.is_empty(),
+            "{} failures:\n{}",
+            failures.len(),
+            failures.join("\n")
+        );
+    }
+
+    /// The array elements whose `null` keeps its meaning of `statements.reorganise` v2 until
+    /// v3 (decision P11): "does not apply" in `amounts`, "not given" in `interest_cost`.
+    fn null_element_has_a_meaning(id: &str, at: &str) -> bool {
+        let tokens: Vec<&str> = at.split('/').collect();
+        id == "statements.reorganise"
+            && matches!(
+                tokens.as_slice(),
+                ["", "adjustments", _, "amounts" | "interest_cost", _]
+            )
+    }
+
+    /// SPEC-0014 AC3 (R4): on every golden input, an array element set to `null` is refused
+    /// with `FM-E001` `type` at the element's pointer, in every method with an array input,
+    /// except the elements of `statements.reorganise` v2 that give `null` a meaning (decision
+    /// P11).
+    #[test]
+    fn a_null_array_element_is_refused_at_its_pointer() {
+        let mut failures = Vec::new();
+        let mut checked = 0u32;
+        for (name, id, input) in golden_results() {
+            let mut all = Vec::new();
+            positions(&input, "", &mut all);
+            for (at, _) in all.into_iter().filter(|(_, member)| !*member) {
+                if null_element_has_a_meaning(&id, &at) {
+                    continue;
+                }
+                let null = outcome(&id, &with(&input, &at, &Some(Value::Null)));
+                checked += 1;
+                let refused = entries(&null)
+                    .iter()
+                    .any(|e| e["pointer"] == at.as_str() && e["reason"] == "type");
+                if !refused {
+                    failures.push(format!("{name} {at}: {}", null.get("error").is_some()));
+                }
+            }
+        }
+        assert!(checked > pick(500, 20), "{checked}");
+        assert!(
+            failures.is_empty(),
+            "{} failures:\n{}",
+            failures.len(),
+            failures.join("\n")
+        );
+    }
+
+    /// The descriptions that give a field the unit of another field or of a series (SPEC-0014
+    /// inventory, "uncertain"): such a field is never classified as an amount.
+    const UNIT_ELSEWHERE: [&str; 4] = [
+        "in its units",
+        "in the output's units",
+        "in the variable's units",
+        "units of the series",
+    ];
+
+    /// Decision P19: the cash flows of `tvm.npv`, `tvm.irr` and `tvm.mirr` are amounts whose
+    /// descriptions do not yet state "in currency units". PR 4 of SPEC-0014 adds the words with
+    /// the version bump and removes this exception.
+    const MARKED_WITHOUT_UNIT: [(&str, &str); 3] = [
+        ("tvm.irr", "/cash_flows"),
+        ("tvm.mirr", "/cash_flows"),
+        ("tvm.npv", "/cash_flows"),
+    ];
+
+    /// `node` with its `$ref` (to `#/$defs/...`) followed.
+    fn resolved<'a>(root: &'a Value, node: &'a Value) -> &'a Value {
+        let mut node = node;
+        for _ in 0..32 {
+            match node
+                .get("$ref")
+                .and_then(Value::as_str)
+                .and_then(|r| r.strip_prefix('#'))
+                .and_then(|r| root.pointer(r))
+            {
+                Some(target) => node = target,
+                None => break,
+            }
+        }
+        node
+    }
+
+    /// True for the schema of a decimal, of an optional decimal or of a list of them.
+    fn holds_decimals(root: &Value, node: &Value) -> bool {
+        let node = resolved(root, node);
+        if node.get("pattern").and_then(Value::as_str)
+            == Some(crate::reading::SCHEMA_DECIMAL_PATTERN)
+        {
+            return true;
+        }
+        if let Some(items) = node.get("items") {
+            return holds_decimals(root, items);
+        }
+        let branches: Vec<&Value> = ["anyOf", "oneOf"]
+            .iter()
+            .filter_map(|k| node.get(*k).and_then(Value::as_array))
+            .flatten()
+            .filter(|b| resolved(root, b).get("type") != Some(&Value::from("null")))
+            .collect();
+        !branches.is_empty() && branches.iter().all(|b| holds_decimals(root, b))
+    }
+
+    /// Every property of `node` and of the objects within it, at every path where it can be
+    /// given: `(path, property schema)`, the path written from the input root with `*` for an
+    /// array element and the branches of a choice at the path of the choice. `within` holds the
+    /// schema nodes being walked, so that a recursive schema is walked once.
+    fn properties_of<'a>(
+        root: &'a Value,
+        node: &'a Value,
+        at: &str,
+        within: &mut Vec<*const Value>,
+        out: &mut Vec<(String, &'a Value)>,
+    ) {
+        let node = resolved(root, node);
+        if within.contains(&(node as *const Value)) {
+            return;
+        }
+        within.push(node);
+        for (key, property) in node
+            .get("properties")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten()
+        {
+            let path = format!("{at}/{key}");
+            out.push((path.clone(), property));
+            properties_of(root, property, &path, within, out);
+        }
+        if let Some(items) = node.get("items") {
+            properties_of(root, items, &format!("{at}/*"), within, out);
+        }
+        if let Some(extra) = node.get("additionalProperties").filter(|a| a.is_object()) {
+            properties_of(root, extra, &format!("{at}/{{}}"), within, out);
+        }
+        for key in ["anyOf", "oneOf", "allOf"] {
+            for branch in node
+                .get(key)
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
+                properties_of(root, branch, at, within, out);
+            }
+        }
+        within.pop();
+    }
+
+    /// True when the schema node carries the amount mark of SPEC-0014 R29.
+    fn marked_as_amount(node: &Value) -> bool {
+        node.get(UNIT_ANNOTATION).and_then(Value::as_str) == Some(crate::reading::AMOUNT_UNIT)
+    }
+
+    /// True when any node of `value` has the key `name`.
+    fn has_key(value: &Value, name: &str) -> bool {
+        match value {
+            Value::Object(map) => map.contains_key(name) || map.values().any(|v| has_key(v, name)),
+            Value::Array(items) => items.iter().any(|v| has_key(v, name)),
+            _ => false,
+        }
+    }
+
+    /// SPEC-0014 AC34 in part (R29, decision P10): in the internal input schema of every method,
+    /// a decimal field is marked `x-fairmark-unit: "amount"` if and only if its description
+    /// states currency units and does not give it the unit of another field; the only marked
+    /// fields without the words are those of [`MARKED_WITHOUT_UNIT`]. The published input schema
+    /// carries no mark until the version bump of PR 4, so `schemas/` does not change; an output
+    /// schema never carries one.
+    #[test]
+    fn amount_fields_are_marked_by_their_unit() {
+        let mut failures = Vec::new();
+        let mut marked = 0u32;
+        for info in METHODS {
+            let schema = serde_json::to_value(schema_of(info.id).unwrap()).unwrap();
+            let mut all = Vec::new();
+            properties_of(&schema, &schema, "", &mut Vec::new(), &mut all);
+            for (path, property) in all {
+                let description = property
+                    .get("description")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+                    .to_lowercase();
+                let exception = MARKED_WITHOUT_UNIT.contains(&(info.id, path.as_str()));
+                let amount = holds_decimals(&schema, property)
+                    && description.contains("currency unit")
+                    && !UNIT_ELSEWHERE.iter().any(|m| description.contains(m));
+                let is_marked = marked_as_amount(property);
+                marked += u32::from(is_marked);
+                if is_marked != (amount || exception) {
+                    failures.push(format!(
+                        "{} {path}: marked {is_marked}, amount by its description {amount}",
+                        info.id
+                    ));
+                }
+                if exception && description.contains("currency unit") {
+                    failures.push(format!(
+                        "{} {path}: states currency units, remove it from the exceptions",
+                        info.id
+                    ));
+                }
+            }
+            if has_key(&input_schema(info.id).unwrap(), UNIT_ANNOTATION) {
+                failures.push(format!("{}: the published input schema is marked", info.id));
+            }
+            if has_key(&output_schema(info.id).unwrap(), UNIT_ANNOTATION)
+                || has_key(&result_schema(info.id).unwrap(), UNIT_ANNOTATION)
+            {
+                failures.push(format!("{}: an output schema is marked", info.id));
+            }
+        }
+        assert!(marked > 200, "{marked}");
+        assert!(
+            failures.is_empty(),
+            "{} failures:\n{}",
+            failures.len(),
+            failures.join("\n")
+        );
+    }
+
+    /// The paths of the fields marked as amounts in the internal input schema of `id`, written
+    /// as [`properties_of`] writes them.
+    fn marked_paths(id: &str) -> std::collections::BTreeSet<String> {
+        let Some(schema) = schema_of(id) else {
+            return Default::default();
+        };
+        let schema = serde_json::to_value(schema).unwrap();
+        let mut all = Vec::new();
+        properties_of(&schema, &schema, "", &mut Vec::new(), &mut all);
+        all.into_iter()
+            .filter(|(_, property)| marked_as_amount(property))
+            .map(|(path, _)| path)
+            .collect()
+    }
+
+    /// True when the field at `at` of the input `input` of method `id` is marked as an amount:
+    /// the element of a marked list included, and under `/base_input` the field of the method
+    /// an analysis names.
+    fn is_marked_amount(
+        marks: &std::collections::BTreeMap<&str, std::collections::BTreeSet<String>>,
+        id: &str,
+        input: &Value,
+        at: &str,
+    ) -> bool {
+        let (id, at) = match at.strip_prefix("/base_input") {
+            Some(rest) if id.starts_with("analysis.") && rest.starts_with('/') => {
+                (input["method"].as_str().unwrap_or_default(), rest)
+            }
+            _ => (id, at),
+        };
+        let path: String = at
+            .split('/')
+            .skip(1)
+            .map(|t| {
+                if !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit()) {
+                    "/*".to_owned()
+                } else {
+                    format!("/{}", t.replace("~1", "/").replace("~0", "~"))
+                }
+            })
+            .collect();
+        let Some(marked) = marks.get(id) else {
+            return false;
+        };
+        marked.contains(&path)
+            || path
+                .strip_suffix("/*")
+                .is_some_and(|list| marked.contains(list))
+    }
+
+    /// The pointers of the FM-W018 warnings of a result.
+    fn thousands_group_warnings(result: &Value) -> std::collections::BTreeSet<String> {
+        result["diagnostics"]["warnings"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|w| w["code"] == "FM-W018")
+            .filter_map(|w| w["pointer"].as_str().map(str::to_owned))
+            .collect()
+    }
+
+    /// SPEC-0014 AC34 in part (R29): over the golden inputs of every method, each decimal
+    /// string set in turn to one Italian thousands group (`"1.000"`) raises `FM-W018` at its
+    /// pointer exactly when the field is marked as an amount, and nowhere else; goal seek never
+    /// warns for the value of its variable, which it replaces.
+    #[test]
+    fn a_thousands_group_is_warned_exactly_at_the_marked_fields() {
+        let mut failures = Vec::new();
+        let (mut warned, mut silent) = (0u32, 0u32);
+        let marks = METHODS.iter().map(|m| (m.id, marked_paths(m.id))).collect();
+        for (name, id, input) in golden_results() {
+            let Ok(out) = run(&id, &input.to_string()) else {
+                continue;
+            };
+            let before = thousands_group_warnings(&out);
+            let replaced = (id == "analysis.goal_seek")
+                .then(|| input["variable_pointer"].as_str())
+                .flatten()
+                .map(|v| format!("/base_input{v}"));
+            let mut all = Vec::new();
+            leaves(&input, String::new(), &mut all);
+            for (at, leaf) in all {
+                if !matches!(&leaf, Value::String(s) if crate::reading::is_decimal_text(s)) {
+                    continue;
+                }
+                let Ok(out) = run(
+                    &id,
+                    &with(&input, &at, &Some(Value::from("1.000"))).to_string(),
+                ) else {
+                    continue;
+                };
+                let marked = is_marked_amount(&marks, &id, &input, &at)
+                    && replaced.as_deref() != Some(at.as_str());
+                let mut expected = before.clone();
+                expected.remove(&at);
+                if marked {
+                    expected.insert(at.clone());
+                    warned += 1;
+                } else {
+                    silent += 1;
+                }
+                let found = thousands_group_warnings(&out);
+                if found != expected {
+                    failures.push(format!("{name} {at}: {found:?}, expected {expected:?}"));
+                }
+            }
+        }
+        assert!(warned > pick(1000, 40), "{warned}");
+        assert!(silent > pick(500, 20), "{silent}");
+        assert!(
+            failures.is_empty(),
+            "{} failures:\n{}",
+            failures.len(),
+            failures.join("\n")
+        );
     }
 }

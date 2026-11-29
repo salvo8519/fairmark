@@ -47,7 +47,7 @@ fn series() -> Value {
 
 #[test]
 fn a_wrong_kind_of_value_for_a_choice_is_named_with_its_values() {
-    for bad in [json!(true), json!(5), json!(null)] {
+    for bad in [json!(true), json!(5)] {
         let mut input = annuity();
         input["timing"] = bad.clone();
         let r = report("tvm.annuity", &input);
@@ -56,6 +56,13 @@ fn a_wrong_kind_of_value_for_a_choice_is_named_with_its_values() {
         assert_eq!(r["expected"], json!(["ordinary", "due"]), "{bad}");
         assert!(!r["message"].as_str().unwrap().contains(" line "), "{r:#}");
     }
+    // SPEC-0014 R3: `null` for the required choice is the field not given.
+    let mut input = annuity();
+    input["timing"] = json!(null);
+    let r = report("tvm.annuity", &input);
+    assert_eq!(r["pointer"], "/timing", "{r:#}");
+    assert_eq!(r["reason"], "missing");
+    assert_eq!(r["fix"], "add the required field `timing`");
 }
 
 #[test]

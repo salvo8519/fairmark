@@ -384,4 +384,28 @@ fn goal_seek_does_not_warn_for_the_value_its_variable_replaces() {
         "{}",
         w[0]
     );
+    // The same holds for a value reported as a binary float (FM-W017): nothing for the value
+    // the variable replaces, a warning for another value of `base_input`.
+    let floats = |pointers: &[&str]| fairmark_core::RunOptions {
+        binary_floats: pointers.iter().map(|p| (*p).to_owned()).collect(),
+    };
+    let float_warnings = |result: &Value| -> Vec<String> {
+        result["diagnostics"]["warnings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|w| w["code"] == "FM-W017")
+            .map(|w| w["pointer"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    input["base_input"]["payment"] = json!("2000");
+    let text = input.to_string();
+    let run_floats = |pointers: &[&str]| {
+        fairmark_core::run_with("analysis.goal_seek", &text, &floats(pointers)).unwrap()
+    };
+    assert!(float_warnings(&run_floats(&["/base_input/rate"])).is_empty());
+    assert_eq!(
+        float_warnings(&run_floats(&["/base_input/rate", "/base_input/payment"])),
+        ["/base_input/payment"]
+    );
 }

@@ -84,6 +84,7 @@ pub struct NpvInput {
     /// Discount rate per period as a decimal fraction (0.10 = 10%).
     pub rate: Decimal,
     /// Cash flows; the first one occurs at t = 0 (no discounting).
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub cash_flows: Vec<Decimal>,
 }
 
@@ -149,6 +150,7 @@ pub fn npv(input: &NpvInput) -> Result<(NpvOutput, Explain)> {
 #[serde(deny_unknown_fields)]
 pub struct IrrInput {
     /// Cash flows; the first one occurs at t = 0. Needs at least one sign change.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub cash_flows: Vec<Decimal>,
     /// Starting point for Newton's method, decimal fraction per period, greater than -1
     /// (-100%). Default: 0.10.
@@ -589,6 +591,7 @@ impl PeriodTiming {
 #[serde(deny_unknown_fields)]
 pub struct PresentValueInput {
     /// Cash flows of periods 1, 2, ..., n, in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub cash_flows: Vec<Decimal>,
     /// One discount rate for every period, decimal fraction per period. Give exactly one of
     /// `rate` and `period_rates`.
@@ -778,6 +781,7 @@ pub struct DatedCashFlow {
     /// Date of the flow (ISO 8601).
     pub date: Date,
     /// Amount in currency units; negative for payments, positive for receipts.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub amount: Decimal,
 }
 
@@ -1172,6 +1176,7 @@ pub fn xirr(input: &XirrInput) -> Result<(XirrOutput, Explain)> {
 #[serde(deny_unknown_fields)]
 pub struct MirrInput {
     /// Periodic cash flows; the first one occurs at t = 0. At least one positive and one negative.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub cash_flows: Vec<Decimal>,
     /// Rate paid on the money invested (applied to negative flows), decimal fraction per period.
     pub finance_rate: Decimal,
@@ -1324,6 +1329,7 @@ pub enum AnnuityTiming {
 #[serde(deny_unknown_fields)]
 pub struct AnnuityInput {
     /// First payment, in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub payment: Decimal,
     /// Discount rate per period, decimal fraction.
     pub rate: Decimal,
@@ -1517,6 +1523,7 @@ pub fn annuity(input: &AnnuityInput) -> Result<(AnnuityOutput, Explain)> {
 #[serde(deny_unknown_fields)]
 pub struct PerpetuityInput {
     /// First payment, in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub payment: Decimal,
     /// Discount rate per period, decimal fraction; must exceed `growth`.
     pub rate: Decimal,
@@ -1643,11 +1650,13 @@ pub struct FutureValueInput {
     /// Amount at t = 0, in currency units, accumulated to t = n. Default: 0. Give at least one
     /// of `present_value` and `payment`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub present_value: Option<Decimal>,
     /// Level payment of every period, in currency units. Default: 0. An amount of the same sign
     /// as the present value accumulates in the same direction; a negative amount is a
     /// withdrawal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub payment: Option<Decimal>,
     /// Rate per period, decimal fraction (0.01 = 1% per period). No annual-rate conversion: for
     /// an annual rate, convert it first (`rates.convert`) and divide by the periods per year.

@@ -23,7 +23,8 @@ print(r.terminal["terminal_value"])   # 1530
 ```
 
 Values are Python `Decimal`s. Pass numbers as strings or `Decimal` to keep them exact;
-floats are accepted and converted through their shortest representation (`0.1` → `"0.1"`).
+floats are accepted and converted through their shortest representation (`0.1` → `"0.1"`), each
+with warning `FM-W017` in `diagnostics.warnings`.
 
 ## See how it was computed
 

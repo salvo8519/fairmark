@@ -1142,8 +1142,6 @@ pub struct CompactErrorReport {
 /// custom refusal gets a variant here, never a text matched elsewhere.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CustomRefusal {
-    /// `null` for a defaulted field of the DCF, which takes its default only when left out.
-    NullNotAccepted,
     /// A non-recurring adjustment of D18 or D19, which are fixed in the investing result
     /// (SPEC-0005 R17); the producer writes the aggregate before the text.
     FixedAggregate,
@@ -1157,8 +1155,7 @@ pub(crate) enum CustomRefusal {
 
 impl CustomRefusal {
     /// Every refusal, for the registry's lookup.
-    pub(crate) const ALL: [Self; 4] = [
-        Self::NullNotAccepted,
+    pub(crate) const ALL: [Self; 3] = [
         Self::FixedAggregate,
         Self::TechniqueKeys,
         Self::DuplicateKey,
@@ -1167,9 +1164,6 @@ impl CustomRefusal {
     /// The fixed text of the refusal, written by its producer.
     pub(crate) const fn text(self) -> &'static str {
         match self {
-            Self::NullNotAccepted => {
-                "null is not accepted: leave the field out to use the default, or give a value"
-            }
             Self::FixedAggregate => {
                 "cannot be moved by an adjustment: D18 and D19 are fixed in the investing result \
                  (SPEC-0005 R17, Decision 17); remove the adjustment, or name the aggregate of \
@@ -1197,7 +1191,6 @@ impl CustomRefusal {
 
     pub(crate) const fn reason(self) -> Reason {
         match self {
-            Self::NullNotAccepted => Reason::Type,
             Self::FixedAggregate => Reason::Enum,
             Self::TechniqueKeys => Reason::Length,
             Self::DuplicateKey => Reason::Duplicate,
@@ -1206,7 +1199,6 @@ impl CustomRefusal {
 
     pub(crate) const fn fix(self) -> &'static str {
         match self {
-            Self::NullNotAccepted => "leave the field out to use the default, or give a value",
             Self::FixedAggregate => {
                 "remove the adjustment, or name the aggregate the non-recurring part belongs to"
             }
@@ -1367,6 +1359,22 @@ pub(crate) mod samples {
 
 #[cfg(test)]
 mod tests {
+    /// The fix of each custom refusal is its own guidance, never empty (review of SPEC-0014
+    /// PR 2: the fixes are read by `refine` and reach the report).
+    #[test]
+    fn each_custom_refusal_has_its_fix() {
+        assert_eq!(
+            CustomRefusal::FixedAggregate.fix(),
+            "remove the adjustment, or name the aggregate the non-recurring part belongs to"
+        );
+        assert_eq!(
+            CustomRefusal::TechniqueKeys.fix(),
+            "give each technique as an object with one key, the method id, and add one entry \
+             per technique"
+        );
+        assert_eq!(CustomRefusal::DuplicateKey.fix(), "keep one");
+    }
+
     use super::*;
 
     fn entry(pointer: Option<&str>, code: &'static str, message: &str) -> ErrorEntry {

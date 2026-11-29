@@ -174,10 +174,37 @@ fn every_warning_code_is_documented_and_emitted() {
     assert!(found.is_empty(), "{}", found.join("\n"));
     let declared = declared(&sources().into_iter().find(|(n, _)| n == API).unwrap().1);
     let codes: Vec<&str> = declared.values().map(String::as_str).collect();
-    let expected: Vec<String> = (1..=17).map(|n| format!("FM-W{n:03}")).collect();
+    let expected: Vec<String> = (1..=18).map(|n| format!("FM-W{n:03}")).collect();
     let mut sorted = codes.clone();
     sorted.sort_unstable();
     assert_eq!(sorted, expected);
+}
+
+/// The codes of the table "Where each warning points" of a page, in either edition.
+fn pointer_table(page: &str, heading: &str) -> BTreeSet<String> {
+    let start = page
+        .find(heading)
+        .unwrap_or_else(|| panic!("no section {heading}"));
+    let section = &page[start + heading.len()..];
+    let end = section.find("\n## ").unwrap_or(section.len());
+    documented(&section[..end])
+}
+
+/// Every declared warning code says where its pointer points, in both editions.
+#[test]
+fn every_warning_code_has_its_pointer_documented() {
+    let declared: BTreeSet<String> =
+        declared(&sources().into_iter().find(|(n, _)| n == API).unwrap().1)
+            .into_values()
+            .collect();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs");
+    for (page, heading) in [
+        ("en/reference/warnings.md", "## Where each warning points"),
+        ("it/reference/warnings.md", "## Dove punta ogni avvertenza"),
+    ] {
+        let text = std::fs::read_to_string(root.join(page)).unwrap();
+        assert_eq!(pointer_table(&text, heading), declared, "{page}");
+    }
 }
 
 /// AC14: the check fails on a code that is not documented and on a `warning:` literal written

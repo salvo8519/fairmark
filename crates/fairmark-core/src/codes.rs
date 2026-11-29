@@ -596,6 +596,48 @@ pub const CATALOGUE: &[CodeEntry] = &[
         )],
         ..warning(WarningCode::ArrivedAsBinaryFloat)
     },
+    CodeEntry {
+        fix: "Write the amount without a thousands separator (12500), or, when it is meant as \
+            written, with the decimals it has (12.5); or declare the number format \
+            `number_format` `it` to read numbers written in the Italian format",
+        // The methods with an amount field (SPEC-0014 R29), and the analyses, which read the
+        // `base_input` of those methods; checked against the marks of the input schemas.
+        methods: methods!(
+            analyses,
+            "dcf.fcfe",
+            "dcf.fcff",
+            "dcf.free_cash_flows",
+            "loans.amortisation_schedule",
+            "loans.instalment",
+            "loans.number_of_instalments",
+            "ratios.capital_structure",
+            "ratios.covenants",
+            "ratios.debt_service",
+            "ratios.liquidity",
+            "ratios.profitability",
+            "ratios.working_capital",
+            "statements.reorganise",
+            "tv.compare",
+            "tv.exit_multiple",
+            "tv.gordon",
+            "tv.h_model",
+            "tv.limited_horizon",
+            "tv.liquidation",
+            "tv.normalised_income",
+            "tv.value_driver",
+            "tvm.annuity",
+            "tvm.future_value",
+            "tvm.irr",
+            "tvm.mirr",
+            "tvm.npv",
+            "tvm.perpetuity",
+            "tvm.present_value",
+            "tvm.xirr",
+            "tvm.xnpv"
+        ),
+        added_in: MILESTONE_RELEASE,
+        ..warning(WarningCode::ItalianThousandsGroup)
+    },
 ];
 
 /// The version of the catalogue schema, snapshotted as `schemas/codes/v<N>.json` (R18, decision
@@ -960,14 +1002,50 @@ mod tests {
         }
     }
 
-    /// Decision P6: `FM-E028` is added in the release of the milestone; 45 codes in all.
+    /// Decision P6: `FM-E028` and `FM-W018` are added in the release of the milestone; 46
+    /// codes in all.
     #[test]
-    fn fm_e028_is_added_in_the_milestone_release() {
+    fn the_codes_of_spec_0014_are_added_in_the_milestone_release() {
         let found = entry("FM-E028").unwrap();
         assert_eq!(found.added_in, "0.1.0");
         assert_eq!(found.reasons, [Reason::Enum]);
         assert_eq!(found.methods, Methods::Listed(&[]));
-        assert_eq!(CATALOGUE.len(), 45);
+        assert_eq!(entry("FM-W018").unwrap().added_in, "0.1.0");
+        assert_eq!(CATALOGUE.len(), 46);
+    }
+
+    /// True when `schema` marks a field as an amount anywhere ([`crate::reading::UNIT_ANNOTATION`]
+    /// with the value [`crate::reading::AMOUNT_UNIT`]).
+    fn marks_amount(schema: &Value) -> bool {
+        match schema {
+            Value::Object(map) => {
+                map.get(crate::reading::UNIT_ANNOTATION)
+                    .and_then(Value::as_str)
+                    == Some(crate::reading::AMOUNT_UNIT)
+                    || map.values().any(marks_amount)
+            }
+            Value::Array(items) => items.iter().any(marks_amount),
+            _ => false,
+        }
+    }
+
+    /// SPEC-0014 R29: `FM-W018` is declared for exactly the methods whose input schema marks an
+    /// amount field, and for every analysis, which reads the `base_input` of those methods.
+    #[test]
+    fn fm_w018_is_declared_for_the_methods_with_amount_fields() {
+        let mut marked: Vec<&str> = crate::METHODS
+            .iter()
+            .map(|m| m.id)
+            .filter(|id| {
+                id.starts_with("analysis.")
+                    || crate::registry::internal_schema(id).is_some_and(|s| marks_amount(&s))
+            })
+            .collect();
+        marked.sort_unstable();
+        let Methods::Listed(declared) = entry("FM-W018").unwrap().methods else {
+            panic!("FM-W018 is declared for every method");
+        };
+        assert_eq!(declared, marked.as_slice());
     }
 
     /// The response writes `methods` as `"every"` or a list, and leaves out `unobserved`.

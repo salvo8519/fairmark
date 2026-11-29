@@ -92,10 +92,13 @@ pub struct Statutory {
 pub struct NetFixedAsset {
     /// Net carrying amount, in currency units. Checked against `gross − accumulated` when all
     /// three are given.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub total: Option<Decimal>,
     /// Gross amount (historical cost and revaluations), in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub gross: Option<Decimal>,
     /// Accumulated amortisation or depreciation and write-downs, in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub accumulated: Option<Decimal>,
 }
 
@@ -104,8 +107,10 @@ pub struct NetFixedAsset {
 #[serde(default, deny_unknown_fields)]
 pub struct WithMaturity {
     /// The aggregate, in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub total: Option<Decimal>,
     /// Of which due beyond the next financial year (non-current), in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub beyond_one_year: Option<Decimal>,
 }
 
@@ -114,19 +119,24 @@ pub struct WithMaturity {
 #[serde(default, deny_unknown_fields)]
 pub struct Receivables {
     /// Receivables C.II, in currency units, including the parts below.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub total: Option<Decimal>,
     /// Of which due beyond the next financial year, in currency units; needed for the current
     /// and non-current block.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub beyond_one_year: Option<Decimal>,
     /// Of which trade receivables, in currency units; needed for `trade_working_capital`.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub trade: Option<Decimal>,
     /// Of which subscribed capital unpaid (item A presented within C.II, art. 2435-bis), in
     /// currency units; deducted from equity. Not given: none within C.II (D2), listed in
     /// `meta.defaults_applied`.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub subscribed_capital_unpaid: Option<Decimal>,
     /// Of which prepayments and accrued income (assets D presented within C.II,
     /// art. 2435-bis), in currency units; when given without a separate line D, that line is
     /// zero. Not given: none within C.II (D2), listed in `meta.defaults_applied`.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub prepayments_and_accrued_income: Option<Decimal>,
 }
 
@@ -135,27 +145,38 @@ pub struct Receivables {
 #[serde(default, deny_unknown_fields)]
 pub struct Equity {
     /// Total equity A, in currency units, signed (negative for a deficit).
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub total: Option<Decimal>,
     /// A.I share capital, in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub share_capital: Option<Decimal>,
     /// A.II share premium reserve, in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub share_premium: Option<Decimal>,
     /// A.III revaluation reserves, in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub revaluation_reserves: Option<Decimal>,
     /// A.IV legal reserve, in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub legal_reserve: Option<Decimal>,
     /// A.V statutory reserves, in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub statutory_reserves: Option<Decimal>,
     /// A.VI other reserves, including the rounding reserve of statements in euro units, in
     /// currency units, signed.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub other_reserves: Option<Decimal>,
     /// A.VII cash flow hedge reserve, in currency units, signed.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub cash_flow_hedge_reserve: Option<Decimal>,
     /// A.VIII retained earnings (losses carried forward), in currency units, signed.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub retained_earnings: Option<Decimal>,
     /// A.IX profit (loss) for the year, in currency units, signed; checked against item 21.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub profit_or_loss_for_the_year: Option<Decimal>,
     /// A.X negative reserve for own shares held, in currency units, zero or negative.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub negative_reserve_for_own_shares: Option<Decimal>,
 }
 
@@ -164,13 +185,16 @@ pub struct Equity {
 #[serde(default, deny_unknown_fields)]
 pub struct Provisions {
     /// Provisions B, in currency units, including the derivative part.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub total: Option<Decimal>,
     /// Of which due beyond the next financial year, in currency units. Not given: all
     /// non-current, reported.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub beyond_one_year: Option<Decimal>,
     /// Of which derivative liabilities (B.3), in currency units; needs the treatment
     /// `derivative_liabilities` when not zero. Not given: none within B (D2, D3), listed in
     /// `meta.defaults_applied`.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub of_which_derivative_liabilities: Option<Decimal>,
 }
 
@@ -179,9 +203,11 @@ pub struct Provisions {
 #[serde(default, deny_unknown_fields)]
 pub struct Payables {
     /// Payables D, in currency units, including the parts below.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub total: Option<Decimal>,
     /// Of which due beyond the next financial year, in currency units; needed for the current
     /// and non-current block.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub beyond_one_year: Option<Decimal>,
     /// Of which financial debt (bonds, banks, other lenders: D.1, D.2, D.4, D.5), with its
     /// part beyond one year; needed for the net financial position (Decision 4).
@@ -190,10 +216,12 @@ pub struct Payables {
     /// financial position, and needs the treatment `shareholder_loans` when not zero.
     pub shareholder_loans: Option<WithMaturity>,
     /// Of which trade payables, in currency units; needed for `trade_working_capital`.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub trade: Option<Decimal>,
     /// Of which accruals and deferred income (liabilities E presented within D,
     /// art. 2435-bis), in currency units; when given without a separate line E, that line is
     /// zero. Not given: none within D (D2), listed in `meta.defaults_applied`.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub accruals_and_deferred_income: Option<Decimal>,
 }
 
@@ -204,6 +232,7 @@ pub struct Payables {
 pub struct StatutoryBalanceSheet {
     /// Assets A, subscribed capital unpaid, in currency units; deducted from equity. Not given:
     /// zero (D1), listed in `meta.defaults_applied`; give it to have total assets checked.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub subscribed_capital_unpaid: Option<Decimal>,
     /// B.I intangible assets, net, or gross and accumulated amortisation.
     pub intangible_assets: Option<NetFixedAsset>,
@@ -211,24 +240,31 @@ pub struct StatutoryBalanceSheet {
     pub tangible_assets: Option<NetFixedAsset>,
     /// B.III financial fixed assets, in currency units; needs the treatment
     /// `financial_fixed_assets` when not zero.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub financial_fixed_assets: Option<Decimal>,
     /// Total B, fixed assets, in currency units; checked against B.I + B.II + B.III.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub fixed_assets: Option<Decimal>,
     /// C.I inventories, in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub inventories: Option<Decimal>,
     /// C.II receivables with their "of which" parts.
     pub receivables: Option<Receivables>,
     /// C.III current financial assets (financial assets that are not fixed assets), in
     /// currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub current_financial_assets: Option<Decimal>,
     /// C.IV cash and cash equivalents, in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub cash: Option<Decimal>,
     /// Total C, current assets, in currency units; checked against C.I + C.II + C.III + C.IV.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub current_assets: Option<Decimal>,
     /// Assets D, prepayments and accrued income, with the part beyond one year. Not needed
     /// when assets D are given within C.II.
     pub prepayments_and_accrued_income: Option<WithMaturity>,
     /// Total assets, in currency units; checked against A + B + C + D.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub total_assets: Option<Decimal>,
     /// Liabilities A, equity, as a total or by its Roman numerals.
     pub equity: Option<Equity>,
@@ -244,6 +280,7 @@ pub struct StatutoryBalanceSheet {
     pub accruals_and_deferred_income: Option<WithMaturity>,
     /// Total liabilities and equity, in currency units; checked against A + B + C + D + E and
     /// against total assets.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub total_liabilities_and_equity: Option<Decimal>,
 }
 
@@ -252,23 +289,28 @@ pub struct StatutoryBalanceSheet {
 #[serde(default, deny_unknown_fields)]
 pub struct DepreciationAndWriteDowns {
     /// B10 total, in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub total: Option<Decimal>,
     /// B10 a to c as one amount, as grouped by the abridged layout (art. 2435-bis), in
     /// currency units. With its B10 a, b part and without `write_downs_of_fixed_assets`,
     /// B10 c is the difference (D1-IS). With neither part, it is all in depreciation and
     /// amortisation under the treatment `operating`, and read as depreciation and
     /// amortisation with B10 c none under `investing`, reported (R17).
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub value_adjustments_of_fixed_assets: Option<Decimal>,
     /// B10 a and b, amortisation of intangible and depreciation of tangible assets, in
     /// currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub depreciation_and_amortisation: Option<Decimal>,
     /// B10 c, other write-downs of fixed assets, in currency units; with depreciation and
     /// amortisation below EBITDA by default, or in the investing result with
     /// `treatments.write_downs_of_fixed_assets: investing` (R17, P1).
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub write_downs_of_fixed_assets: Option<Decimal>,
     /// B10 d, write-downs of current receivables and cash, in currency units; in the other
     /// charges below EBITDA by default, or in the investing result with
     /// `treatments.write_downs_of_receivables: investing` (R17, E3).
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub write_downs_of_receivables: Option<Decimal>,
 }
 
@@ -277,66 +319,92 @@ pub struct DepreciationAndWriteDowns {
 #[serde(default, deny_unknown_fields)]
 pub struct StatutoryIncomeStatement {
     /// Total A, value of production, in currency units, signed.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub value_of_production: Option<Decimal>,
     /// A1 revenue from sales and services, in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub revenue: Option<Decimal>,
     /// A2 and A3 changes in inventories of work in progress, semi-finished and finished
     /// products and in contract work in progress, in currency units, signed (positive for an
     /// increase).
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub change_in_product_inventories: Option<Decimal>,
     /// A4 own work capitalised, in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub own_work_capitalised: Option<Decimal>,
     /// A5 other revenue and income, in currency units. Default destination: the value of
     /// production, core (Decision 7), listed in `meta.defaults_applied`; investing and
     /// non-recurring parts move only by adjustment.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub other_revenue_and_income: Option<Decimal>,
     /// Total B, costs of production, in currency units, signed.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub costs_of_production: Option<Decimal>,
     /// B6 raw materials, consumables and goods purchased, in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub purchases: Option<Decimal>,
     /// B7 services, in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub services: Option<Decimal>,
     /// B8 use of third-party assets, in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub use_of_third_party_assets: Option<Decimal>,
     /// B9 personnel costs, in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub personnel_costs: Option<Decimal>,
     /// B10 depreciation, amortisation and write-downs.
     pub depreciation_and_write_downs: Option<DepreciationAndWriteDowns>,
     /// B11 change in inventories of raw materials, consumables and goods, in currency units,
     /// signed (positive for a decrease, a cost).
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub change_in_raw_material_inventories: Option<Decimal>,
     /// B12 provisions for risks, in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub provisions_for_risks: Option<Decimal>,
     /// B13 other provisions, in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub other_provisions: Option<Decimal>,
     /// B14 other operating expenses, in currency units. Default destination: external costs,
     /// core (Decision 7, E1), listed in `meta.defaults_applied`; investing and non-recurring
     /// parts move only by adjustment.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub other_operating_expenses: Option<Decimal>,
     /// A − B, difference between value and costs of production, in currency units, signed.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub difference_between_value_and_costs_of_production: Option<Decimal>,
     /// Total C, financial income and charges, in currency units, signed.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub financial_income_and_charges: Option<Decimal>,
     /// C15 income from equity investments, in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub income_from_equity_investments: Option<Decimal>,
     /// C16 other financial income, in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub other_financial_income: Option<Decimal>,
     /// C17 interest and other financial charges, in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub interest_and_other_financial_charges: Option<Decimal>,
     /// C17-bis exchange gains and losses, in currency units, signed (positive for a net gain).
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub exchange_gains_and_losses: Option<Decimal>,
     /// Total D, value adjustments of financial assets, in currency units, signed.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub value_adjustments_of_financial_assets: Option<Decimal>,
     /// D18 revaluations of financial assets, in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub revaluations_of_financial_assets: Option<Decimal>,
     /// D19 write-downs of financial assets, in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub write_downs_of_financial_assets: Option<Decimal>,
     /// Profit (loss) before tax, A − B ± C ± D, in currency units, signed.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub profit_before_tax: Option<Decimal>,
     /// Item 20, income taxes for the year, current, deferred and prepaid, in currency units,
     /// signed (positive for a tax charge).
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub income_taxes: Option<Decimal>,
     /// Item 21, profit (loss) for the year, in currency units, signed.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub profit_or_loss_for_the_year: Option<Decimal>,
 }
 
@@ -355,17 +423,23 @@ pub struct Reclassified {
 #[serde(default, deny_unknown_fields)]
 pub struct OperatingWorkingCapital {
     /// Operating working capital, in currency units, signed; checked against its components.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub total: Option<Decimal>,
     /// Trade receivables, in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub trade_receivables: Option<Decimal>,
     /// Inventories, in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub inventories: Option<Decimal>,
     /// Other operating assets (other receivables, prepayments, operating cash), in currency
     /// units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub other_operating_assets: Option<Decimal>,
     /// Trade payables, in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub trade_payables: Option<Decimal>,
     /// Other operating liabilities (other payables, accruals), in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub other_operating_liabilities: Option<Decimal>,
 }
 
@@ -375,13 +449,16 @@ pub struct OperatingWorkingCapital {
 #[serde(default, deny_unknown_fields)]
 pub struct ReclassifiedNetFinancialPosition {
     /// Net financial position, in currency units, signed, positive for net debt.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub total: Option<Decimal>,
     /// The net financial position with its composition (SPEC-0007 R6): gross debt − cash +
     /// signed other items.
     pub position: Option<NetFinancialPosition>,
     /// Part due within the next financial year, in currency units, signed.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub current: Option<Decimal>,
     /// Part due beyond the next financial year, in currency units, signed.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub non_current: Option<Decimal>,
 }
 
@@ -392,22 +469,27 @@ pub struct ReclassifiedNetFinancialPosition {
 #[serde(default, deny_unknown_fields)]
 pub struct ReclassifiedBalanceSheet {
     /// Operating fixed assets, in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub operating_fixed_assets: Option<Decimal>,
     /// Operating working capital, as a total or by its components.
     pub operating_working_capital: Option<OperatingWorkingCapital>,
     /// Operating provisions (provisions and employee severance indemnity treated as
     /// operating), in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub operating_provisions: Option<Decimal>,
     /// Invested capital, operating fixed assets + operating working capital − operating
     /// provisions, in currency units, signed.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub invested_capital: Option<Decimal>,
     /// Non-operating assets, each a label and a carrying amount in currency units (zero or
     /// more). An empty list states that there are none.
     pub non_operating_assets: Option<Vec<Line>>,
     /// Total funds invested, invested capital + Σ non-operating assets, in currency units,
     /// signed.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub total_funds_invested: Option<Decimal>,
     /// Equity, in currency units, signed.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub equity: Option<Decimal>,
     /// Quasi-equity items (for example subordinated shareholder loans), each a label and an
     /// amount in currency units. An empty list states that there are none.
@@ -419,6 +501,7 @@ pub struct ReclassifiedBalanceSheet {
     pub debt_like_items: Option<Vec<BridgeClaim>>,
     /// Total sources, equity + Σ quasi-equity items + net financial position + Σ debt-like
     /// items, in currency units, signed.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub total_sources: Option<Decimal>,
 }
 
@@ -428,52 +511,72 @@ pub struct ReclassifiedBalanceSheet {
 #[serde(default, deny_unknown_fields)]
 pub struct ReclassifiedIncomeStatement {
     /// Revenue (A1), in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub revenue: Option<Decimal>,
     /// Value of production (A, core), in currency units, signed.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub value_of_production: Option<Decimal>,
     /// Purchases (B6), in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub purchases: Option<Decimal>,
     /// Materials consumed (B6 + B11), in currency units, signed.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub materials_consumed: Option<Decimal>,
     /// External costs, B6 + B7 + B8 + B11 + B14 net of the parts moved by adjustments (B8 also
     /// net of lease payments), in currency units, signed (E1 of 2026-11-09).
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub external_costs: Option<Decimal>,
     /// Value added, value of production − external costs, in currency units, signed; derived
     /// from them when not given and checked against them when given.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub value_added: Option<Decimal>,
     /// Personnel costs (B9), in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub personnel_costs: Option<Decimal>,
     /// EBITDA (MOL), value added − personnel costs, in currency units, signed.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub ebitda: Option<Decimal>,
     /// Depreciation and amortisation: B10 a, b, plus B10 c when it is operating (P1) and lease
     /// depreciation, in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub depreciation_and_amortisation: Option<Decimal>,
     /// Other charges below EBITDA, B12 + B13 (+ B10 d when it is treated as operating) net of
     /// moved parts, in currency units, zero or more (E2 of 2026-11-09).
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub other_charges_below_ebitda: Option<Decimal>,
     /// Income from operating investments, C15 of financial fixed assets treated as operating,
     /// in currency units, zero or more (P2); needed to derive operating profit.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub income_from_operating_investments: Option<Decimal>,
     /// Operating profit (reddito operativo, MON), EBITDA − depreciation and amortisation −
     /// other charges below EBITDA + income from operating investments, in currency units,
     /// signed; derived when not given and checked when given.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub operating_profit: Option<Decimal>,
     /// Investing result (accessory area), in currency units, signed.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub investing_result: Option<Decimal>,
     /// Profit before financing and income taxes, operating profit + investing result, in
     /// currency units, signed.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub profit_before_financing_and_taxes: Option<Decimal>,
     /// Non-recurring result, in currency units, signed.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub non_recurring_result: Option<Decimal>,
     /// Financing result, C17-bis − C17, in currency units, signed.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub financing_result: Option<Decimal>,
     /// Interest and other financial charges (C17), in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub interest_and_other_financial_charges: Option<Decimal>,
     /// Profit before tax, in currency units, signed.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub profit_before_tax: Option<Decimal>,
     /// Income taxes (item 20), in currency units, signed.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub income_taxes: Option<Decimal>,
     /// Net income (item 21), in currency units, signed.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub net_income: Option<Decimal>,
 }
 
@@ -565,6 +668,7 @@ pub struct FinancialFixedAssetsPart {
     /// Destination of this part.
     pub destination: FinancialFixedAssetsDestination,
     /// Amount of this part, in currency units, zero or more. The parts sum to B.III.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub amount: Decimal,
     /// What the part is, for example "Shares in a listed company"; not blank. Used as the
     /// label of the non-operating asset or of the item of the net financial position.
@@ -578,12 +682,14 @@ pub struct ShareholderLoansPart {
     /// Destination of this part.
     pub destination: ShareholderLoansDestination,
     /// Amount of this part, in currency units, zero or more. The parts sum to the loans.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub amount: Decimal,
     /// What the part is, for example "Subordinated loan"; not blank.
     pub label: String,
     /// For a `financial_debt` part: of which due beyond the next financial year, in currency
     /// units; needed for the current and non-current parts of the net financial position.
     #[serde(default)]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub beyond_one_year: Option<Decimal>,
 }
 
@@ -706,25 +812,41 @@ pub enum NonRecurringSource {
 #[serde(deny_unknown_fields)]
 pub struct LeaseAmounts {
     /// Right-of-use asset added to operating fixed assets, in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub asset: Decimal,
     /// Lease liability added to the net financial position, in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub liability: Decimal,
     /// Of which due within the next financial year, in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub liability_current: Decimal,
     /// Prepayment (maxicanone) removed from prepayments, in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub prepayment: Decimal,
     /// Lease payments of the year removed from B8, in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub payments: Decimal,
     /// Depreciation of the right-of-use asset for the year, in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub depreciation: Decimal,
     /// Interest on the lease liability for the year, added to C17, in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub interest: Decimal,
 }
 
 /// Generates the struct of one adjustment kind: `label`, `reason`, the fields of the kind and
-/// `amounts`, one entry per year.
+/// `amounts`, one entry per year. `amounts` of decimals are marked as amounts (SPEC-0014 R29);
+/// a kind whose entries are objects (the lease) marks the amounts within them instead.
 macro_rules! adjustment {
-    ($(#[$doc:meta])* $name:ident, $amount:ty, { $($(#[$fdoc:meta])* $field:ident: $ty:ty,)* }) => {
+    ($(#[$doc:meta])* $name:ident, Decimal, { $($fields:tt)* }) => {
+        adjustment!(@kind $(#[$doc])* $name, Decimal,
+            [#[schemars(extend("x-fairmark-unit" = "amount"))]], { $($fields)* });
+    };
+    ($(#[$doc:meta])* $name:ident, $amount:ty, { $($fields:tt)* }) => {
+        adjustment!(@kind $(#[$doc])* $name, $amount, [], { $($fields)* });
+    };
+    (@kind $(#[$doc:meta])* $name:ident, $amount:ty, [$(#[$mark:meta])*],
+        { $($(#[$fdoc:meta])* $field:ident: $ty:ty,)* }) => {
         $(#[$doc])*
         #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
         #[serde(deny_unknown_fields)]
@@ -737,6 +859,7 @@ macro_rules! adjustment {
             /// One entry per year, in the order of `years`: the amount in currency units, zero
             /// or more, or null where the adjustment does not apply (reported). Only for
             /// statutory entries.
+            $(#[$mark])*
             pub amounts: Vec<Option<$amount>>,
         }
     };
@@ -796,6 +919,7 @@ adjustment!(
         /// personnel costs and EBITDA and enters the financing result. Not given: nothing moves
         /// and a convention says so.
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schemars(extend("x-fairmark-unit" = "amount"))]
         interest_cost: Option<Vec<Option<Decimal>>>,
     }
 );

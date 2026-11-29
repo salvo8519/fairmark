@@ -1,6 +1,6 @@
 ---
 source: getting-started/quickstart.md
-source_hash: 1d91f87cadec
+source_hash: 41593e729fd8
 ---
 # Guida rapida
 
@@ -29,7 +29,7 @@ print(r.terminal["terminal_value"])   # 1530
 
 I valori sono `Decimal` di Python. Passa i numeri come stringhe o `Decimal` per mantenerli
 esatti; i float sono accettati e convertiti tramite la loro rappresentazione più breve
-(`0.1` → `"0.1"`).
+(`0.1` → `"0.1"`), ciascuno con l'avvertenza `FM-W017` in `diagnostics.warnings`.
 
 ## Come è stato calcolato
 

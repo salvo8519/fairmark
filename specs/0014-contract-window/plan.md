@@ -412,8 +412,8 @@ the codes and pointers of the diagnostics and of the error report, and the defau
 `scripts/contract_window.py compare` reruns every golden case on the branch and compares:
 
 - every case outside statements: identical decimal leaves, identical error codes and pointers;
-  diagnostics identical except the FM-W018 entries that T1 predicted (expected count: zero in the
-  golden inputs, confirmed by T1);
+  diagnostics identical except the FM-W018 entries that T1 predicted (one in the golden inputs,
+  `dcf.free_cash_flows/full-precision-rate-form`, `golden-impact.md` item 4b);
 - statements cases restated in PR 4: decimal leaves matched by the year's date instead of the
   position, adjustment pointers mapped through `golden-impact.json`, `input_pointer` and
   `amounts_unit` ignored as new fields.
@@ -586,3 +586,10 @@ Taken by the maintainer on the open points of this plan. Each is applied in the 
 - **P18. Statements items taken as zero (R6):** left to this plan; chosen option: each item of
   `TAKEN_AS_ZERO` gains `"default": "0"` in the v3 schema, with its condition in the
   description, and AC5 checks it; destination defaults gain no keyword.
+- **P19. Cash flows of `tvm.npv`, `tvm.irr` and `tvm.mirr` (R29):** decided by the maintainer on
+  28 November 2026. Their descriptions state no unit, but they are amounts: PR 2 marks the three
+  `cash_flows` declarations `x-fairmark-unit: "amount"`, and the AC34 test lists them as the only
+  marked fields whose description does not yet say "in currency units". PR 4 adds "in currency
+  units" to the three descriptions with the version bump and removes the exception. The other
+  fields of the "uncertain" list of `inventory.md` take the unit of another field (the variable
+  of an analysis, the output of a goal seek, the series of `series.project`) and stay unmarked.

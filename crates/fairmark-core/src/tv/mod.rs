@@ -114,6 +114,7 @@ pub struct Line {
     /// What the amount is, for example "Land" or "Bank loan". Not empty.
     pub label: String,
     /// Amount in currency units, zero or positive.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub value: Decimal,
 }
 

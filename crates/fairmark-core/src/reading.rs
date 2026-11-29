@@ -32,10 +32,13 @@ pub(crate) fn parse<M: crate::method::Method>(
     input_json: &str,
     source: Source,
 ) -> Result<M::Input> {
-    // Every decimal written with an exponent is read as its plain digits (ADR 0014 G7), so
-    // that `1e-30` is rounded and reported as `0.000…1` is, never refused for its form.
+    // A caller's text is prepared once before it is read (SPEC-0014 R1 to R5): a `null`
+    // member reads as an absent key, and a decimal written with an exponent as its plain
+    // digits. The engine's own inputs are built from a text already prepared.
     let normalised = match source {
-        Source::Caller => plain_exponents(&schema_value::<M::Input>(M::ID), input_json),
+        Source::Caller => normalise(&schema_value::<M::Input>(M::ID), input_json, |value| {
+            crate::registry::base_input(M::ID, value).map(|(schema, _)| schema)
+        }),
         Source::Engine => None,
     };
     let input_json = normalised.as_deref().unwrap_or(input_json);
@@ -120,52 +123,70 @@ pub(crate) fn parse_request<T: serde::de::DeserializeOwned>(text: &str) -> Resul
 pub(crate) const ROUNDING_ON_READING: &str = "rounded half away from zero at the first digit \
      that does not fit (28 decimal places, or 28 to 29 significant digits)";
 
-/// One `(pointer, message)` of warning FM-W001 for every decimal of `input` that reading
-/// rounds, the value given and the value used, named by its JSON pointer under `prefix`
-/// (maintainer decision of 2026-11-10 on #279: such a value is accepted and rounded, never
-/// silently). `schema` is the input schema of the method, by which a decimal field is
-/// recognised.
-pub(crate) fn rounded_on_reading(
-    schema: &Value,
-    input: &Value,
-    prefix: &str,
-) -> Vec<(String, String)> {
+/// The annotation that classifies the fields of an input schema by unit (SPEC-0014 R29),
+/// written on the declarations with `#[schemars(extend("x-fairmark-unit" = "amount"))]`.
+pub(crate) const UNIT_ANNOTATION: &str = "x-fairmark-unit";
+
+/// The value of [`UNIT_ANNOTATION`] for a currency amount.
+pub(crate) const AMOUNT_UNIT: &str = "amount";
+
+/// What reading reports about the decimals of a caller's input beside its errors, each as
+/// `(pointer, message)`: warning FM-W001 for a decimal that reading rounds, warning FM-W018 for
+/// an amount written as one Italian thousands group.
+#[derive(Default)]
+pub(crate) struct ReadFindings {
+    /// FM-W001: the value given and the value used (maintainer decision of 2026-11-10 on
+    /// #279: such a value is accepted and rounded, never silently).
+    pub(crate) rounded: Vec<(String, String)>,
+    /// FM-W018 (SPEC-0014 R29): the value read and the value an Italian reading would give.
+    pub(crate) thousands_groups: Vec<(String, String)>,
+}
+
+/// The [`ReadFindings`] of `input`, in one walk against `schema`, the input schema of the
+/// method, by which a decimal field and an amount field are recognised; pointers under
+/// `prefix`, in the order of the input.
+pub(crate) fn read_findings(schema: &Value, input: &Value, prefix: &str) -> ReadFindings {
     let walk = UnknownKeys {
         root: schema,
         found: Vec::new(),
     };
-    let mut found = Vec::new();
+    let mut found = ReadFindings::default();
     let mut tokens = Vec::new();
-    walk.rounded(input, input, &mut tokens, prefix, &mut found);
+    walk.read_leaves(input, input, &mut tokens, prefix, &mut found);
     found
 }
 
 impl UnknownKeys<'_> {
-    fn rounded(
+    fn read_leaves(
         &self,
         root: &Value,
         node: &Value,
         at: &mut Vec<String>,
         prefix: &str,
-        found: &mut Vec<(String, String)>,
+        found: &mut ReadFindings,
     ) {
         match node {
             Value::Object(map) => {
                 for (k, v) in map {
                     at.push(k.clone());
-                    self.rounded(root, v, at, prefix, found);
+                    self.read_leaves(root, v, at, prefix, found);
                     at.pop();
                 }
             }
             Value::Array(items) => {
                 for (i, v) in items.iter().enumerate() {
                     at.push(i.to_string());
-                    self.rounded(root, v, at, prefix, found);
+                    self.read_leaves(root, v, at, prefix, found);
                     at.pop();
                 }
             }
-            Value::String(text) => self.rounded_leaf(root, text, at, prefix, found),
-            Value::Number(n) => self.rounded_leaf(root, &n.to_string(), at, prefix, found),
+            Value::String(text) => {
+                self.rounded_leaf(root, text, at, prefix, &mut found.rounded);
+                self.thousands_group_leaf(root, text, at, prefix, &mut found.thousands_groups);
+            }
+            Value::Number(n) => {
+                self.rounded_leaf(root, &n.to_string(), at, prefix, &mut found.rounded);
+            }
             _ => {}
         }
     }
@@ -202,6 +223,51 @@ impl UnknownKeys<'_> {
         );
         found.push((field, message));
     }
+
+    /// FM-W018 (SPEC-0014 R29): a string of an amount field written as one Italian thousands
+    /// group is read with the point as the decimal separator; the warning names the value read
+    /// and the value an Italian reading would give. A JSON number never raises it.
+    fn thousands_group_leaf(
+        &self,
+        root: &Value,
+        text: &str,
+        at: &[String],
+        prefix: &str,
+        found: &mut Vec<(String, String)>,
+    ) {
+        if !is_one_thousands_group(text) || !self.amount_at(at, root) {
+            return;
+        }
+        let Some(read) = read_as_serde_does(text) else {
+            return;
+        };
+        let italian = text.replace('.', "");
+        let field = format!("{prefix}{}", pointer(at).unwrap_or_default());
+        let message = format!(
+            "`{field}` is \"{text}\", read as {read} with the point as the decimal separator; \
+             in the Italian format it would be {italian}: write {italian} if that is the amount \
+             meant, or declare the number format `number_format` `it` to read numbers written \
+             in the Italian format",
+            read = read.normalize()
+        );
+        found.push((field, message));
+    }
+}
+
+/// True when `text` is one Italian thousands group, `^-?[1-9]\d{0,2}\.\d{3}$` (`"12.500"`,
+/// `"1.000"`, `"-250.000"`): a leading zero is never a thousands group (SPEC-0014 R29, decision
+/// 17), so `"0.095"` is not one.
+fn is_one_thousands_group(text: &str) -> bool {
+    let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
+    let unsigned = text.strip_prefix('-').unwrap_or(text);
+    let Some((whole, group)) = unsigned.split_once('.') else {
+        return false;
+    };
+    (1..=3).contains(&whole.len())
+        && !whole.starts_with('0')
+        && digits(whole)
+        && group.len() == 3
+        && digits(group)
 }
 
 /// The decimal `serde` reads from `text`, string or JSON number (`rust_decimal`'s
@@ -267,18 +333,55 @@ pub(crate) fn plain_digits(text: &str) -> Option<String> {
     Some(if negative { format!("-{plain}") } else { plain })
 }
 
-/// `text` with every decimal of the input written with an exponent rewritten in plain
-/// digits, strings as strings and JSON numbers as numbers, nothing else changed; `None` when
-/// no decimal has an exponent or the text is not JSON. A decimal is recognised by the
-/// method's `schema`, so a label such as `"1e5"` is never touched.
-pub(crate) fn plain_exponents(schema: &Value, text: &str) -> Option<String> {
-    if !text.bytes().any(|b| b == b'e' || b == b'E') {
-        return None;
-    }
+/// The member of an analysis input that holds the input of the method it evaluates, read with
+/// the schema of that method.
+pub(crate) const BASE_INPUT: &str = "base_input";
+
+/// The one pass that prepares the text of a caller's input before it is read (SPEC-0014 R1 to
+/// R5, ADR 0014 G3 and G7), or `None` when it changes nothing or the text is not JSON:
+///
+/// 1. every member given as `null` whose key the object's schema defines is removed, at every
+///    depth where the schema walk knows the object (a choice is followed only where its branch
+///    is certain), so that it reads as an absent key: an optional field takes its default and
+///    is listed in `meta.defaults_applied`, a required field is reported as missing at its
+///    pointer with the fix of a missing field. A key the object does not define, or one given
+///    twice, keeps its `null`, so that it is refused as such. Array elements are never removed;
+/// 2. every decimal written with an exponent is rewritten in plain digits, strings as strings
+///    and JSON numbers as numbers, so that `1e-30` is rounded and reported as `0.000…1` is,
+///    never refused for its form. A decimal is recognised by the schema, so a label such as
+///    `"1e5"` is never touched.
+///
+/// `schema` is the input schema of the method; `inner` gives, from the input, the schema of the
+/// method whose input [`BASE_INPUT`] holds (an analysis), so that `base_input` is prepared as
+/// that method reads it. Nothing else changes: removing a member shifts no other pointer, and a
+/// rewritten decimal stays in its place. An input without `null` members and exponents keeps
+/// its text, so its `meta.input_hash` does not change (decision P2).
+pub(crate) fn normalise(
+    schema: &Value,
+    text: &str,
+    inner: impl Fn(&Value) -> Option<std::sync::Arc<Value>>,
+) -> Option<String> {
     let value: Value = serde_json::from_str(text).ok()?;
-    let walk = UnknownKeys {
+    let outer = UnknownKeys {
         root: schema,
         found: Vec::new(),
+    };
+    let inner_schema = inner(&value);
+    let base = UnknownKeys {
+        root: inner_schema.as_deref().unwrap_or(&Value::Null),
+        found: Vec::new(),
+    };
+    let base_value = value.get(BASE_INPUT).unwrap_or(&Value::Null);
+    // The walk, the tokens relative to its root and the value they are read in.
+    let walk_of = |tokens: &[String]| -> (&UnknownKeys<'_>, usize, &Value) {
+        match tokens.split_first() {
+            Some((first, rest))
+                if inner_schema.is_some() && first == BASE_INPUT && !rest.is_empty() =>
+            {
+                (&base, 1, base_value)
+            }
+            _ => (&outer, 0, &value),
+        }
     };
     let mut out = String::with_capacity(text.len());
     let mut scan = Scan {
@@ -288,12 +391,25 @@ pub(crate) fn plain_exponents(schema: &Value, text: &str) -> Option<String> {
         changed: false,
     };
     let mut path = Vec::new();
-    scan.value(&mut path, &mut |tokens, raw| {
+    let mut rewrite = |tokens: &[String], raw: &str| {
         let plain = plain_digits(raw)?;
-        walk.schema_at(tokens, &value)
+        let (walk, skip, root) = walk_of(tokens);
+        walk.schema_at(&tokens[skip..], root)
             .is_some_and(|field| walk.is_decimal(&field))
             .then_some(plain)
-    })?;
+    };
+    let mut absent = |tokens: &[String]| {
+        let (walk, skip, root) = walk_of(tokens);
+        let Some((key, parent)) = tokens[skip..].split_last() else {
+            return false;
+        };
+        let Some(Value::Object(map)) = root.pointer(&pointer(parent).unwrap_or_default()) else {
+            return false;
+        };
+        walk.schema_at(parent, root)
+            .is_some_and(|schema| walk.defines(&schema, map, key))
+    };
+    scan.value(&mut path, &mut rewrite, &mut absent)?;
     let end = text.len();
     scan.copy_to(end);
     let changed = scan.changed;
@@ -309,6 +425,9 @@ struct Scan<'a, 'o> {
 }
 
 type Rewrite<'f> = dyn FnMut(&[String], &str) -> Option<String> + 'f;
+
+/// True when the member at the tokens, given as `null`, reads as an absent key.
+type Absent<'f> = dyn FnMut(&[String]) -> bool + 'f;
 
 impl Scan<'_, '_> {
     fn bytes(&self) -> &[u8] {
@@ -342,35 +461,63 @@ impl Scan<'_, '_> {
         None
     }
 
-    fn value(&mut self, path: &mut Vec<String>, rewrite: &mut Rewrite<'_>) -> Option<()> {
+    fn value(
+        &mut self,
+        path: &mut Vec<String>,
+        rewrite: &mut Rewrite<'_>,
+        absent: &mut Absent<'_>,
+    ) -> Option<()> {
         self.skip_space();
         match *self.bytes().get(self.at)? {
             b'{' => {
+                let start = self.out.len();
                 self.copy_to(self.at + 1);
+                // Each member as copied: its text in `out`, its key, and whether it is a `null`
+                // that reads as an absent key.
+                let mut members: Vec<(std::ops::Range<usize>, String, bool)> = Vec::new();
                 loop {
                     self.skip_space();
                     if self.bytes().get(self.at) == Some(&b'}') {
                         self.copy_to(self.at + 1);
-                        return Some(());
+                        break;
                     }
+                    let member = self.out.len();
                     let end = self.string_end()?;
                     let key: String = serde_json::from_str(&self.text[self.at..end]).ok()?;
                     self.copy_to(end);
                     self.skip_space();
                     self.copy_to(self.at + 1); // ':'
-                    path.push(key);
-                    self.value(path, rewrite)?;
+                    path.push(key.clone());
+                    let value_at = self.out.len();
+                    self.value(path, rewrite, absent)?;
+                    let removed = self.out[value_at..].trim() == "null" && absent(path);
                     path.pop();
+                    members.push((member..self.out.len(), key, removed));
                     self.skip_space();
                     match *self.bytes().get(self.at)? {
                         b',' => self.copy_to(self.at + 1),
                         b'}' => {
                             self.copy_to(self.at + 1);
-                            return Some(());
+                            break;
                         }
                         _ => return None,
                     }
                 }
+                // A key given twice keeps its `null`: the repeated key is refused as such.
+                let once = |key: &str| members.iter().filter(|(_, k, _)| k == key).count() == 1;
+                if members.iter().any(|(_, k, removed)| *removed && once(k)) {
+                    let kept: Vec<String> = members
+                        .iter()
+                        .filter(|(_, k, removed)| !(*removed && once(k)))
+                        .map(|(range, _, _)| self.out[range.clone()].to_owned())
+                        .collect();
+                    self.out.truncate(start);
+                    self.out.push('{');
+                    self.out.push_str(&kept.join(","));
+                    self.out.push('}');
+                    self.changed = true;
+                }
+                Some(())
             }
             b'[' => {
                 self.copy_to(self.at + 1);
@@ -382,7 +529,7 @@ impl Scan<'_, '_> {
                         return Some(());
                     }
                     path.push(index.to_string());
-                    self.value(path, rewrite)?;
+                    self.value(path, rewrite, absent)?;
                     path.pop();
                     index += 1;
                     self.skip_space();
@@ -892,6 +1039,30 @@ fn reading_errors(
         replaced.push(t.clone());
         errors.push(duplicate_error(t));
     }
+    // A string outside the grammar that `serde` refused too is reported as the walk words it,
+    // with the fix that names its form.
+    let grammar: Vec<(String, FairmarkError)> = errors
+        .iter()
+        .filter(|e| e.details().reason == Some(Reason::Type))
+        .filter_map(|e| e.details().pointer)
+        .filter_map(|p| {
+            let node = value.pointer(&p)?.as_str()?;
+            let tokens = tokens_of(&p);
+            let field = walk.schema_at(&tokens, &value)?;
+            (walk.is_decimal(&field) && !is_decimal_text(node))
+                .then(|| (p.clone(), grammar_error(&tokens, node)))
+        })
+        .collect();
+    let errors: Vec<FairmarkError> = errors
+        .into_iter()
+        .map(|e| {
+            let at = e.details().pointer;
+            match grammar.iter().find(|(p, _)| Some(p) == at.as_ref()) {
+                Some((_, refined)) if e.details().reason == Some(Reason::Type) => refined.clone(),
+                _ => e,
+            }
+        })
+        .collect();
     let mut found = crate::error::Found::new();
     // A misspelt key stands for the field it names (`rename `wac` to `wacc``): that field is
     // treated as refused, and its missing entry points to both and carries the same fix.
@@ -1207,7 +1378,7 @@ fn repair(
 }
 
 /// The pattern the input schemas give a decimal today, by which the walk recognises one.
-const SCHEMA_DECIMAL_PATTERN: &str = r"^-?\d+(\.\d+)?([eE]\d+)?$";
+pub(crate) const SCHEMA_DECIMAL_PATTERN: &str = r"^-?\d+(\.\d+)?([eE]\d+)?$";
 
 /// True when `text` follows the grammar of a decimal written as a string, ADR 0014 G7:
 /// `^-?\d+(\.\d+)?([eE][+-]?\d+)?$` (`rust_decimal` alone would also read `+0.1`, `.1` or
@@ -1240,15 +1411,29 @@ pub(crate) fn is_decimal_text(text: &str) -> bool {
 
 /// A decimal written as a string outside the grammar of the schema: refused as the reader
 /// refuses any other text that is not a decimal.
+/// A comma, or more than one point, marks a number written in a local format such as the
+/// Italian one (`1.000,5`): its fix names the declaration of the format (SPEC-0014 R28).
 fn grammar_error(tokens: &[String], text: &str) -> FairmarkError {
+    let local = text.contains(',') || text.matches('.').count() > 1;
+    let fix = if local {
+        LOCAL_FORMAT_FIX.to_owned()
+    } else {
+        format!("give {DECIMAL_EXPECTED}")
+    };
     at_error(
         tokens,
         format!("invalid value: string {text:?}, expected {DECIMAL_EXPECTED}"),
     )
     .because(Reason::Type)
     .expected([DECIMAL_EXPECTED])
-    .fix(format!("give {DECIMAL_EXPECTED}"))
+    .fix(fix)
 }
+
+/// The fix of a decimal string with a comma or more than one point (SPEC-0014 R28): guidance,
+/// not contract (G5).
+const LOCAL_FORMAT_FIX: &str = "write the value with a point as the decimal separator and no \
+     thousands separator (1000.5 for 1.000,5), or declare the number format `number_format` `it` \
+     for numbers written in the Italian format";
 
 /// The first error of `serde`, completed with what the JSON and the schema say about it: a
 /// value of the wrong kind for a choice (which `serde_json` reports as a syntax error), an
@@ -2102,6 +2287,24 @@ impl UnknownKeys<'_> {
         (keys.len() >= 2).then_some(keys)
     }
 
+    /// True when the object `map` under `schema` defines the property `key`: in the branch of a
+    /// choice when it is certain, otherwise in every branch, as the tag of an internally tagged
+    /// choice is (a key whose meaning depends on an uncertain branch is not known).
+    fn defines(&self, schema: &Value, map: &serde_json::Map<String, Value>, key: &str) -> bool {
+        if let Some(shape) = self.object_shape(schema, map) {
+            return shape.properties.contains_key(key);
+        }
+        let objects: Vec<Value> = self
+            .branches(schema)
+            .into_iter()
+            .filter(|b| has_type(b, "object") || b.get("properties").is_some())
+            .collect();
+        !objects.is_empty()
+            && objects
+                .iter()
+                .all(|b| self.shape(b).properties.contains_key(key))
+    }
+
     /// The schema of the value at `tokens`, following the input where a choice must be made.
     fn schema_at(&self, tokens: &[String], value: &Value) -> Option<Value> {
         let mut schema = self.resolve(self.root);
@@ -2146,6 +2349,43 @@ impl UnknownKeys<'_> {
         let branches = self.branches(&schema);
         let values: Vec<&Value> = branches.iter().filter(|b| !has_type(b, "null")).collect();
         !values.is_empty() && values.iter().all(|b| self.is_decimal(b))
+    }
+
+    /// True for the schema of an amount field (SPEC-0014 R29): it carries [`UNIT_ANNOTATION`]
+    /// `amount`, before or after its `$ref` is followed, or every branch but `null` does, as
+    /// [`Self::is_decimal`] reads a decimal.
+    fn is_amount(&self, schema: &Value) -> bool {
+        let marked =
+            |s: &Value| s.get(UNIT_ANNOTATION).and_then(Value::as_str) == Some(AMOUNT_UNIT);
+        if marked(schema) {
+            return true;
+        }
+        let schema = self.resolve(schema);
+        if marked(&schema) {
+            return true;
+        }
+        let branches = self.branches(&schema);
+        let values: Vec<&Value> = branches.iter().filter(|b| !has_type(b, "null")).collect();
+        !values.is_empty() && values.iter().all(|b| self.is_amount(b))
+    }
+
+    /// True when the value at `at` of `root` is an amount: its field is marked, or it is an
+    /// element of a list of amounts (the mark is on the list, as for `cash_flows`).
+    fn amount_at(&self, at: &[String], root: &Value) -> bool {
+        if self
+            .schema_at(at, root)
+            .is_some_and(|field| self.is_amount(&field))
+        {
+            return true;
+        }
+        let Some((_, parent)) = at.split_last() else {
+            return false;
+        };
+        root.pointer(&pointer(parent).unwrap_or_default())
+            .is_some_and(Value::is_array)
+            && self
+                .schema_at(parent, root)
+                .is_some_and(|list| self.is_amount(&list))
     }
 
     /// The schema of the property `key` of the object at `parent` (a field that may be absent).
@@ -2566,12 +2806,24 @@ mod tests {
                 assert!(!r.text().contains(other.text()), "{r:?} contains {other:?}");
             }
         }
-        let err = crate::registry::run(
-            "dcf.fcff",
-            r#"{"stages": [{"flows": [1]}], "wacc": "0.1", "timing": null}"#,
-        )
-        .unwrap_err();
-        assert_eq!(err.details().reason, Some(Reason::Type));
+    }
+
+    /// SPEC-0014 R1 and R2: a defaulted field of the DCF given as `null`, once refused (SPEC-0001
+    /// Decision 24), reads as the absent key: its default is applied and reported.
+    #[test]
+    fn a_null_defaulted_field_takes_its_default() {
+        let absent = r#"{"stages": [{"flows": [1]}], "wacc": "0.1"}"#;
+        let null = r#"{"stages": [{"flows": [1]}], "wacc": "0.1", "timing": null}"#;
+        let (absent, null) = (
+            crate::registry::run("dcf.fcff", absent).unwrap(),
+            crate::registry::run("dcf.fcff", null).unwrap(),
+        );
+        assert_eq!(null, absent);
+        assert!(null["meta"]["defaults_applied"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|d| d["pointer"] == "/timing"));
     }
 
     /// Maintainer instruction of 2026-11-09 (item A): the walk for unknown keys never reports a
@@ -2634,6 +2886,451 @@ mod tests {
             checked += 1;
         }
         assert!(checked > crate::test_profile::pick(600, 80), "{checked}");
+    }
+
+    /// The entries of a refused input: the report itself, or each of its `errors`.
+    fn refusals(e: FairmarkError) -> Vec<Value> {
+        let report = serde_json::to_value(e.to_report()).unwrap();
+        match report["errors"].as_array() {
+            Some(errors) if !errors.is_empty() => errors.clone(),
+            _ => vec![report],
+        }
+    }
+
+    /// `(code, pointer, message)` of every warning of a result.
+    fn warnings(result: &Value) -> Vec<(String, String, String)> {
+        result["diagnostics"]["warnings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|w| {
+                (
+                    w["code"].as_str().unwrap().to_owned(),
+                    w["pointer"].as_str().unwrap_or_default().to_owned(),
+                    w["message"].as_str().unwrap().to_owned(),
+                )
+            })
+            .collect()
+    }
+
+    /// The pointers of the FM-W018 warnings of a result.
+    fn thousands_groups(result: &Value) -> Vec<String> {
+        warnings(result)
+            .into_iter()
+            .filter(|(code, _, _)| code == "FM-W018")
+            .map(|(_, pointer, _)| pointer)
+            .collect()
+    }
+
+    /// True when two values hold the same numbers: decimal strings compared by value (`"250"`
+    /// and `"250.0"` are equal), everything else as it is.
+    fn same_numbers(a: &Value, b: &Value) -> bool {
+        use std::str::FromStr;
+        match (a, b) {
+            (Value::Object(x), Value::Object(y)) => {
+                x.len() == y.len()
+                    && x.iter()
+                        .all(|(k, v)| y.get(k).is_some_and(|w| same_numbers(v, w)))
+            }
+            (Value::Array(x), Value::Array(y)) => {
+                x.len() == y.len() && x.iter().zip(y).all(|(v, w)| same_numbers(v, w))
+            }
+            (Value::String(x), Value::String(y)) => {
+                match (
+                    rust_decimal::Decimal::from_str(x),
+                    rust_decimal::Decimal::from_str(y),
+                ) {
+                    (Ok(x), Ok(y)) => x == y,
+                    _ => x == y,
+                }
+            }
+            _ => a == b,
+        }
+    }
+
+    fn run(id: &str, input: &Value) -> Value {
+        crate::registry::run(id, &input.to_string()).unwrap_or_else(|e| panic!("{id}: {e}"))
+    }
+
+    /// SPEC-0014 AC20 (R28): under `standard`, a decimal string with a comma or with more than
+    /// one point is refused with `FM-E001` `type` at its pointer, and its fix names the
+    /// declaration `number_format` `it`.
+    #[test]
+    fn a_comma_or_several_points_is_refused_with_the_italian_format_named() {
+        let input = serde_json::json!({
+            "rate": "0.1",
+            "cash_flows": ["-1.000,5", "1.000.000", "1,5", "100"]
+        });
+        let e = crate::registry::run("tvm.npv", &input.to_string()).unwrap_err();
+        let entries = refusals(e);
+        for at in ["/cash_flows/0", "/cash_flows/1", "/cash_flows/2"] {
+            let entry = entries
+                .iter()
+                .find(|e| e["pointer"] == at)
+                .unwrap_or_else(|| panic!("{at}: {entries:?}"));
+            assert_eq!(entry["code"], "FM-E001", "{at}");
+            assert_eq!(entry["reason"], "type", "{at}");
+            let fix = entry["fix"].as_str().unwrap();
+            assert!(
+                fix.contains("number_format") && fix.contains("`it`"),
+                "{at}: {fix}"
+            );
+        }
+        // A string outside the grammar without a comma or a second point keeps the plain fix,
+        // one point included.
+        for text in ["1e", "1.", "+0.1", ".5"] {
+            let input = serde_json::json!({"rate": "0.1", "cash_flows": [text]});
+            let e = crate::registry::run("tvm.npv", &input.to_string()).unwrap_err();
+            let fix = refusals(e)[0]["fix"].as_str().unwrap().to_owned();
+            assert!(!fix.contains("number_format"), "{text}: {fix}");
+        }
+    }
+
+    /// A repeated key whose value is outside the grammar keeps its `duplicate` entry; only the
+    /// `type` entry at the same pointer takes the fix that names the number format.
+    #[test]
+    fn a_repeated_key_keeps_its_entry_beside_the_grammar_error() {
+        let e = crate::registry::run(
+            "tvm.npv",
+            r#"{"rate": "1,5", "rate": "0,1", "cash_flows": ["1"]}"#,
+        )
+        .unwrap_err();
+        let entries = refusals(e);
+        let at_rate: Vec<(&str, &str)> = entries
+            .iter()
+            .filter(|e| e["pointer"] == "/rate")
+            .map(|e| {
+                (
+                    e["reason"].as_str().unwrap(),
+                    e["fix"].as_str().unwrap_or(""),
+                )
+            })
+            .collect();
+        assert_eq!(at_rate.len(), 2, "{entries:?}");
+        assert_eq!(at_rate[0].0, "duplicate");
+        assert!(!at_rate[0].1.contains("number_format"), "{:?}", at_rate[0]);
+        assert_eq!(at_rate[1].0, "type");
+        assert!(at_rate[1].1.contains("number_format"), "{:?}", at_rate[1]);
+    }
+
+    /// The exact rule of one Italian thousands group (R29, decision 17): one to three digits
+    /// not starting with zero, a point, exactly three digits, an optional leading minus.
+    #[test]
+    fn one_thousands_group_follows_its_exact_rule() {
+        for text in ["1.000", "12.500", "-12.500", "999.999", "-1.500"] {
+            assert!(super::is_one_thousands_group(text), "{text}");
+        }
+        for text in [
+            "1250.000",
+            "012.500",
+            "0.500",
+            "1.00",
+            "1.0000",
+            "+1.000",
+            "1.000.000",
+            "1,000",
+            "12500",
+            "-",
+            "-.500",
+            "1.",
+            ".500",
+            "1a.500",
+            "1.5a0",
+        ] {
+            assert!(!super::is_one_thousands_group(text), "{text}");
+        }
+    }
+
+    /// SPEC-0014 AC20 (R29): under `standard`, a string of one Italian thousands group at an
+    /// amount field is read in the G7 grammar (`"12.500"` is 12.5, `"1.000"` is 1) and raises
+    /// `FM-W018` at its pointer, naming the value read, the Italian reading and `number_format`
+    /// `it`, in another method and in a statements amount alike.
+    #[test]
+    fn one_thousands_group_at_an_amount_is_read_as_written_and_warned() {
+        for (given, read, italian) in [("12.500", "12.5", "12500"), ("1.000", "1", "1000")] {
+            let base = serde_json::json!({"payment": read, "rate": "0.05", "timing": "ordinary"});
+            let mut input = base.clone();
+            input["payment"] = Value::from(given);
+            let (out, plain) = (run("tvm.perpetuity", &input), run("tvm.perpetuity", &base));
+            assert!(same_numbers(&out["value"], &plain["value"]), "{given}");
+            let found: Vec<_> = warnings(&out)
+                .into_iter()
+                .filter(|(code, _, _)| code == "FM-W018")
+                .collect();
+            assert_eq!(found.len(), 1, "{given}: {found:?}");
+            let (_, pointer, message) = &found[0];
+            assert_eq!(pointer, "/payment");
+            for part in [given, read, italian, "number_format", "`it`"] {
+                assert!(message.contains(part), "{given}: {part} not in {message}");
+            }
+        }
+        // A statements amount.
+        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/golden/statements.reorganise/abridged-aggregates.yaml");
+        let case: Value = serde_norway::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+        let at = "/years/0/statutory/balance_sheet/receivables/prepayments_and_accrued_income";
+        let mut input = case["input"].clone();
+        *input.pointer_mut(at).unwrap() = Value::from("30.000");
+        let mut plain = input.clone();
+        *plain.pointer_mut(at).unwrap() = Value::from("30");
+        let (out, plain) = (
+            run("statements.reorganise", &input),
+            run("statements.reorganise", &plain),
+        );
+        assert!(same_numbers(&out["value"], &plain["value"]));
+        assert_eq!(thousands_groups(&out), [at]);
+    }
+
+    /// SPEC-0014 AC20 (R29): `FM-W018` is raised under `/base_input` of an analysis, but not
+    /// for the value of `base_input` that goal seek replaces with its variable.
+    #[test]
+    fn a_thousands_group_in_base_input_is_warned_unless_goal_seek_replaces_it() {
+        let base = serde_json::json!({"rate": "0.1", "cash_flows": ["-1.000", "600", "1.000"]});
+        let sensitivity = serde_json::json!({
+            "method": "tvm.npv", "base_input": base, "output_pointer": "/npv",
+            "rows": {"variable_pointer": "/rate", "values": ["0.05", "0.1"]}
+        });
+        assert_eq!(
+            thousands_groups(&run("analysis.sensitivity", &sensitivity)),
+            ["/base_input/cash_flows/0", "/base_input/cash_flows/2"]
+        );
+        let goal_seek = serde_json::json!({
+            "method": "tvm.npv", "base_input": base, "variable_pointer": "/cash_flows/0",
+            "output_pointer": "/npv", "target": "0", "bracket": ["-5000", "0"]
+        });
+        assert_eq!(
+            thousands_groups(&run("analysis.goal_seek", &goal_seek)),
+            ["/base_input/cash_flows/2"]
+        );
+    }
+
+    /// SPEC-0014 AC20 (R29, decisions 17 and 20): a beta, a multiple and a rate written as one
+    /// thousands group, a string with integer part 0, a string with one or four decimals and a
+    /// JSON number raise no `FM-W018`.
+    #[test]
+    fn no_thousands_group_warning_outside_amount_strings() {
+        let cases = [
+            (
+                "coc.cost_of_equity",
+                serde_json::json!({"risk_free_rate": "0.03", "levered_beta": "1.150",
+                    "equity_risk_premium": "0.05"}),
+            ),
+            (
+                "tv.exit_multiple",
+                serde_json::json!({"multiple": "8.500", "metric": "ebitda", "metric_value": "125"}),
+            ),
+            (
+                "tvm.npv",
+                serde_json::json!({"rate": "1.025", "cash_flows": ["-100", "60", "60"]}),
+            ),
+        ];
+        for (id, input) in cases {
+            let out = crate::registry::run(id, &input.to_string())
+                .unwrap_or_else(|e| panic!("{id}: {e}"));
+            assert!(thousands_groups(&out).is_empty(), "{id}");
+        }
+        for payment in ["\"0.095\"", "\"1.5\"", "\"12.5000\"", "12.500"] {
+            let text = format!(r#"{{"payment": {payment}, "rate": "0.05", "timing": "ordinary"}}"#);
+            let out = crate::registry::run("tvm.perpetuity", &text).unwrap();
+            assert!(thousands_groups(&out).is_empty(), "{payment}");
+        }
+    }
+
+    /// Decision P9: the warnings of a result are the method's own, then `FM-W001`, `FM-W018`
+    /// and `FM-W017`, each by pointer.
+    #[test]
+    fn reading_warnings_follow_the_method_warnings_in_their_order() {
+        let input = serde_json::json!({
+            "rate": "0.1",
+            "cash_flows": ["-1.000", "600.0000000000000000000000000000001", "1.000"]
+        });
+        let options = crate::registry::RunOptions {
+            binary_floats: vec!["/rate".to_owned()],
+        };
+        let out = crate::registry::run_with("tvm.npv", &input.to_string(), &options).unwrap();
+        let order: Vec<(String, String)> = warnings(&out)
+            .into_iter()
+            .map(|(code, pointer, _)| (code, pointer))
+            .collect();
+        let expected = [
+            ("FM-W001", "/cash_flows/1"),
+            ("FM-W018", "/cash_flows/0"),
+            ("FM-W018", "/cash_flows/2"),
+            ("FM-W017", "/rate"),
+        ];
+        assert_eq!(
+            order,
+            expected.map(|(c, p)| (c.to_owned(), p.to_owned())),
+            "{order:?}"
+        );
+    }
+
+    /// `reading::normalise`: a `null` member the object does not define, or one given twice,
+    /// keeps its `null` and is refused as such; a `null` at a defined key and a decimal written
+    /// with an exponent are prepared in `base_input` with the schema of the method it is read by.
+    /// With the branch of a choice uncertain, a property is defined only when every object
+    /// branch defines it, as the tag of an internally tagged choice is; a choice with no object
+    /// branch defines nothing.
+    #[test]
+    fn defines_needs_every_branch_when_the_branch_is_uncertain() {
+        let schema = serde_json::json!({
+            "oneOf": [
+                {"type": "object", "properties": {"kind": {"const": "a"}, "x": {}, "both": {}}},
+                {"properties": {"kind": {"const": "b"}, "y": {}, "both": {}}}
+            ]
+        });
+        let walk = UnknownKeys {
+            root: &schema,
+            found: Vec::new(),
+        };
+        // No tag: the branch is uncertain.
+        let map = serde_json::Map::new();
+        assert!(walk.defines(&schema, &map, "both"));
+        assert!(walk.defines(&schema, &map, "kind"));
+        assert!(!walk.defines(&schema, &map, "x"));
+        assert!(!walk.defines(&schema, &map, "y"));
+        // The tag decides the branch.
+        let tagged = serde_json::json!({"kind": "a"});
+        assert!(walk.defines(&schema, tagged.as_object().unwrap(), "x"));
+        assert!(!walk.defines(&schema, tagged.as_object().unwrap(), "y"));
+        // A branch is an object by its type alone too.
+        let typed = serde_json::json!({
+            "oneOf": [{"type": "object"}, {"type": "object", "properties": {"z": {}}}]
+        });
+        let walk_typed = UnknownKeys {
+            root: &typed,
+            found: Vec::new(),
+        };
+        assert!(!walk_typed.defines(&typed, &map, "z"));
+        // No object branch: nothing is defined.
+        let scalars = serde_json::json!({"oneOf": [{"type": "string"}, {"type": "integer"}]});
+        let walk = UnknownKeys {
+            root: &scalars,
+            found: Vec::new(),
+        };
+        assert!(!walk.defines(&scalars, &map, "both"));
+    }
+
+    /// An amount mark is read on the field, behind its `$ref`, or in every branch but `null` of
+    /// a choice; a choice with an unmarked branch or with no branch but `null` is not an amount.
+    #[test]
+    fn is_amount_reads_the_mark_through_refs_and_branches() {
+        let schema = serde_json::json!({
+            "$defs": {
+                "Amount": {"type": "string", UNIT_ANNOTATION: AMOUNT_UNIT},
+                "Rate": {"type": "string"}
+            }
+        });
+        let walk = UnknownKeys {
+            root: &schema,
+            found: Vec::new(),
+        };
+        let amount = serde_json::json!({"$ref": "#/$defs/Amount"});
+        let rate = serde_json::json!({"$ref": "#/$defs/Rate"});
+        let nothing = serde_json::json!({"type": "null"});
+        let marked = serde_json::json!({"type": "string", UNIT_ANNOTATION: AMOUNT_UNIT});
+        assert!(walk.is_amount(&marked));
+        assert!(walk.is_amount(&amount));
+        assert!(!walk.is_amount(&rate));
+        assert!(walk.is_amount(&serde_json::json!({"anyOf": [amount, nothing]})));
+        assert!(!walk.is_amount(&serde_json::json!({"anyOf": [amount, rate]})));
+        assert!(!walk.is_amount(&serde_json::json!({"anyOf": [nothing]})));
+        assert!(!walk.is_amount(&serde_json::json!({"type": "string", UNIT_ANNOTATION: "rate"})));
+    }
+
+    /// The text `normalise` writes: each removed `null` member leaves the rest of the text as it
+    /// was, empty objects and arrays included, and a key given twice keeps both its members.
+    #[test]
+    fn normalise_writes_the_text_without_the_null_members() {
+        let schema = crate::registry::internal_schema("dcf.fcff").unwrap();
+        let cases = [
+            (
+                r#"{"terminal":{"none":{}},"timing":null,"wacc":"0.09"}"#,
+                r#"{"terminal":{"none":{}},"wacc":"0.09"}"#,
+            ),
+            (
+                r#"{"non_operating_assets":[],"timing":null,"terminal":{"none":{}}}"#,
+                r#"{"non_operating_assets":[],"terminal":{"none":{}}}"#,
+            ),
+            (
+                r#"{"timing":null,"wacc":"0.09","terminal":{"none":{}}}"#,
+                r#"{"wacc":"0.09","terminal":{"none":{}}}"#,
+            ),
+        ];
+        for (given, want) in cases {
+            assert_eq!(
+                normalise(&schema, given, |_| None).as_deref(),
+                Some(want),
+                "{given}"
+            );
+        }
+        // A text with no `null` member and no exponent is not rewritten, its spacing included
+        // (decision P2: its input hash and its text stay as given).
+        let plain = r#"{ "wacc": "0.09", "terminal": { "none": {} } }"#;
+        assert_eq!(normalise(&schema, plain, |_| None), None);
+        // A key given twice keeps its `null`, so the repeated key is refused as such.
+        let twice = r#"{"timing":null,"timing":null,"wacc":"0.09"}"#;
+        let kept = normalise(&schema, twice, |_| None);
+        assert!(kept.is_none() || kept.as_deref() == Some(twice), "{kept:?}");
+    }
+
+    /// A `null` member after an empty object, or after an object with members, is removed and
+    /// the text around it kept: the result equals that of the input without the member.
+    #[test]
+    fn normalise_keeps_the_members_before_a_removed_null() {
+        let without =
+            r#"{"terminal": {"none": {}}, "stages": [{"flows": ["120", "135"]}], "wacc": "0.09"}"#;
+        let plain = run("dcf.fcff", &serde_json::from_str(without).unwrap());
+        for text in [
+            r#"{"terminal": {"none": {}}, "stages": [{"flows": ["120", "135"]}], "wacc": "0.09", "timing": null}"#,
+            r#"{"terminal": {"none": {}}, "timing": null, "stages": [{"flows": ["120", "135"]}], "wacc": "0.09"}"#,
+            r#"{"timing": null, "terminal": {"none": {}}, "stages": [{"periods": null, "flows": ["120", "135"]}], "wacc": "0.09"}"#,
+        ] {
+            let out = crate::registry::run("dcf.fcff", text).unwrap();
+            assert_eq!(
+                out["meta"]["input_hash"], plain["meta"]["input_hash"],
+                "{text}"
+            );
+            assert_eq!(out["value"], plain["value"], "{text}");
+        }
+    }
+
+    #[test]
+    fn normalise_removes_only_the_null_members_the_schema_defines() {
+        let refused = |text: &str| {
+            let e = crate::registry::run("tvm.npv", text).unwrap_err();
+            refusals(e)
+                .iter()
+                .map(|e| (e["pointer"].clone(), e["reason"].clone()))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            refused(r#"{"rate": "0.1", "cash_flows": ["1"], "zz": null}"#),
+            [(Value::from("/zz"), Value::from("unknown_field"))]
+        );
+        assert_eq!(
+            refused(r#"{"rate": "0.1", "rate": null, "cash_flows": ["1"]}"#),
+            [(Value::from("/rate"), Value::from("duplicate"))]
+        );
+        let sensitivity = |base: Value| {
+            serde_json::json!({
+                "method": "tvm.npv", "base_input": base, "output_pointer": "/npv",
+                "rows": {"variable_pointer": "/rate", "values": ["0.05", "0.1"]}
+            })
+        };
+        let plain = run(
+            "analysis.sensitivity",
+            &sensitivity(serde_json::json!({"rate": "0.1", "cash_flows": ["-100", "60"]})),
+        );
+        let prepared = run(
+            "analysis.sensitivity",
+            &sensitivity(serde_json::json!({"rate": "0.1", "cash_flows": ["-1e2", "60"]})),
+        );
+        assert_eq!(prepared["value"], plain["value"]);
+        let base = serde_json::json!({"rate": "0.1", "cash_flows": ["-100", "60"], "zz": null});
+        let e = crate::registry::run("analysis.sensitivity", &sensitivity(base).to_string())
+            .unwrap_err();
+        assert_eq!(refusals(e)[0]["pointer"], "/base_input/zz");
     }
 
     #[test]

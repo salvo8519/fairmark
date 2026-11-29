@@ -453,6 +453,7 @@ fn ln_1p_over_x(x: Decimal) -> Result<Decimal> {
 #[serde(deny_unknown_fields)]
 pub struct InstalmentInput {
     /// Amount borrowed, in currency units, greater than zero.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub principal: Decimal,
     /// Annual borrowing rate, decimal fraction (0.05 = 5% a year), quoted with `compounding`.
     /// Rate form (a): give it with `compounding` and `payment_frequency`, or give
@@ -478,6 +479,7 @@ pub struct InstalmentInput {
     /// Amount repaid at the end of the last period on top of the last instalment, in currency
     /// units, at least 0 and lower than the principal. Default: 0.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub balloon_amount: Option<Decimal>,
     /// Rounding of the instalment. Default: none (no rounding).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -579,6 +581,7 @@ pub fn instalment(input: &InstalmentInput) -> Result<(InstalmentOutput, Explain)
 #[serde(deny_unknown_fields)]
 pub struct NumberOfInstalmentsInput {
     /// Amount borrowed, in currency units, greater than zero.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub principal: Decimal,
     /// Annual borrowing rate, decimal fraction (0.05 = 5% a year), quoted with `compounding`.
     /// Rate form (a): give it with `compounding` and `payment_frequency`, or give
@@ -597,6 +600,7 @@ pub struct NumberOfInstalmentsInput {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub periodic_rate: Option<Decimal>,
     /// Constant instalment, in currency units; it must exceed the interest of the first period.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub instalment: Decimal,
     /// `ordinary` (in arrears: instalment k at the end of period k) or `due` (in advance: at the
     /// beginning of period k).
@@ -829,6 +833,7 @@ impl AmortisationType {
 #[serde(deny_unknown_fields)]
 pub struct AmortisationScheduleInput {
     /// Amount borrowed, in currency units, greater than zero.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub principal: Decimal,
     /// Annual borrowing rate, decimal fraction (0.05 = 5% a year), quoted with `compounding`.
     /// Rate form (a): give it with `compounding` and `payment_frequency`, or give
@@ -861,6 +866,7 @@ pub struct AmortisationScheduleInput {
     /// Principal repaid with the last instalment on top of the amortised amount, in currency
     /// units, at least 0 and lower than the principal. Default: 0. Not accepted with `bullet`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub balloon_amount: Option<Decimal>,
     /// Rounding of the amount the schedule type keeps constant: the instalment (`french`) or
     /// the principal portion (`fixed_amortisation_schedule`). Interest is never rounded.

@@ -70,6 +70,7 @@ pub struct ExitMultipleInput {
     /// basis).
     pub metric: MultipleMetric,
     /// The metric at the horizon N, in currency units, greater than 0.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub metric_value: Decimal,
     /// Discount rate of the terminal phase, decimal fraction per period, on the basis of the
     /// metric (WACC for enterprise, cost of equity for equity). Optional, with `next_flow`:
@@ -79,6 +80,7 @@ pub struct ExitMultipleInput {
     /// Flow at N + 1 on the basis of the metric (FCFF for enterprise, FCFE for equity), in
     /// currency units. Optional, with `rate`: both or neither.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub next_flow: Option<Decimal>,
     /// Upper bound for the implied growth, decimal fraction per period. Default: none,
     /// reported as absent. Needs `rate` and `next_flow`. Exceeding it is reported, not refused.
@@ -97,10 +99,12 @@ pub struct ExitMultipleTerms {
     /// basis); must match the basis of the comparison.
     pub metric: MultipleMetric,
     /// The metric at N, in currency units, greater than 0.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub metric_value: Decimal,
     /// Flow at N + 1, in currency units. Optional: when given, the implied growth is computed
     /// at the shared rate.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub next_flow: Option<Decimal>,
 }
 

@@ -109,9 +109,9 @@ def test_tool_examples_follow_the_string_schema() -> None:
 # Finding 9: a float argument reaching the MCP server is reported (finding 6 (c)), by the engine
 # as warning FM-W017 (SPEC-0012, decision 15): the adapter passes the pointer, never a text.
 FLOAT_WARNING = (
-    "`/rate` arrived as a binary floating-point number (0.009166666666666667): a JSON number "
-    'may have lost digits before Fairmark read it; send decimals as strings, for example "0.095", '
-    "to keep every digit"
+    "`/rate` arrived as a binary floating-point number (0.009166666666666667), which may have "
+    'lost digits before Fairmark read it; send decimals as strings, for example "0.095", or in '
+    "Python as `Decimal`, to keep every digit"
 )
 
 

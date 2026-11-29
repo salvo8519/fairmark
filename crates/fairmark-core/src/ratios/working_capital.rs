@@ -20,13 +20,16 @@ use crate::num;
 pub struct WorkingCapitalIncome {
     /// Revenue of the period, in currency units, on the same VAT basis as trade receivables.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub revenue: Option<Decimal>,
     /// Cost of sales of the period, in currency units.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub cost_of_sales: Option<Decimal>,
     /// Purchases of goods and services of the period, in currency units, on the same VAT basis
     /// as trade payables.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub purchases: Option<Decimal>,
 }
 
@@ -37,12 +40,15 @@ pub struct WorkingCapitalIncome {
 pub struct WorkingCapitalBalances {
     /// Trade receivables, in currency units.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub trade_receivables: Option<Decimal>,
     /// Inventories, in currency units.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub inventories: Option<Decimal>,
     /// Trade payables, in currency units.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub trade_payables: Option<Decimal>,
 }
 

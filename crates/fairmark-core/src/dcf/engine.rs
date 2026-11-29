@@ -42,22 +42,6 @@ pub(crate) const MAX_PERIODS: u64 = 10_000;
 
 // ---------------------------------------------------------------- input types
 
-/// Reads a field with a documented default (Decision 24) and refuses an explicit `null`: the
-/// default is asked for by leaving the field out, so that `null` is never a silent default.
-/// Used with `#[serde(default)]`, so a missing field never reaches it.
-pub(crate) fn not_null<'de, D, T>(d: D) -> std::result::Result<Option<T>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-    T: Deserialize<'de>,
-{
-    match Option::<T>::deserialize(d)? {
-        Some(v) => Ok(Some(v)),
-        None => Err(serde::de::Error::custom(
-            crate::error::CustomRefusal::NullNotAccepted.text(),
-        )),
-    }
-}
-
 /// How the flows of a stage are obtained (Decision 3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -92,25 +76,18 @@ pub struct Stage {
     /// Number of periods of the stage, at least 1; one period is one year. Default: for a
     /// `given` stage, the number of its `flows` or `lines`; required for `constant_growth` and
     /// `linear_decline`.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "not_null"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "u32", range(min = 1))]
     pub periods: Option<u32>,
     /// `given`, `constant_growth` or `linear_decline`. Default: `given` when the stage has
     /// `flows` or `lines`; required otherwise.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "not_null"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Projection")]
     pub projection: Option<Projection>,
     /// For `given`: the flows of the stage in currency units, exactly one per period, in the
     /// terms of `cash_flow_terms`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub flows: Option<Vec<Decimal>>,
     /// For `given`, instead of `flows`: the line items of each period (EBIT, taxes on EBIT,
     /// depreciation and amortisation, capital expenditure, change in net working capital,
@@ -282,6 +259,7 @@ macro_rules! dcf_input {
             pub stages: Vec<$crate::dcf::engine::Stage>,
             $(#[$base_flow_doc])*
             #[serde(default, skip_serializing_if = "Option::is_none")]
+            #[schemars(extend("x-fairmark-unit" = "amount"))]
             pub base_flow: Option<::rust_decimal::Decimal>,
             $(#[$notional_doc])*
             #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -296,11 +274,7 @@ macro_rules! dcf_input {
             )?
             /// `nominal` or `real`: the terms of every amount and growth rate of the input.
             /// Default: `nominal`, reported.
-            #[serde(
-                default,
-                skip_serializing_if = "Option::is_none",
-                deserialize_with = "crate::dcf::engine::not_null"
-            )]
+            #[serde(default, skip_serializing_if = "Option::is_none")]
             #[schemars(with = "crate::dcf::engine::Terms")]
             pub cash_flow_terms: Option<$crate::dcf::engine::Terms>,
             /// `nominal` or `real`: the terms of the discount rates. When they differ from
@@ -308,11 +282,7 @@ macro_rules! dcf_input {
             /// `inflation_per_period` with `terminal_inflation`) and every rate is converted to the
             /// terms of the cash flows; the cash flows are never converted. Default: `nominal`,
             /// reported.
-            #[serde(
-                default,
-                skip_serializing_if = "Option::is_none",
-                deserialize_with = "crate::dcf::engine::not_null"
-            )]
+            #[serde(default, skip_serializing_if = "Option::is_none")]
             #[schemars(with = "crate::dcf::engine::Terms")]
             pub discount_rate_terms: Option<$crate::dcf::engine::Terms>,
             /// Expected inflation, decimal fraction per period (0.02 = 2%), greater than -1, for every
@@ -343,11 +313,7 @@ macro_rules! dcf_input {
             pub $terminal_rate: Option<::rust_decimal::Decimal>,
             /// `end_of_period` (flow k at t = k) or `mid_period` (t = k − 0.5). Default:
             /// `end_of_period`, reported.
-            #[serde(
-                default,
-                skip_serializing_if = "Option::is_none",
-                deserialize_with = "crate::dcf::engine::not_null"
-            )]
+            #[serde(default, skip_serializing_if = "Option::is_none")]
             #[schemars(with = "crate::types::Timing")]
             pub timing: Option<$crate::types::Timing>,
             /// With `mid_period` timing and a terminal value to discount, required: `horizon`
@@ -356,11 +322,7 @@ macro_rules! dcf_input {
             #[serde(default, skip_serializing_if = "Option::is_none")]
             pub terminal_discount_time: Option<$crate::dcf::engine::TerminalDiscountTime>,
             $(#[$terminal_doc])*
-            #[serde(
-                default,
-                skip_serializing_if = "Option::is_none",
-                deserialize_with = "crate::dcf::engine::not_null"
-            )]
+            #[serde(default, skip_serializing_if = "Option::is_none")]
             #[schemars(with = "crate::dcf::terminal::Terminal")]
             pub terminal: Option<$crate::dcf::terminal::Terminal>,
             $($bridge)*

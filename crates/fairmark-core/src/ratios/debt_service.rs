@@ -24,13 +24,16 @@ pub struct DebtServiceIncome {
     /// EBITDA of the period, in currency units, as defined in `ebitda_definition` (the ratios
     /// on EBITDA need both).
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub ebitda: Option<Decimal>,
     /// EBIT (operating result) of the period, in currency units.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub ebit: Option<Decimal>,
     /// Interest expense of the period, in currency units, as defined in `interest_definition`
     /// (gross, or net of interest income); the interest covers need both.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub interest: Option<Decimal>,
 }
 
@@ -52,10 +55,12 @@ pub struct DebtPeriod {
     /// not given; the DSCR of the period, the present value of CFADS and the LLCR are not
     /// computed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub cfads: Option<Decimal>,
     /// Debt service (principal and interest) due in the period, in currency units. Absent or
     /// null: not given; the DSCR of the period is not computed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub debt_service: Option<Decimal>,
 }
 
@@ -71,10 +76,12 @@ pub struct DebtSchedule {
     /// Debt outstanding at the start of the first period, in currency units. Absent or null:
     /// not given; the LLCR is not computed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub debt_outstanding: Option<Decimal>,
     /// Balance of the debt service reserve account at the valuation date, in currency units,
     /// added undiscounted to the LLCR numerator. Absent: no reserve account.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub reserve_balance: Option<Decimal>,
     /// Periods 1..n, in order, up to the final maturity of the loan. At least one.
     pub periods: Vec<DebtPeriod>,

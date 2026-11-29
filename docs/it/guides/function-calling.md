@@ -1,6 +1,6 @@
 ---
 source: guides/function-calling.md
-source_hash: 44602d824d38
+source_hash: 5a654d45a5ff
 ---
 # Function calling
 
@@ -113,7 +113,10 @@ prima che Fairmark veda il valore, e nessuna avvertenza può recuperarle. `fm.to
 in modo esatto gli argomenti dati come testo JSON. Con un dizionario già letto dalla libreria
 client (LangChain, il server MCP), passa al motore il puntatore di ogni valore arrivato come
 float Python, e il motore segnala ciascuno di essi con l'avvertenza `FM-W017` in `diagnostics.warnings`;
-l'envelope è quello del motore, invariato. Una stringa con più cifre di quante un
+l'envelope è quello del motore, invariato. L'SDK segnala un float allo stesso modo, con la
+stessa funzione, quindi un valore dà le stesse avvertenze su ogni canale Python (vedi
+[codici di avvertenza](../reference/warnings.md#i-float-su-ogni-canale-python-fm-w017)). Una
+stringa con più cifre di quante un
 decimale ne contenga è arrotondata e segnalata (vedi il
 [riferimento degli errori](../reference/errors.md), grammatica dei numeri).
 

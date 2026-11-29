@@ -111,7 +111,7 @@ Equity value                         1421.4876... − 200            1221.487603
 (excerpt)
 
 > **Tip.** Pass amounts and rates as strings or `Decimal` for exactness. Floats are accepted and
-> converted through their shortest representation (`0.1` → `"0.1"`).
+> converted through their shortest representation (`0.1` → `"0.1"`), each with warning `FM-W017`.
 
 ## Use it from an AI agent
 

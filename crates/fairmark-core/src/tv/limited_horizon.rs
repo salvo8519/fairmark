@@ -20,6 +20,7 @@ use crate::tvm::{annuity_factor, AnnuityTiming, MAX_PERIODS};
 #[serde(deny_unknown_fields)]
 pub struct LimitedHorizonInput {
     /// First flow after the horizon, at the end of period N + 1, in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub flow: Decimal,
     /// Discount rate of the terminal phase, decimal fraction per period, greater than -1.
     pub rate: Decimal,
@@ -32,6 +33,7 @@ pub struct LimitedHorizonInput {
     pub growth: Option<Decimal>,
     /// Residual value at the end of period N + n, in currency units. Default: 0.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub residual_value: Option<Decimal>,
     /// Upper bound for the growth, decimal fraction per period. Default: none, reported as
     /// absent. A growth above the cap is reported, not refused.
@@ -45,6 +47,7 @@ pub struct LimitedHorizonInput {
 #[serde(deny_unknown_fields)]
 pub struct LimitedHorizonTerms {
     /// First flow, at the end of period N + 1, in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub flow: Decimal,
     /// Number of further periods n, from 1 to 10000.
     #[schemars(range(min = 1, max = 10000))]
@@ -54,6 +57,7 @@ pub struct LimitedHorizonTerms {
     pub growth: Option<Decimal>,
     /// Residual value at N + n, in currency units. Default: 0.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub residual_value: Option<Decimal>,
 }
 

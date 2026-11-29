@@ -676,6 +676,7 @@ pub struct NfpItem {
     pub name: String,
     /// Amount in currency units, added to the net financial position: positive for debt-like
     /// items, negative for financial assets.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub amount: Decimal,
 }
 
@@ -685,8 +686,10 @@ pub struct NfpItem {
 #[serde(deny_unknown_fields)]
 pub struct NetFinancialPosition {
     /// Gross financial debt (bank loans, bonds and other borrowings), in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub gross_debt: Decimal,
     /// Cash and cash equivalents, in currency units, subtracted from the gross debt.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub cash: Decimal,
     /// Other items included by the analyst, each added with its sign. Default: none.
     #[serde(default)]
@@ -728,6 +731,7 @@ pub struct NfpOtherItem {
     /// items, negative for financial assets. Absent or null: not given, and the net financial
     /// position is not computed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub amount: Option<Decimal>,
 }
 
@@ -741,10 +745,12 @@ pub struct NfpComposition {
     /// Gross financial debt (bank loans, bonds and other borrowings), in currency units. Absent
     /// or null: not given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub gross_debt: Option<Decimal>,
     /// Cash and cash equivalents, in currency units, subtracted from the gross debt. Absent or
     /// null: not given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub cash: Option<Decimal>,
     /// Other items included by the analyst, each added with its sign; `[]` means none. Absent
     /// or null: none, a documented default (SPEC-0007 R13) listed in `meta.defaults_applied`

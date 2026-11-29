@@ -95,4 +95,4 @@ financial values.
   that arrived as a float to the engine, which reports it as warning `FM-W017` in
   `diagnostics.warnings`, at that pointer, echoed in the conventions as
   ``warning FM-W017: `/rate` arrived as a binary floating-point number (…)``; the server never
-  changes the result.
+  changes the result. The SDK, function calling and LangChain report floats in the same way.

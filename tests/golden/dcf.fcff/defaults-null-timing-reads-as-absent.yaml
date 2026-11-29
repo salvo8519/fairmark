@@ -1,0 +1,30 @@
+method: dcf.fcff
+description: "An explicit null timing reads as absent: the default end_of_period is applied and reported, and the values equal those of the same input without timing (ADR 0014 G3, SPEC-0014 R1, R2; replaces error-explicit-null-timing, SPEC-0001 Decision 24 superseded)"
+source: >
+  Independent 50-digit reference, scripts/reference_dcf.py (Python decimal, written from
+  SPEC-0001 R19 to R22 and Decision 24, sharing no code with the engine; the defaults are filled
+  in by its own with_defaults, written from the spec), run on the same input without `timing`:
+  120 / 1.09 + 135 / 1.09^2 = 110.0917431192660550458715596330 + 113.6267990909856072721151418231
+  = 223.7185422102516623179867014561. The default applied is end_of_period, as for an absent
+  timing (SPEC-0001 R21).
+input:
+  stages: [{"flows": ["120", "135"]}]
+  wacc: "0.09"
+  timing: null
+expect:
+  /terminal/technique: "none"
+  /pv_explicit_period: "223.7185422102516623179867014561"
+  /terminal/terminal_value: "0"
+  /terminal/present_value: "0"
+  /value_of_operations: "223.7185422102516623179867014561"
+  /enterprise_value: "223.7185422102516623179867014561"
+  /equity_value: "223.7185422102516623179867014561"
+  /terminal_value_weight: "0"
+  /periods/0/present_value: "110.0917431192660550458715596330"
+  /periods/1/present_value: "113.6267990909856072721151418231"
+  /periods/0/discount_factor: "0.9174311926605504587155963303"
+  /periods/1/discount_factor: "0.8416799932665600538675195691"
+expect_defaults:
+  /timing:
+    /value: end_of_period
+tolerance: "0.00000000000000000001"

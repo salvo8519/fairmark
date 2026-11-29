@@ -62,6 +62,7 @@ pub struct GordonTerminal {
     /// The flow at N + 1 in currency units, in the terms of the cash flows; required with
     /// `first_flow` = `normalised_next_flow`, refused otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub normalised_next_flow: Option<Decimal>,
     /// Upper bound for the perpetual growth, decimal fraction per period. Default: none,
     /// reported as absent. A growth above the cap is reported, not refused.
@@ -89,6 +90,7 @@ pub struct HModelTerminal {
     /// The normalised base flow CF_N at the horizon N, in currency units, in the terms of the
     /// cash flows; required with `first_flow` = `normalised_base_flow`, refused otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub normalised_base_flow: Option<Decimal>,
     /// Upper bound for the long-term growth, decimal fraction per period. Default: none,
     /// reported as absent. A growth above the cap is reported, not refused.
@@ -102,6 +104,7 @@ pub struct HModelTerminal {
 pub struct ValueDriverTerminal {
     /// Net operating profit after tax of the first period after the horizon, NOPAT_{N+1}, in
     /// currency units, in the terms of the cash flows.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub nopat_next: Decimal,
     /// Perpetual growth, decimal fraction per period, greater than -1 and below the terminal
     /// rate, in the terms of the cash flows.
@@ -126,11 +129,13 @@ pub struct ExitMultipleTerminal {
     pub metric: MultipleMetric,
     /// The metric at the horizon N (trailing), in currency units, greater than 0, in the terms
     /// of the cash flows.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub metric_value: Decimal,
     /// Flow at N + 1 on the basis of the DCF, in currency units, in the terms of the cash
     /// flows. Optional: when given, the perpetual growth implied by the multiple is computed
     /// at the terminal rate.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub next_flow: Option<Decimal>,
     /// Upper bound for the implied growth, decimal fraction per period. Default: none,
     /// reported as absent. Needs `next_flow`. Exceeding it is reported, not refused.
@@ -145,6 +150,7 @@ pub struct ExitMultipleTerminal {
 pub struct LimitedHorizonTerminal {
     /// First flow after the horizon, at the end of period N + 1, in currency units, in the
     /// terms of the cash flows.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub flow: Decimal,
     /// Number of further periods n during which the flow lasts, from 1 to 10000.
     #[schemars(range(min = 1, max = 10000))]
@@ -153,6 +159,7 @@ pub struct LimitedHorizonTerminal {
     pub growth: Decimal,
     /// Residual value at the end of period N + n, in currency units, in the terms of the cash
     /// flows; 0 for none.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub residual_value: Decimal,
     /// Upper bound for the growth, decimal fraction per period. Default: none, reported as
     /// absent. A growth above the cap is reported, not refused.
@@ -176,6 +183,7 @@ pub struct LiquidationTerminal {
     pub liquidation_costs: Vec<Line>,
     /// Tax on the gains realised, as an amount in currency units, in the terms of the cash
     /// flows, zero or positive.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub tax_on_gains: Decimal,
     /// `enterprise` (the liabilities listed exclude financial debt) or `equity` (financial debt
     /// included); must be the basis of the DCF. Required, no default.
@@ -189,6 +197,7 @@ pub struct LiquidationTerminal {
 pub struct NormalisedIncomeTerminal {
     /// Normalised income R of the first period after the horizon, in currency units, in the
     /// terms of the cash flows.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub income: Decimal,
     /// `enterprise` (an operating income) or `equity` (a net income); must be the basis of the
     /// DCF. Required, no default.
@@ -212,6 +221,7 @@ pub struct GivenTerminal {
     /// basis), the equity value at N for `dcf.fcfe` (equity basis). Any sign: a negative amount
     /// (for example a decommissioning cost) is reported as a warning. Discounted like the value
     /// of a technique.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub value: Decimal,
 }
 

@@ -19,6 +19,7 @@ use crate::num::{div, sub};
 #[serde(deny_unknown_fields)]
 pub struct NormalisedIncomeInput {
     /// Normalised income R of the first period after the horizon, in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub income: Decimal,
     /// Capitalisation rate i, decimal fraction per period, greater than 0; must exceed
     /// `growth`.
@@ -42,6 +43,7 @@ pub struct NormalisedIncomeInput {
 #[serde(deny_unknown_fields)]
 pub struct NormalisedIncomeTerms {
     /// Normalised income R, in currency units.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub income: Decimal,
     /// Capitalisation rate i, decimal fraction per period.
     pub capitalisation_rate: Decimal,

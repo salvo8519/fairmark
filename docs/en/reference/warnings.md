@@ -35,8 +35,9 @@ as their echo in `explain.conventions`. The warnings of the method come first, i
 its computation; in an analysis these are its own `FM-W016`, then the warnings of the
 evaluation of `base_input` (or, for goal seek, of the solved evaluation). The warnings about the
 input as it was read come last: every `FM-W001` (a decimal rounded on reading) ordered by
-pointer, then every `FM-W017` (a value that arrived as a binary float) ordered by pointer,
-array indices compared as numbers. The order does not depend on the order of the keys of the
+pointer, then every `FM-W018` (an amount written as an Italian thousands group), then every
+`FM-W017` (a value that arrived as a binary float), each kind ordered by pointer, array indices
+compared as numbers. The order does not depend on the order of the keys of the
 input.
 
 ## Catalogue
@@ -63,7 +64,8 @@ The engine serves these entries on every channel, with the error codes, as the
 | `FM-W014` | No reserve balance given: the LLCR assumes no reserve account | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `ratios.debt_service` | `input` | Give the reserve balance in `/debt_schedule/reserve_balance`, or 0 for none | 0.1.0-alpha.1 |
 | `FM-W015` | A non-zero B10 c or B10 d is placed below EBITDA by the default treatment `operating` | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `statements.reorganise` | `input` | Give the treatment of the write-down in `treatments` (`write_downs_of_fixed_assets` or `write_downs_of_receivables`), `operating` or `investing`, to confirm or change its place | 0.1.0-alpha.1 |
 | `FM-W016` | The method an analysis evaluates is `preview` (ADR 0012) | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado` | `input` | Read the results as not independently verified, or evaluate a method whose status is `available` | 0.1.0-alpha.1 |
-| `FM-W017` | A value of the input arrived at the adapter as a binary floating-point number: a client library read a JSON number as a float, so digits beyond about 17 may be lost; reported today for function calling with parsed arguments, the MCP server and LangChain | every method | `input` | Send decimals as strings, or as JSON numbers that no library converts to floats; in Python use `Decimal` or strings | 0.1.0-alpha.1 |
+| `FM-W017` | A value of the input arrived at the adapter as a binary floating-point number: a Python `float` given to the SDK, or a JSON number a client library read as a float, so digits beyond about 17 may be lost; reported on every Python channel (the SDK, function calling, the MCP server and LangChain) | every method | `input` | Send decimals as strings, or as JSON numbers that no library converts to floats; in Python use `Decimal` or strings | 0.1.0-alpha.1 |
+| `FM-W018` | A decimal string of an amount field is written as one Italian thousands group (for example `12.500`): it is read with the point as the decimal separator (12.5), as the standard number format reads it, and the warning gives the value an Italian reading would give (12500); rates, betas, multiples, factors and counts never raise it | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `dcf.fcfe`, `dcf.fcff`, `dcf.free_cash_flows`, `loans.amortisation_schedule`, `loans.instalment`, `loans.number_of_instalments`, `ratios.capital_structure`, `ratios.covenants`, `ratios.debt_service`, `ratios.liquidity`, `ratios.profitability`, `ratios.working_capital`, `statements.reorganise`, `tv.compare`, `tv.exit_multiple`, `tv.gordon`, `tv.h_model`, `tv.limited_horizon`, `tv.liquidation`, `tv.normalised_income`, `tv.value_driver`, `tvm.annuity`, `tvm.future_value`, `tvm.irr`, `tvm.mirr`, `tvm.npv`, `tvm.perpetuity`, `tvm.present_value`, `tvm.xirr`, `tvm.xnpv` | `input` | Write the amount without a thousands separator (12500), or, when it is meant as written, with the decimals it has (12.5); or declare the number format `number_format` `it` to read numbers written in the Italian format | 0.1.0 |
 <!-- generated:codes:end -->
 
 ## Where each warning points
@@ -89,17 +91,40 @@ The table gives the root of each pointer; the field it names is:
 | `FM-W015` | input: `/treatments/write_downs_of_fixed_assets` or `/treatments/write_downs_of_receivables` |
 | `FM-W016` | input: `/method` |
 | `FM-W017` | input: the field |
+| `FM-W018` | input: the field |
 
-## Floats and the limit of FM-W017
+## Floats on every Python channel (FM-W017)
 
-A Python `float` given to the SDK (`fairmark.run`, `fairmark.run_json`, the helpers) is sent as
-its shortest decimal representation, the literal the analyst typed: `0.095` stays `0.095`, with
-no warning. A float that is the result of a Python computation (for example `0.1 + 0.2`, which
-is `0.30000000000000004`) carries binary artifacts that Fairmark cannot detect: pass `Decimal`
-or strings for computed values. `FM-W017` is emitted only where an outside library converts
-JSON numbers to floats before Fairmark sees them: function calling with a dict
-(`fairmark.tools.dispatch`), the MCP server and LangChain, which pass the pointers of those
-values to the engine.
+A Python `float` keeps about 17 significant digits and may carry binary artifacts: `0.1 + 0.2`
+is `0.30000000000000004`. Every Python channel reports each float of the input as warning
+`FM-W017` at its pointer: the SDK (`fairmark.run`, `fairmark.run_json` given a mapping, the
+method helpers), function calling (`fairmark.tools.dispatch`), the MCP server and LangChain. The
+value is read from the shortest decimal text of the float, the literal the analyst typed
+(`0.095` stays `0.095`), so the result and `meta.input_hash` are those of the same input written
+as text; the warning says that the digits beyond those of a float could not be checked. An
+`int`, a `Decimal` or a string raises nothing: pass `Decimal` or strings for amounts and rates,
+above all for computed values. A NaN or an infinite float is not a number: it is refused with
+`FM-E001` `type` at its pointer.
+
+## Italian thousands groups on amounts (FM-W018)
+
+The standard number format reads the point as the decimal separator. A decimal string written
+as one Italian thousands group, one to three digits not starting with zero, a point and
+exactly three digits (`"12.500"`, `"-1.500"`, not `"0.500"`), is
+valid, so it is read as written (12.5); when the field is an amount, the engine adds warning
+`FM-W018` with the value an Italian reading would give (12500). The number keeps the scale it
+is written with: `"12.500"` and `"12.5"` are the same number, but results computed from it may
+show the trailing zeros and the input hash differs; write `"12.5"` for identical output. Rates, betas, multiples, factors
+and counts never raise it: a beta of `"1.150"` or a growth factor of `"1.025"` is an ordinary
+decimal. Amount fields are
+the fields whose description states currency units, and the cash flows of `tvm.npv`, `tvm.irr`
+and `tvm.mirr`. A string with a decimal comma or with several points (`"1.000,5"`,
+`"1.000.000"`) is not a number of the standard format and is refused with `FM-E001` `type`.
+
+Known gap: the fix of both names the run option `number_format` `it`, which is not available
+yet; it comes with the next change of the contract window (SPEC-0014), before the next
+release. Until then, write numbers with a point as the decimal separator and no thousands
+separator.
 
 ## Warnings inside an analysis
 
@@ -108,6 +133,13 @@ the number of cells, scenarios or bars, with their input pointers under `/base_i
 its own `FM-W016`. `analysis.goal_seek` reports the warnings of the solved evaluation instead,
 with the pointers into its result under `/value/inner_value`. A cell, scenario or bar that
 fails keeps its compact `{code, message}` error and adds no warning.
+
+The warnings about the input as it was read (`FM-W001`, `FM-W018`, `FM-W017`) name the values of
+`base_input` with their pointers, except the value that goal seek replaces with its variable:
+that value is never used, so it carries no warning. The values an analysis gives for another
+field (`rows` and `columns` values, override values, the `low` and `high` of tornado, the
+`target` and the `bracket` of goal seek) take the unit of that field and are not classified as
+amounts: they never raise `FM-W018`.
 
 ## How the catalogue is kept
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import functools
 import json
+import math
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -416,12 +417,53 @@ def _raise(err: Exception) -> None:
     raise FairmarkError(code, message, report) from None
 
 
+def _token(key: object) -> str:
+    """A key as a JSON pointer token (RFC 6901): `~` and `/` escaped."""
+    return str(key).replace("~", "~0").replace("/", "~1")
+
+
+def float_pointers(value: Any, at: str = "") -> list[str]:
+    """The JSON pointer of every Python ``float`` in an input, at any depth, array elements
+    included: a value held as a binary floating-point number (SPEC-0014 R33). ``int``,
+    ``Decimal`` and ``str`` are never collected (``bool`` is not a float)."""
+    if isinstance(value, float):
+        return [at]
+    if isinstance(value, Mapping):
+        return [found for k, v in value.items() for found in float_pointers(v, f"{at}/{_token(k)}")]
+    if isinstance(value, list | tuple):
+        return [found for i, v in enumerate(value) for found in float_pointers(v, f"{at}/{i}")]
+    return []
+
+
+def _non_finite_as_text(value: Any) -> Any:
+    """``value`` with each NaN or infinite float written as its text (``"nan"``, ``"inf"``), so
+    that the engine refuses it at its pointer like any value outside the number grammar, instead
+    of a JSON text it cannot parse. Every other value is unchanged."""
+    if isinstance(value, float) and not math.isfinite(value):
+        return repr(value)
+    if isinstance(value, Mapping):
+        return {k: _non_finite_as_text(v) for k, v in value.items()}
+    if isinstance(value, list | tuple):
+        return [_non_finite_as_text(v) for v in value]
+    return value
+
+
 def _run_text(
     method: str, inputs: Mapping[str, Any] | str, binary_floats: Sequence[str] = ()
 ) -> str:
-    payload = inputs if isinstance(inputs, str) else json.dumps(dict(inputs), default=_encode)
+    """Run the engine on ``inputs``. The pointers of the floats of a mapping input are merged
+    with ``binary_floats``, each once, and passed to the engine in that run option, which
+    reports each as warning ``FM-W017`` (SPEC-0014 R33). The float itself is sent as its
+    shortest decimal text (``_encode``), so no value and no ``meta.input_hash`` changes. JSON
+    text holds no float: its numbers are read exactly (ADR 0014 G7)."""
+    if isinstance(inputs, str):
+        payload, found = inputs, []
+    else:
+        found = float_pointers(inputs)
+        payload = json.dumps(_non_finite_as_text(dict(inputs)), default=_encode)
+    pointers = list(dict.fromkeys([*binary_floats, *found]))
     try:
-        return _engine.run(method, payload, list(binary_floats))
+        return _engine.run(method, payload, pointers)
     except _engine.EngineError as err:
         _raise(err)
         raise  # unreachable
@@ -432,17 +474,18 @@ def run_json(
 ) -> dict[str, Any]:
     """Run a method and return the raw JSON envelope as a dict (decimals as strings).
 
-    ``binary_floats``: JSON pointers of the input values that reached the caller as binary
-    floating-point numbers (a client library read a JSON number as a float). The engine
-    reports each as warning ``FM-W017``; the envelope is the engine's, unchanged. Function
-    calling and the MCP server pass them (:func:`fairmark.tools.dispatch`).
+    ``binary_floats``: JSON pointers of further input values that reached the caller as
+    binary floating-point numbers (for example a client library read a JSON number as a
+    float before it was converted). They are merged with the pointers of the floats found in
+    a mapping ``inputs``; the engine reports each as warning ``FM-W017``, and the envelope
+    is the engine's, unchanged.
 
     A Python ``float`` in ``inputs`` is sent as its shortest decimal representation, the
-    literal the analyst typed (``0.095`` stays ``0.095``). A float that is the result of a
-    Python computation (for example ``0.1 + 0.2``, ``0.30000000000000004``) carries binary
-    artifacts that Fairmark cannot detect: pass ``Decimal`` or strings for computed values.
-    Warning ``FM-W017`` is emitted only where an outside library converts JSON numbers to
-    floats (function calling with a dict, MCP, LangChain), never for the floats given here.
+    literal the analyst typed (``0.095`` stays ``0.095``), and is reported as warning
+    ``FM-W017`` at its JSON pointer, at any depth and in an array element too. A float that
+    is the result of a Python computation (for example ``0.1 + 0.2``,
+    ``0.30000000000000004``) carries binary artifacts that Fairmark cannot remove: pass
+    ``Decimal`` or strings. An ``int``, a ``Decimal`` and a ``str`` raise no warning.
     """
     out: dict[str, Any] = json.loads(_run_text(method, inputs, binary_floats))
     return out
@@ -456,11 +499,11 @@ def run(method: str, inputs: Mapping[str, Any] | str) -> Result:
     stay ``int``.
 
     A Python ``float`` in ``inputs`` is sent as its shortest decimal representation, the
-    literal the analyst typed (``0.095`` stays ``0.095``). A float that is the result of a
-    Python computation (for example ``0.1 + 0.2``, ``0.30000000000000004``) carries binary
-    artifacts that Fairmark cannot detect: pass ``Decimal`` or strings for computed values.
-    Warning ``FM-W017`` is emitted only where an outside library converts JSON numbers to
-    floats (function calling with a dict, MCP, LangChain), never for the floats given here.
+    literal the analyst typed (``0.095`` stays ``0.095``), and is reported as warning
+    ``FM-W017`` at its JSON pointer, at any depth and in an array element too. A float that
+    is the result of a Python computation (for example ``0.1 + 0.2``,
+    ``0.30000000000000004``) carries binary artifacts that Fairmark cannot remove: pass
+    ``Decimal`` or strings. An ``int``, a ``Decimal`` and a ``str`` raise no warning.
     """
     text = _run_text(method, inputs)
     raw = json.loads(text)
