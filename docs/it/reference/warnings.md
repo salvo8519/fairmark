@@ -1,6 +1,6 @@
 ---
 source: reference/warnings.md
-source_hash: ea5623204790
+source_hash: e057f9b9be31
 ---
 # Codici delle avvertenze
 
@@ -129,10 +129,8 @@ importo sono quelli la cui descrizione indica unità di valuta, più i flussi di
 (`"1.000,5"`, `"1.000.000"`) non è un numero del formato standard ed è rifiutata con `FM-E001`
 `type`.
 
-Limite noto: la correzione di entrambi indica l'opzione di esecuzione `number_format` `it`, che
-non è ancora disponibile; arriva con la prossima modifica della contract window (SPEC-0014),
-prima del prossimo rilascio. Fino ad allora, scrivere i numeri con il punto come separatore
-decimale e senza separatore delle migliaia.
+Per leggere i numeri scritti in formato italiano, dichiarare l'opzione di esecuzione
+`number_format` `it`: vedi [formati numerici](number-formats.md).
 
 ## Avvertenze in un'analisi
 
