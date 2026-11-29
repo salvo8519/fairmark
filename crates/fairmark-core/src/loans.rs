@@ -411,7 +411,10 @@ fn level_instalment(
 fn rounding_convention(rounding: Option<&Rounding>, what: &str) -> String {
     match rounding {
         Some(r) => format!("rounding: {}, applied to the {what}", r.describe()),
-        None => format!("rounding: none (default); the {what} is exact to 28 significant digits"),
+        None => format!(
+            "rounding: none (default); the {what} is computed with 28 to 29 significant digits, \
+             not rounded"
+        ),
     }
 }
 
@@ -1517,7 +1520,8 @@ mod tests {
             "source compounding: monthly compounding",
             "payment frequency: monthly",
             "periodic rate: 0.005",
-            "rounding: none (default)",
+            "rounding: none (default); the instalment is computed with 28 to 29 significant \
+             digits, not rounded",
             "balloon amount: 0 (default)",
         ] {
             assert!(all.contains(text), "missing '{text}' in {all}");
