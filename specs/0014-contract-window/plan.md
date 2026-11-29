@@ -412,8 +412,8 @@ the codes and pointers of the diagnostics and of the error report, and the defau
 `scripts/contract_window.py compare` reruns every golden case on the branch and compares:
 
 - every case outside statements: identical decimal leaves, identical error codes and pointers;
-  diagnostics identical except the FM-W018 entries that T1 predicted (expected count: zero in the
-  golden inputs, confirmed by T1);
+  diagnostics identical except the FM-W018 entries that T1 predicted (one in the golden inputs,
+  `dcf.free_cash_flows/full-precision-rate-form`, `golden-impact.md` item 4b);
 - statements cases restated in PR 4: decimal leaves matched by the year's date instead of the
   position, adjustment pointers mapped through `golden-impact.json`, `input_pointer` and
   `amounts_unit` ignored as new fields.

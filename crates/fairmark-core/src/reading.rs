@@ -2986,6 +2986,33 @@ mod tests {
         }
     }
 
+    /// A repeated key whose value is outside the grammar keeps its `duplicate` entry; only the
+    /// `type` entry at the same pointer takes the fix that names the number format.
+    #[test]
+    fn a_repeated_key_keeps_its_entry_beside_the_grammar_error() {
+        let e = crate::registry::run(
+            "tvm.npv",
+            r#"{"rate": "1,5", "rate": "0,1", "cash_flows": ["1"]}"#,
+        )
+        .unwrap_err();
+        let entries = refusals(e);
+        let at_rate: Vec<(&str, &str)> = entries
+            .iter()
+            .filter(|e| e["pointer"] == "/rate")
+            .map(|e| {
+                (
+                    e["reason"].as_str().unwrap(),
+                    e["fix"].as_str().unwrap_or(""),
+                )
+            })
+            .collect();
+        assert_eq!(at_rate.len(), 2, "{entries:?}");
+        assert_eq!(at_rate[0].0, "duplicate");
+        assert!(!at_rate[0].1.contains("number_format"), "{:?}", at_rate[0]);
+        assert_eq!(at_rate[1].0, "type");
+        assert!(at_rate[1].1.contains("number_format"), "{:?}", at_rate[1]);
+    }
+
     /// The exact rule of one Italian thousands group (R29, decision 17): one to three digits
     /// not starting with zero, a point, exactly three digits, an optional leading minus.
     #[test]
@@ -3141,6 +3168,88 @@ mod tests {
     /// `reading::normalise`: a `null` member the object does not define, or one given twice,
     /// keeps its `null` and is refused as such; a `null` at a defined key and a decimal written
     /// with an exponent are prepared in `base_input` with the schema of the method it is read by.
+    /// With the branch of a choice uncertain, a property is defined only when every object
+    /// branch defines it, as the tag of an internally tagged choice is; a choice with no object
+    /// branch defines nothing.
+    #[test]
+    fn defines_needs_every_branch_when_the_branch_is_uncertain() {
+        let schema = serde_json::json!({
+            "oneOf": [
+                {"type": "object", "properties": {"kind": {"const": "a"}, "x": {}, "both": {}}},
+                {"type": "object", "properties": {"kind": {"const": "b"}, "y": {}, "both": {}}}
+            ]
+        });
+        let walk = UnknownKeys {
+            root: &schema,
+            found: Vec::new(),
+        };
+        // No tag: the branch is uncertain.
+        let map = serde_json::Map::new();
+        assert!(walk.defines(&schema, &map, "both"));
+        assert!(walk.defines(&schema, &map, "kind"));
+        assert!(!walk.defines(&schema, &map, "x"));
+        assert!(!walk.defines(&schema, &map, "y"));
+        // The tag decides the branch.
+        let tagged = serde_json::json!({"kind": "a"});
+        assert!(walk.defines(&schema, tagged.as_object().unwrap(), "x"));
+        assert!(!walk.defines(&schema, tagged.as_object().unwrap(), "y"));
+        // No object branch: nothing is defined.
+        let scalars = serde_json::json!({"oneOf": [{"type": "string"}, {"type": "integer"}]});
+        let walk = UnknownKeys {
+            root: &scalars,
+            found: Vec::new(),
+        };
+        assert!(!walk.defines(&scalars, &map, "both"));
+    }
+
+    /// An amount mark is read on the field, behind its `$ref`, or in every branch but `null` of
+    /// a choice; a choice with an unmarked branch or with no branch but `null` is not an amount.
+    #[test]
+    fn is_amount_reads_the_mark_through_refs_and_branches() {
+        let schema = serde_json::json!({
+            "$defs": {
+                "Amount": {"type": "string", UNIT_ANNOTATION: AMOUNT_UNIT},
+                "Rate": {"type": "string"}
+            }
+        });
+        let walk = UnknownKeys {
+            root: &schema,
+            found: Vec::new(),
+        };
+        let amount = serde_json::json!({"$ref": "#/$defs/Amount"});
+        let rate = serde_json::json!({"$ref": "#/$defs/Rate"});
+        let nothing = serde_json::json!({"type": "null"});
+        let marked = serde_json::json!({"type": "string", UNIT_ANNOTATION: AMOUNT_UNIT});
+        assert!(walk.is_amount(&marked));
+        assert!(walk.is_amount(&amount));
+        assert!(!walk.is_amount(&rate));
+        assert!(walk.is_amount(&serde_json::json!({"anyOf": [amount, nothing]})));
+        assert!(!walk.is_amount(&serde_json::json!({"anyOf": [amount, rate]})));
+        assert!(!walk.is_amount(&serde_json::json!({"anyOf": [nothing]})));
+        assert!(!walk.is_amount(&serde_json::json!({"type": "string", UNIT_ANNOTATION: "rate"})));
+    }
+
+    /// A `null` member after an empty object, or after an object with members, is removed and
+    /// the text around it kept: the result equals that of the input without the member.
+    #[test]
+    fn normalise_keeps_the_members_before_a_removed_null() {
+        let without =
+            r#"{"terminal": {"none": {}}, "stages": [{"flows": ["120", "135"]}], "wacc": "0.09"}"#;
+        let plain = run("dcf.fcff", &serde_json::from_str(without).unwrap());
+        for text in [
+            r#"{"terminal": {"none": {}}, "stages": [{"flows": ["120", "135"]}], "wacc": "0.09", "timing": null}"#,
+            r#"{"terminal": {"none": {}}, "timing": null, "stages": [{"flows": ["120", "135"]}], "wacc": "0.09"}"#,
+            r#"{"timing": null, "terminal": {"none": {}}, "stages": [{"periods": null, "flows": ["120", "135"]}], "wacc": "0.09"}"#,
+        ] {
+            let out = crate::registry::run("dcf.fcff", text).unwrap();
+            assert_eq!(
+                out["meta"]["input_hash"], plain["meta"]["input_hash"],
+                "{text}"
+            );
+            assert_eq!(out["value"], plain["value"], "{text}");
+        }
+    }
+
     #[test]
     fn normalise_removes_only_the_null_members_the_schema_defines() {
         let refused = |text: &str| {

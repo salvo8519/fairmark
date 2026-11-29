@@ -1359,6 +1359,22 @@ pub(crate) mod samples {
 
 #[cfg(test)]
 mod tests {
+    /// The fix of each custom refusal is its own guidance, never empty (review of SPEC-0014
+    /// PR 2: the fixes are read by `refine` and reach the report).
+    #[test]
+    fn each_custom_refusal_has_its_fix() {
+        assert_eq!(
+            CustomRefusal::FixedAggregate.fix(),
+            "remove the adjustment, or name the aggregate the non-recurring part belongs to"
+        );
+        assert_eq!(
+            CustomRefusal::TechniqueKeys.fix(),
+            "give each technique as an object with one key, the method id, and add one entry \
+             per technique"
+        );
+        assert_eq!(CustomRefusal::DuplicateKey.fix(), "keep one");
+    }
+
     use super::*;
 
     fn entry(pointer: Option<&str>, code: &'static str, message: &str) -> ErrorEntry {

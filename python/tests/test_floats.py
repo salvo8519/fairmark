@@ -227,3 +227,13 @@ def test_every_channel_reports_the_same_floats(channel: Any) -> None:
     assert out["diagnostics"]["warnings"] == sdk["diagnostics"]["warnings"]
     assert out["explain"]["conventions"] == sdk["explain"]["conventions"]
     assert out["value"] == sdk["value"]
+
+
+@pytest.mark.parametrize("number", [float("nan"), float("inf"), float("-inf")])
+def test_a_non_finite_float_is_refused_at_its_pointer(number: float) -> None:
+    """A NaN or an infinity is not a number Fairmark reads: it is refused with FM-E001 at its
+    pointer, as a value outside the number grammar, never as a text that is not JSON."""
+    with pytest.raises(fm.FairmarkError) as caught:
+        fm.run_json("tvm.npv", {"rate": "0.1", "cash_flows": ["-100", number]})
+    assert caught.value.code == "FM-E001"
+    assert caught.value.pointer == "/cash_flows/1"

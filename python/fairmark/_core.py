@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import functools
 import json
+import math
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -434,6 +435,19 @@ def float_pointers(value: Any, at: str = "") -> list[str]:
     return []
 
 
+def _non_finite_as_text(value: Any) -> Any:
+    """``value`` with each NaN or infinite float written as its text (``"nan"``, ``"inf"``), so
+    that the engine refuses it at its pointer like any value outside the number grammar, instead
+    of a JSON text it cannot parse. Every other value is unchanged."""
+    if isinstance(value, float) and not math.isfinite(value):
+        return repr(value)
+    if isinstance(value, Mapping):
+        return {k: _non_finite_as_text(v) for k, v in value.items()}
+    if isinstance(value, list | tuple):
+        return [_non_finite_as_text(v) for v in value]
+    return value
+
+
 def _run_text(
     method: str, inputs: Mapping[str, Any] | str, binary_floats: Sequence[str] = ()
 ) -> str:
@@ -445,7 +459,8 @@ def _run_text(
     if isinstance(inputs, str):
         payload, found = inputs, []
     else:
-        payload, found = json.dumps(dict(inputs), default=_encode), float_pointers(inputs)
+        found = float_pointers(inputs)
+        payload = json.dumps(_non_finite_as_text(dict(inputs)), default=_encode)
     pointers = list(dict.fromkeys([*binary_floats, *found]))
     try:
         return _engine.run(method, payload, pointers)

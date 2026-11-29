@@ -103,7 +103,8 @@ value is read from the shortest decimal text of the float, the literal the analy
 (`0.095` stays `0.095`), so the result and `meta.input_hash` are those of the same input written
 as text; the warning says that the digits beyond those of a float could not be checked. An
 `int`, a `Decimal` or a string raises nothing: pass `Decimal` or strings for amounts and rates,
-above all for computed values.
+above all for computed values. A NaN or an infinite float is not a number: it is refused with
+`FM-E001` `type` at its pointer.
 
 ## Italian thousands groups on amounts (FM-W018)
 
@@ -111,7 +112,9 @@ The standard number format reads the point as the decimal separator. A decimal s
 as one Italian thousands group, one to three digits not starting with zero, a point and
 exactly three digits (`"12.500"`, `"-1.500"`, not `"0.500"`), is
 valid, so it is read as written (12.5); when the field is an amount, the engine adds warning
-`FM-W018` with the value an Italian reading would give (12500). Rates, betas, multiples, factors
+`FM-W018` with the value an Italian reading would give (12500). The number keeps the scale it
+is written with: `"12.500"` and `"12.5"` are the same number, but results computed from it may
+show the trailing zeros and the input hash differs; write `"12.5"` for identical output. Rates, betas, multiples, factors
 and counts never raise it: a beta of `"1.150"` or a growth factor of `"1.025"` is an ordinary
 decimal. Amount fields are
 the fields whose description states currency units, and the cash flows of `tvm.npv`, `tvm.irr`

@@ -1,6 +1,6 @@
 ---
 source: reference/warnings.md
-source_hash: 07dbdfcb2e07
+source_hash: ea5623204790
 ---
 # Codici delle avvertenze
 
@@ -109,7 +109,8 @@ MCP e LangChain. Il valore è letto dal testo decimale più breve del float, il 
 dall'analista (`0.095` resta `0.095`), quindi il risultato e `meta.input_hash` sono quelli dello
 stesso input scritto come testo; l'avvertenza dice che le cifre oltre quelle di un float non
 potevano essere verificate. Un `int`, un `Decimal` o una stringa non generano nulla: per importi
-e tassi passare `Decimal` o stringhe, soprattutto per i valori calcolati.
+e tassi passare `Decimal` o stringhe, soprattutto per i valori calcolati. Un float NaN o
+infinito non è un numero: è rifiutato con `FM-E001` `type` al suo pointer.
 
 ## Gruppi di migliaia italiani negli importi (FM-W018)
 
@@ -117,7 +118,10 @@ Il formato numerico standard legge il punto come separatore decimale. Una string
 scritta come un solo gruppo di migliaia italiano, da una a tre cifre che non iniziano con zero,
 un punto ed esattamente tre cifre (`"12.500"`, `"-1.500"`, non `"0.500"`), è valida, quindi è
 letta come è scritta (dodici e mezzo, `12.5`); quando il campo è un importo, il motore aggiunge l'avvertenza
-`FM-W018` con il valore che darebbe una lettura italiana (12500). Tassi, beta, multipli, fattori
+`FM-W018` con il valore che darebbe una lettura italiana (12500). Il numero conserva la scala
+con cui è scritto: `"12.500"` e `"12.5"` sono lo stesso numero, ma i risultati calcolati da esso
+possono mostrare gli zeri finali e l'impronta dell'input è diversa; scrivere `"12.5"` per un
+output identico. Tassi, beta, multipli, fattori
 e conteggi non la generano mai: un beta di `"1.150"` o un fattore di crescita di `"1.025"` è
 un decimale qualsiasi. I campi di
 importo sono quelli la cui descrizione indica unità di valuta, più i flussi di cassa di
