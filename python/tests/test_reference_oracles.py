@@ -14,7 +14,7 @@ import sys
 from collections.abc import Iterator
 from datetime import date
 from decimal import Decimal as D
-from decimal import localcontext
+from decimal import getcontext, localcontext
 from pathlib import Path
 from types import ModuleType
 
@@ -24,15 +24,45 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def load(name: str) -> ModuleType:
-    """Import an oracle without its side effects: some set the global decimal precision to 50
-    digits when imported, which would change the results of every test that runs after."""
-    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / f"{name}.py")
+def load(name: str, file: str | None = None) -> ModuleType:
+    """Import an oracle. No oracle changes the global decimal context when imported (issue
+    #410, checked by `test_no_oracle_changes_the_global_decimal_context`)."""
+    path = ROOT / "scripts" / f"{file or name}.py"
+    spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
     sys.modules[name] = module
-    with localcontext():
-        spec.loader.exec_module(module)  # type: ignore[union-attr]
+    spec.loader.exec_module(module)  # type: ignore[union-attr]
     return module
+
+
+def test_no_oracle_changes_the_global_decimal_context() -> None:
+    """Issue #410: importing every reference oracle and calling one of its functions leaves the
+    precision, rounding and traps of the global decimal context as they were."""
+
+    def state() -> tuple[object, ...]:
+        ctx = getcontext()
+        return (
+            ctx.prec,
+            ctx.rounding,
+            ctx.Emin,
+            ctx.Emax,
+            sorted(str(t) for t, on in ctx.traps.items() if on),
+        )
+
+    # A precision no oracle uses, so that an oracle setting its own would show.
+    with localcontext() as ctx:
+        ctx.prec = 17
+        before = state()
+        oracles = sorted((ROOT / "scripts").glob("reference_*.py"))
+        assert len(oracles) >= 15
+        for path in oracles:
+            load(f"isolation_{path.stem}", path.stem)
+        after_import = state()
+        ref_time.growth(D("0.1"), "annual", D("3"))
+        values.npv(D("0.1"), [D("-100"), D("60"), D("60")])
+        coc.unlever_hamada(D("1.2"), D("0.5"), D("0.25"))
+        assert after_import == before
+        assert state() == before
 
 
 @pytest.fixture(autouse=True)
