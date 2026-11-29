@@ -102,9 +102,17 @@ hide a refused terminal growth, a refused `principal` does not hide a rate out o
   0014 G7, `^-?\d+(\.\d+)?([eE][+-]?\d+)?$`: decimal point, digits on both sides of it, an
   optional exponent with an optional sign (`"1E-7"`, `"1e+3"`), no other sign than a leading
   minus, no thousands separators and no currency symbols. A string outside it (`"+0.1"`,
-  `".1"`, `"1."`, `"1_000"`, `"1,000"`) is `type` at its field, in every method. The engine
-  accepts a signed exponent now; the pattern published in the input schemas still reads
-  `[eE]\d+` and gains the sign with issue #266.
+  `".1"`, `"1."`, `"1_000"`, `"1,000"`) is `type` at its field, in every method; for a decimal
+  comma or several points (`"1.000,5"`, `"1.000.000"`) the `fix` names the Italian number
+  format. The engine accepts a signed exponent now; the pattern published in the input schemas
+  still reads `[eE]\d+` and gains the sign with the next version of each method. A string
+  written as one Italian thousands group in an amount field (`"12.500"`) is read as written and
+  raises warning `FM-W018` (see [warning codes](warnings.md)).
+- **`null` is the same as absent.** A `null` member of an object reads as if the field were not
+  given, at every depth: an optional field takes its documented default, listed in
+  `meta.defaults_applied`, and a required field given as `null` is `missing` at its pointer.
+  An element of an array is not a member: `null` in a list of decimals is `type`, except where
+  the field documents `null` as "not given" for that period.
 - **Digits beyond what a decimal holds.** A decimal holds 28 decimal places and 28 to 29
   significant digits. A value with more digits, as a string or as a JSON number, is accepted
   and rounded as the input is read: the digits that fit are kept and the first digit dropped
@@ -174,7 +182,7 @@ root by `x-fairmark-error`. The cells of an analysis table keep their own compac
 | `missing` | A required field, or one required by the other fields given, is absent; for `FM-E027`, no output has every input it needs | `FM-E001`, `FM-E025`, `FM-E027` |
 | `unknown_field` | A field the input does not define; `expected` lists the fields accepted | `FM-E001` |
 | `duplicate` | A field given twice in the same object, or a repeated pointer of an analysis | `FM-E001` |
-| `type` | A value of the wrong type, `null` for a field that refuses it, an input that is not an object, an object given as a positional array, or a date that is not a calendar date | `FM-E001`, `FM-E009` |
+| `type` | A value of the wrong type, `null` as an element of an array that refuses it, an input that is not an object, an object given as a positional array, or a date that is not a calendar date | `FM-E001`, `FM-E009` |
 | `enum` | A value outside a closed list, or a value of another kind for a choice; `expected` lists the values; an unknown method (`expected` lists the method ids); an unknown catalogue code (`expected` lists the codes) | `FM-E001`, `FM-E007`, `FM-E028` |
 | `conflict` | Fields that exclude each other are given together, or contradict each other (bases, dates out of order) | `FM-E001`, `FM-E017`, `FM-E019` |
 | `requires` | A field is given without the field it needs (cash flows and discount rates in different terms without expected inflation), or is not used by the choice made | `FM-E001`, `FM-E020`, `FM-E022`, `FM-E024`, `FM-E025` |

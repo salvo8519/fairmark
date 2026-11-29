@@ -1,6 +1,6 @@
 ---
 source: reference/errors.md
-source_hash: bc53f02c73ad
+source_hash: 52bcdca8fa87
 ---
 # Codici di errore
 
@@ -113,9 +113,17 @@ terminale rifiutata, un `principal` rifiutato non nasconde un tasso fuori interv
   i lati, un esponente facoltativo con segno facoltativo (`"1E-7"`, `"1e+3"`), nessun altro
   segno salvo un meno iniziale, nessun separatore delle migliaia e nessun simbolo di valuta.
   Una stringa fuori dalla grammatica (`"+0.1"`, `".1"`, `"1."`, `"1_000"`, `"1,000"`) è `type`
-  sul suo campo, in tutti i metodi. Il motore accetta già un esponente con segno; il pattern
-  pubblicato negli schemi di input riporta ancora `[eE]\d+` e acquisisce il segno con la issue
-  #266.
+  sul suo campo, in tutti i metodi; per una virgola decimale o più punti (`"1.000,5"`,
+  `"1.000.000"`) il `fix` indica il formato numerico italiano. Il motore accetta già un
+  esponente con segno; il pattern pubblicato negli schemi di input riporta ancora `[eE]\d+` e
+  acquisisce il segno con la prossima versione di ogni metodo. Una stringa scritta come un solo
+  gruppo di migliaia italiano in un campo di importo (`"12.500"`) è letta come è scritta e genera
+  l'avvertenza `FM-W018` (vedi [codici di avvertenza](warnings.md)).
+- **`null` equivale all'assenza.** Un membro `null` di un oggetto si legge come se il campo non
+  fosse fornito, a ogni profondità: un campo facoltativo prende il suo valore predefinito
+  documentato, elencato in `meta.defaults_applied`, e un campo obbligatorio indicato come `null`
+  è `missing` al suo pointer. Un elemento di un array non è un membro: `null` in un elenco di
+  decimali è `type`, salvo dove il campo documenta `null` come "non fornito" per quel periodo.
 - **Cifre oltre quelle che un decimale contiene.** Un decimale contiene 28 cifre decimali e da
   28 a 29 cifre significative. Un valore con più cifre, come stringa o come numero JSON, è
   accettato e arrotondato alla lettura dell'input: si tengono le cifre che entrano e decide la
@@ -191,7 +199,7 @@ compatto, `{"code", "message"}`, che fa parte dell'output dei metodi di analisi.
 | `missing` | Manca un campo obbligatorio, o richiesto dagli altri campi indicati; per `FM-E027`, nessun output ha tutti gli input che gli servono | `FM-E001`, `FM-E025`, `FM-E027` |
 | `unknown_field` | Un campo che l'input non definisce; `expected` elenca i campi ammessi | `FM-E001` |
 | `duplicate` | Un campo indicato due volte nello stesso oggetto, o un pointer ripetuto di un'analisi | `FM-E001` |
-| `type` | Un valore del tipo sbagliato, `null` per un campo che non lo accetta, un input che non è un oggetto, un oggetto scritto come array posizionale, o una data che non è una data di calendario | `FM-E001`, `FM-E009` |
+| `type` | Un valore del tipo sbagliato, `null` come elemento di un array che non lo accetta, un input che non è un oggetto, un oggetto scritto come array posizionale, o una data che non è una data di calendario | `FM-E001`, `FM-E009` |
 | `enum` | Un valore fuori da un elenco chiuso, o un valore di tipo diverso per una scelta; `expected` elenca i valori; un metodo sconosciuto (`expected` elenca gli id dei metodi) | `FM-E001`, `FM-E007` |
 | `conflict` | Campi che si escludono a vicenda sono indicati insieme, o si contraddicono (basi, date fuori ordine) | `FM-E001`, `FM-E017`, `FM-E019` |
 | `requires` | Un campo è indicato senza il campo che gli serve (flussi di cassa e tassi di attualizzazione in termini diversi senza inflazione attesa), o non è usato dalla scelta fatta | `FM-E001`, `FM-E020`, `FM-E022`, `FM-E024`, `FM-E025` |

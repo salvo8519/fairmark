@@ -99,7 +99,9 @@ the digits beyond are lost before Fairmark sees the value, and no warning can re
 `fm.tools.dispatch` reads arguments given as JSON text exactly. Given a dict already parsed by
 the client library (LangChain, the MCP server), it passes to the engine the pointer of every
 value that arrived as a Python float, and the engine reports each as warning `FM-W017` in
-`diagnostics.warnings`; the envelope is the engine's, unchanged. A string with more digits than
+`diagnostics.warnings`; the envelope is the engine's, unchanged. The SDK reports a float in the
+same way, through the same function, so a value gives the same warnings on every Python channel
+(see [warning codes](../reference/warnings.md#floats-on-every-python-channel-fm-w017)). A string with more digits than
 a decimal holds is rounded and reported (see the
 [errors reference](../reference/errors.md), number grammar).
 

@@ -1,6 +1,6 @@
 ---
 source: guides/mcp.md
-source_hash: c73e993588ef
+source_hash: 311205e61c70
 ---
 # Server MCP
 
@@ -106,4 +106,5 @@ finanziari.
   puntatore di ogni argomento arrivato in virgola mobile, e il motore lo segnala con l'avvertenza
   `FM-W017` in `diagnostics.warnings`, a quel puntatore, riportato nelle convenzioni come
   ``warning FM-W017: `/rate` arrived as a binary floating-point number (…)``; il server non
-  modifica mai il risultato.
+  modifica mai il risultato. L'SDK, il function calling e LangChain segnalano i float allo
+  stesso modo.

@@ -1,4 +1,4 @@
-<!-- i18n source: README.md source_hash: 72a9764471a9 -->
+<!-- i18n source: README.md source_hash: 24aed29818fe -->
 <div align="center">
 
 <a href="https://salvo8519.github.io/fairmark/it/">
@@ -112,7 +112,8 @@ Equity value                         1421.4876... − 200            1221.487603
 (estratto)
 
 > **Suggerimento.** Passa importi e tassi come stringhe o `Decimal` per mantenerli esatti. I
-> float sono accettati e convertiti tramite la rappresentazione più breve (`0.1` → `"0.1"`).
+> float sono accettati e convertiti tramite la rappresentazione più breve (`0.1` → `"0.1"`),
+> ciascuno con l'avvertenza `FM-W017`.
 > L'output del motore (passaggi, convenzioni, errori) è in inglese.
 
 ## Usarlo da un agente AI

@@ -132,7 +132,7 @@ C documentation (`docs/`, `i18n/`, `changes/`).
   float of a mapping input, merged with `binary_floats`; `tools.dispatch` reuses it [R33]
 
 ### Documentation (lane C, after T21 and T22)
-- [ ] T23 `warnings.md`: "Floats and the limit of FM-W017" rewritten, order of the warnings,
+- [x] T23 `warnings.md`: "Floats and the limit of FM-W017" rewritten, order of the warnings,
   generated `FM-W017` and `FM-W018` rows (FM-W018: amount fields only); `errors.md`: required
   `null`, comma and several points; release fragments (null, floats, FM-W018 on amounts);
   `/translate` [R3, R28, R29, R33]

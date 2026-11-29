@@ -298,18 +298,19 @@ FM-W016:
     `available`
   source: c912d1e79f3e
 FM-W017:
-  meaning: 'Un valore dell''input è arrivato all''adapter come numero in virgola mobile binaria: una libreria
-    client ha letto un numero JSON come float, quindi le cifre oltre circa 17 possono essere perse; oggi
-    segnalato per il function calling con argomenti già letti, il server MCP e LangChain'
+  meaning: 'Un valore dell''input è arrivato all''adapter come numero in virgola mobile binaria: un `float`
+    Python dato all''SDK, o un numero JSON che una libreria client ha letto come float, quindi le cifre
+    oltre circa 17 possono essere perse; segnalato su ogni canale Python (l''SDK, il function calling,
+    il server MCP e LangChain)'
   fix: Invia i decimali come stringhe, o come numeri JSON che nessuna libreria converte in float; in Python
     usa `Decimal` o stringhe
-  source: a6e7cb3a8dac
+  source: 63b914ab3154
 FM-W018:
   meaning: 'Una stringa decimale di un campo di importo è scritta come un solo gruppo di migliaia in formato
-    italiano (per esempio `12.500`): è letta con il punto come separatore decimale (dodici e mezzo,
-    `12.5`), come la legge il formato numerico standard, e l''avvertenza indica il valore che darebbe una
-    lettura italiana (12500); tassi, beta, multipli, fattori e conteggi non la generano mai (SPEC-0014 R29)'
+    italiano (per esempio `12.500`): è letta con il punto come separatore decimale (dodici e mezzo, `12.5`),
+    come la legge il formato numerico standard, e l''avvertenza indica il valore che darebbe una lettura
+    italiana (12500); tassi, beta, multipli, fattori e conteggi non la generano mai'
   fix: Scrivi l'importo senza separatore delle migliaia (12500) oppure, se è inteso così come è scritto,
     con i decimali che ha (12.5); i numeri scritti in formato italiano sono letti esattamente quando si
     dichiara `number_format` `it`
-  source: aebb74a2a8b9
+  source: c0b9a9fea6ae
