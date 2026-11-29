@@ -182,7 +182,7 @@ B adapters (`crates/fairmark-cli/`, `crates/fairmark-py/`, `python/fairmark/`,
   `--number-format` in stdio and HTTP [R7, R38]
 
 ### Documentation (lane C, after T28)
-- [ ] T32 `docs/en/reference/number-formats.md` and nav entry (FM-W018 on amount fields); the
+- [x] T32 `docs/en/reference/number-formats.md` and nav entry (FM-W018 on amount fields); the
   CLI, Python, function-calling and MCP references; release fragment; Italian edition through
   `/translate`, glossary terms [R29, R34 to R38]
 

@@ -42,8 +42,8 @@ warning, and a string that is certainly right is accepted silently.
   format (number_format it)" in `explain.conventions`. Rounding on reading (`FM-W001`) applies to
   the value read, as under `standard`.
 - **An unknown format** (for example `fr`) is refused with `FM-E001` `enum`, with no pointer and
-  `expected` `["standard", "it"]`. Other formats will be added as new values, without any change
-  to the method schemas.
+  `expected` `["standard", "it"]`. The format is not part of any method schema, so a further
+  format is a new value of the option and changes no method schema.
 
 ## Declaring the format on each channel
 
@@ -59,3 +59,7 @@ the model per call: the schema the model sees declares the pattern of that forma
 decimal field and states the format in the descriptions, and every call is read in that format.
 The portable tool profile, which carries no patterns, states the format in the tool and field
 descriptions only.
+
+Known gap: `fairmark verify` does not take the format, and a result records it only in
+`explain.conventions`, so a result computed with `it` cannot be verified; verify results
+computed in the standard format.

@@ -1,6 +1,6 @@
 ---
 source: guides/mcp.md
-source_hash: 311205e61c70
+source_hash: d957711e7d02
 ---
 # Server MCP
 
@@ -55,6 +55,19 @@ sconosciuta arresta il server con l'elenco di quelle note. Il profilo compatto �
 [function calling](function-calling.md#profilo-compatto): sono accettati esattamente gli stessi
 input che senza di esso, e ogni valore enumerato conserva il suo significato. Un tool fuori
 dalle aree scelte non è elencato, ma una sua chiamata viene comunque eseguita.
+
+## Numeri nel formato italiano
+
+`--number-format it`, in modalità stdio e HTTP, fa leggere a ogni tool le stringhe decimali nel
+formato italiano (`"1.000,5"` vale 1000,5): gli schemi che il modello vede dichiarano il pattern
+italiano e indicano il formato, e ogni chiamata è letta in quel formato. Il formato è fissato
+all'avvio del server, mai scelto dal modello; un formato sconosciuto ferma il server con il
+report `FM-E001` del motore. Vedi [formati numerici](../reference/number-formats.md).
+
+```bash
+fairmark-mcp --number-format it
+fairmark-mcp --http --number-format it --areas dcf
+```
 
 ## Log
 

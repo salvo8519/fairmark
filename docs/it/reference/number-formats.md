@@ -1,6 +1,6 @@
 ---
 source: reference/number-formats.md
-source_hash: 6dd5ba0fb518
+source_hash: 97fb6ffb5e1b
 ---
 # Formati numerici
 
@@ -49,8 +49,9 @@ segnalazioni.
   Italian format (number_format it)" in `explain.conventions`. L'arrotondamento in lettura
   (`FM-W001`) si applica al valore letto, come con `standard`.
 - **Un formato sconosciuto** (per esempio `fr`) è rifiutato con `FM-E001` `enum`, senza pointer
-  e con `expected` `["standard", "it"]`. Altri formati saranno aggiunti come nuovi valori, senza
-  alcuna modifica agli schemi dei metodi.
+  e con `expected` `["standard", "it"]`. Il formato non fa parte dello schema di alcun metodo,
+  quindi un ulteriore formato è un nuovo valore dell'opzione e non cambia alcuno schema dei
+  metodi.
 
 ## Dichiarare il formato su ogni canale
 
@@ -66,3 +67,7 @@ modello a ogni chiamata: lo schema che il modello vede dichiara il pattern di qu
 ogni campo decimale e indica il formato nelle descrizioni, e ogni chiamata è letta in quel
 formato. Il profilo portabile dei tool, che non porta pattern, indica il formato solo nelle
 descrizioni del tool e dei campi.
+
+Limite noto: `fairmark verify` non accetta il formato, e un risultato lo registra solo in
+`explain.conventions`, quindi un risultato calcolato con `it` non può essere verificato;
+verificare i risultati calcolati nel formato standard.

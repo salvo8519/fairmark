@@ -25,6 +25,7 @@ fairmark schema dcf.fcff --envelope                # JSON Schema of the whole re
 fairmark run dcf.fcff --input company.json         # full result: value, explain, meta
 fairmark run dcf.fcff --input company.json --value-only
 cat company.json | fairmark run dcf.fcff           # stdin works too
+fairmark run dcf.fcff --input company.json --number-format it   # "1.000,5" is 1000.5
 fairmark verify result.json --input company.json   # reproduce and compare
 fairmark codes                                     # catalogue of error and warning codes
 fairmark codes --warnings                          # warning codes only (--errors: errors only)
@@ -36,6 +37,11 @@ each code its meaning, the `reason` values it can carry, the fix, the methods th
 and the engine version that introduced it. An unknown code exits with `1` and error `FM-E028`,
 whose `expected` lists every known code; a code of the other kind, such as
 `fairmark codes --errors FM-W001`, exits with `1` and `FM-E001` `conflict`.
+
+`--number-format it` reads the decimal strings of the input in the Italian format (see
+[number formats](../reference/number-formats.md)); without it they are read in the standard
+format. `fairmark verify` does not take the option yet: verify a result computed with the
+standard format.
 
 Example input:
 

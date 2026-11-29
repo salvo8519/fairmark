@@ -177,3 +177,21 @@ fm.tools.for_provider("ollama", compact=True, areas=["ratios"])
 An empty selection or an unknown area raises `ValueError` with the list of known areas.
 `dispatch` still executes every tool: a subset reduces what the model sees, not what Fairmark
 can run.
+
+## Numbers in the Italian format
+
+Every builder takes `number_format` (`"standard"`, the default, or `"it"`). With `"it"` each
+decimal field of the schemas declares the Italian pattern, and the tool and field descriptions
+state the format; the portable profile, which carries no pattern, states it in the descriptions
+only. The calls must then be read in the same format: pass the same `number_format` to
+`dispatch`, or build everything from one `toolset`, which binds the builders and `dispatch` to
+the format so that they cannot differ:
+
+```python
+italian = fm.tools.toolset(number_format="it")
+tools = italian.anthropic()                           # schemas with the Italian pattern
+result = italian.dispatch(name, arguments)            # "1.000,5" is read as 1000.5
+```
+
+The model never chooses the format: no tool has a `number_format` argument. An unknown format
+raises the engine's `FM-E001` report. See [number formats](../reference/number-formats.md).
