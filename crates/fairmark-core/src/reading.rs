@@ -1377,37 +1377,15 @@ fn repair(
     }
 }
 
-/// The pattern the input schemas give a decimal today, by which the walk recognises one.
+/// The pattern the published input schemas give a decimal today, by which the walk recognises
+/// one. It differs from [`crate::number_format::DECIMAL_PATTERN`] only by the sign of the
+/// exponent, which the reader accepts; the schemas publish the grammar of G7 with the version
+/// bump of SPEC-0014 (PR 4), so that `schemas/` does not change before it.
 pub(crate) const SCHEMA_DECIMAL_PATTERN: &str = r"^-?\d+(\.\d+)?([eE]\d+)?$";
 
-/// True when `text` follows the grammar of a decimal written as a string, ADR 0014 G7:
-/// `^-?\d+(\.\d+)?([eE][+-]?\d+)?$` (`rust_decimal` alone would also read `+0.1`, `.1` or
-/// `1_000`). The exponent may carry a sign, as G7 states; the pattern of the input schemas
-/// gains the sign with issue #266.
-pub(crate) fn is_decimal_text(text: &str) -> bool {
-    fn digits(s: &str) -> Option<&str> {
-        let end = s.find(|c: char| !c.is_ascii_digit()).unwrap_or(s.len());
-        (end > 0).then(|| &s[end..])
-    }
-    let rest = text.strip_prefix('-').unwrap_or(text);
-    let Some(mut rest) = digits(rest) else {
-        return false;
-    };
-    if let Some(fraction) = rest.strip_prefix('.') {
-        let Some(after) = digits(fraction) else {
-            return false;
-        };
-        rest = after;
-    }
-    if let Some(exponent) = rest.strip_prefix(['e', 'E']) {
-        let exponent = exponent.strip_prefix(['+', '-']).unwrap_or(exponent);
-        let Some(after) = digits(exponent) else {
-            return false;
-        };
-        rest = after;
-    }
-    rest.is_empty()
-}
+/// The reader of the standard grammar of a decimal string, ADR 0014 G7: one definition, next
+/// to its pattern [`crate::number_format::DECIMAL_PATTERN`].
+pub(crate) use crate::number_format::is_decimal_text;
 
 /// A decimal written as a string outside the grammar of the schema: refused as the reader
 /// refuses any other text that is not a decimal.
@@ -1922,6 +1900,18 @@ pub(crate) fn takes_whole_number(schema: &Value, value: &Value, pointer: &str) -
         && branches
             .iter()
             .all(|b| has_type(b, "integer") || has_type(b, "null"))
+}
+
+/// True when the field at `pointer` of `value` is a decimal under `schema`, as the reading
+/// recognises one.
+#[cfg(test)]
+pub(crate) fn is_decimal_field(schema: &Value, value: &Value, pointer: &str) -> bool {
+    let walk = UnknownKeys {
+        root: schema,
+        found: Vec::new(),
+    };
+    walk.schema_at(&tokens_of(pointer), value)
+        .is_some_and(|field| walk.is_decimal(&field))
 }
 
 /// True when the input schema defines the field at `pointer` of `value`, given or not.
@@ -3146,6 +3136,7 @@ mod tests {
         });
         let options = crate::registry::RunOptions {
             binary_floats: vec!["/rate".to_owned()],
+            ..Default::default()
         };
         let out = crate::registry::run_with("tvm.npv", &input.to_string(), &options).unwrap();
         let order: Vec<(String, String)> = warnings(&out)

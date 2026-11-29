@@ -122,6 +122,7 @@ fn warnings_are_ordered_method_first_then_reading() {
         "rows": {"variable_pointer": "/wacc", "values": ["0.08", "0.09"]}});
     let options = fairmark_core::RunOptions {
         binary_floats: vec!["/rows/values/0".to_owned()],
+        ..Default::default()
     };
     let out =
         fairmark_core::run_with("analysis.sensitivity", &request.to_string(), &options).unwrap();

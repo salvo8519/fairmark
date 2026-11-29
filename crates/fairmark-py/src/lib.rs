@@ -20,6 +20,7 @@ fn engine_error(e: fairmark_core::FairmarkError) -> PyErr {
 fn run(method: &str, input_json: &str, binary_floats: Option<Vec<String>>) -> PyResult<String> {
     let options = fairmark_core::RunOptions {
         binary_floats: binary_floats.unwrap_or_default(),
+        ..Default::default()
     };
     fairmark_core::run_with(method, input_json, &options)
         .map(|v| v.to_string())
