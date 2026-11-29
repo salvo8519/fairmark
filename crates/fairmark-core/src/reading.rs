@@ -3176,7 +3176,7 @@ mod tests {
         let schema = serde_json::json!({
             "oneOf": [
                 {"type": "object", "properties": {"kind": {"const": "a"}, "x": {}, "both": {}}},
-                {"type": "object", "properties": {"kind": {"const": "b"}, "y": {}, "both": {}}}
+                {"properties": {"kind": {"const": "b"}, "y": {}, "both": {}}}
             ]
         });
         let walk = UnknownKeys {
@@ -3193,6 +3193,15 @@ mod tests {
         let tagged = serde_json::json!({"kind": "a"});
         assert!(walk.defines(&schema, tagged.as_object().unwrap(), "x"));
         assert!(!walk.defines(&schema, tagged.as_object().unwrap(), "y"));
+        // A branch is an object by its type alone too.
+        let typed = serde_json::json!({
+            "oneOf": [{"type": "object"}, {"type": "object", "properties": {"z": {}}}]
+        });
+        let walk_typed = UnknownKeys {
+            root: &typed,
+            found: Vec::new(),
+        };
+        assert!(!walk_typed.defines(&typed, &map, "z"));
         // No object branch: nothing is defined.
         let scalars = serde_json::json!({"oneOf": [{"type": "string"}, {"type": "integer"}]});
         let walk = UnknownKeys {
@@ -3227,6 +3236,42 @@ mod tests {
         assert!(!walk.is_amount(&serde_json::json!({"anyOf": [amount, rate]})));
         assert!(!walk.is_amount(&serde_json::json!({"anyOf": [nothing]})));
         assert!(!walk.is_amount(&serde_json::json!({"type": "string", UNIT_ANNOTATION: "rate"})));
+    }
+
+    /// The text `normalise` writes: each removed `null` member leaves the rest of the text as it
+    /// was, empty objects and arrays included, and a key given twice keeps both its members.
+    #[test]
+    fn normalise_writes_the_text_without_the_null_members() {
+        let schema = crate::registry::internal_schema("dcf.fcff").unwrap();
+        let cases = [
+            (
+                r#"{"terminal":{"none":{}},"timing":null,"wacc":"0.09"}"#,
+                r#"{"terminal":{"none":{}},"wacc":"0.09"}"#,
+            ),
+            (
+                r#"{"non_operating_assets":[],"timing":null,"terminal":{"none":{}}}"#,
+                r#"{"non_operating_assets":[],"terminal":{"none":{}}}"#,
+            ),
+            (
+                r#"{"timing":null,"wacc":"0.09","terminal":{"none":{}}}"#,
+                r#"{"wacc":"0.09","terminal":{"none":{}}}"#,
+            ),
+        ];
+        for (given, want) in cases {
+            assert_eq!(
+                normalise(&schema, given, |_| None).as_deref(),
+                Some(want),
+                "{given}"
+            );
+        }
+        // A text with no `null` member and no exponent is not rewritten, its spacing included
+        // (decision P2: its input hash and its text stay as given).
+        let plain = r#"{ "wacc": "0.09", "terminal": { "none": {} } }"#;
+        assert_eq!(normalise(&schema, plain, |_| None), None);
+        // A key given twice keeps its `null`, so the repeated key is refused as such.
+        let twice = r#"{"timing":null,"timing":null,"wacc":"0.09"}"#;
+        let kept = normalise(&schema, twice, |_| None);
+        assert!(kept.is_none() || kept.as_deref() == Some(twice), "{kept:?}");
     }
 
     /// A `null` member after an empty object, or after an object with members, is removed and
