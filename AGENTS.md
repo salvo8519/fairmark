@@ -71,6 +71,12 @@ changing anything: its principles override convenience.
   modify golden cases outside the scope named in its approval (inputs, expected values or
   expected names), stop and ask the maintainer to extend the approval first. Never bypass the
   protection of existing golden files, by any means.
+- **How an approved golden change is made.** The maintainer does not edit golden files by hand.
+  The orchestrator asks in the session for the named files, with the reason and the effect on
+  results; the maintainer answers yes or no. On yes, the orchestrator makes exactly that change
+  with git, records the authorisation (files and date) in the commit message and the pull
+  request, and labels the pull request `numerical-change`. A subagent never does it: it stops
+  and reports to the orchestrator.
 - **Code identifiers are always English**, using the term of international financial practice
   (method ids, fields, enum values, types, messages). Italian names of Italian methods appear
   only in the Italian documentation and in `i18n/glossary.yaml`; an internationally recognised

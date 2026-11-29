@@ -67,7 +67,9 @@ To change an agent or a skill, edit `.agents/` and run `uv run just generate`; n
   never installs or updates anything (`uv run --no-sync`, `cargo clippy --locked`), but clippy
   compiles the touched crates, so their build scripts and procedural macros run.
 - Edits to golden cases that already exist on `origin/main` are blocked in every git worktree
-  (`.claude/hooks/protect_golden.py`): ask the maintainer. Cases added on the branch stay editable.
+  (`.claude/hooks/protect_golden.py`): ask the maintainer, and on an explicit yes for the named
+  files follow "How an approved golden change is made" in AGENTS.md. Cases added on the branch
+  stay editable.
 - Every request is read with the roadmap in mind (`UserPromptSubmit` reminder): propose the
   roadmap change with `/roadmap-update` when a request adds, changes or drops planned work.
 
