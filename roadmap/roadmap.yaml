@@ -182,7 +182,7 @@ milestones:
           - { issue: 33, title: "Property tests with proptest (NPV at IRR = 0, monotonicity)", tags: [parallel], status: done }
           - { issue: 148, title: "Golden runners compare expected values exactly in Rust and Python", status: done }
           - { issue: 408, title: "Shared test helpers in Rust and Python", status: open }
-          - { issue: 410, title: "Reference oracles leave the global decimal context unchanged", status: open }
+          - { issue: 410, title: "Reference oracles leave the global decimal context unchanged", status: done }
 
   - title: "M2 · Complete DCF"
     gate: "DCF passes every golden case provided by practitioners."
