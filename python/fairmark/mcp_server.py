@@ -13,6 +13,11 @@ Options for clients that want fewer or smaller tools (default: every tool, full 
     fairmark-mcp --areas dcf,tvm      # only the tools of these areas
     fairmark-mcp --compact            # compact schemas (see fairmark.tools.definitions)
 
+The number format of decimal strings is fixed when the server starts, in both transports, so
+that the tool schemas a model sees and the grammar its calls are read in are the same:
+
+    fairmark-mcp --number-format it   # Italian: 1.000,5 (default: standard, 1000.5)
+
 Install with ``pip install "fairmark[mcp]"``. Logs go to stderr; ``--log-format json`` emits
 one JSON object per line. Logs never contain financial values (see docs: logging policy).
 """
@@ -27,7 +32,7 @@ from collections.abc import Iterable
 from typing import Any
 
 from . import ENGINE_VERSION, tools
-from ._core import FairmarkError, codes, methods
+from ._core import FairmarkError, _number_format, codes, methods
 from ._logging import configure, log_event
 
 INSTRUCTIONS = (
@@ -48,13 +53,18 @@ INSTRUCTIONS = (
 logger = logging.getLogger("fairmark.mcp")
 
 
-async def list_tools(*, areas: Iterable[str] | None = None, compact: bool = False) -> list[Any]:
+async def list_tools(
+    *,
+    areas: Iterable[str] | None = None,
+    compact: bool = False,
+    number_format: str = tools.STANDARD,
+) -> list[Any]:
     """One MCP tool per method, with its status and version in `_meta`: `fairmark/status`
     (ADR 0012) and `fairmark/method_version` (ADR 0014 G8). A client compares the version with
     `meta.method_version` of each result to notice that the method changed. The tool
     `fairmark_codes` (the code catalogue, not a method) is always listed and has no `_meta`.
 
-    ``areas`` and ``compact`` are passed to ``fairmark.tools.definitions``.
+    ``areas``, ``compact`` and ``number_format`` are passed to ``fairmark.tools.definitions``.
     """
     from mcp import types
 
@@ -76,21 +86,22 @@ async def list_tools(*, areas: Iterable[str] | None = None, compact: bool = Fals
                 else None
             ),
         )
-        for d in tools.definitions(compact=compact, areas=areas)
+        for d in tools.definitions(compact=compact, areas=areas, number_format=number_format)
     ]
 
 
-def call_tool(name: str, arguments: Any) -> Any:
+def call_tool(name: str, arguments: Any, number_format: str = tools.STANDARD) -> Any:
     """One tool call: the result envelope, or ``{"error": <report>}`` with the whole error
     report (ADR 0014 G5: pointer, pointers, reason, expected, fix, missing_any_of, errors), as
-    text and as structured content; ``isError`` is set for an error."""
+    text and as structured content; ``isError`` is set for an error. The decimal strings of
+    the call are read in ``number_format``, the format of the listed tools."""
     from mcp import types
 
     started = time.perf_counter()
     # A JSON number read as a binary float by the MCP library is reported by the engine as
     # warning FM-W017: `tools.dispatch` runs it through `run_json`, which passes its pointer;
     # the envelope is not changed here.
-    out = tools.dispatch(name, arguments)
+    out = tools.dispatch(name, arguments, number_format=number_format)
     log_event(
         logger,
         "tool_call",
@@ -215,15 +226,24 @@ def _require_extra() -> None:
         raise SystemExit(MISSING_EXTRA) from err
 
 
-def _build_server(areas: Iterable[str] | None = None, compact: bool = False) -> Any:
+def _build_server(
+    areas: Iterable[str] | None = None,
+    compact: bool = False,
+    number_format: str = tools.STANDARD,
+) -> Any:
+    """The MCP server. ``number_format`` is fixed here for the tool schemas and the calls; an
+    unknown format raises the engine's report before the server exists."""
     from mcp import types
     from mcp.server.lowlevel import Server
 
+    _number_format(number_format)
+
     async def on_list_tools(ctx: Any, params: Any) -> Any:
-        return types.ListToolsResult(tools=await list_tools(areas=areas, compact=compact))
+        listed = await list_tools(areas=areas, compact=compact, number_format=number_format)
+        return types.ListToolsResult(tools=listed)
 
     async def on_call_tool(ctx: Any, params: Any) -> Any:
-        return call_tool(params.name, params.arguments or {})
+        return call_tool(params.name, params.arguments or {}, number_format)
 
     async def on_list_resources(ctx: Any, params: Any) -> Any:
         return types.ListResourcesResult(resources=list_resources())
@@ -246,20 +266,29 @@ def _build_server(areas: Iterable[str] | None = None, compact: bool = False) -> 
     )
 
 
-async def serve_stdio(areas: Iterable[str] | None = None, compact: bool = False) -> None:
+async def serve_stdio(
+    areas: Iterable[str] | None = None,
+    compact: bool = False,
+    number_format: str = tools.STANDARD,
+) -> None:
     from mcp.server.stdio import stdio_server
 
-    server = _build_server(areas, compact)
+    server = _build_server(areas, compact, number_format)
     async with stdio_server() as (read_stream, write_stream):
         await server.run(read_stream, write_stream, server.create_initialization_options())
 
 
 def serve_http(
-    host: str, port: int, areas: Iterable[str] | None = None, compact: bool = False
+    host: str,
+    port: int,
+    areas: Iterable[str] | None = None,
+    compact: bool = False,
+    number_format: str = tools.STANDARD,
 ) -> None:
     import uvicorn
 
-    app = _build_server(areas, compact).streamable_http_app(streamable_http_path="/mcp", host=host)
+    server = _build_server(areas, compact, number_format)
+    app = server.streamable_http_app(streamable_http_path="/mcp", host=host)
     log_event(logger, "server_start", transport="http", url=f"http://{host}:{port}/mcp")
     uvicorn.run(app, host=host, port=port, log_level="warning")
 
@@ -272,6 +301,16 @@ def _areas(value: str) -> list[str]:
     except ValueError as err:
         raise argparse.ArgumentTypeError(str(err)) from None
     return wanted
+
+
+def _known_format(value: str) -> str:
+    """`--number-format it` -> "it". The engine reads the value: an unknown one stops the server
+    at start with the engine's report, as JSON."""
+    try:
+        _number_format(value)
+    except FairmarkError as err:
+        raise argparse.ArgumentTypeError(json.dumps({"error": err.report})) from None
+    return value
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -293,6 +332,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="list compact tool schemas (repeated descriptions given once, minimal example only)",
     )
+    parser.add_argument(
+        "--number-format",
+        type=_known_format,
+        default=tools.STANDARD,
+        help="number format of the decimal strings of every call: standard (default, 1000.5) "
+        "or it (Italian, 1.000,5); the tool schemas declare it",
+    )
     return parser.parse_args(argv)
 
 
@@ -302,11 +348,11 @@ def main(argv: list[str] | None = None) -> None:
     configure(args.log_format, args.log_level)
 
     if args.http:
-        serve_http(args.host, args.port, args.areas, args.compact)
+        serve_http(args.host, args.port, args.areas, args.compact, args.number_format)
     else:
         import anyio
 
-        anyio.run(serve_stdio, args.areas, args.compact)
+        anyio.run(serve_stdio, args.areas, args.compact, args.number_format)
 
 
 if __name__ == "__main__":

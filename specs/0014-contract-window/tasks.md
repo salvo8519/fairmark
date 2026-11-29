@@ -151,43 +151,43 @@ B adapters (`crates/fairmark-cli/`, `crates/fairmark-py/`, `python/fairmark/`,
 `AGENTS.md`); C documentation.
 
 ### Tests
-- [ ] T25 Lane A, `number_format.rs` and `registry.rs` tests: the Italian corpus of AC26 read
+- [x] T25 Lane A, `number_format.rs` and `registry.rs` tests: the Italian corpus of AC26 read
   without warning and the refusals with a fix; `fr` is `FM-E001` `enum`, `pointer` `null`,
   `expected` `["standard", "it"]`; JSON numbers under `it` read as under `standard`; every golden
   input rewritten in the Italian grammar gives the same `value` and `meta.input_hash` under `it`;
   no FM-W018 under `it`; the fix of R28 carries the rewritten value; `is_decimal_text` equals
   `DECIMAL_PATTERN` on the corpus and on generated strings [R7, R8, R28, R34, R35, R37; AC26,
   AC27 and AC28 except `meta.number_format`, AC29 core]
-- [ ] T26 [P] Lane B, `python/tests/test_number_grammar.py`: the AC6 corpus checked with a JSON
+- [x] T26 [P] Lane B, `python/tests/test_number_grammar.py`: the AC6 corpus checked with a JSON
   Schema validator against the engine's pattern and through the core, CLI, MCP and function
   calling, same verdict; the Italian pattern of AC31 [R7, R8, R35; AC6, AC31 in part]
-- [ ] T27 [P] Lane B, `test_number_format_channels.py` and `test_tools.py`: AC29 on every
+- [x] T27 [P] Lane B, `test_number_format_channels.py` and `test_tools.py`: AC29 on every
   channel; AC30 with `standard` and `it` (stdio and HTTP for MCP); full tool profile with the
   pattern of the format, portable profile without pattern and with the format in the tool and
   field descriptions (decision P12); no `number_format` argument; `dispatch` and `toolset` bound
   to the format (decision P13) [R34, R38; AC29, AC30, AC31 to AC33]
 
 ### Implementation
-- [ ] T28 Lane A: `number_format.rs` (`NumberFormat`, `DECIMAL_PATTERN` and the Italian pattern,
+- [x] T28 Lane A: `number_format.rs` (`NumberFormat`, `DECIMAL_PATTERN` and the Italian pattern,
   `to_standard`, `from_option`, `number_formats()`); `RunOptions::new`; step 4 of `normalise`;
   the Italian refusal and the rewritten value in fixes; the convention line [R7, R8, R28, R34,
   R35, R37]
-- [ ] T29 [P] Lane B: CLI `--number-format` on `run`, passed as text to the core [R34]
-- [ ] T30 [P] Lane B: PyO3 `run(..., number_format=None)` and `number_formats()`; Python `run`,
+- [x] T29 [P] Lane B: CLI `--number-format` on `run`, passed as text to the core [R34]
+- [x] T30 [P] Lane B: PyO3 `run(..., number_format=None)` and `number_formats()`; Python `run`,
   `run_json` and every helper through `_run_text`; `_DECIMAL_PATTERNS` read from the engine;
   `AGENTS.md` repository map [R7, R34]
-- [ ] T31 Lane B, after T30: tool builders and LangChain take `number_format`; patterns and
+- [x] T31 Lane B, after T30: tool builders and LangChain take `number_format`; patterns and
   descriptions from `number_formats()`, the copy `tools.DECIMAL_PATTERN` removed; portable
   profile per decision P12; `dispatch` keyword and `toolset` (decision P13); MCP
   `--number-format` in stdio and HTTP [R7, R38]
 
 ### Documentation (lane C, after T28)
-- [ ] T32 `docs/en/reference/number-formats.md` and nav entry (FM-W018 on amount fields); the
+- [x] T32 `docs/en/reference/number-formats.md` and nav entry (FM-W018 on amount fields); the
   CLI, Python, function-calling and MCP references; release fragment; Italian edition through
   `/translate`, glossary terms [R29, R34 to R38]
 
 ### Verification
-- [ ] T33 `uv run just check`, `uv run just docs`; `schemas/` identical to `main`;
+- [x] T33 `uv run just check`, `uv run just docs`; `schemas/` identical to `main`;
   `contract_window.py compare` identical; one `code-reviewer` pass, every finding fixed; AC6,
   AC26, AC29 to AC33 ticked, AC27 and AC28 in part
 

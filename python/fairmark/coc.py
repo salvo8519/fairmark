@@ -32,6 +32,7 @@ def cost_of_equity(
     size_premium: Number | None = None,
     specific_risk_premium: Number | None = None,
     specific_risk_justification: str | None = None,
+    number_format: str | None = None,
 ) -> Result:
     """Cost of equity by CAPM: rf + beta * ERP + CRP * lambda + size + specific premium.
 
@@ -52,7 +53,7 @@ def cost_of_equity(
         specific_risk_premium=specific_risk_premium,
         specific_risk_justification=specific_risk_justification,
     )
-    return run("coc.cost_of_equity", payload)
+    return run("coc.cost_of_equity", payload, number_format=number_format)
 
 
 def beta_relever(
@@ -63,6 +64,7 @@ def beta_relever(
     tax_rate: Number,
     formula: Formula,
     debt_beta: Number | None = None,
+    number_format: str | None = None,
 ) -> Result:
     """Relever an unlevered beta at a target D/E, or unlever a levered beta."""
     payload = _put(
@@ -75,7 +77,7 @@ def beta_relever(
         },
         debt_beta=debt_beta,
     )
-    return run("coc.beta_relever", payload)
+    return run("coc.beta_relever", payload, number_format=number_format)
 
 
 def beta_peers(
@@ -86,6 +88,7 @@ def beta_peers(
     target_debt_to_equity: Number,
     target_tax_rate: Number,
     debt_beta: Number | None = None,
+    number_format: str | None = None,
 ) -> Result:
     """Unlever comparable betas, take the mean or median, relever to the target structure.
 
@@ -101,7 +104,7 @@ def beta_peers(
         },
         debt_beta=debt_beta,
     )
-    return run("coc.beta_peers", payload)
+    return run("coc.beta_peers", payload, number_format=number_format)
 
 
 def cost_of_debt(
@@ -110,6 +113,7 @@ def cost_of_debt(
     pre_tax_cost_of_debt: Number | None = None,
     risk_free_rate: Number | None = None,
     credit_spread: Number | None = None,
+    number_format: str | None = None,
 ) -> Result:
     """Pre-tax and after-tax cost of debt; give ``pre_tax_cost_of_debt`` or rate plus spread."""
     payload = _put(
@@ -118,7 +122,7 @@ def cost_of_debt(
         risk_free_rate=risk_free_rate,
         credit_spread=credit_spread,
     )
-    return run("coc.cost_of_debt", payload)
+    return run("coc.cost_of_debt", payload, number_format=number_format)
 
 
 def wacc(
@@ -128,6 +132,7 @@ def wacc(
     *,
     debt_to_equity: Number | None = None,
     debt_weight: Number | None = None,
+    number_format: str | None = None,
 ) -> Result:
     """WACC = E/V * ke + D/V * kd * (1 - t); give ``debt_to_equity`` or ``debt_weight``.
 
@@ -143,4 +148,4 @@ def wacc(
         debt_to_equity=debt_to_equity,
         debt_weight=debt_weight,
     )
-    return run("coc.wacc", payload)
+    return run("coc.wacc", payload, number_format=number_format)

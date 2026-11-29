@@ -1,6 +1,6 @@
 ---
 source: guides/function-calling.md
-source_hash: 5a654d45a5ff
+source_hash: b3677fac1be9
 ---
 # Function calling
 
@@ -194,3 +194,24 @@ fm.tools.for_provider("ollama", compact=True, areas=["ratios"])
 Una selezione vuota o un'area sconosciuta solleva `ValueError` con l'elenco delle aree note.
 `dispatch` esegue comunque ogni tool: un sottoinsieme riduce ciò che il modello vede, non ciò
 che Fairmark può eseguire.
+
+## Numeri nel formato italiano
+
+Ogni builder accetta `number_format` (`"standard"`, il predefinito, oppure `"it"`). Con `"it"`
+ogni campo decimale degli schemi dichiara il pattern italiano, e le descrizioni del tool e dei
+campi indicano il formato; il profilo portabile, che non porta pattern, lo indica solo nelle
+descrizioni. Le chiamate devono poi essere lette nello stesso formato: passare lo stesso
+`number_format` a `dispatch`, oppure costruire tutto da un solo `toolset`, che lega i builder e
+`dispatch` al formato in modo che non possano differire:
+
+```python
+italian = fm.tools.toolset(number_format="it")
+tools = italian.anthropic()                           # schemi con il pattern italiano
+result = italian.dispatch(name, arguments)            # "1.000,5" è letto come 1000,5
+```
+
+Il modello non sceglie mai il formato: nessun tool ha un argomento `number_format`. Con `"it"`
+i tool non portano esempi di input, che sono scritti nel formato standard; la descrizione del
+tool dà esempi nel formato italiano e precisa che i numeri nelle descrizioni dei campi sono
+scritti nel formato standard. Un formato sconosciuto solleva il report `FM-E001` del motore.
+Vedi [formati numerici](../reference/number-formats.md).

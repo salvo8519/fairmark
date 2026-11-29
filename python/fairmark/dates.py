@@ -16,7 +16,9 @@ Compounding = Literal[
 DateLike = date | str
 
 
-def year_fraction(start: DateLike, end: DateLike, day_count: DayCount) -> Result:
+def year_fraction(
+    start: DateLike, end: DateLike, day_count: DayCount, *, number_format: str | None = None
+) -> Result:
     """Fraction of a year between two dates under an ISDA day-count convention.
 
     Dates are ``datetime.date`` objects or ISO 8601 strings (``"2024-06-30"``).
@@ -24,7 +26,11 @@ def year_fraction(start: DateLike, end: DateLike, day_count: DayCount) -> Result
     >>> year_fraction("2003-11-01", "2004-05-01", "act_act_isda").year_fraction
     Decimal('0.4977243805674077401026606...')
     """
-    return run("dates.year_fraction", {"start": start, "end": end, "day_count": day_count})
+    return run(
+        "dates.year_fraction",
+        {"start": start, "end": end, "day_count": day_count},
+        number_format=number_format,
+    )
 
 
 def schedule_input(
@@ -54,6 +60,7 @@ def schedule(
     frequency: Frequency | None = None,
     period_months: int | None = None,
     day_count: DayCount | None = None,
+    number_format: str | None = None,
 ) -> Result:
     """Start and end dates of contiguous accrual periods, each [start, end).
 
@@ -77,4 +84,5 @@ def schedule(
             period_months=period_months,
             day_count=day_count,
         ),
+        number_format=number_format,
     )

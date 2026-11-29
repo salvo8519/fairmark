@@ -388,6 +388,7 @@ fn goal_seek_does_not_warn_for_the_value_its_variable_replaces() {
     // the variable replaces, a warning for another value of `base_input`.
     let floats = |pointers: &[&str]| fairmark_core::RunOptions {
         binary_floats: pointers.iter().map(|p| (*p).to_owned()).collect(),
+        ..Default::default()
     };
     let float_warnings = |result: &Value| -> Vec<String> {
         result["diagnostics"]["warnings"]

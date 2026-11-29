@@ -12,6 +12,7 @@ use crate::diagnostics::WarningCode;
 use crate::error::{FairmarkError, Result};
 use crate::explain::{Meta, Valuation, ENVELOPE_VERSION};
 use crate::method::Method;
+use crate::number_format::NumberFormat;
 use crate::reading::Source;
 pub(crate) use crate::reading::{nested_error, nested_error_text};
 use crate::{
@@ -292,7 +293,10 @@ pub(crate) fn validate(id: &str, input: &Value) -> Result<()> {
 }
 
 fn validate_only<M: Method>(input_json: &str) -> Result<()> {
-    let mut input: M::Input = crate::reading::parse::<M>(input_json, Source::Caller)?;
+    // A `base_input` is read from the text the analysis prepared, in the standard grammar: a
+    // string the declared format refused there carries its refusal (`reading::normalise`).
+    let mut input: M::Input =
+        crate::reading::parse::<M>(input_json, Source::Caller, NumberFormat::Standard)?;
     let defaults = M::apply_defaults(&mut input);
     M::validate(&input, &defaults)
 }
@@ -485,6 +489,22 @@ pub struct RunOptions {
     /// float): each is reported as warning FM-W017. A pointer that names no value of the input
     /// is ignored.
     pub binary_floats: Vec<String>,
+    /// How the decimal strings of the input are written (SPEC-0014 R34): the standard grammar
+    /// by default, or the Italian one. JSON numbers are read the same way in every format.
+    pub number_format: NumberFormat,
+}
+
+impl RunOptions {
+    /// The options of a run as an adapter receives them: the pointers of the values that
+    /// arrived as binary floats, and the run option `number_format` as text, `None` when it is
+    /// not given. The only reader of the option: an unknown value is `FM-E001` `enum` with
+    /// `pointer` `null` and the accepted values in `expected` (SPEC-0014 R34, decision 18).
+    pub fn new(binary_floats: Vec<String>, number_format: Option<&str>) -> Result<Self> {
+        Ok(Self {
+            binary_floats,
+            number_format: NumberFormat::from_option(number_format)?,
+        })
+    }
 }
 
 /// Puts `defaults` in the input order of method `id` (SPEC-0013 R9): a depth-first walk of
@@ -611,7 +631,8 @@ fn dispatch(id: &str, input_json: &str, source: Source, options: &RunOptions) ->
 }
 
 fn execute<M: Method>(input_json: &str, source: Source, options: &RunOptions) -> Result<Value> {
-    let mut input: M::Input = crate::reading::parse::<M>(input_json, source)?;
+    let format = options.number_format;
+    let mut input: M::Input = crate::reading::parse::<M>(input_json, source, format)?;
     #[cfg(test)]
     if !M::ID.starts_with("analysis.") {
         COMPUTED.with(|c| c.set(c.get() + 1));
@@ -626,7 +647,12 @@ fn execute<M: Method>(input_json: &str, source: Source, options: &RunOptions) ->
     // told, with warning FM-W018 (SPEC-0014 R29). The order is that of decision P9: the
     // method's warnings, then FM-W001, FM-W018 and FM-W017, each by pointer.
     if source == Source::Caller {
-        let findings = read_findings(M::ID, input_json);
+        // The declared number format is a convention of the reading (SPEC-0014 R35): reported
+        // once, before the warnings of the reading.
+        if let Some(convention) = format.convention() {
+            explain.convention(convention);
+        }
+        let findings = read_findings(M::ID, input_json, format);
         for (pointer, message) in findings.rounded {
             explain.warn(WarningCode::RoundedOnReading, Some(pointer), message);
         }
@@ -664,19 +690,20 @@ fn execute<M: Method>(input_json: &str, source: Source, options: &RunOptions) ->
 /// pointer so that the order of the keys of the input changes nothing (SPEC-0012 R13); for an
 /// analysis, also those of its `base_input`, read by the method it names and located under
 /// `/base_input`. Goal seek replaces the value of its variable in `base_input`: that value is
-/// never used, so nothing is reported for it (final review of #279).
-fn read_findings(id: &str, input_json: &str) -> crate::reading::ReadFindings {
+/// never used, so nothing is reported for it (final review of #279). Decimal strings are read
+/// in the declared `format`.
+fn read_findings(id: &str, input_json: &str, format: NumberFormat) -> crate::reading::ReadFindings {
     let mut found = crate::reading::ReadFindings::default();
     let Ok(input) = serde_json::from_str::<Value>(input_json) else {
         return found;
     };
     if let Some(schema) = internal_schema(id) {
-        found = crate::reading::read_findings(&schema, &input, "");
+        found = crate::reading::read_findings(&schema, &input, "", format);
     }
     if let Some((schema, base)) = base_input(id, &input) {
         let replaced = replaced_value(id, &input);
         let used = |(pointer, _): &(String, String)| replaced.as_deref() != Some(pointer.as_str());
-        let inner = crate::reading::read_findings(&schema, base, "/base_input");
+        let inner = crate::reading::read_findings(&schema, base, "/base_input", format);
         found.rounded.extend(inner.rounded.into_iter().filter(used));
         found
             .thousands_groups
@@ -2846,6 +2873,550 @@ mod tests {
         }
         assert!(warned > pick(1000, 40), "{warned}");
         assert!(silent > pick(500, 20), "{silent}");
+        assert!(
+            failures.is_empty(),
+            "{} failures:\n{}",
+            failures.len(),
+            failures.join("\n")
+        );
+    }
+
+    // ------------------------------------------------ declared number format (SPEC-0014 PR 3)
+
+    /// The convention a run in the Italian format reports (SPEC-0014 R35).
+    const ITALIAN_CONVENTION: &str = "numbers read in the Italian format (number_format it)";
+
+    /// The marker that must never reach a caller.
+    const UNIT_SEPARATOR: char = '\u{1f}';
+
+    fn run_in(id: &str, input: &Value, number_format: NumberFormat) -> Result<Value> {
+        let options = RunOptions {
+            number_format,
+            ..RunOptions::default()
+        };
+        run_with(id, &input.to_string(), &options)
+    }
+
+    fn conventions(result: &Value) -> Vec<String> {
+        result["explain"]["conventions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c.as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    /// `(code, pointer)` of every warning of a result.
+    fn warning_codes(result: &Value) -> Vec<(String, Value)> {
+        result["diagnostics"]["warnings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|w| (w["code"].as_str().unwrap().to_owned(), w["pointer"].clone()))
+            .collect()
+    }
+
+    /// The entries of a refused input: each of its `errors`, or the report itself.
+    fn refused_entries(e: FairmarkError) -> Vec<Value> {
+        let report = serde_json::to_value(e.to_report()).unwrap();
+        assert!(
+            !report.to_string().contains("\\u001f") && !report.to_string().contains(UNIT_SEPARATOR),
+            "{report}"
+        );
+        match report["errors"].as_array() {
+            Some(errors) if !errors.is_empty() => errors.clone(),
+            _ => vec![report],
+        }
+    }
+
+    /// The entry of a refused input at `pointer`.
+    fn entry_at(e: FairmarkError, pointer: &str) -> Value {
+        let found = refused_entries(e);
+        found
+            .iter()
+            .find(|e| e["pointer"] == pointer)
+            .cloned()
+            .unwrap_or_else(|| panic!("{pointer}: {found:?}"))
+    }
+
+    /// SPEC-0014 AC26 (R35): under `it`, `"12.500"` is 12500, `"1.000,5"` 1000.5, `"0,10"`
+    /// 0.10, `"-1.234,56"` -1234.56 and `"1000"` 1000, each without a warning (no FM-W018 at an
+    /// amount), with the same `value` and `meta.input_hash` as the standard text and the
+    /// Italian-format line once in the conventions.
+    #[test]
+    fn the_italian_corpus_is_read_without_warning() {
+        let italian = serde_json::json!({
+            "rate": "0,1",
+            "cash_flows": ["-1.234,56", "1.000,5", "12.500", "0,10", "1000", "1.000"]
+        });
+        let standard = serde_json::json!({
+            "rate": "0.1",
+            "cash_flows": ["-1234.56", "1000.5", "12500", "0.10", "1000", "1000"]
+        });
+        let it = run_in("tvm.npv", &italian, NumberFormat::It).unwrap();
+        let plain = run_in("tvm.npv", &standard, NumberFormat::Standard).unwrap();
+        assert_eq!(it["value"], plain["value"]);
+        assert_eq!(it["meta"]["input_hash"], plain["meta"]["input_hash"]);
+        assert_eq!(warning_codes(&it), []);
+        let lines = conventions(&it);
+        assert_eq!(
+            lines.iter().filter(|c| *c == ITALIAN_CONVENTION).count(),
+            1,
+            "{lines:?}"
+        );
+        let mut without = lines.clone();
+        without.retain(|c| c != ITALIAN_CONVENTION);
+        assert_eq!(without, conventions(&plain));
+    }
+
+    /// SPEC-0014 AC28 (R34) in part: without the option no Italian-format line is added, and
+    /// JSON numbers under `it` are read as under `standard`, an exponent included.
+    #[test]
+    fn json_numbers_under_it_are_read_as_under_standard() {
+        let text = r#"{"rate": 0.1, "cash_flows": [-100, 1000.5, 12.500, 1e2, 1.000]}"#;
+        let input: Value = serde_json::from_str(text).unwrap();
+        let it = run_with(
+            "tvm.npv",
+            text,
+            &RunOptions {
+                number_format: NumberFormat::It,
+                ..RunOptions::default()
+            },
+        )
+        .unwrap();
+        let plain = run("tvm.npv", text).unwrap();
+        assert!(!conventions(&plain).iter().any(|c| c == ITALIAN_CONVENTION));
+        assert!(conventions(&it).iter().any(|c| c == ITALIAN_CONVENTION));
+        assert_eq!(it["value"], plain["value"]);
+        assert_eq!(it["meta"]["input_hash"], plain["meta"]["input_hash"]);
+        assert_eq!(warning_codes(&it), warning_codes(&plain));
+        assert_eq!(
+            run_in("tvm.npv", &input, NumberFormat::Standard).unwrap(),
+            plain
+        );
+    }
+
+    /// SPEC-0014 AC26 (R35): under `it`, a decimal string outside the Italian grammar is refused
+    /// with `FM-E001` `type` at its pointer, `expected` stating the Italian form and a fix; a
+    /// string of the standard grammar is rewritten in the fix, at an amount and at a rate alike.
+    #[test]
+    fn strings_outside_the_italian_grammar_are_refused_with_a_fix() {
+        for (text, rewritten) in [
+            ("1,000.5", None),
+            ("0.095", Some("0,095")),
+            ("12.50", Some("12,50")),
+            ("1e-3", Some("0,001")),
+            ("-2.5", Some("-2,5")),
+            ("1.000,", None),
+        ] {
+            let input = serde_json::json!({"rate": "0,1", "cash_flows": ["-100", text]});
+            let e = run_in("tvm.npv", &input, NumberFormat::It).unwrap_err();
+            let entry = entry_at(e, "/cash_flows/1");
+            assert_eq!(entry["code"], "FM-E001", "{text}");
+            assert_eq!(entry["reason"], "type", "{text}");
+            let expected = entry["expected"][0].as_str().unwrap();
+            assert!(
+                expected.contains("Italian") && expected.contains("1.000,5"),
+                "{expected}"
+            );
+            assert!(entry["message"].as_str().unwrap().contains(text), "{entry}");
+            let fix = entry["fix"].as_str().unwrap();
+            if let Some(rewritten) = rewritten {
+                assert!(fix.contains(rewritten), "{text}: {fix}");
+            }
+            assert!(
+                fix.contains("1.000,5") || rewritten.is_some(),
+                "{text}: {fix}"
+            );
+        }
+        // A rate is read in the declared format too.
+        let input = serde_json::json!({"rate": "0.1", "cash_flows": ["-100", "60"]});
+        let entry = entry_at(
+            run_in("tvm.npv", &input, NumberFormat::It).unwrap_err(),
+            "/rate",
+        );
+        assert_eq!(entry["reason"], "type");
+        assert!(entry["fix"].as_str().unwrap().contains("0,1"), "{entry}");
+    }
+
+    /// SPEC-0014 R34, R35: `base_input` of an analysis is read in the declared format: the
+    /// Italian text gives the result of the standard one, and a string outside the Italian
+    /// grammar is refused at its pointer under `/base_input`, with the Italian form.
+    #[test]
+    fn base_input_is_read_in_the_declared_format() {
+        let request = |rate: &str, flow: &str, values: [&str; 2]| {
+            serde_json::json!({
+                "method": "tvm.npv",
+                "base_input": {"rate": rate, "cash_flows": ["-100", flow]},
+                "output_pointer": "/npv",
+                "rows": {"variable_pointer": "/rate", "values": values}
+            })
+        };
+        let it = run_in(
+            "analysis.sensitivity",
+            &request("0,1", "1.000,5", ["0,05", "0,1"]),
+            NumberFormat::It,
+        )
+        .unwrap();
+        let plain = run_in(
+            "analysis.sensitivity",
+            &request("0.1", "1000.5", ["0.05", "0.1"]),
+            NumberFormat::Standard,
+        )
+        .unwrap();
+        assert_eq!(it["value"], plain["value"]);
+        assert_eq!(it["meta"]["input_hash"], plain["meta"]["input_hash"]);
+        assert_eq!(warning_codes(&it), []);
+        let e = run_in(
+            "analysis.sensitivity",
+            &request("0,1", "0.095", ["0,05", "0,1"]),
+            NumberFormat::It,
+        )
+        .unwrap_err();
+        let entry = entry_at(e, "/base_input/cash_flows/1");
+        assert_eq!(entry["reason"], "type");
+        assert!(entry["expected"][0].as_str().unwrap().contains("Italian"));
+        assert!(entry["fix"].as_str().unwrap().contains("0,095"), "{entry}");
+    }
+
+    /// SPEC-0014 R35: the rounding of G7 applies to the value read under `it`, and FM-W001
+    /// quotes the value as given.
+    #[test]
+    fn rounding_under_it_applies_to_the_value_read() {
+        let digits = "1234567890123456789012345678901";
+        let italian =
+            serde_json::json!({"rate": "0,1", "cash_flows": ["-1.000", format!("0,{digits}")]});
+        let standard =
+            serde_json::json!({"rate": "0.1", "cash_flows": ["-1000", format!("0.{digits}")]});
+        let it = run_in("tvm.npv", &italian, NumberFormat::It).unwrap();
+        let plain = run_in("tvm.npv", &standard, NumberFormat::Standard).unwrap();
+        assert_eq!(it["value"], plain["value"]);
+        assert_eq!(it["meta"]["input_hash"], plain["meta"]["input_hash"]);
+        assert_eq!(warning_codes(&it), warning_codes(&plain));
+        let w = &it["diagnostics"]["warnings"][0];
+        assert_eq!(w["code"], "FM-W001");
+        assert!(
+            w["message"]
+                .as_str()
+                .unwrap()
+                .contains(&format!("given 0,{digits}")),
+            "{w}"
+        );
+    }
+
+    /// SPEC-0014 AC29 (R34) in the core: `RunOptions::new` is the only reader of the option;
+    /// an unknown value is `FM-E001` `enum`, `pointer` `null`, `expected` `["standard", "it"]`.
+    #[test]
+    fn run_options_read_the_number_format() {
+        assert_eq!(
+            RunOptions::new(Vec::new(), None).unwrap(),
+            RunOptions::default()
+        );
+        let options = RunOptions::new(vec!["/rate".to_owned()], Some("it")).unwrap();
+        assert_eq!(options.number_format, NumberFormat::It);
+        assert_eq!(options.binary_floats, ["/rate"]);
+        assert_eq!(
+            RunOptions::new(Vec::new(), Some("standard"))
+                .unwrap()
+                .number_format,
+            NumberFormat::Standard
+        );
+        let report = serde_json::to_value(
+            RunOptions::new(Vec::new(), Some("fr"))
+                .unwrap_err()
+                .to_report(),
+        )
+        .unwrap();
+        assert_eq!(report["code"], "FM-E001");
+        assert_eq!(report["reason"], "enum");
+        assert_eq!(report["pointer"], Value::Null);
+        assert_eq!(report["expected"], serde_json::json!(["standard", "it"]));
+    }
+
+    /// SPEC-0014 AC20 (R28): under `standard`, the fix of a decimal string with a comma or more
+    /// than one point carries the value rewritten from the Italian reading, and names
+    /// `number_format` `it`.
+    #[test]
+    fn the_fix_of_a_local_format_carries_the_rewritten_value() {
+        for (text, rewritten) in [
+            ("1.000,5", Some("1000.5")),
+            ("1.000.000", Some("1000000")),
+            ("-1.234,56", Some("-1234.56")),
+            ("1,5", Some("1.5")),
+            ("1,000.5", None),
+        ] {
+            let input = serde_json::json!({"rate": "0.1", "cash_flows": ["-100", text]});
+            let entry = entry_at(
+                run_in("tvm.npv", &input, NumberFormat::Standard).unwrap_err(),
+                "/cash_flows/1",
+            );
+            let fix = entry["fix"].as_str().unwrap();
+            assert!(
+                fix.contains("number_format") && fix.contains("`it`"),
+                "{fix}"
+            );
+            if let Some(rewritten) = rewritten {
+                assert!(
+                    fix.contains(&format!("write {rewritten} for {text}")),
+                    "{text}: {fix}"
+                );
+            }
+        }
+    }
+
+    /// `text`, a decimal string of the standard grammar, in the Italian grammar: the exponent
+    /// expanded, points between groups of three digits of a whole part of four digits or more,
+    /// a comma before the fraction. `None` when the plain form is too long to write.
+    fn italian_text(text: &str) -> Option<String> {
+        let plain = match crate::reading::plain_digits(text) {
+            Some(plain) => plain,
+            None if text.contains(['e', 'E']) => return None,
+            None => text.to_owned(),
+        };
+        let (sign, body) = match plain.strip_prefix('-') {
+            Some(body) => ("-", body),
+            None => ("", plain.as_str()),
+        };
+        let (whole, fraction) = match body.split_once('.') {
+            Some((w, f)) => (w, Some(f)),
+            None => (body, None),
+        };
+        let whole = if whole.len() > 3 && !whole.starts_with('0') {
+            let first = whole.len() % 3;
+            let mut groups = Vec::new();
+            if first > 0 {
+                groups.push(&whole[..first]);
+            }
+            groups.extend((first..whole.len()).step_by(3).map(|i| &whole[i..i + 3]));
+            groups.join(".")
+        } else {
+            whole.to_owned()
+        };
+        Some(match fraction {
+            Some(f) => format!("{sign}{whole},{f}"),
+            None => format!("{sign}{whole}"),
+        })
+    }
+
+    /// The pointers of the string leaves of `value`.
+    fn string_leaves(value: &Value, at: String, out: &mut Vec<String>) {
+        match value {
+            Value::Object(map) => {
+                for (k, v) in map {
+                    let key = k.replace('~', "~0").replace('/', "~1");
+                    string_leaves(v, format!("{at}/{key}"), out);
+                }
+            }
+            Value::Array(items) => {
+                for (i, v) in items.iter().enumerate() {
+                    string_leaves(v, format!("{at}/{i}"), out);
+                }
+            }
+            Value::String(_) => out.push(at),
+            _ => {}
+        }
+    }
+
+    /// `input` of method `id` with every decimal string, `base_input` included, written in the
+    /// Italian grammar; `None` when one cannot be written, and the number of strings changed.
+    fn italian_input(id: &str, input: &Value) -> Option<(Value, usize)> {
+        let schema = internal_schema(id).unwrap();
+        let inner = base_input(id, input).map(|(schema, _)| schema);
+        let mut leaves = Vec::new();
+        string_leaves(input, String::new(), &mut leaves);
+        let mut out = input.clone();
+        let mut changed = 0;
+        for at in leaves {
+            let decimal = match (at.strip_prefix("/base_input"), &inner) {
+                (Some(rest), Some(inner)) if rest.starts_with('/') => {
+                    crate::reading::is_decimal_field(inner, &input["base_input"], rest)
+                }
+                _ => crate::reading::is_decimal_field(&schema, input, &at),
+            };
+            let text = input.pointer(&at).and_then(Value::as_str).unwrap();
+            if !decimal || !crate::reading::is_decimal_text(text) {
+                continue;
+            }
+            let rewritten = italian_text(text)?;
+            if rewritten != text {
+                changed += 1;
+            }
+            *out.pointer_mut(&at).unwrap() = Value::from(rewritten);
+        }
+        Some((out, changed))
+    }
+
+    /// SPEC-0014 AC27 (R37): every golden input with its decimal strings written in the Italian
+    /// grammar, run with `it`, gives the same `value` and `meta.input_hash` as the original with
+    /// `standard`. Only the conventions differ (the Italian-format line), with the warnings
+    /// that depend on how a value is written: FM-W018 is never raised under `it` (R29), and
+    /// FM-W001 quotes the value as given.
+    #[test]
+    fn italian_golden_inputs_give_the_same_values_and_hashes() {
+        let reading = |code: &str| code == "FM-W001" || code == "FM-W018";
+        let (mut compared, mut rewritten, mut failures) = (0, 0, Vec::new());
+        for (name, id, input) in golden_results() {
+            let Some((italian, changed)) = italian_input(&id, &input) else {
+                continue;
+            };
+            let plain = run_in(&id, &input, NumberFormat::Standard)
+                .unwrap_or_else(|e| panic!("{name}: {e}"));
+            let it = match run_in(&id, &italian, NumberFormat::It) {
+                Ok(it) => it,
+                Err(e) => {
+                    failures.push(format!("{name}: refused under it: {e}"));
+                    continue;
+                }
+            };
+            compared += 1;
+            rewritten += changed;
+            let same = |a: &Value, b: &Value| a == b;
+            if !same(&it["value"], &plain["value"]) {
+                failures.push(format!("{name}: value differs"));
+            }
+            if !same(&it["meta"]["input_hash"], &plain["meta"]["input_hash"]) {
+                failures.push(format!("{name}: input_hash differs"));
+            }
+            if warning_codes(&it).iter().any(|(code, _)| code == "FM-W018") {
+                failures.push(format!("{name}: FM-W018 under it"));
+            }
+            let mut expected = warning_codes(&plain);
+            expected.retain(|(code, _)| code != "FM-W018");
+            if warning_codes(&it) != expected {
+                failures.push(format!("{name}: warnings differ"));
+            }
+            let lines = |result: &Value| -> Vec<String> {
+                conventions(result)
+                    .into_iter()
+                    .filter(|c| !reading(c.trim_start_matches("warning ").get(..7).unwrap_or("")))
+                    .filter(|c| c != ITALIAN_CONVENTION)
+                    .collect()
+            };
+            if lines(&it) != lines(&plain) {
+                failures.push(format!("{name}: conventions differ beyond the format line"));
+            }
+            if conventions(&it)
+                .iter()
+                .filter(|c| *c == ITALIAN_CONVENTION)
+                .count()
+                != 1
+            {
+                failures.push(format!("{name}: no single Italian-format line"));
+            }
+            let (mut a, mut b) = (it.clone(), plain.clone());
+            for v in [&mut a, &mut b] {
+                v["explain"]["conventions"] = Value::Null;
+                v["diagnostics"]["warnings"] = Value::Null;
+            }
+            if a != b {
+                failures.push(format!("{name}: the envelopes differ elsewhere"));
+            }
+        }
+        assert!(compared > pick(300, 40), "{compared}");
+        assert!(rewritten > pick(1000, 40), "{rewritten}");
+        assert!(
+            failures.is_empty(),
+            "{} failures:\n{}",
+            failures.len(),
+            failures.join("\n")
+        );
+    }
+
+    /// A text that is not JSON is refused as a syntax error under a declared format: its
+    /// decimals are never read in the standard grammar instead, which would point at a value
+    /// that is right in the declared format (review of SPEC-0014 PR 3).
+    #[test]
+    fn a_malformed_text_is_a_syntax_error_under_a_declared_format() {
+        let text = r#"{"rate": "0,1", "cash_flows": ["-100", "5" "6"]}"#;
+        let options = RunOptions::new(Vec::new(), Some("it")).unwrap();
+        let e = run_with("tvm.npv", text, &options).unwrap_err();
+        let report = serde_json::to_value(e.to_report()).unwrap();
+        assert_eq!(report["reason"], "syntax", "{report}");
+        assert_eq!(report["pointer"], Value::Null, "{report}");
+        assert_eq!(
+            report["fix"], "send one well-formed JSON object",
+            "{report}"
+        );
+        // Under the standard format the same text keeps the report of `main`: the first error
+        // the reading meets, the decimal refused at its pointer.
+        let standard = run_with("tvm.npv", text, &RunOptions::default()).unwrap_err();
+        let standard = serde_json::to_value(standard.to_report()).unwrap();
+        assert_eq!(standard["reason"], "type", "{standard}");
+        assert_eq!(standard["pointer"], "/rate", "{standard}");
+        // A well-formed text under `it` is read, not refused for its syntax.
+        let fine = r#"{"rate": "0,1", "cash_flows": ["-100", "60"]}"#;
+        assert!(run_with("tvm.npv", fine, &options).is_ok());
+    }
+
+    /// A user string holding the character of the internal mark (U+001F) is refused as written,
+    /// in both formats: the mark of a refused Italian string cannot be forged.
+    #[test]
+    fn a_user_string_with_the_mark_character_is_refused_as_written() {
+        for format in [None, Some("it")] {
+            let options = RunOptions::new(Vec::new(), format).unwrap();
+            let input =
+                serde_json::json!({"rate": "0,1\u{1f}it\u{1f}", "cash_flows": ["-100", "50"]});
+            let e = run_with("tvm.npv", &input.to_string(), &options).unwrap_err();
+            let report = serde_json::to_value(e.to_report()).unwrap();
+            let entry = if report["errors"].is_array() {
+                report["errors"][0].clone()
+            } else {
+                report.clone()
+            };
+            assert_eq!(entry["pointer"], "/rate", "{format:?}: {report}");
+            assert_eq!(entry["reason"], "type", "{format:?}: {report}");
+            let message = entry["message"].as_str().unwrap();
+            assert!(
+                !message.contains("fairmark-number-format"),
+                "{format:?}: {message}"
+            );
+        }
+    }
+
+    /// SPEC-0014 R35: every golden input run as written with `it` refuses exactly its decimal
+    /// strings outside the Italian grammar, each at its pointer with the Italian form, and the
+    /// mark of a refused string never reaches the report.
+    #[test]
+    fn standard_golden_inputs_under_it_are_refused_in_the_italian_form() {
+        let (mut refused, mut failures) = (0, Vec::new());
+        for (name, id, input) in golden_results() {
+            let schema = internal_schema(&id).unwrap();
+            let inner = base_input(&id, &input).map(|(schema, _)| schema);
+            let mut leaves = Vec::new();
+            string_leaves(&input, String::new(), &mut leaves);
+            let expected: Vec<String> = leaves
+                .into_iter()
+                .filter(|at| {
+                    let text = input.pointer(at).and_then(Value::as_str).unwrap();
+                    let decimal = match (at.strip_prefix("/base_input"), &inner) {
+                        (Some(rest), Some(inner)) if rest.starts_with('/') => {
+                            crate::reading::is_decimal_field(inner, &input["base_input"], rest)
+                        }
+                        _ => crate::reading::is_decimal_field(&schema, &input, at),
+                    };
+                    decimal && NumberFormat::It.to_standard(text).is_none()
+                })
+                .collect();
+            match run_in(&id, &input, NumberFormat::It) {
+                Ok(_) if expected.is_empty() => {}
+                Ok(_) => failures.push(format!("{name}: accepted under it: {expected:?}")),
+                Err(e) => {
+                    let found = refused_entries(e);
+                    for at in &expected {
+                        let Some(entry) = found.iter().find(|e| e["pointer"] == at.as_str()) else {
+                            failures.push(format!("{name}: {at} not refused: {found:?}"));
+                            continue;
+                        };
+                        refused += 1;
+                        let italian = NumberFormat::It.expected();
+                        if entry["reason"] != "type" || entry["expected"][0] != italian {
+                            failures.push(format!("{name}: {at}: {entry}"));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(refused > pick(500, 20), "{refused}");
         assert!(
             failures.is_empty(),
             "{} failures:\n{}",

@@ -311,6 +311,13 @@ terms:
   # (.agents/agents/numerical-auditor.md); used in the releases page and the release notes.
   code review: revisione del codice
   numerical audit: verifica numerica
+  # SPEC-0014: number formats (docs/en/reference/number-formats.md)
+  number format: formato numerico
+  standard format: formato standard
+  Italian format: formato italiano
+  run option: opzione di esecuzione
+  decimal separator: separatore decimale
+  thousands separator: separatore delle migliaia
 keep_in_english:
   - Fairmark
   # SPEC-0001: Italian equivalent "to verify" (no verified source); kept in English

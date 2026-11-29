@@ -338,6 +338,7 @@ fn fm_w017_a_value_that_arrived_as_a_binary_float() {
         r#"{"payment": "2000", "rate": 0.009166666666666667, "periods": 35, "timing": "due"}"#;
     let options = fairmark_core::RunOptions {
         binary_floats: vec!["/rate".to_owned(), "/nope".to_owned(), "/rate".to_owned()],
+        ..Default::default()
     };
     let out = fairmark_core::run_with("tvm.future_value", input, &options).unwrap();
     let plain = fairmark_core::run("tvm.future_value", input).unwrap();

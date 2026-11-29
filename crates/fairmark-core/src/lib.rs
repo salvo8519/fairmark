@@ -34,6 +34,7 @@ pub mod loans;
 pub mod method;
 pub mod not_computed;
 mod num;
+pub mod number_format;
 pub mod rates;
 pub mod ratios;
 mod reading;
@@ -53,6 +54,7 @@ pub use codes::{
 };
 pub use error::{FairmarkError, Result};
 pub use method::Method;
+pub use number_format::{number_formats, NumberFormat, DECIMAL_PATTERN, ITALIAN_DECIMAL_PATTERN};
 pub use registry::{
     error_schema, input_schema, method, output_schema, result_schema, run, run_with, MethodInfo,
     RunOptions, Status, METHODS,

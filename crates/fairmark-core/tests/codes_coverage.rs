@@ -256,6 +256,7 @@ fn observe() -> Observed {
             for leaf in leaves {
                 let options = RunOptions {
                     binary_floats: vec![leaf],
+                    ..Default::default()
                 };
                 if observed.run(m.id, input, &options).contains("FM-W017") {
                     break 'floats;

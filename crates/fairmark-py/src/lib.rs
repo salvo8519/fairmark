@@ -15,15 +15,31 @@ fn engine_error(e: fairmark_core::FairmarkError) -> PyErr {
 /// Raises `EngineError` whose message is a JSON `{"code", "message"}` report.
 /// `binary_floats`: JSON pointers of the input values that reached the adapter as binary
 /// floating-point numbers; the engine reports each as warning FM-W017 (SPEC-0012).
+/// `number_format`: how the decimal strings of the input are written, `standard` (the default)
+/// or `it`, passed as text to the engine, which alone reads it (SPEC-0014 R34).
 #[pyfunction]
-#[pyo3(signature = (method, input_json, binary_floats = None))]
-fn run(method: &str, input_json: &str, binary_floats: Option<Vec<String>>) -> PyResult<String> {
-    let options = fairmark_core::RunOptions {
-        binary_floats: binary_floats.unwrap_or_default(),
-    };
+#[pyo3(signature = (method, input_json, binary_floats = None, number_format = None))]
+fn run(
+    method: &str,
+    input_json: &str,
+    binary_floats: Option<Vec<String>>,
+    number_format: Option<&str>,
+) -> PyResult<String> {
+    // The option is read before the method and the input: `fairmark._core._number_format`
+    // relies on it to obtain the engine's report for an unknown format with an empty run.
+    let options = fairmark_core::RunOptions::new(binary_floats.unwrap_or_default(), number_format)
+        .map_err(engine_error)?;
     fairmark_core::run_with(method, input_json, &options)
         .map(|v| v.to_string())
         .map_err(engine_error)
+}
+
+/// JSON list of the number formats, `[{id, pattern, description}]`: the value of the run option
+/// `number_format`, the pattern of a decimal string in that format and its description, so that
+/// the adapters hold no pattern of their own (SPEC-0014 R7, R38).
+#[pyfunction]
+fn number_formats() -> String {
+    fairmark_core::number_formats().to_string()
 }
 
 /// JSON list of available methods.
@@ -93,5 +109,6 @@ fn _engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(codes, m)?)?;
     m.add_function(wrap_pyfunction!(codes_request_schema, m)?)?;
     m.add_function(wrap_pyfunction!(codes_schema, m)?)?;
+    m.add_function(wrap_pyfunction!(number_formats, m)?)?;
     Ok(())
 }

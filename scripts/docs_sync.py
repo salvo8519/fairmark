@@ -76,7 +76,7 @@ RULES: list[tuple[str, str, str]] = [
 # catalogue of error and warning codes, SPEC-0014) in docs/en/reference/errors.md and warnings.md.
 NON_METHOD_FILES = {
     "error", "explain", "registry", "types", "lib", "num", "method", "solver", "frequency",
-    "not_computed", "diagnostics", "reading", "codes",
+    "not_computed", "diagnostics", "reading", "codes", "number_format",
 }  # fmt: skip
 
 

@@ -50,6 +50,19 @@ compact profile is the one of [function calling](function-calling.md#compact-pro
 the same inputs are accepted as without it, and every enum value keeps its meaning. A tool
 outside the selected areas is not listed, but a call to it is still executed.
 
+## Numbers in the Italian format
+
+`--number-format it`, in stdio and HTTP mode, makes every tool read decimal strings in the
+Italian format (`"1.000,5"` is 1000.5): the schemas the model sees declare the Italian pattern
+and state the format, and every call is read in it. The format is fixed when the server
+starts, never chosen by the model; an unknown format stops the server with the engine's
+`FM-E001` report. See [number formats](../reference/number-formats.md).
+
+```bash
+fairmark-mcp --number-format it
+fairmark-mcp --http --number-format it --areas dcf
+```
+
 ## Logs
 
 Logs go to stderr; `--log-format json` writes one JSON object per line with the tool, the

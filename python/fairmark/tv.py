@@ -32,6 +32,7 @@ def gordon(
     next_flow: Number | None = None,
     last_flow: Number | None = None,
     growth_cap: Number | None = None,
+    number_format: str | None = None,
 ) -> Result:
     """Stable growth: CF_{N+1} / (r - g).
 
@@ -46,7 +47,7 @@ def gordon(
         last_flow=last_flow,
         growth_cap=growth_cap,
     )
-    return run("tv.gordon", payload)
+    return run("tv.gordon", payload, number_format=number_format)
 
 
 def value_driver(
@@ -56,6 +57,7 @@ def value_driver(
     rate: Number,
     *,
     growth_cap: Number | None = None,
+    number_format: str | None = None,
 ) -> Result:
     """Growth earned by reinvestment: NOPAT_{N+1} x (1 - g / RONIC) / (r - g).
 
@@ -69,7 +71,7 @@ def value_driver(
         {"nopat_next": nopat_next, "growth": growth, "ronic": ronic, "rate": rate},
         growth_cap=growth_cap,
     )
-    return run("tv.value_driver", payload)
+    return run("tv.value_driver", payload, number_format=number_format)
 
 
 def h_model(
@@ -80,6 +82,7 @@ def h_model(
     rate: Number,
     *,
     growth_cap: Number | None = None,
+    number_format: str | None = None,
 ) -> Result:
     """Growth declining linearly over 2H periods: CF_N x [(1 + g_l) + H (g_s - g_l)] / (r - g_l).
 
@@ -96,7 +99,7 @@ def h_model(
         },
         growth_cap=growth_cap,
     )
-    return run("tv.h_model", payload)
+    return run("tv.h_model", payload, number_format=number_format)
 
 
 def exit_multiple(
@@ -107,6 +110,7 @@ def exit_multiple(
     rate: Number | None = None,
     next_flow: Number | None = None,
     growth_cap: Number | None = None,
+    number_format: str | None = None,
 ) -> Result:
     """A multiple of a metric at N; ``earnings`` (P/E) and ``book_value`` (P/BV) give equity
     values, the others enterprise values. With ``rate`` and ``next_flow``, reports the
@@ -121,7 +125,7 @@ def exit_multiple(
         next_flow=next_flow,
         growth_cap=growth_cap,
     )
-    return run("tv.exit_multiple", payload)
+    return run("tv.exit_multiple", payload, number_format=number_format)
 
 
 def limited_horizon(
@@ -132,6 +136,7 @@ def limited_horizon(
     growth: Number | None = None,
     residual_value: Number | None = None,
     growth_cap: Number | None = None,
+    number_format: str | None = None,
 ) -> Result:
     """A flow lasting ``periods`` more periods (constant, or growing), plus a residual value
     at N + n, valued at N.
@@ -145,7 +150,7 @@ def limited_horizon(
         residual_value=residual_value,
         growth_cap=growth_cap,
     )
-    return run("tv.limited_horizon", payload)
+    return run("tv.limited_horizon", payload, number_format=number_format)
 
 
 def normalised_income(
@@ -155,6 +160,7 @@ def normalised_income(
     *,
     growth: Number | None = None,
     growth_cap: Number | None = None,
+    number_format: str | None = None,
 ) -> Result:
     """A normalised income capitalised: R / i, or R / (i - g) with a growth.
 
@@ -169,7 +175,7 @@ def normalised_income(
         growth=growth,
         growth_cap=growth_cap,
     )
-    return run("tv.normalised_income", payload)
+    return run("tv.normalised_income", payload, number_format=number_format)
 
 
 Lines = Mapping[str, Number] | Iterable[tuple[str, Number]]
@@ -181,6 +187,8 @@ def liquidation(
     liquidation_costs: Lines,
     tax_on_gains: Number,
     basis: Basis,
+    *,
+    number_format: str | None = None,
 ) -> Result:
     """Net liquidation value: realisable assets less liabilities, costs and tax on gains.
 
@@ -207,7 +215,7 @@ def liquidation(
         "tax_on_gains": tax_on_gains,
         "basis": basis,
     }
-    return run("tv.liquidation", payload)
+    return run("tv.liquidation", payload, number_format=number_format)
 
 
 def compare(
@@ -216,6 +224,7 @@ def compare(
     techniques: Iterable[Mapping[str, Mapping[str, Any]]],
     *,
     growth_cap: Number | None = None,
+    number_format: str | None = None,
 ) -> Result:
     """Several techniques on one rate, growth cap and basis, side by side.
 
@@ -237,4 +246,4 @@ def compare(
         },
         growth_cap=growth_cap,
     )
-    return run("tv.compare", payload)
+    return run("tv.compare", payload, number_format=number_format)

@@ -28,6 +28,7 @@ def goal_seek(
     bracket: tuple[Number, Number],
     tolerance: Number | None = None,
     max_iterations: int | None = None,
+    number_format: str | None = None,
 ) -> Result:
     """Value of ``variable_pointer`` at which ``output_pointer`` equals ``target`` (Brent's method).
 
@@ -55,7 +56,7 @@ def goal_seek(
         payload["tolerance"] = tolerance
     if max_iterations is not None:
         payload["max_iterations"] = max_iterations
-    return run("analysis.goal_seek", payload)
+    return run("analysis.goal_seek", payload, number_format=number_format)
 
 
 def sensitivity(
@@ -65,6 +66,7 @@ def sensitivity(
     output_pointer: str,
     rows: tuple[str, Sequence[Number]],
     columns: tuple[str, Sequence[Number]] | None = None,
+    number_format: str | None = None,
 ) -> Result:
     """One output of ``method`` across a one-way or two-way table of inputs.
 
@@ -86,7 +88,7 @@ def sensitivity(
     }
     if columns is not None:
         payload["columns"] = {"variable_pointer": columns[0], "values": list(columns[1])}
-    return run("analysis.sensitivity", payload)
+    return run("analysis.sensitivity", payload, number_format=number_format)
 
 
 def scenarios(
@@ -95,6 +97,7 @@ def scenarios(
     *,
     output_pointers: Sequence[str],
     cases: Mapping[str, Mapping[str, Number]] | Sequence[tuple[str, Mapping[str, Number]]],
+    number_format: str | None = None,
 ) -> Result:
     """The ``output_pointers`` of ``method`` under named cases, with deltas against the base case.
 
@@ -119,7 +122,7 @@ def scenarios(
             for name, changes in (cases.items() if isinstance(cases, Mapping) else cases)
         ],
     }
-    return run("analysis.scenarios", payload)
+    return run("analysis.scenarios", payload, number_format=number_format)
 
 
 def tornado(
@@ -128,6 +131,7 @@ def tornado(
     *,
     output_pointer: str,
     variables: Mapping[str, tuple[Number, Number]] | Sequence[tuple[str, tuple[Number, Number]]],
+    number_format: str | None = None,
 ) -> Result:
     """Which inputs move ``output_pointer`` the most: each varied alone between low and high.
 
@@ -152,4 +156,4 @@ def tornado(
             )
         ],
     }
-    return run("analysis.tornado", payload)
+    return run("analysis.tornado", payload, number_format=number_format)

@@ -121,10 +121,8 @@ the fields whose description states currency units, and the cash flows of `tvm.n
 and `tvm.mirr`. A string with a decimal comma or with several points (`"1.000,5"`,
 `"1.000.000"`) is not a number of the standard format and is refused with `FM-E001` `type`.
 
-Known gap: the fix of both names the run option `number_format` `it`, which is not available
-yet; it comes with the next change of the contract window (SPEC-0014), before the next
-release. Until then, write numbers with a point as the decimal separator and no thousands
-separator.
+To read numbers written in the Italian format, declare the run option `number_format` `it`:
+see [number formats](number-formats.md).
 
 ## Warnings inside an analysis
 

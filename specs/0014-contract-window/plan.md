@@ -275,7 +275,7 @@ the option in the convention only and PR 4 adds the field with envelope v2.
   gives the core's `FM-E001` report, the same as on the other channels (AC29), not a `clap`
   usage error. `verify` re-runs with the `meta.number_format` of the saved result, from envelope
   v2 on (decision P17; the reading of the saved field lands in PR 4).
-- PyO3: `run(method, input_json, binary_floats=None, number_format=None)` and a seventh function
+- PyO3: `run(method, input_json, binary_floats=None, number_format=None)` and a ninth function
   `number_formats()`.
 - Python: `fairmark.run(..., number_format=None)`, `fairmark.run_json(...)` and every method
   helper through the shared `_run_text`; `_DECIMAL_PATTERNS` reads `number_formats()`.

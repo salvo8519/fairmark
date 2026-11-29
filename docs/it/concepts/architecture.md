@@ -1,6 +1,6 @@
 ---
 source: concepts/architecture.md
-source_hash: cee9f4c84044
+source_hash: 1dc681c5a204
 ---
 # Architettura
 
@@ -14,7 +14,7 @@ source_hash: cee9f4c84044
   decodifica dei loro risultati, CLI, tool MCP, definizioni per il function calling,
   documentazione.
 - **JSON ai confini.** I dati attraversano il confine Rust/Python come stringhe JSON con i
-  decimali come stringhe. L'interfaccia FFI resta limitata a otto funzioni e ogni adattatore
+  decimali come stringhe. L'interfaccia FFI resta limitata a nove funzioni e ogni adattatore
   si testa con gli stessi casi.
 - **Nessun I/O nel core.** Il core è una funzione pura dall'input al risultato. Telemetria,
   file e rete vivono solo negli adattatori.
@@ -25,7 +25,7 @@ source_hash: cee9f4c84044
 crates/
   fairmark-core/    metodi, matematica decimale, explain, registro, errori (nessun I/O)
   fairmark-cli/     binario `fairmark`: methods | schema | run | verify
-  fairmark-py/      ponte PyO3 (8 funzioni), compilato da maturin come fairmark._engine
+  fairmark-py/      ponte PyO3 (9 funzioni), compilato da maturin come fairmark._engine
 python/fairmark/    API Python, tool per il function calling, server MCP
 skills/fairmark/    Agent Skill per Claude Code, Codex e agenti compatibili
 tests/golden/       casi di riferimento condivisi (Rust + Python)

@@ -1,6 +1,6 @@
 ---
 source: guides/cli.md
-source_hash: 912ba348e4b1
+source_hash: 77d77f4c35f0
 ---
 # Riga di comando
 
@@ -30,6 +30,7 @@ fairmark schema dcf.fcff --envelope                # JSON Schema del risultato c
 fairmark run dcf.fcff --input company.json         # risultato completo: value, explain, meta
 fairmark run dcf.fcff --input company.json --value-only
 cat company.json | fairmark run dcf.fcff           # funziona anche da stdin
+fairmark run dcf.fcff --input company.json --number-format it   # "1.000,5" vale 1000,5
 fairmark verify result.json --input company.json   # riproduce e confronta
 fairmark codes                                     # catalogo dei codici di errore e di avvertenza
 fairmark codes --warnings                          # solo le avvertenze (--errors: solo gli errori)
@@ -42,6 +43,11 @@ possono emetterlo e la versione del motore che lo ha introdotto. Un codice scono
 con `1` e l'errore `FM-E028`, il cui `expected` elenca tutti i codici noti; un codice
 dell'altro tipo, come `fairmark codes --errors FM-W001`, termina con `1` e `FM-E001`
 `conflict`.
+
+`--number-format it` legge le stringhe decimali dell'input nel formato italiano (vedi
+[formati numerici](../reference/number-formats.md)); senza, sono lette nel formato standard.
+`fairmark verify` non accetta ancora l'opzione: verificare un risultato calcolato con il formato
+standard.
 
 Esempio di input:
 
