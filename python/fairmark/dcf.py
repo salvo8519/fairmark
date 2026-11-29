@@ -299,6 +299,7 @@ def fcff(
     non_controlling_interests: Iterable[Mapping[str, Any]] | None = None,
     notional_tax_rate: Number | None = None,
     negative_ebit: NegativeEbit | None = None,
+    number_format: str | None = None,
 ) -> Result:
     """Enterprise DCF (``dcf.fcff`` version 3): value of operations, enterprise value and
     equity value from FCFF discounted at the WACC.
@@ -371,6 +372,7 @@ def fcff(
                 "negative_ebit": negative_ebit,
             },
         ),
+        number_format=number_format,
     )
 
 
@@ -397,6 +399,7 @@ def fcfe(
     notional_tax_rate: Number | None = None,
     negative_ebit: NegativeEbit | None = None,
     interest_tax_rate: Number | None = None,
+    number_format: str | None = None,
 ) -> Result:
     """Equity DCF (``dcf.fcfe`` version 1): equity value from FCFE discounted at the cost of
     equity.
@@ -459,6 +462,7 @@ def fcfe(
                 "interest_tax_rate": interest_tax_rate,
             },
         ),
+        number_format=number_format,
     )
 
 
@@ -468,6 +472,7 @@ def free_cash_flows(
     notional_tax_rate: Number | None = None,
     negative_ebit: NegativeEbit | None = None,
     interest_tax_rate: Number | None = None,
+    number_format: str | None = None,
 ) -> Result:
     """Free cash flow build-up: FCFF per period and, with the financing lines, FCFE.
 
@@ -499,4 +504,4 @@ def free_cash_flows(
     ):
         if value is not None:
             payload[key] = value
-    return run("dcf.free_cash_flows", payload)
+    return run("dcf.free_cash_flows", payload, number_format=number_format)

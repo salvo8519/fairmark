@@ -62,6 +62,11 @@ def test_decimal_patterns_are_the_engines() -> None:
     # the input pattern (for an input held in a result) must be the engine's.
     assert fm.output_schema("tvm.npv")["properties"]["npv"]["pattern"] in _core._DECIMAL_PATTERNS
     assert fm.input_schema("tvm.npv")["properties"]["rate"]["pattern"] in _core._DECIMAL_PATTERNS
+    # The standard grammar is read from the engine; a result is never written in another
+    # format, so the pattern of another format is not a decimal of a result (SPEC-0014 R7).
+    formats = {f["id"]: f["pattern"] for f in _core._number_formats()}
+    assert formats["standard"] in _core._DECIMAL_PATTERNS
+    assert formats["it"] not in _core._DECIMAL_PATTERNS
 
 
 # The golden results are validated against the committed snapshots, success and error, in

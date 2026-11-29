@@ -14,8 +14,6 @@ from __future__ import annotations
 import json
 import subprocess
 from collections.abc import Callable
-from functools import cache
-from pathlib import Path
 from typing import Any
 
 import anyio
@@ -25,12 +23,11 @@ import fairmark as fm
 from fairmark import tools
 
 pytest.importorskip("mcp")
+from channels import canonical, cli, cli_binary
 from mcp import Client
 from mcp.shared.exceptions import MCPError
 
 from fairmark import mcp_server
-
-ROOT = Path(__file__).resolve().parents[2]
 
 # What a channel answers: ("ok", the catalogue response) or ("error", the error report).
 Answer = tuple[str, Any]
@@ -49,42 +46,16 @@ REQUESTS: list[Request] = [
 ]
 
 
-def canonical(value: Any) -> str:
-    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-
-
 # ---------------------------------------------------------------------------------------------
 # The channels
 # ---------------------------------------------------------------------------------------------
-
-
-@cache
-def cli_binary() -> Path:
-    """The `fairmark` binary of this checkout, built once (the Python job of CI has Rust)."""
-    subprocess.run(
-        ["cargo", "build", "--locked", "--quiet", "-p", "fairmark-cli"], cwd=ROOT, check=True
-    )
-    metadata = subprocess.run(
-        ["cargo", "metadata", "--format-version", "1", "--no-deps"],
-        cwd=ROOT,
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    return Path(json.loads(metadata.stdout)["target_directory"]) / "debug" / "fairmark"
 
 
 def via_cli(kind: str | None, code: str | None) -> Answer | None:
     flags = {None: [], "error": ["--errors"], "warning": ["--warnings"]}
     if kind not in flags:
         return None  # the CLI has a flag per kind: an unknown kind cannot be written
-    args = [str(cli_binary()), "codes", *flags[kind], *([code] if code else [])]
-    # The CLI writes UTF-8 on every platform; the locale encoding of Windows (cp1252 before
-    # Python 3.15) would misread a character such as the minus sign.
-    done = subprocess.run(args, capture_output=True, encoding="utf-8", check=False)
-    if done.returncode == 0:
-        return "ok", json.loads(done.stdout)
-    return "error", json.loads(done.stderr)["error"]
+    return cli("codes", *flags[kind], *([code] if code else []))
 
 
 def via_python(kind: str | None, code: str | None) -> Answer | None:

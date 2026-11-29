@@ -60,6 +60,7 @@ def project(
     timeline: dict[str, Any],
     growth_basis: GrowthBasis | None = None,
     timing: Timing | None = None,
+    number_format: str | None = None,
 ) -> Result:
     """Values of periods 1 to n grown from ``base_value``: V_k = V_(k-1) x (1 + g_k).
 
@@ -84,4 +85,4 @@ def project(
         payload["growth_basis"] = growth_basis
     if timing is not None:
         payload["timing"] = timing
-    return run("series.project", payload)
+    return run("series.project", payload, number_format=number_format)

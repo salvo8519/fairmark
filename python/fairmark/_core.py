@@ -85,11 +85,48 @@ def _encode(obj: Any) -> Any:
     raise TypeError(f"Object of type {type(obj).__name__} is not JSON serializable")
 
 
+@functools.cache
+def _number_formats() -> list[dict[str, str]]:
+    """The number formats of the engine, ``[{id, pattern, description}]``: the values of the run
+    option ``number_format``, the pattern of a decimal string in each and its description. The
+    engine holds the one definition of each grammar; adapters read it here (SPEC-0014 R7)."""
+    formats: list[dict[str, str]] = json.loads(_engine.number_formats())
+    return formats
+
+
+def _number_format(number_format: str) -> dict[str, str]:
+    """The entry of ``number_format`` in :func:`_number_formats`. An unknown value raises the
+    engine's own refusal (``FM-E001`` ``enum``, ``pointer`` null, the accepted values in
+    ``expected``): the engine alone reads the option, so the report is obtained from it."""
+    for entry in _number_formats():
+        if entry["id"] == number_format:
+            return entry
+    try:
+        # The engine reads the option before the method and the input: this run is refused
+        # for the option alone.
+        _engine.run("", "{}", None, number_format)
+    except _engine.EngineError as err:
+        _raise(err)
+    raise AssertionError(f"the engine accepts the number format {number_format!r} it does not list")
+
+
+_STANDARD = "standard"
+"""The default number format, the grammar every result is written in (ADR 0014 G7)."""
+
 # A decimal in a schema: a string with one of these patterns. The first is how the engine
 # writes every decimal of a result (ADR 0014 G7: decimals are returned as strings); the second
-# is the pattern of a decimal in an input schema, used for the input of another method held in
-# a result (`analysis.goal_seek` `solved_input`). A test checks both against the engine.
-_DECIMAL_PATTERNS = frozenset({r"^-?\d+(\.\d+)?$", r"^-?\d+(\.\d+)?([eE]\d+)?$"})
+# is the pattern the published input schemas give a decimal, used for the input of another
+# method held in a result (`analysis.goal_seek` `solved_input`); the third is the standard
+# grammar as the engine publishes it in `number_formats()`, which the input schemas declare
+# from the version bump of SPEC-0014. A test checks them against the engine. The pattern of
+# another format is never one of them: a result is always written in the standard grammar.
+_DECIMAL_PATTERNS = frozenset(
+    {
+        r"^-?\d+(\.\d+)?$",
+        r"^-?\d+(\.\d+)?([eE]\d+)?$",
+        *(f["pattern"] for f in _number_formats() if f["id"] == _STANDARD),
+    }
+)
 
 # Keywords naming, by a JSON pointer into the same value, the method whose input or output a
 # field holds (`analysis.goal_seek`): the field is decoded with that method's schema.
@@ -448,29 +485,66 @@ def _non_finite_as_text(value: Any) -> Any:
     return value
 
 
+def _key(key: Any) -> str:
+    """A mapping key as JSON text, as ``json.dumps`` writes it."""
+    return json.dumps({key: None}, default=_encode)[1:-7]
+
+
+def _with_numbers(value: Any) -> str:
+    """``value`` as JSON text in which every finite ``Decimal`` and ``float`` is a JSON number
+    written with its exact digits (``Decimal`` in plain notation, a float as its shortest
+    representation) instead of a string. A JSON number is read the same way in every number
+    format (SPEC-0014 R34), whereas a string is read in the declared one: under ``it`` the text
+    ``"1.500"`` is 1500, not one and a half. A non-finite value is written as text, which the
+    engine refuses at its pointer."""
+    if isinstance(value, Decimal):
+        return format(value, "f") if value.is_finite() else json.dumps(format(value, "f"))
+    if isinstance(value, float):
+        return repr(value) if math.isfinite(value) else json.dumps(repr(value))
+    if isinstance(value, Mapping):
+        return "{" + ", ".join(f"{_key(k)}: {_with_numbers(v)}" for k, v in value.items()) + "}"
+    if isinstance(value, list | tuple):
+        return "[" + ", ".join(_with_numbers(v) for v in value) + "]"
+    return json.dumps(value, default=_encode)
+
+
 def _run_text(
-    method: str, inputs: Mapping[str, Any] | str, binary_floats: Sequence[str] = ()
+    method: str,
+    inputs: Mapping[str, Any] | str,
+    binary_floats: Sequence[str] = (),
+    number_format: str | None = None,
 ) -> str:
     """Run the engine on ``inputs``. The pointers of the floats of a mapping input are merged
     with ``binary_floats``, each once, and passed to the engine in that run option, which
     reports each as warning ``FM-W017`` (SPEC-0014 R33). The float itself is sent as its
     shortest decimal text (``_encode``), so no value and no ``meta.input_hash`` changes. JSON
-    text holds no float: its numbers are read exactly (ADR 0014 G7)."""
+    text holds no float: its numbers are read exactly (ADR 0014 G7).
+
+    ``number_format`` is passed to the engine as text, unread (SPEC-0014 R34). Under a format
+    other than ``standard`` a ``Decimal`` or a float of a mapping input is sent as a JSON
+    number (``_with_numbers``), so that it keeps its value whatever the format."""
     if isinstance(inputs, str):
         payload, found = inputs, []
     else:
         found = float_pointers(inputs)
-        payload = json.dumps(_non_finite_as_text(dict(inputs)), default=_encode)
+        if number_format in (None, _STANDARD):
+            payload = json.dumps(_non_finite_as_text(dict(inputs)), default=_encode)
+        else:
+            payload = _with_numbers(dict(inputs))
     pointers = list(dict.fromkeys([*binary_floats, *found]))
     try:
-        return _engine.run(method, payload, pointers)
+        return _engine.run(method, payload, pointers, number_format)
     except _engine.EngineError as err:
         _raise(err)
         raise  # unreachable
 
 
 def run_json(
-    method: str, inputs: Mapping[str, Any] | str, *, binary_floats: Sequence[str] = ()
+    method: str,
+    inputs: Mapping[str, Any] | str,
+    *,
+    binary_floats: Sequence[str] = (),
+    number_format: str | None = None,
 ) -> dict[str, Any]:
     """Run a method and return the raw JSON envelope as a dict (decimals as strings).
 
@@ -480,6 +554,12 @@ def run_json(
     a mapping ``inputs``; the engine reports each as warning ``FM-W017``, and the envelope
     is the engine's, unchanged.
 
+    ``number_format``: how the decimal strings of ``inputs`` are written, ``"standard"`` (the
+    default: ``"1000.5"``) or ``"it"`` (Italian: ``"1.000,5"``; ``"12.500"`` is twelve
+    thousand five hundred). The engine reads the option and refuses an unknown value with
+    ``FM-E001``. JSON numbers and ``int``, ``Decimal`` and ``float`` values are read the same
+    way in every format; results are always written in the standard format.
+
     A Python ``float`` in ``inputs`` is sent as its shortest decimal representation, the
     literal the analyst typed (``0.095`` stays ``0.095``), and is reported as warning
     ``FM-W017`` at its JSON pointer, at any depth and in an array element too. A float that
@@ -487,17 +567,23 @@ def run_json(
     ``0.30000000000000004``) carries binary artifacts that Fairmark cannot remove: pass
     ``Decimal`` or strings. An ``int``, a ``Decimal`` and a ``str`` raise no warning.
     """
-    out: dict[str, Any] = json.loads(_run_text(method, inputs, binary_floats))
+    out: dict[str, Any] = json.loads(_run_text(method, inputs, binary_floats, number_format))
     return out
 
 
-def run(method: str, inputs: Mapping[str, Any] | str) -> Result:
+def run(
+    method: str, inputs: Mapping[str, Any] | str, *, number_format: str | None = None
+) -> Result:
     """Run any engine method by id, e.g. ``run("dcf.fcff", {...})``.
 
     ``value`` is decoded by the method's output schema (:func:`output_schema`): every decimal
     is a ``Decimal``, every text (labels, ids, pointers, conventions) stays ``str``, integers
     stay ``int``.
 
+    ``number_format``: how the decimal strings of ``inputs`` are written, ``"standard"`` (the
+    default: ``"1000.5"``) or ``"it"`` (Italian: ``"1.000,5"``; ``"12.500"`` is twelve
+    thousand five hundred), as for :func:`run_json`. Every method helper takes it too.
+
     A Python ``float`` in ``inputs`` is sent as its shortest decimal representation, the
     literal the analyst typed (``0.095`` stays ``0.095``), and is reported as warning
     ``FM-W017`` at its JSON pointer, at any depth and in an array element too. A float that
@@ -505,7 +591,7 @@ def run(method: str, inputs: Mapping[str, Any] | str) -> Result:
     ``0.30000000000000004``) carries binary artifacts that Fairmark cannot remove: pass
     ``Decimal`` or strings. An ``int``, a ``Decimal`` and a ``str`` raise no warning.
     """
-    text = _run_text(method, inputs)
+    text = _run_text(method, inputs, number_format=number_format)
     raw = json.loads(text)
     # A JSON number inside a value (an input echoed in a result) is read exactly, never as a
     # binary float.

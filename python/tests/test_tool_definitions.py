@@ -303,14 +303,20 @@ def test_compact_is_smaller_and_drops_repetition() -> None:
     assert '"default": null' not in schema
     assert re.search(r'"format": "u?int\d*"', schema) is None
     assert '"pattern": "^-?' in schema
-    assert "Decimals are" not in compact[big]["description"]
+    # The number format is stated once, in the tool description, not on every decimal field.
+    hint = "in the number format `standard`"
+    assert hint not in schema
+    assert (
+        "Decimal strings are read in the number format `standard`" in (compact[big]["description"])
+    )
     portable = by_method(portable=True, compact=True)[big]
-    assert "Decimals are" in portable["description"]
+    assert hint not in json.dumps(portable["parameters"])
+    assert "Decimal strings are read in the number format `standard`" in portable["description"]
 
 
 def test_compact_default_is_unchanged() -> None:
     assert tools.definitions() == tools.definitions(compact=False)
-    assert "Decimals are" not in by_method()["tvm.npv"]["description"]
+    assert "in the number format `standard`" in json.dumps(by_method()["tvm.npv"]["parameters"])
 
 
 @pytest.mark.parametrize("provider", sorted(tools.PROVIDERS))

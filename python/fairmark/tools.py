@@ -17,11 +17,21 @@ provider.
     tools.definitions(compact=True)      # smaller schemas for large methods
     tools.definitions(areas=["dcf", "tvm"])   # only the tools of some areas
 
+    italian = tools.toolset(number_format="it")   # decimals written as 1.000,5
+    italian.for_provider("anthropic")
+    italian.dispatch(name, arguments)
+
 Besides one tool per method, every list holds ``fairmark_codes`` (``CODES_TOOL``), the
 catalogue of error and warning codes, whatever ``areas`` selects.
 
 Every definition keeps the meaning of each enum value in the description, and carries input
 examples taken from golden cases (``tool_examples.json``).
+
+Every builder takes ``number_format`` (``"standard"``, the default, or ``"it"``), fixed when the
+tools are built: the schemas declare the pattern of that format and the descriptions state it,
+and ``dispatch`` must read the calls in the same format (its keyword ``number_format``, or a
+``toolset`` that binds both). No tool has a ``number_format`` argument: the model never
+chooses the format (SPEC-0014 R38).
 
 The LLM extracts parameters; Fairmark computes; the LLM writes the report citing
 ``explain``. The model never does the arithmetic.
@@ -35,6 +45,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
 from decimal import Decimal
 from functools import cache
 from importlib import resources
@@ -44,6 +55,7 @@ from ._core import (
     FairmarkError,
     _codes_json,
     _codes_request_schema,
+    _number_format,
     input_schema,
     methods,
     run_json,
@@ -157,19 +169,32 @@ def _finish(node: Any) -> Any:
     return out
 
 
-_DECIMAL_HINT = ' Decimal number written as a string, for example "0.095".'
+STANDARD = "standard"
+"""The default number format of the tools: the standard grammar (ADR 0014 G7)."""
 
 
-def _portable(node: Any) -> Any:
+def _decimal_hint(number_format: str) -> str:
+    """The sentence every decimal field of a tool ends with: the number format its strings are
+    read in. The tool description gives the format's description, with examples."""
+    return f" Decimal number written as a string in the number format `{number_format}`."
+
+
+def _format_sentence(entry: Mapping[str, str]) -> str:
+    """The sentences of a tool description that state the number format of its decimals, with
+    the engine's description of the format."""
+    return f" Decimal strings are read in the number format `{entry['id']}`. {entry['description']}"
+
+
+def _portable(node: Any, hint: str) -> Any:
     """Simplify a schema for providers and open-weight models with limited JSON Schema support.
 
-    Decimal fields (number or string) become plain strings with an explicit hint: strings are
-    also the exact representation, so nothing is lost. Optional values (`X or null`) become
-    `X`. Validation keywords some providers reject (`pattern`, `additionalProperties`) are
-    removed; the engine still validates.
+    Decimal fields (number or string) become plain strings with ``hint``, which states the
+    number format: strings are also the exact representation, so nothing is lost. Optional
+    values (`X or null`) become `X`. Validation keywords some providers reject (`pattern`,
+    `additionalProperties`) are removed; the engine still validates (plan decision P12).
     """
     if isinstance(node, list):
-        return [_portable(v) for v in node]
+        return [_portable(v, hint) for v in node]
     if not isinstance(node, dict):
         return node
     variants = node.get("anyOf") or node.get("oneOf")
@@ -178,43 +203,51 @@ def _portable(node: Any) -> Any:
         concrete = [v for v in variants if not (isinstance(v, dict) and v.get("type") == "null")]
         if len(concrete) == 1 and isinstance(concrete[0], dict):
             merged = {k: v for k, v in node.items() if k not in ("anyOf", "oneOf")}
-            return _portable({**concrete[0], **merged})
-    out = {k: _portable(v) for k, v in node.items() if k not in ("pattern", "additionalProperties")}
+            return _portable({**concrete[0], **merged}, hint)
+    out = {
+        k: _portable(v, hint)
+        for k, v in node.items()
+        if k not in ("pattern", "additionalProperties")
+    }
     kind = node.get("type")
     if isinstance(kind, list):
         kinds = [k for k in kind if k != "null"]
         if "string" in kinds and "number" in kinds:
             out["type"] = "string"
             if "description" in out:
-                out["description"] = str(out["description"]) + _DECIMAL_HINT
+                out["description"] = str(out["description"]) + hint
         elif len(kinds) == 1:
             out["type"] = kinds[0]
         kind = out["type"]
     items = node.get("items")
     if kind == "array" and isinstance(items, dict) and isinstance(items.get("type"), list):
-        out["description"] = str(out.get("description", "")) + " Each item:" + _DECIMAL_HINT
+        out["description"] = str(out.get("description", "")) + " Each item:" + hint
     return out
 
 
-DECIMAL_PATTERN = r"^-?\d+(\.\d+)?([eE][+-]?\d+)?$"
-"""The number grammar of ADR 0014 G7, which every decimal of a tool schema declares."""
-
-
-def _decimals_as_strings(node: Any) -> Any:
+def _decimals_as_strings(node: Any, number_format: str = STANDARD) -> Any:
     """Every decimal (a JSON number or a string in the input schema) declared as a string with
-    the number grammar of G7. A JSON number in tool arguments is read by most client libraries,
-    and by the MCP library, as a binary float, which keeps about 17 significant digits; a
-    string reaches the engine exactly. The engine still accepts JSON numbers."""
-    if isinstance(node, list):
-        return [_decimals_as_strings(v) for v in node]
-    if not isinstance(node, dict):
-        return node
-    out = {k: _decimals_as_strings(v) for k, v in node.items()}
-    kind = node.get("type")
-    if isinstance(kind, list) and "string" in kind and "number" in kind:
-        out["type"] = ["string", "null"] if "null" in kind else "string"
-        out["pattern"] = DECIMAL_PATTERN
-    return out
+    the pattern of ``number_format``, read from the engine (``number_formats()``), and its
+    description ending with the format. A JSON number in tool arguments is read by most client
+    libraries, and by the MCP library, as a binary float, which keeps about 17 significant
+    digits; a string reaches the engine exactly. The engine still accepts JSON numbers."""
+    pattern = _number_format(number_format)["pattern"]
+    hint = _decimal_hint(number_format)
+
+    def walk(node: Any) -> Any:
+        if isinstance(node, list):
+            return [walk(v) for v in node]
+        if not isinstance(node, dict):
+            return node
+        out = {k: walk(v) for k, v in node.items()}
+        kind = node.get("type")
+        if isinstance(kind, list) and "string" in kind and "number" in kind:
+            out["type"] = ["string", "null"] if "null" in kind else "string"
+            out["pattern"] = pattern
+            out["description"] = (str(node.get("description", "")) + hint).strip()
+        return out
+
+    return walk(node)
 
 
 # Keywords that describe a value rather than constrain it: they stay beside `anyOf`.
@@ -281,35 +314,21 @@ _REPEATED_MIN = 40
 """Descriptions at least this long are given once per tool in the compact profile: shorter
 ones cost about as much as a reference to them would, so they are kept."""
 
-DECIMAL_RULE = (
-    ' Decimals are strings such as "0.095" or "1250000": decimal point, optional exponent'
-    ' ("1e6"), no thousands separators, percent signs or currency symbols.'
-)
-"""Sentence added once to a portable compact tool description in place of the decimal hint
-repeated on every decimal field."""
 
-
-def _compact(schema: dict[str, Any]) -> tuple[dict[str, Any], bool]:
+def _compact(schema: dict[str, Any], hint: str) -> dict[str, Any]:
     """Smaller schema that accepts exactly the same inputs, with the same meanings.
 
     Removes only annotations, never a validation keyword: `"default": null` (absent and null
     mean the same), non-standard `format` values (`uint32`, an annotation; `minimum` still
-    applies), the portable decimal hint (stated once in the tool description instead, where
-    that is shorter), and every long description, or list of enum values, already given
-    earlier in the same tool: a later occurrence carries no description. The decimal
-    `pattern` is kept, so thousands separators and percent signs are refused before a call
-    (ADR 0014 G7). Returns the schema and whether the decimal hint was removed.
+    applies), the decimal ``hint`` (the tool description states the number format once), and
+    every long description, or list of enum values, already given earlier in the same tool: a
+    later occurrence carries no description. The decimal `pattern` is kept, so thousands
+    separators and percent signs are refused before a call (ADR 0014 G7).
     """
     seen: set[str] = set()
-    decimals = False
-    hints = (" Each item:" + _DECIMAL_HINT, _DECIMAL_HINT)
-    # The hint is replaced by one sentence only where that is shorter: the saving is the
-    # length of the hint on every field that carries it.
-    repeated = json.dumps(schema).count(json.dumps(_DECIMAL_HINT)[1:-1])
-    strip_hints = repeated * len(_DECIMAL_HINT) > len(DECIMAL_RULE)
+    hints = (" Each item:" + hint, hint)
 
     def walk(node: Any) -> Any:
-        nonlocal decimals
         if isinstance(node, list):
             return [walk(v) for v in node]
         if not isinstance(node, dict):
@@ -321,9 +340,12 @@ def _compact(schema: dict[str, Any]) -> tuple[dict[str, Any], bool]:
             if key == "format" and isinstance(value, str) and value not in _STANDARD_FORMATS:
                 continue
             if key in ("description", _VALUES) and isinstance(value, str):
-                for hint in hints:
-                    if strip_hints and value.endswith(hint):
-                        value, decimals = value[: -len(hint)], True
+                # A field without a description of its own holds the hint alone.
+                padded = " " + value
+                for suffix in hints:
+                    if padded.endswith(suffix):
+                        value = padded[: -len(suffix)].strip()
+                        break
                 if len(value) >= _REPEATED_MIN or key == _VALUES:
                     if value in seen:
                         continue
@@ -336,7 +358,7 @@ def _compact(schema: dict[str, Any]) -> tuple[dict[str, Any], bool]:
         return out
 
     result: dict[str, Any] = walk(schema)
-    return result, decimals
+    return result
 
 
 @cache
@@ -413,6 +435,7 @@ def definitions(
     *,
     compact: bool = False,
     areas: Iterable[str] | str | None = None,
+    number_format: str = STANDARD,
 ) -> list[dict[str, Any]]:
     """Provider-neutral tool definitions: name, description, JSON Schema parameters.
 
@@ -422,12 +445,19 @@ def definitions(
             examples then go in the description instead of the `examples` keyword.
         compact: smaller schemas for large methods. Long descriptions repeated in a tool are
             given once (later occurrences carry no description), `"default": null` and
-            non-standard `format` values are dropped, the portable decimal hint is stated
-            once in the description, and only the minimal example is kept. Only annotations
-            are removed: exactly the same inputs are accepted, and every enum value keeps
-            its meaning.
+            non-standard `format` values are dropped, the decimal hint of each field is left
+            to the tool description, which states the number format, and only the minimal
+            example is kept. Only annotations are removed: exactly the same inputs are
+            accepted, and every enum value keeps its meaning.
         areas: only the tools of these areas (``areas()``: `dcf`, `statements`, `tvm`, ...).
             Default: every tool. An empty selection or an unknown area raises ValueError.
+        number_format: the number format of the decimal strings, ``"standard"`` (the default,
+            ``"1000.5"``) or ``"it"`` (Italian, ``"1.000,5"``). Every decimal field declares
+            the pattern of the format (the full profile; the portable one declares no
+            pattern), and the tool description and each decimal field's description state
+            it. Call ``dispatch`` with the same format, or use ``toolset``. An unknown format
+            raises the engine's ``FM-E001`` report. The input examples, written in the
+            standard format, are given only with ``"standard"``.
 
     Preview methods are flagged in the description (title suffix and ``PREVIEW_NOTE``), so a
     model sees the status before it calls the tool; ``fm.methods()`` reports it as data.
@@ -437,18 +467,24 @@ def definitions(
     The last definition is always ``fairmark_codes`` (``CODES_TOOL``), the catalogue of error
     and warning codes, whatever ``areas`` selects.
     """
+    entry = _number_format(number_format)
+    hint = _decimal_hint(number_format)
     wanted = _selected(areas)
     out = []
     for m in methods():
         if wanted is not None and m["id"].split(".")[0] not in wanted:
             continue
         schema = _inline(input_schema(m["id"]))
-        schema = _single_types(_portable(schema) if portable else _decimals_as_strings(schema))
-        decimals = False
+        schema = _single_types(
+            _portable(schema, hint) if portable else _decimals_as_strings(schema, number_format)
+        )
         if compact:
-            schema, decimals = _compact(schema)
+            schema = _compact(schema, hint)
         schema = _finish(schema)
-        samples = examples(m["id"])[:1] if compact else examples(m["id"])
+        # The examples are golden inputs, in the standard format: they are not given as
+        # examples of another format.
+        samples = examples(m["id"]) if number_format == STANDARD else []
+        samples = samples[:1] if compact else samples
         sample_text = ""
         # The examples as the schema asks for them: decimals as strings.
         samples = [_strings_for_decimals(sample, schema) for sample in samples]
@@ -463,7 +499,7 @@ def definitions(
         preview = m.get("status") != "available"
         title = f"{m['title']} (preview)" if preview else m["title"]
         note = PREVIEW_NOTE if preview else ""
-        rule = DECIMAL_RULE if decimals else ""
+        rule = _format_sentence(entry)
         out.append(
             {
                 "name": tool_name(m["id"]),
@@ -480,9 +516,10 @@ _CODES_EXAMPLE = {"code": "FM-E004"}
 
 def _codes_definition(portable: bool) -> dict[str, Any]:
     """The definition of ``fairmark_codes``: the arguments schema the engine builds for a
-    catalogue request, prepared as the schema of a method tool."""
+    catalogue request, prepared as the schema of a method tool. It holds no decimal, so it is
+    the same in every number format."""
     schema = _inline(_codes_request_schema())
-    parameters = _finish(_single_types(_portable(schema) if portable else schema))
+    parameters = _finish(_single_types(_portable(schema, "") if portable else schema))
     description = (
         "Fairmark code catalogue. The meaning, the possible reasons, the suggested fix, the "
         "methods that can emit it and the engine version that introduced it, for every error "
@@ -497,17 +534,24 @@ def _codes_definition(portable: bool) -> dict[str, Any]:
 
 
 def anthropic(
-    *, compact: bool = False, areas: Iterable[str] | str | None = None
+    *,
+    compact: bool = False,
+    areas: Iterable[str] | str | None = None,
+    number_format: str = STANDARD,
 ) -> list[dict[str, Any]]:
     """Tool definitions for the Anthropic Messages API."""
     return [
         {"name": d["name"], "description": d["description"], "input_schema": d["parameters"]}
-        for d in definitions(compact=compact, areas=areas)
+        for d in definitions(compact=compact, areas=areas, number_format=number_format)
     ]
 
 
 def openai(
-    portable: bool = False, *, compact: bool = False, areas: Iterable[str] | str | None = None
+    portable: bool = False,
+    *,
+    compact: bool = False,
+    areas: Iterable[str] | str | None = None,
+    number_format: str = STANDARD,
 ) -> list[dict[str, Any]]:
     """Tool definitions for OpenAI Chat Completions and every OpenAI-compatible API.
 
@@ -516,19 +560,29 @@ def openai(
     """
     return [
         {"type": "function", "function": d}
-        for d in definitions(portable, compact=compact, areas=areas)
+        for d in definitions(portable, compact=compact, areas=areas, number_format=number_format)
     ]
 
 
 def openai_responses(
-    portable: bool = False, *, compact: bool = False, areas: Iterable[str] | str | None = None
+    portable: bool = False,
+    *,
+    compact: bool = False,
+    areas: Iterable[str] | str | None = None,
+    number_format: str = STANDARD,
 ) -> list[dict[str, Any]]:
     """Tool definitions for the OpenAI Responses API (flat function tools)."""
-    return [{"type": "function", **d} for d in definitions(portable, compact=compact, areas=areas)]
+    return [
+        {"type": "function", **d}
+        for d in definitions(portable, compact=compact, areas=areas, number_format=number_format)
+    ]
 
 
 def gemini(
-    *, compact: bool = False, areas: Iterable[str] | str | None = None
+    *,
+    compact: bool = False,
+    areas: Iterable[str] | str | None = None,
+    number_format: str = STANDARD,
 ) -> list[dict[str, Any]]:
     """Function declarations for Google Gemini (google-genai SDK or REST).
 
@@ -541,7 +595,9 @@ def gemini(
             "description": d["description"],
             "parametersJsonSchema": d["parameters"],
         }
-        for d in definitions(portable=True, compact=compact, areas=areas)
+        for d in definitions(
+            portable=True, compact=compact, areas=areas, number_format=number_format
+        )
     ]
 
 
@@ -562,30 +618,42 @@ PROVIDERS: dict[str, str] = {
 
 
 def for_provider(
-    provider: str, *, compact: bool = False, areas: Iterable[str] | str | None = None
+    provider: str,
+    *,
+    compact: bool = False,
+    areas: Iterable[str] | str | None = None,
+    number_format: str = STANDARD,
 ) -> list[dict[str, Any]]:
     """Tool definitions in the format a provider expects, by provider name.
 
     Known names: anthropic, openai, azure-openai, ollama, openrouter, litellm, vllm, lmstudio,
     mistral, groq, openai-responses, gemini. Local open-weight runtimes get the portable schema.
-    ``compact`` and ``areas`` are passed to ``definitions``.
+    ``compact``, ``areas`` and ``number_format`` are passed to ``definitions``.
     """
     try:
         fmt = PROVIDERS[provider.lower()]
     except KeyError:
         known = ", ".join(sorted(PROVIDERS))
         raise ValueError(f"unknown provider '{provider}'. Known: {known}") from None
+    options: dict[str, Any] = {"compact": compact, "areas": areas, "number_format": number_format}
     if fmt == "anthropic":
-        return anthropic(compact=compact, areas=areas)
+        return anthropic(**options)
     if fmt == "openai-responses":
-        return openai_responses(compact=compact, areas=areas)
+        return openai_responses(**options)
     if fmt == "gemini":
-        return gemini(compact=compact, areas=areas)
-    return openai(portable=fmt == "openai-portable", compact=compact, areas=areas)
+        return gemini(**options)
+    return openai(portable=fmt == "openai-portable", **options)
 
 
-def langchain(*, compact: bool = False, areas: Iterable[str] | str | None = None) -> list[Any]:
-    """LangChain / LangGraph tools (``pip install "fairmark[langchain]"``)."""
+def langchain(
+    *,
+    compact: bool = False,
+    areas: Iterable[str] | str | None = None,
+    number_format: str = STANDARD,
+) -> list[Any]:
+    """LangChain / LangGraph tools (``pip install "fairmark[langchain]"``).
+
+    Each tool reads its calls in ``number_format``, the format its schema declares."""
     try:
         from langchain_core.tools import StructuredTool
     except ImportError as err:  # pragma: no cover
@@ -593,9 +661,12 @@ def langchain(*, compact: bool = False, areas: Iterable[str] | str | None = None
             'LangChain tools need the extra: pip install "fairmark[langchain]"'
         ) from err
 
+    defs = definitions(compact=compact, areas=areas, number_format=number_format)
+
     def make(name: str) -> Any:
         def call(**kwargs: Any) -> str:
-            return json.dumps(dispatch(name, kwargs), ensure_ascii=False)
+            out = dispatch(name, kwargs, number_format=number_format)
+            return json.dumps(out, ensure_ascii=False)
 
         return call
 
@@ -606,12 +677,104 @@ def langchain(*, compact: bool = False, areas: Iterable[str] | str | None = None
             description=d["description"],
             args_schema=d["parameters"],
         )
-        for d in definitions(compact=compact, areas=areas)
+        for d in defs
     ]
 
 
-def dispatch(name: str, arguments: Mapping[str, Any] | str) -> dict[str, Any]:
+@dataclass(frozen=True)
+class Toolset:
+    """Tool builders and ``dispatch`` bound to one number format (plan decision P13), so that
+    the schemas a model sees and the grammar its calls are read in cannot differ. Build it with
+    ``toolset(number_format=...)``; each method takes the options of the function of the same
+    name, without ``number_format``."""
+
+    number_format: str = STANDARD
+
+    def __post_init__(self) -> None:
+        _number_format(self.number_format)
+
+    def definitions(
+        self,
+        portable: bool = False,
+        *,
+        compact: bool = False,
+        areas: Iterable[str] | str | None = None,
+    ) -> list[dict[str, Any]]:
+        """``definitions`` in the format of the toolset."""
+        return definitions(portable, compact=compact, areas=areas, number_format=self.number_format)
+
+    def anthropic(
+        self, *, compact: bool = False, areas: Iterable[str] | str | None = None
+    ) -> list[dict[str, Any]]:
+        """``anthropic`` in the format of the toolset."""
+        return anthropic(compact=compact, areas=areas, number_format=self.number_format)
+
+    def openai(
+        self,
+        portable: bool = False,
+        *,
+        compact: bool = False,
+        areas: Iterable[str] | str | None = None,
+    ) -> list[dict[str, Any]]:
+        """``openai`` in the format of the toolset."""
+        return openai(portable, compact=compact, areas=areas, number_format=self.number_format)
+
+    def openai_responses(
+        self,
+        portable: bool = False,
+        *,
+        compact: bool = False,
+        areas: Iterable[str] | str | None = None,
+    ) -> list[dict[str, Any]]:
+        """``openai_responses`` in the format of the toolset."""
+        return openai_responses(
+            portable, compact=compact, areas=areas, number_format=self.number_format
+        )
+
+    def gemini(
+        self, *, compact: bool = False, areas: Iterable[str] | str | None = None
+    ) -> list[dict[str, Any]]:
+        """``gemini`` in the format of the toolset."""
+        return gemini(compact=compact, areas=areas, number_format=self.number_format)
+
+    def for_provider(
+        self, provider: str, *, compact: bool = False, areas: Iterable[str] | str | None = None
+    ) -> list[dict[str, Any]]:
+        """``for_provider`` in the format of the toolset."""
+        return for_provider(
+            provider, compact=compact, areas=areas, number_format=self.number_format
+        )
+
+    def langchain(
+        self, *, compact: bool = False, areas: Iterable[str] | str | None = None
+    ) -> list[Any]:
+        """``langchain`` in the format of the toolset."""
+        return langchain(compact=compact, areas=areas, number_format=self.number_format)
+
+    def dispatch(self, name: str, arguments: Mapping[str, Any] | str) -> dict[str, Any]:
+        """``dispatch`` in the format of the toolset."""
+        return dispatch(name, arguments, number_format=self.number_format)
+
+
+def toolset(*, number_format: str = STANDARD) -> Toolset:
+    """Tool builders and ``dispatch`` bound to ``number_format`` (``"standard"``, the default,
+    or ``"it"``). An unknown format raises the engine's ``FM-E001`` report.
+
+        italian = fairmark.tools.toolset(number_format="it")
+        italian.anthropic()                  # schemas with the Italian pattern
+        italian.dispatch(name, arguments)    # "1.000,5" is read as 1000.5
+    """
+    return Toolset(number_format)
+
+
+def dispatch(
+    name: str, arguments: Mapping[str, Any] | str, *, number_format: str = STANDARD
+) -> dict[str, Any]:
     """Execute a tool call coming from an LLM.
+
+    ``number_format`` is the format the tools were built with (``"standard"``, the default, or
+    ``"it"``): the decimal strings of the call are read in it, so that they are read as the
+    schema the model saw declares. JSON numbers are read the same way in every format.
 
     Never raises on bad input: returns ``{"error": <report>}`` so the model can read the error
     and correct its parameters. The report (ADR 0014 G5) carries ``code`` (stable),
@@ -625,6 +788,8 @@ def dispatch(name: str, arguments: Mapping[str, Any] | str) -> dict[str, Any]:
     ``fairmark_codes`` returns the code catalogue (``fairmark.codes``) instead of an envelope.
     """
     try:
+        # An unknown format is refused for every tool, the code catalogue included.
+        _number_format(number_format)
         if name == CODES_TOOL:
             # The engine reads the arguments (SPEC-0014 R15): they are passed through as JSON.
             if isinstance(arguments, str):
@@ -635,12 +800,13 @@ def dispatch(name: str, arguments: Mapping[str, Any] | str) -> dict[str, Any]:
             return _codes_json(text)
         # A JSON number in text arguments is read exactly (ADR 0014 G7), never as a binary float.
         if isinstance(arguments, str):
-            return run_json(method_id(name), json.loads(arguments, parse_float=Decimal))
+            arguments = json.loads(arguments, parse_float=Decimal)
+            return run_json(method_id(name), arguments, number_format=number_format)
         # Arguments already parsed by a client library (MCP, LangChain): a Python float is a
         # JSON number read as a binary float. `run_json` passes its pointer to the engine
         # (`float_pointers`, SPEC-0014 R33), which reports it as warning FM-W017; the envelope
         # is passed through unchanged.
-        return run_json(method_id(name), dict(arguments))
+        return run_json(method_id(name), dict(arguments), number_format=number_format)
     except FairmarkError as err:
         return {"error": err.report}
     except json.JSONDecodeError as err:

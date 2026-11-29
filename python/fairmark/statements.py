@@ -37,6 +37,8 @@ def reorganise(
     years: Sequence[Mapping[str, Any]],
     treatments: Mapping[str, Any] | None = None,
     adjustments: Sequence[Mapping[str, Any]] | None = None,
+    *,
+    number_format: str | None = None,
 ) -> Result:
     """Reorganise one or more financial years (``statements.reorganise``).
 
@@ -84,4 +86,4 @@ def reorganise(
         payload["treatments"] = dict(treatments)
     if adjustments is not None:
         payload["adjustments"] = [dict(a) for a in adjustments]
-    return run("statements.reorganise", payload)
+    return run("statements.reorganise", payload, number_format=number_format)
