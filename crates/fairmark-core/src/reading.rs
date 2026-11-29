@@ -8,6 +8,7 @@ use serde_json::Value;
 
 use crate::dates;
 use crate::error::{CustomRefusal, FairmarkError, Reason, Result};
+use crate::number_format::NumberFormat;
 
 /// Where an input comes from: a caller, whose text is read and checked in full, or the engine,
 /// which builds the input of an analysis evaluation from a `base_input` already checked by the
@@ -31,14 +32,19 @@ pub(crate) enum Source {
 pub(crate) fn parse<M: crate::method::Method>(
     input_json: &str,
     source: Source,
+    format: NumberFormat,
 ) -> Result<M::Input> {
-    // A caller's text is prepared once before it is read (SPEC-0014 R1 to R5): a `null`
-    // member reads as an absent key, and a decimal written with an exponent as its plain
-    // digits. The engine's own inputs are built from a text already prepared.
+    // A caller's text is prepared once before it is read (SPEC-0014 R1 to R5, R35): a `null`
+    // member reads as an absent key, a decimal written with an exponent as its plain digits,
+    // and a decimal string in the declared format as its standard text. The engine's own
+    // inputs are built from a text already prepared.
     let normalised = match source {
-        Source::Caller => normalise(&schema_value::<M::Input>(M::ID), input_json, |value| {
-            crate::registry::base_input(M::ID, value).map(|(schema, _)| schema)
-        }),
+        Source::Caller => normalise(
+            &schema_value::<M::Input>(M::ID),
+            input_json,
+            |value| crate::registry::base_input(M::ID, value).map(|(schema, _)| schema),
+            format,
+        ),
         Source::Engine => None,
     };
     let input_json = normalised.as_deref().unwrap_or(input_json);
@@ -143,82 +149,110 @@ pub(crate) struct ReadFindings {
 }
 
 /// The [`ReadFindings`] of `input`, in one walk against `schema`, the input schema of the
-/// method, by which a decimal field and an amount field are recognised; pointers under
-/// `prefix`, in the order of the input.
-pub(crate) fn read_findings(schema: &Value, input: &Value, prefix: &str) -> ReadFindings {
+/// method, by which a decimal field and an amount field are recognised; decimal strings read in
+/// the declared `format`; pointers under `prefix`, in the order of the input.
+pub(crate) fn read_findings(
+    schema: &Value,
+    input: &Value,
+    prefix: &str,
+    format: NumberFormat,
+) -> ReadFindings {
     let walk = UnknownKeys {
         root: schema,
         found: Vec::new(),
     };
     let mut found = ReadFindings::default();
     let mut tokens = Vec::new();
-    walk.read_leaves(input, input, &mut tokens, prefix, &mut found);
+    let leaves = Leaves {
+        root: input,
+        prefix,
+        format,
+    };
+    walk.read_leaves(&leaves, input, &mut tokens, &mut found);
     found
+}
+
+/// What the reading of the leaves of an input needs beside the walk: the input, the prefix of
+/// its pointers and the declared number format.
+struct Leaves<'a> {
+    root: &'a Value,
+    prefix: &'a str,
+    format: NumberFormat,
 }
 
 impl UnknownKeys<'_> {
     fn read_leaves(
         &self,
-        root: &Value,
+        leaves: &Leaves<'_>,
         node: &Value,
         at: &mut Vec<String>,
-        prefix: &str,
         found: &mut ReadFindings,
     ) {
         match node {
             Value::Object(map) => {
                 for (k, v) in map {
                     at.push(k.clone());
-                    self.read_leaves(root, v, at, prefix, found);
+                    self.read_leaves(leaves, v, at, found);
                     at.pop();
                 }
             }
             Value::Array(items) => {
                 for (i, v) in items.iter().enumerate() {
                     at.push(i.to_string());
-                    self.read_leaves(root, v, at, prefix, found);
+                    self.read_leaves(leaves, v, at, found);
                     at.pop();
                 }
             }
-            Value::String(text) => {
-                self.rounded_leaf(root, text, at, prefix, &mut found.rounded);
-                self.thousands_group_leaf(root, text, at, prefix, &mut found.thousands_groups);
-            }
+            Value::String(text) => match leaves.format {
+                NumberFormat::Standard => {
+                    self.rounded_leaf(leaves, text, text, at, &mut found.rounded);
+                    self.thousands_group_leaf(leaves, text, at, &mut found.thousands_groups);
+                }
+                // The value read is the standard text of the string; the format is declared,
+                // so no reading of it is in doubt and FM-W018 is never raised (SPEC-0014 R29).
+                NumberFormat::It => {
+                    if let Some(read) = leaves.format.to_standard(text) {
+                        self.rounded_leaf(leaves, text, &read, at, &mut found.rounded);
+                    }
+                }
+            },
             Value::Number(n) => {
-                self.rounded_leaf(root, &n.to_string(), at, prefix, &mut found.rounded);
+                let text = n.to_string();
+                self.rounded_leaf(leaves, &text, &text, at, &mut found.rounded);
             }
             _ => {}
         }
     }
 
+    /// FM-W001 for the decimal `read`, written by the caller as `given`.
     fn rounded_leaf(
         &self,
-        root: &Value,
-        text: &str,
+        leaves: &Leaves<'_>,
+        given: &str,
+        read: &str,
         at: &[String],
-        prefix: &str,
         found: &mut Vec<(String, String)>,
     ) {
         // A text with at most 28 digits and no exponent always fits: no schema lookup.
-        let digits = text.bytes().filter(u8::is_ascii_digit).count();
-        if (digits <= 28 && !text.contains(['e', 'E'])) || !is_decimal_text(text) {
+        let digits = read.bytes().filter(u8::is_ascii_digit).count();
+        if (digits <= 28 && !read.contains(['e', 'E'])) || !is_decimal_text(read) {
             return;
         }
-        let Some(used) = read_as_serde_does(text) else {
+        let Some(used) = read_as_serde_does(read) else {
             return;
         };
-        if same_value(text, &used.to_string()) {
+        if same_value(read, &used.to_string()) {
             return;
         }
         if !self
-            .schema_at(at, root)
+            .schema_at(at, leaves.root)
             .is_some_and(|field| self.is_decimal(&field))
         {
             return;
         }
-        let field = format!("{prefix}{}", pointer(at).unwrap_or_default());
+        let field = format!("{}{}", leaves.prefix, pointer(at).unwrap_or_default());
         let message = format!(
-            "`{field}` has more digits than a decimal holds: given {text}, used {used}, \
+            "`{field}` has more digits than a decimal holds: given {given}, used {used}, \
              {ROUNDING_ON_READING}, as the input is read"
         );
         found.push((field, message));
@@ -229,20 +263,20 @@ impl UnknownKeys<'_> {
     /// and the value an Italian reading would give. A JSON number never raises it.
     fn thousands_group_leaf(
         &self,
-        root: &Value,
+        leaves: &Leaves<'_>,
         text: &str,
         at: &[String],
-        prefix: &str,
         found: &mut Vec<(String, String)>,
     ) {
-        if !is_one_thousands_group(text) || !self.amount_at(at, root) {
+        if !is_one_thousands_group(text) || !self.amount_at(at, leaves.root) {
             return;
         }
-        let Some(read) = read_as_serde_does(text) else {
+        let (Some(read), Some(italian)) =
+            (read_as_serde_does(text), NumberFormat::It.to_standard(text))
+        else {
             return;
         };
-        let italian = text.replace('.', "");
-        let field = format!("{prefix}{}", pointer(at).unwrap_or_default());
+        let field = format!("{}{}", leaves.prefix, pointer(at).unwrap_or_default());
         let message = format!(
             "`{field}` is \"{text}\", read as {read} with the point as the decimal separator; \
              in the Italian format it would be {italian}: write {italian} if that is the amount \
@@ -349,7 +383,15 @@ pub(crate) const BASE_INPUT: &str = "base_input";
 /// 2. every decimal written with an exponent is rewritten in plain digits, strings as strings
 ///    and JSON numbers as numbers, so that `1e-30` is rounded and reported as `0.000…1` is,
 ///    never refused for its form. A decimal is recognised by the schema, so a label such as
-///    `"1e5"` is never touched.
+///    `"1e5"` is never touched;
+/// 3. under a declared number format other than the standard one (SPEC-0014 R35), every
+///    decimal string is read in that format instead of step 2: a string of the format is
+///    rewritten in its standard text (`"1.000,5"` becomes `"1000.5"`), so that the input reads
+///    and hashes as the same input written in the standard grammar (R37); any other string,
+///    one of the standard grammar included, is refused: it is marked with the format that
+///    refused it ([`refused_in`]), so that the reading reports it at its pointer with the form
+///    of that format, also within `base_input`, which the method it names reads later in the
+///    standard grammar. JSON numbers are read as under the standard format.
 ///
 /// `schema` is the input schema of the method; `inner` gives, from the input, the schema of the
 /// method whose input [`BASE_INPUT`] holds (an analysis), so that `base_input` is prepared as
@@ -360,6 +402,7 @@ pub(crate) fn normalise(
     schema: &Value,
     text: &str,
     inner: impl Fn(&Value) -> Option<std::sync::Arc<Value>>,
+    format: NumberFormat,
 ) -> Option<String> {
     let value: Value = serde_json::from_str(text).ok()?;
     let outer = UnknownKeys {
@@ -391,12 +434,26 @@ pub(crate) fn normalise(
         changed: false,
     };
     let mut path = Vec::new();
-    let mut rewrite = |tokens: &[String], raw: &str| {
-        let plain = plain_digits(raw)?;
+    let decimal = |tokens: &[String]| {
         let (walk, skip, root) = walk_of(tokens);
         walk.schema_at(&tokens[skip..], root)
             .is_some_and(|field| walk.is_decimal(&field))
-            .then_some(plain)
+    };
+    let mut rewrite = |tokens: &[String], raw: &str, literal: Literal| match (format, literal) {
+        (NumberFormat::Standard, Literal::String { escaped: true }) => None,
+        (NumberFormat::Standard, _) | (_, Literal::Number) => {
+            let plain = plain_digits(raw)?;
+            decimal(tokens).then_some(plain)
+        }
+        (_, Literal::String { .. }) => {
+            if !decimal(tokens) {
+                return None;
+            }
+            match format.to_standard(raw) {
+                Some(standard) => (standard != raw).then_some(standard),
+                None => Some(refused_in(format, raw)),
+            }
+        }
     };
     let mut absent = |tokens: &[String]| {
         let (walk, skip, root) = walk_of(tokens);
@@ -424,7 +481,37 @@ struct Scan<'a, 'o> {
     changed: bool,
 }
 
-type Rewrite<'f> = dyn FnMut(&[String], &str) -> Option<String> + 'f;
+/// The new text of a value, from its pointer, its text (a string decoded) and its kind; `None`
+/// keeps it as written.
+type Rewrite<'f> = dyn FnMut(&[String], &str, Literal) -> Option<String> + 'f;
+
+/// The kind of a value the scan offers for rewriting.
+#[derive(Clone, Copy)]
+enum Literal {
+    /// A JSON number.
+    Number,
+    /// A string, `escaped` when its text holds an escape sequence.
+    String { escaped: bool },
+}
+
+/// Marks a decimal string refused by a declared number format: the text between the first two
+/// markers is the format, the rest the string as given. Built only by [`refused_in`]; read by
+/// [`grammar_error`]; never shown.
+const REFUSED_IN: &str = "\u{1f}fairmark-number-format\u{1f}";
+
+/// `text`, a decimal string refused by `format`, marked so that the reading reports it with
+/// the form of that format wherever it is read, `base_input` included.
+fn refused_in(format: NumberFormat, text: &str) -> String {
+    format!("{REFUSED_IN}{}{REFUSED_IN}{text}", format.id())
+}
+
+/// The format that refused `text` and the string as given, when `text` carries the mark of
+/// [`refused_in`].
+fn refused_by(text: &str) -> Option<(NumberFormat, &str)> {
+    let (id, given) = text.strip_prefix(REFUSED_IN)?.split_once(REFUSED_IN)?;
+    let format = NumberFormat::ALL.into_iter().find(|f| f.id() == id)?;
+    Some((format, given))
+}
 
 /// True when the member at the tokens, given as `null`, reads as an absent key.
 type Absent<'f> = dyn FnMut(&[String]) -> bool + 'f;
@@ -546,12 +633,17 @@ impl Scan<'_, '_> {
             b'"' => {
                 let end = self.string_end()?;
                 let raw = &self.text[self.at + 1..end - 1];
-                // A decimal has no escapes: only a plain string can be one.
-                match (!raw.contains('\\')).then(|| rewrite(path, raw)).flatten() {
-                    Some(plain) => {
-                        self.out.push('"');
-                        self.out.push_str(&plain);
-                        self.out.push('"');
+                let escaped = raw.contains('\\');
+                let decoded: std::borrow::Cow<'_, str> = if escaped {
+                    serde_json::from_str::<String>(&self.text[self.at..end])
+                        .ok()?
+                        .into()
+                } else {
+                    raw.into()
+                };
+                match rewrite(path, &decoded, Literal::String { escaped }) {
+                    Some(new) => {
+                        self.out.push_str(&serde_json::to_string(&new).ok()?);
                         self.at = end;
                         self.changed = true;
                     }
@@ -572,7 +664,7 @@ impl Scan<'_, '_> {
                     end += 1;
                 }
                 let raw = &self.text[self.at..end];
-                match rewrite(path, raw) {
+                match rewrite(path, raw, Literal::Number) {
                     Some(plain) => {
                         self.out.push_str(&plain);
                         self.at = end;
@@ -682,7 +774,7 @@ const OBJECT_FOR_NUMBER: &str = "expected field with custom name";
 const RUST_DECIMAL_EXPECTED: &str = "a Decimal type representing a fixed-point number";
 
 /// What Fairmark says instead, in every error about a decimal.
-const DECIMAL_EXPECTED: &str = "a decimal number (a JSON number or a string such as \"0.10\")";
+const DECIMAL_EXPECTED: &str = NumberFormat::Standard.expected();
 
 /// Marks an error raised while reading a value that its type buffered before reading it
 /// (`tv::compare::TechniqueEntry`): the text between the two markers is the pointer of the
@@ -1387,31 +1479,23 @@ pub(crate) const SCHEMA_DECIMAL_PATTERN: &str = r"^-?\d+(\.\d+)?([eE]\d+)?$";
 /// to its pattern [`crate::number_format::DECIMAL_PATTERN`].
 pub(crate) use crate::number_format::is_decimal_text;
 
-/// A decimal written as a string outside the grammar of the schema: refused as the reader
-/// refuses any other text that is not a decimal.
-/// A comma, or more than one point, marks a number written in a local format such as the
-/// Italian one (`1.000,5`): its fix names the declaration of the format (SPEC-0014 R28).
+/// A decimal written as a string outside the grammar it is read in: refused as the reader
+/// refuses any other text that is not a decimal, with the form of that grammar. Under the
+/// standard format a comma, or more than one point, marks a number written in a local format
+/// such as the Italian one (`1.000,5`): its fix names the declaration of the format and the
+/// value rewritten (SPEC-0014 R28). A string refused by a declared format carries the mark of
+/// [`refused_in`] and is reported with the form of that format and its fix (R35).
 fn grammar_error(tokens: &[String], text: &str) -> FairmarkError {
-    let local = text.contains(',') || text.matches('.').count() > 1;
-    let fix = if local {
-        LOCAL_FORMAT_FIX.to_owned()
-    } else {
-        format!("give {DECIMAL_EXPECTED}")
-    };
+    let (format, given) = refused_by(text).unwrap_or((NumberFormat::Standard, text));
+    let expected = format.expected();
     at_error(
         tokens,
-        format!("invalid value: string {text:?}, expected {DECIMAL_EXPECTED}"),
+        format!("invalid value: string {given:?}, expected {expected}"),
     )
     .because(Reason::Type)
-    .expected([DECIMAL_EXPECTED])
-    .fix(fix)
+    .expected([expected])
+    .fix(format.refusal_fix(given))
 }
-
-/// The fix of a decimal string with a comma or more than one point (SPEC-0014 R28): guidance,
-/// not contract (G5).
-const LOCAL_FORMAT_FIX: &str = "write the value with a point as the decimal separator and no \
-     thousands separator (1000.5 for 1.000,5), or declare the number format `number_format` `it` \
-     for numbers written in the Italian format";
 
 /// The first error of `serde`, completed with what the JSON and the schema say about it: a
 /// value of the wrong kind for a choice (which `serde_json` reports as a syntax error), an
@@ -3250,7 +3334,7 @@ mod tests {
         ];
         for (given, want) in cases {
             assert_eq!(
-                normalise(&schema, given, |_| None).as_deref(),
+                normalise(&schema, given, |_| None, NumberFormat::Standard).as_deref(),
                 Some(want),
                 "{given}"
             );
@@ -3258,10 +3342,13 @@ mod tests {
         // A text with no `null` member and no exponent is not rewritten, its spacing included
         // (decision P2: its input hash and its text stay as given).
         let plain = r#"{ "wacc": "0.09", "terminal": { "none": {} } }"#;
-        assert_eq!(normalise(&schema, plain, |_| None), None);
+        assert_eq!(
+            normalise(&schema, plain, |_| None, NumberFormat::Standard),
+            None
+        );
         // A key given twice keeps its `null`, so the repeated key is refused as such.
         let twice = r#"{"timing":null,"timing":null,"wacc":"0.09"}"#;
-        let kept = normalise(&schema, twice, |_| None);
+        let kept = normalise(&schema, twice, |_| None, NumberFormat::Standard);
         assert!(kept.is_none() || kept.as_deref() == Some(twice), "{kept:?}");
     }
 

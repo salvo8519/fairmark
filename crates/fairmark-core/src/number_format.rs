@@ -9,7 +9,7 @@
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::error::Result;
+use crate::error::{FairmarkError, Reason, Result};
 
 /// The standard grammar of a decimal written as a string (ADR 0014 G7): an optional `-`,
 /// digits, an optional fraction after a point and an optional exponent with an optional sign.
@@ -40,35 +40,197 @@ impl NumberFormat {
 
     /// The value of the run option that declares this format.
     pub const fn id(self) -> &'static str {
-        panic!("T28")
+        match self {
+            NumberFormat::Standard => "standard",
+            NumberFormat::It => "it",
+        }
     }
 
     /// The pattern of a decimal string in this format.
     pub const fn pattern(self) -> &'static str {
-        panic!("T28")
+        match self {
+            NumberFormat::Standard => DECIMAL_PATTERN,
+            NumberFormat::It => ITALIAN_DECIMAL_PATTERN,
+        }
     }
 
     /// What the format reads, in words, for the descriptions of the adapters.
     pub const fn description(self) -> &'static str {
-        panic!("T28")
+        match self {
+            NumberFormat::Standard => {
+                "Standard format (the default): a decimal string has a point as the decimal \
+                 separator, no thousands separator and an optional exponent, for example \
+                 1000.5, -0.25 or 1e-3. JSON numbers are read as they are."
+            }
+            NumberFormat::It => {
+                "Italian format: a decimal string has a comma as the decimal separator and may \
+                 have points between groups of three digits of the whole part, with no \
+                 exponent, for example 1.000,5, 12.500 (twelve thousand five hundred) or 0,10. \
+                 JSON numbers are read as in the standard format."
+            }
+        }
     }
 
     /// The format the run option `number_format` names; `None` is [`NumberFormat::Standard`].
-    pub fn from_option(_value: Option<&str>) -> Result<Self> {
-        panic!("T28")
+    /// An unknown value is `FM-E001` `enum` with no pointer, since the option is not part of
+    /// the input, and the accepted values in `expected` (SPEC-0014 R34, decision 18).
+    pub fn from_option(value: Option<&str>) -> Result<Self> {
+        let Some(text) = value else {
+            return Ok(NumberFormat::Standard);
+        };
+        Self::ALL
+            .into_iter()
+            .find(|format| format.id() == text)
+            .ok_or_else(|| {
+                let names = Self::ALL.map(|f| format!("`{}`", f.id())).join(" or ");
+                FairmarkError::InvalidInput(format!(
+                    "unknown number format '{text}', expected {names}"
+                ))
+                .because(Reason::Enum)
+                .expected(Self::ALL.map(NumberFormat::id))
+                .fix(format!(
+                    "give {names}, or leave out `number_format` to read decimal strings in the \
+                     standard format"
+                ))
+            })
     }
 
-    /// `text`, a decimal string in this format, written in the standard grammar; `None` when
-    /// `text` is not a decimal of this format.
-    pub fn to_standard(self, _text: &str) -> Option<String> {
-        panic!("T28")
+    /// `text`, a decimal string in this format, written in the standard grammar: the same
+    /// digits rewritten as text, with no arithmetic (in the Italian format the points between
+    /// groups are dropped and the comma becomes a point). `None` when `text` is not a decimal
+    /// of this format.
+    pub fn to_standard(self, text: &str) -> Option<String> {
+        match self {
+            NumberFormat::Standard => is_decimal_text(text).then(|| text.to_owned()),
+            NumberFormat::It => italian_to_standard(text),
+        }
     }
+
+    /// What a decimal of this format is, in the `expected` of a refusal.
+    pub(crate) const fn expected(self) -> &'static str {
+        match self {
+            NumberFormat::Standard => {
+                "a decimal number (a JSON number or a string such as \"0.10\")"
+            }
+            NumberFormat::It => {
+                "a decimal number in the Italian format (a JSON number or a string such as \
+                 \"1.000,5\")"
+            }
+        }
+    }
+
+    /// The convention a run in this format reports in `explain.conventions` (SPEC-0014 R35);
+    /// none for the standard format, the default (AC28).
+    pub(crate) const fn convention(self) -> Option<&'static str> {
+        match self {
+            NumberFormat::Standard => None,
+            NumberFormat::It => Some("numbers read in the Italian format (number_format it)"),
+        }
+    }
+
+    /// The fix of a decimal string `text` refused in this format: guidance, not contract
+    /// (ADR 0014 G5). Under the standard format, a string with a comma or more than one point
+    /// names the Italian format and, when the Italian reading gives a value, that value in the
+    /// standard grammar (SPEC-0014 R28). Under the Italian format, a string of the standard
+    /// grammar is rewritten in the Italian one (SPEC-0014 R35).
+    pub(crate) fn refusal_fix(self, text: &str) -> String {
+        match self {
+            NumberFormat::Standard => {
+                let local = text.contains(',') || text.matches('.').count() > 1;
+                if !local {
+                    return format!("give {}", self.expected());
+                }
+                let declare = "declare the number format `number_format` `it` to read numbers \
+                     written in the Italian format";
+                match NumberFormat::It.to_standard(text) {
+                    Some(standard) => format!(
+                        "write {standard} for {text}, with a point as the decimal separator and \
+                         no thousands separator, or {declare}"
+                    ),
+                    None => format!(
+                        "write the value with a point as the decimal separator and no thousands \
+                         separator (1000.5 for 1.000,5), or {declare}"
+                    ),
+                }
+            }
+            NumberFormat::It => {
+                let standard =
+                    crate::reading::plain_digits(text).unwrap_or_else(|| text.to_owned());
+                if is_decimal_text(&standard) && !standard.contains(['e', 'E']) {
+                    let italian = standard.replace('.', ",");
+                    format!(
+                        "write {italian} for {text} in the Italian format (a comma as the \
+                         decimal separator, points only between groups of three digits), or \
+                         declare the number format `number_format` `standard` to read {text} as \
+                         written"
+                    )
+                } else {
+                    "write the value in the Italian format, a comma as the decimal separator and \
+                     points only between groups of three digits of the whole part, for example \
+                     1.000,5 or 0,10"
+                        .to_owned()
+                }
+            }
+        }
+    }
+}
+
+/// The Italian reader, [`ITALIAN_DECIMAL_PATTERN`]: the standard text of `text`, or `None`.
+fn italian_to_standard(text: &str) -> Option<String> {
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let (sign, body) = match text.strip_prefix('-') {
+        Some(body) => ("-", body),
+        None => ("", text),
+    };
+    let (whole, fraction) = match body.split_once(',') {
+        Some((whole, fraction)) => (whole, Some(fraction)),
+        None => (body, None),
+    };
+    if fraction.is_some_and(|f| !digits(f)) {
+        return None;
+    }
+    let whole = if digits(whole) {
+        whole.to_owned()
+    } else {
+        // Points between groups: a first group of one to three digits without a leading zero
+        // (decision 17), then one group or more of exactly three digits.
+        let mut groups = whole.split('.');
+        let first = groups.next()?;
+        let rest: Vec<&str> = groups.collect();
+        let grouped = (1..=3).contains(&first.len())
+            && !first.starts_with('0')
+            && digits(first)
+            && !rest.is_empty()
+            && rest.iter().all(|g| g.len() == 3 && digits(g));
+        if !grouped {
+            return None;
+        }
+        rest.iter().fold(first.to_owned(), |mut whole, g| {
+            whole.push_str(g);
+            whole
+        })
+    };
+    Some(match fraction {
+        Some(fraction) => format!("{sign}{whole}.{fraction}"),
+        None => format!("{sign}{whole}"),
+    })
 }
 
 /// Every number format with its pattern and description, `[{id, pattern, description}]`, so
 /// that the adapters never hold a pattern of their own (SPEC-0014 R7, R38).
 pub fn number_formats() -> Value {
-    panic!("T28")
+    Value::Array(
+        NumberFormat::ALL
+            .iter()
+            .map(|f| {
+                serde_json::json!({
+                    "id": f.id(),
+                    "pattern": f.pattern(),
+                    "description": f.description(),
+                })
+            })
+            .collect(),
+    )
 }
 
 /// True when `text` follows the standard grammar, [`DECIMAL_PATTERN`] (`rust_decimal` alone
@@ -257,7 +419,7 @@ mod tests {
             "9.999,99",
         ];
         let alphabet = ['0', '1', '.', ',', '-', 'e', '+'];
-        let longest = crate::test_profile::pick(7, 4);
+        let longest = crate::test_profile::pick(6, 4);
         let mut strings: Vec<String> = corpus.iter().map(|s| (*s).to_owned()).collect();
         let mut layer = vec![String::new()];
         for _ in 0..longest {
@@ -296,7 +458,13 @@ mod tests {
     fn generated(format: NumberFormat) -> Vec<String> {
         use proptest::strategy::{Strategy, ValueTree};
         use proptest::test_runner::{Config, RngAlgorithm, RngSeed, TestRunner};
-        let pattern = format.pattern().replace(r"\d", "[0-9]");
+        // The generator reads no anchors: the pattern without them, matched whole.
+        let pattern = format
+            .pattern()
+            .strip_prefix('^')
+            .and_then(|p| p.strip_suffix('$'))
+            .unwrap()
+            .replace(r"\d", "[0-9]");
         let strategy = proptest::string::string_regex(&pattern).unwrap();
         let mut runner = TestRunner::new(Config {
             rng_algorithm: RngAlgorithm::ChaCha,

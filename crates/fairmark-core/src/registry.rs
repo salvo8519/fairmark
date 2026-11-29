@@ -293,7 +293,10 @@ pub(crate) fn validate(id: &str, input: &Value) -> Result<()> {
 }
 
 fn validate_only<M: Method>(input_json: &str) -> Result<()> {
-    let mut input: M::Input = crate::reading::parse::<M>(input_json, Source::Caller)?;
+    // A `base_input` is read from the text the analysis prepared, in the standard grammar: a
+    // string the declared format refused there carries its refusal (`reading::normalise`).
+    let mut input: M::Input =
+        crate::reading::parse::<M>(input_json, Source::Caller, NumberFormat::Standard)?;
     let defaults = M::apply_defaults(&mut input);
     M::validate(&input, &defaults)
 }
@@ -497,8 +500,10 @@ impl RunOptions {
     /// not given. The only reader of the option: an unknown value is `FM-E001` `enum` with
     /// `pointer` `null` and the accepted values in `expected` (SPEC-0014 R34, decision 18).
     pub fn new(binary_floats: Vec<String>, number_format: Option<&str>) -> Result<Self> {
-        let _ = (binary_floats, number_format);
-        todo!("T28")
+        Ok(Self {
+            binary_floats,
+            number_format: NumberFormat::from_option(number_format)?,
+        })
     }
 }
 
@@ -626,7 +631,8 @@ fn dispatch(id: &str, input_json: &str, source: Source, options: &RunOptions) ->
 }
 
 fn execute<M: Method>(input_json: &str, source: Source, options: &RunOptions) -> Result<Value> {
-    let mut input: M::Input = crate::reading::parse::<M>(input_json, source)?;
+    let format = options.number_format;
+    let mut input: M::Input = crate::reading::parse::<M>(input_json, source, format)?;
     #[cfg(test)]
     if !M::ID.starts_with("analysis.") {
         COMPUTED.with(|c| c.set(c.get() + 1));
@@ -641,7 +647,12 @@ fn execute<M: Method>(input_json: &str, source: Source, options: &RunOptions) ->
     // told, with warning FM-W018 (SPEC-0014 R29). The order is that of decision P9: the
     // method's warnings, then FM-W001, FM-W018 and FM-W017, each by pointer.
     if source == Source::Caller {
-        let findings = read_findings(M::ID, input_json);
+        // The declared number format is a convention of the reading (SPEC-0014 R35): reported
+        // once, before the warnings of the reading.
+        if let Some(convention) = format.convention() {
+            explain.convention(convention);
+        }
+        let findings = read_findings(M::ID, input_json, format);
         for (pointer, message) in findings.rounded {
             explain.warn(WarningCode::RoundedOnReading, Some(pointer), message);
         }
@@ -679,19 +690,20 @@ fn execute<M: Method>(input_json: &str, source: Source, options: &RunOptions) ->
 /// pointer so that the order of the keys of the input changes nothing (SPEC-0012 R13); for an
 /// analysis, also those of its `base_input`, read by the method it names and located under
 /// `/base_input`. Goal seek replaces the value of its variable in `base_input`: that value is
-/// never used, so nothing is reported for it (final review of #279).
-fn read_findings(id: &str, input_json: &str) -> crate::reading::ReadFindings {
+/// never used, so nothing is reported for it (final review of #279). Decimal strings are read
+/// in the declared `format`.
+fn read_findings(id: &str, input_json: &str, format: NumberFormat) -> crate::reading::ReadFindings {
     let mut found = crate::reading::ReadFindings::default();
     let Ok(input) = serde_json::from_str::<Value>(input_json) else {
         return found;
     };
     if let Some(schema) = internal_schema(id) {
-        found = crate::reading::read_findings(&schema, &input, "");
+        found = crate::reading::read_findings(&schema, &input, "", format);
     }
     if let Some((schema, base)) = base_input(id, &input) {
         let replaced = replaced_value(id, &input);
         let used = |(pointer, _): &(String, String)| replaced.as_deref() != Some(pointer.as_str());
-        let inner = crate::reading::read_findings(&schema, base, "/base_input");
+        let inner = crate::reading::read_findings(&schema, base, "/base_input", format);
         found.rounded.extend(inner.rounded.into_iter().filter(used));
         found
             .thousands_groups
@@ -3302,6 +3314,58 @@ mod tests {
         }
         assert!(compared > pick(300, 40), "{compared}");
         assert!(rewritten > pick(1000, 40), "{rewritten}");
+        assert!(
+            failures.is_empty(),
+            "{} failures:\n{}",
+            failures.len(),
+            failures.join("\n")
+        );
+    }
+
+    /// SPEC-0014 R35: every golden input run as written with `it` refuses exactly its decimal
+    /// strings outside the Italian grammar, each at its pointer with the Italian form, and the
+    /// mark of a refused string never reaches the report.
+    #[test]
+    fn standard_golden_inputs_under_it_are_refused_in_the_italian_form() {
+        let (mut refused, mut failures) = (0, Vec::new());
+        for (name, id, input) in golden_results() {
+            let schema = internal_schema(&id).unwrap();
+            let inner = base_input(&id, &input).map(|(schema, _)| schema);
+            let mut leaves = Vec::new();
+            string_leaves(&input, String::new(), &mut leaves);
+            let expected: Vec<String> = leaves
+                .into_iter()
+                .filter(|at| {
+                    let text = input.pointer(at).and_then(Value::as_str).unwrap();
+                    let decimal = match (at.strip_prefix("/base_input"), &inner) {
+                        (Some(rest), Some(inner)) if rest.starts_with('/') => {
+                            crate::reading::is_decimal_field(inner, &input["base_input"], rest)
+                        }
+                        _ => crate::reading::is_decimal_field(&schema, &input, at),
+                    };
+                    decimal && NumberFormat::It.to_standard(text).is_none()
+                })
+                .collect();
+            match run_in(&id, &input, NumberFormat::It) {
+                Ok(_) if expected.is_empty() => {}
+                Ok(_) => failures.push(format!("{name}: accepted under it: {expected:?}")),
+                Err(e) => {
+                    let found = refused_entries(e);
+                    for at in &expected {
+                        let Some(entry) = found.iter().find(|e| e["pointer"] == at.as_str()) else {
+                            failures.push(format!("{name}: {at} not refused: {found:?}"));
+                            continue;
+                        };
+                        refused += 1;
+                        let italian = NumberFormat::It.expected();
+                        if entry["reason"] != "type" || entry["expected"][0] != italian {
+                            failures.push(format!("{name}: {at}: {entry}"));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(refused > pick(500, 20), "{refused}");
         assert!(
             failures.is_empty(),
             "{} failures:\n{}",

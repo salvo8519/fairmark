@@ -151,7 +151,7 @@ B adapters (`crates/fairmark-cli/`, `crates/fairmark-py/`, `python/fairmark/`,
 `AGENTS.md`); C documentation.
 
 ### Tests
-- [ ] T25 Lane A, `number_format.rs` and `registry.rs` tests: the Italian corpus of AC26 read
+- [x] T25 Lane A, `number_format.rs` and `registry.rs` tests: the Italian corpus of AC26 read
   without warning and the refusals with a fix; `fr` is `FM-E001` `enum`, `pointer` `null`,
   `expected` `["standard", "it"]`; JSON numbers under `it` read as under `standard`; every golden
   input rewritten in the Italian grammar gives the same `value` and `meta.input_hash` under `it`;
@@ -168,7 +168,7 @@ B adapters (`crates/fairmark-cli/`, `crates/fairmark-py/`, `python/fairmark/`,
   to the format (decision P13) [R34, R38; AC29, AC30, AC31 to AC33]
 
 ### Implementation
-- [ ] T28 Lane A: `number_format.rs` (`NumberFormat`, `DECIMAL_PATTERN` and the Italian pattern,
+- [x] T28 Lane A: `number_format.rs` (`NumberFormat`, `DECIMAL_PATTERN` and the Italian pattern,
   `to_standard`, `from_option`, `number_formats()`); `RunOptions::new`; step 4 of `normalise`;
   the Italian refusal and the rewritten value in fixes; the convention line [R7, R8, R28, R34,
   R35, R37]
