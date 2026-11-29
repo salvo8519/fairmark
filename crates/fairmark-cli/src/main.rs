@@ -41,6 +41,11 @@ enum Command {
         /// Print only the result value, without explain and meta.
         #[arg(long)]
         value_only: bool,
+        /// How the decimal strings of the input are written: `standard` (the default, for
+        /// example 1000.5) or `it` (Italian, for example 1.000,5). Read by the engine, which
+        /// refuses an unknown value with error FM-E001.
+        #[arg(long, value_name = "FORMAT")]
+        number_format: Option<String>,
     },
     /// Print the catalogue of error and warning codes: every code by default, one kind with
     /// --errors or --warnings, one entry with a code such as FM-E004.
@@ -155,9 +160,13 @@ fn dispatch(cmd: Command) -> Result<serde_json::Value, serde_json::Value> {
             method,
             input,
             value_only,
+            number_format,
         } => {
             let text = read_input(input.as_deref()).map_err(io_error)?;
-            let out = fairmark_core::run(&method, &text).map_err(core)?;
+            // The engine alone reads the option (SPEC-0014 R34): it is passed as text.
+            let options = fairmark_core::RunOptions::new(Vec::new(), number_format.as_deref())
+                .map_err(core)?;
+            let out = fairmark_core::run_with(&method, &text, &options).map_err(core)?;
             Ok(if value_only {
                 out["value"].clone()
             } else {
