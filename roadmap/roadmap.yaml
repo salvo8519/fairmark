@@ -138,7 +138,7 @@ milestones:
         issue: 18
         labels: ["area:core"]
         tasks:
-          - { issue: 19, title: "Money, Rate (annual vs per period), Period, Timeline with timing convention", status: open }
+          - { issue: 19, title: "Money, Rate (annual vs per period), Period, Timeline with timing convention", status: done }
           - { issue: 206, title: "Timeline and value series builders (dates.schedule, series.project)", spec: "0010", status: done }
       - title: "Time value of money"
         issue: 20
