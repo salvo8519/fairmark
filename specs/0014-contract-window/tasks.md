@@ -158,10 +158,10 @@ B adapters (`crates/fairmark-cli/`, `crates/fairmark-py/`, `python/fairmark/`,
   no FM-W018 under `it`; the fix of R28 carries the rewritten value; `is_decimal_text` equals
   `DECIMAL_PATTERN` on the corpus and on generated strings [R7, R8, R28, R34, R35, R37; AC26,
   AC27 and AC28 except `meta.number_format`, AC29 core]
-- [ ] T26 [P] Lane B, `python/tests/test_number_grammar.py`: the AC6 corpus checked with a JSON
+- [x] T26 [P] Lane B, `python/tests/test_number_grammar.py`: the AC6 corpus checked with a JSON
   Schema validator against the engine's pattern and through the core, CLI, MCP and function
   calling, same verdict; the Italian pattern of AC31 [R7, R8, R35; AC6, AC31 in part]
-- [ ] T27 [P] Lane B, `test_number_format_channels.py` and `test_tools.py`: AC29 on every
+- [x] T27 [P] Lane B, `test_number_format_channels.py` and `test_tools.py`: AC29 on every
   channel; AC30 with `standard` and `it` (stdio and HTTP for MCP); full tool profile with the
   pattern of the format, portable profile without pattern and with the format in the tool and
   field descriptions (decision P12); no `number_format` argument; `dispatch` and `toolset` bound
@@ -172,11 +172,11 @@ B adapters (`crates/fairmark-cli/`, `crates/fairmark-py/`, `python/fairmark/`,
   `to_standard`, `from_option`, `number_formats()`); `RunOptions::new`; step 4 of `normalise`;
   the Italian refusal and the rewritten value in fixes; the convention line [R7, R8, R28, R34,
   R35, R37]
-- [ ] T29 [P] Lane B: CLI `--number-format` on `run`, passed as text to the core [R34]
-- [ ] T30 [P] Lane B: PyO3 `run(..., number_format=None)` and `number_formats()`; Python `run`,
+- [x] T29 [P] Lane B: CLI `--number-format` on `run`, passed as text to the core [R34]
+- [x] T30 [P] Lane B: PyO3 `run(..., number_format=None)` and `number_formats()`; Python `run`,
   `run_json` and every helper through `_run_text`; `_DECIMAL_PATTERNS` read from the engine;
   `AGENTS.md` repository map [R7, R34]
-- [ ] T31 Lane B, after T30: tool builders and LangChain take `number_format`; patterns and
+- [x] T31 Lane B, after T30: tool builders and LangChain take `number_format`; patterns and
   descriptions from `number_formats()`, the copy `tools.DECIMAL_PATTERN` removed; portable
   profile per decision P12; `dispatch` keyword and `toolset` (decision P13); MCP
   `--number-format` in stdio and HTTP [R7, R38]
