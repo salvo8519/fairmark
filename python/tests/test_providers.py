@@ -117,18 +117,25 @@ def test_mcp_tools_carry_the_status() -> None:
 
 
 def test_available_descriptions_are_unchanged_and_preview_titles_are_marked() -> None:
-    """Available tools keep the exact description they had before ADR 0012."""
+    """Available tools keep the exact description they had before ADR 0012, followed by the
+    number format of their decimals (SPEC-0014 R38)."""
     by_name = {fm.tools.tool_name(m["id"]): m for m in fm.methods()}
+    (standard,) = [f for f in fm._core._number_formats() if f["id"] == "standard"]
+    number_format = fm.tools._format_sentence(standard)
     for d in fm.tools.definitions():
         if d["name"] == fm.tools.CODES_TOOL:  # the code catalogue, not a method
             continue
         m = by_name[d["name"]]
         if m["status"] == "available":
-            assert d["description"] == f"{m['title']}. {m['description']}{fm.tools._AGENT_RULE}"
+            assert d["description"] == (
+                f"{m['title']}. {m['description']}{fm.tools._AGENT_RULE}{number_format}"
+            )
         else:
             title = d["description"].split(". ", 1)[0]
             assert title == f"{m['title']} (preview)"
-            assert d["description"].endswith(fm.tools.PREVIEW_NOTE + fm.tools._AGENT_RULE)
+            assert d["description"].endswith(
+                fm.tools.PREVIEW_NOTE + fm.tools._AGENT_RULE + number_format
+            )
 
 
 def test_unknown_status_is_treated_as_preview(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -65,6 +65,17 @@ BUILDERS: dict[str, Callable[..., list[dict[str, Any]]]] = {
 }
 
 
+def has_decimals(method: str) -> bool:
+    """True when the input of `method` has a decimal: a string or a JSON number."""
+    return any(
+        isinstance(n.get("type"), list) and {"string", "number"} <= set(n["type"])
+        for n in nodes(tools._inline(fm.input_schema(method)))
+    )
+
+
+DECIMAL_TOOLS = {tools.tool_name(m["id"]) for m in fm.methods() if has_decimals(m["id"])}
+
+
 def format_sentence(number_format: str) -> str:
     """What every decimal field states: the number format, by its value."""
     return f"number format `{number_format}`"
@@ -82,7 +93,7 @@ def test_the_full_profile_declares_the_pattern_of_the_format(number_format: str)
     for d in tools.definitions(number_format=number_format):
         patterns = [n["pattern"] for n in nodes(d["parameters"]) if "pattern" in n]
         assert other not in patterns, d["name"]
-        if d["name"] in METHOD_TOOLS:
+        if d["name"] in DECIMAL_TOOLS:
             assert PATTERNS[number_format] in patterns, d["name"]
 
 
@@ -222,7 +233,7 @@ def test_langchain_tools_are_bound_to_their_format() -> None:
     out = json.loads(tool.invoke({"rate": "0", "cash_flows": ["12.500"]}))
     assert Decimal(out["value"]["npv"]) == Decimal("12500")
     # Its argument schema is the Italian tool schema.
-    assert PATTERNS["it"] in json.dumps(tool.args_schema)
+    assert json.dumps(PATTERNS["it"]) in json.dumps(tool.args_schema)
     toolset_tools = tools.toolset(number_format="it").langchain(areas=["tvm"])
     assert {t.name for t in toolset_tools} >= {"fairmark_tvm_npv"}
 

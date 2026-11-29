@@ -280,8 +280,10 @@ def test_the_mcp_server_stops_at_start_with_the_report(
     with pytest.raises(SystemExit) as stop:
         mcp_server.parse_args(["--number-format", "fr"])
     assert stop.value.code != 0
-    # argparse prints "fairmark-mcp: error: <message>"; the message is the report as JSON.
-    printed = capsys.readouterr().err.split("error: ", 1)[1]
+    # argparse prints "fairmark-mcp: error: argument --number-format: <message>"; the message
+    # is the report as JSON.
+    printed = capsys.readouterr().err
+    printed = printed[printed.index('{"error"') :]
     report = via_run("fr", INPUTS["standard"])[1]
     assert canonical(json.loads(printed)) == canonical({"error": report})
 
