@@ -42,3 +42,11 @@ mutation = "replace > with >= in amortisation_schedule"
 line = 1197
 reason = "g (principal_grace_periods) is a u32, so g >= 0 differs from g > 0 only at g = 0, where k == g + 1 is k == 1, already the first operand of the || (k == 1 || (g > 0 && k == g + 1 && ...)): the first-period steps are written for the same periods either way"
 reviewer = "salvo8519"
+
+[[equivalent]]
+file = "crates/fairmark-core/src/reading.rs"
+function = "UnknownKeys<'_>::rounded_leaf"
+mutation = "replace || with && in UnknownKeys<'_>::rounded_leaf"
+line = 247
+reason = "the early return only skips work: a decimal that fits is read unchanged and returns at same_value, and a text outside the grammar is refused, so no FM-W001 is ever reported for it"
+reviewer = "salvo8519"

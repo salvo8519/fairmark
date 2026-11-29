@@ -3337,6 +3337,15 @@ mod tests {
             report["fix"], "send one well-formed JSON object",
             "{report}"
         );
+        // Under the standard format the same text keeps the report of `main`: the first error
+        // the reading meets, the decimal refused at its pointer.
+        let standard = run_with("tvm.npv", text, &RunOptions::default()).unwrap_err();
+        let standard = serde_json::to_value(standard.to_report()).unwrap();
+        assert_eq!(standard["reason"], "type", "{standard}");
+        assert_eq!(standard["pointer"], "/rate", "{standard}");
+        // A well-formed text under `it` is read, not refused for its syntax.
+        let fine = r#"{"rate": "0,1", "cash_flows": ["-100", "60"]}"#;
+        assert!(run_with("tvm.npv", fine, &options).is_ok());
     }
 
     /// A user string holding the character of the internal mark (U+001F) is refused as written,
