@@ -618,11 +618,16 @@ fn schema() -> Value {
     fairmark_core::input_schema(METHOD).expect("the input schema")
 }
 
+/// The object a property declares: its `$ref`, or the `$ref` of the branch of an optional
+/// property (the published schema admits `null` for every property not required, R6).
 fn resolve<'a>(root: &'a Value, node: &'a Value) -> &'a Value {
-    match node.get("$ref").and_then(Value::as_str) {
-        Some(r) => root.pointer(r.trim_start_matches('#')).unwrap(),
-        None => node,
+    if let Some(r) = node.get("$ref").and_then(Value::as_str) {
+        return root.pointer(r.trim_start_matches('#')).unwrap();
     }
+    node.get("anyOf")
+        .and_then(Value::as_array)
+        .and_then(|b| b.iter().find(|b| b.get("$ref").is_some()))
+        .map_or(node, |b| resolve(root, b))
 }
 
 #[test]
@@ -653,4 +658,81 @@ fn the_write_down_default_is_reported_only_with_a_statutory_income_statement() {
             "{field}"
         );
     }
+}
+
+// ---------------------------------------------------------------- R24 with R29, R35: reading
+
+fn run_in(input: &Value, format: &str) -> Value {
+    let options = fairmark_core::RunOptions::new(Vec::new(), Some(format)).unwrap();
+    fairmark_core::run_with(METHOD, &input.to_string(), &options).unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// The amount of the assignment of C.II, read from the node given as one decimal.
+fn receivables_read(out: &Value) -> Value {
+    out["value"]["years"][0]["assignments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["reference"] == "C.II")
+        .map(|a| a["amount"].clone())
+        .unwrap_or(Value::Null)
+}
+
+#[test]
+fn a_node_given_as_one_decimal_is_read_in_the_declared_number_format() {
+    let at = "/years/0/statutory/balance_sheet/receivables";
+    let mut input = json!({"years": [{"statutory": {"balance_sheet": {"receivables": "12.500"}}}]});
+    // Italian format: the thousands group is rewritten like every other decimal (R35).
+    let it = run_in(&input, "it");
+    assert_eq!(receivables_read(&it), "12500");
+    assert!(it["diagnostics"]["warnings"].as_array().unwrap().is_empty());
+    // Standard format: read as 12.5, with FM-W018 at the node, an amount (R29).
+    let standard = run_in(&input, "standard");
+    assert_eq!(receivables_read(&standard), "12.500");
+    let warnings = standard["diagnostics"]["warnings"].as_array().unwrap();
+    assert!(
+        warnings
+            .iter()
+            .any(|w| w["code"] == "FM-W018" && w["pointer"] == at),
+        "{warnings:?}"
+    );
+    // A text outside the grammar is refused at the node, as for any decimal field.
+    *input.pointer_mut(at).unwrap() = json!("1.000,5");
+    let e = fairmark_core::run(METHOD, &input.to_string()).expect_err("refused");
+    let d = report_at(&e, at);
+    assert_eq!(reason(&d), "type");
+    assert!(d.fix.unwrap().contains("number_format"), "{e}");
+}
+
+/// Maintainer decision of 6 December 2026 on R26: without the block, its outputs wait for it,
+/// `missing_input` at the pointer where the block would go (the reclassified form can supply
+/// them, SPEC-0012 R5); the composition of the net financial position, which the reclassified
+/// form cannot supply, stays `not_applicable`.
+#[test]
+fn a_reclassified_year_without_the_block_waits_for_it() {
+    let out = run(&json!({"years": [{"reclassified": {"balance_sheet": {
+        "operating_fixed_assets": "1000", "equity": "800"}}}]}));
+    let entries = out["diagnostics"]["not_computed"].as_array().unwrap();
+    let at = |output: &str| {
+        entries
+            .iter()
+            .find(|e| e["pointer"] == format!("/value/years/0/{output}"))
+            .unwrap_or_else(|| panic!("{output} not listed"))
+            .clone()
+    };
+    let block = "/years/0/reclassified/balance_sheet/current_non_current";
+    for output in [
+        "fixed_assets",
+        "current_assets",
+        "cash",
+        "total_assets",
+        "current_liabilities",
+        "non_current_liabilities",
+    ] {
+        let e = at(&format!("current_non_current/{output}"));
+        assert_eq!(e["reason_code"], "missing_input", "{output}");
+        assert_eq!(e["missing_any_of"], json!([[block]]), "{output}");
+    }
+    let composition = at("balance_sheet/sources/net_financial_position/composition");
+    assert_eq!(composition["reason_code"], "not_applicable");
 }

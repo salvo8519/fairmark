@@ -3555,10 +3555,6 @@ mod tests {
         ),
     ];
 
-    /// The statements items whose default the statements contract of SPEC-0014 declares with
-    /// `statements.reorganise` v3 (T40, decisions P18 and R27); this lane leaves them to it.
-    const STATEMENTS_V3_DEFAULTS: &str = "statements.reorganise";
-
     /// `pointer` written as a path of [`properties_of`]: array indices as `*`.
     fn path_of(pointer: &str) -> String {
         pointer
@@ -3598,7 +3594,7 @@ mod tests {
     /// SPEC-0014 AC5 in part (R6, ADR 0014 G3, decision P18): on every golden input, and on each
     /// golden input with one member left out, every field a method fills in with its default
     /// is declared with a `default` keyword holding that value, not `null`; the statements
-    /// items taken as zero included ([`STATEMENTS_V3_DEFAULTS`]). Default destinations are not
+    /// items taken as zero and the write-down treatments included. Default destinations are not
     /// values of a field and have no keyword; the defaults of [`DEFAULTS_WITHOUT_KEYWORD`] have
     /// none either, and their fields declare none.
     #[test]
@@ -3621,9 +3617,6 @@ mod tests {
                         continue;
                     }
                     let path = path_of(&default.pointer);
-                    if id == STATEMENTS_V3_DEFAULTS {
-                        continue;
-                    }
                     let declared = crate::reading::declaration(
                         &schema,
                         &with_parents(&variant, &default.pointer),
@@ -3650,6 +3643,13 @@ mod tests {
             }
         }
         assert!(checked.len() > pick(10, 3), "{checked:?}");
+        // The statements items taken as zero and the write-down treatments are covered.
+        for path in [
+            "statements.reorganise /years/*/statutory/balance_sheet/subscribed_capital_unpaid",
+            "statements.reorganise /treatments/write_downs_of_receivables",
+        ] {
+            assert!(checked.contains(path), "{path} not checked: {checked:?}");
+        }
         assert!(
             failures.is_empty(),
             "{} failures:\n{}",

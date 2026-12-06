@@ -417,8 +417,8 @@ struct Block {
 /// given in `current_non_current`, total assets derived from non-current and current assets
 /// when not given and checked against them when given, inventories those of the block or, when
 /// it does not give them, of the operating working capital, checked against each other when
-/// both are given. Without the block, as before it existed: only inventories, from the
-/// operating working capital; the other outputs need an input the year does not give.
+/// both are given. Without the block, its outputs other than inventories wait for it: missing
+/// at the pointer where the block would go (maintainer decision of 6 December 2026).
 fn current_non_current(
     bs: &ReclassifiedBalanceSheet,
     p: &dyn Fn(&str) -> String,
@@ -434,7 +434,7 @@ fn current_non_current(
              working capital (R26)",
             p("current_non_current")
         ));
-        let none = Partial::unavailable();
+        let none = Partial::lacking(p("current_non_current"));
         return Ok(Block {
             fixed_assets: none.clone(),
             current_assets: none.clone(),

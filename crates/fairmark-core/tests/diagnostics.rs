@@ -191,11 +191,23 @@ fn statements_report_choices_checks_and_outputs_not_applicable() {
         assert_eq!(c["pointer"], "/value/years/0");
     }
 
+    // An output the reclassified form cannot supply is not applicable; the current and
+    // non-current block, which it can supply, waits for it (SPEC-0014 R26, maintainer
+    // decision of 6 December 2026).
     let out = run_golden("statements.reorganise/reclassified-balance-sheet.yaml");
-    let e = entry(&out, "/value/years/0/current_non_current/cash");
+    let e = entry(
+        &out,
+        "/value/years/0/balance_sheet/sources/net_financial_position/composition",
+    );
     assert_eq!(e["reason_code"], "not_applicable");
     assert_eq!(e["missing_any_of"], json!([]));
     assert!(e["reason"].as_str().is_some_and(|r| !r.is_empty()));
+    let e = entry(&out, "/value/years/0/current_non_current/cash");
+    assert_eq!(e["reason_code"], "missing_input");
+    assert_eq!(
+        e["missing_any_of"],
+        json!([["/years/0/reclassified/balance_sheet/current_non_current"]])
+    );
 }
 
 /// R7: the checks of every year, ordered by year, then by relation id.
