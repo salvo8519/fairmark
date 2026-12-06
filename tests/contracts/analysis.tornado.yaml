@@ -22,7 +22,7 @@ conventions:
     variables:
     - {variable_pointer: /rate, low: '0.05', high: '0.15'}
   expect:
-  - inner method tvm.npv version 2
+  - inner method tvm.npv version 3
   - each variable is varied alone; the other inputs keep their base values
   - low and high values are given explicitly; no percentage shocks
   - equal swings keep the order given

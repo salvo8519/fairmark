@@ -207,7 +207,7 @@ rebase, never merged by hand.
 - [x] T34 `scripts/contract_window.py versions` (AC21: one new version for each method of the R30
   table, none for `dates.schedule` and `dates.year_fraction`, envelope 1 to 2, `codes` at 1) and
   its test, failing against `main` [R30, R31; AC21]
-- [ ] T35 One mechanical commit: the `VERSION` constant of the 42 methods of the R30 table
+- [x] T35 One mechanical commit: the `VERSION` constant of the 42 methods of the R30 table
   (`statements.reorganise` "3" included) and `ENVELOPE_VERSION = 2`; `uv run just generate`
   writes `v<N+1>.json`, `v<N+1>.output.json`, `envelope/v2.json` and the index; unit tests that
   pin a version updated; commit body with one `Breaking-change:` line per method [R30, R31; AC21]

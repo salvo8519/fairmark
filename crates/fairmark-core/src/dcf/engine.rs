@@ -2427,7 +2427,7 @@ mod tests {
         let c = conventions(&base());
         assert!(c.iter().any(|c| c
             .contains("every discount rate, the terminal rate included, converted to real terms")
-            && c.contains("(rates.real_nominal v1)")
+            && c.contains("(rates.real_nominal v2)")
             && c.contains("cash flows and growth rates are never converted")));
         assert!(c
             .iter()
@@ -2773,7 +2773,7 @@ mod tests {
                 given, in nominal terms)"));
         let rate = c
             .iter()
-            .find(|c| c.starts_with("terminal value (tv.gordon v1): rate of the terminal phase"))
+            .find(|c| c.starts_with("terminal value (tv.gordon v2): rate of the terminal phase"))
             .unwrap();
         assert!(
             rate.contains("(converted to the terms of the cash flows with `/inflation`;"),
@@ -2788,7 +2788,7 @@ mod tests {
             .any(|c| c
                 == "discount rate: one rate, 0.10, for every period and for the terminal value"));
         assert!(c.iter().any(|c| c
-            .starts_with("terminal value (tv.gordon v1): rate of the terminal phase")
+            .starts_with("terminal value (tv.gordon v2): rate of the terminal phase")
             && c.contains("(given;")));
     }
 

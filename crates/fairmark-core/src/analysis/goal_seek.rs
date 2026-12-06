@@ -298,7 +298,7 @@ impl Method for GoalSeek {
     const DESCRIPTION: &'static str =
         "Value of one decimal input of any method at which one of its outputs equals a target, \
         found with Brent's method in an explicit bracket; every evaluation is reported.";
-    const VERSION: &'static str = "2";
+    const VERSION: &'static str = "3";
     type Input = GoalSeekInput;
     type Output = GoalSeekOutput;
 

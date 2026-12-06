@@ -180,7 +180,7 @@ impl DefaultApplied {
 /// Version of the envelope `{method, value, explain, diagnostics, meta}` (ADR 0014 G4): changes
 /// of `explain`, `diagnostics` or `meta` follow ADR 0014 G8 against this version, not against
 /// the method version (SPEC-0012 R4).
-pub const ENVELOPE_VERSION: u32 = 1;
+pub const ENVELOPE_VERSION: u32 = 2;
 
 /// Reproducibility metadata attached to every result.
 #[derive(Debug, Clone, Serialize, JsonSchema)]

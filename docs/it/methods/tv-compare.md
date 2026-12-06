@@ -1,6 +1,6 @@
 ---
 source: methods/tv-compare.md
-source_hash: 22771e088d0e
+source_hash: 0766c2ba866b
 ---
 # Confronto tra tecniche di valore terminale (`tv.compare`)
 
@@ -73,7 +73,7 @@ r = fm.tv.compare(
     growth_cap="0.03",
 )
 values = [row["terminal_value"] for row in r.results]
-assert r.results[0]["method_version"] == "1"
+assert r.results[0]["method_version"] == "2"
 assert values[0] == Decimal("1275")
 assert values[2] == Decimal("1350")
 assert round(r.results[2]["output"]["implied_growth"], 6) == Decimal("0.029630")

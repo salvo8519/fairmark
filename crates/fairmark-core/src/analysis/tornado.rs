@@ -243,7 +243,7 @@ impl Method for Tornado {
     const DESCRIPTION: &'static str =
         "Which inputs move one output of any method the most: each input varied alone between \
         explicit low and high values, ranked by the absolute swing of the output.";
-    const VERSION: &'static str = "2";
+    const VERSION: &'static str = "3";
     type Input = TornadoInput;
     type Output = TornadoOutput;
 

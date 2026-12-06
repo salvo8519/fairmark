@@ -741,7 +741,7 @@ impl Method for Reorganise {
         output is computed when its inputs are given, otherwise null and listed in \
         `diagnostics.not_computed` with the missing input pointers; totals are checked exactly \
         (FM-E026), every relation listed in `diagnostics.checks`.";
-    const VERSION: &'static str = "2";
+    const VERSION: &'static str = "3";
 
     type Input = ReorganiseInput;
     type Output = ReorganiseOutput;

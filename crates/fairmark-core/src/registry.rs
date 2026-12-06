@@ -1897,7 +1897,7 @@ mod tests {
     }
 
     /// SPEC-0012 AC1, AC2 and AC3 (R1 to R4): on every golden input, the result has exactly the
-    /// keys of ADR 0014 G4 in order, `meta.envelope_version` is the integer 1, `explain` is
+    /// keys of ADR 0014 G4 in order, `meta.envelope_version` is the integer 2, `explain` is
     /// `{formula, steps, conventions}`, and the three diagnostics arrays and
     /// `meta.defaults_applied` are always present.
     #[test]
@@ -1936,7 +1936,7 @@ mod tests {
             if keys(meta) != want {
                 failures.push(format!("{name}: meta keys {:?}", keys(meta)));
             }
-            if meta["envelope_version"] != 1u32 {
+            if meta["envelope_version"] != 2u32 {
                 failures.push(format!(
                     "{name}: envelope_version {}",
                     meta["envelope_version"]
@@ -1967,7 +1967,7 @@ mod tests {
             serde_json::json!({"not_computed": [], "warnings": [], "checks": []})
         );
         assert_eq!(out["meta"]["defaults_applied"], serde_json::json!([]));
-        assert_eq!(out["meta"]["envelope_version"], 1);
+        assert_eq!(out["meta"]["envelope_version"], 2);
         assert!(out["explain"].get("method").is_none());
     }
 

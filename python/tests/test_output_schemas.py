@@ -147,7 +147,7 @@ def test_numeric_looking_text_stays_text() -> None:
     assert first["name"] == "2025" and first["value"][0]["output_pointer"] == "/npv"
     assert isinstance(first["value"][0]["delta"], Decimal)
     assert failed["name"] == "2026" and failed["error"]["code"] == "FM-E003"
-    assert r.value["inner_method"] == {"id": "tvm.npv", "version": "2"}
+    assert r.value["inner_method"] == {"id": "tvm.npv", "version": "3"}
     # A year label that is a number stays text; its amounts are decimals.
     statements = case_of(GOLDEN / "statements.reorganise" / "balance-sheet-ordinary.yaml")
     year = fm.run("statements.reorganise", statements["input"]).value["years"][0]
@@ -156,7 +156,7 @@ def test_numeric_looking_text_stays_text() -> None:
     # The technique version of a DCF terminal value is text (it was a Decimal before #265).
     dcf = case_of(GOLDEN / "dcf.fcff" / "bridge-every-line.yaml")
     terminal = fm.run("dcf.fcff", dcf["input"]).value["terminal"]
-    assert terminal["technique_version"] == "1" and isinstance(terminal["technique"], str)
+    assert terminal["technique_version"] == "2" and isinstance(terminal["technique"], str)
 
 
 def test_inner_input_and_value_are_decoded_by_the_inner_methods_schemas() -> None:
@@ -168,7 +168,7 @@ def test_inner_input_and_value_are_decoded_by_the_inner_methods_schemas() -> Non
         target="0",
         bracket=("0", "1"),
     )
-    assert seek.value["inner_method"]["version"] == "2"
+    assert seek.value["inner_method"]["version"] == "3"
     assert isinstance(seek.value["solution"], Decimal)
     assert isinstance(seek.value["inner_value"]["npv"], Decimal)
     assert seek.value["solved_input"]["cash_flows"][0] == Decimal("-1000")
@@ -189,7 +189,7 @@ def test_numbers_in_an_input_held_in_a_result_are_read_exactly() -> None:
 
 def test_result_exposes_the_method_version() -> None:
     r = fm.tvm.npv("0.1", [-100, 60, 60])
-    assert r.method_version == "2" == r.meta["method_version"]
+    assert r.method_version == "3" == r.meta["method_version"]
     versions = {m["id"]: m["version"] for m in fm.methods()}
     assert r.method_version == versions["tvm.npv"]
 

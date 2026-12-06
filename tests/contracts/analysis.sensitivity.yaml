@@ -19,7 +19,7 @@ conventions:
     output_pointer: /npv
     rows: {variable_pointer: /rate, values: ['0.05', '0.1']}
   expect:
-  - inner method tvm.npv version 2
+  - inner method tvm.npv version 3
   - each cell reports /npv
   - row-major
   - holds its error code and message and the table goes on

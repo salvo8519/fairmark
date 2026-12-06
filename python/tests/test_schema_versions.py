@@ -22,6 +22,23 @@ sys.modules[_spec.name] = snap
 _spec.loader.exec_module(snap)
 
 
+INDEX = json.loads((ROOT / "schemas/index.json").read_text(encoding="utf-8"))
+
+
+def current_file(method: str, *, output: bool = False) -> str:
+    """The snapshot of the current version of a method, as the committed index names it.
+
+    Tests that edit "the current version" read it here, so a version bump does not move them
+    onto an earlier, frozen version.
+    """
+    entry = INDEX["methods"][method]
+    return entry["versions"][entry["current"]]["output_file" if output else "file"]
+
+
+ENVELOPE_VERSION = INDEX["envelope"]["current"]
+ENVELOPE_FILE = INDEX["envelope"]["versions"][ENVELOPE_VERSION]["file"]
+
+
 @pytest.fixture
 def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path]:
     """A copy of the committed schemas as 'base' and as 'head', with the engine as built."""
@@ -53,7 +70,7 @@ def test_removing_a_field_from_an_existing_version_is_breaking(repo: tuple[Path,
     base, _ = repo
     # The base had an optional field that the engine no longer accepts.
     edit(
-        base / "tvm.mirr/v1.json",
+        base / current_file("tvm.mirr"),
         lambda d: d["properties"].__setitem__("legacy_field", {"type": "string"}),
     )
     assert snap.diff_against(base) == 3
@@ -76,7 +93,7 @@ def test_a_new_optional_field_in_the_current_version_is_additive(
 ) -> None:
     base, _ = repo
     # The base lacked a field the engine now has as optional: additive, allowed.
-    edit(base / "tvm.xnpv/v1.json", lambda d: d["properties"].pop("compounding"))
+    edit(base / current_file("tvm.xnpv"), lambda d: d["properties"].pop("compounding"))
     assert snap.diff_against(base) == 0
 
 
@@ -100,7 +117,7 @@ def test_every_snapshot_names_its_method_and_version() -> None:
 def test_a_removed_definition_is_breaking(repo: tuple[Path, Path]) -> None:
     base, _ = repo
     edit(
-        base / "coc.wacc/v1.json",
+        base / current_file("coc.wacc"),
         lambda d: d.setdefault("$defs", {}).__setitem__("Legacy", {"type": "string"}),
     )
     assert snap.diff_against(base) == 3
@@ -250,14 +267,14 @@ def test_removing_an_output_field_is_breaking(repo: tuple[Path, Path]) -> None:
     base, _ = repo
     # The base had an output field that the engine no longer writes (removed or renamed).
     edit(
-        base / "tvm.npv/v2.output.json",
+        base / current_file("tvm.npv", output=True),
         lambda d: d["properties"].__setitem__("legacy", {"type": "string"}),
     )
     assert snap.diff_against(base) == 3
 
 
 def test_an_output_field_made_nullable_or_retyped_is_breaking() -> None:
-    old = json.loads((ROOT / "schemas/tvm.npv/v2.output.json").read_text(encoding="utf-8"))
+    old = json.loads((ROOT / "schemas" / current_file("tvm.npv", output=True)).read_text())
     nullable = json.loads(json.dumps(old))
     nullable["properties"]["npv"]["type"] = ["string", "null"]
     assert snap.classify("tvm.npv", old, nullable, output=True) == ["tvm.npv.npv: 'type' changed"]
@@ -267,7 +284,7 @@ def test_an_output_field_made_nullable_or_retyped_is_breaking() -> None:
 
 
 def test_an_output_field_that_may_be_absent_is_breaking() -> None:
-    old = json.loads((ROOT / "schemas/tvm.npv/v2.output.json").read_text(encoding="utf-8"))
+    old = json.loads((ROOT / "schemas" / current_file("tvm.npv", output=True)).read_text())
     new = json.loads(json.dumps(old))
     new["required"].remove("npv")
     assert snap.classify("tvm.npv", old, new, output=True) == ["tvm.npv.npv: may now be absent"]
@@ -284,7 +301,7 @@ def test_a_new_output_field_is_additive(repo: tuple[Path, Path]) -> None:
         d["properties"].pop(field)
         d["required"].remove(field)
 
-    edit(base / "tvm.irr/v3.output.json", drop)
+    edit(base / current_file("tvm.irr", output=True), drop)
     assert snap.diff_against(base) == 0
 
 
@@ -292,24 +309,31 @@ def test_earlier_output_snapshots_are_frozen(
     repo: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     base, head = repo
-    # Pretend tvm.npv moved to v3: its v2 output snapshot is now an earlier version.
+    # Pretend tvm.npv moved one version on: its output snapshot is now an earlier version.
     engine = snap.current()
-    _version, text, output = engine["tvm.npv"]
-    engine["tvm.npv"] = ("3", text.replace(":v2", ":v3"), output.replace(":v2", ":v3"))
+    version, text, output = engine["tvm.npv"]
+    now, later = f":v{version}", f":v{int(version) + 1}"
+    engine["tvm.npv"] = (
+        str(int(version) + 1),
+        text.replace(now, later),
+        output.replace(now, later),
+    )
     monkeypatch.setattr(snap, "current", lambda: engine)
     assert snap.write() == 0
     assert snap.check() == 0
     assert snap.diff_against(base) == 0
-    edit(head / "tvm.npv/v2.output.json", lambda d: d.__setitem__("description", "rewritten"))
+    earlier = current_file("tvm.npv", output=True)
+    edit(head / earlier, lambda d: d.__setitem__("description", "rewritten"))
     assert snap.diff_against(base) == 4
     assert snap.check() == 1
 
 
 def test_a_stale_or_unindexed_output_snapshot_fails_the_check(repo: tuple[Path, Path]) -> None:
     _, head = repo
-    edit(head / "tvm.npv/v2.output.json", lambda d: d.__setitem__("description", "stale"))
+    output = current_file("tvm.npv", output=True)
+    edit(head / output, lambda d: d.__setitem__("description", "stale"))
     assert snap.check() == 1
-    (head / "tvm.npv/v2.output.json").unlink()
+    (head / output).unlink()
     assert snap.check() == 1
     assert snap.write() == 0 and snap.check() == 0
     (head / "tvm.npv/v9.output.json").write_text("{}\n", encoding="utf-8", newline="\n")
@@ -371,14 +395,14 @@ def test_a_renamed_output_file_is_reported_and_the_input_still_checked(
 def test_the_envelope_has_its_snapshot() -> None:
     index = snap.load_index(snap.INDEX)
     entry = index["envelope"]
-    assert entry["current"] == "1"
-    record = entry["versions"]["1"]
-    assert record["file"] == "envelope/v1.json"
+    assert entry["current"] == ENVELOPE_VERSION == "2"  # SPEC-0014 R30
+    record = entry["versions"][ENVELOPE_VERSION]
+    assert record["file"] == ENVELOPE_FILE == "envelope/v2.json"
     text = (snap.SCHEMAS / record["file"]).read_text(encoding="utf-8")
     assert snap.sha256(text) == record["sha256"]
     schema = json.loads(text)
-    assert schema["$id"] == "urn:fairmark:schema:envelope:v1"
-    assert schema["x-fairmark-envelope-version"] == 1
+    assert schema["$id"] == "urn:fairmark:schema:envelope:v2"
+    assert schema["x-fairmark-envelope-version"] == 2
     assert set(schema["properties"]) == {"method", "value", "explain", "diagnostics", "meta"}
     assert schema["x-fairmark-error"].removeprefix("#/$defs/") in schema["$defs"]
     # `value` is the method's output, described by its own snapshot.
@@ -392,7 +416,7 @@ def test_a_breaking_change_of_the_envelope_is_refused(repo: tuple[Path, Path]) -
     base, _ = repo
     # The base envelope had a field the engine no longer writes.
     edit(
-        base / "envelope/v1.json",
+        base / ENVELOPE_FILE,
         lambda d: d["$defs"]["Meta"]["properties"].__setitem__("legacy", {"type": "string"}),
     )
     assert snap.diff_against(base) == 3
@@ -400,7 +424,7 @@ def test_a_breaking_change_of_the_envelope_is_refused(repo: tuple[Path, Path]) -
 
 def test_a_new_envelope_field_is_additive(repo: tuple[Path, Path]) -> None:
     base, _ = repo
-    edit(base / "envelope/v1.json", lambda d: d["$defs"]["Meta"]["properties"].pop("arithmetic"))
+    edit(base / ENVELOPE_FILE, lambda d: d["$defs"]["Meta"]["properties"].pop("arithmetic"))
     assert snap.diff_against(base) == 0
 
 
@@ -420,7 +444,7 @@ def test_an_earlier_envelope_version_is_frozen(repo: tuple[Path, Path]) -> None:
 
 def test_a_stale_envelope_snapshot_fails_the_check(repo: tuple[Path, Path]) -> None:
     _, head = repo
-    edit(head / "envelope/v1.json", lambda d: d.__setitem__("description", "stale"))
+    edit(head / ENVELOPE_FILE, lambda d: d.__setitem__("description", "stale"))
     assert snap.check() == 1
 
 

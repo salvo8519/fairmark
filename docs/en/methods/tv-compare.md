@@ -66,7 +66,7 @@ r = fm.tv.compare(
     growth_cap="0.03",
 )
 values = [row["terminal_value"] for row in r.results]
-assert r.results[0]["method_version"] == "1"
+assert r.results[0]["method_version"] == "2"
 assert values[0] == Decimal("1275")
 assert values[2] == Decimal("1350")
 assert round(r.results[2]["output"]["implied_growth"], 6) == Decimal("0.029630")
