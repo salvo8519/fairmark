@@ -263,14 +263,17 @@ rebase, never merged by hand.
   and one beta given as `"1.150"` without it [R19 to R29]
 
 ### Lane D
-- [ ] T44 [P] Migration page for the window and nav entry: per method, old and new version and
+- [x] T44 [P] Migration page for the window and nav entry: per method, old and new version and
   every client change, the `x-fairmark-unit` annotation included [R29, R32; AC21]
-- [ ] T45 [P] Methodology page of `statements.reorganise`; `errors.md` "Number grammar"
+- [x] T45 [P] Methodology page of `statements.reorganise`; `errors.md` "Number grammar"
   paragraph; `number-formats.md` and the envelope reference (`meta.number_format`, envelope v2,
   `x-fairmark-unit`); ADR 0014 Context note on the pattern [R19 to R27, R29, R31, R36]
 - [ ] T46 Release fragment `breaking` (statements v3, the window, one migration); regenerated
   `docs/en/reference/methods.md`, `tool_examples.json` and the Python API reference; Italian
   edition of every page through `/translate` [R30 to R32]
+  - [x] English: fragment `changes/263.breaking.md`
+  - [ ] Regenerated references, checked by T47
+  - [ ] Italian edition through `/translate`
 
 ### Verification
 - [ ] T47 `uv run just generate`, `uv run just check`, `uv run just docs`;
