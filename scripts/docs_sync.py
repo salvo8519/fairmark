@@ -183,6 +183,38 @@ def claims() -> int:
     return 0
 
 
+# The line of a methodology page that states the method version, by language edition.
+VERSION_LINE = {
+    "en": re.compile(r"^Method version: (\S+?)\.(?:\s|$)", re.M),
+    "it": re.compile(r"^Versione del metodo: (\S+?)\.(?:\s|$)", re.M),
+}
+
+
+def method_page(mid: str) -> str:
+    return f"methods/{mid.replace('.', '-').replace('_', '-')}.md"
+
+
+def version_problems(root: Path, versions: dict[str, str]) -> list[str]:
+    """Every methodology page, in each edition, states the current version of its method once.
+
+    The version is written by hand in prose; this keeps it in step with the registry, so that a
+    version bump cannot leave a page describing the previous version (SPEC-0014 R30)."""
+    problems = []
+    for mid, version in versions.items():
+        for lang, pattern in VERSION_LINE.items():
+            page = root / "docs" / lang / method_page(mid)
+            if not page.exists():
+                continue  # a missing page is reported by coverage or by i18n.py
+            stated = pattern.findall(page.read_text(encoding="utf-8"))
+            if stated != [version]:
+                shown = ", ".join(stated) or "none"
+                problems.append(
+                    f"{mid}: docs/{lang}/{method_page(mid)} states version {shown}, "
+                    f"the registry has {version}"
+                )
+    return problems
+
+
 def coverage() -> int:
     import fairmark as fm  # needs the project environment
 
@@ -207,6 +239,7 @@ def coverage() -> int:
             rf"^def {name}\(", helper.read_text(encoding="utf-8"), re.M
         ):
             problems.append(f"{mid}: no Python helper `{name}` in python/fairmark/{area}.py")
+    problems += version_problems(ROOT, {m["id"]: str(m["version"]) for m in fm.methods()})
     if problems:
         print("Documentation coverage gaps:")
         print("\n".join(f"  - {p}" for p in problems))
