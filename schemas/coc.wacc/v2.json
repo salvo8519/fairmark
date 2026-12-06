@@ -6,7 +6,7 @@
   "properties": {
     "cost_of_equity": {
       "description": "Cost of equity, annual decimal fraction.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number"
@@ -14,7 +14,7 @@
     },
     "debt_to_equity": {
       "description": "Target debt-to-equity ratio D/E, decimal, not negative. Give exactly one of\n`debt_to_equity` and `debt_weight`.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number",
@@ -23,7 +23,7 @@
     },
     "debt_weight": {
       "description": "Target weight of debt D/(D + E), decimal fraction from 0 to below 1. Give exactly one of\n`debt_to_equity` and `debt_weight`.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number",
@@ -32,7 +32,7 @@
     },
     "pre_tax_cost_of_debt": {
       "description": "Pre-tax cost of debt, annual decimal fraction.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number"
@@ -40,7 +40,7 @@
     },
     "tax_rate": {
       "description": "Tax rate of the tax shield, decimal fraction from 0 to below 1.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number"

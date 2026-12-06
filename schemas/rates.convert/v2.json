@@ -52,7 +52,7 @@
     },
     "rate": {
       "description": "Annual rate as a decimal fraction (0.12 = 12% a year), quoted with `from` compounding.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number"

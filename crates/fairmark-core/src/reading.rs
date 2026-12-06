@@ -3,7 +3,7 @@
 //! fix. `serde` stops at the first error; the text is then read as JSON and walked against the
 //! schema of the input type to find every unknown key, repeated key and positional array.
 
-use schemars::{schema_for, JsonSchema};
+use schemars::JsonSchema;
 use serde_json::Value;
 
 use crate::dates;
@@ -716,15 +716,16 @@ fn canonical(text: &str) -> (bool, String, i64) {
     (negative, digits, exponent)
 }
 
-/// The JSON Schema of the input type `T` of method `id` as a JSON value, built once per method
-/// (review of #279, S2: building it is far slower than reading an input).
+/// The JSON Schema of the input type `T` of method `id`, the one the engine publishes
+/// ([`crate::schema::input`]), built once per method (review of #279, S2: building it is far
+/// slower than reading an input).
 fn schema_value<T: JsonSchema>(id: &'static str) -> std::sync::Arc<Value> {
-    cached_schema(id, || {
-        serde_json::to_value(schema_for!(T)).unwrap_or(Value::Null)
-    })
+    cached_schema(id, crate::schema::input::<T>)
 }
 
-/// The input schema of method `id`, from `build` the first time it is asked for.
+/// The input schema of method `id`, from `build` the first time it is asked for: the one cache
+/// of the input schemas, which the reading and the registry share (schemas are pure functions
+/// of the types, so the cache changes no result).
 pub(crate) fn cached_schema(
     id: &'static str,
     build: impl FnOnce() -> Value,
@@ -1477,12 +1478,6 @@ fn repair(
         }
     }
 }
-
-/// The pattern the published input schemas give a decimal today, by which the walk recognises
-/// one. It differs from [`crate::number_format::DECIMAL_PATTERN`] only by the sign of the
-/// exponent, which the reader accepts; the schemas publish the grammar of G7 with the version
-/// bump of SPEC-0014 (PR 4), so that `schemas/` does not change before it.
-pub(crate) const SCHEMA_DECIMAL_PATTERN: &str = r"^-?\d+(\.\d+)?([eE]\d+)?$";
 
 /// The reader of the standard grammar of a decimal string, ADR 0014 G7: one definition, next
 /// to its pattern [`crate::number_format::DECIMAL_PATTERN`].
@@ -2367,6 +2362,10 @@ impl UnknownKeys<'_> {
             .into_iter()
             .filter(|b| b.get("type") != Some(&Value::String("null".to_owned())))
             .collect();
+        // An optional choice (the choice or `null`, SPEC-0014 R6) is the choice.
+        if let [only] = branches.as_slice() {
+            return self.single_key_choices(only);
+        }
         let mut keys = Vec::new();
         for b in &branches {
             let properties = b.get("properties").and_then(Value::as_object)?;
@@ -2440,7 +2439,9 @@ impl UnknownKeys<'_> {
     /// True for the schema of a decimal (or of an optional decimal) of an input.
     fn is_decimal(&self, schema: &Value) -> bool {
         let schema = self.resolve(schema);
-        if schema.get("pattern").and_then(Value::as_str) == Some(SCHEMA_DECIMAL_PATTERN) {
+        if schema.get("pattern").and_then(Value::as_str)
+            == Some(crate::number_format::DECIMAL_PATTERN)
+        {
             return true;
         }
         let branches = self.branches(&schema);
@@ -2860,6 +2861,19 @@ mod tests {
         ]});
         assert_eq!(
             walk.single_key_choices(&keyed),
+            Some(vec!["a".to_owned(), "b".to_owned()])
+        );
+        // The same choice made optional, as a property that is not required (SPEC-0014 R6).
+        let optional = serde_json::json!({"anyOf": [keyed.clone(), {"type": "null"}]});
+        assert_eq!(
+            walk.single_key_choices(&optional),
+            Some(vec!["a".to_owned(), "b".to_owned()])
+        );
+        let one_key = serde_json::json!({"type": "object", "maxProperties": 1,
+            "properties": {"a": {}, "b": {}}});
+        let optional = serde_json::json!({"anyOf": [one_key, {"type": "null"}]});
+        assert_eq!(
+            walk.single_key_choices(&optional),
             Some(vec!["a".to_owned(), "b".to_owned()])
         );
         // The required property first, with an optional one beside it.

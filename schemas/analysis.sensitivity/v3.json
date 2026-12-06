@@ -7,7 +7,7 @@
         "values": {
           "description": "Values of the variable, in the variable's units, in the order of the table; at least one.",
           "items": {
-            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
             "type": [
               "string",
               "number"

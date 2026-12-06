@@ -21,7 +21,7 @@
       "properties": {
         "debt_to_equity": {
           "description": "Debt-to-equity ratio D/E of the comparable, decimal, not negative.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
@@ -29,7 +29,7 @@
         },
         "levered_beta": {
           "description": "Observed levered beta, dimensionless.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
@@ -41,7 +41,7 @@
         },
         "tax_rate": {
           "description": "Tax rate of the comparable, decimal fraction from 0 to below 1.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
@@ -79,7 +79,7 @@
   "properties": {
     "debt_beta": {
       "description": "Beta of debt, dimensionless, for peers and target. Default: 0 (risk-free debt).",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number",
@@ -103,7 +103,7 @@
     },
     "target_debt_to_equity": {
       "description": "Target debt-to-equity ratio D/E of the company being valued, decimal, not negative.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number"
@@ -111,7 +111,7 @@
     },
     "target_tax_rate": {
       "description": "Tax rate of the company being valued, decimal fraction from 0 to below 1.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number"

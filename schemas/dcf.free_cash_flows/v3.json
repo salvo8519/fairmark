@@ -10,11 +10,12 @@
         },
         "value": {
           "description": "Amount in currency units: positive for an inflow (for example proceeds from a disposal),\nnegative for an outflow.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         }
       },
       "required": [
@@ -29,62 +30,69 @@
       "properties": {
         "capital_expenditure": {
           "description": "Capital expenditure of the period, in currency units, zero or more; subtracted.\nDisposals go in `other_adjustments` with a positive sign.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "change_in_net_working_capital": {
           "description": "Change in net working capital of the period, in currency units: positive for an\nincrease, which absorbs cash and is subtracted; negative for a decrease.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "depreciation_and_amortisation": {
           "description": "Depreciation and amortisation of the period, in currency units, zero or more; added back.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "ebit": {
           "description": "EBIT (earnings before interest and taxes) of the period, in currency units; any sign.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "interest_expense": {
           "description": "Interest expense of the period, in currency units, zero or more. Give it with\n`net_borrowing`, for every period or for none, to obtain the FCFE. Default: none.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "net_borrowing": {
           "description": "Net borrowing of the period, in currency units: positive for new borrowing, negative for\nnet repayment. Give it with `interest_expense`. Default: none.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "operating_taxes": {
           "description": "Taxes on EBIT of the period, in currency units, positive for a tax paid (amounts form).\nGive it for every period and omit `notional_tax_rate`, or omit it everywhere and give\n`notional_tax_rate`. Default: none.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "other_adjustments": {
           "default": [],
@@ -92,7 +100,10 @@
           "items": {
             "$ref": "#/$defs/Adjustment"
           },
-          "type": "array"
+          "type": [
+            "array",
+            "null"
+          ]
         }
       },
       "required": [
@@ -126,7 +137,7 @@
   "properties": {
     "interest_tax_rate": {
       "description": "Tax rate t of the interest tax shield in the FCFE, decimal fraction from 0 to below 1.\nRequired when the taxes are given as `operating_taxes` and the financing lines are\ngiven; not accepted otherwise (with `notional_tax_rate` the shield uses that rate).",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number",
@@ -146,7 +157,7 @@
     },
     "notional_tax_rate": {
       "description": "Tax rate applied to EBIT, decimal fraction from 0 to below 1 (0.24 = 24%) (rate form).\nGive this or `operating_taxes` in every period, not both. Default: none.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number",

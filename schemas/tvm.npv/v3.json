@@ -7,17 +7,18 @@
     "cash_flows": {
       "description": "Cash flows; the first one occurs at t = 0 (no discounting).",
       "items": {
-        "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+        "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
         "type": [
           "string",
           "number"
         ]
       },
-      "type": "array"
+      "type": "array",
+      "x-fairmark-unit": "amount"
     },
     "rate": {
       "description": "Discount rate per period as a decimal fraction (0.10 = 10%).",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number"

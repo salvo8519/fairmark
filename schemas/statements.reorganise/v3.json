@@ -14,14 +14,15 @@
             "amounts": {
               "description": "One entry per year, in the order of `years`: the amount in currency units, zero\nor more, or null where the adjustment does not apply (reported). Only for\nstatutory entries.",
               "items": {
-                "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+                "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
                 "type": [
                   "string",
                   "number",
                   "null"
                 ]
               },
-              "type": "array"
+              "type": "array",
+              "x-fairmark-unit": "amount"
             },
             "kind": {
               "const": "non_operating_asset",
@@ -52,14 +53,15 @@
             "amounts": {
               "description": "One entry per year, in the order of `years`: the amount in currency units, zero\nor more, or null where the adjustment does not apply (reported). Only for\nstatutory entries.",
               "items": {
-                "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+                "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
                 "type": [
                   "string",
                   "number",
                   "null"
                 ]
               },
-              "type": "array"
+              "type": "array",
+              "x-fairmark-unit": "amount"
             },
             "kind": {
               "const": "financial_receivable",
@@ -94,14 +96,15 @@
             "amounts": {
               "description": "One entry per year, in the order of `years`: the amount in currency units, zero\nor more, or null where the adjustment does not apply (reported). Only for\nstatutory entries.",
               "items": {
-                "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+                "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
                 "type": [
                   "string",
                   "number",
                   "null"
                 ]
               },
-              "type": "array"
+              "type": "array",
+              "x-fairmark-unit": "amount"
             },
             "kind": {
               "const": "operating_cash",
@@ -131,14 +134,15 @@
             "amounts": {
               "description": "One entry per year, in the order of `years`: the amount in currency units, zero\nor more, or null where the adjustment does not apply (reported). Only for\nstatutory entries.",
               "items": {
-                "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+                "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
                 "type": [
                   "string",
                   "number",
                   "null"
                 ]
               },
-              "type": "array"
+              "type": "array",
+              "x-fairmark-unit": "amount"
             },
             "kind": {
               "const": "accrued_interest",
@@ -168,14 +172,15 @@
             "amounts": {
               "description": "One entry per year, in the order of `years`: the amount in currency units, zero\nor more, or null where the adjustment does not apply (reported). Only for\nstatutory entries.",
               "items": {
-                "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+                "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
                 "type": [
                   "string",
                   "number",
                   "null"
                 ]
               },
-              "type": "array"
+              "type": "array",
+              "x-fairmark-unit": "amount"
             },
             "kind": {
               "const": "tax_instalments",
@@ -210,14 +215,15 @@
             "amounts": {
               "description": "One entry per year, in the order of `years`: the amount in currency units, zero\nor more, or null where the adjustment does not apply (reported). Only for\nstatutory entries.",
               "items": {
-                "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+                "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
                 "type": [
                   "string",
                   "number",
                   "null"
                 ]
               },
-              "type": "array"
+              "type": "array",
+              "x-fairmark-unit": "amount"
             },
             "kind": {
               "const": "non_current_trade_payables",
@@ -251,19 +257,20 @@
             "amounts": {
               "description": "One entry per year, in the order of `years`: the amount in currency units, zero\nor more, or null where the adjustment does not apply (reported). Only for\nstatutory entries.",
               "items": {
-                "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+                "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
                 "type": [
                   "string",
                   "number",
                   "null"
                 ]
               },
-              "type": "array"
+              "type": "array",
+              "x-fairmark-unit": "amount"
             },
             "interest_cost": {
               "description": "Optional, only with `aggregate` `employee_severance_indemnity` (P2): one entry per\nyear, in the order of `years`, the interest cost (revaluation) of the employee\nseverance indemnity included in B9, in currency units, zero or more and at most what\nremains of B9; null where not given, and only where `amounts` has an entry. It leaves\npersonnel costs and EBITDA and enters the financing result. Not given: nothing moves\nand a convention says so.",
               "items": {
-                "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+                "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
                 "type": [
                   "string",
                   "number",
@@ -273,7 +280,8 @@
               "type": [
                 "array",
                 "null"
-              ]
+              ],
+              "x-fairmark-unit": "amount"
             },
             "kind": {
               "const": "debt_like_provision",
@@ -304,14 +312,15 @@
             "amounts": {
               "description": "One entry per year, in the order of `years`: the amount in currency units, zero\nor more, or null where the adjustment does not apply (reported). Only for\nstatutory entries.",
               "items": {
-                "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+                "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
                 "type": [
                   "string",
                   "number",
                   "null"
                 ]
               },
-              "type": "array"
+              "type": "array",
+              "x-fairmark-unit": "amount"
             },
             "kind": {
               "const": "dividends_declared",
@@ -384,14 +393,15 @@
             "amounts": {
               "description": "One entry per year, in the order of `years`: the amount in currency units, zero\nor more, or null where the adjustment does not apply (reported). Only for\nstatutory entries.",
               "items": {
-                "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+                "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
                 "type": [
                   "string",
                   "number",
                   "null"
                 ]
               },
-              "type": "array"
+              "type": "array",
+              "x-fairmark-unit": "amount"
             },
             "kind": {
               "const": "investing",
@@ -406,7 +416,6 @@
               "type": "string"
             },
             "related_non_operating_asset": {
-              "default": null,
               "description": "Label of the non-operating asset the income or expense relates to, if any;\nreported only.",
               "type": [
                 "string",
@@ -434,14 +443,15 @@
             "amounts": {
               "description": "One entry per year, in the order of `years`: the amount in currency units, zero\nor more, or null where the adjustment does not apply (reported). Only for\nstatutory entries.",
               "items": {
-                "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+                "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
                 "type": [
                   "string",
                   "number",
                   "null"
                 ]
               },
-              "type": "array"
+              "type": "array",
+              "x-fairmark-unit": "amount"
             },
             "kind": {
               "const": "non_recurring",
@@ -488,11 +498,12 @@
         },
         "value": {
           "description": "Amount at the valuation date, in currency units, zero or more; subtracted.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         }
       },
       "required": [
@@ -513,54 +524,54 @@
       "description": "B10 depreciation, amortisation and write-downs.",
       "properties": {
         "depreciation_and_amortisation": {
-          "default": null,
           "description": "B10 a and b, amortisation of intangible and depreciation of tangible assets, in\ncurrency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "total": {
-          "default": null,
           "description": "B10 total, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "value_adjustments_of_fixed_assets": {
-          "default": null,
           "description": "B10 a to c as one amount, as grouped by the abridged layout (art. 2435-bis), in\ncurrency units. With its B10 a, b part and without `write_downs_of_fixed_assets`,\nB10 c is the difference (D1-IS). With neither part, it is all in depreciation and\namortisation under the treatment `operating`, and read as depreciation and\namortisation with B10 c none under `investing`, reported (R17).",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "write_downs_of_fixed_assets": {
-          "default": null,
           "description": "B10 c, other write-downs of fixed assets, in currency units; with depreciation and\namortisation below EBITDA by default, or in the investing result with\n`treatments.write_downs_of_fixed_assets: investing` (R17, P1).",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "write_downs_of_receivables": {
-          "default": null,
           "description": "B10 d, write-downs of current receivables and cash, in currency units; in the other\ncharges below EBITDA by default, or in the investing result with\n`treatments.write_downs_of_receivables: investing` (R17, E3).",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         }
       },
       "type": "object"
@@ -585,114 +596,114 @@
       "description": "Equity, liabilities A, as a total or by its Roman numerals.",
       "properties": {
         "cash_flow_hedge_reserve": {
-          "default": null,
           "description": "A.VII cash flow hedge reserve, in currency units, signed.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "legal_reserve": {
-          "default": null,
           "description": "A.IV legal reserve, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "negative_reserve_for_own_shares": {
-          "default": null,
           "description": "A.X negative reserve for own shares held, in currency units, zero or negative.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "other_reserves": {
-          "default": null,
           "description": "A.VI other reserves, including the rounding reserve of statements in euro units, in\ncurrency units, signed.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "profit_or_loss_for_the_year": {
-          "default": null,
           "description": "A.IX profit (loss) for the year, in currency units, signed; checked against item 21.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "retained_earnings": {
-          "default": null,
           "description": "A.VIII retained earnings (losses carried forward), in currency units, signed.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "revaluation_reserves": {
-          "default": null,
           "description": "A.III revaluation reserves, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "share_capital": {
-          "default": null,
           "description": "A.I share capital, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "share_premium": {
-          "default": null,
           "description": "A.II share premium reserve, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "statutory_reserves": {
-          "default": null,
           "description": "A.V statutory reserves, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "total": {
-          "default": null,
           "description": "Total equity A, in currency units, signed (negative for a deficit).",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         }
       },
       "type": "object"
@@ -757,11 +768,12 @@
       "properties": {
         "amount": {
           "description": "Amount of this part, in currency units, zero or more. The parts sum to B.III.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "destination": {
           "$ref": "#/$defs/FinancialFixedAssetsDestination",
@@ -820,59 +832,66 @@
       "properties": {
         "asset": {
           "description": "Right-of-use asset added to operating fixed assets, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "depreciation": {
           "description": "Depreciation of the right-of-use asset for the year, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "interest": {
           "description": "Interest on the lease liability for the year, added to C17, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "liability": {
           "description": "Lease liability added to the net financial position, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "liability_current": {
           "description": "Of which due within the next financial year, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "payments": {
           "description": "Lease payments of the year removed from B8, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "prepayment": {
           "description": "Prepayment (maxicanone) removed from prepayments, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         }
       },
       "required": [
@@ -896,11 +915,12 @@
         },
         "value": {
           "description": "Amount in currency units, zero or positive.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         }
       },
       "required": [
@@ -960,19 +980,21 @@
       "properties": {
         "cash": {
           "description": "Cash and cash equivalents, in currency units, subtracted from the gross debt.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "gross_debt": {
           "description": "Gross financial debt (bank loans, bonds and other borrowings), in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "other_items": {
           "default": [],
@@ -980,7 +1002,10 @@
           "items": {
             "$ref": "#/$defs/NfpItem"
           },
-          "type": "array"
+          "type": [
+            "array",
+            "null"
+          ]
         }
       },
       "required": [
@@ -994,34 +1019,34 @@
       "description": "A fixed asset shown net of accumulated amortisation, depreciation and write-downs.",
       "properties": {
         "accumulated": {
-          "default": null,
           "description": "Accumulated amortisation or depreciation and write-downs, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "gross": {
-          "default": null,
           "description": "Gross amount (historical cost and revaluations), in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "total": {
-          "default": null,
           "description": "Net carrying amount, in currency units. Checked against `gross − accumulated` when all\nthree are given.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         }
       },
       "type": "object"
@@ -1032,11 +1057,12 @@
       "properties": {
         "amount": {
           "description": "Amount in currency units, added to the net financial position: positive for debt-like\nitems, negative for financial assets.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "name": {
           "description": "What the item is, for example \"lease liabilities\" or \"derivative assets\".",
@@ -1164,64 +1190,64 @@
       "description": "Operating working capital, as a total or by its components.",
       "properties": {
         "inventories": {
-          "default": null,
           "description": "Inventories, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "other_operating_assets": {
-          "default": null,
           "description": "Other operating assets (other receivables, prepayments, operating cash), in currency\nunits.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "other_operating_liabilities": {
-          "default": null,
           "description": "Other operating liabilities (other payables, accruals), in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "total": {
-          "default": null,
           "description": "Operating working capital, in currency units, signed; checked against its components.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "trade_payables": {
-          "default": null,
           "description": "Trade payables, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "trade_receivables": {
-          "default": null,
           "description": "Trade receivables, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         }
       },
       "type": "object"
@@ -1231,24 +1257,24 @@
       "description": "Payables, liabilities D, with their \"of which\" parts.",
       "properties": {
         "accruals_and_deferred_income": {
-          "default": null,
           "description": "Of which accruals and deferred income (liabilities E presented within D,\nart. 2435-bis), in currency units; when given without a separate line E, that line is\nzero. Not given: none within D (D2), listed in `meta.defaults_applied`.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "beyond_one_year": {
-          "default": null,
           "description": "Of which due beyond the next financial year, in currency units; needed for the current\nand non-current block.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "financial_debt": {
           "anyOf": [
@@ -1259,7 +1285,6 @@
               "type": "null"
             }
           ],
-          "default": null,
           "description": "Of which financial debt (bonds, banks, other lenders: D.1, D.2, D.4, D.5), with its\npart beyond one year; needed for the net financial position (Decision 4)."
         },
         "shareholder_loans": {
@@ -1271,28 +1296,27 @@
               "type": "null"
             }
           ],
-          "default": null,
           "description": "Of which shareholder loans (D.3), with its part beyond one year; needed for the net\nfinancial position, and needs the treatment `shareholder_loans` when not zero."
         },
         "total": {
-          "default": null,
           "description": "Payables D, in currency units, including the parts below.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "trade": {
-          "default": null,
           "description": "Of which trade payables, in currency units; needed for `trade_working_capital`.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         }
       },
       "type": "object"
@@ -1317,34 +1341,34 @@
       "description": "Provisions for risks and charges, liabilities B.",
       "properties": {
         "beyond_one_year": {
-          "default": null,
           "description": "Of which due beyond the next financial year, in currency units. Not given: all\nnon-current, reported.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "of_which_derivative_liabilities": {
-          "default": null,
           "description": "Of which derivative liabilities (B.3), in currency units; needs the treatment\n`derivative_liabilities` when not zero. Not given: none within B (D2, D3), listed in\n`meta.defaults_applied`.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "total": {
-          "default": null,
           "description": "Provisions B, in currency units, including the derivative part.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         }
       },
       "type": "object"
@@ -1354,54 +1378,54 @@
       "description": "Receivables (C.II) with their \"of which\" parts.",
       "properties": {
         "beyond_one_year": {
-          "default": null,
           "description": "Of which due beyond the next financial year, in currency units; needed for the current\nand non-current block.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "prepayments_and_accrued_income": {
-          "default": null,
           "description": "Of which prepayments and accrued income (assets D presented within C.II,\nart. 2435-bis), in currency units; when given without a separate line D, that line is\nzero. Not given: none within C.II (D2), listed in `meta.defaults_applied`.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "subscribed_capital_unpaid": {
-          "default": null,
           "description": "Of which subscribed capital unpaid (item A presented within C.II, art. 2435-bis), in\ncurrency units; deducted from equity. Not given: none within C.II (D2), listed in\n`meta.defaults_applied`.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "total": {
-          "default": null,
           "description": "Receivables C.II, in currency units, including the parts below.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "trade": {
-          "default": null,
           "description": "Of which trade receivables, in currency units; needed for `trade_working_capital`.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         }
       },
       "type": "object"
@@ -1419,7 +1443,6 @@
               "type": "null"
             }
           ],
-          "default": null,
           "description": "Reclassified balance sheet totals (Appendix B.1)."
         },
         "income_statement": {
@@ -1431,7 +1454,6 @@
               "type": "null"
             }
           ],
-          "default": null,
           "description": "Reclassified income statement totals (Appendix B.2)."
         }
       },
@@ -1442,7 +1464,6 @@
       "description": "Reclassified balance sheet totals, the output fields of Appendix B.1 (R5). Each is\noptional; every total its formula allows is derived from what is given and checked against\na total given.",
       "properties": {
         "debt_like_items": {
-          "default": null,
           "description": "Debt-like items, each a label, an amount in currency units and its measurement basis\n(the `dcf.fcff` bridge type). An empty list states that there are none.",
           "items": {
             "$ref": "#/$defs/BridgeClaim"
@@ -1453,24 +1474,24 @@
           ]
         },
         "equity": {
-          "default": null,
           "description": "Equity, in currency units, signed.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "invested_capital": {
-          "default": null,
           "description": "Invested capital, operating fixed assets + operating working capital − operating\nprovisions, in currency units, signed.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "net_financial_position": {
           "anyOf": [
@@ -1481,11 +1502,9 @@
               "type": "null"
             }
           ],
-          "default": null,
           "description": "Net financial position, as a total, the SPEC-0007 object, or both."
         },
         "non_operating_assets": {
-          "default": null,
           "description": "Non-operating assets, each a label and a carrying amount in currency units (zero or\nmore). An empty list states that there are none.",
           "items": {
             "$ref": "#/$defs/Line"
@@ -1496,24 +1515,24 @@
           ]
         },
         "operating_fixed_assets": {
-          "default": null,
           "description": "Operating fixed assets, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "operating_provisions": {
-          "default": null,
           "description": "Operating provisions (provisions and employee severance indemnity treated as\noperating), in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "operating_working_capital": {
           "anyOf": [
@@ -1524,11 +1543,9 @@
               "type": "null"
             }
           ],
-          "default": null,
           "description": "Operating working capital, as a total or by its components."
         },
         "quasi_equity_items": {
-          "default": null,
           "description": "Quasi-equity items (for example subordinated shareholder loans), each a label and an\namount in currency units. An empty list states that there are none.",
           "items": {
             "$ref": "#/$defs/Line"
@@ -1539,24 +1556,24 @@
           ]
         },
         "total_funds_invested": {
-          "default": null,
           "description": "Total funds invested, invested capital + Σ non-operating assets, in currency units,\nsigned.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "total_sources": {
-          "default": null,
           "description": "Total sources, equity + Σ quasi-equity items + net financial position + Σ debt-like\nitems, in currency units, signed.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         }
       },
       "type": "object"
@@ -1566,204 +1583,204 @@
       "description": "Reclassified income statement totals, the output fields of Appendix B.2 (R5). Each is\noptional.",
       "properties": {
         "depreciation_and_amortisation": {
-          "default": null,
           "description": "Depreciation and amortisation: B10 a, b, plus B10 c when it is operating (P1) and lease\ndepreciation, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "ebitda": {
-          "default": null,
           "description": "EBITDA (MOL), value added − personnel costs, in currency units, signed.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "external_costs": {
-          "default": null,
           "description": "External costs, B6 + B7 + B8 + B11 + B14 net of the parts moved by adjustments (B8 also\nnet of lease payments), in currency units, signed (E1 of 2026-11-09).",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "financing_result": {
-          "default": null,
           "description": "Financing result, C17-bis − C17, in currency units, signed.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "income_from_operating_investments": {
-          "default": null,
           "description": "Income from operating investments, C15 of financial fixed assets treated as operating,\nin currency units, zero or more (P2); needed to derive operating profit.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "income_taxes": {
-          "default": null,
           "description": "Income taxes (item 20), in currency units, signed.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "interest_and_other_financial_charges": {
-          "default": null,
           "description": "Interest and other financial charges (C17), in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "investing_result": {
-          "default": null,
           "description": "Investing result (accessory area), in currency units, signed.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "materials_consumed": {
-          "default": null,
           "description": "Materials consumed (B6 + B11), in currency units, signed.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "net_income": {
-          "default": null,
           "description": "Net income (item 21), in currency units, signed.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "non_recurring_result": {
-          "default": null,
           "description": "Non-recurring result, in currency units, signed.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "operating_profit": {
-          "default": null,
           "description": "Operating profit (reddito operativo, MON), EBITDA − depreciation and amortisation −\nother charges below EBITDA + income from operating investments, in currency units,\nsigned; derived when not given and checked when given.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "other_charges_below_ebitda": {
-          "default": null,
           "description": "Other charges below EBITDA, B12 + B13 (+ B10 d when it is treated as operating) net of\nmoved parts, in currency units, zero or more (E2 of 2026-11-09).",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "personnel_costs": {
-          "default": null,
           "description": "Personnel costs (B9), in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "profit_before_financing_and_taxes": {
-          "default": null,
           "description": "Profit before financing and income taxes, operating profit + investing result, in\ncurrency units, signed.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "profit_before_tax": {
-          "default": null,
           "description": "Profit before tax, in currency units, signed.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "purchases": {
-          "default": null,
           "description": "Purchases (B6), in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "revenue": {
-          "default": null,
           "description": "Revenue (A1), in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "value_added": {
-          "default": null,
           "description": "Value added, value of production − external costs, in currency units, signed; derived\nfrom them when not given and checked against them when given.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "value_of_production": {
-          "default": null,
           "description": "Value of production (A, core), in currency units, signed.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         }
       },
       "type": "object"
@@ -1773,24 +1790,24 @@
       "description": "The net financial position of a reclassified balance sheet: a total, the SPEC-0007 object,\nor both, and optionally its current and non-current parts.",
       "properties": {
         "current": {
-          "default": null,
           "description": "Part due within the next financial year, in currency units, signed.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "non_current": {
-          "default": null,
           "description": "Part due beyond the next financial year, in currency units, signed.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "position": {
           "anyOf": [
@@ -1801,18 +1818,17 @@
               "type": "null"
             }
           ],
-          "default": null,
           "description": "The net financial position with its composition (SPEC-0007 R6): gross debt − cash +\nsigned other items."
         },
         "total": {
-          "default": null,
           "description": "Net financial position, in currency units, signed, positive for net debt.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         }
       },
       "type": "object"
@@ -1872,21 +1888,22 @@
       "properties": {
         "amount": {
           "description": "Amount of this part, in currency units, zero or more. The parts sum to the loans.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "beyond_one_year": {
-          "default": null,
           "description": "For a `financial_debt` part: of which due beyond the next financial year, in currency\nunits; needed for the current and non-current parts of the net financial position.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "destination": {
           "$ref": "#/$defs/ShareholderLoansDestination",
@@ -1917,7 +1934,6 @@
               "type": "null"
             }
           ],
-          "default": null,
           "description": "Balance sheet aggregates (art. 2424; abridged art. 2435-bis)."
         },
         "income_statement": {
@@ -1929,7 +1945,6 @@
               "type": "null"
             }
           ],
-          "default": null,
           "description": "Income statement aggregates (art. 2425; groupings of art. 2435-bis)."
         },
         "layout": {
@@ -1941,7 +1956,6 @@
               "type": "null"
             }
           ],
-          "default": null,
           "description": "`ordinary`, `abridged` or `micro_entity`; optional, echoed only."
         }
       },
@@ -1960,38 +1974,37 @@
               "type": "null"
             }
           ],
-          "default": null,
           "description": "Liabilities E, accruals and deferred income, with the part beyond one year. Not needed\nwhen liabilities E are given within D."
         },
         "cash": {
-          "default": null,
           "description": "C.IV cash and cash equivalents, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "current_assets": {
-          "default": null,
           "description": "Total C, current assets, in currency units; checked against C.I + C.II + C.III + C.IV.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "current_financial_assets": {
-          "default": null,
           "description": "C.III current financial assets (financial assets that are not fixed assets), in\ncurrency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "employee_severance_indemnity": {
           "anyOf": [
@@ -2002,7 +2015,6 @@
               "type": "null"
             }
           ],
-          "default": null,
           "description": "Liabilities C, employee severance indemnity (TFR), with the part beyond one year. Not\ngiven: all non-current, reported."
         },
         "equity": {
@@ -2014,28 +2026,27 @@
               "type": "null"
             }
           ],
-          "default": null,
           "description": "Liabilities A, equity, as a total or by its Roman numerals."
         },
         "financial_fixed_assets": {
-          "default": null,
           "description": "B.III financial fixed assets, in currency units; needs the treatment\n`financial_fixed_assets` when not zero.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "fixed_assets": {
-          "default": null,
           "description": "Total B, fixed assets, in currency units; checked against B.I + B.II + B.III.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "intangible_assets": {
           "anyOf": [
@@ -2046,18 +2057,17 @@
               "type": "null"
             }
           ],
-          "default": null,
           "description": "B.I intangible assets, net, or gross and accumulated amortisation."
         },
         "inventories": {
-          "default": null,
           "description": "C.I inventories, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "payables": {
           "anyOf": [
@@ -2068,7 +2078,6 @@
               "type": "null"
             }
           ],
-          "default": null,
           "description": "Liabilities D, payables, with their \"of which\" parts."
         },
         "prepayments_and_accrued_income": {
@@ -2080,7 +2089,6 @@
               "type": "null"
             }
           ],
-          "default": null,
           "description": "Assets D, prepayments and accrued income, with the part beyond one year. Not needed\nwhen assets D are given within C.II."
         },
         "provisions": {
@@ -2092,7 +2100,6 @@
               "type": "null"
             }
           ],
-          "default": null,
           "description": "Liabilities B, provisions for risks and charges."
         },
         "receivables": {
@@ -2104,18 +2111,17 @@
               "type": "null"
             }
           ],
-          "default": null,
           "description": "C.II receivables with their \"of which\" parts."
         },
         "subscribed_capital_unpaid": {
-          "default": null,
           "description": "Assets A, subscribed capital unpaid, in currency units; deducted from equity. Not given:\nzero (D1), listed in `meta.defaults_applied`; give it to have total assets checked.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "tangible_assets": {
           "anyOf": [
@@ -2126,28 +2132,27 @@
               "type": "null"
             }
           ],
-          "default": null,
           "description": "B.II tangible assets, net, or gross and accumulated depreciation."
         },
         "total_assets": {
-          "default": null,
           "description": "Total assets, in currency units; checked against A + B + C + D.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "total_liabilities_and_equity": {
-          "default": null,
           "description": "Total liabilities and equity, in currency units; checked against A + B + C + D + E and\nagainst total assets.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         }
       },
       "type": "object"
@@ -2157,34 +2162,34 @@
       "description": "Income statement aggregates of art. 2425 by nature (Appendix A.2). Each is optional.",
       "properties": {
         "change_in_product_inventories": {
-          "default": null,
           "description": "A2 and A3 changes in inventories of work in progress, semi-finished and finished\nproducts and in contract work in progress, in currency units, signed (positive for an\nincrease).",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "change_in_raw_material_inventories": {
-          "default": null,
           "description": "B11 change in inventories of raw materials, consumables and goods, in currency units,\nsigned (positive for a decrease, a cost).",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "costs_of_production": {
-          "default": null,
           "description": "Total B, costs of production, in currency units, signed.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "depreciation_and_write_downs": {
           "anyOf": [
@@ -2195,238 +2200,237 @@
               "type": "null"
             }
           ],
-          "default": null,
           "description": "B10 depreciation, amortisation and write-downs."
         },
         "difference_between_value_and_costs_of_production": {
-          "default": null,
           "description": "A − B, difference between value and costs of production, in currency units, signed.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "exchange_gains_and_losses": {
-          "default": null,
           "description": "C17-bis exchange gains and losses, in currency units, signed (positive for a net gain).",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "financial_income_and_charges": {
-          "default": null,
           "description": "Total C, financial income and charges, in currency units, signed.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "income_from_equity_investments": {
-          "default": null,
           "description": "C15 income from equity investments, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "income_taxes": {
-          "default": null,
           "description": "Item 20, income taxes for the year, current, deferred and prepaid, in currency units,\nsigned (positive for a tax charge).",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "interest_and_other_financial_charges": {
-          "default": null,
           "description": "C17 interest and other financial charges, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "other_financial_income": {
-          "default": null,
           "description": "C16 other financial income, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "other_operating_expenses": {
-          "default": null,
           "description": "B14 other operating expenses, in currency units. Default destination: external costs,\ncore (Decision 7, E1), listed in `meta.defaults_applied`; investing and non-recurring\nparts move only by adjustment.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "other_provisions": {
-          "default": null,
           "description": "B13 other provisions, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "other_revenue_and_income": {
-          "default": null,
           "description": "A5 other revenue and income, in currency units. Default destination: the value of\nproduction, core (Decision 7), listed in `meta.defaults_applied`; investing and\nnon-recurring parts move only by adjustment.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "own_work_capitalised": {
-          "default": null,
           "description": "A4 own work capitalised, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "personnel_costs": {
-          "default": null,
           "description": "B9 personnel costs, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "profit_before_tax": {
-          "default": null,
           "description": "Profit (loss) before tax, A − B ± C ± D, in currency units, signed.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "profit_or_loss_for_the_year": {
-          "default": null,
           "description": "Item 21, profit (loss) for the year, in currency units, signed.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "provisions_for_risks": {
-          "default": null,
           "description": "B12 provisions for risks, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "purchases": {
-          "default": null,
           "description": "B6 raw materials, consumables and goods purchased, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "revaluations_of_financial_assets": {
-          "default": null,
           "description": "D18 revaluations of financial assets, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "revenue": {
-          "default": null,
           "description": "A1 revenue from sales and services, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "services": {
-          "default": null,
           "description": "B7 services, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "use_of_third_party_assets": {
-          "default": null,
           "description": "B8 use of third-party assets, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "value_adjustments_of_financial_assets": {
-          "default": null,
           "description": "Total D, value adjustments of financial assets, in currency units, signed.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "value_of_production": {
-          "default": null,
           "description": "Total A, value of production, in currency units, signed.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "write_downs_of_financial_assets": {
-          "default": null,
           "description": "D19 write-downs of financial assets, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         }
       },
       "type": "object"
@@ -2444,7 +2448,6 @@
               "type": "null"
             }
           ],
-          "default": null,
           "description": "Financial fixed assets (B.III) of this year: `{\"destination\": ...}` or\n`{\"split\": [...]}`."
         },
         "shareholder_loans": {
@@ -2456,7 +2459,6 @@
               "type": "null"
             }
           ],
-          "default": null,
           "description": "Shareholder loans of this year: `{\"destination\": ...}` or `{\"split\": [...]}`."
         }
       },
@@ -2475,7 +2477,6 @@
               "type": "null"
             }
           ],
-          "default": null,
           "description": "Derivative liabilities within provisions B: `financial_liability` or\n`operating_provision`. Needed when the derivative part is given and not zero.\nDefault: none."
         },
         "financial_fixed_assets": {
@@ -2487,7 +2488,6 @@
               "type": "null"
             }
           ],
-          "default": null,
           "description": "Financial fixed assets (B.III): `operating`, `non_operating` or `financial_asset`.\nNeeded when B.III is given and not zero. Default: none."
         },
         "shareholder_loans": {
@@ -2499,7 +2499,6 @@
               "type": "null"
             }
           ],
-          "default": null,
           "description": "Shareholder loans (D.3): `financial_debt` or `quasi_equity`. Needed when the loans are\ngiven and not zero. Default: none."
         },
         "write_downs_of_fixed_assets": {
@@ -2522,7 +2521,6 @@
               "type": "null"
             }
           ],
-          "default": null,
           "description": "Write-downs of receivables (B10 d): `operating` (other charges below EBITDA) or\n`investing`. Default: `operating`, filled in and reported in `meta.defaults_applied`\nwhenever a statutory year gives an income statement (E3, A4); `null` or absent means not\ngiven."
         }
       },
@@ -2533,24 +2531,24 @@
       "description": "An aggregate with its part due beyond the next financial year.",
       "properties": {
         "beyond_one_year": {
-          "default": null,
           "description": "Of which due beyond the next financial year (non-current), in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "total": {
-          "default": null,
           "description": "The aggregate, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         }
       },
       "type": "object"
@@ -2598,11 +2596,9 @@
               "type": "null"
             }
           ],
-          "default": null,
           "description": "Balance sheet date, ISO 8601 `YYYY-MM-DD`. Optional; when missing, the order given is\ntaken as oldest first and the conventions say so."
         },
         "label": {
-          "default": null,
           "description": "Name of the year in the result, for example \"2024\". Optional; reported as given.",
           "type": [
             "string",
@@ -2618,7 +2614,6 @@
               "type": "null"
             }
           ],
-          "default": null,
           "description": "Totals already reclassified (Appendix B). Give this or `statutory`, not both."
         },
         "statutory": {
@@ -2630,7 +2625,6 @@
               "type": "null"
             }
           ],
-          "default": null,
           "description": "The statutory aggregates of art. 2424 and 2425 (Appendix A). Give this or\n`reclassified`, not both."
         },
         "treatment_overrides": {
@@ -2642,7 +2636,6 @@
               "type": "null"
             }
           ],
-          "default": null,
           "description": "For this year only, another treatment of financial fixed assets (B.III) or of\nshareholder loans, or a split by amounts (R9). No other aggregate can be overridden."
         }
       },
@@ -2660,16 +2653,20 @@
       "items": {
         "$ref": "#/$defs/Adjustment"
       },
-      "type": "array"
+      "type": [
+        "array",
+        "null"
+      ]
     },
     "treatments": {
-      "$ref": "#/$defs/Treatments",
-      "default": {
-        "derivative_liabilities": null,
-        "financial_fixed_assets": null,
-        "shareholder_loans": null,
-        "write_downs_of_receivables": null
-      },
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Treatments"
+        },
+        {
+          "type": "null"
+        }
+      ],
       "description": "Treatments stated once for the call, applied to every statutory year (R8, R9, R17).\nA treatment is needed only for an aggregate given and not zero. Default: none, except\n`write_downs_of_receivables` and `write_downs_of_fixed_assets`, which default to\n`operating`, filled in and listed in `meta.defaults_applied` whenever a statutory year\ngives an income statement (A4). Each treatment not given reads as not given; the\n`null` values of the schema default mean \"not given\", not a choice."
     },
     "years": {

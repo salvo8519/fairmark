@@ -21,21 +21,23 @@
       "properties": {
         "cfads": {
           "description": "Cash flow available for debt service in the period, in currency units. Absent or null:\nnot given; the DSCR of the period, the present value of CFADS and the LLCR are not\ncomputed.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "debt_service": {
           "description": "Debt service (principal and interest) due in the period, in currency units. Absent or\nnull: not given; the DSCR of the period is not computed.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         }
       },
       "type": "object"
@@ -46,16 +48,17 @@
       "properties": {
         "debt_outstanding": {
           "description": "Debt outstanding at the start of the first period, in currency units. Absent or null:\nnot given; the LLCR is not computed.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "discount_rate": {
           "description": "Discount rate for the LLCR: the cost of debt per period of the schedule chosen by the\nanalyst, as a decimal fraction (0.06 = 6% per period). Absent or null: not given; the\npresent value of CFADS and the LLCR are not computed.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
@@ -70,13 +73,15 @@
           "type": "array"
         },
         "reserve_balance": {
-          "description": "Balance of the debt service reserve account at the valuation date, in currency units,\nadded undiscounted to the LLCR numerator. Absent: no reserve account.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "default": "0",
+          "description": "Balance of the debt service reserve account at the valuation date, in currency units,\nadded undiscounted to the LLCR numerator. Default: zero, no reserve account, reported\nwhen the LLCR has every other input.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         }
       },
       "required": [
@@ -108,30 +113,33 @@
       "properties": {
         "ebit": {
           "description": "EBIT (operating result) of the period, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "ebitda": {
           "description": "EBITDA of the period, in currency units, as defined in `ebitda_definition` (the ratios\non EBITDA need both).",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "interest": {
           "description": "Interest expense of the period, in currency units, as defined in `interest_definition`\n(gross, or net of interest income); the interest covers need both.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         }
       },
       "type": "object"
@@ -142,21 +150,23 @@
       "properties": {
         "cash": {
           "description": "Cash and cash equivalents, in currency units, subtracted from the gross debt. Absent or\nnull: not given.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "gross_debt": {
           "description": "Gross financial debt (bank loans, bonds and other borrowings), in currency units. Absent\nor null: not given.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "other_items": {
           "default": [],
@@ -178,12 +188,13 @@
       "properties": {
         "amount": {
           "description": "Amount in currency units, added to the net financial position: positive for debt-like\nitems, negative for financial assets. Absent or null: not given, and the net financial\nposition is not computed.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "name": {
           "description": "What the item is, for example \"lease liabilities\" or \"derivative assets\".",

@@ -10,11 +10,12 @@
         },
         "value": {
           "description": "Amount in currency units, zero or positive.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         }
       },
       "required": [
@@ -71,11 +72,12 @@
     },
     "tax_on_gains": {
       "description": "Tax on the gains realised, as an amount in currency units, zero or positive.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number"
-      ]
+      ],
+      "x-fairmark-unit": "amount"
     }
   },
   "required": [

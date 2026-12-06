@@ -23,12 +23,13 @@
   "properties": {
     "payment": {
       "description": "Level payment of every period, in currency units. Default: 0. An amount of the same sign\nas the present value accumulates in the same direction; a negative amount is a\nwithdrawal.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number",
         "null"
-      ]
+      ],
+      "x-fairmark-unit": "amount"
     },
     "periods": {
       "description": "Number of periods, from 1 to 10000.",
@@ -38,16 +39,17 @@
     },
     "present_value": {
       "description": "Amount at t = 0, in currency units, accumulated to t = n. Default: 0. Give at least one\nof `present_value` and `payment`.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number",
         "null"
-      ]
+      ],
+      "x-fairmark-unit": "amount"
     },
     "rate": {
       "description": "Rate per period, decimal fraction (0.01 = 1% per period). No annual-rate conversion: for\nan annual rate, convert it first (`rates.convert`) and divide by the periods per year.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number"

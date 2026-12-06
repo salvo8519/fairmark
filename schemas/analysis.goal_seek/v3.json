@@ -16,7 +16,7 @@
     "bracket": {
       "description": "`[low, high]`, low < high: the variable is searched in this interval, and the output\nminus the target must change sign between its ends (or meet the tolerance at one end).",
       "items": {
-        "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+        "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
         "type": [
           "string",
           "number"
@@ -31,7 +31,10 @@
       "description": "Largest number of evaluations after the two bracket ends, from 1 to 1000. Default: 100.",
       "format": "uint32",
       "minimum": 0,
-      "type": "integer"
+      "type": [
+        "integer",
+        "null"
+      ]
     },
     "method": {
       "description": "Id of the method to evaluate, for example `dcf.fcff`. Analysis methods are not accepted.",
@@ -43,7 +46,7 @@
     },
     "target": {
       "description": "Value the output must reach, in the output's units.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number"
@@ -52,10 +55,11 @@
     "tolerance": {
       "default": "0.000000001",
       "description": "Absolute tolerance on the output, in the output's units, greater than 0. Default:\n0.000000001.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
-        "number"
+        "number",
+        "null"
       ]
     },
     "variable_pointer": {

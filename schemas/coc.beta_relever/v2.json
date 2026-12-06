@@ -38,7 +38,7 @@
   "properties": {
     "beta": {
       "description": "Beta to convert (unlevered for `relever`, levered for `unlever`), dimensionless.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number"
@@ -46,7 +46,7 @@
     },
     "debt_beta": {
       "description": "Beta of debt, dimensionless. Default: 0 (risk-free debt).",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number",
@@ -55,7 +55,7 @@
     },
     "debt_to_equity": {
       "description": "Debt-to-equity ratio D/E, decimal (0.5 = debt equal to half of equity), not negative.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number"
@@ -71,7 +71,7 @@
     },
     "tax_rate": {
       "description": "Tax rate of the tax shield, decimal fraction from 0 to below 1.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number"

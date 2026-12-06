@@ -40,30 +40,33 @@
         },
         "financial_charges": {
           "description": "Financial charges of the period, in currency units; i = financial charges / D. Absent\nor null: not given.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "pre_tax_income": {
           "description": "Income before taxes of the period, in currency units. Absent or null: not given.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "taxes": {
           "description": "Income taxes of the period, in currency units; t = taxes / pre-tax income. Absent or\nnull: not given.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         }
       },
       "required": [
@@ -92,39 +95,43 @@
       "properties": {
         "debt": {
           "description": "Debt D of the leverage form, in currency units, on the basis chosen in\n`leverage.debt_basis`. Used when `leverage` is given; not used otherwise.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "equity": {
           "description": "Shareholders' equity, in currency units. May be negative.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "invested_capital": {
           "description": "Operating invested capital, in currency units. Used when `operating_return_base` is\n`invested_capital` (ROI and capital turnover); not used otherwise.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "total_assets": {
           "description": "Total assets, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         }
       },
       "type": "object"
@@ -135,39 +142,43 @@
       "properties": {
         "ebit": {
           "description": "EBIT (operating result) of the period, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "ebitda": {
           "description": "EBITDA of the period, in currency units, as defined in `ebitda_definition` (the EBITDA\nmargin needs both).",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "net_income": {
           "description": "Net income of the period, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "revenue": {
           "description": "Revenue of the period, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         }
       },
       "type": "object"

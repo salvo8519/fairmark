@@ -36,30 +36,33 @@
       "properties": {
         "inventories": {
           "description": "Inventories, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "trade_payables": {
           "description": "Trade payables, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "trade_receivables": {
           "description": "Trade receivables, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         }
       },
       "type": "object"
@@ -70,30 +73,33 @@
       "properties": {
         "cost_of_sales": {
           "description": "Cost of sales of the period, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "purchases": {
           "description": "Purchases of goods and services of the period, in currency units, on the same VAT basis\nas trade payables.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "revenue": {
           "description": "Revenue of the period, in currency units, on the same VAT basis as trade receivables.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         }
       },
       "type": "object"

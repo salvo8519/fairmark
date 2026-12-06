@@ -21,7 +21,7 @@
       "properties": {
         "growth": {
           "description": "Growth rate applied to every growth step, decimal fraction (0.05 = 5%), greater than\n-1, read according to `growth_basis`.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
@@ -174,7 +174,7 @@
       "properties": {
         "from_growth": {
           "description": "The growth before the first step, decimal fraction, greater than -1, read according to\n`growth_basis`: step j of s applies from_growth + (to_growth − from_growth) × j / s.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
@@ -182,7 +182,7 @@
         },
         "to_growth": {
           "description": "The growth of the last step, decimal fraction, greater than -1, read according to\n`growth_basis`.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
@@ -202,7 +202,7 @@
         "growth_rates": {
           "description": "One growth rate per growth step, in order, decimal fractions, each greater than -1, read\naccording to `growth_basis`: n rates under `period_0`, n − 1 under `period_1`.",
           "items": {
-            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
             "type": [
               "string",
               "number"
@@ -364,7 +364,7 @@
     },
     "base_value": {
       "description": "Base value V_0, in the units of the series (currency units for revenues or flows); may\nbe negative.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number"

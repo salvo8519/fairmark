@@ -21,7 +21,7 @@
       "properties": {
         "debt_beta": {
           "description": "Beta of debt, dimensionless. Default: 0 (risk-free debt).",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
@@ -30,7 +30,7 @@
         },
         "debt_to_equity": {
           "description": "Target debt-to-equity ratio D/E, decimal, not negative.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
@@ -42,7 +42,7 @@
         },
         "tax_rate": {
           "description": "Tax rate of the tax shield, decimal fraction from 0 to below 1.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
@@ -50,7 +50,7 @@
         },
         "unlevered_beta": {
           "description": "Unlevered (asset) beta, dimensionless.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
@@ -73,7 +73,7 @@
   "properties": {
     "country_exposure": {
       "description": "Exposure of the company to the country risk (lambda), dimensionless, not negative.\nDefault: 1.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number",
@@ -82,7 +82,7 @@
     },
     "country_risk_premium": {
       "description": "Country risk premium, annual decimal fraction, not negative. Default: 0.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number",
@@ -91,7 +91,7 @@
     },
     "equity_risk_premium": {
       "description": "Equity risk premium of the market, annual decimal fraction.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number"
@@ -99,7 +99,7 @@
     },
     "levered_beta": {
       "description": "Levered beta, dimensionless. Give exactly one of `levered_beta` and `relever`.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number",
@@ -119,7 +119,7 @@
     },
     "risk_free_rate": {
       "description": "Risk-free rate, annual decimal fraction.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number"
@@ -127,7 +127,7 @@
     },
     "size_premium": {
       "description": "Size premium, annual decimal fraction. Default: 0.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number",
@@ -143,7 +143,7 @@
     },
     "specific_risk_premium": {
       "description": "Company-specific risk premium, annual decimal fraction. Default: 0. When not zero,\n`specific_risk_justification` is required.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number",

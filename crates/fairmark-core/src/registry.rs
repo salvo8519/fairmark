@@ -3,7 +3,7 @@
 //! Python, the CLI, the MCP server, function-calling tool definitions and the
 //! documentation are all generated from this catalogue and its JSON Schemas.
 
-use schemars::{schema_for, JsonSchema};
+use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -153,23 +153,25 @@ macro_rules! registry {
             vec![$((<$m as Method>::ID, std::any::type_name::<$m>())),+]
         }
 
-        fn schema_of(id: &str) -> Option<schemars::Schema> {
+        /// The input schema of method `id`, read through [`internal_schema`], which builds it
+        /// once.
+        fn schema_of(id: &str) -> Option<Value> {
             $(if id == <$m as Method>::ID {
-                return Some(schema_for!(<$m as Method>::Input));
+                return Some(crate::schema::input::<<$m as Method>::Input>());
             })+
             None
         }
 
-        fn output_schema_of(id: &str) -> Option<schemars::Schema> {
+        fn output_schema_of(id: &str) -> Option<Value> {
             $(if id == <$m as Method>::ID {
-                return Some(serialize_schema::<<$m as Method>::Output>());
+                return Some(crate::schema::output::<<$m as Method>::Output>());
             })+
             None
         }
 
-        fn result_schema_of(id: &str) -> Option<schemars::Schema> {
+        fn result_schema_of(id: &str) -> Option<Value> {
             $(if id == <$m as Method>::ID {
-                return Some(serialize_schema::<Valuation<<$m as Method>::Output>>());
+                return Some(crate::schema::result::<Valuation<<$m as Method>::Output>>());
             })+
             None
         }
@@ -326,15 +328,13 @@ pub(crate) fn takes_whole_number(id: &str, input: &Value, pointer: &str) -> bool
         .is_some_and(|schema| crate::reading::takes_whole_number(&schema, input, pointer))
 }
 
-/// The input schema of method `id` as the engine reads it, built once per method: the
-/// published [`input_schema`] with the annotations only the reading uses (the amount marks,
-/// SPEC-0014 R29); `None` for an unknown method.
+/// The input schema of method `id` as the engine reads and publishes it ([`input_schema`]),
+/// built once per method by the one generator, [`crate::schema::input`], in the one cache the
+/// reading shares (SPEC-0014 R7); `None` for an unknown method.
 pub(crate) fn internal_schema(id: &str) -> Option<std::sync::Arc<Value>> {
     let info = method(id).ok()?;
     Some(crate::reading::cached_schema(info.id, || {
-        schema_of(info.id)
-            .and_then(|s| serde_json::to_value(s).ok())
-            .unwrap_or(Value::Null)
+        schema_of(info.id).unwrap_or(Value::Null)
     }))
 }
 
@@ -352,41 +352,15 @@ pub(crate) fn base_input<'a>(
     Some((schema, input.get(crate::reading::BASE_INPUT)?))
 }
 
-/// JSON Schema (2020-12) of a method's input, as published (see [`published`]).
+/// JSON Schema (2020-12) of a method's input, the schema the engine reads it with (ADR 0014,
+/// SPEC-0014 R6, R7 and R29): every decimal has the pattern of the reader,
+/// [`crate::DECIMAL_PATTERN`]; every property that is not required admits `null`, which reads
+/// as the key left out; a `default` keyword states the real default of its field, never `null`;
+/// every amount field is marked `x-fairmark-unit: "amount"`.
 pub fn input_schema(id: &str) -> Result<Value> {
-    let schema = schema_of(id).ok_or_else(|| FairmarkError::UnknownMethod(id.to_owned()))?;
-    serde_json::to_value(schema)
-        .map(published)
-        .map_err(|e| FairmarkError::InvalidInput(e.to_string()))
-}
-
-use crate::reading::UNIT_ANNOTATION;
-
-/// The input schema the engine reads, as it is published: without the annotations that the
-/// method versions of SPEC-0014 publish with their version bump, so that the snapshots of the
-/// current versions (`schemas/`), the Python SDK and the tool builders do not change before it
-/// (plan of SPEC-0014, decision P10). Today the amount marks ([`UNIT_ANNOTATION`]); the version
-/// bump of PR 4 deletes this removal.
-fn published(schema: Value) -> Value {
-    without_unit_annotation(schema)
-}
-
-/// `schema` without [`UNIT_ANNOTATION`] at any depth. A type shared by an input and an output
-/// (a line of the liquidation, a dated cash flow) carries the mark of its input fields, which
-/// classifies input fields only (SPEC-0014 R29): an output schema never carries it.
-fn without_unit_annotation(mut schema: Value) -> Value {
-    fn strip(node: &mut Value) {
-        match node {
-            Value::Object(map) => {
-                map.shift_remove(UNIT_ANNOTATION);
-                map.values_mut().for_each(strip);
-            }
-            Value::Array(items) => items.iter_mut().for_each(strip),
-            _ => {}
-        }
-    }
-    strip(&mut schema);
-    schema
+    internal_schema(id)
+        .map(|schema| (*schema).clone())
+        .ok_or_else(|| FairmarkError::UnknownMethod(id.to_owned()))
 }
 
 /// JSON Schema (2020-12) of a method's output: the `value` of its result envelope, as the
@@ -398,10 +372,7 @@ fn without_unit_annotation(mut schema: Value) -> Value {
 /// Clients accept enumeration values they do not know: a value added to an output enumeration
 /// is additive (ADR 0014 G8).
 pub fn output_schema(id: &str) -> Result<Value> {
-    let schema = output_schema_of(id).ok_or_else(|| FairmarkError::UnknownMethod(id.to_owned()))?;
-    serde_json::to_value(schema)
-        .map(without_unit_annotation)
-        .map_err(|e| FairmarkError::InvalidInput(e.to_string()))
+    output_schema_of(id).ok_or_else(|| FairmarkError::UnknownMethod(id.to_owned()))
 }
 
 /// JSON Schema (2020-12) of a method's whole result envelope (`method`, `value`, `explain`,
@@ -414,10 +385,8 @@ pub fn output_schema(id: &str) -> Result<Value> {
 /// error against `<this schema>#/$defs/FairmarkErrorResponse`. The root states the envelope
 /// version, `x-fairmark-envelope-version` (SPEC-0012), snapshotted as `schemas/envelope/v<N>.json`.
 pub fn result_schema(id: &str) -> Result<Value> {
-    let schema = result_schema_of(id).ok_or_else(|| FairmarkError::UnknownMethod(id.to_owned()))?;
-    let mut result = serde_json::to_value(schema)
-        .map(without_unit_annotation)
-        .map_err(|e| FairmarkError::InvalidInput(e.to_string()))?;
+    let mut result =
+        result_schema_of(id).ok_or_else(|| FairmarkError::UnknownMethod(id.to_owned()))?;
     let mut error = error_schema();
     let error_defs = error
         .as_object_mut()
@@ -463,16 +432,7 @@ const ERROR_RESPONSE: &str = "FairmarkErrorResponse";
 /// `{"error": {code, message, pointer, pointers, reason, expected, fix, missing_any_of,
 /// errors}}`. The same for every method; also embedded in each [`result_schema`].
 pub fn error_schema() -> Value {
-    serde_json::to_value(serialize_schema::<crate::error::ErrorResponse>()).unwrap_or_default()
-}
-
-/// The schema of a type as it is serialised (an output), not as it is read (an input):
-/// decimals are strings, fields skipped when empty are optional.
-fn serialize_schema<T: JsonSchema>() -> schemars::Schema {
-    schemars::generate::SchemaSettings::draft2020_12()
-        .for_serialize()
-        .into_generator()
-        .into_root_schema_for::<T>()
+    crate::schema::output::<crate::error::ErrorResponse>()
 }
 
 /// Run a method on a JSON input and return the JSON result envelope.
@@ -519,28 +479,10 @@ pub(crate) fn in_input_order(id: &str, defaults: &mut [crate::explain::DefaultAp
     if defaults.len() < 2 {
         return;
     }
-    let Some(schema) = cached_input_schema(id) else {
+    let Some(schema) = internal_schema(id) else {
         return;
     };
     defaults.sort_by_cached_key(|d| input_order_key(&schema, &d.pointer));
-}
-
-/// The input schema of `id`, built once per method and process (schemas are pure functions of
-/// the types: the cache changes no result).
-fn cached_input_schema(id: &str) -> Option<std::sync::Arc<Value>> {
-    use std::collections::HashMap;
-    use std::sync::{Arc, Mutex, OnceLock};
-    static CACHE: OnceLock<Mutex<HashMap<String, Arc<Value>>>> = OnceLock::new();
-    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
-    if let Some(schema) = cache.lock().ok()?.get(id) {
-        return Some(Arc::clone(schema));
-    }
-    let schema = Arc::new(input_schema(id).ok()?);
-    cache
-        .lock()
-        .ok()?
-        .insert(id.to_owned(), Arc::clone(&schema));
-    Some(schema)
 }
 
 /// The place of `pointer` in the input order of `root` (see [`in_input_order`]).
@@ -772,6 +714,7 @@ fn sha256_hex(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::reading::UNIT_ANNOTATION;
     use crate::test_profile::{count, pick, sample};
 
     /// ADR 0009: ids are unique `<theme>.<name>`, versions are integers, and every method type
@@ -2763,10 +2706,9 @@ mod tests {
     /// The paths of the fields marked as amounts in the internal input schema of `id`, written
     /// as [`properties_of`] writes them.
     fn marked_paths(id: &str) -> std::collections::BTreeSet<String> {
-        let Some(schema) = schema_of(id) else {
+        let Ok(schema) = input_schema(id) else {
             return Default::default();
         };
-        let schema = serde_json::to_value(schema).unwrap();
         let mut all = Vec::new();
         properties_of(&schema, &schema, "", &mut Vec::new(), &mut all);
         all.into_iter()
@@ -3546,14 +3488,30 @@ mod tests {
         );
     }
 
-    /// The defaults whose value depends on the input (the number of periods of a `given` stage
-    /// is the number of its flows or lines): no constant states them, so the schema gives them
-    /// no `default` keyword (ADR 0014 G3: the keyword is the real default or is absent) and the
-    /// field description states the rule.
-    const DERIVED_DEFAULTS: [(&str, &str); 2] = [
-        ("dcf.fcfe", "/stages/*/periods"),
-        ("dcf.fcff", "/stages/*/periods"),
+    /// The defaults applied without a `default` keyword, each with its reason. ADR 0014 G3: the
+    /// keyword is the real default or is absent.
+    const DEFAULTS_WITHOUT_KEYWORD: [(&str, &str, &str); 3] = [
+        (
+            "dcf.fcfe",
+            "/stages/*/periods",
+            "the value depends on the input: the number of flows or lines of the stage",
+        ),
+        (
+            "dcf.fcff",
+            "/stages/*/periods",
+            "the value depends on the input: the number of flows or lines of the stage",
+        ),
+        (
+            "dcf.fcff",
+            "/net_financial_position",
+            "the default is the amount zero, reported and never written into the input, while \
+             the field is an object (gross debt, cash, other items) that no amount satisfies",
+        ),
     ];
+
+    /// The statements items whose default the statements contract of SPEC-0014 declares with
+    /// `statements.reorganise` v3 (T40, decisions P18 and R27); this lane leaves them to it.
+    const STATEMENTS_V3_DEFAULTS: &str = "statements.reorganise";
 
     /// `pointer` written as a path of [`properties_of`]: array indices as `*`.
     fn path_of(pointer: &str) -> String {
@@ -3594,8 +3552,9 @@ mod tests {
     /// SPEC-0014 AC5 in part (R6, ADR 0014 G3, decision P18): on every golden input, and on each
     /// golden input with one member left out, every field a method fills in with its default
     /// is declared with a `default` keyword holding that value, not `null`; the statements
-    /// items taken as zero included. Default destinations are not values of a field and have
-    /// no keyword; the defaults of [`DERIVED_DEFAULTS`] have none either.
+    /// items taken as zero included ([`STATEMENTS_V3_DEFAULTS`]). Default destinations are not
+    /// values of a field and have no keyword; the defaults of [`DEFAULTS_WITHOUT_KEYWORD`] have
+    /// none either, and their fields declare none.
     #[test]
     fn every_default_applied_is_a_default_keyword() {
         let mut failures = std::collections::BTreeSet::new();
@@ -3616,16 +3575,25 @@ mod tests {
                         continue;
                     }
                     let path = path_of(&default.pointer);
-                    if DERIVED_DEFAULTS.contains(&(id.as_str(), path.as_str())) {
+                    if id == STATEMENTS_V3_DEFAULTS {
                         continue;
                     }
-                    checked.insert(format!("{id} {path}"));
                     let declared = crate::reading::declaration(
                         &schema,
                         &with_parents(&variant, &default.pointer),
                         &default.pointer,
                     );
                     let keyword = declared.as_ref().and_then(|d| d.get("default"));
+                    let without = DEFAULTS_WITHOUT_KEYWORD
+                        .iter()
+                        .any(|(m, p, _)| *m == id && *p == path);
+                    if without {
+                        if declared.is_none() || keyword.is_some() {
+                            failures.insert(format!("{id} {path}: declares {keyword:?}"));
+                        }
+                        continue;
+                    }
+                    checked.insert(format!("{id} {path}"));
                     if keyword != Some(&default.value) {
                         failures.insert(format!(
                             "{id} {path}: applies {}, the schema declares {keyword:?} ({name})",

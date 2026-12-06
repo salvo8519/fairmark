@@ -79,9 +79,10 @@ pub struct DebtSchedule {
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub debt_outstanding: Option<Decimal>,
     /// Balance of the debt service reserve account at the valuation date, in currency units,
-    /// added undiscounted to the LLCR numerator. Absent: no reserve account.
+    /// added undiscounted to the LLCR numerator. Default: zero, no reserve account, reported
+    /// when the LLCR has every other input.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("x-fairmark-unit" = "amount"))]
+    #[schemars(extend("x-fairmark-unit" = "amount"), default = "no_reserve")]
     pub reserve_balance: Option<Decimal>,
     /// Periods 1..n, in order, up to the final maturity of the loan. At least one.
     pub periods: Vec<DebtPeriod>,
@@ -144,6 +145,12 @@ pub struct DebtServiceOutput {
 }
 
 pub(crate) const NO_SCHEDULE: &str = "no debt schedule given";
+
+/// Zero, the default `reserve_balance` when the LLCR has every other input (R13), declared as
+/// the schema `default` of the field (ADR 0014 G3).
+fn no_reserve() -> Option<Decimal> {
+    Some(Decimal::ZERO)
+}
 
 const RATE_POINTER: &str = "/debt_schedule/discount_rate";
 const RESERVE_POINTER: &str = "/debt_schedule/reserve_balance";

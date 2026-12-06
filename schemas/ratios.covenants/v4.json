@@ -6,12 +6,13 @@
       "properties": {
         "amount": {
           "description": "The amount under that definition for the period ending on the test date, in currency\nunits. Absent or null: not given, and the covenant is not tested (`missing_input`)\nunless a denominator given zero or negative decides it.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "definition": {
           "description": "The definition in the words of the loan agreement, for example \"consolidated EBITDA\nfor the 12 months ending on the test date\"; not blank. Echoed in the audit trail.",
@@ -66,7 +67,7 @@
         },
         "threshold": {
           "description": "Threshold in the unit of numerator / denominator: a multiple (3.5 = 3.5x) or a decimal\nfraction (0.30 = 30%), as the loan agreement states it.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"

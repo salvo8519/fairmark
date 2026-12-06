@@ -109,11 +109,12 @@
     },
     "instalment": {
       "description": "Constant instalment, in currency units; it must exceed the interest of the first period.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number"
-      ]
+      ],
+      "x-fairmark-unit": "amount"
     },
     "payment_frequency": {
       "anyOf": [
@@ -128,7 +129,7 @@
     },
     "periodic_rate": {
       "description": "Rate per payment period, decimal fraction (form b), greater than -1; instead of `rate`,\n`compounding` and `payment_frequency`.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number",
@@ -137,15 +138,16 @@
     },
     "principal": {
       "description": "Amount borrowed, in currency units, greater than zero.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number"
-      ]
+      ],
+      "x-fairmark-unit": "amount"
     },
     "rate": {
       "description": "Annual borrowing rate, decimal fraction (0.05 = 5% a year), quoted with `compounding`.\nRate form (a): give it with `compounding` and `payment_frequency`, or give\n`periodic_rate` instead.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number",

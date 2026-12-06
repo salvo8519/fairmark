@@ -7,17 +7,18 @@
     "cash_flows": {
       "description": "Cash flows; the first one occurs at t = 0. Needs at least one sign change.",
       "items": {
-        "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+        "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
         "type": [
           "string",
           "number"
         ]
       },
-      "type": "array"
+      "type": "array",
+      "x-fairmark-unit": "amount"
     },
     "guess": {
       "description": "Starting point for Newton's method, decimal fraction per period, greater than -1\n(-100%). Default: 0.10.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number",

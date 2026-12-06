@@ -10,11 +10,12 @@
         },
         "value": {
           "description": "Amount in currency units: positive for an inflow (for example proceeds from a disposal),\nnegative for an outflow.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         }
       },
       "required": [
@@ -44,11 +45,12 @@
         },
         "value": {
           "description": "Amount at the valuation date, in currency units, zero or more; subtracted.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         }
       },
       "required": [
@@ -64,7 +66,7 @@
       "properties": {
         "growth_cap": {
           "description": "Upper bound for the implied growth, decimal fraction per period. Default: none,\nreported as absent. Needs `next_flow`. Exceeding it is reported, not refused.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
@@ -77,15 +79,16 @@
         },
         "metric_value": {
           "description": "The metric at the horizon N (trailing), in currency units, greater than 0, in the terms\nof the cash flows.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "multiple": {
           "description": "The multiple, a pure number greater than 0 (for example 8 for 8 × EBITDA).",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
@@ -93,12 +96,13 @@
         },
         "next_flow": {
           "description": "Flow at N + 1 on the basis of the DCF, in currency units, in the terms of the cash\nflows. Optional: when given, the perpetual growth implied by the multiple is computed\nat the terminal rate.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         }
       },
       "required": [
@@ -129,62 +133,69 @@
       "properties": {
         "capital_expenditure": {
           "description": "Capital expenditure of the period, in currency units, zero or more; subtracted.\nDisposals go in `other_adjustments` with a positive sign.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "change_in_net_working_capital": {
           "description": "Change in net working capital of the period, in currency units: positive for an\nincrease, which absorbs cash and is subtracted; negative for a decrease.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "depreciation_and_amortisation": {
           "description": "Depreciation and amortisation of the period, in currency units, zero or more; added back.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "ebit": {
           "description": "EBIT (earnings before interest and taxes) of the period, in currency units; any sign.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "interest_expense": {
           "description": "Interest expense of the period, in currency units, zero or more. Give it with\n`net_borrowing`, for every period or for none, to obtain the FCFE. Default: none.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "net_borrowing": {
           "description": "Net borrowing of the period, in currency units: positive for new borrowing, negative for\nnet repayment. Give it with `interest_expense`. Default: none.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "operating_taxes": {
           "description": "Taxes on EBIT of the period, in currency units, positive for a tax paid (amounts form).\nGive it for every period and omit `notional_tax_rate`, or omit it everywhere and give\n`notional_tax_rate`. Default: none.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "other_adjustments": {
           "default": [],
@@ -192,7 +203,10 @@
           "items": {
             "$ref": "#/$defs/Adjustment"
           },
-          "type": "array"
+          "type": [
+            "array",
+            "null"
+          ]
         }
       },
       "required": [
@@ -209,11 +223,12 @@
       "properties": {
         "value": {
           "description": "The terminal value at the horizon N, in currency units, in the terms of the cash flows,\non the basis of the DCF: the value of operations at N for `dcf.fcff` (enterprise\nbasis), the equity value at N for `dcf.fcfe` (equity basis). Any sign: a negative amount\n(for example a decommissioning cost) is reported as a warning. Discounted like the value\nof a technique.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         }
       },
       "required": [
@@ -231,7 +246,7 @@
         },
         "growth": {
           "description": "Perpetual growth after the horizon, decimal fraction per period, greater than -1 and\nbelow the terminal rate, in the terms of the cash flows.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
@@ -239,7 +254,7 @@
         },
         "growth_cap": {
           "description": "Upper bound for the perpetual growth, decimal fraction per period. Default: none,\nreported as absent. A growth above the cap is reported, not refused.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
@@ -248,12 +263,13 @@
         },
         "normalised_next_flow": {
           "description": "The flow at N + 1 in currency units, in the terms of the cash flows; required with\n`first_flow` = `normalised_next_flow`, refused otherwise.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         }
       },
       "required": [
@@ -287,7 +303,7 @@
         },
         "growth_cap": {
           "description": "Upper bound for the long-term growth, decimal fraction per period. Default: none,\nreported as absent. A growth above the cap is reported, not refused.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
@@ -296,7 +312,7 @@
         },
         "half_life": {
           "description": "Half-life H, in periods: the decline from g_s to g_l lasts 2H periods. Zero or\npositive; may be fractional.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
@@ -304,7 +320,7 @@
         },
         "long_term_growth": {
           "description": "Stable growth reached after 2H periods and kept forever, g_l, decimal fraction per\nperiod, greater than -1 and below the terminal rate, in the terms of the cash flows.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
@@ -312,16 +328,17 @@
         },
         "normalised_base_flow": {
           "description": "The normalised base flow CF_N at the horizon N, in currency units, in the terms of the\ncash flows; required with `first_flow` = `normalised_base_flow`, refused otherwise.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "short_term_growth": {
           "description": "Growth at the start of the decline, g_s, decimal fraction per period, greater than -1,\nin the terms of the cash flows.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
@@ -342,15 +359,16 @@
       "properties": {
         "flow": {
           "description": "First flow after the horizon, at the end of period N + 1, in currency units, in the\nterms of the cash flows.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "growth": {
           "description": "Growth of the flow per period, decimal fraction, greater than -1; 0 for a constant flow.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
@@ -358,7 +376,7 @@
         },
         "growth_cap": {
           "description": "Upper bound for the growth, decimal fraction per period. Default: none, reported as\nabsent. A growth above the cap is reported, not refused.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
@@ -374,11 +392,12 @@
         },
         "residual_value": {
           "description": "Residual value at the end of period N + n, in currency units, in the terms of the cash\nflows; 0 for none.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         }
       },
       "required": [
@@ -399,11 +418,12 @@
         },
         "value": {
           "description": "Amount in currency units, zero or positive.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         }
       },
       "required": [
@@ -443,11 +463,12 @@
         },
         "tax_on_gains": {
           "description": "Tax on the gains realised, as an amount in currency units, in the terms of the cash\nflows, zero or positive.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         }
       },
       "required": [
@@ -540,19 +561,21 @@
       "properties": {
         "cash": {
           "description": "Cash and cash equivalents, in currency units, subtracted from the gross debt.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "gross_debt": {
           "description": "Gross financial debt (bank loans, bonds and other borrowings), in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "other_items": {
           "default": [],
@@ -560,7 +583,10 @@
           "items": {
             "$ref": "#/$defs/NfpItem"
           },
-          "type": "array"
+          "type": [
+            "array",
+            "null"
+          ]
         }
       },
       "required": [
@@ -575,11 +601,12 @@
       "properties": {
         "amount": {
           "description": "Amount in currency units, added to the net financial position: positive for debt-like\nitems, negative for financial assets.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "name": {
           "description": "What the item is, for example \"lease liabilities\" or \"derivative assets\".",
@@ -607,7 +634,7 @@
         },
         "growth": {
           "description": "Perpetual growth of the income, decimal fraction per period, greater than -1 and below\nthe terminal rate, in the terms of the cash flows; 0 for none (R / i).",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
@@ -615,7 +642,7 @@
         },
         "growth_cap": {
           "description": "Upper bound for the growth, decimal fraction per period. Default: none, reported as\nabsent. A growth above the cap is reported, not refused.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
@@ -624,11 +651,12 @@
         },
         "income": {
           "description": "Normalised income R of the first period after the horizon, in currency units, in the\nterms of the cash flows.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         }
       },
       "required": [
@@ -665,7 +693,7 @@
         "flows": {
           "description": "For `given`: the flows of the stage in currency units, exactly one per period, in the\nterms of `cash_flow_terms`.",
           "items": {
-            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
             "type": [
               "string",
               "number"
@@ -674,11 +702,12 @@
           "type": [
             "array",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "from_growth": {
           "description": "For `linear_decline`: the growth before the stage, decimal fraction per period, greater\nthan -1.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
@@ -687,7 +716,7 @@
         },
         "growth": {
           "description": "For `constant_growth`: growth per period, decimal fraction, greater than -1.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
@@ -708,15 +737,26 @@
           "description": "Number of periods of the stage, at least 1; one period is one year. Default: for a\n`given` stage, the number of its `flows` or `lines`; required for `constant_growth` and\n`linear_decline`.",
           "format": "uint32",
           "minimum": 1,
-          "type": "integer"
+          "type": [
+            "integer",
+            "null"
+          ]
         },
         "projection": {
-          "$ref": "#/$defs/Projection",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Projection"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "given",
           "description": "`given`, `constant_growth` or `linear_decline`. Default: `given` when the stage has\n`flows` or `lines`; required otherwise."
         },
         "to_growth": {
           "description": "For `linear_decline`: the growth of the last period of the stage, decimal fraction per\nperiod, greater than -1.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
@@ -900,7 +940,7 @@
       "properties": {
         "growth": {
           "description": "Perpetual growth, decimal fraction per period, greater than -1 and below the terminal\nrate, in the terms of the cash flows.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
@@ -908,7 +948,7 @@
         },
         "growth_cap": {
           "description": "Upper bound for the perpetual growth, decimal fraction per period. Default: none,\nreported as absent. A growth above the cap is reported, not refused.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
@@ -917,15 +957,16 @@
         },
         "nopat_next": {
           "description": "Net operating profit after tax of the first period after the horizon, NOPAT_{N+1}, in\ncurrency units, in the terms of the cash flows.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "ronic": {
           "description": "Return on new invested capital (RONIC), decimal fraction per period, greater than 0.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
@@ -947,15 +988,24 @@
   "properties": {
     "base_flow": {
       "description": "FCFF of the base period CF_0, in currency units: required when the first stage is\n`constant_growth` or `linear_decline`, refused when it is `given`.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number",
         "null"
-      ]
+      ],
+      "x-fairmark-unit": "amount"
     },
     "cash_flow_terms": {
-      "$ref": "#/$defs/Terms",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Terms"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": "nominal",
       "description": "`nominal` or `real`: the terms of every amount and growth rate of the input.\nDefault: `nominal`, reported."
     },
     "debt_like_items": {
@@ -963,15 +1013,26 @@
       "items": {
         "$ref": "#/$defs/BridgeClaim"
       },
-      "type": "array"
+      "type": [
+        "array",
+        "null"
+      ]
     },
     "discount_rate_terms": {
-      "$ref": "#/$defs/Terms",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Terms"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": "nominal",
       "description": "`nominal` or `real`: the terms of the discount rates. When they differ from\n`cash_flow_terms`, expected inflation is required (`inflation`, or\n`inflation_per_period` with `terminal_inflation`) and every rate is converted to the\nterms of the cash flows; the cash flows are never converted. Default: `nominal`,\nreported."
     },
     "inflation": {
       "description": "Expected inflation, decimal fraction per period (0.02 = 2%), greater than -1, for every\nexplicit period and for the terminal phase. Give this or `inflation_per_period`, or\nneither. With different terms it converts the discount rates by the exact Fisher\nrelation; with equal terms it only restates the perpetual growth in the other terms.\nDefault: none.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number",
@@ -981,7 +1042,7 @@
     "inflation_per_period": {
       "description": "Expected inflation per period of the explicit horizon, decimal fractions, exactly N of\nthem, each greater than -1; requires `terminal_inflation`. Give this or `inflation`,\nnot both. Default: none.",
       "items": {
-        "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+        "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
         "type": [
           "string",
           "number"
@@ -1019,18 +1080,24 @@
       "items": {
         "$ref": "#/$defs/BridgeClaim"
       },
-      "type": "array"
+      "type": [
+        "array",
+        "null"
+      ]
     },
     "non_operating_assets": {
       "description": "Non-operating assets at the valuation date, each a label and a value in currency units\n(zero or more), added to the value of operations. Default: none, reported.",
       "items": {
         "$ref": "#/$defs/Line"
       },
-      "type": "array"
+      "type": [
+        "array",
+        "null"
+      ]
     },
     "notional_tax_rate": {
       "description": "For stages with `lines`: tax rate applied to EBIT, decimal fraction from 0 to below 1\n(0.24 = 24%). Give this, or `operating_taxes` in every line, not both; refused when no\nstage has `lines`. Default: none.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number",
@@ -1046,7 +1113,17 @@
       "type": "array"
     },
     "terminal": {
-      "$ref": "#/$defs/Terminal",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Terminal"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": {
+        "none": {}
+      },
       "description": "The terminal option, an object with exactly one key: a technique by its method id,\nfor example `{\"tv.gordon\": {\"growth\", \"first_flow\", ...}}` (`tv.gordon`,\n`tv.h_model`, `tv.value_driver`, `tv.exit_multiple`, `tv.limited_horizon`,\n`tv.normalised_income` or `tv.liquidation`, on the enterprise basis);\n`{\"given\": {\"value\": ...}}`, a terminal value at N given by the analyst (the value of\noperations at N); or `{\"none\": {}}`, no terminal value. Default: `none`, the value\ncovers the given flows only, reported with a warning."
     },
     "terminal_discount_time": {
@@ -1062,7 +1139,7 @@
     },
     "terminal_inflation": {
       "description": "Expected inflation of the terminal phase, decimal fraction per period, greater than -1;\nrequired with `inflation_per_period` when the terminal value uses a terminal rate,\nrefused otherwise.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number",
@@ -1071,7 +1148,7 @@
     },
     "terminal_wacc": {
       "description": "WACC of the terminal phase, decimal fraction per period, greater than -1; required\nwith `wacc_per_period`, refused with `wacc`.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number",
@@ -1079,12 +1156,20 @@
       ]
     },
     "timing": {
-      "$ref": "#/$defs/Timing",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Timing"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": "end_of_period",
       "description": "`end_of_period` (flow k at t = k) or `mid_period` (t = k − 0.5). Default:\n`end_of_period`, reported."
     },
     "wacc": {
       "description": "One WACC for every period and for the terminal value, decimal fraction per period\n(0.09 = 9%), greater than -1. Give this or `wacc_per_period`, not both.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number",
@@ -1094,7 +1179,7 @@
     "wacc_per_period": {
       "description": "One WACC per period of the explicit horizon, decimal fractions, exactly N of them,\neach greater than -1; requires `terminal_wacc`. Give this or `wacc`, not both.",
       "items": {
-        "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+        "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
         "type": [
           "string",
           "number"

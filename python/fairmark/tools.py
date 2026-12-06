@@ -185,13 +185,18 @@ def _format_sentence(entry: Mapping[str, str]) -> str:
     return f" Decimal strings are read in the number format `{entry['id']}`. {entry['description']}"
 
 
+# The keywords the portable profile removes (plan decisions P12 and T37 of SPEC-0014).
+_PORTABLE_REMOVED = frozenset({"pattern", "additionalProperties", "x-fairmark-unit"})
+
+
 def _portable(node: Any, hint: str) -> Any:
     """Simplify a schema for providers and open-weight models with limited JSON Schema support.
 
     Decimal fields (number or string) become plain strings with ``hint``, which states the
     number format: strings are also the exact representation, so nothing is lost. Optional
     values (`X or null`) become `X`. Validation keywords some providers reject (`pattern`,
-    `additionalProperties`) are removed; the engine still validates (plan decision P12).
+    `additionalProperties`) are removed; the engine still validates (plan decision P12). The
+    amount mark ``x-fairmark-unit`` is removed with them: the field description states the unit.
     """
     if isinstance(node, list):
         return [_portable(v, hint) for v in node]
@@ -204,11 +209,7 @@ def _portable(node: Any, hint: str) -> Any:
         if len(concrete) == 1 and isinstance(concrete[0], dict):
             merged = {k: v for k, v in node.items() if k not in ("anyOf", "oneOf")}
             return _portable({**concrete[0], **merged}, hint)
-    out = {
-        k: _portable(v, hint)
-        for k, v in node.items()
-        if k not in ("pattern", "additionalProperties")
-    }
+    out = {k: _portable(v, hint) for k, v in node.items() if k not in _PORTABLE_REMOVED}
     kind = node.get("type")
     if isinstance(kind, list):
         kinds = [k for k in kind if k != "null"]

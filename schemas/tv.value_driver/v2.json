@@ -6,7 +6,7 @@
   "properties": {
     "growth": {
       "description": "Perpetual growth, decimal fraction per period, greater than -1 and below `rate`.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number"
@@ -14,7 +14,7 @@
     },
     "growth_cap": {
       "description": "Upper bound for the perpetual growth, decimal fraction per period. Default: none,\nreported as absent. A growth above the cap is reported, not refused.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number",
@@ -23,15 +23,16 @@
     },
     "nopat_next": {
       "description": "Net operating profit after tax of the first period after the horizon, NOPAT_{N+1}, in\ncurrency units.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number"
-      ]
+      ],
+      "x-fairmark-unit": "amount"
     },
     "rate": {
       "description": "Discount rate of the terminal phase, decimal fraction per period; must exceed `growth`.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number"
@@ -39,7 +40,7 @@
     },
     "ronic": {
       "description": "Return on new invested capital (RONIC), decimal fraction per period, greater than 0.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number"

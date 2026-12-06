@@ -23,7 +23,7 @@
   "properties": {
     "growth": {
       "description": "Growth of the payment per period, decimal fraction. Default: 0 (level annuity).",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number",
@@ -32,11 +32,12 @@
     },
     "payment": {
       "description": "First payment, in currency units.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number"
-      ]
+      ],
+      "x-fairmark-unit": "amount"
     },
     "periods": {
       "description": "Number of payments, from 1 to 10000.",
@@ -46,7 +47,7 @@
     },
     "rate": {
       "description": "Discount rate per period, decimal fraction.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number"

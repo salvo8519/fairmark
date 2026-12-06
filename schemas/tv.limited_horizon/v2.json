@@ -6,15 +6,16 @@
   "properties": {
     "flow": {
       "description": "First flow after the horizon, at the end of period N + 1, in currency units.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number"
-      ]
+      ],
+      "x-fairmark-unit": "amount"
     },
     "growth": {
       "description": "Growth of the flow per period, decimal fraction, greater than -1. Default: 0 (constant\nflow).",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number",
@@ -23,7 +24,7 @@
     },
     "growth_cap": {
       "description": "Upper bound for the growth, decimal fraction per period. Default: none, reported as\nabsent. A growth above the cap is reported, not refused.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number",
@@ -39,7 +40,7 @@
     },
     "rate": {
       "description": "Discount rate of the terminal phase, decimal fraction per period, greater than -1.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number"
@@ -47,12 +48,13 @@
     },
     "residual_value": {
       "description": "Residual value at the end of period N + n, in currency units. Default: 0.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number",
         "null"
-      ]
+      ],
+      "x-fairmark-unit": "amount"
     }
   },
   "required": [

@@ -10,15 +10,16 @@
         },
         "metric_value": {
           "description": "The metric at N, in currency units, greater than 0.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "multiple": {
           "description": "The multiple, greater than 0.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
@@ -26,12 +27,13 @@
         },
         "next_flow": {
           "description": "Flow at N + 1, in currency units. Optional: when given, the implied growth is computed\nat the shared rate.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         }
       },
       "required": [
@@ -47,7 +49,7 @@
       "properties": {
         "growth": {
           "description": "Perpetual growth of the flow, decimal fraction per period, below the shared rate.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
@@ -55,21 +57,23 @@
         },
         "last_flow": {
           "description": "Flow at N, in currency units, grown by `growth`. Give this or `next_flow`, not both.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "next_flow": {
           "description": "Flow at N + 1, in currency units. Give this or `last_flow`, not both.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         }
       },
       "required": [
@@ -83,7 +87,7 @@
       "properties": {
         "half_life": {
           "description": "H, in periods, zero or positive.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
@@ -91,15 +95,16 @@
         },
         "last_flow": {
           "description": "CF_N, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "long_term_growth": {
           "description": "g_l, decimal fraction per period, below the shared rate.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
@@ -107,7 +112,7 @@
         },
         "short_term_growth": {
           "description": "g_s, decimal fraction per period.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
@@ -128,15 +133,16 @@
       "properties": {
         "flow": {
           "description": "First flow, at the end of period N + 1, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "growth": {
           "description": "Growth of the flow per period, decimal fraction. Default: 0.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
@@ -152,12 +158,13 @@
         },
         "residual_value": {
           "description": "Residual value at N + n, in currency units. Default: 0.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         }
       },
       "required": [
@@ -176,11 +183,12 @@
         },
         "value": {
           "description": "Amount in currency units, zero or positive.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         }
       },
       "required": [
@@ -220,11 +228,12 @@
         },
         "tax_on_gains": {
           "description": "Tax on the gains realised, as an amount in currency units, zero or positive.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         }
       },
       "required": [
@@ -276,7 +285,7 @@
         },
         "capitalisation_rate": {
           "description": "Capitalisation rate i, decimal fraction per period.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
@@ -284,7 +293,7 @@
         },
         "growth": {
           "description": "Perpetual growth, decimal fraction per period. Default: none (R / i).",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
@@ -293,11 +302,12 @@
         },
         "income": {
           "description": "Normalised income R, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         }
       },
       "required": [
@@ -424,7 +434,7 @@
       "properties": {
         "growth": {
           "description": "Perpetual growth, decimal fraction per period, below the shared rate.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
@@ -432,15 +442,16 @@
         },
         "nopat_next": {
           "description": "NOPAT_{N+1}, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "ronic": {
           "description": "Return on new invested capital, decimal fraction per period, greater than 0.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
@@ -466,7 +477,7 @@
     },
     "growth_cap": {
       "description": "Upper bound for the perpetual growth, decimal fraction per period, shared by every\ngrowth-based technique. Default: none, reported as absent.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number",
@@ -475,7 +486,7 @@
     },
     "rate": {
       "description": "Discount rate of the terminal phase, decimal fraction per period, shared by every\ntechnique that uses a discount rate.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number"

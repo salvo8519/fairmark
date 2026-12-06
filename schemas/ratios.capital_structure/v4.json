@@ -21,21 +21,23 @@
       "properties": {
         "equity": {
           "description": "Shareholders' equity, in currency units. May be negative.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "fixed_assets": {
           "description": "Fixed (non-current) assets, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "net_financial_position": {
           "anyOf": [
@@ -50,21 +52,23 @@
         },
         "non_current_liabilities": {
           "description": "Non-current (medium and long-term) liabilities, financial and operating, in currency\nunits.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "total_assets": {
           "description": "Total assets, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         }
       },
       "type": "object"
@@ -75,21 +79,23 @@
       "properties": {
         "cash": {
           "description": "Cash and cash equivalents, in currency units, subtracted from the gross debt. Absent or\nnull: not given.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "gross_debt": {
           "description": "Gross financial debt (bank loans, bonds and other borrowings), in currency units. Absent\nor null: not given.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "other_items": {
           "default": [],
@@ -111,12 +117,13 @@
       "properties": {
         "amount": {
           "description": "Amount in currency units, added to the net financial position: positive for debt-like\nitems, negative for financial assets. Absent or null: not given, and the net financial\nposition is not computed.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number",
             "null"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "name": {
           "description": "What the item is, for example \"lease liabilities\" or \"derivative assets\".",

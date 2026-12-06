@@ -29,18 +29,19 @@
     "cash_flows": {
       "description": "Cash flows of periods 1, 2, ..., n, in currency units.",
       "items": {
-        "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+        "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
         "type": [
           "string",
           "number"
         ]
       },
-      "type": "array"
+      "type": "array",
+      "x-fairmark-unit": "amount"
     },
     "period_rates": {
       "description": "One discount rate per period (forward period rates, decimal fractions), exactly one per\ncash flow.",
       "items": {
-        "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+        "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
         "type": [
           "string",
           "number"
@@ -53,7 +54,7 @@
     },
     "rate": {
       "description": "One discount rate for every period, decimal fraction per period. Give exactly one of\n`rate` and `period_rates`.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number",

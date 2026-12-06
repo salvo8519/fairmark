@@ -27,7 +27,7 @@
     },
     "inflation": {
       "description": "Inflation over the same period, decimal fraction (0.03 = 3%).",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number"
@@ -35,7 +35,7 @@
     },
     "rate": {
       "description": "Rate to convert, decimal fraction per period (0.08 = 8%).",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number"

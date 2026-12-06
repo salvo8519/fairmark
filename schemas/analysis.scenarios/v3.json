@@ -14,7 +14,7 @@
         },
         "value": {
           "description": "Value of that input in this scenario, in its units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"

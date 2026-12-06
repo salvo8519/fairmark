@@ -165,12 +165,13 @@
     },
     "balloon_amount": {
       "description": "Principal repaid with the last instalment on top of the amortised amount, in currency\nunits, at least 0 and lower than the principal. Default: 0. Not accepted with `bullet`.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number",
         "null"
-      ]
+      ],
+      "x-fairmark-unit": "amount"
     },
     "compounding": {
       "anyOf": [
@@ -202,7 +203,7 @@
     },
     "periodic_rate": {
       "description": "Rate per payment period, decimal fraction (form b), greater than -1; instead of `rate`,\n`compounding` and `payment_frequency`.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number",
@@ -211,11 +212,12 @@
     },
     "principal": {
       "description": "Amount borrowed, in currency units, greater than zero.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number"
-      ]
+      ],
+      "x-fairmark-unit": "amount"
     },
     "principal_grace_periods": {
       "description": "Number of interest-only periods at the start, lower than `number_of_instalments`.\nDefault: 0. Not accepted with `bullet`.",
@@ -228,7 +230,7 @@
     },
     "rate": {
       "description": "Annual borrowing rate, decimal fraction (0.05 = 5% a year), quoted with `compounding`.\nRate form (a): give it with `compounding` and `payment_frequency`, or give\n`periodic_rate` instead.",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number",

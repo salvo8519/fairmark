@@ -52,11 +52,12 @@
       "properties": {
         "amount": {
           "description": "Amount in currency units; negative for payments, positive for receipts.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
             "number"
-          ]
+          ],
+          "x-fairmark-unit": "amount"
         },
         "date": {
           "$ref": "#/$defs/Date",
@@ -136,7 +137,7 @@
     },
     "guess": {
       "description": "Starting point for Newton's method, annual decimal fraction in the compounding of the\nresult, greater than -m, with m the compounding periods a year (-1 annual, -2\nsemi-annual, -3 four-monthly, -4 quarterly, -6 bimonthly, -12 monthly; no bound for\ncontinuous). Default: 0.10 (ECMA-376 XIRR).",
-      "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
       "type": [
         "string",
         "number",
