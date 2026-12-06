@@ -703,3 +703,36 @@ fn a_node_given_as_one_decimal_is_read_in_the_declared_number_format() {
     assert_eq!(reason(&d), "type");
     assert!(d.fix.unwrap().contains("number_format"), "{e}");
 }
+
+/// Maintainer decision of 6 December 2026 on R26: without the block, its outputs wait for it,
+/// `missing_input` at the pointer where the block would go (the reclassified form can supply
+/// them, SPEC-0012 R5); the composition of the net financial position, which the reclassified
+/// form cannot supply, stays `not_applicable`.
+#[test]
+fn a_reclassified_year_without_the_block_waits_for_it() {
+    let out = run(&json!({"years": [{"reclassified": {"balance_sheet": {
+        "operating_fixed_assets": "1000", "equity": "800"}}}]}));
+    let entries = out["diagnostics"]["not_computed"].as_array().unwrap();
+    let at = |output: &str| {
+        entries
+            .iter()
+            .find(|e| e["pointer"] == format!("/value/years/0/{output}"))
+            .unwrap_or_else(|| panic!("{output} not listed"))
+            .clone()
+    };
+    let block = "/years/0/reclassified/balance_sheet/current_non_current";
+    for output in [
+        "fixed_assets",
+        "current_assets",
+        "cash",
+        "total_assets",
+        "current_liabilities",
+        "non_current_liabilities",
+    ] {
+        let e = at(&format!("current_non_current/{output}"));
+        assert_eq!(e["reason_code"], "missing_input", "{output}");
+        assert_eq!(e["missing_any_of"], json!([[block]]), "{output}");
+    }
+    let composition = at("balance_sheet/sources/net_financial_position/composition");
+    assert_eq!(composition["reason_code"], "not_applicable");
+}
