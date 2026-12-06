@@ -4,6 +4,10 @@ Converts a beta between its unlevered (asset) form and its levered (equity) form
 capital structure. Use it to relever an industry or peer beta to the target debt-to-equity
 ratio of the company being valued, or to unlever an observed beta.
 
+Method version: 2. Version 2 changes the contract, not the numbers: `null` is read as not given
+and decimal strings follow the number grammar published in the input schema. See the
+[migration from 0.1.0-alpha.1](../reference/migration.md).
+
 ## Formula
 
 $$

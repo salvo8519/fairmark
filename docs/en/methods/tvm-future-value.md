@@ -5,6 +5,10 @@ periodic payments, at a rate per period, with payments at the end of each period
 at the beginning (due). Use it for savings plans, sinking funds or the balance of a deposit
 with regular withdrawals.
 
+Method version: 2. Version 2 changes the contract, not the numbers: `null` is read as not given,
+decimal strings follow the number grammar published in the input schema and it marks the amount
+fields with `x-fairmark-unit`. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
+
 ## Formula
 
 $$

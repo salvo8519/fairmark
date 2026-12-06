@@ -16,6 +16,10 @@ an explicit input with no default: the outcome when the denominator is zero or n
 (`if_denominator_not_positive`) and the rounding of the tested value (`rounding`). Every
 outcome therefore traces back to a clause of the agreement.
 
+Method version: 4. Version 4 changes the contract, not the numbers: `null` is read as not given,
+decimal strings follow the number grammar published in the input schema and it marks the amount
+fields with `x-fairmark-unit`. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
+
 ## Covenant tests and analytical ratios
 
 A covenant test can give a different number from the analytical ratio of the same name in
@@ -232,7 +236,7 @@ a maximum; a negative EBITDA gives a negative cover, which breaches a minimum.
 
 - Covenants on a single amount (minimum net worth, maximum capital expenditure) have no
   denominator and are not tested by this method; see the [roadmap](../project/roadmap.md).
-- Equity cures are not modelled in version 1.
+- Equity cures are not modelled in this method version.
 - Step-down schedules are expressed as one covenant per test date, each with its own threshold.
 - The relative headroom on a negative threshold is not defined.
 

@@ -7,6 +7,10 @@ available, with an optional initial interest-only period and an optional balloon
 it to feed the interest of each year and the outstanding debt into a business plan and the net
 financial position, or to reconcile a schedule with the bank's.
 
+Method version: 2. Version 2 changes the contract, not the numbers: `null` is read as not given,
+decimal strings follow the number grammar published in the input schema and it marks the amount
+fields with `x-fairmark-unit`. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
+
 ## Amortisation types
 
 The names are those of the European credit reporting regulation (Regulation (EU) 2016/867,
@@ -111,7 +115,7 @@ assert abs(grace.final_adjustment) < Decimal("1e-18")
 | `rate`, `compounding`, `payment_frequency` | Annual borrowing rate with its compounding and the instalments per year (form a); the values are those of [`loans.instalment`](loans-instalment.md), including `four_monthly` (3 a year) and `bimonthly` (6 a year) | one rate form required |
 | `periodic_rate` | Rate per payment period, decimal fraction, greater than −1 (form b) | one rate form required |
 | `number_of_instalments` | Full term, grace periods included, from 1 to 10000 | required |
-| `timing` | `ordinary` (in arrears); `due` is not accepted by version 1 | required |
+| `timing` | `ordinary` (in arrears); `due` is not accepted by this method version | required |
 | `amortisation_type` | `french`, `fixed_amortisation_schedule` or `bullet` | required |
 | `principal_grace_periods` | Interest-only periods at the start, lower than `number_of_instalments`; not with `bullet` | `0` |
 | `balloon_amount` | Principal repaid with the last instalment, $0 \le B < P$; not with `bullet` | `0` |

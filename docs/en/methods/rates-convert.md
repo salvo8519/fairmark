@@ -5,6 +5,10 @@ quoted with another. Two rates are equivalent when they give the same growth of 
 one year. Use it to reconcile a monthly-compounded loan rate with an effective annual cost of
 capital, or to move between periodic and continuously compounded rates before discounting.
 
+Method version: 2. Version 2 changes the contract, not the numbers: `null` is read as not given
+and decimal strings follow the number grammar published in the input schema. See the
+[migration from 0.1.0-alpha.1](../reference/migration.md).
+
 ## Formula
 
 The growth of one unit over one year at a rate $r$ with $m$ compounding periods per year is

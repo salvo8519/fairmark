@@ -6,7 +6,10 @@ more than one rate solves the equation, and states whether the rate it returns i
 unique. For flows on calendar dates use [`tvm.xirr`](tvm-xirr.md); to state the finance and
 reinvestment rates explicitly use [`tvm.mirr`](tvm-mirr.md).
 
-Method version: 3. Version 3 refuses a `guess` at or below −100% with `FM-E003` before any
+Method version: 4. Version 4 changes the contract, not the numbers: `null` is read as not given,
+decimal strings follow the number grammar published in the input schema and it marks the amount
+fields with `x-fairmark-unit`. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
+Version 3 refuses a `guess` at or below −100% with `FM-E003` before any
 iteration; version 2 ignored such a guess (Newton's method failed at once and the solver fell
 back to bisection, or returned `FM-E005`). Results for any other guess are unchanged. Version 2
 added the grid scan, the uniqueness check, the output `uniqueness_verified` and the error

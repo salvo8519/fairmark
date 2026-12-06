@@ -7,6 +7,10 @@ it for ventures without continuity after N or with separable assets. Every line 
 input: `equity` when the liabilities listed include financial debt (the value is an equity
 value), `enterprise` when they exclude it (an enterprise value); there is no default.
 
+Method version: 2. Version 2 changes the contract, not the numbers: `null` is read as not given,
+decimal strings follow the number grammar published in the input schema and it marks the amount
+fields with `x-fairmark-unit`. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
+
 ## Formula
 
 $$

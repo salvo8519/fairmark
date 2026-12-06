@@ -32,7 +32,10 @@ entry or a key repeated within one entry is refused too. When the shared rate is
 technique that checks its range), no technique compares its growth with it (ADR 0014 G5,
 maintainer decision of 2026-11-17).
 
-Method version: 2. Version 2 refuses a key repeated within one technique entry
+Method version: 3. Version 3 changes the contract, not the numbers: `null` is read as not given,
+decimal strings follow the number grammar published in the input schema and it marks the amount
+fields with `x-fairmark-unit`. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
+Version 2 refuses a key repeated within one technique entry
 (`{"tv.gordon": {...}, "tv.gordon": {...}}`) with `FM-E001`; version 1 accepted it and used its
 last value. Results for every other input are unchanged.
 

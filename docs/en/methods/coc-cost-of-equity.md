@@ -6,6 +6,10 @@ premium is an explicit input, and every premium, given or defaulted, is reported
 trail. The levered beta is either given or relevered inside the method from an unlevered beta,
 as in [`coc.beta_relever`](coc-beta-relever.md).
 
+Method version: 2. Version 2 changes the contract, not the numbers: `null` is read as not given
+and decimal strings follow the number grammar published in the input schema. See the
+[migration from 0.1.0-alpha.1](../reference/migration.md).
+
 ## Formula
 
 $$

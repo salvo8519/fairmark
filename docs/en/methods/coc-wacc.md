@@ -5,6 +5,10 @@ of debt, the tax rate of the tax shield and the target capital structure. The st
 given either as a debt-to-equity ratio D/E or as a debt weight D/(D + E). The result is the
 discount rate of [`dcf.fcff`](dcf-fcff.md).
 
+Method version: 2. Version 2 changes the contract, not the numbers: `null` is read as not given
+and decimal strings follow the number grammar published in the input schema. See the
+[migration from 0.1.0-alpha.1](../reference/migration.md).
+
 ## Formula
 
 $$

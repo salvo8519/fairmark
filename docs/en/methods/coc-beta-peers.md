@@ -5,6 +5,10 @@ each comparable at its own capital structure and tax rate, takes the mean or the
 unlevered betas, and relevers the selected statistic to the target structure of the company
 being valued. The relevering formulas are those of [`coc.beta_relever`](coc-beta-relever.md).
 
+Method version: 2. Version 2 changes the contract, not the numbers: `null` is read as not given
+and decimal strings follow the number grammar published in the input schema. See the
+[migration from 0.1.0-alpha.1](../reference/migration.md).
+
 ## Formula
 
 $$
