@@ -12,9 +12,10 @@ use rust_decimal::Decimal;
 use super::checks::{self, Checks, Side};
 use super::input::{
     Adjustment, DerivativeLiabilitiesDestination as Deriv, Equity,
-    FinancialFixedAssetsDestination as Ffa, FinancialFixedAssetsOverride, Maturity, NetFixedAsset,
-    NonOperatingSource, ProvisionSource, ReorganiseInput, ShareholderLoansDestination as Sl,
-    ShareholderLoansOverride, StatutoryBalanceSheet, WithMaturity, TAKEN_AS_ZERO,
+    FinancialFixedAssetsDestination as Ffa, FinancialFixedAssetsOverride, Maturing, Maturity,
+    NetFixedAsset, NonOperatingSource, ProvisionSource, ReorganiseInput,
+    ShareholderLoansDestination as Sl, ShareholderLoansOverride, StatutoryBalanceSheet,
+    TAKEN_AS_ZERO,
 };
 use super::partial::{total, Partial, Sign};
 use super::{
@@ -280,8 +281,8 @@ impl Reader {
     }
 
     /// A node with a `total`: the node's pointer when it is absent, its total's when that is.
-    fn node(&self, node: Option<&WithMaturity>, key: &str) -> Partial {
-        match node {
+    fn node<N: Maturing>(&self, node: Option<&N>, key: &str) -> Partial {
+        match node.map(N::maturity) {
             None => Partial::lacking(self.p(key)),
             Some(n) => Partial::of(n.total, || self.p(&format!("{key}/total"))),
         }
@@ -343,16 +344,16 @@ impl Reader {
     }
 
     /// The non-current part of a node with a default maturity (R15): given, or by the rule.
-    fn beyond_or(
+    fn beyond_or<N: Maturing>(
         &self,
-        node: Option<&WithMaturity>,
+        node: Option<&N>,
         whole: &Partial,
         whole_if_absent: bool,
     ) -> Partial {
         if !whole.is_known() {
             return whole.clone();
         }
-        match node.and_then(|n| n.beyond_one_year) {
+        match node.and_then(|n| n.maturity().beyond_one_year) {
             Some(v) => Partial::Known(v),
             None if whole_if_absent => whole.clone(),
             None => Partial::ZERO,
@@ -399,8 +400,8 @@ pub(crate) fn statutory(
             (Plus, "within C.II", &a_within_v),
         ],
     )?;
-    let b1 = r.net(bs.intangible_assets.as_ref(), "intangible_assets")?;
-    let b2 = r.net(bs.tangible_assets.as_ref(), "tangible_assets")?;
+    let b1 = r.net(bs.intangible_assets.as_deref(), "intangible_assets")?;
+    let b2 = r.net(bs.tangible_assets.as_deref(), "tangible_assets")?;
     let b3 = r.leaf(bs.financial_fixed_assets, "financial_fixed_assets");
     let c1 = r.leaf(bs.inventories, "inventories");
     let c2 = match &rec {
@@ -411,13 +412,13 @@ pub(crate) fn statutory(
     let c4 = r.leaf(bs.cash, "cash");
     let d_sep = r.separate(
         r.node(
-            bs.prepayments_and_accrued_income.as_ref(),
+            bs.prepayments_and_accrued_income.as_deref(),
             "prepayments_and_accrued_income",
         ),
         bs.prepayments_and_accrued_income.is_some(),
         d_within.is_some(),
     );
-    let eq = r.equity(bs.equity.as_ref())?;
+    let eq = r.equity(bs.equity.as_deref())?;
     let prov = match &prov_node {
         None => Partial::lacking(r.p("provisions")),
         Some(n) => Partial::of(n.total, || r.p("provisions/total")),
@@ -427,20 +428,20 @@ pub(crate) fn statutory(
         .and_then(|n| n.of_which_derivative_liabilities)
         .unwrap_or_default();
     let tfr = r.node(
-        bs.employee_severance_indemnity.as_ref(),
+        bs.employee_severance_indemnity.as_deref(),
         "employee_severance_indemnity",
     );
     let payables = match &pay {
         None => Partial::lacking(r.p("payables")),
         Some(n) => Partial::of(n.total, || r.p("payables/total")),
     };
-    let fd_node = pay.as_ref().and_then(|n| n.financial_debt.as_ref());
-    let sl_node = pay.as_ref().and_then(|n| n.shareholder_loans.as_ref());
+    let fd_node = pay.as_ref().and_then(|n| n.financial_debt.as_deref());
+    let sl_node = pay.as_ref().and_then(|n| n.shareholder_loans.as_deref());
     let fd = r.node(fd_node, "payables/financial_debt");
     let sl = r.node(sl_node, "payables/shareholder_loans");
     let e_sep = r.separate(
         r.node(
-            bs.accruals_and_deferred_income.as_ref(),
+            bs.accruals_and_deferred_income.as_deref(),
             "accruals_and_deferred_income",
         ),
         bs.accruals_and_deferred_income.is_some(),
@@ -837,23 +838,13 @@ pub(crate) fn statutory(
     let mut moved = Vec::new();
     let mut applied = Vec::new();
     let mut leases: Vec<LeaseMove> = Vec::new();
-    for (k, adj) in input.adjustments.iter().enumerate() {
-        if !adj.applies_to(i) {
-            notes.convention(format!(
-                "adjustment {k} '{}' does not apply to {year} (amount null)",
-                adj.label()
-            ));
-            continue;
-        }
-        if let Adjustment::Lease(l) = adj {
-            let Some(la) = l.amounts.get(i).cloned().flatten() else {
-                continue;
-            };
+    for (k, adj) in input.adjustments_of(i) {
+        if let Adjustment::Lease(la) = adj {
             // R21, balance sheet side: the prepayment leaves assets D (the separate line when
             // given, otherwise the part presented within C.II, which also leaves C.II); the
             // asset joins operating fixed assets, the liability the net financial position, and
             // asset − liability − prepayment is the equity effect.
-            let at = format!("/adjustments/{k}/amounts/{i}");
+            let at = format!("/adjustments/{k}");
             let mut take_from = |source: Source| {
                 take(
                     &mut remaining,
@@ -904,16 +895,14 @@ pub(crate) fn statutory(
                         format!("as given; reason: {}", adj.reason()),
                         v,
                     );
-                    applied.push(AppliedAdjustment {
-                        index: k,
-                        kind: adj.kind(),
-                        label: adj.label().to_owned(),
-                        amount: v,
-                        reason: adj.reason().to_owned(),
+                    applied.push(AppliedAdjustment::new(
+                        k,
+                        adj,
+                        v,
                         source,
                         target,
-                        line: Some(line),
-                    });
+                        Some(line),
+                    ));
                 }
             };
             line(
@@ -964,7 +953,7 @@ pub(crate) fn statutory(
         let Some((source, target, maturity)) = route(adj) else {
             continue;
         };
-        let Some(amount) = adj.amounts().and_then(|a| a.get(i)).copied().flatten() else {
+        let Some(amount) = adj.amount() else {
             continue;
         };
         let rem = remaining
@@ -980,7 +969,7 @@ pub(crate) fn statutory(
                     &checks,
                     source,
                     amount,
-                    (k, adj.label(), format!("/adjustments/{k}/amounts/{i}")),
+                    (k, adj.label(), format!("/adjustments/{k}/amount")),
                     &r,
                 )?;
                 ex.step(
@@ -994,16 +983,14 @@ pub(crate) fn statutory(
                     format!("as given; reason: {}", adj.reason()),
                     amount,
                 );
-                applied.push(AppliedAdjustment {
-                    index: k,
-                    kind: adj.kind(),
-                    label: adj.label().to_owned(),
+                applied.push(AppliedAdjustment::new(
+                    k,
+                    adj,
                     amount,
-                    reason: adj.reason().to_owned(),
-                    source: r.p(source.key()),
+                    r.p(source.key()),
                     target,
-                    line: None,
-                });
+                    None,
+                ));
                 Partial::Known(amount)
             }
             None => {
@@ -1422,20 +1409,10 @@ pub(crate) fn statutory(
         "payables",
         "beyond_one_year",
     );
-    let d_b = r.beyond_or(bs.prepayments_and_accrued_income.as_ref(), &d_sep, false);
-    let e_b = r.beyond_or(bs.accruals_and_deferred_income.as_ref(), &e_sep, false);
-    let prov_nc = r.beyond_or(
-        prov_node
-            .as_ref()
-            .map(|n| WithMaturity {
-                total: n.total,
-                beyond_one_year: n.beyond_one_year,
-            })
-            .as_ref(),
-        &prov,
-        true,
-    );
-    let tfr_nc = r.beyond_or(bs.employee_severance_indemnity.as_ref(), &tfr, true);
+    let d_b = r.beyond_or(bs.prepayments_and_accrued_income.as_deref(), &d_sep, false);
+    let e_b = r.beyond_or(bs.accruals_and_deferred_income.as_deref(), &e_sep, false);
+    let prov_nc = r.beyond_or(prov_node.as_deref(), &prov, true);
+    let tfr_nc = r.beyond_or(bs.employee_severance_indemnity.as_deref(), &tfr, true);
     // Review of PR 1 (item 10): totals given (B, C, total assets) stand in for their
     // components; R7 has checked them against the components when both are given.
     let b_given = bs.fixed_assets.map(Partial::Known);
@@ -1533,7 +1510,7 @@ pub(crate) fn statutory(
         },
     )?;
 
-    let mut out = Outputs::new(i, permits);
+    let mut out = Outputs::new(permits);
     let bsb = "balance_sheet";
     let cncb = "current_non_current";
     let balance_sheet = BalanceSheet {
@@ -1847,9 +1824,8 @@ fn statutory_conventions(bs: &StatutoryBalanceSheet, year: &str, ex: &mut Explai
 
 /// The outputs of one year as values, and every missing one listed in `not_computed` with the
 /// pointers of the missing inputs and, for a missing treatment, its permitted destinations
-/// (R6, R8).
+/// (R6, R8). The pointer of an output is relative to its year.
 pub(crate) struct Outputs {
-    i: usize,
     permits: BTreeMap<String, Vec<&'static str>>,
     balance_sheet: Vec<super::NotComputedEntry>,
     income_statement: Vec<super::NotComputedEntry>,
@@ -1857,9 +1833,8 @@ pub(crate) struct Outputs {
 }
 
 impl Outputs {
-    pub(crate) fn new(i: usize, permits: BTreeMap<String, Vec<&'static str>>) -> Self {
+    pub(crate) fn new(permits: BTreeMap<String, Vec<&'static str>>) -> Self {
         Self {
-            i,
             permits,
             balance_sheet: Vec::new(),
             income_statement: Vec::new(),
@@ -1868,7 +1843,8 @@ impl Outputs {
     }
 
     fn note(&mut self, block: &str, at: &str, missing: &Partial) {
-        let output = format!("/years/{}/{block}/{at}", self.i);
+        // Relative to the year: its position in the result is chronological, set by the caller.
+        let output = format!("/{block}/{at}");
         let missing = missing.missing();
         let permitted = missing
             .iter()

@@ -6,10 +6,11 @@
 use rust_decimal::Decimal;
 
 use super::input::{
-    Adjustment, DebtLikeProvisionAdjustment, Equity, FinancialFixedAssetsOverride, LeaseAmounts,
-    NetFixedAsset, Payables, ProvisionSource, Provisions, Receivables, ReclassifiedBalanceSheet,
-    ReclassifiedIncomeStatement, ReorganiseInput, ShareholderLoansDestination,
-    ShareholderLoansOverride, StatutoryBalanceSheet, StatutoryIncomeStatement, WithMaturity,
+    Adjustment, DebtLikeProvisionAdjustment, Equity, FinancialFixedAssetsOverride, LeaseAdjustment,
+    Maturing, NetFixedAsset, Payables, ProvisionSource, Provisions, Receivables,
+    ReclassifiedBalanceSheet, ReclassifiedIncomeStatement, ReorganiseInput,
+    ShareholderLoansDestination, ShareholderLoansOverride, StatutoryBalanceSheet,
+    StatutoryIncomeStatement,
 };
 use crate::dates::{days_in_month, Date};
 use crate::error::{FairmarkError, Found, Reason, Reconciliation, Result};
@@ -23,11 +24,11 @@ fn invalid(message: String) -> FairmarkError {
 pub(crate) fn validate(input: &ReorganiseInput) -> Result<()> {
     let mut f = Found::new();
     if input.years.is_empty() {
-        return Err(invalid(
-            "`/years` is empty: give at least one financial year, oldest first".into(),
-        )
-        .at("/years", Reason::Length)
-        .fix("give at least one financial year"));
+        return Err(
+            invalid("`/years` is empty: give at least one financial year".into())
+                .at("/years", Reason::Length)
+                .fix("give at least one financial year"),
+        );
     }
     for (i, y) in input.years.iter().enumerate() {
         if y.statutory.is_some() && y.reclassified.is_some() {
@@ -45,7 +46,9 @@ pub(crate) fn validate(input: &ReorganiseInput) -> Result<()> {
             );
         }
     }
-    dates(input, &mut f);
+    if dates(input, &mut f) {
+        adjustment_dates(input, &mut f);
+    }
     for (i, y) in input.years.iter().enumerate() {
         if let Some(st) = &y.statutory {
             if let Some(bs) = &st.balance_sheet {
@@ -129,32 +132,128 @@ pub(crate) fn validate(input: &ReorganiseInput) -> Result<()> {
     f.finish()
 }
 
-/// R2: oldest first, one financial year apart when consecutive entries both have a date.
-fn dates(input: &ReorganiseInput, f: &mut Found) {
-    for i in 1..input.years.len() {
-        let (Some(a), Some(b)) = (input.years[i - 1].date, input.years[i].date) else {
-            continue;
-        };
-        if !consecutive(a, b) {
-            let order = if b <= a {
-                "the entries are not oldest first"
-            } else {
-                "they are not one financial year apart"
-            };
+/// The positions of the years in chronological order (R20): by date, ascending, a single
+/// undated year alone. Years with the same date keep the order given; they are refused by
+/// [`dates`].
+pub(crate) fn chronological(input: &ReorganiseInput) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..input.years.len()).collect();
+    order.sort_by_key(|&i| input.years[i].date);
+    order
+}
+
+/// R19, R20: with more than one year every year has a date; no two years have the same date;
+/// consecutive years in chronological order are one financial year apart. Returns whether the
+/// years can be told apart by date, so that adjustments can be matched to them.
+fn dates(input: &ReorganiseInput, f: &mut Found) -> bool {
+    let n = input.years.len();
+    let undated: Vec<usize> = (0..n).filter(|&i| input.years[i].date.is_none()).collect();
+    if n > 1 && !undated.is_empty() {
+        for i in undated {
             f.push(
                 invalid(format!(
-                    "`/years/{i}/date` is {b} and `/years/{}/date` is {a}: {order}; list the \
-                     years oldest first, one financial year apart (same month and day one \
-                     calendar year later, or both the last day of their month); reorganise a \
-                     year of a different length in a separate call",
-                    i - 1
+                    "`/years/{i}/date` is missing: with more than one year, every year gives \
+                     its closing date, by which the years are ordered (R19); give the closing \
+                     date of every year"
                 ))
-                .at(format!("/years/{i}/date"), Reason::Conflict)
-                .between([format!("/years/{i}/date"), format!("/years/{}/date", i - 1)])
-                .fix(
-                    "list the years oldest first, one financial year apart, or reorganise a \
-                     year of a different length in a separate call",
-                ),
+                .at(format!("/years/{i}/date"), Reason::Missing)
+                .fix("give the closing date of every year"),
+            );
+        }
+        return false;
+    }
+    let order = chronological(input);
+    let mut distinct = true;
+    for pair in order.windows(2) {
+        let (i, j) = (pair[0], pair[1]);
+        let (Some(a), Some(b)) = (input.years[i].date, input.years[j].date) else {
+            continue;
+        };
+        // In chronological order, `j` is the later year, or the later entry of the same date.
+        let (problem, fix) = if a == b {
+            distinct = false;
+            (
+                format!("two years have the same date {a}"),
+                "give each year its own closing date, or remove the repeated year",
+            )
+        } else if consecutive(a, b) {
+            continue;
+        } else {
+            (
+                format!("in chronological order {a} and {b} are not one financial year apart"),
+                "give years one financial year apart, or reorganise a year of a different \
+                 length in a separate call",
+            )
+        };
+        f.push(
+            invalid(format!(
+                "`/years/{j}/date` is {b} and `/years/{i}/date` is {a}: {problem}; consecutive \
+                 years are one financial year apart (same month and day one calendar year \
+                 later, or both the last day of their month) (R20)"
+            ))
+            .at(format!("/years/{j}/date"), Reason::Conflict)
+            .between([format!("/years/{j}/date"), format!("/years/{i}/date")])
+            .fix(fix),
+        );
+    }
+    distinct
+}
+
+/// R22: each entry names a year by its date, and no two entries have the same `kind`,
+/// `label` and `date`.
+fn adjustment_dates(input: &ReorganiseInput, f: &mut Found) {
+    let dates: Vec<Date> = chronological(input)
+        .into_iter()
+        .filter_map(|i| input.years[i].date)
+        .collect();
+    let expected: Vec<String> = dates.iter().map(Date::to_string).collect();
+    for (k, adj) in input.adjustments.iter().enumerate() {
+        let at = format!("/adjustments/{k}/date");
+        match adj.date() {
+            None if !dates.is_empty() => f.push(
+                invalid(format!(
+                    "`{at}` is missing: the entry names its year by the year's closing date \
+                     (R22); give one of the dates of `years`"
+                ))
+                .at(at, Reason::Missing)
+                .expected(expected.clone())
+                .fix("give the date of the year the adjustment applies to"),
+            ),
+            Some(d) if dates.is_empty() => f.push(
+                invalid(format!(
+                    "`{at}` is {d}, but the single year has no date: an entry names its year \
+                     by the year's closing date (R22); give the date in `/years/0/date`, or \
+                     remove it from the entry"
+                ))
+                .at(at, Reason::Conflict)
+                .between([format!("/adjustments/{k}/date"), "/years/0/date".to_owned()])
+                .fix("give the year's date in `/years/0/date`, or remove the entry's date"),
+            ),
+            Some(d) if !dates.contains(&d) => f.push(
+                invalid(format!(
+                    "`{at}` is {d}, which is the date of no year: an entry names its year by \
+                     the year's closing date (R22); give one of the dates of `years`"
+                ))
+                .at(at, Reason::Enum)
+                .expected(expected.clone())
+                .fix("give one of the dates of `years`"),
+            ),
+            _ => {}
+        }
+        if let Some(first) = input.adjustments[..k].iter().position(|other| {
+            other.kind() == adj.kind() && other.label() == adj.label() && other.date() == adj.date()
+        }) {
+            let when = adj.date().map_or("the year".to_owned(), |d| d.to_string());
+            f.push(
+                invalid(format!(
+                    "`/adjustments/{k}` repeats `/adjustments/{first}`: the same kind `{}`, \
+                     label '{}' and date ({when}); give one entry per adjustment and year, or \
+                     another label to a different adjustment (R22)",
+                    adj.kind(),
+                    adj.label()
+                ))
+                .at(format!("/adjustments/{k}"), Reason::Duplicate)
+                .between([format!("/adjustments/{k}"), format!("/adjustments/{first}")])
+                .fix("give one entry per adjustment and year, or another label"),
             );
         }
     }
@@ -199,7 +298,7 @@ fn not_blank(at: &str, text: &str, fix: &str, f: &mut Found) {
     }
 }
 
-fn net(node: &Option<NetFixedAsset>, at: &str, f: &mut Found) {
+fn net(node: Option<&NetFixedAsset>, at: &str, f: &mut Found) {
     if let Some(n) = node {
         unsigned(&format!("{at}/total"), n.total, f);
         unsigned(&format!("{at}/gross"), n.gross, f);
@@ -207,8 +306,8 @@ fn net(node: &Option<NetFixedAsset>, at: &str, f: &mut Found) {
     }
 }
 
-fn maturity(node: &Option<WithMaturity>, at: &str, f: &mut Found) {
-    if let Some(n) = node {
+fn maturity<N: Maturing>(node: Option<&N>, at: &str, f: &mut Found) {
+    if let Some(n) = node.map(N::maturity) {
         unsigned(&format!("{at}/total"), n.total, f);
         unsigned(&format!("{at}/beyond_one_year"), n.beyond_one_year, f);
     }
@@ -221,8 +320,8 @@ fn statutory_balance_sheet(bs: &StatutoryBalanceSheet, at: &str, f: &mut Found) 
         bs.subscribed_capital_unpaid,
         f,
     );
-    net(&bs.intangible_assets, &p("intangible_assets"), f);
-    net(&bs.tangible_assets, &p("tangible_assets"), f);
+    net(bs.intangible_assets.as_deref(), &p("intangible_assets"), f);
+    net(bs.tangible_assets.as_deref(), &p("tangible_assets"), f);
     unsigned(&p("financial_fixed_assets"), bs.financial_fixed_assets, f);
     unsigned(&p("fixed_assets"), bs.fixed_assets, f);
     unsigned(&p("inventories"), bs.inventories, f);
@@ -232,7 +331,7 @@ fn statutory_balance_sheet(bs: &StatutoryBalanceSheet, at: &str, f: &mut Found) 
         trade,
         subscribed_capital_unpaid,
         prepayments_and_accrued_income,
-    }) = &bs.receivables
+    }) = bs.receivables.as_deref()
     {
         for (k, v) in [
             ("total", total),
@@ -255,7 +354,7 @@ fn statutory_balance_sheet(bs: &StatutoryBalanceSheet, at: &str, f: &mut Found) 
     unsigned(&p("cash"), bs.cash, f);
     unsigned(&p("current_assets"), bs.current_assets, f);
     maturity(
-        &bs.prepayments_and_accrued_income,
+        bs.prepayments_and_accrued_income.as_deref(),
         &p("prepayments_and_accrued_income"),
         f,
     );
@@ -268,7 +367,7 @@ fn statutory_balance_sheet(bs: &StatutoryBalanceSheet, at: &str, f: &mut Found) 
         statutory_reserves,
         negative_reserve_for_own_shares,
         ..
-    }) = &bs.equity
+    }) = bs.equity.as_deref()
     {
         for (k, v) in [
             ("share_capital", share_capital),
@@ -299,7 +398,7 @@ fn statutory_balance_sheet(bs: &StatutoryBalanceSheet, at: &str, f: &mut Found) 
         total,
         beyond_one_year,
         of_which_derivative_liabilities,
-    }) = &bs.provisions
+    }) = bs.provisions.as_deref()
     {
         unsigned(&p("provisions/total"), *total, f);
         unsigned(&p("provisions/beyond_one_year"), *beyond_one_year, f);
@@ -310,7 +409,7 @@ fn statutory_balance_sheet(bs: &StatutoryBalanceSheet, at: &str, f: &mut Found) 
         );
     }
     maturity(
-        &bs.employee_severance_indemnity,
+        bs.employee_severance_indemnity.as_deref(),
         &p("employee_severance_indemnity"),
         f,
     );
@@ -321,12 +420,16 @@ fn statutory_balance_sheet(bs: &StatutoryBalanceSheet, at: &str, f: &mut Found) 
         shareholder_loans,
         trade,
         accruals_and_deferred_income,
-    }) = &bs.payables
+    }) = bs.payables.as_deref()
     {
         unsigned(&p("payables/total"), *total, f);
         unsigned(&p("payables/beyond_one_year"), *beyond_one_year, f);
-        maturity(financial_debt, &p("payables/financial_debt"), f);
-        maturity(shareholder_loans, &p("payables/shareholder_loans"), f);
+        maturity(financial_debt.as_deref(), &p("payables/financial_debt"), f);
+        maturity(
+            shareholder_loans.as_deref(),
+            &p("payables/shareholder_loans"),
+            f,
+        );
         unsigned(&p("payables/trade"), *trade, f);
         unsigned(
             &p("payables/accruals_and_deferred_income"),
@@ -335,7 +438,7 @@ fn statutory_balance_sheet(bs: &StatutoryBalanceSheet, at: &str, f: &mut Found) 
         );
     }
     maturity(
-        &bs.accruals_and_deferred_income,
+        bs.accruals_and_deferred_income.as_deref(),
         &p("accruals_and_deferred_income"),
         f,
     );
@@ -464,6 +567,19 @@ fn reclassified_balance_sheet(bs: &ReclassifiedBalanceSheet, at: &str, f: &mut F
             _ => {}
         }
     }
+    if let Some(b) = &bs.current_non_current {
+        for (k, v) in [
+            ("fixed_assets", b.fixed_assets),
+            ("current_assets", b.current_assets),
+            ("inventories", b.inventories),
+            ("cash", b.cash),
+            ("total_assets", b.total_assets),
+            ("current_liabilities", b.current_liabilities),
+            ("non_current_liabilities", b.non_current_liabilities),
+        ] {
+            unsigned(&p(&format!("current_non_current/{k}")), v, f);
+        }
+    }
     if let Some(nfp) = &bs.net_financial_position {
         if let Some(pos) = &nfp.position {
             unsigned(
@@ -504,8 +620,9 @@ fn reclassified_income_statement(is: &ReclassifiedIncomeStatement, at: &str, f: 
     }
 }
 
-/// R5, R10, R21: the list of amounts, the label and reason, the signs, the current part of a
-/// lease liability within the liability, and no amount for a reclassified entry.
+/// R5, R10, R21, R22: the label and reason, the signs, the current part of a lease liability
+/// within the liability, the interest cost of a severance indemnity only, and no entry for a
+/// reclassified year.
 fn adjustment(input: &ReorganiseInput, k: usize, adj: &Adjustment, f: &mut Found) {
     let at = format!("/adjustments/{k}");
     not_blank(
@@ -520,77 +637,48 @@ fn adjustment(input: &ReorganiseInput, k: usize, adj: &Adjustment, f: &mut Found
         "state why the adjustment is made (R10)",
         f,
     );
-    if let Adjustment::Investing(a) = adj {
-        if let Some(related) = &a.related_non_operating_asset {
-            not_blank(
-                &format!("{at}/related_non_operating_asset"),
-                related,
-                "name the non-operating asset, or remove the field",
-                f,
-            );
+    match adj {
+        Adjustment::Investing(a) => {
+            if let Some(related) = &a.related_non_operating_asset {
+                not_blank(
+                    &format!("{at}/related_non_operating_asset"),
+                    related,
+                    "name the non-operating asset, or remove the field",
+                    f,
+                );
+            }
         }
+        Adjustment::Lease(l) => {
+            lease_signs(l, &at, f);
+            f.check(lease_current_part(l, &at));
+        }
+        Adjustment::DebtLikeProvision(a) => interest_cost(a, &at, f),
+        _ => {}
     }
-    let n = input.years.len();
-    if adj.len() != n {
-        // The amounts cannot be read year by year: the rest of this adjustment is not checked.
-        f.push(
-            invalid(format!(
-                "`{at}/amounts` has {} entries for {n} years: give one entry per year, in the \
-                 order of `years`, with null where the adjustment does not apply",
-                adj.len()
-            ))
-            .at(format!("{at}/amounts"), Reason::Length)
-            .expected([format!("{n} entries, one per year")])
-            .fix("give one entry per year, with null where the adjustment does not apply"),
-        );
-        return;
-    }
+    unsigned(&format!("{at}/amount"), adj.amount(), f);
     for (i, year) in input.years.iter().enumerate() {
-        let amount = adj.amounts().and_then(|a| a[i]);
-        unsigned(&format!("{at}/amounts/{i}"), amount, f);
-        let lease = match adj {
-            Adjustment::Lease(l) => l.amounts[i].as_ref(),
-            _ => None,
-        };
-        if let Some(la) = lease {
-            lease_signs(la, &format!("{at}/amounts/{i}"), f);
-        }
-        if adj.applies_to(i) && year.reclassified.is_some() {
+        if year.reclassified.is_some() && year.date == adj.date() {
             f.push(
                 invalid(format!(
-                    "`{at}/amounts/{i}` is given for a reclassified entry: adjustments apply to \
-                     statutory entries only (R5); give the reclassified totals already \
-                     adjusted, and null here"
+                    "`{at}` is given for a reclassified entry (`/years/{i}`): adjustments apply \
+                     to statutory entries only (R5); give the reclassified totals already \
+                     adjusted, and remove the entry"
                 ))
-                .at(format!("{at}/amounts/{i}"), Reason::Requires)
-                .between([
-                    format!("{at}/amounts/{i}"),
-                    format!("/years/{i}/reclassified"),
-                ])
-                .fix("give null here, and the reclassified totals already adjusted"),
+                .at(at.clone(), Reason::Requires)
+                .between([at.clone(), format!("/years/{i}/reclassified")])
+                .fix("remove the entry, and give the reclassified totals already adjusted"),
             );
-        }
-        if let Some(la) = lease {
-            f.check(lease_current_part(la, &format!("{at}/amounts/{i}")));
-        }
-    }
-    if let Adjustment::DebtLikeProvision(a) = adj {
-        if let Some(costs) = &a.interest_cost {
-            interest_cost(a, costs, n, &at, f);
         }
     }
 }
 
-/// P2: the interest cost of the employee severance indemnity, one entry per year, zero or
-/// more, only with `aggregate` `employee_severance_indemnity` and only where the adjustment
-/// applies; that it fits in B9 is checked when it is moved (R10).
-fn interest_cost(
-    a: &DebtLikeProvisionAdjustment,
-    costs: &[Option<Decimal>],
-    n: usize,
-    at: &str,
-    f: &mut Found,
-) {
+/// P2: the interest cost of the employee severance indemnity, zero or more, only with
+/// `aggregate` `employee_severance_indemnity`; that it fits in B9 is checked when it is moved
+/// (R10).
+fn interest_cost(a: &DebtLikeProvisionAdjustment, at: &str, f: &mut Found) {
+    let Some(cost) = a.interest_cost else {
+        return;
+    };
     if a.aggregate != ProvisionSource::EmployeeSeveranceIndemnity {
         f.push(
             invalid(format!(
@@ -603,41 +691,11 @@ fn interest_cost(
         );
         return;
     }
-    if costs.len() != n {
-        f.push(
-            invalid(format!(
-                "`{at}/interest_cost` has {} entries for {n} years: give one entry per year, in \
-                 the order of `years`, with null where it is not given",
-                costs.len()
-            ))
-            .at(format!("{at}/interest_cost"), Reason::Length)
-            .expected([format!("{n} entries, one per year")])
-            .fix("give one entry per year, with null where it is not given"),
-        );
-        return;
-    }
-    for (i, c) in costs.iter().enumerate() {
-        unsigned(&format!("{at}/interest_cost/{i}"), *c, f);
-        if c.is_some() && a.amounts[i].is_none() {
-            f.push(
-                invalid(format!(
-                    "`{at}/interest_cost/{i}` is given for a year where the adjustment does \
-                     not apply (`{at}/amounts/{i}` is null): the interest cost moves only with \
-                     a debt-like severance indemnity; give the amount, or null here"
-                ))
-                .at(format!("{at}/interest_cost/{i}"), Reason::Requires)
-                .between([
-                    format!("{at}/interest_cost/{i}"),
-                    format!("{at}/amounts/{i}"),
-                ])
-                .fix("give the amount of the adjustment for that year, or null here"),
-            );
-        }
-    }
+    unsigned(&format!("{at}/interest_cost"), Some(cost), f);
 }
 
 /// R21: every amount of a lease restatement is zero or more.
-fn lease_signs(la: &LeaseAmounts, at: &str, f: &mut Found) {
+fn lease_signs(la: &LeaseAdjustment, at: &str, f: &mut Found) {
     for (k, v) in [
         ("asset", la.asset),
         ("liability", la.liability),
@@ -653,7 +711,7 @@ fn lease_signs(la: &LeaseAmounts, at: &str, f: &mut Found) {
 
 /// R21: the current part of the lease liability is a part of it (`FM-E026` otherwise, as for
 /// any part within its whole).
-fn lease_current_part(la: &LeaseAmounts, at: &str) -> Result<()> {
+fn lease_current_part(la: &LeaseAdjustment, at: &str) -> Result<()> {
     if la.liability_current > la.liability {
         return Err(FairmarkError::StatementsDoNotReconcile(Box::new(
             Reconciliation {

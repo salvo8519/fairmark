@@ -642,8 +642,8 @@
           "file": "statements.reorganise/v3.json",
           "introduced_in": "unreleased",
           "output_file": "statements.reorganise/v3.output.json",
-          "output_sha256": "fa53ee0f96bca7b30772d1a999e1d228e3124e84761b20d1183c397911fe2298",
-          "sha256": "5cde4c33801f44da7181bb9be733925ba231376ff64781ebdbc593c34ca064d2"
+          "output_sha256": "8a37fe423ac5ce2bcebd7c6fcbecd08e3338c2e6e948797f213a9e377d0ba7c3",
+          "sha256": "f52464d3906ea70e53468a408c1158c9e2ecfb42fb1bfe1af37163478700fa0c"
         }
       }
     },

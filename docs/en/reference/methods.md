@@ -508,9 +508,10 @@ Reorganises statutory aggregates (art. 2424, 2425, abridged art. 2435-bis) or to
 
 | Input | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `years` | list of object | yes |  | One or more financial years, oldest first (R2), each in the `statutory` or the `reclassified` form. When two consecutive entries both have a `date`, the later must be one financial year after the earlier. |
-| `treatments` |  | no |  | Treatments stated once for the call, applied to every statutory year (R8, R9, R17). A treatment is needed only for an aggregate given and not zero. Default: none, except `write_downs_of_receivables` and `write_downs_of_fixed_assets`, which default to `operating`, filled in and listed in `meta.defaults_applied` whenever a statutory year gives an income statement (A4). Each treatment not given reads as not given; the `null` values of the schema default mean "not given", not a choice. |
-| `adjustments` | array \| null | no | `[]` | Labelled adjustments of Appendix C, stated once for the call, each with one amount per year (R10). They apply to statutory entries only. Default: none. |
+| `years` | list of object | yes |  | One or more financial years, in any order, each in the `statutory` or the `reclassified` form. The years are sorted by `date`, oldest first (R20); with more than one year every year gives its `date` (R19), and consecutive years in that order are one financial year apart. |
+| `amounts_unit` |  | no |  | Unit of every amount of the input and of the result: `units`, `thousands` or `millions` of the currency of the statements (art. 2423 c.c.). Echoed in `value.amounts_unit` and in the conventions; no amount is ever scaled (R25). Optional, no default: when not given, the result states that no unit was stated. |
+| `treatments` |  | no | `{}` | Treatments stated once for the call, applied to every statutory year (R8, R9, R17). A treatment is needed only for an aggregate given and not zero. Default: none, except `write_downs_of_receivables` and `write_downs_of_fixed_assets`, which default to `operating`, filled in and listed in `meta.defaults_applied` whenever a statutory year gives an income statement (A4). |
+| `adjustments` | array \| null | no | `[]` | Labelled adjustments of Appendix C, one entry per adjustment and year, each with the `date` of its year (R22). A year with no entry has no such adjustment. They apply to statutory entries only. Default: none. |
 
 ## `ratios.profitability`
 

@@ -747,6 +747,49 @@ impl FairmarkError {
         })
     }
 
+    /// The error with every text that names a field, its report and its message, rewritten by
+    /// `rename`: `statements.reorganise` names a node given as one decimal by the node's own
+    /// pointer, never by the pointer of its total (SPEC-0014 R24).
+    pub(crate) fn rename_pointers(self, rename: &dyn Fn(&str) -> String) -> Self {
+        let all = |v: Vec<String>| v.iter().map(|p| rename(p)).collect::<Vec<_>>();
+        match self {
+            Self::Several(several) => Self::Several(Box::new(Several(
+                several
+                    .0
+                    .into_iter()
+                    .map(|e| e.rename_pointers(rename))
+                    .collect(),
+            ))),
+            Self::Detailed(d) => {
+                let Detailed { error, details } = *d;
+                Self::Detailed(Box::new(Detailed {
+                    error: error.rename_pointers(rename),
+                    details: Details {
+                        pointer: details.pointer.as_deref().map(rename),
+                        pointers: all(details.pointers),
+                        reason: details.reason,
+                        expected: details.expected,
+                        fix: details.fix.as_deref().map(rename),
+                        missing_any_of: details.missing_any_of.into_iter().map(all).collect(),
+                        reads: all(details.reads),
+                    },
+                }))
+            }
+            Self::InvalidInput(message) => Self::InvalidInput(rename(&message)),
+            Self::StatementsDoNotReconcile(r) => {
+                let r = *r;
+                Self::StatementsDoNotReconcile(Box::new(Reconciliation {
+                    left_name: rename(&r.left_name),
+                    right_name: rename(&r.right_name),
+                    fix: rename(&r.fix),
+                    pointers: all(r.pointers),
+                    ..r
+                }))
+            }
+            other => other,
+        }
+    }
+
     fn with(self, f: impl FnOnce(&mut Details)) -> Self {
         match self {
             Self::Detailed(mut d) => {

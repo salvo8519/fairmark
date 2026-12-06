@@ -360,8 +360,6 @@ fn a_minus_b(is: &StatutoryIncomeStatement, base: &str) -> Result<Partial> {
 
 /// The items of one statutory year as read.
 struct Year<'a> {
-    /// Position of the year in `years`.
-    index: usize,
     is: StatutoryIncomeStatement,
     base: String,
     b10: B10,
@@ -738,15 +736,11 @@ fn c15_conventions(y: &Year, input: &ReorganiseInput, i: usize, ex: &mut Explain
         )),
         C15Place::Investing => {}
     }
-    for (k, adj) in input.adjustments.iter().enumerate() {
+    for (k, adj) in input.adjustments_of(i) {
         if let Adjustment::DebtLikeProvision(a) = adj {
-            let applies = a.amounts.get(i).copied().flatten().is_some();
-            let cost = a
-                .interest_cost
-                .as_ref()
-                .and_then(|c| c.get(i).copied().flatten());
+            let cost = a.interest_cost;
             if let (true, Some(cost)) = (
-                a.aggregate == ProvisionSource::EmployeeSeveranceIndemnity && applies,
+                a.aggregate == ProvisionSource::EmployeeSeveranceIndemnity,
                 cost,
             ) {
                 ex.convention(format!(
@@ -758,14 +752,11 @@ fn c15_conventions(y: &Year, input: &ReorganiseInput, i: usize, ex: &mut Explain
                     a.label
                 ));
             }
-            if a.aggregate == ProvisionSource::EmployeeSeveranceIndemnity
-                && applies
-                && cost.is_none()
-            {
+            if a.aggregate == ProvisionSource::EmployeeSeveranceIndemnity && cost.is_none() {
                 ex.convention(format!(
                     "year {name}: adjustment {k} '{}' treats the employee severance indemnity \
                      as debt-like without its interest cost: the revaluation stays in personnel \
-                     costs (B9) and EBITDA; give `/adjustments/{k}/interest_cost/{i}` to move it \
+                     costs (B9) and EBITDA; give `/adjustments/{k}/interest_cost` to move it \
                      to the financing result (P2)",
                     a.label
                 ));
@@ -1013,51 +1004,38 @@ fn adjustments(
         applied: Vec::new(),
         checks: BTreeMap::new(),
     };
-    for (k, adj) in input.adjustments.iter().enumerate() {
+    for (k, adj) in input.adjustments_of(i) {
         let (agg, amount, at, target, related) = match adj {
-            Adjustment::Investing(a) => match a.amounts.get(i).copied().flatten() {
-                Some(v) => (
-                    Agg::from(a.aggregate),
-                    v,
-                    format!("/adjustments/{k}/amounts/{i}"),
-                    Destination::InvestingResult,
-                    a.related_non_operating_asset.clone(),
-                ),
-                None => continue,
-            },
-            Adjustment::NonRecurring(a) => match a.amounts.get(i).copied().flatten() {
-                Some(v) => (
-                    Agg::from(a.aggregate),
-                    v,
-                    format!("/adjustments/{k}/amounts/{i}"),
-                    Destination::NonRecurringResult,
-                    None,
-                ),
-                None => continue,
-            },
-            Adjustment::Lease(a) => match a.amounts.get(i).cloned().flatten() {
-                Some(la) => (
-                    Agg::UseOfThirdPartyAssets,
-                    la.payments,
-                    format!("/adjustments/{k}/amounts/{i}/payments"),
-                    Destination::RemovedByRestatement,
-                    None,
-                ),
-                None => continue,
-            },
+            Adjustment::Investing(a) => (
+                Agg::from(a.aggregate),
+                a.amount,
+                format!("/adjustments/{k}/amount"),
+                Destination::InvestingResult,
+                a.related_non_operating_asset.clone(),
+            ),
+            Adjustment::NonRecurring(a) => (
+                Agg::from(a.aggregate),
+                a.amount,
+                format!("/adjustments/{k}/amount"),
+                Destination::NonRecurringResult,
+                None,
+            ),
+            Adjustment::Lease(a) => (
+                Agg::UseOfThirdPartyAssets,
+                a.payments,
+                format!("/adjustments/{k}/payments"),
+                Destination::RemovedByRestatement,
+                None,
+            ),
             // P2: the interest cost of a debt-like severance indemnity leaves B9.
             Adjustment::DebtLikeProvision(a)
                 if a.aggregate == ProvisionSource::EmployeeSeveranceIndemnity =>
             {
-                match a
-                    .interest_cost
-                    .as_ref()
-                    .and_then(|c| c.get(i).copied().flatten())
-                {
+                match a.interest_cost {
                     Some(v) => (
                         Agg::PersonnelCosts,
                         v,
-                        format!("/adjustments/{k}/interest_cost/{i}"),
+                        format!("/adjustments/{k}/interest_cost"),
                         Destination::FinancingResult,
                         None,
                     ),
@@ -1146,16 +1124,14 @@ fn adjustments(
                 formula,
                 amount,
             );
-            mv.applied.push(AppliedAdjustment {
-                index: k,
-                kind: adj.kind(),
-                label: adj.label().to_owned(),
+            mv.applied.push(AppliedAdjustment::new(
+                k,
+                adj,
                 amount,
-                reason: adj.reason().to_owned(),
-                source: read[0].clone(),
+                read[0].clone(),
                 target,
                 line,
-            });
+            ));
             Partial::Known(amount)
         } else {
             notes.convention(if lease {
@@ -1197,11 +1173,8 @@ fn adjustments(
                 agg,
                 amount: took,
             }),
-            Adjustment::Lease(a) => {
-                let la = a.amounts[i].clone().ok_or(FairmarkError::Internal(
-                    "statements: lease amounts of the year",
-                ))?;
-                let at = format!("/adjustments/{k}/amounts/{i}");
+            Adjustment::Lease(la) => {
+                let at = format!("/adjustments/{k}");
                 for (line, v, target) in [
                     (
                         "depreciation",
@@ -1220,16 +1193,14 @@ fn adjustments(
                         format!("as given; reason: {}", adj.reason()),
                         v,
                     );
-                    mv.applied.push(AppliedAdjustment {
-                        index: k,
-                        kind: adj.kind(),
-                        label: adj.label().to_owned(),
-                        amount: v,
-                        reason: adj.reason().to_owned(),
-                        source: format!("{at}/{line}"),
+                    mv.applied.push(AppliedAdjustment::new(
+                        k,
+                        adj,
+                        v,
+                        format!("{at}/{line}"),
                         target,
-                        line: Some(line),
-                    });
+                        Some(line),
+                    ));
                 }
                 mv.leases.push(LeaseLines {
                     index: k,
@@ -1662,14 +1633,14 @@ fn reconciliations(
         nr_lines.push((
             m.index,
             format!("{} (non-recurring part of {})", m.label, m.agg.reference()),
-            vec![format!("/adjustments/{}/amounts/{}", m.index, y.index)],
+            vec![format!("/adjustments/{}/amount", m.index)],
             Partial::sum(&[(sign, &m.amount)])?,
         ));
     }
     let mut lease_lines: Vec<Line> = Vec::new();
     for ls in &mv.leases {
         // The amounts actually read (review of round 2).
-        let at = format!("/adjustments/{}/amounts/{}", ls.index, y.index);
+        let at = format!("/adjustments/{}", ls.index);
         lease_lines.push((
             ls.index,
             format!("{} (lease payments removed from B8)", ls.label),
@@ -1690,10 +1661,7 @@ fn reconciliations(
                 "{} (interest cost of the employee severance indemnity removed from B9)",
                 m.label
             ),
-            vec![format!(
-                "/adjustments/{}/interest_cost/{}",
-                m.index, y.index
-            )],
+            vec![format!("/adjustments/{}/interest_cost", m.index)],
             m.amount.clone(),
         ));
     }
@@ -1741,7 +1709,7 @@ fn reconciliations(
         moves.push((
             m.index,
             format!("{} (investing part of {})", m.label, m.agg.reference()),
-            vec![format!("/adjustments/{}/amounts/{}", m.index, y.index)],
+            vec![format!("/adjustments/{}/amount", m.index)],
             Partial::sum(&[(sign, &m.amount)])?,
         ));
     }
@@ -1829,7 +1797,6 @@ pub(crate) fn statutory(
             != Some(WriteDownsOfFixedAssets::Investing),
         stated,
         c15: C15Place::of(input, i),
-        index: i,
     };
     if y.b10.grouped && !y.operating_wdfa {
         ex.convention(format!(
@@ -1875,7 +1842,7 @@ pub(crate) fn statutory(
             vec!["operating", "non_operating", "financial_asset"],
         );
     }
-    let mut out = Outputs::new(i, permits);
+    let mut out = Outputs::new(permits);
     let b = "income_statement";
     let income_statement = IncomeStatement {
         revenue: out.amount(b, "revenue", &l.revenue),
@@ -2233,7 +2200,7 @@ pub(crate) fn reclassified(
     )?;
 
     let statutory = Partial::unavailable();
-    let mut out = Outputs::new(i, BTreeMap::new());
+    let mut out = Outputs::new(BTreeMap::new());
     let b = "income_statement";
     let income_statement = IncomeStatement {
         revenue: out.amount(b, "revenue", &f(is.revenue, "revenue")),

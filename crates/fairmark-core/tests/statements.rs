@@ -76,12 +76,29 @@ fn golden_input(name: &str) -> Value {
     case["input"].clone()
 }
 
+/// The input with every adjustment entry that gives no date dated with the year, when the
+/// input has a single dated year: the cases of SPEC-0005 state one year, and an entry names its
+/// year by its date (SPEC-0014 R22).
+fn dated(input: &Value) -> Value {
+    let mut input = input.clone();
+    let date = match input["years"].as_array() {
+        Some(years) if years.len() == 1 => years[0]["date"].clone(),
+        _ => Value::Null,
+    };
+    if let (Some(date), Some(entries)) = (date.as_str(), input["adjustments"].as_array_mut()) {
+        for e in entries.iter_mut().filter(|e| e.get("date").is_none()) {
+            e["date"] = json!(date);
+        }
+    }
+    input
+}
+
 fn run(input: &Value) -> Value {
-    fairmark_core::run(METHOD, &input.to_string()).unwrap_or_else(|e| panic!("{e}"))
+    fairmark_core::run(METHOD, &dated(input).to_string()).unwrap_or_else(|e| panic!("{e}"))
 }
 
 fn err(input: &Value) -> fairmark_core::FairmarkError {
-    fairmark_core::run(METHOD, &input.to_string()).expect_err("an error")
+    fairmark_core::run(METHOD, &dated(input).to_string()).expect_err("an error")
 }
 
 fn dec(v: &Value) -> Decimal {
@@ -100,7 +117,7 @@ fn conventions(out: &Value) -> String {
 fn bridge_items_are_accepted_by_dcf_fcff_unchanged() {
     let mut input = golden_input("balance-sheet-ordinary");
     input["adjustments"] = json!([{"kind": "debt_like_provision", "label": "Provision for litigation",
-        "reason": "Settlement expected in cash", "aggregate": "provisions", "amounts": ["20000"]}]);
+        "reason": "Settlement expected in cash", "aggregate": "provisions", "amount": "20000"}]);
     let out = run(&input);
     let bs = &out["value"]["years"][0]["balance_sheet"];
     let sources = &bs["sources"];
@@ -238,21 +255,21 @@ fn balanced(a: &[i64], choices: &[usize]) -> Value {
             "derivative_liabilities": dvd},
         "adjustments": [
             {"kind": "non_operating_asset", "label": "Idle plant", "reason": "Not used",
-             "aggregate": "tangible_assets", "amounts": [s(part(b2, 5))]},
+             "aggregate": "tangible_assets", "amount": s(part(b2, 5))},
             {"kind": "financial_receivable", "label": "Loan to affiliate", "reason": "Financing",
-             "maturity": "beyond_one_year", "amounts": [s(part(c2, 6))]},
+             "maturity": "beyond_one_year", "amount": s(part(c2, 6))},
             {"kind": "operating_cash", "label": "Minimum cash", "reason": "Operations",
-             "amounts": [s(part(c4, 7))]},
+             "amount": s(part(c4, 7))},
             {"kind": "accrued_interest", "label": "Accrued interest", "reason": "Cost of debt",
-             "amounts": [s(part(e, 8))]},
+             "amount": s(part(e, 8))},
             {"kind": "tax_instalments", "label": "Tax instalments", "reason": "Deferred taxes",
-             "maturity": "beyond_one_year", "amounts": [s(part(other, 9))]},
+             "maturity": "beyond_one_year", "amount": s(part(other, 9))},
             {"kind": "non_current_trade_payables", "label": "Extended supplier", "reason": "Financing",
-             "amounts": [s(part(other, 10))]},
+             "amount": s(part(other, 10))},
             {"kind": "debt_like_provision", "label": "Litigation", "reason": "Cash settlement",
-             "aggregate": "employee_severance_indemnity", "amounts": [s(part(tfr, 11))]},
+             "aggregate": "employee_severance_indemnity", "amount": s(part(tfr, 11))},
             {"kind": "dividends_declared", "label": "Dividend", "reason": "Declared",
-             "amounts": [s(part(equity.max(0), 12))]}
+             "amount": s(part(equity.max(0), 12))}
         ]
     })
 }
@@ -297,7 +314,7 @@ proptest! {
         let mut input = golden_input("balance-sheet-ordinary");
         let base = run(&input);
         input["adjustments"] = json!([{"kind": "non_operating_asset", "label": "Idle plant",
-            "reason": "Not used", "aggregate": "tangible_assets", "amounts": [moved.to_string()]}]);
+            "reason": "Not used", "aggregate": "tangible_assets", "amount": moved.to_string()}]);
         let out = run(&input);
         let (b, o) = (&base["value"]["years"][0]["balance_sheet"], &out["value"]["years"][0]["balance_sheet"]);
         let m = Decimal::from(moved);
@@ -375,19 +392,18 @@ fn income_statement_adjustments_are_applied() {
     for (adj, target) in [
         (
             json!({"kind": "investing", "label": "Rent", "reason": "Investment property",
-               "aggregate": "other_revenue_and_income", "amounts": ["1000"]}),
+               "aggregate": "other_revenue_and_income", "amount": "1000"}),
             "investing_result",
         ),
         (
             json!({"kind": "non_recurring", "label": "Gain", "reason": "Disposal",
-               "aggregate": "revenue", "amounts": ["1000"]}),
+               "aggregate": "revenue", "amount": "1000"}),
             "non_recurring_result",
         ),
         (
             json!({"kind": "lease", "label": "Head office", "reason": "IFRS 16 view",
-               "amounts": [{"asset": "1", "liability": "1", "liability_current": "0",
-                            "prepayment": "0", "payments": "0", "depreciation": "0",
-                            "interest": "0"}]}),
+               "asset": "1", "liability": "1", "liability_current": "0",
+               "prepayment": "0", "payments": "0", "depreciation": "0", "interest": "0"}),
             "operating_fixed_assets",
         ),
     ] {
@@ -395,7 +411,7 @@ fn income_statement_adjustments_are_applied() {
         input["adjustments"] = json!([adj]);
         let out = run(&input);
         let applied = &out["value"]["years"][0]["adjustments_applied"];
-        assert_eq!(applied[0]["index"], 0, "{applied}");
+        assert_eq!(applied[0]["input_pointer"], "/adjustments/0", "{applied}");
         assert_eq!(applied[0]["target"], target, "{applied}");
         check_income_statement(&out, &input);
     }
@@ -410,7 +426,7 @@ fn a_non_recurring_adjustment_of_d18_or_d19_is_refused_with_its_reason() {
     ] {
         let mut input = golden_input("balance-sheet-ordinary");
         input["adjustments"] = json!([{"kind": "non_recurring", "label": "Impairment",
-            "reason": "One-off", "aggregate": aggregate, "amounts": ["1"]}]);
+            "reason": "One-off", "aggregate": aggregate, "amount": "1"}]);
         let e = err(&input);
         assert_eq!(e.code(), "FM-E001");
         let msg = e.to_string();
@@ -677,8 +693,11 @@ fn reclassified_outputs_of_the_statutory_form_are_explained_not_pointed_at() {
     let conv = conventions(&out);
     assert!(
         conv.contains(
-            "year 2024: the current and non-current block (except inventories) and \
-                       the composition of the net financial position need the statutory form"
+            "year 2024: the current and non-current block is not given \
+             (`/years/0/reclassified/balance_sheet/current_non_current`): its outputs other \
+             than inventories are not computed"
+        ) && conv.contains(
+            "year 2024: the composition of the net financial position needs the statutory form"
         ),
         "{conv}"
     );
@@ -1277,7 +1296,7 @@ fn conventions_state_the_order_assumed_and_the_treatment_not_needed() {
     let out = run(&input);
     let conv = conventions(&out);
     for text in [
-        "no date given: the order of `years` is taken as oldest first",
+        "years in chronological order: `/years/0`, one year without a date (R19)",
         "financial fixed assets (B.III) are zero: no treatment is needed",
         "missing inputs are never taken as zero",
         "checks are exact, with no tolerance",
@@ -1309,7 +1328,7 @@ fn every_applicable_convention_is_stated() {
         "years": [statutory, reclassified],
         "treatments": golden_input("balance-sheet-ordinary")["treatments"],
         "adjustments": [{"kind": "operating_cash", "label": "Minimum cash",
-            "reason": "Operations", "amounts": ["10", null]}],
+            "reason": "Operations", "date": "2023-12-31", "amount": "10"}],
     });
     let out = run(&input);
     let conv = conventions(&out);
@@ -1346,7 +1365,7 @@ fn every_applicable_convention_is_stated() {
             "adjustment 0 'Minimum cash' not applied to 2023: its source `{b}/cash` is missing"
         ),
         "treatments and adjustments do not apply to the reclassified entries: 2024",
-        "year 2024: the current and non-current block (except inventories)",
+        "year 2024: the current and non-current block is not given",
         // The income statement (R16 to R20, Decision 17).
         "income statement by nature reorganised into the layers of Appendix B.2 (R16)",
         "D18 and D19 in the investing result; B10 c below EBITDA with depreciation and amortisation \
@@ -1374,16 +1393,6 @@ fn an_entry_with_no_form_states_no_statutory_convention() {
     ] {
         assert!(!conv.contains(text), "'{text}' in {conv}");
     }
-}
-
-#[test]
-fn an_adjustment_that_does_not_apply_to_a_year_is_reported() {
-    let out = run(&golden_input("adjustment-dividends-declared"));
-    let conv = conventions(&out);
-    assert!(
-        conv.contains("adjustment 0 'Dividend declared on the 2024 profit' does not apply to 2023"),
-        "{conv}"
-    );
 }
 
 // ---------------------------------------------------------------- income statement (PR 2)
@@ -1536,11 +1545,11 @@ fn random_income_statement(a: &[i64], choices: &[usize]) -> Value {
         "treatments": treatments,
         "adjustments": [
             {"kind": "investing", "label": "Rent", "reason": "Investment property",
-             "aggregate": "other_revenue_and_income", "amounts": [s(part(a5, 8))]},
+             "aggregate": "other_revenue_and_income", "amount": s(part(a5, 8))},
             {"kind": "investing", "label": "Upkeep", "reason": "Investment property",
-             "aggregate": "other_operating_expenses", "amounts": [s(part(b14, 9))]},
+             "aggregate": "other_operating_expenses", "amount": s(part(b14, 9))},
             {"kind": "non_recurring", "label": "One-off", "reason": "art. 2427 n. 13",
-             "aggregate": nr_key, "amounts": [s(part(nr_amount, 10))]},
+             "aggregate": nr_key, "amount": s(part(nr_amount, 10))},
         ]
     })
 }
@@ -1586,7 +1595,7 @@ proptest! {
             ["depreciation_and_write_downs"]["write_downs_of_receivables"]);
         let moved: Decimal = input["adjustments"].as_array().unwrap().iter()
             .filter(|a| a["aggregate"] == "write_downs_of_receivables")
-            .map(|a| dec(&a["amounts"][0])).sum();
+            .map(|a| dec(&a["amount"])).sum();
         prop_assert_eq!(dec(&x["operating_profit"]) - dec(&y["operating_profit"]), d10 - moved);
     }
 
@@ -1631,7 +1640,7 @@ proptest! {
         input["adjustments"].as_array_mut().unwrap().push(json!({
             "kind": "debt_like_provision", "label": "Severance indemnity",
             "reason": "Treated as debt", "aggregate": "employee_severance_indemnity",
-            "amounts": ["0"], "interest_cost": [cost.to_string()]}));
+            "amount": "0", "interest_cost": cost.to_string()}));
         let after = run(&input);
         check_income_statement(&after, &input);
         let (x, y) = (&before["value"]["years"][0]["income_statement"],
@@ -1644,34 +1653,26 @@ proptest! {
     }
 }
 
-/// P2: an interest cost is refused on provisions B, for a year where the adjustment does not
-/// apply, and above what remains of B9.
+/// P2: an interest cost is refused on provisions B and above what remains of B9. An entry
+/// exists only for a year where the adjustment applies (SPEC-0014 R22).
 #[test]
 fn an_interest_cost_is_refused_where_it_cannot_apply() {
     let base = golden_input("severance-indemnity-interest-cost");
     let mut input = base.clone();
     input["adjustments"][0]["aggregate"] = json!("provisions");
-    input["adjustments"][0]["amounts"] = json!(["10000"]);
+    input["adjustments"][0]["amount"] = json!("10000");
     let e = err(&input);
     assert_eq!(e.code(), "FM-E001");
     assert!(
         e.to_string().contains("`/adjustments/0/interest_cost`"),
         "{e}"
     );
-    let mut input = base.clone();
-    input["adjustments"][0]["amounts"] = json!([null]);
-    let e = err(&input);
-    assert_eq!(e.code(), "FM-E001");
-    assert!(
-        e.to_string().contains("`/adjustments/0/interest_cost/0`"),
-        "{e}"
-    );
     let mut input = base;
-    input["adjustments"][0]["interest_cost"] = json!(["1000001"]);
+    input["adjustments"][0]["interest_cost"] = json!("1000001");
     let e = err(&input);
     assert_eq!(e.code(), "FM-E026");
     assert!(
-        e.to_string().contains("/adjustments/0/interest_cost/0"),
+        e.to_string().contains("/adjustments/0/interest_cost"),
         "{e}"
     );
 }
@@ -1845,15 +1846,15 @@ fn a_lease_restatement_keeps_the_identity_and_shows_its_lines() {
 fn a_lease_prepayment_within_receivables_leaves_receivables() {
     let mut input = golden_input("abridged-aggregates");
     input["adjustments"] = json!([{"kind": "lease", "label": "Head office lease",
-        "reason": "Financial method", "amounts": [{"asset": "240000", "liability": "200000",
+        "reason": "Financial method", "asset": "240000", "liability": "200000",
         "liability_current": "50000", "prepayment": "10000", "payments": "60000",
-        "depreciation": "40000", "interest": "8000"}]}]);
+        "depreciation": "40000", "interest": "8000"}]);
     let out = run(&input);
     check_identities(&out);
     let bs = &out["value"]["years"][0]["balance_sheet"];
     assert_eq!(bs["operating"]["operating_working_capital"], "670000");
     assert_eq!(bs["sources"]["equity"], "930000");
-    input["adjustments"][0]["amounts"][0]["prepayment"] = json!("30001");
+    input["adjustments"][0]["prepayment"] = json!("30001");
     let e = err(&input);
     assert_eq!(e.code(), "FM-E026");
     assert!(

@@ -1,5 +1,25 @@
 {
   "$defs": {
+    "AmountsUnit": {
+      "description": "Unit of the amounts of a call (R25): stated, echoed, never applied to a number.",
+      "oneOf": [
+        {
+          "const": "units",
+          "description": "Currency units, as in statements in euro units without decimals.",
+          "type": "string"
+        },
+        {
+          "const": "thousands",
+          "description": "Thousands of currency units, as allowed in the notes (art. 2423 c.c., sixth paragraph).",
+          "type": "string"
+        },
+        {
+          "const": "millions",
+          "description": "Millions of currency units.",
+          "type": "string"
+        }
+      ]
+    },
     "AppliedAdjustment": {
       "description": "One adjustment applied to a year (R11).",
       "properties": {
@@ -8,11 +28,9 @@
           "pattern": "^-?\\d+(\\.\\d+)?$",
           "type": "string"
         },
-        "index": {
-          "description": "Position of the adjustment in `adjustments`.",
-          "format": "uint",
-          "minimum": 0,
-          "type": "integer"
+        "input_pointer": {
+          "description": "JSON pointer of the adjustment entry in the input, `/adjustments/<k>` (SPEC-0014 R23).",
+          "type": "string"
         },
         "kind": {
           "description": "The kind of Appendix C, for example `operating_cash`.",
@@ -43,7 +61,7 @@
         }
       },
       "required": [
-        "index",
+        "input_pointer",
         "kind",
         "label",
         "amount",
@@ -914,7 +932,7 @@
           "type": "string"
         },
         "source_pointers": {
-          "description": "JSON pointers of the inputs actually read for it: an aggregate (both D18 and D19 when\nboth are read; the B10 a to c group when B10 c is read as none, with B10 a, b when\nB10 c is derived from them), or the amount of an adjustment for the year\n(`/adjustments/<k>/amounts/<i>`, its `payments` or `depreciation` for a lease,\n`/adjustments/<k>/interest_cost/<i>` for an interest cost).",
+          "description": "JSON pointers of the inputs actually read for it: an aggregate (both D18 and D19 when\nboth are read; the B10 a to c group when B10 c is read as none, with B10 a, b when\nB10 c is derived from them), or the amount of an adjustment for the year\n(`/adjustments/<k>/amount`, its `payments` or `depreciation` for a lease,\n`/adjustments/<k>/interest_cost` for an interest cost).",
           "items": {
             "type": "string"
           },
@@ -1082,6 +1100,10 @@
           "$ref": "#/$defs/IncomeStatement",
           "description": "The reorganised income statement (R16)."
         },
+        "input_pointer": {
+          "description": "JSON pointer of the year in the input, `/years/<i>` with the position given (R21).",
+          "type": "string"
+        },
         "label": {
           "description": "The year's label, as given.",
           "type": [
@@ -1102,6 +1124,7 @@
         }
       },
       "required": [
+        "input_pointer",
         "label",
         "date",
         "form",
@@ -1117,10 +1140,21 @@
   },
   "$id": "urn:fairmark:schema:statements.reorganise:v3:output",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "Output of `statements.reorganise` (version 2). The relations of R7 and R12 of every year are\nin `diagnostics.checks`, the outputs not computed in `diagnostics.not_computed` (SPEC-0012).",
+  "description": "Output of `statements.reorganise` (version 3). The relations of R7 and R12 of every year are\nin `diagnostics.checks`, the outputs not computed in `diagnostics.not_computed` (SPEC-0012);\ntheir pointers into the result use the chronological positions (SPEC-0014 R21).",
   "properties": {
+    "amounts_unit": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AmountsUnit"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The unit of every amount of the input and the result, as given in `amounts_unit`; null\nwhen not given. Never applied to a number (SPEC-0014 R25)."
+    },
     "years": {
-      "description": "One entry per input year, in the same order.",
+      "description": "One entry per input year, in chronological order, oldest first (SPEC-0014 R20, R21).",
       "items": {
         "$ref": "#/$defs/YearOutput"
       },
@@ -1128,7 +1162,8 @@
     }
   },
   "required": [
-    "years"
+    "years",
+    "amounts_unit"
   ],
   "title": "ReorganiseOutput",
   "type": "object",
