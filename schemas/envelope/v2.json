@@ -136,7 +136,9 @@
       "properties": {
         "code": {
           "description": "Stable error code, for example `FM-E004` (see the errors reference).",
-          "type": "string"
+          "pattern": "^FM-E[0-9]{3}$",
+          "type": "string",
+          "x-fairmark-codes": "urn:fairmark:schema:codes"
         },
         "expected": {
           "description": "What the field accepts. With `reason` `enum` or `unknown_field`, the literal values\n(the values of the enumeration, the fields of the object); with any other reason, short\ndescriptions of the accepted form, for example \"an amount greater than 0\". Empty when\nnot known.",
@@ -278,7 +280,9 @@
       "properties": {
         "code": {
           "description": "Stable error code, for example `FM-E004` (see the errors reference).",
-          "type": "string"
+          "pattern": "^FM-E[0-9]{3}$",
+          "type": "string",
+          "x-fairmark-codes": "urn:fairmark:schema:codes"
         },
         "errors": {
           "description": "Every error found, at least one, the first equal to the top level: the validation of\nthe input reports all the errors it finds, in a canonical order (by pointer, the entries\nwithout one first and array indices compared as numbers, then by code, then by\nmessage), which the order of the keys of the input does not change; an error raised\nduring the computation stops it and is the only entry.",
@@ -387,7 +391,7 @@
           "type": "string"
         },
         "envelope_version": {
-          "description": "Version of the envelope, an integer: 1 for `{method, value, explain, diagnostics,\nmeta}` (ADR 0014 G4).",
+          "description": "Version of the envelope `{method, value, explain, diagnostics, meta}`, an integer (ADR\n0014 G4): 2 since the code constraints and `number_format` of SPEC-0014 (R31).",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
@@ -414,6 +418,10 @@
         "method_version": {
           "description": "Version of the method implementation. Bumped on any numerical change.",
           "type": "string"
+        },
+        "number_format": {
+          "$ref": "#/$defs/NumberFormat",
+          "description": "The number format the decimal strings of the input were read in: the run option\n`number_format`, `standard` when it is not given (SPEC-0014 R36). Not an input field: it\nchanges neither `input_hash` nor `defaults_applied`."
         }
       },
       "required": [
@@ -422,6 +430,7 @@
         "method_version",
         "method_status",
         "input_hash",
+        "number_format",
         "arithmetic",
         "defaults_applied"
       ],
@@ -469,6 +478,14 @@
         "permitted"
       ],
       "type": "object"
+    },
+    "NumberFormat": {
+      "description": "The number format the decimal strings of the input were read in, the run option `number_format`: `standard` (1000.5) or `it` (Italian, 1.000,5).",
+      "enum": [
+        "standard",
+        "it"
+      ],
+      "type": "string"
     },
     "Permitted": {
       "additionalProperties": false,
@@ -586,7 +603,8 @@
     "WarningCode": {
       "description": "The code of a warning: FM-W and three digits, documented in docs/en/reference/warnings.md, never reused or renumbered. Clients accept codes they do not know.",
       "pattern": "^FM-W[0-9]{3}$",
-      "type": "string"
+      "type": "string",
+      "x-fairmark-codes": "urn:fairmark:schema:codes"
     }
   },
   "$id": "urn:fairmark:schema:envelope:v2",

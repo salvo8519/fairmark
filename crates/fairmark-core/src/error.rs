@@ -1068,6 +1068,7 @@ impl FairmarkError {
 #[schemars(rename = "FairmarkErrorEntry")]
 pub struct ErrorEntry {
     /// Stable error code, for example `FM-E004` (see the errors reference).
+    #[schemars(schema_with = "crate::codes::error_code_schema")]
     pub code: &'static str,
     /// What is wrong and, where known, how to fix it.
     pub message: String,
@@ -1131,6 +1132,7 @@ pub struct ErrorResponse {
 #[schemars(rename = "ErrorReport")]
 pub struct CompactErrorReport {
     /// Stable error code, for example `FM-E004` (see the errors reference).
+    #[schemars(schema_with = "crate::codes::error_code_schema")]
     pub code: &'static str,
     /// What is wrong and, where known, how to fix it.
     pub message: String,

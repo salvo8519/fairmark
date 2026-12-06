@@ -624,6 +624,7 @@ fn execute<M: Method>(input_json: &str, source: Source, options: &RunOptions) ->
             method_status: status_of(M::ID),
             evaluated_method_status: M::evaluated_method(&input).map(status_of),
             input_hash: sha256_hex(canonical.as_bytes()),
+            number_format: format,
             arithmetic: "decimal, 96-bit mantissa (28-29 significant digits)".to_owned(),
             defaults_applied: defaults,
         },

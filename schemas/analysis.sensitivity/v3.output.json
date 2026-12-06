@@ -28,7 +28,9 @@
       "properties": {
         "code": {
           "description": "Stable error code, for example `FM-E004` (see the errors reference).",
-          "type": "string"
+          "pattern": "^FM-E[0-9]{3}$",
+          "type": "string",
+          "x-fairmark-codes": "urn:fairmark:schema:codes"
         },
         "message": {
           "description": "What is wrong and, where known, how to fix it.",
