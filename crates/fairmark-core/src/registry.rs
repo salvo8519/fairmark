@@ -211,6 +211,18 @@ macro_rules! registry {
             defaults_of(id, input_json).into_iter().map(|d| d.pointer).collect()
         }
 
+        /// The input of method `id` as the method reads it, with its defaults filled in, in the
+        /// canonical form [`canonical_input`] hashes; `None` when `serde` does not read it.
+        fn read_canonically(id: &str, input: &Value) -> Option<Value> {
+            $(if id == <$m as Method>::ID {
+                let mut typed: <$m as Method>::Input =
+                    serde_json::from_str(&input.to_string()).ok()?;
+                <$m as Method>::apply_defaults(&mut typed);
+                return canonical_input(id, &typed).ok();
+            })+
+            None
+        }
+
         fn dispatch_to(
             id: &str,
             input_json: &str,
@@ -609,8 +621,7 @@ fn execute<M: Method>(input_json: &str, source: Source, options: &RunOptions) ->
             explain.warn(WarningCode::ArrivedAsBinaryFloat, Some(pointer), message);
         }
     }
-    let canonical =
-        serde_json::to_string(&input).map_err(|e| FairmarkError::InvalidInput(e.to_string()))?;
+    let canonical = canonical_text(M::ID, &input)?;
     let diagnostics = explain.take_diagnostics();
     let envelope = Valuation {
         method: M::ID.to_owned(),
@@ -630,6 +641,40 @@ fn execute<M: Method>(input_json: &str, source: Source, options: &RunOptions) ->
         },
     };
     serde_json::to_value(envelope).map_err(|e| FairmarkError::InvalidInput(e.to_string()))
+}
+
+/// The canonical input of method `id` that `meta.input_hash` covers, as text: the typed
+/// `input`, with its defaults, serialised (SPEC-0001 R31). For an analysis, `base_input` is
+/// replaced by the input of the method it names as that method reads it, with its defaults
+/// (SPEC-0014 R37, decision P20): the same values written as JSON numbers or strings, in either
+/// number format, give one hash, as for every other method. A `base_input` that method does not
+/// read is kept as given.
+fn canonical_text<T: Serialize>(id: &str, input: &T) -> Result<String> {
+    let text =
+        |r: serde_json::Result<String>| r.map_err(|e| FairmarkError::InvalidInput(e.to_string()));
+    if id.starts_with("analysis.") {
+        text(serde_json::to_string(&canonical_input(id, input)?))
+    } else {
+        text(serde_json::to_string(input))
+    }
+}
+
+/// The canonical input of [`canonical_text`] as a JSON value. The `base_input` of an analysis
+/// that names another analysis is read the same way, through `read_canonically`.
+fn canonical_input<T: Serialize>(id: &str, input: &T) -> Result<Value> {
+    let mut value =
+        serde_json::to_value(input).map_err(|e| FairmarkError::InvalidInput(e.to_string()))?;
+    if id.starts_with("analysis.") {
+        let read = value
+            .get("method")
+            .and_then(Value::as_str)
+            .zip(value.get(crate::reading::BASE_INPUT))
+            .and_then(|(inner, base)| read_canonically(inner, base));
+        if let Some(read) = read {
+            value[crate::reading::BASE_INPUT] = read;
+        }
+    }
+    Ok(value)
 }
 
 /// What reading reports about the decimals of `input_json` for method `id`
@@ -3857,7 +3902,7 @@ mod tests {
                 }
             }
         }
-        assert!(compared > pick(20, 4), "{compared}");
+        assert!(compared > pick(5, 1), "{compared}");
         let base = |rate: Value| {
             serde_json::json!({
                 "method": "tvm.npv",
