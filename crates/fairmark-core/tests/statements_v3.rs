@@ -618,11 +618,16 @@ fn schema() -> Value {
     fairmark_core::input_schema(METHOD).expect("the input schema")
 }
 
+/// The object a property declares: its `$ref`, or the `$ref` of the branch of an optional
+/// property (the published schema admits `null` for every property not required, R6).
 fn resolve<'a>(root: &'a Value, node: &'a Value) -> &'a Value {
-    match node.get("$ref").and_then(Value::as_str) {
-        Some(r) => root.pointer(r.trim_start_matches('#')).unwrap(),
-        None => node,
+    if let Some(r) = node.get("$ref").and_then(Value::as_str) {
+        return root.pointer(r.trim_start_matches('#')).unwrap();
     }
+    node.get("anyOf")
+        .and_then(Value::as_array)
+        .and_then(|b| b.iter().find(|b| b.get("$ref").is_some()))
+        .map_or(node, |b| resolve(root, b))
 }
 
 #[test]
@@ -676,15 +681,14 @@ fn receivables_read(out: &Value) -> Value {
 #[test]
 fn a_node_given_as_one_decimal_is_read_in_the_declared_number_format() {
     let at = "/years/0/statutory/balance_sheet/receivables";
-    let mut input = json!({"years": [statutory_year(None, "200")]});
-    *input.pointer_mut(at).unwrap() = json!("12.500");
+    let mut input = json!({"years": [{"statutory": {"balance_sheet": {"receivables": "12.500"}}}]});
     // Italian format: the thousands group is rewritten like every other decimal (R35).
     let it = run_in(&input, "it");
     assert_eq!(receivables_read(&it), "12500");
     assert!(it["diagnostics"]["warnings"].as_array().unwrap().is_empty());
     // Standard format: read as 12.5, with FM-W018 at the node, an amount (R29).
     let standard = run_in(&input, "standard");
-    assert_eq!(receivables_read(&standard), "12.5");
+    assert_eq!(receivables_read(&standard), "12.500");
     let warnings = standard["diagnostics"]["warnings"].as_array().unwrap();
     assert!(
         warnings

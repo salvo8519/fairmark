@@ -2436,7 +2436,9 @@ impl UnknownKeys<'_> {
         Some(schema)
     }
 
-    /// True for the schema of a decimal (or of an optional decimal) of an input.
+    /// True for the schema of a decimal (or of an optional decimal) of an input, or of a field
+    /// whose only branch that accepts a string is a decimal: a node with a total and parts
+    /// given as one decimal (SPEC-0014 R24) is read, rewritten and warned as a decimal.
     fn is_decimal(&self, schema: &Value) -> bool {
         let schema = self.resolve(schema);
         if schema.get("pattern").and_then(Value::as_str)
@@ -2446,7 +2448,26 @@ impl UnknownKeys<'_> {
         }
         let branches = self.branches(&schema);
         let values: Vec<&Value> = branches.iter().filter(|b| !has_type(b, "null")).collect();
-        !values.is_empty() && values.iter().all(|b| self.is_decimal(b))
+        (!values.is_empty() && values.iter().all(|b| self.is_decimal(b)))
+            || self
+                .string_branch(&schema)
+                .is_some_and(|b| self.is_decimal(&b))
+    }
+
+    /// The only branch of a choice that accepts a string, when every other branch but `null`
+    /// is an object: the branch a string given at the field is read with (SPEC-0014 R24).
+    fn string_branch(&self, schema: &Value) -> Option<Value> {
+        let branches = self.branches(schema);
+        let values: Vec<&Value> = branches.iter().filter(|b| !has_type(b, "null")).collect();
+        let (strings, others): (Vec<&Value>, Vec<&Value>) = values
+            .into_iter()
+            .partition(|b| has_type(b, "string") || b.get("pattern").is_some());
+        match strings.as_slice() {
+            [one] if !others.is_empty() && others.iter().all(|b| self.object_like(b)) => {
+                Some((*one).clone())
+            }
+            _ => None,
+        }
     }
 
     /// True for the schema of an amount field (SPEC-0014 R29): it carries [`UNIT_ANNOTATION`]
@@ -2464,7 +2485,10 @@ impl UnknownKeys<'_> {
         }
         let branches = self.branches(&schema);
         let values: Vec<&Value> = branches.iter().filter(|b| !has_type(b, "null")).collect();
-        !values.is_empty() && values.iter().all(|b| self.is_amount(b))
+        (!values.is_empty() && values.iter().all(|b| self.is_amount(b)))
+            || self
+                .string_branch(&schema)
+                .is_some_and(|b| self.is_amount(&b))
     }
 
     /// True when the value at `at` of `root` is an amount: its field is marked, or it is an
@@ -3354,6 +3378,38 @@ mod tests {
         assert!(!walk.is_amount(&serde_json::json!({"anyOf": [amount, rate]})));
         assert!(!walk.is_amount(&serde_json::json!({"anyOf": [nothing]})));
         assert!(!walk.is_amount(&serde_json::json!({"type": "string", UNIT_ANNOTATION: "rate"})));
+    }
+
+    /// SPEC-0014 R24: a field whose only branch that accepts a string is a decimal, beside an
+    /// object, reads a string as that decimal, and as an amount when the decimal is marked; a
+    /// second branch accepting strings leaves the reading undecided.
+    #[test]
+    fn a_decimal_beside_an_object_reads_a_string_as_the_decimal() {
+        let pattern = crate::number_format::DECIMAL_PATTERN;
+        let schema = serde_json::json!({
+            "$defs": {"Node": {"type": "object", "properties": {"total": {}}}}
+        });
+        let walk = UnknownKeys {
+            root: &schema,
+            found: Vec::new(),
+        };
+        let decimal = serde_json::json!({"type": ["string", "number"], "pattern": pattern});
+        let amount = serde_json::json!({
+            "type": ["string", "number"], "pattern": pattern, UNIT_ANNOTATION: AMOUNT_UNIT
+        });
+        let node = serde_json::json!({"$ref": "#/$defs/Node"});
+        let nothing = serde_json::json!({"type": "null"});
+        let shorthand = serde_json::json!({"anyOf": [
+            {"anyOf": [amount, node]}, nothing
+        ]});
+        assert!(walk.is_decimal(&shorthand));
+        assert!(walk.is_amount(&shorthand));
+        let unmarked = serde_json::json!({"anyOf": [decimal, node]});
+        assert!(walk.is_decimal(&unmarked));
+        assert!(!walk.is_amount(&unmarked));
+        let text = serde_json::json!({"anyOf": [decimal, {"type": "string"}, node]});
+        assert!(!walk.is_decimal(&text));
+        assert!(!walk.is_decimal(&serde_json::json!({"anyOf": [node, nothing]})));
     }
 
     /// The text `normalise` writes: each removed `null` member leaves the rest of the text as it
