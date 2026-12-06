@@ -1429,3 +1429,70 @@ pub(crate) const TAKEN_AS_ZERO: &[TakenAsZero] = &[
         separate_line: true,
     },
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::Value;
+
+    /// The object definitions a property leads to: its `$ref`, or the `$ref` of each branch of
+    /// its `anyOf` or `oneOf` (an optional node, or a node written as one decimal).
+    fn objects<'a>(root: &'a Value, node: &'a Value) -> Vec<&'a Value> {
+        let resolve = |n: &'a Value| -> Option<&'a Value> {
+            let r = n.get("$ref")?.as_str()?;
+            root.pointer(r.trim_start_matches('#'))
+        };
+        let mut out: Vec<&Value> = resolve(node).into_iter().collect();
+        for key in ["anyOf", "oneOf"] {
+            for branch in node
+                .get(key)
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
+                out.extend(objects(root, branch));
+            }
+        }
+        out.into_iter()
+            .filter(|o| o.get("properties").is_some())
+            .collect()
+    }
+
+    /// The pointers, below a statutory balance sheet, of every field whose schema states
+    /// `"default": "0"`, one level of nodes deep.
+    fn zero_defaults(root: &Value) -> Vec<String> {
+        let bs = &root["$defs"]["StatutoryBalanceSheet"]["properties"];
+        let mut out = Vec::new();
+        for (key, prop) in bs.as_object().unwrap() {
+            if prop.get("default") == Some(&Value::from("0")) {
+                out.push(key.clone());
+            }
+            for def in objects(root, prop) {
+                for (field, sub) in def["properties"].as_object().unwrap() {
+                    if sub.get("default") == Some(&Value::from("0")) {
+                        out.push(format!("{key}/{field}"));
+                    }
+                }
+            }
+        }
+        out.sort();
+        out.dedup();
+        out
+    }
+
+    /// Decision P18 of SPEC-0014: the fields that state `"default": "0"` are exactly the items
+    /// of [`TAKEN_AS_ZERO`], which stays the single source of the rule.
+    #[test]
+    fn the_fields_defaulting_to_zero_are_the_items_taken_as_zero() {
+        let root = serde_json::to_value(schemars::schema_for!(ReorganiseInput)).unwrap();
+        let mut expected: Vec<String> = TAKEN_AS_ZERO.iter().map(|r| r.key.to_owned()).collect();
+        expected.sort();
+        assert_eq!(zero_defaults(&root), expected);
+        // The two nodes that share the type of the financial debt state it only where it
+        // applies.
+        let fd = &root["$defs"]["Payables"]["properties"]["financial_debt"];
+        for def in objects(&root, fd) {
+            assert!(def["properties"]["total"].get("default").is_none());
+        }
+    }
+}
