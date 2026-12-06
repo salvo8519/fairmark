@@ -213,20 +213,20 @@ rebase, never merged by hand.
   pin a version updated; commit body with one `Breaking-change:` line per method [R30, R31; AC21]
 
 ### Lane V
-- [ ] T36 Tests, failing: every property not required admits `null` and every default is a
+- [x] T36 Tests, failing: every property not required admits `null` and every default is a
   non-`null` `default` keyword (statements items taken as zero included, decision P18); every
   amount field carries `x-fairmark-unit: "amount"` in the published schemas and no other field
   does; code patterns and the `x-fairmark-codes` annotation in envelope v2 and in
   `analysis.sensitivity` v3 and `analysis.scenarios` v3; `codes/v1.json` lists every code and
   nothing else; `meta.number_format` `standard` without the option and `it` with it;
   `meta.envelope_version` 2 [R6, R18, R29, R31, R36; AC5, AC12, AC28, AC34]
-- [ ] T37 `schema.rs`: `schema::input`, `output`, `result`; transforms for the G7 pattern from
+- [x] T37 `schema.rs`: `schema::input`, `output`, `result`; transforms for the G7 pattern from
   `number_format::DECIMAL_PATTERN`, nullable properties not required, no `null` defaults;
   `published()` stops removing `x-fairmark-unit`; `registry` and `reading` share one generator
   and one cache; `is_decimal` on the constant; test that every method with a decimal field has
   one recognised; full tool profile keeps the mark, portable profile removes it; `uv run just
   generate` [R6, R7, R8, R29]
-- [ ] T38 Code constraints on `WarningCode`, the error report `code` and the analysis cells
+- [x] T38 Code constraints on `WarningCode`, the error report `code` and the analysis cells
   (annotation `x-fairmark-codes`, decision P3); `Meta.number_format`; CLI `verify` re-runs with
   the saved `meta.number_format` (decision P17); AC27, AC30 and AC32 extended to
   `meta.number_format`; `uv run just generate` [R18, R31, R34, R36, R37; AC12, AC27, AC28, AC30,
