@@ -1,0 +1,16 @@
+method: coc.beta_relever
+description: 'SPEC-0014 R29, AC20: a beta given as "1.150" matches the pattern of one Italian thousands group
+  but is not a currency amount: it is read as 1.15 and raises no FM-W018'
+source: 'Closed form by hand (Hamada): 1.15 × (1 + (1 − 0.24) × 0.5) = 1.15 × 1.38 = 1.587; no warning from
+  SPEC-0014 R29 (betas never raise FM-W018).'
+input:
+  beta: '1.150'
+  direction: relever
+  debt_to_equity: '0.5'
+  tax_rate: '0.24'
+  formula: hamada
+expect:
+  beta: '1.587'
+tolerance: '0'
+expect_counts:
+  warnings: '0'

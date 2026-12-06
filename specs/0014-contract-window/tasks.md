@@ -258,7 +258,7 @@ rebase, never merged by hand.
   (dates added, flat adjustments, expected pointers remapped through `golden-impact.json`) and
   `compare` on each file, in the same commit; statements contract cases restated [R19, R22, R23;
   AC15; decision 15]
-- [ ] T43 New golden cases for R19 to R29, each naming its independent source (the v2 case of the
+- [x] T43 New golden cases for R19 to R29, each naming its independent source (the v2 case of the
   same data), with `expect_counts` where entries are asserted; one FM-W018 case at an amount field
   and one beta given as `"1.150"` without it [R19 to R29]
 
