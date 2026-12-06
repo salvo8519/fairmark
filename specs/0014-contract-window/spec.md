@@ -101,7 +101,11 @@ ones, are collected before the v0.1 release: one version bump per method").
   the key have the same hash.
 - **R6** — THE ENGINE SHALL publish, in every new input schema, a type that admits `null` for
   every property that is not required, and the schema `default` keyword for every defaulted
-  field, holding the real default (G3).
+  field, holding the real default (G3). Two defaults have no keyword and are stated in the
+  field's description instead, because no constant valid against the field's own schema can
+  hold them: `/stages/*/periods` of `dcf.fcff` and `dcf.fcfe` (the value depends on the input,
+  the number of flows or lines of the stage) and `/net_financial_position` of `dcf.fcff` (the
+  default is the amount zero, while the field is an object) (decision P21).
 - **R7** — THE ENGINE SHALL publish the G7 grammar `^-?\d+(\.\d+)?([eE][+-]?\d+)?$` as the
   `pattern` of every decimal field of every new input schema. The pattern SHALL come from the
   single definition the core uses to read a decimal string, so that the schema and the reader
@@ -233,7 +237,9 @@ Contract of v2 today (`crates/fairmark-core/src/statements/input.rs`, `validate.
   amount). A year with no entry has no such adjustment. With a single year and no date, entries
   omit `date`. An entry whose `date` matches no year is `FM-E001` `enum`, with the dates of the
   years in `expected`. Two entries with the same `kind`, `label` and `date` are `FM-E001`
-  `duplicate`. `label` and `reason` repeat in each year's entry (decision 6).
+  `duplicate`. An entry without `date` when the years are dated is `FM-E001` `missing`; an entry
+  with a `date` when the single year has none is `FM-E001` `conflict` between the entry's date
+  and `/years/0/date`. `label` and `reason` repeat in each year's entry (decision 6, P21).
 - **R23** — THE ENGINE SHALL identify an applied adjustment in the result by `input_pointer`
   (`/adjustments/<k>`), replacing `index`.
 - **R24** — WHEN a node with a total and parts is given as a decimal instead of an object, THE
@@ -251,7 +257,14 @@ Contract of v2 today (`crates/fairmark-core/src/statements/input.rs`, `validate.
 - **R26** — THE ENGINE SHALL accept an optional `current_non_current` block in a reclassified
   balance sheet, with the fields of the current and non-current block of the result (SPEC-0005).
   It SHALL compute that block from the amounts given and list missing parts in
-  `diagnostics.not_computed`. The statements contract of #263 applies to `statements.reorganise`,
+  `diagnostics.not_computed`. Every amount of the block is zero or more (`FM-E001` `sign`). When
+  the block is given, the total assets it states is checked against its parts
+  (`current_non_current_total_assets_total`) and its inventories against those of the operating
+  working capital (`current_non_current_inventories`). WHEN a reclassified year gives no block,
+  THE ENGINE SHALL list the outputs of the block in `diagnostics.not_computed` with
+  `missing_input` and the pointer where the block would go: the form can now supply them, so
+  they are not `not_applicable` (SPEC-0012 R5). The composition of the net financial position
+  stays `not_applicable`, since the reclassified form cannot supply it (decision P21). The statements contract of #263 applies to `statements.reorganise`,
   the only `statements.*` method in the registry. SPEC-0011 adopts it when that method is
   written (decision 10).
 - **R27** — THE ENGINE SHALL publish `"default": "operating"` for
@@ -408,17 +421,22 @@ These points could look like numerical changes. Each one is left to the maintain
 - **AC13** (R19) — A two-year input with one date missing returns `FM-E001` `missing` at that
   year's `date`. A one-year input without a date is accepted.
 - **AC14** (R20, R21) — Property: any permutation of the years of a dated golden input gives the
-  same `value`, except `input_pointer` and the order line of the conventions. Same dates are
-  `conflict`.
+  same `value`, except the pointers into the input (which keep the positions given, R21) and the
+  order line of the conventions; the comparison maps each `/years/<i>` to the date of its year.
+  Same dates are `conflict`.
 - **AC15** (R22, R23) — Each statements golden input restated with flat adjustments gives the
   expected values of its v2 case. An unknown date is `enum` with the year dates; a repeated
   entry is `duplicate`.
 - **AC16** (R24) — For every node with a total, the shorthand and `{"total": ...}` give the same
-  envelope and hash; an error about the total names the node pointer.
+  `meta.input_hash` and the same envelope, except that a pointer naming the total names the node
+  as sent (`/<node>` for the shorthand, `/<node>/total` for the object); an error about the total
+  names the node pointer.
 - **AC17** (R25) — Each value of `amounts_unit` gives the same numbers, with the unit echoed in
   `value` and in one convention line.
 - **AC18** (R26) — A reclassified year with the full block computes it; with a part missing, the
-  outputs that need it are in `not_computed` with `missing_input`.
+  outputs that need it are in `not_computed` with `missing_input`; without the block, its
+  outputs are `missing_input` and the composition of the net financial position
+  `not_applicable`.
 - **AC19** (R27) — The v3 schema carries `"default": "operating"` for both treatments; the
   default is reported only when a statutory income statement is given.
 - **AC20** (R28, R29) — `"1.000,5"` and `"1.000.000"` return `FM-E001` `type` with the rewritten
