@@ -1495,9 +1495,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{len(found)} differences from values-before.json")
             return 1
         if p21:
-            print(
-                f"authorised (decision P21): {p21} reason codes of the block of R26"
-            )
+            print(f"authorised (decision P21): {p21} reason codes of the block of R26")
         print(f"identical: {len(after['files'])} golden files, {leaves_} decimal leaves of value")
     return 0
 
