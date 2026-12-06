@@ -4,6 +4,7 @@
     uv run --no-sync python scripts/contract_window.py golden
     uv run --no-sync python scripts/contract_window.py values
     uv run --no-sync python scripts/contract_window.py compare
+    uv run --no-sync python scripts/contract_window.py restate <golden files>
 
 Read-only: the script writes only into `specs/0014-contract-window/`, and `compare` writes
 nothing.
@@ -21,7 +22,15 @@ nothing.
   `value` by pointer, the warnings, outputs not computed, checks, defaults applied and error
   reports, in sorted order.
 - `compare` runs every golden case again and compares with `values-before.json`; it exits with
-  status 1 on any difference and lists them.
+  status 1 on any difference and lists them. Pointers into a statements input recorded before
+  the restatement are mapped to their v3 position first (`restate_pointer`), and the differences
+  authorised by the maintainer are listed in `AUTHORISED`, so only an unexplained difference
+  fails.
+- `restate` rewrites the named statements golden files from input v2 to input v3 (T42, R22,
+  R23): flat adjustment entries in the convention of `flat_adjustments`, each with the date of
+  its year, and every pointer of the expectations mapped to its v3 position. It edits golden
+  files: run it only on files approved under G1 (AGENTS.md, "How an approved golden change is
+  made"). Expected values are not touched.
 
 Golden inputs reach the engine as JSON text, as the Rust golden runner sends them: YAML dates
 stay text and YAML numbers stay JSON numbers.
@@ -378,6 +387,145 @@ def flat_adjustments(data: dict[str, Json]) -> dict[str, str]:
     return mapping
 
 
+_V2_POINTER = re.compile(r"^/adjustments/(\d+)(?:/(amounts|interest_cost)/(\d+)(/.*)?)?$")
+
+
+@dataclass
+class Restated:
+    """A statements input in v3 and where each v2 adjustment went."""
+
+    data: dict[str, Json]
+    # (adjustment k, year i) -> entry e
+    entries: dict[tuple[int, int], int]
+    # entry e -> True when its amount object became the entry (lease)
+    objects: dict[int, bool]
+    # (adjustment k, year i) amounts with no year to date them
+    undated: list[tuple[int, int]]
+
+
+def restate_input(data: dict[str, Json]) -> Restated:
+    """The v3 input of a v2 statements input (R22): one entry per adjustment and year.
+
+    The order is the convention of `flat_adjustments`. An entry carries the date of its year,
+    and no date when the single year has none. The v2 fields of an adjustment other than
+    `amounts` and `interest_cost` are kept; a scalar amount becomes `amount`, a lease amount
+    object gives its fields to the entry, and `interest_cost/<i>` becomes `interest_cost`."""
+    years = data.get("years")
+    years = years if isinstance(years, list) else []
+    dates = [y.get("date") if isinstance(y, dict) else None for y in years]
+    out = {k: v for k, v in data.items() if k != "adjustments"}
+    restated = Restated(out, {}, {}, [])
+    adjustments = data.get("adjustments")
+    if not isinstance(adjustments, list):
+        if adjustments is not None:
+            out["adjustments"] = adjustments
+        return restated
+    entries: list[dict[str, Json]] = []
+    for k, adjustment in enumerate(adjustments):
+        common = {
+            key: value
+            for key, value in adjustment.items()
+            if key not in {"kind", "label", "reason", "amounts", "interest_cost"}
+        }
+        costs = adjustment.get("interest_cost") or []
+        for i, amount in enumerate(adjustment.get("amounts") or []):
+            if amount is None:
+                continue
+            entry: dict[str, Json] = {"kind": adjustment["kind"]}
+            if i >= len(dates):
+                restated.undated.append((k, i))
+            elif dates[i]:
+                entry["date"] = dates[i]
+            entry["label"] = adjustment.get("label")
+            entry["reason"] = adjustment.get("reason")
+            entry.update(common)
+            restated.objects[len(entries)] = isinstance(amount, dict)
+            if isinstance(amount, dict):
+                entry.update(amount)
+            else:
+                entry["amount"] = amount
+            if i < len(costs) and costs[i] is not None:
+                entry["interest_cost"] = costs[i]
+            restated.entries[(k, i)] = len(entries)
+            entries.append(entry)
+    out["adjustments"] = entries
+    return restated
+
+
+def restate_pointer(pointer: str, restated: Restated, year: int | None) -> str:
+    """The v3 position of a pointer into a v2 statements input; other text is returned as is.
+
+    A bare `/adjustments/<k>` names the entry of the year `year` (the input position of the
+    year the expectation is about); without a year it stays as is when ambiguous."""
+    match = _V2_POINTER.match(pointer)
+    if not match:
+        return pointer
+    k, part, i, rest = match.groups()
+    if part is None:
+        found = [e for (kk, ii), e in restated.entries.items() if kk == int(k)]
+        if year is not None and (int(k), year) in restated.entries:
+            return f"/adjustments/{restated.entries[(int(k), year)]}"
+        return f"/adjustments/{found[0]}" if len(found) == 1 else pointer
+    e = restated.entries.get((int(k), int(i)))
+    if e is None:
+        return pointer
+    if part == "interest_cost":
+        return f"/adjustments/{e}/interest_cost"
+    if restated.objects[e]:
+        return f"/adjustments/{e}{rest or ''}"
+    return f"/adjustments/{e}/amount{rest or ''}"
+
+
+_YEAR = re.compile(r"/years/(\d+)/")
+_APPLIED_INDEX = re.compile(r"^(.*/adjustments_applied/\d+)/index$")
+
+
+def restate_expectations(node: Json, restated: Restated, key: str = "") -> Json:
+    """Every pointer in an expectation, keys included, mapped to its v3 position (R23)."""
+    year_match = _YEAR.search(key + "/")
+    year = int(year_match.group(1)) if year_match else None
+    if isinstance(node, dict):
+        out: dict[str, Json] = {}
+        for k, v in node.items():
+            text = str(k)
+            index = _APPLIED_INDEX.match(text)
+            if index and isinstance(v, int):
+                y = _YEAR.search(text + "/")
+                pointer = restate_pointer(
+                    f"/adjustments/{v}", restated, int(y.group(1)) if y else None
+                )
+                out[f"{index.group(1)}/input_pointer"] = pointer
+                continue
+            new_key = restate_pointer(text, restated, year) if text.startswith("/") else k
+            out[new_key] = restate_expectations(v, restated, text if text.startswith("/") else key)
+        return out
+    if isinstance(node, list):
+        return [restate_expectations(v, restated, key) for v in node]
+    if isinstance(node, str):
+        return restate_pointer(node, restated, year)
+    return node
+
+
+def restate_case(case: dict[str, Json]) -> tuple[dict[str, Json], Restated]:
+    """A v2 statements golden case in v3: input restated, expectations remapped."""
+    restated = restate_input(case["input"])
+    out: dict[str, Json] = {}
+    for section, value in case.items():
+        if section == "input":
+            out[section] = restated.data
+        elif section.startswith("expect"):
+            out[section] = restate_expectations(value, restated)
+        else:
+            out[section] = value
+    return out, restated
+
+
+def dump_case(case: dict[str, Json]) -> str:
+    """A golden case as YAML, in the style of the earlier golden migrations."""
+    text: str = yaml.safe_dump(case, sort_keys=False, allow_unicode=True, width=100)
+    return text
+
+
 def statements_findings(data: Json) -> dict[str, list[str]]:
     """Categories 1, 1b and 2 of the plan for one statements input."""
     found: dict[str, list[str]] = {}
@@ -721,6 +869,48 @@ def differences(before: dict[str, Json], after: dict[str, Json]) -> list[str]:
                 out += [f"{name}: {part} added: {e}" for e in y if e not in x]
             else:
                 out.append(f"{name}: {part}: {json.dumps(x)} -> {json.dumps(y)}")
+    return out
+
+
+# Differences of `compare` authorised by the maintainer, by golden file, with their decision.
+AUTHORISED: dict[str, tuple[str, set[str]]] = {}
+
+# Golden cases that v3 cannot express as they were, replaced by a new case under a new name
+# (decision P21): old file -> new file. `compare` cannot match their values and lists them.
+_S = f"tests/golden/{STATEMENTS}"
+REPLACED = {
+    f"{_S}/error-dates-newest-first.yaml": f"{_S}/dates-newest-first.yaml",
+    f"{_S}/error-amounts-length.yaml": f"{_S}/error-adjustment-unknown-date.yaml",
+}
+
+
+def _base_case(root: Path, base: str, name: str) -> dict[str, Json] | None:
+    shown = subprocess.run(
+        ["git", "show", f"{base}:{name}"], cwd=root, capture_output=True, text=True, check=False
+    )
+    if shown.returncode != 0:
+        return None
+    case: dict[str, Json] = yaml.load(shown.stdout, Loader=_Loader)
+    return case
+
+
+def restated_before(root: Path, base: str, before: dict[str, Json]) -> dict[str, Json]:
+    """`values-before.json` with every pointer into a v2 statements input at its v3 position."""
+    out = copy.deepcopy(before)
+    for name, snap in out["files"].items():
+        case = _base_case(root, base, name) if f"/{STATEMENTS}/" in name else None
+        if case is None or not case["input"].get("adjustments"):
+            continue
+        restated = restate_input(case["input"])
+
+        def mapped(line: str, r: Restated = restated) -> str:
+            return " ".join(restate_pointer(token, r, None) for token in line.split(" "))
+
+        for part, value in snap.items():
+            if isinstance(value, list):
+                snap[part] = sorted(mapped(line) for line in value)
+            elif part == "error":
+                value["errors"] = sorted(mapped(line) for line in value["errors"])
     return out
 
 
@@ -1202,7 +1392,10 @@ def version_findings(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("command", choices=["inventory", "golden", "values", "compare", "versions"])
+    parser.add_argument(
+        "command", choices=["inventory", "golden", "values", "compare", "versions", "restate"]
+    )
+    parser.add_argument("files", nargs="*", type=Path, help="golden files for `restate`")
     parser.add_argument("--base", default="origin/main", help="ref the window starts from")
     parser.add_argument("--root", type=Path, default=ROOT)
     args = parser.parse_args(argv)
@@ -1238,12 +1431,31 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{len(found)} differences from the version table of R30")
             return 1
         print(f"versions as R30: {len(table) - 1} methods in the table, envelope 2, codes 1")
+    elif args.command == "restate":
+        for path in args.files:
+            case, restated = restate_case(load_case(path))
+            if restated.undated:
+                print(f"{path}: amounts with no year to date them: {restated.undated}")
+                return 1
+            path.write_text(dump_case(case), encoding="utf-8", newline="\n")
+            print(f"{path}: {len(restated.entries)} adjustment entries")
     elif args.command == "values":
         write(root, "values-before.json", dump(collect_values(root)))
     else:
         before = json.loads((root / OUT / "values-before.json").read_text(encoding="utf-8"))
+        before = restated_before(root, args.base, before)
         after = collect_values(root)
-        found = differences(before, after)
+        for old, new in REPLACED.items():
+            if before["files"].pop(old, None) is not None and after["files"].pop(new, None):
+                print(f"replaced (decision P21): {old} -> {new}")
+        found = []
+        for line in differences(before, after):
+            name = line.split(":", 1)[0]
+            decision, lines = AUTHORISED.get(name, ("", set()))
+            if line in lines:
+                print(f"authorised ({decision}): {line}")
+            else:
+                found.append(line)
         for line in found:
             print(line)
         leaves_ = sum(len(f.get("value", {})) for f in after["files"].values())

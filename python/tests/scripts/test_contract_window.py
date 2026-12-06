@@ -209,3 +209,121 @@ def test_the_spec_table_covers_every_method_once() -> None:
     assert len(table) == 45  # 44 methods and the envelope
     assert table["dates.schedule"] == ("1", "1")
     assert table["statements.reorganise"] == ("2", "3")
+
+
+# ---- T42: the restatement of the statements golden cases (R22, R23)
+
+V2 = {
+    "years": [{"label": "2023", "date": "2023-12-31"}, {"label": "2024", "date": "2024-12-31"}],
+    "adjustments": [
+        {"kind": "operating_cash", "label": "Cash", "reason": "r", "amounts": [None, "10"]},
+        {
+            "kind": "lease",
+            "label": "Lease",
+            "reason": "r",
+            "amounts": [{"asset": "1", "liability": "2"}, {"asset": "3", "liability": "4"}],
+        },
+        {
+            "kind": "debt_like_provision",
+            "label": "TFR",
+            "reason": "r",
+            "aggregate": "employee_severance_indemnity",
+            "amounts": ["5", "6"],
+            "interest_cost": [None, "7"],
+        },
+    ],
+}
+
+
+def test_restate_input_gives_one_dated_entry_per_adjustment_and_year() -> None:
+    r = cw.restate_input(V2)
+    entries = r.data["adjustments"]
+    assert [(e["kind"], e["date"]) for e in entries] == [
+        ("operating_cash", "2024-12-31"),
+        ("lease", "2023-12-31"),
+        ("lease", "2024-12-31"),
+        ("debt_like_provision", "2023-12-31"),
+        ("debt_like_provision", "2024-12-31"),
+    ]
+    assert entries[0]["amount"] == "10" and "amounts" not in entries[0]
+    assert entries[2] == {
+        "kind": "lease",
+        "date": "2024-12-31",
+        "label": "Lease",
+        "reason": "r",
+        "asset": "3",
+        "liability": "4",
+    }
+    assert "interest_cost" not in entries[3] and entries[4]["interest_cost"] == "7"
+    assert entries[4]["aggregate"] == "employee_severance_indemnity"
+    assert r.undated == [] and r.data["years"] == V2["years"]
+
+
+def test_restate_pointer_maps_every_v2_pointer() -> None:
+    r = cw.restate_input(V2)
+    assert cw.restate_pointer("/adjustments/0/amounts/1", r, None) == "/adjustments/0/amount"
+    assert cw.restate_pointer("/adjustments/1/amounts/1/asset", r, None) == "/adjustments/2/asset"
+    assert cw.restate_pointer("/adjustments/1/amounts/0", r, None) == "/adjustments/1"
+    assert cw.restate_pointer("/adjustments/2/interest_cost/1", r, None) == (
+        "/adjustments/4/interest_cost"
+    )
+    # A bare adjustment pointer names the entry of the year it is about.
+    assert cw.restate_pointer("/adjustments/1", r, 0) == "/adjustments/1"
+    assert cw.restate_pointer("/adjustments/1", r, 1) == "/adjustments/2"
+    assert cw.restate_pointer("/adjustments/0", r, None) == "/adjustments/0"
+    assert cw.restate_pointer("/adjustments/1", r, None) == "/adjustments/1"  # ambiguous
+    assert cw.restate_pointer("/years/0/statutory", r, None) == "/years/0/statutory"
+    assert cw.restate_pointer("Lease", r, None) == "Lease"
+
+
+def test_flat_adjustments_and_restate_agree() -> None:
+    """The restatement follows the convention the golden impact was computed with."""
+    r = cw.restate_input(V2)
+    for old, new in cw.flat_adjustments(V2).items():
+        assert cw.restate_pointer(old, r, None) == new
+
+
+def test_restate_expectations_maps_keys_values_and_the_applied_index() -> None:
+    r = cw.restate_input(V2)
+    expected = {
+        "/years/1/balance_sheet/x/source_pointer": "/adjustments/1",
+        "/years/1/adjustments_applied/0/index": 2,
+        "/adjustments/1/amounts/0/asset": "/adjustments/1/amounts/0/liability",
+        "/years/0/label": "2023",
+    }
+    assert cw.restate_expectations(expected, r) == {
+        "/years/1/balance_sheet/x/source_pointer": "/adjustments/2",
+        "/years/1/adjustments_applied/0/input_pointer": "/adjustments/4",
+        "/adjustments/1/asset": "/adjustments/1/liability",
+        "/years/0/label": "2023",
+    }
+
+
+def test_a_single_undated_year_gives_entries_without_date() -> None:
+    v2 = {
+        "years": [{"label": "2024"}],
+        "adjustments": [{"kind": "operating_cash", "label": "c", "reason": "r", "amounts": ["1"]}],
+    }
+    r = cw.restate_input(v2)
+    assert r.data["adjustments"] == [
+        {"kind": "operating_cash", "label": "c", "reason": "r", "amount": "1"}
+    ]
+    # More amounts than years: no year to date the extra amount, reported.
+    v2["adjustments"][0]["amounts"] = ["1", "2"]
+    assert cw.restate_input(v2).undated == [(0, 1)]
+
+
+def test_restate_case_keeps_values_and_the_other_sections(tmp_path: Path) -> None:
+    case: dict[str, Any] = {
+        "method": "statements.reorganise",
+        "description": "d",
+        "input": V2,
+        "expect": {"/years/1/x": "/adjustments/0/amounts/1", "/years/1/y": "12"},
+        "tolerance": "0",
+    }
+    out, _ = cw.restate_case(case)
+    assert list(out) == list(case)
+    assert out["expect"] == {"/years/1/x": "/adjustments/0/amount", "/years/1/y": "12"}
+    path = tmp_path / "case.yaml"
+    path.write_text(cw.dump_case(out), encoding="utf-8")
+    assert cw.load_case(path) == out
