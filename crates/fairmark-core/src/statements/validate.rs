@@ -206,6 +206,11 @@ fn adjustment_dates(input: &ReorganiseInput, f: &mut Found) {
         .filter_map(|i| input.years[i].date)
         .collect();
     let expected: Vec<String> = dates.iter().map(Date::to_string).collect();
+    // The dates an entry is matched against: an error about the entry's date also read them.
+    let year_dates: Vec<String> = (0..input.years.len())
+        .filter(|&i| input.years[i].date.is_some())
+        .map(|i| format!("/years/{i}/date"))
+        .collect();
     for (k, adj) in input.adjustments.iter().enumerate() {
         let at = format!("/adjustments/{k}/date");
         match adj.date() {
@@ -216,7 +221,8 @@ fn adjustment_dates(input: &ReorganiseInput, f: &mut Found) {
                 ))
                 .at(at, Reason::Missing)
                 .expected(expected.clone())
-                .fix("give the date of the year the adjustment applies to"),
+                .fix("give the date of the year the adjustment applies to")
+                .reads(year_dates.clone()),
             ),
             Some(d) if dates.is_empty() => f.push(
                 invalid(format!(
@@ -235,7 +241,8 @@ fn adjustment_dates(input: &ReorganiseInput, f: &mut Found) {
                 ))
                 .at(at, Reason::Enum)
                 .expected(expected.clone())
-                .fix("give one of the dates of `years`"),
+                .fix("give one of the dates of `years`")
+                .reads(year_dates.clone()),
             ),
             _ => {}
         }
