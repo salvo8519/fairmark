@@ -73,10 +73,12 @@ RULES: list[tuple[str, str, str]] = [
 # methods that list them; `diagnostics` (the diagnostics block and the warning codes, SPEC-0012)
 # in docs/en/reference/warnings.md and docs/en/concepts/audit-trail.md; `reading` (the reading of
 # an input and its number grammar, ADR 0014 G7) in docs/en/reference/errors.md; `codes` (the
-# catalogue of error and warning codes, SPEC-0014) in docs/en/reference/errors.md and warnings.md.
+# catalogue of error and warning codes, SPEC-0014) in docs/en/reference/errors.md and warnings.md;
+# `schema` (the one generator of the method schemas, SPEC-0014 R6 and R7) in the generated
+# docs/en/reference/methods.md and the schema snapshots.
 NON_METHOD_FILES = {
     "error", "explain", "registry", "types", "lib", "num", "method", "solver", "frequency",
-    "not_computed", "diagnostics", "reading", "codes", "number_format",
+    "not_computed", "diagnostics", "reading", "codes", "number_format", "schema",
 }  # fmt: skip
 
 
