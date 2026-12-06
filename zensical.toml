@@ -94,6 +94,7 @@ nav = [
     "reference/errors.md",
     "reference/warnings.md",
     "reference/number-formats.md",
+    "reference/migration.md",
   ] },
   { "Project" = [
     "project/vision.md",
