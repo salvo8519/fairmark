@@ -1,6 +1,6 @@
 # The audit trail
 
-Every result is an envelope with five parts, in this order (ADR 0014 G4; envelope version 1):
+Every result is an envelope with five parts, in this order (ADR 0014 G4; envelope version 2):
 
 ```json
 {
@@ -12,8 +12,9 @@ Every result is an envelope with five parts, in this order (ADR 0014 G4; envelop
     "steps": [ { "label": "Period 1: discount factor", "formula": "1 / (1 + 0.10)", "value": "0.909…" } ]
   },
   "diagnostics": { "not_computed": [], "warnings": [], "checks": [] },
-  "meta": { "engine_version": "…", "envelope_version": 1, "method_version": "3", "method_status": "preview",
-            "input_hash": "b963…", "arithmetic": "decimal…", "defaults_applied": [] }
+  "meta": { "engine_version": "…", "envelope_version": 2, "method_version": "4", "method_status": "preview",
+            "input_hash": "b963…", "number_format": "standard", "arithmetic": "decimal…",
+            "defaults_applied": [] }
 }
 ```
 
@@ -36,7 +37,9 @@ Every result is an envelope with five parts, in this order (ADR 0014 G4; envelop
     could supply it in the form given). Ordered by pointer.
   - `warnings`: `{code, pointer, message}`, with a stable code `FM-Wnnn` documented in the
     [warning codes](../reference/warnings.md); each is echoed in `explain.conventions` as
-    `warning FM-Wnnn: <message>`.
+    `warning FM-Wnnn: <message>`. The schema constrains `code` to `^FM-W[0-9]{3}$` and names
+    the code catalogue with `x-fairmark-codes`; it does not enumerate the codes, so a client
+    accepts a code a later release adds.
   - `checks`: every relation the method verified, `{id, status, pointer, pointers}`, `status`
     `reconciled` or `not_checked` (a relation that fails is an error, `FM-E026`, never a
     check).
@@ -46,7 +49,13 @@ Every result is an envelope with five parts, in this order (ADR 0014 G4; envelop
   [method status](../project/releases.md#method-status)); report a preview result as such.
 - **`meta.envelope_version`** is the version of this envelope: a change of `explain`,
   `diagnostics` or `meta` follows the versioning rules against it, not against the method
-  version (snapshot `schemas/envelope/v1.json`).
+  version (snapshot `schemas/envelope/v2.json`). Version 2 added `meta.number_format` and the
+  pattern of every error and warning code; version 1, published with 0.1.0-alpha.1, is kept in
+  `schemas/envelope/v1.json` (see [migration](../reference/migration.md)).
+- **`meta.number_format`** is the format the decimal strings of the input were read in,
+  `standard` or `it`, always present, `standard` when the run option is not given (see
+  [number formats](../reference/number-formats.md)). It is not an input field: it is not in
+  `meta.defaults_applied` and does not change `meta.input_hash`.
 - **`meta.defaults_applied`** lists the documented defaults the engine filled in because their
   fields were not given, in input order (a depth-first walk of the input, objects in the
   property order of the method's input schema, arrays by index, the same for every method):
