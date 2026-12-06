@@ -190,19 +190,23 @@ macro_rules! registry {
             false
         }
 
-        /// The pointers of the fields method `id` fills in with their defaults on `input_json`.
+        /// The defaults method `id` applies on `input_json`, the fields filled in and the
+        /// default destinations alike; none when `serde` does not read it.
         #[cfg(test)]
-        fn defaulted(id: &str, input_json: &str) -> Vec<String> {
+        fn defaults_of(id: &str, input_json: &str) -> Vec<crate::explain::DefaultApplied> {
             $(if id == <$m as Method>::ID {
                 return match serde_json::from_str::<<$m as Method>::Input>(input_json) {
-                    Ok(mut input) => <$m as Method>::apply_defaults(&mut input)
-                        .into_iter()
-                        .map(|d| d.pointer)
-                        .collect(),
+                    Ok(mut input) => <$m as Method>::apply_defaults(&mut input),
                     Err(_) => Vec::new(),
                 };
             })+
             Vec::new()
+        }
+
+        /// The pointers of the fields method `id` fills in with their defaults on `input_json`.
+        #[cfg(test)]
+        fn defaulted(id: &str, input_json: &str) -> Vec<String> {
+            defaults_of(id, input_json).into_iter().map(|d| d.pointer).collect()
         }
 
         fn dispatch_to(
@@ -1932,9 +1936,18 @@ mod tests {
             if id.starts_with("analysis.") {
                 want.push("evaluated_method_status");
             }
-            want.extend(["input_hash", "arithmetic", "defaults_applied"]);
+            want.extend([
+                "input_hash",
+                "number_format",
+                "arithmetic",
+                "defaults_applied",
+            ]);
             if keys(meta) != want {
                 failures.push(format!("{name}: meta keys {:?}", keys(meta)));
+            }
+            // SPEC-0014 R36, AC28: without the option, the format recorded is `standard`.
+            if meta["number_format"] != "standard" {
+                failures.push(format!("{name}: number_format {}", meta["number_format"]));
             }
             if meta["envelope_version"] != 2u32 {
                 failures.push(format!(
@@ -2001,7 +2014,7 @@ mod tests {
                     m.id
                 );
             }
-            for key in ["envelope_version", "defaults_applied"] {
+            for key in ["envelope_version", "number_format", "defaults_applied"] {
                 assert!(has(&defs["Meta"], key), "{}: meta {key}", m.id);
             }
             assert_eq!(
@@ -2599,15 +2612,6 @@ mod tests {
         "units of the series",
     ];
 
-    /// Decision P19: the cash flows of `tvm.npv`, `tvm.irr` and `tvm.mirr` are amounts whose
-    /// descriptions do not yet state "in currency units". PR 4 of SPEC-0014 adds the words with
-    /// the version bump and removes this exception.
-    const MARKED_WITHOUT_UNIT: [(&str, &str); 3] = [
-        ("tvm.irr", "/cash_flows"),
-        ("tvm.mirr", "/cash_flows"),
-        ("tvm.npv", "/cash_flows"),
-    ];
-
     /// `node` with its `$ref` (to `#/$defs/...`) followed.
     fn resolved<'a>(root: &'a Value, node: &'a Value) -> &'a Value {
         let mut node = node;
@@ -2629,7 +2633,7 @@ mod tests {
     fn holds_decimals(root: &Value, node: &Value) -> bool {
         let node = resolved(root, node);
         if node.get("pattern").and_then(Value::as_str)
-            == Some(crate::reading::SCHEMA_DECIMAL_PATTERN)
+            == Some(crate::number_format::DECIMAL_PATTERN)
         {
             return true;
         }
@@ -2704,18 +2708,20 @@ mod tests {
         }
     }
 
-    /// SPEC-0014 AC34 in part (R29, decision P10): in the internal input schema of every method,
-    /// a decimal field is marked `x-fairmark-unit: "amount"` if and only if its description
-    /// states currency units and does not give it the unit of another field; the only marked
-    /// fields without the words are those of [`MARKED_WITHOUT_UNIT`]. The published input schema
-    /// carries no mark until the version bump of PR 4, so `schemas/` does not change; an output
-    /// schema never carries one.
+    /// SPEC-0014 AC34 in part (R29, decisions P10 and P19): in the published input schema of
+    /// every method, a decimal field is marked `x-fairmark-unit: "amount"` if and only if its
+    /// description states currency units and does not give it the unit of another field, with
+    /// no exception; the input schema the engine reads is the published one; an output schema
+    /// never carries a mark.
     #[test]
     fn amount_fields_are_marked_by_their_unit() {
         let mut failures = Vec::new();
         let mut marked = 0u32;
         for info in METHODS {
-            let schema = serde_json::to_value(schema_of(info.id).unwrap()).unwrap();
+            let schema = input_schema(info.id).unwrap();
+            if *internal_schema(info.id).unwrap() != schema {
+                failures.push(format!("{}: the engine reads another schema", info.id));
+            }
             let mut all = Vec::new();
             properties_of(&schema, &schema, "", &mut Vec::new(), &mut all);
             for (path, property) in all {
@@ -2727,27 +2733,17 @@ mod tests {
                     .collect::<Vec<_>>()
                     .join(" ")
                     .to_lowercase();
-                let exception = MARKED_WITHOUT_UNIT.contains(&(info.id, path.as_str()));
                 let amount = holds_decimals(&schema, property)
                     && description.contains("currency unit")
                     && !UNIT_ELSEWHERE.iter().any(|m| description.contains(m));
                 let is_marked = marked_as_amount(property);
                 marked += u32::from(is_marked);
-                if is_marked != (amount || exception) {
+                if is_marked != amount {
                     failures.push(format!(
                         "{} {path}: marked {is_marked}, amount by its description {amount}",
                         info.id
                     ));
                 }
-                if exception && description.contains("currency unit") {
-                    failures.push(format!(
-                        "{} {path}: states currency units, remove it from the exceptions",
-                        info.id
-                    ));
-                }
-            }
-            if has_key(&input_schema(info.id).unwrap(), UNIT_ANNOTATION) {
-                failures.push(format!("{}: the published input schema is marked", info.id));
             }
             if has_key(&output_schema(info.id).unwrap(), UNIT_ANNOTATION)
                 || has_key(&result_schema(info.id).unwrap(), UNIT_ANNOTATION)
@@ -2994,6 +2990,9 @@ mod tests {
             run_in("tvm.npv", &input, NumberFormat::Standard).unwrap(),
             plain
         );
+        // R36: the option used is recorded, `standard` when it is not given.
+        assert_eq!(plain["meta"]["number_format"], "standard");
+        assert_eq!(it["meta"]["number_format"], "it");
     }
 
     /// SPEC-0014 AC26 (R35): under `it`, a decimal string outside the Italian grammar is refused
@@ -3303,10 +3302,15 @@ mod tests {
             {
                 failures.push(format!("{name}: no single Italian-format line"));
             }
+            // R36: each result records the format it was read in.
+            if it["meta"]["number_format"] != "it" || plain["meta"]["number_format"] != "standard" {
+                failures.push(format!("{name}: meta.number_format not recorded"));
+            }
             let (mut a, mut b) = (it.clone(), plain.clone());
             for v in [&mut a, &mut b] {
                 v["explain"]["conventions"] = Value::Null;
                 v["diagnostics"]["warnings"] = Value::Null;
+                v["meta"]["number_format"] = Value::Null;
             }
             if a != b {
                 failures.push(format!("{name}: the envelopes differ elsewhere"));
@@ -3417,6 +3421,493 @@ mod tests {
             }
         }
         assert!(refused > pick(500, 20), "{refused}");
+        assert!(
+            failures.is_empty(),
+            "{} failures:\n{}",
+            failures.len(),
+            failures.join("\n")
+        );
+    }
+
+    // ------------------------------------------------- published contract (SPEC-0014 PR 4)
+
+    /// Every schema node of `node` and below, `node` included: the members of `properties` and
+    /// `$defs`, `items`, `prefixItems`, an object `additionalProperties` and the branches of
+    /// `anyOf`, `oneOf` and `allOf`. A property named like a keyword is never taken for one.
+    fn schema_nodes<'a>(node: &'a Value, out: &mut Vec<&'a Value>) {
+        let Some(map) = node.as_object() else {
+            return;
+        };
+        out.push(node);
+        for key in ["properties", "$defs"] {
+            for sub in map
+                .get(key)
+                .and_then(Value::as_object)
+                .into_iter()
+                .flatten()
+            {
+                schema_nodes(sub.1, out);
+            }
+        }
+        for key in ["items", "additionalProperties", "not"] {
+            if let Some(sub) = map.get(key) {
+                schema_nodes(sub, out);
+            }
+        }
+        for key in ["prefixItems", "anyOf", "oneOf", "allOf"] {
+            for sub in map.get(key).and_then(Value::as_array).into_iter().flatten() {
+                schema_nodes(sub, out);
+            }
+        }
+    }
+
+    /// True when `node` accepts `null`: its type, its enumeration, one of its branches, or a
+    /// node that constrains nothing.
+    fn admits_null(root: &Value, node: &Value) -> bool {
+        let node = resolved(root, node);
+        let constrains = ["type", "enum", "const", "anyOf", "oneOf", "allOf", "not"]
+            .iter()
+            .any(|k| node.get(*k).is_some());
+        if !constrains {
+            return true;
+        }
+        let null = Value::from("null");
+        match node.get("type") {
+            Some(Value::String(t)) if t == "null" => return true,
+            Some(Value::Array(types)) if types.contains(&null) => return true,
+            _ => {}
+        }
+        if node
+            .get("enum")
+            .and_then(Value::as_array)
+            .is_some_and(|e| e.contains(&Value::Null))
+        {
+            return true;
+        }
+        ["anyOf", "oneOf"]
+            .iter()
+            .filter_map(|k| node.get(*k).and_then(Value::as_array))
+            .flatten()
+            .any(|b| admits_null(root, b))
+    }
+
+    /// True when `value` is `null` or holds one at any depth.
+    fn holds_null(value: &Value) -> bool {
+        match value {
+            Value::Null => true,
+            Value::Array(items) => items.iter().any(holds_null),
+            Value::Object(map) => map.values().any(holds_null),
+            _ => false,
+        }
+    }
+
+    /// SPEC-0014 AC5 in part (R6, ADR 0014 G3): in the published input schema of every method,
+    /// every property that is not required admits `null`, and no `default` keyword holds
+    /// `null`, at any depth.
+    #[test]
+    fn every_optional_property_admits_null_and_no_default_is_null() {
+        let mut failures = Vec::new();
+        let mut optional = 0u32;
+        for info in METHODS {
+            let schema = input_schema(info.id).unwrap();
+            let mut all = Vec::new();
+            schema_nodes(&schema, &mut all);
+            for node in all {
+                if node.get("default").is_some_and(holds_null) {
+                    failures.push(format!("{}: default {}", info.id, node["default"]));
+                }
+                let required: Vec<&Value> = node
+                    .get("required")
+                    .and_then(Value::as_array)
+                    .map(|r| r.iter().collect())
+                    .unwrap_or_default();
+                for (key, property) in node
+                    .get("properties")
+                    .and_then(Value::as_object)
+                    .into_iter()
+                    .flatten()
+                {
+                    if required.contains(&&Value::from(key.as_str())) {
+                        continue;
+                    }
+                    optional += 1;
+                    if !admits_null(&schema, property) {
+                        failures.push(format!("{}: `{key}` does not admit null", info.id));
+                    }
+                }
+            }
+        }
+        assert!(optional > 300, "{optional}");
+        assert!(
+            failures.is_empty(),
+            "{} failures:\n{}",
+            failures.len(),
+            failures.join("\n")
+        );
+    }
+
+    /// The defaults whose value depends on the input (the number of periods of a `given` stage
+    /// is the number of its flows or lines): no constant states them, so the schema gives them
+    /// no `default` keyword (ADR 0014 G3: the keyword is the real default or is absent) and the
+    /// field description states the rule.
+    const DERIVED_DEFAULTS: [(&str, &str); 2] = [
+        ("dcf.fcfe", "/stages/*/periods"),
+        ("dcf.fcff", "/stages/*/periods"),
+    ];
+
+    /// `pointer` written as a path of [`properties_of`]: array indices as `*`.
+    fn path_of(pointer: &str) -> String {
+        pointer
+            .split('/')
+            .skip(1)
+            .map(|t| {
+                if !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit()) {
+                    "/*".to_owned()
+                } else {
+                    format!("/{t}")
+                }
+            })
+            .collect()
+    }
+
+    /// `value` with an empty object at each object member on the way to `pointer` that it
+    /// does not hold, so that the declaration of a field of an absent block can be found.
+    fn with_parents(value: &Value, pointer: &str) -> Value {
+        let mut out = value.clone();
+        let tokens: Vec<&str> = pointer.split('/').skip(1).collect();
+        let mut at = String::new();
+        for t in &tokens[..tokens.len().saturating_sub(1)] {
+            let parent = at.clone();
+            at = format!("{at}/{t}");
+            if out.pointer(&at).is_none() {
+                if let Some(Value::Object(map)) = out.pointer_mut(&parent) {
+                    map.insert(
+                        t.replace("~1", "/").replace("~0", "~"),
+                        Value::Object(serde_json::Map::new()),
+                    );
+                }
+            }
+        }
+        out
+    }
+
+    /// SPEC-0014 AC5 in part (R6, ADR 0014 G3, decision P18): on every golden input, and on each
+    /// golden input with one member left out, every field a method fills in with its default
+    /// is declared with a `default` keyword holding that value, not `null`; the statements
+    /// items taken as zero included. Default destinations are not values of a field and have
+    /// no keyword; the defaults of [`DERIVED_DEFAULTS`] have none either.
+    #[test]
+    fn every_default_applied_is_a_default_keyword() {
+        let mut failures = std::collections::BTreeSet::new();
+        let mut checked = std::collections::BTreeSet::new();
+        for (name, id, input) in golden_results() {
+            let schema = input_schema(&id).unwrap();
+            let mut variants = vec![input.clone()];
+            let mut all = Vec::new();
+            positions(&input, "", &mut all);
+            variants.extend(
+                all.into_iter()
+                    .filter(|(_, member)| *member)
+                    .map(|(at, _)| with(&input, &at, &None)),
+            );
+            for variant in variants {
+                for default in defaults_of(&id, &variant.to_string()) {
+                    if !default.is_field() {
+                        continue;
+                    }
+                    let path = path_of(&default.pointer);
+                    if DERIVED_DEFAULTS.contains(&(id.as_str(), path.as_str())) {
+                        continue;
+                    }
+                    checked.insert(format!("{id} {path}"));
+                    let declared = crate::reading::declaration(
+                        &schema,
+                        &with_parents(&variant, &default.pointer),
+                        &default.pointer,
+                    );
+                    let keyword = declared.as_ref().and_then(|d| d.get("default"));
+                    if keyword != Some(&default.value) {
+                        failures.insert(format!(
+                            "{id} {path}: applies {}, the schema declares {keyword:?} ({name})",
+                            default.value
+                        ));
+                    }
+                }
+            }
+        }
+        assert!(checked.len() > pick(10, 3), "{checked:?}");
+        assert!(
+            failures.is_empty(),
+            "{} failures:\n{}",
+            failures.len(),
+            failures.into_iter().collect::<Vec<_>>().join("\n")
+        );
+    }
+
+    /// SPEC-0014 R7 and T37: every decimal of every published input schema has the pattern of
+    /// the grammar the reader applies, `number_format::DECIMAL_PATTERN`, and no other decimal
+    /// pattern appears; the reading recognises a decimal by that constant, in every method that
+    /// has one.
+    #[test]
+    fn every_decimal_field_publishes_the_reader_grammar() {
+        let mut failures = Vec::new();
+        let mut decimals = 0u32;
+        let mut methods_with_decimals = std::collections::BTreeSet::new();
+        for info in METHODS {
+            let schema = input_schema(info.id).unwrap();
+            let mut all = Vec::new();
+            schema_nodes(&schema, &mut all);
+            for node in all {
+                let types = node.get("type").and_then(Value::as_array);
+                let decimal = types.is_some_and(|t| {
+                    t.contains(&Value::from("string")) && t.contains(&Value::from("number"))
+                });
+                if decimal {
+                    decimals += 1;
+                    methods_with_decimals.insert(info.id);
+                    if node.get("pattern").and_then(Value::as_str)
+                        != Some(crate::number_format::DECIMAL_PATTERN)
+                    {
+                        failures.push(format!("{}: decimal pattern {}", info.id, node["pattern"]));
+                    }
+                } else if node.get("pattern").and_then(Value::as_str)
+                    == Some(crate::number_format::DECIMAL_PATTERN)
+                {
+                    failures.push(format!("{}: the decimal pattern on {node}", info.id));
+                }
+            }
+        }
+        // Each method with a decimal field has one that the reading recognises on its golden
+        // inputs.
+        let mut recognised = std::collections::BTreeSet::new();
+        for (_, id, input) in golden_results() {
+            let schema = internal_schema(&id).unwrap();
+            let mut all = Vec::new();
+            leaves(&input, String::new(), &mut all);
+            if all
+                .iter()
+                .any(|(at, _)| crate::reading::is_decimal_field(&schema, &input, at))
+            {
+                recognised.insert(id);
+            }
+        }
+        for id in &methods_with_decimals {
+            if pick(true, false) && !recognised.contains(*id) {
+                failures.push(format!("{id}: no decimal recognised on its golden inputs"));
+            }
+        }
+        assert!(decimals > 300, "{decimals}");
+        assert!(
+            failures.is_empty(),
+            "{} failures:\n{}",
+            failures.len(),
+            failures.join("\n")
+        );
+    }
+
+    /// The annotation that names the code catalogue (SPEC-0014 R18, decision P3).
+    const CODES_ANNOTATION: (&str, &str) = ("x-fairmark-codes", "urn:fairmark:schema:codes");
+
+    /// The failures of a code field `node`: the pattern of its kind and the catalogue
+    /// annotation.
+    fn code_failures(at: &str, node: &Value, pattern: &str) -> Vec<String> {
+        let mut out = Vec::new();
+        if node["pattern"] != pattern {
+            out.push(format!("{at}: pattern {}", node["pattern"]));
+        }
+        if node[CODES_ANNOTATION.0] != CODES_ANNOTATION.1 {
+            out.push(format!(
+                "{at}: {} {}",
+                CODES_ANNOTATION.0, node[CODES_ANNOTATION.0]
+            ));
+        }
+        if node.get("enum").is_some() || node.get("$ref").is_some() {
+            out.push(format!("{at}: constrains the code beyond its pattern (G8)"));
+        }
+        out
+    }
+
+    /// The failures of the code fields of a result schema, or of the envelope snapshot.
+    fn envelope_code_failures(at: &str, result: &Value) -> Vec<String> {
+        let defs = &result["$defs"];
+        let mut out = code_failures(
+            &format!("{at} WarningCode"),
+            &defs["WarningCode"],
+            "^FM-W[0-9]{3}$",
+        );
+        out.extend(code_failures(
+            &format!("{at} FairmarkErrorEntry.code"),
+            &defs["FairmarkErrorEntry"]["properties"]["code"],
+            "^FM-E[0-9]{3}$",
+        ));
+        out
+    }
+
+    /// The JSON of a published snapshot, `schemas/<file>`.
+    fn snapshot(file: &str) -> Value {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../schemas")
+            .join(file);
+        let text = std::fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("{}: {e}; run `uv run just generate`", path.display()));
+        serde_json::from_str(&text).unwrap()
+    }
+
+    /// SPEC-0014 AC12 (R18, R31, decision P3): the warning code, the code of an error report and
+    /// the code of a cell of `analysis.sensitivity` and `analysis.scenarios` carry the pattern
+    /// of their kind and the annotation naming the catalogue, in the schemas the engine builds
+    /// and in the snapshots `envelope/v2.json`, `analysis.sensitivity/v3.output.json` and
+    /// `analysis.scenarios/v3.output.json`; the error document embedded in every result schema
+    /// and the error schema alike.
+    #[test]
+    fn code_fields_carry_their_pattern_and_the_catalogue() {
+        let mut failures = Vec::new();
+        for info in METHODS {
+            failures.extend(envelope_code_failures(
+                info.id,
+                &result_schema(info.id).unwrap(),
+            ));
+        }
+        failures.extend(code_failures(
+            "error schema",
+            &error_schema()["$defs"]["FairmarkErrorEntry"]["properties"]["code"],
+            "^FM-E[0-9]{3}$",
+        ));
+        assert_eq!(ENVELOPE_VERSION, 2);
+        failures.extend(envelope_code_failures(
+            "envelope/v2.json",
+            &snapshot("envelope/v2.json"),
+        ));
+        for id in ["analysis.sensitivity", "analysis.scenarios"] {
+            assert_eq!(method(id).unwrap().version, "3");
+            let cell =
+                |schema: &Value| schema["$defs"]["ErrorReport"]["properties"]["code"].clone();
+            failures.extend(code_failures(
+                id,
+                &cell(&output_schema(id).unwrap()),
+                "^FM-E[0-9]{3}$",
+            ));
+            failures.extend(code_failures(
+                &format!("{id}/v3.output.json"),
+                &cell(&snapshot(&format!("{id}/v3.output.json"))),
+                "^FM-E[0-9]{3}$",
+            ));
+        }
+        assert!(
+            failures.is_empty(),
+            "{} failures:\n{}",
+            failures.len(),
+            failures.join("\n")
+        );
+    }
+
+    /// SPEC-0014 R36: the result schema of every method, and the envelope snapshot, require
+    /// `meta.number_format`, one of the formats of the engine.
+    #[test]
+    fn result_schemas_describe_the_number_format() {
+        let formats: Vec<Value> = NumberFormat::ALL
+            .iter()
+            .map(|f| Value::from(f.id()))
+            .collect();
+        let check = |at: &str, schema: &Value| {
+            let meta = &schema["$defs"]["Meta"];
+            assert!(
+                meta["required"]
+                    .as_array()
+                    .is_some_and(|r| r.contains(&Value::from("number_format"))),
+                "{at}"
+            );
+            let property = resolved(schema, &meta["properties"]["number_format"]);
+            let listed: Vec<Value> = match property.get("enum") {
+                Some(Value::Array(values)) => values.clone(),
+                _ => property["oneOf"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|b| b["const"].clone())
+                    .collect(),
+            };
+            assert_eq!(listed, formats, "{at}: {property}");
+        };
+        for info in METHODS {
+            check(info.id, &result_schema(info.id).unwrap());
+        }
+        check("envelope/v2.json", &snapshot("envelope/v2.json"));
+    }
+
+    /// `input` with every decimal string of `base_input` written as a JSON number with the same
+    /// digits, and the number of strings rewritten.
+    fn base_input_as_numbers(id: &str, input: &Value) -> (Value, usize) {
+        let mut out = input.clone();
+        let Some((schema, base)) = base_input(id, input) else {
+            return (out, 0);
+        };
+        let mut all = Vec::new();
+        leaves(base, String::new(), &mut all);
+        let mut changed = 0;
+        for (at, leaf) in all {
+            let Value::String(text) = leaf else {
+                continue;
+            };
+            if !crate::reading::is_decimal_field(&schema, base, &at)
+                || !crate::reading::is_decimal_text(&text)
+            {
+                continue;
+            }
+            let number: Value = serde_json::from_str(&text).unwrap();
+            *out.pointer_mut(&format!("/base_input{at}")).unwrap() = number;
+            changed += 1;
+        }
+        (out, changed)
+    }
+
+    /// SPEC-0014 R37, decision P20: the hash of an analysis covers `base_input` as read by the
+    /// method it names, so the same values written as JSON numbers or as strings, in either
+    /// number format, give one hash; the value is the same too.
+    #[test]
+    fn the_hash_of_an_analysis_covers_base_input_as_read() {
+        let (mut compared, mut failures) = (0u32, Vec::new());
+        for (name, id, input) in golden_results() {
+            let (numbers, changed) = base_input_as_numbers(&id, &input);
+            if changed == 0 {
+                continue;
+            }
+            compared += 1;
+            let strings = run(&id, &input.to_string()).unwrap();
+            let read = run(&id, &numbers.to_string()).unwrap();
+            if read["meta"]["input_hash"] != strings["meta"]["input_hash"] {
+                failures.push(format!("{name}: numbers and strings hash differently"));
+            }
+            if read["value"] != strings["value"] {
+                failures.push(format!("{name}: numbers and strings give another value"));
+            }
+            if let Some((italian, _)) = italian_input(&id, &input) {
+                let it = run_in(&id, &italian, NumberFormat::It).unwrap();
+                if it["meta"]["input_hash"] != strings["meta"]["input_hash"] {
+                    failures.push(format!("{name}: the Italian form hashes differently"));
+                }
+            }
+        }
+        assert!(compared > pick(20, 4), "{compared}");
+        let base = |rate: Value| {
+            serde_json::json!({
+                "method": "tvm.npv",
+                "base_input": {"rate": rate, "cash_flows": ["-100", 60, "60"]},
+                "output_pointer": "/npv",
+                "rows": {"variable_pointer": "/rate", "values": ["0.05", "0.1"]}
+            })
+        };
+        let hash = |input: Value, format: NumberFormat| {
+            run_in("analysis.sensitivity", &input, format).unwrap()["meta"]["input_hash"].clone()
+        };
+        let reference = hash(base(Value::from("0.1")), NumberFormat::Standard);
+        let number: Value = serde_json::from_str("0.1").unwrap();
+        assert_eq!(hash(base(number), NumberFormat::Standard), reference);
+        assert_eq!(hash(base(Value::from("0,1")), NumberFormat::It), reference);
+        assert_ne!(
+            hash(base(Value::from("0.2")), NumberFormat::Standard),
+            reference
+        );
         assert!(
             failures.is_empty(),
             "{} failures:\n{}",

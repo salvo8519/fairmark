@@ -2021,6 +2021,20 @@ pub(crate) fn defines(schema: &Value, value: &Value, pointer: &str) -> bool {
     walk.schema_at(&tokens, value).is_some() || walk.property_schema(parent, key, value).is_some()
 }
 
+/// The node that declares the field at `pointer` of `value` under `schema`, given or not, as
+/// written in its object (`$ref` not followed, so the `default` beside it is kept); `None`
+/// when the object holding the field is not in `value` or does not define it.
+#[cfg(test)]
+pub(crate) fn declaration(schema: &Value, value: &Value, pointer: &str) -> Option<Value> {
+    let walk = UnknownKeys {
+        root: schema,
+        found: Vec::new(),
+    };
+    let tokens = tokens_of(pointer);
+    let (key, parent) = tokens.split_last()?;
+    walk.property_node(parent, key, value)
+}
+
 /// True when `key` is a likely typing error for `field`: within the distance of a suggestion.
 pub(crate) fn is_likely_typo(key: &str, field: &str) -> bool {
     let d = distance(key, field);
@@ -2473,6 +2487,13 @@ impl UnknownKeys<'_> {
 
     /// The schema of the property `key` of the object at `parent` (a field that may be absent).
     fn property_schema(&self, parent: &[String], key: &str, value: &Value) -> Option<Value> {
+        Some(self.resolve(&self.property_node(parent, key, value)?))
+    }
+
+    /// The node of the property `key` of the object at `parent` as the schema declares it,
+    /// `$ref` not followed, so that the keywords written beside a reference (`default`,
+    /// `description`, the annotations) are kept.
+    fn property_node(&self, parent: &[String], key: &str, value: &Value) -> Option<Value> {
         let schema = self.schema_at(parent, value)?;
         let map = value
             .pointer(&pointer(parent).unwrap_or_default())?
@@ -2483,8 +2504,7 @@ impl UnknownKeys<'_> {
                 .map(|b| self.shape(&b))
                 .find(|sh| sh.properties.contains_key(key))
         })?;
-        let sub = shape.properties.get(key).cloned().or(shape.extra)?;
-        Some(self.resolve(&sub))
+        shape.properties.get(key).cloned().or(shape.extra)
     }
 
     /// A value the schema accepts when read, to stand in for a refused value while the reading

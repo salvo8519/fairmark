@@ -165,6 +165,8 @@ def test_every_channel_returns_the_same_envelope(
     answer = CHANNELS[channel](number_format, INPUTS[number_format])
     assert answer[0] == "ok", answer
     assert canonical(answer) == canonical(reference[number_format, "ok"])
+    # R36: every channel records the format the input was read in.
+    assert answer[1]["meta"]["number_format"] == number_format
 
 
 @pytest.mark.parametrize("channel", sorted(CHANNELS))
@@ -190,6 +192,20 @@ def test_the_two_formats_give_the_same_values(reference: dict[tuple[str, str], A
         in (italian["explain"]["conventions"])
     )
     assert not any("number_format" in c for c in standard["explain"]["conventions"])
+    # AC27 and AC28: only the conventions and `meta.number_format` differ.
+    assert (italian["meta"]["number_format"], standard["meta"]["number_format"]) == (
+        "it",
+        "standard",
+    )
+    same = [
+        {
+            **r,
+            "explain": {**r["explain"], "conventions": None},
+            "meta": {**r["meta"], "number_format": None},
+        }
+        for r in (italian, standard)
+    ]
+    assert same[0] == same[1]
 
 
 def test_without_the_option_the_format_is_standard() -> None:

@@ -85,3 +85,97 @@ fn a_standard_string_is_refused_under_it() {
     assert_eq!(report["error"]["reason"], "type");
     assert_eq!(report["error"]["pointer"], "/cash_flows/0");
 }
+
+/// A file in a new temporary directory, removed by the caller with its directory.
+fn temp_file(dir: &std::path::Path, name: &str, contents: &str) -> std::path::PathBuf {
+    std::fs::create_dir_all(dir).unwrap();
+    let path = dir.join(name);
+    std::fs::write(&path, contents).unwrap();
+    path
+}
+
+/// Exit success, stdout and stderr of `fairmark verify <result> --input <input>`.
+fn verify(result: &std::path::Path, input: &std::path::Path) -> (bool, String, String) {
+    let output = Command::new(BIN)
+        .args(["verify", result.to_str().unwrap(), "--input"])
+        .arg(input)
+        .output()
+        .expect("run fairmark");
+    (
+        output.status.success(),
+        String::from_utf8(output.stdout).unwrap(),
+        String::from_utf8(output.stderr).unwrap(),
+    )
+}
+
+/// A directory of its own for each test, so that tests running in parallel never share files.
+fn scratch(test: &str) -> std::path::PathBuf {
+    std::env::temp_dir().join(format!("fairmark-cli-{}-{test}", std::process::id()))
+}
+
+#[test]
+fn the_result_records_the_format() {
+    // SPEC-0014 R36: `meta.number_format`, `standard` without the option.
+    assert_eq!(
+        envelope("tvm.npv", &["--number-format", "it"], ITALIAN)["meta"]["number_format"],
+        "it"
+    );
+    assert_eq!(
+        envelope("tvm.npv", &[], STANDARD)["meta"]["number_format"],
+        "standard"
+    );
+}
+
+#[test]
+fn verify_reruns_in_the_saved_format() {
+    // Decision P17: a result obtained under `it` is verified by reading its input under `it`.
+    let dir = scratch("verify-it");
+    let (ok, stdout, stderr) = run("tvm.npv", &["--number-format", "it"], ITALIAN);
+    assert!(ok, "{stderr}");
+    let result = temp_file(&dir, "result.json", &stdout);
+    let input = temp_file(&dir, "input.json", ITALIAN);
+    let (ok, stdout, stderr) = verify(&result, &input);
+    std::fs::remove_dir_all(&dir).ok();
+    assert!(ok, "{stdout}{stderr}");
+    let report: serde_json::Value = serde_json::from_str(&stdout).expect("stdout is JSON");
+    assert_eq!(report["verified"], true);
+}
+
+#[test]
+fn verify_reads_a_saved_standard_result_in_the_standard_format() {
+    // The same input written in the Italian grammar is not the input of a standard result.
+    let dir = scratch("verify-standard");
+    let (ok, stdout, stderr) = run("tvm.npv", &[], STANDARD);
+    assert!(ok, "{stderr}");
+    let result = temp_file(&dir, "result.json", &stdout);
+    let standard = temp_file(&dir, "standard.json", STANDARD);
+    let italian = temp_file(&dir, "italian.json", ITALIAN);
+    let (same, ..) = verify(&result, &standard);
+    let (other, _, stderr) = verify(&result, &italian);
+    std::fs::remove_dir_all(&dir).ok();
+    assert!(same);
+    assert!(!other);
+    let report: serde_json::Value = serde_json::from_str(&stderr).expect("stderr is JSON");
+    assert_eq!(report["error"]["code"], "FM-E001");
+}
+
+#[test]
+fn verify_refuses_an_unknown_saved_format_with_the_core_report() {
+    let dir = scratch("verify-unknown");
+    let (ok, stdout, stderr) = run("tvm.npv", &[], STANDARD);
+    assert!(ok, "{stderr}");
+    let mut saved: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    saved["meta"]["number_format"] = "fr".into();
+    let result = temp_file(&dir, "result.json", &saved.to_string());
+    let input = temp_file(&dir, "input.json", STANDARD);
+    let (ok, _, stderr) = verify(&result, &input);
+    std::fs::remove_dir_all(&dir).ok();
+    assert!(!ok);
+    let report: serde_json::Value = serde_json::from_str(&stderr).expect("stderr is JSON");
+    assert_eq!(report["error"]["code"], "FM-E001");
+    assert_eq!(report["error"]["reason"], "enum");
+    assert_eq!(
+        report["error"]["expected"],
+        serde_json::json!(["standard", "it"])
+    );
+}
