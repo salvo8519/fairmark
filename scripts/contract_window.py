@@ -34,6 +34,7 @@ import copy
 import hashlib
 import json
 import re
+import subprocess
 import sys
 from collections import Counter
 from collections.abc import Callable, Iterator
@@ -1147,9 +1148,62 @@ def write(root: Path, name: str, text: str) -> None:
     print(f"wrote {rel(root, target)}")
 
 
+SPEC = Path("specs/0014-contract-window/spec.md")
+
+
+def version_table(spec_text: str) -> dict[str, tuple[str, str]]:
+    """``{method: (now, next)}`` from the version table of R30, the envelope under
+    ``"envelope"``."""
+    table: dict[str, tuple[str, str]] = {}
+    for line in spec_text.splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) != 5 or not cells[1].isdigit() or not cells[2].isdigit():
+            continue
+        names = re.findall(r"`([a-z_]+\.[a-z_]+)`", cells[0])
+        if cells[0] == "Envelope":
+            names = ["envelope"]
+        for name in names:
+            table[name] = (cells[1], cells[2])
+    return table
+
+
+def version_findings(
+    table: dict[str, tuple[str, str]], before: dict[str, Json], after: dict[str, Json]
+) -> list[str]:
+    """Differences between the versions of ``after`` (an index of ``schemas/``) and R30, with
+    ``before`` the index the window started from (AC21): one new version for each method of the
+    table that moves, none for the others, the envelope 1 to 2 and the code catalogue at 1."""
+    found: list[str] = []
+    methods_before: dict[str, Json] = before["methods"]  # type: ignore[assignment]
+    methods_after: dict[str, Json] = after["methods"]  # type: ignore[assignment]
+    for method in sorted(set(methods_before) | set(methods_after)):
+        old = methods_before.get(method, {}).get("current")  # type: ignore[union-attr]
+        new = methods_after.get(method, {}).get("current")  # type: ignore[union-attr]
+        if method not in table:
+            if old != new:
+                found.append(f"{method}: {old} -> {new}, not in the table of R30")
+            continue
+        now, next_ = table[method]
+        if old != now:
+            found.append(f"{method}: the window starts from {old}, the table says {now}")
+        if new != next_:
+            found.append(f"{method}: version {new}, the table says {next_}")
+        added = set(methods_after.get(method, {}).get("versions", {})) - set(  # type: ignore[union-attr]
+            methods_before.get(method, {}).get("versions", {})  # type: ignore[union-attr]
+        )
+        if len(added) != (0 if now == next_ else 1):
+            found.append(f"{method}: new versions {sorted(added)}")
+    for name, want in (("envelope", table.get("envelope", ("1", "2"))[1]), ("codes", "1")):
+        got = after[name]["current"]  # type: ignore[index]
+        if got != want:
+            found.append(f"{name}: version {got}, expected {want}")
+    return found
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("command", choices=["inventory", "golden", "values", "compare"])
+    parser.add_argument("command", choices=["inventory", "golden", "values", "compare", "versions"])
+    parser.add_argument("--base", default="origin/main", help="ref the window starts from")
     parser.add_argument("--root", type=Path, default=ROOT)
     args = parser.parse_args(argv)
     root: Path = args.root
@@ -1165,6 +1219,25 @@ def main(argv: list[str] | None = None) -> int:
         impact = golden_impact(root, current_schemas(root))
         write(root, "golden-impact.json", dump(impact))
         write(root, "golden-impact.md", render_golden(impact))
+    elif args.command == "versions":
+        before = json.loads(
+            subprocess.run(
+                ["git", "show", f"{args.base}:schemas/index.json"],
+                cwd=root,
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout
+        )
+        after = json.loads((root / "schemas" / "index.json").read_text(encoding="utf-8"))
+        table = version_table((root / SPEC).read_text(encoding="utf-8"))
+        found = version_findings(table, before, after)
+        for line in found:
+            print(line)
+        if found:
+            print(f"{len(found)} differences from the version table of R30")
+            return 1
+        print(f"versions as R30: {len(table) - 1} methods in the table, envelope 2, codes 1")
     elif args.command == "values":
         write(root, "values-before.json", dump(collect_values(root)))
     else:

@@ -593,3 +593,12 @@ Taken by the maintainer on the open points of this plan. Each is applied in the 
   units" to the three descriptions with the version bump and removes the exception. The other
   fields of the "uncertain" list of `inventory.md` take the unit of another field (the variable
   of an analysis, the output of a goal seek, the series of `series.project`) and stay unmarked.
+- **P20. Input hash of an analysis (R37):** decided by the maintainer on 6 December 2026. The
+  hash of an analysis is computed on the values read, as for every other method: `base_input`
+  is read with the schema of its method before hashing, so the same values written as JSON
+  numbers or strings, in either number format, give one hash. The hashes of the analyses change
+  once, in PR 4, together with their version; no value changes.
+- **G1 execution (T42):** on 6 December 2026 the maintainer authorised the orchestrator to apply
+  the restatement of the golden files approved under G1, file by file with `compare`, recording
+  the authorisation in the commit and the pull request (AGENTS.md, "How an approved golden
+  change is made").

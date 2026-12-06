@@ -138,3 +138,74 @@ def test_yaml_dates_stay_text(tmp_path: Path) -> None:
     case = tmp_path / "case.yaml"
     case.write_text("method: m\ninput: {date: 2024-12-31, rate: 0.095}\n", encoding="utf-8")
     assert cw.load_case(case)["input"] == {"date": "2024-12-31", "rate": 0.095}
+
+
+def _index(versions: dict[str, tuple[str, list[str]]], envelope: str, codes: str = "1") -> Any:
+    def entry(current: str, known: list[str]) -> dict[str, Any]:
+        return {"current": current, "versions": {v: {} for v in known}}
+
+    return {
+        "methods": {m: entry(c, known) for m, (c, known) in versions.items()},
+        "envelope": entry(envelope, [envelope]),
+        "codes": entry(codes, [codes]),
+    }
+
+
+TABLE = """
+| Method | Now | Next | Input change | Output change |
+| --- | --- | --- | --- | --- |
+| `tvm.npv`, `tvm.xirr` | 2 | 3 | yes (A) | no |
+| `dates.schedule` | 1 | 1 | no | no |
+| Envelope | 1 | 2 | — | yes (R18) |
+"""
+
+
+def test_the_version_table_is_read_per_method() -> None:
+    assert cw.version_table(TABLE) == {
+        "tvm.npv": ("2", "3"),
+        "tvm.xirr": ("2", "3"),
+        "dates.schedule": ("1", "1"),
+        "envelope": ("1", "2"),
+    }
+
+
+def test_versions_follow_the_table_exactly() -> None:
+    table = cw.version_table(TABLE)
+    before = _index(
+        {
+            "tvm.npv": ("2", ["1", "2"]),
+            "tvm.xirr": ("2", ["1", "2"]),
+            "dates.schedule": ("1", ["1"]),
+        },
+        "1",
+    )
+    after = _index(
+        {
+            "tvm.npv": ("3", ["1", "2", "3"]),
+            "tvm.xirr": ("3", ["1", "2", "3"]),
+            "dates.schedule": ("1", ["1"]),
+        },
+        "2",
+    )
+    assert cw.version_findings(table, before, after) == []
+    # Before the bump: every moving method and the envelope are reported.
+    found = cw.version_findings(table, before, before)
+    assert "tvm.npv: version 2, the table says 3" in found
+    assert "envelope: version 1, expected 2" in found
+    # Two new versions, a method moved outside the table, the catalogue moved.
+    after["methods"]["tvm.npv"] = {"current": "3", "versions": {"1": {}, "2": {}, "3": {}, "4": {}}}
+    after["methods"]["series.project"] = {"current": "2", "versions": {"1": {}, "2": {}}}
+    before["methods"]["series.project"] = {"current": "1", "versions": {"1": {}}}
+    after["codes"]["current"] = "2"
+    found = cw.version_findings(table, before, after)
+    assert "tvm.npv: new versions ['3', '4']" in found
+    assert "series.project: 1 -> 2, not in the table of R30" in found
+    assert "codes: version 2, expected 1" in found
+
+
+def test_the_spec_table_covers_every_method_once() -> None:
+    root = Path(__file__).resolve().parents[3]
+    table = cw.version_table((root / cw.SPEC).read_text(encoding="utf-8"))
+    assert len(table) == 45  # 44 methods and the envelope
+    assert table["dates.schedule"] == ("1", "1")
+    assert table["statements.reorganise"] == ("2", "3")

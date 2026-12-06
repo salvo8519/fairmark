@@ -204,7 +204,7 @@ alone; then three lanes: V versioning and schema (`crates/fairmark-core/src/sche
 rebase, never merged by hand.
 
 ### The bump
-- [ ] T34 `scripts/contract_window.py versions` (AC21: one new version for each method of the R30
+- [x] T34 `scripts/contract_window.py versions` (AC21: one new version for each method of the R30
   table, none for `dates.schedule` and `dates.year_fraction`, envelope 1 to 2, `codes` at 1) and
   its test, failing against `main` [R30, R31; AC21]
 - [ ] T35 One mechanical commit: the `VERSION` constant of the 42 methods of the R30 table
