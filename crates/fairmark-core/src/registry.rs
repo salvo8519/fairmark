@@ -3875,6 +3875,18 @@ mod tests {
         (out, changed)
     }
 
+    /// `value` with every JSON number written as a string of the same digits.
+    fn as_text(value: &Value) -> Value {
+        match value {
+            Value::Number(n) => Value::from(n.to_string()),
+            Value::Array(items) => Value::Array(items.iter().map(as_text).collect()),
+            Value::Object(map) => {
+                Value::Object(map.iter().map(|(k, v)| (k.clone(), as_text(v))).collect())
+            }
+            other => other.clone(),
+        }
+    }
+
     /// SPEC-0014 R37, decision P20: the hash of an analysis covers `base_input` as read by the
     /// method it names, so the same values written as JSON numbers or as strings, in either
     /// number format, give one hash; the value is the same too.
@@ -3892,7 +3904,8 @@ mod tests {
             if read["meta"]["input_hash"] != strings["meta"]["input_hash"] {
                 failures.push(format!("{name}: numbers and strings hash differently"));
             }
-            if read["value"] != strings["value"] {
+            // A result that echoes the input (goal seek's `solved_input`) keeps its form.
+            if as_text(&read["value"]) != as_text(&strings["value"]) {
                 failures.push(format!("{name}: numbers and strings give another value"));
             }
             if let Some((italian, _)) = italian_input(&id, &input) {
@@ -3903,25 +3916,29 @@ mod tests {
             }
         }
         assert!(compared > pick(5, 1), "{compared}");
-        let base = |rate: Value| {
+        // The rows are written in the format declared; only `base_input` changes its form.
+        let base = |rate: Value, format: NumberFormat| {
+            let values = match format {
+                NumberFormat::Standard => ["0.05", "0.1"],
+                NumberFormat::It => ["0,05", "0,1"],
+            };
             serde_json::json!({
                 "method": "tvm.npv",
                 "base_input": {"rate": rate, "cash_flows": ["-100", 60, "60"]},
                 "output_pointer": "/npv",
-                "rows": {"variable_pointer": "/rate", "values": ["0.05", "0.1"]}
+                "rows": {"variable_pointer": "/rate", "values": values}
             })
         };
-        let hash = |input: Value, format: NumberFormat| {
+        let hash = |rate: Value, format: NumberFormat| {
+            let input = base(rate, format);
             run_in("analysis.sensitivity", &input, format).unwrap()["meta"]["input_hash"].clone()
         };
-        let reference = hash(base(Value::from("0.1")), NumberFormat::Standard);
+        let standard = NumberFormat::Standard;
+        let reference = hash(Value::from("0.1"), standard);
         let number: Value = serde_json::from_str("0.1").unwrap();
-        assert_eq!(hash(base(number), NumberFormat::Standard), reference);
-        assert_eq!(hash(base(Value::from("0,1")), NumberFormat::It), reference);
-        assert_ne!(
-            hash(base(Value::from("0.2")), NumberFormat::Standard),
-            reference
-        );
+        assert_eq!(hash(number, standard), reference);
+        assert_eq!(hash(Value::from("0,1"), NumberFormat::It), reference);
+        assert_ne!(hash(Value::from("0.2"), standard), reference);
         assert!(
             failures.is_empty(),
             "{} failures:\n{}",
