@@ -70,8 +70,8 @@ input:
     derivative_liabilities: financial_liability
   adjustments:
   - kind: operating_cash
+    date: '2024-12-31'
     label: Minimum cash
     reason: '   '
-    amounts:
-    - '10000'
+    amount: '10000'
 expect_error: FM-E001

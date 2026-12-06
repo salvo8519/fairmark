@@ -254,7 +254,7 @@ rebase, never merged by hand.
   source pointers of flat entries, node pointers for a shorthand total, the reclassified block,
   the unit echo; `uv run just generate` [R19 to R26]. Done with T39 and T40; the statements
   golden cases, and the tests that read them, fail until their inputs are restated in T42
-- [ ] T42 Golden restatement, files approved under G1 only: `contract_window.py restate`
+- [x] T42 Golden restatement, files approved under G1 only: `contract_window.py restate`
   (dates added, flat adjustments, expected pointers remapped through `golden-impact.json`) and
   `compare` on each file, in the same commit; statements contract cases restated [R19, R22, R23;
   AC15; decision 15]

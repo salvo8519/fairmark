@@ -1,8 +1,9 @@
 method: statements.reorganise
-description: 'AC5, R10: an adjustment with two amounts for a call of one year; FM-E001'
-source: scripts/reference_statements.py (Python decimal, 50 digits, local context), written from Appendices
-  A.1, B.1 and C of specs/0005-statements-reclassification/spec.md and R2 to R15, R22, without reading
-  the Rust code.
+description: 'SPEC-0014 R22, decision P21: restates error-amounts-length (an adjustment with more amounts
+  than years, which input v3 cannot express) as its v3 equivalent: an adjustment entry dated 2025-12-31
+  when the only year closes on 2024-12-31; FM-E001 enum at the entry''s date, the dates of the years expected'
+source: SPEC-0014 R22 (an entry whose date matches no year is FM-E001 enum, with the dates of the years
+  in expected), applied by hand to the input of error-amounts-length; no value is computed
 input:
   years:
   - label: '2024'
@@ -70,9 +71,15 @@ input:
     derivative_liabilities: financial_liability
   adjustments:
   - kind: operating_cash
+    date: '2024-12-31'
     label: Minimum cash
     reason: Two weeks of costs
-    amounts:
-    - '10000'
-    - '10000'
+    amount: '10000'
+  - kind: operating_cash
+    date: '2025-12-31'
+    label: Minimum cash
+    reason: Two weeks of costs
+    amount: '10000'
 expect_error: FM-E001
+expect_error_report:
+  /pointer: /adjustments/1/date

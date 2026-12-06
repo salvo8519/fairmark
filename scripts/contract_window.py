@@ -873,7 +873,31 @@ def differences(before: dict[str, Json], after: dict[str, Json]) -> list[str]:
 
 
 # Differences of `compare` authorised by the maintainer, by golden file, with their decision.
-AUTHORISED: dict[str, tuple[str, set[str]]] = {}
+AUTHORISED: dict[str, tuple[str, set[str]]] = {
+    "tests/golden/dcf.free_cash_flows/full-precision-rate-form.yaml": (
+        "FM-W018, PR 2 (#440), recorded after values-before.json",
+        {
+            "tests/golden/dcf.free_cash_flows/full-precision-rate-form.yaml: warnings added: "
+            "FM-W018 /periods/0/other_adjustments/0/value"
+        },
+    ),
+    "tests/golden/statements.reorganise/error-adjustment-on-reclassified.yaml": (
+        "R22: an entry on a reclassified year is refused as a whole, at the entry",
+        {
+            "tests/golden/statements.reorganise/error-adjustment-on-reclassified.yaml: error: "
+            '{"code": "FM-E001", "errors": ["FM-E001 /adjustments/0/amount requires"]} -> '
+            '{"code": "FM-E001", "errors": ["FM-E001 /adjustments/0 requires"]}'
+        },
+    ),
+}
+
+# Decision P21 (R26): a reclassified year without the current and non-current block reports
+# the outputs of the block `missing_input`, where v2 reported them `not_applicable`.
+P21_BLOCK = re.compile(
+    rf"^tests/golden/{STATEMENTS}/[^:]+: not_computed "
+    r"(removed: \S+/current_non_current/\w+ not_applicable|"
+    r"added: \S+/current_non_current/\w+ missing_input)$"
+)
 
 # Golden cases that v3 cannot express as they were, replaced by a new case under a new name
 # (decision P21): old file -> new file. `compare` cannot match their values and lists them.
@@ -881,6 +905,10 @@ _S = f"tests/golden/{STATEMENTS}"
 REPLACED = {
     f"{_S}/error-dates-newest-first.yaml": f"{_S}/dates-newest-first.yaml",
     f"{_S}/error-amounts-length.yaml": f"{_S}/error-adjustment-unknown-date.yaml",
+    # PR 2 (#440), authorised by the maintainer: null reads as absent.
+    "tests/golden/dcf.fcff/error-explicit-null-timing.yaml": (
+        "tests/golden/dcf.fcff/defaults-null-timing-reads-as-absent.yaml"
+    ),
 }
 
 
@@ -1447,9 +1475,13 @@ def main(argv: list[str] | None = None) -> int:
         after = collect_values(root)
         for old, new in REPLACED.items():
             if before["files"].pop(old, None) is not None and after["files"].pop(new, None):
-                print(f"replaced (decision P21): {old} -> {new}")
+                print(f"replaced: {old} -> {new}")
         found = []
+        p21 = 0
         for line in differences(before, after):
+            if P21_BLOCK.match(line):
+                p21 += 1
+                continue
             name = line.split(":", 1)[0]
             decision, lines = AUTHORISED.get(name, ("", set()))
             if line in lines:
@@ -1462,6 +1494,10 @@ def main(argv: list[str] | None = None) -> int:
         if found:
             print(f"{len(found)} differences from values-before.json")
             return 1
+        if p21:
+            print(
+                f"authorised (decision P21): {p21} reason codes of the block of R26"
+            )
         print(f"identical: {len(after['files'])} golden files, {leaves_} decimal leaves of value")
     return 0
 

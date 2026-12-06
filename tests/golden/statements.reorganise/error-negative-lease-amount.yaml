@@ -46,14 +46,14 @@ input:
         profit_or_loss_for_the_year: '150000'
   adjustments:
   - kind: lease
+    date: '2024-12-31'
     label: Head office lease
     reason: Financial method of art. 2427 n. 22 for comparability
-    amounts:
-    - asset: '240000'
-      liability: '200000'
-      liability_current: '50000'
-      prepayment: '10000'
-      payments: '60000'
-      depreciation: '40000'
-      interest: '-1'
+    asset: '240000'
+    liability: '200000'
+    liability_current: '50000'
+    prepayment: '10000'
+    payments: '60000'
+    depreciation: '40000'
+    interest: '-1'
 expect_error: FM-E001
