@@ -5,7 +5,7 @@
   "description": "Input of `tvm.npv`.",
   "properties": {
     "cash_flows": {
-      "description": "Cash flows; the first one occurs at t = 0 (no discounting).",
+      "description": "Cash flows in currency units; the first one occurs at t = 0 (no discounting).",
       "items": {
         "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
         "type": [

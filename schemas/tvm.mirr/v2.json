@@ -5,7 +5,7 @@
   "description": "Input of `tvm.mirr`.",
   "properties": {
     "cash_flows": {
-      "description": "Periodic cash flows; the first one occurs at t = 0. At least one positive and one negative.",
+      "description": "Periodic cash flows in currency units; the first one occurs at t = 0. At least one\npositive and one negative.",
       "items": {
         "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
         "type": [

@@ -83,7 +83,7 @@ fn npv_derivative(rate: Decimal, cash_flows: &[Decimal]) -> Result<Decimal> {
 pub struct NpvInput {
     /// Discount rate per period as a decimal fraction (0.10 = 10%).
     pub rate: Decimal,
-    /// Cash flows; the first one occurs at t = 0 (no discounting).
+    /// Cash flows in currency units; the first one occurs at t = 0 (no discounting).
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub cash_flows: Vec<Decimal>,
 }
@@ -149,7 +149,8 @@ pub fn npv(input: &NpvInput) -> Result<(NpvOutput, Explain)> {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct IrrInput {
-    /// Cash flows; the first one occurs at t = 0. Needs at least one sign change.
+    /// Cash flows in currency units; the first one occurs at t = 0. Needs at least one sign
+    /// change.
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub cash_flows: Vec<Decimal>,
     /// Starting point for Newton's method, decimal fraction per period, greater than -1
@@ -1175,7 +1176,8 @@ pub fn xirr(input: &XirrInput) -> Result<(XirrOutput, Explain)> {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct MirrInput {
-    /// Periodic cash flows; the first one occurs at t = 0. At least one positive and one negative.
+    /// Periodic cash flows in currency units; the first one occurs at t = 0. At least one
+    /// positive and one negative.
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub cash_flows: Vec<Decimal>,
     /// Rate paid on the money invested (applied to negative flows), decimal fraction per period.

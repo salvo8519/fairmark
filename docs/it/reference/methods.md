@@ -82,7 +82,7 @@ Net present value of a cash flow series; the first flow is at t = 0.
 | Input | Tipo | Obbligatorio | Default | Descrizione |
 | --- | --- | --- | --- | --- |
 | `rate` | decimale | sì |  | Discount rate per period as a decimal fraction (0.10 = 10%). |
-| `cash_flows` | lista di decimale | sì |  | Cash flows; the first one occurs at t = 0 (no discounting). |
+| `cash_flows` | lista di decimale | sì |  | Cash flows in currency units; the first one occurs at t = 0 (no discounting). |
 
 ## `tvm.present_value`
 
@@ -119,7 +119,7 @@ Rate at which the NPV of a periodic cash flow series is zero, solved determinist
 
 | Input | Tipo | Obbligatorio | Default | Descrizione |
 | --- | --- | --- | --- | --- |
-| `cash_flows` | lista di decimale | sì |  | Cash flows; the first one occurs at t = 0. Needs at least one sign change. |
+| `cash_flows` | lista di decimale | sì |  | Cash flows in currency units; the first one occurs at t = 0. Needs at least one sign change. |
 | `guess` | decimale | no |  | Starting point for Newton's method, decimal fraction per period, greater than -1 (-100%). Default: 0.10. |
 
 ## `tvm.xirr`
@@ -143,7 +143,7 @@ Rate of return with negative flows financed at a finance rate and positive flows
 
 | Input | Tipo | Obbligatorio | Default | Descrizione |
 | --- | --- | --- | --- | --- |
-| `cash_flows` | lista di decimale | sì |  | Periodic cash flows; the first one occurs at t = 0. At least one positive and one negative. |
+| `cash_flows` | lista di decimale | sì |  | Periodic cash flows in currency units; the first one occurs at t = 0. At least one positive and one negative. |
 | `finance_rate` | decimale | sì |  | Rate paid on the money invested (applied to negative flows), decimal fraction per period. |
 | `reinvest_rate` | decimale | sì |  | Rate earned on reinvested positive flows, decimal fraction per period. |
 
