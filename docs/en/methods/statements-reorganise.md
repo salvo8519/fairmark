@@ -16,16 +16,26 @@ tax, income taxes and net income), with the reconciliation of its two IFRS 18 al
 with A − B. The exact changes between consecutive years come with a later build (see the
 [roadmap](../project/roadmap.md)).
 
+Method version: 3. Version 3 asks for a date on every year when there is more than one, takes
+the years in any order and returns them in chronological order; adjustments are one entry per
+adjustment and year, keyed by the year's date; a total may be written as one number; the
+optional `amounts_unit` states the unit of the amounts; and a reclassified year may give its
+current and non-current block. Like every method of this release, it also reads `null` as not
+given, and its input schema publishes the number grammar, the defaults and the amount marks
+(`x-fairmark-unit`). No number changes for an input valid in both versions. See the
+[migration from 0.1.0-alpha.1](../reference/migration.md#statementsreorganise-version-3).
+
 ## Best effort
 
-Every input is optional. An output is computed when the inputs it needs are given; otherwise it
+Every amount is optional; with more than one year, each year gives its date. An output is
+computed when the inputs it needs are given; otherwise it
 is `null` and listed in `diagnostics.not_computed` with the JSON pointers of the missing inputs. A missing
 input is never taken as zero and never an error. An agent that reads a few totals from a text
 can pass them, receive what they allow and ask the user only for the pointers listed.
 
 A few items are taken as zero when they are not given, so that the statutory layouts can be
-used as filed. Each is listed in `meta.defaults_applied` with its pointer and the value `"0"`,
-and stated in the conventions:
+used as filed. Each publishes `"default": "0"` in the input schema, is listed in
+`meta.defaults_applied` with its pointer and the value `"0"`, and is stated in the conventions:
 
 - item A, subscribed capital unpaid (decision D1 of 2026-11-08): the same zero is deducted from
   equity and from the total assets of the current and non-current block;
@@ -183,25 +193,25 @@ destinations (R8). C15 given as zero waits for nothing; C15 not given is missing
 pointer.
 
 The interest cost (revaluation) of the employee severance indemnity is inside B9. When a
-`debt_like_provision` adjustment treats the indemnity as debt-like, its optional
-`interest_cost` (one entry per year, zero or more, at most what remains of B9) moves that
+`debt_like_provision` adjustment treats the indemnity as debt-like, the optional
+`interest_cost` of its entry for a year (zero or more, at most what remains of B9) moves that
 amount out of personnel costs and EBITDA into the financing result; it is a line of both
 reconciliations, and profit before tax does not change. Because `interest_and_other_financial_charges`
 stays C17 plus lease interest, the financing result then equals C17-bis −
 `interest_and_other_financial_charges` − the interest cost, and the conventions say so. The
 interest cost moves also when B9 is not given: the financing result is computed, personnel
 costs and EBITDA are not, and the check `interest_cost_within_personnel_costs` is reported as
-not checked (D3-IS). Without it nothing moves and the conventions say so. `interest_cost` is accepted only with `aggregate`
-`employee_severance_indemnity` and only for a year where the adjustment applies (`FM-E001`
-otherwise); above what remains of B9 it is `FM-E026`.
+not checked (D3-IS). Without it nothing moves and the conventions say so. `interest_cost` is
+accepted only with `aggregate` `employee_severance_indemnity` (`FM-E001` otherwise); above what
+remains of B9 it is `FM-E026`.
 
 **Reconciliations** (R19). `reconciliations.operating_profit` and
 `reconciliations.profit_before_financing_and_taxes` start from A − B of the statutory
 statement, list every amount moved (write-downs, investing and non-recurring parts, lease
 lines, interest costs of the employee severance indemnity, C15, C16 and D) with the pointers
 actually read (`source_pointers`: both D18 and D19 when both are read; the B10 a to c group, with the
-fix, when B10 c is read as none; for an adjustment, the amount of the year it moves, for
-example `/adjustments/0/amounts/0/payments` or `/adjustments/1/interest_cost/0`), and end at the
+fix, when B10 c is read as none; for an adjustment, the amount of the entry it moves, for
+example `/adjustments/0/payments` or `/adjustments/1/interest_cost`), and end at the
 subtotal, exactly. Profit before tax equals A − B ± C ± D and net income equals item 21, except
 for the lease difference, payments − depreciation − interest (E4).
 
@@ -310,20 +320,82 @@ assert inc["net_income"] == Decimal("150000")  # item 21
 assert inc["reconciliations"]["operating_profit"]["start"] == Decimal("266000")  # A − B
 ```
 
+Two years in thousands of euro, given current year first as a filing prints them, each with
+its date; an adjustment is one entry per year, keyed by that date; `financial_debt` is written
+as one number, its total:
+
+```python
+from decimal import Decimal
+
+import fairmark as fm
+
+r = fm.statements.reorganise(
+    [
+        {
+            "label": "2024",
+            "date": "2024-12-31",
+            "statutory": {
+                "balance_sheet": {
+                    "financial_fixed_assets": "0",
+                    "current_financial_assets": "0",
+                    "cash": "240",
+                    "payables": {"financial_debt": "900", "shareholder_loans": "0"},
+                }
+            },
+        },
+        {
+            "label": "2023",
+            "date": "2023-12-31",
+            "statutory": {
+                "balance_sheet": {
+                    "financial_fixed_assets": "0",
+                    "current_financial_assets": "0",
+                    "cash": "200",
+                    "payables": {"financial_debt": "1000", "shareholder_loans": "0"},
+                }
+            },
+        },
+    ],
+    adjustments=[
+        {"kind": "operating_cash", "date": "2024-12-31", "label": "Till cash",
+         "reason": "Cash needed to run the business", "amount": "40"},
+        {"kind": "operating_cash", "date": "2023-12-31", "label": "Till cash",
+         "reason": "Cash needed to run the business", "amount": "30"},
+    ],
+    amounts_unit="thousands",
+)
+assert [y["label"] for y in r.years] == ["2023", "2024"]  # chronological
+assert [y["input_pointer"] for y in r.years] == ["/years/1", "/years/0"]  # as given
+assert r.value["amounts_unit"] == "thousands"  # echoed, never applied
+nfp = r.years[0]["balance_sheet"]["sources"]["net_financial_position"]
+assert nfp["total"] == Decimal("830")  # 1000 − (200 − 30)
+assert r.years[0]["adjustments_applied"][0]["input_pointer"] == "/adjustments/1"
+assert nfp["composition"][0]["source_pointer"] == "/years/1/statutory/balance_sheet/payables/financial_debt"
+```
+
 ## Inputs
 
 | Field | Meaning | Default |
 | --- | --- | --- |
-| `years` | One or more financial years, oldest first | required |
-| `years[].label`, `years[].date` | Name of the year; balance sheet date (ISO 8601) | none; order taken as given, reported |
+| `years` | One or more financial years, in any order; returned in chronological order | required |
+| `years[].label` | Name of the year | none |
+| `years[].date` | Balance sheet date (ISO 8601); required for every year when there is more than one | none for a single year |
 | `years[].statutory` | `layout` (echoed), `balance_sheet`, `income_statement` | give this or `reclassified` |
 | `years[].reclassified` | `balance_sheet`, `income_statement` with the totals of Appendix B | give this or `statutory` |
 | `years[].treatment_overrides` | Another destination, or a split by amounts, of B.III or shareholder loans for that year | none |
 | `treatments` | Destinations stated once for the call | see [Treatments](#treatments) |
-| `adjustments` | Labelled moves of Appendix C, one amount per year | none |
+| `adjustments` | Labelled moves of Appendix C, one entry per adjustment and year, keyed by the year's `date` | none |
+| `amounts_unit` | Unit of every amount: `units`, `thousands` or `millions` of the currency of the statements; echoed, never applied | none; the result states that no unit was stated |
 
 Amounts are in the currency units of the statements, never scaled, as presented in the
-statutory layouts: zero or more, except the signed items (equity A.VI to A.IX and its total,
+statutory layouts; `amounts_unit` states which unit that is, and no amount depends on it. A
+node with a total and parts (`intangible_assets`, `tangible_assets`, `receivables`,
+`prepayments_and_accrued_income`, `equity`, `provisions`, `employee_severance_indemnity`,
+`payables` with its `financial_debt` and `shareholder_loans`, `accruals_and_deferred_income`,
+`depreciation_and_write_downs`, and the reclassified `operating_working_capital` and
+`net_financial_position`) may be given as one decimal, read as its `total`; errors,
+diagnostics and `aggregate_pointer` then name the node as sent, and both spellings give the
+same `meta.input_hash`. Amounts are zero or more, except the signed items (equity A.VI to A.IX and its total,
 A.X zero or negative; A2 and A3, B11, C17-bis, items 20 and 21 and the totals that contain
 them; the totals of the reclassified form defined as differences).
 
@@ -367,10 +439,17 @@ position total is, in this order, the total given, the total of `position`, or `
 the total with itself. Treatments and adjustments do not apply to a reclassified year: give the
 totals already adjusted.
 
-The current and non-current block and the composition of the net financial position need the
-statutory form: in a reclassified year they are listed in `diagnostics.not_computed` with no pointer to
-give, and a convention says so. Inventories are taken from
-`operating_working_capital.inventories`.
+`current_non_current` is optional, with the fields of the result's block: `fixed_assets`,
+`current_assets`, `inventories`, `cash`, `total_assets`, `current_liabilities` and
+`non_current_liabilities`, each zero or more. Each output of the block is computed from the
+amounts given: total assets are derived as fixed assets + current assets when not given, and
+checked against them when given; inventories are taken from
+`operating_working_capital.inventories` when not given, and checked against them when both are
+given. A part missing is listed in `diagnostics.not_computed` with `missing_input`. Without the
+block, its outputs are listed with `missing_input` and the pointer of the block,
+`/years/<i>/reclassified/balance_sheet/current_non_current`. The composition of the net
+financial position needs the statutory form: in a reclassified year it is listed as
+`not_applicable`, with no pointer to give, and a convention says so.
 
 ### Statutory income statement (Appendix A.2)
 
@@ -421,7 +500,8 @@ pointer to give.
 
 ## Treatments
 
-Stated once in `treatments` and applied to every statutory year. A treatment is needed only
+Stated once in `treatments` and applied to every statutory year. The input schema publishes
+the default of the two write-down treatments, `"default": "operating"`. A treatment is needed only
 when its aggregate is given and not zero; when it is needed and missing, the outputs that depend
 on the aggregate are not computed and `diagnostics.not_computed` names the treatment and its permitted
 destinations.
@@ -444,9 +524,13 @@ is not checked, but a sum already larger than the loans' is refused (`FM-E026`).
 
 ## Adjustments
 
-Each adjustment is stated once with `kind`, `label`, `reason` (not blank) and `amounts`, one
-entry per year in the order of `years` (`null` where it does not apply, reported). An amount
-larger than what remains in its source is `FM-E026`.
+Each adjustment is one entry per year it applies to, with `kind`, `date` (the date of that
+year), `label` and `reason` (not blank, repeated in the entry of each year), the fields of its
+kind and `amount`. A year with no entry has no such adjustment. `kind`, `label` and `date`
+identify an entry: two entries with the same three are `FM-E001` `duplicate`, and a `date`
+that matches no year is `FM-E001` `enum`, with the dates of the years in `expected`. With a
+single year without a date, entries omit `date`. An amount larger than what remains in its
+source is `FM-E026`.
 
 | Kind | Source | Target | Fields |
 | --- | --- | --- | --- |
@@ -456,11 +540,11 @@ larger than what remains in its source is `FM-E026`.
 | `accrued_interest` | E | net financial position, other financial liability | none |
 | `tax_instalments` | payables D (remainder) | debt-like items | `maturity` |
 | `non_current_trade_payables` | payables D (remainder) | net financial position, other financial liability | none |
-| `debt_like_provision` | B or C (operating) | debt-like items | `aggregate` |
+| `debt_like_provision` | B or C (operating) | debt-like items | `aggregate`; optional `interest_cost` (employee severance indemnity only) |
 | `dividends_declared` | equity | debt-like items | none |
 | `investing` | A5 or B14 | investing result | `aggregate`; optional `related_non_operating_asset` (reported) |
 | `non_recurring` | any income statement aggregate of A.2 except D18 and D19 | non-recurring result | `aggregate` |
-| `lease` | double entry (below) | operating fixed assets, net financial position, equity; B8, B10, C17 | `amounts`: `asset`, `liability`, `liability_current`, `prepayment`, `payments`, `depreciation`, `interest` |
+| `lease` | double entry (below) | operating fixed assets, net financial position, equity; B8, B10, C17 | in place of `amount`: `asset`, `liability`, `liability_current`, `prepayment`, `payments`, `depreciation`, `interest` |
 
 A `non_recurring` adjustment labels a part that is exceptional in size or incidence (art. 2427
 n. 13, OIC 12): it leaves its aggregate and the subtotals above, and enters the non-recurring
@@ -482,7 +566,8 @@ and interest is in the financing result. Each amount moved is listed in
 
 ## Outputs
 
-Per year: `label`, `date`, `form`, `layout`, then:
+`years` is in chronological order. Per year: `label`, `date`, `input_pointer` (the position
+of the year in the input, `/years/<i>`), `form`, `layout`, then:
 
 | Field | Meaning |
 | --- | --- |
@@ -495,7 +580,11 @@ Per year: `label`, `date`, `form`, `layout`, then:
 | `current_non_current` | `fixed_assets`, `current_assets`, `inventories`, `cash`, `total_assets` (less item A), `current_liabilities`, `non_current_liabilities`; from total B, total C and total assets when given |
 | `income_statement` | The layers of Appendix B.2 (see [Formula](#income-statement-appendix-b2)), `ebitda_definition` and `reconciliations`; items named after a statutory item (`revenue`, `purchases`, `materials_consumed`, `personnel_costs`, `depreciation_and_amortisation`, `interest_and_other_financial_charges`) are core amounts, after the adjustments |
 | `assignments` | Each aggregate given: reference, `aggregate_pointer`, amount, destination, origin (`mapping` or `analyst`) |
-| `adjustments_applied` | Each adjustment: kind, label, amount, reason, `source_pointer`, target; for a lease, one entry per amount with its `line` |
+| `adjustments_applied` | Each adjustment of the year: `input_pointer` (its entry, `/adjustments/<k>`), kind, label, amount, reason, `source_pointer`, target; for a lease, one entry per amount with its `line` |
+
+At the root, beside `years`, `amounts_unit` echoes the unit given, `null` when none was given.
+Pointers into the input keep the positions given (`/years/<i>`); pointers into the result use
+the chronological positions (`/value/years/<k>`).
 
 The checks and the outputs not computed are not in `value` (version 2, SPEC-0012): they are in
 the `diagnostics` block of the result.
@@ -503,7 +592,7 @@ the `diagnostics` block of the result.
 | Field | Meaning |
 | --- | --- |
 | `diagnostics.checks` | Each relation of each year: `{"id", "status", "pointer", "pointers"}`, `status` `reconciled` or `not_checked`, `pointer` the year's block (`/value/years/<i>`), `pointers` the inputs on both sides; ordered by year, then by id |
-| `diagnostics.not_computed` | Each output not computed, `{"pointer", "reason_code", "reason", "missing_any_of", "permitted"}`, ordered by pointer: `missing_input` with the missing inputs in `missing_any_of`; `choice_required` for a missing treatment, with `permitted` `[{"pointer", "values"}]` (the treatment and its permitted destinations); `not_applicable` for an output the form given cannot supply |
+| `diagnostics.not_computed` | Each output not computed, `{"pointer", "reason_code", "reason", "missing_any_of", "permitted"}`, ordered by pointer: `missing_input` with the missing inputs in `missing_any_of` (in a reclassified year, also the current and non-current block when it is not given); `choice_required` for a missing treatment, with `permitted` `[{"pointer", "values"}]` (the treatment and its permitted destinations); `not_applicable` for an output the form given cannot supply (the composition of the net financial position of a reclassified year) |
 
 | Output | Feeds |
 | --- | --- |
@@ -549,7 +638,8 @@ Fixed destinations are not defaults and are not listed.
 
 | Convention | Options | Default |
 | --- | --- | --- |
-| Years | oldest first; dates checked when consecutive entries have them: the same month and day one calendar year later, 28 February after 29 February, or both month ends (28 February 2023, 29 February 2024) | order assumed and reported when a date is missing |
+| Years | sorted by `date`, in any order given, and returned in chronological order with their input positions; consecutive years one financial year apart: the same month and day one calendar year later, 28 February after 29 February, or both month ends (28 February 2023, 29 February 2024) | the only order; one line lists the dates and their input positions |
+| Amounts unit | `units`, `thousands` or `millions`, echoed; no amount is scaled | none; the line states that no unit was stated |
 | Missing input | output null, listed in `diagnostics.not_computed` | never zero, never an error |
 | Checks | exact, only when both sides are given | `not_checked` otherwise |
 | Layout | `ordinary`, `abridged`, `micro_entity` | echoed; no number depends on it |
@@ -592,7 +682,9 @@ cost of the employee severance indemnity within what remains of B9. Reclassified
 funds invested, the net financial position (against its position and its maturities) and total
 sources against their components, and total funds invested = total sources; EBITDA, profit
 before financing and taxes, profit before tax and net income against their derivation by
-Appendix B.2, and value added and operating profit against theirs.
+Appendix B.2, and value added and operating profit against theirs; the total assets of the
+current and non-current block against fixed assets + current assets, and its inventories
+against those of the operating working capital, when both sides are given.
 
 The layers of the statutory income statement are built from the same items as its totals, so
 profit before tax equals A − B ± C ± D and net income equals item 21, apart from the lease
@@ -614,11 +706,11 @@ that the totals reconcile exactly.
 
 | Code | When |
 | --- | --- |
-| `FM-E001` | Both forms in one entry; dates not one year apart or newest first; a negative amount where the layout has none (a lease amount included); an override of another aggregate; `beyond_one_year` on a `quasi_equity` part of a split; an `amounts` list of another length; a blank label, reason or `related_non_operating_asset`; an adjustment on a reclassified entry; a `non_recurring` adjustment of D18 or D19; an `investing` adjustment of an aggregate other than A5 or B14; an `interest_cost` on a debt-like provision other than the employee severance indemnity, of another length, or for a year where the adjustment does not apply; an unknown field or value |
+| `FM-E001` | Both forms in one entry; a year without a date when there is more than one (`missing`); two years with the same date (`conflict`); consecutive years, in date order, not one year apart; an adjustment entry whose `date` matches no year (`enum`), without a `date` when the years are dated (`missing`), with a `date` when the single year has none (`conflict`), or repeating the `kind`, `label` and `date` of another (`duplicate`); a negative amount where the layout has none (a lease amount and every amount of the current and non-current block included); an override of another aggregate; `beyond_one_year` on a `quasi_equity` part of a split; a blank label, reason or `related_non_operating_asset`; an adjustment on a reclassified entry; a `non_recurring` adjustment of D18 or D19; an `investing` adjustment of an aggregate other than A5 or B14; an `interest_cost` on a debt-like provision other than the employee severance indemnity; a `null` element of a list; an unknown field or value |
 | `FM-E008` | Arithmetic overflow (inputs far outside a realistic range) |
 | `FM-E009` | A date that does not exist or is outside 1900 to 2199 |
 | `FM-E012` | Defect: total funds invested differ from the sources of a statutory year with every item given; a reconciliation with A − B does not add up; the reorganised profit differs from the statutory one other than by the lease restatements |
-| `FM-E026` | A relation of the statements does not reconcile; the funds invested of a statutory year differ from its sources once the separate lines taken as zero are counted (named in the message); an adjustment, or the interest cost of the employee severance indemnity, exceeds what remains in its source; B10 c, or without it B10 a and b, exceeds the B10 a to c group it belongs to; or the current part of a lease liability exceeds the liability |
+| `FM-E026` | A relation of the statements does not reconcile, the total assets and the inventories of a reclassified current and non-current block included; the funds invested of a statutory year differ from its sources once the separate lines taken as zero are counted (named in the message); an adjustment, or the interest cost of the employee severance indemnity, exceeds what remains in its source; B10 c, or without it B10 a and b, exceeds the B10 a to c group it belongs to; or the current part of a lease liability exceeds the liability |
 
 ## Limitations and practice notes
 
@@ -663,8 +755,9 @@ Additions and subtractions of decimals only, exact; no multiplication, division 
   treatment, a few totals only, treatments and overrides over several years, one case per
   adjustment kind, subscribed capital unpaid, dividends declared, a lease restatement,
   write-downs with both treatments, a loss-making year, grouped depreciation, leap-year and
-  month-end dates, the reclassified form of the same company, one `FM-E026` case per relation
-  with its not-checked twin, and the input errors), whose expected values come from
+  month-end dates, years given newest first, the reclassified form of the same company, one
+  `FM-E026` case per relation with its not-checked twin, and the input errors), whose expected
+  values come from
   `scripts/reference_statements.py`, an exact decimal reference at 50 digits written from the
   appendices of SPEC-0005 without reading the engine; its income statement section was written
   before the engine's.
@@ -673,6 +766,11 @@ Additions and subtractions of decimals only, exact; no multiplication, division 
   entry, including items taken as zero, splits of shareholder loans with maturities,
   reclassified net financial positions given by their parts, every adjustment kind and the
   lease double entry.
+- Version 3 contract tests (`crates/fairmark-core/tests/statements_v3.rs`): every permutation
+  of dated years gives the same value; an adjustment applies to the year of its date only; a
+  node given as one decimal gives the same result as its `total`; each `amounts_unit` gives
+  the same numbers; the reclassified current and non-current block, with every part, with a
+  part missing and without the block.
 - Rust properties: total funds invested equal the sources; profit before financing and taxes
   equals operating profit + investing result; profit before tax equals A − B ± C ± D; net
   income equals item 21; the reconciliations add up; the treatment `operating` changes neither
