@@ -654,3 +654,48 @@ fn the_write_down_default_is_reported_only_with_a_statutory_income_statement() {
         );
     }
 }
+
+// ---------------------------------------------------------------- R24 with R29, R35: reading
+
+fn run_in(input: &Value, format: &str) -> Value {
+    let options = fairmark_core::RunOptions::new(Vec::new(), Some(format)).unwrap();
+    fairmark_core::run_with(METHOD, &input.to_string(), &options).unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// The amount of the assignment of C.II, read from the node given as one decimal.
+fn receivables_read(out: &Value) -> Value {
+    out["value"]["years"][0]["assignments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["reference"] == "C.II")
+        .map(|a| a["amount"].clone())
+        .unwrap_or(Value::Null)
+}
+
+#[test]
+fn a_node_given_as_one_decimal_is_read_in_the_declared_number_format() {
+    let at = "/years/0/statutory/balance_sheet/receivables";
+    let mut input = json!({"years": [statutory_year(None, "200")]});
+    *input.pointer_mut(at).unwrap() = json!("12.500");
+    // Italian format: the thousands group is rewritten like every other decimal (R35).
+    let it = run_in(&input, "it");
+    assert_eq!(receivables_read(&it), "12500");
+    assert!(it["diagnostics"]["warnings"].as_array().unwrap().is_empty());
+    // Standard format: read as 12.5, with FM-W018 at the node, an amount (R29).
+    let standard = run_in(&input, "standard");
+    assert_eq!(receivables_read(&standard), "12.5");
+    let warnings = standard["diagnostics"]["warnings"].as_array().unwrap();
+    assert!(
+        warnings
+            .iter()
+            .any(|w| w["code"] == "FM-W018" && w["pointer"] == at),
+        "{warnings:?}"
+    );
+    // A text outside the grammar is refused at the node, as for any decimal field.
+    *input.pointer_mut(at).unwrap() = json!("1.000,5");
+    let e = fairmark_core::run(METHOD, &input.to_string()).expect_err("refused");
+    let d = report_at(&e, at);
+    assert_eq!(reason(&d), "type");
+    assert!(d.fix.unwrap().contains("number_format"), "{e}");
+}
