@@ -1,5 +1,32 @@
 {
   "$defs": {
+    "AccrualsAndDeferredIncome": {
+      "additionalProperties": false,
+      "description": "Liabilities E, accruals and deferred income, with the part beyond one year.",
+      "properties": {
+        "beyond_one_year": {
+          "default": null,
+          "description": "Of which due beyond the next financial year (non-current), in currency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "type": [
+            "string",
+            "number",
+            "null"
+          ]
+        },
+        "total": {
+          "default": "0",
+          "description": "Liabilities E, in currency units. Not given while liabilities E are presented within\npayables D (`payables/accruals_and_deferred_income`, art. 2435-bis): zero, no separate\nline E, listed in `meta.defaults_applied`; otherwise not given.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "type": [
+            "string",
+            "number",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "Adjustment": {
       "description": "One labelled adjustment of Appendix C, tagged by `kind` (R10).",
       "oneOf": [
@@ -11,28 +38,36 @@
               "$ref": "#/$defs/NonOperatingSource",
               "description": "Source aggregate: `intangible_assets`, `tangible_assets`, `receivables` or\n`current_financial_assets`."
             },
-            "amounts": {
-              "description": "One entry per year, in the order of `years`: the amount in currency units, zero\nor more, or null where the adjustment does not apply (reported). Only for\nstatutory entries.",
-              "items": {
-                "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-                "type": [
-                  "string",
-                  "number",
-                  "null"
-                ]
-              },
-              "type": "array"
+            "amount": {
+              "description": "The amount moved for the year, in currency units, zero or more.",
+              "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "date": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Balance sheet date of the year the entry applies to, ISO 8601 `YYYY-MM-DD`: one\nof the dates of `years` (R22). Omitted only when the call has a single year\nwithout a date."
             },
             "kind": {
               "const": "non_operating_asset",
               "type": "string"
             },
             "label": {
-              "description": "What the adjustment is, for example \"Idle warehouse\"; not blank.",
+              "description": "What the adjustment is, for example \"Idle warehouse\"; not blank. Repeated in the\nentry of each year; with `kind` and `date`, it identifies the entry.",
               "type": "string"
             },
             "reason": {
-              "description": "Why it is made; not blank (R10).",
+              "description": "Why it is made; not blank (R10). Repeated in the entry of each year.",
               "type": "string"
             }
           },
@@ -41,7 +76,7 @@
             "label",
             "reason",
             "aggregate",
-            "amounts"
+            "amount"
           ],
           "type": "object"
         },
@@ -49,24 +84,32 @@
           "additionalProperties": false,
           "description": "C.II to the net financial position (other financial asset).",
           "properties": {
-            "amounts": {
-              "description": "One entry per year, in the order of `years`: the amount in currency units, zero\nor more, or null where the adjustment does not apply (reported). Only for\nstatutory entries.",
-              "items": {
-                "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-                "type": [
-                  "string",
-                  "number",
-                  "null"
-                ]
-              },
-              "type": "array"
+            "amount": {
+              "description": "The amount moved for the year, in currency units, zero or more.",
+              "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "date": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Balance sheet date of the year the entry applies to, ISO 8601 `YYYY-MM-DD`: one\nof the dates of `years` (R22). Omitted only when the call has a single year\nwithout a date."
             },
             "kind": {
               "const": "financial_receivable",
               "type": "string"
             },
             "label": {
-              "description": "What the adjustment is, for example \"Idle warehouse\"; not blank.",
+              "description": "What the adjustment is, for example \"Idle warehouse\"; not blank. Repeated in the\nentry of each year; with `kind` and `date`, it identifies the entry.",
               "type": "string"
             },
             "maturity": {
@@ -74,7 +117,7 @@
               "description": "`within_one_year` or `beyond_one_year`, for the parts of the net financial position."
             },
             "reason": {
-              "description": "Why it is made; not blank (R10).",
+              "description": "Why it is made; not blank (R10). Repeated in the entry of each year.",
               "type": "string"
             }
           },
@@ -83,7 +126,7 @@
             "label",
             "reason",
             "maturity",
-            "amounts"
+            "amount"
           ],
           "type": "object"
         },
@@ -91,28 +134,36 @@
           "additionalProperties": false,
           "description": "Cash of the net financial position to operating working capital.",
           "properties": {
-            "amounts": {
-              "description": "One entry per year, in the order of `years`: the amount in currency units, zero\nor more, or null where the adjustment does not apply (reported). Only for\nstatutory entries.",
-              "items": {
-                "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-                "type": [
-                  "string",
-                  "number",
-                  "null"
-                ]
-              },
-              "type": "array"
+            "amount": {
+              "description": "The amount moved for the year, in currency units, zero or more.",
+              "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "date": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Balance sheet date of the year the entry applies to, ISO 8601 `YYYY-MM-DD`: one\nof the dates of `years` (R22). Omitted only when the call has a single year\nwithout a date."
             },
             "kind": {
               "const": "operating_cash",
               "type": "string"
             },
             "label": {
-              "description": "What the adjustment is, for example \"Idle warehouse\"; not blank.",
+              "description": "What the adjustment is, for example \"Idle warehouse\"; not blank. Repeated in the\nentry of each year; with `kind` and `date`, it identifies the entry.",
               "type": "string"
             },
             "reason": {
-              "description": "Why it is made; not blank (R10).",
+              "description": "Why it is made; not blank (R10). Repeated in the entry of each year.",
               "type": "string"
             }
           },
@@ -120,7 +171,7 @@
             "kind",
             "label",
             "reason",
-            "amounts"
+            "amount"
           ],
           "type": "object"
         },
@@ -128,28 +179,36 @@
           "additionalProperties": false,
           "description": "E to the net financial position (other financial liability).",
           "properties": {
-            "amounts": {
-              "description": "One entry per year, in the order of `years`: the amount in currency units, zero\nor more, or null where the adjustment does not apply (reported). Only for\nstatutory entries.",
-              "items": {
-                "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-                "type": [
-                  "string",
-                  "number",
-                  "null"
-                ]
-              },
-              "type": "array"
+            "amount": {
+              "description": "The amount moved for the year, in currency units, zero or more.",
+              "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "date": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Balance sheet date of the year the entry applies to, ISO 8601 `YYYY-MM-DD`: one\nof the dates of `years` (R22). Omitted only when the call has a single year\nwithout a date."
             },
             "kind": {
               "const": "accrued_interest",
               "type": "string"
             },
             "label": {
-              "description": "What the adjustment is, for example \"Idle warehouse\"; not blank.",
+              "description": "What the adjustment is, for example \"Idle warehouse\"; not blank. Repeated in the\nentry of each year; with `kind` and `date`, it identifies the entry.",
               "type": "string"
             },
             "reason": {
-              "description": "Why it is made; not blank (R10).",
+              "description": "Why it is made; not blank (R10). Repeated in the entry of each year.",
               "type": "string"
             }
           },
@@ -157,7 +216,7 @@
             "kind",
             "label",
             "reason",
-            "amounts"
+            "amount"
           ],
           "type": "object"
         },
@@ -165,24 +224,32 @@
           "additionalProperties": false,
           "description": "Payables D to debt-like items.",
           "properties": {
-            "amounts": {
-              "description": "One entry per year, in the order of `years`: the amount in currency units, zero\nor more, or null where the adjustment does not apply (reported). Only for\nstatutory entries.",
-              "items": {
-                "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-                "type": [
-                  "string",
-                  "number",
-                  "null"
-                ]
-              },
-              "type": "array"
+            "amount": {
+              "description": "The amount moved for the year, in currency units, zero or more.",
+              "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "date": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Balance sheet date of the year the entry applies to, ISO 8601 `YYYY-MM-DD`: one\nof the dates of `years` (R22). Omitted only when the call has a single year\nwithout a date."
             },
             "kind": {
               "const": "tax_instalments",
               "type": "string"
             },
             "label": {
-              "description": "What the adjustment is, for example \"Idle warehouse\"; not blank.",
+              "description": "What the adjustment is, for example \"Idle warehouse\"; not blank. Repeated in the\nentry of each year; with `kind` and `date`, it identifies the entry.",
               "type": "string"
             },
             "maturity": {
@@ -190,7 +257,7 @@
               "description": "`within_one_year` or `beyond_one_year`, reported with the item."
             },
             "reason": {
-              "description": "Why it is made; not blank (R10).",
+              "description": "Why it is made; not blank (R10). Repeated in the entry of each year.",
               "type": "string"
             }
           },
@@ -199,7 +266,7 @@
             "label",
             "reason",
             "maturity",
-            "amounts"
+            "amount"
           ],
           "type": "object"
         },
@@ -207,28 +274,36 @@
           "additionalProperties": false,
           "description": "Payables D to the net financial position (other financial liability).",
           "properties": {
-            "amounts": {
-              "description": "One entry per year, in the order of `years`: the amount in currency units, zero\nor more, or null where the adjustment does not apply (reported). Only for\nstatutory entries.",
-              "items": {
-                "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-                "type": [
-                  "string",
-                  "number",
-                  "null"
-                ]
-              },
-              "type": "array"
+            "amount": {
+              "description": "The amount moved for the year, in currency units, zero or more.",
+              "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "date": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Balance sheet date of the year the entry applies to, ISO 8601 `YYYY-MM-DD`: one\nof the dates of `years` (R22). Omitted only when the call has a single year\nwithout a date."
             },
             "kind": {
               "const": "non_current_trade_payables",
               "type": "string"
             },
             "label": {
-              "description": "What the adjustment is, for example \"Idle warehouse\"; not blank.",
+              "description": "What the adjustment is, for example \"Idle warehouse\"; not blank. Repeated in the\nentry of each year; with `kind` and `date`, it identifies the entry.",
               "type": "string"
             },
             "reason": {
-              "description": "Why it is made; not blank (R10).",
+              "description": "Why it is made; not blank (R10). Repeated in the entry of each year.",
               "type": "string"
             }
           },
@@ -236,7 +311,7 @@
             "kind",
             "label",
             "reason",
-            "amounts"
+            "amount"
           ],
           "type": "object"
         },
@@ -248,30 +323,33 @@
               "$ref": "#/$defs/ProvisionSource",
               "description": "Source aggregate: `provisions` or `employee_severance_indemnity`."
             },
-            "amounts": {
-              "description": "One entry per year, in the order of `years`: the amount in currency units, zero\nor more, or null where the adjustment does not apply (reported). Only for\nstatutory entries.",
-              "items": {
-                "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-                "type": [
-                  "string",
-                  "number",
-                  "null"
-                ]
-              },
-              "type": "array"
+            "amount": {
+              "description": "The amount moved for the year, in currency units, zero or more.",
+              "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "date": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Balance sheet date of the year the entry applies to, ISO 8601 `YYYY-MM-DD`: one\nof the dates of `years` (R22). Omitted only when the call has a single year\nwithout a date."
             },
             "interest_cost": {
-              "description": "Optional, only with `aggregate` `employee_severance_indemnity` (P2): one entry per\nyear, in the order of `years`, the interest cost (revaluation) of the employee\nseverance indemnity included in B9, in currency units, zero or more and at most what\nremains of B9; null where not given, and only where `amounts` has an entry. It leaves\npersonnel costs and EBITDA and enters the financing result. Not given: nothing moves\nand a convention says so.",
-              "items": {
-                "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-                "type": [
-                  "string",
-                  "number",
-                  "null"
-                ]
-              },
+              "default": null,
+              "description": "Optional, only with `aggregate` `employee_severance_indemnity` (P2): the interest\ncost (revaluation) of the employee severance indemnity included in B9 for the year,\nin currency units, zero or more and at most what remains of B9. It leaves personnel\ncosts and EBITDA and enters the financing result. Not given: nothing moves and a\nconvention says so.",
+              "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
               "type": [
-                "array",
+                "string",
+                "number",
                 "null"
               ]
             },
@@ -280,11 +358,11 @@
               "type": "string"
             },
             "label": {
-              "description": "What the adjustment is, for example \"Idle warehouse\"; not blank.",
+              "description": "What the adjustment is, for example \"Idle warehouse\"; not blank. Repeated in the\nentry of each year; with `kind` and `date`, it identifies the entry.",
               "type": "string"
             },
             "reason": {
-              "description": "Why it is made; not blank (R10).",
+              "description": "Why it is made; not blank (R10). Repeated in the entry of each year.",
               "type": "string"
             }
           },
@@ -293,7 +371,7 @@
             "label",
             "reason",
             "aggregate",
-            "amounts"
+            "amount"
           ],
           "type": "object"
         },
@@ -301,28 +379,36 @@
           "additionalProperties": false,
           "description": "Equity to debt-like items.",
           "properties": {
-            "amounts": {
-              "description": "One entry per year, in the order of `years`: the amount in currency units, zero\nor more, or null where the adjustment does not apply (reported). Only for\nstatutory entries.",
-              "items": {
-                "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-                "type": [
-                  "string",
-                  "number",
-                  "null"
-                ]
-              },
-              "type": "array"
+            "amount": {
+              "description": "The amount moved for the year, in currency units, zero or more.",
+              "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "date": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Balance sheet date of the year the entry applies to, ISO 8601 `YYYY-MM-DD`: one\nof the dates of `years` (R22). Omitted only when the call has a single year\nwithout a date."
             },
             "kind": {
               "const": "dividends_declared",
               "type": "string"
             },
             "label": {
-              "description": "What the adjustment is, for example \"Idle warehouse\"; not blank.",
+              "description": "What the adjustment is, for example \"Idle warehouse\"; not blank. Repeated in the\nentry of each year; with `kind` and `date`, it identifies the entry.",
               "type": "string"
             },
             "reason": {
-              "description": "Why it is made; not blank (R10).",
+              "description": "Why it is made; not blank (R10). Repeated in the entry of each year.",
               "type": "string"
             }
           },
@@ -330,7 +416,7 @@
             "kind",
             "label",
             "reason",
-            "amounts"
+            "amount"
           ],
           "type": "object"
         },
@@ -338,30 +424,84 @@
           "additionalProperties": false,
           "description": "Financial-method restatement of a lease.",
           "properties": {
-            "amounts": {
-              "description": "One entry per year, in the order of `years`: the amount in currency units, zero\nor more, or null where the adjustment does not apply (reported). Only for\nstatutory entries.",
-              "items": {
-                "anyOf": [
-                  {
-                    "$ref": "#/$defs/LeaseAmounts"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "type": "array"
+            "asset": {
+              "description": "Right-of-use asset added to operating fixed assets, in currency units.",
+              "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "date": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Balance sheet date of the year the entry applies to, ISO 8601 `YYYY-MM-DD`: one\nof the dates of `years` (R22). Omitted only when the call has a single year\nwithout a date."
+            },
+            "depreciation": {
+              "description": "Depreciation of the right-of-use asset for the year, in currency units.",
+              "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "interest": {
+              "description": "Interest on the lease liability for the year, added to C17, in currency units.",
+              "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+              "type": [
+                "string",
+                "number"
+              ]
             },
             "kind": {
               "const": "lease",
               "type": "string"
             },
             "label": {
-              "description": "What the adjustment is, for example \"Idle warehouse\"; not blank.",
+              "description": "What the adjustment is, for example \"Idle warehouse\"; not blank. Repeated in the\nentry of each year; with `kind` and `date`, it identifies the entry.",
               "type": "string"
             },
+            "liability": {
+              "description": "Lease liability added to the net financial position, in currency units.",
+              "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "liability_current": {
+              "description": "Of which due within the next financial year, in currency units.",
+              "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "payments": {
+              "description": "Lease payments of the year removed from B8, in currency units.",
+              "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "prepayment": {
+              "description": "Prepayment (maxicanone) removed from prepayments, in currency units.",
+              "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+              "type": [
+                "string",
+                "number"
+              ]
+            },
             "reason": {
-              "description": "Why it is made; not blank (R10).",
+              "description": "Why it is made; not blank (R10). Repeated in the entry of each year.",
               "type": "string"
             }
           },
@@ -369,7 +509,13 @@
             "kind",
             "label",
             "reason",
-            "amounts"
+            "asset",
+            "liability",
+            "liability_current",
+            "prepayment",
+            "payments",
+            "depreciation",
+            "interest"
           ],
           "type": "object"
         },
@@ -381,28 +527,36 @@
               "$ref": "#/$defs/InvestingSource",
               "description": "Source aggregate: `other_revenue_and_income` or `other_operating_expenses`."
             },
-            "amounts": {
-              "description": "One entry per year, in the order of `years`: the amount in currency units, zero\nor more, or null where the adjustment does not apply (reported). Only for\nstatutory entries.",
-              "items": {
-                "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-                "type": [
-                  "string",
-                  "number",
-                  "null"
-                ]
-              },
-              "type": "array"
+            "amount": {
+              "description": "The amount moved for the year, in currency units, zero or more.",
+              "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "date": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Balance sheet date of the year the entry applies to, ISO 8601 `YYYY-MM-DD`: one\nof the dates of `years` (R22). Omitted only when the call has a single year\nwithout a date."
             },
             "kind": {
               "const": "investing",
               "type": "string"
             },
             "label": {
-              "description": "What the adjustment is, for example \"Idle warehouse\"; not blank.",
+              "description": "What the adjustment is, for example \"Idle warehouse\"; not blank. Repeated in the\nentry of each year; with `kind` and `date`, it identifies the entry.",
               "type": "string"
             },
             "reason": {
-              "description": "Why it is made; not blank (R10).",
+              "description": "Why it is made; not blank (R10). Repeated in the entry of each year.",
               "type": "string"
             },
             "related_non_operating_asset": {
@@ -419,7 +573,7 @@
             "label",
             "reason",
             "aggregate",
-            "amounts"
+            "amount"
           ],
           "type": "object"
         },
@@ -431,28 +585,36 @@
               "$ref": "#/$defs/NonRecurringSource",
               "description": "Source aggregate of Appendix A.2; D18 and D19 are not accepted (R17)."
             },
-            "amounts": {
-              "description": "One entry per year, in the order of `years`: the amount in currency units, zero\nor more, or null where the adjustment does not apply (reported). Only for\nstatutory entries.",
-              "items": {
-                "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-                "type": [
-                  "string",
-                  "number",
-                  "null"
-                ]
-              },
-              "type": "array"
+            "amount": {
+              "description": "The amount moved for the year, in currency units, zero or more.",
+              "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "date": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Balance sheet date of the year the entry applies to, ISO 8601 `YYYY-MM-DD`: one\nof the dates of `years` (R22). Omitted only when the call has a single year\nwithout a date."
             },
             "kind": {
               "const": "non_recurring",
               "type": "string"
             },
             "label": {
-              "description": "What the adjustment is, for example \"Idle warehouse\"; not blank.",
+              "description": "What the adjustment is, for example \"Idle warehouse\"; not blank. Repeated in the\nentry of each year; with `kind` and `date`, it identifies the entry.",
               "type": "string"
             },
             "reason": {
-              "description": "Why it is made; not blank (R10).",
+              "description": "Why it is made; not blank (R10). Repeated in the entry of each year.",
               "type": "string"
             }
           },
@@ -461,9 +623,29 @@
             "label",
             "reason",
             "aggregate",
-            "amounts"
+            "amount"
           ],
           "type": "object"
+        }
+      ]
+    },
+    "AmountsUnit": {
+      "description": "Unit of the amounts of a call (R25): stated, echoed, never applied to a number.",
+      "oneOf": [
+        {
+          "const": "units",
+          "description": "Currency units, as in statements in euro units without decimals.",
+          "type": "string"
+        },
+        {
+          "const": "thousands",
+          "description": "Thousands of currency units, as allowed in the notes (art. 2423 c.c., sixth paragraph).",
+          "type": "string"
+        },
+        {
+          "const": "millions",
+          "description": "Millions of currency units.",
+          "type": "string"
         }
       ]
     },
@@ -814,78 +996,6 @@
         }
       ]
     },
-    "LeaseAmounts": {
-      "additionalProperties": false,
-      "description": "Amounts of a `lease` adjustment for one year (R21, financial method).",
-      "properties": {
-        "asset": {
-          "description": "Right-of-use asset added to operating fixed assets, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-          "type": [
-            "string",
-            "number"
-          ]
-        },
-        "depreciation": {
-          "description": "Depreciation of the right-of-use asset for the year, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-          "type": [
-            "string",
-            "number"
-          ]
-        },
-        "interest": {
-          "description": "Interest on the lease liability for the year, added to C17, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-          "type": [
-            "string",
-            "number"
-          ]
-        },
-        "liability": {
-          "description": "Lease liability added to the net financial position, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-          "type": [
-            "string",
-            "number"
-          ]
-        },
-        "liability_current": {
-          "description": "Of which due within the next financial year, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-          "type": [
-            "string",
-            "number"
-          ]
-        },
-        "payments": {
-          "description": "Lease payments of the year removed from B8, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-          "type": [
-            "string",
-            "number"
-          ]
-        },
-        "prepayment": {
-          "description": "Prepayment (maxicanone) removed from prepayments, in currency units.",
-          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-          "type": [
-            "string",
-            "number"
-          ]
-        }
-      },
-      "required": [
-        "asset",
-        "liability",
-        "liability_current",
-        "prepayment",
-        "payments",
-        "depreciation",
-        "interest"
-      ],
-      "type": "object"
-    },
     "Line": {
       "additionalProperties": false,
       "description": "A labelled amount, for example an asset and its realisable value.",
@@ -1231,7 +1341,7 @@
       "description": "Payables, liabilities D, with their \"of which\" parts.",
       "properties": {
         "accruals_and_deferred_income": {
-          "default": null,
+          "default": "0",
           "description": "Of which accruals and deferred income (liabilities E presented within D,\nart. 2435-bis), in currency units; when given without a separate line E, that line is\nzero. Not given: none within D (D2), listed in `meta.defaults_applied`.",
           "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
           "type": [
@@ -1253,26 +1363,50 @@
         "financial_debt": {
           "anyOf": [
             {
-              "$ref": "#/$defs/WithMaturity"
+              "anyOf": [
+                {
+                  "description": "The total of the node alone, in currency units: the same as an object with only `total` (R24).",
+                  "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+                  "type": [
+                    "string",
+                    "number"
+                  ]
+                },
+                {
+                  "$ref": "#/$defs/WithMaturity"
+                }
+              ]
             },
             {
               "type": "null"
             }
           ],
           "default": null,
-          "description": "Of which financial debt (bonds, banks, other lenders: D.1, D.2, D.4, D.5), with its\npart beyond one year; needed for the net financial position (Decision 4)."
+          "description": "Of which financial debt (bonds, banks, other lenders: D.1, D.2, D.4, D.5), with its\npart beyond one year; needed for the net financial position (Decision 4).\nOr its total as one decimal (R24)."
         },
         "shareholder_loans": {
           "anyOf": [
             {
-              "$ref": "#/$defs/WithMaturity"
+              "anyOf": [
+                {
+                  "description": "The total of the node alone, in currency units: the same as an object with only `total` (R24).",
+                  "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+                  "type": [
+                    "string",
+                    "number"
+                  ]
+                },
+                {
+                  "$ref": "#/$defs/WithMaturity"
+                }
+              ]
             },
             {
               "type": "null"
             }
           ],
           "default": null,
-          "description": "Of which shareholder loans (D.3), with its part beyond one year; needed for the net\nfinancial position, and needs the treatment `shareholder_loans` when not zero."
+          "description": "Of which shareholder loans (D.3), with its part beyond one year; needed for the net\nfinancial position, and needs the treatment `shareholder_loans` when not zero. Or its\ntotal as one decimal (R24)."
         },
         "total": {
           "default": null,
@@ -1287,6 +1421,33 @@
         "trade": {
           "default": null,
           "description": "Of which trade payables, in currency units; needed for `trade_working_capital`.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "type": [
+            "string",
+            "number",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "PrepaymentsAndAccruedIncome": {
+      "additionalProperties": false,
+      "description": "Assets D, prepayments and accrued income, with the part beyond one year.",
+      "properties": {
+        "beyond_one_year": {
+          "default": null,
+          "description": "Of which due beyond the next financial year (non-current), in currency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "type": [
+            "string",
+            "number",
+            "null"
+          ]
+        },
+        "total": {
+          "default": "0",
+          "description": "Assets D, in currency units. Not given while assets D are presented within receivables\nC.II (`receivables/prepayments_and_accrued_income`, art. 2435-bis): zero, no separate\nline D, listed in `meta.defaults_applied`; otherwise not given.",
           "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
           "type": [
             "string",
@@ -1327,7 +1488,7 @@
           ]
         },
         "of_which_derivative_liabilities": {
-          "default": null,
+          "default": "0",
           "description": "Of which derivative liabilities (B.3), in currency units; needs the treatment\n`derivative_liabilities` when not zero. Not given: none within B (D2, D3), listed in\n`meta.defaults_applied`.",
           "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
           "type": [
@@ -1364,7 +1525,7 @@
           ]
         },
         "prepayments_and_accrued_income": {
-          "default": null,
+          "default": "0",
           "description": "Of which prepayments and accrued income (assets D presented within C.II,\nart. 2435-bis), in currency units; when given without a separate line D, that line is\nzero. Not given: none within C.II (D2), listed in `meta.defaults_applied`.",
           "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
           "type": [
@@ -1374,7 +1535,7 @@
           ]
         },
         "subscribed_capital_unpaid": {
-          "default": null,
+          "default": "0",
           "description": "Of which subscribed capital unpaid (item A presented within C.II, art. 2435-bis), in\ncurrency units; deducted from equity. Not given: none within C.II (D2), listed in\n`meta.defaults_applied`.",
           "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
           "type": [
@@ -1441,6 +1602,18 @@
       "additionalProperties": false,
       "description": "Reclassified balance sheet totals, the output fields of Appendix B.1 (R5). Each is\noptional; every total its formula allows is derived from what is given and checked against\na total given.",
       "properties": {
+        "current_non_current": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReclassifiedCurrentNonCurrent"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Current and non-current amounts, with the field names of the result's block (R26).\nOptional: each output of the block is computed from the amounts given, and listed in\n`diagnostics.not_computed` when one it needs is missing."
+        },
         "debt_like_items": {
           "default": null,
           "description": "Debt-like items, each a label, an amount in currency units and its measurement basis\n(the `dcf.fcff` bridge type). An empty list states that there are none.",
@@ -1475,14 +1648,26 @@
         "net_financial_position": {
           "anyOf": [
             {
-              "$ref": "#/$defs/ReclassifiedNetFinancialPosition"
+              "anyOf": [
+                {
+                  "description": "The total of the node alone, in currency units: the same as an object with only `total` (R24).",
+                  "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+                  "type": [
+                    "string",
+                    "number"
+                  ]
+                },
+                {
+                  "$ref": "#/$defs/ReclassifiedNetFinancialPosition"
+                }
+              ]
             },
             {
               "type": "null"
             }
           ],
           "default": null,
-          "description": "Net financial position, as a total, the SPEC-0007 object, or both."
+          "description": "Net financial position, as a total, the SPEC-0007 object, or both, or its total as one\ndecimal (R24)."
         },
         "non_operating_assets": {
           "default": null,
@@ -1518,14 +1703,26 @@
         "operating_working_capital": {
           "anyOf": [
             {
-              "$ref": "#/$defs/OperatingWorkingCapital"
+              "anyOf": [
+                {
+                  "description": "The total of the node alone, in currency units: the same as an object with only `total` (R24).",
+                  "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+                  "type": [
+                    "string",
+                    "number"
+                  ]
+                },
+                {
+                  "$ref": "#/$defs/OperatingWorkingCapital"
+                }
+              ]
             },
             {
               "type": "null"
             }
           ],
           "default": null,
-          "description": "Operating working capital, as a total or by its components."
+          "description": "Operating working capital, as a total or by its components, or its total as one decimal\n(R24)."
         },
         "quasi_equity_items": {
           "default": null,
@@ -1551,6 +1748,83 @@
         "total_sources": {
           "default": null,
           "description": "Total sources, equity + Σ quasi-equity items + net financial position + Σ debt-like\nitems, in currency units, signed.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "type": [
+            "string",
+            "number",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "ReclassifiedCurrentNonCurrent": {
+      "additionalProperties": false,
+      "description": "Current and non-current amounts of a reclassified year, as the result gives them for a\nstatutory year (R26; SPEC-0005 R15).",
+      "properties": {
+        "cash": {
+          "default": null,
+          "description": "Cash, in currency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "type": [
+            "string",
+            "number",
+            "null"
+          ]
+        },
+        "current_assets": {
+          "default": null,
+          "description": "Current assets, in currency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "type": [
+            "string",
+            "number",
+            "null"
+          ]
+        },
+        "current_liabilities": {
+          "default": null,
+          "description": "Liabilities due within one year, in currency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "type": [
+            "string",
+            "number",
+            "null"
+          ]
+        },
+        "fixed_assets": {
+          "default": null,
+          "description": "Non-current assets, in currency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "type": [
+            "string",
+            "number",
+            "null"
+          ]
+        },
+        "inventories": {
+          "default": null,
+          "description": "Inventories, in currency units; when not given, those of the operating working capital.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "type": [
+            "string",
+            "number",
+            "null"
+          ]
+        },
+        "non_current_liabilities": {
+          "default": null,
+          "description": "Liabilities due beyond one year, in currency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+          "type": [
+            "string",
+            "number",
+            "null"
+          ]
+        },
+        "total_assets": {
+          "default": null,
+          "description": "Total assets, non-current + current assets, in currency units; derived from them when\nnot given and checked against them when given.",
           "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
           "type": [
             "string",
@@ -1954,14 +2228,26 @@
         "accruals_and_deferred_income": {
           "anyOf": [
             {
-              "$ref": "#/$defs/WithMaturity"
+              "anyOf": [
+                {
+                  "description": "The total of the node alone, in currency units: the same as an object with only `total` (R24).",
+                  "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+                  "type": [
+                    "string",
+                    "number"
+                  ]
+                },
+                {
+                  "$ref": "#/$defs/AccrualsAndDeferredIncome"
+                }
+              ]
             },
             {
               "type": "null"
             }
           ],
           "default": null,
-          "description": "Liabilities E, accruals and deferred income, with the part beyond one year. Not needed\nwhen liabilities E are given within D."
+          "description": "Liabilities E, accruals and deferred income, with the part beyond one year, or their\ntotal as one decimal (R24). Not needed when liabilities E are given within D."
         },
         "cash": {
           "default": null,
@@ -1996,26 +2282,50 @@
         "employee_severance_indemnity": {
           "anyOf": [
             {
-              "$ref": "#/$defs/WithMaturity"
+              "anyOf": [
+                {
+                  "description": "The total of the node alone, in currency units: the same as an object with only `total` (R24).",
+                  "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+                  "type": [
+                    "string",
+                    "number"
+                  ]
+                },
+                {
+                  "$ref": "#/$defs/WithMaturity"
+                }
+              ]
             },
             {
               "type": "null"
             }
           ],
           "default": null,
-          "description": "Liabilities C, employee severance indemnity (TFR), with the part beyond one year. Not\ngiven: all non-current, reported."
+          "description": "Liabilities C, employee severance indemnity (TFR), with the part beyond one year, or its\ntotal as one decimal (R24). The part beyond one year not given: all non-current,\nreported."
         },
         "equity": {
           "anyOf": [
             {
-              "$ref": "#/$defs/Equity"
+              "anyOf": [
+                {
+                  "description": "The total of the node alone, in currency units: the same as an object with only `total` (R24).",
+                  "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+                  "type": [
+                    "string",
+                    "number"
+                  ]
+                },
+                {
+                  "$ref": "#/$defs/Equity"
+                }
+              ]
             },
             {
               "type": "null"
             }
           ],
           "default": null,
-          "description": "Liabilities A, equity, as a total or by its Roman numerals."
+          "description": "Liabilities A, equity, as a total or by its Roman numerals, or its total as one decimal\n(R24)."
         },
         "financial_fixed_assets": {
           "default": null,
@@ -2040,14 +2350,26 @@
         "intangible_assets": {
           "anyOf": [
             {
-              "$ref": "#/$defs/NetFixedAsset"
+              "anyOf": [
+                {
+                  "description": "The total of the node alone, in currency units: the same as an object with only `total` (R24).",
+                  "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+                  "type": [
+                    "string",
+                    "number"
+                  ]
+                },
+                {
+                  "$ref": "#/$defs/NetFixedAsset"
+                }
+              ]
             },
             {
               "type": "null"
             }
           ],
           "default": null,
-          "description": "B.I intangible assets, net, or gross and accumulated amortisation."
+          "description": "B.I intangible assets, net, or gross and accumulated amortisation; or the net amount\nas one decimal (R24)."
         },
         "inventories": {
           "default": null,
@@ -2062,53 +2384,101 @@
         "payables": {
           "anyOf": [
             {
-              "$ref": "#/$defs/Payables"
+              "anyOf": [
+                {
+                  "description": "The total of the node alone, in currency units: the same as an object with only `total` (R24).",
+                  "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+                  "type": [
+                    "string",
+                    "number"
+                  ]
+                },
+                {
+                  "$ref": "#/$defs/Payables"
+                }
+              ]
             },
             {
               "type": "null"
             }
           ],
           "default": null,
-          "description": "Liabilities D, payables, with their \"of which\" parts."
+          "description": "Liabilities D, payables, with their \"of which\" parts, or their total as one decimal\n(R24)."
         },
         "prepayments_and_accrued_income": {
           "anyOf": [
             {
-              "$ref": "#/$defs/WithMaturity"
+              "anyOf": [
+                {
+                  "description": "The total of the node alone, in currency units: the same as an object with only `total` (R24).",
+                  "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+                  "type": [
+                    "string",
+                    "number"
+                  ]
+                },
+                {
+                  "$ref": "#/$defs/PrepaymentsAndAccruedIncome"
+                }
+              ]
             },
             {
               "type": "null"
             }
           ],
           "default": null,
-          "description": "Assets D, prepayments and accrued income, with the part beyond one year. Not needed\nwhen assets D are given within C.II."
+          "description": "Assets D, prepayments and accrued income, with the part beyond one year, or their total\nas one decimal (R24). Not needed when assets D are given within C.II."
         },
         "provisions": {
           "anyOf": [
             {
-              "$ref": "#/$defs/Provisions"
+              "anyOf": [
+                {
+                  "description": "The total of the node alone, in currency units: the same as an object with only `total` (R24).",
+                  "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+                  "type": [
+                    "string",
+                    "number"
+                  ]
+                },
+                {
+                  "$ref": "#/$defs/Provisions"
+                }
+              ]
             },
             {
               "type": "null"
             }
           ],
           "default": null,
-          "description": "Liabilities B, provisions for risks and charges."
+          "description": "Liabilities B, provisions for risks and charges, or their total as one decimal (R24)."
         },
         "receivables": {
           "anyOf": [
             {
-              "$ref": "#/$defs/Receivables"
+              "anyOf": [
+                {
+                  "description": "The total of the node alone, in currency units: the same as an object with only `total` (R24).",
+                  "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+                  "type": [
+                    "string",
+                    "number"
+                  ]
+                },
+                {
+                  "$ref": "#/$defs/Receivables"
+                }
+              ]
             },
             {
               "type": "null"
             }
           ],
           "default": null,
-          "description": "C.II receivables with their \"of which\" parts."
+          "description": "C.II receivables with their \"of which\" parts, or their total as one decimal (R24)."
         },
         "subscribed_capital_unpaid": {
-          "default": null,
+          "default": "0",
           "description": "Assets A, subscribed capital unpaid, in currency units; deducted from equity. Not given:\nzero (D1), listed in `meta.defaults_applied`; give it to have total assets checked.",
           "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
           "type": [
@@ -2120,14 +2490,26 @@
         "tangible_assets": {
           "anyOf": [
             {
-              "$ref": "#/$defs/NetFixedAsset"
+              "anyOf": [
+                {
+                  "description": "The total of the node alone, in currency units: the same as an object with only `total` (R24).",
+                  "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+                  "type": [
+                    "string",
+                    "number"
+                  ]
+                },
+                {
+                  "$ref": "#/$defs/NetFixedAsset"
+                }
+              ]
             },
             {
               "type": "null"
             }
           ],
           "default": null,
-          "description": "B.II tangible assets, net, or gross and accumulated depreciation."
+          "description": "B.II tangible assets, net, or gross and accumulated depreciation; or the net amount as\none decimal (R24)."
         },
         "total_assets": {
           "default": null,
@@ -2189,14 +2571,26 @@
         "depreciation_and_write_downs": {
           "anyOf": [
             {
-              "$ref": "#/$defs/DepreciationAndWriteDowns"
+              "anyOf": [
+                {
+                  "description": "The total of the node alone, in currency units: the same as an object with only `total` (R24).",
+                  "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+                  "type": [
+                    "string",
+                    "number"
+                  ]
+                },
+                {
+                  "$ref": "#/$defs/DepreciationAndWriteDowns"
+                }
+              ]
             },
             {
               "type": "null"
             }
           ],
           "default": null,
-          "description": "B10 depreciation, amortisation and write-downs."
+          "description": "B10 depreciation, amortisation and write-downs, by part, or the B10 total as one\ndecimal (R24)."
         },
         "difference_between_value_and_costs_of_production": {
           "default": null,
@@ -2464,7 +2858,7 @@
     },
     "Treatments": {
       "additionalProperties": false,
-      "description": "Treatments stated once for the call (R8, R9, R17).",
+      "description": "Treatments stated once for the call (R8, R9, R17). A treatment not given is omitted from\nthe canonical input, so the default of the object holds no `null` (R27).",
       "properties": {
         "derivative_liabilities": {
           "anyOf": [
@@ -2475,7 +2869,6 @@
               "type": "null"
             }
           ],
-          "default": null,
           "description": "Derivative liabilities within provisions B: `financial_liability` or\n`operating_provision`. Needed when the derivative part is given and not zero.\nDefault: none."
         },
         "financial_fixed_assets": {
@@ -2487,7 +2880,6 @@
               "type": "null"
             }
           ],
-          "default": null,
           "description": "Financial fixed assets (B.III): `operating`, `non_operating` or `financial_asset`.\nNeeded when B.III is given and not zero. Default: none."
         },
         "shareholder_loans": {
@@ -2499,7 +2891,6 @@
               "type": "null"
             }
           ],
-          "default": null,
           "description": "Shareholder loans (D.3): `financial_debt` or `quasi_equity`. Needed when the loans are\ngiven and not zero. Default: none."
         },
         "write_downs_of_fixed_assets": {
@@ -2511,7 +2902,8 @@
               "type": "null"
             }
           ],
-          "description": "Write-downs of fixed assets (B10 c): `operating` (with depreciation and amortisation) or\n`investing`. Default: `operating`, filled in and reported in `meta.defaults_applied`\nwhenever a statutory year gives an income statement (P1, A4); `null` or absent means not\ngiven. Omitted from the canonical input when not given, an additive field of version 1."
+          "default": "operating",
+          "description": "Write-downs of fixed assets (B10 c): `operating` (with depreciation and amortisation) or\n`investing`. Default: `operating`, filled in and reported in `meta.defaults_applied`\nonly when a statutory year gives an income statement (P1, A4, R27)."
         },
         "write_downs_of_receivables": {
           "anyOf": [
@@ -2522,8 +2914,8 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "description": "Write-downs of receivables (B10 d): `operating` (other charges below EBITDA) or\n`investing`. Default: `operating`, filled in and reported in `meta.defaults_applied`\nwhenever a statutory year gives an income statement (E3, A4); `null` or absent means not\ngiven."
+          "default": "operating",
+          "description": "Write-downs of receivables (B10 d): `operating` (other charges below EBITDA) or\n`investing`. Default: `operating`, filled in and reported in `meta.defaults_applied`\nonly when a statutory year gives an income statement (E3, A4, R27)."
         }
       },
       "type": "object"
@@ -2599,7 +2991,7 @@
             }
           ],
           "default": null,
-          "description": "Balance sheet date, ISO 8601 `YYYY-MM-DD`. Optional; when missing, the order given is\ntaken as oldest first and the conventions say so."
+          "description": "Balance sheet date (closing date of the financial year), ISO 8601 `YYYY-MM-DD`.\nRequired when `years` has more than one entry (R19); a single year may omit it. The\nyears are sorted by it, and adjustments name their year by it (R20, R22)."
         },
         "label": {
           "default": null,
@@ -2652,28 +3044,35 @@
   "$id": "urn:fairmark:schema:statements.reorganise:v3",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "Input of `statements.reorganise` (version 1).",
+  "description": "Input of `statements.reorganise` (version 3).",
   "properties": {
     "adjustments": {
       "default": [],
-      "description": "Labelled adjustments of Appendix C, stated once for the call, each with one amount per\nyear (R10). They apply to statutory entries only. Default: none.",
+      "description": "Labelled adjustments of Appendix C, one entry per adjustment and year, each with the\n`date` of its year (R22). A year with no entry has no such adjustment. They apply to\nstatutory entries only. Default: none.",
       "items": {
         "$ref": "#/$defs/Adjustment"
       },
       "type": "array"
     },
+    "amounts_unit": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AmountsUnit"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Unit of every amount of the input and of the result: `units`, `thousands` or\n`millions` of the currency of the statements (art. 2423 c.c.). Echoed in\n`value.amounts_unit` and in the conventions; no amount is ever scaled (R25). Optional,\nno default: when not given, the result states that no unit was stated."
+    },
     "treatments": {
       "$ref": "#/$defs/Treatments",
-      "default": {
-        "derivative_liabilities": null,
-        "financial_fixed_assets": null,
-        "shareholder_loans": null,
-        "write_downs_of_receivables": null
-      },
-      "description": "Treatments stated once for the call, applied to every statutory year (R8, R9, R17).\nA treatment is needed only for an aggregate given and not zero. Default: none, except\n`write_downs_of_receivables` and `write_downs_of_fixed_assets`, which default to\n`operating`, filled in and listed in `meta.defaults_applied` whenever a statutory year\ngives an income statement (A4). Each treatment not given reads as not given; the\n`null` values of the schema default mean \"not given\", not a choice."
+      "default": {},
+      "description": "Treatments stated once for the call, applied to every statutory year (R8, R9, R17).\nA treatment is needed only for an aggregate given and not zero. Default: none, except\n`write_downs_of_receivables` and `write_downs_of_fixed_assets`, which default to\n`operating`, filled in and listed in `meta.defaults_applied` whenever a statutory year\ngives an income statement (A4)."
     },
     "years": {
-      "description": "One or more financial years, oldest first (R2), each in the `statutory` or the\n`reclassified` form. When two consecutive entries both have a `date`, the later must be\none financial year after the earlier.",
+      "description": "One or more financial years, in any order, each in the `statutory` or the\n`reclassified` form. The years are sorted by `date`, oldest first (R20); with more than\none year every year gives its `date` (R19), and consecutive years in that order are one\nfinancial year apart.",
       "items": {
         "$ref": "#/$defs/Year"
       },

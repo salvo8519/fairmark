@@ -643,7 +643,7 @@
           "introduced_in": "unreleased",
           "output_file": "statements.reorganise/v3.output.json",
           "output_sha256": "fa53ee0f96bca7b30772d1a999e1d228e3124e84761b20d1183c397911fe2298",
-          "sha256": "b40e4fc3c47a918c46f3a72d048502e74dad3a4cc0222254ef68b73c7ab5fd95"
+          "sha256": "c8e1b217d9590a831120aac6ddbdce8676d89771d7599998bdfaab71b7b9fea1"
         }
       }
     },
