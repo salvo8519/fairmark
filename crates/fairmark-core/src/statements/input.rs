@@ -730,26 +730,27 @@ pub struct ReclassifiedBalanceSheet {
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct ReclassifiedCurrentNonCurrent {
-    /// Non-current assets, in currency units.
+    /// Non-current assets, in currency units, zero or more.
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub fixed_assets: Option<Decimal>,
-    /// Current assets, in currency units.
+    /// Current assets, in currency units, zero or more.
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub current_assets: Option<Decimal>,
-    /// Inventories, in currency units; when not given, those of the operating working capital.
+    /// Inventories, in currency units, zero or more; when not given, those of the operating
+    /// working capital, and checked against them when both are given.
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub inventories: Option<Decimal>,
-    /// Cash, in currency units.
+    /// Cash, in currency units, zero or more.
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub cash: Option<Decimal>,
-    /// Total assets, non-current + current assets, in currency units; derived from them when
+    /// Total assets, non-current + current assets, in currency units, zero or more; derived from them when
     /// not given and checked against them when given.
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub total_assets: Option<Decimal>,
-    /// Liabilities due within one year, in currency units.
+    /// Liabilities due within one year, in currency units, zero or more.
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub current_liabilities: Option<Decimal>,
-    /// Liabilities due beyond one year, in currency units.
+    /// Liabilities due beyond one year, in currency units, zero or more.
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub non_current_liabilities: Option<Decimal>,
 }
@@ -1748,7 +1749,10 @@ mod tests {
         // applies.
         let fd = &root["$defs"]["Payables"]["properties"]["financial_debt"];
         for def in objects(&root, fd) {
-            assert!(def["properties"]["total"].get("default").is_none());
+            assert_ne!(
+                def["properties"]["total"].get("default"),
+                Some(&Value::from("0"))
+            );
         }
     }
 }

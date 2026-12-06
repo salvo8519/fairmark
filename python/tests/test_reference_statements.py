@@ -238,7 +238,14 @@ def adjustments(n: int, years: list[dict[str, Any]]) -> list[dict[str, Any]]:
         ]
         if kind == "lease":
             amounts = [None if a is None else lease_amounts() for a in amounts]
-        adj = {"kind": kind, "label": f"{kind} item", "reason": "test", **extra, "amounts": amounts}
+        # One label per adjustment: in version 3 kind, label and date identify an entry (R22).
+        adj = {
+            "kind": kind,
+            "label": f"{kind} item {len(out)}",
+            "reason": "test",
+            **extra,
+            "amounts": amounts,
+        }
         if kind == "debt_like_provision" and RNG.random() < 0.6:
             # P2: the interest cost of the severance indemnity, where the adjustment applies.
             adj["interest_cost"] = [
@@ -500,6 +507,54 @@ def engine_view(raw: dict[str, Any]) -> dict[str, Any]:
     return {"years": years, "defaults_applied": defaults}
 
 
+def version_3(inp: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, str]]]:
+    """The call in the contract of version 3 (SPEC-0014 R19, R22), with, per year, the pointer of
+    each adjustment of the call as the reference reads it (version 2) and its pointer in version
+    3. The reference keeps reading version 2, so that it stays independent of the engine: years
+    dated one financial year apart, oldest first as generated; each adjustment amount of a year
+    an entry, adjustments in input order, then years in input order (the convention of
+    `scripts/contract_window.py`)."""
+    out = copy.deepcopy(inp)
+    for i, y in enumerate(out["years"]):
+        y["date"] = f"{2020 + i}-12-31"
+    entries: list[dict[str, Any]] = []
+    pointers: list[dict[str, str]] = [{} for _ in out["years"]]
+    for k, adj in enumerate(inp.get("adjustments") or []):
+        costs = adj.get("interest_cost") or []
+        for i, amount in enumerate(adj["amounts"]):
+            if amount is None:
+                continue
+            e = len(entries)
+            entry = {f: v for f, v in adj.items() if f not in ("amounts", "interest_cost")}
+            entry["date"] = out["years"][i]["date"]
+            if isinstance(amount, dict):
+                entry |= amount
+            else:
+                entry["amount"] = amount
+            if i < len(costs) and costs[i] is not None:
+                entry["interest_cost"] = costs[i]
+            old = f"/adjustments/{k}/amounts/{i}"
+            pointers[i][old] = f"/adjustments/{e}" + ("" if isinstance(amount, dict) else "/amount")
+            pointers[i][f"/adjustments/{k}/interest_cost/{i}"] = f"/adjustments/{e}/interest_cost"
+            pointers[i][f"/adjustments/{k}"] = f"/adjustments/{e}"
+            entries.append(entry)
+    out["adjustments"] = entries
+    return out, pointers
+
+
+def renamed(node: Any, pointers: dict[str, str]) -> Any:
+    """`node` with every adjustment pointer of version 2 written as in version 3."""
+    if isinstance(node, dict):
+        return {k: renamed(v, pointers) for k, v in node.items()}
+    if isinstance(node, list):
+        return [renamed(v, pointers) for v in node]
+    if isinstance(node, str):
+        for old in sorted(pointers, key=len, reverse=True):
+            if node == old or node.startswith(old + "/"):
+                return pointers[old] + node[len(old) :]
+    return node
+
+
 def normalise(node: Any) -> Any:
     if isinstance(node, dict):
         return {k: normalise(v) for k, v in node.items()}
@@ -521,14 +576,16 @@ def normalise(node: Any) -> Any:
 def test_statements_match_the_reference(seed: int) -> None:
     RNG.seed(20261108 + seed)
     inp = call()
+    sent, pointers = version_3(inp)
     try:
         expected = ref.reorganise(copy.deepcopy(inp))
     except ref.RefError as e:
         with pytest.raises(fm.FairmarkError) as err:
-            fm.run("statements.reorganise", inp)
+            fm.run("statements.reorganise", sent)
         assert err.value.code == e.code, (e.detail, err.value)
         return
-    got = engine_view(fm.run_json("statements.reorganise", inp))
+    expected["years"] = [renamed(y, pointers[i]) for i, y in enumerate(expected["years"])]
+    got = engine_view(fm.run_json("statements.reorganise", sent))
     # The reference lists its defaults in the order it fills them in; the result lists them in
     # input order (SPEC-0013 R9), which only reorders the same entries.
     expected["defaults_applied"].sort(key=lambda d: gs.input_order_key(INPUT_SCHEMA, d[0]))

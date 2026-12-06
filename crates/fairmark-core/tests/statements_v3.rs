@@ -144,13 +144,20 @@ fn a_single_undated_year_is_accepted() {
 
 // ---------------------------------------------------------------- R20, R21: order (AC14)
 
-/// `value` without the `input_pointer` of each year.
-fn without_input_pointers(out: &Value) -> Value {
+/// `value` without the `input_pointer` of each year, and with every input pointer of a year
+/// written with the year's date instead of its position: input pointers keep the positions
+/// given (R21), which a permutation changes.
+fn without_input_pointers(input: &Value, out: &Value) -> Value {
     let mut v = out["value"].clone();
     for y in v["years"].as_array_mut().unwrap() {
         y.as_object_mut().unwrap().remove("input_pointer");
     }
-    v
+    let mut text = v.to_string();
+    for (i, y) in input["years"].as_array().unwrap().iter().enumerate() {
+        let date = y["date"].as_str().unwrap();
+        text = text.replace(&format!("/years/{i}/"), &format!("/years/{date}/"));
+    }
+    serde_json::from_str(&text).unwrap()
 }
 
 fn order_line(out: &Value) -> String {
@@ -183,11 +190,11 @@ fn every_permutation_of_dated_years_gives_the_same_value() {
         .map(|y| y["adjustments_applied"][0]["amount"].as_str().unwrap())
         .collect();
     assert_eq!(moved, ["10", "20", "30"]);
-    let expected = without_input_pointers(&reference);
-    let others: Vec<String> = conventions(&reference)
-        .into_iter()
-        .filter(|c| !c.starts_with("years in chronological order"))
-        .collect();
+    let expected = without_input_pointers(&base, &reference);
+    // The defaults name input pointers, which keep the positions given (R21).
+    let kept =
+        |c: &String| !c.starts_with("years in chronological order") && !c.starts_with("default: ");
+    let others: Vec<String> = conventions(&reference).into_iter().filter(kept).collect();
     for order in [
         [0, 1, 2],
         [0, 2, 1],
@@ -199,11 +206,12 @@ fn every_permutation_of_dated_years_gives_the_same_value() {
         let mut input = base.clone();
         input["years"] = Value::Array(order.iter().map(|&i| base["years"][i].clone()).collect());
         let out = run(&input);
-        assert_eq!(without_input_pointers(&out), expected, "order {order:?}");
-        let rest: Vec<String> = conventions(&out)
-            .into_iter()
-            .filter(|c| !c.starts_with("years in chronological order"))
-            .collect();
+        assert_eq!(
+            without_input_pointers(&input, &out),
+            expected,
+            "order {order:?}"
+        );
+        let rest: Vec<String> = conventions(&out).into_iter().filter(kept).collect();
         assert_eq!(rest, others, "order {order:?}");
         // Pointers into the result use the chronological position.
         for c in out["diagnostics"]["checks"].as_array().unwrap() {
@@ -275,7 +283,15 @@ fn source_pointers_name_the_fields_of_the_flat_entry() {
     let input = json!({
         "years": [{"date": "2024-12-31", "statutory": {
             "balance_sheet": balance_sheet("200"),
-            "income_statement": {"use_of_third_party_assets": "50", "personnel_costs": "100"}}}],
+            "income_statement": {
+                "revenue": "1000", "change_in_product_inventories": "0",
+                "own_work_capitalised": "0", "other_revenue_and_income": "0",
+                "purchases": "400", "change_in_raw_material_inventories": "0",
+                "services": "200", "use_of_third_party_assets": "50",
+                "other_operating_expenses": "0", "personnel_costs": "250",
+                "depreciation_and_write_downs": {"depreciation_and_amortisation": "10",
+                    "write_downs_of_fixed_assets": "0", "write_downs_of_receivables": "0"},
+                "provisions_for_risks": "0", "other_provisions": "0"}}}],
         "adjustments": [
             {"kind": "lease", "label": "Head office", "reason": "Financial method",
              "date": "2024-12-31", "asset": "10", "liability": "8", "liability_current": "2",
@@ -562,8 +578,10 @@ fn a_reclassified_block_with_a_part_missing_lists_it() {
     let cnc = &out["value"]["years"][0]["current_non_current"];
     assert!(cnc["current_assets"].is_null());
     assert!(cnc["total_assets"].is_null());
-    let at = "/years/0/reclassified/balance_sheet/current_non_current/current_assets";
+    let block = "/years/0/reclassified/balance_sheet/current_non_current";
+    // Total assets wait for themselves, or for both their parts (Appendix B.1 practice).
     for output in ["current_assets", "total_assets"] {
+        let at = format!("{block}/{output}");
         let entry = out["diagnostics"]["not_computed"]
             .as_array()
             .unwrap()

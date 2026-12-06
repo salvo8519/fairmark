@@ -1,11 +1,12 @@
 //! Financial statements reorganised into an operating and financing view (SPEC-0005).
 //!
-//! One method, `statements.reorganise` version 2, preview (ADR 0012). It takes one or more
-//! financial years, each in the `statutory` form (aggregates of art. 2424 and 2425) or in the
-//! `reclassified` form (totals already reorganised), any subset of the totals, and returns per
-//! year what they allow: best effort, with every missing output listed in
-//! `diagnostics.not_computed` with the pointers of the missing inputs (R6), and every relation
-//! checked exactly when both sides are given, listed in `diagnostics.checks` (R7; SPEC-0012).
+//! One method, `statements.reorganise` version 3, preview (ADR 0012). It takes one or more
+//! financial years, in any order and named by their dates, each in the `statutory` form
+//! (aggregates of art. 2424 and 2425) or in the `reclassified` form (totals already
+//! reorganised), any subset of the totals, and returns per year, oldest first, what they allow:
+//! best effort, with every missing output listed in `diagnostics.not_computed` with the pointers
+//! of the missing inputs (R6), and every relation checked exactly when both sides are given,
+//! listed in `diagnostics.checks` (R7; SPEC-0012).
 //!
 //! This build implements the balance sheet and the income statement (first and second pull
 //! requests of the plan): the reorganised balance sheet in both forms, the net financial
@@ -177,8 +178,8 @@ pub struct Assignment {
 /// One adjustment applied to a year (R11).
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct AppliedAdjustment {
-    /// Position of the adjustment in `adjustments`.
-    pub index: usize,
+    /// JSON pointer of the adjustment entry in the input, `/adjustments/<k>` (SPEC-0014 R23).
+    pub input_pointer: String,
     /// The kind of Appendix C, for example `operating_cash`.
     pub kind: &'static str,
     /// The adjustment's label, as given.
@@ -198,6 +199,34 @@ pub struct AppliedAdjustment {
     /// that moves its interest cost out of B9 (P2); omitted otherwise.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line: Option<&'static str>,
+    /// Position of the entry in `adjustments`: the order of `adjustments_applied`.
+    #[serde(skip)]
+    #[schemars(skip)]
+    entry: usize,
+}
+
+impl AppliedAdjustment {
+    /// The entry `k` of `adjustments` applied: `amount` moved from `source` to `target`.
+    pub(crate) fn new(
+        k: usize,
+        adj: &Adjustment,
+        amount: Decimal,
+        source: String,
+        target: Destination,
+        line: Option<&'static str>,
+    ) -> Self {
+        Self {
+            input_pointer: format!("/adjustments/{k}"),
+            kind: adj.kind(),
+            label: adj.label().to_owned(),
+            amount,
+            reason: adj.reason().to_owned(),
+            source,
+            target,
+            line,
+            entry: k,
+        }
+    }
 }
 
 /// The operating block (Appendix B.1).
@@ -335,8 +364,8 @@ pub struct ReconciliationLine {
     /// JSON pointers of the inputs actually read for it: an aggregate (both D18 and D19 when
     /// both are read; the B10 a to c group when B10 c is read as none, with B10 a, b when
     /// B10 c is derived from them), or the amount of an adjustment for the year
-    /// (`/adjustments/<k>/amounts/<i>`, its `payments` or `depreciation` for a lease,
-    /// `/adjustments/<k>/interest_cost/<i>` for an interest cost).
+    /// (`/adjustments/<k>/amount`, its `payments` or `depreciation` for a lease,
+    /// `/adjustments/<k>/interest_cost` for an interest cost).
     #[serde(rename = "source_pointers")]
     pub sources: Vec<String>,
     /// Amount added to A − B, in currency units, signed.
@@ -431,6 +460,8 @@ pub struct IncomeStatement {
 /// One financial year reorganised.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct YearOutput {
+    /// JSON pointer of the year in the input, `/years/<i>` with the position given (R21).
+    pub input_pointer: String,
     /// The year's label, as given.
     pub label: Option<String>,
     /// The balance sheet date, as given.
@@ -451,12 +482,16 @@ pub struct YearOutput {
     pub adjustments_applied: Vec<AppliedAdjustment>,
 }
 
-/// Output of `statements.reorganise` (version 2). The relations of R7 and R12 of every year are
-/// in `diagnostics.checks`, the outputs not computed in `diagnostics.not_computed` (SPEC-0012).
+/// Output of `statements.reorganise` (version 3). The relations of R7 and R12 of every year are
+/// in `diagnostics.checks`, the outputs not computed in `diagnostics.not_computed` (SPEC-0012);
+/// their pointers into the result use the chronological positions (SPEC-0014 R21).
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct ReorganiseOutput {
-    /// One entry per input year, in the same order.
+    /// One entry per input year, in chronological order, oldest first (SPEC-0014 R20, R21).
     pub years: Vec<YearOutput>,
+    /// The unit of every amount of the input and the result, as given in `amounts_unit`; null
+    /// when not given. Never applied to a number (SPEC-0014 R25).
+    pub amounts_unit: Option<AmountsUnit>,
 }
 
 /// What `balance_sheet` and `reclassified` compute for one year.
@@ -520,11 +555,223 @@ pub(crate) struct Stated {
     pub write_downs_of_fixed_assets: bool,
 }
 
+/// The nodes given as one decimal, their total (SPEC-0014 R24): every pointer that names the
+/// total of such a node names the node as sent, in the result, its diagnostics and its errors.
+struct Shorthand(Vec<String>);
+
+/// Whether an optional node was given as one decimal.
+fn is_shorthand<T>(node: &Option<TotalOrParts<T>>) -> bool {
+    node.as_ref().is_some_and(TotalOrParts::is_shorthand)
+}
+
+impl Shorthand {
+    fn of(input: &ReorganiseInput) -> Self {
+        let mut nodes = Vec::new();
+        for (i, y) in input.years.iter().enumerate() {
+            let st = y.statutory.as_ref();
+            if let Some(bs) = st.and_then(|s| s.balance_sheet.as_ref()) {
+                let payables = bs.payables.as_deref();
+                for (key, given) in [
+                    ("intangible_assets", is_shorthand(&bs.intangible_assets)),
+                    ("tangible_assets", is_shorthand(&bs.tangible_assets)),
+                    ("receivables", is_shorthand(&bs.receivables)),
+                    (
+                        "prepayments_and_accrued_income",
+                        is_shorthand(&bs.prepayments_and_accrued_income),
+                    ),
+                    ("equity", is_shorthand(&bs.equity)),
+                    ("provisions", is_shorthand(&bs.provisions)),
+                    (
+                        "employee_severance_indemnity",
+                        is_shorthand(&bs.employee_severance_indemnity),
+                    ),
+                    ("payables", is_shorthand(&bs.payables)),
+                    (
+                        "payables/financial_debt",
+                        payables.is_some_and(|p| is_shorthand(&p.financial_debt)),
+                    ),
+                    (
+                        "payables/shareholder_loans",
+                        payables.is_some_and(|p| is_shorthand(&p.shareholder_loans)),
+                    ),
+                    (
+                        "accruals_and_deferred_income",
+                        is_shorthand(&bs.accruals_and_deferred_income),
+                    ),
+                ] {
+                    if given {
+                        nodes.push(format!("/years/{i}/statutory/balance_sheet/{key}"));
+                    }
+                }
+            }
+            if st
+                .and_then(|s| s.income_statement.as_ref())
+                .is_some_and(|is| is_shorthand(&is.depreciation_and_write_downs))
+            {
+                nodes.push(format!(
+                    "/years/{i}/statutory/income_statement/depreciation_and_write_downs"
+                ));
+            }
+            if let Some(bs) = y
+                .reclassified
+                .as_ref()
+                .and_then(|r| r.balance_sheet.as_ref())
+            {
+                for (key, given) in [
+                    (
+                        "operating_working_capital",
+                        is_shorthand(&bs.operating_working_capital),
+                    ),
+                    (
+                        "net_financial_position",
+                        is_shorthand(&bs.net_financial_position),
+                    ),
+                ] {
+                    if given {
+                        nodes.push(format!("/years/{i}/reclassified/balance_sheet/{key}"));
+                    }
+                }
+            }
+        }
+        Self(nodes)
+    }
+
+    /// `text` with every `<node>/total` of a node given as one decimal written `<node>`: a
+    /// pointer alone, or a pointer within a message (followed by a character that cannot
+    /// continue a pointer).
+    fn text(&self, text: &str) -> String {
+        let mut out = text.to_owned();
+        for node in &self.0 {
+            let total = format!("{node}/total");
+            let mut done = String::with_capacity(out.len());
+            let mut rest = out.as_str();
+            while let Some(at) = rest.find(&total) {
+                let after = &rest[at + total.len()..];
+                let ends = after
+                    .chars()
+                    .next()
+                    .is_none_or(|c| !(c.is_ascii_alphanumeric() || c == '_' || c == '/'));
+                done.push_str(&rest[..at]);
+                done.push_str(if ends { node } else { &total });
+                rest = after;
+            }
+            done.push_str(rest);
+            out = done;
+        }
+        out
+    }
+
+    fn texts(&self, texts: &mut [String]) {
+        for t in texts {
+            *t = self.text(t);
+        }
+    }
+
+    fn error(&self, e: crate::error::FairmarkError) -> crate::error::FairmarkError {
+        if self.0.is_empty() {
+            return e;
+        }
+        e.rename_pointers(&|t| self.text(t))
+    }
+
+    /// The pointers of the result and the texts of `explain`.
+    fn result(&self, output: &mut ReorganiseOutput, ex: &mut Explain) {
+        if self.0.is_empty() {
+            return;
+        }
+        for y in &mut output.years {
+            for a in &mut y.assignments {
+                a.aggregate = self.text(&a.aggregate);
+            }
+            for a in &mut y.adjustments_applied {
+                a.source = self.text(&a.source);
+            }
+            for c in y
+                .balance_sheet
+                .sources
+                .net_financial_position
+                .composition
+                .iter_mut()
+                .flatten()
+            {
+                c.source = self.text(&c.source);
+            }
+            let r = &mut y.income_statement.reconciliations;
+            for rec in [
+                &mut r.operating_profit,
+                &mut r.profit_before_financing_and_taxes,
+            ]
+            .into_iter()
+            .flatten()
+            {
+                for line in &mut rec.lines {
+                    self.texts(&mut line.sources);
+                }
+            }
+        }
+        self.texts(&mut ex.conventions);
+        for step in &mut ex.steps {
+            step.label = self.text(&step.label);
+            step.formula = self.text(&step.formula);
+        }
+    }
+}
+
+/// The convention line of the order of the years (SPEC-0014 R21): the dates in chronological
+/// order with the input positions they came from.
+fn order_convention(input: &ReorganiseInput, order: &[usize]) -> String {
+    let years: Vec<String> = order
+        .iter()
+        .map(|&i| match input.years[i].date {
+            Some(d) => format!("{d} (`/years/{i}`)"),
+            None => format!("`/years/{i}`, one year without a date (R19)"),
+        })
+        .collect();
+    format!(
+        "years in chronological order: {} (R20, R21)",
+        years.join(", ")
+    )
+}
+
+/// The convention line of the unit of the amounts (SPEC-0014 R25): echoed, never applied.
+fn unit_convention(unit: Option<AmountsUnit>) -> String {
+    match unit {
+        Some(u) => format!(
+            "amounts_unit `{}`: every amount of the input and the result is in {}, as stated; \
+             no amount is scaled (R25)",
+            u.id(),
+            match u {
+                AmountsUnit::Units => "currency units",
+                AmountsUnit::Thousands => "thousands of currency units",
+                AmountsUnit::Millions => "millions of currency units",
+            }
+        ),
+        None => "amounts_unit not given: no unit of the amounts is stated; amounts are read and \
+                 returned as given, never scaled (R25)"
+            .to_owned(),
+    }
+}
+
 /// The calculation, on an input whose defaults were filled in.
 fn compute(input: &ReorganiseInput, stated: Stated) -> Result<(ReorganiseOutput, Explain)> {
-    validate::validate(input)?;
+    let shorthand = Shorthand::of(input);
+    validate::validate(input).map_err(|e| shorthand.error(e))?;
+    let (mut output, mut ex) = years(input, stated, &shorthand).map_err(|e| shorthand.error(e))?;
+    shorthand.result(&mut output, &mut ex);
+    Ok((output, ex))
+}
+
+/// Every year, computed in chronological order (SPEC-0014 R20, R21).
+fn years(
+    input: &ReorganiseInput,
+    stated: Stated,
+    shorthand: &Shorthand,
+) -> Result<(ReorganiseOutput, Explain)> {
+    let order = validate::chronological(input);
     let mut ex = Explain::new(FORMULA);
     let statutory = input.years.iter().any(|y| y.statutory.is_some());
+    ex.convention(order_convention(input, &order));
+    ex.convention(unit_convention(input.amounts_unit));
     ex.convention(
         "missing inputs are never taken as zero: an output whose inputs are missing is null and \
          listed in `diagnostics.not_computed` with the pointers of the missing inputs (R6)",
@@ -571,7 +818,9 @@ fn compute(input: &ReorganiseInput, stated: Stated) -> Result<(ReorganiseOutput,
              the reorganisation do not change the statutory maturities",
         );
     }
-    let reclassified: Vec<String> = (0..input.years.len())
+    let reclassified: Vec<String> = order
+        .iter()
+        .copied()
         .filter(|&i| input.years[i].reclassified.is_some())
         .map(|i| year_name(input, i))
         .collect();
@@ -584,7 +833,8 @@ fn compute(input: &ReorganiseInput, stated: Stated) -> Result<(ReorganiseOutput,
 
     let mut later = Vec::new();
     let mut years = Vec::with_capacity(input.years.len());
-    for (i, y) in input.years.iter().enumerate() {
+    for (position, &i) in order.iter().enumerate() {
+        let y = &input.years[i];
         let name = year_name(input, i);
         let form = match (&y.statutory, &y.reclassified) {
             (Some(_), _) => Some(Form::Statutory),
@@ -599,11 +849,6 @@ fn compute(input: &ReorganiseInput, stated: Stated) -> Result<(ReorganiseOutput,
                  `diagnostics.not_computed`"
             ),
         });
-        if y.date.is_none() {
-            ex.convention(format!(
-                "year {name}: no date given: the order of `years` is taken as oldest first (R2)"
-            ));
-        }
         let layout = y.statutory.as_ref().and_then(|s| s.layout);
         if let Some(l) = layout {
             let id = match l {
@@ -632,12 +877,13 @@ fn compute(input: &ReorganiseInput, stated: Stated) -> Result<(ReorganiseOutput,
         };
         body.assignments.extend(income.assignments);
         body.adjustments_applied.extend(income.adjustments_applied);
-        body.adjustments_applied.sort_by_key(|a| a.index);
+        body.adjustments_applied.sort_by_key(|a| a.entry);
         body.checks.extend(income.checks);
         body.not_computed.income_statement = income.not_computed;
         // SPEC-0012 R5, R7: the checks of the year, by relation id, located at the year's block;
         // its outputs not computed, by pointer when the envelope is built.
-        let at = format!("/value/years/{i}");
+        // Pointers into the result use the chronological position (R21).
+        let at = format!("/value/years/{position}");
         ex.checks(
             body.checks
                 .into_iter()
@@ -645,7 +891,7 @@ fn compute(input: &ReorganiseInput, stated: Stated) -> Result<(ReorganiseOutput,
                     id: id.to_owned(),
                     status: c.status,
                     pointer: at.clone(),
-                    pointers: c.pointers,
+                    pointers: c.pointers.iter().map(|p| shorthand.text(p)).collect(),
                 }),
         );
         let NotComputed {
@@ -658,9 +904,14 @@ fn compute(input: &ReorganiseInput, stated: Stated) -> Result<(ReorganiseOutput,
                 .into_iter()
                 .chain(income_statement)
                 .chain(current_non_current)
-                .map(NotComputedEntry::into_diagnostic),
+                .map(|mut e| {
+                    e.output = format!("/years/{position}{}", e.output);
+                    e.missing = e.missing.iter().map(|p| shorthand.text(p)).collect();
+                    e.into_diagnostic()
+                }),
         );
         years.push(YearOutput {
+            input_pointer: format!("/years/{i}"),
             label: y.label.clone(),
             date: y.date,
             form,
@@ -675,7 +926,13 @@ fn compute(input: &ReorganiseInput, stated: Stated) -> Result<(ReorganiseOutput,
     for text in later {
         ex.convention(text);
     }
-    Ok((ReorganiseOutput { years }, ex))
+    Ok((
+        ReorganiseOutput {
+            years,
+            amounts_unit: input.amounts_unit,
+        },
+        ex,
+    ))
 }
 
 /// R8: a required treatment of an aggregate given as zero is not needed, and the conventions
@@ -747,7 +1004,9 @@ impl Method for Reorganise {
     type Output = ReorganiseOutput;
 
     fn validate(input: &Self::Input, defaults: &[crate::explain::DefaultApplied]) -> Result<()> {
-        validate::validate(input).map_err(|e| e.without_defaulted(&taken_by_default(defaults)))
+        validate::validate(input).map_err(|e| {
+            Shorthand::of(input).error(e.without_defaulted(&taken_by_default(defaults)))
+        })
     }
 
     fn compute(input: &ReorganiseInput) -> Result<(ReorganiseOutput, Explain)> {

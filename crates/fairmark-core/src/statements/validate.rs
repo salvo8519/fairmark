@@ -24,11 +24,11 @@ fn invalid(message: String) -> FairmarkError {
 pub(crate) fn validate(input: &ReorganiseInput) -> Result<()> {
     let mut f = Found::new();
     if input.years.is_empty() {
-        return Err(invalid(
-            "`/years` is empty: give at least one financial year, oldest first".into(),
-        )
-        .at("/years", Reason::Length)
-        .fix("give at least one financial year"));
+        return Err(
+            invalid("`/years` is empty: give at least one financial year".into())
+                .at("/years", Reason::Length)
+                .fix("give at least one financial year"),
+        );
     }
     for (i, y) in input.years.iter().enumerate() {
         if y.statutory.is_some() && y.reclassified.is_some() {
@@ -46,7 +46,9 @@ pub(crate) fn validate(input: &ReorganiseInput) -> Result<()> {
             );
         }
     }
-    dates(input, &mut f);
+    if dates(input, &mut f) {
+        adjustment_dates(input, &mut f);
+    }
     for (i, y) in input.years.iter().enumerate() {
         if let Some(st) = &y.statutory {
             if let Some(bs) = &st.balance_sheet {
@@ -130,32 +132,128 @@ pub(crate) fn validate(input: &ReorganiseInput) -> Result<()> {
     f.finish()
 }
 
-/// R2: oldest first, one financial year apart when consecutive entries both have a date.
-fn dates(input: &ReorganiseInput, f: &mut Found) {
-    for i in 1..input.years.len() {
-        let (Some(a), Some(b)) = (input.years[i - 1].date, input.years[i].date) else {
-            continue;
-        };
-        if !consecutive(a, b) {
-            let order = if b <= a {
-                "the entries are not oldest first"
-            } else {
-                "they are not one financial year apart"
-            };
+/// The positions of the years in chronological order (R20): by date, ascending, a single
+/// undated year alone. Years with the same date keep the order given; they are refused by
+/// [`dates`].
+pub(crate) fn chronological(input: &ReorganiseInput) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..input.years.len()).collect();
+    order.sort_by_key(|&i| input.years[i].date);
+    order
+}
+
+/// R19, R20: with more than one year every year has a date; no two years have the same date;
+/// consecutive years in chronological order are one financial year apart. Returns whether the
+/// years can be told apart by date, so that adjustments can be matched to them.
+fn dates(input: &ReorganiseInput, f: &mut Found) -> bool {
+    let n = input.years.len();
+    let undated: Vec<usize> = (0..n).filter(|&i| input.years[i].date.is_none()).collect();
+    if n > 1 && !undated.is_empty() {
+        for i in undated {
             f.push(
                 invalid(format!(
-                    "`/years/{i}/date` is {b} and `/years/{}/date` is {a}: {order}; list the \
-                     years oldest first, one financial year apart (same month and day one \
-                     calendar year later, or both the last day of their month); reorganise a \
-                     year of a different length in a separate call",
-                    i - 1
+                    "`/years/{i}/date` is missing: with more than one year, every year gives \
+                     its closing date, by which the years are ordered (R19); give the closing \
+                     date of every year"
                 ))
-                .at(format!("/years/{i}/date"), Reason::Conflict)
-                .between([format!("/years/{i}/date"), format!("/years/{}/date", i - 1)])
-                .fix(
-                    "list the years oldest first, one financial year apart, or reorganise a \
-                     year of a different length in a separate call",
-                ),
+                .at(format!("/years/{i}/date"), Reason::Missing)
+                .fix("give the closing date of every year"),
+            );
+        }
+        return false;
+    }
+    let order = chronological(input);
+    let mut distinct = true;
+    for pair in order.windows(2) {
+        let (i, j) = (pair[0], pair[1]);
+        let (Some(a), Some(b)) = (input.years[i].date, input.years[j].date) else {
+            continue;
+        };
+        // In chronological order, `j` is the later year, or the later entry of the same date.
+        let (problem, fix) = if a == b {
+            distinct = false;
+            (
+                format!("two years have the same date {a}"),
+                "give each year its own closing date, or remove the repeated year",
+            )
+        } else if consecutive(a, b) {
+            continue;
+        } else {
+            (
+                format!("in chronological order {a} and {b} are not one financial year apart"),
+                "give years one financial year apart, or reorganise a year of a different \
+                 length in a separate call",
+            )
+        };
+        f.push(
+            invalid(format!(
+                "`/years/{j}/date` is {b} and `/years/{i}/date` is {a}: {problem}; consecutive \
+                 years are one financial year apart (same month and day one calendar year \
+                 later, or both the last day of their month) (R20)"
+            ))
+            .at(format!("/years/{j}/date"), Reason::Conflict)
+            .between([format!("/years/{j}/date"), format!("/years/{i}/date")])
+            .fix(fix),
+        );
+    }
+    distinct
+}
+
+/// R22: each entry names a year by its date, and no two entries have the same `kind`,
+/// `label` and `date`.
+fn adjustment_dates(input: &ReorganiseInput, f: &mut Found) {
+    let dates: Vec<Date> = chronological(input)
+        .into_iter()
+        .filter_map(|i| input.years[i].date)
+        .collect();
+    let expected: Vec<String> = dates.iter().map(Date::to_string).collect();
+    for (k, adj) in input.adjustments.iter().enumerate() {
+        let at = format!("/adjustments/{k}/date");
+        match adj.date() {
+            None if !dates.is_empty() => f.push(
+                invalid(format!(
+                    "`{at}` is missing: the entry names its year by the year's closing date \
+                     (R22); give one of the dates of `years`"
+                ))
+                .at(at, Reason::Missing)
+                .expected(expected.clone())
+                .fix("give the date of the year the adjustment applies to"),
+            ),
+            Some(d) if dates.is_empty() => f.push(
+                invalid(format!(
+                    "`{at}` is {d}, but the single year has no date: an entry names its year \
+                     by the year's closing date (R22); give the date in `/years/0/date`, or \
+                     remove it from the entry"
+                ))
+                .at(at, Reason::Conflict)
+                .between([format!("/adjustments/{k}/date"), "/years/0/date".to_owned()])
+                .fix("give the year's date in `/years/0/date`, or remove the entry's date"),
+            ),
+            Some(d) if !dates.contains(&d) => f.push(
+                invalid(format!(
+                    "`{at}` is {d}, which is the date of no year: an entry names its year by \
+                     the year's closing date (R22); give one of the dates of `years`"
+                ))
+                .at(at, Reason::Enum)
+                .expected(expected.clone())
+                .fix("give one of the dates of `years`"),
+            ),
+            _ => {}
+        }
+        if let Some(first) = input.adjustments[..k].iter().position(|other| {
+            other.kind() == adj.kind() && other.label() == adj.label() && other.date() == adj.date()
+        }) {
+            let when = adj.date().map_or("the year".to_owned(), |d| d.to_string());
+            f.push(
+                invalid(format!(
+                    "`/adjustments/{k}` repeats `/adjustments/{first}`: the same kind `{}`, \
+                     label '{}' and date ({when}); give one entry per adjustment and year, or \
+                     another label to a different adjustment (R22)",
+                    adj.kind(),
+                    adj.label()
+                ))
+                .at(format!("/adjustments/{k}"), Reason::Duplicate)
+                .between([format!("/adjustments/{k}"), format!("/adjustments/{first}")])
+                .fix("give one entry per adjustment and year, or another label"),
             );
         }
     }
@@ -467,6 +565,19 @@ fn reclassified_balance_sheet(bs: &ReclassifiedBalanceSheet, at: &str, f: &mut F
                 );
             }
             _ => {}
+        }
+    }
+    if let Some(b) = &bs.current_non_current {
+        for (k, v) in [
+            ("fixed_assets", b.fixed_assets),
+            ("current_assets", b.current_assets),
+            ("inventories", b.inventories),
+            ("cash", b.cash),
+            ("total_assets", b.total_assets),
+            ("current_liabilities", b.current_liabilities),
+            ("non_current_liabilities", b.non_current_liabilities),
+        ] {
+            unsigned(&p(&format!("current_non_current/{k}")), v, f);
         }
     }
     if let Some(nfp) = &bs.net_financial_position {

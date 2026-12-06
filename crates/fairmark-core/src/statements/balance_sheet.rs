@@ -895,16 +895,14 @@ pub(crate) fn statutory(
                         format!("as given; reason: {}", adj.reason()),
                         v,
                     );
-                    applied.push(AppliedAdjustment {
-                        index: k,
-                        kind: adj.kind(),
-                        label: adj.label().to_owned(),
-                        amount: v,
-                        reason: adj.reason().to_owned(),
+                    applied.push(AppliedAdjustment::new(
+                        k,
+                        adj,
+                        v,
                         source,
                         target,
-                        line: Some(line),
-                    });
+                        Some(line),
+                    ));
                 }
             };
             line(
@@ -985,16 +983,14 @@ pub(crate) fn statutory(
                     format!("as given; reason: {}", adj.reason()),
                     amount,
                 );
-                applied.push(AppliedAdjustment {
-                    index: k,
-                    kind: adj.kind(),
-                    label: adj.label().to_owned(),
+                applied.push(AppliedAdjustment::new(
+                    k,
+                    adj,
                     amount,
-                    reason: adj.reason().to_owned(),
-                    source: r.p(source.key()),
+                    r.p(source.key()),
                     target,
-                    line: None,
-                });
+                    None,
+                ));
                 Partial::Known(amount)
             }
             None => {
@@ -1514,7 +1510,7 @@ pub(crate) fn statutory(
         },
     )?;
 
-    let mut out = Outputs::new(i, permits);
+    let mut out = Outputs::new(permits);
     let bsb = "balance_sheet";
     let cncb = "current_non_current";
     let balance_sheet = BalanceSheet {
@@ -1828,9 +1824,8 @@ fn statutory_conventions(bs: &StatutoryBalanceSheet, year: &str, ex: &mut Explai
 
 /// The outputs of one year as values, and every missing one listed in `not_computed` with the
 /// pointers of the missing inputs and, for a missing treatment, its permitted destinations
-/// (R6, R8).
+/// (R6, R8). The pointer of an output is relative to its year.
 pub(crate) struct Outputs {
-    i: usize,
     permits: BTreeMap<String, Vec<&'static str>>,
     balance_sheet: Vec<super::NotComputedEntry>,
     income_statement: Vec<super::NotComputedEntry>,
@@ -1838,9 +1833,8 @@ pub(crate) struct Outputs {
 }
 
 impl Outputs {
-    pub(crate) fn new(i: usize, permits: BTreeMap<String, Vec<&'static str>>) -> Self {
+    pub(crate) fn new(permits: BTreeMap<String, Vec<&'static str>>) -> Self {
         Self {
-            i,
             permits,
             balance_sheet: Vec::new(),
             income_statement: Vec::new(),
@@ -1849,7 +1843,8 @@ impl Outputs {
     }
 
     fn note(&mut self, block: &str, at: &str, missing: &Partial) {
-        let output = format!("/years/{}/{block}/{at}", self.i);
+        // Relative to the year: its position in the result is chronological, set by the caller.
+        let output = format!("/{block}/{at}");
         let missing = missing.missing();
         let permitted = missing
             .iter()

@@ -37,7 +37,7 @@ extreme_inputs:
         financial_fixed_assets: MAX
   treatments: {financial_fixed_assets: financial_asset}
   adjustments:
-  - {kind: operating_cash, label: Minimum cash, reason: Operations, amounts: [MAX]}
+  - {kind: operating_cash, label: Minimum cash, reason: Operations, amount: MAX}
 - years:
   - reclassified:
       balance_sheet:
@@ -85,12 +85,9 @@ extreme_inputs:
         write_downs_of_financial_assets: MAX
         income_taxes: MIN
   adjustments:
-  - {kind: investing, label: Rent, reason: Investment property, aggregate: other_revenue_and_income, amounts: [MAX]}
-  - {kind: non_recurring, label: Gain, reason: Disposal, aggregate: revenue, amounts: [MAX]}
-  - kind: lease
-    label: Head office
-    reason: Financial method
-    amounts: [{asset: MAX, liability: MAX, liability_current: '0', prepayment: '0', payments: MAX, depreciation: MAX, interest: MAX}]
+  - {kind: investing, label: Rent, reason: Investment property, aggregate: other_revenue_and_income, amount: MAX}
+  - {kind: non_recurring, label: Gain, reason: Disposal, aggregate: revenue, amount: MAX}
+  - {kind: lease, label: Head office, reason: Financial method, asset: MAX, liability: MAX, liability_current: '0', prepayment: '0', payments: MAX, depreciation: MAX, interest: MAX}
 - years:
   - reclassified:
       income_statement:
@@ -101,6 +98,31 @@ extreme_inputs:
         non_recurring_result: MIN
         financing_result: MIN
         income_taxes: MAX
+- amounts_unit: millions
+  years:
+  - date: '2025-12-31'
+    statutory:
+      balance_sheet:
+        intangible_assets: MAX
+        tangible_assets: MAX
+        receivables: MAX
+        prepayments_and_accrued_income: MAX
+        equity: MIN
+        provisions: MAX
+        employee_severance_indemnity: MAX
+        payables: MAX
+        accruals_and_deferred_income: MAX
+      income_statement:
+        depreciation_and_write_downs: MAX
+  - date: '2024-12-31'
+    reclassified:
+      balance_sheet:
+        operating_working_capital: MAX
+        net_financial_position: MIN
+        current_non_current: {fixed_assets: MAX, current_assets: MAX, inventories: MAX, cash: MAX, current_liabilities: MAX, non_current_liabilities: MAX}
+  adjustments:
+  - {kind: operating_cash, label: Minimum cash, reason: Operations, date: '2025-12-31', amount: MAX}
+  - {kind: debt_like_provision, label: Severance, reason: Debt, aggregate: employee_severance_indemnity, date: '2025-12-31', amount: MAX, interest_cost: MAX}
 conventions:
 - input:
     years:
@@ -117,7 +139,8 @@ conventions:
   - 'default: `/years/0/statutory/balance_sheet/cash` assigned to'
   - 'Appendix A.1, C.IV: all cash in the net financial position (Decision 11)'
   - 'year 2024: statutory form'
-  - 'year 2024: no date given: the order of `years` is taken as oldest first'
+  - 'years in chronological order: `/years/0`, one year without a date (R19)'
+  - 'amounts_unit not given: no unit of the amounts is stated'
   - 'layout `abridged` echoed; no number depends on it'
   - 'year 2024: financial fixed assets (B.III) are zero: no treatment is needed'
   - 'missing inputs are never taken as zero'
@@ -133,10 +156,7 @@ conventions:
           other_revenue_and_income: '10'
           depreciation_and_write_downs: {value_adjustments_of_fixed_assets: '100', write_downs_of_receivables: '5'}
     adjustments:
-    - kind: lease
-      label: Head office
-      reason: Financial method
-      amounts: [{asset: '10', liability: '8', liability_current: '2', prepayment: '0', payments: '3', depreciation: '2', interest: '1'}]
+    - {kind: lease, label: Head office, reason: Financial method, asset: '10', liability: '8', liability_current: '2', prepayment: '0', payments: '3', depreciation: '2', interest: '1'}
     treatments: {write_downs_of_fixed_assets: investing}
   expect:
   - 'income statement by nature reorganised into the layers of Appendix B.2 (R16)'
@@ -154,31 +174,31 @@ conventions:
   - 'default: `/years/0/statutory/income_statement/depreciation_and_write_downs/write_downs_of_receivables` assigned to'
 - input:
     years:
-    - label: '2024'
-      statutory:
-        balance_sheet: {financial_fixed_assets: '50', employee_severance_indemnity: {total: '30'}}
-        income_statement: {personnel_costs: '100', income_from_equity_investments: '4'}
     - label: '2025'
+      date: '2025-12-31'
       statutory:
-        balance_sheet: {financial_fixed_assets: '50', employee_severance_indemnity: {total: '30'}}
+        balance_sheet: {financial_fixed_assets: '50', employee_severance_indemnity: '30'}
         income_statement: {personnel_costs: '100', income_from_equity_investments: '4'}
       treatment_overrides:
         financial_fixed_assets:
           split:
           - {destination: operating, amount: '20', label: Supplier stake}
           - {destination: non_operating, amount: '30', label: Minority stake}
+    - label: '2024'
+      date: '2024-12-31'
+      statutory:
+        balance_sheet: {financial_fixed_assets: '50', employee_severance_indemnity: {total: '30'}}
+        income_statement: {personnel_costs: '100', income_from_equity_investments: '4'}
     treatments: {financial_fixed_assets: operating}
     adjustments:
-    - kind: debt_like_provision
-      label: Severance indemnity
-      reason: Treated as debt
-      aggregate: employee_severance_indemnity
-      amounts: ['30', '30']
-      interest_cost: ['1', null]
+    - {kind: debt_like_provision, label: Severance indemnity, reason: Treated as debt, aggregate: employee_severance_indemnity, date: '2024-12-31', amount: '30', interest_cost: '1'}
+    - {kind: debt_like_provision, label: Severance indemnity, reason: Treated as debt, aggregate: employee_severance_indemnity, date: '2025-12-31', amount: '30'}
   expect:
+  - 'years in chronological order: 2024-12-31 (`/years/1`), 2025-12-31 (`/years/0`) (R20, R21)'
+  - 'amounts_unit not given: no unit of the amounts is stated'
   - 'year 2024: financial fixed assets (B.III) are operating: C15, income from equity investments, is income_from_operating_investments, below EBITDA and in operating profit (P2)'
   - 'year 2025: financial fixed assets (B.III) are split between destinations and the income of each part is not given: C15 stays in the investing result (P2)'
-  - "year 2025: adjustment 0 'Severance indemnity' treats the employee severance indemnity as debt-like without its interest cost: the revaluation stays in personnel costs (B9) and EBITDA"
+  - "year 2025: adjustment 1 'Severance indemnity' treats the employee severance indemnity as debt-like without its interest cost: the revaluation stays in personnel costs (B9) and EBITDA"
   - "year 2024: adjustment 0 'Severance indemnity' moves the interest cost of the employee severance indemnity (1) from B9 to the financing result: financing_result = C17-bis − interest_and_other_financial_charges − the interest cost"
 - input:
     years:
@@ -206,3 +226,15 @@ conventions:
   expect:
   - 'year 2024: reclassified form'
   - 'treatments and adjustments do not apply to the reclassified entries: 2024'
+  - 'year 2024: the current and non-current block is not given'
+- input:
+    amounts_unit: thousands
+    years:
+    - date: '2024-12-31'
+      reclassified:
+        balance_sheet:
+          equity: '100'
+          current_non_current: {fixed_assets: '60', current_assets: '40'}
+  expect:
+  - 'amounts_unit `thousands`: every amount of the input and the result is in thousands of currency units, as stated; no amount is scaled (R25)'
+  - 'year 2024-12-31: current and non-current amounts as given in `/years/0/reclassified/balance_sheet/current_non_current` (R26)'

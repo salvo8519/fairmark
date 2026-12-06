@@ -1124,16 +1124,14 @@ fn adjustments(
                 formula,
                 amount,
             );
-            mv.applied.push(AppliedAdjustment {
-                index: k,
-                kind: adj.kind(),
-                label: adj.label().to_owned(),
+            mv.applied.push(AppliedAdjustment::new(
+                k,
+                adj,
                 amount,
-                reason: adj.reason().to_owned(),
-                source: read[0].clone(),
+                read[0].clone(),
                 target,
                 line,
-            });
+            ));
             Partial::Known(amount)
         } else {
             notes.convention(if lease {
@@ -1195,16 +1193,14 @@ fn adjustments(
                         format!("as given; reason: {}", adj.reason()),
                         v,
                     );
-                    mv.applied.push(AppliedAdjustment {
-                        index: k,
-                        kind: adj.kind(),
-                        label: adj.label().to_owned(),
-                        amount: v,
-                        reason: adj.reason().to_owned(),
-                        source: format!("{at}/{line}"),
+                    mv.applied.push(AppliedAdjustment::new(
+                        k,
+                        adj,
+                        v,
+                        format!("{at}/{line}"),
                         target,
-                        line: Some(line),
-                    });
+                        Some(line),
+                    ));
                 }
                 mv.leases.push(LeaseLines {
                     index: k,
@@ -1846,7 +1842,7 @@ pub(crate) fn statutory(
             vec!["operating", "non_operating", "financial_asset"],
         );
     }
-    let mut out = Outputs::new(i, permits);
+    let mut out = Outputs::new(permits);
     let b = "income_statement";
     let income_statement = IncomeStatement {
         revenue: out.amount(b, "revenue", &l.revenue),
@@ -2204,7 +2200,7 @@ pub(crate) fn reclassified(
     )?;
 
     let statutory = Partial::unavailable();
-    let mut out = Outputs::new(i, BTreeMap::new());
+    let mut out = Outputs::new(BTreeMap::new());
     let b = "income_statement";
     let income_statement = IncomeStatement {
         revenue: out.amount(b, "revenue", &f(is.revenue, "revenue")),

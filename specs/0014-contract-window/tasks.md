@@ -233,7 +233,7 @@ rebase, never merged by hand.
   AC32]
 
 ### Lane S
-- [ ] T39 [P] Tests, failing: undated year among several is `missing`, a single undated year
+- [x] T39 [P] Tests, failing: undated year among several is `missing`, a single undated year
   accepted; permutations of a dated input give the same `value` but `input_pointer` and the order
   line; equal dates `conflict`; flat adjustments, unknown date `enum` with the year dates,
   repeated entry `duplicate`; shorthand and `{"total": ...}` give the same envelope and hash, an
@@ -242,17 +242,18 @@ rebase, never merged by hand.
   `operating` for both treatments; the fields with `"default": "0"` are exactly the keys of
   `TAKEN_AS_ZERO`; a `null` array element is `type` [R4, R6, R19 to R27; AC3, AC5 in part, AC13
   to AC19]
-- [ ] T40 Input v3 types in `statements/input.rs`: `date` rules, flat adjustment entries from the
+- [x] T40 Input v3 types in `statements/input.rs`: `date` rules, flat adjustment entries from the
   `adjustment!` macro, `TotalOrParts<T>` for the nine node types, `amounts_unit`, reclassified
   `current_non_current`, treatment defaults, `"default": "0"` on the items of `TAKEN_AS_ZERO` with
   their own types for the two nodes that share `WithMaturity` (decision P18), amount marks on the
   new amount fields; Python helper `statements.py`; `uv run just generate` [R6, R22, R24 to R27,
   R29]
-- [ ] T41 Validation and computation in `statements/`: chronological order and its convention,
+- [x] T41 Validation and computation in `statements/`: chronological order and its convention,
   `conflict`, one financial year apart on the sorted order, adjustments keyed by date, `enum` and
   `duplicate`, `YearOutput.input_pointer`, `AppliedAdjustment.input_pointer` replacing `index`,
   source pointers of flat entries, node pointers for a shorthand total, the reclassified block,
-  the unit echo; `uv run just generate` [R19 to R26]
+  the unit echo; `uv run just generate` [R19 to R26]. Done with T39 and T40; the statements
+  golden cases, and the tests that read them, fail until their inputs are restated in T42
 - [ ] T42 Golden restatement, files approved under G1 only: `contract_window.py restate`
   (dates added, flat adjustments, expected pointers remapped through `golden-impact.json`) and
   `compare` on each file, in the same commit; statements contract cases restated [R19, R22, R23;

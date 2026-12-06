@@ -1764,7 +1764,7 @@
       "properties": {
         "cash": {
           "default": null,
-          "description": "Cash, in currency units.",
+          "description": "Cash, in currency units, zero or more.",
           "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
           "type": [
             "string",
@@ -1774,7 +1774,7 @@
         },
         "current_assets": {
           "default": null,
-          "description": "Current assets, in currency units.",
+          "description": "Current assets, in currency units, zero or more.",
           "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
           "type": [
             "string",
@@ -1784,7 +1784,7 @@
         },
         "current_liabilities": {
           "default": null,
-          "description": "Liabilities due within one year, in currency units.",
+          "description": "Liabilities due within one year, in currency units, zero or more.",
           "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
           "type": [
             "string",
@@ -1794,7 +1794,7 @@
         },
         "fixed_assets": {
           "default": null,
-          "description": "Non-current assets, in currency units.",
+          "description": "Non-current assets, in currency units, zero or more.",
           "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
           "type": [
             "string",
@@ -1804,7 +1804,7 @@
         },
         "inventories": {
           "default": null,
-          "description": "Inventories, in currency units; when not given, those of the operating working capital.",
+          "description": "Inventories, in currency units, zero or more; when not given, those of the operating\nworking capital, and checked against them when both are given.",
           "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
           "type": [
             "string",
@@ -1814,7 +1814,7 @@
         },
         "non_current_liabilities": {
           "default": null,
-          "description": "Liabilities due beyond one year, in currency units.",
+          "description": "Liabilities due beyond one year, in currency units, zero or more.",
           "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
           "type": [
             "string",
@@ -1824,7 +1824,7 @@
         },
         "total_assets": {
           "default": null,
-          "description": "Total assets, non-current + current assets, in currency units; derived from them when\nnot given and checked against them when given.",
+          "description": "Total assets, non-current + current assets, in currency units, zero or more; derived from them when\nnot given and checked against them when given.",
           "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
           "type": [
             "string",
