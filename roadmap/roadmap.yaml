@@ -152,11 +152,11 @@ milestones:
           - { issue: 135, title: "Draft spec for loans: payment, number of periods, future value and amortisation schedules", spec: "0009", status: done }
           - { issue: 136, title: "Loan instalment, number of instalments and future value", spec: "0009", status: done }
           - { issue: 137, title: "Amortisation schedules: French, fixed amortisation schedule, bullet, principal grace period", spec: "0009", status: done }
-          - { issue: 175, title: "Full precision of present values at long horizons in tvm", status: open }
+          - { issue: 175, title: "Full precision of present values at long horizons in tvm", spec: "0015", status: open }
           - { issue: 176, title: "Code review of the time value foundations for promotion to available", spec: "0002", status: done }
-          - { issue: 189, title: "Overflow of tvm.annuity growth factors at extreme inputs", status: open }
+          - { issue: 189, title: "Overflow of tvm.annuity growth factors at extreme inputs", spec: "0015", status: open }
           - { issue: 190, title: "IRR and XIRR refuse a guess at or below -1", spec: "0002", status: done }
-          - { issue: 217, title: "Rate domain checks without rounding in rates and the rate solver", status: open }
+          - { issue: 217, title: "Rate domain checks without rounding in rates and the rate solver", spec: "0015", status: open }
           - { issue: 222, title: "Capital budgeting indicators: payback, profitability index, XMIRR, EAA", tags: [needs-methodology, parallel], status: open }
           - { issue: 243, title: "Precision wording of the loans rounding convention", status: done }
       - title: "Explain and audit trail"
@@ -347,7 +347,7 @@ milestones:
           - { issue: 288, title: "Documentation accuracy review", status: open }
           - { issue: 292, title: "Close the open Dependabot alerts in the dev tools", status: done }
           - { issue: 295, title: "Python 3.12 floor and tests on 3.12 and 3.15", status: done }
-          - { issue: 302, title: "Numerical edge cases in the time value of money found by the #298 audit", status: open }
+          - { issue: 302, title: "Numerical edge cases in the time value of money found by the #298 audit", spec: "0015", status: open }
           - { issue: 304, title: "Proportional review and audit policy", status: done }
           - { issue: 368, title: "Mutation testing completes in CI or fails explicitly", status: done }
           - { issue: 387, title: "Method pages and spec template follow the sources policy", status: open }
