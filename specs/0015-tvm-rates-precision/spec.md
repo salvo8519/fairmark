@@ -65,7 +65,7 @@ What the issues report, with the code of `main` (2026-12-09):
   the limit, never a panic or a silent result. Today the error is `FM-E008` without a pointer, and it
   also hides the present value, which is finite (a payment of 100 at 5% fails above 1,208 periods;
   the follow-up recorded in the plan of SPEC-0002). How the result is reported when only the future
-  value exceeds the range is open question Q1.
+  value exceeds the range is decision D1.
 
 ## Scope
 **In scope:** the four issues; one shared present value function used by every present value of the
@@ -78,7 +78,7 @@ golden cases and acceptance tests of every requirement.
   function with a change of result (then they are added here first).
 - `dcf.free_cash_flows`, `series.project`, `coc.*`, `ratios.*` other than `ratios.debt_service`: no
   discounting.
-- `analysis.*`: they run methods by id (Q4).
+- `analysis.*`: they run methods by id and keep their versions (decision D4).
 - New capital budgeting indicators (#222).
 
 ## User stories
@@ -112,7 +112,7 @@ golden cases and acceptance tests of every requirement.
   over one year is below the decimal precision (it rounds to 0), THEN THE ENGINE SHALL return
   `FM-E008` at the pointer of the given rate, with a message naming the precision limit. It SHALL
   NOT return `FM-E012` (the loan methods today treat this case as "not reached"). Whether
-  `rates.convert` may still return the boundary rate is Q3.
+  `rates.convert` returns the boundary rate is decided by D3: it is an error.
 
 ### B. One present value function (#175, #302 items 1 and 4)
 - **R5** — THE ENGINE SHALL compute every present value of an amount in one shared function of
@@ -163,13 +163,16 @@ golden cases and acceptance tests of every requirement.
   `/periods`, the other inputs that set the size (`/rate`, `/growth`, `/payment`,
   `/present_value`, `/flow`, as the method has them) in `pointers`, the limit (about
   $7.9 \times 10^{28}$) in `expected`, and a fix that names them. Never a panic, never a silent
-  value. This rule applies to every output under option A of Q1, and to the headline outputs only
-  under option B. An error report change only: it moves no version by itself.
-- **R14** — Under option B of Q1 only: WHEN the future value of `tvm.annuity` exceeds the decimal
-  range while `present_value` and `factor` fit, THE ENGINE SHALL return them, return `future_value`
-  as `null`, list `/value/future_value` in `diagnostics.not_computed` with the reason "the future
-  value exceeds the decimal range (about 7.9 × 10^28)" and the reason code of Q2, and add one line
-  to `explain.conventions`.
+  value. This rule applies to the headline outputs (decision D1): an output that can be left out is
+  reported by R14 instead. An error report change only: it moves no version by itself.
+- **R14** — WHEN the future value of `tvm.annuity` exceeds the decimal range while `present_value`
+  and `factor` fit, THE ENGINE SHALL return them, return `future_value` as `null`, list
+  `/value/future_value` in `diagnostics.not_computed` with the reason code `out_of_range` (decision
+  D2), a reason that names the limit (about $7.9 \times 10^{28}$) and the inputs that set the size
+  (`/periods`, `/rate`, `/payment`) in `missing_any_of`-like form as the inputs to change, and add
+  one line to `explain.conventions` saying which output was left out and why. The event SHALL be
+  explicit enough for an agent to explain it to the user and for the analyst to act on it
+  (decision D1).
 
 ### E. Versions
 - **R15** — Every method whose results or output contract change for some valid input under this
@@ -188,7 +191,7 @@ whether or not an existing golden case moves.
 | `tvm.xnpv` | 2 | 3 | R5 to R9 (continuous underflow returns 0, #302 item 1) | numerical |
 | `tvm.irr` | 4 | 5 | R10: the solver function changes, so `npv_at_irr` and possibly the last digits of `irr` | numerical |
 | `tvm.xirr` | 3 | 4 | R3 (iterates in $(-m, -1]$ accepted: `solver`, `iterations` and some results change, a rate instead of `FM-E005`), R10 | numerical |
-| `tvm.annuity` | 2 | 3 | R11, R12; under option B of Q1 also R14 (`future_value` nullable, breaking output, ADR 0014 G8) | numerical; breaking output under option B |
+| `tvm.annuity` | 2 | 3 | R11, R12, R14 (`future_value` nullable, breaking output, ADR 0014 G8; decision D1) | numerical; breaking output |
 | `tvm.future_value` | 2 | 3 | R11, R12 | numerical |
 | `tv.limited_horizon` | 2 | 3 | R5 (residual value), R8, R11, R12 | numerical |
 | `dcf.fcff` | 4 | 5 | R5, R6: the engine uses the shared function; last digits change at long horizons and negative rates | numerical |
@@ -197,10 +200,10 @@ whether or not an existing golden case moves.
 | `loans.instalment` | 2 | 3 | R5 (present value of the balloon), R12 (annuity factor at negative rates) | numerical |
 | `loans.amortisation_schedule` | 2 | 3 | as `loans.instalment` (same level instalment) | numerical |
 | `loans.number_of_instalments` | 2 | 2 | R1, R2, R4 only: error report | none |
-| `rates.convert` | 2 | 3 only if Q3 is answered "error" | R4: a boundary rate becomes an error | conditional |
+| `rates.convert` | 2 | 3 | R4: a boundary rate becomes an error (decision D3) | contract |
 | `tvm.mirr`, `tvm.perpetuity`, `rates.real_nominal` | 2 | 2 | no change (see Scope) | none |
 
-Thirteen methods move one version each, fourteen with `rates.convert`. The plan confirms each row
+Fourteen methods move one version each, `rates.convert` included (decision D3). The plan confirms each row
 from the call graph of the shared function, `tvm::newton`, `rates::period_base` and
 `tvm::annuity_factor`, before any code is written.
 
@@ -210,17 +213,17 @@ from the call graph of the shared function, `tvm::newton`, `rates::period_base` 
 | Domain of a rate with m periods a year | $r > -m$, compared on the rate as read | the only rule | #203; SPEC-0002 decision on the guess; SPEC-0010 R21 |
 | Present value of an amount | amount divided by the compounding factor, in one shared function | the only computation | ECMA-376 NPV and XNPV definitions; SPEC-0001 (numerical audit, finding 1) |
 | Value below the decimal precision | 0, its limit, with an explain step | the only reading | ADR 0002; issue #282 |
-| Output beyond the decimal range | `FM-E008` naming the inputs and the limit (option B of Q1: `future_value` of `tvm.annuity` not computed instead) | the only reading | ADR 0014 G2 and G5; SPEC-0012 R5 |
+| Output beyond the decimal range | `FM-E008` naming the inputs and the limit; `future_value` of `tvm.annuity` not computed instead (decision D1) | the only reading | ADR 0014 G2 and G5; SPEC-0012 R5 |
 
 No new input parameter: every convention above is fixed and reported.
 
 ## Computability, defaults and checks
-Only `tvm.annuity` can gain an output not computed, and only under option B of Q1.
+Only `tvm.annuity` can gain an output not computed (decision D1).
 
 | Output | Inputs it needs | When an input is missing or the value cannot be held | Checks it takes part in |
 | --- | --- | --- | --- |
 | `tvm.annuity` `/value/present_value`, `/value/factor` | `payment`, `rate`, `periods`, `timing`; `growth` (documented default 0, already in `meta.defaults_applied`) | a missing required input is `FM-E001`; beyond the decimal range `FM-E008` (R13) | none |
-| `tvm.annuity` `/value/future_value` | the present value and $(1 + r)^n$ | beyond the decimal range: option A `FM-E008` (R13); option B `null`, listed in `not_computed` (R14); never zero | none |
+| `tvm.annuity` `/value/future_value` | the present value and $(1 + r)^n$ | beyond the decimal range: `null`, listed in `not_computed` with `out_of_range` (R14, decision D1); never zero | none |
 | every other output of the methods above | unchanged | beyond the decimal range `FM-E008` (R13); below the decimal precision 0 with an explain step (R7) | unchanged |
 
 ## Acceptance criteria
@@ -273,13 +276,13 @@ Only `tvm.annuity` can gain an output not computed, and only under option B of Q
   within R12's bound.
 - **AC15** (R13) — An annuity whose present value exceeds the range, and `tvm.future_value` with a
   result beyond the range, return `FM-E008` with `reason` `range`, `pointer` `/periods`, the other
-  inputs in `pointers` and the limit in `expected`. Under option A also: payment 100, rate 0.05,
-  1,300 periods, ordinary, in `tvm.annuity`.
-- **AC16** (R14, option B only) — New golden case
+  inputs in `pointers` and the limit in `expected`.
+- **AC16** (R14, decision D1) — New golden case
   `tests/golden/tvm.annuity/long-horizon-future-value-not-computed.yaml`: payment 100, rate 0.05,
   1,300 periods, ordinary. `present_value` from the closed form $100 (1 - 1.05^{-1300}) / 0.05$ at
   50 digits, `future_value` `null`, one `not_computed` entry at `/value/future_value`, the convention
-  line present, no error.
+  line present, the reason code `out_of_range` with the limit and the inputs that set the size, no
+  error.
 - **AC17** (R15) — `schemas/index.json` shows exactly one new version for each method marked with a
   next version in the table, and none for the others; earlier snapshots are unchanged (CI).
 
@@ -343,12 +346,11 @@ form written out.
 - Contract: follows ADR 0014 G1 to G10. No departure.
 - Minimum input: unchanged for every method.
 - Input schema changes: none. Each bumped method publishes new snapshots identical in input.
-- Output changes: none under option A of Q1. Under option B, `tvm.annuity` v3 `future_value`
-  becomes nullable (breaking, G8).
+- Output changes: `tvm.annuity` v3 `future_value` becomes nullable (breaking, G8; decision D1).
 - Error codes: no new code. `FM-E008` gains a pointer and the limit for results beyond the range
   (R13) and the conditions of R2 and R4; it loses the false cases of R7 and R11. `FM-E003` and
   `FM-E012` lose their false cases. `docs/en/reference/errors.md` is updated.
-- Diagnostics: under option B, possibly a new `not_computed` reason code (Q2), which is an envelope
+- Diagnostics: a new `not_computed` reason code, `out_of_range` (decision D2), which is an envelope
   change.
 - Building blocks: one shared present value function in `fairmark-core` (R5), which replaces
   `tvm::discount_factor` multiplications, the multiplication in `tvm.present_value` and the
@@ -358,7 +360,7 @@ form written out.
 ## Documentation impact
 - Methodology pages: `tvm-npv.md`, `tvm-present-value.md`, `tvm-xnpv.md` (accuracy, explain example,
   continuous underflow), `tvm-irr.md`, `tvm-xirr.md` (solver domain), `tvm-annuity.md` (the "Long
-  horizons" section is rewritten after Q1), `tvm-future-value.md`, `tv-limited-horizon.md` (bound
+  horizons" section is rewritten for decision D1), `tvm-future-value.md`, `tv-limited-horizon.md` (bound
   measured, R12), `dcf-fcff.md` and `dcf-fcfe.md` ("Accuracy": the shared function),
   `ratios-debt-service.md`, `loans-instalment.md`, `loans-amortisation-schedule.md`,
   `rates-convert.md`. Version lines and migration notes for each bumped method.
@@ -376,7 +378,7 @@ form written out.
 - ADR 0002 (decimal arithmetic, 28 significant digits): the precision limits of R2, R4, R6, R7.
 - ADR 0008 (rate conventions and the solver): the domains of R1 and R3.
 - ADR 0014 G2, G5 and G8: best effort (R14), error report with pointer and expected (R13), breaking
-  output change under option B.
+  output change of `tvm.annuity` (decision D1).
 - SPEC-0001, numerical audit finding 1, and `docs/en/methods/dcf-fcff.md` "Accuracy": the division
   already used by the DCF (R5).
 - SPEC-0002 R9, R11 and the decision on the guess (#203): solver rules and the direct comparison.
@@ -390,30 +392,18 @@ form written out.
   `reference_dcf.py`: 50-digit references in this repository, the expected values of the new golden
   cases.
 
-## Open questions
-- [ ] **Q1 — Annuity future value beyond the range (#189).** Two options; R13 applies in both, R14
-  only under B.
-
-  | | Option A: typed error (as #189 asks) | Option B: partial result (recommended) |
-  | --- | --- | --- |
-  | What the analyst gets for a payment of 100 at 5% over 1,300 periods | `FM-E008` naming `/periods`, `/rate`, `/payment` and the limit; no present value. For it, use `tv.limited_horizon` (×(1 + r) for the due timing). | `present_value` and `factor`; `future_value` `null` with a `not_computed` entry and a convention line explaining why. |
-  | When the present value itself exceeds the range | `FM-E008`, as in A | `FM-E008`, as in A |
-  | Output schema of `tvm.annuity` v3 | unchanged: `future_value` stays a required number | `future_value` nullable: breaking change (G8), a migration note |
-  | Envelope | unchanged | possibly a new reason code (Q2), envelope v3 |
-  | Version of `tvm.annuity` | 3, for R11 and R12 only | 3, carrying R11, R12 and R14 |
-  | Fit with ADR 0014 G2 (best effort) | partial: one output out of range costs all three | full: every output that can be computed is returned |
-
-  Recommendation: B, because a finite present value is the headline of the method and G2 asks for
-  every output that can be computed. A is simpler and matches the issue text as written.
-- [ ] **Q2 — Reason code of the future value not computed (option B only).** The four reason codes
-  (`missing_input`, `choice_required`, `not_defined`, `not_applicable`) do not describe "the value
-  exists but exceeds the decimal range". Options: (a) a new code `out_of_range`, which adds a value
-  to the enum of the envelope schema and so needs envelope v3; (b) reuse `not_defined`, which
-  stretches its meaning (constitution IX); (c) drop `future_value` from `tvm.annuity` v3 and point to
-  `tvm.future_value`. Recommendation: (a), the only option with one meaning.
-- [ ] **Q3 — Converted rate at the boundary (R4).** `rates.convert` may return $-1$ to annual for a
-  continuous rate of $-100$: the correctly rounded value, but outside the annual domain, so it cannot
-  be used again as an input. Error (`FM-E008`, recommended) or result with a warning? "Error" moves
-  `rates.convert` to version 3.
-- [ ] **Q4 — Analyses.** `analysis.*` run the methods above by id inside `base_input`. Confirm that
-  they keep their versions, as in SPEC-0014, and that T1 runs their golden cases too.
+## Decisions (maintainer, 9 December 2026)
+- **D1 — Annuity future value beyond the range (#189): option B, partial result, made explicit.**
+  The engine returns every output that can be computed and reports the one it cannot as an event
+  that an agent can explain and an analyst can act on: `null` value, a `not_computed` entry with
+  its reason code, the limit and the inputs that set the size, and a convention line (R14). R13
+  applies to the headline outputs. The comparison with option A (a typed error, as the issue text
+  asked) is kept in the history of this file.
+- **D2 — Reason code: `out_of_range`.** A new value of the reason-code enum, the only option with
+  one meaning (constitution IX). The plan settles how the envelope schema carries it under the
+  schema snapshot rules (a new envelope version if the published snapshot cannot change).
+- **D3 — Converted rate at the boundary (R4): an error.** `FM-E008` with a reason and a fix that
+  say the converted rate reaches the bound of its domain only through the finite precision, so an
+  agent can explain it and the analyst can change the input. `rates.convert` moves to version 3.
+- **D4 — Analyses keep their versions.** `analysis.*` run the methods by id; each result already
+  states the version of the inner method. T1 runs their golden cases too.
