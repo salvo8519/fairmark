@@ -1,0 +1,2485 @@
+{
+ "about": "Behaviour pinned before the refactor of issue #404 (base commit e70b1f2): for each input, the SHA-256 of the outcome (value, explain, diagnostics and defaults_applied, or the error report) as canonical JSON with sorted keys. Recorded from the engine itself: a regression check, not an independent source.",
+ "cases": [
+  {
+   "name": "present value, one rate, end of period",
+   "method": "tvm.present_value",
+   "input": {
+    "cash_flows": [
+     "100",
+     "200",
+     "300"
+    ],
+    "timing": "end_of_period",
+    "rate": "0.08"
+   },
+   "outcome_sha256": "10176ad64d153efb9d9369a7188ed67235d7fe7c5b7dbfddaa2324ed977262b4"
+  },
+  {
+   "name": "present value, period rates, mid period",
+   "method": "tvm.present_value",
+   "input": {
+    "cash_flows": [
+     "100",
+     "200",
+     "300"
+    ],
+    "timing": "mid_period",
+    "period_rates": [
+     "0.05",
+     "0.06",
+     "0.07"
+    ]
+   },
+   "outcome_sha256": "9325560a20436f720afb2495e4604bdc1cf5454416be82ff0423185bf4d5e8af"
+  },
+  {
+   "name": "present value, period rates, beginning of period",
+   "method": "tvm.present_value",
+   "input": {
+    "cash_flows": [
+     "100",
+     "200",
+     "300"
+    ],
+    "timing": "beginning_of_period",
+    "period_rates": [
+     "0.05",
+     "0",
+     "-0.01"
+    ]
+   },
+   "outcome_sha256": "c1ba4f11a6ab610e776489db1375e686388d60a6b75d09be41f89d6c0df2399e"
+  },
+  {
+   "name": "present value, no cash flows",
+   "method": "tvm.present_value",
+   "input": {
+    "cash_flows": [],
+    "rate": "0.05",
+    "timing": "end_of_period"
+   },
+   "outcome_sha256": "a8773229c20db54ee492a997d6db79afa42af1c18f445ea4dc1524a36df2016a"
+  },
+  {
+   "name": "present value, no cash flows and both rates",
+   "method": "tvm.present_value",
+   "input": {
+    "cash_flows": [],
+    "rate": "0.05",
+    "period_rates": [],
+    "timing": "end_of_period"
+   },
+   "outcome_sha256": "a8773229c20db54ee492a997d6db79afa42af1c18f445ea4dc1524a36df2016a"
+  },
+  {
+   "name": "present value, period rates of the wrong length",
+   "method": "tvm.present_value",
+   "input": {
+    "cash_flows": [
+     "100",
+     "200",
+     "300"
+    ],
+    "timing": "end_of_period",
+    "period_rates": [
+     "0.05",
+     "0.06"
+    ]
+   },
+   "outcome_sha256": "fb34c34b801923f2a4107327a39dc1cab78bb34f1c5328d62a27f7ce41598671"
+  },
+  {
+   "name": "present value, both rate forms",
+   "method": "tvm.present_value",
+   "input": {
+    "cash_flows": [
+     "100",
+     "200",
+     "300"
+    ],
+    "timing": "end_of_period",
+    "rate": "0.05",
+    "period_rates": [
+     "0.05",
+     "0.06",
+     "0.07"
+    ]
+   },
+   "outcome_sha256": "9b04e0db6f0057a0a0602be00ff67d4369d62d439b7bfc2e1e5b8ab8b87bdb80"
+  },
+  {
+   "name": "present value, no rate",
+   "method": "tvm.present_value",
+   "input": {
+    "cash_flows": [
+     "100",
+     "200",
+     "300"
+    ],
+    "timing": "end_of_period"
+   },
+   "outcome_sha256": "5867d471d9020275cec35e50d975bab58247e5ecc4efdc1122037caaa55ed45f"
+  },
+  {
+   "name": "present value, one rate out of range",
+   "method": "tvm.present_value",
+   "input": {
+    "cash_flows": [
+     "100",
+     "200",
+     "300"
+    ],
+    "timing": "end_of_period",
+    "rate": "-1"
+   },
+   "outcome_sha256": "9be4fe97f723345c2cfc450555a68db5c5fc4c777dcb694d5f37af007c1ab374"
+  },
+  {
+   "name": "present value, two period rates out of range",
+   "method": "tvm.present_value",
+   "input": {
+    "cash_flows": [
+     "100",
+     "200",
+     "300"
+    ],
+    "timing": "end_of_period",
+    "period_rates": [
+     "-1",
+     "0.05",
+     "-2"
+    ]
+   },
+   "outcome_sha256": "6891bd99f8d05e075ee1a20eea9317a7ed3032e79a8f717c084c53419792122c"
+  },
+  {
+   "name": "wacc from D/E",
+   "method": "coc.wacc",
+   "input": {
+    "cost_of_equity": "0.11",
+    "pre_tax_cost_of_debt": "0.05",
+    "tax_rate": "0.24",
+    "debt_to_equity": "0.25"
+   },
+   "outcome_sha256": "0c88d9b3eb64b9e75fb6f8c4a51d1f2b69b06054d723e66f62663c4a0d4095cf"
+  },
+  {
+   "name": "wacc from D/(D + E)",
+   "method": "coc.wacc",
+   "input": {
+    "cost_of_equity": "0.11",
+    "pre_tax_cost_of_debt": "0.05",
+    "tax_rate": "0.24",
+    "debt_weight": "0.2"
+   },
+   "outcome_sha256": "3ae27eea5c08a65add4448fcb38b61434f9c877b06237078cc3172d2c7fd428e"
+  },
+  {
+   "name": "wacc at zero debt",
+   "method": "coc.wacc",
+   "input": {
+    "cost_of_equity": "0.11",
+    "pre_tax_cost_of_debt": "0.05",
+    "tax_rate": "0.24",
+    "debt_to_equity": "0"
+   },
+   "outcome_sha256": "33bc61504ddec3f7534ab5fb6e4f9110134226ab7389ed1435426cf9380a534b"
+  },
+  {
+   "name": "wacc, equity weight rounds to zero",
+   "method": "coc.wacc",
+   "input": {
+    "cost_of_equity": "0.11",
+    "pre_tax_cost_of_debt": "0.05",
+    "tax_rate": "0.24",
+    "debt_to_equity": "21000000000000000000000000000"
+   },
+   "outcome_sha256": "e8ada4467a9dbf7fb8686a04ea867221969e30374d53aff27aa16c34fc0d5ff8"
+  },
+  {
+   "name": "wacc, both weight forms",
+   "method": "coc.wacc",
+   "input": {
+    "cost_of_equity": "0.11",
+    "pre_tax_cost_of_debt": "0.05",
+    "tax_rate": "0.24",
+    "debt_to_equity": "0.25",
+    "debt_weight": "0.2"
+   },
+   "outcome_sha256": "8d53c11fe511f79728262b6a438a335220e73cbe30b9fe8bb60c6bad3dc3a076"
+  },
+  {
+   "name": "wacc, no weight form",
+   "method": "coc.wacc",
+   "input": {
+    "cost_of_equity": "0.11",
+    "pre_tax_cost_of_debt": "0.05",
+    "tax_rate": "0.24"
+   },
+   "outcome_sha256": "2901e12e75bde6ace438591645251a06ab7bf2eb31478d5f2e979eb68465edb6"
+  },
+  {
+   "name": "wacc, negative D/E",
+   "method": "coc.wacc",
+   "input": {
+    "cost_of_equity": "0.11",
+    "pre_tax_cost_of_debt": "0.05",
+    "tax_rate": "0.24",
+    "debt_to_equity": "-0.1"
+   },
+   "outcome_sha256": "6afcb15f11cfb83ab35653122aab4ba641c3eec1e7d69be52cbf67befdc43580"
+  },
+  {
+   "name": "wacc, debt weight of one",
+   "method": "coc.wacc",
+   "input": {
+    "cost_of_equity": "0.11",
+    "pre_tax_cost_of_debt": "0.05",
+    "tax_rate": "0.24",
+    "debt_weight": "1"
+   },
+   "outcome_sha256": "df2283741771fddfd9125f26669df1ef2c434aef2dd5fbed412c313b65995130"
+  },
+  {
+   "name": "wacc, every input error",
+   "method": "coc.wacc",
+   "input": {
+    "cost_of_equity": "0.11",
+    "pre_tax_cost_of_debt": "0.05",
+    "tax_rate": "1",
+    "debt_to_equity": "-1",
+    "debt_weight": "-0.5"
+   },
+   "outcome_sha256": "9c27750ae294fdab0c0e47566ef113fa9d371158e8b4d292c4be362aa5834a12"
+  },
+  {
+   "name": "cost of equity, levered beta and defaults",
+   "method": "coc.cost_of_equity",
+   "input": {
+    "risk_free_rate": "0.03",
+    "equity_risk_premium": "0.055",
+    "levered_beta": "1.1"
+   },
+   "outcome_sha256": "f1885305b93bebe3c49bc6f55e40dd93fcf205587bf9a088f35b503f0deae3bc"
+  },
+  {
+   "name": "cost of equity, relevered, every premium",
+   "method": "coc.cost_of_equity",
+   "input": {
+    "risk_free_rate": "0.03",
+    "equity_risk_premium": "0.055",
+    "relever": {
+     "unlevered_beta": "0.9",
+     "debt_to_equity": "0.5",
+     "tax_rate": "0.24",
+     "formula": "hamada",
+     "debt_beta": "0.1"
+    },
+    "country_risk_premium": "0.02",
+    "country_exposure": "0.5",
+    "size_premium": "0.01",
+    "specific_risk_premium": "0.015",
+    "specific_risk_justification": "  key person  "
+   },
+   "outcome_sha256": "7191cb5a8d7b87401758251eee8c64367f8a5d96f4e4200fb58bb9d604388f2b"
+  },
+  {
+   "name": "cost of equity, justification with a zero premium",
+   "method": "coc.cost_of_equity",
+   "input": {
+    "risk_free_rate": "0.03",
+    "equity_risk_premium": "0.055",
+    "levered_beta": "1.1",
+    "specific_risk_premium": "0",
+    "specific_risk_justification": "none"
+   },
+   "outcome_sha256": "234d28dee8c5a5f2bca6c9905382457c50fc6a2c3e28b64b61e21c64d111c526"
+  },
+  {
+   "name": "cost of equity, both beta forms",
+   "method": "coc.cost_of_equity",
+   "input": {
+    "risk_free_rate": "0.03",
+    "equity_risk_premium": "0.055",
+    "levered_beta": "1.1",
+    "relever": {
+     "unlevered_beta": "0.9",
+     "debt_to_equity": "0.5",
+     "tax_rate": "0.24",
+     "formula": "hamada"
+    }
+   },
+   "outcome_sha256": "bc15071fdf54d6f19a5c7f5a67a5bceaaddf0a0e5f08c2bdc67216f70817b544"
+  },
+  {
+   "name": "cost of equity, no beta form",
+   "method": "coc.cost_of_equity",
+   "input": {
+    "risk_free_rate": "0.03",
+    "equity_risk_premium": "0.055"
+   },
+   "outcome_sha256": "2f5b2ceadf49a67b7aee3b294b6c640c0746991152ebfc8463b8fc772012e0cb"
+  },
+  {
+   "name": "cost of equity, relever out of range",
+   "method": "coc.cost_of_equity",
+   "input": {
+    "risk_free_rate": "0.03",
+    "equity_risk_premium": "0.055",
+    "relever": {
+     "unlevered_beta": "0.9",
+     "debt_to_equity": "-1",
+     "tax_rate": "1",
+     "formula": "hamada"
+    }
+   },
+   "outcome_sha256": "ddb0b1c3a678dec695ec4b27bcafef0836c7d9336e471c80e39c62a347931349"
+  },
+  {
+   "name": "cost of equity, negative country premium",
+   "method": "coc.cost_of_equity",
+   "input": {
+    "risk_free_rate": "0.03",
+    "equity_risk_premium": "0.055",
+    "levered_beta": "1",
+    "country_risk_premium": "-0.01"
+   },
+   "outcome_sha256": "46b012458b6ebf6228922e4a90833d3d5c5e08bbb862f373bd2e39753cf1b06e"
+  },
+  {
+   "name": "cost of equity, negative country exposure",
+   "method": "coc.cost_of_equity",
+   "input": {
+    "risk_free_rate": "0.03",
+    "equity_risk_premium": "0.055",
+    "levered_beta": "1",
+    "country_exposure": "-1"
+   },
+   "outcome_sha256": "d60ac2b75a185a08922bf60cc56aee8f6cf4fa54674811bc1eb1456d97fd91ee"
+  },
+  {
+   "name": "cost of equity, specific premium without justification",
+   "method": "coc.cost_of_equity",
+   "input": {
+    "risk_free_rate": "0.03",
+    "equity_risk_premium": "0.055",
+    "levered_beta": "1",
+    "specific_risk_premium": "0.02"
+   },
+   "outcome_sha256": "bf566adb2567580adaecd33fa6f24c573396e9d337d6457ba70f4c0c18bd22cb"
+  },
+  {
+   "name": "cost of equity, blank justification",
+   "method": "coc.cost_of_equity",
+   "input": {
+    "risk_free_rate": "0.03",
+    "equity_risk_premium": "0.055",
+    "levered_beta": "1",
+    "specific_risk_premium": "0.02",
+    "specific_risk_justification": "  "
+   },
+   "outcome_sha256": "bf566adb2567580adaecd33fa6f24c573396e9d337d6457ba70f4c0c18bd22cb"
+  },
+  {
+   "name": "cost of equity, every input error",
+   "method": "coc.cost_of_equity",
+   "input": {
+    "risk_free_rate": "0.03",
+    "equity_risk_premium": "0.055",
+    "country_risk_premium": "-1",
+    "country_exposure": "-1",
+    "specific_risk_premium": "0.02",
+    "relever": {
+     "unlevered_beta": "0.9",
+     "debt_to_equity": "0.5",
+     "tax_rate": "-0.1",
+     "formula": "hamada"
+    }
+   },
+   "outcome_sha256": "26839739feedca3b7acfc8de832905072916c1c7074a9f6e1d2f764d80d706bf"
+  },
+  {
+   "name": "cost of debt given",
+   "method": "coc.cost_of_debt",
+   "input": {
+    "tax_rate": "0.24",
+    "pre_tax_cost_of_debt": "0.05"
+   },
+   "outcome_sha256": "59fa550ed2898929c3c3085734050210c0f4c72c9c2c54b614cc89a93880669f"
+  },
+  {
+   "name": "cost of debt from spread",
+   "method": "coc.cost_of_debt",
+   "input": {
+    "tax_rate": "0.24",
+    "risk_free_rate": "0.03",
+    "credit_spread": "0.02"
+   },
+   "outcome_sha256": "4e68d16cec172a5de683db64ca04d27e755bc2072d66783cf1363ea51aeb3b63"
+  },
+  {
+   "name": "cost of debt, both forms",
+   "method": "coc.cost_of_debt",
+   "input": {
+    "tax_rate": "0.24",
+    "pre_tax_cost_of_debt": "0.05",
+    "risk_free_rate": "0.03"
+   },
+   "outcome_sha256": "afaecf71c671ab29eb7e4069124191da5cb85e5cda538ea152d46653ca217624"
+  },
+  {
+   "name": "cost of debt, spread only",
+   "method": "coc.cost_of_debt",
+   "input": {
+    "tax_rate": "0.24",
+    "credit_spread": "0.02"
+   },
+   "outcome_sha256": "1ad6c7a704fc9640521687147d3701d99bfef188c52e5f46d5f02d2cffb6d5d9"
+  },
+  {
+   "name": "cost of debt, no form and tax out of range",
+   "method": "coc.cost_of_debt",
+   "input": {
+    "tax_rate": "1.2"
+   },
+   "outcome_sha256": "d0a4d4d4a6977da94f06c4fc70d669f77e54e8a94c43cfa36a578b11e6e672cc"
+  },
+  {
+   "name": "peer betas, median",
+   "method": "coc.beta_peers",
+   "input": {
+    "peers": [
+     {
+      "name": "A",
+      "levered_beta": "1.2",
+      "debt_to_equity": "0.4",
+      "tax_rate": "0.24"
+     },
+     {
+      "name": "B",
+      "levered_beta": "0.9",
+      "debt_to_equity": "0.1",
+      "tax_rate": "0.3"
+     },
+     {
+      "name": "C",
+      "levered_beta": "1.5",
+      "debt_to_equity": "1.0",
+      "tax_rate": "0.25"
+     }
+    ],
+    "formula": "hamada",
+    "statistic": "median",
+    "target_debt_to_equity": "0.5",
+    "target_tax_rate": "0.24"
+   },
+   "outcome_sha256": "6cb3e5dfb76ef4e4f41649f41cfa7acc7baba21c517ecdadec98c0cf8141bef7"
+  },
+  {
+   "name": "peer betas, mean, Harris-Pringle, debt beta",
+   "method": "coc.beta_peers",
+   "input": {
+    "peers": [
+     {
+      "name": "A",
+      "levered_beta": "1.2",
+      "debt_to_equity": "0.4",
+      "tax_rate": "0.24"
+     },
+     {
+      "name": "B",
+      "levered_beta": "0.9",
+      "debt_to_equity": "0.1",
+      "tax_rate": "0.3"
+     },
+     {
+      "name": "C",
+      "levered_beta": "1.5",
+      "debt_to_equity": "1.0",
+      "tax_rate": "0.25"
+     }
+    ],
+    "formula": "harris_pringle",
+    "statistic": "mean",
+    "target_debt_to_equity": "0.5",
+    "target_tax_rate": "0.24",
+    "debt_beta": "0.1"
+   },
+   "outcome_sha256": "ec64b6b47d222a70a272b40c4dfda0802b6519426dbef6633bfc1f136f673b15"
+  },
+  {
+   "name": "peer betas, no peers",
+   "method": "coc.beta_peers",
+   "input": {
+    "peers": [],
+    "formula": "hamada",
+    "statistic": "median",
+    "target_debt_to_equity": "0.5",
+    "target_tax_rate": "0.24"
+   },
+   "outcome_sha256": "09b674d5a91aa56ea4f6547aaa3badf7cfd58bec61c7e9cfc3c0a5d7c7032c29"
+  },
+  {
+   "name": "peer betas, every input error",
+   "method": "coc.beta_peers",
+   "input": {
+    "peers": [
+     {
+      "name": "A",
+      "levered_beta": "1",
+      "debt_to_equity": "-1",
+      "tax_rate": "1"
+     },
+     {
+      "name": "B",
+      "levered_beta": "1",
+      "debt_to_equity": "0.2",
+      "tax_rate": "0.2"
+     }
+    ],
+    "formula": "hamada",
+    "statistic": "median",
+    "target_debt_to_equity": "0.5",
+    "target_tax_rate": "1"
+   },
+   "outcome_sha256": "731367dda7a162ee5ce86468bb3d6a10b39d79a7b863aee1f963c7003b54bdd5"
+  },
+  {
+   "name": "statements golden input diagnostics-reclassified-checks-and-not-applicable",
+   "method": "statements.reorganise",
+   "input": {
+    "years": [
+     {
+      "label": "2024",
+      "date": "2024-12-31",
+      "reclassified": {
+       "balance_sheet": {
+        "operating_fixed_assets": "1020000",
+        "operating_working_capital": {
+         "total": "680000",
+         "trade_receivables": "800000",
+         "inventories": "400000",
+         "other_operating_assets": "180000",
+         "trade_payables": "500000",
+         "other_operating_liabilities": "200000"
+        },
+        "operating_provisions": "240000",
+        "invested_capital": "1460000",
+        "non_operating_assets": [
+         {
+          "label": "Financial fixed assets (B.III)",
+          "value": "150000"
+         }
+        ],
+        "total_funds_invested": "1610000",
+        "equity": "900000",
+        "quasi_equity_items": [],
+        "net_financial_position": {
+         "total": "710000",
+         "position": {
+          "gross_debt": "1000000",
+          "cash": "240000",
+          "other_items": [
+           {
+            "name": "Current financial assets (C.III)",
+            "amount": "-60000"
+           },
+           {
+            "name": "Derivative liabilities (B)",
+            "amount": "10000"
+           }
+          ]
+         },
+         "current": "100000",
+         "non_current": "610000"
+        },
+        "debt_like_items": [],
+        "total_sources": "1610000"
+       }
+      }
+     }
+    ]
+   },
+   "outcome_sha256": "39b177d7d36884ece047677aff5106bd261fe56bbf4f37c1ea8ee851ee95ff2f"
+  },
+  {
+   "name": "statements golden input error-adjustment-on-reclassified",
+   "method": "statements.reorganise",
+   "input": {
+    "years": [
+     {
+      "label": "2024",
+      "reclassified": {
+       "balance_sheet": {
+        "operating_fixed_assets": "1020000",
+        "operating_working_capital": {
+         "total": "680000",
+         "trade_receivables": "800000",
+         "inventories": "400000",
+         "other_operating_assets": "180000",
+         "trade_payables": "500000",
+         "other_operating_liabilities": "200000"
+        },
+        "operating_provisions": "240000",
+        "invested_capital": "1460000",
+        "non_operating_assets": [
+         {
+          "label": "Financial fixed assets (B.III)",
+          "value": "150000"
+         }
+        ],
+        "total_funds_invested": "1610000",
+        "equity": "900000",
+        "quasi_equity_items": [],
+        "net_financial_position": {
+         "total": "710000",
+         "position": {
+          "gross_debt": "1000000",
+          "cash": "240000",
+          "other_items": [
+           {
+            "name": "Current financial assets (C.III)",
+            "amount": "-60000"
+           },
+           {
+            "name": "Derivative liabilities (B)",
+            "amount": "10000"
+           }
+          ]
+         },
+         "current": "100000",
+         "non_current": "610000"
+        },
+        "debt_like_items": [],
+        "total_sources": "1610000"
+       }
+      }
+     }
+    ],
+    "adjustments": [
+     {
+      "kind": "operating_cash",
+      "label": "Minimum cash",
+      "reason": "Two weeks of costs",
+      "amount": "10000"
+     }
+    ]
+   },
+   "outcome_sha256": "a782861782460af2ae98429e88e48dda96b3070a22f43109c0de0d37d5923023"
+  },
+  {
+   "name": "statements golden input error-both-forms",
+   "method": "statements.reorganise",
+   "input": {
+    "years": [
+     {
+      "label": "2024",
+      "date": "2024-12-31",
+      "statutory": {
+       "layout": "ordinary",
+       "balance_sheet": {
+        "subscribed_capital_unpaid": "0",
+        "intangible_assets": {
+         "total": "120000",
+         "gross": "200000",
+         "accumulated": "80000"
+        },
+        "tangible_assets": {
+         "total": "900000",
+         "gross": "1500000",
+         "accumulated": "600000"
+        },
+        "financial_fixed_assets": "150000",
+        "fixed_assets": "1170000",
+        "inventories": "400000",
+        "receivables": {
+         "total": "950000",
+         "beyond_one_year": "50000",
+         "trade": "800000"
+        },
+        "current_financial_assets": "60000",
+        "cash": "240000",
+        "current_assets": "1650000",
+        "prepayments_and_accrued_income": {
+         "total": "30000"
+        },
+        "total_assets": "2850000",
+        "equity": {
+         "total": "900000",
+         "share_capital": "100000",
+         "share_premium": "0",
+         "revaluation_reserves": "0",
+         "legal_reserve": "20000",
+         "statutory_reserves": "0",
+         "other_reserves": "380000",
+         "cash_flow_hedge_reserve": "0",
+         "retained_earnings": "250000",
+         "profit_or_loss_for_the_year": "150000",
+         "negative_reserve_for_own_shares": "0"
+        },
+        "provisions": {
+         "total": "70000",
+         "of_which_derivative_liabilities": "10000"
+        },
+        "employee_severance_indemnity": {
+         "total": "180000"
+        },
+        "payables": {
+         "total": "1650000",
+         "beyond_one_year": "600000",
+         "financial_debt": {
+          "total": "900000",
+          "beyond_one_year": "550000"
+         },
+         "shareholder_loans": {
+          "total": "100000",
+          "beyond_one_year": "50000"
+         },
+         "trade": "500000"
+        },
+        "accruals_and_deferred_income": {
+         "total": "50000"
+        },
+        "total_liabilities_and_equity": "2850000"
+       },
+       "income_statement": {
+        "profit_or_loss_for_the_year": "150000"
+       }
+      },
+      "reclassified": {
+       "balance_sheet": {
+        "equity": "900000"
+       }
+      }
+     }
+    ],
+    "treatments": {
+     "financial_fixed_assets": "non_operating",
+     "shareholder_loans": "financial_debt",
+     "derivative_liabilities": "financial_liability"
+    }
+   },
+   "outcome_sha256": "4b360c5ad2774586b0e75b66783c53230b80182caba6f2401f6c6a0338ec08aa"
+  },
+  {
+   "name": "statements golden input not-checked-current-non-current-inventories",
+   "method": "statements.reorganise",
+   "input": {
+    "years": [
+     {
+      "label": "2024",
+      "reclassified": {
+       "balance_sheet": {
+        "operating_fixed_assets": "1020000",
+        "operating_working_capital": {
+         "total": "680000",
+         "trade_receivables": "800000",
+         "other_operating_assets": "180000",
+         "trade_payables": "500000",
+         "other_operating_liabilities": "200000"
+        },
+        "operating_provisions": "240000",
+        "invested_capital": "1460000",
+        "non_operating_assets": [
+         {
+          "label": "Financial fixed assets (B.III)",
+          "value": "150000"
+         }
+        ],
+        "total_funds_invested": "1610000",
+        "equity": "900000",
+        "quasi_equity_items": [],
+        "net_financial_position": {
+         "total": "710000",
+         "position": {
+          "gross_debt": "1000000",
+          "cash": "240000",
+          "other_items": [
+           {
+            "name": "Current financial assets (C.III)",
+            "amount": "-60000"
+           },
+           {
+            "name": "Derivative liabilities (B)",
+            "amount": "10000"
+           }
+          ]
+         },
+         "current": "100000",
+         "non_current": "610000"
+        },
+        "debt_like_items": [],
+        "total_sources": "1610000",
+        "current_non_current": {
+         "inventories": "400000"
+        }
+       }
+      }
+     }
+    ]
+   },
+   "outcome_sha256": "f1c5b9257fc194c8c9d02e44f8664106f697b7aafc0e59d4cad5ca3a4839eb67"
+  },
+  {
+   "name": "statements golden input not-checked-current-non-current-total-assets-total",
+   "method": "statements.reorganise",
+   "input": {
+    "years": [
+     {
+      "label": "2024",
+      "reclassified": {
+       "balance_sheet": {
+        "operating_fixed_assets": "1020000",
+        "operating_working_capital": {
+         "total": "680000",
+         "trade_receivables": "800000",
+         "inventories": "400000",
+         "other_operating_assets": "180000",
+         "trade_payables": "500000",
+         "other_operating_liabilities": "200000"
+        },
+        "operating_provisions": "240000",
+        "invested_capital": "1460000",
+        "non_operating_assets": [
+         {
+          "label": "Financial fixed assets (B.III)",
+          "value": "150000"
+         }
+        ],
+        "total_funds_invested": "1610000",
+        "equity": "900000",
+        "quasi_equity_items": [],
+        "net_financial_position": {
+         "total": "710000",
+         "position": {
+          "gross_debt": "1000000",
+          "cash": "240000",
+          "other_items": [
+           {
+            "name": "Current financial assets (C.III)",
+            "amount": "-60000"
+           },
+           {
+            "name": "Derivative liabilities (B)",
+            "amount": "10000"
+           }
+          ]
+         },
+         "current": "100000",
+         "non_current": "610000"
+        },
+        "debt_like_items": [],
+        "total_sources": "1610000",
+        "current_non_current": {
+         "fixed_assets": "1220000",
+         "total_assets": "2850000"
+        }
+       }
+      }
+     }
+    ]
+   },
+   "outcome_sha256": "69649bb37d11f85f9ab3d430174b1a8db384227419457aabf91c9779edfc682e"
+  },
+  {
+   "name": "statements golden input not-checked-funds-invested-equals-sources",
+   "method": "statements.reorganise",
+   "input": {
+    "years": [
+     {
+      "label": "2024",
+      "reclassified": {
+       "balance_sheet": {
+        "operating_fixed_assets": "1020000",
+        "operating_working_capital": {
+         "total": "680000",
+         "trade_receivables": "800000",
+         "inventories": "400000",
+         "other_operating_assets": "180000",
+         "trade_payables": "500000",
+         "other_operating_liabilities": "200000"
+        },
+        "operating_provisions": "240000",
+        "invested_capital": "1460000",
+        "non_operating_assets": [
+         {
+          "label": "Financial fixed assets (B.III)",
+          "value": "150000"
+         }
+        ],
+        "total_funds_invested": "1610000",
+        "quasi_equity_items": [],
+        "net_financial_position": {
+         "total": "710000",
+         "position": {
+          "gross_debt": "1000000",
+          "cash": "240000",
+          "other_items": [
+           {
+            "name": "Current financial assets (C.III)",
+            "amount": "-60000"
+           },
+           {
+            "name": "Derivative liabilities (B)",
+            "amount": "10000"
+           }
+          ]
+         },
+         "current": "100000",
+         "non_current": "610000"
+        },
+        "debt_like_items": []
+       }
+      }
+     }
+    ]
+   },
+   "outcome_sha256": "d51751c099204577bc1c493c1ce07cc961f47ce4948738fe51afa535a48d5d01"
+  },
+  {
+   "name": "statements golden input not-checked-invested-capital-total",
+   "method": "statements.reorganise",
+   "input": {
+    "years": [
+     {
+      "label": "2024",
+      "reclassified": {
+       "balance_sheet": {
+        "operating_fixed_assets": "1020000",
+        "operating_working_capital": {
+         "total": "680000",
+         "trade_receivables": "800000",
+         "inventories": "400000",
+         "other_operating_assets": "180000",
+         "trade_payables": "500000",
+         "other_operating_liabilities": "200000"
+        },
+        "invested_capital": "1460000",
+        "non_operating_assets": [
+         {
+          "label": "Financial fixed assets (B.III)",
+          "value": "150000"
+         }
+        ],
+        "total_funds_invested": "1610000",
+        "equity": "900000",
+        "quasi_equity_items": [],
+        "net_financial_position": {
+         "total": "710000",
+         "position": {
+          "gross_debt": "1000000",
+          "cash": "240000",
+          "other_items": [
+           {
+            "name": "Current financial assets (C.III)",
+            "amount": "-60000"
+           },
+           {
+            "name": "Derivative liabilities (B)",
+            "amount": "10000"
+           }
+          ]
+         },
+         "current": "100000",
+         "non_current": "610000"
+        },
+        "debt_like_items": [],
+        "total_sources": "1610000"
+       }
+      }
+     }
+    ]
+   },
+   "outcome_sha256": "265892da8e89c6b136c7dbff8a6a833494ffb28093cd4286507c30c7108f96fa"
+  },
+  {
+   "name": "statements golden input not-checked-net-financial-position-maturity",
+   "method": "statements.reorganise",
+   "input": {
+    "years": [
+     {
+      "label": "2024",
+      "reclassified": {
+       "balance_sheet": {
+        "operating_fixed_assets": "1020000",
+        "operating_working_capital": {
+         "total": "680000",
+         "trade_receivables": "800000",
+         "inventories": "400000",
+         "other_operating_assets": "180000",
+         "trade_payables": "500000",
+         "other_operating_liabilities": "200000"
+        },
+        "operating_provisions": "240000",
+        "invested_capital": "1460000",
+        "non_operating_assets": [
+         {
+          "label": "Financial fixed assets (B.III)",
+          "value": "150000"
+         }
+        ],
+        "total_funds_invested": "1610000",
+        "equity": "900000",
+        "quasi_equity_items": [],
+        "net_financial_position": {
+         "total": "710000",
+         "position": {
+          "gross_debt": "1000000",
+          "cash": "240000",
+          "other_items": [
+           {
+            "name": "Current financial assets (C.III)",
+            "amount": "-60000"
+           },
+           {
+            "name": "Derivative liabilities (B)",
+            "amount": "10000"
+           }
+          ]
+         },
+         "non_current": "610001"
+        },
+        "debt_like_items": [],
+        "total_sources": "1610000"
+       }
+      }
+     }
+    ]
+   },
+   "outcome_sha256": "32351357b243d7b7441ed4dbe8ac04c73763481b85abd7b99d28392724e6b00a"
+  },
+  {
+   "name": "statements golden input not-checked-net-financial-position-total",
+   "method": "statements.reorganise",
+   "input": {
+    "years": [
+     {
+      "label": "2024",
+      "reclassified": {
+       "balance_sheet": {
+        "operating_fixed_assets": "1020000",
+        "operating_working_capital": {
+         "total": "680000",
+         "trade_receivables": "800000",
+         "inventories": "400000",
+         "other_operating_assets": "180000",
+         "trade_payables": "500000",
+         "other_operating_liabilities": "200000"
+        },
+        "operating_provisions": "240000",
+        "invested_capital": "1460000",
+        "non_operating_assets": [
+         {
+          "label": "Financial fixed assets (B.III)",
+          "value": "150000"
+         }
+        ],
+        "total_funds_invested": "1610000",
+        "equity": "900000",
+        "quasi_equity_items": [],
+        "net_financial_position": {
+         "total": "710000",
+         "current": "100000",
+         "non_current": "610000"
+        },
+        "debt_like_items": [],
+        "total_sources": "1610000"
+       }
+      }
+     }
+    ]
+   },
+   "outcome_sha256": "51cbfafc211fa2662cbc271f332d4450bc1c0cada349c539dd2b606a00eb65de"
+  },
+  {
+   "name": "statements golden input not-checked-operating-working-capital-total",
+   "method": "statements.reorganise",
+   "input": {
+    "years": [
+     {
+      "label": "2024",
+      "reclassified": {
+       "balance_sheet": {
+        "operating_fixed_assets": "1020000",
+        "operating_working_capital": {
+         "total": "680000",
+         "trade_receivables": "800000",
+         "inventories": "400000",
+         "other_operating_assets": "180000",
+         "other_operating_liabilities": "200000"
+        },
+        "operating_provisions": "240000",
+        "invested_capital": "1460000",
+        "non_operating_assets": [
+         {
+          "label": "Financial fixed assets (B.III)",
+          "value": "150000"
+         }
+        ],
+        "total_funds_invested": "1610000",
+        "equity": "900000",
+        "quasi_equity_items": [],
+        "net_financial_position": {
+         "total": "710000",
+         "position": {
+          "gross_debt": "1000000",
+          "cash": "240000",
+          "other_items": [
+           {
+            "name": "Current financial assets (C.III)",
+            "amount": "-60000"
+           },
+           {
+            "name": "Derivative liabilities (B)",
+            "amount": "10000"
+           }
+          ]
+         },
+         "current": "100000",
+         "non_current": "610000"
+        },
+        "debt_like_items": [],
+        "total_sources": "1610000"
+       }
+      }
+     }
+    ]
+   },
+   "outcome_sha256": "df88b71c5e9cae1768a790efb69a03ad0743d406cebb641f2bb126b00fe5feba"
+  },
+  {
+   "name": "statements golden input not-checked-reclassified-ebitda-total",
+   "method": "statements.reorganise",
+   "input": {
+    "years": [
+     {
+      "label": "2024",
+      "reclassified": {
+       "income_statement": {
+        "revenue": "5000000",
+        "value_of_production": "5100000",
+        "purchases": "2200000",
+        "materials_consumed": "2170000",
+        "external_costs": "3604000",
+        "value_added": "1496000",
+        "personnel_costs": "1000000",
+        "depreciation_and_amortisation": "180000",
+        "other_charges_below_ebitda": "15000",
+        "income_from_operating_investments": "0",
+        "operating_profit": "301000",
+        "investing_result": "-26000",
+        "profit_before_financing_and_taxes": "275000",
+        "non_recurring_result": "0",
+        "financing_result": "-61000",
+        "interest_and_other_financial_charges": "60000",
+        "profit_before_tax": "214000",
+        "income_taxes": "64000",
+        "net_income": "150000"
+       }
+      }
+     }
+    ]
+   },
+   "outcome_sha256": "8572c6bdffdac453990edc989ae580c362a83afd0a0cc49e21b5d96abf330413"
+  },
+  {
+   "name": "statements golden input not-checked-reclassified-net-income-total",
+   "method": "statements.reorganise",
+   "input": {
+    "years": [
+     {
+      "label": "2024",
+      "reclassified": {
+       "income_statement": {
+        "revenue": "5000000",
+        "value_of_production": "5100000",
+        "purchases": "2200000",
+        "materials_consumed": "2170000",
+        "external_costs": "3604000",
+        "value_added": "1496000",
+        "personnel_costs": "1000000",
+        "ebitda": "496000",
+        "depreciation_and_amortisation": "180000",
+        "other_charges_below_ebitda": "15000",
+        "income_from_operating_investments": "0",
+        "operating_profit": "301000",
+        "investing_result": "-26000",
+        "profit_before_financing_and_taxes": "275000",
+        "non_recurring_result": "0",
+        "financing_result": "-61000",
+        "interest_and_other_financial_charges": "60000",
+        "profit_before_tax": "214000",
+        "income_taxes": "64000"
+       }
+      }
+     }
+    ]
+   },
+   "outcome_sha256": "7e584b774f449520f7c656a66311436f7b9d423ee488ef30849227ee52d6c613"
+  },
+  {
+   "name": "statements golden input not-checked-reclassified-operating-profit-total",
+   "method": "statements.reorganise",
+   "input": {
+    "years": [
+     {
+      "label": "2024",
+      "reclassified": {
+       "income_statement": {
+        "revenue": "5000000",
+        "value_of_production": "5100000",
+        "purchases": "2200000",
+        "materials_consumed": "2170000",
+        "external_costs": "3604000",
+        "value_added": "1496000",
+        "personnel_costs": "1000000",
+        "ebitda": "496000",
+        "depreciation_and_amortisation": "180000",
+        "other_charges_below_ebitda": "15000",
+        "income_from_operating_investments": "0",
+        "investing_result": "-26000",
+        "profit_before_financing_and_taxes": "275000",
+        "non_recurring_result": "0",
+        "financing_result": "-61000",
+        "interest_and_other_financial_charges": "60000",
+        "profit_before_tax": "214000",
+        "income_taxes": "64000",
+        "net_income": "150000"
+       }
+      }
+     }
+    ]
+   },
+   "outcome_sha256": "1c0234c83cadf146bb1887ff5fdee48d1e67f32225dc46cfd67a5cc498d2ce96"
+  },
+  {
+   "name": "statements golden input not-checked-reclassified-profit-before-financing-and-taxes-total",
+   "method": "statements.reorganise",
+   "input": {
+    "years": [
+     {
+      "label": "2024",
+      "reclassified": {
+       "income_statement": {
+        "revenue": "5000000",
+        "value_of_production": "5100000",
+        "purchases": "2200000",
+        "materials_consumed": "2170000",
+        "external_costs": "3604000",
+        "value_added": "1496000",
+        "personnel_costs": "1000000",
+        "ebitda": "496000",
+        "depreciation_and_amortisation": "180000",
+        "other_charges_below_ebitda": "15000",
+        "income_from_operating_investments": "0",
+        "operating_profit": "301000",
+        "investing_result": "-26000",
+        "non_recurring_result": "0",
+        "financing_result": "-61000",
+        "interest_and_other_financial_charges": "60000",
+        "profit_before_tax": "214000",
+        "income_taxes": "64000",
+        "net_income": "150000"
+       }
+      }
+     }
+    ]
+   },
+   "outcome_sha256": "35a57c8c613a4c98d4d8b1218d7d9ba14745605d8061fcb7544d2c2543055b38"
+  },
+  {
+   "name": "statements golden input not-checked-reclassified-profit-before-tax-total",
+   "method": "statements.reorganise",
+   "input": {
+    "years": [
+     {
+      "label": "2024",
+      "reclassified": {
+       "income_statement": {
+        "revenue": "5000000",
+        "value_of_production": "5100000",
+        "purchases": "2200000",
+        "materials_consumed": "2170000",
+        "external_costs": "3604000",
+        "value_added": "1496000",
+        "personnel_costs": "1000000",
+        "ebitda": "496000",
+        "depreciation_and_amortisation": "180000",
+        "other_charges_below_ebitda": "15000",
+        "income_from_operating_investments": "0",
+        "operating_profit": "301000",
+        "investing_result": "-26000",
+        "profit_before_financing_and_taxes": "275000",
+        "non_recurring_result": "0",
+        "financing_result": "-61000",
+        "interest_and_other_financial_charges": "60000",
+        "income_taxes": "64000",
+        "net_income": "150000"
+       }
+      }
+     }
+    ]
+   },
+   "outcome_sha256": "cbb6f679358c41168daf0939ad34aef0460cd07b3b6cddec4819391eeaa51614"
+  },
+  {
+   "name": "statements golden input not-checked-reclassified-value-added-total",
+   "method": "statements.reorganise",
+   "input": {
+    "years": [
+     {
+      "label": "2024",
+      "reclassified": {
+       "income_statement": {
+        "revenue": "5000000",
+        "value_of_production": "5100000",
+        "purchases": "2200000",
+        "materials_consumed": "2170000",
+        "external_costs": "3604000",
+        "personnel_costs": "1000000",
+        "ebitda": "496000",
+        "depreciation_and_amortisation": "180000",
+        "other_charges_below_ebitda": "15000",
+        "income_from_operating_investments": "0",
+        "operating_profit": "301000",
+        "investing_result": "-26000",
+        "profit_before_financing_and_taxes": "275000",
+        "non_recurring_result": "0",
+        "financing_result": "-61000",
+        "interest_and_other_financial_charges": "60000",
+        "profit_before_tax": "214000",
+        "income_taxes": "64000",
+        "net_income": "150000"
+       }
+      }
+     }
+    ]
+   },
+   "outcome_sha256": "061dfcdf329754bd4f510113f041217ea7afe6b48014e4e13b64ab15b7f2ef15"
+  },
+  {
+   "name": "statements golden input not-checked-total-funds-invested-total",
+   "method": "statements.reorganise",
+   "input": {
+    "years": [
+     {
+      "label": "2024",
+      "reclassified": {
+       "balance_sheet": {
+        "operating_fixed_assets": "1020000",
+        "operating_working_capital": {
+         "total": "680000",
+         "trade_receivables": "800000",
+         "inventories": "400000",
+         "other_operating_assets": "180000",
+         "trade_payables": "500000",
+         "other_operating_liabilities": "200000"
+        },
+        "operating_provisions": "240000",
+        "invested_capital": "1460000",
+        "total_funds_invested": "1610000",
+        "equity": "900000",
+        "quasi_equity_items": [],
+        "net_financial_position": {
+         "total": "710000",
+         "position": {
+          "gross_debt": "1000000",
+          "cash": "240000",
+          "other_items": [
+           {
+            "name": "Current financial assets (C.III)",
+            "amount": "-60000"
+           },
+           {
+            "name": "Derivative liabilities (B)",
+            "amount": "10000"
+           }
+          ]
+         },
+         "current": "100000",
+         "non_current": "610000"
+        },
+        "debt_like_items": [],
+        "total_sources": "1610000"
+       }
+      }
+     }
+    ]
+   },
+   "outcome_sha256": "8ba9952aa2c33f0bf26e27af2464e6236ad52d7046f9e200bff3270d0b3ce292"
+  },
+  {
+   "name": "statements golden input not-checked-total-sources-total",
+   "method": "statements.reorganise",
+   "input": {
+    "years": [
+     {
+      "label": "2024",
+      "reclassified": {
+       "balance_sheet": {
+        "operating_fixed_assets": "1020000",
+        "operating_working_capital": {
+         "total": "680000",
+         "trade_receivables": "800000",
+         "inventories": "400000",
+         "other_operating_assets": "180000",
+         "trade_payables": "500000",
+         "other_operating_liabilities": "200000"
+        },
+        "operating_provisions": "240000",
+        "invested_capital": "1460000",
+        "non_operating_assets": [
+         {
+          "label": "Financial fixed assets (B.III)",
+          "value": "150000"
+         }
+        ],
+        "total_funds_invested": "1610000",
+        "equity": "900000",
+        "quasi_equity_items": [],
+        "net_financial_position": {
+         "total": "710000",
+         "position": {
+          "gross_debt": "1000000",
+          "cash": "240000",
+          "other_items": [
+           {
+            "name": "Current financial assets (C.III)",
+            "amount": "-60000"
+           },
+           {
+            "name": "Derivative liabilities (B)",
+            "amount": "10000"
+           }
+          ]
+         },
+         "current": "100000",
+         "non_current": "610000"
+        },
+        "total_sources": "1610000"
+       }
+      }
+     }
+    ]
+   },
+   "outcome_sha256": "6a7e65e8e68bd65165b0ec42774aef83300eb20a783d3b22fe3dc82995cdb492"
+  },
+  {
+   "name": "statements golden input reclassified-balance-sheet",
+   "method": "statements.reorganise",
+   "input": {
+    "years": [
+     {
+      "label": "2024",
+      "date": "2024-12-31",
+      "reclassified": {
+       "balance_sheet": {
+        "operating_fixed_assets": "1020000",
+        "operating_working_capital": {
+         "total": "680000",
+         "trade_receivables": "800000",
+         "inventories": "400000",
+         "other_operating_assets": "180000",
+         "trade_payables": "500000",
+         "other_operating_liabilities": "200000"
+        },
+        "operating_provisions": "240000",
+        "invested_capital": "1460000",
+        "non_operating_assets": [
+         {
+          "label": "Financial fixed assets (B.III)",
+          "value": "150000"
+         }
+        ],
+        "total_funds_invested": "1610000",
+        "equity": "900000",
+        "quasi_equity_items": [],
+        "net_financial_position": {
+         "total": "710000",
+         "position": {
+          "gross_debt": "1000000",
+          "cash": "240000",
+          "other_items": [
+           {
+            "name": "Current financial assets (C.III)",
+            "amount": "-60000"
+           },
+           {
+            "name": "Derivative liabilities (B)",
+            "amount": "10000"
+           }
+          ]
+         },
+         "current": "100000",
+         "non_current": "610000"
+        },
+        "debt_like_items": [],
+        "total_sources": "1610000"
+       }
+      }
+     }
+    ]
+   },
+   "outcome_sha256": "39b177d7d36884ece047677aff5106bd261fe56bbf4f37c1ea8ee851ee95ff2f"
+  },
+  {
+   "name": "statements golden input reclassified-current-non-current-part-missing",
+   "method": "statements.reorganise",
+   "input": {
+    "years": [
+     {
+      "label": "2024",
+      "date": "2024-12-31",
+      "reclassified": {
+       "balance_sheet": {
+        "operating_fixed_assets": "1020000",
+        "operating_working_capital": {
+         "total": "680000",
+         "trade_receivables": "800000",
+         "inventories": "400000",
+         "other_operating_assets": "180000",
+         "trade_payables": "500000",
+         "other_operating_liabilities": "200000"
+        },
+        "operating_provisions": "240000",
+        "invested_capital": "1460000",
+        "non_operating_assets": [
+         {
+          "label": "Financial fixed assets (B.III)",
+          "value": "150000"
+         }
+        ],
+        "total_funds_invested": "1610000",
+        "equity": "900000",
+        "quasi_equity_items": [],
+        "net_financial_position": {
+         "total": "710000",
+         "position": {
+          "gross_debt": "1000000",
+          "cash": "240000",
+          "other_items": [
+           {
+            "name": "Current financial assets (C.III)",
+            "amount": "-60000"
+           },
+           {
+            "name": "Derivative liabilities (B)",
+            "amount": "10000"
+           }
+          ]
+         },
+         "current": "100000",
+         "non_current": "610000"
+        },
+        "debt_like_items": [],
+        "total_sources": "1610000",
+        "current_non_current": {
+         "fixed_assets": "1220000",
+         "cash": "240000",
+         "current_liabilities": "1100000",
+         "non_current_liabilities": "850000"
+        }
+       }
+      }
+     }
+    ]
+   },
+   "outcome_sha256": "3236578bf5ee8a34f71bd66da8962e4375bc21ca36e0030ce5c1b8fccde67319"
+  },
+  {
+   "name": "statements golden input reclassified-current-non-current",
+   "method": "statements.reorganise",
+   "input": {
+    "years": [
+     {
+      "label": "2023",
+      "date": "2023-12-31",
+      "reclassified": {
+       "balance_sheet": {
+        "operating_fixed_assets": "1020000",
+        "operating_working_capital": {
+         "total": "680000",
+         "trade_receivables": "800000",
+         "inventories": "400000",
+         "other_operating_assets": "180000",
+         "trade_payables": "500000",
+         "other_operating_liabilities": "200000"
+        },
+        "operating_provisions": "240000",
+        "invested_capital": "1460000",
+        "non_operating_assets": [
+         {
+          "label": "Financial fixed assets (B.III)",
+          "value": "150000"
+         }
+        ],
+        "total_funds_invested": "1610000",
+        "equity": "900000",
+        "quasi_equity_items": [],
+        "net_financial_position": {
+         "total": "710000",
+         "position": {
+          "gross_debt": "1000000",
+          "cash": "240000",
+          "other_items": [
+           {
+            "name": "Current financial assets (C.III)",
+            "amount": "-60000"
+           },
+           {
+            "name": "Derivative liabilities (B)",
+            "amount": "10000"
+           }
+          ]
+         },
+         "current": "100000",
+         "non_current": "610000"
+        },
+        "debt_like_items": [],
+        "total_sources": "1610000"
+       }
+      }
+     },
+     {
+      "label": "2024",
+      "date": "2024-12-31",
+      "reclassified": {
+       "balance_sheet": {
+        "operating_fixed_assets": "1020000",
+        "operating_working_capital": {
+         "total": "680000",
+         "trade_receivables": "800000",
+         "inventories": "400000",
+         "other_operating_assets": "180000",
+         "trade_payables": "500000",
+         "other_operating_liabilities": "200000"
+        },
+        "operating_provisions": "240000",
+        "invested_capital": "1460000",
+        "non_operating_assets": [
+         {
+          "label": "Financial fixed assets (B.III)",
+          "value": "150000"
+         }
+        ],
+        "total_funds_invested": "1610000",
+        "equity": "900000",
+        "quasi_equity_items": [],
+        "net_financial_position": {
+         "total": "710000",
+         "position": {
+          "gross_debt": "1000000",
+          "cash": "240000",
+          "other_items": [
+           {
+            "name": "Current financial assets (C.III)",
+            "amount": "-60000"
+           },
+           {
+            "name": "Derivative liabilities (B)",
+            "amount": "10000"
+           }
+          ]
+         },
+         "current": "100000",
+         "non_current": "610000"
+        },
+        "debt_like_items": [],
+        "total_sources": "1610000",
+        "current_non_current": {
+         "fixed_assets": "1220000",
+         "current_assets": "1630000",
+         "inventories": "400000",
+         "cash": "240000",
+         "total_assets": "2850000",
+         "current_liabilities": "1100000",
+         "non_current_liabilities": "850000"
+        }
+       }
+      }
+     }
+    ]
+   },
+   "outcome_sha256": "7e088beeb9b8e2a4965d4914fbe7dac4af0902267457e3aa4d3fbcd863855276"
+  },
+  {
+   "name": "statements golden input reclassified-income-statement",
+   "method": "statements.reorganise",
+   "input": {
+    "years": [
+     {
+      "label": "2024",
+      "reclassified": {
+       "income_statement": {
+        "revenue": "5000000",
+        "value_of_production": "5100000",
+        "purchases": "2200000",
+        "materials_consumed": "2170000",
+        "external_costs": "3604000",
+        "value_added": "1496000",
+        "personnel_costs": "1000000",
+        "ebitda": "496000",
+        "depreciation_and_amortisation": "180000",
+        "other_charges_below_ebitda": "15000",
+        "income_from_operating_investments": "0",
+        "operating_profit": "301000",
+        "investing_result": "-26000",
+        "profit_before_financing_and_taxes": "275000",
+        "non_recurring_result": "0",
+        "financing_result": "-61000",
+        "interest_and_other_financial_charges": "60000",
+        "profit_before_tax": "214000",
+        "income_taxes": "64000",
+        "net_income": "150000"
+       }
+      }
+     }
+    ]
+   },
+   "outcome_sha256": "9248108dc65e2dc01300daed1a86177673918c9e85d69918f501e6a7e8cdc287"
+  },
+  {
+   "name": "statements golden input reconcile-current-non-current-inventories",
+   "method": "statements.reorganise",
+   "input": {
+    "years": [
+     {
+      "label": "2024",
+      "reclassified": {
+       "balance_sheet": {
+        "operating_fixed_assets": "1020000",
+        "operating_working_capital": {
+         "total": "680000",
+         "trade_receivables": "800000",
+         "inventories": "400000",
+         "other_operating_assets": "180000",
+         "trade_payables": "500000",
+         "other_operating_liabilities": "200000"
+        },
+        "operating_provisions": "240000",
+        "invested_capital": "1460000",
+        "non_operating_assets": [
+         {
+          "label": "Financial fixed assets (B.III)",
+          "value": "150000"
+         }
+        ],
+        "total_funds_invested": "1610000",
+        "equity": "900000",
+        "quasi_equity_items": [],
+        "net_financial_position": {
+         "total": "710000",
+         "position": {
+          "gross_debt": "1000000",
+          "cash": "240000",
+          "other_items": [
+           {
+            "name": "Current financial assets (C.III)",
+            "amount": "-60000"
+           },
+           {
+            "name": "Derivative liabilities (B)",
+            "amount": "10000"
+           }
+          ]
+         },
+         "current": "100000",
+         "non_current": "610000"
+        },
+        "debt_like_items": [],
+        "total_sources": "1610000",
+        "current_non_current": {
+         "inventories": "400001"
+        }
+       }
+      }
+     }
+    ]
+   },
+   "outcome_sha256": "28ab618c01f33cab6d10397a30b39bc4d459d42a813df2e34358792df4519a1b"
+  },
+  {
+   "name": "statements golden input reconcile-current-non-current-total-assets-total",
+   "method": "statements.reorganise",
+   "input": {
+    "years": [
+     {
+      "label": "2024",
+      "reclassified": {
+       "balance_sheet": {
+        "operating_fixed_assets": "1020000",
+        "operating_working_capital": {
+         "total": "680000",
+         "trade_receivables": "800000",
+         "inventories": "400000",
+         "other_operating_assets": "180000",
+         "trade_payables": "500000",
+         "other_operating_liabilities": "200000"
+        },
+        "operating_provisions": "240000",
+        "invested_capital": "1460000",
+        "non_operating_assets": [
+         {
+          "label": "Financial fixed assets (B.III)",
+          "value": "150000"
+         }
+        ],
+        "total_funds_invested": "1610000",
+        "equity": "900000",
+        "quasi_equity_items": [],
+        "net_financial_position": {
+         "total": "710000",
+         "position": {
+          "gross_debt": "1000000",
+          "cash": "240000",
+          "other_items": [
+           {
+            "name": "Current financial assets (C.III)",
+            "amount": "-60000"
+           },
+           {
+            "name": "Derivative liabilities (B)",
+            "amount": "10000"
+           }
+          ]
+         },
+         "current": "100000",
+         "non_current": "610000"
+        },
+        "debt_like_items": [],
+        "total_sources": "1610000",
+        "current_non_current": {
+         "fixed_assets": "1220000",
+         "current_assets": "1630000",
+         "total_assets": "2850001"
+        }
+       }
+      }
+     }
+    ]
+   },
+   "outcome_sha256": "9d3e061625e93a17cef06983385f1698f2edddbddfcc16e78cb327852a682518"
+  },
+  {
+   "name": "statements golden input reconcile-funds-invested-equals-sources",
+   "method": "statements.reorganise",
+   "input": {
+    "years": [
+     {
+      "label": "2024",
+      "reclassified": {
+       "balance_sheet": {
+        "operating_fixed_assets": "1020000",
+        "operating_working_capital": {
+         "total": "680000",
+         "trade_receivables": "800000",
+         "inventories": "400000",
+         "other_operating_assets": "180000",
+         "trade_payables": "500000",
+         "other_operating_liabilities": "200000"
+        },
+        "operating_provisions": "240000",
+        "invested_capital": "1460000",
+        "non_operating_assets": [
+         {
+          "label": "Financial fixed assets (B.III)",
+          "value": "150000"
+         }
+        ],
+        "total_funds_invested": "1610000",
+        "equity": "900500",
+        "quasi_equity_items": [],
+        "net_financial_position": {
+         "total": "710000",
+         "position": {
+          "gross_debt": "1000000",
+          "cash": "240000",
+          "other_items": [
+           {
+            "name": "Current financial assets (C.III)",
+            "amount": "-60000"
+           },
+           {
+            "name": "Derivative liabilities (B)",
+            "amount": "10000"
+           }
+          ]
+         },
+         "current": "100000",
+         "non_current": "610000"
+        },
+        "debt_like_items": []
+       }
+      }
+     }
+    ]
+   },
+   "outcome_sha256": "f919c860a261e1aa134c0dd7866fcc1ac88565d1ac11af834c9ab1d62c2a53e9"
+  },
+  {
+   "name": "statements golden input reconcile-invested-capital-total",
+   "method": "statements.reorganise",
+   "input": {
+    "years": [
+     {
+      "label": "2024",
+      "reclassified": {
+       "balance_sheet": {
+        "operating_fixed_assets": "1020000",
+        "operating_working_capital": {
+         "total": "680000",
+         "trade_receivables": "800000",
+         "inventories": "400000",
+         "other_operating_assets": "180000",
+         "trade_payables": "500000",
+         "other_operating_liabilities": "200000"
+        },
+        "operating_provisions": "240001",
+        "invested_capital": "1460000",
+        "non_operating_assets": [
+         {
+          "label": "Financial fixed assets (B.III)",
+          "value": "150000"
+         }
+        ],
+        "total_funds_invested": "1610000",
+        "equity": "900000",
+        "quasi_equity_items": [],
+        "net_financial_position": {
+         "total": "710000",
+         "position": {
+          "gross_debt": "1000000",
+          "cash": "240000",
+          "other_items": [
+           {
+            "name": "Current financial assets (C.III)",
+            "amount": "-60000"
+           },
+           {
+            "name": "Derivative liabilities (B)",
+            "amount": "10000"
+           }
+          ]
+         },
+         "current": "100000",
+         "non_current": "610000"
+        },
+        "debt_like_items": [],
+        "total_sources": "1610000"
+       }
+      }
+     }
+    ]
+   },
+   "outcome_sha256": "28b70df127808eacc912fea5ef09e54fdccdd7f4ba1ca40ddca0a9ea2a83f425"
+  },
+  {
+   "name": "statements golden input reconcile-net-financial-position-maturity",
+   "method": "statements.reorganise",
+   "input": {
+    "years": [
+     {
+      "label": "2024",
+      "reclassified": {
+       "balance_sheet": {
+        "operating_fixed_assets": "1020000",
+        "operating_working_capital": {
+         "total": "680000",
+         "trade_receivables": "800000",
+         "inventories": "400000",
+         "other_operating_assets": "180000",
+         "trade_payables": "500000",
+         "other_operating_liabilities": "200000"
+        },
+        "operating_provisions": "240000",
+        "invested_capital": "1460000",
+        "non_operating_assets": [
+         {
+          "label": "Financial fixed assets (B.III)",
+          "value": "150000"
+         }
+        ],
+        "total_funds_invested": "1610000",
+        "equity": "900000",
+        "quasi_equity_items": [],
+        "net_financial_position": {
+         "total": "710000",
+         "position": {
+          "gross_debt": "1000000",
+          "cash": "240000",
+          "other_items": [
+           {
+            "name": "Current financial assets (C.III)",
+            "amount": "-60000"
+           },
+           {
+            "name": "Derivative liabilities (B)",
+            "amount": "10000"
+           }
+          ]
+         },
+         "current": "100000",
+         "non_current": "610001"
+        },
+        "debt_like_items": [],
+        "total_sources": "1610000"
+       }
+      }
+     }
+    ]
+   },
+   "outcome_sha256": "e5556367279cef87e35d700dc219fcd2e5f2ba256846c6ec92c3a11dc9bdfc9d"
+  },
+  {
+   "name": "statements golden input reconcile-net-financial-position-total",
+   "method": "statements.reorganise",
+   "input": {
+    "years": [
+     {
+      "label": "2024",
+      "reclassified": {
+       "balance_sheet": {
+        "operating_fixed_assets": "1020000",
+        "operating_working_capital": {
+         "total": "680000",
+         "trade_receivables": "800000",
+         "inventories": "400000",
+         "other_operating_assets": "180000",
+         "trade_payables": "500000",
+         "other_operating_liabilities": "200000"
+        },
+        "operating_provisions": "240000",
+        "invested_capital": "1460000",
+        "non_operating_assets": [
+         {
+          "label": "Financial fixed assets (B.III)",
+          "value": "150000"
+         }
+        ],
+        "total_funds_invested": "1610000",
+        "equity": "900000",
+        "quasi_equity_items": [],
+        "net_financial_position": {
+         "total": "710000",
+         "position": {
+          "gross_debt": "1000000",
+          "cash": "240000",
+          "other_items": [
+           {
+            "name": "Current financial assets (C.III)",
+            "amount": "-60000"
+           },
+           {
+            "name": "Derivative liabilities (B)",
+            "amount": "10001"
+           }
+          ]
+         },
+         "current": "100000",
+         "non_current": "610000"
+        },
+        "debt_like_items": [],
+        "total_sources": "1610000"
+       }
+      }
+     }
+    ]
+   },
+   "outcome_sha256": "5081976ab5958b26a4ffba3f07c0cec43776b466c5b2a1cc9c7981d39f4c672d"
+  },
+  {
+   "name": "statements golden input reconcile-operating-working-capital-total",
+   "method": "statements.reorganise",
+   "input": {
+    "years": [
+     {
+      "label": "2024",
+      "reclassified": {
+       "balance_sheet": {
+        "operating_fixed_assets": "1020000",
+        "operating_working_capital": {
+         "total": "680000",
+         "trade_receivables": "800000",
+         "inventories": "400000",
+         "other_operating_assets": "180000",
+         "trade_payables": "500001",
+         "other_operating_liabilities": "200000"
+        },
+        "operating_provisions": "240000",
+        "invested_capital": "1460000",
+        "non_operating_assets": [
+         {
+          "label": "Financial fixed assets (B.III)",
+          "value": "150000"
+         }
+        ],
+        "total_funds_invested": "1610000",
+        "equity": "900000",
+        "quasi_equity_items": [],
+        "net_financial_position": {
+         "total": "710000",
+         "position": {
+          "gross_debt": "1000000",
+          "cash": "240000",
+          "other_items": [
+           {
+            "name": "Current financial assets (C.III)",
+            "amount": "-60000"
+           },
+           {
+            "name": "Derivative liabilities (B)",
+            "amount": "10000"
+           }
+          ]
+         },
+         "current": "100000",
+         "non_current": "610000"
+        },
+        "debt_like_items": [],
+        "total_sources": "1610000"
+       }
+      }
+     }
+    ]
+   },
+   "outcome_sha256": "7d4e19003ab151983825d8c49f71270fd833cec0154a378892af6ed830bf1921"
+  },
+  {
+   "name": "statements golden input reconcile-reclassified-ebitda-total",
+   "method": "statements.reorganise",
+   "input": {
+    "years": [
+     {
+      "label": "2024",
+      "reclassified": {
+       "income_statement": {
+        "revenue": "5000000",
+        "value_of_production": "5100000",
+        "purchases": "2200000",
+        "materials_consumed": "2170000",
+        "external_costs": "3604000",
+        "value_added": "1496000",
+        "personnel_costs": "1000000",
+        "ebitda": "496001",
+        "depreciation_and_amortisation": "180000",
+        "other_charges_below_ebitda": "15000",
+        "income_from_operating_investments": "0",
+        "operating_profit": "301000",
+        "investing_result": "-26000",
+        "profit_before_financing_and_taxes": "275000",
+        "non_recurring_result": "0",
+        "financing_result": "-61000",
+        "interest_and_other_financial_charges": "60000",
+        "profit_before_tax": "214000",
+        "income_taxes": "64000",
+        "net_income": "150000"
+       }
+      }
+     }
+    ]
+   },
+   "outcome_sha256": "6ede619431738225b54ab20361e8501939a040afaf34a7238c36e715ebe8ed0f"
+  },
+  {
+   "name": "statements golden input reconcile-reclassified-net-income-total",
+   "method": "statements.reorganise",
+   "input": {
+    "years": [
+     {
+      "label": "2024",
+      "reclassified": {
+       "income_statement": {
+        "revenue": "5000000",
+        "value_of_production": "5100000",
+        "purchases": "2200000",
+        "materials_consumed": "2170000",
+        "external_costs": "3604000",
+        "value_added": "1496000",
+        "personnel_costs": "1000000",
+        "ebitda": "496000",
+        "depreciation_and_amortisation": "180000",
+        "other_charges_below_ebitda": "15000",
+        "income_from_operating_investments": "0",
+        "operating_profit": "301000",
+        "investing_result": "-26000",
+        "profit_before_financing_and_taxes": "275000",
+        "non_recurring_result": "0",
+        "financing_result": "-61000",
+        "interest_and_other_financial_charges": "60000",
+        "profit_before_tax": "214000",
+        "income_taxes": "64000",
+        "net_income": "150001"
+       }
+      }
+     }
+    ]
+   },
+   "outcome_sha256": "77b1c1d6d10fda8a4a25a357aa0dcbb45c00ff019fb5aca0a25b9afb6c495141"
+  },
+  {
+   "name": "statements golden input reconcile-reclassified-operating-profit-total",
+   "method": "statements.reorganise",
+   "input": {
+    "years": [
+     {
+      "label": "2024",
+      "reclassified": {
+       "income_statement": {
+        "revenue": "5000000",
+        "value_of_production": "5100000",
+        "purchases": "2200000",
+        "materials_consumed": "2170000",
+        "external_costs": "3604000",
+        "value_added": "1496000",
+        "personnel_costs": "1000000",
+        "ebitda": "496000",
+        "depreciation_and_amortisation": "180000",
+        "other_charges_below_ebitda": "15000",
+        "income_from_operating_investments": "0",
+        "operating_profit": "301001",
+        "investing_result": "-26000",
+        "profit_before_financing_and_taxes": "275000",
+        "non_recurring_result": "0",
+        "financing_result": "-61000",
+        "interest_and_other_financial_charges": "60000",
+        "profit_before_tax": "214000",
+        "income_taxes": "64000",
+        "net_income": "150000"
+       }
+      }
+     }
+    ]
+   },
+   "outcome_sha256": "512fed4da60c9be9d691e76bea8b853465a502de24755aa6f366094f22526916"
+  },
+  {
+   "name": "statements golden input reconcile-reclassified-profit-before-financing-and-taxes-total",
+   "method": "statements.reorganise",
+   "input": {
+    "years": [
+     {
+      "label": "2024",
+      "reclassified": {
+       "income_statement": {
+        "revenue": "5000000",
+        "value_of_production": "5100000",
+        "purchases": "2200000",
+        "materials_consumed": "2170000",
+        "external_costs": "3604000",
+        "value_added": "1496000",
+        "personnel_costs": "1000000",
+        "ebitda": "496000",
+        "depreciation_and_amortisation": "180000",
+        "other_charges_below_ebitda": "15000",
+        "income_from_operating_investments": "0",
+        "operating_profit": "301000",
+        "investing_result": "-26000",
+        "profit_before_financing_and_taxes": "275001",
+        "non_recurring_result": "0",
+        "financing_result": "-61000",
+        "interest_and_other_financial_charges": "60000",
+        "profit_before_tax": "214000",
+        "income_taxes": "64000",
+        "net_income": "150000"
+       }
+      }
+     }
+    ]
+   },
+   "outcome_sha256": "7e4b0840d66ca0a24b2e8c16052c4b031769b9b3e36c205fe7954a8fbdf2635b"
+  },
+  {
+   "name": "statements golden input reconcile-reclassified-profit-before-tax-total",
+   "method": "statements.reorganise",
+   "input": {
+    "years": [
+     {
+      "label": "2024",
+      "reclassified": {
+       "income_statement": {
+        "revenue": "5000000",
+        "value_of_production": "5100000",
+        "purchases": "2200000",
+        "materials_consumed": "2170000",
+        "external_costs": "3604000",
+        "value_added": "1496000",
+        "personnel_costs": "1000000",
+        "ebitda": "496000",
+        "depreciation_and_amortisation": "180000",
+        "other_charges_below_ebitda": "15000",
+        "income_from_operating_investments": "0",
+        "operating_profit": "301000",
+        "investing_result": "-26000",
+        "profit_before_financing_and_taxes": "275000",
+        "non_recurring_result": "0",
+        "financing_result": "-61000",
+        "interest_and_other_financial_charges": "60000",
+        "profit_before_tax": "214001",
+        "income_taxes": "64000",
+        "net_income": "150000"
+       }
+      }
+     }
+    ]
+   },
+   "outcome_sha256": "80f69fa9e566e6a46d9f567f7d1ed7109e39342e773268d2b2aa4bc9ccefac32"
+  },
+  {
+   "name": "statements golden input reconcile-reclassified-value-added-total",
+   "method": "statements.reorganise",
+   "input": {
+    "years": [
+     {
+      "label": "2024",
+      "reclassified": {
+       "income_statement": {
+        "revenue": "5000000",
+        "value_of_production": "5100000",
+        "purchases": "2200000",
+        "materials_consumed": "2170000",
+        "external_costs": "3604000",
+        "value_added": "1496001",
+        "personnel_costs": "1000000",
+        "ebitda": "496000",
+        "depreciation_and_amortisation": "180000",
+        "other_charges_below_ebitda": "15000",
+        "income_from_operating_investments": "0",
+        "operating_profit": "301000",
+        "investing_result": "-26000",
+        "profit_before_financing_and_taxes": "275000",
+        "non_recurring_result": "0",
+        "financing_result": "-61000",
+        "interest_and_other_financial_charges": "60000",
+        "profit_before_tax": "214000",
+        "income_taxes": "64000",
+        "net_income": "150000"
+       }
+      }
+     }
+    ]
+   },
+   "outcome_sha256": "bfcc3aa86855d610288de82db2cb396d1ece617371f736aaf5418466d8090243"
+  },
+  {
+   "name": "statements golden input reconcile-total-funds-invested-total",
+   "method": "statements.reorganise",
+   "input": {
+    "years": [
+     {
+      "label": "2024",
+      "reclassified": {
+       "balance_sheet": {
+        "operating_fixed_assets": "1020000",
+        "operating_working_capital": {
+         "total": "680000",
+         "trade_receivables": "800000",
+         "inventories": "400000",
+         "other_operating_assets": "180000",
+         "trade_payables": "500000",
+         "other_operating_liabilities": "200000"
+        },
+        "operating_provisions": "240000",
+        "invested_capital": "1460000",
+        "non_operating_assets": [
+         {
+          "label": "Financial fixed assets (B.III)",
+          "value": "150001"
+         }
+        ],
+        "total_funds_invested": "1610000",
+        "equity": "900000",
+        "quasi_equity_items": [],
+        "net_financial_position": {
+         "total": "710000",
+         "position": {
+          "gross_debt": "1000000",
+          "cash": "240000",
+          "other_items": [
+           {
+            "name": "Current financial assets (C.III)",
+            "amount": "-60000"
+           },
+           {
+            "name": "Derivative liabilities (B)",
+            "amount": "10000"
+           }
+          ]
+         },
+         "current": "100000",
+         "non_current": "610000"
+        },
+        "debt_like_items": [],
+        "total_sources": "1610000"
+       }
+      }
+     }
+    ]
+   },
+   "outcome_sha256": "d0c54ee072c3d05957ea77539da40f00e2f36113c75b176e27e14c384b1ae299"
+  },
+  {
+   "name": "statements golden input reconcile-total-sources-total",
+   "method": "statements.reorganise",
+   "input": {
+    "years": [
+     {
+      "label": "2024",
+      "reclassified": {
+       "balance_sheet": {
+        "operating_fixed_assets": "1020000",
+        "operating_working_capital": {
+         "total": "680000",
+         "trade_receivables": "800000",
+         "inventories": "400000",
+         "other_operating_assets": "180000",
+         "trade_payables": "500000",
+         "other_operating_liabilities": "200000"
+        },
+        "operating_provisions": "240000",
+        "invested_capital": "1460000",
+        "non_operating_assets": [
+         {
+          "label": "Financial fixed assets (B.III)",
+          "value": "150000"
+         }
+        ],
+        "total_funds_invested": "1610000",
+        "equity": "900000",
+        "quasi_equity_items": [],
+        "net_financial_position": {
+         "total": "710000",
+         "position": {
+          "gross_debt": "1000000",
+          "cash": "240000",
+          "other_items": [
+           {
+            "name": "Current financial assets (C.III)",
+            "amount": "-60000"
+           },
+           {
+            "name": "Derivative liabilities (B)",
+            "amount": "10000"
+           }
+          ]
+         },
+         "current": "100000",
+         "non_current": "610000"
+        },
+        "debt_like_items": [
+         {
+          "label": "Guarantee called",
+          "value": "1",
+          "measurement_basis": "book_value"
+         }
+        ],
+        "total_sources": "1610000"
+       }
+      }
+     }
+    ]
+   },
+   "outcome_sha256": "2bcfa34f397c70574362e7e5d268aea91a2edc6d0ab5ce3fad90d17a4dd66806"
+  }
+ ]
+}
