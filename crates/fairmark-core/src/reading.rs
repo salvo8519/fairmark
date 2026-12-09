@@ -2030,6 +2030,19 @@ pub(crate) fn declaration(schema: &Value, value: &Value, pointer: &str) -> Optio
     walk.property_node(parent, key, value)
 }
 
+/// `value` with every JSON number at a decimal field of `schema` written as a decimal string,
+/// its text unchanged: the form of every decimal of an output (SPEC-0014 audit N5).
+pub(crate) fn decimals_as_strings(schema: &Value, value: &Value) -> Value {
+    let walk = UnknownKeys {
+        root: schema,
+        found: Vec::new(),
+    };
+    let mut out = value.clone();
+    let mut at = Vec::new();
+    walk.strings_at_decimals(value, &mut out, &mut at);
+    out
+}
+
 /// True when `key` is a likely typing error for `field`: within the distance of a suggestion.
 pub(crate) fn is_likely_typo(key: &str, field: &str) -> bool {
     let d = distance(key, field);
@@ -2434,6 +2447,38 @@ impl UnknownKeys<'_> {
             }
         }
         Some(schema)
+    }
+
+    /// Writes into `out` every number of `node` (the value at `at`) that sits at a decimal
+    /// field as its decimal string.
+    fn strings_at_decimals(&self, node: &Value, out: &mut Value, at: &mut Vec<String>) {
+        match node {
+            Value::Number(n) => {
+                if self
+                    .schema_at(at, out)
+                    .is_some_and(|field| self.is_decimal(&field))
+                {
+                    if let Some(slot) = out.pointer_mut(&pointer(at).unwrap_or_default()) {
+                        *slot = Value::String(n.to_string());
+                    }
+                }
+            }
+            Value::Object(map) => {
+                for (k, v) in map {
+                    at.push(k.clone());
+                    self.strings_at_decimals(v, out, at);
+                    at.pop();
+                }
+            }
+            Value::Array(items) => {
+                for (i, v) in items.iter().enumerate() {
+                    at.push(i.to_string());
+                    self.strings_at_decimals(v, out, at);
+                    at.pop();
+                }
+            }
+            _ => {}
+        }
     }
 
     /// True for the schema of a decimal (or of an optional decimal) of an input, or of a field
