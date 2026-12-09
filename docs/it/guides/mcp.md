@@ -1,6 +1,6 @@
 ---
 source: guides/mcp.md
-source_hash: d957711e7d02
+source_hash: b628f7483bc0
 ---
 # Server MCP
 
@@ -21,6 +21,10 @@ espone il trasporto Streamable HTTP, per n8n e per gli altri client che si colle
 In alternativa, installalo in un ambiente con l'extra `mcp`, `pip install "fairmark[mcp]"`, e
 usa `"command": "fairmark-mcp"`. Anche un semplice `pip install fairmark` installa il comando,
 ma senza l'extra si ferma subito indicando il comando di installazione qui sopra.
+
+Per Claude Desktop, un'estensione che si installa da un solo file, senza questa
+configurazione, è descritta in [Estensione per Claude Desktop](claude-desktop.md), con il suo
+stato attuale.
 
 ## Modalità HTTP (n8n e client remoti)
 
