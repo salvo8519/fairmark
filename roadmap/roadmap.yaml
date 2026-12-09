@@ -336,7 +336,7 @@ milestones:
           - { issue: 370, title: "Error report order independent of input key order", status: done }
           - { issue: 402, title: "Core input checks defined once", status: open }
           - { issue: 403, title: "Terminal value techniques described once", status: open }
-          - { issue: 404, title: "Statement helpers and checks that return resolved data", status: open }
+          - { issue: 404, title: "Statement helpers and checks that return resolved data", status: done }
           - { issue: 405, title: "Error report shape owned by the core, not rebuilt by adapters", status: open }
       - title: "Release readiness for v0.1"
         labels: []
