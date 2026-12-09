@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use rust_decimal::Decimal;
 
-use super::input::{StatutoryBalanceSheet, StatutoryIncomeStatement};
+use super::input::{Maturing, StatutoryBalanceSheet, StatutoryIncomeStatement};
 use crate::error::{FairmarkError, Reconciliation, Result};
 use crate::num;
 
@@ -259,8 +259,8 @@ pub(crate) fn balance_sheet(
 ) -> Result<()> {
     let p = |k: &str| format!("{base}/{k}");
     let item = |k: &str, v: Option<Decimal>| Read::item(p(k), v);
-    let mut net_of = |key: &str, node: &Option<super::input::NetFixedAsset>, name: &str| {
-        let n = node.clone().unwrap_or_default();
+    let mut net_of = |key: &str, node: Option<&super::input::NetFixedAsset>, name: &str| {
+        let n = node.cloned().unwrap_or_default();
         let total = item(&format!("{key}/total"), n.total);
         let derived = Read::sum(&[
             (1, &item(&format!("{key}/gross"), n.gross)),
@@ -279,8 +279,8 @@ pub(crate) fn balance_sheet(
         )?;
         Ok::<Read, FairmarkError>(total.or(derived))
     };
-    let b1 = net_of("intangible_assets", &bs.intangible_assets, "B.I")?;
-    let b2 = net_of("tangible_assets", &bs.tangible_assets, "B.II")?;
+    let b1 = net_of("intangible_assets", bs.intangible_assets.as_deref(), "B.I")?;
+    let b2 = net_of("tangible_assets", bs.tangible_assets.as_deref(), "B.II")?;
     let b3 = item("financial_fixed_assets", bs.financial_fixed_assets);
     let b = Read::sum(&[(1, &b1), (1, &b2), (1, &b3)])?;
     let b_given = item("fixed_assets", bs.fixed_assets);
@@ -455,35 +455,38 @@ pub(crate) fn balance_sheet(
         (
             "financial_debt_beyond_one_year",
             "payables/financial_debt",
-            Some(fd.clone()),
+            Some(fd.maturity()),
         ),
         (
             "shareholder_loans_beyond_one_year",
             "payables/shareholder_loans",
-            Some(sl.clone()),
+            Some(sl.maturity()),
         ),
         (
             "provisions_beyond_one_year",
             "provisions",
-            Some(super::input::WithMaturity {
-                total: prov.total,
-                beyond_one_year: prov.beyond_one_year,
-            }),
+            Some(prov.maturity()),
         ),
         (
             "employee_severance_indemnity_beyond_one_year",
             "employee_severance_indemnity",
-            bs.employee_severance_indemnity.clone(),
+            bs.employee_severance_indemnity
+                .as_deref()
+                .map(Maturing::maturity),
         ),
         (
             "prepayments_and_accrued_income_beyond_one_year",
             "prepayments_and_accrued_income",
-            bs.prepayments_and_accrued_income.clone(),
+            bs.prepayments_and_accrued_income
+                .as_deref()
+                .map(Maturing::maturity),
         ),
         (
             "accruals_and_deferred_income_beyond_one_year",
             "accruals_and_deferred_income",
-            bs.accruals_and_deferred_income.clone(),
+            bs.accruals_and_deferred_income
+                .as_deref()
+                .map(Maturing::maturity),
         ),
     ];
     for (relation, key, node) in maturities {

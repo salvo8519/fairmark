@@ -71,11 +71,11 @@ input:
     derivative_liabilities: financial_liability
   adjustments:
   - kind: tax_instalments
+    date: '2024-12-31'
     label: Tax payable by instalments
     reason: Deferred settlement of prior-year taxes agreed with the tax authority
     maturity: beyond_one_year
-    amounts:
-    - '30000'
+    amount: '30000'
 expect:
   /years/0/balance_sheet/operating/operating_fixed_assets: '1020000'
   /years/0/balance_sheet/operating/operating_working_capital: '710000'

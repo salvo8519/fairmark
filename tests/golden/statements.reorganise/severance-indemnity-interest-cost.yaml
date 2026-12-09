@@ -106,13 +106,12 @@ input:
     derivative_liabilities: financial_liability
   adjustments:
   - kind: debt_like_provision
+    date: '2024-12-31'
     label: Severance indemnity
     reason: Treated as debt for the valuation
     aggregate: employee_severance_indemnity
-    amounts:
-    - '180000'
-    interest_cost:
-    - '4000'
+    amount: '180000'
+    interest_cost: '4000'
 expect:
   /years/0/income_statement/ebitda: '500000'
   /years/0/income_statement/personnel_costs: '996000'
@@ -127,13 +126,13 @@ expect:
   /years/0/income_statement/reconciliations/operating_profit/start: '266000'
   /years/0/income_statement/reconciliations/operating_profit/lines/0/label: Severance indemnity (interest
     cost of the employee severance indemnity removed from B9)
-  /years/0/income_statement/reconciliations/operating_profit/lines/0/source_pointers/0: /adjustments/0/interest_cost/0
+  /years/0/income_statement/reconciliations/operating_profit/lines/0/source_pointers/0: /adjustments/0/interest_cost
   /years/0/income_statement/reconciliations/operating_profit/lines/0/amount: '4000'
   /years/0/income_statement/reconciliations/operating_profit/end: '270000'
   /years/0/income_statement/reconciliations/profit_before_financing_and_taxes/start: '266000'
   /years/0/income_statement/reconciliations/profit_before_financing_and_taxes/lines/0/label: Severance
     indemnity (interest cost of the employee severance indemnity removed from B9)
-  /years/0/income_statement/reconciliations/profit_before_financing_and_taxes/lines/0/source_pointers/0: /adjustments/0/interest_cost/0
+  /years/0/income_statement/reconciliations/profit_before_financing_and_taxes/lines/0/source_pointers/0: /adjustments/0/interest_cost
   /years/0/income_statement/reconciliations/profit_before_financing_and_taxes/lines/0/amount: '4000'
   /years/0/income_statement/reconciliations/profit_before_financing_and_taxes/lines/1/label: C15, income
     from equity investments (investing result)

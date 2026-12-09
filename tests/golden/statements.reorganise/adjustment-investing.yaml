@@ -105,18 +105,18 @@ input:
     derivative_liabilities: financial_liability
   adjustments:
   - kind: investing
+    date: '2024-12-31'
     label: Rent of an investment property
     reason: Rental income of a building not used by the business
     aggregate: other_revenue_and_income
     related_non_operating_asset: Investment property
-    amounts:
-    - '30000'
+    amount: '30000'
   - kind: investing
+    date: '2024-12-31'
     label: Maintenance of the investment property
     reason: Cost of the building not used by the business
     aggregate: other_operating_expenses
-    amounts:
-    - '8000'
+    amount: '8000'
 expect:
   /years/0/income_statement/revenue: '5000000'
   /years/0/income_statement/value_of_production: '5070000'
@@ -141,11 +141,11 @@ expect:
   /years/0/income_statement/reconciliations/operating_profit/start: '266000'
   /years/0/income_statement/reconciliations/operating_profit/lines/0/label: Rent of an investment property
     (investing part of A5)
-  /years/0/income_statement/reconciliations/operating_profit/lines/0/source_pointers/0: /adjustments/0/amounts/0
+  /years/0/income_statement/reconciliations/operating_profit/lines/0/source_pointers/0: /adjustments/0/amount
   /years/0/income_statement/reconciliations/operating_profit/lines/0/amount: '-30000'
   /years/0/income_statement/reconciliations/operating_profit/lines/1/label: Maintenance of the investment
     property (investing part of B14)
-  /years/0/income_statement/reconciliations/operating_profit/lines/1/source_pointers/0: /adjustments/1/amounts/0
+  /years/0/income_statement/reconciliations/operating_profit/lines/1/source_pointers/0: /adjustments/1/amount
   /years/0/income_statement/reconciliations/operating_profit/lines/1/amount: '8000'
   /years/0/income_statement/reconciliations/operating_profit/end: '244000'
   /years/0/income_statement/reconciliations/profit_before_financing_and_taxes/start: '266000'

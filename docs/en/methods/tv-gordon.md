@@ -7,6 +7,10 @@ date is the job of the DCF. The flow of the first period after the horizon is ei
 (for example a normalised flow) or obtained by growing the last explicit flow by g; the choice
 is required and reported.
 
+Method version: 2. Version 2 changes the contract, not the numbers: `null` is read as not given,
+decimal strings follow the number grammar published in the input schema and it marks the amount
+fields with `x-fairmark-unit`. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
+
 ## Formula
 
 For $-1 < g < r$:

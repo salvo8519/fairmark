@@ -6,6 +6,10 @@ approximation $r \approx n - \pi$, which overstates the real rate by about $r \c
 becomes material when inflation is high. Use it to keep cash flows and discount rates
 consistent: real flows with a real rate, nominal flows with a nominal rate.
 
+Method version: 2. Version 2 changes the contract, not the numbers: `null` is read as not given
+and decimal strings follow the number grammar published in the input schema. See the
+[migration from 0.1.0-alpha.1](../reference/migration.md).
+
 ## Formula
 
 The Fisher relation:

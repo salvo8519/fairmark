@@ -1,6 +1,6 @@
 ---
 source: methods/coc-wacc.md
-source_hash: 819f22b49486
+source_hash: 4054f3deefd6
 ---
 # Costo medio ponderato del capitale (`coc.wacc`)
 
@@ -9,6 +9,10 @@ proprio, dal costo del debito prima delle imposte, dall'aliquota fiscale dello s
 dalla struttura finanziaria obiettivo. La struttura è fornita come rapporto tra debito e
 capitale proprio D/E oppure come peso del debito D/(D + E). Il risultato è il tasso di
 attualizzazione di [`dcf.fcff`](dcf-fcff.md).
+
+Versione del metodo: 2. La versione 2 modifica il contratto, non i numeri: `null` è letto come
+non fornito e le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
+input. Vedi la [migrazione dalla 0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 

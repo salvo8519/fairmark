@@ -6,6 +6,10 @@ beginning of their period. It returns the discount factor and the present value 
 and their sum. Use it when the cost of capital changes over the plan, or when the timing of the
 flows within each period must be explicit.
 
+Method version: 2. Version 2 changes the contract, not the numbers: `null` is read as not given,
+decimal strings follow the number grammar published in the input schema and it marks the amount
+fields with `x-fairmark-unit`. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
+
 ## Formula
 
 With period rates $r_1, \ldots, r_n$ (all equal when a single `rate` is given), the end of

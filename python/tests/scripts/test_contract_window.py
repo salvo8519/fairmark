@@ -138,3 +138,236 @@ def test_yaml_dates_stay_text(tmp_path: Path) -> None:
     case = tmp_path / "case.yaml"
     case.write_text("method: m\ninput: {date: 2024-12-31, rate: 0.095}\n", encoding="utf-8")
     assert cw.load_case(case)["input"] == {"date": "2024-12-31", "rate": 0.095}
+
+
+def _index(versions: dict[str, tuple[str, list[str]]], envelope: str, codes: str = "1") -> Any:
+    def entry(current: str, known: list[str]) -> dict[str, Any]:
+        return {"current": current, "versions": {v: {} for v in known}}
+
+    return {
+        "methods": {m: entry(c, known) for m, (c, known) in versions.items()},
+        "envelope": entry(envelope, [envelope]),
+        "codes": entry(codes, [codes]),
+    }
+
+
+TABLE = """
+| Method | Now | Next | Input change | Output change |
+| --- | --- | --- | --- | --- |
+| `tvm.npv`, `tvm.xirr` | 2 | 3 | yes (A) | no |
+| `dates.schedule` | 1 | 1 | no | no |
+| Envelope | 1 | 2 | — | yes (R18) |
+"""
+
+
+def test_the_version_table_is_read_per_method() -> None:
+    assert cw.version_table(TABLE) == {
+        "tvm.npv": ("2", "3"),
+        "tvm.xirr": ("2", "3"),
+        "dates.schedule": ("1", "1"),
+        "envelope": ("1", "2"),
+    }
+
+
+def test_versions_follow_the_table_exactly() -> None:
+    table = cw.version_table(TABLE)
+    before = _index(
+        {
+            "tvm.npv": ("2", ["1", "2"]),
+            "tvm.xirr": ("2", ["1", "2"]),
+            "dates.schedule": ("1", ["1"]),
+        },
+        "1",
+    )
+    after = _index(
+        {
+            "tvm.npv": ("3", ["1", "2", "3"]),
+            "tvm.xirr": ("3", ["1", "2", "3"]),
+            "dates.schedule": ("1", ["1"]),
+        },
+        "2",
+    )
+    assert cw.version_findings(table, before, after) == []
+    # Before the bump: every moving method and the envelope are reported.
+    found = cw.version_findings(table, before, before)
+    assert "tvm.npv: version 2, the table says 3" in found
+    assert "envelope: version 1, expected 2" in found
+    # Two new versions, a method moved outside the table, the catalogue moved.
+    after["methods"]["tvm.npv"] = {"current": "3", "versions": {"1": {}, "2": {}, "3": {}, "4": {}}}
+    after["methods"]["series.project"] = {"current": "2", "versions": {"1": {}, "2": {}}}
+    before["methods"]["series.project"] = {"current": "1", "versions": {"1": {}}}
+    after["codes"]["current"] = "2"
+    found = cw.version_findings(table, before, after)
+    assert "tvm.npv: new versions ['3', '4']" in found
+    assert "series.project: 1 -> 2, not in the table of R30" in found
+    assert "codes: version 2, expected 1" in found
+
+
+def test_the_window_holds_after_later_bumps() -> None:
+    table = cw.version_table(TABLE)
+    index = _index(
+        {
+            "tvm.npv": ("4", ["1", "2", "3", "4"]),  # a later bump keeps the window
+            "tvm.xirr": ("2", ["1", "2"]),  # never moved
+            "dates.schedule": ("1", ["1"]),
+        },
+        "2",
+    )
+    index["envelope"]["versions"] = {"1": {}, "2": {}}
+    assert cw.window_findings(table, index) == [
+        "tvm.xirr: no snapshot of version 3",
+        "tvm.xirr: version 2, below 3 of the window",
+    ]
+    index["envelope"] = {"current": "1", "versions": {"1": {}}}
+    del index["methods"]["dates.schedule"]
+    found = cw.window_findings(table, index)
+    assert "dates.schedule: in the table of R30, not in schemas/index.json" in found
+    assert "envelope: version 1, below 2 of the window" in found
+
+
+def test_p21_pairs_count_only_pairs_on_one_pointer() -> None:
+    f = "tests/golden/statements.reorganise/x.yaml"
+    g = "tests/golden/statements.reorganise/y.yaml"
+    block = "/value/years/0/current_non_current"
+    lines = [
+        f"{f}: not_computed removed: {block}/cash not_applicable",
+        f"{f}: not_computed added: {block}/cash missing_input",
+        f"{g}: not_computed added: {block}/cash missing_input",  # no pair: unexplained
+        f"{f}: not_computed removed: {block}/total_assets missing_input",  # wrong way
+        f"{f}: not_computed added: {block}/total_assets not_applicable",
+        f"{f}: value changed",
+    ]
+    counts, rest = cw.p21_pairs(lines)
+    assert counts == {f: 1}
+    assert rest == [
+        f"{f}: value changed",
+        f"{f}: not_computed added: {block}/total_assets not_applicable",
+        f"{f}: not_computed removed: {block}/total_assets missing_input",
+        f"{g}: not_computed added: {block}/cash missing_input",
+    ]
+
+
+def test_the_spec_table_covers_every_method_once() -> None:
+    root = Path(__file__).resolve().parents[3]
+    table = cw.version_table((root / cw.SPEC).read_text(encoding="utf-8"))
+    assert len(table) == 45  # 44 methods and the envelope
+    assert table["dates.schedule"] == ("1", "1")
+    assert table["statements.reorganise"] == ("2", "3")
+
+
+# ---- T42: the restatement of the statements golden cases (R22, R23)
+
+V2 = {
+    "years": [{"label": "2023", "date": "2023-12-31"}, {"label": "2024", "date": "2024-12-31"}],
+    "adjustments": [
+        {"kind": "operating_cash", "label": "Cash", "reason": "r", "amounts": [None, "10"]},
+        {
+            "kind": "lease",
+            "label": "Lease",
+            "reason": "r",
+            "amounts": [{"asset": "1", "liability": "2"}, {"asset": "3", "liability": "4"}],
+        },
+        {
+            "kind": "debt_like_provision",
+            "label": "TFR",
+            "reason": "r",
+            "aggregate": "employee_severance_indemnity",
+            "amounts": ["5", "6"],
+            "interest_cost": [None, "7"],
+        },
+    ],
+}
+
+
+def test_restate_input_gives_one_dated_entry_per_adjustment_and_year() -> None:
+    r = cw.restate_input(V2)
+    entries = r.data["adjustments"]
+    assert [(e["kind"], e["date"]) for e in entries] == [
+        ("operating_cash", "2024-12-31"),
+        ("lease", "2023-12-31"),
+        ("lease", "2024-12-31"),
+        ("debt_like_provision", "2023-12-31"),
+        ("debt_like_provision", "2024-12-31"),
+    ]
+    assert entries[0]["amount"] == "10" and "amounts" not in entries[0]
+    assert entries[2] == {
+        "kind": "lease",
+        "date": "2024-12-31",
+        "label": "Lease",
+        "reason": "r",
+        "asset": "3",
+        "liability": "4",
+    }
+    assert "interest_cost" not in entries[3] and entries[4]["interest_cost"] == "7"
+    assert entries[4]["aggregate"] == "employee_severance_indemnity"
+    assert r.undated == [] and r.data["years"] == V2["years"]
+
+
+def test_restate_pointer_maps_every_v2_pointer() -> None:
+    r = cw.restate_input(V2)
+    assert cw.restate_pointer("/adjustments/0/amounts/1", r, None) == "/adjustments/0/amount"
+    assert cw.restate_pointer("/adjustments/1/amounts/1/asset", r, None) == "/adjustments/2/asset"
+    assert cw.restate_pointer("/adjustments/1/amounts/0", r, None) == "/adjustments/1"
+    assert cw.restate_pointer("/adjustments/2/interest_cost/1", r, None) == (
+        "/adjustments/4/interest_cost"
+    )
+    # A bare adjustment pointer names the entry of the year it is about.
+    assert cw.restate_pointer("/adjustments/1", r, 0) == "/adjustments/1"
+    assert cw.restate_pointer("/adjustments/1", r, 1) == "/adjustments/2"
+    assert cw.restate_pointer("/adjustments/0", r, None) == "/adjustments/0"
+    assert cw.restate_pointer("/adjustments/1", r, None) == "/adjustments/1"  # ambiguous
+    assert cw.restate_pointer("/years/0/statutory", r, None) == "/years/0/statutory"
+    assert cw.restate_pointer("Lease", r, None) == "Lease"
+
+
+def test_flat_adjustments_and_restate_agree() -> None:
+    """The restatement follows the convention the golden impact was computed with."""
+    r = cw.restate_input(V2)
+    for old, new in cw.flat_adjustments(V2).items():
+        assert cw.restate_pointer(old, r, None) == new
+
+
+def test_restate_expectations_maps_keys_values_and_the_applied_index() -> None:
+    r = cw.restate_input(V2)
+    expected = {
+        "/years/1/balance_sheet/x/source_pointer": "/adjustments/1",
+        "/years/1/adjustments_applied/0/index": 2,
+        "/adjustments/1/amounts/0/asset": "/adjustments/1/amounts/0/liability",
+        "/years/0/label": "2023",
+    }
+    assert cw.restate_expectations(expected, r) == {
+        "/years/1/balance_sheet/x/source_pointer": "/adjustments/2",
+        "/years/1/adjustments_applied/0/input_pointer": "/adjustments/4",
+        "/adjustments/1/asset": "/adjustments/1/liability",
+        "/years/0/label": "2023",
+    }
+
+
+def test_a_single_undated_year_gives_entries_without_date() -> None:
+    v2 = {
+        "years": [{"label": "2024"}],
+        "adjustments": [{"kind": "operating_cash", "label": "c", "reason": "r", "amounts": ["1"]}],
+    }
+    r = cw.restate_input(v2)
+    assert r.data["adjustments"] == [
+        {"kind": "operating_cash", "label": "c", "reason": "r", "amount": "1"}
+    ]
+    # More amounts than years: no year to date the extra amount, reported.
+    v2["adjustments"][0]["amounts"] = ["1", "2"]
+    assert cw.restate_input(v2).undated == [(0, 1)]
+
+
+def test_restate_case_keeps_values_and_the_other_sections(tmp_path: Path) -> None:
+    case: dict[str, Any] = {
+        "method": "statements.reorganise",
+        "description": "d",
+        "input": V2,
+        "expect": {"/years/1/x": "/adjustments/0/amounts/1", "/years/1/y": "12"},
+        "tolerance": "0",
+    }
+    out, _ = cw.restate_case(case)
+    assert list(out) == list(case)
+    assert out["expect"] == {"/years/1/x": "/adjustments/0/amount", "/years/1/y": "12"}
+    path = tmp_path / "case.yaml"
+    path.write_text(cw.dump_case(out), encoding="utf-8")
+    assert cw.load_case(path) == out

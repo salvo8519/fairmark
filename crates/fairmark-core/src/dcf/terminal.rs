@@ -1438,11 +1438,11 @@ mod tests {
             let v = with_terminal(json!({ id: terms }), None);
             let out = run("dcf.fcff", &v.to_string()).unwrap();
             assert_eq!(out["value"]["terminal"]["technique"], id);
-            assert_eq!(out["value"]["terminal"]["technique_version"], "1");
+            assert_eq!(out["value"]["terminal"]["technique_version"], "2");
             let c = conventions(&v).join("\n");
             assert!(
                 c.contains(&format!(
-                    "terminal technique: {id} version 1 on the enterprise basis"
+                    "terminal technique: {id} version 2 on the enterprise basis"
                 )),
                 "{id}: {c}"
             );
@@ -1451,7 +1451,7 @@ mod tests {
                 "{id}: {c}"
             );
             assert!(
-                c.contains(&format!("terminal value ({id} v1): ")),
+                c.contains(&format!("terminal value ({id} v2): ")),
                 "{id}: {c}"
             );
         }

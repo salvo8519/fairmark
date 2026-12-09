@@ -802,7 +802,7 @@ fn root_decimal(schema: &Value, key: &str) -> bool {
     let Some(field) = schema["properties"].get(key).map(resolve) else {
         return false;
     };
-    let decimal = |s: &Value| s["pattern"] == r"^-?\d+(\.\d+)?([eE]\d+)?$";
+    let decimal = |s: &Value| s["pattern"] == fairmark_core::DECIMAL_PATTERN;
     decimal(&field)
         || field["anyOf"]
             .as_array()

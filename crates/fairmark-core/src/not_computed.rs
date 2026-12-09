@@ -20,6 +20,10 @@ pub struct NotComputedEntry {
     pub output: String,
     /// JSON pointers of the inputs it needs and lacks, sorted.
     pub missing: Vec<String>,
+    /// Further sets of missing inputs, any one of which would also let the output be computed
+    /// (a total that can be given or derived from its parts); each sorted. Listed after
+    /// `missing` in `missing_any_of`.
+    pub alternatives: Vec<Vec<String>>,
     /// For a missing treatment, its permitted destinations; empty otherwise.
     pub permitted: Vec<Permitted>,
     /// Why the output is not computed, one sentence; `None` for the reason of its code.
@@ -59,7 +63,9 @@ impl NotComputedEntry {
             missing_any_of: if self.missing.is_empty() {
                 Vec::new()
             } else {
-                vec![self.missing]
+                std::iter::once(self.missing)
+                    .chain(self.alternatives)
+                    .collect()
             },
             permitted: self
                 .permitted
@@ -81,6 +87,7 @@ mod tests {
         NotComputedEntry {
             output: "/years/0/income_statement/net_income".to_owned(),
             missing: missing.iter().map(|p| (*p).to_owned()).collect(),
+            alternatives: Vec::new(),
             permitted: if permitted {
                 vec![Permitted {
                     treatment: "/treatments/financial_fixed_assets".to_owned(),

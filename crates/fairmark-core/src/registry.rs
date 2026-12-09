@@ -3,7 +3,7 @@
 //! Python, the CLI, the MCP server, function-calling tool definitions and the
 //! documentation are all generated from this catalogue and its JSON Schemas.
 
-use schemars::{schema_for, JsonSchema};
+use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -153,23 +153,25 @@ macro_rules! registry {
             vec![$((<$m as Method>::ID, std::any::type_name::<$m>())),+]
         }
 
-        fn schema_of(id: &str) -> Option<schemars::Schema> {
+        /// The input schema of method `id`, read through [`internal_schema`], which builds it
+        /// once.
+        fn schema_of(id: &str) -> Option<Value> {
             $(if id == <$m as Method>::ID {
-                return Some(schema_for!(<$m as Method>::Input));
+                return Some(crate::schema::input::<<$m as Method>::Input>());
             })+
             None
         }
 
-        fn output_schema_of(id: &str) -> Option<schemars::Schema> {
+        fn output_schema_of(id: &str) -> Option<Value> {
             $(if id == <$m as Method>::ID {
-                return Some(serialize_schema::<<$m as Method>::Output>());
+                return Some(crate::schema::output::<<$m as Method>::Output>());
             })+
             None
         }
 
-        fn result_schema_of(id: &str) -> Option<schemars::Schema> {
+        fn result_schema_of(id: &str) -> Option<Value> {
             $(if id == <$m as Method>::ID {
-                return Some(serialize_schema::<Valuation<<$m as Method>::Output>>());
+                return Some(crate::schema::result::<Valuation<<$m as Method>::Output>>());
             })+
             None
         }
@@ -190,19 +192,35 @@ macro_rules! registry {
             false
         }
 
-        /// The pointers of the fields method `id` fills in with their defaults on `input_json`.
+        /// The defaults method `id` applies on `input_json`, the fields filled in and the
+        /// default destinations alike; none when `serde` does not read it.
         #[cfg(test)]
-        fn defaulted(id: &str, input_json: &str) -> Vec<String> {
+        fn defaults_of(id: &str, input_json: &str) -> Vec<crate::explain::DefaultApplied> {
             $(if id == <$m as Method>::ID {
                 return match serde_json::from_str::<<$m as Method>::Input>(input_json) {
-                    Ok(mut input) => <$m as Method>::apply_defaults(&mut input)
-                        .into_iter()
-                        .map(|d| d.pointer)
-                        .collect(),
+                    Ok(mut input) => <$m as Method>::apply_defaults(&mut input),
                     Err(_) => Vec::new(),
                 };
             })+
             Vec::new()
+        }
+
+        /// The pointers of the fields method `id` fills in with their defaults on `input_json`.
+        #[cfg(test)]
+        fn defaulted(id: &str, input_json: &str) -> Vec<String> {
+            defaults_of(id, input_json).into_iter().map(|d| d.pointer).collect()
+        }
+
+        /// The input of method `id` as the method reads it, with its defaults filled in, in the
+        /// canonical form [`canonical_input`] hashes; `None` when `serde` does not read it.
+        fn read_canonically(id: &str, input: &Value) -> Option<Value> {
+            $(if id == <$m as Method>::ID {
+                let mut typed: <$m as Method>::Input =
+                    serde_json::from_str(&input.to_string()).ok()?;
+                <$m as Method>::apply_defaults(&mut typed);
+                return canonical_input(id, &typed).ok();
+            })+
+            None
         }
 
         fn dispatch_to(
@@ -322,15 +340,13 @@ pub(crate) fn takes_whole_number(id: &str, input: &Value, pointer: &str) -> bool
         .is_some_and(|schema| crate::reading::takes_whole_number(&schema, input, pointer))
 }
 
-/// The input schema of method `id` as the engine reads it, built once per method: the
-/// published [`input_schema`] with the annotations only the reading uses (the amount marks,
-/// SPEC-0014 R29); `None` for an unknown method.
+/// The input schema of method `id` as the engine reads and publishes it ([`input_schema`]),
+/// built once per method by the one generator, [`crate::schema::input`], in the one cache the
+/// reading shares (SPEC-0014 R7); `None` for an unknown method.
 pub(crate) fn internal_schema(id: &str) -> Option<std::sync::Arc<Value>> {
     let info = method(id).ok()?;
     Some(crate::reading::cached_schema(info.id, || {
-        schema_of(info.id)
-            .and_then(|s| serde_json::to_value(s).ok())
-            .unwrap_or(Value::Null)
+        schema_of(info.id).unwrap_or(Value::Null)
     }))
 }
 
@@ -348,41 +364,15 @@ pub(crate) fn base_input<'a>(
     Some((schema, input.get(crate::reading::BASE_INPUT)?))
 }
 
-/// JSON Schema (2020-12) of a method's input, as published (see [`published`]).
+/// JSON Schema (2020-12) of a method's input, the schema the engine reads it with (ADR 0014,
+/// SPEC-0014 R6, R7 and R29): every decimal has the pattern of the reader,
+/// [`crate::DECIMAL_PATTERN`]; every property that is not required admits `null`, which reads
+/// as the key left out; a `default` keyword states the real default of its field, never `null`;
+/// every amount field is marked `x-fairmark-unit: "amount"`.
 pub fn input_schema(id: &str) -> Result<Value> {
-    let schema = schema_of(id).ok_or_else(|| FairmarkError::UnknownMethod(id.to_owned()))?;
-    serde_json::to_value(schema)
-        .map(published)
-        .map_err(|e| FairmarkError::InvalidInput(e.to_string()))
-}
-
-use crate::reading::UNIT_ANNOTATION;
-
-/// The input schema the engine reads, as it is published: without the annotations that the
-/// method versions of SPEC-0014 publish with their version bump, so that the snapshots of the
-/// current versions (`schemas/`), the Python SDK and the tool builders do not change before it
-/// (plan of SPEC-0014, decision P10). Today the amount marks ([`UNIT_ANNOTATION`]); the version
-/// bump of PR 4 deletes this removal.
-fn published(schema: Value) -> Value {
-    without_unit_annotation(schema)
-}
-
-/// `schema` without [`UNIT_ANNOTATION`] at any depth. A type shared by an input and an output
-/// (a line of the liquidation, a dated cash flow) carries the mark of its input fields, which
-/// classifies input fields only (SPEC-0014 R29): an output schema never carries it.
-fn without_unit_annotation(mut schema: Value) -> Value {
-    fn strip(node: &mut Value) {
-        match node {
-            Value::Object(map) => {
-                map.shift_remove(UNIT_ANNOTATION);
-                map.values_mut().for_each(strip);
-            }
-            Value::Array(items) => items.iter_mut().for_each(strip),
-            _ => {}
-        }
-    }
-    strip(&mut schema);
-    schema
+    internal_schema(id)
+        .map(|schema| (*schema).clone())
+        .ok_or_else(|| FairmarkError::UnknownMethod(id.to_owned()))
 }
 
 /// JSON Schema (2020-12) of a method's output: the `value` of its result envelope, as the
@@ -394,10 +384,7 @@ fn without_unit_annotation(mut schema: Value) -> Value {
 /// Clients accept enumeration values they do not know: a value added to an output enumeration
 /// is additive (ADR 0014 G8).
 pub fn output_schema(id: &str) -> Result<Value> {
-    let schema = output_schema_of(id).ok_or_else(|| FairmarkError::UnknownMethod(id.to_owned()))?;
-    serde_json::to_value(schema)
-        .map(without_unit_annotation)
-        .map_err(|e| FairmarkError::InvalidInput(e.to_string()))
+    output_schema_of(id).ok_or_else(|| FairmarkError::UnknownMethod(id.to_owned()))
 }
 
 /// JSON Schema (2020-12) of a method's whole result envelope (`method`, `value`, `explain`,
@@ -410,10 +397,8 @@ pub fn output_schema(id: &str) -> Result<Value> {
 /// error against `<this schema>#/$defs/FairmarkErrorResponse`. The root states the envelope
 /// version, `x-fairmark-envelope-version` (SPEC-0012), snapshotted as `schemas/envelope/v<N>.json`.
 pub fn result_schema(id: &str) -> Result<Value> {
-    let schema = result_schema_of(id).ok_or_else(|| FairmarkError::UnknownMethod(id.to_owned()))?;
-    let mut result = serde_json::to_value(schema)
-        .map(without_unit_annotation)
-        .map_err(|e| FairmarkError::InvalidInput(e.to_string()))?;
+    let mut result =
+        result_schema_of(id).ok_or_else(|| FairmarkError::UnknownMethod(id.to_owned()))?;
     let mut error = error_schema();
     let error_defs = error
         .as_object_mut()
@@ -459,16 +444,7 @@ const ERROR_RESPONSE: &str = "FairmarkErrorResponse";
 /// `{"error": {code, message, pointer, pointers, reason, expected, fix, missing_any_of,
 /// errors}}`. The same for every method; also embedded in each [`result_schema`].
 pub fn error_schema() -> Value {
-    serde_json::to_value(serialize_schema::<crate::error::ErrorResponse>()).unwrap_or_default()
-}
-
-/// The schema of a type as it is serialised (an output), not as it is read (an input):
-/// decimals are strings, fields skipped when empty are optional.
-fn serialize_schema<T: JsonSchema>() -> schemars::Schema {
-    schemars::generate::SchemaSettings::draft2020_12()
-        .for_serialize()
-        .into_generator()
-        .into_root_schema_for::<T>()
+    crate::schema::output::<crate::error::ErrorResponse>()
 }
 
 /// Run a method on a JSON input and return the JSON result envelope.
@@ -515,28 +491,10 @@ pub(crate) fn in_input_order(id: &str, defaults: &mut [crate::explain::DefaultAp
     if defaults.len() < 2 {
         return;
     }
-    let Some(schema) = cached_input_schema(id) else {
+    let Some(schema) = internal_schema(id) else {
         return;
     };
     defaults.sort_by_cached_key(|d| input_order_key(&schema, &d.pointer));
-}
-
-/// The input schema of `id`, built once per method and process (schemas are pure functions of
-/// the types: the cache changes no result).
-fn cached_input_schema(id: &str) -> Option<std::sync::Arc<Value>> {
-    use std::collections::HashMap;
-    use std::sync::{Arc, Mutex, OnceLock};
-    static CACHE: OnceLock<Mutex<HashMap<String, Arc<Value>>>> = OnceLock::new();
-    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
-    if let Some(schema) = cache.lock().ok()?.get(id) {
-        return Some(Arc::clone(schema));
-    }
-    let schema = Arc::new(input_schema(id).ok()?);
-    cache
-        .lock()
-        .ok()?
-        .insert(id.to_owned(), Arc::clone(&schema));
-    Some(schema)
 }
 
 /// The place of `pointer` in the input order of `root` (see [`in_input_order`]).
@@ -663,8 +621,7 @@ fn execute<M: Method>(input_json: &str, source: Source, options: &RunOptions) ->
             explain.warn(WarningCode::ArrivedAsBinaryFloat, Some(pointer), message);
         }
     }
-    let canonical =
-        serde_json::to_string(&input).map_err(|e| FairmarkError::InvalidInput(e.to_string()))?;
+    let canonical = canonical_text(M::ID, &input)?;
     let diagnostics = explain.take_diagnostics();
     let envelope = Valuation {
         method: M::ID.to_owned(),
@@ -678,11 +635,46 @@ fn execute<M: Method>(input_json: &str, source: Source, options: &RunOptions) ->
             method_status: status_of(M::ID),
             evaluated_method_status: M::evaluated_method(&input).map(status_of),
             input_hash: sha256_hex(canonical.as_bytes()),
+            number_format: format,
             arithmetic: "decimal, 96-bit mantissa (28-29 significant digits)".to_owned(),
             defaults_applied: defaults,
         },
     };
     serde_json::to_value(envelope).map_err(|e| FairmarkError::InvalidInput(e.to_string()))
+}
+
+/// The canonical input of method `id` that `meta.input_hash` covers, as text: the typed
+/// `input`, with its defaults, serialised (SPEC-0001 R31). For an analysis, `base_input` is
+/// replaced by the input of the method it names as that method reads it, with its defaults
+/// (SPEC-0014 R37, decision P20): the same values written as JSON numbers or strings, in either
+/// number format, give one hash, as for every other method. A `base_input` that method does not
+/// read is kept as given.
+fn canonical_text<T: Serialize>(id: &str, input: &T) -> Result<String> {
+    let text =
+        |r: serde_json::Result<String>| r.map_err(|e| FairmarkError::InvalidInput(e.to_string()));
+    if id.starts_with("analysis.") {
+        text(serde_json::to_string(&canonical_input(id, input)?))
+    } else {
+        text(serde_json::to_string(input))
+    }
+}
+
+/// The canonical input of [`canonical_text`] as a JSON value. The `base_input` of an analysis
+/// that names another analysis is read the same way, through `read_canonically`.
+fn canonical_input<T: Serialize>(id: &str, input: &T) -> Result<Value> {
+    let mut value =
+        serde_json::to_value(input).map_err(|e| FairmarkError::InvalidInput(e.to_string()))?;
+    if id.starts_with("analysis.") {
+        let read = value
+            .get("method")
+            .and_then(Value::as_str)
+            .zip(value.get(crate::reading::BASE_INPUT))
+            .and_then(|(inner, base)| read_canonically(inner, base));
+        if let Some(read) = read {
+            value[crate::reading::BASE_INPUT] = read;
+        }
+    }
+    Ok(value)
 }
 
 /// What reading reports about the decimals of `input_json` for method `id`
@@ -768,6 +760,7 @@ fn sha256_hex(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::reading::UNIT_ANNOTATION;
     use crate::test_profile::{count, pick, sample};
 
     /// ADR 0009: ids are unique `<theme>.<name>`, versions are integers, and every method type
@@ -1897,7 +1890,7 @@ mod tests {
     }
 
     /// SPEC-0012 AC1, AC2 and AC3 (R1 to R4): on every golden input, the result has exactly the
-    /// keys of ADR 0014 G4 in order, `meta.envelope_version` is the integer 1, `explain` is
+    /// keys of ADR 0014 G4 in order, `meta.envelope_version` is the integer 2, `explain` is
     /// `{formula, steps, conventions}`, and the three diagnostics arrays and
     /// `meta.defaults_applied` are always present.
     #[test]
@@ -1932,11 +1925,20 @@ mod tests {
             if id.starts_with("analysis.") {
                 want.push("evaluated_method_status");
             }
-            want.extend(["input_hash", "arithmetic", "defaults_applied"]);
+            want.extend([
+                "input_hash",
+                "number_format",
+                "arithmetic",
+                "defaults_applied",
+            ]);
             if keys(meta) != want {
                 failures.push(format!("{name}: meta keys {:?}", keys(meta)));
             }
-            if meta["envelope_version"] != 1u32 {
+            // SPEC-0014 R36, AC28: without the option, the format recorded is `standard`.
+            if meta["number_format"] != "standard" {
+                failures.push(format!("{name}: number_format {}", meta["number_format"]));
+            }
+            if meta["envelope_version"] != 2u32 {
                 failures.push(format!(
                     "{name}: envelope_version {}",
                     meta["envelope_version"]
@@ -1967,7 +1969,7 @@ mod tests {
             serde_json::json!({"not_computed": [], "warnings": [], "checks": []})
         );
         assert_eq!(out["meta"]["defaults_applied"], serde_json::json!([]));
-        assert_eq!(out["meta"]["envelope_version"], 1);
+        assert_eq!(out["meta"]["envelope_version"], 2);
         assert!(out["explain"].get("method").is_none());
     }
 
@@ -2001,7 +2003,7 @@ mod tests {
                     m.id
                 );
             }
-            for key in ["envelope_version", "defaults_applied"] {
+            for key in ["envelope_version", "number_format", "defaults_applied"] {
                 assert!(has(&defs["Meta"], key), "{}: meta {key}", m.id);
             }
             assert_eq!(
@@ -2599,15 +2601,6 @@ mod tests {
         "units of the series",
     ];
 
-    /// Decision P19: the cash flows of `tvm.npv`, `tvm.irr` and `tvm.mirr` are amounts whose
-    /// descriptions do not yet state "in currency units". PR 4 of SPEC-0014 adds the words with
-    /// the version bump and removes this exception.
-    const MARKED_WITHOUT_UNIT: [(&str, &str); 3] = [
-        ("tvm.irr", "/cash_flows"),
-        ("tvm.mirr", "/cash_flows"),
-        ("tvm.npv", "/cash_flows"),
-    ];
-
     /// `node` with its `$ref` (to `#/$defs/...`) followed.
     fn resolved<'a>(root: &'a Value, node: &'a Value) -> &'a Value {
         let mut node = node;
@@ -2629,7 +2622,7 @@ mod tests {
     fn holds_decimals(root: &Value, node: &Value) -> bool {
         let node = resolved(root, node);
         if node.get("pattern").and_then(Value::as_str)
-            == Some(crate::reading::SCHEMA_DECIMAL_PATTERN)
+            == Some(crate::number_format::DECIMAL_PATTERN)
         {
             return true;
         }
@@ -2704,18 +2697,20 @@ mod tests {
         }
     }
 
-    /// SPEC-0014 AC34 in part (R29, decision P10): in the internal input schema of every method,
-    /// a decimal field is marked `x-fairmark-unit: "amount"` if and only if its description
-    /// states currency units and does not give it the unit of another field; the only marked
-    /// fields without the words are those of [`MARKED_WITHOUT_UNIT`]. The published input schema
-    /// carries no mark until the version bump of PR 4, so `schemas/` does not change; an output
-    /// schema never carries one.
+    /// SPEC-0014 AC34 in part (R29, decisions P10 and P19): in the published input schema of
+    /// every method, a decimal field is marked `x-fairmark-unit: "amount"` if and only if its
+    /// description states currency units and does not give it the unit of another field, with
+    /// no exception; the input schema the engine reads is the published one; an output schema
+    /// never carries a mark.
     #[test]
     fn amount_fields_are_marked_by_their_unit() {
         let mut failures = Vec::new();
         let mut marked = 0u32;
         for info in METHODS {
-            let schema = serde_json::to_value(schema_of(info.id).unwrap()).unwrap();
+            let schema = input_schema(info.id).unwrap();
+            if *internal_schema(info.id).unwrap() != schema {
+                failures.push(format!("{}: the engine reads another schema", info.id));
+            }
             let mut all = Vec::new();
             properties_of(&schema, &schema, "", &mut Vec::new(), &mut all);
             for (path, property) in all {
@@ -2727,27 +2722,17 @@ mod tests {
                     .collect::<Vec<_>>()
                     .join(" ")
                     .to_lowercase();
-                let exception = MARKED_WITHOUT_UNIT.contains(&(info.id, path.as_str()));
                 let amount = holds_decimals(&schema, property)
                     && description.contains("currency unit")
                     && !UNIT_ELSEWHERE.iter().any(|m| description.contains(m));
                 let is_marked = marked_as_amount(property);
                 marked += u32::from(is_marked);
-                if is_marked != (amount || exception) {
+                if is_marked != amount {
                     failures.push(format!(
                         "{} {path}: marked {is_marked}, amount by its description {amount}",
                         info.id
                     ));
                 }
-                if exception && description.contains("currency unit") {
-                    failures.push(format!(
-                        "{} {path}: states currency units, remove it from the exceptions",
-                        info.id
-                    ));
-                }
-            }
-            if has_key(&input_schema(info.id).unwrap(), UNIT_ANNOTATION) {
-                failures.push(format!("{}: the published input schema is marked", info.id));
             }
             if has_key(&output_schema(info.id).unwrap(), UNIT_ANNOTATION)
                 || has_key(&result_schema(info.id).unwrap(), UNIT_ANNOTATION)
@@ -2767,10 +2752,9 @@ mod tests {
     /// The paths of the fields marked as amounts in the internal input schema of `id`, written
     /// as [`properties_of`] writes them.
     fn marked_paths(id: &str) -> std::collections::BTreeSet<String> {
-        let Some(schema) = schema_of(id) else {
+        let Ok(schema) = input_schema(id) else {
             return Default::default();
         };
-        let schema = serde_json::to_value(schema).unwrap();
         let mut all = Vec::new();
         properties_of(&schema, &schema, "", &mut Vec::new(), &mut all);
         all.into_iter()
@@ -2994,6 +2978,9 @@ mod tests {
             run_in("tvm.npv", &input, NumberFormat::Standard).unwrap(),
             plain
         );
+        // R36: the option used is recorded, `standard` when it is not given.
+        assert_eq!(plain["meta"]["number_format"], "standard");
+        assert_eq!(it["meta"]["number_format"], "it");
     }
 
     /// SPEC-0014 AC26 (R35): under `it`, a decimal string outside the Italian grammar is refused
@@ -3303,10 +3290,15 @@ mod tests {
             {
                 failures.push(format!("{name}: no single Italian-format line"));
             }
+            // R36: each result records the format it was read in.
+            if it["meta"]["number_format"] != "it" || plain["meta"]["number_format"] != "standard" {
+                failures.push(format!("{name}: meta.number_format not recorded"));
+            }
             let (mut a, mut b) = (it.clone(), plain.clone());
             for v in [&mut a, &mut b] {
                 v["explain"]["conventions"] = Value::Null;
                 v["diagnostics"]["warnings"] = Value::Null;
+                v["meta"]["number_format"] = Value::Null;
             }
             if a != b {
                 failures.push(format!("{name}: the envelopes differ elsewhere"));
@@ -3417,6 +3409,526 @@ mod tests {
             }
         }
         assert!(refused > pick(500, 20), "{refused}");
+        assert!(
+            failures.is_empty(),
+            "{} failures:\n{}",
+            failures.len(),
+            failures.join("\n")
+        );
+    }
+
+    // ------------------------------------------------- published contract (SPEC-0014 PR 4)
+
+    /// Every schema node of `node` and below, `node` included: the members of `properties` and
+    /// `$defs`, `items`, `prefixItems`, an object `additionalProperties` and the branches of
+    /// `anyOf`, `oneOf` and `allOf`. A property named like a keyword is never taken for one.
+    fn schema_nodes<'a>(node: &'a Value, out: &mut Vec<&'a Value>) {
+        let Some(map) = node.as_object() else {
+            return;
+        };
+        out.push(node);
+        for key in ["properties", "$defs"] {
+            for sub in map
+                .get(key)
+                .and_then(Value::as_object)
+                .into_iter()
+                .flatten()
+            {
+                schema_nodes(sub.1, out);
+            }
+        }
+        for key in ["items", "additionalProperties", "not"] {
+            if let Some(sub) = map.get(key) {
+                schema_nodes(sub, out);
+            }
+        }
+        for key in ["prefixItems", "anyOf", "oneOf", "allOf"] {
+            for sub in map.get(key).and_then(Value::as_array).into_iter().flatten() {
+                schema_nodes(sub, out);
+            }
+        }
+    }
+
+    /// True when `node` accepts `null`: its type, its enumeration, one of its branches, or a
+    /// node that constrains nothing.
+    fn admits_null(root: &Value, node: &Value) -> bool {
+        let node = resolved(root, node);
+        let constrains = ["type", "enum", "const", "anyOf", "oneOf", "allOf", "not"]
+            .iter()
+            .any(|k| node.get(*k).is_some());
+        if !constrains {
+            return true;
+        }
+        let null = Value::from("null");
+        match node.get("type") {
+            Some(Value::String(t)) if t == "null" => return true,
+            Some(Value::Array(types)) if types.contains(&null) => return true,
+            _ => {}
+        }
+        if node
+            .get("enum")
+            .and_then(Value::as_array)
+            .is_some_and(|e| e.contains(&Value::Null))
+        {
+            return true;
+        }
+        ["anyOf", "oneOf"]
+            .iter()
+            .filter_map(|k| node.get(*k).and_then(Value::as_array))
+            .flatten()
+            .any(|b| admits_null(root, b))
+    }
+
+    /// SPEC-0014 AC5 in part (R6, ADR 0014 G3): in the published input schema of every method,
+    /// every property that is not required admits `null`, and no `default` keyword holds
+    /// `null`, at any depth.
+    #[test]
+    fn every_optional_property_admits_null_and_no_default_is_null() {
+        let mut failures = Vec::new();
+        let mut optional = 0u32;
+        for info in METHODS {
+            let schema = input_schema(info.id).unwrap();
+            let mut all = Vec::new();
+            schema_nodes(&schema, &mut all);
+            for node in all {
+                if node.get("default").is_some_and(crate::schema::holds_null) {
+                    failures.push(format!("{}: default {}", info.id, node["default"]));
+                }
+                let required: Vec<&Value> = node
+                    .get("required")
+                    .and_then(Value::as_array)
+                    .map(|r| r.iter().collect())
+                    .unwrap_or_default();
+                for (key, property) in node
+                    .get("properties")
+                    .and_then(Value::as_object)
+                    .into_iter()
+                    .flatten()
+                {
+                    if required.contains(&&Value::from(key.as_str())) {
+                        continue;
+                    }
+                    optional += 1;
+                    if !admits_null(&schema, property) {
+                        failures.push(format!("{}: `{key}` does not admit null", info.id));
+                    }
+                }
+            }
+        }
+        assert!(optional > 300, "{optional}");
+        assert!(
+            failures.is_empty(),
+            "{} failures:\n{}",
+            failures.len(),
+            failures.join("\n")
+        );
+    }
+
+    /// The defaults applied without a `default` keyword, each with its reason. ADR 0014 G3: the
+    /// keyword is the real default or is absent.
+    const DEFAULTS_WITHOUT_KEYWORD: [(&str, &str, &str); 3] = [
+        (
+            "dcf.fcfe",
+            "/stages/*/periods",
+            "the value depends on the input: the number of flows or lines of the stage",
+        ),
+        (
+            "dcf.fcff",
+            "/stages/*/periods",
+            "the value depends on the input: the number of flows or lines of the stage",
+        ),
+        (
+            "dcf.fcff",
+            "/net_financial_position",
+            "the default is the amount zero, reported and never written into the input, while \
+             the field is an object (gross debt, cash, other items) that no amount satisfies",
+        ),
+    ];
+
+    /// `pointer` written as a path of [`properties_of`]: array indices as `*`.
+    fn path_of(pointer: &str) -> String {
+        pointer
+            .split('/')
+            .skip(1)
+            .map(|t| {
+                if !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit()) {
+                    "/*".to_owned()
+                } else {
+                    format!("/{t}")
+                }
+            })
+            .collect()
+    }
+
+    /// `value` with an empty object at each object member on the way to `pointer` that it
+    /// does not hold, so that the declaration of a field of an absent block can be found.
+    fn with_parents(value: &Value, pointer: &str) -> Value {
+        let mut out = value.clone();
+        let tokens: Vec<&str> = pointer.split('/').skip(1).collect();
+        let mut at = String::new();
+        for t in &tokens[..tokens.len().saturating_sub(1)] {
+            let parent = at.clone();
+            at = format!("{at}/{t}");
+            if out.pointer(&at).is_none() {
+                if let Some(Value::Object(map)) = out.pointer_mut(&parent) {
+                    map.insert(
+                        t.replace("~1", "/").replace("~0", "~"),
+                        Value::Object(serde_json::Map::new()),
+                    );
+                }
+            }
+        }
+        out
+    }
+
+    /// SPEC-0014 AC5 in part (R6, ADR 0014 G3, decision P18): on every golden input, and on each
+    /// golden input with one member left out, every field a method fills in with its default
+    /// is declared with a `default` keyword holding that value, not `null`; the statements
+    /// items taken as zero and the write-down treatments included. Default destinations are not
+    /// values of a field and have no keyword; the defaults of [`DEFAULTS_WITHOUT_KEYWORD`] have
+    /// none either, and their fields declare none.
+    #[test]
+    fn every_default_applied_is_a_default_keyword() {
+        let mut failures = std::collections::BTreeSet::new();
+        let mut checked = std::collections::BTreeSet::new();
+        for (name, id, input) in golden_results() {
+            let schema = input_schema(&id).unwrap();
+            let mut variants = vec![input.clone()];
+            let mut all = Vec::new();
+            positions(&input, "", &mut all);
+            variants.extend(
+                all.into_iter()
+                    .filter(|(_, member)| *member)
+                    .map(|(at, _)| with(&input, &at, &None)),
+            );
+            for variant in variants {
+                for default in defaults_of(&id, &variant.to_string()) {
+                    if !default.is_field() {
+                        continue;
+                    }
+                    let path = path_of(&default.pointer);
+                    let declared = crate::reading::declaration(
+                        &schema,
+                        &with_parents(&variant, &default.pointer),
+                        &default.pointer,
+                    );
+                    let keyword = declared.as_ref().and_then(|d| d.get("default"));
+                    let without = DEFAULTS_WITHOUT_KEYWORD
+                        .iter()
+                        .any(|(m, p, _)| *m == id && *p == path);
+                    if without {
+                        if declared.is_none() || keyword.is_some() {
+                            failures.insert(format!("{id} {path}: declares {keyword:?}"));
+                        }
+                        continue;
+                    }
+                    checked.insert(format!("{id} {path}"));
+                    if keyword != Some(&default.value) {
+                        failures.insert(format!(
+                            "{id} {path}: applies {}, the schema declares {keyword:?} ({name})",
+                            default.value
+                        ));
+                    }
+                }
+            }
+        }
+        assert!(checked.len() > pick(10, 3), "{checked:?}");
+        // The statements items taken as zero and the write-down treatments are covered.
+        for path in [
+            "statements.reorganise /years/*/statutory/balance_sheet/subscribed_capital_unpaid",
+            "statements.reorganise /treatments/write_downs_of_receivables",
+        ] {
+            assert!(checked.contains(path), "{path} not checked: {checked:?}");
+        }
+        assert!(
+            failures.is_empty(),
+            "{} failures:\n{}",
+            failures.len(),
+            failures.into_iter().collect::<Vec<_>>().join("\n")
+        );
+    }
+
+    /// SPEC-0014 R7 and T37: every decimal of every published input schema has the pattern of
+    /// the grammar the reader applies, `number_format::DECIMAL_PATTERN`, and no other decimal
+    /// pattern appears; the reading recognises a decimal by that constant, in every method that
+    /// has one.
+    #[test]
+    fn every_decimal_field_publishes_the_reader_grammar() {
+        let mut failures = Vec::new();
+        let mut decimals = 0u32;
+        let mut methods_with_decimals = std::collections::BTreeSet::new();
+        for info in METHODS {
+            let schema = input_schema(info.id).unwrap();
+            let mut all = Vec::new();
+            schema_nodes(&schema, &mut all);
+            for node in all {
+                let types = node.get("type").and_then(Value::as_array);
+                let decimal = types.is_some_and(|t| {
+                    t.contains(&Value::from("string")) && t.contains(&Value::from("number"))
+                });
+                if decimal {
+                    decimals += 1;
+                    methods_with_decimals.insert(info.id);
+                    if node.get("pattern").and_then(Value::as_str)
+                        != Some(crate::number_format::DECIMAL_PATTERN)
+                    {
+                        failures.push(format!("{}: decimal pattern {}", info.id, node["pattern"]));
+                    }
+                } else if node.get("pattern").and_then(Value::as_str)
+                    == Some(crate::number_format::DECIMAL_PATTERN)
+                {
+                    failures.push(format!("{}: the decimal pattern on {node}", info.id));
+                }
+            }
+        }
+        // Each method with a decimal field has one that the reading recognises on its golden
+        // inputs.
+        let mut recognised = std::collections::BTreeSet::new();
+        for (_, id, input) in golden_results() {
+            let schema = internal_schema(&id).unwrap();
+            let mut all = Vec::new();
+            leaves(&input, String::new(), &mut all);
+            if all
+                .iter()
+                .any(|(at, _)| crate::reading::is_decimal_field(&schema, &input, at))
+            {
+                recognised.insert(id);
+            }
+        }
+        for id in &methods_with_decimals {
+            if pick(true, false) && !recognised.contains(*id) {
+                failures.push(format!("{id}: no decimal recognised on its golden inputs"));
+            }
+        }
+        assert!(decimals > 300, "{decimals}");
+        assert!(
+            failures.is_empty(),
+            "{} failures:\n{}",
+            failures.len(),
+            failures.join("\n")
+        );
+    }
+
+    /// The annotation that names the code catalogue (SPEC-0014 R18, decision P3).
+    const CODES_ANNOTATION: (&str, &str) = ("x-fairmark-codes", "urn:fairmark:schema:codes");
+
+    /// The failures of a code field `node`: the pattern of its kind and the catalogue
+    /// annotation.
+    fn code_failures(at: &str, node: &Value, pattern: &str) -> Vec<String> {
+        let mut out = Vec::new();
+        if node["pattern"] != pattern {
+            out.push(format!("{at}: pattern {}", node["pattern"]));
+        }
+        if node[CODES_ANNOTATION.0] != CODES_ANNOTATION.1 {
+            out.push(format!(
+                "{at}: {} {}",
+                CODES_ANNOTATION.0, node[CODES_ANNOTATION.0]
+            ));
+        }
+        if node.get("enum").is_some() || node.get("$ref").is_some() {
+            out.push(format!("{at}: constrains the code beyond its pattern (G8)"));
+        }
+        out
+    }
+
+    /// The failures of the code fields of a result schema, or of the envelope snapshot.
+    fn envelope_code_failures(at: &str, result: &Value) -> Vec<String> {
+        let defs = &result["$defs"];
+        let mut out = code_failures(
+            &format!("{at} WarningCode"),
+            &defs["WarningCode"],
+            "^FM-W[0-9]{3}$",
+        );
+        out.extend(code_failures(
+            &format!("{at} FairmarkErrorEntry.code"),
+            &defs["FairmarkErrorEntry"]["properties"]["code"],
+            "^FM-E[0-9]{3}$",
+        ));
+        out
+    }
+
+    /// The JSON of a published snapshot, `schemas/<file>`.
+    fn snapshot(file: &str) -> Value {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../schemas")
+            .join(file);
+        let text = std::fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("{}: {e}; run `uv run just generate`", path.display()));
+        serde_json::from_str(&text).unwrap()
+    }
+
+    /// SPEC-0014 AC12 (R18, R31, decision P3): the warning code, the code of an error report and
+    /// the code of a cell of `analysis.sensitivity` and `analysis.scenarios` carry the pattern
+    /// of their kind and the annotation naming the catalogue, in the schemas the engine builds
+    /// and in the snapshots `envelope/v2.json`, `analysis.sensitivity/v3.output.json` and
+    /// `analysis.scenarios/v3.output.json`; the error document embedded in every result schema
+    /// and the error schema alike.
+    #[test]
+    fn code_fields_carry_their_pattern_and_the_catalogue() {
+        let mut failures = Vec::new();
+        for info in METHODS {
+            failures.extend(envelope_code_failures(
+                info.id,
+                &result_schema(info.id).unwrap(),
+            ));
+        }
+        failures.extend(code_failures(
+            "error schema",
+            &error_schema()["$defs"]["FairmarkErrorEntry"]["properties"]["code"],
+            "^FM-E[0-9]{3}$",
+        ));
+        assert_eq!(ENVELOPE_VERSION, 2);
+        failures.extend(envelope_code_failures(
+            "envelope/v2.json",
+            &snapshot("envelope/v2.json"),
+        ));
+        for id in ["analysis.sensitivity", "analysis.scenarios"] {
+            assert_eq!(method(id).unwrap().version, "3");
+            let cell =
+                |schema: &Value| schema["$defs"]["ErrorReport"]["properties"]["code"].clone();
+            failures.extend(code_failures(
+                id,
+                &cell(&output_schema(id).unwrap()),
+                "^FM-E[0-9]{3}$",
+            ));
+            failures.extend(code_failures(
+                &format!("{id}/v3.output.json"),
+                &cell(&snapshot(&format!("{id}/v3.output.json"))),
+                "^FM-E[0-9]{3}$",
+            ));
+        }
+        assert!(
+            failures.is_empty(),
+            "{} failures:\n{}",
+            failures.len(),
+            failures.join("\n")
+        );
+    }
+
+    /// SPEC-0014 R36: the result schema of every method, and the envelope snapshot, require
+    /// `meta.number_format`, one of the formats of the engine.
+    #[test]
+    fn result_schemas_describe_the_number_format() {
+        let formats: Vec<Value> = NumberFormat::ALL
+            .iter()
+            .map(|f| Value::from(f.id()))
+            .collect();
+        let check = |at: &str, schema: &Value| {
+            let meta = &schema["$defs"]["Meta"];
+            assert!(
+                meta["required"]
+                    .as_array()
+                    .is_some_and(|r| r.contains(&Value::from("number_format"))),
+                "{at}"
+            );
+            let property = resolved(schema, &meta["properties"]["number_format"]);
+            let listed: Vec<Value> = match property.get("enum") {
+                Some(Value::Array(values)) => values.clone(),
+                _ => property["oneOf"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|b| b["const"].clone())
+                    .collect(),
+            };
+            assert_eq!(listed, formats, "{at}: {property}");
+        };
+        for info in METHODS {
+            check(info.id, &result_schema(info.id).unwrap());
+        }
+        check("envelope/v2.json", &snapshot("envelope/v2.json"));
+    }
+
+    /// `input` with every decimal string of `base_input` written as a JSON number with the same
+    /// digits, and the number of strings rewritten.
+    fn base_input_as_numbers(id: &str, input: &Value) -> (Value, usize) {
+        let mut out = input.clone();
+        let Some((schema, base)) = base_input(id, input) else {
+            return (out, 0);
+        };
+        let mut all = Vec::new();
+        leaves(base, String::new(), &mut all);
+        let mut changed = 0;
+        for (at, leaf) in all {
+            let Value::String(text) = leaf else {
+                continue;
+            };
+            if !crate::reading::is_decimal_field(&schema, base, &at)
+                || !crate::reading::is_decimal_text(&text)
+            {
+                continue;
+            }
+            let number: Value = serde_json::from_str(&text).unwrap();
+            *out.pointer_mut(&format!("/base_input{at}")).unwrap() = number;
+            changed += 1;
+        }
+        (out, changed)
+    }
+
+    /// `value` with every JSON number written as a string of the same digits.
+    fn as_text(value: &Value) -> Value {
+        match value {
+            Value::Number(n) => Value::from(n.to_string()),
+            Value::Array(items) => Value::Array(items.iter().map(as_text).collect()),
+            Value::Object(map) => {
+                Value::Object(map.iter().map(|(k, v)| (k.clone(), as_text(v))).collect())
+            }
+            other => other.clone(),
+        }
+    }
+
+    /// SPEC-0014 R37, decision P20: the hash of an analysis covers `base_input` as read by the
+    /// method it names, so the same values written as JSON numbers or as strings, in either
+    /// number format, give one hash; the value is the same too.
+    #[test]
+    fn the_hash_of_an_analysis_covers_base_input_as_read() {
+        let (mut compared, mut failures) = (0u32, Vec::new());
+        for (name, id, input) in golden_results() {
+            let (numbers, changed) = base_input_as_numbers(&id, &input);
+            if changed == 0 {
+                continue;
+            }
+            compared += 1;
+            let strings = run(&id, &input.to_string()).unwrap();
+            let read = run(&id, &numbers.to_string()).unwrap();
+            if read["meta"]["input_hash"] != strings["meta"]["input_hash"] {
+                failures.push(format!("{name}: numbers and strings hash differently"));
+            }
+            // A result that echoes the input (goal seek's `solved_input`) keeps its form.
+            if as_text(&read["value"]) != as_text(&strings["value"]) {
+                failures.push(format!("{name}: numbers and strings give another value"));
+            }
+            if let Some((italian, _)) = italian_input(&id, &input) {
+                let it = run_in(&id, &italian, NumberFormat::It).unwrap();
+                if it["meta"]["input_hash"] != strings["meta"]["input_hash"] {
+                    failures.push(format!("{name}: the Italian form hashes differently"));
+                }
+            }
+        }
+        assert!(compared > pick(5, 1), "{compared}");
+        // The rows are written in the format declared; only `base_input` changes its form.
+        let base = |rate: Value, format: NumberFormat| {
+            let values = match format {
+                NumberFormat::Standard => ["0.05", "0.1"],
+                NumberFormat::It => ["0,05", "0,1"],
+            };
+            serde_json::json!({
+                "method": "tvm.npv",
+                "base_input": {"rate": rate, "cash_flows": ["-100", 60, "60"]},
+                "output_pointer": "/npv",
+                "rows": {"variable_pointer": "/rate", "values": values}
+            })
+        };
+        let hash = |rate: Value, format: NumberFormat| {
+            let input = base(rate, format);
+            run_in("analysis.sensitivity", &input, format).unwrap()["meta"]["input_hash"].clone()
+        };
+        let standard = NumberFormat::Standard;
+        let reference = hash(Value::from("0.1"), standard);
+        let number: Value = serde_json::from_str("0.1").unwrap();
+        assert_eq!(hash(number, standard), reference);
+        assert_eq!(hash(Value::from("0,1"), NumberFormat::It), reference);
+        assert_ne!(hash(Value::from("0.2"), standard), reference);
         assert!(
             failures.is_empty(),
             "{} failures:\n{}",

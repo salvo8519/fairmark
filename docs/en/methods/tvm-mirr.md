@@ -6,6 +6,10 @@ the inflows, reinvested at a reinvestment rate. Unlike the IRR, it states explic
 at which money is borrowed and reinvested, and it always has a single value. The definition is
 that of the spreadsheet `MIRR` function.
 
+Method version: 2. Version 2 changes the contract, not the numbers: `null` is read as not given,
+decimal strings follow the number grammar published in the input schema and it marks the amount
+fields with `x-fairmark-unit`. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
+
 ## Formula
 
 For flows $CF_0, \ldots, CF_n$ with the first at $t = 0$:

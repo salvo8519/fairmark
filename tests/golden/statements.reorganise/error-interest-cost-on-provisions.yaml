@@ -104,11 +104,10 @@ input:
     derivative_liabilities: financial_liability
   adjustments:
   - kind: debt_like_provision
+    date: '2024-12-31'
     label: Severance indemnity
     reason: Treated as debt for the valuation
     aggregate: provisions
-    amounts:
-    - '10000'
-    interest_cost:
-    - '4000'
+    amount: '10000'
+    interest_cost: '4000'
 expect_error: FM-E001

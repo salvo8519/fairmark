@@ -1,6 +1,6 @@
 ---
 source: methods/ratios-liquidity.md
-source_hash: f4cb3f319d51
+source_hash: ecf59bf58b6a
 ---
 # Indici di liquidità (`ratios.liquidity`)
 
@@ -8,6 +8,11 @@ Risponde alla domanda "la società è in grado di pagare nel breve termine?". Re
 l'indice di disponibilità (current ratio), l'indice di liquidità primaria (quick ratio, acid
 test), il cash ratio (disponibilità liquide su passività correnti), il capitale circolante netto
 e il margine di tesoreria.
+
+Versione del metodo: 4. La versione 4 modifica il contratto, non i numeri: `null` è letto come
+non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
+input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione
+dalla 0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 

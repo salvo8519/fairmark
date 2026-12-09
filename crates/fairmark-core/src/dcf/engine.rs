@@ -82,7 +82,7 @@ pub struct Stage {
     /// `given`, `constant_growth` or `linear_decline`. Default: `given` when the stage has
     /// `flows` or `lines`; required otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[schemars(with = "Projection")]
+    #[schemars(with = "Projection", default = "given_projection")]
     pub projection: Option<Projection>,
     /// For `given`: the flows of the stage in currency units, exactly one per period, in the
     /// terms of `cash_flow_terms`.
@@ -275,7 +275,10 @@ macro_rules! dcf_input {
             /// `nominal` or `real`: the terms of every amount and growth rate of the input.
             /// Default: `nominal`, reported.
             #[serde(default, skip_serializing_if = "Option::is_none")]
-            #[schemars(with = "crate::dcf::engine::Terms")]
+            #[schemars(
+                with = "crate::dcf::engine::Terms",
+                default = "crate::dcf::engine::nominal_terms"
+            )]
             pub cash_flow_terms: Option<$crate::dcf::engine::Terms>,
             /// `nominal` or `real`: the terms of the discount rates. When they differ from
             /// `cash_flow_terms`, expected inflation is required (`inflation`, or
@@ -283,7 +286,10 @@ macro_rules! dcf_input {
             /// terms of the cash flows; the cash flows are never converted. Default: `nominal`,
             /// reported.
             #[serde(default, skip_serializing_if = "Option::is_none")]
-            #[schemars(with = "crate::dcf::engine::Terms")]
+            #[schemars(
+                with = "crate::dcf::engine::Terms",
+                default = "crate::dcf::engine::nominal_terms"
+            )]
             pub discount_rate_terms: Option<$crate::dcf::engine::Terms>,
             /// Expected inflation, decimal fraction per period (0.02 = 2%), greater than -1, for every
             /// explicit period and for the terminal phase. Give this or `inflation_per_period`, or
@@ -314,7 +320,10 @@ macro_rules! dcf_input {
             /// `end_of_period` (flow k at t = k) or `mid_period` (t = k − 0.5). Default:
             /// `end_of_period`, reported.
             #[serde(default, skip_serializing_if = "Option::is_none")]
-            #[schemars(with = "crate::types::Timing")]
+            #[schemars(
+                with = "crate::types::Timing",
+                default = "crate::dcf::engine::end_of_period"
+            )]
             pub timing: Option<$crate::types::Timing>,
             /// With `mid_period` timing and a terminal value to discount, required: `horizon`
             /// (terminal value at t = N) or `mid_period` (t = N − 0.5). Refused with
@@ -323,7 +332,10 @@ macro_rules! dcf_input {
             pub terminal_discount_time: Option<$crate::dcf::engine::TerminalDiscountTime>,
             $(#[$terminal_doc])*
             #[serde(default, skip_serializing_if = "Option::is_none")]
-            #[schemars(with = "crate::dcf::terminal::Terminal")]
+            #[schemars(
+                with = "crate::dcf::terminal::Terminal",
+                default = "crate::dcf::engine::no_terminal"
+            )]
             pub terminal: Option<$crate::dcf::terminal::Terminal>,
             $($bridge)*
         }
@@ -444,6 +456,29 @@ pub struct Defaultable<'a> {
     pub terminal: &'a mut Option<Terminal>,
 }
 
+// The documented defaults of the DCF input: each is declared as the schema `default` of its
+// field and filled in by `apply_defaults` (ADR 0014 G3, SPEC-0014 R6).
+
+/// `given`, the default projection of a stage with `flows` or `lines`.
+fn given_projection() -> Option<Projection> {
+    Some(Projection::Given)
+}
+
+/// `nominal`, the default of `cash_flow_terms` and `discount_rate_terms`.
+pub(crate) fn nominal_terms() -> Option<Terms> {
+    Some(Terms::Nominal)
+}
+
+/// `end_of_period`, the default `timing`.
+pub(crate) fn end_of_period() -> Option<Timing> {
+    Some(Timing::EndOfPeriod)
+}
+
+/// `{"none": {}}`, no terminal value, the default `terminal`.
+pub(crate) fn no_terminal() -> Option<Terminal> {
+    Some(Terminal::none())
+}
+
 const NOMINAL_REASON: &str = "business plans and discount rates (WACC, cost of equity) are \
     commonly stated in nominal terms, at current prices";
 
@@ -461,7 +496,7 @@ pub fn apply_defaults(d: Defaultable<'_>) -> Vec<DefaultApplied> {
             _ => None,
         };
         if s.projection.is_none() && amounts.is_some() {
-            s.projection = Some(Projection::Given);
+            s.projection = given_projection();
             out.push(DefaultApplied::new(
                 format!("/stages/{i}/projection"),
                 serde_json::json!("given"),
@@ -491,7 +526,7 @@ pub fn apply_defaults(d: Defaultable<'_>) -> Vec<DefaultApplied> {
         (DefaultedField::DiscountRateTerms, d.discount_rate_terms),
     ] {
         if terms.is_none() {
-            *terms = Some(Terms::Nominal);
+            *terms = nominal_terms();
             out.push(DefaultApplied::new(
                 field.pointer(),
                 serde_json::json!("nominal"),
@@ -500,7 +535,7 @@ pub fn apply_defaults(d: Defaultable<'_>) -> Vec<DefaultApplied> {
         }
     }
     if d.timing.is_none() {
-        *d.timing = Some(Timing::EndOfPeriod);
+        *d.timing = end_of_period();
         out.push(DefaultApplied::new(
             DefaultedField::Timing.pointer(),
             serde_json::json!("end_of_period"),
@@ -509,7 +544,7 @@ pub fn apply_defaults(d: Defaultable<'_>) -> Vec<DefaultApplied> {
         ));
     }
     if d.terminal.is_none() {
-        *d.terminal = Some(Terminal::none());
+        *d.terminal = no_terminal();
         out.push(DefaultApplied::new(
             DefaultedField::Terminal.pointer(),
             serde_json::json!({"none": {}}),
@@ -2427,7 +2462,7 @@ mod tests {
         let c = conventions(&base());
         assert!(c.iter().any(|c| c
             .contains("every discount rate, the terminal rate included, converted to real terms")
-            && c.contains("(rates.real_nominal v1)")
+            && c.contains("(rates.real_nominal v2)")
             && c.contains("cash flows and growth rates are never converted")));
         assert!(c
             .iter()
@@ -2773,7 +2808,7 @@ mod tests {
                 given, in nominal terms)"));
         let rate = c
             .iter()
-            .find(|c| c.starts_with("terminal value (tv.gordon v1): rate of the terminal phase"))
+            .find(|c| c.starts_with("terminal value (tv.gordon v2): rate of the terminal phase"))
             .unwrap();
         assert!(
             rate.contains("(converted to the terms of the cash flows with `/inflation`;"),
@@ -2788,7 +2823,7 @@ mod tests {
             .any(|c| c
                 == "discount rate: one rate, 0.10, for every period and for the terminal value"));
         assert!(c.iter().any(|c| c
-            .starts_with("terminal value (tv.gordon v1): rate of the terminal phase")
+            .starts_with("terminal value (tv.gordon v2): rate of the terminal phase")
             && c.contains("(given;")));
     }
 

@@ -116,15 +116,13 @@ _STANDARD = "standard"
 
 # A decimal in a schema: a string with one of these patterns. The first is how the engine
 # writes every decimal of a result (ADR 0014 G7: decimals are returned as strings); the second
-# is the pattern the published input schemas give a decimal, used for the input of another
-# method held in a result (`analysis.goal_seek` `solved_input`); the third is the standard
-# grammar as the engine publishes it in `number_formats()`, which the input schemas declare
-# from the version bump of SPEC-0014. A test checks them against the engine. The pattern of
+# is the standard grammar as the engine publishes it in `number_formats()`, which every input
+# schema declares (SPEC-0014 R7), also for the input of another method held in a result
+# (`analysis.goal_seek` `solved_input`). A test checks them against the engine. The pattern of
 # another format is never one of them: a result is always written in the standard grammar.
 _DECIMAL_PATTERNS = frozenset(
     {
         r"^-?\d+(\.\d+)?$",
-        r"^-?\d+(\.\d+)?([eE]\d+)?$",
         *(f["pattern"] for f in _number_formats() if f["id"] == _STANDARD),
     }
 )

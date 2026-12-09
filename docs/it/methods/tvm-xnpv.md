@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-xnpv.md
-source_hash: 22a5b6fa59ac
+source_hash: bc989f82dc18
 ---
 # Valore attuale netto di flussi datati (`tvm.xnpv`)
 
@@ -9,6 +9,11 @@ un closing, una distribuzione o un earn-out. Il tempo di ciascun flusso è la su
 dalla data di valutazione secondo la convenzione di calcolo dei giorni scelta, e il tasso è un
 tasso annuo con capitalizzazione esplicita. Con i valori di default il risultato coincide con
 quello della funzione `XNPV` dei fogli di calcolo.
+
+Versione del metodo: 2. La versione 2 modifica il contratto, non i numeri: `null` è letto come
+non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
+input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione
+dalla 0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 

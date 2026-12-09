@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-future-value.md
-source_hash: 78a0e4f0bfda
+source_hash: e59a8e470273
 ---
 # Valore futuro (`tvm.future_value`)
 
@@ -8,6 +8,11 @@ Restituisce il valore alla fine di $n$ periodi di un importo attuale e di una se
 pagamenti periodici, a un tasso per periodo, con i pagamenti alla fine di ciascun periodo
 (rendita posticipata) o all'inizio (rendita anticipata). Si usa per piani di accumulo, fondi di
 ammortamento o il saldo di un deposito con prelievi regolari.
+
+Versione del metodo: 2. La versione 2 modifica il contratto, non i numeri: `null` è letto come
+non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
+input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione
+dalla 0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 

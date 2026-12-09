@@ -50,3 +50,19 @@ mutation = "replace || with && in UnknownKeys<'_>::rounded_leaf"
 line = 247
 reason = "the early return only skips work: a decimal that fits is read unchanged and returns at same_value, and a text outside the grammar is refused, so no FM-W001 is ever reported for it"
 reviewer = "salvo8519"
+
+[[equivalent]]
+file = "crates/fairmark-core/src/dcf/engine.rs"
+function = "end_of_period"
+mutation = "replace end_of_period -> Option<Timing> with Some(Default::default())"
+line = 474
+reason = "end_of_period returns Some(Timing::EndOfPeriod), and Timing derives Default with #[default] on EndOfPeriod (types.rs), so Some(Default::default()) is the same value; it would differ only if the default variant of Timing changed"
+reviewer = "salvo8519"
+
+[[equivalent]]
+file = "crates/fairmark-core/src/ratios/debt_service.rs"
+function = "no_reserve"
+mutation = "replace no_reserve -> Option<Decimal> with Some(Default::default())"
+line = 152
+reason = "no_reserve returns Some(Decimal::ZERO), and Decimal::default() is Decimal::ZERO, so Some(Default::default()) is the same value"
+reviewer = "salvo8519"

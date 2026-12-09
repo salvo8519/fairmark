@@ -1,6 +1,6 @@
 ---
 source: methods/tv-value-driver.md
-source_hash: 4593f2692a3a
+source_hash: 46e0b9454b55
 ---
 # Valore terminale con la formula dei value driver (`tv.value_driver`)
 
@@ -10,6 +10,11 @@ deve reinvestire g / RONIC del proprio reddito operativo netto dopo le imposte (
 flusso di cassa disponibile è ciò che resta. Il metodo rende esplicita la creazione di valore:
 la crescita aggiunge valore solo quando il RONIC supera il tasso, e quando il RONIC è pari al
 tasso il valore terminale non dipende da g.
+
+Versione del metodo: 2. La versione 2 modifica il contratto, non i numeri: `null` è letto come
+non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
+input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione
+dalla 0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 

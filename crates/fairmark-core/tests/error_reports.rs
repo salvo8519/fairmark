@@ -280,10 +280,11 @@ fn statements_validation_reports_every_error() {
     bs["equity"]["negative_reserve_for_own_shares"] = json!("3");
     input["adjustments"] = json!([{
         "kind": "non_recurring",
+        "date": input["years"][0]["date"].clone(),
         "label": " ",
         "reason": "",
         "aggregate": "other_revenue_and_income",
-        "amounts": ["10"]
+        "amount": "10"
     }]);
     let r = report("statements.reorganise", &input);
     let at = |i: usize| r["errors"][i]["pointer"].as_str().unwrap().to_owned();
@@ -318,11 +319,11 @@ fn statements_reconciliation_names_both_sides() {
     assert_eq!(
         r["pointers"],
         json!([
-            "/adjustments/0/amounts/0/liability_current",
-            "/adjustments/0/amounts/0/liability"
+            "/adjustments/0/liability_current",
+            "/adjustments/0/liability"
         ])
     );
-    assert_eq!(r["pointer"], "/adjustments/0/amounts/0/liability_current");
+    assert_eq!(r["pointer"], "/adjustments/0/liability_current");
 }
 
 /// A reconciliation of the computation stops it: one error.

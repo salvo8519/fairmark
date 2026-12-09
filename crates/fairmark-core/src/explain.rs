@@ -180,15 +180,15 @@ impl DefaultApplied {
 /// Version of the envelope `{method, value, explain, diagnostics, meta}` (ADR 0014 G4): changes
 /// of `explain`, `diagnostics` or `meta` follow ADR 0014 G8 against this version, not against
 /// the method version (SPEC-0012 R4).
-pub const ENVELOPE_VERSION: u32 = 1;
+pub const ENVELOPE_VERSION: u32 = 2;
 
 /// Reproducibility metadata attached to every result.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct Meta {
     /// Version of the fairmark engine that produced the result.
     pub engine_version: String,
-    /// Version of the envelope, an integer: 1 for `{method, value, explain, diagnostics,
-    /// meta}` (ADR 0014 G4).
+    /// Version of the envelope `{method, value, explain, diagnostics, meta}`, an integer (ADR
+    /// 0014 G4): 2 since the code constraints and `number_format` of SPEC-0014 (R31).
     pub envelope_version: u32,
     /// Version of the method implementation. Bumped on any numerical change.
     pub method_version: String,
@@ -200,6 +200,10 @@ pub struct Meta {
     /// SHA-256 of the canonical input, with the documented defaults filled in: same hash +
     /// same versions = same value.
     pub input_hash: String,
+    /// The number format the decimal strings of the input were read in: the run option
+    /// `number_format`, `standard` when it is not given (SPEC-0014 R36). Not an input field: it
+    /// changes neither `input_hash` nor `defaults_applied`.
+    pub number_format: crate::number_format::NumberFormat,
     /// Arithmetic used for every operation.
     pub arithmetic: String,
     /// Documented defaults filled in because their fields were not given, in input order;

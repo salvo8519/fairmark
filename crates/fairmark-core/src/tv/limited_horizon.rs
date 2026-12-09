@@ -188,7 +188,7 @@ impl Method for LimitedHorizon {
         "Terminal value at the horizon N of a flow lasting n more periods, constant or growing, \
         plus a residual value at N + n (Italian practice); reuses the annuity factor of \
         tvm.annuity.";
-    const VERSION: &'static str = "1";
+    const VERSION: &'static str = "2";
     type Input = LimitedHorizonInput;
     type Output = LimitedHorizonOutput;
 

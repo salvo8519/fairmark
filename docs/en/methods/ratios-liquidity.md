@@ -3,6 +3,10 @@
 Answers the question "can the company pay in the short term?". Returns the current, quick and
 cash ratios, the net working capital and the treasury margin.
 
+Method version: 4. Version 4 changes the contract, not the numbers: `null` is read as not given,
+decimal strings follow the number grammar published in the input schema and it marks the amount
+fields with `x-fairmark-unit`. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
+
 ## Formula
 
 $$

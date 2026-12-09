@@ -101,7 +101,11 @@ ones, are collected before the v0.1 release: one version bump per method").
   the key have the same hash.
 - **R6** — THE ENGINE SHALL publish, in every new input schema, a type that admits `null` for
   every property that is not required, and the schema `default` keyword for every defaulted
-  field, holding the real default (G3).
+  field, holding the real default (G3). Two defaults have no keyword and are stated in the
+  field's description instead, because no constant valid against the field's own schema can
+  hold them: `/stages/*/periods` of `dcf.fcff` and `dcf.fcfe` (the value depends on the input,
+  the number of flows or lines of the stage) and `/net_financial_position` of `dcf.fcff` (the
+  default is the amount zero, while the field is an object) (decision P21).
 - **R7** — THE ENGINE SHALL publish the G7 grammar `^-?\d+(\.\d+)?([eE][+-]?\d+)?$` as the
   `pattern` of every decimal field of every new input schema. The pattern SHALL come from the
   single definition the core uses to read a decimal string, so that the schema and the reader
@@ -209,7 +213,7 @@ Contract of v2 today (`crates/fairmark-core/src/statements/input.rs`, `validate.
 | --- | --- |
 | Year order | `years` oldest first. `date` optional; without dates, the order given is taken as oldest first and a convention says so. Two consecutive dated entries must be one financial year apart, oldest first, otherwise `FM-E001` `conflict`. |
 | Adjustments | `adjustments[]` tagged by `kind`, each with `amounts`, one entry per year aligned by position with `years`. `null` means "does not apply to this year". `lease` has one `LeaseAmounts` object per year. `debt_like_provision.interest_cost` is a second positional array. The output `AppliedAdjustment.index` is the position in `adjustments`. |
-| Totals | A node with a total and parts (`NetFixedAsset`, `WithMaturity`, `Receivables`, `Equity`, `Provisions`, `Payables`, `DepreciationAndWriteDowns`, `OperatingWorkingCapital`, `ReclassifiedNetFinancialPosition`) is always an object, also for its total alone (`{"total": ...}`). |
+| Totals | A node with a total and parts (`NetFixedAsset`, `WithMaturity`, `Receivables`, `Equity`, `Provisions`, `Payables`, `PrepaymentsAndAccruedIncome`, `AccrualsAndDeferredIncome`, `DepreciationAndWriteDowns`, `OperatingWorkingCapital`, `ReclassifiedNetFinancialPosition`) is always an object, also for its total alone (`{"total": ...}`). |
 | Unit | "Currency units of the statements, one unit per call, never scaled". The unit is not stated in the input or the result. |
 | Current and non-current | Computed from a statutory year (the "beyond one year" parts). A reclassified year can give no current or non-current amounts other than the two parts of the net financial position. |
 | Write-down treatments | `write_downs_of_receivables` and `write_downs_of_fixed_assets` default to `operating` when a statutory year gives an income statement. The schema `default` of `treatments` holds `null` values that mean "not given", which G3 does not admit. |
@@ -233,14 +237,19 @@ Contract of v2 today (`crates/fairmark-core/src/statements/input.rs`, `validate.
   amount). A year with no entry has no such adjustment. With a single year and no date, entries
   omit `date`. An entry whose `date` matches no year is `FM-E001` `enum`, with the dates of the
   years in `expected`. Two entries with the same `kind`, `label` and `date` are `FM-E001`
-  `duplicate`. `label` and `reason` repeat in each year's entry (decision 6).
+  `duplicate`. An entry without `date` when the years are dated is `FM-E001` `missing`; an entry
+  with a `date` when the single year has none is `FM-E001` `conflict` between the entry's date
+  and `/years/0/date`. An entry on a reclassified year, where adjustments do not apply, is
+  refused as a whole: `FM-E001` `requires` at the entry (`/adjustments/<k>`). `label` and
+  `reason` repeat in each year's entry (decision 6, P21).
 - **R23** — THE ENGINE SHALL identify an applied adjustment in the result by `input_pointer`
   (`/adjustments/<k>`), replacing `index`.
 - **R24** — WHEN a node with a total and parts is given as a decimal instead of an object, THE
   ENGINE SHALL read it as `{"total": <decimal>}`. Every pointer that names that total in errors,
   diagnostics and `aggregate_pointer` SHALL be the pointer of the node as sent. The canonical
   input SHALL expand the shorthand, so that both spellings give the same `meta.input_hash`. The
-  shorthand applies to the nine node types listed above (decision 8).
+  shorthand applies to every node type with a total and parts, the eleven listed above (decision
+  8, P21).
 - **R25** — THE ENGINE SHALL accept an optional root field `amounts_unit`, one of `units`,
   `thousands` or `millions`, which states the unit of every amount of the input and the result.
   THE ENGINE SHALL never scale an amount. It SHALL echo the unit in `value.amounts_unit` and in
@@ -251,9 +260,17 @@ Contract of v2 today (`crates/fairmark-core/src/statements/input.rs`, `validate.
 - **R26** — THE ENGINE SHALL accept an optional `current_non_current` block in a reclassified
   balance sheet, with the fields of the current and non-current block of the result (SPEC-0005).
   It SHALL compute that block from the amounts given and list missing parts in
-  `diagnostics.not_computed`. The statements contract of #263 applies to `statements.reorganise`,
-  the only `statements.*` method in the registry. SPEC-0011 adopts it when that method is
-  written (decision 10).
+  `diagnostics.not_computed`. Every amount of the block is zero or more (`FM-E001` `sign`). When
+  the block is given, the total assets it states is checked against its parts
+  (`current_non_current_total_assets_total`) and its inventories against those of the operating
+  working capital (`current_non_current_inventories`). WHEN a reclassified year gives no block,
+  THE ENGINE SHALL list the outputs of the block in `diagnostics.not_computed` with
+  `missing_input` and the pointer where the block would go: the form can now supply them, so
+  they are not `not_applicable` (SPEC-0012 R5). The composition of the net financial position
+  stays `not_applicable`, since the reclassified form cannot supply it (decision P21).
+
+  The statements contract of #263 applies to `statements.reorganise`, the only `statements.*`
+  method in the registry. SPEC-0011 adopts it when that method is written (decision 10).
 - **R27** — THE ENGINE SHALL publish `"default": "operating"` for
   `treatments.write_downs_of_receivables` and `treatments.write_downs_of_fixed_assets`, and no
   `default` keyword holding `null` values. The default SHALL be applied and reported in
@@ -373,16 +390,16 @@ These points could look like numerical changes. Each one is left to the maintain
 | Catalogue response | none (and an optional filter) | the full catalogue | cross-channel identity (R15) |
 
 ## Acceptance criteria
-- **AC1** (R1, R2) — Property test over the golden inputs of every method: each field that is
+- [x] **AC1** (R1, R2) — Property test over the golden inputs of every method: each field that is
   not required, set to `null` in turn, gives the same envelope as the same input without the
   key, `meta.defaults_applied` included.
-- **AC2** (R3) — For every required field of every method, an input with that field `null`
+- [x] **AC2** (R3) — For every required field of every method, an input with that field `null`
   returns `FM-E001` `missing` at its pointer.
-- **AC3** (R4) — A `null` array element returns `FM-E001` `type` at the element's pointer, in
+- [x] **AC3** (R4) — A `null` array element returns `FM-E001` `type` at the element's pointer, in
   every method with an array input.
-- **AC4** (R5) — Property: `input_hash` is equal for an input and the same input with any
+- [x] **AC4** (R5) — Property: `input_hash` is equal for an input and the same input with any
   optional member set to `null`.
-- **AC5** (R6) — Conformance test over every new input schema: every property that is not
+- [x] **AC5** (R6) — Conformance test over every new input schema: every property that is not
   required admits `null`, and every documented default appears as a `default` keyword with a
   value that is not `null`.
 - [x] **AC6** (R7, R8) — Conformance corpus (`"1"`, `"-0.5"`, `"1e-1"`, `"1E+3"`, `"+0.1"`, `".1"`,
@@ -401,59 +418,66 @@ These points could look like numerical changes. Each one is left to the maintain
   codes in `expected`, on every channel.
 - [x] **AC11** (R17) — Editing an entry of the table without regenerating makes
   `scripts/docs_sync.py` fail. The generated tables list every code once.
-- **AC12** (R18, R31) — The envelope v2 schema and the outputs of `analysis.sensitivity` v3 and
+- [x] **AC12** (R18, R31) — The envelope v2 schema and the outputs of `analysis.sensitivity` v3 and
   `analysis.scenarios` v3 constrain `code` with the code patterns and the reference to
   `schemas/codes/v1.json`. That schema lists every code of the catalogue as an enum, and nothing
   else. `meta.envelope_version` is 2 in every result.
-- **AC13** (R19) — A two-year input with one date missing returns `FM-E001` `missing` at that
+- [x] **AC13** (R19) — A two-year input with one date missing returns `FM-E001` `missing` at that
   year's `date`. A one-year input without a date is accepted.
-- **AC14** (R20, R21) — Property: any permutation of the years of a dated golden input gives the
-  same `value`, except `input_pointer` and the order line of the conventions. Same dates are
-  `conflict`.
-- **AC15** (R22, R23) — Each statements golden input restated with flat adjustments gives the
+- [x] **AC14** (R20, R21) — Property: any permutation of the years of a dated golden input gives the
+  same `value`, except the pointers into the input (which keep the positions given, R21) and the
+  order line of the conventions; the comparison maps each `/years/<i>` to the date of its year.
+  Same dates are `conflict`.
+- [x] **AC15** (R22, R23) — Each statements golden input restated with flat adjustments gives the
   expected values of its v2 case. An unknown date is `enum` with the year dates; a repeated
   entry is `duplicate`.
-- **AC16** (R24) — For every node with a total, the shorthand and `{"total": ...}` give the same
-  envelope and hash; an error about the total names the node pointer.
-- **AC17** (R25) — Each value of `amounts_unit` gives the same numbers, with the unit echoed in
+- [x] **AC16** (R24) — For every node with a total, the shorthand and `{"total": ...}` give the same
+  `meta.input_hash` and the same envelope, except that a pointer naming the total names the node
+  as sent (`/<node>` for the shorthand, `/<node>/total` for the object); an error about the total
+  names the node pointer.
+- [x] **AC17** (R25) — Each value of `amounts_unit` gives the same numbers, with the unit echoed in
   `value` and in one convention line.
-- **AC18** (R26) — A reclassified year with the full block computes it; with a part missing, the
-  outputs that need it are in `not_computed` with `missing_input`.
-- **AC19** (R27) — The v3 schema carries `"default": "operating"` for both treatments; the
+- [x] **AC18** (R26) — A reclassified year with the full block computes it; with a part missing, the
+  outputs that need it are in `not_computed` with `missing_input`; without the block, its
+  outputs are `missing_input` and the composition of the net financial position
+  `not_applicable`.
+- [x] **AC19** (R27) — The v3 schema carries `"default": "operating"` for both treatments; the
   default is reported only when a statutory income statement is given.
-- **AC20** (R28, R29) — `"1.000,5"` and `"1.000.000"` return `FM-E001` `type` with the rewritten
+- [x] **AC20** (R28, R29) — `"1.000,5"` and `"1.000.000"` return `FM-E001` `type` with the rewritten
   value in the fix, which also names `number_format` `it`. Under `standard`, `"12.500"` is read
   as 12.5 and `"1.000"` as 1, each with `FM-W018` at its pointer naming the value read, the
   Italian reading (12500, 1000) and `number_format` `it`, in a statements amount and in an
   amount field of another method alike. `"0.095"`, `"1.5"`, `"12.5000"` and the JSON number
   `12.500` raise nothing; `"1.150"` given as a beta, `"8.500"` as a multiple and `"1.025"` as a
   rate raise nothing.
-- **AC34** (R29) — In every new input schema, every decimal field whose unit is a currency amount
+- [x] **AC34** (R29) — In every new input schema, every decimal field whose unit is a currency amount
   carries `x-fairmark-unit: "amount"` and no other field does; a test checks the annotation
   against the classification of the core and against the unit stated in each field's
   description. Over the golden inputs of every method, a string matching one Italian thousands
   group raises `FM-W018` exactly at the fields the annotation marks.
-- **AC21** (R30, R32) — `schemas/index.json` shows exactly one new version for each method
+- [x] **AC21** (R30, R32) — `schemas/index.json` shows exactly one new version for each method
   marked "yes" in the table, and none for the others. The migration page lists every one.
-- **AC22** (R33) — A `float` in a nested field (for example `/terminal/tv.gordon/growth`) given
+- [x] **AC22** (R33) — A `float` in a nested field (for example `/terminal/tv.gordon/growth`) given
   to `fairmark.run`, to `fairmark.run_json` and to the method helper raises one `FM-W017` at that
   pointer.
-- **AC23** (R33) — A `float` in an array element (for example `/cash_flows/2`) raises `FM-W017`
+- [x] **AC23** (R33) — A `float` in an array element (for example `/cash_flows/2`) raises `FM-W017`
   at the element's pointer.
-- **AC24** (R33) — An `int`, a `Decimal` and a `str` in the same positions raise no warning. The
+- [x] **AC24** (R33) — An `int`, a `Decimal` and a `str` in the same positions raise no warning. The
   `value` of each result equals the `value` for the same input given as the float's shortest
   decimal text, and `meta.input_hash` is the same.
-- **AC25** (R33) — Cross-channel test: the same input with the same floats gives identical
+- [x] **AC25** (R33) — Cross-channel test: the same input with the same floats gives identical
   `diagnostics.warnings` and `explain.conventions` through the Python SDK, function calling, the
   MCP server and LangChain.
 - [x] **AC26** (R35) — With `number_format` `it`: `"12.500"` = 12500, `"1.000,5"` = 1000.5,
   `"0,10"` = 0.10, `"-1.234,56"` = -1234.56, `"1000"` = 1000, each without a warning. The
   conventions contain the Italian-format line. `"1,000.5"`, `"0.095"`, `"12.50"` and `"1e-3"`
   are refused with `FM-E001` `type` and a fix.
-- **AC27** (R37) — Property over the golden inputs: rewriting every decimal string in the Italian
+- [x] **AC27** (R37) — Property over the golden inputs: rewriting every decimal string in the Italian
   grammar and running with `it` gives the same `value` and the same `meta.input_hash` as the
-  original with `standard`. Only `explain.conventions` and `meta.number_format` differ.
-- **AC28** (R34, R36) — Without the option, `meta.number_format` is `standard` and no convention
+  original with `standard`. Besides `explain.conventions` and `meta.number_format`, only what
+  names the text as written differs: FM-W018 is not raised under `it` (R29), and a warning that
+  quotes an input value quotes it as written (FM-W001).
+- [x] **AC28** (R34, R36) — Without the option, `meta.number_format` is `standard` and no convention
   line is added. JSON numbers in an input run with `it` are read as with `standard`.
 - [x] **AC29** (R34) — `number_format` `fr` (not yet a value) returns `FM-E001` `enum` with `pointer`
   `null` and `expected` `["standard", "it"]`, on every channel.
@@ -588,7 +612,8 @@ requirements and tables above.
 5. **`null` array elements:** refused in every method (R4).
 6. **Flat adjustments:** one entry per adjustment and year, keyed by `date` (R22).
 7. **Output years:** chronological, each with `input_pointer` (R21).
-8. **Node shorthand:** a decimal at the node is its total, for the nine node types (R24).
+8. **Node shorthand:** a decimal at the node is its total, for every node type with a total and
+   parts (R24).
 9. **`amounts_unit`:** optional, no default, never scales, echoed as `null` when not given
    (R25).
 10. **Reclassified current and non-current block:** fields mirror the result block, and the

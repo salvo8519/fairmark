@@ -7,7 +7,11 @@ changes the value is an input: the stages and how their flows are obtained, the 
 flows and of the rates, the timing, the terminal value and when it is discounted. A choice not
 given takes a documented default, reported in the result.
 
-Method version: 3. Version 3 replaced the single list of flows of version 2 with stages and
+Method version: 4. Version 4 changes the contract, not the numbers: `null` is read as not given,
+decimal strings follow the number grammar published in the input schema, the input schema
+publishes the defaults and it marks the amount fields with `x-fairmark-unit`. See the
+[migration from 0.1.0-alpha.1](../reference/migration.md).
+Version 3 replaced the single list of flows of version 2 with stages and
 renamed the version 2 `enterprise_value` (present values only) to `value_of_operations`; the
 version 2 examples give the same numbers in version 3. Since SPEC-0001 Decision 24 (issue
 #197), only the flows and the WACC are required: an additive change, every earlier input gives

@@ -83,7 +83,7 @@ fn npv_derivative(rate: Decimal, cash_flows: &[Decimal]) -> Result<Decimal> {
 pub struct NpvInput {
     /// Discount rate per period as a decimal fraction (0.10 = 10%).
     pub rate: Decimal,
-    /// Cash flows; the first one occurs at t = 0 (no discounting).
+    /// Cash flows in currency units; the first one occurs at t = 0 (no discounting).
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub cash_flows: Vec<Decimal>,
 }
@@ -149,7 +149,8 @@ pub fn npv(input: &NpvInput) -> Result<(NpvOutput, Explain)> {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct IrrInput {
-    /// Cash flows; the first one occurs at t = 0. Needs at least one sign change.
+    /// Cash flows in currency units; the first one occurs at t = 0. Needs at least one sign
+    /// change.
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub cash_flows: Vec<Decimal>,
     /// Starting point for Newton's method, decimal fraction per period, greater than -1
@@ -1175,7 +1176,8 @@ pub fn xirr(input: &XirrInput) -> Result<(XirrOutput, Explain)> {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct MirrInput {
-    /// Periodic cash flows; the first one occurs at t = 0. At least one positive and one negative.
+    /// Periodic cash flows in currency units; the first one occurs at t = 0. At least one
+    /// positive and one negative.
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub cash_flows: Vec<Decimal>,
     /// Rate paid on the money invested (applied to negative flows), decimal fraction per period.
@@ -1777,7 +1779,7 @@ impl Method for Npv {
     const TITLE: &'static str = "Net present value";
     const DESCRIPTION: &'static str =
         "Net present value of a cash flow series; the first flow is at t = 0.";
-    const VERSION: &'static str = "2";
+    const VERSION: &'static str = "3";
     type Input = NpvInput;
     type Output = NpvOutput;
 
@@ -1801,7 +1803,7 @@ impl Method for Irr {
         refuses inputs with more than one IRR.";
     // Version 3 (SPEC-0002 Decision of 2026-11-08, issue #190): a guess outside the rate
     // domain is refused with `FM-E003` instead of being ignored.
-    const VERSION: &'static str = "3";
+    const VERSION: &'static str = "4";
     type Input = IrrInput;
     type Output = IrrOutput;
 
@@ -1823,7 +1825,7 @@ impl Method for PresentValue {
     const DESCRIPTION: &'static str =
         "Present value of periodic flows for periods 1..n with one rate or one rate per period, \
         at end, mid or beginning of period. Returns every discount factor.";
-    const VERSION: &'static str = "1";
+    const VERSION: &'static str = "2";
     type Input = PresentValueInput;
     type Output = PresentValueOutput;
 
@@ -1845,7 +1847,7 @@ impl Method for Xnpv {
     const DESCRIPTION: &'static str =
         "Present value of dated flows at a valuation date, with explicit day count and \
         compounding (defaults as in ECMA-376 XNPV).";
-    const VERSION: &'static str = "1";
+    const VERSION: &'static str = "2";
     type Input = XnpvInput;
     type Output = XnpvOutput;
 
@@ -1869,7 +1871,7 @@ impl Method for Xirr {
         inputs with more than one rate.";
     // Version 2 (SPEC-0002 Decision of 2026-11-08, issue #190): a guess outside the rate
     // domain is refused with `FM-E003` instead of being ignored.
-    const VERSION: &'static str = "2";
+    const VERSION: &'static str = "3";
     type Input = XirrInput;
     type Output = XirrOutput;
 
@@ -1891,7 +1893,7 @@ impl Method for Mirr {
     const DESCRIPTION: &'static str =
         "Rate of return with negative flows financed at a finance rate and positive flows \
         reinvested at a reinvestment rate (ECMA-376 MIRR).";
-    const VERSION: &'static str = "1";
+    const VERSION: &'static str = "2";
     type Input = MirrInput;
     type Output = MirrOutput;
 
@@ -1912,7 +1914,7 @@ impl Method for Annuity {
     const TITLE: &'static str = "Annuity (level or growing, ordinary or due)";
     const DESCRIPTION: &'static str =
         "Present and future value of a finite series of level or growing payments.";
-    const VERSION: &'static str = "1";
+    const VERSION: &'static str = "2";
     type Input = AnnuityInput;
     type Output = AnnuityOutput;
 
@@ -1934,7 +1936,7 @@ impl Method for FutureValue {
     const DESCRIPTION: &'static str =
         "Value at the end of n periods of a present amount and a level series of payments, \
         ordinary or due, at a rate per period.";
-    const VERSION: &'static str = "1";
+    const VERSION: &'static str = "2";
     type Input = FutureValueInput;
     type Output = FutureValueOutput;
 
@@ -1955,7 +1957,7 @@ impl Method for Perpetuity {
     const TITLE: &'static str = "Perpetuity (level or growing)";
     const DESCRIPTION: &'static str =
         "Present value of a level or growing perpetuity (Gordon), ordinary or due.";
-    const VERSION: &'static str = "1";
+    const VERSION: &'static str = "2";
     type Input = PerpetuityInput;
     type Output = PerpetuityOutput;
 
@@ -2574,7 +2576,7 @@ mod tests {
     /// The guess check is a contract change: new method versions (ADR 0009).
     #[test]
     fn the_guess_check_is_a_new_method_version() {
-        assert_eq!((Irr::VERSION, Xirr::VERSION), ("3", "2"));
+        assert_eq!((Irr::VERSION, Xirr::VERSION), ("4", "3"));
     }
 
     /// Issue #190: a guess outside the domain of the rate is refused before iterating, with

@@ -747,6 +747,49 @@ impl FairmarkError {
         })
     }
 
+    /// The error with every text that names a field, its report and its message, rewritten by
+    /// `rename`: `statements.reorganise` names a node given as one decimal by the node's own
+    /// pointer, never by the pointer of its total (SPEC-0014 R24).
+    pub(crate) fn rename_pointers(self, rename: &dyn Fn(&str) -> String) -> Self {
+        let all = |v: Vec<String>| v.iter().map(|p| rename(p)).collect::<Vec<_>>();
+        match self {
+            Self::Several(several) => Self::Several(Box::new(Several(
+                several
+                    .0
+                    .into_iter()
+                    .map(|e| e.rename_pointers(rename))
+                    .collect(),
+            ))),
+            Self::Detailed(d) => {
+                let Detailed { error, details } = *d;
+                Self::Detailed(Box::new(Detailed {
+                    error: error.rename_pointers(rename),
+                    details: Details {
+                        pointer: details.pointer.as_deref().map(rename),
+                        pointers: all(details.pointers),
+                        reason: details.reason,
+                        expected: details.expected,
+                        fix: details.fix.as_deref().map(rename),
+                        missing_any_of: details.missing_any_of.into_iter().map(all).collect(),
+                        reads: all(details.reads),
+                    },
+                }))
+            }
+            Self::InvalidInput(message) => Self::InvalidInput(rename(&message)),
+            Self::StatementsDoNotReconcile(r) => {
+                let r = *r;
+                Self::StatementsDoNotReconcile(Box::new(Reconciliation {
+                    left_name: rename(&r.left_name),
+                    right_name: rename(&r.right_name),
+                    fix: rename(&r.fix),
+                    pointers: all(r.pointers),
+                    ..r
+                }))
+            }
+            other => other,
+        }
+    }
+
     fn with(self, f: impl FnOnce(&mut Details)) -> Self {
         match self {
             Self::Detailed(mut d) => {
@@ -1068,6 +1111,7 @@ impl FairmarkError {
 #[schemars(rename = "FairmarkErrorEntry")]
 pub struct ErrorEntry {
     /// Stable error code, for example `FM-E004` (see the errors reference).
+    #[schemars(schema_with = "crate::codes::error_code_schema")]
     pub code: &'static str,
     /// What is wrong and, where known, how to fix it.
     pub message: String,
@@ -1131,6 +1175,7 @@ pub struct ErrorResponse {
 #[schemars(rename = "ErrorReport")]
 pub struct CompactErrorReport {
     /// Stable error code, for example `FM-E004` (see the errors reference).
+    #[schemars(schema_with = "crate::codes::error_code_schema")]
     pub code: &'static str,
     /// What is wrong and, where known, how to fix it.
     pub message: String,
@@ -1359,6 +1404,31 @@ pub(crate) mod samples {
 
 #[cfg(test)]
 mod tests {
+    /// SPEC-0014 R24: `rename_pointers` rewrites every text of a reconciliation that can name a
+    /// field (both sides, the fix, the pointers), so that a node given as one decimal is never
+    /// named by its total (mutants of PR #450).
+    #[test]
+    fn rename_pointers_rewrites_every_text_of_a_reconciliation() {
+        use super::{FairmarkError, Reconciliation};
+        let e = FairmarkError::StatementsDoNotReconcile(Box::new(Reconciliation {
+            left_name: "left (`/n/total`)".to_owned(),
+            left: rust_decimal::Decimal::ONE,
+            right_name: "right (`/n/total`)".to_owned(),
+            right: rust_decimal::Decimal::ZERO,
+            difference: rust_decimal::Decimal::ONE,
+            fix: "correct `/n/total`".to_owned(),
+            pointers: vec!["/n/total".to_owned()],
+        }))
+        .rename_pointers(&|t: &str| t.replace("/n/total", "/n"));
+        let FairmarkError::StatementsDoNotReconcile(r) = e else {
+            panic!("a reconciliation")
+        };
+        assert_eq!(r.left_name, "left (`/n`)");
+        assert_eq!(r.right_name, "right (`/n`)");
+        assert_eq!(r.fix, "correct `/n`");
+        assert_eq!(r.pointers, ["/n"]);
+    }
+
     /// The fix of each custom refusal is its own guidance, never empty (review of SPEC-0014
     /// PR 2: the fixes are read by `refine` and reach the report).
     #[test]

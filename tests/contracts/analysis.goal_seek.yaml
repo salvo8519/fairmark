@@ -32,7 +32,7 @@ conventions:
     target: '0'
     bracket: ['0', '1']
   expect:
-  - inner method tvm.npv version 2
+  - inner method tvm.npv version 3
   - Brent's method
   - bracket [0, 1] given by the caller; no automatic search
   - "stop when |output − target| ≤ 0.000000001 (absolute, in output units), the default"

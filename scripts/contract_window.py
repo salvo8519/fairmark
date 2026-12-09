@@ -4,6 +4,7 @@
     uv run --no-sync python scripts/contract_window.py golden
     uv run --no-sync python scripts/contract_window.py values
     uv run --no-sync python scripts/contract_window.py compare
+    uv run --no-sync python scripts/contract_window.py restate <golden files>
 
 Read-only: the script writes only into `specs/0014-contract-window/`, and `compare` writes
 nothing.
@@ -21,7 +22,15 @@ nothing.
   `value` by pointer, the warnings, outputs not computed, checks, defaults applied and error
   reports, in sorted order.
 - `compare` runs every golden case again and compares with `values-before.json`; it exits with
-  status 1 on any difference and lists them.
+  status 1 on any difference and lists them. Pointers into a statements input recorded before
+  the restatement are mapped to their v3 position first (`restate_pointer`), and the differences
+  authorised by the maintainer are listed in `AUTHORISED`, so only an unexplained difference
+  fails.
+- `restate` rewrites the named statements golden files from input v2 to input v3 (T42, R22,
+  R23): flat adjustment entries in the convention of `flat_adjustments`, each with the date of
+  its year, and every pointer of the expectations mapped to its v3 position. It edits golden
+  files: run it only on files approved under G1 (AGENTS.md, "How an approved golden change is
+  made"). Expected values are not touched.
 
 Golden inputs reach the engine as JSON text, as the Rust golden runner sends them: YAML dates
 stay text and YAML numbers stay JSON numbers.
@@ -34,6 +43,7 @@ import copy
 import hashlib
 import json
 import re
+import subprocess
 import sys
 from collections import Counter
 from collections.abc import Callable, Iterator
@@ -375,6 +385,145 @@ def flat_adjustments(data: dict[str, Json]) -> dict[str, str]:
                 )
             entry += 1
     return mapping
+
+
+_V2_POINTER = re.compile(r"^/adjustments/(\d+)(?:/(amounts|interest_cost)/(\d+)(/.*)?)?$")
+
+
+@dataclass
+class Restated:
+    """A statements input in v3 and where each v2 adjustment went."""
+
+    data: dict[str, Json]
+    # (adjustment k, year i) -> entry e
+    entries: dict[tuple[int, int], int]
+    # entry e -> True when its amount object became the entry (lease)
+    objects: dict[int, bool]
+    # (adjustment k, year i) amounts with no year to date them
+    undated: list[tuple[int, int]]
+
+
+def restate_input(data: dict[str, Json]) -> Restated:
+    """The v3 input of a v2 statements input (R22): one entry per adjustment and year.
+
+    The order is the convention of `flat_adjustments`. An entry carries the date of its year,
+    and no date when the single year has none. The v2 fields of an adjustment other than
+    `amounts` and `interest_cost` are kept; a scalar amount becomes `amount`, a lease amount
+    object gives its fields to the entry, and `interest_cost/<i>` becomes `interest_cost`."""
+    years = data.get("years")
+    years = years if isinstance(years, list) else []
+    dates = [y.get("date") if isinstance(y, dict) else None for y in years]
+    out = {k: v for k, v in data.items() if k != "adjustments"}
+    restated = Restated(out, {}, {}, [])
+    adjustments = data.get("adjustments")
+    if not isinstance(adjustments, list):
+        if adjustments is not None:
+            out["adjustments"] = adjustments
+        return restated
+    entries: list[dict[str, Json]] = []
+    for k, adjustment in enumerate(adjustments):
+        common = {
+            key: value
+            for key, value in adjustment.items()
+            if key not in {"kind", "label", "reason", "amounts", "interest_cost"}
+        }
+        costs = adjustment.get("interest_cost") or []
+        for i, amount in enumerate(adjustment.get("amounts") or []):
+            if amount is None:
+                continue
+            entry: dict[str, Json] = {"kind": adjustment["kind"]}
+            if i >= len(dates):
+                restated.undated.append((k, i))
+            elif dates[i]:
+                entry["date"] = dates[i]
+            entry["label"] = adjustment.get("label")
+            entry["reason"] = adjustment.get("reason")
+            entry.update(common)
+            restated.objects[len(entries)] = isinstance(amount, dict)
+            if isinstance(amount, dict):
+                entry.update(amount)
+            else:
+                entry["amount"] = amount
+            if i < len(costs) and costs[i] is not None:
+                entry["interest_cost"] = costs[i]
+            restated.entries[(k, i)] = len(entries)
+            entries.append(entry)
+    out["adjustments"] = entries
+    return restated
+
+
+def restate_pointer(pointer: str, restated: Restated, year: int | None) -> str:
+    """The v3 position of a pointer into a v2 statements input; other text is returned as is.
+
+    A bare `/adjustments/<k>` names the entry of the year `year` (the input position of the
+    year the expectation is about); without a year it stays as is when ambiguous."""
+    match = _V2_POINTER.match(pointer)
+    if not match:
+        return pointer
+    k, part, i, rest = match.groups()
+    if part is None:
+        found = [e for (kk, ii), e in restated.entries.items() if kk == int(k)]
+        if year is not None and (int(k), year) in restated.entries:
+            return f"/adjustments/{restated.entries[(int(k), year)]}"
+        return f"/adjustments/{found[0]}" if len(found) == 1 else pointer
+    e = restated.entries.get((int(k), int(i)))
+    if e is None:
+        return pointer
+    if part == "interest_cost":
+        return f"/adjustments/{e}/interest_cost"
+    if restated.objects[e]:
+        return f"/adjustments/{e}{rest or ''}"
+    return f"/adjustments/{e}/amount{rest or ''}"
+
+
+_YEAR = re.compile(r"/years/(\d+)/")
+_APPLIED_INDEX = re.compile(r"^(.*/adjustments_applied/\d+)/index$")
+
+
+def restate_expectations(node: Json, restated: Restated, key: str = "") -> Json:
+    """Every pointer in an expectation, keys included, mapped to its v3 position (R23)."""
+    year_match = _YEAR.search(key + "/")
+    year = int(year_match.group(1)) if year_match else None
+    if isinstance(node, dict):
+        out: dict[str, Json] = {}
+        for k, v in node.items():
+            text = str(k)
+            index = _APPLIED_INDEX.match(text)
+            if index and isinstance(v, int):
+                y = _YEAR.search(text + "/")
+                pointer = restate_pointer(
+                    f"/adjustments/{v}", restated, int(y.group(1)) if y else None
+                )
+                out[f"{index.group(1)}/input_pointer"] = pointer
+                continue
+            new_key = restate_pointer(text, restated, year) if text.startswith("/") else k
+            out[new_key] = restate_expectations(v, restated, text if text.startswith("/") else key)
+        return out
+    if isinstance(node, list):
+        return [restate_expectations(v, restated, key) for v in node]
+    if isinstance(node, str):
+        return restate_pointer(node, restated, year)
+    return node
+
+
+def restate_case(case: dict[str, Json]) -> tuple[dict[str, Json], Restated]:
+    """A v2 statements golden case in v3: input restated, expectations remapped."""
+    restated = restate_input(case["input"])
+    out: dict[str, Json] = {}
+    for section, value in case.items():
+        if section == "input":
+            out[section] = restated.data
+        elif section.startswith("expect"):
+            out[section] = restate_expectations(value, restated)
+        else:
+            out[section] = value
+    return out, restated
+
+
+def dump_case(case: dict[str, Json]) -> str:
+    """A golden case as YAML, in the style of the earlier golden migrations."""
+    text: str = yaml.safe_dump(case, sort_keys=False, allow_unicode=True, width=100)
+    return text
 
 
 def statements_findings(data: Json) -> dict[str, list[str]]:
@@ -720,6 +869,124 @@ def differences(before: dict[str, Json], after: dict[str, Json]) -> list[str]:
                 out += [f"{name}: {part} added: {e}" for e in y if e not in x]
             else:
                 out.append(f"{name}: {part}: {json.dumps(x)} -> {json.dumps(y)}")
+    return out
+
+
+# Differences of `compare` authorised by the maintainer, by golden file, with their decision.
+AUTHORISED: dict[str, tuple[str, set[str]]] = {
+    "tests/golden/dcf.free_cash_flows/full-precision-rate-form.yaml": (
+        "FM-W018, PR 2 (#440), recorded after values-before.json",
+        {
+            "tests/golden/dcf.free_cash_flows/full-precision-rate-form.yaml: warnings added: "
+            "FM-W018 /periods/0/other_adjustments/0/value"
+        },
+    ),
+    "tests/golden/statements.reorganise/error-adjustment-on-reclassified.yaml": (
+        "G1 restatement authorised on 2026-12-06; R22: an entry on a reclassified year is "
+        "refused as a whole, at the entry; no expected value of the file changes",
+        {
+            "tests/golden/statements.reorganise/error-adjustment-on-reclassified.yaml: error: "
+            '{"code": "FM-E001", "errors": ["FM-E001 /adjustments/0/amount requires"]} -> '
+            '{"code": "FM-E001", "errors": ["FM-E001 /adjustments/0 requires"]}'
+        },
+    ),
+}
+
+# Decision P21 (R26): a reclassified year without the current and non-current block reports
+# the outputs of the block `missing_input`, where v2 reported them `not_applicable`.
+P21_BLOCK = re.compile(
+    rf"^(tests/golden/{STATEMENTS}/[^:]+): not_computed "
+    r"(removed|added): (\S+/current_non_current/\w+) (not_applicable|missing_input)$"
+)
+
+
+def p21_pairs(lines: list[str]) -> tuple[dict[str, int], list[str]]:
+    """The reason codes P21 changes, by file, and the lines it does not explain.
+
+    A change is P21 only as a pair on one pointer: `not_applicable` removed and `missing_input`
+    added. A lone line, or a pair in the other direction, is an unexplained difference."""
+    seen: dict[tuple[str, str], set[tuple[str, str]]] = {}
+    rest = []
+    for line in lines:
+        match = P21_BLOCK.match(line)
+        if match:
+            name, change, pointer, code = match.groups()
+            seen.setdefault((name, pointer), set()).add((change, code))
+        else:
+            rest.append(line)
+    counts: dict[str, int] = {}
+    for (name, pointer), changes in sorted(seen.items()):
+        if changes == {("removed", "not_applicable"), ("added", "missing_input")}:
+            counts[name] = counts.get(name, 0) + 1
+        else:
+            rest += [
+                f"{name}: not_computed {change}: {pointer} {code}"
+                for change, code in sorted(changes)
+            ]
+    return counts, rest
+
+
+def added_on_branch(root: Path, base: str) -> set[str]:
+    """Golden files added on the branch since `base`: they have no earlier value to compare."""
+    listed = subprocess.run(
+        [
+            "git",
+            "diff",
+            "--name-only",
+            "--no-renames",
+            "--diff-filter=A",
+            f"{base}...HEAD",
+            "--",
+            "tests/golden",
+        ],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return set(listed.stdout.split())
+
+
+# Golden cases that v3 cannot express as they were, replaced by a new case under a new name
+# (decision P21): old file -> new file. `compare` cannot match their values and lists them.
+_S = f"tests/golden/{STATEMENTS}"
+REPLACED = {
+    f"{_S}/error-dates-newest-first.yaml": f"{_S}/dates-newest-first.yaml",
+    f"{_S}/error-amounts-length.yaml": f"{_S}/error-adjustment-unknown-date.yaml",
+    # PR 2 (#440), authorised by the maintainer: null reads as absent.
+    "tests/golden/dcf.fcff/error-explicit-null-timing.yaml": (
+        "tests/golden/dcf.fcff/defaults-null-timing-reads-as-absent.yaml"
+    ),
+}
+
+
+def _base_case(root: Path, base: str, name: str) -> dict[str, Json] | None:
+    shown = subprocess.run(
+        ["git", "show", f"{base}:{name}"], cwd=root, capture_output=True, text=True, check=False
+    )
+    if shown.returncode != 0:
+        return None
+    case: dict[str, Json] = yaml.load(shown.stdout, Loader=_Loader)
+    return case
+
+
+def restated_before(root: Path, base: str, before: dict[str, Json]) -> dict[str, Json]:
+    """`values-before.json` with every pointer into a v2 statements input at its v3 position."""
+    out = copy.deepcopy(before)
+    for name, snap in out["files"].items():
+        case = _base_case(root, base, name) if f"/{STATEMENTS}/" in name else None
+        if case is None or not case["input"].get("adjustments"):
+            continue
+        restated = restate_input(case["input"])
+
+        def mapped(line: str, r: Restated = restated) -> str:
+            return " ".join(restate_pointer(token, r, None) for token in line.split(" "))
+
+        for part, value in snap.items():
+            if isinstance(value, list):
+                snap[part] = sorted(mapped(line) for line in value)
+            elif part == "error":
+                value["errors"] = sorted(mapped(line) for line in value["errors"])
     return out
 
 
@@ -1147,9 +1414,89 @@ def write(root: Path, name: str, text: str) -> None:
     print(f"wrote {rel(root, target)}")
 
 
+SPEC = Path("specs/0014-contract-window/spec.md")
+
+
+def version_table(spec_text: str) -> dict[str, tuple[str, str]]:
+    """``{method: (now, next)}`` from the version table of R30, the envelope under
+    ``"envelope"``."""
+    table: dict[str, tuple[str, str]] = {}
+    for line in spec_text.splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) != 5 or not cells[1].isdigit() or not cells[2].isdigit():
+            continue
+        names = re.findall(r"`([a-z_]+\.[a-z_]+)`", cells[0])
+        if cells[0] == "Envelope":
+            names = ["envelope"]
+        for name in names:
+            table[name] = (cells[1], cells[2])
+    return table
+
+
+def version_findings(
+    table: dict[str, tuple[str, str]], before: dict[str, Json], after: dict[str, Json]
+) -> list[str]:
+    """Differences between the versions of ``after`` (an index of ``schemas/``) and R30, with
+    ``before`` the index the window started from (AC21): one new version for each method of the
+    table that moves, none for the others, the envelope 1 to 2 and the code catalogue at 1."""
+    found: list[str] = []
+    methods_before: dict[str, Json] = before["methods"]  # type: ignore[assignment]
+    methods_after: dict[str, Json] = after["methods"]  # type: ignore[assignment]
+    for method in sorted(set(methods_before) | set(methods_after)):
+        old = methods_before.get(method, {}).get("current")  # type: ignore[union-attr]
+        new = methods_after.get(method, {}).get("current")  # type: ignore[union-attr]
+        if method not in table:
+            if old != new:
+                found.append(f"{method}: {old} -> {new}, not in the table of R30")
+            continue
+        now, next_ = table[method]
+        if old != now:
+            found.append(f"{method}: the window starts from {old}, the table says {now}")
+        if new != next_:
+            found.append(f"{method}: version {new}, the table says {next_}")
+        added = set(methods_after.get(method, {}).get("versions", {})) - set(  # type: ignore[union-attr]
+            methods_before.get(method, {}).get("versions", {})  # type: ignore[union-attr]
+        )
+        if len(added) != (0 if now == next_ else 1):
+            found.append(f"{method}: new versions {sorted(added)}")
+    for name, want in (("envelope", table.get("envelope", ("1", "2"))[1]), ("codes", "1")):
+        got = after[name]["current"]  # type: ignore[index]
+        if got != want:
+            found.append(f"{name}: version {got}, expected {want}")
+    return found
+
+
+def window_findings(table: dict[str, tuple[str, str]], index: dict[str, Json]) -> list[str]:
+    """What the window left in `schemas/index.json` that must hold for good (AC21, gate).
+
+    Every method of the table of R30 keeps the snapshots of its version before and after the
+    window, and is at its version after the window or a later one; the envelope likewise. Unlike
+    `versions`, this needs no earlier commit and stays true after later version bumps."""
+    found: list[str] = []
+    entries: dict[str, Json] = dict(index["methods"])  # type: ignore[arg-type]
+    entries["envelope"] = index["envelope"]
+    for name, (now, next_) in sorted(table.items()):
+        entry = entries.get(name)
+        if not isinstance(entry, dict):
+            found.append(f"{name}: in the table of R30, not in schemas/index.json")
+            continue
+        known = set(entry["versions"])  # type: ignore[arg-type]
+        missing = sorted({now, next_} - known)
+        if missing:
+            found.append(f"{name}: no snapshot of version {', '.join(missing)}")
+        if int(str(entry["current"])) < int(next_):
+            found.append(f"{name}: version {entry['current']}, below {next_} of the window")
+    return found
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("command", choices=["inventory", "golden", "values", "compare"])
+    parser.add_argument(
+        "command",
+        choices=["inventory", "golden", "values", "compare", "versions", "window", "restate"],
+    )
+    parser.add_argument("files", nargs="*", type=Path, help="golden files for `restate`")
+    parser.add_argument("--base", default="origin/main", help="ref the window starts from")
     parser.add_argument("--root", type=Path, default=ROOT)
     args = parser.parse_args(argv)
     root: Path = args.root
@@ -1165,18 +1512,76 @@ def main(argv: list[str] | None = None) -> int:
         impact = golden_impact(root, current_schemas(root))
         write(root, "golden-impact.json", dump(impact))
         write(root, "golden-impact.md", render_golden(impact))
+    elif args.command == "window":
+        index = json.loads((root / "schemas" / "index.json").read_text(encoding="utf-8"))
+        table = version_table((root / SPEC).read_text(encoding="utf-8"))
+        found = window_findings(table, index)
+        for line in found:
+            print(line)
+        if found:
+            return 1
+        print(f"contract window held: {len(table)} entries of R30 at or above their version")
+    elif args.command == "versions":
+        before = json.loads(
+            subprocess.run(
+                ["git", "show", f"{args.base}:schemas/index.json"],
+                cwd=root,
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout
+        )
+        after = json.loads((root / "schemas" / "index.json").read_text(encoding="utf-8"))
+        table = version_table((root / SPEC).read_text(encoding="utf-8"))
+        found = version_findings(table, before, after)
+        for line in found:
+            print(line)
+        if found:
+            print(f"{len(found)} differences from the version table of R30")
+            return 1
+        print(f"versions as R30: {len(table) - 1} methods in the table, envelope 2, codes 1")
+    elif args.command == "restate":
+        for path in args.files:
+            case, restated = restate_case(load_case(path))
+            if restated.undated:
+                print(f"{path}: amounts with no year to date them: {restated.undated}")
+                return 1
+            path.write_text(dump_case(case), encoding="utf-8", newline="\n")
+            print(f"{path}: {len(restated.entries)} adjustment entries")
     elif args.command == "values":
         write(root, "values-before.json", dump(collect_values(root)))
     else:
         before = json.loads((root / OUT / "values-before.json").read_text(encoding="utf-8"))
+        before = restated_before(root, args.base, before)
         after = collect_values(root)
-        found = differences(before, after)
+        for old, new in REPLACED.items():
+            if before["files"].pop(old, None) is not None and after["files"].pop(new, None):
+                print(f"replaced: {old} -> {new}")
+        new = added_on_branch(root, args.base) - set(REPLACED.values())
+        for name in sorted(new & set(after["files"])):
+            print(f"new on this branch, no earlier value: {name}")
+            after["files"].pop(name)
+        found = []
+        p21, lines = p21_pairs(differences(before, after))
+        for name, count in p21.items():
+            print(f"authorised (decision P21): {name}: {count} outputs of the block of R26")
+        for line in lines:
+            name = line.split(":", 1)[0]
+            decision, lines = AUTHORISED.get(name, ("", set()))
+            if line in lines:
+                print(f"authorised ({decision}): {line}")
+            else:
+                found.append(line)
         for line in found:
             print(line)
         leaves_ = sum(len(f.get("value", {})) for f in after["files"].values())
         if found:
             print(f"{len(found)} differences from values-before.json")
             return 1
+        print(
+            f"decision P21: {sum(p21.values())} outputs in {len(p21)} files moved from "
+            "not_applicable to missing_input"
+        )
         print(f"identical: {len(after['files'])} golden files, {leaves_} decimal leaves of value")
     return 0
 

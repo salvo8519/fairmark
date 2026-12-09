@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-perpetuity.md
-source_hash: 1a18088f4486
+source_hash: 468638dfaff8
 ---
 # Rendita perpetua (`tvm.perpetuity`)
 
@@ -9,6 +9,11 @@ crescente a un tasso costante inferiore al tasso di attualizzazione. La rendita 
 crescente è il modello di crescita di Gordon, usato per il valore terminale e per il valore di
 flussi di dividendi stabili. I pagamenti iniziano alla fine del primo periodo (posticipata)
 oppure immediatamente (anticipata).
+
+Versione del metodo: 2. La versione 2 modifica il contratto, non i numeri: `null` è letto come
+non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
+input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione
+dalla 0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 

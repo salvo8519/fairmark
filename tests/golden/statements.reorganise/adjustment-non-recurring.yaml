@@ -105,23 +105,23 @@ input:
     derivative_liabilities: financial_liability
   adjustments:
   - kind: non_recurring
+    date: '2024-12-31'
     label: Gain on the sale of a plant
     reason: Exceptional in size and incidence (art. 2427 n. 13)
     aggregate: other_revenue_and_income
-    amounts:
-    - '20000'
+    amount: '20000'
   - kind: non_recurring
+    date: '2024-12-31'
     label: Restructuring consultancy
     reason: One-off reorganisation (art. 2427 n. 13)
     aggregate: services
-    amounts:
-    - '44000'
+    amount: '44000'
   - kind: non_recurring
+    date: '2024-12-31'
     label: Impairment of an idle plant
     reason: One-off write-down (art. 2427 n. 13)
     aggregate: write_downs_of_fixed_assets
-    amounts:
-    - '20000'
+    amount: '20000'
 expect:
   /years/0/income_statement/revenue: '5000000'
   /years/0/income_statement/value_of_production: '5080000'
@@ -146,29 +146,29 @@ expect:
   /years/0/income_statement/reconciliations/operating_profit/start: '266000'
   /years/0/income_statement/reconciliations/operating_profit/lines/0/label: Gain on the sale of a plant
     (non-recurring part of A5)
-  /years/0/income_statement/reconciliations/operating_profit/lines/0/source_pointers/0: /adjustments/0/amounts/0
+  /years/0/income_statement/reconciliations/operating_profit/lines/0/source_pointers/0: /adjustments/0/amount
   /years/0/income_statement/reconciliations/operating_profit/lines/0/amount: '-20000'
   /years/0/income_statement/reconciliations/operating_profit/lines/1/label: Restructuring consultancy
     (non-recurring part of B7)
-  /years/0/income_statement/reconciliations/operating_profit/lines/1/source_pointers/0: /adjustments/1/amounts/0
+  /years/0/income_statement/reconciliations/operating_profit/lines/1/source_pointers/0: /adjustments/1/amount
   /years/0/income_statement/reconciliations/operating_profit/lines/1/amount: '44000'
   /years/0/income_statement/reconciliations/operating_profit/lines/2/label: Impairment of an idle plant
     (non-recurring part of B10 c)
-  /years/0/income_statement/reconciliations/operating_profit/lines/2/source_pointers/0: /adjustments/2/amounts/0
+  /years/0/income_statement/reconciliations/operating_profit/lines/2/source_pointers/0: /adjustments/2/amount
   /years/0/income_statement/reconciliations/operating_profit/lines/2/amount: '20000'
   /years/0/income_statement/reconciliations/operating_profit/end: '310000'
   /years/0/income_statement/reconciliations/profit_before_financing_and_taxes/start: '266000'
   /years/0/income_statement/reconciliations/profit_before_financing_and_taxes/lines/0/label: Gain on the
     sale of a plant (non-recurring part of A5)
-  /years/0/income_statement/reconciliations/profit_before_financing_and_taxes/lines/0/source_pointers/0: /adjustments/0/amounts/0
+  /years/0/income_statement/reconciliations/profit_before_financing_and_taxes/lines/0/source_pointers/0: /adjustments/0/amount
   /years/0/income_statement/reconciliations/profit_before_financing_and_taxes/lines/0/amount: '-20000'
   /years/0/income_statement/reconciliations/profit_before_financing_and_taxes/lines/1/label: Restructuring
     consultancy (non-recurring part of B7)
-  /years/0/income_statement/reconciliations/profit_before_financing_and_taxes/lines/1/source_pointers/0: /adjustments/1/amounts/0
+  /years/0/income_statement/reconciliations/profit_before_financing_and_taxes/lines/1/source_pointers/0: /adjustments/1/amount
   /years/0/income_statement/reconciliations/profit_before_financing_and_taxes/lines/1/amount: '44000'
   /years/0/income_statement/reconciliations/profit_before_financing_and_taxes/lines/2/label: Impairment
     of an idle plant (non-recurring part of B10 c)
-  /years/0/income_statement/reconciliations/profit_before_financing_and_taxes/lines/2/source_pointers/0: /adjustments/2/amounts/0
+  /years/0/income_statement/reconciliations/profit_before_financing_and_taxes/lines/2/source_pointers/0: /adjustments/2/amount
   /years/0/income_statement/reconciliations/profit_before_financing_and_taxes/lines/2/amount: '20000'
   /years/0/income_statement/reconciliations/profit_before_financing_and_taxes/lines/3/label: C15, income
     from equity investments (investing result)
