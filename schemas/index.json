@@ -47,7 +47,7 @@
           "file": "analysis.goal_seek/v3.json",
           "introduced_in": "unreleased",
           "output_file": "analysis.goal_seek/v3.output.json",
-          "output_sha256": "fcbed5d0d3f725d169efc901a7b69bacb0dfaaa468770dbf390145ad0b9d2f44",
+          "output_sha256": "89a995f213564a9f01172b5c02c1278bc8d014fa77c133498eb729982011fe36",
           "sha256": "56215630aaa32d13537b860f726deb010c4a7d486d1e09abc028e06cfcb0ec53"
         }
       }

@@ -53,7 +53,7 @@
       "type": "string"
     },
     "solved_input": {
-      "description": "Input of the inner method at the solution (the variable written as a decimal string).\nRunning the inner method on it reproduces `inner_value` and its full explain. Its schema\nis the input schema of the method whose id is at `/inner_method/id`, relative to\nthis object (`x-fairmark-input-of`).",
+      "description": "Input of the inner method at the solution, every decimal written as a decimal string\n(the variable included), whether the base input wrote it as a JSON number or a string.\nRunning the inner method on it reproduces `inner_value` and its full explain. Its schema\nis the input schema of the method whose id is at `/inner_method/id`, relative to\nthis object (`x-fairmark-input-of`).",
       "x-fairmark-input-of": "/inner_method/id"
     },
     "tolerance": {
