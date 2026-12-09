@@ -1,0 +1,60 @@
+{
+  "$schema": "https://raw.githubusercontent.com/modelcontextprotocol/mcpb/main/schemas/mcpb-manifest-v0.4.schema.json",
+  "manifest_version": "0.4",
+  "name": "fairmark",
+  "display_name": "Fairmark",
+  "description": "Deterministic valuation engine: NPV, IRR, DCF and more, computed locally with exact decimal arithmetic and a full audit trail.",
+  "long_description": "Fairmark exposes every valuation method of its engine as a tool: the model extracts the inputs, Fairmark computes the result on this computer and returns it with every intermediate step (explain). Calculations run locally and Fairmark sends no data anywhere. The numbers you write in the conversation are still part of your conversation with Claude. Results are calculations, not advice: see the disclaimer at https://salvo8519.github.io/fairmark/disclaimer/.",
+  "author": {
+    "name": "The Fairmark Authors",
+    "url": "https://github.com/salvo8519/fairmark"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/salvo8519/fairmark"
+  },
+  "homepage": "https://github.com/salvo8519/fairmark",
+  "documentation": "https://salvo8519.github.io/fairmark/guides/claude-desktop/",
+  "support": "https://github.com/salvo8519/fairmark/issues",
+  "icon": "icon.png",
+  "server": {
+    "type": "uv",
+    "entry_point": "src/server.py",
+    "mcp_config": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "${__dirname}",
+        "src/server.py",
+        "--number-format",
+        "${user_config.number_format}"
+      ]
+    }
+  },
+  "tools_generated": true,
+  "keywords": [
+    "valuation",
+    "finance",
+    "dcf",
+    "npv",
+    "irr",
+    "deterministic"
+  ],
+  "license": "Apache-2.0",
+  "compatibility": {
+    "platforms": [
+      "darwin",
+      "win32"
+    ]
+  },
+  "user_config": {
+    "number_format": {
+      "type": "string",
+      "title": "Number format",
+      "description": "Format of the decimal numbers in every calculation: standard (1000.5) or it (Italian, 1.000,5). Any other value stops the extension at start.",
+      "default": "standard",
+      "required": false
+    }
+  }
+}
