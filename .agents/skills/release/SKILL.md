@@ -13,7 +13,11 @@ description: Prepare a Fairmark release — readiness, version bump, release not
 2. `uv run python scripts/version.py bump <major|minor|patch|X.Y.Z[-rc.N]>`: the single
    source of the version; Python's version is derived from it.
 3. `uv run towncrier build --version X.Y.Z --yes` (functional release notes from `changes/`),
-   then review the text with the maintainer: it is what users read.
+   then, for each language with release notes,
+   `uv run towncrier build --config i18n/<lang>.towncrier.toml --dir . --version X.Y.Z --yes`
+   (`RELEASE_NOTES.<lang>.md` from `changes/<lang>/`, ADR 0011). Review every text with the
+   maintainer: it is what users read. `uv run python scripts/release_notes.py X.Y.Z
+   --translations` prints the translated sections for the release pull request body.
 4. `uv run just check`.
 5. `uv run git-cliff --tag vX.Y.Z --output CHANGELOG.md` (technical changelog), then open a
    `chore(release): x.y.z` PR.
