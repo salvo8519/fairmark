@@ -39,6 +39,7 @@ pub mod rates;
 pub mod ratios;
 mod reading;
 pub mod registry;
+mod schema;
 pub mod series;
 pub mod solver;
 pub mod statements;

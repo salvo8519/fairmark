@@ -22,7 +22,7 @@ conventions:
     scenarios:
     - {name: lower, overrides: [{pointer: /rate, value: '0.05'}]}
   expect:
-  - inner method tvm.npv version 2
+  - inner method tvm.npv version 3
   - inputs a scenario does not change keep their base value
   - relative delta is null when the base output is zero
   - the overrides are written into the inner input as decimal strings

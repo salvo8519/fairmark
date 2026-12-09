@@ -296,7 +296,7 @@ impl Method for Fcfe {
         interests; no net financial position, debt is in the flows. The terminal value may \
         also be given as an amount, or none. The minimal input is a list of FCFE and one cost \
         of equity; the defaults applied are reported. Returns every period and step for audit.";
-    const VERSION: &'static str = "1";
+    const VERSION: &'static str = "2";
     type Input = DcfFcfeInput;
     type Output = DcfFcfeOutput;
 
@@ -631,7 +631,7 @@ mod tests {
             "stage 1: periods 1 to 3, given flows",
             "discount rate: one rate, 0.11, for every period and for the terminal value",
             "timing: end of period",
-            "terminal technique: tv.gordon version 1 on the equity basis",
+            "terminal technique: tv.gordon version 2 on the equity basis",
             "bridge items measured at the valuation date, as given",
             "bridge signs (equity basis)",
             "non-operating assets: none given",

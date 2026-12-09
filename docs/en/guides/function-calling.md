@@ -83,7 +83,9 @@ which is what makes models extract rates correctly. The portable variant (`porta
 used for Gemini and local open-weight runtimes) declares decimals as strings, turns optional
 values (`X or null`) into plain `X` (an optional field is simply not required), and removes
 `pattern` and `additionalProperties`. Dates are ISO 8601 strings (`"2026-06-30"`) in both
-variants.
+variants. The default variant keeps the annotation `x-fairmark-unit: "amount"` of the input
+schema on every amount field, so a client can tell amounts from rates; the portable variant
+removes it with `pattern`, and the field description states the unit.
 
 Every `type` keyword names one type, in both variants and in the MCP server. A value that may
 be null is written `{"anyOf": [{"type": "string", ...}, {"type": "null"}]}`, not

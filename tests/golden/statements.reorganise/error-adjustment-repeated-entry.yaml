@@ -1,0 +1,149 @@
+method: statements.reorganise
+description: 'SPEC-0014 R22, AC15: two operating_cash entries with the same label and the same date (2023-12-31):
+  FM-E001 duplicate, at the entry that repeats the first'
+source: SPEC-0014 R22 (two entries with the same kind, label and date are FM-E001 duplicate), applied by hand;
+  the entry refused is the second one given, /adjustments/1. No value is computed.
+input:
+  years:
+  - label: '2023'
+    date: '2023-12-31'
+    statutory:
+      layout: ordinary
+      balance_sheet:
+        subscribed_capital_unpaid: '0'
+        intangible_assets:
+          total: '120000'
+          gross: '200000'
+          accumulated: '80000'
+        tangible_assets:
+          total: '900000'
+          gross: '1500000'
+          accumulated: '600000'
+        financial_fixed_assets: '150000'
+        fixed_assets: '1170000'
+        inventories: '400000'
+        receivables:
+          total: '950000'
+          beyond_one_year: '50000'
+          trade: '800000'
+        current_financial_assets: '60000'
+        cash: '240000'
+        current_assets: '1650000'
+        prepayments_and_accrued_income:
+          total: '30000'
+        total_assets: '2850000'
+        equity:
+          total: '900000'
+          share_capital: '100000'
+          share_premium: '0'
+          revaluation_reserves: '0'
+          legal_reserve: '20000'
+          statutory_reserves: '0'
+          other_reserves: '380000'
+          cash_flow_hedge_reserve: '0'
+          retained_earnings: '250000'
+          profit_or_loss_for_the_year: '150000'
+          negative_reserve_for_own_shares: '0'
+        provisions:
+          total: '70000'
+          of_which_derivative_liabilities: '10000'
+        employee_severance_indemnity:
+          total: '180000'
+        payables:
+          total: '1650000'
+          beyond_one_year: '600000'
+          financial_debt:
+            total: '900000'
+            beyond_one_year: '550000'
+          shareholder_loans:
+            total: '100000'
+            beyond_one_year: '50000'
+          trade: '500000'
+        accruals_and_deferred_income:
+          total: '50000'
+        total_liabilities_and_equity: '2850000'
+      income_statement:
+        profit_or_loss_for_the_year: '150000'
+  - label: '2024'
+    date: '2024-12-31'
+    statutory:
+      layout: ordinary
+      balance_sheet:
+        subscribed_capital_unpaid: '0'
+        intangible_assets:
+          total: '240000'
+          gross: '400000'
+          accumulated: '160000'
+        tangible_assets:
+          total: '1800000'
+          gross: '3000000'
+          accumulated: '1200000'
+        financial_fixed_assets: '300000'
+        fixed_assets: '2340000'
+        inventories: '800000'
+        receivables:
+          total: '1900000'
+          beyond_one_year: '100000'
+          trade: '1600000'
+        current_financial_assets: '120000'
+        cash: '480000'
+        current_assets: '3300000'
+        prepayments_and_accrued_income:
+          total: '60000'
+        total_assets: '5700000'
+        equity:
+          total: '1800000'
+          share_capital: '200000'
+          share_premium: '0'
+          revaluation_reserves: '0'
+          legal_reserve: '40000'
+          statutory_reserves: '0'
+          other_reserves: '760000'
+          cash_flow_hedge_reserve: '0'
+          retained_earnings: '500000'
+          profit_or_loss_for_the_year: '300000'
+          negative_reserve_for_own_shares: '0'
+        provisions:
+          total: '140000'
+          of_which_derivative_liabilities: '20000'
+        employee_severance_indemnity:
+          total: '360000'
+        payables:
+          total: '3300000'
+          beyond_one_year: '1200000'
+          financial_debt:
+            total: '1800000'
+            beyond_one_year: '1100000'
+          shareholder_loans:
+            total: '200000'
+            beyond_one_year: '100000'
+          trade: '1000000'
+        accruals_and_deferred_income:
+          total: '100000'
+        total_liabilities_and_equity: '5700000'
+      income_statement:
+        profit_or_loss_for_the_year: '300000'
+  treatments:
+    financial_fixed_assets: non_operating
+    shareholder_loans: financial_debt
+    derivative_liabilities: financial_liability
+  adjustments:
+  - kind: operating_cash
+    date: '2023-12-31'
+    label: Minimum operating cash
+    reason: Cash needed for daily operations, estimated at two weeks of costs
+    amount: '40000'
+  - kind: operating_cash
+    date: '2023-12-31'
+    label: Minimum operating cash
+    reason: Cash needed for daily operations, estimated at two weeks of costs
+    amount: '40000'
+expect_error: FM-E001
+expect_error_report:
+  /pointer: /adjustments/1
+  /reason: duplicate
+expect_counts:
+  errors: '1'
+expect_errors:
+  FM-E001 /adjustments/1:
+    /reason: duplicate

@@ -104,16 +104,19 @@ hide a refused terminal growth, a refused `principal` does not hide a rate out o
   minus, no thousands separators and no currency symbols. A string outside it (`"+0.1"`,
   `".1"`, `"1."`, `"1_000"`, `"1,000"`) is `type` at its field, in every method; for a decimal
   comma or several points (`"1.000,5"`, `"1.000.000"`) the `fix` names the Italian number
-  format. The engine accepts a signed exponent now; the pattern published in the input schemas
-  still reads `[eE]\d+` and gains the sign with the next version of each method. A string
+  format. The `pattern` of every decimal field of the input schema of each current method
+  version is this grammar, taken from the definition the engine reads with, so validating an
+  input against its schema accepts exactly the strings the engine accepts; the snapshots of
+  0.1.0-alpha.1 publish `[eE]\d+`, without the sign of the exponent (see
+  [migration](migration.md)). A string
   written as one Italian thousands group in an amount field (`"12.500"`) is read as written and
   raises warning `FM-W018` (see [warning codes](warnings.md)).
 - **`null` is the same as absent.** A `null` member of an object reads as if the field were not
   given, at every depth: an optional field is not given (one with a documented default takes
   it, listed in `meta.defaults_applied`), and a required field given as `null` is `missing` at
-  its pointer. An element of an array is not a member: `null` in a list of decimals is `type`,
-  except in the per-year entries of an adjustment of `statements.reorganise` (`amounts`,
-  `interest_cost`), where `null` keeps its documented meaning.
+  its pointer. An element of an array is not a member: `null` in a list is `type` at the
+  element's pointer, in every method. The input schemas admit `null` for every property that is
+  not required.
 - **Digits beyond what a decimal holds.** A decimal holds 28 decimal places and 28 to 29
   significant digits. A value with more digits, as a string or as a JSON number, is accepted
   and rounded as the input is read: the digits that fit are kept and the first digit dropped
@@ -208,6 +211,11 @@ catalogue: `fairmark codes` on the command line, `fm.codes()` in Python, the too
 `fairmark_codes` in function calling and over MCP, and the MCP resources
 `fairmark://codes`, `fairmark://codes/errors`, `fairmark://codes/warnings` and
 `fairmark://codes/{code}`. The lists of its codes are published in `schemas/codes/v1.json`.
+In the result schemas (envelope version 2), every error `code` has the pattern
+`^FM-E[0-9]{3}$` and every warning `code` the pattern `^FM-W[0-9]{3}$`, each with the
+annotation `x-fairmark-codes: "urn:fairmark:schema:codes"`, which names the catalogue; so do
+the `{code, message}` cells of `analysis.sensitivity` and `analysis.scenarios`. The schemas do
+not enumerate the codes, so a client accepts a code a later release adds.
 
 The engine reads the filters on every channel, `kind` (`error` or `warning`) and `code`, both
 optional, `null` the same as absent:

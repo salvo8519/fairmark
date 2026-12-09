@@ -1,6 +1,6 @@
 ---
 source: methods/dcf-fcff.md
-source_hash: f44bf8bcd5fa
+source_hash: bebe4b938405
 ---
 # DCF, flussi di cassa operativi (`dcf.fcff`)
 
@@ -13,7 +13,11 @@ dei tassi, la collocazione temporale dei flussi, il valore terminale e il moment
 viene attualizzato. Una scelta non fornita assume un valore predefinito documentato, riportato
 nel risultato.
 
-Versione del metodo: 3. La versione 3 ha sostituito l'unica lista di flussi della versione 2
+Versione del metodo: 4. La versione 4 modifica il contratto, non i numeri: `null` è letto come
+non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
+input, lo schema di input pubblica i valori predefiniti e contrassegna i campi di importo con
+`x-fairmark-unit`. Vedi la [migrazione dalla 0.1.0-alpha.1](../reference/migration.md).
+La versione 3 ha sostituito l'unica lista di flussi della versione 2
 con gli stage e ha rinominato `enterprise_value` della versione 2 (solo valori attuali) in
 `value_of_operations`; gli esempi della versione 2 danno gli stessi numeri nella versione 3. Dalla
 Decision 24 di SPEC-0001 (issue #197) sono obbligatori soltanto i flussi e il WACC: una modifica

@@ -1,6 +1,6 @@
 ---
 source: methods/tv-limited-horizon.md
-source_hash: f2d0b494bc70
+source_hash: eb87b6a8f38a
 ---
 # Valore terminale con orizzonte finito (`tv.limited_horizon`)
 
@@ -12,6 +12,11 @@ costante, oppure cresce a un tasso dato; il valore residuo è zero se non fornit
 degli n flussi è il flusso moltiplicato per il fattore di rendita di
 [`tvm.annuity`](tvm-annuity.md); si riutilizza solo il fattore, quindi non si calcola alcun
 valore in N + n.
+
+Versione del metodo: 2. La versione 2 modifica il contratto, non i numeri: `null` è letto come
+non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
+input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione
+dalla 0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 

@@ -86,7 +86,7 @@ fn check(table: &Table, rows: &[Row<'_>]) {
         "{}",
         table.method
     );
-    assert_eq!(full["meta"]["method_version"], "3", "{}", table.method);
+    assert_eq!(full["meta"]["method_version"], "4", "{}", table.method);
     for (removed, missing, affected) in rows {
         let out = run(table.method, &remove(&table.input, removed));
         let mut want: Vec<&str> = affected.to_vec();
@@ -723,7 +723,7 @@ fn covenant_rows() {
 }
 
 #[test]
-fn every_ratios_method_is_version_3() {
+fn every_ratios_method_is_version_4() {
     for id in [
         "ratios.profitability",
         "ratios.capital_structure",
@@ -732,7 +732,7 @@ fn every_ratios_method_is_version_3() {
         "ratios.debt_service",
         "ratios.covenants",
     ] {
-        assert_eq!(fairmark_core::method(id).unwrap().version, "3", "{id}");
+        assert_eq!(fairmark_core::method(id).unwrap().version, "4", "{id}");
     }
 }
 

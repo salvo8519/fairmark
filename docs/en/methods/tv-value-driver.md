@@ -6,6 +6,10 @@ its net operating profit after tax (NOPAT). The free cash flow is what remains. 
 makes value creation explicit: growth adds value only when RONIC exceeds the rate, and when
 RONIC equals the rate the terminal value does not depend on g.
 
+Method version: 2. Version 2 changes the contract, not the numbers: `null` is read as not given,
+decimal strings follow the number grammar published in the input schema and it marks the amount
+fields with `x-fairmark-unit`. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
+
 ## Formula
 
 For $-1 < g < r$ and $RONIC > 0$:

@@ -108,7 +108,7 @@ conventions:
   - 'stage 1: periods 1 to 3, given flows'
   - 'discount rate: one rate, 0.10, for every period and for the terminal value'
   - 'timing: end of period'
-  - 'terminal technique: tv.gordon version 1'
+  - 'terminal technique: tv.gordon version 2'
   - 'first terminal flow: the last explicit flow grown'
   - terminal value discounted at the horizon, t = N
   - 'non-operating assets: none given'
@@ -145,7 +145,7 @@ conventions:
     terminal_discount_time: mid_period
     terminal: {tv.exit_multiple: {multiple: '8', metric: ebitda, metric_value: '180'}}
   expect:
-  - 'terminal technique: tv.exit_multiple version 1 on the enterprise basis'
+  - 'terminal technique: tv.exit_multiple version 2 on the enterprise basis'
   - 'no next flow given: the terminal rate is not used'
   - 'terminal value from the metric at N; no terminal flow is projected'
   - 'terminal discounting time: mid_period, t = N − 0.5'
@@ -158,9 +158,9 @@ conventions:
     timing: end_of_period
     terminal: {tv.liquidation: {assets: [{label: Plant, value: '500'}], liabilities: [], liquidation_costs: [], tax_on_gains: '0', basis: enterprise}}
   expect:
-  - 'terminal technique: tv.liquidation version 1 on the enterprise basis'
+  - 'terminal technique: tv.liquidation version 2 on the enterprise basis'
   - 'the technique takes no discount rate'
-  - 'terminal value (tv.liquidation v1): basis: enterprise (declared)'
+  - 'terminal value (tv.liquidation v2): basis: enterprise (declared)'
 - input:
     stages: [{periods: 3, projection: given, flows: ['100', '104', '108']}]
     cash_flow_terms: real
@@ -172,7 +172,7 @@ conventions:
   expect:
   - 'expected inflation: one rate, 0.02, for every period and for the terminal phase'
   - 'terms: cash flows and growth rates real, discount rates nominal; every discount rate, the terminal rate included, converted to real terms'
-  - exact Fisher relation (1 + nominal) = (1 + real) × (1 + inflation) (rates.real_nominal v1)
+  - exact Fisher relation (1 + nominal) = (1 + real) × (1 + inflation) (rates.real_nominal v2)
   - cash flows and growth rates are never converted
   - 'discount rate: one rate, 0.10, for every period and for the terminal value (as given, in nominal terms)'
   - 'perpetual growth of the terminal value (tv.gordon): 0.01 in real terms, (1 + 0.01) × (1 + 0.02) − 1 = 0.0302 in nominal terms'

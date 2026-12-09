@@ -4,6 +4,11 @@ Answers the question "can the company service its debt?". Returns the interest c
 and on EBITDA, the net financial position to EBITDA, the debt service cover ratio (DSCR) of each
 period of a loan schedule and the loan life cover ratio (LLCR).
 
+Method version: 4. Version 4 changes the contract, not the numbers: `null` is read as not given,
+decimal strings follow the number grammar published in the input schema, the input schema
+publishes the defaults and it marks the amount fields with `x-fairmark-unit`. See the
+[migration from 0.1.0-alpha.1](../reference/migration.md).
+
 ## Formula
 
 $$

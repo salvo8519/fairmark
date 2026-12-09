@@ -112,6 +112,37 @@ def test_the_portable_profile_has_no_pattern(number_format: str) -> None:
             assert not [n for n in nodes(d["parameters"]) if "pattern" in n], (builder, d["name"])
 
 
+UNIT = "x-fairmark-unit"
+
+
+@pytest.mark.parametrize("number_format", FORMATS)
+def test_the_full_profile_keeps_the_amount_marks(number_format: str) -> None:
+    """SPEC-0014 R29 and T37: the full profile keeps `x-fairmark-unit` where the published
+    input schema has it, on the amount fields only."""
+    marked = 0
+    for d in tools.definitions(number_format=number_format):
+        if d["name"] not in METHOD_TOOLS:
+            continue
+        marks = [n for n in nodes(d["parameters"]) if UNIT in n]
+        assert all(n[UNIT] == "amount" for n in marks), d["name"]
+        marked += len(marks)
+    assert marked > 100, marked
+    (npv,) = [
+        d for d in tools.definitions(number_format=number_format) if d["name"] == "fairmark_tvm_npv"
+    ]
+    assert npv["parameters"]["properties"]["cash_flows"][UNIT] == "amount"
+    assert UNIT not in npv["parameters"]["properties"]["rate"]
+
+
+@pytest.mark.parametrize("number_format", FORMATS)
+def test_the_portable_profile_removes_the_amount_marks(number_format: str) -> None:
+    """Decision P12 extended by T37: the portable profile removes the mark with `pattern`; the
+    field description already states the unit."""
+    for builder in ("definitions_portable", "openai_portable", "gemini", "provider_ollama"):
+        for d in bodies(BUILDERS[builder](number_format=number_format)):
+            assert not [n for n in nodes(d["parameters"]) if UNIT in n], (builder, d["name"])
+
+
 @pytest.mark.parametrize("portable", [False, True])
 @pytest.mark.parametrize("number_format", FORMATS)
 def test_every_description_states_the_format(number_format: str, portable: bool) -> None:
@@ -179,7 +210,9 @@ def test_an_italian_call_gives_the_value_and_hash_of_the_standard_one() -> None:
     assert italian["value"] == standard["value"]
     assert Decimal(italian["value"]["npv"]) == Decimal("1000.5")
     assert italian["meta"]["input_hash"] == standard["meta"]["input_hash"]
-    # meta.number_format comes with the envelope v2 (PR 4); the convention records it now.
+    # AC32: the result records the format of its tools (R36), and the convention says it.
+    assert italian["meta"]["number_format"] == "it"
+    assert standard["meta"]["number_format"] == "standard"
     assert (
         "numbers read in the Italian format (number_format it)"
         in (italian["explain"]["conventions"])

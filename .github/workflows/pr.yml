@@ -2,10 +2,12 @@ name: PR hygiene
 
 # Naming and traceability rules from docs/en/project/conventions.md, enforced by
 # scripts/conventions.py (the same code as the local commit-msg hook), plus area labels.
-# pull_request_target runs with the base repository's token, so no code from the pull request
-# is ever checked out or run here: only the base branch (see the checkout below).
-on:  # zizmor: ignore[dangerous-triggers] base branch only, read-only contents
-  pull_request_target:
+# The workflow runs on `pull_request`: GitHub blocks `pull_request_target` in public
+# repositories since 2 December 2026 (#453). No code from the pull request is run here: the
+# conventions job checks out the base commit and reads the title, branch, body and labels from
+# the event.
+on:
+  pull_request:
     types: [opened, edited, synchronize, reopened, labeled, unlabeled]
 
 permissions:
@@ -27,6 +29,9 @@ jobs:
 
   labels:
     name: Area labels
+    # A pull request from a fork gets a read-only token, which cannot write labels: the job is
+    # skipped there, and a skipped required check does not block the merge.
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     permissions:
       contents: read

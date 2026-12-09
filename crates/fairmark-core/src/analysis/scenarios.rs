@@ -314,7 +314,7 @@ impl Method for Scenarios {
     const DESCRIPTION: &'static str =
         "Outputs of any method under named sets of input changes, with deltas and relative \
         deltas against the base case; a scenario the method refuses is recorded.";
-    const VERSION: &'static str = "2";
+    const VERSION: &'static str = "3";
     type Input = ScenariosInput;
     type Output = ScenariosOutput;
 

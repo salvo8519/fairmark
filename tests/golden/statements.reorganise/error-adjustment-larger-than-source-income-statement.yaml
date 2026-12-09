@@ -46,10 +46,10 @@ input:
         profit_or_loss_for_the_year: '150000'
   adjustments:
   - kind: investing
+    date: '2024-12-31'
     label: Rent of an investment property
     reason: Rental income of a building not used by the business
     aggregate: other_revenue_and_income
     related_non_operating_asset: Investment property
-    amounts:
-    - '50001'
+    amount: '50001'
 expect_error: FM-E026

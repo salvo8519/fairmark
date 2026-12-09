@@ -43,6 +43,5 @@ input:
   - kind: operating_cash
     label: Minimum cash
     reason: Two weeks of costs
-    amounts:
-    - '10000'
+    amount: '10000'
 expect_error: FM-E001

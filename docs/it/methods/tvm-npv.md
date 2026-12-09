@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-npv.md
-source_hash: 3542c9fb163d
+source_hash: 902c67db38fd
 ---
 # Valore attuale netto (`tvm.npv`)
 
@@ -8,7 +8,11 @@ Attualizza in $t = 0$ una serie di flussi di cassa periodici a un unico tasso pe
 flussi in date di calendario usa [`tvm.xnpv`](tvm-xnpv.md); per un tasso diverso in ogni
 periodo o per la convenzione di metà periodo usa [`tvm.present_value`](tvm-present-value.md).
 
-Versione del metodo: 2. La versione 2 calcola i fattori di sconto per tassi negativi dal
+Versione del metodo: 3. La versione 3 modifica il contratto, non i numeri: `null` è letto come
+non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
+input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione
+dalla 0.1.0-alpha.1](../reference/migration.md).
+La versione 2 calcola i fattori di sconto per tassi negativi dal
 reciproco di $1 + r$; solo le ultime cifre dei risultati con tassi negativi differiscono dalla
 versione 1.
 

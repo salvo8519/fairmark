@@ -1,6 +1,6 @@
 ---
 source: methods/tv-gordon.md
-source_hash: 5264f428b5a7
+source_hash: 85869a5a2270
 ---
 # Valore terminale a crescita costante (`tv.gordon`)
 
@@ -10,6 +10,11 @@ applicato alla fine della previsione esplicita. Il risultato è un valore in N: 
 alla data di valutazione è compito del DCF. Il flusso del primo periodo dopo l'orizzonte è
 fornito (ad esempio un flusso normalizzato) oppure ottenuto facendo crescere di g l'ultimo
 flusso esplicito; la scelta è obbligatoria ed è riportata.
+
+Versione del metodo: 2. La versione 2 modifica il contratto, non i numeri: `null` è letto come
+non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
+input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione
+dalla 0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 

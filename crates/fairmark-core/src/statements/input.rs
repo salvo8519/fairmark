@@ -1,17 +1,23 @@
-//! Input of `statements.reorganise` version 1 (SPEC-0005 R1 to R5, R8 to R10, R17, R21, R22).
+//! Input of `statements.reorganise` version 3 (SPEC-0005 R1 to R5, R8 to R10, R17, R21, R22;
+//! SPEC-0014 R19 to R27).
 //!
-//! The schema is complete in the first pull request of the spec: both forms (`statutory`,
-//! `reclassified`), both statements, the treatments, the per-year overrides and every
-//! adjustment kind of Appendix C. Later pull requests change the computation and the output,
-//! never this input (plan, "The input schema is complete in the first pull request").
+//! Both forms (`statutory`, `reclassified`), both statements, the treatments, the per-year
+//! overrides and every adjustment kind of Appendix C. Version 3 adds the statements contract of
+//! SPEC-0014: dated years in any order (R19, R20), flat adjustments keyed by the year's date
+//! (R22), a node total written as one decimal (R24), the unit of the amounts (R25) and the
+//! current and non-current block of a reclassified year (R26).
 //!
-//! Every amount is in the currency units of the statements, one unit per call, never scaled,
-//! and entered as presented in the statutory layouts (R3): zero or more unless the field says
-//! "signed". Every node is optional (R6): a missing input is never taken as zero.
+//! Every amount is in the unit of the statements stated by `amounts_unit`, one unit per call,
+//! never scaled, and entered as presented in the statutory layouts (R3): zero or more unless the
+//! field says "signed". Every node is optional (R6): a missing input is never taken as zero,
+//! except the items of [`TAKEN_AS_ZERO`], whose schema states `"default": "0"`.
+
+use std::borrow::Cow;
+use std::ops::Deref;
 
 use rust_decimal::Decimal;
 use schemars::JsonSchema;
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::dates::Date;
 use crate::dcf::BridgeClaim;
@@ -20,27 +26,174 @@ use crate::tv::Line;
 
 use super::Destination;
 
-/// Input of `statements.reorganise` (version 1).
+/// Input of `statements.reorganise` (version 3).
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ReorganiseInput {
-    /// One or more financial years, oldest first (R2), each in the `statutory` or the
-    /// `reclassified` form. When two consecutive entries both have a `date`, the later must be
-    /// one financial year after the earlier.
+    /// One or more financial years, in any order, each in the `statutory` or the
+    /// `reclassified` form. The years are sorted by `date`, oldest first (R20); with more than
+    /// one year every year gives its `date` (R19), and consecutive years in that order are one
+    /// financial year apart.
     #[schemars(length(min = 1))]
     pub years: Vec<Year>,
+    /// Unit of every amount of the input and of the result: `units`, `thousands` or
+    /// `millions` of the currency of the statements (art. 2423 c.c.). Echoed in
+    /// `value.amounts_unit` and in the conventions; no amount is ever scaled (R25). Optional,
+    /// no default: when not given, the result states that no unit was stated.
+    #[serde(default)]
+    pub amounts_unit: Option<AmountsUnit>,
     /// Treatments stated once for the call, applied to every statutory year (R8, R9, R17).
     /// A treatment is needed only for an aggregate given and not zero. Default: none, except
     /// `write_downs_of_receivables` and `write_downs_of_fixed_assets`, which default to
     /// `operating`, filled in and listed in `meta.defaults_applied` whenever a statutory year
-    /// gives an income statement (A4). Each treatment not given reads as not given; the
-    /// `null` values of the schema default mean "not given", not a choice.
+    /// gives an income statement (A4).
     #[serde(default)]
     pub treatments: Treatments,
-    /// Labelled adjustments of Appendix C, stated once for the call, each with one amount per
-    /// year (R10). They apply to statutory entries only. Default: none.
+    /// Labelled adjustments of Appendix C, one entry per adjustment and year, each with the
+    /// `date` of its year (R22). A year with no entry has no such adjustment. They apply to
+    /// statutory entries only. Default: none.
     #[serde(default)]
     pub adjustments: Vec<Adjustment>,
+}
+
+/// Unit of the amounts of a call (R25): stated, echoed, never applied to a number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AmountsUnit {
+    /// Currency units, as in statements in euro units without decimals.
+    Units,
+    /// Thousands of currency units, as allowed in the notes (art. 2423 c.c., sixth paragraph).
+    Thousands,
+    /// Millions of currency units.
+    Millions,
+}
+
+impl AmountsUnit {
+    pub(crate) fn id(self) -> &'static str {
+        match self {
+            Self::Units => "units",
+            Self::Thousands => "thousands",
+            Self::Millions => "millions",
+        }
+    }
+}
+
+/// A node with a total and parts, given as an object of its fields or as one decimal, which is
+/// its total (R24): `"receivables": "500"` reads as `"receivables": {"total": "500"}`. The
+/// canonical input writes the object, so both spellings have the same `meta.input_hash`; the
+/// pointers that name the total of a node given as one decimal name the node as sent.
+#[derive(Debug, Clone)]
+pub struct TotalOrParts<T> {
+    node: T,
+    /// Whether the node was given as one decimal.
+    shorthand: bool,
+}
+
+/// A node type with a `total` (R24).
+pub trait WithTotal: Default {
+    /// The node with its total alone.
+    fn with_total(total: Decimal) -> Self;
+}
+
+impl<T> TotalOrParts<T> {
+    /// Whether the node was given as one decimal, its total.
+    pub(crate) fn is_shorthand(&self) -> bool {
+        self.shorthand
+    }
+}
+
+impl<T: Default> Default for TotalOrParts<T> {
+    fn default() -> Self {
+        T::default().into()
+    }
+}
+
+impl<T> From<T> for TotalOrParts<T> {
+    fn from(node: T) -> Self {
+        Self {
+            node,
+            shorthand: false,
+        }
+    }
+}
+
+impl<T> Deref for TotalOrParts<T> {
+    type Target = T;
+
+    fn deref(&self) -> &T {
+        &self.node
+    }
+}
+
+impl<T: Serialize> Serialize for TotalOrParts<T> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.node.serialize(serializer)
+    }
+}
+
+impl<'de, T: serde::de::DeserializeOwned + WithTotal> Deserialize<'de> for TotalOrParts<T> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        use serde::de::Error;
+        use serde_json::Value;
+
+        let value = Value::deserialize(deserializer)?;
+        if let Value::String(text) = &value {
+            // The grammar of the core reader (SPEC-0014 R7, R8), as for every decimal field.
+            if !crate::number_format::is_decimal_text(text) {
+                return Err(D::Error::custom(format!(
+                    "invalid value: string \"{text}\", expected a decimal (the total of the \
+                     node) or an object of its fields"
+                )));
+            }
+        }
+        if matches!(value, Value::String(_) | Value::Number(_)) {
+            let total: Decimal = serde_path_to_error::deserialize(value)
+                .map_err(|e| D::Error::custom(crate::registry::nested_error(&[], e)))?;
+            return Ok(Self {
+                node: T::with_total(total),
+                shorthand: true,
+            });
+        }
+        serde_path_to_error::deserialize(value)
+            .map(T::into)
+            .map_err(|e| D::Error::custom(crate::registry::nested_error(&[], e)))
+    }
+}
+
+impl<T: JsonSchema> JsonSchema for TotalOrParts<T> {
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn schema_name() -> Cow<'static, str> {
+        format!("TotalOrParts_{}", T::schema_name()).into()
+    }
+
+    fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        let mut total = generator.subschema_for::<Decimal>();
+        total.insert(
+            "description".to_owned(),
+            "The total of the node alone, in currency units: the same as an object with only \
+             `total` (R24)."
+                .into(),
+        );
+        total.insert(
+            crate::reading::UNIT_ANNOTATION.to_owned(),
+            crate::reading::AMOUNT_UNIT.into(),
+        );
+        schemars::json_schema!({"anyOf": [total, generator.subschema_for::<T>()]})
+    }
+}
+
+/// Implements [`WithTotal`] for node types whose total is the field `total`.
+macro_rules! with_total {
+    ($($name:ident),* $(,)?) => {$(
+        impl WithTotal for $name {
+            fn with_total(total: Decimal) -> Self {
+                Self { total: Some(total), ..Self::default() }
+            }
+        }
+    )*};
 }
 
 /// One financial year (R2).
@@ -49,8 +202,9 @@ pub struct ReorganiseInput {
 pub struct Year {
     /// Name of the year in the result, for example "2024". Optional; reported as given.
     pub label: Option<String>,
-    /// Balance sheet date, ISO 8601 `YYYY-MM-DD`. Optional; when missing, the order given is
-    /// taken as oldest first and the conventions say so.
+    /// Balance sheet date (closing date of the financial year), ISO 8601 `YYYY-MM-DD`.
+    /// Required when `years` has more than one entry (R19); a single year may omit it. The
+    /// years are sorted by it, and adjustments name their year by it (R20, R22).
     pub date: Option<Date>,
     /// The statutory aggregates of art. 2424 and 2425 (Appendix A). Give this or
     /// `reclassified`, not both.
@@ -102,17 +256,72 @@ pub struct NetFixedAsset {
     pub accumulated: Option<Decimal>,
 }
 
-/// An aggregate with its part due beyond the next financial year.
-#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
-#[serde(default, deny_unknown_fields)]
-pub struct WithMaturity {
-    /// The aggregate, in currency units.
-    #[schemars(extend("x-fairmark-unit" = "amount"))]
-    pub total: Option<Decimal>,
-    /// Of which due beyond the next financial year (non-current), in currency units.
-    #[schemars(extend("x-fairmark-unit" = "amount"))]
-    pub beyond_one_year: Option<Decimal>,
+/// Generates a node of an aggregate with its part due beyond the next financial year: the
+/// shared type, and the two separate lines (assets D, liabilities E) whose total is taken as
+/// zero when they are presented within another aggregate, so that the default is stated only
+/// where it applies (SPEC-0014 decision P18).
+macro_rules! with_maturity {
+    ($(#[$doc:meta])* $name:ident, $(#[$total:meta])*) => {
+        $(#[$doc])*
+        #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+        #[serde(default, deny_unknown_fields)]
+        pub struct $name {
+            $(#[$total])*
+            #[schemars(extend("x-fairmark-unit" = "amount"))]
+            pub total: Option<Decimal>,
+            /// Of which due beyond the next financial year (non-current), in currency units.
+            #[schemars(extend("x-fairmark-unit" = "amount"))]
+            pub beyond_one_year: Option<Decimal>,
+        }
+
+        impl Maturing for $name {
+            fn maturity(&self) -> WithMaturity {
+                WithMaturity {
+                    total: self.total,
+                    beyond_one_year: self.beyond_one_year,
+                }
+            }
+        }
+    };
 }
+
+/// A node with a total and its part due beyond the next financial year, read alike whatever
+/// its type.
+pub(crate) trait Maturing {
+    /// The total and the part beyond one year.
+    fn maturity(&self) -> WithMaturity;
+}
+
+impl Maturing for Provisions {
+    fn maturity(&self) -> WithMaturity {
+        WithMaturity {
+            total: self.total,
+            beyond_one_year: self.beyond_one_year,
+        }
+    }
+}
+
+with_maturity!(
+    /// An aggregate with its part due beyond the next financial year.
+    WithMaturity,
+    /// The aggregate, in currency units.
+);
+with_maturity!(
+    /// Assets D, prepayments and accrued income, with the part beyond one year.
+    PrepaymentsAndAccruedIncome,
+    /// Assets D, in currency units. Not given while assets D are presented within receivables
+    /// C.II (`receivables/prepayments_and_accrued_income`, art. 2435-bis): zero, no separate
+    /// line D, listed in `meta.defaults_applied`; otherwise not given.
+    #[schemars(extend("default" = "0"))]
+);
+with_maturity!(
+    /// Liabilities E, accruals and deferred income, with the part beyond one year.
+    AccrualsAndDeferredIncome,
+    /// Liabilities E, in currency units. Not given while liabilities E are presented within
+    /// payables D (`payables/accruals_and_deferred_income`, art. 2435-bis): zero, no separate
+    /// line E, listed in `meta.defaults_applied`; otherwise not given.
+    #[schemars(extend("default" = "0"))]
+);
 
 /// Receivables (C.II) with their "of which" parts.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
@@ -131,12 +340,12 @@ pub struct Receivables {
     /// Of which subscribed capital unpaid (item A presented within C.II, art. 2435-bis), in
     /// currency units; deducted from equity. Not given: none within C.II (D2), listed in
     /// `meta.defaults_applied`.
-    #[schemars(extend("x-fairmark-unit" = "amount"))]
+    #[schemars(extend("x-fairmark-unit" = "amount", "default" = "0"))]
     pub subscribed_capital_unpaid: Option<Decimal>,
     /// Of which prepayments and accrued income (assets D presented within C.II,
     /// art. 2435-bis), in currency units; when given without a separate line D, that line is
     /// zero. Not given: none within C.II (D2), listed in `meta.defaults_applied`.
-    #[schemars(extend("x-fairmark-unit" = "amount"))]
+    #[schemars(extend("x-fairmark-unit" = "amount", "default" = "0"))]
     pub prepayments_and_accrued_income: Option<Decimal>,
 }
 
@@ -194,7 +403,7 @@ pub struct Provisions {
     /// Of which derivative liabilities (B.3), in currency units; needs the treatment
     /// `derivative_liabilities` when not zero. Not given: none within B (D2, D3), listed in
     /// `meta.defaults_applied`.
-    #[schemars(extend("x-fairmark-unit" = "amount"))]
+    #[schemars(extend("x-fairmark-unit" = "amount", "default" = "0"))]
     pub of_which_derivative_liabilities: Option<Decimal>,
 }
 
@@ -211,17 +420,19 @@ pub struct Payables {
     pub beyond_one_year: Option<Decimal>,
     /// Of which financial debt (bonds, banks, other lenders: D.1, D.2, D.4, D.5), with its
     /// part beyond one year; needed for the net financial position (Decision 4).
-    pub financial_debt: Option<WithMaturity>,
+    /// Or its total as one decimal (R24).
+    pub financial_debt: Option<TotalOrParts<WithMaturity>>,
     /// Of which shareholder loans (D.3), with its part beyond one year; needed for the net
-    /// financial position, and needs the treatment `shareholder_loans` when not zero.
-    pub shareholder_loans: Option<WithMaturity>,
+    /// financial position, and needs the treatment `shareholder_loans` when not zero. Or its
+    /// total as one decimal (R24).
+    pub shareholder_loans: Option<TotalOrParts<WithMaturity>>,
     /// Of which trade payables, in currency units; needed for `trade_working_capital`.
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub trade: Option<Decimal>,
     /// Of which accruals and deferred income (liabilities E presented within D,
     /// art. 2435-bis), in currency units; when given without a separate line E, that line is
     /// zero. Not given: none within D (D2), listed in `meta.defaults_applied`.
-    #[schemars(extend("x-fairmark-unit" = "amount"))]
+    #[schemars(extend("x-fairmark-unit" = "amount", "default" = "0"))]
     pub accruals_and_deferred_income: Option<Decimal>,
 }
 
@@ -232,12 +443,14 @@ pub struct Payables {
 pub struct StatutoryBalanceSheet {
     /// Assets A, subscribed capital unpaid, in currency units; deducted from equity. Not given:
     /// zero (D1), listed in `meta.defaults_applied`; give it to have total assets checked.
-    #[schemars(extend("x-fairmark-unit" = "amount"))]
+    #[schemars(extend("x-fairmark-unit" = "amount", "default" = "0"))]
     pub subscribed_capital_unpaid: Option<Decimal>,
-    /// B.I intangible assets, net, or gross and accumulated amortisation.
-    pub intangible_assets: Option<NetFixedAsset>,
-    /// B.II tangible assets, net, or gross and accumulated depreciation.
-    pub tangible_assets: Option<NetFixedAsset>,
+    /// B.I intangible assets, net, or gross and accumulated amortisation; or the net amount
+    /// as one decimal (R24).
+    pub intangible_assets: Option<TotalOrParts<NetFixedAsset>>,
+    /// B.II tangible assets, net, or gross and accumulated depreciation; or the net amount as
+    /// one decimal (R24).
+    pub tangible_assets: Option<TotalOrParts<NetFixedAsset>>,
     /// B.III financial fixed assets, in currency units; needs the treatment
     /// `financial_fixed_assets` when not zero.
     #[schemars(extend("x-fairmark-unit" = "amount"))]
@@ -248,8 +461,8 @@ pub struct StatutoryBalanceSheet {
     /// C.I inventories, in currency units.
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub inventories: Option<Decimal>,
-    /// C.II receivables with their "of which" parts.
-    pub receivables: Option<Receivables>,
+    /// C.II receivables with their "of which" parts, or their total as one decimal (R24).
+    pub receivables: Option<TotalOrParts<Receivables>>,
     /// C.III current financial assets (financial assets that are not fixed assets), in
     /// currency units.
     #[schemars(extend("x-fairmark-unit" = "amount"))]
@@ -260,24 +473,27 @@ pub struct StatutoryBalanceSheet {
     /// Total C, current assets, in currency units; checked against C.I + C.II + C.III + C.IV.
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub current_assets: Option<Decimal>,
-    /// Assets D, prepayments and accrued income, with the part beyond one year. Not needed
-    /// when assets D are given within C.II.
-    pub prepayments_and_accrued_income: Option<WithMaturity>,
+    /// Assets D, prepayments and accrued income, with the part beyond one year, or their total
+    /// as one decimal (R24). Not needed when assets D are given within C.II.
+    pub prepayments_and_accrued_income: Option<TotalOrParts<PrepaymentsAndAccruedIncome>>,
     /// Total assets, in currency units; checked against A + B + C + D.
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub total_assets: Option<Decimal>,
-    /// Liabilities A, equity, as a total or by its Roman numerals.
-    pub equity: Option<Equity>,
-    /// Liabilities B, provisions for risks and charges.
-    pub provisions: Option<Provisions>,
-    /// Liabilities C, employee severance indemnity (TFR), with the part beyond one year. Not
-    /// given: all non-current, reported.
-    pub employee_severance_indemnity: Option<WithMaturity>,
-    /// Liabilities D, payables, with their "of which" parts.
-    pub payables: Option<Payables>,
-    /// Liabilities E, accruals and deferred income, with the part beyond one year. Not needed
-    /// when liabilities E are given within D.
-    pub accruals_and_deferred_income: Option<WithMaturity>,
+    /// Liabilities A, equity, as a total or by its Roman numerals, or its total as one decimal
+    /// (R24).
+    pub equity: Option<TotalOrParts<Equity>>,
+    /// Liabilities B, provisions for risks and charges, or their total as one decimal (R24).
+    pub provisions: Option<TotalOrParts<Provisions>>,
+    /// Liabilities C, employee severance indemnity (TFR), with the part beyond one year, or its
+    /// total as one decimal (R24). The part beyond one year not given: all non-current,
+    /// reported.
+    pub employee_severance_indemnity: Option<TotalOrParts<WithMaturity>>,
+    /// Liabilities D, payables, with their "of which" parts, or their total as one decimal
+    /// (R24).
+    pub payables: Option<TotalOrParts<Payables>>,
+    /// Liabilities E, accruals and deferred income, with the part beyond one year, or their
+    /// total as one decimal (R24). Not needed when liabilities E are given within D.
+    pub accruals_and_deferred_income: Option<TotalOrParts<AccrualsAndDeferredIncome>>,
     /// Total liabilities and equity, in currency units; checked against A + B + C + D + E and
     /// against total assets.
     #[schemars(extend("x-fairmark-unit" = "amount"))]
@@ -352,8 +568,9 @@ pub struct StatutoryIncomeStatement {
     /// B9 personnel costs, in currency units.
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub personnel_costs: Option<Decimal>,
-    /// B10 depreciation, amortisation and write-downs.
-    pub depreciation_and_write_downs: Option<DepreciationAndWriteDowns>,
+    /// B10 depreciation, amortisation and write-downs, by part, or the B10 total as one
+    /// decimal (R24).
+    pub depreciation_and_write_downs: Option<TotalOrParts<DepreciationAndWriteDowns>>,
     /// B11 change in inventories of raw materials, consumables and goods, in currency units,
     /// signed (positive for a decrease, a cost).
     #[schemars(extend("x-fairmark-unit" = "amount"))]
@@ -471,8 +688,9 @@ pub struct ReclassifiedBalanceSheet {
     /// Operating fixed assets, in currency units.
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub operating_fixed_assets: Option<Decimal>,
-    /// Operating working capital, as a total or by its components.
-    pub operating_working_capital: Option<OperatingWorkingCapital>,
+    /// Operating working capital, as a total or by its components, or its total as one decimal
+    /// (R24).
+    pub operating_working_capital: Option<TotalOrParts<OperatingWorkingCapital>>,
     /// Operating provisions (provisions and employee severance indemnity treated as
     /// operating), in currency units.
     #[schemars(extend("x-fairmark-unit" = "amount"))]
@@ -494,8 +712,9 @@ pub struct ReclassifiedBalanceSheet {
     /// Quasi-equity items (for example subordinated shareholder loans), each a label and an
     /// amount in currency units. An empty list states that there are none.
     pub quasi_equity_items: Option<Vec<Line>>,
-    /// Net financial position, as a total, the SPEC-0007 object, or both.
-    pub net_financial_position: Option<ReclassifiedNetFinancialPosition>,
+    /// Net financial position, as a total, the SPEC-0007 object, or both, or its total as one
+    /// decimal (R24).
+    pub net_financial_position: Option<TotalOrParts<ReclassifiedNetFinancialPosition>>,
     /// Debt-like items, each a label, an amount in currency units and its measurement basis
     /// (the `dcf.fcff` bridge type). An empty list states that there are none.
     pub debt_like_items: Option<Vec<BridgeClaim>>,
@@ -503,7 +722,55 @@ pub struct ReclassifiedBalanceSheet {
     /// items, in currency units, signed.
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub total_sources: Option<Decimal>,
+    /// Current and non-current amounts, with the field names of the result's block (R26).
+    /// Optional: each output of the block is computed from the amounts given, and listed in
+    /// `diagnostics.not_computed` when one it needs is missing.
+    pub current_non_current: Option<ReclassifiedCurrentNonCurrent>,
 }
+
+/// Current and non-current amounts of a reclassified year, as the result gives them for a
+/// statutory year (R26; SPEC-0005 R15).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct ReclassifiedCurrentNonCurrent {
+    /// Non-current assets, in currency units, zero or more.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
+    pub fixed_assets: Option<Decimal>,
+    /// Current assets, in currency units, zero or more.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
+    pub current_assets: Option<Decimal>,
+    /// Inventories, in currency units, zero or more; when not given, those of the operating
+    /// working capital, and checked against them when both are given.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
+    pub inventories: Option<Decimal>,
+    /// Cash, in currency units, zero or more.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
+    pub cash: Option<Decimal>,
+    /// Total assets, non-current + current assets, in currency units, zero or more; derived from them when
+    /// not given and checked against them when given.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
+    pub total_assets: Option<Decimal>,
+    /// Liabilities due within one year, in currency units, zero or more.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
+    pub current_liabilities: Option<Decimal>,
+    /// Liabilities due beyond one year, in currency units, zero or more.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
+    pub non_current_liabilities: Option<Decimal>,
+}
+
+with_total!(
+    NetFixedAsset,
+    WithMaturity,
+    PrepaymentsAndAccruedIncome,
+    AccrualsAndDeferredIncome,
+    Receivables,
+    Equity,
+    Provisions,
+    Payables,
+    DepreciationAndWriteDowns,
+    OperatingWorkingCapital,
+    ReclassifiedNetFinancialPosition,
+);
 
 /// Reclassified income statement totals, the output fields of Appendix B.2 (R5). Each is
 /// optional.
@@ -634,30 +901,35 @@ pub enum WriteDownsOfFixedAssets {
     Operating,
 }
 
-/// Treatments stated once for the call (R8, R9, R17).
+/// Treatments stated once for the call (R8, R9, R17). A treatment not given is omitted from
+/// the canonical input, so the default of the object holds no `null` (R27).
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Treatments {
     /// Financial fixed assets (B.III): `operating`, `non_operating` or `financial_asset`.
     /// Needed when B.III is given and not zero. Default: none.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub financial_fixed_assets: Option<FinancialFixedAssetsDestination>,
     /// Shareholder loans (D.3): `financial_debt` or `quasi_equity`. Needed when the loans are
     /// given and not zero. Default: none.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub shareholder_loans: Option<ShareholderLoansDestination>,
     /// Derivative liabilities within provisions B: `financial_liability` or
     /// `operating_provision`. Needed when the derivative part is given and not zero.
     /// Default: none.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub derivative_liabilities: Option<DerivativeLiabilitiesDestination>,
     /// Write-downs of receivables (B10 d): `operating` (other charges below EBITDA) or
     /// `investing`. Default: `operating`, filled in and reported in `meta.defaults_applied`
-    /// whenever a statutory year gives an income statement (E3, A4); `null` or absent means not
-    /// given.
+    /// only when a statutory year gives an income statement (E3, A4, R27).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("default" = "operating"))]
     pub write_downs_of_receivables: Option<WriteDownsOfReceivables>,
     /// Write-downs of fixed assets (B10 c): `operating` (with depreciation and amortisation) or
     /// `investing`. Default: `operating`, filled in and reported in `meta.defaults_applied`
-    /// whenever a statutory year gives an income statement (P1, A4); `null` or absent means not
-    /// given. Omitted from the canonical input when not given, an additive field of version 1.
+    /// only when a statutory year gives an income statement (P1, A4, R27).
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("default" = "operating"))]
     pub write_downs_of_fixed_assets: Option<WriteDownsOfFixedAssets>,
 }
 
@@ -807,67 +1079,44 @@ pub enum NonRecurringSource {
     ExchangeGainsAndLosses,
 }
 
-/// Amounts of a `lease` adjustment for one year (R21, financial method).
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct LeaseAmounts {
-    /// Right-of-use asset added to operating fixed assets, in currency units.
-    #[schemars(extend("x-fairmark-unit" = "amount"))]
-    pub asset: Decimal,
-    /// Lease liability added to the net financial position, in currency units.
-    #[schemars(extend("x-fairmark-unit" = "amount"))]
-    pub liability: Decimal,
-    /// Of which due within the next financial year, in currency units.
-    #[schemars(extend("x-fairmark-unit" = "amount"))]
-    pub liability_current: Decimal,
-    /// Prepayment (maxicanone) removed from prepayments, in currency units.
-    #[schemars(extend("x-fairmark-unit" = "amount"))]
-    pub prepayment: Decimal,
-    /// Lease payments of the year removed from B8, in currency units.
-    #[schemars(extend("x-fairmark-unit" = "amount"))]
-    pub payments: Decimal,
-    /// Depreciation of the right-of-use asset for the year, in currency units.
-    #[schemars(extend("x-fairmark-unit" = "amount"))]
-    pub depreciation: Decimal,
-    /// Interest on the lease liability for the year, added to C17, in currency units.
-    #[schemars(extend("x-fairmark-unit" = "amount"))]
-    pub interest: Decimal,
-}
-
-/// Generates the struct of one adjustment kind: `label`, `reason`, the fields of the kind and
-/// `amounts`, one entry per year. `amounts` of decimals are marked as amounts (SPEC-0014 R29);
-/// a kind whose entries are objects (the lease) marks the amounts within them instead.
+/// Generates the flat entry of one adjustment kind for one year (R22): `date`, `label`,
+/// `reason`, the fields of the kind, then, for a kind that moves one amount, `amount`, marked
+/// as an amount (SPEC-0014 R29). The lease lists its seven amounts among its fields.
 macro_rules! adjustment {
-    ($(#[$doc:meta])* $name:ident, Decimal, { $($fields:tt)* }) => {
-        adjustment!(@kind $(#[$doc])* $name, Decimal,
-            [#[schemars(extend("x-fairmark-unit" = "amount"))]], { $($fields)* });
+    ($(#[$doc:meta])* $name:ident, amount, { $($fields:tt)* }) => {
+        adjustment!(@entry $(#[$doc])* $name, {
+            $($fields)*
+            /// The amount moved for the year, in currency units, zero or more.
+            #[schemars(extend("x-fairmark-unit" = "amount"))]
+            amount: Decimal,
+        });
     };
-    ($(#[$doc:meta])* $name:ident, $amount:ty, { $($fields:tt)* }) => {
-        adjustment!(@kind $(#[$doc])* $name, $amount, [], { $($fields)* });
+    ($(#[$doc:meta])* $name:ident, { $($fields:tt)* }) => {
+        adjustment!(@entry $(#[$doc])* $name, { $($fields)* });
     };
-    (@kind $(#[$doc:meta])* $name:ident, $amount:ty, [$(#[$mark:meta])*],
-        { $($(#[$fdoc:meta])* $field:ident: $ty:ty,)* }) => {
+    (@entry $(#[$doc:meta])* $name:ident, { $($(#[$fdoc:meta])* $field:ident: $ty:ty,)* }) => {
         $(#[$doc])*
         #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
         #[serde(deny_unknown_fields)]
         pub struct $name {
-            /// What the adjustment is, for example "Idle warehouse"; not blank.
+            /// Balance sheet date of the year the entry applies to, ISO 8601 `YYYY-MM-DD`: one
+            /// of the dates of `years` (R22). Omitted only when the call has a single year
+            /// without a date.
+            #[serde(default)]
+            pub date: Option<Date>,
+            /// What the adjustment is, for example "Idle warehouse"; not blank. Repeated in the
+            /// entry of each year; with `kind` and `date`, it identifies the entry.
             pub label: String,
-            /// Why it is made; not blank (R10).
+            /// Why it is made; not blank (R10). Repeated in the entry of each year.
             pub reason: String,
             $($(#[$fdoc])* pub $field: $ty,)*
-            /// One entry per year, in the order of `years`: the amount in currency units, zero
-            /// or more, or null where the adjustment does not apply (reported). Only for
-            /// statutory entries.
-            $(#[$mark])*
-            pub amounts: Vec<Option<$amount>>,
         }
     };
 }
 
 adjustment!(
     /// Moves a labelled part of B.I, B.II, C.II or C.III to the non-operating assets.
-    NonOperatingAssetAdjustment, Decimal, {
+    NonOperatingAssetAdjustment, amount, {
         /// Source aggregate: `intangible_assets`, `tangible_assets`, `receivables` or
         /// `current_financial_assets`.
         aggregate: NonOperatingSource,
@@ -875,7 +1124,7 @@ adjustment!(
 );
 adjustment!(
     /// Moves a labelled part of C.II to the net financial position as a financial asset.
-    FinancialReceivableAdjustment, Decimal, {
+    FinancialReceivableAdjustment, amount, {
         /// `within_one_year` or `beyond_one_year`, for the parts of the net financial position.
         maturity: Maturity,
     }
@@ -884,18 +1133,18 @@ adjustment!(
     /// Moves operating cash out of the net financial position into operating working capital
     /// (Decision 11).
     OperatingCashAdjustment,
-    Decimal,
+    amount,
     {}
 );
 adjustment!(
     /// Moves accrued interest out of E into the net financial position (current).
     AccruedInterestAdjustment,
-    Decimal,
+    amount,
     {}
 );
 adjustment!(
     /// Moves tax payables settled by instalments out of payables D into debt-like items.
-    TaxInstalmentsAdjustment, Decimal, {
+    TaxInstalmentsAdjustment, amount, {
         /// `within_one_year` or `beyond_one_year`, reported with the item.
         maturity: Maturity,
     }
@@ -904,41 +1153,60 @@ adjustment!(
     /// Moves trade payables with extended terms out of payables D into the net financial
     /// position (non-current).
     NonCurrentTradePayablesAdjustment,
-    Decimal,
+    amount,
     {}
 );
 adjustment!(
     /// Moves a provision B or the employee severance indemnity C into debt-like items.
-    DebtLikeProvisionAdjustment, Decimal, {
+    DebtLikeProvisionAdjustment, amount, {
         /// Source aggregate: `provisions` or `employee_severance_indemnity`.
         aggregate: ProvisionSource,
-        /// Optional, only with `aggregate` `employee_severance_indemnity` (P2): one entry per
-        /// year, in the order of `years`, the interest cost (revaluation) of the employee
-        /// severance indemnity included in B9, in currency units, zero or more and at most what
-        /// remains of B9; null where not given, and only where `amounts` has an entry. It leaves
-        /// personnel costs and EBITDA and enters the financing result. Not given: nothing moves
-        /// and a convention says so.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        /// Optional, only with `aggregate` `employee_severance_indemnity` (P2): the interest
+        /// cost (revaluation) of the employee severance indemnity included in B9 for the year,
+        /// in currency units, zero or more and at most what remains of B9. It leaves personnel
+        /// costs and EBITDA and enters the financing result. Not given: nothing moves and a
+        /// convention says so.
+        #[serde(default)]
         #[schemars(extend("x-fairmark-unit" = "amount"))]
-        interest_cost: Option<Vec<Option<Decimal>>>,
+        interest_cost: Option<Decimal>,
     }
 );
 adjustment!(
     /// Moves dividends declared from equity to debt-like items (Decision 14).
     DividendsDeclaredAdjustment,
-    Decimal,
+    amount,
     {}
 );
 adjustment!(
-    /// Restates a lease by the financial method (R21, Decision 9): asset, liability, equity
-    /// effect, and the income statement lines; no deferred taxes.
-    LeaseAdjustment,
-    LeaseAmounts,
-    {}
+    /// Restates a lease by the financial method for one year (R21, Decision 9): asset,
+    /// liability, equity effect, and the income statement lines; no deferred taxes.
+    LeaseAdjustment, {
+        /// Right-of-use asset added to operating fixed assets, in currency units.
+        #[schemars(extend("x-fairmark-unit" = "amount"))]
+        asset: Decimal,
+        /// Lease liability added to the net financial position, in currency units.
+        #[schemars(extend("x-fairmark-unit" = "amount"))]
+        liability: Decimal,
+        /// Of which due within the next financial year, in currency units.
+        #[schemars(extend("x-fairmark-unit" = "amount"))]
+        liability_current: Decimal,
+        /// Prepayment (maxicanone) removed from prepayments, in currency units.
+        #[schemars(extend("x-fairmark-unit" = "amount"))]
+        prepayment: Decimal,
+        /// Lease payments of the year removed from B8, in currency units.
+        #[schemars(extend("x-fairmark-unit" = "amount"))]
+        payments: Decimal,
+        /// Depreciation of the right-of-use asset for the year, in currency units.
+        #[schemars(extend("x-fairmark-unit" = "amount"))]
+        depreciation: Decimal,
+        /// Interest on the lease liability for the year, added to C17, in currency units.
+        #[schemars(extend("x-fairmark-unit" = "amount"))]
+        interest: Decimal,
+    }
 );
 adjustment!(
     /// Moves a labelled part of A5 or B14 to the investing result (Decision 7).
-    InvestingAdjustment, Decimal, {
+    InvestingAdjustment, amount, {
         /// Source aggregate: `other_revenue_and_income` or `other_operating_expenses`.
         aggregate: InvestingSource,
         /// Label of the non-operating asset the income or expense relates to, if any;
@@ -950,7 +1218,7 @@ adjustment!(
 adjustment!(
     /// Moves a labelled part of an income statement aggregate to the non-recurring result
     /// (Decision 7; art. 2427 n. 13).
-    NonRecurringAdjustment, Decimal, {
+    NonRecurringAdjustment, amount, {
         /// Source aggregate of Appendix A.2; D18 and D19 are not accepted (R17).
         aggregate: NonRecurringSource,
     }
@@ -1017,63 +1285,63 @@ impl Adjustment {
     }
 
     pub(crate) fn label(&self) -> &str {
-        self.common().0
-    }
-
-    pub(crate) fn reason(&self) -> &str {
         self.common().1
     }
 
-    /// Number of entries of `amounts`.
-    pub(crate) fn len(&self) -> usize {
-        match self {
-            Self::Lease(a) => a.amounts.len(),
-            other => other.amounts().map_or(0, <[_]>::len),
-        }
+    pub(crate) fn reason(&self) -> &str {
+        self.common().2
     }
 
-    /// The amounts of a kind with decimal amounts; `None` for `lease`.
-    pub(crate) fn amounts(&self) -> Option<&[Option<Decimal>]> {
+    /// The date of the year the entry applies to; `None` only with a single undated year.
+    pub(crate) fn date(&self) -> Option<Date> {
+        self.common().0
+    }
+
+    /// The amount of a kind that moves one amount; `None` for `lease`, whose amounts are
+    /// fields of its own.
+    pub(crate) fn amount(&self) -> Option<Decimal> {
         Some(match self {
-            Self::NonOperatingAsset(a) => &a.amounts,
-            Self::FinancialReceivable(a) => &a.amounts,
-            Self::OperatingCash(a) => &a.amounts,
-            Self::AccruedInterest(a) => &a.amounts,
-            Self::TaxInstalments(a) => &a.amounts,
-            Self::NonCurrentTradePayables(a) => &a.amounts,
-            Self::DebtLikeProvision(a) => &a.amounts,
-            Self::DividendsDeclared(a) => &a.amounts,
-            Self::Investing(a) => &a.amounts,
-            Self::NonRecurring(a) => &a.amounts,
+            Self::NonOperatingAsset(a) => a.amount,
+            Self::FinancialReceivable(a) => a.amount,
+            Self::OperatingCash(a) => a.amount,
+            Self::AccruedInterest(a) => a.amount,
+            Self::TaxInstalments(a) => a.amount,
+            Self::NonCurrentTradePayables(a) => a.amount,
+            Self::DebtLikeProvision(a) => a.amount,
+            Self::DividendsDeclared(a) => a.amount,
+            Self::Investing(a) => a.amount,
+            Self::NonRecurring(a) => a.amount,
             Self::Lease(_) => return None,
         })
     }
 
-    /// Whether the entry of year `i` is given (not null).
-    pub(crate) fn applies_to(&self, i: usize) -> bool {
+    fn common(&self) -> (Option<Date>, &str, &str) {
         match self {
-            Self::Lease(a) => a.amounts.get(i).is_some_and(Option::is_some),
-            other => other
-                .amounts()
-                .and_then(|a| a.get(i))
-                .is_some_and(Option::is_some),
+            Self::NonOperatingAsset(a) => (a.date, &a.label, &a.reason),
+            Self::FinancialReceivable(a) => (a.date, &a.label, &a.reason),
+            Self::OperatingCash(a) => (a.date, &a.label, &a.reason),
+            Self::AccruedInterest(a) => (a.date, &a.label, &a.reason),
+            Self::TaxInstalments(a) => (a.date, &a.label, &a.reason),
+            Self::NonCurrentTradePayables(a) => (a.date, &a.label, &a.reason),
+            Self::DebtLikeProvision(a) => (a.date, &a.label, &a.reason),
+            Self::DividendsDeclared(a) => (a.date, &a.label, &a.reason),
+            Self::Lease(a) => (a.date, &a.label, &a.reason),
+            Self::Investing(a) => (a.date, &a.label, &a.reason),
+            Self::NonRecurring(a) => (a.date, &a.label, &a.reason),
         }
     }
+}
 
-    fn common(&self) -> (&str, &str) {
-        match self {
-            Self::NonOperatingAsset(a) => (&a.label, &a.reason),
-            Self::FinancialReceivable(a) => (&a.label, &a.reason),
-            Self::OperatingCash(a) => (&a.label, &a.reason),
-            Self::AccruedInterest(a) => (&a.label, &a.reason),
-            Self::TaxInstalments(a) => (&a.label, &a.reason),
-            Self::NonCurrentTradePayables(a) => (&a.label, &a.reason),
-            Self::DebtLikeProvision(a) => (&a.label, &a.reason),
-            Self::DividendsDeclared(a) => (&a.label, &a.reason),
-            Self::Lease(a) => (&a.label, &a.reason),
-            Self::Investing(a) => (&a.label, &a.reason),
-            Self::NonRecurring(a) => (&a.label, &a.reason),
-        }
+impl ReorganiseInput {
+    /// The adjustments of year `i`, with their positions in `adjustments`, in the order given:
+    /// the entries dated with the year's date (R22), or, for a single undated year, the
+    /// entries without a date.
+    pub(crate) fn adjustments_of(&self, i: usize) -> impl Iterator<Item = (usize, &Adjustment)> {
+        let date = self.years[i].date;
+        self.adjustments
+            .iter()
+            .enumerate()
+            .filter(move |(_, a)| a.date() == date)
     }
 }
 
@@ -1171,8 +1439,8 @@ pub(crate) struct DefaultDestination {
     pub given: fn(&StatutoryBalanceSheet) -> Option<Decimal>,
 }
 
-fn net_given(node: &Option<NetFixedAsset>) -> Option<Decimal> {
-    let n = node.as_ref()?;
+fn net_given(node: Option<&NetFixedAsset>) -> Option<Decimal> {
+    let n = node?;
     n.total.or_else(|| n.gross?.checked_sub(n.accumulated?))
 }
 
@@ -1185,14 +1453,14 @@ pub(crate) const BALANCE_SHEET_DEFAULTS: &[DefaultDestination] = &[
         destination: Destination::OperatingFixedAssets,
         reason: "Appendix A.1, B.I: operating fixed assets by default; a part moves to \
                  non-operating assets only by a `non_operating_asset` adjustment (SPEC-0005 R8)",
-        given: |bs| net_given(&bs.intangible_assets),
+        given: |bs| net_given(bs.intangible_assets.as_deref()),
     },
     DefaultDestination {
         key: "tangible_assets",
         destination: Destination::OperatingFixedAssets,
         reason: "Appendix A.1, B.II: operating fixed assets by default; a part moves only by a \
                  `non_operating_asset` or `lease` adjustment (SPEC-0005 R8)",
-        given: |bs| net_given(&bs.tangible_assets),
+        given: |bs| net_given(bs.tangible_assets.as_deref()),
     },
     DefaultDestination {
         key: "receivables",
@@ -1429,3 +1697,84 @@ pub(crate) const TAKEN_AS_ZERO: &[TakenAsZero] = &[
         separate_line: true,
     },
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::Value;
+
+    /// The object definitions a property leads to: its `$ref`, or the `$ref` of each branch of
+    /// its `anyOf` or `oneOf` (an optional node, or a node written as one decimal).
+    fn objects<'a>(root: &'a Value, node: &'a Value) -> Vec<&'a Value> {
+        let resolve = |n: &'a Value| -> Option<&'a Value> {
+            let r = n.get("$ref")?.as_str()?;
+            root.pointer(r.trim_start_matches('#'))
+        };
+        let mut out: Vec<&Value> = resolve(node).into_iter().collect();
+        for key in ["anyOf", "oneOf"] {
+            for branch in node
+                .get(key)
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
+                out.extend(objects(root, branch));
+            }
+        }
+        out.into_iter()
+            .filter(|o| o.get("properties").is_some())
+            .collect()
+    }
+
+    /// The pointers, below a statutory balance sheet, of every field whose schema states
+    /// `"default": "0"`, one level of nodes deep.
+    fn zero_defaults(root: &Value) -> Vec<String> {
+        let bs = &root["$defs"]["StatutoryBalanceSheet"]["properties"];
+        let mut out = Vec::new();
+        for (key, prop) in bs.as_object().unwrap() {
+            if prop.get("default") == Some(&Value::from("0")) {
+                out.push(key.clone());
+            }
+            for def in objects(root, prop) {
+                for (field, sub) in def["properties"].as_object().unwrap() {
+                    if sub.get("default") == Some(&Value::from("0")) {
+                        out.push(format!("{key}/{field}"));
+                    }
+                }
+            }
+        }
+        out.sort();
+        out.dedup();
+        out
+    }
+
+    /// The name of the schema of a node with a total and parts names its node type (mutants of
+    /// PR #450): the schema is written inline, and its name is what `schemars` reports for it.
+    #[test]
+    fn the_schema_of_a_node_written_as_one_decimal_names_its_node() {
+        assert_eq!(
+            <TotalOrParts<Receivables> as JsonSchema>::schema_name(),
+            "TotalOrParts_Receivables"
+        );
+        assert!(<TotalOrParts<Receivables> as JsonSchema>::inline_schema());
+    }
+
+    /// Decision P18 of SPEC-0014: the fields that state `"default": "0"` are exactly the items
+    /// of [`TAKEN_AS_ZERO`], which stays the single source of the rule.
+    #[test]
+    fn the_fields_defaulting_to_zero_are_the_items_taken_as_zero() {
+        let root = serde_json::to_value(schemars::schema_for!(ReorganiseInput)).unwrap();
+        let mut expected: Vec<String> = TAKEN_AS_ZERO.iter().map(|r| r.key.to_owned()).collect();
+        expected.sort();
+        assert_eq!(zero_defaults(&root), expected);
+        // The two nodes that share the type of the financial debt state it only where it
+        // applies.
+        let fd = &root["$defs"]["Payables"]["properties"]["financial_debt"];
+        for def in objects(&root, fd) {
+            assert_ne!(
+                def["properties"]["total"].get("default"),
+                Some(&Value::from("0"))
+            );
+        }
+    }
+}

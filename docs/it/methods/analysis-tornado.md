@@ -1,6 +1,6 @@
 ---
 source: methods/analysis-tornado.md
-source_hash: 073134a81e28
+source_hash: f4fcbd7d24a9
 ---
 # Tornado (`analysis.tornado`)
 
@@ -12,6 +12,11 @@ sull'equity value.
 
 Il tornado è un metodo di analisi: valuta un altro metodo tramite il registro (vedi
 [Metodi di analisi](../concepts/analysis.md)). Non può valutare un altro metodo di analisi.
+
+Versione del metodo: 3. La versione 3 modifica il contratto, non i numeri: `null` è letto come
+non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
+input e `meta.input_hash` è calcolato sui valori di `base_input` così come letti. Vedi la
+[migrazione dalla 0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 

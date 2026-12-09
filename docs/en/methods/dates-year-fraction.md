@@ -6,6 +6,9 @@ with this function, so the choice of day count is visible and auditable. The res
 reports the actual calendar days between the two dates, and `explain` shows the day numerator
 and denominator.
 
+Method version: 1. The contract window of 0.1.0 leaves this method unchanged; see the
+[migration from 0.1.0-alpha.1](../reference/migration.md).
+
 ## Formula
 
 For a start date $D_1 = (Y_1, M_1, d_1)$ and an end date $D_2 = (Y_2, M_2, d_2)$, with

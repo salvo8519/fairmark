@@ -43,7 +43,7 @@ max_shards = 4
 
 [[slice]]
 name = "reading"
-files = ["reading.rs", "number_format.rs"]
+files = ["reading.rs", "number_format.rs", "schema.rs"]
 parts = 3
 
 [[slice]]

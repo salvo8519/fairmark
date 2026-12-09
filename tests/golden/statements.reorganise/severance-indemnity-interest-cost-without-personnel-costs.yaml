@@ -102,13 +102,12 @@ input:
     derivative_liabilities: financial_liability
   adjustments:
   - kind: debt_like_provision
+    date: '2024-12-31'
     label: Severance indemnity
     reason: Treated as debt for the valuation
     aggregate: employee_severance_indemnity
-    amounts:
-    - '180000'
-    interest_cost:
-    - '4000'
+    amount: '180000'
+    interest_cost: '4000'
 expect:
   /years/0/income_statement/ebitda: 'null'
   /years/0/income_statement/financing_result: '-65000'

@@ -167,7 +167,7 @@ impl Method for HModel {
     const DESCRIPTION: &'static str =
         "Terminal value at the horizon N when growth declines linearly from g_s to g_l over 2H \
         periods: CF_N × [(1 + g_l) + H × (g_s − g_l)] / (r − g_l), an approximation.";
-    const VERSION: &'static str = "1";
+    const VERSION: &'static str = "2";
     type Input = HModelInput;
     type Output = HModelOutput;
 

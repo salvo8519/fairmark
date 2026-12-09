@@ -1330,7 +1330,7 @@ impl Method for Instalment {
     const DESCRIPTION: &'static str =
         "Constant instalment of a loan from its principal, rate, number of instalments and \
         timing, with an optional balloon amount and an explicit rounding.";
-    const VERSION: &'static str = "1";
+    const VERSION: &'static str = "2";
     type Input = InstalmentInput;
     type Output = InstalmentOutput;
 
@@ -1353,7 +1353,7 @@ impl Method for AmortisationSchedule {
         "Period-by-period schedule of a loan with instalment, interest portion, principal \
         portion and outstanding balance; French, fixed amortisation schedule or bullet, with an \
         optional grace period, balloon amount and rounding.";
-    const VERSION: &'static str = "1";
+    const VERSION: &'static str = "2";
     type Input = AmortisationScheduleInput;
     type Output = AmortisationScheduleOutput;
 
@@ -1375,7 +1375,7 @@ impl Method for NumberOfInstalments {
     const DESCRIPTION: &'static str =
         "Number of instalments needed to repay a loan with a given instalment, the exact number \
         of periods and the final instalment.";
-    const VERSION: &'static str = "1";
+    const VERSION: &'static str = "2";
     type Input = NumberOfInstalmentsInput;
     type Output = NumberOfInstalmentsOutput;
 

@@ -1,6 +1,6 @@
 ---
 source: methods/ratios-covenants.md
-source_hash: d47fe7c7b753
+source_hash: 42d48752be77
 ---
 # Verifica dei covenant (`ratios.covenants`)
 
@@ -20,6 +20,11 @@ Fairmark non decide mai ciò che decide il contratto di finanziamento. Dove i co
 differiscono, la clausola è un input esplicito senza default: l'esito quando il denominatore è
 nullo o negativo (`if_denominator_not_positive`) e l'arrotondamento del valore verificato
 (`rounding`). Ogni esito risale così a una clausola del contratto.
+
+Versione del metodo: 4. La versione 4 modifica il contratto, non i numeri: `null` è letto come
+non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
+input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione
+dalla 0.1.0-alpha.1](../reference/migration.md).
 
 ## Verifica dei covenant e indici di analisi
 
@@ -241,7 +246,7 @@ negativo dà una copertura negativa, che viola un minimo.
 - I covenant su un singolo importo (patrimonio netto minimo, investimenti massimi) non hanno
   denominatore e non sono verificati da questo metodo; si veda la
   [roadmap](https://salvo8519.github.io/fairmark/project/roadmap/) (in inglese).
-- L'equity cure non è modellata nella versione 1.
+- L'equity cure non è modellata in questa versione del metodo.
 - Gli step-down (riduzione programmata della soglia) si esprimono con un covenant per ogni data
   di verifica, ciascuno con la propria soglia.
 - L'headroom relativo su una soglia negativa non è definito.

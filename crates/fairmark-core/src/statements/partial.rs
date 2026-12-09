@@ -1,6 +1,7 @@
-//! Best effort (SPEC-0005 R6): an amount, or the set of input pointers whose absence prevents
-//! it. Missing data is never an error and never a silent zero: a sum with a missing term is
-//! missing, and carries the pointers of every missing term, so `not_computed` can name them.
+//! Best effort (SPEC-0005 R6): an amount, or the sets of input pointers whose absence prevents
+//! it, one per way to compute it (SPEC-0014 audit N1: a total given or derived from its parts).
+//! Missing data is never an error and never a silent zero: a sum with a missing term is missing,
+//! and carries every way to complete its missing terms, so `not_computed` can name them.
 
 use std::collections::BTreeSet;
 
@@ -10,11 +11,13 @@ use crate::error::Result;
 use crate::explain::Explain;
 use crate::num;
 
-/// An amount in currency units, or the JSON pointers of the inputs it needs and lacks.
+/// An amount in currency units, or the JSON pointers of the inputs it needs and lacks: a list
+/// of alternatives, never empty, each a set of pointers that together let it be computed, in
+/// the order they are offered (a total given before its parts).
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Partial {
     Known(Decimal),
-    Missing(BTreeSet<String>),
+    Missing(Vec<BTreeSet<String>>),
 }
 
 /// The sign of a term in a sum.
@@ -29,13 +32,25 @@ impl Partial {
 
     /// Missing for lack of the input at `pointer`.
     pub(crate) fn lacking(pointer: impl Into<String>) -> Self {
-        Self::Missing(BTreeSet::from([pointer.into()]))
+        Self::Missing(vec![BTreeSet::from([pointer.into()])])
     }
 
     /// Missing with no input that could supply it in this form (for example an output of the
     /// statutory form in a reclassified entry); the conventions say why.
     pub(crate) fn unavailable() -> Self {
-        Self::Missing(BTreeSet::new())
+        Self::Missing(vec![BTreeSet::new()])
+    }
+
+    /// A total: `self` when known, else the total given (`given`, what giving it lacks) first,
+    /// then the ways to derive it from its parts (`derived`), when they are missing too.
+    pub(crate) fn or_derived(given: &Partial, derived: &Partial) -> Partial {
+        match (given, derived) {
+            (Self::Known(_), _) => given.clone(),
+            (_, Self::Known(_)) => derived.clone(),
+            (Self::Missing(a), Self::Missing(b)) => {
+                Self::Missing(minimal(a.iter().chain(b).cloned()))
+            }
+        }
     }
 
     pub(crate) fn of(value: Option<Decimal>, pointer: impl FnOnce() -> String) -> Self {
@@ -56,25 +71,34 @@ impl Partial {
         matches!(self, Self::Known(_))
     }
 
-    /// The pointers of the missing inputs; empty for a known amount.
-    pub(crate) fn missing(&self) -> BTreeSet<String> {
+    /// The ways to complete the missing inputs, each a set of pointers; empty for a known
+    /// amount.
+    pub(crate) fn missing(&self) -> Vec<BTreeSet<String>> {
         match self {
-            Self::Known(_) => BTreeSet::new(),
+            Self::Known(_) => Vec::new(),
             Self::Missing(m) => m.clone(),
         }
     }
 
-    /// The signed sum of `terms`: missing when a term is missing, with the pointers of every
-    /// missing term (checked arithmetic, `FM-E008` on overflow).
+    /// The signed sum of `terms`: missing when a term is missing, with every way to complete
+    /// the missing terms, one way of each combined (checked arithmetic, `FM-E008` on overflow).
     pub(crate) fn sum(terms: &[(Sign, &Partial)]) -> Result<Partial> {
-        let mut missing = BTreeSet::new();
+        let mut missing: Vec<BTreeSet<String>> = vec![BTreeSet::new()];
         let mut any_missing = false;
         let mut total = Decimal::ZERO;
         for (sign, term) in terms {
             match term {
                 Self::Missing(m) => {
                     any_missing = true;
-                    missing.extend(m.iter().cloned());
+                    missing = minimal(
+                        missing
+                            .iter()
+                            .flat_map(|so_far| {
+                                m.iter()
+                                    .map(move |way| so_far.union(way).cloned().collect())
+                            })
+                            .collect::<Vec<_>>(),
+                    );
                 }
                 Self::Known(v) if !any_missing => {
                     total = match sign {
@@ -102,6 +126,23 @@ impl Partial {
     pub(crate) fn negated(&self) -> Result<Partial> {
         Self::sum(&[(Sign::Minus, self)])
     }
+}
+
+/// `ways` without repetitions and without a way that needs more than another (a superset of
+/// it), in the order given.
+fn minimal(ways: impl IntoIterator<Item = BTreeSet<String>>) -> Vec<BTreeSet<String>> {
+    let ways: Vec<BTreeSet<String>> = ways.into_iter().collect();
+    let mut out: Vec<BTreeSet<String>> = Vec::new();
+    for (i, way) in ways.iter().enumerate() {
+        let covered = ways
+            .iter()
+            .enumerate()
+            .any(|(j, other)| (other.is_subset(way) && other != way) || (other == way && j < i));
+        if !covered {
+            out.push(way.clone());
+        }
+    }
+    out
 }
 
 /// The signed sum of named terms with its explain step: "label: a 10 + b 20 − c 5", value 25.
@@ -147,8 +188,8 @@ mod tests {
         let b = Partial::lacking("/a");
         let s = Partial::sum(&[(Sign::Plus, &k(1)), (Sign::Minus, &a), (Sign::Plus, &b)]).unwrap();
         assert_eq!(
-            s.missing().into_iter().collect::<Vec<_>>(),
-            ["/a".to_owned(), "/b".to_owned()]
+            s.missing(),
+            [BTreeSet::from(["/a".to_owned(), "/b".to_owned()])]
         );
         assert_eq!(s.value(), None);
     }
@@ -189,7 +230,59 @@ mod tests {
         let s =
             Partial::sum(&[(Sign::Plus, &k(1)), (Sign::Plus, &Partial::unavailable())]).unwrap();
         assert!(!s.is_known());
-        assert!(s.missing().is_empty());
+        assert_eq!(s.missing(), [BTreeSet::new()]);
+    }
+
+    /// A repeated way is kept where it first appears (mutants of PR #450).
+    #[test]
+    fn minimal_keeps_the_first_of_repeated_ways() {
+        let set = |p: &str| BTreeSet::from([p.to_owned()]);
+        assert_eq!(
+            minimal([set("/a"), set("/b"), set("/a")]),
+            [set("/a"), set("/b")]
+        );
+    }
+
+    /// SPEC-0014 audit N1: a total lists itself given first, then the ways to derive it; a sum
+    /// combines one way of each missing term, keeping only the ways no other way includes.
+    #[test]
+    fn every_way_to_complete_a_total_is_kept() {
+        let set = |p: &[&str]| p.iter().map(|x| (*x).to_owned()).collect::<BTreeSet<_>>();
+        let parts = Partial::sum(&[
+            (Sign::Plus, &Partial::lacking("/gross")),
+            (Sign::Minus, &Partial::lacking("/accumulated")),
+        ])
+        .unwrap();
+        let net = Partial::or_derived(&Partial::lacking("/total"), &parts);
+        assert_eq!(
+            net.missing(),
+            [set(&["/total"]), set(&["/accumulated", "/gross"])]
+        );
+        assert_eq!(Partial::or_derived(&Partial::lacking("/t"), &k(1)), k(1));
+        assert_eq!(Partial::or_derived(&k(2), &parts), k(2));
+        let s = Partial::sum(&[
+            (Sign::Plus, &net),
+            (Sign::Plus, &Partial::lacking("/other")),
+        ])
+        .unwrap();
+        assert_eq!(
+            s.missing(),
+            [
+                set(&["/other", "/total"]),
+                set(&["/accumulated", "/gross", "/other"])
+            ]
+        );
+        // A way that includes another is dropped; a repeated way is kept once.
+        let a = Partial::or_derived(&Partial::lacking("/x"), &Partial::lacking("/x"));
+        assert_eq!(a.missing(), [set(&["/x"])]);
+        let both = Partial::sum(&[(Sign::Plus, &a), (Sign::Plus, &net)]).unwrap();
+        assert_eq!(
+            both.missing(),
+            [
+                set(&["/total", "/x"]),
+                set(&["/accumulated", "/gross", "/x"])
+            ]
+        );
     }
 
     #[test]

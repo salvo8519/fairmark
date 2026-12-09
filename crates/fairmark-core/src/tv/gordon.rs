@@ -164,7 +164,7 @@ impl Method for Gordon {
     const DESCRIPTION: &'static str =
         "Terminal value at the horizon N of a flow growing at g forever, CF_{N+1} / (r − g), \
         from the next flow or the last flow grown by g; not discounted.";
-    const VERSION: &'static str = "1";
+    const VERSION: &'static str = "2";
     type Input = GordonInput;
     type Output = GordonOutput;
 

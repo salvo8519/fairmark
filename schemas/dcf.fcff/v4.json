@@ -1,0 +1,1201 @@
+{
+  "$defs": {
+    "Adjustment": {
+      "additionalProperties": false,
+      "description": "A signed, labelled amount added to the free cash flow of a period.",
+      "properties": {
+        "label": {
+          "description": "What the amount is, for example \"Disposal of a warehouse\". Not empty.",
+          "type": "string"
+        },
+        "value": {
+          "description": "Amount in currency units: positive for an inflow (for example proceeds from a disposal),\nnegative for an outflow.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number"
+          ],
+          "x-fairmark-unit": "amount"
+        }
+      },
+      "required": [
+        "label",
+        "value"
+      ],
+      "type": "object"
+    },
+    "BridgeClaim": {
+      "additionalProperties": false,
+      "description": "A claim on the value of the company other than the net financial position, subtracted from\nenterprise value to reach equity value: a debt-like item or a non-controlling interest\n(R25). Fairmark subtracts the amount as given and does not choose how it is measured.",
+      "properties": {
+        "basis_note": {
+          "description": "Free text that qualifies the basis, for example \"net of tax\" or \"49% of the book value\nof equity of the subsidiary\"; required with `other`, optional otherwise, never empty\nwhen given. Reported, never used in the calculation.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "description": "What the claim is, for example \"Unfunded pension obligation\" or \"30% of Subsidiary A\".\nNot empty.",
+          "type": "string"
+        },
+        "measurement_basis": {
+          "$ref": "#/$defs/MeasurementBasis",
+          "description": "How the amount was measured, stated by the analyst: `book_value`, `market_value`,\n`fair_value`, `present_value` or `other` (then describe it in `basis_note`). Required,\nno default. Reported with the amount, never used in the calculation."
+        },
+        "value": {
+          "description": "Amount at the valuation date, in currency units, zero or more; subtracted.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number"
+          ],
+          "x-fairmark-unit": "amount"
+        }
+      },
+      "required": [
+        "label",
+        "value",
+        "measurement_basis"
+      ],
+      "type": "object"
+    },
+    "ExitMultipleTerminal": {
+      "additionalProperties": false,
+      "description": "The terms of `tv.exit_multiple` inside the DCF: the metric must be on the basis of the DCF\n(`ebitda`, `ebit` or `revenue` for the enterprise basis).",
+      "properties": {
+        "growth_cap": {
+          "description": "Upper bound for the implied growth, decimal fraction per period. Default: none,\nreported as absent. Needs `next_flow`. Exceeding it is reported, not refused.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number",
+            "null"
+          ]
+        },
+        "metric": {
+          "$ref": "#/$defs/MultipleMetric",
+          "description": "`ebitda`, `ebit`, `revenue` (enterprise basis), `earnings` or `book_value` (equity\nbasis); must be on the basis of the DCF."
+        },
+        "metric_value": {
+          "description": "The metric at the horizon N (trailing), in currency units, greater than 0, in the terms\nof the cash flows.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number"
+          ],
+          "x-fairmark-unit": "amount"
+        },
+        "multiple": {
+          "description": "The multiple, a pure number greater than 0 (for example 8 for 8 × EBITDA).",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "next_flow": {
+          "description": "Flow at N + 1 on the basis of the DCF, in currency units, in the terms of the cash\nflows. Optional: when given, the perpetual growth implied by the multiple is computed\nat the terminal rate.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number",
+            "null"
+          ],
+          "x-fairmark-unit": "amount"
+        }
+      },
+      "required": [
+        "multiple",
+        "metric",
+        "metric_value"
+      ],
+      "type": "object"
+    },
+    "FirstTerminalFlow": {
+      "description": "The flow at N + 1 of a technique that grows the last explicit flow (R20).",
+      "oneOf": [
+        {
+          "const": "last_flow_grown",
+          "description": "The technique grows the last explicit flow CF_N (`tv.gordon`: CF_N × (1 + g);\n`tv.h_model`: its own formula).",
+          "type": "string"
+        },
+        {
+          "const": "normalised_next_flow",
+          "description": "CF_{N+1} given in `normalised_next_flow`.",
+          "type": "string"
+        }
+      ]
+    },
+    "FreeCashFlowLines": {
+      "additionalProperties": false,
+      "description": "The line items of one period, after reclassification (SPEC-0005).",
+      "properties": {
+        "capital_expenditure": {
+          "description": "Capital expenditure of the period, in currency units, zero or more; subtracted.\nDisposals go in `other_adjustments` with a positive sign.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number"
+          ],
+          "x-fairmark-unit": "amount"
+        },
+        "change_in_net_working_capital": {
+          "description": "Change in net working capital of the period, in currency units: positive for an\nincrease, which absorbs cash and is subtracted; negative for a decrease.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number"
+          ],
+          "x-fairmark-unit": "amount"
+        },
+        "depreciation_and_amortisation": {
+          "description": "Depreciation and amortisation of the period, in currency units, zero or more; added back.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number"
+          ],
+          "x-fairmark-unit": "amount"
+        },
+        "ebit": {
+          "description": "EBIT (earnings before interest and taxes) of the period, in currency units; any sign.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number"
+          ],
+          "x-fairmark-unit": "amount"
+        },
+        "interest_expense": {
+          "description": "Interest expense of the period, in currency units, zero or more. Give it with\n`net_borrowing`, for every period or for none, to obtain the FCFE. Default: none.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number",
+            "null"
+          ],
+          "x-fairmark-unit": "amount"
+        },
+        "net_borrowing": {
+          "description": "Net borrowing of the period, in currency units: positive for new borrowing, negative for\nnet repayment. Give it with `interest_expense`. Default: none.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number",
+            "null"
+          ],
+          "x-fairmark-unit": "amount"
+        },
+        "operating_taxes": {
+          "description": "Taxes on EBIT of the period, in currency units, positive for a tax paid (amounts form).\nGive it for every period and omit `notional_tax_rate`, or omit it everywhere and give\n`notional_tax_rate`. Default: none.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number",
+            "null"
+          ],
+          "x-fairmark-unit": "amount"
+        },
+        "other_adjustments": {
+          "default": [],
+          "description": "Other labelled adjustments, each positive for an inflow and negative for an outflow.\nDefault: none.",
+          "items": {
+            "$ref": "#/$defs/Adjustment"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "ebit",
+        "depreciation_and_amortisation",
+        "capital_expenditure",
+        "change_in_net_working_capital"
+      ],
+      "type": "object"
+    },
+    "GivenTerminal": {
+      "additionalProperties": false,
+      "description": "A terminal value given by the analyst (SPEC-0001 Decision 24): an amount at the horizon N,\nnot computed by a technique.",
+      "properties": {
+        "value": {
+          "description": "The terminal value at the horizon N, in currency units, in the terms of the cash flows,\non the basis of the DCF: the value of operations at N for `dcf.fcff` (enterprise\nbasis), the equity value at N for `dcf.fcfe` (equity basis). Any sign: a negative amount\n(for example a decommissioning cost) is reported as a warning. Discounted like the value\nof a technique.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number"
+          ],
+          "x-fairmark-unit": "amount"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "type": "object"
+    },
+    "GordonTerminal": {
+      "additionalProperties": false,
+      "description": "The terms of `tv.gordon` inside the DCF: the rate is the terminal rate of the DCF and the\nlast flow is the last explicit flow.",
+      "properties": {
+        "first_flow": {
+          "$ref": "#/$defs/FirstTerminalFlow",
+          "description": "`last_flow_grown` or `normalised_next_flow`; no default."
+        },
+        "growth": {
+          "description": "Perpetual growth after the horizon, decimal fraction per period, greater than -1 and\nbelow the terminal rate, in the terms of the cash flows.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "growth_cap": {
+          "description": "Upper bound for the perpetual growth, decimal fraction per period. Default: none,\nreported as absent. A growth above the cap is reported, not refused.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number",
+            "null"
+          ]
+        },
+        "normalised_next_flow": {
+          "description": "The flow at N + 1 in currency units, in the terms of the cash flows; required with\n`first_flow` = `normalised_next_flow`, refused otherwise.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number",
+            "null"
+          ],
+          "x-fairmark-unit": "amount"
+        }
+      },
+      "required": [
+        "growth",
+        "first_flow"
+      ],
+      "type": "object"
+    },
+    "HModelFirstFlow": {
+      "description": "The flow CF_N on which `tv.h_model` is computed (R20, Decision 15).",
+      "oneOf": [
+        {
+          "const": "last_flow_grown",
+          "description": "The last explicit flow CF_N, grown by the H-model formula.",
+          "type": "string"
+        },
+        {
+          "const": "normalised_base_flow",
+          "description": "A normalised base flow at N, given in `normalised_base_flow`, replaces the last explicit\nflow; the standard formula applies, with no conversion from N + 1.",
+          "type": "string"
+        }
+      ]
+    },
+    "HModelTerminal": {
+      "additionalProperties": false,
+      "description": "The terms of `tv.h_model` inside the DCF: the rate is the terminal rate of the DCF and the\nflow CF_N is the last explicit flow or a normalised base flow at N (Decision 15).",
+      "properties": {
+        "first_flow": {
+          "$ref": "#/$defs/HModelFirstFlow",
+          "description": "`last_flow_grown` (the H-model grows the last explicit flow CF_N) or\n`normalised_base_flow` (a normalised CF_N given in `normalised_base_flow`); no default."
+        },
+        "growth_cap": {
+          "description": "Upper bound for the long-term growth, decimal fraction per period. Default: none,\nreported as absent. A growth above the cap is reported, not refused.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number",
+            "null"
+          ]
+        },
+        "half_life": {
+          "description": "Half-life H, in periods: the decline from g_s to g_l lasts 2H periods. Zero or\npositive; may be fractional.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "long_term_growth": {
+          "description": "Stable growth reached after 2H periods and kept forever, g_l, decimal fraction per\nperiod, greater than -1 and below the terminal rate, in the terms of the cash flows.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "normalised_base_flow": {
+          "description": "The normalised base flow CF_N at the horizon N, in currency units, in the terms of the\ncash flows; required with `first_flow` = `normalised_base_flow`, refused otherwise.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number",
+            "null"
+          ],
+          "x-fairmark-unit": "amount"
+        },
+        "short_term_growth": {
+          "description": "Growth at the start of the decline, g_s, decimal fraction per period, greater than -1,\nin the terms of the cash flows.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number"
+          ]
+        }
+      },
+      "required": [
+        "short_term_growth",
+        "long_term_growth",
+        "half_life",
+        "first_flow"
+      ],
+      "type": "object"
+    },
+    "LimitedHorizonTerminal": {
+      "additionalProperties": false,
+      "description": "The terms of `tv.limited_horizon` inside the DCF: the rate is the terminal rate of the DCF.\nEvery term is required, with no default (R29).",
+      "properties": {
+        "flow": {
+          "description": "First flow after the horizon, at the end of period N + 1, in currency units, in the\nterms of the cash flows.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number"
+          ],
+          "x-fairmark-unit": "amount"
+        },
+        "growth": {
+          "description": "Growth of the flow per period, decimal fraction, greater than -1; 0 for a constant flow.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "growth_cap": {
+          "description": "Upper bound for the growth, decimal fraction per period. Default: none, reported as\nabsent. A growth above the cap is reported, not refused.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number",
+            "null"
+          ]
+        },
+        "periods": {
+          "description": "Number of further periods n during which the flow lasts, from 1 to 10000.",
+          "format": "uint32",
+          "maximum": 10000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "residual_value": {
+          "description": "Residual value at the end of period N + n, in currency units, in the terms of the cash\nflows; 0 for none.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number"
+          ],
+          "x-fairmark-unit": "amount"
+        }
+      },
+      "required": [
+        "flow",
+        "periods",
+        "growth",
+        "residual_value"
+      ],
+      "type": "object"
+    },
+    "Line": {
+      "additionalProperties": false,
+      "description": "A labelled amount, for example an asset and its realisable value.",
+      "properties": {
+        "label": {
+          "description": "What the amount is, for example \"Land\" or \"Bank loan\". Not empty.",
+          "type": "string"
+        },
+        "value": {
+          "description": "Amount in currency units, zero or positive.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number"
+          ],
+          "x-fairmark-unit": "amount"
+        }
+      },
+      "required": [
+        "label",
+        "value"
+      ],
+      "type": "object"
+    },
+    "LiquidationTerminal": {
+      "additionalProperties": false,
+      "description": "The terms of `tv.liquidation` inside the DCF: the declared basis must be the basis of the\nDCF.",
+      "properties": {
+        "assets": {
+          "description": "Assets with their realisable values at N, in currency units, in the terms of the cash\nflows, each zero or positive; at least one.",
+          "items": {
+            "$ref": "#/$defs/Line"
+          },
+          "type": "array"
+        },
+        "basis": {
+          "$ref": "#/$defs/TerminalBasis",
+          "description": "`enterprise` (the liabilities listed exclude financial debt) or `equity` (financial debt\nincluded); must be the basis of the DCF. Required, no default."
+        },
+        "liabilities": {
+          "description": "Liabilities settled at N, in currency units, in the terms of the cash flows, each zero\nor positive.",
+          "items": {
+            "$ref": "#/$defs/Line"
+          },
+          "type": "array"
+        },
+        "liquidation_costs": {
+          "description": "Costs of the liquidation (legal fees, closure, severance), in currency units, in the\nterms of the cash flows, each zero or positive.",
+          "items": {
+            "$ref": "#/$defs/Line"
+          },
+          "type": "array"
+        },
+        "tax_on_gains": {
+          "description": "Tax on the gains realised, as an amount in currency units, in the terms of the cash\nflows, zero or positive.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number"
+          ],
+          "x-fairmark-unit": "amount"
+        }
+      },
+      "required": [
+        "assets",
+        "liabilities",
+        "liquidation_costs",
+        "tax_on_gains",
+        "basis"
+      ],
+      "type": "object"
+    },
+    "MeasurementBasis": {
+      "description": "How the amount of a bridge claim was measured (Decision 21). Fairmark does not choose the\nbasis: the analyst states it and the result reports it next to the amount.",
+      "oneOf": [
+        {
+          "const": "book_value",
+          "description": "Book value per the accounts at the valuation date.",
+          "type": "string"
+        },
+        {
+          "const": "market_value",
+          "description": "Quoted market price at the valuation date.",
+          "type": "string"
+        },
+        {
+          "const": "fair_value",
+          "description": "Fair value as defined by IFRS 13.",
+          "type": "string"
+        },
+        {
+          "const": "present_value",
+          "description": "Present value of the obligation, for example unfunded pensions or provisions.",
+          "type": "string"
+        },
+        {
+          "const": "other",
+          "description": "Another basis, described in `basis_note` (required).",
+          "type": "string"
+        }
+      ]
+    },
+    "MultipleMetric": {
+      "description": "The metric a multiple applies to. Enterprise multiples (EV/EBITDA, EV/EBIT, EV/Sales) give\nan enterprise value; P/E and P/BV give an equity value. The two are never mixed.",
+      "oneOf": [
+        {
+          "const": "ebitda",
+          "description": "EBITDA at N; multiple EV/EBITDA, enterprise basis.",
+          "type": "string"
+        },
+        {
+          "const": "ebit",
+          "description": "EBIT at N; multiple EV/EBIT, enterprise basis.",
+          "type": "string"
+        },
+        {
+          "const": "revenue",
+          "description": "Revenue at N; multiple EV/Sales, enterprise basis.",
+          "type": "string"
+        },
+        {
+          "const": "earnings",
+          "description": "Net earnings at N; multiple P/E, equity basis.",
+          "type": "string"
+        },
+        {
+          "const": "book_value",
+          "description": "Book value of equity at N; multiple P/BV (price to book value), equity basis\n(SPEC-0006 decision of 2026-11-08).",
+          "type": "string"
+        }
+      ]
+    },
+    "NegativeEbit": {
+      "description": "Tax on a negative EBIT when the taxes are computed from a rate (SPEC-0001 R4).",
+      "oneOf": [
+        {
+          "const": "credit",
+          "description": "Taxes = rate × EBIT also when EBIT is negative: a tax saving that raises the flow.",
+          "type": "string"
+        },
+        {
+          "const": "zero",
+          "description": "No tax when EBIT is negative.",
+          "type": "string"
+        }
+      ]
+    },
+    "NetFinancialPosition": {
+      "additionalProperties": false,
+      "description": "The net financial position with its composition (SPEC-0007 R6). Fairmark adds what is\ngiven and does not choose which items are included.",
+      "properties": {
+        "cash": {
+          "description": "Cash and cash equivalents, in currency units, subtracted from the gross debt.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number"
+          ],
+          "x-fairmark-unit": "amount"
+        },
+        "gross_debt": {
+          "description": "Gross financial debt (bank loans, bonds and other borrowings), in currency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number"
+          ],
+          "x-fairmark-unit": "amount"
+        },
+        "other_items": {
+          "default": [],
+          "description": "Other items included by the analyst, each added with its sign. Default: none.",
+          "items": {
+            "$ref": "#/$defs/NfpItem"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "gross_debt",
+        "cash"
+      ],
+      "type": "object"
+    },
+    "NfpItem": {
+      "additionalProperties": false,
+      "description": "One item of the net financial position other than gross debt and cash.",
+      "properties": {
+        "amount": {
+          "description": "Amount in currency units, added to the net financial position: positive for debt-like\nitems, negative for financial assets.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number"
+          ],
+          "x-fairmark-unit": "amount"
+        },
+        "name": {
+          "description": "What the item is, for example \"lease liabilities\" or \"derivative assets\".",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "amount"
+      ],
+      "type": "object"
+    },
+    "NoTerminal": {
+      "additionalProperties": false,
+      "description": "No terminal value (SPEC-0001 Decision 24): an empty object `{}`. The value covers the\nexplicit flows only.",
+      "type": "object"
+    },
+    "NormalisedIncomeTerminal": {
+      "additionalProperties": false,
+      "description": "The terms of `tv.normalised_income` inside the DCF: the capitalisation rate is the terminal\nrate of the DCF (R19, Decision 13); no separate capitalisation rate is accepted.",
+      "properties": {
+        "basis": {
+          "$ref": "#/$defs/TerminalBasis",
+          "description": "`enterprise` (an operating income) or `equity` (a net income); must be the basis of the\nDCF. Required, no default."
+        },
+        "growth": {
+          "description": "Perpetual growth of the income, decimal fraction per period, greater than -1 and below\nthe terminal rate, in the terms of the cash flows; 0 for none (R / i).",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "growth_cap": {
+          "description": "Upper bound for the growth, decimal fraction per period. Default: none, reported as\nabsent. A growth above the cap is reported, not refused.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number",
+            "null"
+          ]
+        },
+        "income": {
+          "description": "Normalised income R of the first period after the horizon, in currency units, in the\nterms of the cash flows.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number"
+          ],
+          "x-fairmark-unit": "amount"
+        }
+      },
+      "required": [
+        "income",
+        "basis",
+        "growth"
+      ],
+      "type": "object"
+    },
+    "Projection": {
+      "description": "How the flows of a stage are obtained (Decision 3).",
+      "oneOf": [
+        {
+          "const": "given",
+          "description": "The flows are given, one per period, in `flows`, or built up from line items in\n`lines` (exactly one of the two).",
+          "type": "string"
+        },
+        {
+          "const": "constant_growth",
+          "description": "Each flow is the previous flow × (1 + `growth`).",
+          "type": "string"
+        },
+        {
+          "const": "linear_decline",
+          "description": "The growth moves from `from_growth` to `to_growth` in equal steps,\ng_k = g_from + (g_to − g_from) × k / m, reaching `to_growth` in the last period\n(Decision 4).",
+          "type": "string"
+        }
+      ]
+    },
+    "Stage": {
+      "additionalProperties": false,
+      "description": "One explicit stage: a number of periods and how its flows are obtained. Each projection\ntakes only its own fields: `flows` or `lines` for `given`, `growth` for `constant_growth`,\n`from_growth` and `to_growth` for `linear_decline`.",
+      "properties": {
+        "flows": {
+          "description": "For `given`: the flows of the stage in currency units, exactly one per period, in the\nterms of `cash_flow_terms`.",
+          "items": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "type": [
+            "array",
+            "null"
+          ],
+          "x-fairmark-unit": "amount"
+        },
+        "from_growth": {
+          "description": "For `linear_decline`: the growth before the stage, decimal fraction per period, greater\nthan -1.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number",
+            "null"
+          ]
+        },
+        "growth": {
+          "description": "For `constant_growth`: growth per period, decimal fraction, greater than -1.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number",
+            "null"
+          ]
+        },
+        "lines": {
+          "description": "For `given`, instead of `flows`: the line items of each period (EBIT, taxes on EBIT,\ndepreciation and amortisation, capital expenditure, change in net working capital,\nadjustments), exactly one per period, in currency units in the terms of\n`cash_flow_terms`; the flow of each period is built up as in `dcf.free_cash_flows`, with\nthe tax fields of the method (SPEC-0001 R7). `interest_expense` and `net_borrowing` apply\nonly where FCFE is discounted: they are refused on the enterprise basis (`dcf.fcff`).",
+          "items": {
+            "$ref": "#/$defs/FreeCashFlowLines"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "periods": {
+          "description": "Number of periods of the stage, at least 1; one period is one year. Default: for a\n`given` stage, the number of its `flows` or `lines`; required for `constant_growth` and\n`linear_decline`.",
+          "format": "uint32",
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "projection": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Projection"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "given",
+          "description": "`given`, `constant_growth` or `linear_decline`. Default: `given` when the stage has\n`flows` or `lines`; required otherwise."
+        },
+        "to_growth": {
+          "description": "For `linear_decline`: the growth of the last period of the stage, decimal fraction per\nperiod, greater than -1.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "Terminal": {
+      "additionalProperties": false,
+      "description": "The terminal option, written as an object with exactly one key: a `tv.*` method id, as in\n`tv.compare` (`{\"tv.gordon\": {...}}`), `given` (`{\"given\": {\"value\": ...}}`, an amount at N\ngiven by the analyst) or `none` (`{\"none\": {}}`, no terminal value).",
+      "maxProperties": 1,
+      "minProperties": 1,
+      "properties": {
+        "given": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GivenTerminal"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A terminal value given by the analyst (`given`): `value`, an amount at N on the basis of\nthe DCF, in the terms of the cash flows."
+        },
+        "none": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NoTerminal"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "No terminal value (`none`), an empty object: the value covers the explicit flows only,\nwith a warning."
+        },
+        "tv.exit_multiple": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExitMultipleTerminal"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The business sold at a multiple of a metric at N (`tv.exit_multiple`): `multiple`,\n`metric`, `metric_value`, optional `next_flow` and `growth_cap`."
+        },
+        "tv.gordon": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GordonTerminal"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Stable growth (`tv.gordon`): `growth`, `first_flow`, optional `normalised_next_flow`\nand `growth_cap`."
+        },
+        "tv.h_model": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HModelTerminal"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Growth declining linearly to a stable rate (`tv.h_model`) on the last explicit flow:\n`short_term_growth`, `long_term_growth`, `half_life`, `first_flow`, optional\n`growth_cap`."
+        },
+        "tv.limited_horizon": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LimitedHorizonTerminal"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A flow lasting n more periods, then a residual value (`tv.limited_horizon`): `flow`,\n`periods`, `growth`, `residual_value`, optional `growth_cap`."
+        },
+        "tv.liquidation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LiquidationTerminal"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Assets realised and liabilities settled at N (`tv.liquidation`): `assets`,\n`liabilities`, `liquidation_costs`, `tax_on_gains`, `basis`."
+        },
+        "tv.normalised_income": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NormalisedIncomeTerminal"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A normalised income capitalised at the terminal rate (`tv.normalised_income`): `income`,\n`basis`, `growth`, optional `growth_cap`."
+        },
+        "tv.value_driver": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ValueDriverTerminal"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Stable growth earned by reinvestment (`tv.value_driver`): `nopat_next`, `growth`,\n`ronic`, optional `growth_cap`."
+        }
+      },
+      "type": "object"
+    },
+    "TerminalBasis": {
+      "description": "Whether a terminal value is a value of the whole business or of its equity.",
+      "oneOf": [
+        {
+          "const": "enterprise",
+          "description": "Enterprise value: flows to all capital providers (FCFF), discounted at the WACC;\nmultiples EV/EBITDA, EV/EBIT, EV/Sales.",
+          "type": "string"
+        },
+        {
+          "const": "equity",
+          "description": "Equity value: flows to shareholders (FCFE, dividends), discounted at the cost of\nequity; multiple P/E.",
+          "type": "string"
+        }
+      ]
+    },
+    "TerminalDiscountTime": {
+      "description": "When the terminal value is discounted under mid-period timing (Decision 6).",
+      "oneOf": [
+        {
+          "const": "horizon",
+          "description": "At the horizon, t = N: factor DF_N.",
+          "type": "string"
+        },
+        {
+          "const": "mid_period",
+          "description": "Half a period earlier, t = N − 0.5: factor DF_N × (1 + r_T)^0.5, with r_T the terminal\nrate.",
+          "type": "string"
+        }
+      ]
+    },
+    "Terms": {
+      "description": "Whether amounts and growth rates, or discount rates, include expected inflation.",
+      "oneOf": [
+        {
+          "const": "nominal",
+          "description": "At current prices: expected inflation included.",
+          "type": "string"
+        },
+        {
+          "const": "real",
+          "description": "At constant prices: expected inflation excluded.",
+          "type": "string"
+        }
+      ]
+    },
+    "Timing": {
+      "description": "When cash flows arrive within each period.\n\nRates are always decimal fractions per period: `0.10` means 10%.",
+      "oneOf": [
+        {
+          "const": "end_of_period",
+          "description": "Cash flows at the end of each period (t = 1, 2, ..., n).",
+          "type": "string"
+        },
+        {
+          "const": "mid_period",
+          "description": "Cash flows spread evenly, discounted at mid period (t = 0.5, 1.5, ...).",
+          "type": "string"
+        }
+      ]
+    },
+    "ValueDriverTerminal": {
+      "additionalProperties": false,
+      "description": "The terms of `tv.value_driver` inside the DCF: the rate is the terminal rate of the DCF.",
+      "properties": {
+        "growth": {
+          "description": "Perpetual growth, decimal fraction per period, greater than -1 and below the terminal\nrate, in the terms of the cash flows.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "growth_cap": {
+          "description": "Upper bound for the perpetual growth, decimal fraction per period. Default: none,\nreported as absent. A growth above the cap is reported, not refused.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number",
+            "null"
+          ]
+        },
+        "nopat_next": {
+          "description": "Net operating profit after tax of the first period after the horizon, NOPAT_{N+1}, in\ncurrency units, in the terms of the cash flows.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number"
+          ],
+          "x-fairmark-unit": "amount"
+        },
+        "ronic": {
+          "description": "Return on new invested capital (RONIC), decimal fraction per period, greater than 0.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number"
+          ]
+        }
+      },
+      "required": [
+        "nopat_next",
+        "growth",
+        "ronic"
+      ],
+      "type": "object"
+    }
+  },
+  "$id": "urn:fairmark:schema:dcf.fcff:v4",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Input of `dcf.fcff` (version 3). The minimal input is a vector of FCFF and one WACC,\n`{\"stages\": [{\"flows\": [...]}], \"wacc\": \"0.09\"}`; every other choice is required or has\na default documented on its field, reported in the result (R29, Decision 24).",
+  "properties": {
+    "base_flow": {
+      "description": "FCFF of the base period CF_0, in currency units: required when the first stage is\n`constant_growth` or `linear_decline`, refused when it is `given`.",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+      "type": [
+        "string",
+        "number",
+        "null"
+      ],
+      "x-fairmark-unit": "amount"
+    },
+    "cash_flow_terms": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Terms"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": "nominal",
+      "description": "`nominal` or `real`: the terms of every amount and growth rate of the input.\nDefault: `nominal`, reported."
+    },
+    "debt_like_items": {
+      "description": "Debt-like items (debt equivalents) at the valuation date, for example unfunded pension\nobligations or provisions, each a label, a value in currency units (zero or more) and\nits measurement basis, subtracted from enterprise value. Do not repeat an item\nalready among the `other_items` of the net financial position. Default: none, reported.",
+      "items": {
+        "$ref": "#/$defs/BridgeClaim"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "discount_rate_terms": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Terms"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": "nominal",
+      "description": "`nominal` or `real`: the terms of the discount rates. When they differ from\n`cash_flow_terms`, expected inflation is required (`inflation`, or\n`inflation_per_period` with `terminal_inflation`) and every rate is converted to the\nterms of the cash flows; the cash flows are never converted. Default: `nominal`,\nreported."
+    },
+    "inflation": {
+      "description": "Expected inflation, decimal fraction per period (0.02 = 2%), greater than -1, for every\nexplicit period and for the terminal phase. Give this or `inflation_per_period`, or\nneither. With different terms it converts the discount rates by the exact Fisher\nrelation; with equal terms it only restates the perpetual growth in the other terms.\nDefault: none.",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+      "type": [
+        "string",
+        "number",
+        "null"
+      ]
+    },
+    "inflation_per_period": {
+      "description": "Expected inflation per period of the explicit horizon, decimal fractions, exactly N of\nthem, each greater than -1; requires `terminal_inflation`. Give this or `inflation`,\nnot both. Default: none.",
+      "items": {
+        "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+        "type": [
+          "string",
+          "number"
+        ]
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "negative_ebit": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/NegativeEbit"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "For stages with `lines` and `notional_tax_rate`: treatment of a negative EBIT, `credit`\n(taxes = rate × EBIT) or `zero` (no tax); required with `notional_tax_rate`, no default."
+    },
+    "net_financial_position": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/NetFinancialPosition"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Net financial position at the valuation date (SPEC-0007): gross debt − cash + signed\nother items, positive for net debt, subtracted from enterprise value. Default: zero,\nreported in `meta.defaults_applied` with a warning that the equity value then equals\nthe enterprise value (less the debt-like items and non-controlling interests); a\nnet financial position given, even zero, carries neither."
+    },
+    "non_controlling_interests": {
+      "description": "Non-controlling interests (minority interests) at the valuation date, each a label, a\nvalue in currency units (zero or more) and its measurement basis (for example\n`book_value` or `fair_value`), subtracted from enterprise value. Default: none, reported.",
+      "items": {
+        "$ref": "#/$defs/BridgeClaim"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "non_operating_assets": {
+      "description": "Non-operating assets at the valuation date, each a label and a value in currency units\n(zero or more), added to the value of operations. Default: none, reported.",
+      "items": {
+        "$ref": "#/$defs/Line"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "notional_tax_rate": {
+      "description": "For stages with `lines`: tax rate applied to EBIT, decimal fraction from 0 to below 1\n(0.24 = 24%). Give this, or `operating_taxes` in every line, not both; refused when no\nstage has `lines`. Default: none.",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+      "type": [
+        "string",
+        "number",
+        "null"
+      ]
+    },
+    "stages": {
+      "description": "One to three explicit stages, in order; the explicit horizon N is the sum of their\nperiods. Each stage is `{\"periods\", \"projection\", ...}` with the fields of its\nprojection; a stage of given FCFF can be just `{\"flows\": [...]}` (projection `given`\nand periods the number of flows, by default).",
+      "items": {
+        "$ref": "#/$defs/Stage"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "terminal": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Terminal"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": {
+        "none": {}
+      },
+      "description": "The terminal option, an object with exactly one key: a technique by its method id,\nfor example `{\"tv.gordon\": {\"growth\", \"first_flow\", ...}}` (`tv.gordon`,\n`tv.h_model`, `tv.value_driver`, `tv.exit_multiple`, `tv.limited_horizon`,\n`tv.normalised_income` or `tv.liquidation`, on the enterprise basis);\n`{\"given\": {\"value\": ...}}`, a terminal value at N given by the analyst (the value of\noperations at N); or `{\"none\": {}}`, no terminal value. Default: `none`, the value\ncovers the given flows only, reported with a warning."
+    },
+    "terminal_discount_time": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TerminalDiscountTime"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "With `mid_period` timing and a terminal value to discount, required: `horizon`\n(terminal value at t = N) or `mid_period` (t = N − 0.5). Refused with\n`end_of_period` and with no terminal value."
+    },
+    "terminal_inflation": {
+      "description": "Expected inflation of the terminal phase, decimal fraction per period, greater than -1;\nrequired with `inflation_per_period` when the terminal value uses a terminal rate,\nrefused otherwise.",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+      "type": [
+        "string",
+        "number",
+        "null"
+      ]
+    },
+    "terminal_wacc": {
+      "description": "WACC of the terminal phase, decimal fraction per period, greater than -1; required\nwith `wacc_per_period`, refused with `wacc`.",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+      "type": [
+        "string",
+        "number",
+        "null"
+      ]
+    },
+    "timing": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Timing"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": "end_of_period",
+      "description": "`end_of_period` (flow k at t = k) or `mid_period` (t = k − 0.5). Default:\n`end_of_period`, reported."
+    },
+    "wacc": {
+      "description": "One WACC for every period and for the terminal value, decimal fraction per period\n(0.09 = 9%), greater than -1. Give this or `wacc_per_period`, not both.",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+      "type": [
+        "string",
+        "number",
+        "null"
+      ]
+    },
+    "wacc_per_period": {
+      "description": "One WACC per period of the explicit horizon, decimal fractions, exactly N of them,\neach greater than -1; requires `terminal_wacc`. Give this or `wacc`, not both.",
+      "items": {
+        "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+        "type": [
+          "string",
+          "number"
+        ]
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "stages"
+  ],
+  "title": "DcfFcffInput",
+  "type": "object",
+  "x-fairmark-method": "dcf.fcff",
+  "x-fairmark-method-version": "4"
+}

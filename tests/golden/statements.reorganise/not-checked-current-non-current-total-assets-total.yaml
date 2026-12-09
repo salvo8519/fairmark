@@ -1,0 +1,55 @@
+method: statements.reorganise
+description: 'SPEC-0014 R26: the inputs of reconcile-current-non-current-total-assets-total without current
+  assets pass; total assets given are returned and the relation is reported as not checked'
+source: 'The rule of SPEC-0014 R26 applied by hand: total assets of the block given are checked against
+  non-current + current assets of the block when both are given (1220000 + 1630000 = 2850000), and the
+  relation is not_checked when a side is missing; the rest of the year is the reclassified balance sheet
+  of reconcile-operating-working-capital-total, whose totals reconcile in scripts/reference_statements.py
+  (Python decimal, 50 digits, local context). No amount of the result is asserted beyond the inputs echoed.'
+input:
+  years:
+  - label: '2024'
+    reclassified:
+      balance_sheet:
+        operating_fixed_assets: '1020000'
+        operating_working_capital:
+          total: '680000'
+          trade_receivables: '800000'
+          inventories: '400000'
+          other_operating_assets: '180000'
+          trade_payables: '500000'
+          other_operating_liabilities: '200000'
+        operating_provisions: '240000'
+        invested_capital: '1460000'
+        non_operating_assets:
+        - label: Financial fixed assets (B.III)
+          value: '150000'
+        total_funds_invested: '1610000'
+        equity: '900000'
+        quasi_equity_items: []
+        net_financial_position:
+          total: '710000'
+          position:
+            gross_debt: '1000000'
+            cash: '240000'
+            other_items:
+            - name: Current financial assets (C.III)
+              amount: '-60000'
+            - name: Derivative liabilities (B)
+              amount: '10000'
+          current: '100000'
+          non_current: '610000'
+        debt_like_items: []
+        total_sources: '1610000'
+        current_non_current:
+          fixed_assets: '1220000'
+          total_assets: '2850000'
+expect:
+  /years/0/form: reclassified
+  /years/0/current_non_current/total_assets: '2850000'
+  /years/0/current_non_current/fixed_assets: '1220000'
+  /years/0/current_non_current/current_assets: 'null'
+tolerance: '0'
+expect_checks:
+  /value/years/0 current_non_current_total_assets_total:
+    /status: not_checked

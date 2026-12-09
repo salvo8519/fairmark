@@ -53,6 +53,7 @@ check-generated:
     python scripts/codes_reference.py --check
     python scripts/tool_examples.py --check
     python scripts/sync_agents.py --check
+    python scripts/contract_window.py window
 
 # Documentation coverage (every method documented, tested, exposed)
 docs-coverage:

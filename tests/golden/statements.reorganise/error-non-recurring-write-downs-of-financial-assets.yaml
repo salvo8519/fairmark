@@ -104,9 +104,9 @@ input:
     derivative_liabilities: financial_liability
   adjustments:
   - kind: non_recurring
+    date: '2024-12-31'
     label: Impairment of a bond
     reason: One-off
     aggregate: write_downs_of_financial_assets
-    amounts:
-    - '8000'
+    amount: '8000'
 expect_error: FM-E001

@@ -38,9 +38,12 @@ warning, and a string that is certainly right is accepted silently.
 - **Not the result.** The values read are the same: `"1.000,5"` under `it` and `"1000.5"` under
   `standard` give the same result and the same `meta.input_hash`. Results are written in the
   standard format; to feed a result back as an input, use `standard`.
-- **The audit trail.** Under `it` the result lists the convention "numbers read in the Italian
-  format (number_format it)" in `explain.conventions`. Rounding on reading (`FM-W001`) applies to
-  the value read, as under `standard`.
+- **The audit trail.** Every result records the format in `meta.number_format` (envelope
+  version 2), `standard` when the option is not given. The field is not an input field: it is
+  not listed in `meta.defaults_applied` and does not enter `meta.input_hash`. Under `it` the
+  result also lists the convention "numbers read in the Italian format (number_format it)" in
+  `explain.conventions`. Rounding on reading (`FM-W001`) applies to the value read, as under
+  `standard`.
 - **An unknown format** (for example `fr`) is refused with `FM-E001` `enum`, with no pointer and
   `expected` `["standard", "it"]`. The format is not part of any method schema, so a further
   format is a new value of the option and changes no method schema.
@@ -60,6 +63,28 @@ decimal field and states the format in the descriptions, and every call is read 
 The portable tool profile, which carries no patterns, states the format in the tool and field
 descriptions only.
 
-Known gap: `fairmark verify` does not take the format, and a result records it only in
-`explain.conventions`, so a result computed with `it` cannot be verified; verify results
-computed in the standard format.
+## Schemas and amount fields
+
+The input schemas published in `schemas/` describe the `standard` format: the `pattern` of
+every decimal field is the standard grammar. A client that validates against them sends
+standard strings or JSON numbers. The tool schemas built for a format declare that format's
+pattern instead.
+
+`FM-W018` concerns amount fields only. Every input schema marks them with the annotation
+`x-fairmark-unit: "amount"`, which constrains nothing and tells a client which fields hold
+currency amounts. The function-calling tools keep the mark in their default profile and remove
+it in the portable profile, where the field description states the unit.
+
+## Verifying a result
+
+`fairmark verify` reads the input again in the format the saved result records in
+`meta.number_format`, so a result computed with `it` is verified with `it`. A result of
+envelope version 1 records no format and is read in the standard format.
+
+## Adding a format
+
+A further format, for example `de`, is a new value of `number_format`, added by the
+maintainers: the core gains its grammar and the rewriting of its strings into the standard
+grammar, and every channel offers it through the same option. No method schema and no method
+version changes. The enumeration of `meta.number_format` gains the value, an additive change
+(clients accept enumeration values they do not know).

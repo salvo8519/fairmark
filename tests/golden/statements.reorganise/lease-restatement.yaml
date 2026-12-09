@@ -106,16 +106,16 @@ input:
     derivative_liabilities: financial_liability
   adjustments:
   - kind: lease
+    date: '2024-12-31'
     label: Warehouse lease
     reason: Financial method of art. 2427 n. 22 for comparability
-    amounts:
-    - asset: '180000'
-      liability: '190000'
-      liability_current: '45000'
-      prepayment: '0'
-      payments: '50000'
-      depreciation: '36000'
-      interest: '9000'
+    asset: '180000'
+    liability: '190000'
+    liability_current: '45000'
+    prepayment: '0'
+    payments: '50000'
+    depreciation: '36000'
+    interest: '9000'
 expect:
   /years/0/income_statement/revenue: '5000000'
   /years/0/income_statement/value_of_production: '5100000'
@@ -140,20 +140,20 @@ expect:
   /years/0/income_statement/reconciliations/operating_profit/start: '266000'
   /years/0/income_statement/reconciliations/operating_profit/lines/0/label: Warehouse lease (lease payments
     removed from B8)
-  /years/0/income_statement/reconciliations/operating_profit/lines/0/source_pointers/0: /adjustments/0/amounts/0/payments
+  /years/0/income_statement/reconciliations/operating_profit/lines/0/source_pointers/0: /adjustments/0/payments
   /years/0/income_statement/reconciliations/operating_profit/lines/0/amount: '50000'
   /years/0/income_statement/reconciliations/operating_profit/lines/1/label: Warehouse lease (lease depreciation)
-  /years/0/income_statement/reconciliations/operating_profit/lines/1/source_pointers/0: /adjustments/0/amounts/0/depreciation
+  /years/0/income_statement/reconciliations/operating_profit/lines/1/source_pointers/0: /adjustments/0/depreciation
   /years/0/income_statement/reconciliations/operating_profit/lines/1/amount: '-36000'
   /years/0/income_statement/reconciliations/operating_profit/end: '280000'
   /years/0/income_statement/reconciliations/profit_before_financing_and_taxes/start: '266000'
   /years/0/income_statement/reconciliations/profit_before_financing_and_taxes/lines/0/label: Warehouse
     lease (lease payments removed from B8)
-  /years/0/income_statement/reconciliations/profit_before_financing_and_taxes/lines/0/source_pointers/0: /adjustments/0/amounts/0/payments
+  /years/0/income_statement/reconciliations/profit_before_financing_and_taxes/lines/0/source_pointers/0: /adjustments/0/payments
   /years/0/income_statement/reconciliations/profit_before_financing_and_taxes/lines/0/amount: '50000'
   /years/0/income_statement/reconciliations/profit_before_financing_and_taxes/lines/1/label: Warehouse
     lease (lease depreciation)
-  /years/0/income_statement/reconciliations/profit_before_financing_and_taxes/lines/1/source_pointers/0: /adjustments/0/amounts/0/depreciation
+  /years/0/income_statement/reconciliations/profit_before_financing_and_taxes/lines/1/source_pointers/0: /adjustments/0/depreciation
   /years/0/income_statement/reconciliations/profit_before_financing_and_taxes/lines/1/amount: '-36000'
   /years/0/income_statement/reconciliations/profit_before_financing_and_taxes/lines/2/label: C15, income
     from equity investments (investing result)

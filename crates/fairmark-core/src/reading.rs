@@ -3,7 +3,7 @@
 //! fix. `serde` stops at the first error; the text is then read as JSON and walked against the
 //! schema of the input type to find every unknown key, repeated key and positional array.
 
-use schemars::{schema_for, JsonSchema};
+use schemars::JsonSchema;
 use serde_json::Value;
 
 use crate::dates;
@@ -716,15 +716,16 @@ fn canonical(text: &str) -> (bool, String, i64) {
     (negative, digits, exponent)
 }
 
-/// The JSON Schema of the input type `T` of method `id` as a JSON value, built once per method
-/// (review of #279, S2: building it is far slower than reading an input).
+/// The JSON Schema of the input type `T` of method `id`, the one the engine publishes
+/// ([`crate::schema::input`]), built once per method (review of #279, S2: building it is far
+/// slower than reading an input).
 fn schema_value<T: JsonSchema>(id: &'static str) -> std::sync::Arc<Value> {
-    cached_schema(id, || {
-        serde_json::to_value(schema_for!(T)).unwrap_or(Value::Null)
-    })
+    cached_schema(id, crate::schema::input::<T>)
 }
 
-/// The input schema of method `id`, from `build` the first time it is asked for.
+/// The input schema of method `id`, from `build` the first time it is asked for: the one cache
+/// of the input schemas, which the reading and the registry share (schemas are pure functions
+/// of the types, so the cache changes no result).
 pub(crate) fn cached_schema(
     id: &'static str,
     build: impl FnOnce() -> Value,
@@ -1478,12 +1479,6 @@ fn repair(
     }
 }
 
-/// The pattern the published input schemas give a decimal today, by which the walk recognises
-/// one. It differs from [`crate::number_format::DECIMAL_PATTERN`] only by the sign of the
-/// exponent, which the reader accepts; the schemas publish the grammar of G7 with the version
-/// bump of SPEC-0014 (PR 4), so that `schemas/` does not change before it.
-pub(crate) const SCHEMA_DECIMAL_PATTERN: &str = r"^-?\d+(\.\d+)?([eE]\d+)?$";
-
 /// The reader of the standard grammar of a decimal string, ADR 0014 G7: one definition, next
 /// to its pattern [`crate::number_format::DECIMAL_PATTERN`].
 pub(crate) use crate::number_format::is_decimal_text;
@@ -2021,6 +2016,33 @@ pub(crate) fn defines(schema: &Value, value: &Value, pointer: &str) -> bool {
     walk.schema_at(&tokens, value).is_some() || walk.property_schema(parent, key, value).is_some()
 }
 
+/// The node that declares the field at `pointer` of `value` under `schema`, given or not, as
+/// written in its object (`$ref` not followed, so the `default` beside it is kept); `None`
+/// when the object holding the field is not in `value` or does not define it.
+#[cfg(test)]
+pub(crate) fn declaration(schema: &Value, value: &Value, pointer: &str) -> Option<Value> {
+    let walk = UnknownKeys {
+        root: schema,
+        found: Vec::new(),
+    };
+    let tokens = tokens_of(pointer);
+    let (key, parent) = tokens.split_last()?;
+    walk.property_node(parent, key, value)
+}
+
+/// `value` with every JSON number at a decimal field of `schema` written as a decimal string,
+/// its text unchanged: the form of every decimal of an output (SPEC-0014 audit N5).
+pub(crate) fn decimals_as_strings(schema: &Value, value: &Value) -> Value {
+    let walk = UnknownKeys {
+        root: schema,
+        found: Vec::new(),
+    };
+    let mut out = value.clone();
+    let mut at = Vec::new();
+    walk.strings_at_decimals(value, &mut out, &mut at);
+    out
+}
+
 /// True when `key` is a likely typing error for `field`: within the distance of a suggestion.
 pub(crate) fn is_likely_typo(key: &str, field: &str) -> bool {
     let d = distance(key, field);
@@ -2353,6 +2375,10 @@ impl UnknownKeys<'_> {
             .into_iter()
             .filter(|b| b.get("type") != Some(&Value::String("null".to_owned())))
             .collect();
+        // An optional choice (the choice or `null`, SPEC-0014 R6) is the choice.
+        if let [only] = branches.as_slice() {
+            return self.single_key_choices(only);
+        }
         let mut keys = Vec::new();
         for b in &branches {
             let properties = b.get("properties").and_then(Value::as_object)?;
@@ -2423,15 +2449,70 @@ impl UnknownKeys<'_> {
         Some(schema)
     }
 
-    /// True for the schema of a decimal (or of an optional decimal) of an input.
+    /// Writes into `out` every number of `node` (the value at `at`) that sits at a decimal
+    /// field as its decimal string.
+    fn strings_at_decimals(&self, node: &Value, out: &mut Value, at: &mut Vec<String>) {
+        match node {
+            Value::Number(n) => {
+                if self
+                    .schema_at(at, out)
+                    .is_some_and(|field| self.is_decimal(&field))
+                {
+                    if let Some(slot) = out.pointer_mut(&pointer(at).unwrap_or_default()) {
+                        *slot = Value::String(n.to_string());
+                    }
+                }
+            }
+            Value::Object(map) => {
+                for (k, v) in map {
+                    at.push(k.clone());
+                    self.strings_at_decimals(v, out, at);
+                    at.pop();
+                }
+            }
+            Value::Array(items) => {
+                for (i, v) in items.iter().enumerate() {
+                    at.push(i.to_string());
+                    self.strings_at_decimals(v, out, at);
+                    at.pop();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// True for the schema of a decimal (or of an optional decimal) of an input, or of a field
+    /// whose only branch that accepts a string is a decimal: a node with a total and parts
+    /// given as one decimal (SPEC-0014 R24) is read, rewritten and warned as a decimal.
     fn is_decimal(&self, schema: &Value) -> bool {
         let schema = self.resolve(schema);
-        if schema.get("pattern").and_then(Value::as_str) == Some(SCHEMA_DECIMAL_PATTERN) {
+        if schema.get("pattern").and_then(Value::as_str)
+            == Some(crate::number_format::DECIMAL_PATTERN)
+        {
             return true;
         }
         let branches = self.branches(&schema);
         let values: Vec<&Value> = branches.iter().filter(|b| !has_type(b, "null")).collect();
-        !values.is_empty() && values.iter().all(|b| self.is_decimal(b))
+        (!values.is_empty() && values.iter().all(|b| self.is_decimal(b)))
+            || self
+                .string_branch(&schema)
+                .is_some_and(|b| self.is_decimal(&b))
+    }
+
+    /// The only branch of a choice that accepts a string, when every other branch but `null`
+    /// is an object: the branch a string given at the field is read with (SPEC-0014 R24).
+    fn string_branch(&self, schema: &Value) -> Option<Value> {
+        let branches = self.branches(schema);
+        let values: Vec<&Value> = branches.iter().filter(|b| !has_type(b, "null")).collect();
+        let (strings, others): (Vec<&Value>, Vec<&Value>) = values
+            .into_iter()
+            .partition(|b| has_type(b, "string") || b.get("pattern").is_some());
+        match strings.as_slice() {
+            [one] if !others.is_empty() && others.iter().all(|b| self.object_like(b)) => {
+                Some((*one).clone())
+            }
+            _ => None,
+        }
     }
 
     /// True for the schema of an amount field (SPEC-0014 R29): it carries [`UNIT_ANNOTATION`]
@@ -2449,7 +2530,10 @@ impl UnknownKeys<'_> {
         }
         let branches = self.branches(&schema);
         let values: Vec<&Value> = branches.iter().filter(|b| !has_type(b, "null")).collect();
-        !values.is_empty() && values.iter().all(|b| self.is_amount(b))
+        (!values.is_empty() && values.iter().all(|b| self.is_amount(b)))
+            || self
+                .string_branch(&schema)
+                .is_some_and(|b| self.is_amount(&b))
     }
 
     /// True when the value at `at` of `root` is an amount: its field is marked, or it is an
@@ -2473,6 +2557,13 @@ impl UnknownKeys<'_> {
 
     /// The schema of the property `key` of the object at `parent` (a field that may be absent).
     fn property_schema(&self, parent: &[String], key: &str, value: &Value) -> Option<Value> {
+        Some(self.resolve(&self.property_node(parent, key, value)?))
+    }
+
+    /// The node of the property `key` of the object at `parent` as the schema declares it,
+    /// `$ref` not followed, so that the keywords written beside a reference (`default`,
+    /// `description`, the annotations) are kept.
+    fn property_node(&self, parent: &[String], key: &str, value: &Value) -> Option<Value> {
         let schema = self.schema_at(parent, value)?;
         let map = value
             .pointer(&pointer(parent).unwrap_or_default())?
@@ -2483,8 +2574,7 @@ impl UnknownKeys<'_> {
                 .map(|b| self.shape(&b))
                 .find(|sh| sh.properties.contains_key(key))
         })?;
-        let sub = shape.properties.get(key).cloned().or(shape.extra)?;
-        Some(self.resolve(&sub))
+        shape.properties.get(key).cloned().or(shape.extra)
     }
 
     /// A value the schema accepts when read, to stand in for a refused value while the reading
@@ -2840,6 +2930,19 @@ mod tests {
         ]});
         assert_eq!(
             walk.single_key_choices(&keyed),
+            Some(vec!["a".to_owned(), "b".to_owned()])
+        );
+        // The same choice made optional, as a property that is not required (SPEC-0014 R6).
+        let optional = serde_json::json!({"anyOf": [keyed.clone(), {"type": "null"}]});
+        assert_eq!(
+            walk.single_key_choices(&optional),
+            Some(vec!["a".to_owned(), "b".to_owned()])
+        );
+        let one_key = serde_json::json!({"type": "object", "maxProperties": 1,
+            "properties": {"a": {}, "b": {}}});
+        let optional = serde_json::json!({"anyOf": [one_key, {"type": "null"}]});
+        assert_eq!(
+            walk.single_key_choices(&optional),
             Some(vec!["a".to_owned(), "b".to_owned()])
         );
         // The required property first, with an optional one beside it.
@@ -3320,6 +3423,47 @@ mod tests {
         assert!(!walk.is_amount(&serde_json::json!({"anyOf": [amount, rate]})));
         assert!(!walk.is_amount(&serde_json::json!({"anyOf": [nothing]})));
         assert!(!walk.is_amount(&serde_json::json!({"type": "string", UNIT_ANNOTATION: "rate"})));
+    }
+
+    /// SPEC-0014 R24: a field whose only branch that accepts a string is a decimal, beside an
+    /// object, reads a string as that decimal, and as an amount when the decimal is marked; a
+    /// second branch accepting strings leaves the reading undecided.
+    #[test]
+    fn a_decimal_beside_an_object_reads_a_string_as_the_decimal() {
+        let pattern = crate::number_format::DECIMAL_PATTERN;
+        let schema = serde_json::json!({
+            "$defs": {"Node": {"type": "object", "properties": {"total": {}}}}
+        });
+        let walk = UnknownKeys {
+            root: &schema,
+            found: Vec::new(),
+        };
+        let decimal = serde_json::json!({"type": ["string", "number"], "pattern": pattern});
+        let amount = serde_json::json!({
+            "type": ["string", "number"], "pattern": pattern, UNIT_ANNOTATION: AMOUNT_UNIT
+        });
+        let node = serde_json::json!({"$ref": "#/$defs/Node"});
+        let nothing = serde_json::json!({"type": "null"});
+        let shorthand = serde_json::json!({"anyOf": [
+            {"anyOf": [amount, node]}, nothing
+        ]});
+        assert!(walk.is_decimal(&shorthand));
+        assert!(walk.is_amount(&shorthand));
+        let unmarked = serde_json::json!({"anyOf": [decimal, node]});
+        assert!(walk.is_decimal(&unmarked));
+        assert!(!walk.is_amount(&unmarked));
+        let text = serde_json::json!({"anyOf": [decimal, {"type": "string"}, node]});
+        assert!(!walk.is_decimal(&text));
+        assert!(!walk.is_decimal(&serde_json::json!({"anyOf": [node, nothing]})));
+        // A choice of `null` alone is no decimal; a decimal written by its pattern alone, beside
+        // an object, is the branch of a string; a decimal beside a branch that is not an object
+        // leaves the reading undecided (mutants of PR #450).
+        assert!(!walk.is_decimal(&serde_json::json!({"anyOf": [nothing]})));
+        assert!(walk.is_decimal(&serde_json::json!({"anyOf": [decimal, nothing]})));
+        let pattern_only = serde_json::json!({"pattern": pattern});
+        assert!(walk.is_decimal(&serde_json::json!({"anyOf": [pattern_only, node]})));
+        let integer = serde_json::json!({"type": "integer"});
+        assert!(!walk.is_decimal(&serde_json::json!({"anyOf": [decimal, integer]})));
     }
 
     /// The text `normalise` writes: each removed `null` member leaves the rest of the text as it

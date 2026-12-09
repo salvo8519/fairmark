@@ -1,16 +1,18 @@
 method: statements.reorganise
-description: 'SPEC-0012 R5, R7, R12, R13 (T16): the reclassified balance sheet of the golden case reclassified-balance-sheet,
-  without an income statement: the outputs that only the statutory form supplies (the composition of the
-  net financial position, the current and non-current block) are not_applicable, with no input to give;
-  every relation of the reclassified form is a check of /value/years/0, ordered by id, those of the balance
-  sheet reconciled (every total given equals its parts), those of the income statement not_checked; value
-  holds no list'
-source: 'Written by hand from the rules, not from the engine output. SPEC-0005 R13 and R15 (the composition
-  and the current and non-current amounts need the statutory form), the relation ids of the reclassified
-  form listed in the inventory of specs/0012-envelope-diagnostics/spec.md (reclassified.rs and income_statement.rs),
+description: 'SPEC-0012 R5, R7, R12, R13 (T16), SPEC-0014 R26: the reclassified balance sheet of the golden
+  case reclassified-balance-sheet, without an income statement and without the current and non-current
+  block: the composition of the net financial position, which only the statutory form supplies, is not_applicable,
+  with no input to give; the outputs of the current and non-current block are missing_input at the pointer
+  of the block, which the reclassified form can now carry (decision P21 of 6 December 2026); every relation
+  of the reclassified form is a check of /value/years/0, ordered by id, those of the balance sheet reconciled
+  (every total given equals its parts), those of the income statement not_checked; value holds no list'
+source: 'Written by hand from the rules, not from the engine output. SPEC-0005 R13 (the composition needs
+  the statutory form), SPEC-0014 R26 (a reclassified year without the current and non-current block lists
+  its outputs missing_input at the pointer of the block), the relation ids of the reclassified form listed
+  in the inventory of specs/0012-envelope-diagnostics/spec.md (reclassified.rs and income_statement.rs),
   SPEC-0005 R7 (a relation with a side missing is not_checked), SPEC-0012 R5 (not_applicable: no input
-  could supply the output in the form given), R7 (checks by year, then by id) and R13 (not_computed by
-  pointer: balance_sheet before current_non_current before income_statement).'
+  could supply the output in the form given; missing_input: the input lacks it), R7 (checks by year, then
+  by id) and R13 (not_computed by pointer: balance_sheet before current_non_current before income_statement).'
 input:
   years:
   - label: '2024'
@@ -85,15 +87,16 @@ expect_not_computed:
     /missing_any_of#count: '0'
     /reason_code: not_applicable
   /value/years/0/current_non_current/cash:
-    /missing_any_of#count: '0'
-    /reason_code: not_applicable
+    /missing_any_of#count: '1'
+    /missing_any_of/0/0: /years/0/reclassified/balance_sheet/current_non_current
+    /reason_code: missing_input
   /value/years/0/current_non_current/current_assets:
-    /reason_code: not_applicable
+    /reason_code: missing_input
   /value/years/0/current_non_current/current_liabilities:
-    /reason_code: not_applicable
+    /reason_code: missing_input
   /value/years/0/current_non_current/fixed_assets:
-    /reason_code: not_applicable
+    /reason_code: missing_input
   /value/years/0/current_non_current/non_current_liabilities:
-    /reason_code: not_applicable
+    /reason_code: missing_input
   /value/years/0/current_non_current/total_assets:
-    /reason_code: not_applicable
+    /reason_code: missing_input

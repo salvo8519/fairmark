@@ -1,6 +1,6 @@
 ---
 source: methods/analysis-sensitivity.md
-source_hash: b22bef28f308
+source_hash: 4b8144806c17
 ---
 # Tabella di sensitività (`analysis.sensitivity`)
 
@@ -14,6 +14,12 @@ propria cella e il resto della tabella è comunque restituito.
 La tabella di sensitività è un metodo di analisi: valuta un altro metodo tramite il registro
 (vedi [Metodi di analisi](../concepts/analysis.md)). Non può valutare un altro metodo di
 analisi.
+
+Versione del metodo: 3. La versione 3 modifica il contratto, non i numeri: `null` è letto come
+non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
+input, `meta.input_hash` è calcolato sui valori di `base_input` così come letti e il `code` di
+una cella è vincolato al pattern di un codice di errore o di avvertenza. Vedi la [migrazione
+dalla 0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 

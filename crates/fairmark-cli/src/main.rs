@@ -59,7 +59,8 @@ enum Command {
         #[arg(long)]
         warnings: bool,
     },
-    /// Re-run a saved result's input and check the hash and value match.
+    /// Re-run a saved result's input, read in the number format the result records
+    /// (`meta.number_format`), and check the hash and value match.
     Verify {
         /// Result file produced by `fairmark run`.
         result: String,
@@ -178,8 +179,18 @@ fn dispatch(cmd: Command) -> Result<serde_json::Value, serde_json::Value> {
                 serde_json::from_str(&std::fs::read_to_string(&result).map_err(io_error)?)
                     .map_err(|e| cli_error(e.to_string(), Some("syntax")))?;
             let method = saved["method"].as_str().unwrap_or_default().to_owned();
-            let fresh = fairmark_core::run(&method, &read_input(Some(&input)).map_err(io_error)?)
-                .map_err(core)?;
+            // The input is read in the format the saved result records (SPEC-0014 R36,
+            // decision P17); a result of envelope version 1 records none and was read in the
+            // standard format. The engine alone reads the value, as for `run --number-format`.
+            let format = match &saved["meta"]["number_format"] {
+                serde_json::Value::Null => None,
+                serde_json::Value::String(text) => Some(text.clone()),
+                other => Some(other.to_string()),
+            };
+            let options =
+                fairmark_core::RunOptions::new(Vec::new(), format.as_deref()).map_err(core)?;
+            let text = read_input(Some(&input)).map_err(io_error)?;
+            let fresh = fairmark_core::run_with(&method, &text, &options).map_err(core)?;
             let same_hash = saved["meta"]["input_hash"] == fresh["meta"]["input_hash"];
             let same_value = saved["value"] == fresh["value"];
             let report = json!({

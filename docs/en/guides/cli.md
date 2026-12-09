@@ -40,7 +40,9 @@ whose `expected` lists every known code; a code of the other kind, such as
 
 `--number-format it` reads the decimal strings of the input in the Italian format (see
 [number formats](../reference/number-formats.md)); without it they are read in the standard
-format. `fairmark verify` does not take the option yet: verify a result computed with the
+format. `fairmark verify` takes no option: it reads the input again in the format the saved
+result records in `meta.number_format`, so a result computed with `--number-format it` is
+verified with `it`. A result of envelope version 1 records no format and is read in the
 standard format.
 
 Example input:
@@ -70,6 +72,12 @@ whole result, with `explain` and `meta`. The output schema of each method versio
 `schemas/<method>/v<N>.output.json`; a breaking change to it is a new method version (see
 [method versions](../project/releases.md#method-versions)). A value added to an output
 enumeration is not breaking: a client accepts enumeration values it does not know.
+
+The input schema (`fairmark schema <method>`) marks every decimal field that holds a currency
+amount with `x-fairmark-unit: "amount"`, admits `null` for every field that is not required and
+states each documented default in the `default` keyword. Error and warning codes in the
+envelope schema have the pattern `^FM-E[0-9]{3}$` or `^FM-W[0-9]{3}$` and the annotation
+`x-fairmark-codes`, which names the [code catalogue](../reference/errors.md#the-code-catalogue).
 
 A field that holds the input or the output of another method, such as `solved_input` and
 `inner_value` of `analysis.goal_seek`, carries `x-fairmark-input-of` or

@@ -9,6 +9,11 @@ the other cases are still returned.
 Scenarios is an analysis method: it evaluates another method through the registry (see
 [Analysis methods](../concepts/analysis.md)). It cannot evaluate another analysis method.
 
+Method version: 3. Version 3 changes the contract, not the numbers: `null` is read as not given,
+decimal strings follow the number grammar published in the input schema, `meta.input_hash` is
+computed on the values of `base_input` as read and the `code` of a cell is constrained to the
+pattern of an error or warning code. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
+
 ## Formula
 
 For each scenario $s$, with the base input changed by the overrides of $s$, and each output $y$:

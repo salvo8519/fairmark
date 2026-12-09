@@ -1,6 +1,6 @@
 ---
 source: methods/dcf-fcfe.md
-source_hash: 79d9f3fbd866
+source_hash: 7661476a599c
 ---
 # DCF, flussi di cassa disponibili per gli azionisti (`dcf.fcfe`)
 
@@ -13,7 +13,12 @@ finanziamenti al netto dei rimborsi), quindi non si sottrae alcuna posizione fin
 Ogni scelta che modifica il valore è un input esplicito, come in [`dcf.fcff`](dcf-fcff.md), che
 usa lo stesso motore.
 
-Versione del metodo: 1. Stato: anteprima. Dalla Decision 24 di SPEC-0001 (issue #197) sono
+Versione del metodo: 2. La versione 2 modifica il contratto, non i numeri: `null` è letto come
+non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
+input, lo schema di input pubblica i valori predefiniti e contrassegna i campi di importo con
+`x-fairmark-unit`. Vedi la [migrazione dalla 0.1.0-alpha.1](../reference/migration.md). Stato:
+anteprima.
+Dalla Decision 24 di SPEC-0001 (issue #197) sono
 obbligatori soltanto i flussi e il costo del capitale proprio: una modifica additiva, ogni input
 precedente dà lo stesso risultato.
 

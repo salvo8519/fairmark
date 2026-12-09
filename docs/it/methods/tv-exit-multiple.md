@@ -1,6 +1,6 @@
 ---
 source: methods/tv-exit-multiple.md
-source_hash: 90b580556096
+source_hash: 657ef7079e56
 ---
 # Valore terminale con il multiplo di uscita (`tv.exit_multiple`)
 
@@ -10,6 +10,11 @@ EV/EBIT ed EV/Sales danno un enterprise value (approccio asset side); il P/E e i
 sul valore contabile del capitale proprio) danno un equity value (approccio equity side). I due approcci non si mescolano mai. Con il tasso e il flusso
 successivo sullo stesso approccio, il metodo riporta anche la crescita perpetua implicita nel
 multiplo, che rende confrontabile un'ipotesi di mercato con un'ipotesi di crescita.
+
+Versione del metodo: 2. La versione 2 modifica il contratto, non i numeri: `null` è letto come
+non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
+input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione
+dalla 0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 
