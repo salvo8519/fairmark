@@ -33,6 +33,7 @@ nav = [
     "guides/function-calling.md",
     "guides/mcp.md",
     "guides/claude-desktop.md",
+    "guides/claude-skill-and-plugin.md",
     "guides/coding-agents.md",
     "guides/cli.md",
   ] },
