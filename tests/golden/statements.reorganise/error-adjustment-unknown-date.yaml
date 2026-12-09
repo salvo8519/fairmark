@@ -83,3 +83,7 @@ input:
 expect_error: FM-E001
 expect_error_report:
   /pointer: /adjustments/1/date
+  /reason: enum
+  /expected/0: '2024-12-31'
+expect_counts:
+  errors: '1'
