@@ -1,6 +1,6 @@
 ---
 source: methods/statements-reorganise.md
-source_hash: a5dcef505ac0
+source_hash: fdf233e036b7
 ---
 # Bilancio riclassificato (`statements.reorganise`)
 
@@ -419,7 +419,10 @@ con un totale e delle parti (`intangible_assets`, `tangible_assets`, `receivable
 `depreciation_and_write_downs`, e nella forma riclassificata `operating_working_capital` e
 `net_financial_position`) può essere fornito come un solo decimale, letto come il suo `total`;
 errori, diagnostica e `aggregate_pointer` indicano allora il nodo come inviato, e le due
-scritture danno lo stesso `meta.input_hash`. Gli importi sono zero o più, salvo le voci con segno (patrimonio netto A.VI-A.IX e il suo totale,
+scritture danno lo stesso `meta.input_hash`. Una parte di un nodo fornito come un solo decimale
+è comunque indicata dal suo puntatore dentro il nodo, in `meta.defaults_applied` e in
+`missing_any_of` (`/.../receivables/beyond_one_year`); per fornire quella parte, scrivere il nodo
+come oggetto. Gli importi sono zero o più, salvo le voci con segno (patrimonio netto A.VI-A.IX e il suo totale,
 A.X zero o negativa; A2 e A3, B11, C17-bis, voci 20 e 21 e i totali che le contengono; i totali
 della forma riclassificata definiti come differenze).
 
@@ -618,7 +621,7 @@ blocco `diagnostics` del risultato.
 
 | Campo | Significato |
 | --- | --- |
-| `diagnostics.checks` | Ogni relazione di ogni esercizio: `{"id", "status", "pointer", "pointers"}`, `status` `reconciled` o `not_checked`, `pointer` il blocco dell'esercizio (`/value/years/<i>`), `pointers` gli input dei due lati; in ordine di esercizio, poi di identificativo |
+| `diagnostics.checks` | Ogni relazione di ogni esercizio: `{"id", "status", "pointer", "pointers"}`, `status` `reconciled` o `not_checked`, `pointer` il blocco dell'esercizio nella sua posizione cronologica (`/value/years/<k>`), `pointers` gli input dei due lati; in ordine di esercizio, poi di identificativo |
 | `diagnostics.not_computed` | Ogni output non calcolato, `{"pointer", "reason_code", "reason", "missing_any_of", "permitted"}`, in ordine di pointer: `missing_input` con gli input mancanti in `missing_any_of` (in un esercizio riclassificato, anche il blocco degli importi correnti e non correnti quando non è fornito); `choice_required` per una classificazione mancante, con `permitted` `[{"pointer", "values"}]` (la classificazione e le destinazioni ammesse); `not_applicable` per un output che la forma fornita non può dare (la composizione della posizione finanziaria netta di un esercizio riclassificato) |
 
 | Output | Alimenta |

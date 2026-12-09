@@ -315,7 +315,8 @@ All in `crates/fairmark-core/src/statements/` (scope `statements`).
   repeated `kind`, `label` and `date` is `duplicate`. `AppliedAdjustment.index` is replaced by
   `input_pointer` (`/adjustments/<k>`); source pointers become `/adjustments/<k>/amount` (and
   `/adjustments/<k>/<lease field>`, `/adjustments/<k>/interest_cost`).
-- **Shorthand (R24).** One generic deserialiser, `TotalOrParts<T>`, used by the nine node types:
+- **Shorthand (R24).** One generic deserialiser, `TotalOrParts<T>`, used by every node type with a total
+  and parts (eleven):
   a decimal at the node is read as `{"total": <decimal>}`; the schema of the node is `anyOf`
   decimal or object. The canonical input serialises the object form, so both spellings hash the
   same. Pointers that name the total in errors, diagnostics and `aggregate_pointer` name the node

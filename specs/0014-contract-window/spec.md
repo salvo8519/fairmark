@@ -213,7 +213,7 @@ Contract of v2 today (`crates/fairmark-core/src/statements/input.rs`, `validate.
 | --- | --- |
 | Year order | `years` oldest first. `date` optional; without dates, the order given is taken as oldest first and a convention says so. Two consecutive dated entries must be one financial year apart, oldest first, otherwise `FM-E001` `conflict`. |
 | Adjustments | `adjustments[]` tagged by `kind`, each with `amounts`, one entry per year aligned by position with `years`. `null` means "does not apply to this year". `lease` has one `LeaseAmounts` object per year. `debt_like_provision.interest_cost` is a second positional array. The output `AppliedAdjustment.index` is the position in `adjustments`. |
-| Totals | A node with a total and parts (`NetFixedAsset`, `WithMaturity`, `Receivables`, `Equity`, `Provisions`, `Payables`, `DepreciationAndWriteDowns`, `OperatingWorkingCapital`, `ReclassifiedNetFinancialPosition`) is always an object, also for its total alone (`{"total": ...}`). |
+| Totals | A node with a total and parts (`NetFixedAsset`, `WithMaturity`, `Receivables`, `Equity`, `Provisions`, `Payables`, `PrepaymentsAndAccruedIncome`, `AccrualsAndDeferredIncome`, `DepreciationAndWriteDowns`, `OperatingWorkingCapital`, `ReclassifiedNetFinancialPosition`) is always an object, also for its total alone (`{"total": ...}`). |
 | Unit | "Currency units of the statements, one unit per call, never scaled". The unit is not stated in the input or the result. |
 | Current and non-current | Computed from a statutory year (the "beyond one year" parts). A reclassified year can give no current or non-current amounts other than the two parts of the net financial position. |
 | Write-down treatments | `write_downs_of_receivables` and `write_downs_of_fixed_assets` default to `operating` when a statutory year gives an income statement. The schema `default` of `treatments` holds `null` values that mean "not given", which G3 does not admit. |
@@ -239,14 +239,17 @@ Contract of v2 today (`crates/fairmark-core/src/statements/input.rs`, `validate.
   years in `expected`. Two entries with the same `kind`, `label` and `date` are `FM-E001`
   `duplicate`. An entry without `date` when the years are dated is `FM-E001` `missing`; an entry
   with a `date` when the single year has none is `FM-E001` `conflict` between the entry's date
-  and `/years/0/date`. `label` and `reason` repeat in each year's entry (decision 6, P21).
+  and `/years/0/date`. An entry on a reclassified year, where adjustments do not apply, is
+  refused as a whole: `FM-E001` `requires` at the entry (`/adjustments/<k>`). `label` and
+  `reason` repeat in each year's entry (decision 6, P21).
 - **R23** — THE ENGINE SHALL identify an applied adjustment in the result by `input_pointer`
   (`/adjustments/<k>`), replacing `index`.
 - **R24** — WHEN a node with a total and parts is given as a decimal instead of an object, THE
   ENGINE SHALL read it as `{"total": <decimal>}`. Every pointer that names that total in errors,
   diagnostics and `aggregate_pointer` SHALL be the pointer of the node as sent. The canonical
   input SHALL expand the shorthand, so that both spellings give the same `meta.input_hash`. The
-  shorthand applies to the nine node types listed above (decision 8).
+  shorthand applies to every node type with a total and parts, the eleven listed above (decision
+  8, P21).
 - **R25** — THE ENGINE SHALL accept an optional root field `amounts_unit`, one of `units`,
   `thousands` or `millions`, which states the unit of every amount of the input and the result.
   THE ENGINE SHALL never scale an amount. It SHALL echo the unit in `value.amounts_unit` and in
@@ -264,9 +267,10 @@ Contract of v2 today (`crates/fairmark-core/src/statements/input.rs`, `validate.
   THE ENGINE SHALL list the outputs of the block in `diagnostics.not_computed` with
   `missing_input` and the pointer where the block would go: the form can now supply them, so
   they are not `not_applicable` (SPEC-0012 R5). The composition of the net financial position
-  stays `not_applicable`, since the reclassified form cannot supply it (decision P21). The statements contract of #263 applies to `statements.reorganise`,
-  the only `statements.*` method in the registry. SPEC-0011 adopts it when that method is
-  written (decision 10).
+  stays `not_applicable`, since the reclassified form cannot supply it (decision P21).
+
+  The statements contract of #263 applies to `statements.reorganise`, the only `statements.*`
+  method in the registry. SPEC-0011 adopts it when that method is written (decision 10).
 - **R27** — THE ENGINE SHALL publish `"default": "operating"` for
   `treatments.write_downs_of_receivables` and `treatments.write_downs_of_fixed_assets`, and no
   `default` keyword holding `null` values. The default SHALL be applied and reported in
@@ -470,7 +474,9 @@ These points could look like numerical changes. Each one is left to the maintain
   are refused with `FM-E001` `type` and a fix.
 - **AC27** (R37) — Property over the golden inputs: rewriting every decimal string in the Italian
   grammar and running with `it` gives the same `value` and the same `meta.input_hash` as the
-  original with `standard`. Only `explain.conventions` and `meta.number_format` differ.
+  original with `standard`. Besides `explain.conventions` and `meta.number_format`, only what
+  names the text as written differs: FM-W018 is not raised under `it` (R29), and a warning that
+  quotes an input value quotes it as written (FM-W001).
 - **AC28** (R34, R36) — Without the option, `meta.number_format` is `standard` and no convention
   line is added. JSON numbers in an input run with `it` are read as with `standard`.
 - [x] **AC29** (R34) — `number_format` `fr` (not yet a value) returns `FM-E001` `enum` with `pointer`
@@ -606,7 +612,8 @@ requirements and tables above.
 5. **`null` array elements:** refused in every method (R4).
 6. **Flat adjustments:** one entry per adjustment and year, keyed by `date` (R22).
 7. **Output years:** chronological, each with `input_pointer` (R21).
-8. **Node shorthand:** a decimal at the node is its total, for the nine node types (R24).
+8. **Node shorthand:** a decimal at the node is its total, for every node type with a total and
+   parts (R24).
 9. **`amounts_unit`:** optional, no default, never scales, echoed as `null` when not given
    (R25).
 10. **Reclassified current and non-current block:** fields mirror the result block, and the

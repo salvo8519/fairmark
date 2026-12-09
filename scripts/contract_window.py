@@ -882,7 +882,8 @@ AUTHORISED: dict[str, tuple[str, set[str]]] = {
         },
     ),
     "tests/golden/statements.reorganise/error-adjustment-on-reclassified.yaml": (
-        "R22: an entry on a reclassified year is refused as a whole, at the entry",
+        "G1 restatement authorised on 2026-12-06; R22: an entry on a reclassified year is "
+        "refused as a whole, at the entry; no expected value of the file changes",
         {
             "tests/golden/statements.reorganise/error-adjustment-on-reclassified.yaml: error: "
             '{"code": "FM-E001", "errors": ["FM-E001 /adjustments/0/amount requires"]} -> '
@@ -894,10 +895,57 @@ AUTHORISED: dict[str, tuple[str, set[str]]] = {
 # Decision P21 (R26): a reclassified year without the current and non-current block reports
 # the outputs of the block `missing_input`, where v2 reported them `not_applicable`.
 P21_BLOCK = re.compile(
-    rf"^tests/golden/{STATEMENTS}/[^:]+: not_computed "
-    r"(removed: \S+/current_non_current/\w+ not_applicable|"
-    r"added: \S+/current_non_current/\w+ missing_input)$"
+    rf"^(tests/golden/{STATEMENTS}/[^:]+): not_computed "
+    r"(removed|added): (\S+/current_non_current/\w+) (not_applicable|missing_input)$"
 )
+
+
+def p21_pairs(lines: list[str]) -> tuple[dict[str, int], list[str]]:
+    """The reason codes P21 changes, by file, and the lines it does not explain.
+
+    A change is P21 only as a pair on one pointer: `not_applicable` removed and `missing_input`
+    added. A lone line, or a pair in the other direction, is an unexplained difference."""
+    seen: dict[tuple[str, str], set[tuple[str, str]]] = {}
+    rest = []
+    for line in lines:
+        match = P21_BLOCK.match(line)
+        if match:
+            name, change, pointer, code = match.groups()
+            seen.setdefault((name, pointer), set()).add((change, code))
+        else:
+            rest.append(line)
+    counts: dict[str, int] = {}
+    for (name, pointer), changes in sorted(seen.items()):
+        if changes == {("removed", "not_applicable"), ("added", "missing_input")}:
+            counts[name] = counts.get(name, 0) + 1
+        else:
+            rest += [
+                f"{name}: not_computed {change}: {pointer} {code}"
+                for change, code in sorted(changes)
+            ]
+    return counts, rest
+
+
+def added_on_branch(root: Path, base: str) -> set[str]:
+    """Golden files added on the branch since `base`: they have no earlier value to compare."""
+    listed = subprocess.run(
+        [
+            "git",
+            "diff",
+            "--name-only",
+            "--no-renames",
+            "--diff-filter=A",
+            f"{base}...HEAD",
+            "--",
+            "tests/golden",
+        ],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return set(listed.stdout.split())
+
 
 # Golden cases that v3 cannot express as they were, replaced by a new case under a new name
 # (decision P21): old file -> new file. `compare` cannot match their values and lists them.
@@ -1418,10 +1466,34 @@ def version_findings(
     return found
 
 
+def window_findings(table: dict[str, tuple[str, str]], index: dict[str, Json]) -> list[str]:
+    """What the window left in `schemas/index.json` that must hold for good (AC21, gate).
+
+    Every method of the table of R30 keeps the snapshots of its version before and after the
+    window, and is at its version after the window or a later one; the envelope likewise. Unlike
+    `versions`, this needs no earlier commit and stays true after later version bumps."""
+    found: list[str] = []
+    entries: dict[str, Json] = dict(index["methods"])  # type: ignore[arg-type]
+    entries["envelope"] = index["envelope"]
+    for name, (now, next_) in sorted(table.items()):
+        entry = entries.get(name)
+        if not isinstance(entry, dict):
+            found.append(f"{name}: in the table of R30, not in schemas/index.json")
+            continue
+        known = set(entry["versions"])  # type: ignore[arg-type]
+        missing = sorted({now, next_} - known)
+        if missing:
+            found.append(f"{name}: no snapshot of version {', '.join(missing)}")
+        if int(str(entry["current"])) < int(next_):
+            found.append(f"{name}: version {entry['current']}, below {next_} of the window")
+    return found
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument(
-        "command", choices=["inventory", "golden", "values", "compare", "versions", "restate"]
+        "command",
+        choices=["inventory", "golden", "values", "compare", "versions", "window", "restate"],
     )
     parser.add_argument("files", nargs="*", type=Path, help="golden files for `restate`")
     parser.add_argument("--base", default="origin/main", help="ref the window starts from")
@@ -1440,6 +1512,15 @@ def main(argv: list[str] | None = None) -> int:
         impact = golden_impact(root, current_schemas(root))
         write(root, "golden-impact.json", dump(impact))
         write(root, "golden-impact.md", render_golden(impact))
+    elif args.command == "window":
+        index = json.loads((root / "schemas" / "index.json").read_text(encoding="utf-8"))
+        table = version_table((root / SPEC).read_text(encoding="utf-8"))
+        found = window_findings(table, index)
+        for line in found:
+            print(line)
+        if found:
+            return 1
+        print(f"contract window held: {len(table)} entries of R30 at or above their version")
     elif args.command == "versions":
         before = json.loads(
             subprocess.run(
@@ -1476,12 +1557,15 @@ def main(argv: list[str] | None = None) -> int:
         for old, new in REPLACED.items():
             if before["files"].pop(old, None) is not None and after["files"].pop(new, None):
                 print(f"replaced: {old} -> {new}")
+        new = added_on_branch(root, args.base) - set(REPLACED.values())
+        for name in sorted(new & set(after["files"])):
+            print(f"new on this branch, no earlier value: {name}")
+            after["files"].pop(name)
         found = []
-        p21 = 0
-        for line in differences(before, after):
-            if P21_BLOCK.match(line):
-                p21 += 1
-                continue
+        p21, lines = p21_pairs(differences(before, after))
+        for name, count in p21.items():
+            print(f"authorised (decision P21): {name}: {count} outputs of the block of R26")
+        for line in lines:
             name = line.split(":", 1)[0]
             decision, lines = AUTHORISED.get(name, ("", set()))
             if line in lines:
@@ -1494,8 +1578,10 @@ def main(argv: list[str] | None = None) -> int:
         if found:
             print(f"{len(found)} differences from values-before.json")
             return 1
-        if p21:
-            print(f"authorised (decision P21): {p21} reason codes of the block of R26")
+        print(
+            f"decision P21: {sum(p21.values())} outputs in {len(p21)} files moved from "
+            "not_applicable to missing_input"
+        )
         print(f"identical: {len(after['files'])} golden files, {leaves_} decimal leaves of value")
     return 0
 

@@ -203,6 +203,50 @@ def test_versions_follow_the_table_exactly() -> None:
     assert "codes: version 2, expected 1" in found
 
 
+def test_the_window_holds_after_later_bumps() -> None:
+    table = cw.version_table(TABLE)
+    index = _index(
+        {
+            "tvm.npv": ("4", ["1", "2", "3", "4"]),  # a later bump keeps the window
+            "tvm.xirr": ("2", ["1", "2"]),  # never moved
+            "dates.schedule": ("1", ["1"]),
+        },
+        "2",
+    )
+    index["envelope"]["versions"] = {"1": {}, "2": {}}
+    assert cw.window_findings(table, index) == [
+        "tvm.xirr: no snapshot of version 3",
+        "tvm.xirr: version 2, below 3 of the window",
+    ]
+    index["envelope"] = {"current": "1", "versions": {"1": {}}}
+    del index["methods"]["dates.schedule"]
+    found = cw.window_findings(table, index)
+    assert "dates.schedule: in the table of R30, not in schemas/index.json" in found
+    assert "envelope: version 1, below 2 of the window" in found
+
+
+def test_p21_pairs_count_only_pairs_on_one_pointer() -> None:
+    f = "tests/golden/statements.reorganise/x.yaml"
+    g = "tests/golden/statements.reorganise/y.yaml"
+    block = "/value/years/0/current_non_current"
+    lines = [
+        f"{f}: not_computed removed: {block}/cash not_applicable",
+        f"{f}: not_computed added: {block}/cash missing_input",
+        f"{g}: not_computed added: {block}/cash missing_input",  # no pair: unexplained
+        f"{f}: not_computed removed: {block}/total_assets missing_input",  # wrong way
+        f"{f}: not_computed added: {block}/total_assets not_applicable",
+        f"{f}: value changed",
+    ]
+    counts, rest = cw.p21_pairs(lines)
+    assert counts == {f: 1}
+    assert rest == [
+        f"{f}: value changed",
+        f"{f}: not_computed added: {block}/total_assets not_applicable",
+        f"{f}: not_computed removed: {block}/total_assets missing_input",
+        f"{g}: not_computed added: {block}/cash missing_input",
+    ]
+
+
 def test_the_spec_table_covers_every_method_once() -> None:
     root = Path(__file__).resolve().parents[3]
     table = cw.version_table((root / cw.SPEC).read_text(encoding="utf-8"))

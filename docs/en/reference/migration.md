@@ -238,7 +238,10 @@ and `accruals_and_deferred_income` of the statutory balance sheet;
 `depreciation_and_write_downs` of the statutory income statement; `operating_working_capital`
 and `net_financial_position` of the reclassified balance sheet. Errors,
 diagnostics and `aggregate_pointer` then name the node as sent (`/.../receivables`), not
-`/.../receivables/total`. Both spellings give the same `meta.input_hash`.
+`/.../receivables/total`. Both spellings give the same `meta.input_hash`. A part of a node
+given as one decimal is still named by its pointer inside the node, in `meta.defaults_applied`
+and in `missing_any_of` (`/.../receivables/beyond_one_year`); to give that part, write the node
+as an object.
 
 What to change: nothing; the object form is still accepted.
 

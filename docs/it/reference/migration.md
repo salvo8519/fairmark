@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: b654dc2ef2c8
+source_hash: 266bf02bf495
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -256,7 +256,10 @@ Un nodo con un totale e delle parti può essere fornito come un solo decimale, l
 `depreciation_and_write_downs` del conto economico civilistico; `operating_working_capital` e
 `net_financial_position` dello stato patrimoniale riclassificato. Errori, diagnostica e
 `aggregate_pointer` indicano allora il nodo come inviato (`/.../receivables`), non
-`/.../receivables/total`. Le due scritture danno lo stesso `meta.input_hash`.
+`/.../receivables/total`. Le due scritture danno lo stesso `meta.input_hash`. Una parte di un
+nodo fornito come un solo decimale è comunque indicata dal suo puntatore dentro il nodo, in
+`meta.defaults_applied` e in `missing_any_of` (`/.../receivables/beyond_one_year`); per fornire
+quella parte, scrivere il nodo come oggetto.
 
 Cosa cambiare: nulla; la forma a oggetto è ancora accettata.
 

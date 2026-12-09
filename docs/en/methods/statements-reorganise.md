@@ -395,7 +395,9 @@ node with a total and parts (`intangible_assets`, `tangible_assets`, `receivable
 `depreciation_and_write_downs`, and the reclassified `operating_working_capital` and
 `net_financial_position`) may be given as one decimal, read as its `total`; errors,
 diagnostics and `aggregate_pointer` then name the node as sent, and both spellings give the
-same `meta.input_hash`. Amounts are zero or more, except the signed items (equity A.VI to A.IX and its total,
+same `meta.input_hash`. A part of a node given as one decimal is still named by its pointer
+inside the node, in `meta.defaults_applied` and in `missing_any_of`
+(`/.../receivables/beyond_one_year`); to give that part, write the node as an object. Amounts are zero or more, except the signed items (equity A.VI to A.IX and its total,
 A.X zero or negative; A2 and A3, B11, C17-bis, items 20 and 21 and the totals that contain
 them; the totals of the reclassified form defined as differences).
 
@@ -591,7 +593,7 @@ the `diagnostics` block of the result.
 
 | Field | Meaning |
 | --- | --- |
-| `diagnostics.checks` | Each relation of each year: `{"id", "status", "pointer", "pointers"}`, `status` `reconciled` or `not_checked`, `pointer` the year's block (`/value/years/<i>`), `pointers` the inputs on both sides; ordered by year, then by id |
+| `diagnostics.checks` | Each relation of each year: `{"id", "status", "pointer", "pointers"}`, `status` `reconciled` or `not_checked`, `pointer` the year's block at its chronological position (`/value/years/<k>`), `pointers` the inputs on both sides; ordered by year, then by id |
 | `diagnostics.not_computed` | Each output not computed, `{"pointer", "reason_code", "reason", "missing_any_of", "permitted"}`, ordered by pointer: `missing_input` with the missing inputs in `missing_any_of` (in a reclassified year, also the current and non-current block when it is not given); `choice_required` for a missing treatment, with `permitted` `[{"pointer", "values"}]` (the treatment and its permitted destinations); `not_applicable` for an output the form given cannot supply (the composition of the net financial position of a reclassified year) |
 
 | Output | Feeds |
