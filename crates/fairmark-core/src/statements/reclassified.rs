@@ -6,7 +6,7 @@
 use rust_decimal::Decimal;
 
 use super::balance_sheet::Outputs;
-use super::checks::{Checks, Side};
+use super::checks::{given_or_derived, Checks, Derivation, Side};
 use super::input::{ReclassifiedBalanceSheet, ReorganiseInput};
 use super::partial::{total, Partial, Sign};
 use super::{
@@ -17,40 +17,12 @@ use crate::explain::Explain;
 
 use Sign::{Minus, Plus};
 
-const FIX: &str = "correct the total or its components so that the reclassified statement \
-    adds up, or leave out the total to have it derived";
-
-/// A total given, checked against its derived value; the given value prevails when both exist.
-/// Returns the amount and the pointers it was read from: the total's when given, else its
-/// components' (`components`), so that a relation names only items given.
-fn given_or_derived(
-    checks: &mut Checks,
-    relation: &'static str,
-    name: &str,
-    given: (Option<Decimal>, String),
-    derived: &Partial,
-    components: Vec<String>,
-) -> Result<(Partial, Vec<String>)> {
-    checks.equal(
-        relation,
-        Side::new(name.to_owned(), vec![given.1.clone()], given.0),
-        Side::new(
-            format!("{name} derived by Appendix B.1"),
-            components.clone(),
-            derived.value(),
-        ),
-        FIX,
-    )?;
-    Ok(match given.0 {
-        Some(v) => (Partial::Known(v), vec![given.1]),
-        None if derived.is_known() => (derived.clone(), components),
-        // The total given first, then the ways to derive it (SPEC-0014 audit N1).
-        None => (
-            Partial::or_derived(&Partial::lacking(given.1.clone()), derived),
-            vec![given.1],
-        ),
-    })
-}
+/// The totals of the reclassified balance sheet are derived by Appendix B.1.
+const BY: Derivation = Derivation {
+    formulas: "Appendix B.1",
+    fix: "correct the total or its components so that the reclassified statement adds up, or \
+        leave out the total to have it derived",
+};
 
 /// The reorganised balance sheet of a reclassified year `i`.
 pub(crate) fn reclassified(
@@ -119,6 +91,7 @@ pub(crate) fn reclassified(
     };
     let (owc, owc_used) = given_or_derived(
         &mut checks,
+        &BY,
         "operating_working_capital_total",
         "operating working capital",
         (owc_given, owc_total_at),
@@ -141,6 +114,7 @@ pub(crate) fn reclassified(
     ic_components.push(p("operating_provisions"));
     let (ic, ic_used) = given_or_derived(
         &mut checks,
+        &BY,
         "invested_capital_total",
         "invested capital",
         (bs.invested_capital, p("invested_capital")),
@@ -186,6 +160,7 @@ pub(crate) fn reclassified(
     tfi_components.push(p("non_operating_assets"));
     let (tfi, tfi_used) = given_or_derived(
         &mut checks,
+        &BY,
         "total_funds_invested_total",
         "total funds invested",
         (bs.total_funds_invested, p("total_funds_invested")),
@@ -230,6 +205,7 @@ pub(crate) fn reclassified(
                 };
                 let (independent, independent_used) = given_or_derived(
                     &mut checks,
+                    &BY,
                     "net_financial_position_total",
                     "net financial position",
                     (n.total, format!("{nfp_at}/total")),
@@ -249,7 +225,7 @@ pub(crate) fn reclassified(
                             independent.value(),
                         ),
                         Side::new("its current + non-current parts", parts_used, parts.value()),
-                        FIX,
+                        BY.fix,
                     )?;
                     (independent, independent_used)
                 } else {
@@ -295,6 +271,7 @@ pub(crate) fn reclassified(
     ts_components.push(p("debt_like_items"));
     let (ts, ts_used) = given_or_derived(
         &mut checks,
+        &BY,
         "total_sources_total",
         "total sources",
         (bs.total_sources, p("total_sources")),
@@ -469,6 +446,7 @@ fn current_non_current(
     )?;
     let (total_assets, _) = given_or_derived(
         checks,
+        &BY,
         "current_non_current_total_assets_total",
         "total assets",
         (block.total_assets, at("total_assets")),

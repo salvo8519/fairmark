@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 use rust_decimal::Decimal;
 
 use super::balance_sheet::Outputs;
-use super::checks::{Check, CheckStatus, Checks, Side};
+use super::checks::{Check, CheckStatus, Checks, Derivation, Side};
 use super::input::{
     Adjustment, FinancialFixedAssetsDestination, FinancialFixedAssetsOverride, InvestingSource,
     NonRecurringSource, ProvisionSource, ReorganiseInput, StatutoryIncomeStatement,
@@ -2058,6 +2058,13 @@ fn statutory_identity(
     Ok(())
 }
 
+/// The totals of the reclassified income statement are derived by Appendix B.2.
+const BY: Derivation = Derivation {
+    formulas: "Appendix B.2",
+    fix: "correct the total or its components so that the reclassified income statement adds \
+        up (Appendix B.2), or leave out the total to have it derived",
+};
+
 /// The reorganised income statement of a reclassified year `i` (R5, E1, E2): the totals as
 /// given; value added, EBITDA, operating profit, profit before financing and taxes, profit
 /// before tax and net income derived by Appendix B.2 when not given and checked exactly when
@@ -2081,8 +2088,7 @@ pub(crate) fn reclassified(
         "year {year}: the reconciliations of the income statement with A − B need the statutory \
          form (R19): they are not computed for a reclassified entry"
     ));
-    const FIX: &str = "correct the total or its components so that the reclassified income \
-        statement adds up (Appendix B.2), or leave out the total to have it derived";
+    // The total of `key`: given, derived from `terms` by Appendix B.2, or both.
     let mut given_or_derived = |ex: &mut Explain,
                                 relation: &'static str,
                                 key: &str,
@@ -2092,25 +2098,15 @@ pub(crate) fn reclassified(
                                 components: Vec<String>|
      -> Result<(Partial, Vec<String>)> {
         let derived = total(ex, &format!("{label} from its components ({year})"), terms)?;
-        checks.equal(
+        super::checks::given_or_derived(
+            &mut checks,
+            &BY,
             relation,
-            Side::new(label.to_owned(), vec![p(key)], given),
-            Side::new(
-                format!("{label} derived by Appendix B.2"),
-                components.clone(),
-                derived.value(),
-            ),
-            FIX,
-        )?;
-        Ok(match given {
-            Some(v) => (Partial::Known(v), vec![p(key)]),
-            None if derived.is_known() => (derived, components),
-            // The total given first, then the ways to derive it (SPEC-0014 audit N1).
-            None => (
-                Partial::or_derived(&Partial::lacking(p(key)), &derived),
-                vec![p(key)],
-            ),
-        })
+            label,
+            (given, p(key)),
+            &derived,
+            components,
+        )
     };
     let vop = f(is.value_of_production, "value_of_production");
     let external = f(is.external_costs, "external_costs");

@@ -643,8 +643,9 @@ pub fn period_discount_factors(rates: &[Decimal], timing: PeriodTiming) -> Resul
     Ok(out)
 }
 
-/// Every input error of `present_value`, without computing (ADR 0014 G5).
-fn check_present_value(input: &PresentValueInput) -> Result<()> {
+/// Every input error of `present_value`, without computing (ADR 0014 G5): the rate of each
+/// period, one per cash flow, when nothing is refused.
+fn check_present_value(input: &PresentValueInput) -> Result<Vec<Decimal>> {
     let n = input.cash_flows.len();
     if n == 0 {
         return Err(FairmarkError::EmptyCashFlows);
@@ -688,41 +689,13 @@ fn check_present_value(input: &PresentValueInput) -> Result<()> {
             }
         }
     }
-    found.finish()
+    found.finish()?;
+    Ok(rates)
 }
 
 pub fn present_value(input: &PresentValueInput) -> Result<(PresentValueOutput, Explain)> {
-    check_present_value(input)?;
-    let n = input.cash_flows.len();
-    if n == 0 {
-        return Err(FairmarkError::EmptyCashFlows);
-    }
-    let rates: Vec<Decimal> = match (&input.rate, &input.period_rates) {
-        (Some(r), None) => vec![*r; n],
-        (None, Some(curve)) if curve.len() == n => curve.clone(),
-        (None, Some(curve)) => {
-            return Err(FairmarkError::InvalidInput(format!(
-                "period_rates has {} rates for {n} cash flows; give exactly one rate per period",
-                curve.len()
-            ))
-            .at("/period_rates", Reason::Length)
-            .expected([format!("{n} rates, one per cash flow")]))
-        }
-        _ => {
-            return Err(FairmarkError::InvalidInput(
-                "give exactly one of `rate` and `period_rates`".to_owned(),
-            )
-            .at(
-                "/rate",
-                if input.rate.is_some() {
-                    Reason::Conflict
-                } else {
-                    Reason::Missing
-                },
-            )
-            .between(["/rate", "/period_rates"]))
-        }
-    };
+    let rates = check_present_value(input)?;
+    let n = rates.len();
     let mut ex =
         Explain::new("PV = Σ CF_k × DF_k, DF_k = Π_{i ≤ k} (1 + r_i)^-1 (adjusted for timing)");
     ex.convention(format!("timing: {}", input.timing.label()));
@@ -1830,7 +1803,7 @@ impl Method for PresentValue {
     type Output = PresentValueOutput;
 
     fn validate(input: &Self::Input, _defaults: &[crate::explain::DefaultApplied]) -> Result<()> {
-        check_present_value(input)
+        check_present_value(input).map(|_| ())
     }
 
     fn compute(input: &Self::Input) -> Result<(Self::Output, Explain)> {
