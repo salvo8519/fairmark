@@ -1,6 +1,6 @@
 ---
 source: guides/mcp.md
-source_hash: b628f7483bc0
+source_hash: af31ae74a40a
 ---
 # Server MCP
 
@@ -25,6 +25,9 @@ ma senza l'extra si ferma subito indicando il comando di installazione qui sopra
 Per Claude Desktop, un'estensione che si installa da un solo file, senza questa
 configurazione, è descritta in [Estensione per Claude Desktop](claude-desktop.md), con il suo
 stato attuale.
+
+Per Claude Code, un plugin installa il server insieme alla skill di Fairmark: vedi
+[Skill per Claude e plugin per Claude Code](claude-skill-and-plugin.md).
 
 ## Modalità HTTP (n8n e client remoti)
 

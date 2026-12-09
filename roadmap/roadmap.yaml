@@ -311,7 +311,7 @@ milestones:
         labels: []
         tasks:
           - { issue: 229, title: "Claude Desktop extension with the local MCP server", status: done }
-          - { issue: 230, title: "Fairmark skill and plugin for Claude and Claude Code", status: open }
+          - { issue: 230, title: "Fairmark skill and plugin for Claude and Claude Code", status: done }
           - { issue: 231, title: "Quickstart for analysts without code", status: open }
       - title: "Contract hardening for v0.1"
         labels: []
