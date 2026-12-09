@@ -34,6 +34,25 @@ pub enum NumberFormat {
     It,
 }
 
+/// The schema of `meta.number_format` (SPEC-0014 R36): the id of a format, one of [`NumberFormat::ALL`].
+/// A format added later is a value added to an output enumeration, which clients accept (ADR
+/// 0014 G8).
+impl schemars::JsonSchema for NumberFormat {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "NumberFormat".into()
+    }
+
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        let ids: Vec<&str> = NumberFormat::ALL.iter().map(|f| f.id()).collect();
+        schemars::json_schema!({
+            "type": "string",
+            "enum": ids,
+            "description": "The number format the decimal strings of the input were read in, the \
+                run option `number_format`: `standard` (1000.5) or `it` (Italian, 1.000,5)."
+        })
+    }
+}
+
 impl NumberFormat {
     /// Every format, in the order the adapters list them.
     pub const ALL: [NumberFormat; 2] = [NumberFormat::Standard, NumberFormat::It];

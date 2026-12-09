@@ -238,7 +238,7 @@ impl Method for Sensitivity {
     const DESCRIPTION: &'static str =
         "One output of any method across a one-way or two-way table of input values, with the \
         base case; a combination the method refuses is recorded in its cell.";
-    const VERSION: &'static str = "2";
+    const VERSION: &'static str = "3";
     type Input = SensitivityInput;
     type Output = SensitivityOutput;
 

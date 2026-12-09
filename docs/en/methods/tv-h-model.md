@@ -6,6 +6,10 @@ periods, then stays at $g_l$ forever. The H-model (Fuller and Hsia) is a closed-
 approximation of that path: the value at stable growth plus the value of the extra growth
 during the decline. Use it when a transition is already under way at N.
 
+Method version: 2. Version 2 changes the contract, not the numbers: `null` is read as not given,
+decimal strings follow the number grammar published in the input schema and it marks the amount
+fields with `x-fairmark-unit`. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
+
 ## Formula
 
 For $g_l < r$ and $H \ge 0$:

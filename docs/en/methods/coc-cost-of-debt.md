@@ -4,6 +4,10 @@ Returns the pre-tax and the after-tax cost of debt. The pre-tax rate is either g
 (for example the rate on the company's current borrowing) or built as a risk-free rate plus a
 credit spread. The after-tax rate applies the tax shield at a tax rate given explicitly.
 
+Method version: 2. Version 2 changes the contract, not the numbers: `null` is read as not given
+and decimal strings follow the number grammar published in the input schema. See the
+[migration from 0.1.0-alpha.1](../reference/migration.md).
+
 ## Formula
 
 $$

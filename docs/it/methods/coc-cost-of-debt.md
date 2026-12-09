@@ -1,6 +1,6 @@
 ---
 source: methods/coc-cost-of-debt.md
-source_hash: 3bd49342e962
+source_hash: c5286ab76755
 ---
 # Costo del debito (`coc.cost_of_debt`)
 
@@ -8,6 +8,10 @@ Restituisce il costo del debito prima e dopo le imposte. Il tasso prima delle im
 fornito direttamente (ad esempio il tasso sui finanziamenti in essere della società) oppure
 costruito come tasso privo di rischio più uno spread creditizio. Il tasso dopo le imposte
 applica lo scudo fiscale a un'aliquota fornita esplicitamente.
+
+Versione del metodo: 2. La versione 2 modifica il contratto, non i numeri: `null` è letto come
+non fornito e le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
+input. Vedi la [migrazione dalla 0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 

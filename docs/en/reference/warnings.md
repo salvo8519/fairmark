@@ -117,8 +117,9 @@ is written with: `"12.500"` and `"12.5"` are the same number, but results comput
 show the trailing zeros and the input hash differs; write `"12.5"` for identical output. Rates, betas, multiples, factors
 and counts never raise it: a beta of `"1.150"` or a growth factor of `"1.025"` is an ordinary
 decimal. Amount fields are
-the fields whose description states currency units, and the cash flows of `tvm.npv`, `tvm.irr`
-and `tvm.mirr`. A string with a decimal comma or with several points (`"1.000,5"`,
+the fields whose description states currency units; every input schema marks them with the
+annotation `x-fairmark-unit: "amount"`, so a client can see in advance where the warning can
+be raised. A string with a decimal comma or with several points (`"1.000,5"`,
 `"1.000.000"`) is not a number of the standard format and is refused with `FM-E001` `type`.
 
 To read numbers written in the Italian format, declare the run option `number_format` `it`:

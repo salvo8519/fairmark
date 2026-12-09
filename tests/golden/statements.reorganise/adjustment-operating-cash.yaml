@@ -71,10 +71,10 @@ input:
     derivative_liabilities: financial_liability
   adjustments:
   - kind: operating_cash
+    date: '2024-12-31'
     label: Minimum operating cash
     reason: Cash needed for daily operations, estimated at two weeks of costs
-    amounts:
-    - '40000'
+    amount: '40000'
 expect:
   /years/0/balance_sheet/operating/operating_fixed_assets: '1020000'
   /years/0/balance_sheet/operating/operating_working_capital: '720000'

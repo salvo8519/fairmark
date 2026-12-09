@@ -51,10 +51,36 @@ def test_a_label_that_looks_like_a_number_stays_text() -> None:
                 "kind": "operating_cash",
                 "label": "1000",
                 "reason": "minimum cash",
-                "amounts": ["10"],
+                "amount": "10",
             }
         ],
     )
     assert r.years[0]["label"] == "2024"
     assert r.years[0]["adjustments_applied"][0]["label"] == "1000"
     assert r.years[0]["adjustments_applied"][0]["amount"] == Decimal("10")
+
+
+def test_dated_years_in_any_order_with_a_unit_and_a_total_as_one_decimal() -> None:
+    """SPEC-0014 R20, R22, R24, R25: years sorted by date, flat adjustments keyed by date, a
+    node total written as one decimal and the unit echoed."""
+    year = {"balance_sheet": {"cash": "100", "receivables": "50"}}
+    r = statements.reorganise(
+        [
+            {"date": "2024-12-31", "statutory": year},
+            {"date": "2023-12-31", "statutory": year},
+        ],
+        adjustments=[
+            {
+                "kind": "operating_cash",
+                "label": "Minimum cash",
+                "reason": "Operations",
+                "date": "2024-12-31",
+                "amount": "10",
+            }
+        ],
+        amounts_unit="thousands",
+    )
+    assert [y["input_pointer"] for y in r.years] == ["/years/1", "/years/0"]
+    assert r.years[0]["adjustments_applied"] == []
+    assert r.years[1]["adjustments_applied"][0]["input_pointer"] == "/adjustments/0"
+    assert r.raw["value"]["amounts_unit"] == "thousands"

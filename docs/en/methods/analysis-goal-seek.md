@@ -9,6 +9,11 @@ reported, and the result carries the inner input at the solution so that anyone 
 Goal seek is an analysis method: it evaluates another method through the registry (see
 [Analysis methods](../concepts/analysis.md)). It cannot evaluate another analysis method.
 
+Method version: 3. Version 3 changes the contract, not the numbers: `null` is read as not given,
+decimal strings follow the number grammar published in the input schema, the input schema
+publishes the defaults and `meta.input_hash` is computed on the values of `base_input` as read.
+See the [migration from 0.1.0-alpha.1](../reference/migration.md).
+
 ## Formula
 
 Given the inner method $M$, the variable $x$ (one decimal input of $M$), the output $y = M(x)$

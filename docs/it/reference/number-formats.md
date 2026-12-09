@@ -1,6 +1,6 @@
 ---
 source: reference/number-formats.md
-source_hash: 97fb6ffb5e1b
+source_hash: 057726a55c89
 ---
 # Formati numerici
 
@@ -45,9 +45,12 @@ segnalazioni.
 - **Non il risultato.** I valori letti sono gli stessi: `"1.000,5"` con `it` e `"1000.5"` con
   `standard` danno lo stesso risultato e lo stesso `meta.input_hash`. I risultati sono scritti
   nel formato standard; per riusare un risultato come input, usare `standard`.
-- **La traccia di audit.** Con `it` il risultato elenca la convenzione "numbers read in the
-  Italian format (number_format it)" in `explain.conventions`. L'arrotondamento in lettura
-  (`FM-W001`) si applica al valore letto, come con `standard`.
+- **La tracciabilità del calcolo.** Ogni risultato registra il formato in `meta.number_format`
+  (versione 2 dell'envelope), `standard` quando l'opzione non è indicata. Il campo non è un
+  campo dell'input: non è elencato in `meta.defaults_applied` e non entra in `meta.input_hash`.
+  Con `it` il risultato elenca inoltre la convenzione "numbers read in the Italian format
+  (number_format it)" in `explain.conventions`. L'arrotondamento in lettura (`FM-W001`) si
+  applica al valore letto, come con `standard`.
 - **Un formato sconosciuto** (per esempio `fr`) è rifiutato con `FM-E001` `enum`, senza pointer
   e con `expected` `["standard", "it"]`. Il formato non fa parte dello schema di alcun metodo,
   quindi un ulteriore formato è un nuovo valore dell'opzione e non cambia alcuno schema dei
@@ -68,6 +71,29 @@ ogni campo decimale e indica il formato nelle descrizioni, e ogni chiamata è le
 formato. Il profilo portabile dei tool, che non porta pattern, indica il formato solo nelle
 descrizioni del tool e dei campi.
 
-Limite noto: `fairmark verify` non accetta il formato, e un risultato lo registra solo in
-`explain.conventions`, quindi un risultato calcolato con `it` non può essere verificato;
-verificare i risultati calcolati nel formato standard.
+## Schemi e campi di importo
+
+Gli schemi di input pubblicati in `schemas/` descrivono il formato `standard`: il `pattern` di
+ogni campo decimale è la grammatica standard. Un client che valida rispetto a essi invia stringhe
+standard o numeri JSON. Gli schemi dei tool costruiti per un formato dichiarano invece il pattern
+di quel formato.
+
+`FM-W018` riguarda solo i campi di importo. Ogni schema di input li contrassegna con
+l'annotazione `x-fairmark-unit: "amount"`, che non impone vincoli e indica a un client quali
+campi contengono importi in unità monetarie. I tool di function calling mantengono il
+contrassegno nel profilo predefinito e lo rimuovono nel profilo portabile, dove la descrizione
+del campo indica l'unità.
+
+## Verificare un risultato
+
+`fairmark verify` rilegge l'input nel formato che il risultato salvato registra in
+`meta.number_format`, quindi un risultato calcolato con `it` è verificato con `it`. Un risultato
+della versione 1 dell'envelope non registra alcun formato ed è letto nel formato standard.
+
+## Aggiungere un formato
+
+Un ulteriore formato, per esempio `de`, è un nuovo valore di `number_format`, aggiunto dai
+maintainer: il motore acquisisce la sua grammatica e la riscrittura delle sue stringhe nella
+grammatica standard, e ogni canale lo offre tramite la stessa opzione. Nessuno schema dei metodi
+e nessuna versione dei metodi cambia. L'enumerazione di `meta.number_format` acquisisce il
+valore, una modifica additiva (i client accettano i valori enumerati che non conoscono).

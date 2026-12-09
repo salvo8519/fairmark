@@ -1,6 +1,6 @@
 ---
 source: reference/warnings.md
-source_hash: e057f9b9be31
+source_hash: c3e1fb0cd8f8
 ---
 # Codici delle avvertenze
 
@@ -124,8 +124,9 @@ possono mostrare gli zeri finali e l'impronta dell'input è diversa; scrivere `"
 output identico. Tassi, beta, multipli, fattori
 e conteggi non la generano mai: un beta di `"1.150"` o un fattore di crescita di `"1.025"` è
 un decimale qualsiasi. I campi di
-importo sono quelli la cui descrizione indica unità di valuta, più i flussi di cassa di
-`tvm.npv`, `tvm.irr` e `tvm.mirr`. Una stringa con la virgola decimale o con più punti
+importo sono quelli la cui descrizione indica unità di valuta; ogni schema di input li
+contrassegna con l'annotazione `x-fairmark-unit: "amount"`, così un client vede in anticipo dove
+l'avvertenza può essere generata. Una stringa con la virgola decimale o con più punti
 (`"1.000,5"`, `"1.000.000"`) non è un numero del formato standard ed è rifiutata con `FM-E001`
 `type`.
 

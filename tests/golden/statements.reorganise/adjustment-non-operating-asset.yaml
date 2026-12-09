@@ -71,11 +71,11 @@ input:
     derivative_liabilities: financial_liability
   adjustments:
   - kind: non_operating_asset
+    date: '2024-12-31'
     label: Idle warehouse
     reason: Vacant since 2023 and held for sale; not used by the business
     aggregate: tangible_assets
-    amounts:
-    - '200000'
+    amount: '200000'
 expect:
   /years/0/balance_sheet/operating/operating_fixed_assets: '820000'
   /years/0/balance_sheet/operating/operating_working_capital: '680000'

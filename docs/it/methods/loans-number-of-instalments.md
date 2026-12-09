@@ -1,6 +1,6 @@
 ---
 source: methods/loans-number-of-instalments.md
-source_hash: d872dff08ab3
+source_hash: f3be67a4d2da
 ---
 # Numero delle rate (`loans.number_of_instalments`)
 
@@ -8,6 +8,11 @@ Restituisce quante rate di un importo dato rimborsano un finanziamento: il numer
 periodi, il numero intero delle rate e l'importo dell'ultima rata, che porta il debito
 residuo esattamente a zero. Si usa quando il debitore può sostenere una certa rata e la
 domanda è quanto dura il finanziamento.
+
+Versione del metodo: 2. La versione 2 modifica il contratto, non i numeri: `null` è letto come
+non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
+input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione
+dalla 0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 

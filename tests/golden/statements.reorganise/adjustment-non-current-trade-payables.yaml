@@ -72,10 +72,10 @@ input:
     derivative_liabilities: financial_liability
   adjustments:
   - kind: non_current_trade_payables
+    date: '2024-12-31'
     label: Extended supplier payment
     reason: Payable to a supplier rescheduled over three years, a financing in substance
-    amounts:
-    - '45000'
+    amount: '45000'
 expect:
   /years/0/balance_sheet/operating/operating_fixed_assets: '1020000'
   /years/0/balance_sheet/operating/operating_working_capital: '725000'

@@ -165,7 +165,7 @@ impl Method for Liquidation {
     const DESCRIPTION: &'static str =
         "Net liquidation value at the horizon N: realisable values of labelled assets less \
         labelled liabilities, liquidation costs and the tax on gains, every line in explain.";
-    const VERSION: &'static str = "1";
+    const VERSION: &'static str = "2";
     type Input = LiquidationInput;
     type Output = LiquidationOutput;
 

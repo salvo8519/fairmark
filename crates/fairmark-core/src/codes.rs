@@ -23,6 +23,44 @@ pub enum CodeKind {
     Warning,
 }
 
+impl CodeKind {
+    /// The pattern of a code of this kind in the schemas (R18): `FM-E` or `FM-W` and three
+    /// digits.
+    pub const fn pattern(self) -> &'static str {
+        match self {
+            CodeKind::Error => "^FM-E[0-9]{3}$",
+            CodeKind::Warning => "^FM-W[0-9]{3}$",
+        }
+    }
+}
+
+/// The annotation that names the code catalogue on every code field of a schema (R18, decision
+/// P3 of the plan).
+pub const CODES_ANNOTATION: &str = "x-fairmark-codes";
+
+/// The value of [`CODES_ANNOTATION`]: the catalogue schema without its version
+/// (`schemas/codes/v<N>.json` has the `$id` `urn:fairmark:schema:codes:v<N>`). It names the
+/// catalogue without constraining the code: a `$ref` to its enumeration would refuse a code a
+/// later release adds, which a client accepts (ADR 0014 G8), and a versioned name would tie an
+/// envelope version to one catalogue version.
+pub const CODES_URN: &str = "urn:fairmark:schema:codes";
+
+/// The schema of a code of `kind` (R18): a string with the pattern of its kind and the
+/// annotation naming the catalogue, never an enumeration. Every code field of a result, an
+/// error report or an analysis cell is written with it.
+pub(crate) fn code_schema(kind: CodeKind) -> schemars::Schema {
+    schemars::json_schema!({
+        "type": "string",
+        "pattern": kind.pattern(),
+        CODES_ANNOTATION: CODES_URN,
+    })
+}
+
+/// [`code_schema`] of an error code, for `#[schemars(schema_with = ...)]`.
+pub(crate) fn error_code_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    code_schema(CodeKind::Error)
+}
+
 /// The methods that can emit a code.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Methods {

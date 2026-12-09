@@ -1,6 +1,6 @@
 ---
 source: methods/series-project.md
-source_hash: a6c8ac700a7c
+source_hash: 8aaa91c13616
 ---
 # Proiezione di una serie di valori (`series.project`)
 
@@ -12,6 +12,10 @@ la riga da solo, così che il base period (il periodo a cui appartiene il base v
 conversione di un tasso annuo alla lunghezza del periodo e la data di ogni valore siano
 dichiarati, non presunti. Con una `timeline` datata il
 risultato alimenta direttamente [`tvm.xnpv`](tvm-xnpv.md) e [`tvm.xirr`](tvm-xirr.md).
+
+Versione del metodo: 2. La versione 2 modifica il contratto, non i numeri: `null` è letto come
+non fornito e le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
+input. Vedi la [migrazione dalla 0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 

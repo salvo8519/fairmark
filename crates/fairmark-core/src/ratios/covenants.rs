@@ -1003,7 +1003,7 @@ impl Method for Covenants {
         the reason), decided exactly, the tested value and the headroom, absolute and relative \
         to the threshold. The amounts are optional: a covenant without the amounts it needs is \
         not tested (missing_input), never breached, and listed in diagnostics.not_computed.";
-    const VERSION: &'static str = "3";
+    const VERSION: &'static str = "4";
     type Input = CovenantsInput;
     type Output = CovenantsOutput;
 

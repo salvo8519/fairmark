@@ -5,6 +5,10 @@ a constant rate below the discount rate. The growing perpetuity is the Gordon gr
 used for terminal values and for the value of stable dividend streams. Payments start at the end
 of the first period (ordinary) or immediately (due).
 
+Method version: 2. Version 2 changes the contract, not the numbers: `null` is read as not given,
+decimal strings follow the number grammar published in the input schema and it marks the amount
+fields with `x-fairmark-unit`. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
+
 ## Formula
 
 The payment of period $k$ is $P (1 + g)^{k - 1}$. For $-1 < g < r$:

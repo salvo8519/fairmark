@@ -71,10 +71,10 @@ input:
     derivative_liabilities: financial_liability
   adjustments:
   - kind: dividends_declared
+    date: '2024-12-31'
     label: Dividend declared
     reason: Distribution of the whole profit for the year approved before the valuation date
-    amounts:
-    - '150000'
+    amount: '150000'
 expect:
   /years/0/balance_sheet/operating/operating_fixed_assets: '1020000'
   /years/0/balance_sheet/operating/operating_working_capital: '680000'

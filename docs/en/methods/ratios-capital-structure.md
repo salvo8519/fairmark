@@ -5,6 +5,11 @@ position to equity, the equity ratio, the primary and secondary structure margin
 primary and secondary fixed-asset coverage. The net financial position is given with its
 composition, and every component is echoed in the audit trail.
 
+Method version: 4. Version 4 changes the contract, not the numbers: `null` is read as not given,
+decimal strings follow the number grammar published in the input schema, the input schema
+publishes the defaults and it marks the amount fields with `x-fairmark-unit`. See the
+[migration from 0.1.0-alpha.1](../reference/migration.md).
+
 ## Formula
 
 $$

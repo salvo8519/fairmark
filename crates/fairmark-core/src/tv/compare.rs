@@ -540,7 +540,7 @@ impl Method for Compare {
         each terminal value at the horizon N with its implied assumptions, side by side.";
     // Version 2 (SPEC-0006 Decision of 2026-11-08, issue #199): a key repeated within one
     // technique entry is refused instead of keeping its last value.
-    const VERSION: &'static str = "2";
+    const VERSION: &'static str = "3";
     type Input = CompareInput;
     type Output = CompareOutput;
 
@@ -602,14 +602,14 @@ mod tests {
         assert_eq!(
             versions,
             [
-                ("tv.gordon", "1"),
-                ("tv.value_driver", "1"),
-                ("tv.h_model", "1"),
-                ("tv.exit_multiple", "1"),
-                ("tv.limited_horizon", "1"),
-                ("tv.normalised_income", "1"),
-                ("tv.liquidation", "1"),
-                ("tv.compare", "2"),
+                ("tv.gordon", "2"),
+                ("tv.value_driver", "2"),
+                ("tv.h_model", "2"),
+                ("tv.exit_multiple", "2"),
+                ("tv.limited_horizon", "2"),
+                ("tv.normalised_income", "2"),
+                ("tv.liquidation", "2"),
+                ("tv.compare", "3"),
             ]
         );
     }

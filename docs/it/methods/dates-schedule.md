@@ -1,6 +1,6 @@
 ---
 source: methods/dates-schedule.md
-source_hash: c4077f6ac81d
+source_hash: d97a4e17e6da
 ---
 # Schedule dei periodi (`dates.schedule`)
 
@@ -11,6 +11,9 @@ sua frazione d'anno. Usalo al posto di date scritte a mano, così che fine
 mese, febbraio e anni bisestili siano trattati una volta sola, con una regola dichiarata, e le
 date alimentino [`tvm.xnpv`](tvm-xnpv.md), [`tvm.xirr`](tvm-xirr.md) e
 [`series.project`](series-project.md) senza essere ribattute.
+
+Versione del metodo: 1. La finestra di modifiche del contratto della 0.1.0 lascia invariato
+questo metodo; vedi la [migrazione dalla 0.1.0-alpha.1](../reference/migration.md).
 
 ## Che cos'è un periodo: [inizio, fine)
 

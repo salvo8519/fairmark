@@ -161,7 +161,7 @@ impl Method for Liquidity {
         average balances. Every amount is optional: an output whose amounts are not all given \
         is null and listed in diagnostics.not_computed with the inputs it lacks; a ratio with a \
         zero denominator is null, with the reason in diagnostics.not_computed (not_defined).";
-    const VERSION: &'static str = "3";
+    const VERSION: &'static str = "4";
     type Input = LiquidityInput;
     type Output = LiquidityOutput;
 

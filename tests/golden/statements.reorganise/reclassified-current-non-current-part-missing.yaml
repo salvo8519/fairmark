@@ -1,0 +1,86 @@
+method: statements.reorganise
+description: 'SPEC-0014 R26, AC18: a reclassified year whose current and non-current block omits current assets,
+  total assets and inventories: the amounts given are returned, inventories come from the operating working
+  capital, current assets and total assets are not computed with missing_input'
+source: 'scripts/reference_statements.py (Python decimal, 50 digits, local context) run on the equivalent v2
+  input: the year without the block, for the balance sheet and for every entry of not_computed outside the
+  block. The block from SPEC-0014 R26 and the input schema by hand: the amounts given are returned; inventories
+  not given are those of the operating working capital; current assets are missing, so total assets, not given,
+  cannot be derived from its parts; two entries of not_computed for the block.'
+input:
+  years:
+  - label: '2024'
+    date: '2024-12-31'
+    reclassified:
+      balance_sheet:
+        operating_fixed_assets: '1020000'
+        operating_working_capital:
+          total: '680000'
+          trade_receivables: '800000'
+          inventories: '400000'
+          other_operating_assets: '180000'
+          trade_payables: '500000'
+          other_operating_liabilities: '200000'
+        operating_provisions: '240000'
+        invested_capital: '1460000'
+        non_operating_assets:
+        - label: Financial fixed assets (B.III)
+          value: '150000'
+        total_funds_invested: '1610000'
+        equity: '900000'
+        quasi_equity_items: []
+        net_financial_position:
+          total: '710000'
+          position:
+            gross_debt: '1000000'
+            cash: '240000'
+            other_items:
+            - name: Current financial assets (C.III)
+              amount: '-60000'
+            - name: Derivative liabilities (B)
+              amount: '10000'
+          current: '100000'
+          non_current: '610000'
+        debt_like_items: []
+        total_sources: '1610000'
+        current_non_current:
+          fixed_assets: '1220000'
+          cash: '240000'
+          current_liabilities: '1100000'
+          non_current_liabilities: '850000'
+expect:
+  /years/0/balance_sheet/operating/operating_fixed_assets: '1020000'
+  /years/0/balance_sheet/operating/operating_working_capital: '680000'
+  /years/0/balance_sheet/operating/trade_working_capital: '700000'
+  /years/0/balance_sheet/operating/operating_provisions: '240000'
+  /years/0/balance_sheet/operating/invested_capital: '1460000'
+  /years/0/balance_sheet/non_operating_assets_total: '150000'
+  /years/0/balance_sheet/total_funds_invested: '1610000'
+  /years/0/balance_sheet/sources/equity: '900000'
+  /years/0/balance_sheet/sources/quasi_equity_items_total: '0'
+  /years/0/balance_sheet/sources/net_financial_position/total: '710000'
+  /years/0/balance_sheet/sources/net_financial_position/current: '100000'
+  /years/0/balance_sheet/sources/net_financial_position/non_current: '610000'
+  /years/0/balance_sheet/sources/debt_like_items_total: '0'
+  /years/0/balance_sheet/sources/total_sources: '1610000'
+  /years/0/balance_sheet/excess_cash: '240000'
+  /years/0/form: reclassified
+  /years/0/current_non_current/fixed_assets: '1220000'
+  /years/0/current_non_current/cash: '240000'
+  /years/0/current_non_current/current_liabilities: '1100000'
+  /years/0/current_non_current/non_current_liabilities: '850000'
+  /years/0/current_non_current/inventories: '400000'
+  /years/0/current_non_current/current_assets: 'null'
+  /years/0/current_non_current/total_assets: 'null'
+tolerance: '0'
+expect_not_computed:
+  /value/years/0/current_non_current/current_assets:
+    /missing_any_of/0/0: /years/0/reclassified/balance_sheet/current_non_current/current_assets
+    /reason_code: missing_input
+  /value/years/0/current_non_current/total_assets:
+    /reason_code: missing_input
+  /value/years/0/balance_sheet/sources/net_financial_position/composition:
+    /reason_code: not_applicable
+expect_counts:
+  not_computed: '25'
+  warnings: '0'

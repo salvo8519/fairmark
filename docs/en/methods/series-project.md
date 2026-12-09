@@ -7,6 +7,10 @@ instead of computing the row yourself, so that the base period, the conversion o
 rate to the period length and the dating of each value are stated, not assumed. With a dated
 timeline the result feeds [`tvm.xnpv`](tvm-xnpv.md) and [`tvm.xirr`](tvm-xirr.md) directly.
 
+Method version: 2. Version 2 changes the contract, not the numbers: `null` is read as not given
+and decimal strings follow the number grammar published in the input schema. See the
+[migration from 0.1.0-alpha.1](../reference/migration.md).
+
 ## Formula
 
 With base value $V_0$ and $g_k$ the growth per period into period $k$:

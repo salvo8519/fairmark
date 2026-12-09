@@ -267,7 +267,7 @@ impl Method for ExitMultiple {
         "Terminal value at the horizon N as a multiple of EBITDA, EBIT, revenue (enterprise \
         basis), earnings or book value of equity (equity basis); with a rate and the next flow, \
         reports the implied perpetual growth.";
-    const VERSION: &'static str = "1";
+    const VERSION: &'static str = "2";
     type Input = ExitMultipleInput;
     type Output = ExitMultipleOutput;
 

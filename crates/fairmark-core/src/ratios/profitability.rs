@@ -500,7 +500,7 @@ impl Method for Profitability {
         balances. Every amount is optional: a ratio whose amounts are not all given is null and \
         listed in diagnostics.not_computed with the inputs it lacks; a ratio that is not \
         meaningful is null, with the reason in diagnostics.not_computed (not_defined).";
-    const VERSION: &'static str = "3";
+    const VERSION: &'static str = "4";
     type Input = ProfitabilityInput;
     type Output = ProfitabilityOutput;
 

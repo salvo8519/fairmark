@@ -378,7 +378,7 @@ impl Method for Convert {
     const DESCRIPTION: &'static str =
         "Equivalent annual rate under another compounding (annual, semi-annual, four-monthly, \
         quarterly, bimonthly, monthly, continuous).";
-    const VERSION: &'static str = "1";
+    const VERSION: &'static str = "2";
     type Input = ConvertInput;
     type Output = ConvertOutput;
 
@@ -399,7 +399,7 @@ impl Method for RealNominal {
     const TITLE: &'static str = "Real and nominal rates (Fisher)";
     const DESCRIPTION: &'static str =
         "Converts a nominal rate to a real rate, or the reverse, with the exact Fisher relation.";
-    const VERSION: &'static str = "1";
+    const VERSION: &'static str = "2";
     type Input = RealNominalInput;
     type Output = RealNominalOutput;
 

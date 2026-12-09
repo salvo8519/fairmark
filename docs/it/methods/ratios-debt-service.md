@@ -1,6 +1,6 @@
 ---
 source: methods/ratios-debt-service.md
-source_hash: 4c8c567fea55
+source_hash: 35f07677fead
 ---
 # Indici di servizio del debito (`ratios.debt_service`)
 
@@ -9,6 +9,11 @@ copertura degli oneri finanziari (interest cover) su EBIT e su EBITDA, il rappor
 posizione finanziaria netta ed EBITDA, il DSCR (indice di copertura del servizio del debito) di
 ogni periodo di un piano di rimborso e l'LLCR (indice di copertura sulla durata del
 finanziamento).
+
+Versione del metodo: 4. La versione 4 modifica il contratto, non i numeri: `null` è letto come
+non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
+input, lo schema di input pubblica i valori predefiniti e contrassegna i campi di importo con
+`x-fairmark-unit`. Vedi la [migrazione dalla 0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 

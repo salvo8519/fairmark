@@ -138,7 +138,7 @@ C documentation (`docs/`, `i18n/`, `changes/`).
   `/translate` [R3, R28, R29, R33]
 
 ### Verification
-- [ ] T24 `uv run just check`, `uv run just docs`; `schemas/` identical to `main`;
+- [x] T24 `uv run just check`, `uv run just docs`; `schemas/` identical to `main`;
   `contract_window.py compare`: identical values, diagnostics differ only as T1 predicted; one
   `code-reviewer` pass, every finding fixed; AC1 to AC4 (outside statements), AC22 to AC25
   ticked; AC20 and AC34 in part (the rewritten value of AC20 and `number_format` come with PR 3)
@@ -204,36 +204,36 @@ alone; then three lanes: V versioning and schema (`crates/fairmark-core/src/sche
 rebase, never merged by hand.
 
 ### The bump
-- [ ] T34 `scripts/contract_window.py versions` (AC21: one new version for each method of the R30
+- [x] T34 `scripts/contract_window.py versions` (AC21: one new version for each method of the R30
   table, none for `dates.schedule` and `dates.year_fraction`, envelope 1 to 2, `codes` at 1) and
   its test, failing against `main` [R30, R31; AC21]
-- [ ] T35 One mechanical commit: the `VERSION` constant of the 42 methods of the R30 table
+- [x] T35 One mechanical commit: the `VERSION` constant of the 42 methods of the R30 table
   (`statements.reorganise` "3" included) and `ENVELOPE_VERSION = 2`; `uv run just generate`
   writes `v<N+1>.json`, `v<N+1>.output.json`, `envelope/v2.json` and the index; unit tests that
   pin a version updated; commit body with one `Breaking-change:` line per method [R30, R31; AC21]
 
 ### Lane V
-- [ ] T36 Tests, failing: every property not required admits `null` and every default is a
+- [x] T36 Tests, failing: every property not required admits `null` and every default is a
   non-`null` `default` keyword (statements items taken as zero included, decision P18); every
   amount field carries `x-fairmark-unit: "amount"` in the published schemas and no other field
   does; code patterns and the `x-fairmark-codes` annotation in envelope v2 and in
   `analysis.sensitivity` v3 and `analysis.scenarios` v3; `codes/v1.json` lists every code and
   nothing else; `meta.number_format` `standard` without the option and `it` with it;
   `meta.envelope_version` 2 [R6, R18, R29, R31, R36; AC5, AC12, AC28, AC34]
-- [ ] T37 `schema.rs`: `schema::input`, `output`, `result`; transforms for the G7 pattern from
+- [x] T37 `schema.rs`: `schema::input`, `output`, `result`; transforms for the G7 pattern from
   `number_format::DECIMAL_PATTERN`, nullable properties not required, no `null` defaults;
   `published()` stops removing `x-fairmark-unit`; `registry` and `reading` share one generator
   and one cache; `is_decimal` on the constant; test that every method with a decimal field has
   one recognised; full tool profile keeps the mark, portable profile removes it; `uv run just
   generate` [R6, R7, R8, R29]
-- [ ] T38 Code constraints on `WarningCode`, the error report `code` and the analysis cells
+- [x] T38 Code constraints on `WarningCode`, the error report `code` and the analysis cells
   (annotation `x-fairmark-codes`, decision P3); `Meta.number_format`; CLI `verify` re-runs with
   the saved `meta.number_format` (decision P17); AC27, AC30 and AC32 extended to
   `meta.number_format`; `uv run just generate` [R18, R31, R34, R36, R37; AC12, AC27, AC28, AC30,
   AC32]
 
 ### Lane S
-- [ ] T39 [P] Tests, failing: undated year among several is `missing`, a single undated year
+- [x] T39 [P] Tests, failing: undated year among several is `missing`, a single undated year
   accepted; permutations of a dated input give the same `value` but `input_pointer` and the order
   line; equal dates `conflict`; flat adjustments, unknown date `enum` with the year dates,
   repeated entry `duplicate`; shorthand and `{"total": ...}` give the same envelope and hash, an
@@ -242,40 +242,44 @@ rebase, never merged by hand.
   `operating` for both treatments; the fields with `"default": "0"` are exactly the keys of
   `TAKEN_AS_ZERO`; a `null` array element is `type` [R4, R6, R19 to R27; AC3, AC5 in part, AC13
   to AC19]
-- [ ] T40 Input v3 types in `statements/input.rs`: `date` rules, flat adjustment entries from the
+- [x] T40 Input v3 types in `statements/input.rs`: `date` rules, flat adjustment entries from the
   `adjustment!` macro, `TotalOrParts<T>` for the nine node types, `amounts_unit`, reclassified
   `current_non_current`, treatment defaults, `"default": "0"` on the items of `TAKEN_AS_ZERO` with
   their own types for the two nodes that share `WithMaturity` (decision P18), amount marks on the
   new amount fields; Python helper `statements.py`; `uv run just generate` [R6, R22, R24 to R27,
   R29]
-- [ ] T41 Validation and computation in `statements/`: chronological order and its convention,
+- [x] T41 Validation and computation in `statements/`: chronological order and its convention,
   `conflict`, one financial year apart on the sorted order, adjustments keyed by date, `enum` and
   `duplicate`, `YearOutput.input_pointer`, `AppliedAdjustment.input_pointer` replacing `index`,
   source pointers of flat entries, node pointers for a shorthand total, the reclassified block,
-  the unit echo; `uv run just generate` [R19 to R26]
-- [ ] T42 Golden restatement, files approved under G1 only: `contract_window.py restate`
+  the unit echo; `uv run just generate` [R19 to R26]. Done with T39 and T40; the statements
+  golden cases, and the tests that read them, fail until their inputs are restated in T42
+- [x] T42 Golden restatement, files approved under G1 only: `contract_window.py restate`
   (dates added, flat adjustments, expected pointers remapped through `golden-impact.json`) and
   `compare` on each file, in the same commit; statements contract cases restated [R19, R22, R23;
   AC15; decision 15]
-- [ ] T43 New golden cases for R19 to R29, each naming its independent source (the v2 case of the
+- [x] T43 New golden cases for R19 to R29, each naming its independent source (the v2 case of the
   same data), with `expect_counts` where entries are asserted; one FM-W018 case at an amount field
   and one beta given as `"1.150"` without it [R19 to R29]
 
 ### Lane D
-- [ ] T44 [P] Migration page for the window and nav entry: per method, old and new version and
+- [x] T44 [P] Migration page for the window and nav entry: per method, old and new version and
   every client change, the `x-fairmark-unit` annotation included [R29, R32; AC21]
-- [ ] T45 [P] Methodology page of `statements.reorganise`; `errors.md` "Number grammar"
+- [x] T45 [P] Methodology page of `statements.reorganise`; `errors.md` "Number grammar"
   paragraph; `number-formats.md` and the envelope reference (`meta.number_format`, envelope v2,
   `x-fairmark-unit`); ADR 0014 Context note on the pattern [R19 to R27, R29, R31, R36]
-- [ ] T46 Release fragment `breaking` (statements v3, the window, one migration); regenerated
+- [x] T46 Release fragment `breaking` (statements v3, the window, one migration); regenerated
   `docs/en/reference/methods.md`, `tool_examples.json` and the Python API reference; Italian
   edition of every page through `/translate` [R30 to R32]
+  - [x] English: fragment `changes/263.breaking.md`
+  - [x] Regenerated references, checked by T47
+  - [x] Italian edition through `/translate`
 
 ### Verification
-- [ ] T47 `uv run just generate`, `uv run just check`, `uv run just docs`;
+- [x] T47 `uv run just generate`, `uv run just check`, `uv run just docs`;
   `schema_snapshots.py --diff-against` the schemas of `origin/main`: new versions only, no
   earlier file changed; `contract_window.py versions` and `compare` (every case, statements
   matched by date); every AC ticked in `spec.md`
-- [ ] T48 `code-reviewer` pass on the branch and `numerical-auditor` (decision P16): every golden
+- [x] T48 `code-reviewer` pass on the branch and `numerical-auditor` (decision P16): every golden
   value identical to `values-before.json`, the restated statements cases reproducing their v2
   values, the Italian rewrite giving the same values and hashes; every finding fixed

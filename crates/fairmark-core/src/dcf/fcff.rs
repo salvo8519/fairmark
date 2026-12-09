@@ -309,7 +309,7 @@ impl Method for Fcff {
         growth, H-model, value driver, exit multiple, finite horizon, normalised income, \
         liquidation), given as an amount, or none. The minimal input is a list of FCFF and \
         one WACC; the defaults applied are reported. Returns every period and step for audit.";
-    const VERSION: &'static str = "3";
+    const VERSION: &'static str = "4";
     type Input = DcfFcffInput;
     type Output = DcfFcffOutput;
 
@@ -410,7 +410,7 @@ mod tests {
             .iter()
             .any(|s| s["label"] == "Build-up: FCFF, period 2"));
         assert!(conventions(&built).iter().any(|c| c.starts_with(
-            "free cash flow build-up (dcf.free_cash_flows v2): tax form: rate on EBIT"
+            "free cash flow build-up (dcf.free_cash_flows v3): tax form: rate on EBIT"
         )));
         let mut bad = built.clone();
         bad["stages"][0]["lines"][1]["capital_expenditure"] = json!("-1");
@@ -856,7 +856,7 @@ mod tests {
             "explicit horizon N = 3 periods",
             "discount rate: one rate",
             "timing: mid period",
-            "terminal technique: tv.gordon version 1 on the enterprise basis",
+            "terminal technique: tv.gordon version 2 on the enterprise basis",
             "first terminal flow: the last explicit flow grown",
             "terminal discounting time: mid_period, t = N − 0.5",
             "bridge items measured at the valuation date",

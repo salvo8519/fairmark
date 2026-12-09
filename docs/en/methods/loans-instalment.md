@@ -5,6 +5,10 @@ instalments and the payment timing, with an optional balloon amount repaid with 
 instalment and an optional rounding of the instalment. Use it to put new bank debt into a
 business plan or to check the instalment quoted by a lender.
 
+Method version: 2. Version 2 changes the contract, not the numbers: `null` is read as not given,
+decimal strings follow the number grammar published in the input schema and it marks the amount
+fields with `x-fairmark-unit`. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
+
 ## Formula
 
 With the periodic rate $i$, the number of instalments $n$, the principal $P$ and the balloon

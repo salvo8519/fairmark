@@ -31,5 +31,5 @@ expect:
   /results/5/terminal_value: "1000"
   /results/6/method: tv.liquidation
   /results/6/terminal_value: "920"
-  /results/0/method_version: "1"
+  /results/0/method_version: "2"
 tolerance: "0.0000000000000000000001"

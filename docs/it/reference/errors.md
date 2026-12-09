@@ -1,6 +1,6 @@
 ---
 source: reference/errors.md
-source_hash: 468dbfa81f95
+source_hash: e035b55e0b02
 ---
 # Codici di errore
 
@@ -114,18 +114,20 @@ terminale rifiutata, un `principal` rifiutato non nasconde un tasso fuori interv
   segno salvo un meno iniziale, nessun separatore delle migliaia e nessun simbolo di valuta.
   Una stringa fuori dalla grammatica (`"+0.1"`, `".1"`, `"1."`, `"1_000"`, `"1,000"`) è `type`
   sul suo campo, in tutti i metodi; per una virgola decimale o più punti (`"1.000,5"`,
-  `"1.000.000"`) il `fix` indica il formato numerico italiano. Il motore accetta già un
-  esponente con segno; il pattern pubblicato negli schemi di input riporta ancora `[eE]\d+` e
-  acquisisce il segno con la prossima versione di ogni metodo. Una stringa scritta come un solo
+  `"1.000.000"`) il `fix` indica il formato numerico italiano. Il `pattern` di ogni campo
+  decimale dello schema di input di ogni versione corrente dei metodi è questa grammatica,
+  ripresa dalla definizione con cui legge il motore, quindi validare un input rispetto al suo
+  schema accetta esattamente le stringhe che il motore accetta; gli snapshot della
+  0.1.0-alpha.1 pubblicano `[eE]\d+`, senza il segno dell'esponente (vedi
+  [migrazione](migration.md)). Una stringa scritta come un solo
   gruppo di migliaia italiano in un campo di importo (`"12.500"`) è letta come è scritta e genera
   l'avvertenza `FM-W018` (vedi [codici di avvertenza](warnings.md)).
 - **`null` equivale all'assenza.** Un membro `null` di un oggetto si legge come se il campo non
   fosse fornito, a ogni profondità: un campo facoltativo non è fornito (se ha un valore
   predefinito documentato lo prende, elencato in `meta.defaults_applied`), e un campo
   obbligatorio indicato come `null` è `missing` al suo pointer. Un elemento di un array non è un
-  membro: `null` in un elenco di decimali è `type`, salvo nelle voci per anno di una rettifica di
-  `statements.reorganise` (`amounts`, `interest_cost`), dove `null` mantiene il significato
-  documentato.
+  membro: `null` in un elenco è `type` al pointer dell'elemento, in tutti i metodi. Gli schemi
+  di input ammettono `null` per ogni proprietà non obbligatoria.
 - **Cifre oltre quelle che un decimale contiene.** Un decimale contiene 28 cifre decimali e da
   28 a 29 cifre significative. Un valore con più cifre, come stringa o come numero JSON, è
   accettato e arrotondato alla lettura dell'input: si tengono le cifre che entrano e decide la
@@ -227,6 +229,11 @@ lo ha introdotto. Ogni canale legge lo stesso catalogo: `fairmark codes` da riga
 MCP `fairmark://codes`, `fairmark://codes/errors`, `fairmark://codes/warnings` e
 `fairmark://codes/{code}`. Gli elenchi dei suoi codici sono pubblicati in
 `schemas/codes/v1.json`.
+Negli schemi del risultato (versione 2 dell'envelope), ogni `code` di errore ha il pattern
+`^FM-E[0-9]{3}$` e ogni `code` di avvertenza il pattern `^FM-W[0-9]{3}$`, ciascuno con
+l'annotazione `x-fairmark-codes: "urn:fairmark:schema:codes"`, che indica il catalogo; così
+anche le celle `{code, message}` di `analysis.sensitivity` e `analysis.scenarios`. Gli schemi
+non enumerano i codici, quindi un client accetta un codice aggiunto da una release successiva.
 
 Il motore legge i filtri su ogni canale, `kind` (`error` o `warning`) e `code`, entrambi
 facoltativi, con `null` equivalente all'assenza:

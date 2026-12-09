@@ -74,7 +74,8 @@ pub struct GoalSeekOutput {
     pub iterations: u32,
     /// Tolerance applied, in the output's units.
     pub tolerance: Decimal,
-    /// Input of the inner method at the solution (the variable written as a decimal string).
+    /// Input of the inner method at the solution, every decimal written as a decimal string
+    /// (the variable included), whether the base input wrote it as a JSON number or a string.
     /// Running the inner method on it reproduces `inner_value` and its full explain. Its schema
     /// is the input schema of the method whose id is at `/inner_method/id`, relative to
     /// this object (`x-fairmark-input-of`).
@@ -184,8 +185,12 @@ pub fn goal_seek(input: &GoalSeekInput) -> Result<(GoalSeekOutput, Explain)> {
     let mut solved_input = base.clone();
     pointer::write_decimal(&mut solved_input, &input.variable, root.x)
         .map_err(|e| e.located("/variable_pointer"))?;
-    // Keys sorted, so the result does not depend on the order in which the caller wrote them.
-    let solved_input = sorted(&solved_input);
+    // Keys sorted, so the result does not depend on the order in which the caller wrote them;
+    // every decimal a decimal string, as in every output (audit N5 of SPEC-0014).
+    let solved_input = match crate::registry::internal_schema(&input.method) {
+        Some(schema) => crate::reading::decimals_as_strings(&schema, &sorted(&solved_input)),
+        None => sorted(&solved_input),
+    };
     let outputs: Vec<Decimal> = values.iter().map(|(y, _)| *y).collect();
     let (achieved, inner_value) = values
         .pop()
@@ -298,7 +303,7 @@ impl Method for GoalSeek {
     const DESCRIPTION: &'static str =
         "Value of one decimal input of any method at which one of its outputs equals a target, \
         found with Brent's method in an explicit bracket; every evaluation is reported.";
-    const VERSION: &'static str = "2";
+    const VERSION: &'static str = "3";
     type Input = GoalSeekInput;
     type Output = GoalSeekOutput;
 
@@ -416,6 +421,20 @@ mod tests {
         assert!(v["solved_input"]["rate"].is_string());
         let steps = out["explain"]["steps"].as_array().unwrap().len() as u64;
         assert_eq!(steps, 2 + v["iterations"].as_u64().unwrap() + 1);
+    }
+
+    /// Audit N5 of SPEC-0014: every decimal of `solved_input` is a decimal string, as every
+    /// other decimal of an output, whether the base input wrote it as a JSON number or a string;
+    /// the two spellings give the same result.
+    #[test]
+    fn every_decimal_of_the_solved_input_is_a_string() {
+        let numbers = run(npv_request()).unwrap();
+        let solved = &numbers["value"]["solved_input"];
+        assert_eq!(solved["cash_flows"], json!(["-1000", "300", "400", "500"]));
+        assert!(solved["rate"].is_string());
+        let mut strings = npv_request();
+        strings["base_input"]["cash_flows"] = json!(["-1000", "300", "400", "500"]);
+        assert_eq!(run(strings).unwrap()["value"], numbers["value"]);
     }
 
     /// AC5 with the tolerance of AC1: two bracket ends, one labelled step per iteration, then

@@ -71,11 +71,11 @@ input:
     derivative_liabilities: financial_liability
   adjustments:
   - kind: financial_receivable
+    date: '2024-12-31'
     label: Loan to an affiliate
     reason: Interest-bearing loan granted to a group company, not a trade receivable
     maturity: within_one_year
-    amounts:
-    - '70000'
+    amount: '70000'
 expect:
   /years/0/balance_sheet/operating/operating_fixed_assets: '1020000'
   /years/0/balance_sheet/operating/operating_working_capital: '610000'

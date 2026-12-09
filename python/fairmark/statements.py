@@ -1,6 +1,6 @@
 """Financial statements reorganised into an operating and financing view (SPEC-0005).
 
-``reorganise`` takes one or more financial years, oldest first, each in the ``statutory`` form
+``reorganise`` takes one or more financial years, in any order, each in the ``statutory`` form
 (the aggregates of art. 2424 and 2425 of the Italian Civil Code, ordinary or abridged layout)
 or in the ``reclassified`` form (totals already reorganised), and returns per year the
 reorganised balance sheet (invested capital, non-operating assets, equity, quasi-equity, the
@@ -14,7 +14,8 @@ Every input is optional. An output is computed when its inputs are given; otherw
 ``None`` and listed in ``result.not_computed`` with the JSON pointers of the missing inputs, so
 an agent can ask only for those. Totals given are checked exactly against their components
 (``FM-E026`` when they differ); every relation is listed in ``result.checks``. Amounts are in
-the currency units of the statements, as strings or ``Decimal``.
+the unit of the statements, stated by ``amounts_unit`` and never scaled, as strings or
+``Decimal``.
 
 The outputs feed other methods unchanged: ``sources.net_financial_position.position``,
 ``non_operating_assets`` and ``sources.debt_like_items`` go to ``fm.dcf.fcff``;
@@ -38,20 +39,28 @@ def reorganise(
     treatments: Mapping[str, Any] | None = None,
     adjustments: Sequence[Mapping[str, Any]] | None = None,
     *,
+    amounts_unit: str | None = None,
     number_format: str | None = None,
 ) -> Result:
     """Reorganise one or more financial years (``statements.reorganise``).
 
-    ``years``: oldest first, each ``{"label": ..., "date": ..., "statutory": {...}}`` or
-    ``{"reclassified": {...}}``; label and date are optional. ``treatments`` (stated once):
+    ``years``: in any order, each ``{"label": ..., "date": ..., "statutory": {...}}`` or
+    ``{"reclassified": {...}}``; the engine sorts them by ``date``, which every year gives when
+    there is more than one (a single year may omit it), and returns them oldest first, each
+    with its ``input_pointer``. A node with a total and parts (``receivables``, ``equity``,
+    ``payables`` and the others) may be given as one decimal, its total. ``treatments``
+    (stated once):
     ``financial_fixed_assets`` (``operating``, ``non_operating`` or ``financial_asset``),
     ``shareholder_loans`` (``financial_debt`` or ``quasi_equity``) and
     ``derivative_liabilities``, each needed only when its aggregate is given and not zero, and
     ``write_downs_of_receivables`` and ``write_downs_of_fixed_assets`` (``operating`` by
     default, or ``investing``).
-    ``adjustments``: labelled moves of Appendix C, each with ``kind``, ``label``, ``reason``
-    and one amount per year (``None`` where it does not apply). No value is defaulted here
-    beyond the engine's own defaults, listed in ``result.meta["defaults_applied"]``.
+    ``adjustments``: labelled moves of Appendix C, one entry per adjustment and year, each with
+    ``kind``, ``date`` (the year's), ``label``, ``reason``, the fields of the kind and
+    ``amount`` (a ``lease`` gives its seven amounts instead); a year with no entry has no such
+    adjustment. ``amounts_unit``: ``units``, ``thousands`` or ``millions``, echoed in the
+    result and never applied to a number. No value is defaulted here beyond the engine's own
+    defaults, listed in ``result.meta["defaults_applied"]``.
 
     >>> r = reorganise(
     ...     [{"label": "2024", "statutory": {"balance_sheet": {
@@ -86,4 +95,6 @@ def reorganise(
         payload["treatments"] = dict(treatments)
     if adjustments is not None:
         payload["adjustments"] = [dict(a) for a in adjustments]
+    if amounts_unit is not None:
+        payload["amounts_unit"] = amounts_unit
     return run("statements.reorganise", payload, number_format=number_format)
