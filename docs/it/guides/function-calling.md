@@ -1,6 +1,6 @@
 ---
 source: guides/function-calling.md
-source_hash: b3677fac1be9
+source_hash: 400e5f9342e0
 ---
 # Function calling
 
@@ -95,7 +95,10 @@ variante portabile (`portable=True`, usata per Gemini e per i runtime locali di 
 open-weight) dichiara i decimali come stringhe, trasforma i valori opzionali (`X or null`) in
 semplici `X` (un campo opzionale è semplicemente non obbligatorio) e rimuove `pattern` e
 `additionalProperties`. Le date sono stringhe ISO 8601 (`"2026-06-30"`) in entrambe le
-varianti.
+varianti. La variante predefinita mantiene su ogni campo di importo l'annotazione
+`x-fairmark-unit: "amount"` dello schema di input, così un client distingue gli importi dai
+tassi; la variante portabile la rimuove insieme a `pattern`, e la descrizione del campo indica
+l'unità.
 
 Ogni parola chiave `type` indica un solo tipo, in entrambe le varianti e nel server MCP. Un
 valore che può essere nullo è scritto `{"anyOf": [{"type": "string", ...}, {"type": "null"}]}`,

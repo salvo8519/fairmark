@@ -1,11 +1,11 @@
 ---
 source: concepts/audit-trail.md
-source_hash: cc2fbb1e59b7
+source_hash: 93b37272ec08
 ---
 # La tracciabilità del calcolo (audit trail)
 
 Ogni risultato è una busta (envelope) in cinque parti, in questo ordine (ADR 0014 G4; versione
-dell'envelope 1):
+dell'envelope 2):
 
 ```json
 {
@@ -17,8 +17,9 @@ dell'envelope 1):
     "steps": [ { "label": "Period 1: discount factor", "formula": "1 / (1 + 0.10)", "value": "0.909…" } ]
   },
   "diagnostics": { "not_computed": [], "warnings": [], "checks": [] },
-  "meta": { "engine_version": "…", "envelope_version": 1, "method_version": "3", "method_status": "preview",
-            "input_hash": "b963…", "arithmetic": "decimal…", "defaults_applied": [] }
+  "meta": { "engine_version": "…", "envelope_version": 2, "method_version": "4", "method_status": "preview",
+            "input_hash": "b963…", "number_format": "standard", "arithmetic": "decimal…",
+            "defaults_applied": [] }
 }
 ```
 
@@ -43,7 +44,9 @@ dell'envelope 1):
     `not_applicable` (nessun input potrebbe fornirlo nella forma data). In ordine di pointer.
   - `warnings`: `{code, pointer, message}`, con un codice stabile `FM-Wnnn` documentato nei
     [codici delle avvertenze](../reference/warnings.md); ciascuna è riportata in
-    `explain.conventions` come `warning FM-Wnnn: <message>`.
+    `explain.conventions` come `warning FM-Wnnn: <message>`. Lo schema vincola `code` a
+    `^FM-W[0-9]{3}$` e indica il catalogo dei codici con `x-fairmark-codes`; non enumera i
+    codici, quindi un client accetta un codice aggiunto da una release successiva.
   - `checks`: ogni relazione che il metodo ha verificato, `{id, status, pointer, pointers}`,
     `status` `reconciled` o `not_checked` (una relazione che non quadra è un errore,
     `FM-E026`, mai un controllo).
@@ -54,7 +57,14 @@ dell'envelope 1):
   inglese); un risultato in anteprima va presentato come tale.
 - **`meta.envelope_version`** è la versione di questo envelope: una modifica di `explain`,
   `diagnostics` o `meta` segue le regole di versionamento rispetto a essa, non rispetto alla
-  versione del metodo (snapshot `schemas/envelope/v1.json`).
+  versione del metodo (snapshot `schemas/envelope/v2.json`). La versione 2 ha aggiunto
+  `meta.number_format` e il pattern di ogni codice di errore e di avvertenza; la versione 1,
+  pubblicata con la 0.1.0-alpha.1, è conservata in `schemas/envelope/v1.json` (vedi
+  [migrazione](../reference/migration.md)).
+- **`meta.number_format`** è il formato in cui sono state lette le stringhe decimali
+  dell'input, `standard` o `it`, sempre presente, `standard` quando l'opzione di esecuzione non è
+  indicata (vedi [formati numerici](../reference/number-formats.md)). Non è un campo dell'input:
+  non è in `meta.defaults_applied` e non modifica `meta.input_hash`.
 - **`meta.defaults_applied`** elenca i valori predefiniti documentati che il motore ha
   assegnato perché i relativi campi non erano forniti, nell'ordine dell'input (una visita in
   profondità dell'input, con gli oggetti nell'ordine delle proprietà dello schema di input del
