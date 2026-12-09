@@ -53,9 +53,14 @@ def translate_nav(nav: list[Any], cfg: dict[str, Any], en_site: str) -> list[Any
                     out.append({label: children})
             else:
                 page = value
-                required = any(fnmatch.fnmatch(page, p) for p in cfg.get("required", []))
+                # A required or generated page is published in Italian even inside an
+                # English-only section (the release notes, ADR 0011).
+                localised = any(
+                    fnmatch.fnmatch(page, p)
+                    for p in [*cfg.get("required", []), *cfg.get("generated", [])]
+                )
                 english_only = any(fnmatch.fnmatch(page, p) for p in cfg["english_only"])
-                if english_only and not required:
+                if english_only and not localised:
                     url = en_site + page.removesuffix(".md") + "/"
                     out.append({f"{h1(DOCS / 'en' / page)} (English)": url})
                 elif (DOCS / "it" / page).exists():
@@ -178,49 +183,80 @@ def llms_txt() -> None:
 GENERATED = ROOT / ".generated"
 
 
-UNRELEASED_TITLE = "## Fairmark Unreleased"
+# towncrier titles the draft section with this version; the site shows the title of each
+# language instead (`release_notes.draft_title` in i18n/<lang>.yaml for a translation).
+UNRELEASED = "Unreleased"
+UNRELEASED_TITLE = f"## Fairmark {UNRELEASED}"
+ENGLISH_DRAFT = {
+    "draft_title": f"Fairmark {UNRELEASED}",
+    "empty_draft": "No user-facing changes since the last release.",
+}
+MARKER = "<!-- release notes start -->\n"
 
 
-def undated_draft(draft: str) -> str:
-    """Drop the date from the title of the unreleased section.
+def undated_draft(draft: str, title: str = ENGLISH_DRAFT["draft_title"]) -> str:
+    """Drop the date from the title of the unreleased section, and title it in its language.
 
     towncrier dates every section it builds; for the draft that date is the day the site was
     built, which readers would take for a release date. Released sections keep their date.
     """
     first, sep, rest = draft.partition("\n")
     if first.startswith(UNRELEASED_TITLE):
-        return UNRELEASED_TITLE + sep + rest
+        return f"## {title}" + sep + rest
     return draft
+
+
+def release_note_editions() -> dict[str, tuple[list[str], dict[str, str]]]:
+    """Every edition of the release notes: file name, towncrier options and draft texts.
+
+    English is built from `[tool.towncrier]` in pyproject.toml; each translation from its
+    `i18n/<lang>.towncrier.toml` with the draft texts of `i18n/<lang>.yaml` (ADR 0011).
+    """
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import i18n
+
+    editions: dict[str, tuple[list[str], dict[str, str]]] = {
+        "RELEASE_NOTES.md": ([], ENGLISH_DRAFT)
+    }
+    for lang, config in i18n.release_note_languages().items():
+        cfg = yaml.safe_load((ROOT / "i18n" / f"{lang}.yaml").read_text(encoding="utf-8"))
+        options = ["--config", str(config), "--dir", str(ROOT)]
+        editions[f"RELEASE_NOTES.{lang}.md"] = (options, cfg["release_notes"])
+    return editions
+
+
+def with_draft(notes: str, draft: str, texts: dict[str, str], name: str) -> str:
+    """The release notes with the draft of the unreleased changes after the marker."""
+    if MARKER not in notes:
+        sys.exit(f"{name}: release notes marker missing")
+    if "No significant changes" in draft or not draft:
+        draft = f"## {texts['draft_title']}\n\n{texts['empty_draft']}"
+    draft = undated_draft(draft, texts["draft_title"])
+    head, tail = notes.split(MARKER, 1)
+    return head + MARKER + "\n" + draft + "\n\n" + tail.lstrip("\n")
 
 
 def current_notes() -> None:
     """Release notes and changelog as of now, for the site (never committed).
 
-    RELEASE_NOTES.md and CHANGELOG.md in the repository are written at release time. The site
-    shows them with the unreleased changes included, so that what users read is current:
-    the draft section of the release notes comes from the fragments in changes/ (towncrier),
-    the unreleased section of the changelog from the commits since the last tag (git-cliff).
+    RELEASE_NOTES.md, its translations and CHANGELOG.md in the repository are written at
+    release time. The site shows them with the unreleased changes included, so that what users
+    read is current: the draft section of each edition of the release notes comes from its
+    fragments (changes/ for English, changes/<lang>/ for a translation, towncrier), the
+    unreleased section of the changelog from the commits since the last tag (git-cliff).
     """
     GENERATED.mkdir(exist_ok=True)
-    draft = subprocess.run(
-        ["towncrier", "build", "--draft", "--version", "Unreleased"],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        check=True,
-        encoding="utf-8",
-    ).stdout.strip()
-    notes = (ROOT / "RELEASE_NOTES.md").read_text(encoding="utf-8")
-    marker = "<!-- release notes start -->\n"
-    if marker not in notes:
-        sys.exit("RELEASE_NOTES.md: release notes marker missing")
-    if "No significant changes" in draft or not draft:
-        draft = "## Fairmark Unreleased\n\nNo user-facing changes since the last release."
-    draft = undated_draft(draft)
-    head, tail = notes.split(marker, 1)
-    (GENERATED / "RELEASE_NOTES.md").write_text(
-        head + marker + "\n" + draft + "\n\n" + tail.lstrip("\n"), encoding="utf-8"
-    )
+    for name, (options, texts) in release_note_editions().items():
+        draft = subprocess.run(
+            ["towncrier", "build", "--draft", "--version", UNRELEASED, *options],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+            encoding="utf-8",
+        ).stdout.strip()
+        notes = (ROOT / name).read_text(encoding="utf-8")
+        (GENERATED / name).write_text(with_draft(notes, draft, texts, name), encoding="utf-8")
     changelog = subprocess.run(
         ["git-cliff"], cwd=ROOT, capture_output=True, text=True, check=True, encoding="utf-8"
     ).stdout

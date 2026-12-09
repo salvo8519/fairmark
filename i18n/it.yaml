@@ -29,6 +29,15 @@ required:
 english_only:
   - project/*.md
   - project/adr/*.md
-# Generated in both languages by scripts/gen_reference.py: not tracked as translations
+# Generated in both languages, not tracked as translations: the methods reference by
+# scripts/gen_reference.py, the release notes by towncrier from the translated fragments in
+# changes/it/ (ADR 0011). A generated page is published in Italian even inside an English-only
+# section.
 generated:
   - reference/methods.md
+  - project/release-notes.md
+# Release notes on the site (scripts/docs.py): the title of the section not yet released and
+# the sentence shown when it has no changes.
+release_notes:
+  draft_title: "Fairmark, modifiche non ancora rilasciate"
+  empty_draft: "Nessuna modifica per gli utenti dall'ultima versione."
