@@ -21,11 +21,10 @@ from __future__ import annotations
 
 import argparse
 import re
-import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+from _common import ROOT, git
 
 # (changed path pattern, documentation that must change with it, reason)
 RULES: list[tuple[str, str, str]] = [
@@ -82,29 +81,29 @@ NON_METHOD_FILES = {
 }  # fmt: skip
 
 
-def git(*args: str) -> list[str]:
-    out = subprocess.run(
-        ["git", *args], cwd=ROOT, capture_output=True, text=True, check=True, encoding="utf-8"
-    )
-    return [line for line in out.stdout.splitlines() if line]
+def git_lines(*args: str) -> list[str]:
+    """The non-empty lines of the output of `git <args>`, run in the repository."""
+    return [line for line in git(*args, cwd=ROOT).splitlines() if line]
 
 
 def changed_files(args: argparse.Namespace) -> list[str]:
     if args.staged:
-        return git("diff", "--name-only", "--cached")
+        return git_lines("diff", "--name-only", "--cached")
     if args.worktree:
         return sorted(
-            set(git("diff", "--name-only", "HEAD"))
-            | set(git("ls-files", "--others", "--exclude-standard"))
+            set(git_lines("diff", "--name-only", "HEAD"))
+            | set(git_lines("ls-files", "--others", "--exclude-standard"))
         )
-    return sorted(set(git("diff", "--name-only", f"{args.base}...HEAD")))
+    return sorted(set(git_lines("diff", "--name-only", f"{args.base}...HEAD")))
 
 
 def impact(args: argparse.Namespace) -> int:
     if not args.worktree and not args.staged:
         # --no-merges: in pull-request CI, HEAD is the merge commit GitHub creates, which carries
         # no trailers; the waiver belongs to the latest commit of the branch itself.
-        trailer = git("log", "-1", "--no-merges", "--format=%(trailers:key=Docs-impact,valueonly)")
+        trailer = git_lines(
+            "log", "-1", "--no-merges", "--format=%(trailers:key=Docs-impact,valueonly)"
+        )
         if any(t.strip().lower() == "none" for t in trailer):
             print("Docs impact waived by 'Docs-impact: none' trailer.")
             return 0

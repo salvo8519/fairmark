@@ -33,8 +33,8 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from _common import ROOT
 
-ROOT = Path(__file__).resolve().parents[1]
 QUARANTINE = ROOT / "python" / "tests" / "quarantine.yaml"
 MESSAGE_LENGTH = 300
 

@@ -30,8 +30,8 @@ import sys
 from pathlib import Path
 
 import yaml
+from _common import ROOT, load_script
 
-ROOT = Path(__file__).resolve().parents[1]
 EN = ROOT / "docs" / "en"
 FRONT = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
 # Documents at the repository root translated as <NAME>.<lang>.md, tracked with a comment line.
@@ -139,9 +139,8 @@ def stamp(path: Path) -> None:
 def catalogue_problems() -> list[str]:
     """The gaps of every translation of the code catalogue (`i18n/codes.<lang>.yaml`, SPEC-0014
     R17), read through the built engine by `scripts/codes_reference.py`."""
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
     try:
-        import codes_reference
+        codes_reference = load_script("codes_reference")
     except ImportError as err:
         return [f"cannot read the code catalogue: {err}"]
     try:

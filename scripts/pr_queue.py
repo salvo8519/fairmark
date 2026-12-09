@@ -32,30 +32,16 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
-import subprocess
 import sys
 from typing import Any
+
+from _common import GhApiError, gh_api, origin_repo
 
 STATES = ("conflict", "failing", "behind", "ready")
 
 
-def _gh(path: str, method: str = "GET", **fields: str) -> Any:
-    cmd = ["gh", "api", "-X", method, path]
-    for key, value in fields.items():
-        cmd += ["-f", f"{key}={value}"]
-    out = subprocess.run(cmd, capture_output=True, text=True, check=True, encoding="utf-8")
-    return json.loads(out.stdout) if out.stdout.strip() else None
-
-
 def now() -> dt.datetime:
     return dt.datetime.now(dt.UTC)
-
-
-def origin_repo() -> str:
-    url = subprocess.run(
-        ["git", "remote", "get-url", "origin"], capture_output=True, text=True, check=True
-    ).stdout.strip()
-    return url.removesuffix(".git").split("github.com")[-1].lstrip(":/")
 
 
 def classify(pr: dict[str, Any], behind_by: int, failed: list[str]) -> str:
@@ -72,13 +58,13 @@ def classify(pr: dict[str, Any], behind_by: int, failed: list[str]) -> str:
 def queue(repo: str, now: dt.datetime, stale_days: int) -> list[dict[str, Any]]:
     """Every open pull request that is not a draft, oldest first, with its state."""
     rows = []
-    for summary in _gh(f"repos/{repo}/pulls?state=open&per_page=100"):
+    for summary in gh_api(f"repos/{repo}/pulls?state=open&per_page=100"):
         if summary.get("draft"):
             continue
-        pr = _gh(f"repos/{repo}/pulls/{summary['number']}")
+        pr = gh_api(f"repos/{repo}/pulls/{summary['number']}")
         head, base = pr["head"], pr["base"]
-        compare = _gh(f"repos/{repo}/compare/{head['sha']}...{base['ref']}")
-        runs = _gh(f"repos/{repo}/commits/{head['sha']}/check-runs?per_page=100")["check_runs"]
+        compare = gh_api(f"repos/{repo}/compare/{head['sha']}...{base['ref']}")
+        runs = gh_api(f"repos/{repo}/commits/{head['sha']}/check-runs?per_page=100")["check_runs"]
         failed = sorted({r["name"] for r in runs if r["conclusion"] == "failure"})
         updated = dt.datetime.fromisoformat(pr["updated_at"])
         idle = (now - updated).days
@@ -147,14 +133,13 @@ def update(
             log.append(f"#{r['number']}: would merge main ({behind} commits); --apply to do it")
             continue
         try:
-            _gh(
+            gh_api(
                 f"repos/{repo}/pulls/{r['number']}/update-branch",
                 "PUT",
-                expected_head_sha=r["head_sha"],
+                fields={"expected_head_sha": r["head_sha"]},
             )
-        except subprocess.CalledProcessError as error:
-            reason = (error.stderr or "").strip().splitlines() or ["no reason given"]
-            log.append(f"#{r['number']}: update refused: {reason[0]}")
+        except GhApiError as error:
+            log.append(f"#{r['number']}: update refused: {error.reason}")
             refused += 1
             continue
         log.append(f"#{r['number']}: main merged into {r['branch']}; CI runs again")

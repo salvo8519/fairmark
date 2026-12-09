@@ -96,7 +96,7 @@ milestones:
           - { issue: 376, title: "AI workflow key behind an environment with approval per run", status: done }
           - { issue: 391, title: "Freeze the agentic development process after sprint S01", status: done }
           - { issue: 395, title: "Remove the Claude workflows that never ran in GitHub Actions", status: done }
-          - { issue: 406, title: "Shared helpers for the process scripts", status: open }
+          - { issue: 406, title: "Shared helpers for the process scripts", status: done }
       - title: "CI/CD"
         issue: 10
         labels: ["area:infra"]
@@ -311,7 +311,7 @@ milestones:
         labels: []
         tasks:
           - { issue: 229, title: "Claude Desktop extension with the local MCP server", status: done }
-          - { issue: 230, title: "Fairmark skill and plugin for Claude and Claude Code", status: open }
+          - { issue: 230, title: "Fairmark skill and plugin for Claude and Claude Code", status: done }
           - { issue: 231, title: "Quickstart for analysts without code", status: open }
       - title: "Contract hardening for v0.1"
         labels: []
@@ -336,7 +336,7 @@ milestones:
           - { issue: 370, title: "Error report order independent of input key order", status: done }
           - { issue: 402, title: "Core input checks defined once", status: open }
           - { issue: 403, title: "Terminal value techniques described once", status: open }
-          - { issue: 404, title: "Statement helpers and checks that return resolved data", status: open }
+          - { issue: 404, title: "Statement helpers and checks that return resolved data", status: done }
           - { issue: 405, title: "Error report shape owned by the core, not rebuilt by adapters", status: open }
       - title: "Release readiness for v0.1"
         labels: []
@@ -355,6 +355,7 @@ milestones:
           - { issue: 415, title: "README: status line and how the project is engineered", status: done }
           - { issue: 451, title: "Update serde and serde_json for three security advisories", status: done }
           - { issue: 453, title: "PR hygiene runs on pull_request, now that pull_request_target is blocked", status: done }
+          - { issue: 462, title: "Lane check of sprint pull requests compares with the merged base", status: done }
 
   - title: "M4 · Traditional European methods"
     gate: "Golden cases green for every method."
