@@ -590,7 +590,7 @@ def test_a_pull_request_belongs_to_an_issue_only_from_its_branch(
             ] + [{"event": "labeled"}]
         return pulls[int(path.rsplit("/", 1)[1])]
 
-    monkeypatch.setattr(sp, "_gh", fake_gh)
+    monkeypatch.setattr(sp, "gh_api", fake_gh)
     assert [p["number"] for p in sp.pull_requests_of("o/r", 243, None)] == [244, 357]
     assert sp.issue_branch(24).match("feat/24-x") and not sp.issue_branch(24).match("feat/243-x")
 
@@ -624,7 +624,7 @@ def test_github_facts_count_shared_commits_once_and_skip_not_planned(
             "closed_at": at(12),
         }
 
-    monkeypatch.setattr(sp, "_gh", fake_gh)
+    monkeypatch.setattr(sp, "gh_api", fake_gh)
     sprint = {"lanes": [{"name": "core", "issues": [12, 40]}]}
     facts = sp.github_facts("o/r", sprint, [])
     assert facts[12]["failed_checks"] == 3  # commits "same", "121", "122": one failure each

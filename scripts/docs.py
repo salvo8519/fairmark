@@ -24,8 +24,8 @@ from typing import Any
 
 import tomli_w
 import yaml
+from _common import ROOT
 
-ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
 SHARED = DOCS / "_shared"
 LANGS = ["en", "it"]

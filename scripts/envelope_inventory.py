@@ -32,7 +32,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[1]
+from _common import ROOT
+
 CORE = Path("crates/fairmark-core/src")
 
 # The catalogue of SPEC-0012: code -> (source file under CORE, start of the literal after the

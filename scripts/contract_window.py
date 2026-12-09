@@ -52,8 +52,8 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from _common import ROOT, git
 
-ROOT = Path(__file__).resolve().parents[1]
 OUT = Path("specs/0014-contract-window")
 SCHEMAS = Path("schemas")
 GOLDEN = Path("tests/golden")
@@ -928,23 +928,11 @@ def p21_pairs(lines: list[str]) -> tuple[dict[str, int], list[str]]:
 
 def added_on_branch(root: Path, base: str) -> set[str]:
     """Golden files added on the branch since `base`: they have no earlier value to compare."""
-    listed = subprocess.run(
-        [
-            "git",
-            "diff",
-            "--name-only",
-            "--no-renames",
-            "--diff-filter=A",
-            f"{base}...HEAD",
-            "--",
-            "tests/golden",
-        ],
-        cwd=root,
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    return set(listed.stdout.split())
+    listed = git(
+        "diff", "--name-only", "--no-renames", "--diff-filter=A", f"{base}...HEAD", "--",
+        "tests/golden", cwd=root,
+    )  # fmt: skip
+    return set(listed.split())
 
 
 # Golden cases that v3 cannot express as they were, replaced by a new case under a new name
@@ -961,12 +949,11 @@ REPLACED = {
 
 
 def _base_case(root: Path, base: str, name: str) -> dict[str, Json] | None:
-    shown = subprocess.run(
-        ["git", "show", f"{base}:{name}"], cwd=root, capture_output=True, text=True, check=False
-    )
-    if shown.returncode != 0:
-        return None
-    case: dict[str, Json] = yaml.load(shown.stdout, Loader=_Loader)
+    try:
+        shown = git("show", f"{base}:{name}", cwd=root)
+    except subprocess.CalledProcessError:
+        return None  # not on the base
+    case: dict[str, Json] = yaml.load(shown, Loader=_Loader)
     return case
 
 
@@ -1522,15 +1509,7 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         print(f"contract window held: {len(table)} entries of R30 at or above their version")
     elif args.command == "versions":
-        before = json.loads(
-            subprocess.run(
-                ["git", "show", f"{args.base}:schemas/index.json"],
-                cwd=root,
-                check=True,
-                capture_output=True,
-                text=True,
-            ).stdout
-        )
+        before = json.loads(git("show", f"{args.base}:schemas/index.json", cwd=root))
         after = json.loads((root / "schemas" / "index.json").read_text(encoding="utf-8"))
         table = version_table((root / SPEC).read_text(encoding="utf-8"))
         found = version_findings(table, before, after)

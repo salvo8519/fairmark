@@ -1,0 +1,57 @@
+{
+  "name": "fairmark",
+  "description": "Fairmark, the deterministic valuation engine, for Claude Code: the Fairmark skill and the local Fairmark MCP server in one plugin.",
+  "owner": {
+    "name": "The Fairmark Authors",
+    "url": "https://github.com/salvo8519/fairmark"
+  },
+  "plugins": [
+    {
+      "name": "fairmark",
+      "source": "./skills/fairmark",
+      "displayName": "Fairmark",
+      "description": "Deterministic valuation engine: NPV, IRR, DCF and more, computed on your computer with exact decimal arithmetic and a full audit trail. Adds the Fairmark skill and the local Fairmark MCP server.",
+      "version": "0.1.0-alpha.1",
+      "author": {
+        "name": "The Fairmark Authors",
+        "url": "https://github.com/salvo8519/fairmark"
+      },
+      "homepage": "https://salvo8519.github.io/fairmark/guides/claude-skill-and-plugin/",
+      "repository": "https://github.com/salvo8519/fairmark",
+      "license": "Apache-2.0",
+      "keywords": [
+        "valuation",
+        "finance",
+        "dcf",
+        "npv",
+        "irr",
+        "deterministic"
+      ],
+      "category": "finance",
+      "userConfig": {
+        "number_format": {
+          "type": "string",
+          "title": "Number format",
+          "description": "Format of the decimal numbers in every calculation: standard (1000.5) or it (Italian, 1.000,5). Any other value stops the Fairmark server at start.",
+          "default": "standard"
+        }
+      },
+      "mcpServers": {
+        "fairmark": {
+          "command": "uvx",
+          "args": [
+            "--exclude-newer",
+            "2026-11-28T10:06:54Z",
+            "--exclude-newer-package",
+            "fairmark=false",
+            "--from",
+            "fairmark[mcp]==0.1.0a1",
+            "fairmark-mcp",
+            "--number-format",
+            "${user_config.number_format}"
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -21,9 +21,12 @@ Desktop installation.
   telemetry, and the engine performs no input or output of its own.
 - At the first start, uv (run by Claude Desktop) downloads a Python interpreter and installs
   the Fairmark release named by the extension, `fairmark[mcp]`, from the Python Package Index
-  (PyPI). It resolves the dependencies of that release (the `mcp` library and its own
-  dependencies) at that moment, without a lock file, so their exact versions depend on the
-  day of installation. Only software is downloaded; no financial data is sent.
+  (PyPI). For the dependencies of that release (the `mcp` library and its own dependencies)
+  uv considers only the distributions uploaded before the dependency cutoff of the release,
+  the commit date of its tag (`[tool.uv] exclude-newer` in the `pyproject.toml` of the
+  extension), with Fairmark itself exempted, so everyone with the same extension version
+  installs the same third-party code. Only software is downloaded; no financial data is
+  sent.
 - What you write in the conversation, including the figures you give Claude and the results
   it reports, is part of your conversation with Claude and is handled under the terms of your
   Claude account, as in any conversation. Fairmark does not change that.
@@ -104,8 +107,12 @@ in the settings of the extension.
   `mcp_config`. For the `uv` server type the MCPB specification makes `mcp_config` optional
   (the host manages execution), so it is not verified that Claude Desktop passes the setting
   until the extension is tested in a real installation.
-- The dependencies of `fairmark[mcp]` are resolved at installation without a lock file (see
-  above).
+- The dependency cutoff limits each dependency of `fairmark[mcp]` to the versions published
+  before the release, but uv still resolves them at the first start: there is no lock file,
+  so a dependency version withdrawn from PyPI after the release changes what is installed. The cutoff is
+  read by `uv run` in the folder of the extension, as the manifest's `mcp_config` declares;
+  it is not verified that Claude Desktop runs the `uv` server type that way (see the
+  previous point). Verified with uv 0.11.32.
 - The extension lists every tool with its full schema; the `--areas` and `--compact` options
   of the server are not offered as settings.
 - The extension file is built from the repository; it is not yet attached to releases and it
@@ -114,16 +121,21 @@ in the settings of the extension.
 ## For maintainers
 
 The bundle is defined in `packaging/claude-desktop/`: the manifest template, the entry point
-`server.py`, the icon, `build.py` and the `mypy.ini` of the build script. The build adds the
-version of the project (`Cargo.toml`), pins `fairmark[mcp]` to the same release and validates
+`server.py`, the icon and `build.py`. The build script shares the version, release tag,
+dependency cutoff and archive helpers of `packaging/release_common.py` with the
+[skill and plugin](claude-skill-and-plugin.md), and the type checking settings of
+`packaging/mypy.ini`. The build adds the version of the project (`Cargo.toml`), pins
+`fairmark[mcp]` to the same release, writes the dependency cutoff of `packaging/release.json`
+(see [the skill and plugin guide](claude-skill-and-plugin.md#for-maintainers)) and validates
 the manifest against the official schema of manifest version 0.4 (vendored in
 `packaging/claude-desktop/vendor/`). `python/tests/distribution/test_claude_desktop_bundle.py`
-checks that the manifest is valid, that the bundle follows the project version, that the
-archive is reproducible, that the build refuses a commit that is not the release tag, that the
-server it declares starts and lists every tool, and that the build script passes ruff and
-mypy in strict mode.
+checks that the manifest is valid, that the bundle follows the project version and its
+dependency cutoff, that the archive is reproducible, that the build refuses a commit that is
+not the release tag, and that the server it declares starts and lists every tool;
+`test_packaging_code.py` runs ruff and mypy in strict mode on the build script.
 
 Sources: [Build a desktop extension with MCPB](https://claude.com/docs/connectors/building/mcpb)
 (Claude documentation), the [MCPB repository](https://github.com/modelcontextprotocol/mcpb)
-(manifest specification, CLI and examples) and the README of the npm package
-`@anthropic-ai/mcpb` 2.1.2.
+(manifest specification, CLI and examples), the README of the npm package
+`@anthropic-ai/mcpb` 2.1.2 and, for the dependency cutoff, the
+[uv settings reference](https://docs.astral.sh/uv/reference/settings/).

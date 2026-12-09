@@ -29,11 +29,9 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-import yaml
+from _common import ROADMAP, ROOT, load_roadmap
 
-ROOT = Path(__file__).resolve().parents[1]
 JOURNAL = ROOT / ".agents" / "journal"
-ROADMAP = ROOT / "roadmap" / "roadmap.yaml"
 ENTRY = re.compile(r"^(?P<date>\d{4}-\d{2}-\d{2})-.+\.md$")
 ISSUE_LINE = re.compile(r"^- Issue:\s*(?:#(?P<issue>\d+))?", re.M)
 MENTION = re.compile(r"(?<![\w/&])#(\d+)\b")
@@ -54,9 +52,9 @@ class Entry:
 
 def issue_areas(roadmap: Path) -> dict[int, list[str]]:
     """Issue number -> areas, from the `area:` labels of the epic that holds the task."""
-    plan = yaml.safe_load(roadmap.read_text(encoding="utf-8")) if roadmap.exists() else {}
+    plan = load_roadmap(roadmap) if roadmap.exists() else {}
     out: dict[int, list[str]] = {}
-    for milestone in (plan or {}).get("milestones", []):
+    for milestone in plan.get("milestones", []):
         for epic in milestone.get("epics", []):
             areas = sorted(
                 label.removeprefix("area:")

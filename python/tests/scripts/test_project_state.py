@@ -56,25 +56,6 @@ def test_briefing_without_an_active_sprint_names_the_milestone() -> None:
     assert "No active sprint. Current milestone: M0 · Foundations." in ps.render(briefing(None))
 
 
-def test_gh_pages_reads_every_page() -> None:
-    """More than 100 issues are open: the second page is read too (#399)."""
-    pages = {1: list(range(100)), 2: list(range(100, 130))}
-    calls: list[str] = []
-
-    def fetch(path: str) -> list[int]:
-        calls.append(path)
-        return pages.get(int(path.rsplit("page=", 1)[1]), [])
-
-    items = ps.gh_pages("repos/o/r/issues?state=open", fetch)
-    assert len(items) == 130
-    assert calls[0] == "repos/o/r/issues?state=open&per_page=100&page=1"
-    assert len(calls) == 2
-
-
-def test_gh_pages_stops_on_an_empty_or_failed_page() -> None:
-    assert ps.gh_pages("repos/o/r/issues", lambda path: None) == []
-
-
 def test_attention_lists_open_bug_and_maintenance_issues_bugs_first() -> None:
     def issue(number: int, *labels: str) -> dict[str, Any]:
         return {"number": number, "title": f"t{number}", "labels": [{"name": n} for n in labels]}

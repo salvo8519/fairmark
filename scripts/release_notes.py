@@ -17,10 +17,10 @@ from __future__ import annotations
 import argparse
 import re
 import sys
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-REPOSITORY = "https://github.com/salvo8519/fairmark"
+from _common import REPO, ROOT
+
+REPOSITORY = f"https://github.com/{REPO}"
 NAME = re.compile(r"^name:\s*(.+?)\s*$", re.M)
 
 

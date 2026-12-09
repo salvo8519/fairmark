@@ -31,7 +31,6 @@ import contextlib
 import fnmatch
 import json
 import os
-import re
 import subprocess
 import sys
 import tempfile
@@ -40,6 +39,8 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import quote
+
+from _common import repo_slug
 
 # Rebuildable caches at the top level of a worktree.
 TOP_CACHE_GLOBS = ("target", ".venv", ".pytest_cache", "mutants.out*")
@@ -148,7 +149,11 @@ def git_env() -> dict[str, str]:
 
 
 def git(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    """Run a read-only git command; never raises on a non-zero exit status."""
+    """Run a read-only git command; never raises on a non-zero exit status.
+
+    Not `_common.git`: this report reads other worktrees while their sessions may be running,
+    so it takes no optional locks, runs with a sanitised environment and reads any status.
+    """
     return subprocess.run(
         ["git", "--no-optional-locks", *args],
         cwd=cwd,
@@ -341,9 +346,7 @@ def worktree_caches(tree: Path, other_roots: set[Path]) -> dict[str, int]:
 
 
 def origin_repo(main: Path) -> str | None:
-    url = git(main, "remote", "get-url", "origin").stdout.strip()
-    m = re.search(r"github\.com[:/]([^/]+/[^/]+?)(?:\.git)?/?$", url)
-    return m.group(1) if m else None
+    return repo_slug(git(main, "remote", "get-url", "origin").stdout)
 
 
 def classify_pulls(pulls: object, owner_repo: str, branch: str, head: str) -> Merged:
