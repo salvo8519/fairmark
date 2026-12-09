@@ -579,9 +579,20 @@ fn a_reclassified_block_with_a_part_missing_lists_it() {
     assert!(cnc["current_assets"].is_null());
     assert!(cnc["total_assets"].is_null());
     let block = "/years/0/reclassified/balance_sheet/current_non_current";
-    // Total assets wait for themselves, or for both their parts (Appendix B.1 practice).
-    for output in ["current_assets", "total_assets"] {
-        let at = format!("{block}/{output}");
+    // Total assets wait for themselves, or for the part they lack to be derived (audit N1).
+    for (output, sets) in [
+        (
+            "current_assets",
+            json!([[format!("{block}/current_assets")]]),
+        ),
+        (
+            "total_assets",
+            json!([
+                [format!("{block}/total_assets")],
+                [format!("{block}/current_assets")]
+            ]),
+        ),
+    ] {
         let entry = out["diagnostics"]["not_computed"]
             .as_array()
             .unwrap()
@@ -589,7 +600,7 @@ fn a_reclassified_block_with_a_part_missing_lists_it() {
             .find(|e| e["pointer"] == format!("/value/years/0/current_non_current/{output}"))
             .unwrap_or_else(|| panic!("{output} not listed"));
         assert_eq!(entry["reason_code"], "missing_input");
-        assert_eq!(entry["missing_any_of"], json!([[at]]));
+        assert_eq!(entry["missing_any_of"], sets);
     }
 }
 

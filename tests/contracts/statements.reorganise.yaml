@@ -236,5 +236,5 @@ conventions:
           equity: '100'
           current_non_current: {fixed_assets: '60', current_assets: '40'}
   expect:
-  - 'amounts_unit `thousands`: every amount of the input and the result is in thousands of currency units, as stated; no amount is scaled (R25)'
-  - 'year 2024-12-31: current and non-current amounts as given in `/years/0/reclassified/balance_sheet/current_non_current` (R26)'
+  - 'amounts_unit `thousands`: every amount of the input and the result is in thousands of currency units, the unit stated; the engine scales none of them (R25)'
+  - 'year 2024-12-31: the amounts given in `/years/0/reclassified/balance_sheet/current_non_current` are the current and non-current amounts (R26)'

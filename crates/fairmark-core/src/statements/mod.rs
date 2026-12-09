@@ -733,12 +733,13 @@ fn order_convention(input: &ReorganiseInput, order: &[usize]) -> String {
     )
 }
 
-/// The convention line of the unit of the amounts (SPEC-0014 R25): echoed, never applied.
+/// The convention line of the unit of the amounts (SPEC-0014 R25): echoed, never applied. The
+/// only line that states the unit and that no amount is scaled (audit N4).
 fn unit_convention(unit: Option<AmountsUnit>) -> String {
     match unit {
         Some(u) => format!(
-            "amounts_unit `{}`: every amount of the input and the result is in {}, as stated; \
-             no amount is scaled (R25)",
+            "amounts_unit `{}`: every amount of the input and the result is in {}, the unit \
+             stated; the engine scales none of them (R25)",
             u.id(),
             match u {
                 AmountsUnit::Units => "currency units",
@@ -747,7 +748,7 @@ fn unit_convention(unit: Option<AmountsUnit>) -> String {
             }
         ),
         None => "amounts_unit not given: no unit of the amounts is stated; amounts are read and \
-                 returned as given, never scaled (R25)"
+                 returned as given, and the engine scales none of them (R25)"
             .to_owned(),
     }
 }
@@ -781,10 +782,7 @@ fn years(
          side missing is reported as `not_checked` (R7, Decision 2)",
     );
     if statutory {
-        ex.convention(
-            "amounts as presented in the statutory layouts, in the currency units of the \
-             statements, never scaled (R3, Decision 3)",
-        );
+        ex.convention("amounts as presented in the statutory layouts (R3, Decision 3)");
     }
     income_statement::conventions(input, &mut ex);
     ex.convention(NFP_CONVENTION);

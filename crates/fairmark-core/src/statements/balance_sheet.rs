@@ -1471,6 +1471,15 @@ pub(crate) fn statutory(
         ],
     )?;
     let ta_given = bs.total_assets.map(Partial::Known);
+    // Audit N1 of SPEC-0014: total assets not given can also be computed by giving them.
+    let ta_alternative = match &ta_given {
+        Some(_) => Partial::ZERO,
+        None => Partial::sum(&[
+            (Plus, &Partial::lacking(r.p("total_assets"))),
+            (Minus, &a_sep),
+            (Minus, &a_within_v),
+        ])?,
+    };
     let total_assets = total(
         ex,
         &format!("Total assets less subscribed capital unpaid ({year})"),
@@ -1560,7 +1569,7 @@ pub(crate) fn statutory(
         current_assets: out.amount(cncb, "current_assets", &current),
         inventories: out.amount(cncb, "inventories", &c1),
         cash: out.amount(cncb, "cash", &c4),
-        total_assets: out.amount(cncb, "total_assets", &total_assets),
+        total_assets: out.amount_or(cncb, "total_assets", &total_assets, &[&ta_alternative]),
         current_liabilities: out.amount(cncb, "current_liabilities", &cur_liab),
         non_current_liabilities: out.amount(cncb, "non_current_liabilities", &nc_liab),
     };
@@ -1842,7 +1851,7 @@ impl Outputs {
         }
     }
 
-    fn note(&mut self, block: &str, at: &str, missing: &Partial) {
+    fn note(&mut self, block: &str, at: &str, missing: &Partial, alternatives: &[&Partial]) {
         // Relative to the year: its position in the result is chronological, set by the caller.
         let output = format!("/{block}/{at}");
         let missing = missing.missing();
@@ -1858,6 +1867,11 @@ impl Outputs {
         let entry = super::NotComputedEntry {
             output,
             missing: missing.into_iter().collect(),
+            alternatives: alternatives
+                .iter()
+                .map(|a| a.missing().into_iter().collect::<Vec<_>>())
+                .filter(|a| !a.is_empty())
+                .collect(),
             permitted,
             reason: None,
         };
@@ -1869,8 +1883,20 @@ impl Outputs {
     }
 
     pub(crate) fn amount(&mut self, block: &str, at: &str, p: &Partial) -> Option<Decimal> {
+        self.amount_or(block, at, p, &[])
+    }
+
+    /// As [`Self::amount`], with the other ways to compute the output when it is missing: each
+    /// alternative is what that way lacks (audit N1 of SPEC-0014).
+    pub(crate) fn amount_or(
+        &mut self,
+        block: &str,
+        at: &str,
+        p: &Partial,
+        alternatives: &[&Partial],
+    ) -> Option<Decimal> {
         if !p.is_known() {
-            self.note(block, at, p);
+            self.note(block, at, p, alternatives);
         }
         p.value()
     }
@@ -1883,7 +1909,7 @@ impl Outputs {
         why: &Partial,
     ) -> Option<T> {
         if value.is_none() {
-            self.note(block, at, why);
+            self.note(block, at, why, &[]);
         }
         value
     }
