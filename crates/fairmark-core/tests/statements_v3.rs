@@ -844,3 +844,88 @@ fn a_statutory_total_not_computed_lists_itself_then_its_parts() {
         json!([[format!("{b1}/total")], [format!("{b1}/accumulated")]])
     );
 }
+
+// ---------------------------------------------------------------- mutants of PR #450
+
+/// A reclassified income statement total not given, whose components are missing too, lists
+/// itself first; one derived from its components is computed.
+#[test]
+fn a_reclassified_income_statement_total_lists_itself_first() {
+    let out = run(&json!({"years": [{"reclassified": {"income_statement": {
+        "value_of_production": "1000"}}}]}));
+    let is = "/years/0/reclassified/income_statement";
+    assert_eq!(
+        missing_any_of(&out, "/value/years/0/income_statement/value_added"),
+        json!([
+            [format!("{is}/value_added")],
+            [format!("{is}/external_costs")]
+        ])
+    );
+    let out = run(&json!({"years": [{"reclassified": {"income_statement": {
+        "value_of_production": "1000", "external_costs": "400"}}}]}));
+    assert_eq!(
+        out["value"]["years"][0]["income_statement"]["value_added"],
+        "600"
+    );
+}
+
+/// A reclassified total derived from its components is read from them: a later relation names
+/// the components, not the total that was not given.
+#[test]
+fn a_derived_reclassified_total_is_read_from_its_components() {
+    let out = run(&json!({"years": [{"reclassified": {"balance_sheet": {
+        "operating_fixed_assets": "1000", "operating_provisions": "0",
+        "operating_working_capital": {"trade_receivables": "300", "inventories": "0",
+            "other_operating_assets": "0", "trade_payables": "100",
+            "other_operating_liabilities": "0"},
+        "invested_capital": "1200"}}}]}));
+    let owc = "/years/0/reclassified/balance_sheet/operating_working_capital";
+    let pointers = check(&out, "invested_capital_total")["pointers"].to_string();
+    assert!(pointers.contains(&format!("\"{owc}\"")), "{pointers}");
+    assert!(!pointers.contains(&format!("{owc}/total")), "{pointers}");
+}
+
+/// The convention on a severance indemnity without its interest cost is written for that
+/// aggregate only, never for provisions B.
+#[test]
+fn the_interest_cost_convention_is_for_the_severance_indemnity_only() {
+    let mut input = json!({"years": [statutory_year(None, "200")],
+        "adjustments": [{"kind": "debt_like_provision", "label": "Litigation",
+            "reason": "Settled in cash", "aggregate": "provisions", "amount": "0"}]});
+    input["years"][0]["statutory"]["income_statement"] = json!({"personnel_costs": "100"});
+    let out = run(&input);
+    assert!(
+        !conventions(&out)
+            .iter()
+            .any(|c| c.contains("as debt-like without its interest cost")),
+        "{:?}",
+        conventions(&out)
+    );
+}
+
+/// With a single year without a date, an entry that gives a date is a conflict with the year's
+/// date, not an unknown date.
+#[test]
+fn a_dated_entry_of_an_undated_year_is_a_conflict() {
+    let input = json!({
+        "years": [statutory_year(None, "200")],
+        "adjustments": [{"kind": "operating_cash", "label": "Minimum cash",
+            "reason": "Operations", "date": "2024-12-31", "amount": "10"}]
+    });
+    let d = report_at(&err(&input), "/adjustments/0/date");
+    assert_eq!(reason(&d), "conflict");
+    assert_eq!(d.pointers, ["/adjustments/0/date", "/years/0/date"]);
+}
+
+/// The related non-operating asset of an investing entry, when given, is not blank.
+#[test]
+fn a_blank_related_asset_of_an_investing_entry_is_refused() {
+    let input = json!({
+        "years": [statutory_year(None, "200")],
+        "adjustments": [{"kind": "investing", "label": "Rent", "reason": "Investment property",
+            "aggregate": "other_revenue_and_income", "related_non_operating_asset": " ",
+            "amount": "1"}]
+    });
+    let d = report_at(&err(&input), "/adjustments/0/related_non_operating_asset");
+    assert_eq!(reason(&d), "blank");
+}

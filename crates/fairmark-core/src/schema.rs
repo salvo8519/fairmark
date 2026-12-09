@@ -214,6 +214,18 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    /// `holds_null` finds a `null` at any depth, in an array or an object, and nothing else
+    /// (mutants of PR #450).
+    #[test]
+    fn holds_null_looks_at_every_depth() {
+        assert!(holds_null(&json!(null)));
+        assert!(holds_null(&json!([1, null])));
+        assert!(holds_null(&json!({"a": {"b": [null]}})));
+        assert!(!holds_null(&json!([1, {"a": "0"}])));
+        assert!(!holds_null(&json!({"a": [1, "x"]})));
+        assert!(!holds_null(&json!("0")));
+    }
+
     fn nullable(mut node: Value) -> Value {
         admit_null(&mut node);
         node

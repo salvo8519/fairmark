@@ -1191,6 +1191,32 @@ mod tests {
         }
     }
 
+    /// R24: only a whole pointer `<node>/total` is renamed, never a longer field or path that
+    /// begins with it; conventions and steps are renamed with the result (mutants of PR #450).
+    #[test]
+    fn the_shorthand_renames_only_the_total_of_its_nodes() {
+        let s = Shorthand(vec!["/n".to_owned()]);
+        assert_eq!(s.text("`/n/total` and /n/total"), "`/n` and /n");
+        for kept in ["/n/totals", "/n/total_x", "/n/total/x"] {
+            assert_eq!(s.text(kept), kept);
+        }
+        let mut output = ReorganiseOutput {
+            years: Vec::new(),
+            amounts_unit: None,
+        };
+        let mut ex = Explain::new("f");
+        ex.convention("read `/n/total`".to_owned());
+        ex.step(
+            "step `/n/total`",
+            "`/n/total` = 1",
+            rust_decimal::Decimal::ONE,
+        );
+        s.result(&mut output, &mut ex);
+        assert_eq!(ex.conventions, ["read `/n`"]);
+        assert_eq!(ex.steps[0].label, "step `/n`");
+        assert_eq!(ex.steps[0].formula, "`/n` = 1");
+    }
+
     /// Review of SPEC-0014 (R24): every node the published schema lets be given as one decimal
     /// is found by [`Shorthand::of`], alone, at its pointer; the list of `Shorthand::of` cannot
     /// miss a node the schema accepts.

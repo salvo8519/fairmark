@@ -3455,6 +3455,15 @@ mod tests {
         let text = serde_json::json!({"anyOf": [decimal, {"type": "string"}, node]});
         assert!(!walk.is_decimal(&text));
         assert!(!walk.is_decimal(&serde_json::json!({"anyOf": [node, nothing]})));
+        // A choice of `null` alone is no decimal; a decimal written by its pattern alone, beside
+        // an object, is the branch of a string; a decimal beside a branch that is not an object
+        // leaves the reading undecided (mutants of PR #450).
+        assert!(!walk.is_decimal(&serde_json::json!({"anyOf": [nothing]})));
+        assert!(walk.is_decimal(&serde_json::json!({"anyOf": [decimal, nothing]})));
+        let pattern_only = serde_json::json!({"pattern": pattern});
+        assert!(walk.is_decimal(&serde_json::json!({"anyOf": [pattern_only, node]})));
+        let integer = serde_json::json!({"type": "integer"});
+        assert!(!walk.is_decimal(&serde_json::json!({"anyOf": [decimal, integer]})));
     }
 
     /// The text `normalise` writes: each removed `null` member leaves the rest of the text as it

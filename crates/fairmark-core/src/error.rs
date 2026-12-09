@@ -1404,6 +1404,31 @@ pub(crate) mod samples {
 
 #[cfg(test)]
 mod tests {
+    /// SPEC-0014 R24: `rename_pointers` rewrites every text of a reconciliation that can name a
+    /// field (both sides, the fix, the pointers), so that a node given as one decimal is never
+    /// named by its total (mutants of PR #450).
+    #[test]
+    fn rename_pointers_rewrites_every_text_of_a_reconciliation() {
+        use super::{FairmarkError, Reconciliation};
+        let e = FairmarkError::StatementsDoNotReconcile(Box::new(Reconciliation {
+            left_name: "left (`/n/total`)".to_owned(),
+            left: rust_decimal::Decimal::ONE,
+            right_name: "right (`/n/total`)".to_owned(),
+            right: rust_decimal::Decimal::ZERO,
+            difference: rust_decimal::Decimal::ONE,
+            fix: "correct `/n/total`".to_owned(),
+            pointers: vec!["/n/total".to_owned()],
+        }))
+        .rename_pointers(&|t: &str| t.replace("/n/total", "/n"));
+        let FairmarkError::StatementsDoNotReconcile(r) = e else {
+            panic!("a reconciliation")
+        };
+        assert_eq!(r.left_name, "left (`/n`)");
+        assert_eq!(r.right_name, "right (`/n`)");
+        assert_eq!(r.fix, "correct `/n`");
+        assert_eq!(r.pointers, ["/n"]);
+    }
+
     /// The fix of each custom refusal is its own guidance, never empty (review of SPEC-0014
     /// PR 2: the fixes are read by `refine` and reach the report).
     #[test]

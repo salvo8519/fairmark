@@ -233,6 +233,16 @@ mod tests {
         assert_eq!(s.missing(), [BTreeSet::new()]);
     }
 
+    /// A repeated way is kept where it first appears (mutants of PR #450).
+    #[test]
+    fn minimal_keeps_the_first_of_repeated_ways() {
+        let set = |p: &str| BTreeSet::from([p.to_owned()]);
+        assert_eq!(
+            minimal([set("/a"), set("/b"), set("/a")]),
+            [set("/a"), set("/b")]
+        );
+    }
+
     /// SPEC-0014 audit N1: a total lists itself given first, then the ways to derive it; a sum
     /// combines one way of each missing term, keeping only the ways no other way includes.
     #[test]

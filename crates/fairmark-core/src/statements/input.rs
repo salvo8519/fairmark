@@ -1748,6 +1748,17 @@ mod tests {
         out
     }
 
+    /// The name of the schema of a node with a total and parts names its node type (mutants of
+    /// PR #450): the schema is written inline, and its name is what `schemars` reports for it.
+    #[test]
+    fn the_schema_of_a_node_written_as_one_decimal_names_its_node() {
+        assert_eq!(
+            <TotalOrParts<Receivables> as JsonSchema>::schema_name(),
+            "TotalOrParts_Receivables"
+        );
+        assert!(<TotalOrParts<Receivables> as JsonSchema>::inline_schema());
+    }
+
     /// Decision P18 of SPEC-0014: the fields that state `"default": "0"` are exactly the items
     /// of [`TAKEN_AS_ZERO`], which stays the single source of the rule.
     #[test]
