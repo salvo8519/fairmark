@@ -24,6 +24,10 @@ Check, in this order:
    CI mutation testing job) not recorded in `tests/mutants/equivalent.toml` is a finding.
 7. **Quality**: names, small functions, no dead code, docs updated (`docs_sync.py` green),
    Conventional Commit messages, `Numerical-change:` trailer when results changed.
+   **Release notes**: a user-facing change has its fragment in `changes/` and, with the same
+   name, its translation in `changes/<lang>/` for each `i18n/<lang>.towncrier.toml` (or the
+   label `translation-pending`); an English fragment edited without its translation, or a
+   translation that does not say what the English text says, is a finding (ADR 0011).
 
 A finding is never "for later": list every defect for this pull request. Mark as follow-up only
 new scope that needs the maintainer's approval.

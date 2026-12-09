@@ -30,6 +30,7 @@ They are enforced by `scripts/conventions.py`, locally (commit-msg hook) and in 
 | Pull request | same format as a commit | `feat(dcf): add mid-year discounting` | `Closes #42` |
 | Merge commit | pull request title and number | `feat(dcf): add mid-year discounting (#57)` | pull request |
 | Release note | `changes/<issue>.<type>.md` | `changes/42.feature.md` | issue |
+| Release note translation | `changes/<lang>/<issue>.<type>.md`, same name as the English fragment | `changes/it/42.feature.md` | English fragment |
 | Release | tag `v<semver>` | `v0.2.0` | CHANGELOG and release notes |
 
 The GitHub number (`#42`) is the code of an issue. It is unique, permanent, and GitHub links it

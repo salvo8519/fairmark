@@ -18,6 +18,12 @@ Translations of root documents (README.<lang>.md, DISCLAIMER.<lang>.md) carry th
 an HTML comment on the first line, because GitHub would render front matter:
 
     <!-- i18n source: README.md source_hash: 3f9a1c0b7d2e -->
+
+Release note fragments are paired by file name instead (ADR 0011): every English fragment in
+`changes/` needs a translation with the same name in the directory of each language that
+declares release notes (`i18n/<lang>.towncrier.toml`, for example `changes/it/`), and no
+translation may be left without its English fragment. Fragments live only until the next
+release, so they carry no hash and are never stamped.
 """
 
 from __future__ import annotations
@@ -27,6 +33,7 @@ import fnmatch
 import hashlib
 import re
 import sys
+import tomllib
 from pathlib import Path
 
 import yaml
@@ -68,6 +75,73 @@ def languages() -> dict[str, dict[str, list[str]]]:
     }
 
 
+def towncrier_settings(config: Path) -> dict[str, object]:
+    """The `[tool.towncrier]` table of a towncrier configuration file."""
+    data = tomllib.loads(config.read_text(encoding="utf-8"))
+    settings: dict[str, object] = data["tool"]["towncrier"]
+    return settings
+
+
+def release_note_languages() -> dict[str, Path]:
+    """Languages with translated release notes: `i18n/<lang>.towncrier.toml` (ADR 0011)."""
+    return {p.name.split(".")[0]: p for p in sorted((ROOT / "i18n").glob("*.towncrier.toml"))}
+
+
+def fragment_names(directory: Path) -> set[str]:
+    """Release note fragments of one directory: its Markdown files except the README, which
+    towncrier ignores too. Subdirectories (the translations) are not fragments."""
+    if not directory.is_dir():
+        return set()
+    return {
+        p.name
+        for p in directory.iterdir()
+        if p.is_file() and p.suffix == ".md" and p.name.lower() != "readme.md"
+    }
+
+
+# Text that acts on GitHub when it reaches the body of the release pull request: a mention
+# notifies someone, a closing keyword closes an issue when the pull request merges.
+ACTIVE_TEXT = re.compile(
+    r"(?<![\w`])@[A-Za-z0-9][A-Za-z0-9-]*|\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#\d+",
+    re.IGNORECASE,
+)
+
+
+def active_text(text: str) -> set[str]:
+    """Mentions and closing keywords of `text`, normalised for comparison."""
+    return {" ".join(m.lower().split()) for m in ACTIVE_TEXT.findall(text)}
+
+
+def fragment_rows() -> list[tuple[str, str, str, bool]]:
+    """(lang, translation path, state, required) for every release note fragment.
+
+    `missing`: an English fragment has no translation with its name. `orphan`: a translation
+    has no English fragment (renamed or removed). `unsafe`: a translation adds a mention or a
+    closing keyword that its English fragment does not have, which would notify someone or
+    close an issue from the body of the release pull request. Each fails `check`.
+    """
+    english = towncrier_settings(ROOT / "pyproject.toml")
+    sources = fragment_names(ROOT / str(english["directory"]))
+    rows = []
+    for lang, config in release_note_languages().items():
+        directory = ROOT / str(towncrier_settings(config)["directory"])
+        translations = fragment_names(directory)
+        for name in sorted(sources | translations):
+            if name not in translations:
+                state = "missing"
+            elif name not in sources:
+                state = "orphan"
+            elif active_text((directory / name).read_text(encoding="utf-8")) - active_text(
+                (ROOT / str(english["directory"]) / name).read_text(encoding="utf-8")
+            ):
+                state = "unsafe"
+            else:
+                state = "translated"
+            rel = (directory / name).relative_to(ROOT).as_posix()
+            rows.append((lang, rel, state, True))
+    return rows
+
+
 def pairs(lang: str, cfg: dict[str, list[str]]) -> list[tuple[str, Path, Path, bool]]:
     """(name, source, translation, required) for every page that should be translated."""
     out = []
@@ -97,7 +171,7 @@ def evaluate() -> list[tuple[str, str, str, bool]]:
             else:
                 state = "translated"
             rows.append((lang, rel, state, required))
-    return rows
+    return rows + fragment_rows()
 
 
 def stamp(path: Path) -> None:
@@ -119,10 +193,14 @@ def stamp(path: Path) -> None:
         path.write_text(line + body, encoding="utf-8")
         print(f"Stamped {path.relative_to(ROOT)} against {root_source}.")
         return
-    else:
-        lang = path.relative_to(ROOT / "docs").parts[0]
-        rel = path.relative_to(ROOT / "docs" / lang).as_posix()
-        src = EN / rel
+    if not path.is_relative_to(ROOT / "docs"):
+        sys.exit(
+            f"{path.name} is not a documentation page or a root document: release note "
+            "fragments are paired by file name and are not stamped."
+        )
+    lang = path.relative_to(ROOT / "docs").parts[0]
+    rel = path.relative_to(ROOT / "docs" / lang).as_posix()
+    src = EN / rel
     data = meta(path)
     body = FRONT.sub("", text, count=1)
     data.update({"source": rel, "source_hash": digest(src)})
@@ -175,7 +253,7 @@ def main() -> None:
         for lang, rel, state, required in rows:
             print(f"{lang}  {state:<10} {'required' if required else 'optional':<8}  {rel}")
         done = sum(r[2] == "translated" for r in rows)
-        print(f"\n{done}/{len(rows)} pages translated and current.")
+        print(f"\n{done}/{len(rows)} pages and release note fragments translated and current.")
         return
     problems = [r for r in rows if r[3] and r[2] != "translated"]
     codes = catalogue_problems()
@@ -183,7 +261,11 @@ def main() -> None:
         print("Translations out of date or missing (English is the source):")
         for lang, rel, state, _ in problems:
             print(f"  {lang}: {state:<8} {rel}")
-        print("Run the translate skill, then: uv run python scripts/i18n.py stamp <file>")
+        print(
+            "Run the translate skill. Pages: then uv run python scripts/i18n.py stamp <file>. "
+            "Release note fragments (changes/<lang>/): write the missing file with the name of "
+            "its English fragment, or remove an orphan; fragments are not stamped."
+        )
     if codes:
         print("Translations of the code catalogue out of date or missing:")
         for problem in codes:
