@@ -55,5 +55,17 @@ only pointers the user can act on, and the fix it states resolves the error.
 - Input schema changes: additive / breaking (explain)
 - Output fields: …
 
+## Sources
+Every source this spec relies on, and only those (ADR 0018): edition, chapter, section or
+paragraph, what it supports, and its status. "verified" only where the passage was read;
+otherwise "to verify". An item stays here, and off the public page, until it is verified or
+removed. Oracle libraries used in tests are cross-checks, not sources: name them with the exact
+version where results depend on it. The methodology page carries one line naming the principal
+references and linking to this section.
+
+| Source | Edition, section | Supports | Status |
+| --- | --- | --- | --- |
+| <author or body, title> | <edition; chapter, section or paragraph> | <R?, convention, term or golden case> | verified / to verify |
+
 ## Open questions
 - [ ] …

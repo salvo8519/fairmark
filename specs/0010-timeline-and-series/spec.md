@@ -419,6 +419,24 @@ methodology pages.
 | effective annual rate, equivalent periodic rate | `annual_compound` | tasso equivalente | glossary (effective annual rate); CFA Institute curriculum. To verify |
 | stated annual rate, proportional periodic rate | `annual_simple` | tasso proporzionale | CFA Institute curriculum. To verify |
 
+## Sources
+Every source used by `dates.schedule` and `series.project` (ADR 0018). The methodology pages
+carry one line naming the principal references and link here; the evidence of each case is in
+the `source` field of the golden cases in `tests/golden/dates.schedule/` and
+`tests/golden/series.project/`. Items still to verify are listed with their status and in
+"Sources to verify" below.
+
+| Source | Edition, section | Supports | Status |
+| --- | --- | --- | --- |
+| 2006 ISDA Definitions | "Calculation Period" (from and including one Period End Date to but excluding the next), "Period End Date", "Effective Date" | period definition [start, end) (`dates.schedule`) | definitions applied; section numbers to verify |
+| 2006 ISDA Definitions | section 4.16, day count fractions | year fractions, through `dates.year_fraction` | verified in SPEC-0002 |
+| 2006 ISDA Definitions | end-of-month convention | end-of-month rule (`dates.schedule`); the rule applied is the behaviour of QuantLib `Schedule` with `endOfMonth` true | statement in the ISDA Definitions to verify |
+| QuantLib | 1.44: `Schedule` (null calendar, `Unadjusted`, forward generation, `endOfMonth` true); `Frequency` values (Monthly 12, Bimonthly 6, Quarterly 4, EveryFourthMonth 3, Semiannual 2, Annual 1); `Period(n, Months)` | frequency names and tenors; oracle of the golden cases of `dates.schedule` (cross-check, ADR 0018 decision 5) | verified |
+| python-dateutil | 3.0.0 (golden cases), 4.0.0 (lock file, same dates): `relativedelta(months=n)` and `day=31`; day clamping read in `relativedelta.__add__` | date generation; oracle of the golden cases of `dates.schedule` (cross-check) | verified |
+| A. R. Bacinello, *Matematica finanziaria*, Università di Trieste | "Tassi equivalenti nel regime dell'interesse semplice e della capitalizzazione composta" | equivalent periodic rates $i_m = (1 + i)^{1/m} - 1$ (compound, as `rates.convert`) and $i_m = i / m$ (simple) (`series.project`) | verified on 2026-11-08 |
+| M. Sandri, *Matematica finanziaria* | "Capitalizzazione frazionata", "Tassi equivalenti" | the same equivalent-rate relations (`series.project`) | verified on 2026-11-08 |
+| Damodaran, *Investment Valuation* | 2nd edition, chapter 15, Illustration 15.3 | linear growth rates (`series.project`) | verified in SPEC-0001 (Decision 12) |
+
 ## Sources to verify
 Cited only where the existence of the source is known; section numbers and passages are to be
 read during implementation and recorded in the golden files and methodology pages.
