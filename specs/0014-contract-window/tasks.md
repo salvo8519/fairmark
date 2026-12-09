@@ -138,7 +138,7 @@ C documentation (`docs/`, `i18n/`, `changes/`).
   `/translate` [R3, R28, R29, R33]
 
 ### Verification
-- [ ] T24 `uv run just check`, `uv run just docs`; `schemas/` identical to `main`;
+- [x] T24 `uv run just check`, `uv run just docs`; `schemas/` identical to `main`;
   `contract_window.py compare`: identical values, diagnostics differ only as T1 predicted; one
   `code-reviewer` pass, every finding fixed; AC1 to AC4 (outside statements), AC22 to AC25
   ticked; AC20 and AC34 in part (the rewritten value of AC20 and `number_format` come with PR 3)
@@ -268,18 +268,18 @@ rebase, never merged by hand.
 - [x] T45 [P] Methodology page of `statements.reorganise`; `errors.md` "Number grammar"
   paragraph; `number-formats.md` and the envelope reference (`meta.number_format`, envelope v2,
   `x-fairmark-unit`); ADR 0014 Context note on the pattern [R19 to R27, R29, R31, R36]
-- [ ] T46 Release fragment `breaking` (statements v3, the window, one migration); regenerated
+- [x] T46 Release fragment `breaking` (statements v3, the window, one migration); regenerated
   `docs/en/reference/methods.md`, `tool_examples.json` and the Python API reference; Italian
   edition of every page through `/translate` [R30 to R32]
   - [x] English: fragment `changes/263.breaking.md`
-  - [ ] Regenerated references, checked by T47
+  - [x] Regenerated references, checked by T47
   - [x] Italian edition through `/translate`
 
 ### Verification
-- [ ] T47 `uv run just generate`, `uv run just check`, `uv run just docs`;
+- [x] T47 `uv run just generate`, `uv run just check`, `uv run just docs`;
   `schema_snapshots.py --diff-against` the schemas of `origin/main`: new versions only, no
   earlier file changed; `contract_window.py versions` and `compare` (every case, statements
   matched by date); every AC ticked in `spec.md`
-- [ ] T48 `code-reviewer` pass on the branch and `numerical-auditor` (decision P16): every golden
+- [x] T48 `code-reviewer` pass on the branch and `numerical-auditor` (decision P16): every golden
   value identical to `values-before.json`, the restated statements cases reproducing their v2
   values, the Italian rewrite giving the same values and hashes; every finding fixed

@@ -390,16 +390,16 @@ These points could look like numerical changes. Each one is left to the maintain
 | Catalogue response | none (and an optional filter) | the full catalogue | cross-channel identity (R15) |
 
 ## Acceptance criteria
-- **AC1** (R1, R2) — Property test over the golden inputs of every method: each field that is
+- [x] **AC1** (R1, R2) — Property test over the golden inputs of every method: each field that is
   not required, set to `null` in turn, gives the same envelope as the same input without the
   key, `meta.defaults_applied` included.
-- **AC2** (R3) — For every required field of every method, an input with that field `null`
+- [x] **AC2** (R3) — For every required field of every method, an input with that field `null`
   returns `FM-E001` `missing` at its pointer.
-- **AC3** (R4) — A `null` array element returns `FM-E001` `type` at the element's pointer, in
+- [x] **AC3** (R4) — A `null` array element returns `FM-E001` `type` at the element's pointer, in
   every method with an array input.
-- **AC4** (R5) — Property: `input_hash` is equal for an input and the same input with any
+- [x] **AC4** (R5) — Property: `input_hash` is equal for an input and the same input with any
   optional member set to `null`.
-- **AC5** (R6) — Conformance test over every new input schema: every property that is not
+- [x] **AC5** (R6) — Conformance test over every new input schema: every property that is not
   required admits `null`, and every documented default appears as a `default` keyword with a
   value that is not `null`.
 - [x] **AC6** (R7, R8) — Conformance corpus (`"1"`, `"-0.5"`, `"1e-1"`, `"1E+3"`, `"+0.1"`, `".1"`,
@@ -418,66 +418,66 @@ These points could look like numerical changes. Each one is left to the maintain
   codes in `expected`, on every channel.
 - [x] **AC11** (R17) — Editing an entry of the table without regenerating makes
   `scripts/docs_sync.py` fail. The generated tables list every code once.
-- **AC12** (R18, R31) — The envelope v2 schema and the outputs of `analysis.sensitivity` v3 and
+- [x] **AC12** (R18, R31) — The envelope v2 schema and the outputs of `analysis.sensitivity` v3 and
   `analysis.scenarios` v3 constrain `code` with the code patterns and the reference to
   `schemas/codes/v1.json`. That schema lists every code of the catalogue as an enum, and nothing
   else. `meta.envelope_version` is 2 in every result.
-- **AC13** (R19) — A two-year input with one date missing returns `FM-E001` `missing` at that
+- [x] **AC13** (R19) — A two-year input with one date missing returns `FM-E001` `missing` at that
   year's `date`. A one-year input without a date is accepted.
-- **AC14** (R20, R21) — Property: any permutation of the years of a dated golden input gives the
+- [x] **AC14** (R20, R21) — Property: any permutation of the years of a dated golden input gives the
   same `value`, except the pointers into the input (which keep the positions given, R21) and the
   order line of the conventions; the comparison maps each `/years/<i>` to the date of its year.
   Same dates are `conflict`.
-- **AC15** (R22, R23) — Each statements golden input restated with flat adjustments gives the
+- [x] **AC15** (R22, R23) — Each statements golden input restated with flat adjustments gives the
   expected values of its v2 case. An unknown date is `enum` with the year dates; a repeated
   entry is `duplicate`.
-- **AC16** (R24) — For every node with a total, the shorthand and `{"total": ...}` give the same
+- [x] **AC16** (R24) — For every node with a total, the shorthand and `{"total": ...}` give the same
   `meta.input_hash` and the same envelope, except that a pointer naming the total names the node
   as sent (`/<node>` for the shorthand, `/<node>/total` for the object); an error about the total
   names the node pointer.
-- **AC17** (R25) — Each value of `amounts_unit` gives the same numbers, with the unit echoed in
+- [x] **AC17** (R25) — Each value of `amounts_unit` gives the same numbers, with the unit echoed in
   `value` and in one convention line.
-- **AC18** (R26) — A reclassified year with the full block computes it; with a part missing, the
+- [x] **AC18** (R26) — A reclassified year with the full block computes it; with a part missing, the
   outputs that need it are in `not_computed` with `missing_input`; without the block, its
   outputs are `missing_input` and the composition of the net financial position
   `not_applicable`.
-- **AC19** (R27) — The v3 schema carries `"default": "operating"` for both treatments; the
+- [x] **AC19** (R27) — The v3 schema carries `"default": "operating"` for both treatments; the
   default is reported only when a statutory income statement is given.
-- **AC20** (R28, R29) — `"1.000,5"` and `"1.000.000"` return `FM-E001` `type` with the rewritten
+- [x] **AC20** (R28, R29) — `"1.000,5"` and `"1.000.000"` return `FM-E001` `type` with the rewritten
   value in the fix, which also names `number_format` `it`. Under `standard`, `"12.500"` is read
   as 12.5 and `"1.000"` as 1, each with `FM-W018` at its pointer naming the value read, the
   Italian reading (12500, 1000) and `number_format` `it`, in a statements amount and in an
   amount field of another method alike. `"0.095"`, `"1.5"`, `"12.5000"` and the JSON number
   `12.500` raise nothing; `"1.150"` given as a beta, `"8.500"` as a multiple and `"1.025"` as a
   rate raise nothing.
-- **AC34** (R29) — In every new input schema, every decimal field whose unit is a currency amount
+- [x] **AC34** (R29) — In every new input schema, every decimal field whose unit is a currency amount
   carries `x-fairmark-unit: "amount"` and no other field does; a test checks the annotation
   against the classification of the core and against the unit stated in each field's
   description. Over the golden inputs of every method, a string matching one Italian thousands
   group raises `FM-W018` exactly at the fields the annotation marks.
-- **AC21** (R30, R32) — `schemas/index.json` shows exactly one new version for each method
+- [x] **AC21** (R30, R32) — `schemas/index.json` shows exactly one new version for each method
   marked "yes" in the table, and none for the others. The migration page lists every one.
-- **AC22** (R33) — A `float` in a nested field (for example `/terminal/tv.gordon/growth`) given
+- [x] **AC22** (R33) — A `float` in a nested field (for example `/terminal/tv.gordon/growth`) given
   to `fairmark.run`, to `fairmark.run_json` and to the method helper raises one `FM-W017` at that
   pointer.
-- **AC23** (R33) — A `float` in an array element (for example `/cash_flows/2`) raises `FM-W017`
+- [x] **AC23** (R33) — A `float` in an array element (for example `/cash_flows/2`) raises `FM-W017`
   at the element's pointer.
-- **AC24** (R33) — An `int`, a `Decimal` and a `str` in the same positions raise no warning. The
+- [x] **AC24** (R33) — An `int`, a `Decimal` and a `str` in the same positions raise no warning. The
   `value` of each result equals the `value` for the same input given as the float's shortest
   decimal text, and `meta.input_hash` is the same.
-- **AC25** (R33) — Cross-channel test: the same input with the same floats gives identical
+- [x] **AC25** (R33) — Cross-channel test: the same input with the same floats gives identical
   `diagnostics.warnings` and `explain.conventions` through the Python SDK, function calling, the
   MCP server and LangChain.
 - [x] **AC26** (R35) — With `number_format` `it`: `"12.500"` = 12500, `"1.000,5"` = 1000.5,
   `"0,10"` = 0.10, `"-1.234,56"` = -1234.56, `"1000"` = 1000, each without a warning. The
   conventions contain the Italian-format line. `"1,000.5"`, `"0.095"`, `"12.50"` and `"1e-3"`
   are refused with `FM-E001` `type` and a fix.
-- **AC27** (R37) — Property over the golden inputs: rewriting every decimal string in the Italian
+- [x] **AC27** (R37) — Property over the golden inputs: rewriting every decimal string in the Italian
   grammar and running with `it` gives the same `value` and the same `meta.input_hash` as the
   original with `standard`. Besides `explain.conventions` and `meta.number_format`, only what
   names the text as written differs: FM-W018 is not raised under `it` (R29), and a warning that
   quotes an input value quotes it as written (FM-W001).
-- **AC28** (R34, R36) — Without the option, `meta.number_format` is `standard` and no convention
+- [x] **AC28** (R34, R36) — Without the option, `meta.number_format` is `standard` and no convention
   line is added. JSON numbers in an input run with `it` are read as with `standard`.
 - [x] **AC29** (R34) — `number_format` `fr` (not yet a value) returns `FM-E001` `enum` with `pointer`
   `null` and `expected` `["standard", "it"]`, on every channel.

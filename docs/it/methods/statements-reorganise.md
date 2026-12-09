@@ -1,6 +1,6 @@
 ---
 source: methods/statements-reorganise.md
-source_hash: fdf233e036b7
+source_hash: 5bd2f62d02f4
 ---
 # Bilancio riclassificato (`statements.reorganise`)
 
@@ -39,6 +39,14 @@ Ogni importo è facoltativo; con più di un esercizio, ogni esercizio indica la 
 input mancante non è mai considerato zero e non è mai un errore. Un agente che legge pochi
 totali da un testo può passarli, ricevere ciò che consentono e chiedere all'utente soltanto i
 pointer elencati.
+
+`missing_any_of` elenca ogni modo di calcolare l'output, ciascuno un insieme di pointer che
+insieme bastano. Un totale che il metodo ricava dalle sue parti (un'immobilizzazione netta o
+lorda meno il fondo, il patrimonio netto, i totali B e C, il totale attivo, A − B e i suoi
+totali, e ogni totale della forma riclassificata, come il capitale investito) è elencato prima
+come il totale da fornire, poi come le parti che mancano alla sua derivazione. Per esempio, un
+esercizio riclassificato senza capitale investito e senza capitale circolante operativo elenca
+`[["/years/0/reclassified/balance_sheet/invested_capital"], ["/years/0/reclassified/balance_sheet/operating_working_capital"]]`.
 
 Alcune voci sono considerate pari a zero quando non sono fornite, così che gli schemi
 civilistici siano utilizzabili come depositati. Ciascuna pubblica `"default": "0"` nello schema
@@ -622,7 +630,7 @@ blocco `diagnostics` del risultato.
 | Campo | Significato |
 | --- | --- |
 | `diagnostics.checks` | Ogni relazione di ogni esercizio: `{"id", "status", "pointer", "pointers"}`, `status` `reconciled` o `not_checked`, `pointer` il blocco dell'esercizio nella sua posizione cronologica (`/value/years/<k>`), `pointers` gli input dei due lati; in ordine di esercizio, poi di identificativo |
-| `diagnostics.not_computed` | Ogni output non calcolato, `{"pointer", "reason_code", "reason", "missing_any_of", "permitted"}`, in ordine di pointer: `missing_input` con gli input mancanti in `missing_any_of` (in un esercizio riclassificato, anche il blocco degli importi correnti e non correnti quando non è fornito); `choice_required` per una classificazione mancante, con `permitted` `[{"pointer", "values"}]` (la classificazione e le destinazioni ammesse); `not_applicable` per un output che la forma fornita non può dare (la composizione della posizione finanziaria netta di un esercizio riclassificato) |
+| `diagnostics.not_computed` | Ogni output non calcolato, `{"pointer", "reason_code", "reason", "missing_any_of", "permitted"}`, in ordine di pointer: `missing_input` con gli input mancanti in `missing_any_of`, un insieme per ogni modo di calcolare l'output, il totale fornito prima delle sue parti (in un esercizio riclassificato, anche il blocco degli importi correnti e non correnti quando non è fornito); `choice_required` per una classificazione mancante, con `permitted` `[{"pointer", "values"}]` (la classificazione e le destinazioni ammesse); `not_applicable` per un output che la forma fornita non può dare (la composizione della posizione finanziaria netta di un esercizio riclassificato) |
 
 | Output | Alimenta |
 | --- | --- |
