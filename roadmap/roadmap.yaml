@@ -350,7 +350,7 @@ milestones:
           - { issue: 302, title: "Numerical edge cases in the time value of money found by the #298 audit", status: open }
           - { issue: 304, title: "Proportional review and audit policy", status: done }
           - { issue: 368, title: "Mutation testing completes in CI or fails explicitly", status: done }
-          - { issue: 387, title: "Method pages and spec template follow the sources policy", status: open }
+          - { issue: 387, title: "Method pages and spec template follow the sources policy", status: done }
           - { issue: 388, title: "Checks of the sources policy in docs_sync claims", status: open }
           - { issue: 415, title: "README: status line and how the project is engineered", status: done }
           - { issue: 451, title: "Update serde and serde_json for three security advisories", status: done }
