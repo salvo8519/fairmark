@@ -96,7 +96,7 @@ milestones:
           - { issue: 376, title: "AI workflow key behind an environment with approval per run", status: done }
           - { issue: 391, title: "Freeze the agentic development process after sprint S01", status: done }
           - { issue: 395, title: "Remove the Claude workflows that never ran in GitHub Actions", status: done }
-          - { issue: 406, title: "Shared helpers for the process scripts", status: open }
+          - { issue: 406, title: "Shared helpers for the process scripts", status: done }
       - title: "CI/CD"
         issue: 10
         labels: ["area:infra"]
