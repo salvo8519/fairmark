@@ -418,6 +418,20 @@ mod tests {
         assert_eq!(steps, 2 + v["iterations"].as_u64().unwrap() + 1);
     }
 
+    /// Audit N5 of SPEC-0014: every decimal of `solved_input` is a decimal string, as every
+    /// other decimal of an output, whether the base input wrote it as a JSON number or a string;
+    /// the two spellings give the same result.
+    #[test]
+    fn every_decimal_of_the_solved_input_is_a_string() {
+        let numbers = run(npv_request()).unwrap();
+        let solved = &numbers["value"]["solved_input"];
+        assert_eq!(solved["cash_flows"], json!(["-1000", "300", "400", "500"]));
+        assert!(solved["rate"].is_string());
+        let mut strings = npv_request();
+        strings["base_input"]["cash_flows"] = json!(["-1000", "300", "400", "500"]);
+        assert_eq!(run(strings).unwrap()["value"], numbers["value"]);
+    }
+
     /// AC5 with the tolerance of AC1: two bracket ends, one labelled step per iteration, then
     /// the solution.
     #[test]

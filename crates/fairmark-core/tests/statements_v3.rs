@@ -736,3 +736,133 @@ fn a_reclassified_year_without_the_block_waits_for_it() {
     let composition = at("balance_sheet/sources/net_financial_position/composition");
     assert_eq!(composition["reason_code"], "not_applicable");
 }
+
+// ---------------------------------------------------------------- R26: rules of the block
+
+/// A reclassified year with an operating working capital whose inventories are 300, and `block`.
+fn reclassified_with_inventories(block: Value) -> Value {
+    json!({"years": [{"reclassified": {"balance_sheet": {
+        "operating_fixed_assets": "1000", "equity": "800",
+        "operating_working_capital": {"inventories": "300"},
+        "current_non_current": block}}}]})
+}
+
+const BLOCK: &str = "/years/0/reclassified/balance_sheet/current_non_current";
+const OWC_INVENTORIES: &str =
+    "/years/0/reclassified/balance_sheet/operating_working_capital/inventories";
+
+fn check(out: &Value, id: &str) -> Value {
+    out["diagnostics"]["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == id)
+        .cloned()
+        .unwrap_or_else(|| panic!("no check {id}"))
+}
+
+#[test]
+fn discordant_inventories_are_refused_with_their_own_fix() {
+    let e = err(&reclassified_with_inventories(
+        json!({"inventories": "301"}),
+    ));
+    assert_eq!(e.code(), "FM-E026");
+    let d = e.details();
+    assert_eq!(
+        d.pointers,
+        [format!("{BLOCK}/inventories"), OWC_INVENTORIES.to_owned()]
+    );
+    let fix = d.fix.unwrap();
+    assert!(
+        fix.contains("`current_non_current/inventories`")
+            && fix.contains("`operating_working_capital/inventories`")
+            && fix.contains("leave out `current_non_current/inventories`"),
+        "{fix}"
+    );
+    let out = run(&reclassified_with_inventories(
+        json!({"inventories": "300"}),
+    ));
+    assert_eq!(
+        check(&out, "current_non_current_inventories")["status"],
+        "reconciled"
+    );
+}
+
+#[test]
+fn inventories_without_a_second_source_are_not_checked() {
+    let out = run(&reclassified_with(json!({"inventories": "300"})));
+    let c = check(&out, "current_non_current_inventories");
+    assert_eq!(c["status"], "not_checked");
+    assert_eq!(
+        out["value"]["years"][0]["current_non_current"]["inventories"],
+        "300"
+    );
+}
+
+#[test]
+fn a_negative_amount_of_the_block_is_a_sign_error() {
+    let e = err(&reclassified_with(json!({"cash": "-1"})));
+    let d = report_at(&e, &format!("{BLOCK}/cash"));
+    assert_eq!(reason(&d), "sign");
+}
+
+/// Constitution IX (audit S4): inventories taken from the operating working capital because the
+/// block does not give them are named, with their source.
+#[test]
+fn inventories_taken_from_the_working_capital_are_stated() {
+    let out = run(&reclassified_with_inventories(json!({"cash": "100"})));
+    assert_eq!(
+        out["value"]["years"][0]["current_non_current"]["inventories"],
+        "300"
+    );
+    let line = format!(
+        "inventories not given in `{BLOCK}/inventories`: those of the operating working capital, \
+         `{OWC_INVENTORIES}` (R26)"
+    );
+    assert!(
+        conventions(&out).iter().any(|c| c.contains(&line)),
+        "{:?}",
+        conventions(&out)
+    );
+}
+
+/// Audit N1: every alternative that lets total assets be computed is listed: the total itself,
+/// or the parts it is derived from that are missing.
+#[test]
+fn total_assets_not_computed_list_every_alternative() {
+    let out = run(&reclassified_with(json!({"fixed_assets": "1000"})));
+    let entry = out["diagnostics"]["not_computed"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["pointer"] == "/value/years/0/current_non_current/total_assets")
+        .cloned()
+        .expect("total assets listed");
+    assert_eq!(
+        entry["missing_any_of"],
+        json!([
+            [format!("{BLOCK}/total_assets")],
+            [format!("{BLOCK}/current_assets")]
+        ])
+    );
+}
+
+/// Audit N4: one line states the unit and that no amount is scaled; no other line speaks of the
+/// unit of the amounts.
+#[test]
+fn one_convention_line_states_the_unit_and_no_scaling() {
+    let mut input = json!({"years": [statutory_year(None, "200")]});
+    input["amounts_unit"] = json!("thousands");
+    let out = run(&input);
+    let lines: Vec<String> = conventions(&out)
+        .into_iter()
+        .filter(|c| c.contains("scaled") || c.contains("currency units"))
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            "amounts_unit `thousands`: every amount of the input and the result is in thousands \
+          of currency units, the unit stated; the engine scales none of them (R25)"
+        ],
+    );
+}
