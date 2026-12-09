@@ -794,3 +794,53 @@ fn one_convention_line_states_the_unit_and_no_scaling() {
         ],
     );
 }
+
+// ---------------------------------------------------------------- every way to compute a total
+
+/// The `missing_any_of` of the output at `pointer` (from the root of the result).
+fn missing_any_of(out: &Value, pointer: &str) -> Value {
+    out["diagnostics"]["not_computed"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["pointer"] == pointer)
+        .map(|e| e["missing_any_of"].clone())
+        .unwrap_or_else(|| panic!("{pointer} not listed"))
+}
+
+/// Audit N1 extended to every total derived from parts: a reclassified total not given lists
+/// itself first, then what its derivation lacks.
+#[test]
+fn a_reclassified_total_not_computed_lists_itself_then_its_parts() {
+    let out = run(&json!({"years": [{"reclassified": {"balance_sheet": {
+        "operating_fixed_assets": "1000", "operating_provisions": "0"}}}]}));
+    let bs = "/years/0/reclassified/balance_sheet";
+    assert_eq!(
+        missing_any_of(
+            &out,
+            "/value/years/0/balance_sheet/operating/invested_capital"
+        ),
+        json!([
+            [format!("{bs}/invested_capital")],
+            [format!("{bs}/operating_working_capital")]
+        ])
+    );
+}
+
+/// The same rule in the statutory form: a fixed asset given by its gross amount alone can be
+/// completed by its net amount or by its accumulated amortisation.
+#[test]
+fn a_statutory_total_not_computed_lists_itself_then_its_parts() {
+    let out = run(&json!({"years": [{"statutory": {"balance_sheet": {
+        "intangible_assets": {"gross": "200"}, "tangible_assets": "900",
+        "financial_fixed_assets": "0"}}}],
+        "treatments": {"financial_fixed_assets": "operating"}}));
+    let b1 = "/years/0/statutory/balance_sheet/intangible_assets";
+    assert_eq!(
+        missing_any_of(
+            &out,
+            "/value/years/0/balance_sheet/operating/operating_fixed_assets"
+        ),
+        json!([[format!("{b1}/total")], [format!("{b1}/accumulated")]])
+    );
+}
