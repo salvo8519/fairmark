@@ -128,8 +128,8 @@ def impact(args: argparse.Namespace) -> int:
         return 0
     stream = sys.stderr if args.hook else sys.stdout
     print("Documentation is out of sync with the code:", file=stream)
-    for m in missing:
-        print(f"  - {m}", file=stream)
+    for msg in missing:
+        print(f"  - {msg}", file=stream)
     if args.hook:
         print("Delegate to the docs-writer agent, then run `uv run just generate`.", file=stream)
         return 2
@@ -148,6 +148,51 @@ METHOD_ID = re.compile(
     r"`((?:dates|rates|tvm|loans|coc|dcf|tv|statements|ratios|analysis|series)\.[a-z_]+)`"
 )
 GENERATED = re.compile(r"<!-- generated:[a-z]+:start.*?<!-- generated:[a-z]+:end -->", re.S)
+# ADR 0018 decision 4: pages claim alignment with practice, never compliance with the law.
+# Fairmark computes, the analyst signs.
+COMPLIANCE = re.compile(
+    r"\bcompliant with (?:the |\w+ )?(?:law|laws|regulation|regulations)\b|\blegally compliant\b"
+    r"|\bcertif(?:y|ies|ied|ication)\b"
+    r"|\bconform[ei] (?:alla|alle) (?:legge|leggi|normativa|normative)\b|\ba norma di legge\b"
+    r"|\bcertific(?:a|ano|ato|ata|ati|ate|azione)\b",
+    re.IGNORECASE,
+)
+# ADR 0018 decision 2: the `Sources` section of a public page is one line of principal
+# references with a link to the full list in the spec, and never shows an unverified item.
+# `Verified against` is evidence, not a list of references, and is not limited.
+SOURCES_HEADING = re.compile(r"^#{2,6} (?:Sources|Fonti)\s*$")
+SPEC_SOURCES_LINK = re.compile(r"specs/\d{4}-[a-z0-9-]+/spec\.md#sources\b")
+UNVERIFIED = re.compile(r"to verify|da verificare", re.IGNORECASE)
+LIST_ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s")
+
+
+def sources_problems(rel: str, lines: list[str]) -> list[str]:
+    """The `Sources` sections of one page that break the one-line rule of ADR 0018."""
+    problems = []
+    for start, heading in enumerate(lines):
+        if not SOURCES_HEADING.match(heading):
+            continue
+        body: list[tuple[int, str]] = []
+        for number in range(start + 1, len(lines)):
+            if lines[number].startswith("#"):
+                break
+            if lines[number].strip():
+                body.append((number + 1, lines[number]))
+        where = f"{rel}:{start + 1}"
+        if len(body) != 1:
+            problems.append(f"{where}: a Sources section is one line ({len(body)} found)")
+            continue
+        number, line = body[0]
+        if LIST_ITEM.match(line):
+            problems.append(f"{rel}:{number}: a Sources section is a line of text, not a list")
+        if not SPEC_SOURCES_LINK.search(line):
+            problems.append(
+                f"{rel}:{number}: a Sources section links the full list in "
+                "specs/NNNN-*/spec.md#sources"
+            )
+        if UNVERIFIED.search(line):
+            problems.append(f"{rel}:{number}: an unverified source stays in the spec")
+    return problems
 
 
 def public_pages() -> list[Path]:
@@ -169,15 +214,25 @@ def claims() -> int:
     for page in public_pages():
         text = GENERATED.sub("", page.read_text(encoding="utf-8"))
         rel = page.relative_to(ROOT).as_posix()
-        for number, line in enumerate(text.splitlines(), 1):
+        lines = text.splitlines()
+        for number, line in enumerate(lines, 1):
             if FUTURE.search(line):
                 problems.append(f"{rel}:{number}: plans belong to the roadmap: {line.strip()}")
             for mid in METHOD_ID.findall(line):
                 if mid not in known:
                     problems.append(f"{rel}:{number}: `{mid}` is not a registered method")
+            if found := COMPLIANCE.search(line):
+                problems.append(
+                    f"{rel}:{number}: '{found.group(0)}': claim alignment with practice, "
+                    "never compliance with the law (ADR 0018)"
+                )
+        problems.extend(sources_problems(rel, lines))
     if problems:
-        print("Public pages describe what does not exist:\n  " + "\n  ".join(problems))
-        print("Link the roadmap instead (docs/en/project/roadmap.md, generated from the plan).")
+        print("Public pages claim what is not so:\n  " + "\n  ".join(problems))
+        print(
+            "Plans belong to the roadmap (docs/en/project/roadmap.md); sources and wording "
+            "follow ADR 0018 (docs/en/project/adr/0018-sources-policy.md)."
+        )
         return 1
     print(f"Public pages describe only existing methods ({len(public_pages())} pages).")
     return 0
