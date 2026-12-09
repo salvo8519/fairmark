@@ -1,6 +1,6 @@
 ---
 source: methods/tv-normalised-income.md
-source_hash: affe105d418b
+source_hash: c2a7ceb9f793
 ---
 # Valore terminale con la capitalizzazione del reddito normalizzato (`tv.normalised_income`)
 
@@ -11,6 +11,11 @@ con o senza una crescita perpetua. La stima di R e di i è esterna al metodo. L'
 input obbligatorio: `enterprise` per un reddito operativo capitalizzato a un tasso per tutti i
 finanziatori, `equity` per un reddito netto capitalizzato al costo del capitale proprio; non
 esiste un default.
+
+Versione del metodo: 2. La versione 2 modifica il contratto, non i numeri: `null` è letto come
+non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
+input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione
+dalla 0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 

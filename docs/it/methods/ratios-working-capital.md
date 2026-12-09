@@ -1,6 +1,6 @@
 ---
 source: methods/ratios-working-capital.md
-source_hash: 00695c981727
+source_hash: a12d16a5578a
 ---
 # Indici del capitale circolante (`ratios.working_capital`)
 
@@ -8,6 +8,11 @@ Risponde alla domanda "quanto capitale assorbe il circolante?". Restituisce i gi
 incasso dei crediti (DSO), i giorni medi di giacenza delle scorte (DIO), i giorni medi di
 pagamento dei fornitori (DPO) e il ciclo monetario (cash conversion cycle), su una base giorni
 scelta dall'analista.
+
+Versione del metodo: 4. La versione 4 modifica il contratto, non i numeri: `null` è letto come
+non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
+input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione
+dalla 0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 

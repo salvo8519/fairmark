@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-mirr.md
-source_hash: 287a592c7548
+source_hash: 22a5034f98e7
 ---
 # Tasso interno di rendimento modificato (`tvm.mirr`)
 
@@ -10,6 +10,11 @@ finanziamento, al valore futuro delle entrate, reinvestite a un tasso di reinves
 differenza del TIR, dichiara in modo esplicito i tassi ai quali il denaro viene preso a
 prestito e reinvestito, e ha sempre un unico valore. La definizione è quella della funzione
 `MIRR` dei fogli di calcolo.
+
+Versione del metodo: 2. La versione 2 modifica il contratto, non i numeri: `null` è letto come
+non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
+input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione
+dalla 0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 

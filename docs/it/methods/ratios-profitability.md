@@ -1,6 +1,6 @@
 ---
 source: methods/ratios-profitability.md
-source_hash: b205ca0206ce
+source_hash: dec0631d9207
 ---
 # Indici di redditività (`ratios.profitability`)
 
@@ -9,6 +9,11 @@ ROA, ROS, EBITDA margin ed EBIT margin, la rotazione del capitale investito e la
 del ROE in tre fattori e nella forma con leva finanziaria, ciascuno con la formula e i numeri sostituiti nella tracciabilità del
 calcolo (audit trail). Un indice che non si può calcolare è riportato come non definito con il
 motivo, e gli altri indici sono comunque calcolati.
+
+Versione del metodo: 4. La versione 4 modifica il contratto, non i numeri: `null` è letto come
+non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
+input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione
+dalla 0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 

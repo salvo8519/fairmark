@@ -1,6 +1,6 @@
 ---
 source: methods/coc-beta-peers.md
-source_hash: aa67630c1740
+source_hash: 2146f1113a6c
 ---
 # Beta da società comparabili (`coc.beta_peers`)
 
@@ -9,6 +9,10 @@ esegue l'unlevering del beta osservato di ciascuna comparabile in base alla sua 
 finanziaria e alla sua aliquota fiscale, calcola la media o la mediana dei beta unlevered e
 applica il relevering alla statistica scelta in base alla struttura finanziaria obiettivo della società oggetto di valutazione. Le
 formule di unlevering e relevering sono quelle di [`coc.beta_relever`](coc-beta-relever.md).
+
+Versione del metodo: 2. La versione 2 modifica il contratto, non i numeri: `null` è letto come
+non fornito e le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
+input. Vedi la [migrazione dalla 0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 

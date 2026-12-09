@@ -1,6 +1,6 @@
 ---
 source: methods/dates-year-fraction.md
-source_hash: 5025b1770d92
+source_hash: 4e0a94d33927
 ---
 # Frazione d'anno (`dates.year_fraction`)
 
@@ -9,6 +9,9 @@ calcolo dei giorni di mercato. Ogni metodo di Fairmark basato su date (`tvm.xnpv
 misura il tempo in anni con questa funzione, quindi la scelta della convenzione di calcolo dei
 giorni è visibile e verificabile. Il risultato riporta anche i giorni di calendario effettivi
 tra le due date, e `explain` mostra numeratore e denominatore in giorni.
+
+Versione del metodo: 1. La finestra di modifiche del contratto della 0.1.0 lascia invariato
+questo metodo; vedi la [migrazione dalla 0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 

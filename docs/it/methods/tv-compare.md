@@ -1,6 +1,6 @@
 ---
 source: methods/tv-compare.md
-source_hash: 0766c2ba866b
+source_hash: e4efb7e1cdad
 ---
 # Confronto tra tecniche di valore terminale (`tv.compare`)
 
@@ -39,7 +39,11 @@ comune `rate` è rifiutato (da una tecnica che ne controlla l'intervallo), nessu
 confronta la propria crescita con esso (ADR 0014 G5, decisione del maintainer del
 2026-11-17).
 
-Versione del metodo: 2. La versione 2 rifiuta una chiave ripetuta nella stessa voce
+Versione del metodo: 3. La versione 3 modifica il contratto, non i numeri: `null` è letto come
+non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
+input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione
+dalla 0.1.0-alpha.1](../reference/migration.md).
+La versione 2 rifiuta una chiave ripetuta nella stessa voce
 (`{"tv.gordon": {...}, "tv.gordon": {...}}`) con `FM-E001`; la versione 1 la accettava e ne
 usava l'ultimo valore. I risultati per ogni altro input non cambiano.
 

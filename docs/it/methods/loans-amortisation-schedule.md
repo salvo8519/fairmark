@@ -1,6 +1,6 @@
 ---
 source: methods/loans-amortisation-schedule.md
-source_hash: 5a9ba1b4bc1d
+source_hash: 2ea21d819e1b
 ---
 # Piano di ammortamento (`loans.amortisation_schedule`)
 
@@ -10,6 +10,11 @@ che porta il debito residuo esattamente a zero. Sono disponibili tre tipi di amm
 un preammortamento iniziale facoltativo e un balloon facoltativo. Si usa per inserire gli
 interessi di ogni anno e il debito residuo in un business plan e nella posizione finanziaria
 netta, o per riconciliare un piano con quello della banca.
+
+Versione del metodo: 2. La versione 2 modifica il contratto, non i numeri: `null` è letto come
+non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
+input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione
+dalla 0.1.0-alpha.1](../reference/migration.md).
 
 ## Tipi di ammortamento
 
@@ -117,7 +122,7 @@ assert abs(grace.final_adjustment) < Decimal("1e-18")
 | `rate`, `compounding`, `payment_frequency` | Tasso annuo nominale con la sua capitalizzazione e il numero di rate all'anno (forma a); i valori sono quelli di [`loans.instalment`](loans-instalment.md), compresi `four_monthly` (3 all'anno) e `bimonthly` (6 all'anno) | una forma di tasso obbligatoria |
 | `periodic_rate` | Tasso per periodo di pagamento, frazione decimale, maggiore di −1 (forma b) | una forma di tasso obbligatoria |
 | `number_of_instalments` | Intera durata, preammortamento compreso, da 1 a 10000 | obbligatorio |
-| `timing` | `ordinary` (rata posticipata); `due` non è accettato dalla versione 1 | obbligatorio |
+| `timing` | `ordinary` (rata posticipata); `due` non è accettato da questa versione del metodo | obbligatorio |
 | `amortisation_type` | `french`, `fixed_amortisation_schedule` o `bullet` | obbligatorio |
 | `principal_grace_periods` | Periodi iniziali di soli interessi, inferiori a `number_of_instalments`; non con `bullet` | `0` |
 | `balloon_amount` | Capitale rimborsato con l'ultima rata, $0 \le B < P$; non con `bullet` | `0` |

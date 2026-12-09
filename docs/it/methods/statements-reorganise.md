@@ -1,6 +1,6 @@
 ---
 source: methods/statements-reorganise.md
-source_hash: 412f2ea7bd04
+source_hash: a5dcef505ac0
 ---
 # Bilancio riclassificato (`statements.reorganise`)
 
@@ -22,17 +22,28 @@ utile netto), con la riconciliazione dei suoi due subtotali allineati a IFRS 18
 con A − B. Le variazioni esatte tra esercizi consecutivi arrivano con una versione successiva
 (si veda la [roadmap](https://salvo8519.github.io/fairmark/project/roadmap/), in inglese).
 
+Versione del metodo: 3. La versione 3 chiede una data per ogni esercizio quando ce n'è più di
+uno, accetta gli esercizi in qualsiasi ordine e li restituisce in ordine cronologico; le
+rettifiche sono una voce per rettifica ed esercizio, identificata dalla data dell'esercizio; un
+totale può essere scritto come un solo numero; il campo facoltativo `amounts_unit` indica l'unità
+degli importi; e un esercizio riclassificato può fornire il suo blocco degli importi correnti e
+non correnti. Come ogni metodo di questa release, legge inoltre `null` come non fornito, e il suo
+schema di input pubblica la grammatica dei numeri, i valori predefiniti e i contrassegni degli
+importi (`x-fairmark-unit`). Nessun numero cambia per un input valido in entrambe le versioni.
+Vedi la [migrazione dalla 0.1.0-alpha.1](../reference/migration.md#statementsreorganise-versione-3).
+
 ## Calcolo sui dati disponibili
 
-Ogni input è facoltativo. Un output è calcolato quando sono forniti gli input di cui ha bisogno;
-altrimenti è `null` ed è elencato in `diagnostics.not_computed` con i JSON pointer degli input mancanti. Un
+Ogni importo è facoltativo; con più di un esercizio, ogni esercizio indica la sua data. Un output
+è calcolato quando sono forniti gli input di cui ha bisogno; altrimenti è `null` ed è elencato in `diagnostics.not_computed` con i JSON pointer degli input mancanti. Un
 input mancante non è mai considerato zero e non è mai un errore. Un agente che legge pochi
 totali da un testo può passarli, ricevere ciò che consentono e chiedere all'utente soltanto i
 pointer elencati.
 
 Alcune voci sono considerate pari a zero quando non sono fornite, così che gli schemi
-civilistici siano utilizzabili come depositati. Ciascuna è elencata in `meta.defaults_applied`
-con il suo pointer e il valore `"0"`, ed è indicata nelle convenzioni:
+civilistici siano utilizzabili come depositati. Ciascuna pubblica `"default": "0"` nello schema
+di input, è elencata in `meta.defaults_applied` con il suo pointer e il valore `"0"`, ed è
+indicata nelle convenzioni:
 
 - la voce A dell'attivo, crediti verso soci per versamenti ancora dovuti (decisione D1 del
   2026-11-08): lo stesso zero è dedotto dal patrimonio netto e dal totale attivo del blocco
@@ -206,25 +217,25 @@ operativo, investing result e i livelli sottostanti non sono calcolati e sono el
 pari a zero non attende nulla; C15 non fornita manca con il proprio pointer.
 
 La rivalutazione del TFR (interest cost) è compresa in B9. Quando una rettifica
-`debt_like_provision` considera il TFR debt-like, il suo campo facoltativo `interest_cost` (un
-valore per esercizio, zero o più, al massimo quanto resta di B9) sposta quell'importo dai costi
+`debt_like_provision` considera il TFR debt-like, il campo facoltativo `interest_cost` della sua
+voce per un esercizio (zero o più, al massimo quanto resta di B9) sposta quell'importo dai costi
 per il personale e dal MOL al financing result; è una riga di entrambe le riconciliazioni, e il
 risultato prima delle imposte non cambia. Poiché `interest_and_other_financial_charges` resta
 C17 più gli interessi dei beni in leasing, il financing result è allora C17-bis −
 `interest_and_other_financial_charges` − la rivalutazione, e le convenzioni lo indicano. La
 rivalutazione si sposta anche quando B9 non è fornita: il financing result è calcolato, i costi
 per il personale e il MOL no, e la verifica `interest_cost_within_personnel_costs` è riportata
-come non verificata (D3-IS). Senza di esso nulla si sposta e le convenzioni lo indicano. `interest_cost` è accettato solo con `aggregate` `employee_severance_indemnity` e solo
-per un esercizio in cui la rettifica si applica (`FM-E001` altrimenti); oltre quanto resta di B9
-è `FM-E026`.
+come non verificata (D3-IS). Senza di esso nulla si sposta e le convenzioni lo indicano. `interest_cost` è
+accettato solo con `aggregate` `employee_severance_indemnity` (`FM-E001` altrimenti); oltre
+quanto resta di B9 è `FM-E026`.
 
 **Riconciliazioni** (R19). `reconciliations.operating_profit` e
 `reconciliations.profit_before_financing_and_taxes` partono da A − B del conto economico
 civilistico, elencano ogni importo spostato (svalutazioni, parti `investing` e `non_recurring`,
 righe del leasing, rivalutazioni del TFR, C15, C16 e D) con i pointer effettivamente letti
 (`source_pointers`: D18 e D19 entrambe quando sono lette entrambe; il gruppo B10 a-c, con la correzione,
-quando B10 c è letta come assente; per una rettifica, l'importo dell'esercizio che sposta, per
-esempio `/adjustments/0/amounts/0/payments` o `/adjustments/1/interest_cost/0`), e arrivano al subtotale, in modo esatto. Il risultato prima delle imposte è
+quando B10 c è letta come assente; per una rettifica, l'importo della voce che sposta, per
+esempio `/adjustments/0/payments` o `/adjustments/1/interest_cost`), e arrivano al subtotale, in modo esatto. Il risultato prima delle imposte è
 uguale ad A − B ± C ± D e l'utile netto alla voce 21, salvo la differenza dei leasing, canoni −
 ammortamento − interessi (E4).
 
@@ -333,20 +344,82 @@ assert inc["net_income"] == Decimal("150000")  # voce 21
 assert inc["reconciliations"]["operating_profit"]["start"] == Decimal("266000")  # A − B
 ```
 
+Due esercizi in migliaia di euro, forniti dal più recente come li espone un bilancio depositato,
+ciascuno con la sua data; una rettifica è una voce per esercizio, identificata da quella data;
+`financial_debt` è scritto come un solo numero, il suo totale:
+
+```python
+from decimal import Decimal
+
+import fairmark as fm
+
+r = fm.statements.reorganise(
+    [
+        {
+            "label": "2024",
+            "date": "2024-12-31",
+            "statutory": {
+                "balance_sheet": {
+                    "financial_fixed_assets": "0",
+                    "current_financial_assets": "0",
+                    "cash": "240",
+                    "payables": {"financial_debt": "900", "shareholder_loans": "0"},
+                }
+            },
+        },
+        {
+            "label": "2023",
+            "date": "2023-12-31",
+            "statutory": {
+                "balance_sheet": {
+                    "financial_fixed_assets": "0",
+                    "current_financial_assets": "0",
+                    "cash": "200",
+                    "payables": {"financial_debt": "1000", "shareholder_loans": "0"},
+                }
+            },
+        },
+    ],
+    adjustments=[
+        {"kind": "operating_cash", "date": "2024-12-31", "label": "Till cash",
+         "reason": "Cash needed to run the business", "amount": "40"},
+        {"kind": "operating_cash", "date": "2023-12-31", "label": "Till cash",
+         "reason": "Cash needed to run the business", "amount": "30"},
+    ],
+    amounts_unit="thousands",
+)
+assert [y["label"] for y in r.years] == ["2023", "2024"]  # ordine cronologico
+assert [y["input_pointer"] for y in r.years] == ["/years/1", "/years/0"]  # come forniti
+assert r.value["amounts_unit"] == "thousands"  # riportata, mai applicata
+nfp = r.years[0]["balance_sheet"]["sources"]["net_financial_position"]
+assert nfp["total"] == Decimal("830")  # 1000 − (200 − 30)
+assert r.years[0]["adjustments_applied"][0]["input_pointer"] == "/adjustments/1"
+assert nfp["composition"][0]["source_pointer"] == "/years/1/statutory/balance_sheet/payables/financial_debt"
+```
+
 ## Input
 
 | Campo | Significato | Predefinito |
 | --- | --- | --- |
-| `years` | Uno o più esercizi, dal più vecchio | obbligatorio |
-| `years[].label`, `years[].date` | Nome dell'esercizio; data di chiusura (ISO 8601) | nessuno; ordine assunto come fornito, riportato |
+| `years` | Uno o più esercizi, in qualsiasi ordine; restituiti in ordine cronologico | obbligatorio |
+| `years[].label` | Nome dell'esercizio | nessuno |
+| `years[].date` | Data di chiusura (ISO 8601); obbligatoria per ogni esercizio quando ce n'è più di uno | nessuno per un solo esercizio |
 | `years[].statutory` | `layout` (riportato), `balance_sheet`, `income_statement` | questo oppure `reclassified` |
 | `years[].reclassified` | `balance_sheet`, `income_statement` con i totali dell'Appendice B | questo oppure `statutory` |
 | `years[].treatment_overrides` | Un'altra destinazione, o una ripartizione per importi, di B.III o dei debiti verso soci per finanziamenti per quell'esercizio | nessuno |
 | `treatments` | Destinazioni indicate una volta per la chiamata | si veda [Classificazioni](#classificazioni) |
-| `adjustments` | Rettifiche etichettate dell'Appendice C, un importo per esercizio | nessuna |
+| `adjustments` | Rettifiche etichettate dell'Appendice C, una voce per rettifica ed esercizio, identificata dalla `date` dell'esercizio | nessuna |
+| `amounts_unit` | Unità di ogni importo: `units`, `thousands` o `millions` della valuta del bilancio; riportata, mai applicata | nessuna; il risultato indica che nessuna unità è stata dichiarata |
 
 Gli importi sono nelle unità di valuta del bilancio, mai scalati, come esposti negli schemi
-civilistici: zero o più, salvo le voci con segno (patrimonio netto A.VI-A.IX e il suo totale,
+civilistici; `amounts_unit` indica di quale unità si tratta, e nessun importo ne dipende. Un nodo
+con un totale e delle parti (`intangible_assets`, `tangible_assets`, `receivables`,
+`prepayments_and_accrued_income`, `equity`, `provisions`, `employee_severance_indemnity`,
+`payables` con `financial_debt` e `shareholder_loans`, `accruals_and_deferred_income`,
+`depreciation_and_write_downs`, e nella forma riclassificata `operating_working_capital` e
+`net_financial_position`) può essere fornito come un solo decimale, letto come il suo `total`;
+errori, diagnostica e `aggregate_pointer` indicano allora il nodo come inviato, e le due
+scritture danno lo stesso `meta.input_hash`. Gli importi sono zero o più, salvo le voci con segno (patrimonio netto A.VI-A.IX e il suo totale,
 A.X zero o negativa; A2 e A3, B11, C17-bis, voci 20 e 21 e i totali che le contengono; i totali
 della forma riclassificata definiti come differenze).
 
@@ -390,10 +463,17 @@ totale della posizione finanziaria netta è, in quest'ordine, il totale fornito,
 non è verificata, perché confronterebbe il totale con sé stesso. Classificazioni e rettifiche
 non si applicano a un esercizio riclassificato: fornire i totali già rettificati.
 
-Il blocco degli importi correnti e non correnti e la composizione della posizione finanziaria
-netta richiedono la forma civilistica: in un esercizio riclassificato sono elencati in
-`diagnostics.not_computed` senza un pointer da fornire, e una convenzione lo indica. Le rimanenze sono tratte
-da `operating_working_capital.inventories`.
+`current_non_current` è facoltativo, con i campi del blocco del risultato: `fixed_assets`,
+`current_assets`, `inventories`, `cash`, `total_assets`, `current_liabilities` e
+`non_current_liabilities`, ciascuno zero o più. Ogni output del blocco è calcolato dagli importi
+forniti: il totale attivo è derivato come immobilizzazioni + attivo corrente quando non è
+fornito, e verificato rispetto a essi quando è fornito; le rimanenze sono tratte da
+`operating_working_capital.inventories` quando non sono fornite, e verificate rispetto a queste
+quando sono forniti entrambi. Una parte mancante è elencata in `diagnostics.not_computed` con
+`missing_input`. Senza il blocco, i suoi output sono elencati con `missing_input` e il pointer del
+blocco, `/years/<i>/reclassified/balance_sheet/current_non_current`. La composizione della
+posizione finanziaria netta richiede la forma civilistica: in un esercizio riclassificato è
+elencata come `not_applicable`, senza un pointer da fornire, e una convenzione lo indica.
 
 ### Conto economico civilistico (Appendice A.2)
 
@@ -444,8 +524,9 @@ senza un pointer da fornire.
 
 ## Classificazioni
 
-Indicate una volta in `treatments` e applicate a ogni esercizio in forma civilistica. Una
-classificazione è necessaria solo quando il suo aggregato è fornito e diverso da zero; quando è
+Indicate una volta in `treatments` e applicate a ogni esercizio in forma civilistica. Lo schema
+di input pubblica il valore predefinito delle due classificazioni delle svalutazioni,
+`"default": "operating"`. Una classificazione è necessaria solo quando il suo aggregato è fornito e diverso da zero; quando è
 necessaria e manca, gli output che dipendono dall'aggregato non sono calcolati e `diagnostics.not_computed`
 indica la classificazione e le destinazioni ammesse.
 
@@ -469,9 +550,13 @@ relazione non è verificata, ma una somma già superiore è rifiutata (`FM-E026`
 
 ## Rettifiche
 
-Ogni rettifica è indicata una volta con `kind`, `label`, `reason` (non vuota) e `amounts`, una
-voce per esercizio nell'ordine di `years` (`null` dove non si applica, riportato). Un importo
-superiore a quanto resta nella voce di origine è `FM-E026`.
+Ogni rettifica è una voce per ciascun esercizio a cui si applica, con `kind`, `date` (la data di
+quell'esercizio), `label` e `reason` (non vuota, ripetuta nella voce di ogni esercizio), i campi
+del suo tipo e `amount`. Un esercizio senza voce non ha quella rettifica. `kind`, `label` e
+`date` identificano una voce: due voci con gli stessi tre sono `FM-E001` `duplicate`, e una
+`date` che non corrisponde a nessun esercizio è `FM-E001` `enum`, con le date degli esercizi in
+`expected`. Con un solo esercizio senza data, le voci omettono `date`. Un importo superiore a
+quanto resta nella voce di origine è `FM-E026`.
 
 | Tipo | Origine | Destinazione | Campi |
 | --- | --- | --- | --- |
@@ -481,11 +566,11 @@ superiore a quanto resta nella voce di origine è `FM-E026`.
 | `accrued_interest` | E | PFN, altra passività finanziaria | nessuno |
 | `tax_instalments` | debiti D (resto) | debt-like items | `maturity` |
 | `non_current_trade_payables` | debiti D (resto) | PFN, altra passività finanziaria | nessuno |
-| `debt_like_provision` | B o C (operativi) | debt-like items | `aggregate` |
+| `debt_like_provision` | B o C (operativi) | debt-like items | `aggregate`; `interest_cost` facoltativo (solo TFR) |
 | `dividends_declared` | patrimonio netto | debt-like items | nessuno |
 | `investing` | A5 o B14 | investing result | `aggregate`; `related_non_operating_asset` facoltativo (riportato) |
 | `non_recurring` | ogni aggregato del conto economico dell'Appendice A.2 salvo D18 e D19 | componenti non ricorrenti | `aggregate` |
-| `lease` | scrittura doppia (sotto) | operating fixed assets, PFN, patrimonio netto; B8, B10, C17 | `amounts`: `asset`, `liability`, `liability_current`, `prepayment`, `payments`, `depreciation`, `interest` |
+| `lease` | scrittura doppia (sotto) | operating fixed assets, PFN, patrimonio netto; B8, B10, C17 | al posto di `amount`: `asset`, `liability`, `liability_current`, `prepayment`, `payments`, `depreciation`, `interest` |
 
 Una rettifica `non_recurring` indica una parte di entità o incidenza eccezionale (art. 2427 n. 13,
 OIC 12): esce dal suo aggregato e dai subtotali superiori ed entra nelle componenti non
@@ -508,7 +593,8 @@ financing result. Ogni importo spostato è elencato in `adjustments_applied` con
 
 ## Output
 
-Per esercizio: `label`, `date`, `form`, `layout`, poi:
+`years` è in ordine cronologico. Per esercizio: `label`, `date`, `input_pointer` (la posizione
+dell'esercizio nell'input, `/years/<i>`), `form`, `layout`, poi:
 
 | Campo | Significato |
 | --- | --- |
@@ -521,7 +607,11 @@ Per esercizio: `label`, `date`, `form`, `layout`, poi:
 | `current_non_current` | `fixed_assets`, `current_assets`, `inventories`, `cash`, `total_assets` (al netto della voce A), `current_liabilities`, `non_current_liabilities`; dai totali B, C e dal totale attivo quando forniti |
 | `income_statement` | I livelli dell'Appendice B.2 (si veda [Formula](#conto-economico-appendice-b2)), `ebitda_definition` e `reconciliations`; le voci che portano il nome di una voce civilistica (`revenue`, `purchases`, `materials_consumed`, `personnel_costs`, `depreciation_and_amortisation`, `interest_and_other_financial_charges`) sono importi della parte caratteristica, dopo le rettifiche |
 | `assignments` | Ogni aggregato fornito: riferimento, `aggregate_pointer`, importo, destinazione, origine (`mapping` o `analyst`) |
-| `adjustments_applied` | Ogni rettifica: tipo, etichetta, importo, motivo, origine (`source_pointer`), destinazione; per un leasing, una voce per importo con la sua `line` |
+| `adjustments_applied` | Ogni rettifica dell'esercizio: `input_pointer` (la sua voce, `/adjustments/<k>`), tipo, etichetta, importo, motivo, origine (`source_pointer`), destinazione; per un leasing, una voce per importo con la sua `line` |
+
+Alla radice, accanto a `years`, `amounts_unit` riporta l'unità fornita, `null` se non è stata
+fornita. I pointer nell'input mantengono le posizioni fornite (`/years/<i>`); i pointer nel
+risultato usano le posizioni cronologiche (`/value/years/<k>`).
 
 I controlli e gli output non calcolati non sono in `value` (versione 2, SPEC-0012): sono nel
 blocco `diagnostics` del risultato.
@@ -529,7 +619,7 @@ blocco `diagnostics` del risultato.
 | Campo | Significato |
 | --- | --- |
 | `diagnostics.checks` | Ogni relazione di ogni esercizio: `{"id", "status", "pointer", "pointers"}`, `status` `reconciled` o `not_checked`, `pointer` il blocco dell'esercizio (`/value/years/<i>`), `pointers` gli input dei due lati; in ordine di esercizio, poi di identificativo |
-| `diagnostics.not_computed` | Ogni output non calcolato, `{"pointer", "reason_code", "reason", "missing_any_of", "permitted"}`, in ordine di pointer: `missing_input` con gli input mancanti in `missing_any_of`; `choice_required` per una classificazione mancante, con `permitted` `[{"pointer", "values"}]` (la classificazione e le destinazioni ammesse); `not_applicable` per un output che la forma fornita non può dare |
+| `diagnostics.not_computed` | Ogni output non calcolato, `{"pointer", "reason_code", "reason", "missing_any_of", "permitted"}`, in ordine di pointer: `missing_input` con gli input mancanti in `missing_any_of` (in un esercizio riclassificato, anche il blocco degli importi correnti e non correnti quando non è fornito); `choice_required` per una classificazione mancante, con `permitted` `[{"pointer", "values"}]` (la classificazione e le destinazioni ammesse); `not_applicable` per un output che la forma fornita non può dare (la composizione della posizione finanziaria netta di un esercizio riclassificato) |
 
 | Output | Alimenta |
 | --- | --- |
@@ -579,7 +669,8 @@ Le destinazioni fisse non sono valori predefiniti e non sono elencate.
 
 | Convenzione | Opzioni | Predefinito |
 | --- | --- | --- |
-| Esercizi | dal più vecchio; date verificate quando le voci consecutive le hanno: stesso mese e giorno un anno solare dopo, 28 febbraio dopo 29 febbraio, oppure entrambe fine mese (28 febbraio 2023, 29 febbraio 2024) | ordine assunto e riportato quando manca una data |
+| Esercizi | ordinati per `date`, in qualsiasi ordine forniti, e restituiti in ordine cronologico con le loro posizioni nell'input; esercizi consecutivi a distanza di un esercizio: stesso mese e giorno un anno solare dopo, 28 febbraio dopo 29 febbraio, oppure entrambe fine mese (28 febbraio 2023, 29 febbraio 2024) | l'unico ordine; una riga elenca le date e le loro posizioni nell'input |
+| Unità degli importi | `units`, `thousands` o `millions`, riportata; nessun importo è scalato | nessuna; la riga indica che nessuna unità è stata dichiarata |
 | Input mancante | output nullo, elencato in `diagnostics.not_computed` | mai zero, mai un errore |
 | Verifiche | esatte, solo quando entrambi i lati sono forniti | `not_checked` altrimenti |
 | Schema | `ordinary`, `abridged`, `micro_entity` | riportato; nessun numero ne dipende |
@@ -624,7 +715,10 @@ TFR entro quanto resta di B9. Forma riclassificata: operating working capital, c
 funds invested, posizione finanziaria netta (rispetto alla sua composizione e alle sue scadenze)
 e total sources rispetto alle loro componenti, e total funds invested = total sources; MOL,
 reddito operativo aziendale, risultato prima delle imposte e utile netto rispetto alla loro
-derivazione secondo l'Appendice B.2, e value added e reddito operativo rispetto alla loro.
+derivazione secondo l'Appendice B.2, e value added e reddito operativo rispetto alla loro; il
+totale attivo del blocco degli importi correnti e non correnti rispetto a immobilizzazioni +
+attivo corrente, e le sue rimanenze rispetto a quelle dell'operating working capital, quando
+entrambi i lati sono forniti.
 
 I livelli del conto economico civilistico sono costruiti con le stesse voci dei suoi totali,
 quindi il risultato prima delle imposte è uguale ad A − B ± C ± D e l'utile netto alla voce 21,
@@ -649,11 +743,11 @@ riserve (A.VI), in modo che i totali quadrino esattamente.
 
 | Codice | Quando |
 | --- | --- |
-| `FM-E001` | Entrambe le forme in una voce; date non distanti un esercizio o dalla più recente; un importo negativo dove lo schema non lo prevede (compreso un importo di un leasing); un override di un altro aggregato; `beyond_one_year` su una parte `quasi_equity` di una ripartizione; una lista `amounts` di lunghezza diversa; un'etichetta, un motivo o un `related_non_operating_asset` vuoti; una rettifica su un esercizio riclassificato; una rettifica `non_recurring` di D18 o D19; una rettifica `investing` di un aggregato diverso da A5 o B14; un `interest_cost` su un fondo debt-like diverso dal TFR, di lunghezza diversa, o per un esercizio in cui la rettifica non si applica; un campo o un valore sconosciuti |
+| `FM-E001` | Entrambe le forme in una voce; un esercizio senza data quando ce n'è più di uno (`missing`); due esercizi con la stessa data (`conflict`); esercizi consecutivi, in ordine di data, non distanti un esercizio; una voce di rettifica la cui `date` non corrisponde a nessun esercizio (`enum`), senza `date` quando gli esercizi sono datati (`missing`), con una `date` quando l'unico esercizio non ne ha (`conflict`), o che ripete `kind`, `label` e `date` di un'altra (`duplicate`); un importo negativo dove lo schema non lo prevede (compresi un importo di un leasing e ogni importo del blocco degli importi correnti e non correnti); un override di un altro aggregato; `beyond_one_year` su una parte `quasi_equity` di una ripartizione; un'etichetta, un motivo o un `related_non_operating_asset` vuoti; una rettifica su un esercizio riclassificato; una rettifica `non_recurring` di D18 o D19; una rettifica `investing` di un aggregato diverso da A5 o B14; un `interest_cost` su un fondo debt-like diverso dal TFR; un elemento `null` di una lista; un campo o un valore sconosciuti |
 | `FM-E008` | Overflow aritmetico (input molto al di fuori di un intervallo realistico) |
 | `FM-E009` | Una data inesistente o fuori dall'intervallo 1900-2199 |
 | `FM-E012` | Difetto: total funds invested diverso dalle fonti di un esercizio civilistico con tutte le voci fornite; una riconciliazione con A − B che non quadra; il risultato riclassificato diverso da quello civilistico per una causa diversa dai leasing |
-| `FM-E026` | Una relazione del bilancio non quadra; total funds invested di un esercizio civilistico diverso dalle fonti una volta contate le voci separate considerate pari a zero (indicate nel messaggio); una rettifica, o la rivalutazione del TFR, supera quanto resta nella sua voce di origine; B10 c, o in sua assenza B10 a e b, supera il gruppo B10 a-c a cui appartiene; oppure la parte corrente di una passività per leasing supera la passività |
+| `FM-E026` | Una relazione del bilancio non quadra, compresi il totale attivo e le rimanenze di un blocco riclassificato degli importi correnti e non correnti; total funds invested di un esercizio civilistico diverso dalle fonti una volta contate le voci separate considerate pari a zero (indicate nel messaggio); una rettifica, o la rivalutazione del TFR, supera quanto resta nella sua voce di origine; B10 c, o in sua assenza B10 a e b, supera il gruppo B10 a-c a cui appartiene; oppure la parte corrente di una passività per leasing supera la passività |
 
 ## Limiti e note di prassi
 
@@ -705,7 +799,7 @@ arrotondamento.
   un caso per ogni tipo di rettifica, crediti verso soci per versamenti ancora dovuti, dividendi
   deliberati, la rappresentazione di un leasing, le svalutazioni con entrambe le
   classificazioni, un esercizio in perdita, gli ammortamenti raggruppati, date in anni
-  bisestili e di fine mese, la forma riclassificata dello stesso bilancio, un caso `FM-E026` per
+  bisestili e di fine mese, esercizi forniti dal più recente, la forma riclassificata dello stesso bilancio, un caso `FM-E026` per
   relazione con il suo gemello non verificato, e gli errori di input), i cui valori attesi
   provengono da `scripts/reference_statements.py`, un riferimento decimale esatto a 50 cifre
   scritto dalle appendici di SPEC-0005 senza leggere il motore; la sua sezione sul conto
@@ -716,6 +810,11 @@ arrotondamento.
   ripartizioni dei debiti verso soci per finanziamenti con scadenze, le posizioni finanziarie
   nette riclassificate fornite per parti, ogni tipo di rettifica e la scrittura doppia del
   leasing.
+- Test del contratto della versione 3 (`crates/fairmark-core/tests/statements_v3.rs`): ogni
+  permutazione di esercizi datati dà lo stesso valore; una rettifica si applica solo
+  all'esercizio della sua data; un nodo fornito come un solo decimale dà lo stesso risultato del
+  suo `total`; ogni `amounts_unit` dà gli stessi numeri; il blocco riclassificato degli importi
+  correnti e non correnti, con ogni parte, con una parte mancante e senza il blocco.
 - Proprietà in Rust: total funds invested è uguale alle fonti; il reddito operativo aziendale è
   uguale a reddito operativo + investing result; il risultato prima delle imposte ad A − B ± C ±
   D; l'utile netto alla voce 21; le riconciliazioni quadrano; la classificazione `operating` non

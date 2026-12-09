@@ -273,7 +273,7 @@ rebase, never merged by hand.
   edition of every page through `/translate` [R30 to R32]
   - [x] English: fragment `changes/263.breaking.md`
   - [ ] Regenerated references, checked by T47
-  - [ ] Italian edition through `/translate`
+  - [x] Italian edition through `/translate`
 
 ### Verification
 - [ ] T47 `uv run just generate`, `uv run just check`, `uv run just docs`;
