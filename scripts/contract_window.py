@@ -882,7 +882,8 @@ AUTHORISED: dict[str, tuple[str, set[str]]] = {
         },
     ),
     "tests/golden/statements.reorganise/error-adjustment-on-reclassified.yaml": (
-        "R22: an entry on a reclassified year is refused as a whole, at the entry",
+        "G1 restatement authorised on 2026-12-06; R22: an entry on a reclassified year is "
+        "refused as a whole, at the entry; no expected value of the file changes",
         {
             "tests/golden/statements.reorganise/error-adjustment-on-reclassified.yaml: error: "
             '{"code": "FM-E001", "errors": ["FM-E001 /adjustments/0/amount requires"]} -> '
