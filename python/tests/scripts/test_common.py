@@ -7,8 +7,6 @@ Imported by name, as the scripts import it: a second copy of the module would ca
 from __future__ import annotations
 
 import json
-import os
-import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -64,7 +62,7 @@ def test_origin_repo(repo: Path) -> None:
         _common.origin_repo(repo)
 
 
-# ---- gh api, through a stand-in `gh` on PATH that records its arguments and standard input
+# ---- gh api, through a stand-in `gh` that records its arguments and standard input
 
 
 @pytest.fixture
@@ -88,8 +86,8 @@ sys.exit(status)
 """,
         encoding="utf-8",
     )
-    script.chmod(script.stat().st_mode | stat.S_IEXEC)
-    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    # Run through the interpreter, so that the stand-in works on Windows too.
+    monkeypatch.setattr(_common, "GH", (sys.executable, str(script)))
     answer(tmp_path, "")
     return tmp_path
 

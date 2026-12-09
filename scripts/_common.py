@@ -101,6 +101,11 @@ class GhApiError(RuntimeError):
         return lines[0] if lines else "no reason given"
 
 
+# The GitHub CLI, as a command line prefix. The tests replace it with a Python stand-in, which
+# runs the same way on every operating system (a script on PATH is not found on Windows).
+GH: tuple[str, ...] = ("gh",)
+
+
 def gh_api(
     path: str,
     method: str = "GET",
@@ -114,7 +119,7 @@ def gh_api(
     standard input. A failure raises `GhApiError`.
     """
     shown = [path] if method == "GET" and not fields else ["-X", method, path]
-    cmd = ["gh", "api", *shown]
+    cmd = [*GH, "api", *shown]
     for key, value in (fields or {}).items():
         cmd += ["-f", f"{key}={value}"]
     if payload is not None:
