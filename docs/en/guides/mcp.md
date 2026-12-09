@@ -18,6 +18,9 @@ Or install it in an environment with the `mcp` extra, `pip install "fairmark[mcp
 `"command": "fairmark-mcp"`. A plain `pip install fairmark` also installs the command, but
 without the extra it stops at once with the install command above.
 
+For Claude Desktop, an extension installed from one file, without this configuration, is
+described in [Claude Desktop extension](claude-desktop.md), with its current status.
+
 ## HTTP mode (n8n and remote clients)
 
 ```bash
