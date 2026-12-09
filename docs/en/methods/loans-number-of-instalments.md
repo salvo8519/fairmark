@@ -5,6 +5,10 @@ whole number of instalments and the amount of the last instalment that brings th
 outstanding balance exactly to zero. Use it when the borrower can afford a given instalment
 and the question is how long the loan lasts.
 
+Method version: 2. Version 2 changes the contract, not the numbers: `null` is read as not given,
+decimal strings follow the number grammar published in the input schema and it marks the amount
+fields with `x-fairmark-unit`. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
+
 ## Formula
 
 With the periodic rate $i$, the principal $P$ and the instalment $A$:

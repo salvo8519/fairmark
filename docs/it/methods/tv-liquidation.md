@@ -1,6 +1,6 @@
 ---
 source: methods/tv-liquidation.md
-source_hash: 27c680e3ffaa
+source_hash: 0f4b17a7c36a
 ---
 # Valore terminale di liquidazione (`tv.liquidation`)
 
@@ -11,6 +11,11 @@ separabili. Ogni voce compare in `explain` con la sua etichetta, così il valore
 voce per voce. L'approccio è un input obbligatorio: `equity` quando le passività elencate
 includono il debito finanziario (il valore è un equity value), `enterprise` quando lo escludono
 (un enterprise value); non esiste un default.
+
+Versione del metodo: 2. La versione 2 modifica il contratto, non i numeri: `null` è letto come
+non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
+input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione
+dalla 0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 

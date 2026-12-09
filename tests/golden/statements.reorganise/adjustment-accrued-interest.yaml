@@ -71,10 +71,10 @@ input:
     derivative_liabilities: financial_liability
   adjustments:
   - kind: accrued_interest
+    date: '2024-12-31'
     label: Accrued interest on bank loans
     reason: Interest accrued on the bank loans of payables D, part of the cost of debt
-    amounts:
-    - '8000'
+    amount: '8000'
 expect:
   /years/0/balance_sheet/operating/operating_fixed_assets: '1020000'
   /years/0/balance_sheet/operating/operating_working_capital: '688000'

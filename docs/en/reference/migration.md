@@ -1,0 +1,275 @@
+# Migration from 0.1.0-alpha.1
+
+Version 0.1.0-alpha.1 published the first contracts of Fairmark: an input and an output schema
+for every method version, and version 1 of the result envelope. Three contract changes were
+collected after it into one window, so that a client migrates once: `null` read as "not given"
+with one number grammar, one catalogue of error and warning codes, and the statements contract
+of `statements.reorganise` version 3.
+
+No computed number changes. The same values, given in a form both versions accept, give the
+same `value` in both versions. What changes is what an input may contain, how the result
+describes itself and the shape of `statements.reorganise`.
+
+The published snapshots of 0.1.0-alpha.1 are immutable, so every method whose input or output
+schema changes takes exactly one new version, and that version carries every change of the
+window. The earlier snapshots stay in `schemas/`, listed in `schemas/index.json`.
+
+## Versions
+
+| Method | 0.1.0-alpha.1 | Now | Input | Output |
+| --- | --- | --- | --- | --- |
+| `analysis.goal_seek` | 2 | 3 | changed | unchanged |
+| `analysis.scenarios` | 2 | 3 | changed | changed (code constraint) |
+| `analysis.sensitivity` | 2 | 3 | changed | changed (code constraint) |
+| `analysis.tornado` | 2 | 3 | changed | unchanged |
+| `coc.beta_peers`, `coc.beta_relever`, `coc.cost_of_debt`, `coc.cost_of_equity`, `coc.wacc` | 1 | 2 | changed | unchanged |
+| `dates.schedule` | 1 | 1 | unchanged | unchanged |
+| `dates.year_fraction` | 1 | 1 | unchanged | unchanged |
+| `dcf.fcfe` | 1 | 2 | changed | unchanged |
+| `dcf.fcff` | 3 | 4 | changed | unchanged |
+| `dcf.free_cash_flows` | 2 | 3 | changed | unchanged |
+| `loans.amortisation_schedule`, `loans.instalment`, `loans.number_of_instalments` | 1 | 2 | changed | unchanged |
+| `rates.convert`, `rates.real_nominal` | 1 | 2 | changed | unchanged |
+| `ratios.capital_structure`, `ratios.covenants`, `ratios.debt_service`, `ratios.liquidity`, `ratios.profitability`, `ratios.working_capital` | 3 | 4 | changed | unchanged |
+| `series.project` | 1 | 2 | changed | unchanged |
+| `statements.reorganise` | 2 | 3 | changed (breaking) | changed (breaking) |
+| `tv.compare` | 2 | 3 | changed | unchanged |
+| `tv.exit_multiple`, `tv.gordon`, `tv.h_model`, `tv.limited_horizon`, `tv.liquidation`, `tv.normalised_income`, `tv.value_driver` | 1 | 2 | changed | unchanged |
+| `tvm.annuity`, `tvm.future_value`, `tvm.mirr`, `tvm.perpetuity`, `tvm.present_value`, `tvm.xnpv` | 1 | 2 | changed | unchanged |
+| `tvm.irr` | 3 | 4 | changed | unchanged |
+| `tvm.npv`, `tvm.xirr` | 2 | 3 | changed | unchanged |
+| Result envelope | 1 | 2 | not applicable | changed |
+| Code catalogue schema, `schemas/codes/v1.json` | none | 1 | not applicable | new |
+
+The input change of every method except `statements.reorganise` widens what the schema
+accepts: an input valid in the earlier version is valid in the new one and gives the same
+value. `dates.schedule` and `dates.year_fraction` have no decimal field, and the optional
+fields of `dates.schedule` already admitted `null`, so they keep version 1.
+
+The method version of a result is in `meta.method_version`; `fm.methods()` and
+`fairmark methods` list the current version of every method.
+
+## Changes for every method
+
+### `null` is the same as absent
+
+- An optional field given as `null` is read as not given, at every depth. A field with a
+  documented default takes it and is listed in `meta.defaults_applied`, as for an absent key.
+- A required field given as `null` is `FM-E001` with `reason` `missing` at its pointer, not
+  `type`.
+- An element of an array given as `null` is `FM-E001` with `reason` `type` at the element's
+  pointer: a position in a list cannot be "not given". This applies to
+  `statements.reorganise` too, whose `null` per-year amounts are replaced by dated entries (see
+  [below](#statementsreorganise-version-3)).
+- `meta.input_hash` is the same for an input with a `null` member and for the same input
+  without the key.
+
+What to change: nothing, if the client already omits optional fields. A client that sends
+`null` for every optional field, as the strict tool modes of several providers do, no longer
+needs to remove them.
+
+### One number grammar
+
+- Every decimal field of every new input schema publishes the `pattern`
+  `^-?\d+(\.\d+)?([eE][+-]?\d+)?$`, the grammar the engine reads (ADR 0014 G7). The earlier
+  snapshots published `[eE]\d+`, without the sign of the exponent, although the engine accepted
+  it: a client validating against the new schemas and the engine now accept the same strings.
+- Under the standard format, a decimal string with a comma or with more than one point
+  (`"1.000,5"`, `"1.000.000"`) is `FM-E001` `type` at its pointer. The `fix` gives the value
+  rewritten (`write 1000.5 for 1.000,5`) and names the Italian number format.
+- Under the standard format, a decimal string of an amount field written as one Italian
+  thousands group (`"12.500"`, `"1.000"`) is read as written (12.5, 1) and raises the new
+  warning `FM-W018`, which gives the Italian reading (12500, 1000). A rate, a beta, a multiple,
+  a factor or a count never raises it, and neither does a JSON number.
+
+What to change: write decimals with a point and no thousands separator, or declare the number
+format (next section). Treat `FM-W018` as a prompt to check the amount.
+
+### Declared number format
+
+`number_format` is a run option, not a field of any method schema: `standard` (the default)
+or `it`. It is passed per call in Python (`number_format="it"`) and on the command line
+(`--number-format it`), and fixed at configuration for the function-calling tools and the MCP
+server. Under `it`, `"12.500"` is 12500 and `"1.000,5"` is 1000.5. The values read, the result
+and `meta.input_hash` are the same as for the same values written in the standard format.
+Results are always written in the standard format. See [number formats](number-formats.md).
+
+What to change: nothing, unless the client copies figures written in the Italian format; then
+declare `it` instead of rewriting them.
+
+### Input schemas: nullable fields, defaults and amount fields
+
+Every new input schema:
+
+- admits `null` in the type of every property that is not required;
+- carries the `default` keyword with the real default of every defaulted field, and never a
+  `default` that holds `null`. For example `timing` of `dcf.fcff` and `dcf.fcfe` now publishes
+  `"default": "end_of_period"`, and `reserve_balance` of `ratios.debt_service` publishes
+  `"default": "0"`. Two defaults depend on the input and are stated in the field's description
+  instead: `periods` of a stage of `dcf.fcff` and `dcf.fcfe`, and `net_financial_position` of
+  `dcf.fcff`, whose default is the amount zero while the field is an object;
+- marks every decimal field whose unit is a currency amount with the annotation
+  `x-fairmark-unit: "amount"`. It constrains nothing; it tells a client or an agent which fields
+  are amounts, the same fields on which `FM-W018` can be raised. The function-calling tools keep
+  the mark in the default profile and remove it in the portable profile, where the field
+  description states the unit.
+
+What to change: a client that generates forms or tool schemas from the input schemas can read
+the defaults and the amount marks from them. A client that rejected unknown schema keywords
+must accept `x-fairmark-unit`.
+
+### Python floats
+
+A Python `float` given to `fairmark.run`, `fairmark.run_json` or a method helper raises warning
+`FM-W017` at its pointer, as function calling, the MCP server and LangChain already did. The
+value is still read from its shortest decimal text, so no number changes.
+
+What to change: pass `Decimal` values or strings for amounts and rates. See
+[warning codes](warnings.md).
+
+### Result envelope version 2
+
+- `meta.envelope_version` is `2`.
+- `meta.number_format` is new and always present: the format the input was read in,
+  `standard` when the option is not given. It is not an input field, so it is not in
+  `meta.defaults_applied` and does not enter `meta.input_hash`.
+- Every error and warning `code` is constrained by its pattern, `^FM-E[0-9]{3}$` or
+  `^FM-W[0-9]{3}$`, and annotated with `x-fairmark-codes: "urn:fairmark:schema:codes"`, which
+  names the code catalogue. The same constraint applies to the `{code, message}` cells of
+  `analysis.sensitivity` and `analysis.scenarios`. The enumeration of every code is in
+  `schemas/codes/v1.json`; the envelope does not refer to a fixed list, so a client still
+  accepts a code it does not know.
+
+What to change: a client that checks `meta.envelope_version` accepts `2`. A client that
+validates results uses `schemas/envelope/v2.json`.
+
+### Code catalogue
+
+Every error and warning code has one entry in a catalogue that the engine provides:
+`fairmark codes`, `fairmark.codes()`, the tool `fairmark_codes` and the MCP resources
+`fairmark://codes`. Two codes are new: error `FM-E028` (a catalogue code that does not exist)
+and warning `FM-W018`. See [error codes](errors.md#the-code-catalogue).
+
+### Input hash of an analysis
+
+The `base_input` of `analysis.goal_seek`, `analysis.sensitivity`, `analysis.scenarios` and
+`analysis.tornado` is read with the schema of its method before hashing, as every other input
+is. The same values written as JSON numbers or strings, in either number format, give one
+`meta.input_hash`. The hash of an analysis therefore differs from the one 0.1.0-alpha.1 gave
+for the same input; its values do not.
+
+### Verifying a saved result
+
+`fairmark verify` re-reads the input in the format that the saved result records in
+`meta.number_format`. A result of envelope version 1 records none and is read in the standard
+format. A result of an analysis or of `statements.reorganise` saved with 0.1.0-alpha.1 does
+not verify against the new versions, because its hash, and for statements its input shape,
+changed: verify it with the release that produced it.
+
+## `statements.reorganise` version 3
+
+This is the one breaking change of the window. Each point below lists what a client must
+change. The [methodology page](../methods/statements-reorganise.md) describes version 3 in
+full.
+
+### Years: dated, in any order
+
+- With more than one year, every year gives its `date` (the balance sheet date, ISO 8601).
+  An undated year is `FM-E001` `missing` at `/years/<i>/date`. A single year may omit it.
+- The years may be given in any order, for example current year first as a filing prints
+  them. The engine sorts them by date; two years with the same date are `FM-E001` `conflict`.
+  Consecutive years in date order must still be one financial year apart.
+- `value.years` is in chronological order. Each year carries the new field `input_pointer`,
+  its position in the input (`/years/<i>`). Pointers into the input keep the positions given;
+  pointers into the result (`/value/years/<k>`) use the chronological positions.
+- One line of `explain.conventions` lists the dates in order with their input positions.
+
+What to change: add `date` to every year of a multi-year input. Read the years of the result
+in order, or match them by `date` or `input_pointer`, not by the position given.
+
+### Adjustments: one flat entry per adjustment and year
+
+Version 2 gave each adjustment once, with `amounts`, a list aligned by position with `years`,
+`null` where it did not apply. Version 3 gives one entry per adjustment and year, keyed by the
+year's `date`:
+
+```json
+"adjustments": [
+  {"kind": "operating_cash", "date": "2024-12-31", "label": "Till cash",
+   "reason": "Cash needed to run the business", "amount": "40"},
+  {"kind": "operating_cash", "date": "2023-12-31", "label": "Till cash",
+   "reason": "Cash needed to run the business", "amount": "30"}
+]
+```
+
+- `amount` replaces `amounts`. A year with no entry has no such adjustment.
+- A `lease` gives its seven amounts (`asset`, `liability`, `liability_current`, `prepayment`,
+  `payments`, `depreciation`, `interest`) as fields of the entry, not as one object per year.
+- `interest_cost` of a `debt_like_provision` is one optional amount of the entry, not a second
+  list.
+- `label` and `reason` are repeated in the entry of each year.
+- An entry whose `date` matches no year is `FM-E001` `enum`, with the dates of the years in
+  `expected`. Two entries with the same `kind`, `label` and `date` are `FM-E001` `duplicate`.
+  With dated years, an entry without `date` is `FM-E001` `missing`; with a single undated year,
+  entries omit `date`, and an entry with one is `FM-E001` `conflict`.
+
+What to change: write one entry per year in place of each `amounts` list, and drop the years
+whose amount was `null`.
+
+### Applied adjustments: `input_pointer` replaces `index`
+
+Each entry of `adjustments_applied` names its adjustment by `input_pointer`
+(`/adjustments/<k>`) instead of `index`. A pointer to an amount of an adjustment, in the
+`source_pointers` of the reconciliations and in error reports, names the field of the entry:
+`/adjustments/<k>/amount`, `/adjustments/<k>/<lease field>` or
+`/adjustments/<k>/interest_cost`, in place of `/adjustments/<k>/amounts/<i>` and
+`/adjustments/<k>/interest_cost/<i>`.
+
+What to change: read `input_pointer` where the client read `index`, and the new source
+pointers in the reconciliations.
+
+### A total written as one number
+
+A node with a total and parts may be given as one decimal, read as `{"total": <decimal>}`:
+`"receivables": "950000"`. The nodes are `intangible_assets`, `tangible_assets`,
+`receivables`, `prepayments_and_accrued_income`, `equity`, `provisions`,
+`employee_severance_indemnity`, `payables` with its `financial_debt` and `shareholder_loans`,
+and `accruals_and_deferred_income` of the statutory balance sheet;
+`depreciation_and_write_downs` of the statutory income statement; `operating_working_capital`
+and `net_financial_position` of the reclassified balance sheet. Errors,
+diagnostics and `aggregate_pointer` then name the node as sent (`/.../receivables`), not
+`/.../receivables/total`. Both spellings give the same `meta.input_hash`. A part of a node
+given as one decimal is still named by its pointer inside the node, in `meta.defaults_applied`
+and in `missing_any_of` (`/.../receivables/beyond_one_year`); to give that part, write the node
+as an object.
+
+What to change: nothing; the object form is still accepted.
+
+### `amounts_unit`
+
+The optional root field `amounts_unit` (`units`, `thousands` or `millions`) states the unit of
+every amount of the input and the result. It is echoed in `value.amounts_unit`, `null` when not
+given, and in one line of `explain.conventions`. No amount is ever scaled.
+
+What to change: nothing; give it when the statements are presented in thousands or millions.
+
+### Reclassified years: the current and non-current block
+
+A reclassified balance sheet accepts the optional block `current_non_current`, with the fields
+of the result's block (`fixed_assets`, `current_assets`, `inventories`, `cash`, `total_assets`,
+`current_liabilities`, `non_current_liabilities`), each zero or more. The block is computed
+from the amounts given, and its total assets and inventories are checked. Without the block,
+its outputs are listed in `diagnostics.not_computed` with `reason_code` `missing_input` and the
+pointer of the block, where version 2 listed them as `not_applicable`: the reclassified form
+can now supply them. The composition of the net financial position stays `not_applicable` in a
+reclassified year.
+
+What to change: a client that read `not_applicable` as "never available" for these outputs
+reads `missing_input` and may give the block.
+
+### Defaults published in the schema
+
+`treatments.write_downs_of_receivables` and `treatments.write_downs_of_fixed_assets` publish
+`"default": "operating"`. The items taken as zero when not given (subscribed capital unpaid,
+the "of which" parts, and the separate lines D and E presented within another aggregate)
+publish `"default": "0"`. When each default applies, and how it is reported, does not change.

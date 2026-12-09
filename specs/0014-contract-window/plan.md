@@ -315,7 +315,8 @@ All in `crates/fairmark-core/src/statements/` (scope `statements`).
   repeated `kind`, `label` and `date` is `duplicate`. `AppliedAdjustment.index` is replaced by
   `input_pointer` (`/adjustments/<k>`); source pointers become `/adjustments/<k>/amount` (and
   `/adjustments/<k>/<lease field>`, `/adjustments/<k>/interest_cost`).
-- **Shorthand (R24).** One generic deserialiser, `TotalOrParts<T>`, used by the nine node types:
+- **Shorthand (R24).** One generic deserialiser, `TotalOrParts<T>`, used by every node type with a total
+  and parts (eleven):
   a decimal at the node is read as `{"total": <decimal>}`; the schema of the node is `anyOf`
   decimal or object. The canonical input serialises the object form, so both spellings hash the
   same. Pointers that name the total in errors, diagnostics and `aggregate_pointer` name the node
@@ -593,3 +594,22 @@ Taken by the maintainer on the open points of this plan. Each is applied in the 
   units" to the three descriptions with the version bump and removes the exception. The other
   fields of the "uncertain" list of `inventory.md` take the unit of another field (the variable
   of an analysis, the output of a goal seek, the series of `series.project`) and stay unmarked.
+- **P20. Input hash of an analysis (R37):** decided by the maintainer on 6 December 2026. The
+  hash of an analysis is computed on the values read, as for every other method: `base_input`
+  is read with the schema of its method before hashing, so the same values written as JSON
+  numbers or strings, in either number format, give one hash. The hashes of the analyses change
+  once, in PR 4, together with their version; no value changes.
+- **P21. Rules made explicit during PR 4:** decided by the maintainer on 6 December 2026, with
+  the criterion that the platform stays stable, follows financial practice and lets an agent or
+  an analyst correct its own input. A reclassified year without the `current_non_current` block
+  reports its outputs `missing_input` (R26): `not_applicable` would say that no input could
+  supply them, which is no longer true in v3. The golden case
+  `diagnostics-reclassified-checks-and-not-applicable.yaml` changes accordingly, authorised on
+  the same day for that file. The rules on undated and dated entries (R22), the sign of the
+  block and its two checks (R26) and the two defaults without a keyword (R6) are written into
+  the spec. AC14 and AC16 are rewritten so that they agree with R21 and R24. The golden case
+  `error-dates-newest-first.yaml`, valued in v3, is restated as `dates-newest-first.yaml`.
+- **G1 execution (T42):** on 6 December 2026 the maintainer authorised the orchestrator to apply
+  the restatement of the golden files approved under G1, file by file with `compare`, recording
+  the authorisation in the commit and the pull request (AGENTS.md, "How an approved golden
+  change is made").

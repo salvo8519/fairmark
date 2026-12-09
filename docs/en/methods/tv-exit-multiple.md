@@ -8,6 +8,10 @@ Given the rate and the next flow on the same basis, the method also reports the 
 growth that the multiple implies, which makes a market assumption comparable with a growth
 assumption.
 
+Method version: 2. Version 2 changes the contract, not the numbers: `null` is read as not given,
+decimal strings follow the number grammar published in the input schema and it marks the amount
+fields with `x-fairmark-unit`. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
+
 ## Formula
 
 $$

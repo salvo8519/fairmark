@@ -269,14 +269,17 @@ impl JsonSchema for WarningCode {
 
     /// A pattern, not an enumeration: a code added by a later release is additive (ADR 0014
     /// G8), and clients accept codes they do not know.
+    /// It names the catalogue (SPEC-0014 R18) with `x-fairmark-codes`, which constrains nothing.
     fn json_schema(_: &mut SchemaGenerator) -> Schema {
-        schemars::json_schema!({
-            "type": "string",
-            "pattern": "^FM-W[0-9]{3}$",
-            "description": "The code of a warning: FM-W and three digits, documented in \
-                docs/en/reference/warnings.md, never reused or renumbered. Clients accept codes \
-                they do not know."
-        })
+        let mut schema = crate::codes::code_schema(crate::codes::CodeKind::Warning);
+        schema.insert(
+            "description".to_owned(),
+            "The code of a warning: FM-W and three digits, documented in \
+             docs/en/reference/warnings.md, never reused or renumbered. Clients accept codes \
+             they do not know."
+                .into(),
+        );
+        schema
     }
 }
 

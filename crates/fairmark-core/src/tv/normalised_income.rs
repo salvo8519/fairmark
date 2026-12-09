@@ -155,7 +155,7 @@ impl Method for NormalisedIncome {
     const DESCRIPTION: &'static str =
         "Terminal value at the horizon N as a normalised income capitalised at a rate i, R / i, \
         or R / (i − g) with growth (Italian practice).";
-    const VERSION: &'static str = "1";
+    const VERSION: &'static str = "2";
     type Input = NormalisedIncomeInput;
     type Output = NormalisedIncomeOutput;
 

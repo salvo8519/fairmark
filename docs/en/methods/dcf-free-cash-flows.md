@@ -9,7 +9,10 @@ amounts per period, not discounted: discounting them is the job of the DCF,
 which also accept the same lines in a `given` stage. Reclassifying the statutory statements
 into these lines is a separate step.
 
-Method version: 2. Status: preview.
+Method version: 3. Version 3 changes the contract, not the numbers: `null` is read as not given,
+decimal strings follow the number grammar published in the input schema, the input schema
+publishes the defaults and it marks the amount fields with `x-fairmark-unit`. See the
+[migration from 0.1.0-alpha.1](../reference/migration.md). Status: preview.
 
 ## Formula
 

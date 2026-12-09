@@ -844,7 +844,7 @@ impl Method for FreeCashFlows {
         adjustments; FCFE when interest expense and net borrowing are given. Not discounted.";
     // Version 2: the interest tax shield of the `zero` treatment is limited to the taxable income
     // available (SPEC-0001 Decision 22).
-    const VERSION: &'static str = "2";
+    const VERSION: &'static str = "3";
     type Input = FreeCashFlowsInput;
     type Output = FreeCashFlowsOutput;
 

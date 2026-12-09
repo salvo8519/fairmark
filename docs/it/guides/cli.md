@@ -1,6 +1,6 @@
 ---
 source: guides/cli.md
-source_hash: 77d77f4c35f0
+source_hash: 938063e1583b
 ---
 # Riga di comando
 
@@ -46,8 +46,10 @@ dell'altro tipo, come `fairmark codes --errors FM-W001`, termina con `1` e `FM-E
 
 `--number-format it` legge le stringhe decimali dell'input nel formato italiano (vedi
 [formati numerici](../reference/number-formats.md)); senza, sono lette nel formato standard.
-`fairmark verify` non accetta ancora l'opzione: verificare un risultato calcolato con il formato
-standard.
+`fairmark verify` non accetta opzioni: rilegge l'input nel formato che il risultato salvato
+registra in `meta.number_format`, quindi un risultato calcolato con `--number-format it` è
+verificato con `it`. Un risultato della versione 1 dell'envelope non registra alcun formato ed è
+letto nel formato standard.
 
 Esempio di input:
 
@@ -78,6 +80,13 @@ una nuova versione del metodo (vedi
 [versioni dei metodi](https://salvo8519.github.io/fairmark/project/releases/#method-versions),
 in inglese). Un valore aggiunto a un'enumerazione di output non è una modifica incompatibile:
 un client accetta i valori enumerati che non conosce.
+
+Lo schema di input (`fairmark schema <method>`) contrassegna ogni campo decimale che contiene un
+importo in unità monetarie con `x-fairmark-unit: "amount"`, ammette `null` per ogni campo non
+obbligatorio e indica ogni valore predefinito documentato nella parola chiave `default`. I codici
+di errore e di avvertenza nello schema dell'envelope hanno il pattern `^FM-E[0-9]{3}$` o
+`^FM-W[0-9]{3}$` e l'annotazione `x-fairmark-codes`, che indica il [catalogo dei
+codici](../reference/errors.md#il-catalogo-dei-codici).
 
 Un campo che contiene l'input o l'output di un altro metodo, come `solved_input` e `inner_value`
 di `analysis.goal_seek`, riporta `x-fairmark-input-of` o `x-fairmark-output-of`: un JSON pointer

@@ -1,6 +1,6 @@
 ---
 source: methods/loans-instalment.md
-source_hash: 1190203a1246
+source_hash: 865e5da26874
 ---
 # Rata di un finanziamento (`loans.instalment`)
 
@@ -8,6 +8,11 @@ Restituisce la rata costante di un finanziamento a partire dal capitale, dal tas
 delle rate e dal momento di pagamento, con un balloon facoltativo rimborsato insieme all'ultima
 rata e un arrotondamento facoltativo della rata. Si usa per inserire un nuovo debito bancario
 in un business plan o per verificare la rata indicata da un finanziatore.
+
+Versione del metodo: 2. La versione 2 modifica il contratto, non i numeri: `null` è letto come
+non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
+input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione
+dalla 0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 

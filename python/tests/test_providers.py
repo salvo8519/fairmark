@@ -163,4 +163,4 @@ def test_results_report_the_method_status() -> None:
     assert out["meta"]["evaluated_method_status"] == "preview"
     assert "Evaluated method dcf.fcff is preview" in " ".join(out["explain"]["conventions"])
     inner = fm.run("dcf.fcff", case["input"]["base_input"])
-    assert inner.meta["method_status"] == "preview" and inner.meta["method_version"] == "3"
+    assert inner.meta["method_status"] == "preview" and inner.meta["method_version"] == "4"

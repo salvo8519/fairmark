@@ -1,6 +1,6 @@
 ---
 source: methods/analysis-goal-seek.md
-source_hash: 9cfd7a3cd69c
+source_hash: a0bc9290d7a3
 ---
 # Ricerca obiettivo (`analysis.goal_seek`)
 
@@ -15,6 +15,12 @@ rieseguirlo.
 La ricerca obiettivo (goal seek) è un metodo di analisi: valuta un altro metodo tramite il
 registro (vedi [Metodi di analisi](../concepts/analysis.md)). Non può valutare un altro metodo
 di analisi.
+
+Versione del metodo: 3. La versione 3 modifica il contratto, non i numeri: `null` è letto come
+non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
+input, lo schema di input pubblica i valori predefiniti e `meta.input_hash` è calcolato sui
+valori di `base_input` così come letti. Vedi la [migrazione dalla
+0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 

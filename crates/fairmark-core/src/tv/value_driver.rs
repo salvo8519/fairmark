@@ -187,7 +187,7 @@ impl Method for ValueDriver {
         "Terminal value at the horizon N with growth earned by reinvesting g / RONIC of NOPAT: \
         NOPAT_{N+1} × (1 − g / RONIC) / (r − g); reports the reinvestment rate and whether \
         growth creates value.";
-    const VERSION: &'static str = "1";
+    const VERSION: &'static str = "2";
     type Input = ValueDriverInput;
     type Output = ValueDriverOutput;
 

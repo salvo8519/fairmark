@@ -1359,12 +1359,11 @@
         "adjustments": [
           {
             "kind": "non_operating_asset",
+            "date": "2024-12-31",
             "label": "Idle warehouse",
             "reason": "Vacant since 2023 and held for sale; not used by the business",
             "aggregate": "tangible_assets",
-            "amounts": [
-              "200000"
-            ]
+            "amount": "200000"
           }
         ]
       }

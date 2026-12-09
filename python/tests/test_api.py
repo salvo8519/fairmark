@@ -78,7 +78,7 @@ def test_names_and_versions_stay_text() -> None:
         output_pointers=["/npv"],
         cases={"2025": {"/rate": "0.05"}},
     )
-    assert r.inner_method["version"] == "2"
+    assert r.inner_method["version"] == "3"
     assert r.scenarios[0]["name"] == "2025"
     assert isinstance(r.scenarios[0]["value"][0]["value"], Decimal)
 
@@ -98,7 +98,7 @@ def test_existing_results_keep_their_shape() -> None:
     # A tv.compare row: the method id stays text, its output is converted.
     row = fm.tv.compare("0.1", "enterprise", [{"tv.gordon": {"growth": "0", "next_flow": 10}}])
     assert row.results[0]["method"] == "tv.gordon"
-    assert row.results[0]["method_version"] == "1"
+    assert row.results[0]["method_version"] == "2"
     assert row.results[0]["output"]["terminal_value"] == Decimal("100")
     # An analysis result: the inner method version stays text, the solution is a Decimal.
     seek = fm.analysis.goal_seek(
@@ -109,7 +109,7 @@ def test_existing_results_keep_their_shape() -> None:
         target="0",
         bracket=("0", "1"),
     )
-    assert seek.value["inner_method"]["version"] == "2"
+    assert seek.value["inner_method"]["version"] == "3"
     assert isinstance(seek.value["solution"], Decimal)
 
 

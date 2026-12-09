@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-xirr.md
-source_hash: c6b25cc6c36b
+source_hash: f8981742d111
 ---
 # Tasso interno di rendimento di flussi datati (`tvm.xirr`)
 
@@ -11,7 +11,11 @@ irregolari. L'algoritmo è deterministico, rifiuta gli input per i quali più di
 risolve l'equazione e dichiara se l'unicità del tasso restituito è dimostrata. Con i valori di
 default il risultato coincide con quello della funzione `XIRR` dei fogli di calcolo.
 
-Versione del metodo: 2. La versione 2 rifiuta un `guess` fuori dal dominio del tasso (guess
+Versione del metodo: 3. La versione 3 modifica il contratto, non i numeri: `null` è letto come
+non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
+input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione
+dalla 0.1.0-alpha.1](../reference/migration.md).
+La versione 2 rifiuta un `guess` fuori dal dominio del tasso (guess
 per periodo di capitalizzazione pari o inferiore a −100%) con `FM-E003` prima di ogni
 iterazione; la versione 1 ignorava un guess di questo tipo. I risultati per ogni altro guess
 non cambiano.

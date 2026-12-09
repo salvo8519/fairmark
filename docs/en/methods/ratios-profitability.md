@@ -5,6 +5,10 @@ ROS, the EBITDA and EBIT margins, the capital turnover and the decomposition of 
 factors and in the leverage form, each with its formula and the numbers substituted in the audit trail. A ratio that cannot be
 computed is reported as not defined with the reason, and the other ratios are still computed.
 
+Method version: 4. Version 4 changes the contract, not the numbers: `null` is read as not given,
+decimal strings follow the number grammar published in the input schema and it marks the amount
+fields with `x-fairmark-unit`. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
+
 ## Formula
 
 $$

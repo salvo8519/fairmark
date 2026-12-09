@@ -4,7 +4,10 @@ Discounts a periodic cash flow series to $t = 0$ at one rate per period. For flo
 dates use [`tvm.xnpv`](tvm-xnpv.md); for a different rate in each period or mid-period timing
 use [`tvm.present_value`](tvm-present-value.md).
 
-Method version: 2. Version 2 computes discount factors for negative rates from the reciprocal
+Method version: 3. Version 3 changes the contract, not the numbers: `null` is read as not given,
+decimal strings follow the number grammar published in the input schema and it marks the amount
+fields with `x-fairmark-unit`. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
+Version 2 computes discount factors for negative rates from the reciprocal
 of $1 + r$; only the last digits of results with negative rates differ from version 1.
 
 ## Formula

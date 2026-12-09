@@ -1,6 +1,6 @@
 ---
 source: methods/dcf-free-cash-flows.md
-source_hash: 8d8a91d9cc04
+source_hash: 1854381753b4
 ---
 # Costruzione dei flussi di cassa disponibili (`dcf.free_cash_flows`)
 
@@ -14,7 +14,11 @@ del DCF, [`dcf.fcff`](dcf-fcff.md) per il FCFF e [`dcf.fcfe`](dcf-fcfe.md) per i
 accettano entrambi le stesse voci in uno stage `given`. La riclassificazione dei bilanci
 civilistici in queste voci è un passaggio distinto.
 
-Versione del metodo: 2. Stato: anteprima.
+Versione del metodo: 3. La versione 3 modifica il contratto, non i numeri: `null` è letto come
+non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
+input, lo schema di input pubblica i valori predefiniti e contrassegna i campi di importo con
+`x-fairmark-unit`. Vedi la [migrazione dalla 0.1.0-alpha.1](../reference/migration.md). Stato:
+anteprima.
 
 ## Formula
 

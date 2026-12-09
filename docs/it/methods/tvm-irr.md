@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-irr.md
-source_hash: 146d97badcc3
+source_hash: 8a926a40dd16
 ---
 # Tasso interno di rendimento (`tvm.irr`)
 
@@ -11,7 +11,11 @@ restituito è dimostrata. Per flussi in date di calendario usa [`tvm.xirr`](tvm-
 dichiarare in modo esplicito i tassi di finanziamento e di reinvestimento usa
 [`tvm.mirr`](tvm-mirr.md).
 
-Versione del metodo: 3. La versione 3 rifiuta un `guess` pari o inferiore a −100% con `FM-E003`
+Versione del metodo: 4. La versione 4 modifica il contratto, non i numeri: `null` è letto come
+non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
+input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione
+dalla 0.1.0-alpha.1](../reference/migration.md).
+La versione 3 rifiuta un `guess` pari o inferiore a −100% con `FM-E003`
 prima di ogni iterazione; la versione 2 ignorava un guess di questo tipo (il metodo di Newton
 falliva subito e l'algoritmo ricorreva alla bisezione, oppure restituiva `FM-E005`). I risultati
 per ogni altro guess non cambiano. La versione 2 ha aggiunto la scansione su griglia, la

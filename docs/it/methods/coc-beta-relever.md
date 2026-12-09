@@ -1,6 +1,6 @@
 ---
 source: methods/coc-beta-relever.md
-source_hash: b9e7907e5ab9
+source_hash: cd0b42a20af4
 ---
 # Unlevering e relevering del beta (`coc.beta_relever`)
 
@@ -8,6 +8,10 @@ Converte un beta dalla forma unlevered (beta dell'attivo, o asset beta) alla for
 (beta del capitale proprio) a una data struttura finanziaria, o viceversa. Serve per il
 relevering del beta di settore o delle società comparabili al rapporto D/E obiettivo della
 società oggetto di valutazione, oppure per l'unlevering di un beta osservato.
+
+Versione del metodo: 2. La versione 2 modifica il contratto, non i numeri: `null` è letto come
+non fornito e le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
+input. Vedi la [migrazione dalla 0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 

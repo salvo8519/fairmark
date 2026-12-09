@@ -1,6 +1,6 @@
 ---
 source: methods/coc-cost-of-equity.md
-source_hash: d012d1f4879e
+source_hash: d0f7213fec10
 ---
 # Costo del capitale proprio (`coc.cost_of_equity`)
 
@@ -10,6 +10,10 @@ dimensionale e premio per il rischio specifico. Ogni premio è un input esplicit
 fornito o assunto al valore di default, è riportato nella tracciabilità del calcolo (audit
 trail). Il beta levered è fornito direttamente oppure ricalcolato all'interno del metodo a
 partire da un beta unlevered, come in [`coc.beta_relever`](coc-beta-relever.md).
+
+Versione del metodo: 2. La versione 2 modifica il contratto, non i numeri: `null` è letto come
+non fornito e le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
+input. Vedi la [migrazione dalla 0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 

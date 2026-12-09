@@ -199,7 +199,7 @@ fn a_refused_tag_is_the_only_entry_of_its_object() {
         "{r:#}"
     );
     let expected = r["errors"][0]["expected"].as_array().unwrap();
-    for field in ["kind", "label", "aggregate", "amounts"] {
+    for field in ["kind", "date", "label", "aggregate", "amount"] {
         assert!(expected.contains(&json!(field)), "{field}: {r:#}");
     }
     assert_eq!(r["errors"][0]["fix"], "rename `kidn` to `kind`");

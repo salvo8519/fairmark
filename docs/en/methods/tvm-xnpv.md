@@ -5,6 +5,10 @@ earn-out, to a valuation date. The time of each flow is its year fraction from t
 date under the chosen day count, and the rate is an annual rate with an explicit compounding.
 With the defaults, the result is that of the spreadsheet `XNPV` function.
 
+Method version: 2. Version 2 changes the contract, not the numbers: `null` is read as not given,
+decimal strings follow the number grammar published in the input schema and it marks the amount
+fields with `x-fairmark-unit`. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
+
 ## Formula
 
 $$

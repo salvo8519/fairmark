@@ -318,6 +318,14 @@ terms:
   run option: opzione di esecuzione
   decimal separator: separatore decimale
   thousands separator: separatore delle migliaia
+  # SPEC-0014: contract window (docs/en/reference/migration.md)
+  number grammar: grammatica dei numeri
+  amount field: campo di importo
+  amount mark (x-fairmark-unit): contrassegno di importo
+  code catalogue: catalogo dei codici
+  contract window: finestra di modifiche del contratto
+  migration: migrazione
+  not given (input field): non fornito
 keep_in_english:
   - Fairmark
   # SPEC-0001: Italian equivalent "to verify" (no verified source); kept in English

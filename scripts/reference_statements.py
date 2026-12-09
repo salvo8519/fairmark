@@ -2151,7 +2151,7 @@ def reclassified_balance_sheet(inp: dict[str, Any], i: int) -> dict[str, Any]:
     else:
         c["funds_invested_equals_sources"] = "not_checked"
     excess = known(dec(position.items["cash"])) if position.items is not None else position.amount  # type: ignore[call-overload]
-    # Outputs only the statutory form gives: missing with no input to name (R13, R15).
+    # The composition only the statutory form gives: missing with no input to name (R13).
     statutory = Amt(None, frozenset())
     if owc_node is None:
         inventories = lacking(f"{owc_ptr}/inventories")
@@ -2185,14 +2185,18 @@ def reclassified_balance_sheet(inp: dict[str, Any], i: int) -> dict[str, Any]:
         },
         "excess_cash": excess,
     }
+    # SPEC-0014 R26, maintainer decision of 6 December 2026: the reclassified form can give the
+    # current and non-current block; without it, its outputs wait for the block (the calls of
+    # this reference never give it).
+    block = lacking(f"{base}/current_non_current")
     cnc = {
-        "fixed_assets": statutory,
-        "current_assets": statutory,
+        "fixed_assets": block,
+        "current_assets": block,
         "inventories": inventories,
-        "cash": statutory,
-        "total_assets": statutory,
-        "current_liabilities": statutory,
-        "non_current_liabilities": statutory,
+        "cash": block,
+        "total_assets": block,
+        "current_liabilities": block,
+        "non_current_liabilities": block,
     }
     return finish(balance_sheet, cnc, c, {}, i)
 

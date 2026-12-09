@@ -7,7 +7,10 @@ solver is deterministic, refuses inputs for which more than one rate solves the 
 states whether the rate it returns is proven unique. With the defaults, the result is that of
 the spreadsheet `XIRR` function.
 
-Method version: 2. Version 2 refuses a `guess` outside the domain of the rate (the guess per
+Method version: 3. Version 3 changes the contract, not the numbers: `null` is read as not given,
+decimal strings follow the number grammar published in the input schema and it marks the amount
+fields with `x-fairmark-unit`. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
+Version 2 refuses a `guess` outside the domain of the rate (the guess per
 compounding period at or below −100%) with `FM-E003` before any iteration; version 1 ignored
 such a guess. Results for any other guess are unchanged.
 

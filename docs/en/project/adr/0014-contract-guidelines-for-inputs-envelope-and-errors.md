@@ -31,6 +31,11 @@ that each method answers the same questions in its own way:
   make every field required and express optional as nullable, so models send `null`.
 - **Numbers.** The schema pattern refuses `"1e-5"`; the Python layer accepts it.
 
+Note, added with SPEC-0014: the method versions of that window publish the G7 grammar
+`^-?\d+(\.\d+)?([eE][+-]?\d+)?$` as the `pattern` of every decimal field of their input
+schemas, taken from the one definition the core reads with. The published pattern and the
+engine now accept the same strings; the snapshots of 0.1.0-alpha.1 keep `[eE]\d+`.
+
 Every method version in `schemas/index.json` is `unreleased`: no contract has reached a user.
 A breaking change now costs one method version and one snapshot; after v0.1 it costs a
 deprecation. Three options were considered:

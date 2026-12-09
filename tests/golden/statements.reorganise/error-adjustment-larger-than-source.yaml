@@ -70,8 +70,8 @@ input:
     derivative_liabilities: financial_liability
   adjustments:
   - kind: operating_cash
+    date: '2024-12-31'
     label: Minimum cash
     reason: Two weeks of costs
-    amounts:
-    - '240001'
+    amount: '240001'
 expect_error: FM-E026

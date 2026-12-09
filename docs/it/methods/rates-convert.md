@@ -1,6 +1,6 @@
 ---
 source: methods/rates-convert.md
-source_hash: 98107be3a239
+source_hash: 59f4c4b12bff
 ---
 # Conversione di tassi (`rates.convert`)
 
@@ -10,6 +10,10 @@ crescita di un'unità di capitale in un anno. Serve per riconciliare il tasso di
 finanziamento a capitalizzazione mensile con un costo del capitale espresso come tasso annuo
 effettivo, oppure per passare da tassi periodali a tassi a capitalizzazione continua prima
 dell'attualizzazione.
+
+Versione del metodo: 2. La versione 2 modifica il contratto, non i numeri: `null` è letto come
+non fornito e le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
+input. Vedi la [migrazione dalla 0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 

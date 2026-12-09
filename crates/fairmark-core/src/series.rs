@@ -832,7 +832,7 @@ impl Method for Project {
         the period length by a stated basis (compound or proportional). The timeline is a \
         number of periods or a `dates.schedule` definition, whose periods run from and \
         including the start date to but excluding the end date; dated values feed `tvm.xnpv`.";
-    const VERSION: &'static str = "1";
+    const VERSION: &'static str = "2";
     type Input = ProjectInput;
     type Output = ProjectOutput;
 

@@ -89,3 +89,21 @@ def test_claims_reject_plans_and_unknown_methods(
 
 def test_coverage_of_the_repository_passes() -> None:
     assert docs_sync.coverage() == 0
+
+
+def test_every_method_page_states_the_current_version(tmp_path: Path) -> None:
+    write(
+        tmp_path,
+        {
+            "docs/en/methods/tvm-npv.md": "# NPV\n\nMethod version: 3. Version 3 changes ...\n",
+            "docs/it/methods/tvm-npv.md": "# VAN\n\nVersione del metodo: 2. La versione 2 ...\n",
+            "docs/en/methods/tvm-irr.md": "# IRR\n\nNo version line.\n",
+            "docs/en/methods/rates-convert.md": "Method version: 1.\nMethod version: 1.\n",
+        },
+    )
+    versions = {"tvm.npv": "3", "tvm.irr": "4", "rates.convert": "1", "tvm.mirr": "2"}
+    assert docs_sync.version_problems(tmp_path, versions) == [
+        "tvm.npv: docs/it/methods/tvm-npv.md states version 2, the registry has 3",
+        "tvm.irr: docs/en/methods/tvm-irr.md states version none, the registry has 4",
+        "rates.convert: docs/en/methods/rates-convert.md states version 1, 1, the registry has 1",
+    ]

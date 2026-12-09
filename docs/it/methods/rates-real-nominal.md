@@ -1,6 +1,6 @@
 ---
 source: methods/rates-real-nominal.md
-source_hash: 4732a34495ac
+source_hash: a114211f705b
 ---
 # Tassi reali e nominali (`rates.real_nominal`)
 
@@ -10,6 +10,10 @@ l'approssimazione additiva $r \approx n - \pi$, che sovrastima il tasso reale di
 $r \cdot \pi$ e diventa rilevante quando l'inflazione è elevata. Serve a mantenere coerenti
 flussi e tassi di attualizzazione: flussi reali con un tasso reale, flussi nominali con un tasso
 nominale.
+
+Versione del metodo: 2. La versione 2 modifica il contratto, non i numeri: `null` è letto come
+non fornito e le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
+input. Vedi la [migrazione dalla 0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 

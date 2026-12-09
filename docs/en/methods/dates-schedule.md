@@ -6,6 +6,9 @@ instead of typing dates by hand, so that month ends, February and leap years are
 by a stated rule, and the dates feed [`tvm.xnpv`](tvm-xnpv.md), [`tvm.xirr`](tvm-xirr.md) and
 [`series.project`](series-project.md) without retyping.
 
+Method version: 1. The contract window of 0.1.0 leaves this method unchanged; see the
+[migration from 0.1.0-alpha.1](../reference/migration.md).
+
 ## What a period is: [start, end)
 
 Every period runs **from and including its start date to but excluding its end date**, as the

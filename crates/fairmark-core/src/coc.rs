@@ -905,7 +905,7 @@ impl Method for CostOfEquity {
     const DESCRIPTION: &'static str =
         "Cost of equity from risk-free rate, levered or relevered beta and equity risk premium, \
         plus optional country, size and specific premia, each reported.";
-    const VERSION: &'static str = "1";
+    const VERSION: &'static str = "2";
     type Input = CostOfEquityInput;
     type Output = CostOfEquityOutput;
 
@@ -927,7 +927,7 @@ impl Method for BetaRelever {
     const DESCRIPTION: &'static str =
         "Converts an unlevered beta to a levered beta at a target D/E, or the reverse, with the \
         Hamada or Harris-Pringle formula and an optional debt beta.";
-    const VERSION: &'static str = "1";
+    const VERSION: &'static str = "2";
     type Input = BetaReleverInput;
     type Output = BetaReleverOutput;
 
@@ -949,7 +949,7 @@ impl Method for BetaPeers {
     const DESCRIPTION: &'static str =
         "Unlevers the betas of comparable companies, takes the mean or median and relevers it to \
         the target capital structure.";
-    const VERSION: &'static str = "1";
+    const VERSION: &'static str = "2";
     type Input = BetaPeersInput;
     type Output = BetaPeersOutput;
 
@@ -971,7 +971,7 @@ impl Method for CostOfDebt {
     const DESCRIPTION: &'static str =
         "Pre-tax cost of debt, given or as risk-free rate plus credit spread, and the after-tax \
         cost of debt.";
-    const VERSION: &'static str = "1";
+    const VERSION: &'static str = "2";
     type Input = CostOfDebtInput;
     type Output = CostOfDebtOutput;
 
@@ -992,7 +992,7 @@ impl Method for Wacc {
     const TITLE: &'static str = "Weighted average cost of capital (WACC)";
     const DESCRIPTION: &'static str =
         "WACC from cost of equity, cost of debt, tax rate and target weights (D/E or D/(D+E)).";
-    const VERSION: &'static str = "1";
+    const VERSION: &'static str = "2";
     type Input = WaccInput;
     type Output = WaccOutput;
 

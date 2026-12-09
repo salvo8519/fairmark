@@ -5,6 +5,10 @@ payments, either level or growing at a constant rate, paid at the end of each pe
 (ordinary annuity) or at the beginning (annuity due). Use it for leases, instalment plans,
 level royalties or any payment stream with a fixed number of periods.
 
+Method version: 2. Version 2 changes the contract, not the numbers: `null` is read as not given,
+decimal strings follow the number grammar published in the input schema and it marks the amount
+fields with `x-fairmark-unit`. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
+
 ## Formula
 
 The payment of period $k$ is $P (1 + g)^{k - 1}$. For an ordinary annuity (payments at

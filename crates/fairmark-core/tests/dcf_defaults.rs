@@ -277,28 +277,31 @@ fn methods_without_defaults_list_none() {
     assert_eq!(out["meta"]["defaults_applied"], json!([]));
 }
 
-/// R29, Decision 24: the defaulted fields are optional in the schema, their defaults are
-/// documented in the descriptions, and no `default` keyword is added (schema v3 additive).
+/// R29, Decision 24, SPEC-0014 R6: the defaulted fields are optional in the schema, their
+/// defaults are documented in the descriptions and stated by the `default` keyword, holding the
+/// real default (ADR 0014 G3).
 #[test]
 fn schema_documents_the_defaults() {
     for id in ["dcf.fcff", "dcf.fcfe"] {
         let s = fairmark_core::input_schema(id).unwrap();
         assert_eq!(s["required"], json!(["stages"]), "{id}");
-        for field in [
-            "cash_flow_terms",
-            "discount_rate_terms",
-            "timing",
-            "terminal",
+        for (field, default) in [
+            ("cash_flow_terms", json!("nominal")),
+            ("discount_rate_terms", json!("nominal")),
+            ("timing", json!("end_of_period")),
+            ("terminal", json!({"none": {}})),
         ] {
             let p = &s["properties"][field];
-            assert!(p.get("default").is_none(), "{id} {field}");
+            assert_eq!(p["default"], default, "{id} {field}");
             assert!(
                 p["description"].as_str().unwrap().contains("Default:"),
                 "{id} {field}"
             );
         }
         if id == "dcf.fcff" {
-            // Decision 25 (#261): documented, with no `default` keyword.
+            // Decision 25 (#261): documented, with no `default` keyword: the default is the
+            // amount zero, which the object of the field cannot hold (ADR 0014 G3: the keyword
+            // is the real default or is absent).
             let p = &s["properties"]["net_financial_position"];
             assert!(p.get("default").is_none());
             let text = p["description"]

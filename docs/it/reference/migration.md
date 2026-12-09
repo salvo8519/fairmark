@@ -1,0 +1,294 @@
+---
+source: reference/migration.md
+source_hash: 266bf02bf495
+---
+# Migrazione dalla 0.1.0-alpha.1
+
+La versione 0.1.0-alpha.1 ha pubblicato i primi contratti di Fairmark: uno schema di input e uno
+di output per ogni versione dei metodi, e la versione 1 della busta (envelope) del risultato.
+Dopo di essa tre modifiche del contratto sono state raccolte in un'unica finestra, così che un
+client migri una sola volta: `null` letto come "non fornito" con un'unica grammatica dei
+numeri, un unico catalogo dei codici di errore e di avvertenza, e il contratto del bilancio di
+`statements.reorganise` versione 3.
+
+Nessun numero calcolato cambia. Gli stessi valori, forniti in una forma che entrambe le versioni
+accettano, danno lo stesso `value` in entrambe le versioni. Cambiano ciò che un input può
+contenere, il modo in cui il risultato descrive sé stesso e la struttura di
+`statements.reorganise`.
+
+Gli snapshot pubblicati della 0.1.0-alpha.1 sono immutabili, quindi ogni metodo il cui schema di
+input o di output cambia riceve esattamente una nuova versione, e quella versione contiene tutte
+le modifiche della finestra. Gli snapshot precedenti restano in `schemas/`, elencati in
+`schemas/index.json`.
+
+## Versioni
+
+| Metodo | 0.1.0-alpha.1 | Ora | Input | Output |
+| --- | --- | --- | --- | --- |
+| `analysis.goal_seek` | 2 | 3 | modificato | invariato |
+| `analysis.scenarios` | 2 | 3 | modificato | modificato (vincolo sul codice) |
+| `analysis.sensitivity` | 2 | 3 | modificato | modificato (vincolo sul codice) |
+| `analysis.tornado` | 2 | 3 | modificato | invariato |
+| `coc.beta_peers`, `coc.beta_relever`, `coc.cost_of_debt`, `coc.cost_of_equity`, `coc.wacc` | 1 | 2 | modificato | invariato |
+| `dates.schedule` | 1 | 1 | invariato | invariato |
+| `dates.year_fraction` | 1 | 1 | invariato | invariato |
+| `dcf.fcfe` | 1 | 2 | modificato | invariato |
+| `dcf.fcff` | 3 | 4 | modificato | invariato |
+| `dcf.free_cash_flows` | 2 | 3 | modificato | invariato |
+| `loans.amortisation_schedule`, `loans.instalment`, `loans.number_of_instalments` | 1 | 2 | modificato | invariato |
+| `rates.convert`, `rates.real_nominal` | 1 | 2 | modificato | invariato |
+| `ratios.capital_structure`, `ratios.covenants`, `ratios.debt_service`, `ratios.liquidity`, `ratios.profitability`, `ratios.working_capital` | 3 | 4 | modificato | invariato |
+| `series.project` | 1 | 2 | modificato | invariato |
+| `statements.reorganise` | 2 | 3 | modificato (modifica incompatibile) | modificato (modifica incompatibile) |
+| `tv.compare` | 2 | 3 | modificato | invariato |
+| `tv.exit_multiple`, `tv.gordon`, `tv.h_model`, `tv.limited_horizon`, `tv.liquidation`, `tv.normalised_income`, `tv.value_driver` | 1 | 2 | modificato | invariato |
+| `tvm.annuity`, `tvm.future_value`, `tvm.mirr`, `tvm.perpetuity`, `tvm.present_value`, `tvm.xnpv` | 1 | 2 | modificato | invariato |
+| `tvm.irr` | 3 | 4 | modificato | invariato |
+| `tvm.npv`, `tvm.xirr` | 2 | 3 | modificato | invariato |
+| Busta (envelope) del risultato | 1 | 2 | non applicabile | modificato |
+| Schema del catalogo dei codici, `schemas/codes/v1.json` | nessuna | 1 | non applicabile | nuovo |
+
+La modifica dell'input di ogni metodo salvo `statements.reorganise` amplia ciò che lo schema
+accetta: un input valido nella versione precedente è valido nella nuova e dà lo stesso valore.
+`dates.schedule` e `dates.year_fraction` non hanno campi decimali, e i campi facoltativi di
+`dates.schedule` ammettevano già `null`, quindi mantengono la versione 1.
+
+La versione del metodo di un risultato è in `meta.method_version`; `fm.methods()` e
+`fairmark methods` elencano la versione corrente di ogni metodo.
+
+## Modifiche per tutti i metodi
+
+### `null` equivale all'assenza
+
+- Un campo facoltativo indicato come `null` è letto come non fornito, a ogni profondità. Un
+  campo con un valore predefinito documentato lo prende ed è elencato in
+  `meta.defaults_applied`, come per una chiave assente.
+- Un campo obbligatorio indicato come `null` è `FM-E001` con `reason` `missing` al suo pointer,
+  non `type`.
+- Un elemento di un array indicato come `null` è `FM-E001` con `reason` `type` al pointer
+  dell'elemento: una posizione in un elenco non può essere "non fornita". Questo vale anche per
+  `statements.reorganise`, i cui importi per esercizio `null` sono sostituiti da voci datate (vedi
+  [più avanti](#statementsreorganise-versione-3)).
+- `meta.input_hash` è lo stesso per un input con un membro `null` e per lo stesso input senza
+  la chiave.
+
+Cosa cambiare: nulla, se il client omette già i campi facoltativi. Un client che invia `null`
+per ogni campo facoltativo, come fanno le modalità strict dei tool di diversi fornitori, non
+deve più rimuoverli.
+
+### Un'unica grammatica dei numeri
+
+- Ogni campo decimale di ogni nuovo schema di input pubblica il `pattern`
+  `^-?\d+(\.\d+)?([eE][+-]?\d+)?$`, la grammatica con cui legge il motore (ADR 0014 G7). Gli
+  snapshot precedenti pubblicavano `[eE]\d+`, senza il segno dell'esponente, sebbene il motore
+  lo accettasse: un client che valida rispetto ai nuovi schemi e il motore accettano ora le
+  stesse stringhe.
+- Con il formato standard, una stringa decimale con una virgola o con più di un punto
+  (`"1.000,5"`, `"1.000.000"`) è `FM-E001` `type` al suo pointer. Il `fix` riporta il valore
+  riscritto (`write 1000.5 for 1.000,5`) e indica il formato numerico italiano.
+- Con il formato standard, una stringa decimale di un campo di importo scritta come un solo
+  gruppo di migliaia italiano (`"12.500"`, `"1.000"`) è letta come è scritta (12,5, 1) e genera
+  la nuova avvertenza `FM-W018`, che riporta la lettura italiana (12500, 1000). Un tasso, un
+  beta, un multiplo, un fattore o un conteggio non la generano mai, e nemmeno un numero JSON.
+
+Cosa cambiare: scrivere i decimali con il punto e senza separatore delle migliaia, oppure
+dichiarare il formato numerico (sezione seguente). Considerare `FM-W018` come un invito a
+controllare l'importo.
+
+### Formato numerico dichiarato
+
+`number_format` è un'opzione di esecuzione, non un campo dello schema di alcun metodo: `standard`
+(il valore predefinito) o `it`. Si indica per chiamata in Python (`number_format="it"`) e da riga
+di comando (`--number-format it`), e si fissa in configurazione per i tool di function calling e
+per il server MCP. Con `it`, `"12.500"` vale 12500 e `"1.000,5"` vale 1000,5. I valori letti, il
+risultato e `meta.input_hash` sono gli stessi degli stessi valori scritti nel formato standard.
+I risultati sono sempre scritti nel formato standard. Vedi [formati
+numerici](number-formats.md).
+
+Cosa cambiare: nulla, salvo che il client copi cifre scritte nel formato italiano; in quel caso
+dichiarare `it` invece di riscriverle.
+
+### Schemi di input: campi nullable, valori predefiniti e campi di importo
+
+Ogni nuovo schema di input:
+
+- ammette `null` nel tipo di ogni proprietà non obbligatoria;
+- riporta la parola chiave `default` con il valore predefinito effettivo di ogni campo che ne ha
+  uno, e mai un `default` che contiene `null`. Per esempio `timing` di `dcf.fcff` e `dcf.fcfe`
+  pubblica ora `"default": "end_of_period"`, e `reserve_balance` di `ratios.debt_service`
+  pubblica `"default": "0"`. Due valori predefiniti dipendono dall'input e sono indicati invece
+  nella descrizione del campo: `periods` di uno stage di `dcf.fcff` e `dcf.fcfe`, e
+  `net_financial_position` di `dcf.fcff`, il cui valore predefinito è l'importo zero mentre il
+  campo è un oggetto;
+- contrassegna ogni campo decimale la cui unità è un importo in unità monetarie con
+  l'annotazione `x-fairmark-unit: "amount"`. Non impone vincoli; indica a un client o a un agente
+  quali campi sono importi, gli stessi campi su cui può essere generata `FM-W018`. I tool di
+  function calling mantengono il contrassegno nel profilo predefinito e lo rimuovono nel profilo
+  portabile, dove la descrizione del campo indica l'unità.
+
+Cosa cambiare: un client che genera moduli o schemi dei tool dagli schemi di input può leggervi
+i valori predefiniti e i contrassegni degli importi. Un client che rifiutava le parole chiave
+sconosciute dello schema deve accettare `x-fairmark-unit`.
+
+### Float di Python
+
+Un `float` Python passato a `fairmark.run`, `fairmark.run_json` o a un helper dei metodi genera
+l'avvertenza `FM-W017` al suo pointer, come già facevano il function calling, il server MCP e
+LangChain. Il valore è comunque letto dal suo testo decimale più breve, quindi nessun numero
+cambia.
+
+Cosa cambiare: passare valori `Decimal` o stringhe per importi e tassi. Vedi [codici di
+avvertenza](warnings.md).
+
+### Versione 2 della busta (envelope) del risultato
+
+- `meta.envelope_version` vale `2`.
+- `meta.number_format` è nuovo e sempre presente: il formato in cui è stato letto l'input,
+  `standard` quando l'opzione non è indicata. Non è un campo dell'input, quindi non è in
+  `meta.defaults_applied` e non entra in `meta.input_hash`.
+- Ogni `code` di errore e di avvertenza è vincolato dal suo pattern, `^FM-E[0-9]{3}$` o
+  `^FM-W[0-9]{3}$`, e annotato con `x-fairmark-codes: "urn:fairmark:schema:codes"`, che indica
+  il catalogo dei codici. Lo stesso vincolo si applica alle celle `{code, message}` di
+  `analysis.sensitivity` e `analysis.scenarios`. L'enumerazione di tutti i codici è in
+  `schemas/codes/v1.json`; l'envelope non rimanda a un elenco fisso, quindi un client accetta
+  comunque un codice che non conosce.
+
+Cosa cambiare: un client che controlla `meta.envelope_version` accetta `2`. Un client che valida
+i risultati usa `schemas/envelope/v2.json`.
+
+### Catalogo dei codici
+
+Ogni codice di errore e di avvertenza ha una voce in un catalogo fornito dal motore:
+`fairmark codes`, `fairmark.codes()`, il tool `fairmark_codes` e le risorse MCP
+`fairmark://codes`. Due codici sono nuovi: l'errore `FM-E028` (un codice del catalogo che non
+esiste) e l'avvertenza `FM-W018`. Vedi [codici di errore](errors.md#il-catalogo-dei-codici).
+
+### Input hash di un'analisi
+
+Il `base_input` di `analysis.goal_seek`, `analysis.sensitivity`, `analysis.scenarios` e
+`analysis.tornado` è letto con lo schema del suo metodo prima del calcolo dell'hash, come ogni
+altro input. Gli stessi valori scritti come numeri JSON o come stringhe, in entrambi i formati
+numerici, danno un solo `meta.input_hash`. L'hash di un'analisi differisce quindi da quello che
+la 0.1.0-alpha.1 dava per lo stesso input; i suoi valori no.
+
+### Verificare un risultato salvato
+
+`fairmark verify` rilegge l'input nel formato che il risultato salvato registra in
+`meta.number_format`. Un risultato della versione 1 dell'envelope non ne registra alcuno ed è
+letto nel formato standard. Un risultato di un'analisi o di `statements.reorganise` salvato con
+la 0.1.0-alpha.1 non si verifica con le nuove versioni, perché il suo hash, e per il bilancio la
+struttura del suo input, sono cambiati: verificarlo con la release che lo ha prodotto.
+
+## `statements.reorganise` versione 3
+
+È l'unica modifica incompatibile della finestra. Ogni punto seguente indica cosa un client deve
+cambiare. La [pagina di metodologia](../methods/statements-reorganise.md) descrive la versione 3
+per intero.
+
+### Esercizi: datati, in qualsiasi ordine
+
+- Con più di un esercizio, ogni esercizio indica la sua `date` (la data di chiusura, ISO 8601).
+  Un esercizio senza data è `FM-E001` `missing` a `/years/<i>/date`. Un solo esercizio può
+  ometterla.
+- Gli esercizi possono essere forniti in qualsiasi ordine, per esempio dal più recente come li
+  espone un bilancio depositato. Il motore li ordina per data; due esercizi con la stessa data
+  sono `FM-E001` `conflict`. Gli esercizi consecutivi in ordine di data devono comunque distare
+  un esercizio.
+- `value.years` è in ordine cronologico. Ogni esercizio riporta il nuovo campo `input_pointer`,
+  la sua posizione nell'input (`/years/<i>`). I pointer nell'input mantengono le posizioni
+  fornite; i pointer nel risultato (`/value/years/<k>`) usano le posizioni cronologiche.
+- Una riga di `explain.conventions` elenca le date in ordine con le loro posizioni nell'input.
+
+Cosa cambiare: aggiungere `date` a ogni esercizio di un input con più esercizi. Leggere gli
+esercizi del risultato in ordine, oppure abbinarli per `date` o `input_pointer`, non per la
+posizione fornita.
+
+### Rettifiche: una voce piatta per rettifica ed esercizio
+
+La versione 2 indicava ogni rettifica una volta, con `amounts`, un elenco allineato per posizione
+con `years`, `null` dove non si applicava. La versione 3 indica una voce per rettifica ed
+esercizio, identificata dalla `date` dell'esercizio:
+
+```json
+"adjustments": [
+  {"kind": "operating_cash", "date": "2024-12-31", "label": "Till cash",
+   "reason": "Cash needed to run the business", "amount": "40"},
+  {"kind": "operating_cash", "date": "2023-12-31", "label": "Till cash",
+   "reason": "Cash needed to run the business", "amount": "30"}
+]
+```
+
+- `amount` sostituisce `amounts`. Un esercizio senza voce non ha quella rettifica.
+- Un `lease` indica i suoi sette importi (`asset`, `liability`, `liability_current`,
+  `prepayment`, `payments`, `depreciation`, `interest`) come campi della voce, non come un
+  oggetto per esercizio.
+- `interest_cost` di un `debt_like_provision` è un importo facoltativo della voce, non un
+  secondo elenco.
+- `label` e `reason` sono ripetuti nella voce di ogni esercizio.
+- Una voce la cui `date` non corrisponde a nessun esercizio è `FM-E001` `enum`, con le date
+  degli esercizi in `expected`. Due voci con gli stessi `kind`, `label` e `date` sono `FM-E001`
+  `duplicate`. Con esercizi datati, una voce senza `date` è `FM-E001` `missing`; con un solo
+  esercizio senza data, le voci omettono `date`, e una voce che la indica è `FM-E001`
+  `conflict`.
+
+Cosa cambiare: scrivere una voce per esercizio al posto di ogni elenco `amounts`, ed eliminare
+gli esercizi il cui importo era `null`.
+
+### Rettifiche applicate: `input_pointer` sostituisce `index`
+
+Ogni voce di `adjustments_applied` indica la sua rettifica con `input_pointer`
+(`/adjustments/<k>`) invece di `index`. Un pointer a un importo di una rettifica, nei
+`source_pointers` delle riconciliazioni e nei report di errore, indica il campo della voce:
+`/adjustments/<k>/amount`, `/adjustments/<k>/<lease field>` o
+`/adjustments/<k>/interest_cost`, al posto di `/adjustments/<k>/amounts/<i>` e
+`/adjustments/<k>/interest_cost/<i>`.
+
+Cosa cambiare: leggere `input_pointer` dove il client leggeva `index`, e i nuovi pointer di
+origine nelle riconciliazioni.
+
+### Un totale scritto come un solo numero
+
+Un nodo con un totale e delle parti può essere fornito come un solo decimale, letto come
+`{"total": <decimal>}`: `"receivables": "950000"`. I nodi sono `intangible_assets`,
+`tangible_assets`, `receivables`, `prepayments_and_accrued_income`, `equity`, `provisions`,
+`employee_severance_indemnity`, `payables` con `financial_debt` e `shareholder_loans`, e
+`accruals_and_deferred_income` dello stato patrimoniale civilistico;
+`depreciation_and_write_downs` del conto economico civilistico; `operating_working_capital` e
+`net_financial_position` dello stato patrimoniale riclassificato. Errori, diagnostica e
+`aggregate_pointer` indicano allora il nodo come inviato (`/.../receivables`), non
+`/.../receivables/total`. Le due scritture danno lo stesso `meta.input_hash`. Una parte di un
+nodo fornito come un solo decimale è comunque indicata dal suo puntatore dentro il nodo, in
+`meta.defaults_applied` e in `missing_any_of` (`/.../receivables/beyond_one_year`); per fornire
+quella parte, scrivere il nodo come oggetto.
+
+Cosa cambiare: nulla; la forma a oggetto è ancora accettata.
+
+### `amounts_unit`
+
+Il campo facoltativo alla radice `amounts_unit` (`units`, `thousands` o `millions`) indica
+l'unità di ogni importo dell'input e del risultato. È riportato in `value.amounts_unit`, `null`
+se non è fornito, e in una riga di `explain.conventions`. Nessun importo è mai scalato.
+
+Cosa cambiare: nulla; indicarlo quando il bilancio è esposto in migliaia o in milioni.
+
+### Esercizi riclassificati: il blocco degli importi correnti e non correnti
+
+Uno stato patrimoniale riclassificato accetta il blocco facoltativo `current_non_current`, con i
+campi del blocco del risultato (`fixed_assets`, `current_assets`, `inventories`, `cash`,
+`total_assets`, `current_liabilities`, `non_current_liabilities`), ciascuno zero o più. Il
+blocco è calcolato dagli importi forniti, e il suo totale attivo e le sue rimanenze sono
+verificati. Senza il blocco, i suoi output sono elencati in `diagnostics.not_computed` con
+`reason_code` `missing_input` e il pointer del blocco, dove la versione 2 li elencava come
+`not_applicable`: la forma riclassificata ora può fornirli. La composizione della posizione
+finanziaria netta resta `not_applicable` in un esercizio riclassificato.
+
+Cosa cambiare: un client che leggeva `not_applicable` come "mai disponibile" per questi output
+legge `missing_input` e può fornire il blocco.
+
+### Valori predefiniti pubblicati nello schema
+
+`treatments.write_downs_of_receivables` e `treatments.write_downs_of_fixed_assets` pubblicano
+`"default": "operating"`. Le voci considerate pari a zero quando non sono fornite (crediti verso
+soci per versamenti ancora dovuti, le parti "di cui" e le voci separate D ed E esposte
+all'interno di un altro aggregato) pubblicano `"default": "0"`. Quando si applica ciascun valore
+predefinito, e come è riportato, non cambia.

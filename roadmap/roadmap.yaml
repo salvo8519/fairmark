@@ -322,7 +322,7 @@ milestones:
           - { issue: 260, title: "Output versioning rule and version pin", status: open }
           - { issue: 261, title: "DCF: report the net financial position default and warn", status: done }
           - { issue: 262, title: "Ratios computed from partial input", spec: "0007", status: done }
-          - { issue: 263, title: "Statements v2 contract: dated years, amounts unit, simpler input", spec: "0014", status: open }
+          - { issue: 263, title: "Statements v2 contract: dated years, amounts unit, simpler input", spec: "0014", status: done }
           - { issue: 264, title: "Tool definitions: enum descriptions, examples, compact schemas", status: done }
           - { issue: 265, title: "Output schemas and schema-driven Python decoding", status: done }
           - { issue: 266, title: "Null equals absent and one number grammar", spec: "0014", status: done }
@@ -353,6 +353,8 @@ milestones:
           - { issue: 387, title: "Method pages and spec template follow the sources policy", status: open }
           - { issue: 388, title: "Checks of the sources policy in docs_sync claims", status: open }
           - { issue: 415, title: "README: status line and how the project is engineered", status: done }
+          - { issue: 451, title: "Update serde and serde_json for three security advisories", status: done }
+          - { issue: 453, title: "PR hygiene runs on pull_request, now that pull_request_target is blocked", status: done }
 
   - title: "M4 · Traditional European methods"
     gate: "Golden cases green for every method."

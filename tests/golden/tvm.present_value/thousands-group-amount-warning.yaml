@@ -1,0 +1,18 @@
+method: tvm.present_value
+description: 'SPEC-0014 R29, AC20: under the standard number format the cash flow "12.500" matches one Italian
+  thousands group: it is read as 12.5 and FM-W018 is raised at its pointer; the flow "100" raises nothing'
+source: 'Closed form by hand: 12.5 / 1.25 + 100 / 1.25^2 = 10 + 64 = 74; FM-W018 at /cash_flows/0 from SPEC-0014
+  R29 (an amount field, pattern ^-?[1-9]\d{0,2}\.\d{3}$).'
+input:
+  cash_flows:
+  - '12.500'
+  - '100'
+  rate: '0.25'
+  timing: end_of_period
+expect:
+  present_value: '74'
+tolerance: '0'
+expect_warnings:
+  FM-W018 /cash_flows/0: {}
+expect_counts:
+  warnings: '1'

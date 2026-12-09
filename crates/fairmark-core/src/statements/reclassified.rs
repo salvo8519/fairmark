@@ -44,7 +44,11 @@ fn given_or_derived(
     Ok(match given.0 {
         Some(v) => (Partial::Known(v), vec![given.1]),
         None if derived.is_known() => (derived.clone(), components),
-        None => (Partial::lacking(given.1.clone()), vec![given.1]),
+        // The total given first, then the ways to derive it (SPEC-0014 audit N1).
+        None => (
+            Partial::or_derived(&Partial::lacking(given.1.clone()), derived),
+            vec![given.1],
+        ),
     })
 }
 
@@ -65,13 +69,11 @@ pub(crate) fn reclassified(
     let mut checks = Checks::new(year);
 
     ex.convention(format!(
-        "year {year}: the current and non-current block (except inventories) and the \
-         composition of the net financial position need the statutory form (R13, R15): they are \
-         not computed for a reclassified entry; inventories are those of the operating working \
-         capital"
+        "year {year}: the composition of the net financial position needs the statutory form \
+         (R13): it is not computed for a reclassified entry"
     ));
     let owc_at = p("operating_working_capital");
-    let inventories = match &bs.operating_working_capital {
+    let owc_inventories = match &bs.operating_working_capital {
         None => Partial::lacking(format!("{owc_at}/inventories")),
         Some(n) => Partial::of(n.inventories, || format!("{owc_at}/inventories")),
     };
@@ -319,8 +321,9 @@ pub(crate) fn reclassified(
         None => position_why.clone(),
     };
 
+    let block = current_non_current(&bs, &p, owc_inventories, &mut checks, year, ex)?;
     let statutory = Partial::unavailable();
-    let mut out = Outputs::new(i, Default::default());
+    let mut out = Outputs::new(Default::default());
     let b = "balance_sheet";
     let c = "current_non_current";
     let balance_sheet = BalanceSheet {
@@ -381,13 +384,17 @@ pub(crate) fn reclassified(
         excess_cash: out.amount(b, "excess_cash", &excess_cash),
     };
     let current_non_current = CurrentNonCurrent {
-        fixed_assets: out.amount(c, "fixed_assets", &statutory),
-        current_assets: out.amount(c, "current_assets", &statutory),
-        inventories: out.amount(c, "inventories", &inventories),
-        cash: out.amount(c, "cash", &statutory),
-        total_assets: out.amount(c, "total_assets", &statutory),
-        current_liabilities: out.amount(c, "current_liabilities", &statutory),
-        non_current_liabilities: out.amount(c, "non_current_liabilities", &statutory),
+        fixed_assets: out.amount(c, "fixed_assets", &block.fixed_assets),
+        current_assets: out.amount(c, "current_assets", &block.current_assets),
+        inventories: out.amount(c, "inventories", &block.inventories),
+        cash: out.amount(c, "cash", &block.cash),
+        total_assets: out.amount(c, "total_assets", &block.total_assets),
+        current_liabilities: out.amount(c, "current_liabilities", &block.current_liabilities),
+        non_current_liabilities: out.amount(
+            c,
+            "non_current_liabilities",
+            &block.non_current_liabilities,
+        ),
     };
     Ok(YearBody {
         balance_sheet,
@@ -396,5 +403,115 @@ pub(crate) fn reclassified(
         adjustments_applied: Vec::new(),
         checks: checks.map,
         not_computed: out.finish(),
+    })
+}
+
+/// The fix of the relation between the inventories of the block and those of the operating
+/// working capital.
+const FIX_INVENTORIES: &str = "give the same inventories in `current_non_current/inventories` \
+    and `operating_working_capital/inventories`, or leave out `current_non_current/inventories` \
+    to take those of the operating working capital";
+
+/// The current and non-current block of a reclassified year, as read or derived.
+struct Block {
+    fixed_assets: Partial,
+    current_assets: Partial,
+    inventories: Partial,
+    cash: Partial,
+    total_assets: Partial,
+    current_liabilities: Partial,
+    non_current_liabilities: Partial,
+}
+
+/// The current and non-current block of a reclassified year (SPEC-0014 R26): each amount as
+/// given in `current_non_current`, total assets derived from non-current and current assets
+/// when not given and checked against them when given, inventories those of the block or, when
+/// it does not give them, of the operating working capital, checked against each other when
+/// both are given. Without the block, its outputs other than inventories wait for it: missing
+/// at the pointer where the block would go (maintainer decision of 6 December 2026).
+fn current_non_current(
+    bs: &ReclassifiedBalanceSheet,
+    p: &dyn Fn(&str) -> String,
+    owc_inventories: Partial,
+    checks: &mut Checks,
+    year: &str,
+    ex: &mut Explain,
+) -> Result<Block> {
+    let Some(block) = &bs.current_non_current else {
+        ex.convention(format!(
+            "year {year}: the current and non-current block is not given (`{}`): its outputs \
+             other than inventories are not computed; inventories are those of the operating \
+             working capital (R26)",
+            p("current_non_current")
+        ));
+        let none = Partial::lacking(p("current_non_current"));
+        return Ok(Block {
+            fixed_assets: none.clone(),
+            current_assets: none.clone(),
+            inventories: owc_inventories,
+            cash: none.clone(),
+            total_assets: none.clone(),
+            current_liabilities: none.clone(),
+            non_current_liabilities: none,
+        });
+    };
+    let at = |k: &str| p(&format!("current_non_current/{k}"));
+    let read = |v: Option<Decimal>, k: &str| Partial::of(v, || at(k));
+    let fixed_assets = read(block.fixed_assets, "fixed_assets");
+    let current_assets = read(block.current_assets, "current_assets");
+    let derived = total(
+        ex,
+        &format!("Total assets, non-current + current ({year})"),
+        &[
+            (Plus, "non-current assets", &fixed_assets),
+            (Plus, "current assets", &current_assets),
+        ],
+    )?;
+    let (total_assets, _) = given_or_derived(
+        checks,
+        "current_non_current_total_assets_total",
+        "total assets",
+        (block.total_assets, at("total_assets")),
+        &derived,
+        vec![at("fixed_assets"), at("current_assets")],
+    )?;
+    let inventories = match block.inventories {
+        Some(v) => {
+            checks.equal(
+                "current_non_current_inventories",
+                Side::new("inventories", vec![at("inventories")], Some(v)),
+                Side::new(
+                    "inventories of the operating working capital",
+                    vec![p("operating_working_capital/inventories")],
+                    owc_inventories.value(),
+                ),
+                FIX_INVENTORIES,
+            )?;
+            Partial::Known(v)
+        }
+        None => {
+            // Constitution IX (audit S4): the source of a value the block does not give.
+            ex.convention(format!(
+                "year {year}: inventories not given in `{}`: those of the operating working \
+                 capital, `{}` (R26)",
+                at("inventories"),
+                p("operating_working_capital/inventories")
+            ));
+            owc_inventories
+        }
+    };
+    ex.convention(format!(
+        "year {year}: the amounts given in `{}` are the current and non-current amounts (R26); \
+         total assets are non-current + current assets",
+        p("current_non_current")
+    ));
+    Ok(Block {
+        fixed_assets,
+        current_assets,
+        inventories,
+        cash: read(block.cash, "cash"),
+        total_assets,
+        current_liabilities: read(block.current_liabilities, "current_liabilities"),
+        non_current_liabilities: read(block.non_current_liabilities, "non_current_liabilities"),
     })
 }

@@ -1,6 +1,6 @@
 ---
 source: methods/tv-h-model.md
-source_hash: 85cd548f8763
+source_hash: 7291a704a65c
 ---
 # Valore terminale con l'H-model (`tv.h_model`)
 
@@ -10,6 +10,11 @@ lungo periodo $g_l$ in 2H periodi, per poi restare a $g_l$ per sempre. L'H-model
 Hsia) è un'approssimazione in forma chiusa di questo andamento: il valore a crescita stabile
 più il valore della crescita aggiuntiva durante il declino. Si usa quando in N è già in corso
 una transizione.
+
+Versione del metodo: 2. La versione 2 modifica il contratto, non i numeri: `null` è letto come
+non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
+input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione
+dalla 0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 
