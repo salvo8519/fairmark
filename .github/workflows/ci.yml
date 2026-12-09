@@ -214,10 +214,12 @@ jobs:
         if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'sprint/')
         env:
           HEAD_REF: ${{ github.head_ref }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          git fetch --no-tags --depth=1 origin "$BASE_SHA"
-          uv run python scripts/sprint.py check-diff --branch "$HEAD_REF" --base "$BASE_SHA"
+          # The checkout is the merge of the pull request into its base, and its first parent is
+          # the base it was merged with. `base.sha` of the event can be older when main moved
+          # after the event, and then lists files of main as files of the pull request (#462).
+          git fetch --no-tags --depth=2 origin "$GITHUB_SHA"
+          uv run python scripts/sprint.py check-diff --branch "$HEAD_REF" --base "HEAD^1"
 
   mcp-protocol:
     name: MCP · protocol check with the Inspector

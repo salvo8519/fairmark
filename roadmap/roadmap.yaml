@@ -355,6 +355,7 @@ milestones:
           - { issue: 415, title: "README: status line and how the project is engineered", status: done }
           - { issue: 451, title: "Update serde and serde_json for three security advisories", status: done }
           - { issue: 453, title: "PR hygiene runs on pull_request, now that pull_request_target is blocked", status: done }
+          - { issue: 462, title: "Lane check of sprint pull requests compares with the merged base", status: done }
 
   - title: "M4 · Traditional European methods"
     gate: "Golden cases green for every method."
