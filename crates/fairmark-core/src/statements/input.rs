@@ -1132,11 +1132,15 @@ adjustment!(
 adjustment!(
     /// Moves operating cash out of the net financial position into operating working capital
     /// (Decision 11).
-    OperatingCashAdjustment, amount, {}
+    OperatingCashAdjustment,
+    amount,
+    {}
 );
 adjustment!(
     /// Moves accrued interest out of E into the net financial position (current).
-    AccruedInterestAdjustment, amount, {}
+    AccruedInterestAdjustment,
+    amount,
+    {}
 );
 adjustment!(
     /// Moves tax payables settled by instalments out of payables D into debt-like items.
@@ -1148,7 +1152,9 @@ adjustment!(
 adjustment!(
     /// Moves trade payables with extended terms out of payables D into the net financial
     /// position (non-current).
-    NonCurrentTradePayablesAdjustment, amount, {}
+    NonCurrentTradePayablesAdjustment,
+    amount,
+    {}
 );
 adjustment!(
     /// Moves a provision B or the employee severance indemnity C into debt-like items.
@@ -1167,7 +1173,9 @@ adjustment!(
 );
 adjustment!(
     /// Moves dividends declared from equity to debt-like items (Decision 14).
-    DividendsDeclaredAdjustment, amount, {}
+    DividendsDeclaredAdjustment,
+    amount,
+    {}
 );
 adjustment!(
     /// Restates a lease by the financial method for one year (R21, Decision 9): asset,
