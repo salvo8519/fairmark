@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import copy
 import fnmatch
+import os
 import re
 import shutil
 import subprocess
@@ -254,6 +255,8 @@ def current_notes() -> None:
             text=True,
             check=True,
             encoding="utf-8",
+            # towncrier writes in the locale encoding, cp1252 on Windows: ask Python for UTF-8.
+            env={**os.environ, "PYTHONUTF8": "1"},
         ).stdout.strip()
         notes = (ROOT / name).read_text(encoding="utf-8")
         (GENERATED / name).write_text(with_draft(notes, draft, texts, name), encoding="utf-8")

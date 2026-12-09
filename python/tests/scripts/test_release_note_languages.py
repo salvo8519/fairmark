@@ -7,6 +7,7 @@ in `i18n/<lang>.towncrier.toml` builds its own `RELEASE_NOTES.<lang>.md` from it
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import tomllib
@@ -31,6 +32,8 @@ def towncrier(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
         text=True,
         encoding="utf-8",
         check=False,
+        # towncrier writes in the locale encoding, cp1252 on Windows: ask Python for UTF-8.
+        env={**os.environ, "PYTHONUTF8": "1"},
     )
 
 
