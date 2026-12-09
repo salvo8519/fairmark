@@ -33,6 +33,14 @@ is `null` and listed in `diagnostics.not_computed` with the JSON pointers of the
 input is never taken as zero and never an error. An agent that reads a few totals from a text
 can pass them, receive what they allow and ask the user only for the pointers listed.
 
+`missing_any_of` lists every way to compute the output, each a set of pointers that together
+are enough. A total that the method derives from its parts (a fixed asset net or gross less
+accumulated, equity, totals B and C, total assets, A − B and its totals, and every total of the
+reclassified form, such as invested capital) is listed first as the total to give, then as the
+parts its derivation lacks. For example, a reclassified year without invested capital and
+without operating working capital lists
+`[["/years/0/reclassified/balance_sheet/invested_capital"], ["/years/0/reclassified/balance_sheet/operating_working_capital"]]`.
+
 A few items are taken as zero when they are not given, so that the statutory layouts can be
 used as filed. Each publishes `"default": "0"` in the input schema, is listed in
 `meta.defaults_applied` with its pointer and the value `"0"`, and is stated in the conventions:
@@ -594,7 +602,7 @@ the `diagnostics` block of the result.
 | Field | Meaning |
 | --- | --- |
 | `diagnostics.checks` | Each relation of each year: `{"id", "status", "pointer", "pointers"}`, `status` `reconciled` or `not_checked`, `pointer` the year's block at its chronological position (`/value/years/<k>`), `pointers` the inputs on both sides; ordered by year, then by id |
-| `diagnostics.not_computed` | Each output not computed, `{"pointer", "reason_code", "reason", "missing_any_of", "permitted"}`, ordered by pointer: `missing_input` with the missing inputs in `missing_any_of` (in a reclassified year, also the current and non-current block when it is not given); `choice_required` for a missing treatment, with `permitted` `[{"pointer", "values"}]` (the treatment and its permitted destinations); `not_applicable` for an output the form given cannot supply (the composition of the net financial position of a reclassified year) |
+| `diagnostics.not_computed` | Each output not computed, `{"pointer", "reason_code", "reason", "missing_any_of", "permitted"}`, ordered by pointer: `missing_input` with the missing inputs in `missing_any_of`, one set per way to compute the output, the total given before its parts (in a reclassified year, also the current and non-current block when it is not given); `choice_required` for a missing treatment, with `permitted` `[{"pointer", "values"}]` (the treatment and its permitted destinations); `not_applicable` for an output the form given cannot supply (the composition of the net financial position of a reclassified year) |
 
 | Output | Feeds |
 | --- | --- |

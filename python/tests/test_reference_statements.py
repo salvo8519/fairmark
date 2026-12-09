@@ -476,7 +476,7 @@ def year_diagnostics(raw: dict[str, Any], i: int) -> tuple[dict[str, str], dict[
             continue
         entry: dict[str, Any] = {
             "output": output,
-            "missing": e["missing_any_of"][0] if e["missing_any_of"] else [],
+            "missing": e["missing_any_of"],
         }
         if e["permitted"]:
             entry["permitted"] = [
@@ -555,6 +555,26 @@ def renamed(node: Any, pointers: dict[str, str]) -> Any:
     return node
 
 
+def the_way_of_the_reference(got: dict[str, Any], expected: dict[str, Any]) -> None:
+    """Each output not computed of `got` with, in place of its list of ways to compute it, the
+    way the reference writes when the engine offers it (the reference derives every total not
+    given from its parts; the engine lists the total given first, then the ways to derive it,
+    SPEC-0014 audit N1, which the Rust tests check). An output whose ways do not include the
+    reference's keeps the whole list, and the comparison fails."""
+    for y_got, y_exp in zip(got["years"], expected["years"], strict=False):
+        for block, entries in y_got["not_computed"].items():
+            wanted = {e["output"]: e["missing"] for e in y_exp["not_computed"].get(block, [])}
+            for e in entries:
+                ways = e["missing"]
+                reference = wanted.get(e["output"])
+                if not ways:
+                    e["missing"] = []
+                elif reference is not None and sorted(reference) in [sorted(w) for w in ways]:
+                    e["missing"] = reference
+                else:
+                    e["missing"] = ways
+
+
 def normalise(node: Any) -> Any:
     if isinstance(node, dict):
         return {k: normalise(v) for k, v in node.items()}
@@ -589,6 +609,7 @@ def test_statements_match_the_reference(seed: int) -> None:
     # The reference lists its defaults in the order it fills them in; the result lists them in
     # input order (SPEC-0013 R9), which only reorders the same entries.
     expected["defaults_applied"].sort(key=lambda d: gs.input_order_key(INPUT_SCHEMA, d[0]))
+    the_way_of_the_reference(got, expected)
     assert normalise(got) == normalise(expected)
 
 

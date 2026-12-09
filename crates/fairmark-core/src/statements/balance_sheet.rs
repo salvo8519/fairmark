@@ -305,7 +305,18 @@ impl Reader {
         if let (Some(g), Some(a)) = (n.gross, n.accumulated) {
             return Ok(Partial::Known(crate::num::sub(g, a)?));
         }
-        Ok(Partial::lacking(self.p(&format!("{key}/total"))))
+        // The net amount given, or gross and accumulated (SPEC-0014 audit N1).
+        let parts = Partial::sum(&[
+            (Plus, &self.leaf(n.gross, &format!("{key}/gross"))),
+            (
+                Minus,
+                &self.leaf(n.accumulated, &format!("{key}/accumulated")),
+            ),
+        ])?;
+        Ok(Partial::or_derived(
+            &Partial::lacking(self.p(&format!("{key}/total"))),
+            &parts,
+        ))
     }
 
     fn equity(&self, node: Option<&Equity>) -> Result<Partial> {
@@ -329,7 +340,30 @@ impl Reader {
         ];
         Ok(match checks::sum_all(&parts)? {
             Some(v) => Partial::Known(v),
-            None => Partial::lacking(self.p("equity/total")),
+            // The total given, or every Roman numeral (SPEC-0014 audit N1).
+            None => {
+                let keys = [
+                    "share_capital",
+                    "share_premium",
+                    "revaluation_reserves",
+                    "legal_reserve",
+                    "statutory_reserves",
+                    "other_reserves",
+                    "cash_flow_hedge_reserve",
+                    "retained_earnings",
+                    "profit_or_loss_for_the_year",
+                    "negative_reserve_for_own_shares",
+                ];
+                let read: Vec<Partial> = parts
+                    .iter()
+                    .zip(keys)
+                    .map(|(v, k)| self.leaf(*v, &format!("equity/{k}")))
+                    .collect();
+                Partial::or_derived(
+                    &Partial::lacking(self.p("equity/total")),
+                    &Partial::plus_all(&read)?,
+                )
+            }
         })
     }
 
@@ -1471,15 +1505,6 @@ pub(crate) fn statutory(
         ],
     )?;
     let ta_given = bs.total_assets.map(Partial::Known);
-    // Audit N1 of SPEC-0014: total assets not given can also be computed by giving them.
-    let ta_alternative = match &ta_given {
-        Some(_) => Partial::ZERO,
-        None => Partial::sum(&[
-            (Plus, &Partial::lacking(r.p("total_assets"))),
-            (Minus, &a_sep),
-            (Minus, &a_within_v),
-        ])?,
-    };
     let total_assets = total(
         ex,
         &format!("Total assets less subscribed capital unpaid ({year})"),
@@ -1518,6 +1543,64 @@ pub(crate) fn statutory(
             }
         },
     )?;
+    // SPEC-0014 audit N1: a total of the block not computed lists every way to compute it, the
+    // total given (B, C, total assets) first, then its components. Only what is missing
+    // changes; the amounts and their steps are those above.
+    let b_way = match &b_given {
+        Some(b) => b.clone(),
+        None => Partial::or_derived(
+            &Partial::lacking(r.p("fixed_assets")),
+            &Partial::plus_all([&b1, &b2, &b3])?,
+        ),
+    };
+    let c_way = match &c_given {
+        Some(c) => c.clone(),
+        None => Partial::or_derived(
+            &Partial::lacking(r.p("current_assets")),
+            &Partial::plus_all([&c1, &c2, &c3, &c4])?,
+        ),
+    };
+    let ways = |amount: Partial, terms: &[(Sign, &Partial)]| -> Result<Partial> {
+        Ok(if amount.is_known() {
+            amount
+        } else {
+            Partial::sum(terms)?
+        })
+    };
+    let fixed = ways(fixed, &[(Plus, &b_way), (Plus, &rec_b), (Plus, &d_b)])?;
+    let current = ways(
+        current,
+        &[
+            (Plus, &c_way),
+            (Minus, &rec_b),
+            (Minus, &a_within_v),
+            (Plus, &d_sep),
+            (Minus, &d_b),
+        ],
+    )?;
+    let derived_assets = Partial::sum(&[
+        (Plus, &b_way),
+        (Plus, &c_way),
+        (Plus, &d_sep),
+        (Minus, &a_within_v),
+    ])?;
+    let total_assets = match ta_given {
+        Some(_) => total_assets,
+        None => ways(
+            total_assets,
+            &[(
+                Plus,
+                &Partial::or_derived(
+                    &Partial::sum(&[
+                        (Plus, &Partial::lacking(r.p("total_assets"))),
+                        (Minus, &a_sep),
+                        (Minus, &a_within_v),
+                    ])?,
+                    &derived_assets,
+                ),
+            )],
+        )?,
+    };
 
     let mut out = Outputs::new(permits);
     let bsb = "balance_sheet";
@@ -1569,7 +1652,7 @@ pub(crate) fn statutory(
         current_assets: out.amount(cncb, "current_assets", &current),
         inventories: out.amount(cncb, "inventories", &c1),
         cash: out.amount(cncb, "cash", &c4),
-        total_assets: out.amount_or(cncb, "total_assets", &total_assets, &[&ta_alternative]),
+        total_assets: out.amount(cncb, "total_assets", &total_assets),
         current_liabilities: out.amount(cncb, "current_liabilities", &cur_liab),
         non_current_liabilities: out.amount(cncb, "non_current_liabilities", &nc_liab),
     };
@@ -1851,12 +1934,18 @@ impl Outputs {
         }
     }
 
-    fn note(&mut self, block: &str, at: &str, missing: &Partial, alternatives: &[&Partial]) {
+    fn note(&mut self, block: &str, at: &str, missing: &Partial) {
         // Relative to the year: its position in the result is chronological, set by the caller.
         let output = format!("/{block}/{at}");
-        let missing = missing.missing();
-        let permitted = missing
+        let mut ways = missing.missing().into_iter();
+        let missing = ways.next().unwrap_or_default();
+        let alternatives: Vec<Vec<String>> = ways.map(|w| w.into_iter().collect()).collect();
+        let treatments: std::collections::BTreeSet<&String> = missing
             .iter()
+            .chain(alternatives.iter().flatten())
+            .collect();
+        let permitted = treatments
+            .into_iter()
             .filter_map(|p| {
                 self.permits.get(p).map(|d| super::Permitted {
                     treatment: p.clone(),
@@ -1867,11 +1956,7 @@ impl Outputs {
         let entry = super::NotComputedEntry {
             output,
             missing: missing.into_iter().collect(),
-            alternatives: alternatives
-                .iter()
-                .map(|a| a.missing().into_iter().collect::<Vec<_>>())
-                .filter(|a| !a.is_empty())
-                .collect(),
+            alternatives,
             permitted,
             reason: None,
         };
@@ -1883,20 +1968,8 @@ impl Outputs {
     }
 
     pub(crate) fn amount(&mut self, block: &str, at: &str, p: &Partial) -> Option<Decimal> {
-        self.amount_or(block, at, p, &[])
-    }
-
-    /// As [`Self::amount`], with the other ways to compute the output when it is missing: each
-    /// alternative is what that way lacks (audit N1 of SPEC-0014).
-    pub(crate) fn amount_or(
-        &mut self,
-        block: &str,
-        at: &str,
-        p: &Partial,
-        alternatives: &[&Partial],
-    ) -> Option<Decimal> {
         if !p.is_known() {
-            self.note(block, at, p, alternatives);
+            self.note(block, at, p);
         }
         p.value()
     }
@@ -1909,7 +1982,7 @@ impl Outputs {
         why: &Partial,
     ) -> Option<T> {
         if value.is_none() {
-            self.note(block, at, why, &[]);
+            self.note(block, at, why);
         }
         value
     }

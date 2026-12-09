@@ -44,7 +44,11 @@ fn given_or_derived(
     Ok(match given.0 {
         Some(v) => (Partial::Known(v), vec![given.1]),
         None if derived.is_known() => (derived.clone(), components),
-        None => (Partial::lacking(given.1.clone()), vec![given.1]),
+        // The total given first, then the ways to derive it (SPEC-0014 audit N1).
+        None => (
+            Partial::or_derived(&Partial::lacking(given.1.clone()), derived),
+            vec![given.1],
+        ),
     })
 }
 
@@ -384,12 +388,7 @@ pub(crate) fn reclassified(
         current_assets: out.amount(c, "current_assets", &block.current_assets),
         inventories: out.amount(c, "inventories", &block.inventories),
         cash: out.amount(c, "cash", &block.cash),
-        total_assets: out.amount_or(
-            c,
-            "total_assets",
-            &block.total_assets,
-            &[&block.total_assets_derived],
-        ),
+        total_assets: out.amount(c, "total_assets", &block.total_assets),
         current_liabilities: out.amount(c, "current_liabilities", &block.current_liabilities),
         non_current_liabilities: out.amount(
             c,
@@ -420,8 +419,6 @@ struct Block {
     inventories: Partial,
     cash: Partial,
     total_assets: Partial,
-    /// What total assets lack when derived from their parts instead of given (audit N1).
-    total_assets_derived: Partial,
     current_liabilities: Partial,
     non_current_liabilities: Partial,
 }
@@ -454,7 +451,6 @@ fn current_non_current(
             inventories: owc_inventories,
             cash: none.clone(),
             total_assets: none.clone(),
-            total_assets_derived: Partial::ZERO,
             current_liabilities: none.clone(),
             non_current_liabilities: none,
         });
@@ -515,11 +511,6 @@ fn current_non_current(
         inventories,
         cash: read(block.cash, "cash"),
         total_assets,
-        total_assets_derived: if block.total_assets.is_some() {
-            Partial::ZERO
-        } else {
-            derived
-        },
         current_liabilities: read(block.current_liabilities, "current_liabilities"),
         non_current_liabilities: read(block.non_current_liabilities, "non_current_liabilities"),
     })

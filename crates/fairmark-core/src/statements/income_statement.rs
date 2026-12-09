@@ -293,15 +293,23 @@ fn b10(is: &StatutoryIncomeStatement, base: &str) -> Result<B10> {
 }
 
 /// A − B of the statutory statement (R19): given, or from the totals A and B given, or from
-/// their items given (the reading of the checks of R7).
+/// their items given (the reading of the checks of R7). Not computed, it lists every way, each
+/// total given before its items (SPEC-0014 audit N1).
 fn a_minus_b(is: &StatutoryIncomeStatement, base: &str) -> Result<Partial> {
     if let Some(v) = is.difference_between_value_and_costs_of_production {
         return Ok(Partial::Known(v));
     }
     let leaf = |v: Option<Decimal>, k: &str| Partial::of(v, || format!("{base}/{k}"));
-    let a = match is.value_of_production {
-        Some(v) => Partial::Known(v),
-        None => Partial::plus_all(&[
+    let given_or = |v: Option<Decimal>, at: String, items: Result<Partial>| -> Result<Partial> {
+        Ok(match v {
+            Some(v) => Partial::Known(v),
+            None => Partial::or_derived(&Partial::lacking(at), &items?),
+        })
+    };
+    let a = given_or(
+        is.value_of_production,
+        format!("{base}/value_of_production"),
+        Partial::plus_all(&[
             leaf(is.revenue, "revenue"),
             leaf(
                 is.change_in_product_inventories,
@@ -309,37 +317,38 @@ fn a_minus_b(is: &StatutoryIncomeStatement, base: &str) -> Result<Partial> {
             ),
             leaf(is.own_work_capitalised, "own_work_capitalised"),
             leaf(is.other_revenue_and_income, "other_revenue_and_income"),
-        ])?,
-    };
+        ]),
+    )?;
     let b = match is.costs_of_production {
         Some(v) => Partial::Known(v),
         None => {
             let nb = format!("{base}/depreciation_and_write_downs");
             let b10 = match &is.depreciation_and_write_downs {
                 None => Partial::lacking(nb),
-                Some(n) => match n.total {
-                    Some(t) => Partial::Known(t),
-                    None => {
-                        let part =
-                            |v: Option<Decimal>, k: &str| Partial::of(v, || format!("{nb}/{k}"));
-                        let ac = match n.value_adjustments_of_fixed_assets {
-                            Some(v) => Partial::Known(v),
-                            None => Partial::plus_all(&[
-                                part(
-                                    n.depreciation_and_amortisation,
-                                    "depreciation_and_amortisation",
-                                ),
-                                part(n.write_downs_of_fixed_assets, "write_downs_of_fixed_assets"),
-                            ])?,
-                        };
+                Some(n) => {
+                    let part = |v: Option<Decimal>, k: &str| Partial::of(v, || format!("{nb}/{k}"));
+                    let ac = given_or(
+                        n.value_adjustments_of_fixed_assets,
+                        format!("{nb}/value_adjustments_of_fixed_assets"),
+                        Partial::plus_all(&[
+                            part(
+                                n.depreciation_and_amortisation,
+                                "depreciation_and_amortisation",
+                            ),
+                            part(n.write_downs_of_fixed_assets, "write_downs_of_fixed_assets"),
+                        ]),
+                    )?;
+                    given_or(
+                        n.total,
+                        format!("{nb}/total"),
                         Partial::plus_all(&[
                             ac,
                             part(n.write_downs_of_receivables, "write_downs_of_receivables"),
-                        ])?
-                    }
-                },
+                        ]),
+                    )?
+                }
             };
-            Partial::plus_all(&[
+            let items = Partial::plus_all(&[
                 leaf(is.purchases, "purchases"),
                 leaf(is.services, "services"),
                 leaf(is.use_of_third_party_assets, "use_of_third_party_assets"),
@@ -352,10 +361,20 @@ fn a_minus_b(is: &StatutoryIncomeStatement, base: &str) -> Result<Partial> {
                 leaf(is.provisions_for_risks, "provisions_for_risks"),
                 leaf(is.other_provisions, "other_provisions"),
                 leaf(is.other_operating_expenses, "other_operating_expenses"),
-            ])?
+            ])?;
+            Partial::or_derived(
+                &Partial::lacking(format!("{base}/costs_of_production")),
+                &items,
+            )
         }
     };
-    Partial::sum(&[(Plus, &a), (Minus, &b)])
+    let derived = Partial::sum(&[(Plus, &a), (Minus, &b)])?;
+    Ok(Partial::or_derived(
+        &Partial::lacking(format!(
+            "{base}/difference_between_value_and_costs_of_production"
+        )),
+        &derived,
+    ))
 }
 
 /// The items of one statutory year as read.
@@ -2086,7 +2105,11 @@ pub(crate) fn reclassified(
         Ok(match given {
             Some(v) => (Partial::Known(v), vec![p(key)]),
             None if derived.is_known() => (derived, components),
-            None => (Partial::lacking(p(key)), vec![p(key)]),
+            // The total given first, then the ways to derive it (SPEC-0014 audit N1).
+            None => (
+                Partial::or_derived(&Partial::lacking(p(key)), &derived),
+                vec![p(key)],
+            ),
         })
     };
     let vop = f(is.value_of_production, "value_of_production");
