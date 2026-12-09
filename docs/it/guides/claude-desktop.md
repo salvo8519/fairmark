@@ -1,6 +1,6 @@
 ---
 source: guides/claude-desktop.md
-source_hash: 41365edaf521
+source_hash: 73addd081779
 ---
 # Estensione per Claude Desktop
 
@@ -124,8 +124,10 @@ di errore, che Claude Desktop conserva nel log dell'estensione. Per correggerlo,
 ## Per i maintainer
 
 Il bundle è definito in `packaging/claude-desktop/`: il modello del manifest, il punto di
-ingresso `server.py`, l'icona, `build.py` e il `mypy.ini` dello script di build. La build
-aggiunge la versione del progetto (`Cargo.toml`), fissa `fairmark[mcp]` alla stessa release e
+ingresso `server.py`, l'icona e `build.py`. Lo script di build condivide con la
+[skill e il plugin](claude-skill-and-plugin.md) le funzioni di versione, di controllo del tag
+di release e di archivio di `packaging/release_common.py`, e le impostazioni del controllo dei
+tipi di `packaging/mypy.ini`. La build aggiunge la versione del progetto (`Cargo.toml`), fissa `fairmark[mcp]` alla stessa release e
 convalida il manifest rispetto allo schema ufficiale della versione 0.4 del manifest (incluso
 in `packaging/claude-desktop/vendor/`).
 `python/tests/distribution/test_claude_desktop_bundle.py` verifica che il manifest sia

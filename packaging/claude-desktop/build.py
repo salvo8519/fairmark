@@ -28,54 +28,23 @@ tag of that release: without the tag ``main()`` stops with exit status 1, unless
 from __future__ import annotations
 
 import argparse
-import importlib.util
-import io
 import json
-import subprocess
 import sys
-import tomllib
-import zipfile
 from pathlib import Path
-from types import ModuleType
 from typing import Any
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[1]
+sys.path.insert(0, str(HERE.parent))
+import release_common  # noqa: E402  (packaging/release_common.py)
+
+ROOT = release_common.ROOT
 TEMPLATE = HERE / "manifest.template.json"
 SCHEMA = HERE / "vendor" / "mcpb-manifest-v0.4.schema.json"
 ENTRY_POINT = "src/server.py"
 DEFAULT_OUT = ROOT / "dist" / "claude-desktop"
 
-# A fixed timestamp and mode for every member keep the archive reproducible.
-_EPOCH = (1980, 1, 1, 0, 0, 0)
-_MODE = 0o644 << 16
-
-
-def _version_module() -> ModuleType:
-    """``scripts/version.py``, the single source of the project version."""
-    spec = importlib.util.spec_from_file_location(
-        "fairmark_version", ROOT / "scripts" / "version.py"
-    )
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"cannot load {ROOT / 'scripts' / 'version.py'}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-def versions() -> tuple[str, str]:
-    """The project version, as in Cargo.toml (``0.1.0-alpha.1``) and in Python form
-    (``0.1.0a1``)."""
-    version = _version_module()
-    current: str = version.current()
-    return current, version.pep440(current)
-
-
-def requires_python() -> str:
-    """The Python floor of the published package (``>=3.12``)."""
-    with (ROOT / "pyproject.toml").open("rb") as f:
-        floor: str = tomllib.load(f)["project"]["requires-python"]
-    return floor
+versions = release_common.versions
+requires_python = release_common.requires_python
 
 
 def manifest() -> dict[str, Any]:
@@ -136,17 +105,8 @@ def members() -> dict[str, bytes]:
 
 
 def archive() -> bytes:
-    """The ``.mcpb`` archive. Stored members (no compression), in name order, with a fixed
-    timestamp and mode: the bytes depend only on the content of the files, not on the zlib
-    version of the machine that builds it."""
-    buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_STORED) as bundle:
-        for name, content in sorted(members().items()):
-            info = zipfile.ZipInfo(name, date_time=_EPOCH)
-            info.compress_type = zipfile.ZIP_STORED
-            info.external_attr = _MODE
-            bundle.writestr(info, content)
-    return buffer.getvalue()
+    """The ``.mcpb`` archive, stored and reproducible (``release_common.stored_zip``)."""
+    return release_common.stored_zip(members())
 
 
 def build(out_dir: Path = DEFAULT_OUT) -> Path:
@@ -162,23 +122,7 @@ def release_problem() -> str | None:
     """Why this checkout is not the release tag of its version, or None when it is. The
     bundle installs that release from PyPI, whose server may differ from any other commit (for
     example lack an option that the manifest passes)."""
-    version, python_version = versions()
-    try:
-        tags = subprocess.run(
-            ["git", "tag", "--points-at", "HEAD"],
-            cwd=ROOT,
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout.split()
-    except (OSError, subprocess.CalledProcessError):
-        return "git is not available: cannot check that HEAD is a release tag"
-    if f"v{version}" in tags:
-        return None
-    return (
-        f"HEAD is not the release tag v{version}. The bundle installs fairmark "
-        f"{python_version} from PyPI, which may not match this commit: build it from the tag"
-    )
+    return release_common.release_problem("The bundle installs")
 
 
 def main(argv: list[str] | None = None) -> int:

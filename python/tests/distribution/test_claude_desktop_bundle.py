@@ -175,13 +175,13 @@ def test_build_accepts_the_release_tag(
     [
         ["ruff", "check", str(PACKAGING)],
         ["ruff", "format", "--check", str(PACKAGING)],
-        ["mypy", "--strict", "--config-file", str(PACKAGING / "mypy.ini"), str(PACKAGING)],
+        ["mypy", "--strict", "--config-file", str(PACKAGING.parent / "mypy.ini"), str(PACKAGING)],
     ],
     ids=["ruff-check", "ruff-format", "mypy-strict"],
 )
 def test_packaging_code_is_linted_and_typed(command: list[str]) -> None:
     """The root lint (`just lint`) covers python/ and scripts/ only: the build script of the
-    bundle is checked here, with the root ruff settings and mypy --strict (mypy.ini)."""
+    bundle is checked here, with the root ruff settings and mypy --strict (packaging/mypy.ini)."""
     done = subprocess.run(
         [sys.executable, "-m", *command], cwd=ROOT, capture_output=True, text=True
     )

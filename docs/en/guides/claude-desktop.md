@@ -114,8 +114,10 @@ in the settings of the extension.
 ## For maintainers
 
 The bundle is defined in `packaging/claude-desktop/`: the manifest template, the entry point
-`server.py`, the icon, `build.py` and the `mypy.ini` of the build script. The build adds the
-version of the project (`Cargo.toml`), pins `fairmark[mcp]` to the same release and validates
+`server.py`, the icon and `build.py`. The build script shares the version, release tag and
+archive helpers of `packaging/release_common.py` with the
+[skill and plugin](claude-skill-and-plugin.md), and the type checking settings of
+`packaging/mypy.ini`. The build adds the version of the project (`Cargo.toml`), pins `fairmark[mcp]` to the same release and validates
 the manifest against the official schema of manifest version 0.4 (vendored in
 `packaging/claude-desktop/vendor/`). `python/tests/distribution/test_claude_desktop_bundle.py`
 checks that the manifest is valid, that the bundle follows the project version, that the
