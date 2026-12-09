@@ -31,7 +31,6 @@ import argparse
 import hashlib
 import json
 import re
-import subprocess
 import sys
 from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass
@@ -39,8 +38,8 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from _common import ROOT, git
 
-ROOT = Path(__file__).resolve().parents[1]
 GOLDEN = Path("tests/golden")
 SPEC_DIR = Path("specs/0012-envelope-diagnostics")
 PLAN = SPEC_DIR / "golden-migration.json"
@@ -925,10 +924,7 @@ def cmd_apply(args: argparse.Namespace) -> int:
 def base_text(root: Path, base: str, rel: str, base_dir: Path | None) -> str:
     if base_dir is not None:
         return (base_dir / rel).read_text(encoding="utf-8")
-    return subprocess.run(
-        ["git", "show", f"{base}:{rel}"],
-        cwd=root, capture_output=True, text=True, check=True, encoding="utf-8",
-    ).stdout  # fmt: skip
+    return git("show", f"{base}:{rel}", cwd=root)
 
 
 def verify_file(old_text: str, new_text: str, entry: dict[str, Any]) -> list[str]:

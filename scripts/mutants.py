@@ -50,7 +50,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[1]
+from _common import ROOT
+
 EXCLUSIONS = ROOT / "tests" / "mutants" / "equivalent.toml"
 BUDGET = ROOT / "tests" / "mutants" / "budget.toml"
 CORE_SRC = "crates/fairmark-core/src/"

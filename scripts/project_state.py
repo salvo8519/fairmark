@@ -13,7 +13,6 @@ fixed before new work starts.
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import json
 import re
 import subprocess
@@ -21,16 +20,12 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-
-ROOT = Path(__file__).resolve().parents[1]
+from _common import ROOT, GhApiError, gh_api, gh_pages, git, load_script, repo_slug
 
 
 def _sprint_module() -> Any:
     """scripts/sprint.py, which owns the location of the runtime sprint state (#333)."""
-    spec = importlib.util.spec_from_file_location("sprint", ROOT / "scripts" / "sprint.py")
-    module = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
-    spec.loader.exec_module(module)  # type: ignore[union-attr]
-    return module
+    return load_script("sprint")
 
 
 def _state_line(path: Path) -> str:
@@ -57,28 +52,24 @@ def _state_line(path: Path) -> str:
 JOURNAL = ROOT / ".agents" / "journal"
 
 
-def sh(*args: str) -> str:
-    out = subprocess.run(args, cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
-    return out.stdout.strip() if out.returncode == 0 else ""
+# The briefing is best effort: a git or GitHub call that fails leaves its part empty instead of
+# stopping the whole briefing.
+
+
+def read_git(*args: str) -> str:
+    """The output of `git <args>` in the repository, stripped; empty when git fails."""
+    try:
+        return git(*args, cwd=ROOT).strip()
+    except subprocess.CalledProcessError:
+        return ""
 
 
 def gh(path: str) -> Any:
-    text = sh("gh", "api", path)
-    return json.loads(text) if text else None
-
-
-def gh_pages(path: str, fetch: Any = None, per_page: int = 100) -> list[Any]:
-    """Every item of a paginated list endpoint, not only the first page."""
-    fetch = fetch or gh
-    sep = "&" if "?" in path else "?"
-    items: list[Any] = []
-    page = 1
-    while True:
-        batch = fetch(f"{path}{sep}per_page={per_page}&page={page}") or []
-        items.extend(batch)
-        if len(batch) < per_page:
-            return items
-        page += 1
+    """The GitHub answer for `path`, or None when the call fails."""
+    try:
+        return gh_api(path)
+    except GhApiError:
+        return None
 
 
 ATTENTION = ("bug", "maintenance")
@@ -97,8 +88,7 @@ def attention_issues(issues: list[dict[str, Any]]) -> list[str]:
 
 
 def repo() -> str:
-    url = sh("git", "remote", "get-url", "origin")
-    return re.sub(r"(\.git)?$", "", re.split(r"github\.com[:/]", url)[-1])
+    return repo_slug(read_git("remote", "get-url", "origin")) or ""
 
 
 def checks_summary(r: str, sha: str) -> str:
@@ -115,17 +105,17 @@ def checks_summary(r: str, sha: str) -> str:
 
 def collect() -> dict[str, Any]:
     r = repo()
-    branch = sh("git", "rev-parse", "--abbrev-ref", "HEAD")
-    sh("git", "fetch", "--quiet", "origin", "main")
+    branch = read_git("rev-parse", "--abbrev-ref", "HEAD")
+    read_git("fetch", "--quiet", "origin", "main")
     issue = re.search(r"/(\d+)-", "/" + branch)
     state: dict[str, Any] = {
         "repository": r,
         "branch": branch,
         "branch_issue": int(issue.group(1)) if issue else None,
-        "uncommitted_files": [ln for ln in sh("git", "status", "--porcelain").splitlines() if ln],
-        "ahead_of_main": sh("git", "rev-list", "--count", "origin/main..HEAD") or "0",
-        "behind_main": sh("git", "rev-list", "--count", "HEAD..origin/main") or "0",
-        "recent_commits": sh("git", "log", "-8", "--format=%h %s").splitlines(),
+        "uncommitted_files": [ln for ln in read_git("status", "--porcelain").splitlines() if ln],
+        "ahead_of_main": read_git("rev-list", "--count", "origin/main..HEAD") or "0",
+        "behind_main": read_git("rev-list", "--count", "HEAD..origin/main") or "0",
+        "recent_commits": read_git("log", "-8", "--format=%h %s").splitlines(),
         "journal": [
             p.name for p in sorted(JOURNAL.glob("*.md"), reverse=True) if p.name != "README.md"
         ][:5],
@@ -146,7 +136,7 @@ def collect() -> dict[str, Any]:
         for p in prs
     ]
     # More than 100 issues are open: every page is read, or the briefing misses some.
-    issues = [i for i in gh_pages(f"repos/{r}/issues?state=open") if "pull_request" not in i]
+    issues = [i for i in gh_pages(f"repos/{r}/issues?state=open", gh) if "pull_request" not in i]
 
     def labels(i: dict[str, Any]) -> set[str]:
         return {lbl["name"] for lbl in i["labels"]}

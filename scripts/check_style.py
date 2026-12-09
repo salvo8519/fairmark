@@ -11,11 +11,11 @@ bullets and theme icon shortcodes (``:material-…:``) are not.
 from __future__ import annotations
 
 import re
-import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+from _common import ROOT, git
+
 SUFFIXES = {".md", ".py", ".rs", ".toml", ".yml", ".yaml", ".json", ".html", ".css", ".js"}
 EXCLUDE = ("docs/_shared/vendor/", "uv.lock", "Cargo.lock", "schemas/")
 
@@ -32,14 +32,7 @@ FORBIDDEN = re.compile(
 
 
 def tracked_files() -> list[Path]:
-    out = subprocess.run(
-        ["git", "ls-files", "--cached", "--others", "--exclude-standard"],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        check=True,
-        encoding="utf-8",
-    ).stdout
+    out = git("ls-files", "--cached", "--others", "--exclude-standard", cwd=ROOT)
     return [
         ROOT / f
         for f in out.splitlines()

@@ -91,6 +91,9 @@ default-groups = ["dev"]
 
 [tool.pytest.ini_options]
 testpaths = ["python/tests"]
+# The process scripts import their shared helpers (`scripts/_common.py`) by name, as they do
+# when Python runs them; the tests load the scripts by path, so the directory is added here.
+pythonpath = ["scripts"]
 
 [tool.ruff]
 line-length = 100
