@@ -326,6 +326,8 @@ terms:
   contract window: finestra di modifiche del contratto
   migration: migrazione
   not given (input field): non fornito
+  # ADR 0011: the analyst document of each release (RELEASE_NOTES.md, RELEASE_NOTES.it.md)
+  release notes: note di rilascio
 keep_in_english:
   - Fairmark
   # SPEC-0001: Italian equivalent "to verify" (no verified source); kept in English
