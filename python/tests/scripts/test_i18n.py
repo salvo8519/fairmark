@@ -117,6 +117,28 @@ def test_fragments_pair_by_name(tmp_path, monkeypatch) -> None:  # type: ignore[
     ]
 
 
+def test_a_translation_may_not_add_a_mention_or_a_closing_keyword(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """A mention or a closing keyword that only the translation has would act on GitHub from the
+    body of the release pull request: notify someone or close an issue (security review of #163)."""
+    names = ["1.fix.md", "2.fix.md", "3.fix.md", "4.fix.md"]
+    _fragments(tmp_path, names, names)
+    english, italian = tmp_path / "changes", tmp_path / "changes" / "it"
+    (english / "2.fix.md").write_text("Thanks to @salvo8519, closes #5.\n", encoding="utf-8")
+    (italian / "2.fix.md").write_text("Grazie a @salvo8519, Closes  #5.\n", encoding="utf-8")
+    (italian / "3.fix.md").write_text("Grazie a @someone.\n", encoding="utf-8")
+    (italian / "4.fix.md").write_text("Risolve il problema: fixes #12.\n", encoding="utf-8")
+    (italian / "1.fix.md").write_text(
+        "Un indirizzo `@x` nel codice e la mail a@b.it.\n", encoding="utf-8"
+    )
+    monkeypatch.setattr(i18n, "ROOT", tmp_path)
+    assert i18n.fragment_rows() == [
+        ("it", "changes/it/1.fix.md", "translated", True),
+        ("it", "changes/it/2.fix.md", "translated", True),
+        ("it", "changes/it/3.fix.md", "unsafe", True),
+        ("it", "changes/it/4.fix.md", "unsafe", True),
+    ]
+
+
 def test_a_language_without_release_notes_needs_no_fragments(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     _fragments(tmp_path, ["1.fix.md"], [])
     (tmp_path / "i18n" / "it.towncrier.toml").unlink()

@@ -99,11 +99,26 @@ def fragment_names(directory: Path) -> set[str]:
     }
 
 
+# Text that acts on GitHub when it reaches the body of the release pull request: a mention
+# notifies someone, a closing keyword closes an issue when the pull request merges.
+ACTIVE_TEXT = re.compile(
+    r"(?<![\w`])@[A-Za-z0-9][A-Za-z0-9-]*|\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#\d+",
+    re.IGNORECASE,
+)
+
+
+def active_text(text: str) -> set[str]:
+    """Mentions and closing keywords of `text`, normalised for comparison."""
+    return {" ".join(m.lower().split()) for m in ACTIVE_TEXT.findall(text)}
+
+
 def fragment_rows() -> list[tuple[str, str, str, bool]]:
     """(lang, translation path, state, required) for every release note fragment.
 
     `missing`: an English fragment has no translation with its name. `orphan`: a translation
-    has no English fragment (renamed or removed). Both fail `check`.
+    has no English fragment (renamed or removed). `unsafe`: a translation adds a mention or a
+    closing keyword that its English fragment does not have, which would notify someone or
+    close an issue from the body of the release pull request. Each fails `check`.
     """
     english = towncrier_settings(ROOT / "pyproject.toml")
     sources = fragment_names(ROOT / str(english["directory"]))
@@ -116,6 +131,10 @@ def fragment_rows() -> list[tuple[str, str, str, bool]]:
                 state = "missing"
             elif name not in sources:
                 state = "orphan"
+            elif active_text((directory / name).read_text(encoding="utf-8")) - active_text(
+                (ROOT / str(english["directory"]) / name).read_text(encoding="utf-8")
+            ):
+                state = "unsafe"
             else:
                 state = "translated"
             rel = (directory / name).relative_to(ROOT).as_posix()

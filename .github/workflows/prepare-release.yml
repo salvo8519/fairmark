@@ -84,7 +84,8 @@ jobs:
           uv run python scripts/version.py bump "$VERSION"
           uv run towncrier build --version "$VERSION" --yes
           # One edition per language with release notes (i18n/<lang>.towncrier.toml, ADR 0011),
-          # each from its own fragments in changes/<lang>/.
+          # each from its own fragments in changes/<lang>/. No config: no loop, not a literal glob.
+          shopt -s nullglob
           for config in i18n/*.towncrier.toml; do
             uv run towncrier build --config "$config" --dir . --version "$VERSION" --yes
           done
@@ -97,6 +98,13 @@ jobs:
         run: |
           uv run python scripts/release_notes.py "$VERSION" > "$RUNNER_TEMP/notes.md"
           uv run python scripts/release_notes.py "$VERSION" --translations > "$RUNNER_TEMP/translations.md"
+          # GitHub refuses a pull request body above 65,536 characters. Stop here, before the
+          # release branch is pushed, rather than after it (security review of #163).
+          size=$(cat "$RUNNER_TEMP/notes.md" "$RUNNER_TEMP/translations.md" | wc -m)
+          if [ "$size" -gt 60000 ]; then
+            echo "::error::The release notes and their translations are $size characters, too long for the pull request body: shorten the fragments in changes/."
+            exit 1
+          fi
       # Pull requests opened with the default GITHUB_TOKEN do not start the pull request
       # workflows. A token of the project's GitHub App does. Its key is a secret of the
       # environment `fairmark-app`, which only `main` can use (docs/en/project/releases.md).

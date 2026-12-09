@@ -55,7 +55,7 @@ def translations(version: str) -> str:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n", 1)[0])
     parser.add_argument("version")
     parser.add_argument("--translations", action="store_true")
     args = parser.parse_args()
