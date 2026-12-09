@@ -1,7 +1,8 @@
 """Build the Fairmark extension for Claude Desktop: an MCP Bundle (``.mcpb``).
 
-    uv run python packaging/claude-desktop/build.py            # dist/claude-desktop/*.mcpb
-    uv run python packaging/claude-desktop/build.py --out DIR
+    uv run --no-project --with jsonschema python packaging/claude-desktop/build.py
+    ... build.py --out DIR            # another output directory (default dist/claude-desktop)
+    ... build.py --allow-untagged     # development only: build from a commit without its tag
 
 An MCP Bundle is a zip archive with a ``manifest.json`` that Claude Desktop installs with one
 click. Specification: https://github.com/modelcontextprotocol/mcpb (MANIFEST.md, manifest
@@ -11,14 +12,17 @@ installation Claude Desktop installs Python and the dependencies of the bundle's
 
 The bundle is generated, never edited by hand. Everything version-dependent derives from the
 single version of the project (``[workspace.package] version`` in Cargo.toml, see
-``scripts/version.py``): the manifest ``version``, the exact ``fairmark[mcp]`` pin of ``pyproject.toml``
-and the Python floor (``requires-python`` of the root pyproject.toml). The manifest is
-validated against the official schema (``vendor/mcpb-manifest-v0.4.schema.json``, from the npm
-package ``@anthropic-ai/mcpb`` 2.1.2, MIT licence in ``vendor/LICENSE.mcpb``) before the archive
-is written. The archive is deterministic: the same commit gives the same bytes.
+``scripts/version.py``): the manifest ``version``, the exact ``fairmark[mcp]`` pin of the
+bundle's ``pyproject.toml`` and the Python floor (``requires-python`` of the root
+pyproject.toml). The manifest is validated against the official schema
+(``vendor/mcpb-manifest-v0.4.schema.json``, from the npm package ``@anthropic-ai/mcpb`` 2.1.2,
+MIT licence in ``vendor/LICENSE.mcpb``) before the archive is written. The archive is stored
+without compression, with a fixed timestamp and mode for every member, so its bytes depend only
+on the content of its files: the same commit gives the same bytes.
 
-The pinned ``fairmark`` version must be published on PyPI before the bundle is installed:
-build it from a release tag.
+The bundle installs the ``fairmark`` release of its version from PyPI, so it is built from the
+tag of that release: without the tag ``main()`` stops with exit status 1, unless
+``--allow-untagged`` is given for development.
 """
 
 from __future__ import annotations
@@ -52,7 +56,8 @@ def _version_module() -> ModuleType:
     spec = importlib.util.spec_from_file_location(
         "fairmark_version", ROOT / "scripts" / "version.py"
     )
-    assert spec and spec.loader
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"cannot load {ROOT / 'scripts' / 'version.py'}")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -131,12 +136,14 @@ def members() -> dict[str, bytes]:
 
 
 def archive() -> bytes:
-    """The ``.mcpb`` archive, byte for byte reproducible."""
+    """The ``.mcpb`` archive. Stored members (no compression), in name order, with a fixed
+    timestamp and mode: the bytes depend only on the content of the files, not on the zlib
+    version of the machine that builds it."""
     buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
+    with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_STORED) as bundle:
         for name, content in sorted(members().items()):
             info = zipfile.ZipInfo(name, date_time=_EPOCH)
-            info.compress_type = zipfile.ZIP_DEFLATED
+            info.compress_type = zipfile.ZIP_STORED
             info.external_attr = _MODE
             bundle.writestr(info, content)
     return buffer.getvalue()
@@ -151,10 +158,10 @@ def build(out_dir: Path = DEFAULT_OUT) -> Path:
     return path
 
 
-def release_warning() -> str | None:
-    """A warning when the checkout is not the release tag of its version: the bundle installs
-    that release from PyPI, whose server may differ from this commit (for example lack an
-    option the manifest passes)."""
+def release_problem() -> str | None:
+    """Why this checkout is not the release tag of its version, or None when it is. The
+    bundle installs that release from PyPI, whose server may differ from any other commit (for
+    example lack an option that the manifest passes)."""
     version, python_version = versions()
     try:
         tags = subprocess.run(
@@ -165,27 +172,35 @@ def release_warning() -> str | None:
             check=True,
         ).stdout.split()
     except (OSError, subprocess.CalledProcessError):
-        return "warning: git is not available; cannot check that this is a release checkout"
+        return "git is not available: cannot check that HEAD is a release tag"
     if f"v{version}" in tags:
         return None
     return (
-        f"warning: HEAD is not the release tag v{version}. The bundle installs fairmark "
-        f"{python_version} from PyPI, which may not match this commit: build it from the tag."
+        f"HEAD is not the release tag v{version}. The bundle installs fairmark "
+        f"{python_version} from PyPI, which may not match this commit: build it from the tag"
     )
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT, help="output directory")
+    parser.add_argument(
+        "--allow-untagged",
+        action="store_true",
+        help="development only: build even when HEAD is not the release tag of its version",
+    )
     args = parser.parse_args(argv)
+    problem = release_problem()
+    if problem and not args.allow_untagged:
+        print(f"error: {problem} (or pass --allow-untagged for development).", file=sys.stderr)
+        return 1
     try:
         path = build(args.out)
     except ValueError as err:
         print(err, file=sys.stderr)
         return 1
-    warning = release_warning()
-    if warning:
-        print(warning, file=sys.stderr)
+    if problem:
+        print(f"warning: {problem}.", file=sys.stderr)
     print(path)
     return 0
 

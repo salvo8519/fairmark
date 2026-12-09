@@ -13,6 +13,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import re
+import subprocess
 import sys
 import tomllib
 import zipfile
@@ -25,7 +26,8 @@ import pytest
 from fairmark import tools
 
 ROOT = Path(__file__).resolve().parents[3]
-BUILD = ROOT / "packaging" / "claude-desktop" / "build.py"
+PACKAGING = ROOT / "packaging" / "claude-desktop"
+BUILD = PACKAGING / "build.py"
 
 
 def _build_module() -> Any:
@@ -139,3 +141,48 @@ def test_declared_server_starts_and_lists_every_tool(bundle: Path, number_format
     expected = [d["name"] for d in tools.definitions(number_format=number_format)]
     assert sorted(names) == sorted(expected)
     assert "fairmark_codes" in names
+
+
+def test_bundle_archive_is_stored_without_compression(tmp_path: Path) -> None:
+    with zipfile.ZipFile(build.build(tmp_path)) as archive:
+        assert {i.compress_type for i in archive.infolist()} == {zipfile.ZIP_STORED}
+        assert {i.date_time for i in archive.infolist()} == {(1980, 1, 1, 0, 0, 0)}
+
+
+def test_build_refuses_a_commit_that_is_not_the_release_tag(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(build, "release_problem", lambda: "HEAD is not the release tag v9")
+    assert build.main(["--out", str(tmp_path)]) == 1
+    assert "--allow-untagged" in capsys.readouterr().err
+    assert not list(tmp_path.iterdir())
+
+    assert build.main(["--out", str(tmp_path), "--allow-untagged"]) == 0
+    assert "warning: HEAD is not the release tag v9" in capsys.readouterr().err
+    assert [p.suffix for p in tmp_path.iterdir()] == [".mcpb"]
+
+
+def test_build_accepts_the_release_tag(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(build, "release_problem", lambda: None)
+    assert build.main(["--out", str(tmp_path)]) == 0
+    assert capsys.readouterr().err == ""
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        ["ruff", "check", str(PACKAGING)],
+        ["ruff", "format", "--check", str(PACKAGING)],
+        ["mypy", "--strict", "--config-file", str(PACKAGING / "mypy.ini"), str(PACKAGING)],
+    ],
+    ids=["ruff-check", "ruff-format", "mypy-strict"],
+)
+def test_packaging_code_is_linted_and_typed(command: list[str]) -> None:
+    """The root lint (`just lint`) covers python/ and scripts/ only: the build script of the
+    bundle is checked here, with the root ruff settings and mypy --strict (mypy.ini)."""
+    done = subprocess.run(
+        [sys.executable, "-m", *command], cwd=ROOT, capture_output=True, text=True
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
