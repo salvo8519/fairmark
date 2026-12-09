@@ -3479,16 +3479,6 @@ mod tests {
             .any(|b| admits_null(root, b))
     }
 
-    /// True when `value` is `null` or holds one at any depth.
-    fn holds_null(value: &Value) -> bool {
-        match value {
-            Value::Null => true,
-            Value::Array(items) => items.iter().any(holds_null),
-            Value::Object(map) => map.values().any(holds_null),
-            _ => false,
-        }
-    }
-
     /// SPEC-0014 AC5 in part (R6, ADR 0014 G3): in the published input schema of every method,
     /// every property that is not required admits `null`, and no `default` keyword holds
     /// `null`, at any depth.
@@ -3501,7 +3491,7 @@ mod tests {
             let mut all = Vec::new();
             schema_nodes(&schema, &mut all);
             for node in all {
-                if node.get("default").is_some_and(holds_null) {
+                if node.get("default").is_some_and(crate::schema::holds_null) {
                     failures.push(format!("{}: default {}", info.id, node["default"]));
                 }
                 let required: Vec<&Value> = node

@@ -127,7 +127,7 @@ impl Transform for WithoutUnitMark {
 }
 
 /// True when `value` is `null` or holds one at any depth.
-fn holds_null(value: &Value) -> bool {
+pub(crate) fn holds_null(value: &Value) -> bool {
     match value {
         Value::Null => true,
         Value::Array(items) => items.iter().any(holds_null),

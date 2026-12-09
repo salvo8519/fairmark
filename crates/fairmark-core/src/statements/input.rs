@@ -177,7 +177,10 @@ impl<T: JsonSchema> JsonSchema for TotalOrParts<T> {
              `total` (R24)."
                 .into(),
         );
-        total.insert("x-fairmark-unit".to_owned(), "amount".into());
+        total.insert(
+            crate::reading::UNIT_ANNOTATION.to_owned(),
+            crate::reading::AMOUNT_UNIT.into(),
+        );
         schemars::json_schema!({"anyOf": [total, generator.subschema_for::<T>()]})
     }
 }
