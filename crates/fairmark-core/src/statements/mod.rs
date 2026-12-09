@@ -1117,6 +1117,168 @@ impl Method for Reorganise {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::{json, Value};
+    use std::collections::BTreeSet;
+
+    /// The object definition a property leads to: its `$ref`, or that of the branch of an
+    /// optional property.
+    fn object_of<'a>(root: &'a Value, node: &'a Value) -> Option<&'a Value> {
+        if let Some(r) = node.get("$ref").and_then(Value::as_str) {
+            let def = root.pointer(r.trim_start_matches('#'))?;
+            return def.get("properties").is_some().then_some(def);
+        }
+        let branches = node.get("anyOf").and_then(Value::as_array)?;
+        let objects: Vec<&Value> = branches.iter().filter_map(|b| object_of(root, b)).collect();
+        match objects.as_slice() {
+            [one] => Some(one),
+            _ => None,
+        }
+    }
+
+    /// The branches of `node`, nested choices flattened.
+    fn branches(node: &Value) -> Vec<&Value> {
+        match node.get("anyOf").and_then(Value::as_array) {
+            Some(b) => b.iter().flat_map(branches).collect(),
+            None => vec![node],
+        }
+    }
+
+    /// True for a node with a total and parts (R24): a decimal branch beside an object branch.
+    fn total_or_parts(root: &Value, node: &Value) -> bool {
+        let b = branches(node);
+        b.iter().any(|x| {
+            x.get("pattern").and_then(Value::as_str) == Some(crate::number_format::DECIMAL_PATTERN)
+        }) && b.iter().any(|x| object_of(root, x).is_some())
+    }
+
+    /// Every node of a year that the published input schema lets be given as one decimal, as
+    /// a pointer below the year, derived from the schema and not from a list.
+    fn shorthand_paths(root: &Value) -> BTreeSet<String> {
+        fn walk(root: &Value, def: &Value, at: &str, depth: usize, out: &mut BTreeSet<String>) {
+            let Some(props) = def.get("properties").and_then(Value::as_object) else {
+                return;
+            };
+            for (key, node) in props {
+                let here = format!("{at}/{key}");
+                if total_or_parts(root, node) {
+                    out.insert(here.clone());
+                }
+                if depth < 8 {
+                    if let Some(object) = object_of(root, node) {
+                        walk(root, object, &here, depth + 1, out);
+                    }
+                }
+            }
+        }
+        let mut out = BTreeSet::new();
+        walk(root, &root["$defs"]["Year"], "", 0, &mut out);
+        out
+    }
+
+    /// `value` (an object) with `leaf` at `pointer`, every missing parent an empty object.
+    fn put(value: &mut Value, pointer: &str, leaf: Value) {
+        let mut node = value;
+        let tokens: Vec<&str> = pointer.split('/').skip(1).collect();
+        for (n, t) in tokens.iter().enumerate() {
+            if n + 1 == tokens.len() {
+                node[*t] = leaf;
+                return;
+            }
+            if node.get(*t).is_none() {
+                node[*t] = json!({});
+            }
+            node = &mut node[*t];
+        }
+    }
+
+    /// Review of SPEC-0014 (R24): every node the published schema lets be given as one decimal
+    /// is found by [`Shorthand::of`], alone, at its pointer; the list of `Shorthand::of` cannot
+    /// miss a node the schema accepts.
+    #[test]
+    fn every_node_written_as_one_decimal_is_known_to_the_shorthand() {
+        let root = crate::registry::input_schema(Reorganise::ID).unwrap();
+        let paths = shorthand_paths(&root);
+        assert!(paths.len() >= 14, "{paths:?}");
+        for path in &paths {
+            let mut year = json!({});
+            put(&mut year, path, json!("1"));
+            let typed: ReorganiseInput = serde_json::from_value(json!({"years": [year]})).unwrap();
+            assert_eq!(
+                Shorthand::of(&typed).0,
+                [format!("/years/0{path}")],
+                "{path}"
+            );
+        }
+    }
+
+    /// A statutory year whose balance sheet balances (invested capital 1200, net financial
+    /// position 400, equity 800), and a reclassified year: every node with a total and parts is
+    /// given in one of them as an object with its total.
+    fn bases() -> [Value; 2] {
+        [
+            json!({"years": [{"statutory": {
+                "balance_sheet": {
+                    "subscribed_capital_unpaid": "0",
+                    "intangible_assets": {"total": "100"},
+                    "tangible_assets": {"total": "900"},
+                    "financial_fixed_assets": "0",
+                    "inventories": "300",
+                    "receivables": {"total": "500"},
+                    "current_financial_assets": "0",
+                    "cash": "200",
+                    "prepayments_and_accrued_income": {"total": "0"},
+                    "equity": {"total": "800"},
+                    "provisions": {"total": "0"},
+                    "employee_severance_indemnity": {"total": "100"},
+                    "payables": {"total": "1100", "beyond_one_year": "400",
+                        "financial_debt": {"total": "600", "beyond_one_year": "400"},
+                        "shareholder_loans": {"total": "0"}},
+                    "accruals_and_deferred_income": {"total": "0"}},
+                "income_statement": {"depreciation_and_write_downs": {"total": "50"},
+                    "personnel_costs": "10"}}}],
+                "treatments": {"shareholder_loans": "financial_debt"}}),
+            json!({"years": [{"reclassified": {"balance_sheet": {
+                "operating_fixed_assets": "1000", "operating_working_capital": {"total": "200"},
+                "operating_provisions": "0", "net_financial_position": {"total": "400"},
+                "equity": "800"}}}]}),
+        ]
+    }
+
+    /// `text` with every pointer `<node>/total` written `<node>`, as [`Shorthand::text`] does.
+    fn named_by_node(text: &str, node: &str) -> String {
+        Shorthand(vec![node.to_owned()]).text(text)
+    }
+
+    /// R24, AC16: for every node the schema lets be given as one decimal, the decimal and the
+    /// object with only `total` give the same envelope and hash, except that the pointers of
+    /// the total name the node as sent.
+    #[test]
+    fn a_node_given_as_one_decimal_is_its_total() {
+        let root = crate::registry::input_schema(Reorganise::ID).unwrap();
+        for path in shorthand_paths(&root) {
+            let pointer = format!("/years/0{path}");
+            let base = bases()
+                .into_iter()
+                .find(|b| b.pointer(&pointer).is_some())
+                .unwrap_or_else(|| panic!("{path}: give the node in a base"));
+            let total = base.pointer(&format!("{pointer}/total")).unwrap().clone();
+            let mut object = base.clone();
+            *object.pointer_mut(&pointer).unwrap() = json!({"total": total});
+            let mut shorthand = base;
+            *shorthand.pointer_mut(&pointer).unwrap() = total;
+            let a = crate::run(Reorganise::ID, &object.to_string()).unwrap();
+            let b = crate::run(Reorganise::ID, &shorthand.to_string()).unwrap();
+            assert_eq!(
+                a["meta"]["input_hash"], b["meta"]["input_hash"],
+                "{pointer}"
+            );
+            assert_eq!(
+                b.to_string(),
+                named_by_node(&a.to_string(), &pointer),
+                "{pointer}"
+            );
+        }
+    }
 
     /// The fields filled in by default are named, the default destination of an item given is
     /// not: an error never names a field the analyst did not give (final review of #279;

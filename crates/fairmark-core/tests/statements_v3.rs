@@ -398,92 +398,9 @@ fn a_null_array_element_is_a_type_error_at_its_pointer() {
 
 // ---------------------------------------------------------------- R24: shorthand (AC16)
 
-/// `text` with every pointer `<node>/total` written `<node>`, the spelling of a node given as
-/// one decimal (R24).
-fn total_named_by_node(text: &str, node: &str) -> String {
-    let needle = format!("{node}/total");
-    let mut out = String::new();
-    let mut rest = text;
-    while let Some(at) = rest.find(&needle) {
-        let after = &rest[at + needle.len()..];
-        let boundary = after
-            .chars()
-            .next()
-            .is_none_or(|c| !(c.is_ascii_alphanumeric() || c == '_' || c == '/'));
-        out.push_str(&rest[..at]);
-        out.push_str(if boundary { node } else { &needle });
-        rest = after;
-    }
-    out.push_str(rest);
-    out
-}
-
-/// Each node with a total and parts, in a year where it reads, with its total.
-fn nodes() -> Vec<(Value, &'static str, &'static str)> {
-    let statutory = json!({"years": [{"statutory": {
-        "balance_sheet": balance_sheet("200"),
-        "income_statement": {"depreciation_and_write_downs": {"total": "50"},
-            "personnel_costs": "10"}}}],
-        "treatments": {"shareholder_loans": "financial_debt"}});
-    let reclassified = json!({"years": [{"reclassified": {"balance_sheet": {
-        "operating_fixed_assets": "1000", "operating_working_capital": {"total": "200"},
-        "operating_provisions": "0", "net_financial_position": {"total": "400"},
-        "equity": "800"}}}]});
-    let bs = "/years/0/statutory/balance_sheet";
-    vec![
-        (statutory.clone(), "intangible_assets", "100"),
-        (statutory.clone(), "tangible_assets", "900"),
-        (statutory.clone(), "receivables", "500"),
-        (statutory.clone(), "prepayments_and_accrued_income", "0"),
-        (statutory.clone(), "equity", "800"),
-        (statutory.clone(), "provisions", "0"),
-        (statutory.clone(), "employee_severance_indemnity", "100"),
-        (statutory.clone(), "payables", "1100"),
-        (statutory.clone(), "payables/financial_debt", "600"),
-        (statutory.clone(), "payables/shareholder_loans", "0"),
-        (statutory.clone(), "accruals_and_deferred_income", "0"),
-        (
-            statutory,
-            "../income_statement/depreciation_and_write_downs",
-            "50",
-        ),
-        (reclassified.clone(), "#operating_working_capital", "200"),
-        (reclassified, "#net_financial_position", "400"),
-    ]
-    .into_iter()
-    .map(|(input, key, total)| {
-        let pointer: &'static str = Box::leak(
-            if let Some(k) = key.strip_prefix('#') {
-                format!("/years/0/reclassified/balance_sheet/{k}")
-            } else if let Some(k) = key.strip_prefix("../") {
-                format!("/years/0/statutory/{k}")
-            } else {
-                format!("{bs}/{key}")
-            }
-            .into_boxed_str(),
-        );
-        (input, pointer, total)
-    })
-    .collect()
-}
-
-#[test]
-fn a_node_given_as_one_decimal_is_its_total() {
-    for (input, pointer, total) in nodes() {
-        let mut object = input.clone();
-        *object.pointer_mut(pointer).unwrap() = json!({"total": total});
-        let mut shorthand = input.clone();
-        *shorthand.pointer_mut(pointer).unwrap() = json!(total);
-        let a = run(&object);
-        let b = run(&shorthand);
-        assert_eq!(
-            a["meta"]["input_hash"], b["meta"]["input_hash"],
-            "{pointer}: the canonical input expands the shorthand"
-        );
-        let expected = total_named_by_node(&a.to_string(), pointer);
-        assert_eq!(b.to_string(), expected, "{pointer}");
-    }
-}
+// The equivalence of a node given as one decimal and as an object with its total, for every
+// node the published schema lets be given so, is tested with `Shorthand::of` in
+// `src/statements/mod.rs` (one list, derived from the schema).
 
 #[test]
 fn an_error_about_a_total_given_as_one_decimal_names_the_node() {
