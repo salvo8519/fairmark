@@ -1,6 +1,6 @@
 ---
 source: methods/series-project.md
-source_hash: 8aaa91c13616
+source_hash: 7a6b7362d050
 ---
 # Proiezione di una serie di valori (`series.project`)
 
@@ -219,11 +219,4 @@ relativo.
 
 ## Fonti
 
-- Tassi equivalenti in capitalizzazione composta, $i_m = (1 + i)^{1/m} - 1$, e in regime di
-  interesse semplice, $i_m = i / m$ (verificati il 2026-11-08): Università di Trieste,
-  A. R. Bacinello, *Matematica finanziaria*, "Tassi equivalenti nel regime dell'interesse
-  semplice e della capitalizzazione composta"; M. Sandri, *Matematica finanziaria*,
-  "Capitalizzazione frazionata", "Tassi equivalenti". Il tasso equivalente composto è quello di
-  [`rates.convert`](rates-convert.md).
-- Damodaran, *Investment Valuation*, 2a edizione, capitolo 15, Illustration 15.3.
-- Definizione del periodo e end-of-month rule (regola di fine mese): vedi [`dates.schedule`](dates-schedule.md).
+Damodaran, *Investment Valuation*, 2a edizione, capitolo 15; A. R. Bacinello e M. Sandri, *Matematica finanziaria* (tassi equivalenti). L'elenco completo, con edizioni, sezioni e stato, è in [SPEC-0010](https://github.com/salvo8519/fairmark/blob/main/specs/0010-timeline-and-series/spec.md#sources); la fonte di ogni caso di riferimento (golden case) è in [`tests/golden/series.project/`](https://github.com/salvo8519/fairmark/tree/main/tests/golden/series.project).
