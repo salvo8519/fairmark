@@ -150,7 +150,11 @@ Edit them in `.agents/` only; `uv run just generate` mirrors them to `.claude/`.
     context for agents and developers;
   - `RELEASE_NOTES.md`, functional, built by towncrier from fragments in `changes/`, written
     for analysts in plain language. Every user-facing PR adds one fragment
-    (`changes/README.md`); CI checks it (label `no-release-note` otherwise).
+    (`changes/README.md`); CI checks it (label `no-release-note` otherwise). The fragment has
+    a translation with the same name in `changes/<lang>/` for each language of
+    `i18n/<lang>.towncrier.toml`, which builds `RELEASE_NOTES.<lang>.md` (ADR 0011);
+    `scripts/i18n.py check` pairs them (label `translation-pending` otherwise; never at
+    release).
 - **Context for agents**: before working on an area, read the relevant entries of
   `CHANGELOG.md`, the unreleased fragments in `changes/`, the spec and the ADRs. The docs site
   publishes `llms.txt` and `llms-full.txt` for external agents.

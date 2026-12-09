@@ -126,6 +126,11 @@ title_format = "## Fairmark {version} — {project_date}"
 issue_format = "[#{issue}](https://github.com/salvo8519/fairmark/issues/{issue})"
 underlines = ["", "", ""]
 wrap = false
+# The translated fragments of each language with release notes (i18n/<lang>.towncrier.toml,
+# ADR 0011) live in changes/<lang>/. Without this list `towncrier check` stops on the
+# directory name as an invalid fragment. Listing it also makes `build` strict: any other
+# unexpected file in changes/ fails the build.
+ignore = ["it"]
 
 [[tool.towncrier.type]]
 directory = "breaking"
