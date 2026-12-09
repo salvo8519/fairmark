@@ -21,21 +21,24 @@ For Claude Desktop with the MCP server on your computer, see
   first one will be the release after 0.1.0-alpha.1.
 - Until then, the plugin starts the server of release 0.1.0-alpha.1 from PyPI, which does not
   accept the `--number-format` option that the plugin passes to it, so the server stops at
-  start; the skill of the plugin loads. In Claude, the skill installs the latest release from
-  PyPI, 0.1.0-alpha.1, which lacks part of what the skill describes, for example the code
-  catalogue (`fm.codes`) and the `diagnostics` of a result.
+  start; the skill of the plugin loads. In Claude, the skill installs the release of its
+  version, today 0.1.0-alpha.1, which lacks part of what the skill describes, for example the
+  code catalogue (`fm.codes`) and the `diagnostics` of a result.
 - Verified with Claude Code 2.1.340: `claude plugin validate --strict` passes on the
-  repository, and the plugin installs from a local copy of the repository with one skill and
-  one MCP server. Not yet verified: an installation from GitHub, the start of the server by
-  Claude Code, and the upload of the skill file to Claude.
+  repository, and the plugin installs with one skill and one MCP server both from a local copy
+  of the repository and from GitHub, with `claude plugin marketplace add
+  salvo8519/fairmark@<branch>`. Verified with uv 0.11.32: the server command of the plugin
+  installs release 0.1.0-alpha.1 from PyPI with the dependency cutoff. Not yet verified: the
+  start of the server by Claude Code and the upload of the skill file to Claude.
 
 ## Your data
 
 - With the plugin for Claude Code, every calculation runs on your computer. Fairmark sends no
   data anywhere: it has no telemetry, and the engine performs no input or output of its own.
   At the first start, uv downloads the Fairmark release named by the plugin, `fairmark[mcp]`,
-  from the Python Package Index (PyPI), with its dependencies resolved at that moment, without
-  a lock file. Only software is downloaded.
+  from the Python Package Index (PyPI). For its dependencies uv considers only the distributions uploaded before the dependency cutoff of the release, the commit date of its tag (`exclude-newer`), with Fairmark itself exempted, so
+  everyone with the same plugin version installs the same third-party code. Only software is
+  downloaded.
 - With the skill for Claude, the calculation runs in Claude's code execution environment, not
   on your computer. Fairmark still sends nothing anywhere of its own, but the figures you give
   Claude are processed in that environment, under the terms of your Claude account.
@@ -49,8 +52,10 @@ For Claude Desktop with the MCP server on your computer, see
 
 - A Claude plan with skills and code execution enabled (see
   [How to create custom skills](https://support.claude.com/en/articles/12512198-how-to-create-custom-skills)).
-- Access to PyPI from the code execution environment, where Claude installs Fairmark with
-  `pip install fairmark`.
+- Access to PyPI from the code execution environment, where Claude installs the Fairmark
+  release of the skill with `pip install "fairmark==<version>"`. The skill tells Claude to
+  install without asking only in such a sandboxed environment, and to ask first on your own
+  computer.
 
 ### Get the skill file
 
@@ -151,10 +156,18 @@ package or the `fairmark` command line, if installed.
 
 ## Limits
 
-- The plugin needs uv on your computer; the dependencies of `fairmark[mcp]` are resolved at
-  installation without a lock file.
-- The number format is a free text setting, not a list to choose from: a list needs Claude
-  Code 2.1.271 or later, and older versions would refuse the whole plugin.
+- The plugin needs uv on your computer, in a version that supports `--exclude-newer-package`
+  with the value `false` (verified with uv 0.11.32; the
+  [uv settings reference](https://docs.astral.sh/uv/reference/settings/) does not state the
+  first version).
+- The dependency cutoff limits each dependency of `fairmark[mcp]` to the versions published
+  before the release, but uv still resolves them at the first start: there is no lock file,
+  so a dependency version withdrawn from PyPI after the release changes what is installed.
+- In Claude, `pip` installs the pinned Fairmark release with its dependencies at their latest
+  versions: pip offers no cutoff in the skill's command.
+- The number format is a free text setting, not a list to choose from: according to the
+  [plugin manifest reference](https://code.claude.com/docs/en/plugins/manifest-reference#limit-a-field-to-fixed-options),
+  a list needs Claude Code 2.1.271 or later, and older versions cannot load the plugin.
 - The plugin lists every tool with its full schema; the `--areas` and `--compact` options of
   the server are not offered as settings.
 - The skill file is built from the repository; it is not yet attached to releases and it is
@@ -167,24 +180,34 @@ package or the `fairmark` command line, if installed.
 - `skills/fairmark/SKILL.md` is the single source of the skill. Both forms use it unchanged.
 - `.claude-plugin/marketplace.json` is the marketplace. Its plugin entry points at
   `./skills/fairmark`, a folder without `plugin.json`, so the entry is the plugin manifest: it
-  declares the MCP server (`uvx --from fairmark[mcp]==<version> fairmark-mcp --number-format
-  ...`) and the number format option.
-- The entry `version` and the `fairmark[mcp]` pin follow the project version. After
-  `scripts/version.py bump`, run `python packaging/claude-code/plugin.py --write`; without
-  `--write` the script only checks them.
+  declares the MCP server (`uvx --exclude-newer <cutoff> --exclude-newer-package
+  fairmark=false --from fairmark[mcp]==<version> fairmark-mcp --number-format ...`) and the
+  number format option.
+- `packaging/release.json` records the dependency cutoff of the project version: the commit
+  date of the release tag in UTC, or, when `--write` runs before the tag exists (in the release
+  pull request), the moment of the write. Both precede the upload of the release to PyPI,
+  which is why Fairmark itself is exempted. The Claude Desktop bundle uses the same cutoff.
+- `packaging/pins.py` keeps every pinned value on the project version: the entry `version`,
+  the server arguments, the cutoff and the release that `SKILL.md` installs. After
+  `scripts/version.py bump`, run `python packaging/pins.py --write`; without `--write` the
+  script only checks them, and the tests fail until they follow the new version.
 - `packaging/claude-skill/build.py` builds the skill file. It shares the version, release tag
   and archive helpers of `packaging/release_common.py` with the Claude Desktop extension.
 - `python/tests/distribution/test_claude_skill_and_plugin.py` checks the front matter of the
-  skill, that it names only existing tools and Python functions, that the skill file is
-  reproducible and refused outside a release tag, that the plugin follows the project version,
-  that the server it declares starts and lists every tool, that every option the server reads
-  is declared, that the scripts pass ruff and mypy in strict mode, and, when the `claude`
-  command is installed, that `claude plugin validate --strict` passes.
+  skill, that it names only existing tools and Python functions and links only to absolute
+  URLs, that the skill file is reproducible and refused outside a release tag or with another
+  pinned release, that every pinned value and the cutoff follow the project version, that the
+  server the plugin declares starts and lists every tool, that every option the server reads
+  is declared, and, when the `claude` command is installed, that `claude plugin validate
+  --strict` passes. `test_packaging_code.py` runs ruff and mypy in strict mode on every
+  folder and script of `packaging/`.
 
 Sources: [Agent Skills specification](https://agentskills.io/specification),
 [How to create custom skills](https://support.claude.com/en/articles/12512198-how-to-create-custom-skills)
 (Claude help center), and the Claude Code documentation:
-[Plugin manifest reference](https://code.claude.com/docs/en/plugins-reference),
+[Plugin manifest reference](https://code.claude.com/docs/en/plugins/manifest-reference),
 [Marketplace reference](https://code.claude.com/docs/en/plugins/marketplace-reference),
 [Plugin loading reference](https://code.claude.com/docs/en/plugins/loading) and
-[Extend Claude with skills](https://code.claude.com/docs/en/skills).
+[Extend Claude with skills](https://code.claude.com/docs/en/skills); for uv, the
+[settings reference](https://docs.astral.sh/uv/reference/settings/) (`exclude-newer`,
+`exclude-newer-package`).

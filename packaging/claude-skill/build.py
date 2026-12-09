@@ -31,6 +31,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
+import pins  # noqa: E402  (packaging/pins.py)
 import release_common  # noqa: E402  (packaging/release_common.py)
 
 ROOT = release_common.ROOT
@@ -85,8 +86,15 @@ def validate(skill: Path = SKILL) -> None:
 
 
 def members(skill: Path = SKILL) -> dict[str, bytes]:
-    """The files of the archive: every file of the skill folder, under the folder name."""
+    """The files of the archive: every file of the skill folder, under the folder name. The
+    skill must install the release of the project version (``packaging/pins.py``)."""
     validate(skill)
+    text = (skill / "SKILL.md").read_text(encoding="utf-8")
+    if text != pins.synced_skill(text):
+        raise ValueError(
+            "SKILL.md does not install the release of the project version: "
+            "run python packaging/pins.py --write"
+        )
     return {
         f"{skill.name}/{path.relative_to(skill).as_posix()}": path.read_bytes()
         for path in sorted(skill.rglob("*"))
@@ -106,7 +114,7 @@ def build(out_dir: Path = DEFAULT_OUT, skill: Path = SKILL) -> Path:
 def release_problem() -> str | None:
     """Why this checkout is not the release tag of its version, or None when it is. The skill
     describes the engine of that release, which may differ from any other commit."""
-    return release_common.release_problem("The skill describes")
+    return release_common.release_problem("The skill describes fairmark {version}")
 
 
 def main(argv: list[str] | None = None) -> int:

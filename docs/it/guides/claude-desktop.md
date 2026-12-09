@@ -1,6 +1,6 @@
 ---
 source: guides/claude-desktop.md
-source_hash: 73addd081779
+source_hash: f17b7fd23f05
 ---
 # Estensione per Claude Desktop
 
@@ -25,10 +25,12 @@ una vera installazione di Claude Desktop.
   telemetria e il motore non esegue alcuna operazione di input o output propria.
 - Al primo avvio uv (eseguito da Claude Desktop) scarica un interprete Python e installa dal
   Python Package Index (PyPI) la release di Fairmark indicata dall'estensione,
-  `fairmark[mcp]`. Risolve in quel momento le dipendenze di quella release (la libreria `mcp`
-  e le sue dipendenze), senza un file di lock, quindi le loro versioni esatte dipendono dal
-  giorno dell'installazione. Viene scaricato solo software; nessun dato finanziario viene
-  inviato.
+  `fairmark[mcp]`. Per le dipendenze di quella release (la libreria `mcp` e le sue
+  dipendenze) uv considera solo le distribuzioni caricate prima della data limite delle
+  dipendenze della release, la data del commit del suo tag (`[tool.uv] exclude-newer` nel
+  `pyproject.toml` dell'estensione), con Fairmark stesso escluso dal limite, quindi chiunque
+  abbia la stessa versione dell'estensione installa lo stesso codice di terze parti. Viene
+  scaricato solo software; nessun dato finanziario viene inviato.
 - Ciò che scrivi nella conversazione, comprese le cifre che fornisci a Claude e i risultati
   che riporta, fa parte della tua conversazione con Claude ed è trattato secondo le condizioni
   del tuo account Claude, come in ogni conversazione. Fairmark non cambia questo.
@@ -114,8 +116,12 @@ di errore, che Claude Desktop conserva nel log dell'estensione. Per correggerlo,
   facoltativo (l'esecuzione è gestita dall'applicazione host), quindi non è verificato che
   Claude Desktop passi l'impostazione finché l'estensione non viene provata in una vera
   installazione.
-- Le dipendenze di `fairmark[mcp]` sono risolte all'installazione senza un file di lock (vedi
-  sopra).
+- La data limite delle dipendenze restringe ogni dipendenza di `fairmark[mcp]` alle versioni
+  pubblicate prima della release, ma uv le risolve comunque al primo avvio: non c'è un file di
+  lock, quindi una versione di una dipendenza ritirata da PyPI dopo la release cambia ciò che
+  viene installato. La data limite è letta da `uv run` nella cartella dell'estensione, come
+  dichiara il `mcp_config` del manifest; non è verificato che Claude Desktop esegua così il
+  tipo di server `uv` (vedi il punto precedente). Verificato con uv 0.11.32.
 - L'estensione elenca ogni tool con il suo schema completo; le opzioni `--areas` e
   `--compact` del server non sono offerte come impostazioni.
 - Il file dell'estensione si costruisce dal repository; non è ancora allegato alle release e
@@ -126,16 +132,21 @@ di errore, che Claude Desktop conserva nel log dell'estensione. Per correggerlo,
 Il bundle è definito in `packaging/claude-desktop/`: il modello del manifest, il punto di
 ingresso `server.py`, l'icona e `build.py`. Lo script di build condivide con la
 [skill e il plugin](claude-skill-and-plugin.md) le funzioni di versione, di controllo del tag
-di release e di archivio di `packaging/release_common.py`, e le impostazioni del controllo dei
-tipi di `packaging/mypy.ini`. La build aggiunge la versione del progetto (`Cargo.toml`), fissa `fairmark[mcp]` alla stessa release e
-convalida il manifest rispetto allo schema ufficiale della versione 0.4 del manifest (incluso
-in `packaging/claude-desktop/vendor/`).
+di release, di data limite delle dipendenze e di archivio di `packaging/release_common.py`, e
+le impostazioni del controllo dei tipi di `packaging/mypy.ini`. La build aggiunge la versione
+del progetto (`Cargo.toml`), fissa `fairmark[mcp]` alla stessa release, scrive la data limite
+delle dipendenze di `packaging/release.json` (vedi
+[la guida alla skill e al plugin](claude-skill-and-plugin.md#per-i-maintainer)) e convalida
+il manifest rispetto allo schema ufficiale della versione 0.4 del manifest (incluso in
+`packaging/claude-desktop/vendor/`).
 `python/tests/distribution/test_claude_desktop_bundle.py` verifica che il manifest sia
-valido, che il bundle segua la versione del progetto, che l'archivio sia riproducibile, che la
-build rifiuti un commit che non è il tag di release, che il server che dichiara si avvii ed
-elenchi ogni tool, e che lo script di build superi ruff e mypy in modalità strict.
+valido, che il bundle segua la versione del progetto e la sua data limite delle dipendenze,
+che l'archivio sia riproducibile, che la build rifiuti un commit che non è il tag di release
+e che il server che dichiara si avvii ed elenchi ogni tool; `test_packaging_code.py` esegue
+ruff e mypy in modalità strict sullo script di build.
 
 Fonti: [Build a desktop extension with MCPB](https://claude.com/docs/connectors/building/mcpb)
 (documentazione di Claude), il [repository MCPB](https://github.com/modelcontextprotocol/mcpb)
-(specifica del manifest, CLI ed esempi) e il README del pacchetto npm `@anthropic-ai/mcpb`
-2.1.2.
+(specifica del manifest, CLI ed esempi), il README del pacchetto npm `@anthropic-ai/mcpb`
+2.1.2 e, per la data limite delle dipendenze, il
+[riferimento delle impostazioni di uv](https://docs.astral.sh/uv/reference/settings/).

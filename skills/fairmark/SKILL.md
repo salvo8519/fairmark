@@ -17,15 +17,18 @@ Use the first interface that is available to you; all three run the same engine.
   client): one tool per method, named `fairmark_<area>_<method>` (for example
   `fairmark_tvm_npv`; your client may add a prefix to the name). Each tool carries the input
   schema of its method, and the description of a preview method says "(preview)".
-- **Python** (`pip install fairmark`, for example in a code execution environment):
+- **Python** (`pip install "fairmark==0.1.0a1"`, the release this skill describes):
   `import fairmark as fm`, then `fm.methods()`, `fm.input_schema(method)`,
   `fm.run(method, inputs)` (its `to_json()` gives the whole result) and `fm.codes(code=...)`.
 - **Command line** (the `fairmark` binary): `fairmark methods`, `fairmark schema <method>`,
   `fairmark run <method> --input inputs.json` and `fairmark codes <code>`.
 
-If none is available and you can run Python, install the package with `pip install fairmark`.
-Otherwise tell the user how to install Fairmark (see https://salvo8519.github.io/fairmark/)
-instead of computing the numbers yourself.
+If none is available and you can run Python, install the package with
+`pip install "fairmark==0.1.0a1"`. Install without asking only in a sandboxed code execution
+environment; on the user's own computer, ask before installing anything. If you cannot install
+it, tell the user how to install Fairmark (see
+https://salvo8519.github.io/fairmark/getting-started/installation/) instead of computing the
+numbers yourself.
 
 ## Workflow
 
@@ -72,12 +75,14 @@ Fairmark is a calculation tool: it computes, the user decides. Present every res
 calculation of the method, conventions and inputs you used, never as investment, financial,
 accounting, tax or legal advice, and never as a recommendation to buy, sell, lend or invest.
 Say that the user should verify the inputs and the `explain` before relying on the result.
-Every decision taken with the results belongs to the user (see `DISCLAIMER.md`).
+Every decision taken with the results belongs to the user (see
+https://salvo8519.github.io/fairmark/disclaimer/).
 
 ## Errors
 
 Errors come back as `{"error": {"code": "FM-E00x", "message": ..., "pointer": ..., "reason":
-..., "expected": [...], "fix": ..., "errors": [...]}}` (see `docs/en/reference/errors.md`).
+..., "expected": [...], "fix": ..., "errors": [...]}}` (see
+https://salvo8519.github.io/fairmark/reference/errors/).
 In Python the same report is raised as `fairmark.FairmarkError`, in its `report` attribute.
 `pointer` is the JSON pointer of the field to correct, from the root of the input you sent
 (inside an analysis, under `/base_input`); `expected` gives the accepted values or form; `fix`

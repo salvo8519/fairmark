@@ -40,6 +40,10 @@
         "fairmark": {
           "command": "uvx",
           "args": [
+            "--exclude-newer",
+            "2026-11-28T10:06:54Z",
+            "--exclude-newer-package",
+            "fairmark=false",
             "--from",
             "fairmark[mcp]==0.1.0a1",
             "fairmark-mcp",

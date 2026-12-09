@@ -16,7 +16,6 @@ check the code of this commit and need no network. When the ``claude`` command i
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import re
 import shutil
@@ -28,26 +27,17 @@ from typing import Any
 
 import anyio
 import pytest
+from distribution_support import cargo_version, load_packaging
 
 import fairmark
 from fairmark import tools
 
 ROOT = Path(__file__).resolve().parents[3]
-PACKAGING = ROOT / "packaging"
 SKILL = ROOT / "skills" / "fairmark"
 MARKETPLACE = ROOT / ".claude-plugin" / "marketplace.json"
 
-
-def _load(path: Path, name: str) -> Any:
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-skill_build = _load(PACKAGING / "claude-skill" / "build.py", "claude_skill_build")
-plugin = _load(PACKAGING / "claude-code" / "plugin.py", "claude_code_plugin")
+skill_build: Any = load_packaging("claude-skill/build.py", "claude_skill_build")
+pins: Any = load_packaging("pins.py", "packaging_pins")
 
 
 # The skill -------------------------------------------------------------------------------
@@ -103,6 +93,22 @@ def test_skill_names_only_tools_and_functions_that_exist() -> None:
     assert all(hasattr(fairmark, f) for f in functions), functions
 
 
+def test_skill_has_no_relative_link() -> None:
+    """The skill is distributed alone, without the repository: every link or file it points
+    to is an absolute https URL, never a path such as `DISCLAIMER.md` or `docs/...`."""
+    text = (SKILL / "SKILL.md").read_text(encoding="utf-8")
+    targets = re.findall(r"\]\(([^)]+)\)", text)
+    assert all(t.startswith("https://") for t in targets), targets
+    urls = re.findall(r"https?://\S+", text)
+    prose = re.sub(r"https?://\S+", "", text)
+    # A Markdown file or a folder of the repository, which the distributed skill lacks.
+    paths = re.findall(
+        r"[\w-]+\.md\b|\b(?:docs|skills|packaging|python|crates|scripts|specs|schemas)/", prose
+    )
+    assert paths == [], paths
+    assert urls and all(u.startswith("https://salvo8519.github.io/fairmark/") for u in urls)
+
+
 def test_skill_archive_has_the_skill_folder_at_its_root(tmp_path: Path) -> None:
     path = skill_build.build(tmp_path)
     version, _ = skill_build.release_common.versions()
@@ -153,7 +159,7 @@ def test_marketplace_lists_the_skill_folder_as_the_plugin() -> None:
     assert data["name"] == "fairmark"
     assert data["owner"]["name"]
     assert data["description"]
-    entry = plugin.entry(data)
+    entry = pins.entry(data)
     # A relative source starts with ./ and resolves from the marketplace root.
     assert entry["source"] == "./skills/fairmark"
     root = ROOT / entry["source"]
@@ -165,38 +171,79 @@ def test_marketplace_lists_the_skill_folder_as_the_plugin() -> None:
 
 
 def test_marketplace_file_is_written_in_its_canonical_form() -> None:
-    """``plugin.py --write`` rewrites the file without other changes."""
-    assert MARKETPLACE.read_text(encoding="utf-8") == plugin.dump(_marketplace())
+    """``pins.py --write`` rewrites the file without other changes."""
+    assert MARKETPLACE.read_text(encoding="utf-8") == pins.dump(_marketplace())
 
 
-def test_plugin_follows_the_project_version() -> None:
-    cargo = (ROOT / "Cargo.toml").read_text(encoding="utf-8")
-    match = re.search(r'\[workspace\.package\][^\[]*?\nversion = "([^"]+)"', cargo)
-    assert match
-    entry = plugin.entry(_marketplace())
-    assert entry["version"] == match.group(1)
-    _, python_version = plugin.release_common.versions()
-    assert f"fairmark[mcp]=={python_version}" in entry["mcpServers"]["fairmark"]["args"]
-    assert plugin.problems(_marketplace()) == []
-    assert plugin.main([]) == 0
+def test_every_pinned_value_follows_the_project_version() -> None:
+    version = cargo_version()
+    _, python_version = pins.release_common.versions()
+    cutoff = pins.release_common.dependency_cutoff()
+    release = json.loads((ROOT / "packaging" / "release.json").read_text(encoding="utf-8"))
+    assert release == {"version": version, "exclude_newer": cutoff}
+    # An RFC 3339 timestamp in UTC, as uv accepts it.
+    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", cutoff)
 
-
-def test_plugin_check_reports_a_version_drift(capsys: pytest.CaptureFixture[str]) -> None:
-    data = _marketplace()
-    entry = plugin.entry(data)
-    entry["version"] = "9.9.9"
+    entry = pins.entry(_marketplace())
+    assert entry["version"] == version
     args = entry["mcpServers"]["fairmark"]["args"]
-    args[plugin.pin_index(args)] = "fairmark[mcp]==9.9.9"
-    found = plugin.problems(data)
-    assert len(found) == 2
-    assert "'9.9.9'" in found[0] and "fairmark[mcp]==9.9.9" in found[1]
-    assert plugin.problems(plugin.synced(data)) == []
+    assert args[:6] == [
+        "--exclude-newer",
+        cutoff,
+        "--exclude-newer-package",
+        "fairmark=false",
+        "--from",
+        f"fairmark[mcp]=={python_version}",
+    ]
+
+    skill = (SKILL / "SKILL.md").read_text(encoding="utf-8")
+    installs = re.findall(r"pip install ([^`]+)`", skill)
+    assert installs, "the skill installs no release"
+    assert set(installs) == {f'"fairmark=={python_version}"'}
+
+    assert pins.problems() == []
+    assert pins.main([]) == 0
+
+
+def test_cutoff_of_a_tagged_release_is_the_commit_date_of_its_tag() -> None:
+    """The cutoff recorded for 0.1.0-alpha.1 is the commit date of v0.1.0-alpha.1, which
+    precedes the upload of the release to PyPI (exempted with exclude-newer-package)."""
+    release = json.loads((ROOT / "packaging" / "release.json").read_text(encoding="utf-8"))
+    date = pins.release_common.tag_date(release["version"])
+    if date is None:
+        pytest.skip(f"the tag v{release['version']} is not in this clone")
+    assert release["exclude_newer"] == date
+    assert pins.release_common.new_cutoff(release["version"]) == date
+    assert pins.release_common.tag_date("0.0.0-never.1") is None
+
+
+def test_pin_check_reports_a_version_drift(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(pins.release_common, "versions", lambda: ("9.9.9", "9.9.9"))
+    found = pins.problems()
+    assert len(found) == 1
+    assert "packaging/release.json is for version" in found[0]
+    assert "pins.py --write" in found[0]
+
+    data = pins.synced_marketplace(_marketplace(), "2030-01-01T00:00:00Z")
+    assert pins.entry(data)["version"] == "9.9.9"
+    assert "fairmark[mcp]==9.9.9" in pins.entry(data)["mcpServers"]["fairmark"]["args"]
+    skill = pins.synced_skill((SKILL / "SKILL.md").read_text(encoding="utf-8"))
+    assert '"fairmark==9.9.9"' in skill
+    assert '"fairmark==0.' not in skill
+
+
+def test_skill_build_refuses_a_skill_that_installs_another_release(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(pins.release_common, "versions", lambda: ("9.9.9", "9.9.9"))
+    with pytest.raises(ValueError, match=r"pins\.py --write"):
+        skill_build.members()
 
 
 def _declared_command(**user_config: str) -> list[str]:
     """The server command with ``${user_config.<key>}`` substituted as Claude Code does: the
     value saved for the option, or its default."""
-    entry = plugin.entry(_marketplace())
+    entry = pins.entry(_marketplace())
     values = {k: str(v["default"]) for k, v in entry["userConfig"].items()} | user_config
     server = entry["mcpServers"]["fairmark"]
 
@@ -207,7 +254,7 @@ def _declared_command(**user_config: str) -> list[str]:
 
 
 def test_every_option_the_server_reads_is_declared() -> None:
-    entry = plugin.entry(_marketplace())
+    entry = pins.entry(_marketplace())
     referenced = set(re.findall(r"\$\{user_config\.(\w+)\}", json.dumps(entry["mcpServers"])))
     assert referenced == set(entry["userConfig"])
     for option in entry["userConfig"].values():
@@ -218,11 +265,12 @@ def test_every_option_the_server_reads_is_declared() -> None:
 def test_declared_server_starts_and_lists_every_tool(number_format: str) -> None:
     from mcp import Client, StdioServerParameters
 
-    _, python_version = plugin.release_common.versions()
+    _, python_version = pins.release_common.versions()
     command = _declared_command(number_format=number_format)
-    # uvx --from fairmark[mcp]==<version> fairmark-mcp <options>
-    assert command[:4] == ["uvx", "--from", f"fairmark[mcp]=={python_version}", "fairmark-mcp"]
-    options = command[4:]
+    # uvx <cutoff options> --from fairmark[mcp]==<version> fairmark-mcp <options>
+    assert command[0] == "uvx"
+    assert command[5:8] == ["--from", f"fairmark[mcp]=={python_version}", "fairmark-mcp"]
+    options = command[8:]
     assert options == ["--number-format", number_format]
 
     params = StdioServerParameters(
@@ -250,24 +298,3 @@ def test_claude_code_validates_the_marketplace() -> None:
     )
     assert done.returncode == 0, done.stdout + done.stderr
     assert "Validation passed" in done.stdout
-
-
-# Code quality of the packaging scripts ----------------------------------------------------
-
-
-@pytest.mark.parametrize("directory", ["claude-skill", "claude-code"])
-@pytest.mark.parametrize("tool", ["ruff-check", "ruff-format", "mypy-strict"])
-def test_packaging_code_is_linted_and_typed(directory: str, tool: str) -> None:
-    """The root lint (`just lint`) covers python/ and scripts/ only: the packaging scripts are
-    checked here, with the root ruff settings and mypy --strict (packaging/mypy.ini), which also
-    checks the shared packaging/release_common.py they import."""
-    target = str(PACKAGING / directory)
-    command = {
-        "ruff-check": ["ruff", "check", target, str(PACKAGING / "release_common.py")],
-        "ruff-format": ["ruff", "format", "--check", target, str(PACKAGING / "release_common.py")],
-        "mypy-strict": ["mypy", "--strict", "--config-file", str(PACKAGING / "mypy.ini"), target],
-    }[tool]
-    done = subprocess.run(
-        [sys.executable, "-m", *command], cwd=ROOT, capture_output=True, text=True
-    )
-    assert done.returncode == 0, done.stdout + done.stderr

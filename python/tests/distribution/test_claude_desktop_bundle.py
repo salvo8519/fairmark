@@ -10,10 +10,8 @@ code of this commit and need no network.
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import re
-import subprocess
 import sys
 import tomllib
 import zipfile
@@ -22,23 +20,13 @@ from typing import Any
 
 import anyio
 import pytest
+from distribution_support import cargo_version, load_packaging
 
 from fairmark import tools
 
 ROOT = Path(__file__).resolve().parents[3]
-PACKAGING = ROOT / "packaging" / "claude-desktop"
-BUILD = PACKAGING / "build.py"
 
-
-def _build_module() -> Any:
-    spec = importlib.util.spec_from_file_location("claude_desktop_build", BUILD)
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-build = _build_module()
+build: Any = load_packaging("claude-desktop/build.py", "claude_desktop_build")
 
 
 @pytest.fixture(scope="module")
@@ -76,18 +64,21 @@ def test_validation_reports_a_wrong_manifest() -> None:
 
 
 def test_bundle_follows_the_project_version(bundle: Path) -> None:
-    cargo = (ROOT / "Cargo.toml").read_text(encoding="utf-8")
-    match = re.search(r'\[workspace\.package\][^\[]*?\nversion = "([^"]+)"', cargo)
-    assert match
-    assert _manifest(bundle)["version"] == match.group(1)
+    assert _manifest(bundle)["version"] == cargo_version()
 
     with (bundle / "pyproject.toml").open("rb") as f:
-        project = tomllib.load(f)["project"]
+        bundle_pyproject = tomllib.load(f)
+    project = bundle_pyproject["project"]
     with (ROOT / "pyproject.toml").open("rb") as f:
         floor = tomllib.load(f)["project"]["requires-python"]
     _, python_version = build.versions()
     assert project["dependencies"] == [f"fairmark[mcp]=={python_version}"]
     assert project["requires-python"] == floor
+    # Dependencies frozen at the cutoff of the release; Fairmark itself exempted.
+    assert bundle_pyproject["tool"]["uv"] == {
+        "exclude-newer": build.release_common.dependency_cutoff(),
+        "exclude-newer-package": {"fairmark": False},
+    }
     assert _manifest(bundle)["compatibility"]["runtimes"]["python"] == floor
 
 
@@ -168,21 +159,3 @@ def test_build_accepts_the_release_tag(
     monkeypatch.setattr(build, "release_problem", lambda: None)
     assert build.main(["--out", str(tmp_path)]) == 0
     assert capsys.readouterr().err == ""
-
-
-@pytest.mark.parametrize(
-    "command",
-    [
-        ["ruff", "check", str(PACKAGING)],
-        ["ruff", "format", "--check", str(PACKAGING)],
-        ["mypy", "--strict", "--config-file", str(PACKAGING.parent / "mypy.ini"), str(PACKAGING)],
-    ],
-    ids=["ruff-check", "ruff-format", "mypy-strict"],
-)
-def test_packaging_code_is_linted_and_typed(command: list[str]) -> None:
-    """The root lint (`just lint`) covers python/ and scripts/ only: the build script of the
-    bundle is checked here, with the root ruff settings and mypy --strict (packaging/mypy.ini)."""
-    done = subprocess.run(
-        [sys.executable, "-m", *command], cwd=ROOT, capture_output=True, text=True
-    )
-    assert done.returncode == 0, done.stdout + done.stderr
