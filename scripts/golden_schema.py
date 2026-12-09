@@ -14,6 +14,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from _common import load_script
+
 
 def tokens(pointer: str) -> list[str]:
     """RFC 6901 tokens of `pointer`; a key without a leading '/' is one top-level field."""
@@ -83,19 +85,10 @@ def schema_at(root: dict[str, Any], parts: list[str]) -> list[dict[str, Any]]:
 def schema_history(repo: Path) -> dict[str, Any]:
     """The schema history: through `schema_history()` of `scripts/schema_snapshots.py` once
     ADR 0017 provides it (the only reader allowed then), else the committed index."""
-    import importlib.util
-
-    spec = importlib.util.spec_from_file_location(
-        "schema_snapshots", repo / "scripts/schema_snapshots.py"
-    )
-    if spec and spec.loader:
-        module = importlib.util.module_from_spec(spec)
-        # Registered before it runs: on Python 3.12 a dataclass looks up its module there.
-        sys.modules[spec.name] = module
-        spec.loader.exec_module(module)
-        if hasattr(module, "schema_history"):
-            history: dict[str, Any] = module.schema_history()
-            return history
+    module = load_script("schema_snapshots", repo)
+    if hasattr(module, "schema_history"):
+        history: dict[str, Any] = module.schema_history()
+        return history
     index: dict[str, Any] = json.loads((repo / "schemas/index.json").read_text(encoding="utf-8"))
     return index
 

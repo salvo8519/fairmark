@@ -29,8 +29,8 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from _common import ROOT
 
-ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE = ROOT / "specs/method-evidence.yaml"
 
 # The methods available when the promotion rule was introduced (issue #149) that did not meet

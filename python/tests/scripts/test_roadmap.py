@@ -229,7 +229,7 @@ def test_a_token_that_cannot_read_issues_stops_the_sync(monkeypatch) -> None:  #
     # A GITHUB_TOKEN without `issues: read` sees only pull requests on the issues endpoint.
     # Without this check every task would look missing, and `--write` would act on that.
     only_pulls = [{"number": 1, "pull_request": {}, "state": "open"}]
-    monkeypatch.setattr(roadmap, "gh", lambda *a, **k: only_pulls)
+    monkeypatch.setattr(roadmap, "gh_api", lambda *a, **k: only_pulls)
     with pytest.raises(SystemExit) as stop:
         roadmap.github_issues()
     assert "issues: read" in str(stop.value.code)
