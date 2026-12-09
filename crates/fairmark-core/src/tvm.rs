@@ -176,8 +176,11 @@ pub struct IrrOutput {
     pub tolerance: Decimal,
 }
 
-/// Every input error of `irr`, without computing (ADR 0014 G5).
-fn check_irr(input: &IrrInput) -> Result<()> {
+/// Starting point of Newton's method when no guess is given: 10% per period (ADR 0008).
+pub(crate) const DEFAULT_GUESS: Decimal = Decimal::from_parts(10, 0, 0, false, 2);
+
+/// Every input error of `irr`, without computing (ADR 0014 G5); the guess it checked.
+fn check_irr(input: &IrrInput) -> Result<Decimal> {
     let cfs = &input.cash_flows;
     // Every input error is reported (ADR 0014 G5), in the order of the checks.
     let mut found = Found::new();
@@ -186,21 +189,22 @@ fn check_irr(input: &IrrInput) -> Result<()> {
     } else {
         found.check(require_sign_change(cfs.iter(), false));
     }
-    let start = input.guess.unwrap_or(Decimal::new(10, 2));
+    let start = input.guess.unwrap_or(DEFAULT_GUESS);
     found.check(check_guess(start, Some(1)));
-    found.finish()
+    found.finish().map(|()| start)
 }
 
 pub fn irr(input: &IrrInput) -> Result<(IrrOutput, Explain)> {
     let cfs = &input.cash_flows;
-    check_irr(input)?;
+    let checked_guess = check_irr(input)?;
 
     let mut ex = Explain::new("find r such that Σ CF_t / (1 + r)^t = 0");
     ex.convention("cash_flows[0] occurs at t = 0");
     solver_conventions(&mut ex, "rates per period (the period of the cash flows)");
-    let guess = guess_convention(&mut ex, input.guess);
-    // Issue #190: Newton cannot start outside the domain of the rate.
-    check_guess(guess, Some(1))?;
+    // The guess was checked with the inputs (issue #190: Newton cannot start outside the
+    // domain of the rate); the convention reports it.
+    guess_convention(&mut ex, input.guess);
+    let guess = checked_guess;
     let sol = solve_rate(
         "IRR",
         |r| npv_raw(r, cfs),
@@ -271,17 +275,10 @@ pub(crate) fn check_guess(guess: Decimal, periods_per_year: Option<u32>) -> Resu
 }
 
 /// The starting point of Newton's method, reported with whether it is the default.
-pub(crate) fn guess_convention(ex: &mut Explain, guess: Option<Decimal>) -> Decimal {
+pub(crate) fn guess_convention(ex: &mut Explain, guess: Option<Decimal>) {
     match guess {
-        Some(g) => {
-            ex.convention(format!("Newton starting point: {g} (given)"));
-            g
-        }
-        None => {
-            let g = Decimal::new(10, 2);
-            ex.convention(format!("Newton starting point: {g} (default)"));
-            g
-        }
+        Some(g) => ex.convention(format!("Newton starting point: {g} (given)")),
+        None => ex.convention(format!("Newton starting point: {DEFAULT_GUESS} (default)")),
     }
 }
 
@@ -1060,9 +1057,17 @@ pub struct XirrOutput {
     pub tolerance: Decimal,
 }
 
+/// What `check_xirr` resolved: the time axis, the flows netted by time and the guess.
+struct XirrChecked {
+    axis: TimeAxis,
+    netted: Vec<Decimal>,
+    guess: Decimal,
+}
+
 /// Every input error of `xirr`, without computing the rate (ADR 0014 G5): the dates, the
-/// signs (as given and after netting the flows of one date), then the guess.
-fn check_xirr(input: &XirrInput) -> Result<()> {
+/// signs (as given and after netting the flows of one date), then the guess. On success, what
+/// it resolved, so that the calculation does not resolve it again (#404).
+fn check_xirr(input: &XirrInput) -> Result<XirrChecked> {
     let flows = &input.cash_flows;
     if flows.is_empty() {
         return Err(FairmarkError::EmptyCashFlows);
@@ -1082,26 +1087,29 @@ fn check_xirr(input: &XirrInput) -> Result<()> {
             );
         }
     }
-    let start = input.guess.unwrap_or(Decimal::new(10, 2));
+    let start = input.guess.unwrap_or(DEFAULT_GUESS);
     // The domain of the guess depends on the compounding of the result.
     found.check(
         check_guess(start, c.per_year())
             .map_err(|e| with_compounding(e, "/guess", input.compounding)),
     );
-    found.finish()
+    found.finish().map(|()| XirrChecked {
+        axis,
+        netted,
+        guess: start,
+    })
 }
 
 pub fn xirr(input: &XirrInput) -> Result<(XirrOutput, Explain)> {
     let flows = &input.cash_flows;
-    if flows.is_empty() {
-        return Err(FairmarkError::EmptyCashFlows);
-    }
+    let XirrChecked {
+        axis,
+        netted,
+        guess: checked_guess,
+    } = check_xirr(input)?;
     let mut ex = Explain::new("find r such that Σ CF_j × DF(r, t_j) = 0");
-    let (dc, c) = dated_conventions(&mut ex, input.day_count, input.compounding);
-    let axis = time_axis(flows, None, dc)?;
+    let (_, c) = dated_conventions(&mut ex, input.day_count, input.compounding);
     let (v, ts) = (axis.valuation_date, axis.times.clone());
-    let netted = net_by_time(flows, &ts)?;
-    check_xirr(input)?;
     for ((f, t), formula) in flows.iter().zip(&ts).zip(&axis.formulas) {
         ex.step(format!("Year fraction, {}", f.date), formula.clone(), *t);
     }
@@ -1110,9 +1118,9 @@ pub fn xirr(input: &XirrInput) -> Result<(XirrOutput, Explain)> {
         &mut ex,
         "effective annual rates, each expressed in the compounding of the result",
     );
-    let guess = guess_convention(&mut ex, input.guess);
-    // Issue #190: Newton cannot start outside the domain of the rate.
-    check_guess(guess, c.per_year())?;
+    // The guess was checked with the inputs (issue #190); the convention reports it.
+    guess_convention(&mut ex, input.guess);
+    let guess = checked_guess;
     let sol = solve_rate(
         "XIRR",
         |r| dated_npv(r, c, flows, &ts),
@@ -1781,7 +1789,7 @@ impl Method for Irr {
     type Output = IrrOutput;
 
     fn validate(input: &Self::Input, _defaults: &[crate::explain::DefaultApplied]) -> Result<()> {
-        check_irr(input)
+        check_irr(input).map(|_| ())
     }
 
     fn compute(input: &Self::Input) -> Result<(Self::Output, Explain)> {
@@ -1849,7 +1857,7 @@ impl Method for Xirr {
     type Output = XirrOutput;
 
     fn validate(input: &Self::Input, _defaults: &[crate::explain::DefaultApplied]) -> Result<()> {
-        check_xirr(input)
+        check_xirr(input).map(|_| ())
     }
 
     fn compute(input: &Self::Input) -> Result<(Self::Output, Explain)> {

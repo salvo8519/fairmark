@@ -1,6 +1,5 @@
-//! The checks of `tvm.present_value`, of the `coc` methods and of the totals of the reclassified
-//! statements return the data they resolve, so that a calculation does not validate twice (issue
-//! #404). Called directly, each calculation must give what the registry gives: the same error
+//! The checks of `tvm.present_value`, `tvm.irr`, `tvm.xirr` and of the `coc` methods return the
+//! data they resolve, so that a calculation does not validate twice (issue #404). Called directly, each calculation must give what the registry gives: the same error
 //! report for an invalid input, the same value and explain for a valid one.
 //!
 //! `fixtures/resolved_checks.json` holds the inputs. The golden cases remain the independent check
@@ -13,34 +12,12 @@ use fairmark_core::explain::Explain;
 use fairmark_core::{coc, run, tvm};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 
-/// `value` with the keys of every object sorted, as Python `json.dumps(sort_keys=True)` writes.
-fn canonical(value: &Value) -> Value {
-    match value {
-        Value::Object(map) => {
-            let mut keys: Vec<&String> = map.keys().collect();
-            keys.sort();
-            let mut out = Map::new();
-            for k in keys {
-                out.insert(k.clone(), canonical(&map[k]));
-            }
-            Value::Object(out)
-        }
-        Value::Array(items) => Value::Array(items.iter().map(canonical).collect()),
-        other => other.clone(),
-    }
-}
-
-/// The outcome of `run` that the fixture pins.
+/// The outcome of `run` in the shape of [`direct`]: the value and explain, or the error report.
 fn outcome(method: &str, input: &Value) -> Value {
     match run(method, &input.to_string()) {
-        Ok(out) => json!({"result": {
-            "value": out["value"],
-            "explain": out["explain"],
-            "diagnostics": out["diagnostics"],
-            "defaults_applied": out["meta"]["defaults_applied"],
-        }}),
+        Ok(out) => json!({"value": out["value"], "explain": out["explain"]}),
         Err(e) => json!({"error": serde_json::to_value(e.to_report()).unwrap()}),
     }
 }
@@ -69,6 +46,8 @@ fn direct_outcome(method: &str, input: &Value) -> Option<Value> {
         "coc.cost_of_equity" => direct(input, coc::cost_of_equity),
         "coc.cost_of_debt" => direct(input, coc::cost_of_debt),
         "coc.beta_peers" => direct(input, coc::beta_peers),
+        "tvm.irr" => direct(input, tvm::irr),
+        "tvm.xirr" => direct(input, tvm::xirr),
         _ => return None,
     })
 }
@@ -84,22 +63,26 @@ fn cases() -> Vec<Value> {
 /// the registry's, and nothing it validates is lost.
 #[test]
 fn direct_calls_agree_with_the_registry() {
-    let mut compared = 0;
+    let mut seen = std::collections::BTreeMap::<String, (usize, usize)>::new();
     for case in cases() {
         let method = case["method"].as_str().unwrap();
-        let Some(direct) = direct_outcome(method, &case["input"]) else {
-            continue;
-        };
+        let direct = direct_outcome(method, &case["input"])
+            .unwrap_or_else(|| panic!("{method} has no direct call in this test"));
         let via_run = outcome(method, &case["input"]);
-        let expected = match via_run.get("error") {
-            Some(report) => json!({"error": report}),
-            None => json!({
-                "value": via_run["result"]["value"],
-                "explain": via_run["result"]["explain"],
-            }),
-        };
-        assert_eq!(canonical(&direct), canonical(&expected), "{}", case["name"]);
-        compared += 1;
+        assert_eq!(direct, via_run, "{}", case["name"]);
+        let entry = seen.entry(method.to_owned()).or_default();
+        if via_run.get("error").is_some() {
+            entry.1 += 1;
+        } else {
+            entry.0 += 1;
+        }
     }
-    assert!(compared >= 35, "{compared} direct calls compared");
+    // Every method of the test is compared on a valid and on an invalid input.
+    for (method, (valid, invalid)) in &seen {
+        assert!(
+            *valid > 0 && *invalid > 0,
+            "{method}: {valid} valid, {invalid} invalid"
+        );
+    }
+    assert_eq!(seen.len(), 7, "{seen:?}");
 }

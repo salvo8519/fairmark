@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 use rust_decimal::Decimal;
 
 use super::balance_sheet::Outputs;
-use super::checks::{Check, CheckStatus, Checks, Derivation, Side};
+use super::checks::{given_or_derived, Check, CheckStatus, Checks, Derivation, Side};
 use super::input::{
     Adjustment, FinancialFixedAssetsDestination, FinancialFixedAssetsOverride, InvestingSource,
     NonRecurringSource, ProvisionSource, ReorganiseInput, StatutoryIncomeStatement,
@@ -2089,16 +2089,16 @@ pub(crate) fn reclassified(
          form (R19): they are not computed for a reclassified entry"
     ));
     // The total of `key`: given, derived from `terms` by Appendix B.2, or both.
-    let mut given_or_derived = |ex: &mut Explain,
-                                relation: &'static str,
-                                key: &str,
-                                given: Option<Decimal>,
-                                label: &str,
-                                terms: &[(Sign, &str, &Partial)],
-                                components: Vec<String>|
+    let mut total_given_or_derived = |ex: &mut Explain,
+                                      relation: &'static str,
+                                      key: &str,
+                                      given: Option<Decimal>,
+                                      label: &str,
+                                      terms: &[(Sign, &str, &Partial)],
+                                      components: Vec<String>|
      -> Result<(Partial, Vec<String>)> {
         let derived = total(ex, &format!("{label} from its components ({year})"), terms)?;
-        super::checks::given_or_derived(
+        given_or_derived(
             &mut checks,
             &BY,
             relation,
@@ -2110,7 +2110,7 @@ pub(crate) fn reclassified(
     };
     let vop = f(is.value_of_production, "value_of_production");
     let external = f(is.external_costs, "external_costs");
-    let (value_added, va_used) = given_or_derived(
+    let (value_added, va_used) = total_given_or_derived(
         ex,
         "value_added_total",
         "value_added",
@@ -2125,7 +2125,7 @@ pub(crate) fn reclassified(
     let personnel = f(is.personnel_costs, "personnel_costs");
     let mut ebitda_components = va_used;
     ebitda_components.push(p("personnel_costs"));
-    let (ebitda, ebitda_used) = given_or_derived(
+    let (ebitda, ebitda_used) = total_given_or_derived(
         ex,
         "ebitda_total",
         "ebitda",
@@ -2152,7 +2152,7 @@ pub(crate) fn reclassified(
         p("other_charges_below_ebitda"),
         p("income_from_operating_investments"),
     ]);
-    let (operating_profit, op_used) = given_or_derived(
+    let (operating_profit, op_used) = total_given_or_derived(
         ex,
         "operating_profit_total",
         "operating_profit",
@@ -2173,7 +2173,7 @@ pub(crate) fn reclassified(
     let investing_result = f(is.investing_result, "investing_result");
     let mut pbft_components = op_used;
     pbft_components.push(p("investing_result"));
-    let (pbft, pbft_used) = given_or_derived(
+    let (pbft, pbft_used) = total_given_or_derived(
         ex,
         "profit_before_financing_and_taxes_total",
         "profit_before_financing_and_taxes",
@@ -2189,7 +2189,7 @@ pub(crate) fn reclassified(
     let financing = f(is.financing_result, "financing_result");
     let mut pbt_components = pbft_used;
     pbt_components.extend([p("non_recurring_result"), p("financing_result")]);
-    let (pbt, pbt_used) = given_or_derived(
+    let (pbt, pbt_used) = total_given_or_derived(
         ex,
         "profit_before_tax_total",
         "profit_before_tax",
@@ -2205,7 +2205,7 @@ pub(crate) fn reclassified(
     let taxes = f(is.income_taxes, "income_taxes");
     let mut net_components = pbt_used;
     net_components.push(p("income_taxes"));
-    let (net_income, _) = given_or_derived(
+    let (net_income, _) = total_given_or_derived(
         ex,
         "net_income_total",
         "net_income",
