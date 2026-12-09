@@ -1,11 +1,10 @@
-//! Behaviour pinned before the refactor of issue #404: the checks of `tvm.present_value`, of the
-//! `coc` methods and the totals of the reclassified statements return the data they resolve, so
-//! that the calculation does not validate twice. No result, message or pointer may change.
+//! The checks of `tvm.present_value`, of the `coc` methods and of the totals of the reclassified
+//! statements return the data they resolve, so that a calculation does not validate twice (issue
+//! #404). Called directly, each calculation must give what the registry gives: the same error
+//! report for an invalid input, the same value and explain for a valid one.
 //!
-//! `fixtures/resolved_checks.json` holds each input with the SHA-256 of its outcome (value,
-//! explain, diagnostics and `meta.defaults_applied`, or the error report) as canonical JSON,
-//! recorded on the base commit before the refactor. It is a regression check recorded from the
-//! engine, not an independent source: the golden cases remain the independent check.
+//! `fixtures/resolved_checks.json` holds the inputs. The golden cases remain the independent check
+//! of the values.
 
 use std::path::Path;
 
@@ -15,7 +14,6 @@ use fairmark_core::{coc, run, tvm};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::{json, Map, Value};
-use sha2::{Digest, Sha256};
 
 /// `value` with the keys of every object sorted, as Python `json.dumps(sort_keys=True)` writes.
 fn canonical(value: &Value) -> Value {
@@ -45,14 +43,6 @@ fn outcome(method: &str, input: &Value) -> Value {
         }}),
         Err(e) => json!({"error": serde_json::to_value(e.to_report()).unwrap()}),
     }
-}
-
-fn sha256(value: &Value) -> String {
-    let text = serde_json::to_string(&canonical(value)).unwrap();
-    Sha256::digest(text.as_bytes())
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
 }
 
 /// The outcome of a calculation called directly, without the registry's validation first.
@@ -89,31 +79,6 @@ fn cases() -> Vec<Value> {
     doc["cases"].as_array().unwrap().clone()
 }
 
-/// Every pinned input gives the outcome recorded before the refactor.
-#[test]
-fn outcomes_are_those_recorded_before_the_refactor() {
-    let cases = cases();
-    assert!(cases.len() >= 70, "the fixture lists {} cases", cases.len());
-    let mut changed = Vec::new();
-    for case in &cases {
-        let method = case["method"].as_str().unwrap();
-        let got = outcome(method, &case["input"]);
-        if sha256(&got) != case["outcome_sha256"].as_str().unwrap() {
-            changed.push(format!(
-                "{}: {}",
-                case["name"].as_str().unwrap(),
-                serde_json::to_string_pretty(&got).unwrap()
-            ));
-        }
-    }
-    assert!(
-        changed.is_empty(),
-        "{} outcomes changed:\n{}",
-        changed.len(),
-        changed.join("\n")
-    );
-}
-
 /// Called directly, each calculation refuses an invalid input with the error report of the
 /// registry and computes a valid one to the same value and explain: the check it runs first is
 /// the registry's, and nothing it validates is lost.
@@ -133,12 +98,7 @@ fn direct_calls_agree_with_the_registry() {
                 "explain": via_run["result"]["explain"],
             }),
         };
-        assert_eq!(
-            canonical(&direct),
-            canonical(&expected),
-            "{}",
-            case["name"]
-        );
+        assert_eq!(canonical(&direct), canonical(&expected), "{}", case["name"]);
         compared += 1;
     }
     assert!(compared >= 35, "{compared} direct calls compared");

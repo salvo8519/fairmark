@@ -560,7 +560,9 @@ fn check_cost_of_equity(input: &CostOfEquityInput) -> Result<CostOfEquityTerms<'
     }
     found.finish()?;
     Ok(CostOfEquityTerms {
-        beta: beta.ok_or(FairmarkError::Internal("beta of the cost of equity not checked"))?,
+        beta: beta.ok_or(FairmarkError::Internal(
+            "beta of the cost of equity not checked",
+        ))?,
         justification,
     })
 }
@@ -616,7 +618,9 @@ pub fn cost_of_equity(input: &CostOfEquityInput) -> Result<(CostOfEquityOutput, 
     // A premium other than zero always has its justification (`check_cost_of_equity`).
     if let Some(j) = terms.justification {
         ex.convention(if specific.is_zero() {
-            format!("specific risk justification given with a zero premium (recorded, not used): {j}")
+            format!(
+                "specific risk justification given with a zero premium (recorded, not used): {j}"
+            )
         } else {
             format!("specific risk premium justification: {j}")
         });
@@ -737,7 +741,9 @@ fn check_cost_of_debt(input: &CostOfDebtInput) -> Result<DebtForm> {
         },
     );
     found.finish()?;
-    form.ok_or(FairmarkError::Internal("form of the cost of debt not checked"))
+    form.ok_or(FairmarkError::Internal(
+        "form of the cost of debt not checked",
+    ))
 }
 
 pub fn cost_of_debt(input: &CostOfDebtInput) -> Result<(CostOfDebtOutput, Explain)> {
