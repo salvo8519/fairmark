@@ -887,3 +887,102 @@ fn every_golden_error_names_its_pointer_in_the_report() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+// ------------------------------------------------- SPEC-0015 R13: results beyond the range
+
+/// The limit of a decimal as the report states it (plan of SPEC-0015, section D).
+const BEYOND_RANGE: &str = "a result of at most about 7.9 × 10^28 in absolute value";
+
+/// SPEC-0015 R13, AC15: the `FM-E008` of an output beyond the decimal range. `reason` is
+/// `range`, `pointer` is `/periods`, `pointers` holds `/periods` and the other size inputs
+/// given (never one left to its default, ADR 0014 G5), `expected` states the limit and the
+/// fix names every field.
+fn assert_beyond_range(method: &str, input: &Value, others: &[&str]) {
+    let r = report(method, input);
+    assert_eq!(r["code"], "FM-E008", "{method}: {r:#}");
+    assert_eq!(r["reason"], "range", "{method}: {r:#}");
+    assert_eq!(r["pointer"], "/periods", "{method}: {r:#}");
+    let mut pointers: Vec<&str> = r["pointers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p.as_str().unwrap())
+        .collect();
+    assert_eq!(pointers.first(), Some(&"/periods"), "{method}: {r:#}");
+    pointers.sort_unstable();
+    let mut wanted: Vec<&str> = std::iter::once("/periods")
+        .chain(others.iter().copied())
+        .collect();
+    wanted.sort_unstable();
+    assert_eq!(pointers, wanted, "{method}: {r:#}");
+    assert_eq!(r["expected"], json!([BEYOND_RANGE]), "{method}: {r:#}");
+    let fix = r["fix"].as_str().unwrap_or_default();
+    for field in &wanted {
+        let name = field.trim_start_matches('/');
+        assert!(
+            fix.contains(name),
+            "{method}: the fix does not name {name}: {fix:?}"
+        );
+    }
+    assert!(
+        r["message"].as_str().unwrap().contains("7.9 × 10^28"),
+        "{method}: the message does not state the limit: {r:#}"
+    );
+    assert_eq!(r["errors"].as_array().unwrap().len(), 1, "{method}: {r:#}");
+    top_level_is_the_first_entry(&r);
+}
+
+/// The present value of an annuity beyond the range: at -90% each payment is worth ten times
+/// the one before it, 100 × (10 + 10^2 + ... + 10^40) is about 1.1 × 10^42.
+#[test]
+fn ac15_annuity_present_value_beyond_the_range_names_the_size_inputs() {
+    let level = json!({"payment": "100", "rate": "-0.9", "periods": 40, "timing": "ordinary"});
+    assert_beyond_range("tvm.annuity", &level, &["/rate", "/payment"]);
+    // A growth given is one of the inputs that set the size.
+    let mut growing = level.clone();
+    growing["growth"] = json!("0.02");
+    assert_beyond_range("tvm.annuity", &growing, &["/rate", "/growth", "/payment"]);
+    // A large payment: 10^28 × 19.85 (the factor of 100 periods at 5%) is about 2 × 10^29.
+    let large = json!({
+        "payment": "10000000000000000000000000000", "rate": "0.05", "periods": 100,
+        "timing": "ordinary"
+    });
+    assert_beyond_range("tvm.annuity", &large, &["/rate", "/payment"]);
+}
+
+/// The future value beyond the range: 1.9458^100 is about 8.12 × 10^28, above the largest
+/// decimal, 2^96 − 1, about 7.92 × 10^28 (the golden case
+/// `tvm.future_value/error-result-beyond-the-range`).
+#[test]
+fn ac15_future_value_beyond_the_range_names_the_size_inputs() {
+    let input = golden_input("tvm.future_value/error-result-beyond-the-range.yaml");
+    assert_beyond_range("tvm.future_value", &input, &["/rate", "/present_value"]);
+    // Payments alone: ((1.9458^100 − 1) / 0.9458) is about 8.59 × 10^28.
+    let payments = json!({"payment": "1", "rate": "0.9458", "periods": 100, "timing": "ordinary"});
+    assert_beyond_range("tvm.future_value", &payments, &["/rate", "/payment"]);
+    let both = json!({
+        "present_value": "1", "payment": "1", "rate": "0.9458", "periods": 100,
+        "timing": "due"
+    });
+    assert_beyond_range(
+        "tvm.future_value",
+        &both,
+        &["/rate", "/payment", "/present_value"],
+    );
+}
+
+/// The value of a limited horizon beyond the range: 10^28 × 63.03 (the factor of 100 periods
+/// at 1%) is about 6.3 × 10^29; at -90%, 100 × (10 + ... + 10^40 × 1.01^39) is above 10^42.
+#[test]
+fn ac15_limited_horizon_beyond_the_range_names_the_size_inputs() {
+    let large = json!({
+        "flow": "10000000000000000000000000000", "rate": "0.01", "periods": 100
+    });
+    assert_beyond_range("tv.limited_horizon", &large, &["/rate", "/flow"]);
+    let growing = json!({"flow": "100", "rate": "-0.9", "periods": 40, "growth": "0.01"});
+    assert_beyond_range(
+        "tv.limited_horizon",
+        &growing,
+        &["/rate", "/growth", "/flow"],
+    );
+}
