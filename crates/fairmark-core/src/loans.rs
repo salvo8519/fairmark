@@ -18,7 +18,6 @@ use crate::explain::Explain;
 use crate::frequency::Frequency;
 use crate::method::Method;
 use crate::num;
-use crate::present_value::{self, CompoundingFactor};
 use crate::rates::{self, Compounding, ConvertInput};
 use crate::tvm::{self, AnnuityTiming, MAX_PERIODS};
 
@@ -382,14 +381,13 @@ fn level_instalment(
     let financed = if b.is_zero() {
         p
     } else {
-        let factor = CompoundingFactor::periodic(i, Decimal::from(n))?;
-        let v_n = present_value::discount_factor(&factor)?.value;
+        let v_n = tvm::discount_factor(i, Decimal::from(n))?;
         ex.step(
             "Discount factor of period n",
             format!("(1 + {i})^−{n}"),
             v_n,
         );
-        let pv_b = present_value::present_value(b, &factor)?.value;
+        let pv_b = num::mul(b, v_n)?;
         ex.step(
             "Present value of the balloon amount",
             format!("{b} × {v_n}"),
@@ -403,8 +401,7 @@ fn level_instalment(
         );
         financed
     };
-    let tvm::AnnuityFactor { factor, steps, .. } =
-        tvm::annuity_factor(i, Decimal::ZERO, n, timing)?;
+    let (factor, steps) = tvm::annuity_factor(i, Decimal::ZERO, n, timing)?;
     ex.steps.extend(tvm::level_factor_steps(steps, i, n));
     let a = num::div(financed, factor)?;
     ex.step("Instalment", format!("{financed} / {factor}"), a);
@@ -677,8 +674,7 @@ pub fn number_of_instalments(
     let p_eff = match input.timing {
         AnnuityTiming::Ordinary => p,
         AnnuityTiming::Due => {
-            let one_period = CompoundingFactor::periodic(i, Decimal::ONE)?;
-            let v = present_value::present_value(p, &one_period)?.value;
+            let v = num::div(p, one_i)?;
             ex.step(
                 "Principal one period before the first instalment",
                 format!("{p} / (1 + {i})"),

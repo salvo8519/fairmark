@@ -11,9 +11,9 @@ use super::{
 use crate::error::{FairmarkError, Result};
 use crate::explain::Explain;
 use crate::method::Method;
-use crate::num::{add, mul};
-use crate::present_value::{self, CompoundingFactor};
-use crate::tvm::{annuity_factor, AnnuityFactor, AnnuityTiming, MAX_PERIODS};
+use crate::num::{add, mul, one_plus};
+use crate::rates;
+use crate::tvm::{annuity_factor, AnnuityTiming, MAX_PERIODS};
 
 /// Input of `tv.limited_horizon`.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -123,11 +123,7 @@ pub fn limited_horizon(input: &LimitedHorizonInput) -> Result<(LimitedHorizonOut
     // Rate and growth are validated by the annuity factor shared with `tvm.annuity` (R5:
     // reused). Only the factor is used: no value at N + n is computed, so long horizons do not
     // leave the decimal range.
-    let AnnuityFactor {
-        factor,
-        steps: factor_steps,
-        ratio_power,
-    } = annuity_factor(
+    let (factor, factor_steps) = annuity_factor(
         r,
         input.growth.unwrap_or_default(),
         n,
@@ -158,20 +154,13 @@ pub fn limited_horizon(input: &LimitedHorizonInput) -> Result<(LimitedHorizonOut
         format!("{cf} × {factor}"),
         flows,
     );
-    let to_n = CompoundingFactor::periodic(r, Decimal::from(n))?;
-    // With growth 0 the power of the annuity factor is this discount factor: one number for
-    // both places (SPEC-0015 R8).
-    let df = if g.is_zero() {
-        ratio_power
-    } else {
-        present_value::discount_factor(&to_n)?.value
-    };
+    let df = rates::inverse_pow(one_plus(r)?, Decimal::from(n))?;
     ex.step(
         "Discount factor from N + n to N",
         format!("(1 + {r})^−{n}"),
         df,
     );
-    let rv_n = present_value::present_value(rv, &to_n)?.value;
+    let rv_n = mul(rv, df)?;
     ex.step("Residual value at N", format!("{rv} × {df}"), rv_n);
     let tv = add(flows, rv_n)?;
     ex.step("Terminal value at N", format!("{flows} + {rv_n}"), tv);

@@ -16,7 +16,6 @@ use crate::error::{rate_field, FairmarkError, Found, Reason, Result};
 use crate::explain::{Explain, Step};
 use crate::method::Method;
 use crate::num;
-use crate::present_value::{self as discounting, CompoundingFactor};
 use crate::rates::{self, Compounding};
 
 /// Absolute tolerance on the rate for the IRR solver.
@@ -48,24 +47,15 @@ fn check_rate(field: impl Into<String>, rate: Decimal) -> Result<()> {
     Ok(())
 }
 
-/// The present value at t = 0 of each cash flow, the first at t = 0: the one computation of
-/// `tvm.npv` and of the function the IRR solver evaluates (SPEC-0015 R10).
-fn periodic_present_values(rate: Decimal, cash_flows: &[Decimal]) -> Result<Vec<Decimal>> {
-    cash_flows
-        .iter()
-        .enumerate()
-        .map(|(i, cf)| {
-            let factor = CompoundingFactor::periodic(rate, Decimal::from(i as u64))?;
-            Ok(discounting::present_value(*cf, &factor)?.value)
-        })
-        .collect()
-}
-
 fn npv_raw(rate: Decimal, cash_flows: &[Decimal]) -> Result<Decimal> {
-    periodic_present_values(rate, cash_flows)?
-        .iter()
-        .try_fold(Decimal::ZERO, |acc, v| acc.checked_add(*v))
-        .ok_or(FairmarkError::Overflow("npv"))
+    let mut total = Decimal::ZERO;
+    for (i, cf) in cash_flows.iter().enumerate() {
+        let df = discount_factor(rate, Decimal::from(i as u64))?;
+        total = total
+            .checked_add(cf.checked_mul(df).ok_or(FairmarkError::Overflow("npv"))?)
+            .ok_or(FairmarkError::Overflow("npv"))?;
+    }
+    Ok(total)
 }
 
 /// d NPV / d rate, used by Newton's method.
@@ -127,14 +117,17 @@ pub fn npv(input: &NpvInput) -> Result<(NpvOutput, Explain)> {
     let mut ex = Explain::new("NPV = Σ CF_t / (1 + r)^t");
     ex.convention("cash_flows[0] occurs at t = 0 and is not discounted");
 
-    let pvs = periodic_present_values(input.rate, &input.cash_flows)
-        .map_err(rate_field("/rate", None))?;
-    for (i, (cf, pv)) in input.cash_flows.iter().zip(&pvs).enumerate() {
+    let mut pvs = Vec::with_capacity(input.cash_flows.len());
+    for (i, cf) in input.cash_flows.iter().enumerate() {
+        let df = discount_factor(input.rate, Decimal::from(i as u64))
+            .map_err(rate_field("/rate", None))?;
+        let pv = cf.checked_mul(df).ok_or(FairmarkError::Overflow("npv"))?;
         ex.step(
             format!("Present value, t = {i}"),
             format!("{cf} / (1 + {})^{i}", input.rate),
-            *pv,
+            pv,
         );
+        pvs.push(pv);
     }
     let total = pvs
         .iter()
@@ -623,27 +616,25 @@ pub struct PresentValueOutput {
 
 /// Discount factors of periods 1..n for a sequence of period rates (SPEC-0002 R5).
 pub fn period_discount_factors(rates: &[Decimal], timing: PeriodTiming) -> Result<Vec<Decimal>> {
-    period_compounding_factors(rates, timing)?
-        .iter()
-        .map(|factor| Ok(discounting::discount_factor(factor)?.value))
-        .collect()
-}
-
-/// Compounding factors of periods 1..n for a sequence of period rates: Π_(i ≤ k) (1 + r_i) at
-/// the end of period k, the product to k − 1 at its beginning, × (1 + r_k)^0.5 at mid period.
-pub(crate) fn period_compounding_factors(
-    rates: &[Decimal],
-    timing: PeriodTiming,
-) -> Result<Vec<CompoundingFactor>> {
-    let mut end = CompoundingFactor::one();
+    let mut cum = Decimal::ONE;
     let mut out = Vec::with_capacity(rates.len());
     for r in rates {
-        let start = end;
-        end = start.then(*r)?;
+        if *r <= -Decimal::ONE {
+            return Err(FairmarkError::RateOutOfRange(*r));
+        }
+        let base = num::one_plus(*r)?;
+        let prev = cum;
+        cum = cum
+            .checked_div(base)
+            .ok_or(FairmarkError::Overflow("discount factor"))?;
         out.push(match timing {
-            PeriodTiming::EndOfPeriod => end.clone(),
-            PeriodTiming::BeginningOfPeriod => start,
-            PeriodTiming::MidPeriod => start.half_period(*r)?,
+            PeriodTiming::EndOfPeriod => cum,
+            PeriodTiming::BeginningOfPeriod => prev,
+            PeriodTiming::MidPeriod => {
+                let root = base.sqrt().ok_or(FairmarkError::Overflow("square root"))?;
+                prev.checked_div(root)
+                    .ok_or(FairmarkError::Overflow("discount factor"))?
+            }
         });
     }
     Ok(out)
@@ -710,12 +701,13 @@ pub fn present_value(input: &PresentValueInput) -> Result<(PresentValueOutput, E
     } else {
         "one rate per period (forward period rates)"
     });
-    let factors = period_compounding_factors(&rates, input.timing)?;
     let dfs = period_discount_factors(&rates, input.timing)?;
     let ends = period_discount_factors(&rates, PeriodTiming::EndOfPeriod)?;
     let mut pvs = Vec::with_capacity(n);
     for (k, (cf, df)) in input.cash_flows.iter().zip(&dfs).enumerate() {
-        let pv = discounting::present_value(*cf, &factors[k])?.value;
+        let pv = cf
+            .checked_mul(*df)
+            .ok_or(FairmarkError::Overflow("present value"))?;
         let start = if k == 0 { Decimal::ONE } else { ends[k - 1] };
         let formula = match input.timing {
             PeriodTiming::EndOfPeriod => format!("{start} / (1 + {})", rates[k]),
@@ -862,28 +854,15 @@ fn dated_npv(
 ) -> Result<Decimal> {
     let mut total = Decimal::ZERO;
     for (f, t) in flows.iter().zip(ts) {
-        let (_, pv) = dated_present_value(f.amount, rate, c, *t)?;
+        let pv = f
+            .amount
+            .checked_mul(rates::discount_factor(rate, c, *t)?)
+            .ok_or(FairmarkError::Overflow("xnpv"))?;
         total = total
             .checked_add(pv)
             .ok_or(FairmarkError::Overflow("xnpv"))?;
     }
     Ok(total)
-}
-
-/// The discount factor and the present value of a dated amount, both from one compounding
-/// factor: the one computation of `tvm.xnpv` and of the function the XIRR solver evaluates
-/// (SPEC-0015 R8, R10).
-fn dated_present_value(
-    amount: Decimal,
-    rate: Decimal,
-    c: Compounding,
-    t: Decimal,
-) -> Result<(Decimal, Decimal)> {
-    let factor = CompoundingFactor::dated(rate, c, t)?;
-    Ok((
-        discounting::discount_factor(&factor)?.value,
-        discounting::present_value(amount, &factor)?.value,
-    ))
 }
 
 fn dated_npv_derivative(
@@ -1006,13 +985,14 @@ pub fn xnpv(input: &XnpvInput) -> Result<(XnpvOutput, Explain)> {
     let mut flows = Vec::with_capacity(ts.len());
     for ((f, t), yf_formula) in input.cash_flows.iter().zip(ts).zip(&axis.formulas) {
         ex.step(format!("Year fraction, {}", f.date), yf_formula.clone(), *t);
-        let (df, pv) = dated_present_value(f.amount, input.rate, c, *t)
-            .map_err(rate_field("/rate", c.per_year()))?;
+        let df =
+            rates::discount_factor(input.rate, c, *t).map_err(rate_field("/rate", c.per_year()))?;
         ex.step(
             format!("Discount factor, {}", f.date),
             discount_formula(input.rate, c, *t),
             df,
         );
+        let pv = num::mul(f.amount, df)?;
         ex.step(
             format!("Present value, {}", f.date),
             format!("{} × {df}", f.amount),
@@ -1307,26 +1287,8 @@ pub fn mirr(input: &MirrInput) -> Result<(MirrOutput, Explain)> {
 /// frequencies (SPEC-0010).
 pub use crate::frequency::MAX_PERIODS;
 
-/// Annuities are summed directly when n × |r − g| is below this share of 1 + r: the closed
-/// form then cancels more than six of its digits (SPEC-0015 R12).
-const NEAR_EQUAL: Decimal = Decimal::from_parts(1, 0, 0, false, 6); // 1e-6
-
-/// True when the annuity of `n` periods at rate `r` and growth `g` is summed directly.
-fn direct_sum(r: Decimal, g: Decimal, n: u32) -> Result<bool> {
-    let cancelled = num::mul(Decimal::from(n), num::sub(r, g)?.abs())?;
-    Ok(cancelled < num::mul(NEAR_EQUAL, num::one_plus(r)?)?)
-}
-
-/// The annuity factor with the power its closed form uses.
-pub(crate) struct AnnuityFactor {
-    /// Present value at t = 0 of a first payment of 1.
-    pub factor: Decimal,
-    /// The explain steps that compute the factor.
-    pub steps: Vec<Step>,
-    /// ((1 + g)/(1 + r))^n, the present value of (1 + g)^n: for growth 0 the discount factor
-    /// of period n.
-    pub ratio_power: Decimal,
-}
+/// Below this distance between rate and growth, annuities are summed directly.
+const NEAR_EQUAL: Decimal = Decimal::from_parts(1, 0, 0, false, 9); // 1e-9
 
 fn growth_convention(growth: Option<Decimal>) -> String {
     match growth {
@@ -1405,7 +1367,7 @@ pub(crate) fn annuity_factor(
     g: Decimal,
     n: u32,
     timing: AnnuityTiming,
-) -> Result<AnnuityFactor> {
+) -> Result<(Decimal, Vec<Step>)> {
     if n == 0 || n > MAX_PERIODS {
         return Err(periods_error(n));
     }
@@ -1421,23 +1383,13 @@ pub(crate) fn annuity_factor(
     let one_g = num::one_plus(g)?;
     let diff = num::sub(r, g)?;
     let mut ex = Explain::new("");
-    // The power of the closed form is the present value of (1 + g)^n, never a rounded ratio
-    // raised to n (SPEC-0015 R8). It is 1 when r = g.
-    let ratio_power = if r == g {
-        one
-    } else {
-        discounting::ratio(
-            &CompoundingFactor::periodic(g, periods)?,
-            &CompoundingFactor::periodic(r, periods)?,
-        )?
-    };
     let ordinary_factor = if r == g {
         let f = periods
             .checked_div(one_r)
             .ok_or(FairmarkError::Overflow("annuity factor"))?;
         ex.step("Annuity factor (r = g)", format!("{n} / (1 + {r})"), f);
         f
-    } else if direct_sum(r, g, n)? {
+    } else if diff.abs() < NEAR_EQUAL {
         // Closed form cancels catastrophically when r and g almost coincide (audit D5):
         // sum the geometric series by Horner's rule instead.
         let ratio = one_g
@@ -1460,10 +1412,13 @@ pub(crate) fn annuity_factor(
         );
         f
     } else {
-        // Below the decimal precision (about 10^−28) the power rounds to 0, its limit, which
-        // the explain reports (issue #282). A power that leaves the decimal range is an
-        // overflow, `FM-E008`.
-        let q = ratio_power;
+        let ratio = one_g
+            .checked_div(one_r)
+            .ok_or(FairmarkError::Overflow("annuity factor"))?;
+        // The integer power of a ratio below 1 never overflows: below the decimal precision
+        // (about 10^−28) it rounds to 0, its limit, which the explain reports (issue #282). A
+        // ratio above 1 that leaves the decimal range is an overflow, `FM-E008`.
+        let q = rates::pow(ratio, periods)?;
         if q.is_zero() {
             ex.step(UNDERFLOW_STEP, format!("((1 + {g}) / (1 + {r}))^{n}"), q);
         }
@@ -1491,41 +1446,7 @@ pub(crate) fn annuity_factor(
             f
         }
     };
-    Ok(AnnuityFactor {
-        factor,
-        steps: ex.steps,
-        ratio_power,
-    })
-}
-
-/// Value at t = n of `n` payments, the first of `payment`, growing at `g` and accumulated at
-/// `r`: P [(1 + r)^n − (1 + g)^n] / (r − g), × (1 + r) if due (SPEC-0015 R11, R12). The
-/// payment is divided by r − g before it meets a power, so no intermediate exceeds the terms
-/// of the result; where the closed form cancels, the directly summed annuity factor is
-/// accumulated instead.
-pub(crate) fn accumulation(
-    payment: Decimal,
-    r: Decimal,
-    g: Decimal,
-    n: u32,
-    timing: AnnuityTiming,
-) -> Result<Decimal> {
-    let periods = Decimal::from(n);
-    // A negative time is a compounding: the amount is multiplied by (1 + r)^n.
-    let to_n = |amount: Decimal, rate: Decimal| -> Result<Decimal> {
-        let factor = CompoundingFactor::periodic(rate, -periods)?;
-        Ok(discounting::present_value(amount, &factor)?.value)
-    };
-    if r == g || direct_sum(r, g, n)? {
-        let factor = annuity_factor(r, g, n, timing)?.factor;
-        return to_n(num::mul(payment, factor)?, r);
-    }
-    let per_unit = num::div(payment, num::sub(r, g)?)?;
-    let ordinary = num::sub(to_n(per_unit, r)?, to_n(per_unit, g)?)?;
-    match timing {
-        AnnuityTiming::Ordinary => Ok(ordinary),
-        AnnuityTiming::Due => num::mul(ordinary, num::one_plus(r)?),
-    }
+    Ok((factor, ex.steps))
 }
 
 /// Every input error of `annuity`, without computing (ADR 0014 G5).
@@ -1548,8 +1469,10 @@ fn check_annuity(input: &AnnuityInput) -> Result<()> {
 pub fn annuity(input: &AnnuityInput) -> Result<(AnnuityOutput, Explain)> {
     let (r, g, n) = (input.rate, input.growth.unwrap_or_default(), input.periods);
     check_annuity(input)?;
-    let AnnuityFactor { factor, steps, .. } =
+    let (factor, steps) =
         annuity_factor(r, g, n, input.timing).map_err(rate_field("/rate", None))?;
+    let periods = Decimal::from(n);
+    let one_r = num::one_plus(r)?;
     let mut ex = Explain::new("PV = P × [1 − ((1 + g)/(1 + r))^n] / (r − g); P × n / (1 + r) when r = g; × (1 + r) if due",
     );
     ex.convention(match input.timing {
@@ -1564,7 +1487,9 @@ pub fn annuity(input: &AnnuityInput) -> Result<(AnnuityOutput, Explain)> {
         .checked_mul(factor)
         .ok_or(FairmarkError::Overflow("annuity"))?;
     ex.step("Present value", format!("{} × {factor}", input.payment), pv);
-    let fv = accumulation(input.payment, r, g, n, input.timing)?;
+    let fv = pv
+        .checked_mul(rates::pow(one_r, periods)?)
+        .ok_or(FairmarkError::Overflow("annuity future value"))?;
     ex.step("Future value at t = n", format!("{pv} × (1 + {r})^{n}"), fv);
     Ok((
         AnnuityOutput {
@@ -1796,20 +1721,26 @@ pub fn future_value(input: &FutureValueInput) -> Result<(FutureValueOutput, Expl
         );
         fv
     } else {
-        // The present amount is compounded: a negative time of the shared function.
-        let growth = CompoundingFactor::periodic(r, -periods)?;
-        let fv_pv = discounting::present_value(pv, &growth)?.value;
+        let growth = rates::pow(num::one_plus(r)?, periods)?;
+        ex.step("Growth factor", format!("(1 + {r})^{n}"), growth);
+        let fv_pv = num::mul(pv, growth)?;
         ex.step(
             "Present value accumulated to t = n",
-            format!("{pv} × (1 + {r})^{n}"),
+            format!("{pv} × {growth}"),
             fv_pv,
         );
-        let AnnuityFactor { steps, .. } = annuity_factor(r, Decimal::ZERO, n, input.timing)?;
+        let (factor, steps) = annuity_factor(r, Decimal::ZERO, n, input.timing)?;
         ex.steps.extend(level_factor_steps(steps, r, n));
-        let fv_pmt = accumulation(pmt, r, Decimal::ZERO, n, input.timing)?;
+        let accumulation = num::mul(factor, growth)?;
+        ex.step(
+            "Accumulation factor of the payments",
+            format!("{factor} × {growth} (= ((1 + {r})^{n} − 1) / {r}, × (1 + {r}) if due)"),
+            accumulation,
+        );
+        let fv_pmt = num::mul(pmt, accumulation)?;
         ex.step(
             "Payments accumulated to t = n",
-            format!("{pmt} × ((1 + {r})^{n} − 1) / {r}, × (1 + {r}) if due"),
+            format!("{pmt} × {accumulation}"),
             fv_pmt,
         );
         let fv = num::add(fv_pv, fv_pmt)?;
