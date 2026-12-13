@@ -3805,6 +3805,158 @@ mod tests {
         );
     }
 
+    /// SPEC-0015 R15, AC17 (decisions D4, D5): the fifteen methods of the version table move
+    /// exactly one version each, `tv.compare` included; the methods the spec names as
+    /// unchanged, `series.project` and the analyses keep theirs. The registry and
+    /// `schemas/index.json` agree, and the index keeps the earlier version of each.
+    #[test]
+    fn spec_0015_moves_fifteen_methods_one_version_each() {
+        let moved = [
+            ("rates.convert", "2", "3"),
+            ("tvm.npv", "3", "4"),
+            ("tvm.present_value", "2", "3"),
+            ("tvm.xnpv", "2", "3"),
+            ("tvm.irr", "4", "5"),
+            ("tvm.xirr", "3", "4"),
+            ("tvm.annuity", "2", "3"),
+            ("tvm.future_value", "2", "3"),
+            ("tv.limited_horizon", "2", "3"),
+            ("tv.compare", "3", "4"),
+            ("dcf.fcff", "4", "5"),
+            ("dcf.fcfe", "2", "3"),
+            ("ratios.debt_service", "4", "5"),
+            ("loans.instalment", "2", "3"),
+            ("loans.amortisation_schedule", "2", "3"),
+        ];
+        let kept = [
+            ("loans.number_of_instalments", "2"),
+            ("tvm.mirr", "2"),
+            ("tvm.perpetuity", "2"),
+            ("rates.real_nominal", "2"),
+            ("series.project", "2"),
+            ("analysis.goal_seek", "3"),
+            ("analysis.scenarios", "3"),
+            ("analysis.sensitivity", "3"),
+            ("analysis.tornado", "3"),
+        ];
+        assert_eq!(moved.len(), 15);
+        let index = snapshot("index.json");
+        let mut failures = Vec::new();
+        let mut check = |id: &str, earlier: Option<&str>, expected: &str| {
+            let registered = method(id).unwrap().version;
+            if registered != expected {
+                failures.push(format!(
+                    "{id}: registry version {registered}, want {expected}"
+                ));
+            }
+            let entry = &index["methods"][id];
+            if entry["current"] != expected {
+                failures.push(format!(
+                    "{id}: schemas/index.json current {}, want {expected}",
+                    entry["current"]
+                ));
+            }
+            for version in earlier.into_iter().chain([expected]) {
+                if entry["versions"].get(version).is_none() {
+                    failures.push(format!("{id}: schemas/index.json has no version {version}"));
+                }
+            }
+            // One version only: nothing above the expected one.
+            let next = (expected.parse::<u32>().unwrap() + 1).to_string();
+            if entry["versions"].get(&next).is_some() {
+                failures.push(format!("{id}: schemas/index.json has a version {next}"));
+            }
+        };
+        for (id, earlier, expected) in moved {
+            check(id, Some(earlier), expected);
+        }
+        for (id, expected) in kept {
+            check(id, None, expected);
+        }
+        assert!(
+            failures.is_empty(),
+            "{} failures:\n{}",
+            failures.len(),
+            failures.join("\n")
+        );
+    }
+
+    /// SPEC-0015 R14, AC17 (decisions D2, D6): the envelope stays at version 2. Its reason
+    /// codes gain `out_of_range`, a fifth value, and an entry not computed gains the property
+    /// `inputs_to_change_pointers`, a list of pointers outside `required`: both additive
+    /// (ADR 0014 G8). Checked on the schema the engine builds and on the snapshot.
+    #[test]
+    fn spec_0015_envelope_stays_at_version_two_with_additive_changes() {
+        assert_eq!(ENVELOPE_VERSION, 2);
+        let index = snapshot("index.json");
+        assert_eq!(index["envelope"]["current"], 2, "{}", index["envelope"]);
+        let mut failures = Vec::new();
+        let mut check = |at: &str, schema: &Value| {
+            let codes: Vec<&str> = schema["$defs"]["ReasonCode"]["oneOf"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|c| c["const"].as_str())
+                .collect();
+            let mut sorted = codes.clone();
+            sorted.sort_unstable();
+            if sorted
+                != [
+                    "choice_required",
+                    "missing_input",
+                    "not_applicable",
+                    "not_defined",
+                    "out_of_range",
+                ]
+            {
+                failures.push(format!("{at}: reason codes {codes:?}"));
+            }
+            let entry = &schema["$defs"]["NotComputed"];
+            if entry["required"]
+                != serde_json::json!([
+                    "pointer",
+                    "reason_code",
+                    "reason",
+                    "missing_any_of",
+                    "permitted"
+                ])
+            {
+                failures.push(format!("{at}: required {}", entry["required"]));
+            }
+            let property = &entry["properties"]["inputs_to_change_pointers"];
+            if property["type"] != "array" || property["items"]["type"] != "string" {
+                failures.push(format!(
+                    "{at}: inputs_to_change_pointers is not a list of strings: {property}"
+                ));
+            }
+            if !property["description"]
+                .as_str()
+                .is_some_and(|d| d.contains("out_of_range"))
+            {
+                failures.push(format!(
+                    "{at}: the description of inputs_to_change_pointers does not say that it \
+                     is written only with out_of_range"
+                ));
+            }
+        };
+        check("envelope/v2.json", &snapshot("envelope/v2.json"));
+        check(
+            "result schema of tvm.annuity",
+            &result_schema("tvm.annuity").unwrap(),
+        );
+        assert!(
+            failures.is_empty(),
+            "{} failures:\n{}",
+            failures.len(),
+            failures.join("\n")
+        );
+        // Version 1 of the envelope is not touched: it has no reason codes of this kind.
+        let first = snapshot("envelope/v1.json");
+        assert!(first["$defs"]["NotComputed"]["properties"]
+            .get("inputs_to_change_pointers")
+            .is_none());
+    }
+
     /// SPEC-0014 R36: the result schema of every method, and the envelope snapshot, require
     /// `meta.number_format`, one of the formats of the engine.
     #[test]
