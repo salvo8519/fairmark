@@ -10,8 +10,8 @@ record is `golden-impact.md`. Tasks T2 to T7 then measured the bounds of the fir
 could not keep R6 and R8. ADR 0019 and the maintainer's decisions D9 to D14 of 2026-12-13
 answer that: one canonical text for a decimal, delivered by issue #475 before T8, and one wide
 exact integer arithmetic inside the core for the building blocks. The sections below are
-rewritten for them; where a rule of the first design is replaced, the text says so. One
-question is open, Q6, on the annuity factor.
+rewritten for them; where a rule of the first design is replaced, the text says so. Question
+Q6, on the annuity factor, was answered on 2026-12-13: option (a), decision D16.
 
 ## Delivery: one branch, one pull request
 
@@ -703,7 +703,9 @@ they are decisions D5 to D14 of the spec.
 | The known gap of `loans.instalment` at -65 | D14: fixed in this pull request; the report names the field and the fix | spec R19, AC21; section D; T7b, T13 |
 
 ## Open questions
-One question, for the maintainer. Nothing in it is decided by this plan.
+Q6 was answered by the maintainer on 2026-12-13: option (a), the whole factor is exact (decision
+D16). The methods of D13 were approved the same day (decision D15). The question is kept below
+as the record of the options.
 
 - **Q6. Does the wide arithmetic compute the whole annuity factor and the accumulation, which
   removes the direct sum?** ADR 0019 names as class 1 "the product of the period bases, an

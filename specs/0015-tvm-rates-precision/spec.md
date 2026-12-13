@@ -592,13 +592,18 @@ Answers to the four open questions of the plan.
   request** (an `FM-E008` without a pointer after a valid conversion): the report names the
   field and the fix (R19, AC21).
 
+## Decisions (maintainer, 13 December 2026, after the plan of ADR 0019)
+- **D15 — The methods of D13 are listed and approved.** `loans.number_of_instalments` moves from
+  version 2 to 3 and `tvm.mirr` from 2 to 3: their logarithm, exponential and root move to the
+  one wide implementation. `series.project` uses the same powers on exact bases: it moves from
+  version 2 to 3 only if T8f shows a moved digit. Seventeen methods change version.
+- **D16 — The whole annuity factor and the accumulation are computed exactly** (question Q6 of
+  the plan, option (a)): one rational expression in the wide arithmetic, rounded once. The
+  direct sum, its threshold and its explain step are removed from `tvm.annuity`,
+  `tvm.future_value`, the loans and `tv.limited_horizon`.
+
 ## Open questions
-- **The annuity factor and the direct sum.** Whether the wide arithmetic computes the whole
-  annuity factor and the accumulation, which removes the direct sum and its threshold from
-  `tvm.annuity`, `tvm.future_value`, the loans and `tv.limited_horizon`, or only their power.
-  ADR 0019 does not list them among the rational operations. The options, the recommendation
-  (the whole factor) and the functional impact are question Q6 of the plan. R12 holds either
-  way; the conventions table gains or loses the direct sum with the answer.
+None.
 
 ## Approval
 - 2026-12-13: the maintainer approved the whole spec as written, with decisions D1 to D4. The

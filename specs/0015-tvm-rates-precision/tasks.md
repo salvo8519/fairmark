@@ -2,7 +2,7 @@
 
 Status: active (SPEC-0015 approved on 2026-12-13, amended the same day by decisions D5 to D8,
 the corrections after T1, and decisions D9 to D14 after ADR 0019). Issues #217, #175, #302,
-#189; depends on #475. Plan: `plan.md`; its one open question is cited below as Q6.
+#189; depends on #475. Plan: `plan.md`; its question Q6 was answered on 2026-12-13 (decision D16).
 
 Rules: test first (a test task is committed failing, or shown to fail on a mutation when the
 property already holds, before the task that makes it pass); one task per commit; `[P]` tasks
@@ -28,8 +28,8 @@ Gates:
 - **G4, the methods of decision D13.** No method outside the fifteen of the version table is
   touched before the orchestrator has shown the list of T7c to the maintainer. T8g changes only
   the methods on the list the maintainer has seen.
-- **G5, open question Q6 (annuity factor and direct sum).** T12, and the annuity part of T8e and
-  T8f, do not start before Q6 is answered.
+- **G5, lifted.** Q6 was answered on 2026-12-13 (decision D16, the whole annuity factor is
+  exact); the list of T7c was shown and approved the same day (decision D15).
 - **G6, cost.** If the budget of `analysis_budget.rs` cannot be met by T8e, work stops and the
   measurement goes to the maintainer: it is a condition that reopens option (b) of ADR 0019. No
   bound is weakened and no budget is raised without that decision.
