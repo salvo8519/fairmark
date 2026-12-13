@@ -44,7 +44,8 @@ changing anything: its principles override convenience.
 4. Tick tasks in `tasks.md` only when `just check` passes.
 
 ## Hard rules
-- `rust_decimal::Decimal` for every value. **Never** `f32`/`f64` in a calculation path; in
+- `rust_decimal::Decimal` for every value that enters or leaves a building block; exact integer
+  arithmetic is allowed inside one (ADR 0019). **Never** `f32`/`f64` in a calculation path; in
   Python never `float` for money or rates (use `Decimal` or strings).
 - Financial logic only in `fairmark-core`. Adapters translate, they never compute.
 - One agent session works in one git worktree, never in a checkout shared with another

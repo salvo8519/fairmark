@@ -1,6 +1,6 @@
 # ADR 0014 — Contract guidelines for inputs, the result envelope and errors
 
-Status: accepted · 2026-11-16 (proposed 2026-11-09, #257; accepted by the maintainer on 2026-11-16; maintainer decisions of 2026-11-09 and 2026-11-16 recorded below; G4 amended on 2026-11-16; G7.1 added by the maintainer decision of 2026-11-28)
+Status: accepted · 2026-11-16 (proposed 2026-11-09, #257; accepted by the maintainer on 2026-11-16; maintainer decisions of 2026-11-09 and 2026-11-16 recorded below; G4 amended on 2026-11-16; G7.1 added by the maintainer decision of 2026-11-28; G7 amended by ADR 0019 on 2026-12-13)
 
 ## Context
 Fairmark is used mainly by AI agents, which fill an input from a document, read the result
@@ -275,7 +275,9 @@ Every description states the unit: currency amounts with their sign rule, rates 
 fractions per period with an example (0.09 = 9%), counts with their range. A decimal is a
 JSON number or a string matching `^-?\d+(\.\d+)?([eE][+-]?\d+)?$`, in the schema, the core
 and every adapter alike: decimal point, no thousands separators, no currency symbols.
-Decimals are returned as strings. A decimal with more digits than the engine's decimal holds
+Decimals are returned as strings. Each decimal the engine writes has one canonical text: no
+trailing zeros, no decimal point for a whole number, zero written `0` without a sign, never an
+exponent (ADR 0019). A decimal with more digits than the engine's decimal holds
 (more than 28 decimal places, or 28 to 29 significant digits) is accepted and rounded as it is
 read, half away from zero at the first digit that does not fit (the rule of the parser), once
 for every method and adapter, and reported as a warning naming the field, the value given and

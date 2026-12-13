@@ -4,8 +4,9 @@ These principles are non-negotiable. Every spec, plan, PR and review is checked 
 Changing one requires an ADR and the maintainer's approval.
 
 ## I. Deterministic by construction
-- All calculations use exact decimal arithmetic (`rust_decimal`). No `f32`/`f64` in any
-  calculation path, in any language.
+- All calculations use exact decimal or integer arithmetic (`rust_decimal`, and exact integers
+  inside a building block); every value that enters or leaves a building block is a `Decimal`.
+  No `f32`/`f64` in any calculation path, in any language.
 - Iterative algorithms have a fixed method, starting point, tolerance and iteration cap, and
   report them in the result.
 - The same input and versions always produce the same output, bit for bit, on every platform.

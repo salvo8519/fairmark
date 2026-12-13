@@ -1,7 +1,7 @@
 # ADR 0019 — One canonical text for a decimal, and the precision of present values
 
-Status: proposed · 2026-12-13 (#217, SPEC-0015; records the maintainer's decision and direction
-of 2026-12-13 and proposes their design; the points listed at the end await the maintainer)
+Status: accepted · 2026-12-13 (#217, SPEC-0015; accepted by the maintainer on 2026-12-13, with
+the decisions recorded at the end; part 1 is delivered by #475, part 2 is not implemented yet)
 
 ## Context
 Two structural questions came out of SPEC-0015 (rates and present values).
@@ -368,11 +368,68 @@ Part 2.
 | Call graph of the class 3 functions and the extended version table | Numerical change | maintainer, P6 |
 
 ## Decisions of the maintainer
-- 2026-12-13: one canonical text for every decimal of a result, applied now to every method.
-- 2026-12-13: the precision promises of SPEC-0015 (R6, R8 as D7 reads it) are kept and are not
-  restated as measured bounds; a departure is allowed only on a demonstrated risk to the
-  stability or the scalability of the project; an undecided choice takes the solution that lets
-  the analyst and the agent correct themselves; no float, bit-for-bit determinism, no
-  duplicated arithmetic, the dependency policy respected.
-- Open: the points of P6 (the wording of P5, the rounding rule on a tie, the methods added to
-  the version table).
+All of 2026-12-13.
+
+1. **The canonical form, for every decimal, now.** One canonical text for every decimal the
+   engine writes, applied to every method, with no exception for an amount rounded to the cent:
+   `100.5`, not `100.50`. Presentation with a fixed number of decimals belongs to the client
+   (C5).
+2. **Part 1 in its own pull request, before the numerical work of SPEC-0015** (#475). The
+   maintainer delegated this choice with one criterion: stability, scalability, maintainability
+   and value for analysts and agents. A change of text that moves no number is then reviewed
+   apart from the changes that move last digits.
+3. **`meta.input_hash` is not changed** (C6).
+4. **Part 2, option (a), approved.** One wide exact integer arithmetic inside the core (P2).
+   The tie rule of the single rounding is the rule the division of `Decimal` applies today
+   (P6). The other callers of `ln`, `exp` and fractional powers move to the one implementation,
+   each with its own version bump; the exact list is shown to the maintainer before those
+   methods are touched (P6).
+5. **The precision promises are part of the value proposition and are kept** (SPEC-0015 R6, and
+   R8 as D7 reads it); they are not restated as measured bounds. A departure is allowed only
+   when keeping them would undermine the stability or the scalability of the project. An
+   undecided choice goes to the solution that lets the analyst and the agent correct
+   themselves.
+6. **The wording of principle I** (P5), approved as: "All calculations use exact decimal or
+   integer arithmetic (`rust_decimal`, and exact integers inside a building block); every value
+   that enters or leaves a building block is a `Decimal`. No `f32`/`f64` in any calculation
+   path, in any language." The first hard rule of `AGENTS.md` and ADR 0002 carry the matching
+   sentence.
+
+## Delivery of part 1 (#475)
+What was verified on the code, and where the design above was made more precise.
+
+- **The schema marks every decimal of a result** (assumption of C6): every decimal field
+  carries the pattern `^-?\d+(\.\d+)?$`, and three fields have no schema of their own.
+  `inner_value` of `analysis.goal_seek` (`x-fairmark-output-of`) is walked against the output
+  schema of the method it names. `value` of an entry of `meta.defaults_applied` holds constants
+  of the engine, already canonical. `solved_input` of `analysis.goal_seek`
+  (`x-fairmark-input-of`) is the third: see the limit below. The tests of
+  `crates/fairmark-core/src/decimal_text.rs` hold this list and fail on a new field without a
+  schema, and on a composition that could hold either a decimal or a free string.
+- **Applied to the result that leaves the engine, not to the result an analysis evaluates.**
+  An analysis reads the value of the method it evaluates as numbers. Rewriting that value
+  before the analysis reads it would rescale operands of a calculation, which C6 forbids. The
+  walk therefore runs in `registry::execute` for a caller's run only; the value of the inner
+  method reaches the caller inside the result of the analysis and is walked there.
+- **`Decimal::normalize`** turns a zero of any sign and scale into the unsigned zero of scale 0
+  and strips trailing zeros; `num::canonical` is that function, held by its tests.
+- **The error report has no decimal field**: its decimals are inside its texts. A test fails
+  when a decimal field is added to it.
+- **Decimals inside text.** Every decimal written in a formula, a step, a convention, a message,
+  an `expected` entry or a fix goes through the one formatter, `num::text`. The sweep was
+  driven by the compiler: built against a copy of `rust_decimal` without `Display` for
+  `Decimal`, the core has three places left that write a decimal as text: the formatter
+  itself, the decimal an analysis writes into the input of the method it evaluates (a
+  calculation path, unchanged), and a comparison inside the reading.
+- **Quotations.** `FM-W001` now quotes the value given between double quotes, as `FM-W018` does,
+  and the fix of a refused decimal string quotes the string refused.
+- **Limit: `solved_input` keeps the text of the caller.** It is an input to run again, and its
+  decimals are those of `base_input` as written. Rewriting them belongs to the open question on
+  `meta.input_hash` and on the scale of an input (follow-up work, above): it is left as it is
+  until that question is answered.
+- **Limit: the typed functions of the Rust crate return numbers.** A `Decimal` returned by a
+  function of `fairmark-core` called directly keeps the scale its last operation left; the
+  canonical text is the text of `run`, which every adapter uses.
+- **`fairmark verify` compares text.** It compares `value` of the stored result with `value` of
+  a new run as JSON. A result stored before this change whose decimals had trailing zeros has
+  the same numbers and the same `input_hash`, and does not verify: it is stored again once.
