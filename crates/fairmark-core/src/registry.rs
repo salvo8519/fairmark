@@ -451,6 +451,20 @@ pub fn result_schema(id: &str) -> Result<Value> {
     Ok(result)
 }
 
+/// Rewrites every decimal of `value`, the `value` of a result of method `id`, in its canonical
+/// text (ADR 0019 C1), walking it against the output schema of the method: the numbers are the
+/// same, and a string the schema does not type as a decimal (a label, an id) is left as it is.
+/// A client that compares a stored result with a new one calls it on the stored value first,
+/// so that a result written before the canonical text, with the scale its last operation
+/// left, compares equal when its numbers are equal (`fairmark verify`). `FM-E002` for an
+/// unknown method.
+pub fn canonical_value(id: &str, value: &mut Value) -> Result<()> {
+    let schema =
+        internal_output_schema(id).ok_or_else(|| FairmarkError::UnknownMethod(id.to_owned()))?;
+    crate::decimal_text::canonicalise(&schema, value);
+    Ok(())
+}
+
 /// Name, in the `$defs` of a result schema, of the schema of an error document.
 const ERROR_RESPONSE: &str = "FairmarkErrorResponse";
 
@@ -635,7 +649,7 @@ fn execute<M: Method>(input_json: &str, source: Source, options: &RunOptions) ->
             explain.warn(WarningCode::ArrivedAsBinaryFloat, Some(pointer), message);
         }
     }
-    let canonical = canonical_text(M::ID, &input)?;
+    let hashed = hash_input_text(M::ID, &input)?;
     let diagnostics = explain.take_diagnostics();
     let envelope = Valuation {
         method: M::ID.to_owned(),
@@ -648,7 +662,7 @@ fn execute<M: Method>(input_json: &str, source: Source, options: &RunOptions) ->
             method_version: M::VERSION.to_owned(),
             method_status: status_of(M::ID),
             evaluated_method_status: M::evaluated_method(&input).map(status_of),
-            input_hash: sha256_hex(canonical.as_bytes()),
+            input_hash: sha256_hex(hashed.as_bytes()),
             number_format: format,
             arithmetic: "decimal, 96-bit mantissa (28-29 significant digits)".to_owned(),
             defaults_applied: defaults,
@@ -678,7 +692,7 @@ fn execute<M: Method>(input_json: &str, source: Source, options: &RunOptions) ->
 /// (SPEC-0014 R37, decision P20): the same values written as JSON numbers or strings, in either
 /// number format, give one hash, as for every other method. A `base_input` that method does not
 /// read is kept as given.
-fn canonical_text<T: Serialize>(id: &str, input: &T) -> Result<String> {
+fn hash_input_text<T: Serialize>(id: &str, input: &T) -> Result<String> {
     let text =
         |r: serde_json::Result<String>| r.map_err(|e| FairmarkError::InvalidInput(e.to_string()));
     if id.starts_with("analysis.") {
@@ -688,7 +702,7 @@ fn canonical_text<T: Serialize>(id: &str, input: &T) -> Result<String> {
     }
 }
 
-/// The canonical input of [`canonical_text`] as a JSON value. The `base_input` of an analysis
+/// The canonical input of [`hash_input_text`] as a JSON value. The `base_input` of an analysis
 /// that names another analysis is read the same way, through `read_canonically`.
 fn canonical_input<T: Serialize>(id: &str, input: &T) -> Result<Value> {
     let mut value =
@@ -3020,7 +3034,7 @@ mod tests {
         for (text, rewritten) in [
             ("1,000.5", None),
             ("0.095", Some("0,095")),
-            ("12.50", Some("12,50")),
+            ("12.50", Some("12,5")),
             ("1e-3", Some("0,001")),
             ("-2.5", Some("-2,5")),
             ("1.000,", None),

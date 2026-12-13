@@ -140,7 +140,7 @@ impl NumberFormat {
     pub(crate) const fn expected(self) -> &'static str {
         match self {
             NumberFormat::Standard => {
-                "a decimal number (a JSON number or a string such as \"0.10\")"
+                "a decimal number (a JSON number or a string such as \"0.1\")"
             }
             NumberFormat::It => {
                 "a decimal number in the Italian format (a JSON number or a string such as \
@@ -172,41 +172,50 @@ impl NumberFormat {
                 }
                 let declare = "declare the number format `number_format` `it` to read numbers \
                      written in the Italian format";
-                // The text the caller sent is quoted as given; the value to write is a decimal
-                // the engine writes, in canonical text when a decimal holds it (ADR 0019 C4).
-                match NumberFormat::It.to_standard(text) {
+                // The text the caller sent is quoted as given. The value to write is a decimal
+                // the engine writes, in canonical text (ADR 0019 C4); a value no decimal holds
+                // exactly (more than 28 digits) is not proposed.
+                match NumberFormat::It.to_standard(text).and_then(|s| exact(&s)) {
                     Some(standard) => format!(
-                        "write {standard} for \"{text}\", with a point as the decimal separator \
-                         and no thousands separator, or {declare}",
-                        standard = rust_decimal::Decimal::from_str_exact(&standard)
-                            .map_or(standard, |d| crate::num::text(d).to_string())
+                        "write {} for \"{text}\", with a point as the decimal separator and no \
+                         thousands separator, or {declare}",
+                        crate::num::text(standard)
                     ),
                     None => format!(
                         "write the value with a point as the decimal separator and no thousands \
-                         separator (1000.5 for \"1.000,5\"), or {declare}"
+                         separator (1000.5 for the Italian 1.000,5), or {declare}"
                     ),
                 }
             }
             NumberFormat::It => {
                 let standard =
                     crate::reading::plain_digits(text).unwrap_or_else(|| text.to_owned());
-                if is_decimal_text(&standard) && !standard.contains(['e', 'E']) {
-                    let italian = standard.replace('.', ",");
-                    format!(
-                        "write \"{italian}\" for \"{text}\" in the Italian format (a comma as the \
-                         decimal separator, points only between groups of three digits), or \
-                         declare the number format `number_format` `standard` to read \"{text}\" \
-                         as written"
-                    )
-                } else {
-                    "write the value in the Italian format, a comma as the decimal separator and \
-                     points only between groups of three digits of the whole part, for example \
-                     \"1.000,5\" or \"0,1\""
-                        .to_owned()
+                let value = (is_decimal_text(&standard) && !standard.contains(['e', 'E']))
+                    .then(|| exact(&standard))
+                    .flatten();
+                match value {
+                    // The canonical text of the value, with a comma as the decimal separator:
+                    // text in the Italian format, which the engine writes without quotes.
+                    Some(value) => format!(
+                        "write {} for \"{text}\" in the Italian format (a comma as the decimal \
+                         separator, points only between groups of three digits), or declare the \
+                         number format `number_format` `standard` to read \"{text}\" as written",
+                        crate::num::text(value).to_string().replace('.', ",")
+                    ),
+                    None => "write the value in the Italian format, a comma as the decimal \
+                             separator and points only between groups of three digits of the \
+                             whole part, for example 1.000,5 or 0,1"
+                        .to_owned(),
                 }
             }
         }
     }
+}
+
+/// The decimal that holds `text`, a decimal of the standard grammar without an exponent,
+/// exactly; `None` when it has more digits than a decimal holds.
+fn exact(text: &str) -> Option<rust_decimal::Decimal> {
+    rust_decimal::Decimal::from_str_exact(text).ok()
 }
 
 /// The Italian reader, [`ITALIAN_DECIMAL_PATTERN`]: the standard text of `text`, or `None`.
@@ -298,6 +307,58 @@ pub(crate) fn is_decimal_text(text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// ADR 0019 C4: the fix of a refused decimal string quotes the string as sent and writes
+    /// the value to give in canonical text; a value no decimal holds exactly (more than 28
+    /// digits) is not proposed, so no decimal outside the canonical form reaches the fix.
+    #[test]
+    fn the_fix_of_a_refused_string_is_canonical_outside_the_quotation() {
+        let long = "0000000000000000000000000000001";
+        for (format, text, fix) in [
+            (
+                NumberFormat::Standard,
+                "1.000,50",
+                "write 1000.5 for \"1.000,50\", ",
+            ),
+            (
+                NumberFormat::Standard,
+                "1.000,00",
+                "write 1000 for \"1.000,00\", ",
+            ),
+            (NumberFormat::Standard, "-0,0", "write 0 for \"-0,0\", "),
+            (
+                NumberFormat::It,
+                "0.10",
+                "write 0,1 for \"0.10\" in the Italian format",
+            ),
+            (
+                NumberFormat::It,
+                "1234.50",
+                "write 1234,5 for \"1234.50\" in the Italian format",
+            ),
+            (
+                NumberFormat::It,
+                "12.0",
+                "write 12 for \"12.0\" in the Italian format",
+            ),
+        ] {
+            let written = format.refusal_fix(text);
+            assert!(written.starts_with(fix), "{text}: {written}");
+        }
+        // More digits than a decimal holds: the general guidance, without a rewritten value.
+        let standard = NumberFormat::Standard.refusal_fix(&format!("1.000,{long}0"));
+        assert!(
+            standard.starts_with("write the value with a point as the decimal separator"),
+            "{standard}"
+        );
+        assert!(!standard.contains(long), "{standard}");
+        let italian = NumberFormat::It.refusal_fix(&format!("1000.{long}0"));
+        assert!(
+            italian.starts_with("write the value in the Italian format"),
+            "{italian}"
+        );
+        assert!(!italian.contains(long), "{italian}");
+    }
 
     /// SPEC-0014 AC26 (R35): the Italian corpus, read into standard text.
     #[test]

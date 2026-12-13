@@ -693,11 +693,11 @@ impl Scan<'_, '_> {
 /// True when two decimal texts in the grammar of G7 have the same value: same sign, same
 /// significant digits and same exponent, whatever the notation and the zeros around them.
 fn same_value(a: &str, b: &str) -> bool {
-    canonical(a) == canonical(b)
+    significant_digits(a) == significant_digits(b)
 }
 
 /// `(negative, significant digits, exponent of the last digit)`; zero is `(false, "", 0)`.
-fn canonical(text: &str) -> (bool, String, i64) {
+fn significant_digits(text: &str) -> (bool, String, i64) {
     let (negative, rest) = match text.strip_prefix('-') {
         Some(r) => (true, r),
         None => (false, text),

@@ -8,11 +8,13 @@
 //!   a cell of an analysis, a value of `meta.defaults_applied`) follows the grammar
 //!   `^-?(0|[1-9]\d*)(\.\d*[1-9])?$` and is never `-0`.
 //! - A decimal inside a text (a formula, a label, a convention, a message, an `expected` entry,
-//!   a fix) follows the same grammar, unless it stands between double quotes: a quotation
-//!   reports the text the caller sent, character for character (ADR 0019 C4).
+//!   a fix) follows the same grammar, unless it stands in a quotation of the text the caller
+//!   sent, between double quotes and character for character (ADR 0019 C4). A decimal the
+//!   engine writes between double quotes is checked as any other.
 //!
 //! One field is not a result and is left out: `solved_input` of `analysis.goal_seek`, the input
-//! to run again, which keeps the text of the caller.
+//! to run again, which keeps the digits of `base_input` and the scale the search gave the
+//! solved variable.
 //!
 //! The inputs are those of every golden case, so every method of the registry is covered, and
 //! the test says so.
@@ -62,20 +64,42 @@ fn reads_as_number(text: &str) -> bool {
     mantissa_ok && exponent_ok
 }
 
-/// The decimals of `text` that are not canonical, outside the quotations between double
-/// quotes. A decimal is a run of digits with one point between digits, not attached to a
-/// letter, an underscore or a further point (a version `0.1.0`, an identifier `v1.50` and a
-/// section `R4.10` are not decimals).
+/// The words that introduce a quotation of the text the caller sent, each followed by the
+/// opening double quote: the value given of `FM-W001` (`given "…"`), the string of `FM-W018`
+/// (`is "…"`), a refused string in a fix (`for "…"`, `to read "…"`) and in the message of the
+/// reader (`string "…"`). Only these quotations are exempt: a decimal the engine itself writes
+/// between double quotes (a default shown as JSON, `set to "0"`; an example, `such as "0.1"`)
+/// is checked as any other.
+const QUOTES_THE_CALLER: [&str; 5] = ["given ", " is ", " for ", "to read ", "string "];
+
+/// The decimals of `text` that are not canonical, outside the quotations of the caller's text
+/// ([`QUOTES_THE_CALLER`]). A decimal is a run of digits with one point between digits, not
+/// attached to a letter, an underscore or a further point (a version `0.1.0`, an identifier
+/// `v1.50` and a section `R4.10` are not decimals), and not attached to a decimal comma: a
+/// number in the Italian format (`1.000,5`), which the engine writes only in a fix under the
+/// Italian number format, has points between groups of three digits and is not a decimal of
+/// the standard grammar.
 fn decimals_not_canonical(text: &str) -> Vec<String> {
     let chars: Vec<char> = text.chars().collect();
     let part_of_number = |c: char| c.is_ascii_digit() || c == '.';
+    let digit_at = |at: Option<usize>| {
+        at.and_then(|at| chars.get(at))
+            .is_some_and(char::is_ascii_digit)
+    };
     let mut found = Vec::new();
-    let mut quoted = false;
     let mut i = 0;
     while i < chars.len() {
         if chars[i] == '"' {
-            quoted = !quoted;
-            i += 1;
+            let before: String = chars[..i].iter().collect();
+            let closing = chars[i + 1..].iter().position(|c| *c == '"');
+            match closing {
+                // A quotation of the caller's text: skipped as a whole.
+                Some(length) if QUOTES_THE_CALLER.iter().any(|w| before.ends_with(w)) => {
+                    i += length + 2;
+                }
+                // Any other quote, closed or not: its content is read as the rest of the text.
+                _ => i += 1,
+            }
             continue;
         }
         if !chars[i].is_ascii_digit() {
@@ -94,11 +118,14 @@ fn decimals_not_canonical(text: &str) -> Vec<String> {
         let token: String = chars[start..end].iter().collect();
         let attached = |c: Option<&char>| c.is_some_and(|c| c.is_alphanumeric() || *c == '_');
         let before = start.checked_sub(1).and_then(|at| chars.get(at));
+        let italian = (chars.get(end) == Some(&',') && digit_at(Some(end + 1)))
+            || (before == Some(&',') && digit_at(start.checked_sub(2)));
         let is_decimal = token.matches('.').count() == 1
             && !attached(before)
             && !attached(chars.get(end))
-            && before != Some(&'.');
-        if is_decimal && !quoted && !is_canonical(&token) {
+            && before != Some(&'.')
+            && !italian;
+        if is_decimal && !is_canonical(&token) {
             found.push(token);
         }
     }
@@ -106,8 +133,9 @@ fn decimals_not_canonical(text: &str) -> Vec<String> {
 }
 
 /// The one field of a result that is not a result: the input of the inner method at the
-/// solution of `analysis.goal_seek`, an input to run again, which keeps the decimals of
-/// `base_input` as the caller wrote them (`x-fairmark-input-of` in the output schema).
+/// solution of `analysis.goal_seek`, an input to run again (`x-fairmark-input-of` in the output
+/// schema). Its decimals keep the digits of `base_input`, and the solved variable has the scale
+/// the search produced; `solution` is the same number in canonical text.
 const INPUT_TO_RUN_AGAIN: &str = "/value/solved_input";
 
 /// Every string of `document` that breaks the rule, as `pointer: reason`.
@@ -182,7 +210,7 @@ fn output_of(method: &str, input: &Value) -> Value {
     }
 }
 
-/// ADR 0019 C3 (AC18 and AC19 of SPEC-0015): no decimal that is not canonical anywhere in the
+/// ADR 0019 C3: no decimal that is not canonical anywhere in the
 /// result or in the error report of any golden input, for every method of the registry.
 #[test]
 fn every_decimal_of_every_golden_output_is_canonical() {
@@ -327,5 +355,17 @@ fn the_checks_recognise_the_grammar() {
         decimals_not_canonical("PV = 100.50 / 1.10^2 = 83.0; given \"0.050\", used 0.05."),
         ["100.50", "1.10", "83.0"]
     );
+    // Only a quotation of the caller's text is exempt; an unclosed quote exempts nothing.
+    assert_eq!(
+        decimals_not_canonical("set to \"0.50\"; `/x` is \"12.500\", read as 12.50 \"; 1.0"),
+        ["0.50", "12.50", "1.0"]
+    );
+    assert_eq!(
+        decimals_not_canonical("such as \"0.1\", write 1000.5 for \"1.000,5\""),
+        [""; 0]
+    );
+    // A number in the Italian format is not a decimal of the standard grammar.
+    assert!(decimals_not_canonical("write 1.000,5 or 0,10; 1.000.000,50").is_empty());
+    assert_eq!(decimals_not_canonical("rates 0.10, 0.20"), ["0.10", "0.20"]);
     assert!(decimals_not_canonical("version 0.1.0, rule R4.10, 12.5%, v1.50").is_empty());
 }

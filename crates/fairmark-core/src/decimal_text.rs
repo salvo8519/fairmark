@@ -16,11 +16,14 @@
 //! - a field marked `x-fairmark-output-of` (`inner_value` of `analysis.goal_seek`) holds the
 //!   value of another method: it is walked against the output schema of that method;
 //! - a field marked `x-fairmark-input-of` (`solved_input` of `analysis.goal_seek`) holds an
-//!   input of another method, with the decimals of `base_input` as the caller wrote them. It is
-//!   an input to run again, not a result: it is left as it is;
+//!   input of another method. It is an input to run again, not a result, and it is left as it
+//!   is: the decimals of `base_input` keep the digits the caller wrote (a JSON number becomes a
+//!   string of the same digits), and the solved variable has the scale the search produced,
+//!   while `solution` is the same number in canonical text;
 //! - `value` of an entry of `meta.defaults_applied` holds a documented default, a constant of
 //!   the engine written in canonical text where it is declared.
 
+use std::collections::HashMap;
 use std::str::FromStr;
 
 use rust_decimal::Decimal;
@@ -38,10 +41,6 @@ const OUTPUT_OF: &str = "x-fairmark-output-of";
 /// The keywords whose members all describe the same value.
 const COMPOSITIONS: [&str; 3] = ["anyOf", "oneOf", "allOf"];
 
-/// How many `$ref` and composition levels are followed from one schema node: far above the
-/// nesting of any schema of the engine, so that a malformed schema cannot loop.
-const DEPTH_LIMIT: u32 = 64;
-
 /// A schema node that may describe a value, with the root its `$ref` are resolved in.
 #[derive(Clone, Copy)]
 struct Node<'a> {
@@ -49,20 +48,36 @@ struct Node<'a> {
     schema: &'a Value,
 }
 
+/// What the schema says of one property of the objects a set of nodes describes.
+struct Property<'a> {
+    /// The schema nodes of the property.
+    nodes: Vec<Node<'a>>,
+    /// True when a node types it as a decimal.
+    decimal: bool,
+    /// The pointer of [`OUTPUT_OF`], when the property holds the value of another method.
+    output_of: Option<&'a str>,
+}
+
+/// The properties of the objects one set of nodes describes, each read from the schema once:
+/// the rows of a table (a schedule of thousands of instalments) share them.
+type Properties<'a> = HashMap<String, Property<'a>>;
+
 /// Rewrites every decimal field of `document` in canonical text, walking it against `schema`
-/// (the result schema of its method). The numbers are the same; only their text changes.
+/// (the result schema of its method, or the output schema for a `value` alone). The numbers
+/// are the same; only their text changes.
 pub(crate) fn canonicalise(schema: &Value, document: &mut Value) {
     let mut nodes = Vec::new();
-    expand(schema, schema, DEPTH_LIMIT, &mut nodes);
+    expand(schema, schema, &mut nodes);
     walk(&nodes, document);
 }
 
 /// Every schema node that may describe the value `schema` describes: the node itself, the
-/// target of its `$ref` and the members of its compositions, each expanded in turn. The walk
-/// does not choose a branch: a string is a decimal when any node says so, and the tests below
-/// check that no schema of the engine lets one place hold either a decimal or a free text.
-fn expand<'a>(root: &'a Value, schema: &'a Value, depth: u32, out: &mut Vec<Node<'a>>) {
-    if depth == 0 {
+/// target of its `$ref` and the members of its compositions, each expanded in turn, each node
+/// once (a schema that refers to itself ends there). The walk does not choose a branch: a
+/// string is a decimal when any node says so, and the tests below check that no schema of the
+/// engine lets one place hold either a decimal or a free text.
+fn expand<'a>(root: &'a Value, schema: &'a Value, out: &mut Vec<Node<'a>>) {
+    if out.iter().any(|seen| std::ptr::eq(seen.schema, schema)) {
         return;
     }
     out.push(Node { root, schema });
@@ -72,14 +87,14 @@ fn expand<'a>(root: &'a Value, schema: &'a Value, depth: u32, out: &mut Vec<Node
         .and_then(|r| r.strip_prefix('#'))
         .and_then(|r| root.pointer(r));
     if let Some(target) = target {
-        expand(root, target, depth - 1, out);
+        expand(root, target, out);
     }
     let members = COMPOSITIONS
         .iter()
         .filter_map(|k| schema.get(*k).and_then(Value::as_array))
         .flatten();
     for member in members {
-        expand(root, member, depth - 1, out);
+        expand(root, member, out);
     }
 }
 
@@ -88,58 +103,114 @@ fn is_decimal(node: &Node<'_>) -> bool {
     node.schema.get("pattern").and_then(Value::as_str) == Some(OUTPUT_DECIMAL_PATTERN)
 }
 
+/// The schema nodes of the items of the arrays `nodes` describe: those of item `at` when it
+/// has a positional schema (`prefixItems`), those of `items` otherwise.
+fn item_nodes<'a>(nodes: &[Node<'a>], at: Option<usize>) -> Vec<Node<'a>> {
+    let mut inner = Vec::new();
+    for node in nodes {
+        let positional = at.and_then(|i| node.schema.get("prefixItems")?.get(i));
+        if let Some(schema) = positional.or_else(|| node.schema.get("items")) {
+            expand(node.root, schema, &mut inner);
+        }
+    }
+    inner
+}
+
+/// Property `key` of the objects `nodes` describe.
+fn property<'a>(nodes: &[Node<'a>], key: &str) -> Property<'a> {
+    let mut inner = Vec::new();
+    for node in nodes {
+        let named = node.schema.get("properties").and_then(|p| p.get(key));
+        let other = node
+            .schema
+            .get("additionalProperties")
+            .filter(|s| s.is_object());
+        if let Some(schema) = named.or(other) {
+            expand(node.root, schema, &mut inner);
+        }
+    }
+    Property {
+        decimal: inner.iter().any(is_decimal),
+        output_of: inner
+            .iter()
+            .find_map(|n| n.schema.get(OUTPUT_OF).and_then(Value::as_str)),
+        nodes: inner,
+    }
+}
+
 fn walk(nodes: &[Node<'_>], value: &mut Value) {
     match value {
         Value::String(text) => {
             if nodes.iter().any(is_decimal) {
-                // The text was written by the engine from a `Decimal`, so it is read exactly.
-                if let Ok(decimal) = Decimal::from_str(text) {
-                    *text = crate::num::text(decimal).to_string();
-                }
+                rewrite(text);
             }
         }
         Value::Array(items) => {
-            for (i, item) in items.iter_mut().enumerate() {
-                let mut inner = Vec::new();
-                for node in nodes {
-                    let positional = node.schema.get("prefixItems").and_then(|p| p.get(i));
-                    if let Some(schema) = positional.or_else(|| node.schema.get("items")) {
-                        expand(node.root, schema, DEPTH_LIMIT, &mut inner);
-                    }
+            if nodes.iter().any(|n| n.schema.get("prefixItems").is_some()) {
+                for (i, item) in items.iter_mut().enumerate() {
+                    walk(&item_nodes(nodes, Some(i)), item);
                 }
-                walk(&inner, item);
-            }
-        }
-        Value::Object(fields) => {
-            let keys: Vec<String> = fields.keys().cloned().collect();
-            for key in keys {
-                let mut inner = Vec::new();
-                for node in nodes {
-                    let named = node.schema.get("properties").and_then(|p| p.get(&key));
-                    let other = node
-                        .schema
-                        .get("additionalProperties")
-                        .filter(|s| s.is_object());
-                    if let Some(schema) = named.or(other) {
-                        expand(node.root, schema, DEPTH_LIMIT, &mut inner);
+            } else {
+                // Every item has the same schema: it is expanded once, and the properties of
+                // the items that are objects are read once for all of them.
+                let inner = item_nodes(nodes, None);
+                let mut properties = Properties::new();
+                for item in items {
+                    match item {
+                        Value::Object(fields) => walk_object(&inner, fields, &mut properties),
+                        other => walk(&inner, other),
                     }
-                }
-                // The value of another method: its own output schema describes it.
-                let nested = inner
-                    .iter()
-                    .find_map(|n| n.schema.get(OUTPUT_OF).and_then(Value::as_str))
-                    .and_then(|pointer| text_at(fields, pointer))
-                    .and_then(|id| crate::registry::internal_output_schema(&id));
-                let Some(field) = fields.get_mut(&key) else {
-                    continue;
-                };
-                match nested {
-                    Some(schema) => canonicalise(&schema, field),
-                    None => walk(&inner, field),
                 }
             }
         }
+        Value::Object(fields) => walk_object(nodes, fields, &mut Properties::new()),
         Value::Null | Value::Bool(_) | Value::Number(_) => {}
+    }
+}
+
+/// Rewrites `text`, the text of a decimal field, in canonical text.
+fn rewrite(text: &mut String) {
+    // The text was written by the engine from a `Decimal`, so it is read exactly.
+    if let Ok(decimal) = Decimal::from_str(text) {
+        *text = crate::num::text(decimal).to_string();
+    }
+}
+
+/// Walks the fields of an object `nodes` describe; `properties` holds the properties already
+/// read from the schema for these `nodes`.
+fn walk_object<'a>(
+    nodes: &[Node<'a>],
+    fields: &mut Map<String, Value>,
+    properties: &mut Properties<'a>,
+) {
+    for key in fields.keys() {
+        if !properties.contains_key(key) {
+            properties.insert(key.clone(), property(nodes, key));
+        }
+    }
+    // The value of another method (`x-fairmark-output-of`): its own output schema describes
+    // it. The id of that method is read in this object before any field is rewritten.
+    let nested: Vec<(&str, std::sync::Arc<Value>)> = properties
+        .iter()
+        .filter_map(|(key, p)| Some((key.as_str(), p.output_of?)))
+        .filter(|(key, _)| fields.contains_key(*key))
+        .filter_map(|(key, pointer)| {
+            let id = text_at(fields, pointer)?;
+            Some((key, crate::registry::internal_output_schema(&id)?))
+        })
+        .collect();
+    for (key, field) in fields.iter_mut() {
+        let Some(property) = properties.get(key) else {
+            continue;
+        };
+        match field {
+            Value::String(text) if property.decimal => rewrite(text),
+            Value::String(_) | Value::Null | Value::Bool(_) | Value::Number(_) => {}
+            field => match nested.iter().find(|(name, _)| name == key) {
+                Some((_, schema)) => canonicalise(schema, field),
+                None => walk(&property.nodes, field),
+            },
+        }
     }
 }
 
@@ -220,6 +291,86 @@ mod tests {
         }
     }
 
+    /// Every keyword the schemas of the engine use is one the walk reads or one that describes
+    /// a value the walk does not need to follow. A schema that starts to use a keyword that
+    /// places values in another way (`patternProperties`, `if`, `then`, `else`,
+    /// `unevaluatedProperties`, `dependentSchemas`, `$dynamicRef`) fails here, before its
+    /// decimals go out unwalked: the walk is extended first.
+    #[test]
+    fn the_schemas_use_only_keywords_the_walk_understands() {
+        // Read by the walk to find the schema of a value.
+        const FOLLOWED: [&str; 9] = [
+            "$ref",
+            "anyOf",
+            "oneOf",
+            "allOf",
+            "properties",
+            "additionalProperties",
+            "items",
+            "prefixItems",
+            "pattern",
+        ];
+        // Constraints and annotations of the value itself: they place no value elsewhere.
+        const ABOUT_THE_VALUE: [&str; 17] = [
+            "$schema",
+            "$defs",
+            "title",
+            "description",
+            "type",
+            "enum",
+            "const",
+            "required",
+            "format",
+            "minimum",
+            "maximum",
+            "minItems",
+            "maxItems",
+            "minLength",
+            "maxProperties",
+            "examples",
+            "default",
+        ];
+        let mut unknown = std::collections::BTreeSet::new();
+        for (name, schema) in schemas() {
+            each_node(&schema, "", &mut |path, node| {
+                // The names of the properties and of the definitions are not keywords.
+                let names = path.ends_with("/properties") || path.ends_with("/$defs");
+                for key in node.as_object().into_iter().flatten().map(|(k, _)| k) {
+                    let known = FOLLOWED.contains(&key.as_str())
+                        || ABOUT_THE_VALUE.contains(&key.as_str())
+                        || key.starts_with("x-fairmark-");
+                    if !known && !names {
+                        unknown.insert(format!("{key} ({name}: {path})"));
+                    }
+                }
+            });
+        }
+        assert!(unknown.is_empty(), "{unknown:#?}");
+    }
+
+    /// A schema that refers to itself is expanded once: the walk ends.
+    #[test]
+    fn a_schema_that_refers_to_itself_ends() {
+        for schema in [
+            json!({"$ref": "#"}),
+            json!({"anyOf": [{"$ref": "#"}]}),
+            json!({"allOf": [{"$ref": "#"}, {"$ref": "#"}], "oneOf": [{"$ref": "#"}]}),
+            json!({"$ref": "#/$defs/A", "$defs": {
+                "A": {"anyOf": [{"$ref": "#/$defs/B"}, {"$ref": "#/$defs/B"}]},
+                "B": {"anyOf": [{"$ref": "#/$defs/A"}, {"type": "string",
+                                                      "pattern": OUTPUT_DECIMAL_PATTERN}]}
+            }}),
+        ] {
+            let mut nodes = Vec::new();
+            expand(&schema, &schema, &mut nodes);
+            assert!(nodes.len() <= 7, "{schema}: {}", nodes.len());
+            let mut document = json!("1.50");
+            canonicalise(&schema, &mut document);
+            let decimal = schema.get("$defs").is_some();
+            assert_eq!(document, if decimal { json!("1.5") } else { json!("1.50") });
+        }
+    }
+
     /// `schemars` writes [`OUTPUT_DECIMAL_PATTERN`] for a decimal that is serialised, required
     /// or optional: the mark the walk relies on.
     #[test]
@@ -296,7 +447,7 @@ mod tests {
         fn accepts_string(root: &Value, schema: &Value) -> (bool, bool) {
             // (a decimal, a free string)
             let mut nodes = Vec::new();
-            expand(root, schema, DEPTH_LIMIT, &mut nodes);
+            expand(root, schema, &mut nodes);
             let decimal = nodes.iter().any(is_decimal);
             let free = nodes.iter().any(|n| {
                 let s = n.schema;

@@ -556,7 +556,7 @@ fn rust_type_names_are_not_shown() {
 
 #[test]
 fn every_decimal_error_uses_the_same_wording() {
-    const DECIMAL: &str = r#"expected a decimal number (a JSON number or a string such as "0.10")"#;
+    const DECIMAL: &str = r#"expected a decimal number (a JSON number or a string such as "0.1")"#;
     for (value, kind) in [
         (json!(true), "invalid type: boolean `true`"),
         (json!("ten"), "invalid value: string \"ten\""),
