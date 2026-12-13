@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Approved — maintainer decisions of 2026-12-09, whole spec approved on 2026-12-13 |
+| Status | Approved — maintainer decisions of 2026-12-09, whole spec approved on 2026-12-13; amended the same day after task T1 (decisions D5 to D8 and the corrections marked "corrected after T1") |
 | Milestone | M1 · Numerical core (#175, #189, #217); #302 belongs to M3 · Release readiness for v0.1 |
 | Owner | @salvo8519 |
 | Formula basis | No new formula. The present value of an amount is the amount divided by its compounding factor, $CF / (1 + r)^t$ (the ECMA-376 NPV and XNPV definitions); the annuity and future value closed forms of SPEC-0002 R11 and SPEC-0009. Cross-checked against the 50-digit references `scripts/reference_time.py`, `scripts/reference_npv_irr.py`, `scripts/reference_loans.py`, `scripts/reference_tv.py` and `scripts/reference_dcf.py`, and against closed forms written out in each golden file. |
@@ -52,6 +52,9 @@ What the issues report, with the code of `main` (2026-12-09):
      in range (payment $10^{-6}$, $r = 0.01$, $n$ from 6,544 to 6,686, value about $2 \times
      10^{24}$). `tvm.annuity` and `tvm.future_value` return `FM-E008` (power) for $1.9458^{100}$,
      about $4.5 \times 10^{28}$, below the maximum of about $7.9 \times 10^{28}$.
+     Corrected after T1, 2026-12-13: $1.9458^{100}$ is about $8.12 \times 10^{28}$, above the
+     maximum of about $7.92 \times 10^{28}$, so this `FM-E008` is a true result beyond the
+     range (R13, R14) and not a defect of the power. The overflow of the product above stands.
   3. Precision: with a negative rate and a small $(1 + r)^n$ the future value loses digits
      (`tvm.future_value`, $r = -0.4673$, $n = 53$: difference $2.5 \times 10^{-13}$; `tvm.annuity`
      due, $r = -0.8529$, $n = 20$: difference $3.2 \times 10^{-10}$). `tv.limited_horizon` with
@@ -59,7 +62,9 @@ What the issues report, with the code of `main` (2026-12-09):
      against the $10^{-22}$ stated on its methodology page.
   4. `tv.limited_horizon` with $r = 0.01$ and $n = 6600$: the power inside the annuity factor is
      $10^{-28}$ while the step "Discount factor from N + n to N" shows 0, one unit of the last place
-     apart for the same quantity.
+     apart for the same quantity. Corrected after T1, 2026-12-13: $1.01^{-6600}$ is about
+     $3.0 \times 10^{-29}$, so 0 is the correctly rounded value and the $10^{-28}$ inside the
+     annuity factor is the one that is a unit off.
 - **#189, overflow of the annuity growth factor.** At extreme periods or rates the growth factor of
   `tvm.annuity` leaves the decimal range. Expected by the issue: a typed error naming the field and
   the limit, never a panic or a silent result. Today the error is `FM-E008` without a pointer, and it
@@ -108,11 +113,18 @@ golden cases and acceptance tests of every requirement.
   in the domain of the rate being solved, compared directly: $r > -1$ for `tvm.irr`, $r > -m$ for
   `tvm.xirr` with $m$ periods a year, no bound with continuous compounding. The grid, the tolerance,
   the iteration cap and the uniqueness rule stay as in SPEC-0002 R9.
-- **R4** — IF a rate conversion cannot represent its result in the target domain because the growth
-  over one year is below the decimal precision (it rounds to 0), THEN THE ENGINE SHALL return
-  `FM-E008` at the pointer of the given rate, with a message naming the precision limit. It SHALL
-  NOT return `FM-E012` (the loan methods today treat this case as "not reached"). Whether
-  `rates.convert` returns the boundary rate is decided by D3: it is an error.
+- **R4** — IF the growth over one year of the rate given to a conversion is 0 as a decimal,
+  because it rounds to 0 (a continuous rate of $-66$, growth about $2.2 \times 10^{-29}$) or
+  because it is too small for the exponential to be evaluated (a continuous rate of $-100$),
+  THEN THE ENGINE SHALL return `FM-E008` at the pointer of the given rate, with `reason` `range`
+  and a message naming the precision limit, for every target compounding and for both causes
+  alike. It SHALL NOT return the boundary rate of the target domain (decision D3) and SHALL NOT
+  return `FM-E012` (the loan methods today, at $-66$). A growth that is $10^{-28}$ or more as a
+  decimal is valid and is converted (a continuous rate of $-65$). Rewritten after T1,
+  2026-12-13: the earlier sentence, "cannot represent its result in the target domain because
+  the growth over one year is below the decimal precision (it rounds to 0)", read two ways at
+  $-65$ (exact growth below $10^{-28}$, decimal growth exactly $10^{-28}$) and at $-100$ (the
+  exponential fails before any rounding).
 
 ### B. One present value function (#175, #302 items 1 and 4)
 - **R5** — THE ENGINE SHALL compute every present value of an amount in one shared function of
@@ -129,12 +141,16 @@ golden cases and acceptance tests of every requirement.
   (negative rates included, with no error that grows with $t$ in one direction) and every horizon the
   method accepts, measured against the 50-digit reference. WHEN the compounding factor exceeds the
   decimal range, the function SHALL still meet this bound (for example by dividing in steps).
+  For fractional times (`tvm.xnpv`, `tvm.xirr`, mid-period timing) and continuous compounding,
+  whose factors come from series approximations, the bound is the one measured by task T4, and
+  the methodology pages SHALL state it (decision D8).
 - **R7** — WHEN the exact present value is below the decimal precision, THE ENGINE SHALL return 0,
   its limit, and add an explain step that says so. This includes continuous compounding with a large
   $r t$ (#302 item 1): the value is about 0, never `FM-E008`, as with annual compounding on the same
   data.
 - **R8** — THE ENGINE SHALL report every discount factor it outputs or shows in the explain within
-  one unit of the 28th decimal place of the exact value, and SHALL compute a quantity used in two
+  one unit of the last representable digit of the value (decision D7; the 28th decimal place for
+  a factor below 1), and SHALL compute a quantity used in two
   places once, so that both places show the same number. In `tv.limited_horizon`, $(1 + r)^{-n}$
   inside the annuity factor (growth 0) and the step "Discount factor from N + n to N" SHALL be equal
   (#302 item 4).
@@ -150,7 +166,8 @@ golden cases and acceptance tests of every requirement.
   `tv.limited_horizon` whenever its output values fit the decimal range, even when an intermediate
   power or product does not ($(1 + r)^n$, $((1 + g)/(1 + r))^n$, payment × growth factor). For
   example: `tvm.future_value` with payment $10^{-6}$, $r = 0.01$ and $n$ from 6,544 to 6,686 returns
-  its value (about $2 \times 10^{24}$); $1.9458^{100}$, about $4.5 \times 10^{28}$, is computed.
+  its value (about $2 \times 10^{24}$); $1.93^{100}$, about $3.60 \times 10^{28}$, is computed
+  (corrected after T1, 2026-12-13: the earlier example, $1.9458^{100}$, exceeds the range).
 - **R12** — THE ENGINE SHALL compute the outputs of `tvm.annuity`, `tvm.future_value` and
   `tv.limited_horizon` within $\max(10^{-22} \lvert v \rvert,\ 10^{-28})$ of the exact value for
   every rate and growth in their domains: negative rates with a small $(1 + r)^n$ (#302 item 3:
@@ -168,16 +185,21 @@ golden cases and acceptance tests of every requirement.
 - **R14** — WHEN the future value of `tvm.annuity` exceeds the decimal range while `present_value`
   and `factor` fit, THE ENGINE SHALL return them, return `future_value` as `null`, list
   `/value/future_value` in `diagnostics.not_computed` with the reason code `out_of_range` (decision
-  D2), a reason that names the limit (about $7.9 \times 10^{28}$) and the inputs that set the size
-  (`/periods`, `/rate`, `/payment`) in `missing_any_of`-like form as the inputs to change, and add
-  one line to `explain.conventions` saying which output was left out and why. The event SHALL be
-  explicit enough for an agent to explain it to the user and for the analyst to act on it
-  (decision D1).
+  D2), a reason that names the limit (about $7.9 \times 10^{28}$), and the JSON pointers of the
+  inputs that set the size (`/periods`, `/rate`, `/payment`) in a dedicated field of the entry,
+  `inputs_to_change_pointers` (decision D6). `missing_any_of` and `permitted` of that entry are
+  empty: no input is missing and no choice is asked. The field is written only on an entry whose
+  reason code is `out_of_range`; an entry of another reason code does not carry the key. THE
+  ENGINE SHALL also add one line to `explain.conventions` saying which output was left out and
+  why. The event SHALL be explicit enough for an agent to explain it to the user and for the
+  analyst to act on it (decision D1).
 
 ### E. Versions
 - **R15** — Every method whose results or output contract change for some valid input under this
   spec SHALL move exactly one version, which carries every change of this spec for the method.
-  Earlier schema snapshots SHALL NOT be edited.
+  A method that returns the result of a method moved by this spec and pins its version moves
+  with it: `tv.compare`, which runs `tv.limited_horizon` (decision D5). Earlier schema snapshots
+  SHALL NOT be edited.
 
 ## Version table
 
@@ -194,6 +216,7 @@ whether or not an existing golden case moves.
 | `tvm.annuity` | 2 | 3 | R11, R12, R14 (`future_value` nullable, breaking output, ADR 0014 G8; decision D1) | numerical; breaking output |
 | `tvm.future_value` | 2 | 3 | R11, R12 | numerical |
 | `tv.limited_horizon` | 2 | 3 | R5 (residual value), R8, R11, R12 | numerical |
+| `tv.compare` | 3 | 4 | R15: it runs `tv.limited_horizon` and pins its version (decision D5) | numerical |
 | `dcf.fcff` | 4 | 5 | R5, R6: the engine uses the shared function; last digits change at long horizons and negative rates | numerical |
 | `dcf.fcfe` | 2 | 3 | as `dcf.fcff` | numerical |
 | `ratios.debt_service` | 4 | 5 | R5: present value of CFADS by division | numerical |
@@ -203,7 +226,8 @@ whether or not an existing golden case moves.
 | `rates.convert` | 2 | 3 | R4: a boundary rate becomes an error (decision D3) | contract |
 | `tvm.mirr`, `tvm.perpetuity`, `rates.real_nominal` | 2 | 2 | no change (see Scope) | none |
 
-Fourteen methods move one version each, `rates.convert` included (decision D3). The plan confirms each row
+Fifteen methods move one version each, `rates.convert` (decision D3) and `tv.compare` (decision
+D5) included. The plan confirms each row
 from the call graph of the shared function, `tvm::newton`, `rates::period_base` and
 `tvm::annuity_factor`, before any code is written.
 
@@ -223,7 +247,7 @@ Only `tvm.annuity` can gain an output not computed (decision D1).
 | Output | Inputs it needs | When an input is missing or the value cannot be held | Checks it takes part in |
 | --- | --- | --- | --- |
 | `tvm.annuity` `/value/present_value`, `/value/factor` | `payment`, `rate`, `periods`, `timing`; `growth` (documented default 0, already in `meta.defaults_applied`) | a missing required input is `FM-E001`; beyond the decimal range `FM-E008` (R13) | none |
-| `tvm.annuity` `/value/future_value` | the present value and $(1 + r)^n$ | beyond the decimal range: `null`, listed in `not_computed` with `out_of_range` (R14, decision D1); never zero | none |
+| `tvm.annuity` `/value/future_value` | the present value and $(1 + r)^n$ | beyond the decimal range: `null`, listed in `not_computed` with `out_of_range` and `inputs_to_change_pointers` (R14, decisions D1 and D6); never zero | none |
 | every other output of the methods above | unchanged | beyond the decimal range `FM-E008` (R13); below the decimal precision 0 with an explain step (R7) | unchanged |
 
 ## Acceptance criteria
@@ -238,9 +262,14 @@ Only `tvm.annuity` can gain an output not computed (decision D1).
   $-100$ on 2023-01-01 and $+31$ on 2024-01-01 (365 days, Actual/365 Fixed), monthly compounding.
   Expected $12 (0.31^{1/12} - 1) \approx -1.116$, from the closed form written in the file and
   `scripts/reference_time.py` at 50 digits, tolerance $10^{-17}$.
-- **AC5** (R4) — `rates.convert` with a continuous rate of $-100$ to monthly, and `loans.instalment`
-  with the same rate in form (a) and annual payments, return `FM-E008` at `/rate` and never
-  `FM-E012`. The plan records the current outcome of each before the change.
+- **AC5** (R4) — `rates.convert` with a continuous rate of $-66$ to monthly, and `loans.instalment`
+  with the same rate in form (a) and annual payments, return `FM-E008` at `/rate` with `reason`
+  `range` and the texts of decision D3, never `FM-E012` and never a boundary rate. The same two
+  inputs with a continuous rate of $-100$ return the same report. With a continuous rate of
+  $-65$ `rates.convert` returns a rate: the input is valid for R4. The plan records the outcome
+  of each on the code before the change, measured by T1. Corrected after T1, 2026-12-13: the
+  earlier text used $-100$ alone; on the code before the change $-100$ fails in the exponential
+  and the `FM-E012` of the loans is reached at $-66$.
 - **AC6** (R5) — A test fails when any module of `fairmark-core` other than the shared function
   computes a present value: every call site listed in R5 is checked to call it (a unit test per
   method that the explain names the shared formula, plus a search in the review checklist).
@@ -252,23 +281,28 @@ Only `tvm.annuity` can gain an output not computed (decision D1).
 - **AC8** (R6) — Property test over a seeded sample of rates in $[-0.9, 1]$, horizons from 1 to
   10,000 and amounts from $10^{-6}$ to $10^{12}$: every present value of the shared function meets
   R6 against the 50-digit reference, and the signed errors at a fixed negative rate do not grow with
-  $t$.
+  $t$. The same test measures fractional times, mid-period timing and continuous compounding
+  and records the bound found, which the methodology pages state (decision D8).
 - **AC9** (R7) — New golden case `tvm.xnpv/continuous-rate-10-from-1900-to-2199.yaml` (#302 item 1):
   continuous compounding, rate 10, flows from 1900 to 2199. Expected from the 50-digit reference,
   with the far flows at 0 and an explain step stating it; no `FM-E008`. The same data with annual
   compounding gives 0 for the same flows, as today.
 - **AC10** (R8) — `tv.limited_horizon` with $r = 0.01$, $n = 6600$ (#302 item 4): the power in the
-  annuity factor step and the step "Discount factor from N + n to N" show the same value, within one
-  unit of the 28th decimal place of the 50-digit reference.
+  annuity factor step and the step "Discount factor from N + n to N" show the same value, 0, the
+  correctly rounded value of $1.01^{-6600}$ (about $3.0 \times 10^{-29}$; corrected after T1,
+  2026-12-13, with the rule of decision D7).
 - **AC11** (R9) — The explain of `tvm.present_value`, `tvm.xnpv` and `tvm.npv` shows each present
   value as a division with the numbers substituted.
 - **AC12** (R10) — Property: over the golden inputs of `tvm.irr` and `tvm.xirr`, `npv_at_irr` equals
   `tvm.npv` at the returned rate, and `xnpv_at_xirr` equals `tvm.xnpv` at the returned rate, exactly.
 - **AC13** (R11) — New golden cases from the 50-digit reference (#302 item 2):
   `tvm.future_value/small-payment-6600-periods.yaml` (payment $10^{-6}$, $r = 0.01$, $n = 6600$,
-  ordinary), and a case of $1.9458^{100}$ in `tvm.future_value` (present value 1, $r = 0.9458$,
-  $n = 100$) and in `tvm.annuity` (payment 1, rate 0.9458, 100 periods, ordinary: future value
-  about $4.8 \times 10^{28}$); none returns `FM-E008`.
+  ordinary), and a case of $1.93^{100}$, about $3.60 \times 10^{28}$, in `tvm.future_value`
+  (`power-near-the-range.yaml`: present value 1, $r = 0.93$, $n = 100$) and in `tvm.annuity`
+  (`future-value-near-the-range.yaml`: payment 1, rate 0.93, 100 periods, ordinary: future value
+  about $3.87 \times 10^{28}$); none returns `FM-E008`. Corrected after T1, 2026-12-13: the
+  earlier base, 1.9458, gives a power of about $8.12 \times 10^{28}$, beyond the range; its two
+  inputs are cases of AC15 and AC16.
 - **AC14** (R12) — New golden cases from the 50-digit reference (#302 item 3):
   `tvm.future_value/negative-rate-53-periods.yaml` ($r = -0.4673$, $n = 53$),
   `tvm.annuity/due-negative-rate-20-periods.yaml` ($r = -0.8529$, $n = 20$),
@@ -276,13 +310,20 @@ Only `tvm.annuity` can gain an output not computed (decision D1).
   within R12's bound.
 - **AC15** (R13) — An annuity whose present value exceeds the range, and `tvm.future_value` with a
   result beyond the range, return `FM-E008` with `reason` `range`, `pointer` `/periods`, the other
-  inputs in `pointers` and the limit in `expected`.
+  inputs in `pointers` and the limit in `expected`. One case is `tvm.future_value` with present
+  value 1, $r = 0.9458$, $n = 100$ ($1.9458^{100}$, about $8.12 \times 10^{28}$; added after T1,
+  2026-12-13).
 - **AC16** (R14, decision D1) — New golden case
   `tests/golden/tvm.annuity/long-horizon-future-value-not-computed.yaml`: payment 100, rate 0.05,
   1,300 periods, ordinary. `present_value` from the closed form $100 (1 - 1.05^{-1300}) / 0.05$ at
   50 digits, `future_value` `null`, one `not_computed` entry at `/value/future_value`, the convention
-  line present, the reason code `out_of_range` with the limit and the inputs that set the size, no
-  error.
+  line present, the reason code `out_of_range` with the limit in the reason,
+  `inputs_to_change_pointers` equal to `["/periods", "/rate", "/payment"]`, `missing_any_of` and
+  `permitted` empty, no error. A second golden case,
+  `tests/golden/tvm.annuity/future-value-beyond-the-range.yaml` (payment 1, rate 0.9458, 100
+  periods, ordinary; added after T1, 2026-12-13): `present_value` and `factor` returned,
+  `future_value` `null` (its exact value is about $8.59 \times 10^{28}$), the same entry. A unit
+  test asserts that an entry of another reason code has no key `inputs_to_change_pointers`.
 - **AC17** (R15) — `schemas/index.json` shows exactly one new version for each method marked with a
   next version in the table, and none for the others; earlier snapshots are unchanged (CI).
 
@@ -338,6 +379,11 @@ Files run by T1 and expected unchanged, with the reason:
   bound itself, still refused). `loans.instalment/error-periodic-rate-minus-one` and
   `loans.number_of_instalments/error-periodic-rate-minus-one` (FM-E003 at the bound, unchanged).
 
+Result of T1 (2026-12-13, `golden-impact.md`): 316 golden files in scope, none outside its
+tolerance, no error or diagnostic changed; `horizon-600-near-perpetuity` identical digit for
+digit; the five files of `tv.compare` were run as well (decision D5), one with digits moved
+inside its tolerance. No existing golden file needs an edit.
+
 New golden cases (AC4, AC7, AC9, AC10, AC13, AC14, AC16) are added on the branch with their
 independent source written in the file: the 50-digit reference script of the method and the closed
 form written out.
@@ -350,8 +396,9 @@ form written out.
 - Error codes: no new code. `FM-E008` gains a pointer and the limit for results beyond the range
   (R13) and the conditions of R2 and R4; it loses the false cases of R7 and R11. `FM-E003` and
   `FM-E012` lose their false cases. `docs/en/reference/errors.md` is updated.
-- Diagnostics: a new `not_computed` reason code, `out_of_range` (decision D2), which is an envelope
-  change.
+- Diagnostics: a new `not_computed` reason code, `out_of_range` (decision D2), and a new field of
+  a not-computed entry, `inputs_to_change_pointers`, written only with that reason code (decision
+  D6). Both are additive changes of the envelope; the plan states the evidence.
 - Building blocks: one shared present value function in `fairmark-core` (R5), which replaces
   `tvm::discount_factor` multiplications, the multiplication in `tvm.present_value` and the
   division written inside the DCF engine. `tvm::period_discount_factors` stays the source of the
@@ -408,7 +455,32 @@ form written out.
 - **D4 — Analyses keep their versions.** `analysis.*` run the methods by id; each result already
   states the version of the inner method. T1 runs their golden cases too.
 
+## Decisions (maintainer, 13 December 2026)
+Answers to the four open questions of the plan.
+
+- **D5 — `tv.compare` moves from version 3 to 4.** It runs `tv.limited_horizon` and pins its
+  version, so it moves with it (R15, version table: fifteen methods).
+- **D6 — Inputs to change of an `out_of_range` entry: a dedicated field.** Not `missing_any_of`
+  and not the reason text alone: one name, one meaning (constitution IX). The field is
+  `inputs_to_change_pointers` (R14), present only on an entry it applies to.
+- **D7 — R8 reads "within one unit of the last representable digit of the value"** instead of
+  "the 28th decimal place".
+- **D8 — Fractional times and continuous compounding are measured.** XNPV, XIRR, mid-period
+  timing and continuous compounding are measured in task T4, and the methodology pages state the
+  measured bound (R6, AC8).
+
+## Open questions
+- **Text of a decimal output (trailing zeros).** A present value computed by division is
+  returned as `906.25` where the multiplication returned `906.250000`: the same number, another
+  text (three existing golden files, which pass because the runners compare numbers). No rule of
+  ADR 0014 fixes the scale of an output decimal. The question, its options and the
+  recommendation are question Q5 of the plan.
+
 ## Approval
 - 2026-12-13: the maintainer approved the whole spec as written, with decisions D1 to D4. The
   approval names no golden file: an existing golden case changes only after a separate yes for
   the named files (AGENTS.md, "How an approved golden change is made").
+- 2026-12-13, after task T1: decisions D5 to D8 recorded, and the statements that the
+  measurement of T1 contradicted corrected in place, each marked "corrected after T1" (Problem,
+  R4, R11, AC5, AC10, AC13, AC15, AC16). No requirement was added; R4 and R14 were rewritten so
+  that one reading remains.
