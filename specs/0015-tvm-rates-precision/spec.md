@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Draft |
+| Status | Approved — maintainer decisions of 2026-12-09, whole spec approved on 2026-12-13 |
 | Milestone | M1 · Numerical core (#175, #189, #217); #302 belongs to M3 · Release readiness for v0.1 |
 | Owner | @salvo8519 |
 | Formula basis | No new formula. The present value of an amount is the amount divided by its compounding factor, $CF / (1 + r)^t$ (the ECMA-376 NPV and XNPV definitions); the annuity and future value closed forms of SPEC-0002 R11 and SPEC-0009. Cross-checked against the 50-digit references `scripts/reference_time.py`, `scripts/reference_npv_irr.py`, `scripts/reference_loans.py`, `scripts/reference_tv.py` and `scripts/reference_dcf.py`, and against closed forms written out in each golden file. |
@@ -407,3 +407,8 @@ form written out.
   agent can explain it and the analyst can change the input. `rates.convert` moves to version 3.
 - **D4 — Analyses keep their versions.** `analysis.*` run the methods by id; each result already
   states the version of the inner method. T1 runs their golden cases too.
+
+## Approval
+- 2026-12-13: the maintainer approved the whole spec as written, with decisions D1 to D4. The
+  approval names no golden file: an existing golden case changes only after a separate yes for
+  the named files (AGENTS.md, "How an approved golden change is made").
