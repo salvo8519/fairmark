@@ -17,17 +17,15 @@ request carries `numerical-change`, and the roadmap agrees with GitHub. Exit 1 w
 from __future__ import annotations
 
 import argparse
-import json
 import re
 import subprocess
 import sys
 from pathlib import Path
 
 import yaml
+from _common import REPO, ROOT, GhApiError, gh_api, git, load_roadmap
 
-ROOT = Path(__file__).resolve().parents[1]
 SEMVER = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:-((?:alpha|beta|rc)\.\d+))?\Z")
-REPO = "salvo8519/fairmark"
 
 
 def key(version: str) -> tuple[int, int, int, int, str]:
@@ -43,13 +41,6 @@ def run(*cmd: str) -> tuple[bool, str]:
     out = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
     text = (out.stdout + out.stderr).strip().splitlines()
     return out.returncode == 0, text[-1] if text else ""
-
-
-def gh(path: str) -> object:
-    out = subprocess.run(["gh", "api", path], capture_output=True, text=True, encoding="utf-8")
-    if out.returncode != 0:
-        raise RuntimeError(out.stderr.strip())
-    return json.loads(out.stdout)
 
 
 def legacy_methods(path: Path = ROOT / "specs/method-evidence.yaml") -> list[str]:
@@ -83,17 +74,18 @@ def ready(version: str, offline: bool) -> int:
         return 1
     pre = SEMVER.match(version).group(4)  # type: ignore[union-attr]
 
-    tags = subprocess.run(
-        ["git", "tag", "-l", "v*"], cwd=ROOT, capture_output=True, text=True, encoding="utf-8"
-    )
-    previous = [t[1:] for t in tags.stdout.split() if SEMVER.match(t[1:])]
+    try:
+        tags = git("tag", "-l", "v*", cwd=ROOT)
+    except subprocess.CalledProcessError:
+        tags = ""  # no tags readable: the version is checked as the first one
+    previous = [t[1:] for t in tags.split() if SEMVER.match(t[1:])]
     last = max(previous, key=key) if previous else None
     record(
         last is None or key(version) > key(last),
         f"newer than the last tag ({last or 'none'})",
     )
 
-    roadmap = yaml.safe_load((ROOT / "roadmap/roadmap.yaml").read_text(encoding="utf-8"))
+    roadmap = load_roadmap()
     target = key(version)[:3]
     for m in roadmap["milestones"]:
         if key(m["release"])[:3] > target:
@@ -146,7 +138,7 @@ def ready(version: str, offline: bool) -> int:
         record(True, "online checks skipped (--offline)")
     else:
         try:
-            runs = gh(f"repos/{REPO}/actions/runs?branch=main&event=push&per_page=20")
+            runs = gh_api(f"repos/{REPO}/actions/runs?branch=main&event=push&per_page=20")
             ci = [r for r in runs["workflow_runs"] if r["name"] == "CI"]  # type: ignore[index]
             latest = ci[0] if ci else None
             record(
@@ -154,7 +146,7 @@ def ready(version: str, offline: bool) -> int:
                 f"main is green (CI on {latest['head_sha'][:7] if latest else 'none'}: "
                 f"{latest['conclusion'] if latest else 'no run'})",
             )
-            pulls = gh(f"repos/{REPO}/pulls?state=open&per_page=100")
+            pulls = gh_api(f"repos/{REPO}/pulls?state=open&per_page=100")
             numerical = [
                 p["number"]
                 for p in pulls  # type: ignore[union-attr]
@@ -163,7 +155,7 @@ def ready(version: str, offline: bool) -> int:
             record(not numerical, f"no open numerical-change pull request {numerical or ''}")
             ok, last_line = run(sys.executable, "scripts/roadmap.py", "sync")
             record(ok, "roadmap agrees with GitHub" + ("" if ok else f": {last_line}"))
-        except RuntimeError as err:
+        except GhApiError as err:
             record(False, f"online checks failed: {err}")
 
     for ok, text in results:

@@ -1,0 +1,101 @@
+id: S02
+goal: Advance release 0.1.0 - close the M1 numerical carry-overs, harden the core, start distribution to analysts and close the agent-doable M0 work
+start: 2026-12-10
+end: 2026-12-23
+milestone: "M3 · Agent layer and v0.1 release"
+status: active
+lanes:
+  # Product lane: engine hardening, then documentation of method pages, then the review findings.
+  # #404 first: it removes the duplicated present value check that #175 changes.
+  # #217, #175, #302 and #189 (carried over from S01 except #302) share one short spec written
+  # by spec-writer and approved by the maintainer, who names the golden cases that change
+  # (numerical-change tier); one version bump per method for the whole group.
+  # #387 can run while that spec waits for approval; #388 (process lane) merges after it.
+  # #280 last: it closes the findings left open by earlier reviews.
+  - name: core
+    issues: [404, 217, 175, 302, 189, 387, 280]
+    paths:
+      - "crates/"
+      - "python/fairmark/"
+      - "python/tests/test_*.py"
+      - "tests/golden/"
+      - "specs/"
+      - "docs/en/methods/"
+      - "docs/it/methods/"
+      - "docs/en/concepts/"
+      - "docs/it/concepts/"
+      - "docs/en/reference/"
+      - "docs/it/reference/"
+      - "scripts/reference_*.py"
+      - "Cargo.toml"
+      - "Cargo.lock"
+    generates: [registry]
+  # Distribution lane: Fairmark for analysts without an IDE, both approved on 2026-11-08.
+  # Verify the current packaging formats on the official documentation before starting.
+  - name: distribution
+    issues: [229, 230]
+    paths:
+      - "packaging/"
+      - "skills/"
+      - ".claude-plugin/"
+      - "python/tests/distribution/"
+      - ".github/workflows/release.yml"
+      - "docs/en/guides/"
+      - "docs/it/guides/"
+      - "docs/en/getting-started/"
+      - "docs/it/getting-started/"
+    generates: []
+  # Process lane: the last agent-doable M0 task, the Italian release notes (ADR 0011) and the
+  # sources policy checks (ADR 0018). #388 merges after #387 of the core lane.
+  - name: process
+    issues: [406, 163, 388]
+    paths:
+      - "scripts/_common.py"
+      - "scripts/bootstrap_github.py"
+      - "scripts/check_golden_changes.py"
+      - "scripts/check_style.py"
+      - "scripts/check_task_ids.py"
+      - "scripts/check_yaml.py"
+      - "scripts/codes_reference.py"
+      - "scripts/contract_window.py"
+      - "scripts/conventions.py"
+      - "scripts/docs.py"
+      - "scripts/docs_sync.py"
+      - "scripts/envelope_inventory.py"
+      - "scripts/failure_issue.py"
+      - "scripts/gen_reference.py"
+      - "scripts/golden_envelope_migration.py"
+      - "scripts/golden_schema.py"
+      - "scripts/golden_values_migration.py"
+      - "scripts/i18n.py"
+      - "scripts/journal.py"
+      - "scripts/mcp_protocol_check.py"
+      - "scripts/method_status.py"
+      - "scripts/mutants.py"
+      - "scripts/pin_actions.py"
+      - "scripts/pr_queue.py"
+      - "scripts/project_state.py"
+      - "scripts/release.py"
+      - "scripts/release_notes.py"
+      - "scripts/required_checks.py"
+      - "scripts/roadmap.py"
+      - "scripts/schema_snapshots.py"
+      - "scripts/smoke_wheel.py"
+      - "scripts/sprint.py"
+      - "scripts/sync_agents.py"
+      - "scripts/test_failures.py"
+      - "scripts/tool_examples.py"
+      - "scripts/version.py"
+      - "scripts/workspace_report.py"
+      - "python/tests/scripts/"
+      - ".github/workflows/prepare-release.yml"
+      - ".github/workflows/docs.yml"
+      - ".agents/"
+      - "AGENTS.md"
+      - "i18n/"
+      - "pyproject.toml"
+      - "_typos.toml"
+      - "RELEASE_NOTES.it.md"
+      - "docs/en/project/"
+      - "docs/it/project/"
+    generates: [agents]

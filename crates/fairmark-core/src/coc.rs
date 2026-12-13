@@ -312,11 +312,7 @@ fn check_beta_peers(input: &BetaPeersInput) -> Result<()> {
 }
 
 pub fn beta_peers(input: &BetaPeersInput) -> Result<(BetaPeersOutput, Explain)> {
-    if input.peers.is_empty() {
-        return Err(
-            invalid("peers must contain at least one comparable").at("/peers", Reason::Length)
-        );
-    }
+    // `check_beta_peers` refuses an empty list and every comparable out of range first.
     check_beta_peers(input)?;
     let mut ex = Explain::new("β_U,i = (β_L,i + β_D × k_i) / (1 + k_i); statistic of β_U,i; β_L = β_U + (β_U − β_D) × k_target",
     );
@@ -330,9 +326,7 @@ pub fn beta_peers(input: &BetaPeersInput) -> Result<(BetaPeersOutput, Explain)> 
         }
     });
     let mut unlevered = Vec::with_capacity(input.peers.len());
-    for (i, p) in input.peers.iter().enumerate() {
-        check_leverage(p.debt_to_equity, &format!("peers[{i}].debt_to_equity"))?;
-        check_tax_rate(p.tax_rate, &format!("peers[{i}].tax_rate"))?;
+    for p in &input.peers {
         let k = input.formula.leverage(p.debt_to_equity, p.tax_rate)?;
         ex.step(
             format!("Leverage factor, {}", p.name),
@@ -517,14 +511,32 @@ fn justification_error() -> FairmarkError {
         .between(["/specific_risk_justification", "/specific_risk_premium"])
 }
 
-/// Every input error of `coc.cost_of_equity` (ADR 0014 G5), in the order of the checks of the
-/// calculation, which repeats them.
-fn check_cost_of_equity(input: &CostOfEquityInput) -> Result<()> {
+/// The beta of `coc.cost_of_equity` in the form given.
+enum BetaSource<'a> {
+    /// A levered beta, used as given.
+    Levered(Decimal),
+    /// An unlevered beta and the target structure to relever it.
+    Relever(&'a Relever),
+}
+
+/// The inputs of `coc.cost_of_equity` its check resolves.
+struct CostOfEquityTerms<'a> {
+    /// The form of the beta.
+    beta: BetaSource<'a>,
+    /// The justification of the specific risk premium, trimmed; `None` when absent or blank.
+    justification: Option<&'a str>,
+}
+
+/// Every input error of `coc.cost_of_equity`, without computing (ADR 0014 G5): the form of the
+/// beta and the justification, when nothing is refused.
+fn check_cost_of_equity(input: &CostOfEquityInput) -> Result<CostOfEquityTerms<'_>> {
     let mut found = Found::new();
     // The form first; then the terms of `relever`, when given, whatever the form.
-    if input.levered_beta.is_some() == input.relever.is_some() {
-        found.push(beta_form_error(input.levered_beta.is_some()));
-    }
+    let beta = found.take(match (input.levered_beta, &input.relever) {
+        (Some(b), None) => Ok(BetaSource::Levered(b)),
+        (None, Some(r)) => Ok(BetaSource::Relever(r)),
+        _ => Err(beta_form_error(input.levered_beta.is_some())),
+    });
     if let Some(r) = &input.relever {
         found.check(check_leverage(r.debt_to_equity, "relever.debt_to_equity"));
         found.check(check_tax_rate(r.tax_rate, "relever.tax_rate"));
@@ -538,28 +550,35 @@ fn check_cost_of_equity(input: &CostOfEquityInput) -> Result<()> {
         found.push(country_exposure_error(lambda));
     }
     let specific = input.specific_risk_premium.unwrap_or_default();
-    let justified = input
+    let justification = input
         .specific_risk_justification
         .as_deref()
-        .is_some_and(|j| !j.trim().is_empty());
-    if !specific.is_zero() && !justified {
+        .map(str::trim)
+        .filter(|j| !j.is_empty());
+    if !specific.is_zero() && justification.is_none() {
         found.push(justification_error());
     }
-    found.finish()
+    found.finish()?;
+    Ok(CostOfEquityTerms {
+        beta: beta.ok_or(FairmarkError::Internal(
+            "beta of the cost of equity not checked",
+        ))?,
+        justification,
+    })
 }
 
 pub fn cost_of_equity(input: &CostOfEquityInput) -> Result<(CostOfEquityOutput, Explain)> {
-    check_cost_of_equity(input)?;
+    // `check_cost_of_equity` refuses every invalid input first (form of the beta, terms of
+    // `relever`, signs of the country terms, justification), so the steps below only compute.
+    let terms = check_cost_of_equity(input)?;
     let mut ex = Explain::new("ke = rf + β_L × ERP + CRP × λ + size premium + specific premium");
     ex.convention(ANNUAL);
-    let beta = match (&input.levered_beta, &input.relever) {
-        (Some(b), None) => {
+    let beta = match terms.beta {
+        BetaSource::Levered(b) => {
             ex.convention(format!("levered beta {b} (given)"));
-            *b
+            b
         }
-        (None, Some(r)) => {
-            check_leverage(r.debt_to_equity, "relever.debt_to_equity")?;
-            check_tax_rate(r.tax_rate, "relever.tax_rate")?;
+        BetaSource::Relever(r) => {
             formula_conventions(&mut ex, r.formula);
             let bd = debt_beta_convention(&mut ex, r.debt_beta);
             let k = r.formula.leverage(r.debt_to_equity, r.tax_rate)?;
@@ -578,12 +597,8 @@ pub fn cost_of_equity(input: &CostOfEquityInput) -> Result<(CostOfEquityOutput, 
             );
             b
         }
-        _ => return Err(beta_form_error(input.levered_beta.is_some())),
     };
     let crp = premium(&mut ex, input.country_risk_premium, "country risk premium");
-    if crp < Decimal::ZERO {
-        return Err(country_risk_premium_error(crp));
-    }
     let lambda = match input.country_exposure {
         Some(l) => {
             ex.convention(format!("country exposure (lambda) {l} (given)"));
@@ -594,27 +609,21 @@ pub fn cost_of_equity(input: &CostOfEquityInput) -> Result<(CostOfEquityOutput, 
             Decimal::ONE
         }
     };
-    if lambda < Decimal::ZERO {
-        return Err(country_exposure_error(lambda));
-    }
     let size = premium(&mut ex, input.size_premium, "size premium");
     let specific = premium(
         &mut ex,
         input.specific_risk_premium,
         "specific risk premium",
     );
-    let justification = input
-        .specific_risk_justification
-        .as_deref()
-        .map(str::trim)
-        .filter(|j| !j.is_empty());
-    match (specific.is_zero(), justification) {
-        (false, Some(j)) => ex.convention(format!("specific risk premium justification: {j}")),
-        (false, None) => return Err(justification_error()),
-        (true, Some(j)) => ex.convention(format!(
-            "specific risk justification given with a zero premium (recorded, not used): {j}"
-        )),
-        (true, None) => {}
+    // A premium other than zero always has its justification (`check_cost_of_equity`).
+    if let Some(j) = terms.justification {
+        ex.convention(if specific.is_zero() {
+            format!(
+                "specific risk justification given with a zero premium (recorded, not used): {j}"
+            )
+        } else {
+            format!("specific risk premium justification: {j}")
+        });
     }
     let rf = input.risk_free_rate;
     let erp = input.equity_risk_premium;
@@ -700,45 +709,61 @@ fn debt_form_fields(input: &CostOfDebtInput) -> Vec<&'static str> {
     fields
 }
 
-/// Every input error of `cost_of_debt`, without computing (ADR 0014 G5).
-fn check_cost_of_debt(input: &CostOfDebtInput) -> Result<()> {
+/// The pre-tax cost of debt of `coc.cost_of_debt` in the form given.
+enum DebtForm {
+    /// The pre-tax cost of debt, given.
+    Given(Decimal),
+    /// The risk-free rate and the credit spread to add.
+    Spread {
+        risk_free_rate: Decimal,
+        credit_spread: Decimal,
+    },
+}
+
+/// Every input error of `cost_of_debt`, without computing (ADR 0014 G5): the form of the pre-tax
+/// cost of debt, when nothing is refused.
+fn check_cost_of_debt(input: &CostOfDebtInput) -> Result<DebtForm> {
     // Every input error is reported (ADR 0014 G5): the tax rate, then the form of the rate.
     let mut found = Found::new();
     found.check(check_tax_rate(input.tax_rate, "tax_rate"));
-    let one_form = matches!(
-        (
+    let form = found.take(
+        match (
             input.pre_tax_cost_of_debt,
             input.risk_free_rate,
-            input.credit_spread
-        ),
-        (Some(_), None, None) | (None, Some(_), Some(_))
+            input.credit_spread,
+        ) {
+            (Some(k), None, None) => Ok(DebtForm::Given(k)),
+            (None, Some(risk_free_rate), Some(credit_spread)) => Ok(DebtForm::Spread {
+                risk_free_rate,
+                credit_spread,
+            }),
+            _ => Err(debt_form_error(input)),
+        },
     );
-    if !one_form {
-        found.push(debt_form_error(input));
-    }
-    found.finish()
+    found.finish()?;
+    form.ok_or(FairmarkError::Internal(
+        "form of the cost of debt not checked",
+    ))
 }
 
 pub fn cost_of_debt(input: &CostOfDebtInput) -> Result<(CostOfDebtOutput, Explain)> {
-    check_cost_of_debt(input)?;
+    let form = check_cost_of_debt(input)?;
     let mut ex = Explain::new("kd_after_tax = kd × (1 − t)");
     ex.convention(ANNUAL);
-    let kd = match (
-        input.pre_tax_cost_of_debt,
-        input.risk_free_rate,
-        input.credit_spread,
-    ) {
-        (Some(k), None, None) => {
+    let kd = match form {
+        DebtForm::Given(k) => {
             ex.convention("pre-tax cost of debt given");
             k
         }
-        (None, Some(rf), Some(s)) => {
+        DebtForm::Spread {
+            risk_free_rate: rf,
+            credit_spread: s,
+        } => {
             ex.convention("pre-tax cost of debt = risk-free rate + credit spread");
             let k = add(rf, s)?;
             ex.step("Pre-tax cost of debt", format!("{rf} + {s}"), k);
             k
         }
-        _ => return Err(debt_form_error(input)),
     };
     let t = input.tax_rate;
     ex.convention(format!("tax rate of the tax shield {t}"));
@@ -813,15 +838,26 @@ fn weights_form_error(input: &WaccInput) -> FairmarkError {
         .between(["/debt_to_equity", "/debt_weight"])
 }
 
-/// Every input error of `wacc`, without computing (ADR 0014 G5).
-fn check_wacc(input: &WaccInput) -> Result<()> {
+/// The target weights of `coc.wacc` in the form given.
+enum WeightsForm {
+    /// The debt-to-equity ratio D/E.
+    DebtToEquity(Decimal),
+    /// The weight of debt D/(D + E).
+    DebtWeight(Decimal),
+}
+
+/// Every input error of `wacc`, without computing (ADR 0014 G5): the form of the target
+/// weights, when nothing is refused.
+fn check_wacc(input: &WaccInput) -> Result<WeightsForm> {
     // Every input error is reported (ADR 0014 G5): the tax rate, then the weights.
     let mut found = Found::new();
     found.check(check_tax_rate(input.tax_rate, "tax_rate"));
     // The form first; then each weight given is checked on its own, whatever the other.
-    if input.debt_to_equity.is_some() == input.debt_weight.is_some() {
-        found.push(weights_form_error(input));
-    }
+    let form = found.take(match (input.debt_to_equity, input.debt_weight) {
+        (Some(de), None) => Ok(WeightsForm::DebtToEquity(de)),
+        (None, Some(w)) => Ok(WeightsForm::DebtWeight(w)),
+        _ => Err(weights_form_error(input)),
+    });
     if let Some(de) = input.debt_to_equity {
         found.check(check_leverage(de, "debt_to_equity"));
     }
@@ -831,19 +867,20 @@ fn check_wacc(input: &WaccInput) -> Result<()> {
     {
         found.push(debt_weight_error(w));
     }
-    found.finish()
+    found.finish()?;
+    form.ok_or(FairmarkError::Internal("weights of the WACC not checked"))
 }
 
 pub fn wacc(input: &WaccInput) -> Result<(WaccOutput, Explain)> {
     // `check_wacc` refuses every invalid input first (form of the weights, debt weight in
     // [0, 1), leverage not negative), so the arms below only compute; the one error they can
     // still raise, an equity weight rounded to zero, depends on the computation.
-    check_wacc(input)?;
+    let form = check_wacc(input)?;
     let mut ex = Explain::new("WACC = E/V × ke + D/V × kd × (1 − t)");
     ex.convention(ANNUAL);
     ex.convention(format!("tax rate of the tax shield {}", input.tax_rate));
-    let (we, wd) = match (input.debt_to_equity, input.debt_weight) {
-        (Some(de), None) => {
+    let (we, wd) = match form {
+        WeightsForm::DebtToEquity(de) => {
             ex.convention(format!("target weights from D/E {de}"));
             // E/V = 1 / (1 + D/E) keeps full precision for large ratios.
             let we = div(Decimal::ONE, add(Decimal::ONE, de)?)?;
@@ -858,14 +895,13 @@ pub fn wacc(input: &WaccInput) -> Result<(WaccOutput, Explain)> {
             ex.step("Debt weight", format!("1 − {we}"), wd);
             (we, wd)
         }
-        (None, Some(w)) => {
+        WeightsForm::DebtWeight(w) => {
             ex.convention(format!("target weights from D/(D + E) {w}"));
             ex.step("Debt weight", "given", w);
             let we = sub(Decimal::ONE, w)?;
             ex.step("Equity weight", format!("1 − {w}"), we);
             (we, w)
         }
-        _ => return Err(weights_form_error(input)),
     };
     let de = div(wd, we)?;
     ex.step("Implied debt-to-equity ratio", format!("{wd} / {we}"), de);
@@ -910,7 +946,7 @@ impl Method for CostOfEquity {
     type Output = CostOfEquityOutput;
 
     fn validate(input: &Self::Input, _defaults: &[crate::explain::DefaultApplied]) -> Result<()> {
-        check_cost_of_equity(input)
+        check_cost_of_equity(input).map(|_| ())
     }
 
     fn compute(input: &Self::Input) -> Result<(Self::Output, Explain)> {
@@ -976,7 +1012,7 @@ impl Method for CostOfDebt {
     type Output = CostOfDebtOutput;
 
     fn validate(input: &Self::Input, _defaults: &[crate::explain::DefaultApplied]) -> Result<()> {
-        check_cost_of_debt(input)
+        check_cost_of_debt(input).map(|_| ())
     }
 
     fn compute(input: &Self::Input) -> Result<(Self::Output, Explain)> {
@@ -997,7 +1033,7 @@ impl Method for Wacc {
     type Output = WaccOutput;
 
     fn validate(input: &Self::Input, _defaults: &[crate::explain::DefaultApplied]) -> Result<()> {
-        check_wacc(input)
+        check_wacc(input).map(|_| ())
     }
 
     fn compute(input: &Self::Input) -> Result<(Self::Output, Explain)> {

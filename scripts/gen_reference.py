@@ -20,10 +20,9 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from _common import ROOT
 
 import fairmark as fm
-
-ROOT = Path(__file__).resolve().parents[1]
 
 TEXT = {
     "en": {

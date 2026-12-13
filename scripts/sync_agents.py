@@ -36,8 +36,8 @@ from collections.abc import Callable
 from pathlib import Path
 
 import yaml
+from _common import ROOT
 
-ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / ".agents"
 DST = ROOT / ".claude"
 NOTICE = (

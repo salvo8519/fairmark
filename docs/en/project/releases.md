@@ -118,7 +118,8 @@ A method may be available only when all of the following hold:
 - every milestone whose release is not later than the version is complete in the roadmap (a
   pre-release lists the open tasks instead);
 - there are release notes to publish in `changes/`;
-- the roadmap, the translations, the schema snapshots and the version files are current;
+- the roadmap, the translations (documentation pages and release note fragments, never
+  skipped for `translation-pending`), the schema snapshots and the version files are current;
 - every available method meets the promotion rule and none is available on legacy grounds
   (see [Method status](#method-status));
 - no code of the [code catalogue](../reference/errors.md#the-code-catalogue) is added in a
@@ -129,11 +130,21 @@ A method may be available only when all of the following hold:
 
 ## What users read between releases
 
-`RELEASE_NOTES.md` and `CHANGELOG.md` are written in the repository at release time. The
-documentation site renders both at every build, with the changes not yet released on top: the
-release notes from the fragments in `changes/` (towncrier, draft), the changelog from the
-commits since the last tag (git-cliff). Every user-facing pull request adds its fragment (CI
-checks it), so the site is current after each merge.
+`RELEASE_NOTES.md`, `RELEASE_NOTES.it.md` and `CHANGELOG.md` are written in the repository at
+release time. The documentation site renders them at every build, with the changes not yet
+released on top: the release notes from the fragments in `changes/` (towncrier, draft), the
+changelog from the commits since the last tag (git-cliff). Every user-facing pull request adds
+its fragment (CI checks it), so the site is current after each merge.
+
+The release notes exist in every language declared in `i18n/<lang>.towncrier.toml` (ADR 0011;
+Italian today). Each English fragment `changes/<issue>.<type>.md` has a translation with the
+same name in `changes/<lang>/`, written in the same pull request (`changes/README.md`).
+`scripts/i18n.py check` pairs them by name: a missing or orphan translation fails the Docs
+workflow unless the pull request is labelled `translation-pending`, and always fails
+`release.py ready`. A pending translation can therefore be merged but not released. The
+Italian site renders `RELEASE_NOTES.it.md` with its own draft on top, titled and worded from
+`release_notes` in `i18n/it.yaml`; the changelog stays in English. The Italian notes start with
+the first release after 0.1.0-alpha.1; earlier versions are described in English only.
 
 ## Steps
 
@@ -145,9 +156,11 @@ checks it), so the site is current after each merge.
    Both start with `release.py ready` and stop if it fails; the workflow writes the report in
    the job summary.
 2. Both open a `chore(release)` pull request from the branch `release/vX.Y.Z`: version bump,
-   release notes for analysts (`RELEASE_NOTES.md`, from `changes/`) and the technical
-   changelog (`CHANGELOG.md`). The maintainer reviews the release notes in it: they are the
-   text of the GitHub Release.
+   release notes for analysts in every language (`RELEASE_NOTES.md` from `changes/`,
+   `RELEASE_NOTES.<lang>.md` from `changes/<lang>/`, one `towncrier build --config` per
+   language) and the technical changelog (`CHANGELOG.md`). The maintainer reviews every text in
+   it: the English notes are the text of the GitHub Release, which links each translation at
+   the tag (`scripts/release_notes.py`).
 3. The maintainer merges it and creates the tag `vX.Y.Z` on the merge commit, with the
    maintainer's own credentials. Agents and workflows never create, move or delete a release
    tag, and never merge the release pull request.

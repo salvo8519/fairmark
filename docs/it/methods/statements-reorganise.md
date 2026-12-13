@@ -1,6 +1,6 @@
 ---
 source: methods/statements-reorganise.md
-source_hash: 5bd2f62d02f4
+source_hash: 61954a12c333
 ---
 # Bilancio riclassificato (`statements.reorganise`)
 
@@ -833,21 +833,4 @@ arrotondamento.
 
 ## Fonti
 
-- Codice civile, art. 2423-ter, 2424, 2425, 2435-bis e 2435-ter (schemi e dati comparativi);
-  art. 2427, comma 1, n. 13 (elementi di entità o incidenza eccezionali).
-- IFRS 18 *Presentation and Disclosure in Financial Statements* (in vigore dal 2027): i
-  subtotali "operating profit or loss" (paragrafo 69(a)) e "profit or loss before financing and
-  income taxes"; partecipazioni valutate con il metodo del patrimonio netto nella categoria
-  investing (paragrafi 53(a), 54(a)).
-- Banca d'Italia, analisi della stabilità finanziaria delle imprese, ed EBA/GL/2020/06, allegato
-  3: usano MOL ed EBITDA (l'EBA elenca l'EBITDA tra le metriche per la concessione del credito)
-  ma non li definiscono; la definizione di EBITDA qui è la Decision 8 di SPEC-0005.
-- OIC 12 (composizione e schemi del bilancio d'esercizio; leasing e metodo finanziario);
-  D.Lgs. 139/2015 (azioni proprie dedotte dal patrimonio netto dal 2016).
-- ESMA32-382-1138, orientamento 39, paragrafi da 175 a 186, e Consob, Richiamo di attenzione n.
-  5/21 (indebitamento finanziario netto; leasing nei debiti finanziari, paragrafo 180); si veda
-  "Rispetto alla tabella ESMA" per dove Fairmark se ne discosta.
-- Koller, Goedhart, Wessels, *Valuation*, "Reorganizing the financial statements".
-- SPEC-0005, le sue decisioni da 1 a 18, le decisioni del maintainer da D1 a D6 del
-  2026-11-08 ed E1-E7, P1-P5 del 2026-11-09; SPEC-0007 (posizione finanziaria netta); SPEC-0001 Decision 21 (voci del bridge e
-  `MeasurementBasis`).
+Codice civile, art. 2424, 2425 e 2435-bis; IFRS 18; OIC 12; ESMA32-382-1138; Koller, Goedhart, Wessels, *Valuation*. L'elenco completo, con edizioni, sezioni e stato, è in [SPEC-0005](https://github.com/salvo8519/fairmark/blob/main/specs/0005-statements-reclassification/spec.md#sources); la fonte di ogni caso di riferimento (golden case) è in [`tests/golden/statements.reorganise/`](https://github.com/salvo8519/fairmark/tree/main/tests/golden/statements.reorganise).

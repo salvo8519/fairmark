@@ -35,8 +35,8 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from _common import ROOT
 
-ROOT = Path(__file__).resolve().parents[1]
 GOLDEN = ROOT / "tests" / "golden"
 # The reference client, pinned: a new version is a reviewed change of this line.
 INSPECTOR = "@modelcontextprotocol/inspector@2.15.0"

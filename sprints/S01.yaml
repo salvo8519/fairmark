@@ -3,7 +3,9 @@ goal: Close M0 (process foundations) and M1 (numerical core) in parallel, one la
 start: 2026-11-17
 end: 2026-11-30
 milestone: "M1 · Numerical core"
-status: active
+status: done
+# Closed 2026-12-09. Carried over to S02: #217, #175, #189 (core lane).
+# Not carried into a lane: #335 and #17 (maintainer), #222 (needs-methodology).
 lanes:
   # Process lane: the agentic development system (scripts, sprints, skills, project docs).
   # #372 and #376 need maintainer actions in the repository settings (environments, secret scanning).

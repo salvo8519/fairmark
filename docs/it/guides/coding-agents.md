@@ -1,6 +1,6 @@
 ---
 source: guides/coding-agents.md
-source_hash: e9cda634f2ec
+source_hash: 2b6c4a01f671
 ---
 # Claude Code, Codex e altri agenti di sviluppo
 
@@ -9,16 +9,21 @@ Gli agenti di sviluppo lavorano al meglio con una CLI e una skill che spiega com
 ## Installa la skill
 
 Copia `skills/fairmark/` dal repository nella cartella delle skill del tuo agente (per Claude
-Code: `.claude/skills/fairmark/` nel progetto, oppure `~/.claude/skills/fairmark/`).
+Code: `.claude/skills/fairmark/` nel progetto, oppure `~/.claude/skills/fairmark/`). Per
+Claude Code, il [plugin di Fairmark](claude-skill-and-plugin.md#plugin-per-claude-code)
+installa la skill insieme al server MCP.
 
 La skill chiede all'agente di:
 
-1. scoprire i metodi con `fairmark methods` (ciascuno con il suo stato, `available` o
-   `preview`) e gli input con `fairmark schema <metodo>`, e dichiarare quando un risultato
-   proviene da un metodo in anteprima;
-2. scrivere gli input estratti in un file JSON ed eseguire `fairmark run`;
-3. riportare i valori esattamente come restituiti, citando `explain.steps` e le convenzioni;
-4. non calcolare mai da solo le cifre della valutazione.
+1. usare i tool MCP di Fairmark quando sono disponibili, altrimenti il pacchetto Python o la
+   riga di comando;
+2. scoprire i metodi (ciascuno con il suo stato, `available` o `preview`), per esempio con
+   `fairmark methods`, e gli input con `fairmark schema <metodo>`, e dichiarare quando un
+   risultato proviene da un metodo in anteprima;
+3. scrivere gli input estratti in un file JSON ed eseguire `fairmark run`, oppure chiamare il
+   tool o `fm.run`;
+4. riportare i valori esattamente come restituiti, citando `explain.steps` e le convenzioni;
+5. non calcolare mai da solo le cifre della valutazione.
 
 ## Senza la skill
 

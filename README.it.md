@@ -53,7 +53,7 @@ Fairmark divide il lavoro in due:
 ```mermaid
 flowchart LR
     D["Bilancio d'esercizio<br/>business plan"]:::input --> L["LLM<br/>estrae gli input"]:::llm
-    L --> F["Fairmark<br/>calcola · spiega · certifica"]:::engine
+    L --> F["Fairmark<br/>calcola · spiega · registra l'impronta"]:::engine
     F --> R["LLM<br/>scrive il report, citando ogni passaggio"]:::llm
     classDef input fill:#F7F8FA,stroke:#475569,color:#0B1F3A
     classDef llm fill:#FFFFFF,stroke:#12325C,color:#0B1F3A

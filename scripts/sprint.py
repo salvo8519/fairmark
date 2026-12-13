@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from _common import gh_api, git, origin_repo
 
 REQUIRED = {"id", "goal", "start", "end", "milestone", "status", "lanes"}
 STATUSES = {"planned", "active", "done"}
@@ -267,22 +268,12 @@ def files_outside_lane(lane: dict[str, Any], changed: list[str]) -> list[str]:
 
 
 def changed_files(base: str) -> list[str]:
-    out = subprocess.run(
-        ["git", "diff", "--name-only", "--no-renames", f"{base}...HEAD"],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        check=False,
-    )
-    if out.returncode != 0:
-        out = subprocess.run(
-            ["git", "diff", "--name-only", "--no-renames", base, "HEAD"],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            check=True,
-        )
-    return [line for line in out.stdout.splitlines() if line]
+    try:
+        out = git("diff", "--name-only", "--no-renames", f"{base}...HEAD")
+    except subprocess.CalledProcessError:
+        # The three-dot form needs a merge base; without one, compare the two trees.
+        out = git("diff", "--name-only", "--no-renames", base, "HEAD")
+    return [line for line in out.splitlines() if line]
 
 
 def check_diff_command(args: argparse.Namespace) -> int:
@@ -311,17 +302,6 @@ def check_diff_command(args: argparse.Namespace) -> int:
     return 0
 
 
-def origin_repo() -> str:
-    url = subprocess.run(
-        ["git", "remote", "get-url", "origin"],
-        capture_output=True,
-        text=True,
-        check=True,
-        encoding="utf-8",
-    ).stdout.strip()
-    return re.sub(r"(\.git)?$", "", re.split(r"github\.com[:/]", url)[-1])
-
-
 # ------------------------------------------------------------------------------------------
 # Per-issue state (issue #318): sprints/SNN/state/<issue>.yaml
 
@@ -338,15 +318,11 @@ def lane_of(sprint: dict[str, Any], issue: int) -> str:
 
 def git_common_dir(directory: Path) -> Path | None:
     """The git directory shared by every worktree of the repository, or None outside git."""
-    out = subprocess.run(
-        ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
-        cwd=directory,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        check=False,
-    )
-    return Path(out.stdout.strip()) if out.returncode == 0 and out.stdout.strip() else None
+    try:
+        out = git("rev-parse", "--path-format=absolute", "--git-common-dir", cwd=directory)
+    except subprocess.CalledProcessError:
+        return None
+    return Path(out.strip()) if out.strip() else None
 
 
 def legacy_state_dir(sprint_file: Path) -> Path:
@@ -564,12 +540,7 @@ def status(sprint: dict[str, Any], repo: str | None, sprint_file: Path) -> None:
     for lane in sprint["lanes"]:
         print(f"\n  Lane {lane['name']}")
         for issue in lane.get("issues", []):
-            cmd = ["gh", "api", f"repos/{repo}/issues/{issue}"]
-            info = json.loads(
-                subprocess.run(
-                    cmd, capture_output=True, text=True, check=True, encoding="utf-8"
-                ).stdout
-            )
+            info = gh_api(f"repos/{repo}/issues/{issue}")
             closed = info["state"] == "closed"
             state = "done" if closed else "open"
             total += 1
@@ -690,13 +661,6 @@ def burndown(
     }
 
 
-def _gh(path: str) -> Any:
-    out = subprocess.run(
-        ["gh", "api", path], capture_output=True, text=True, check=True, encoding="utf-8"
-    )
-    return json.loads(out.stdout)
-
-
 def issue_branch(issue: int) -> re.Pattern[str]:
     """The branches of an issue: `<type>/<issue>-<slug>` or `sprint/SNN/<issue>-<slug>`."""
     return re.compile(rf"^(?:[a-z]+|sprint/S\d+)/{issue}-")
@@ -707,7 +671,7 @@ def pull_requests_of(repo: str, issue: int, ledger_pr: int | None) -> list[dict[
     that cross-references the issue from a branch of that issue. A pull request that only
     mentions the issue (a roadmap update, for example) is not one of its pull requests."""
     numbers = {ledger_pr} if ledger_pr else set()
-    timeline = _gh(f"repos/{repo}/issues/{issue}/timeline?per_page=100")
+    timeline = gh_api(f"repos/{repo}/issues/{issue}/timeline?per_page=100")
     numbers |= {
         e["source"]["issue"]["number"]
         for e in timeline
@@ -715,7 +679,7 @@ def pull_requests_of(repo: str, issue: int, ledger_pr: int | None) -> list[dict[
         and (e.get("source") or {}).get("issue", {}).get("pull_request")
     }
     branch = issue_branch(issue)
-    pulls = [_gh(f"repos/{repo}/pulls/{n}") for n in sorted(numbers)]
+    pulls = [gh_api(f"repos/{repo}/pulls/{n}") for n in sorted(numbers)]
     return [pr for pr in pulls if pr["number"] == ledger_pr or branch.match(pr["head"]["ref"])]
 
 
@@ -729,7 +693,7 @@ def github_facts(
     facts: dict[int, dict[str, Any]] = {}
     for lane in sprint["lanes"]:
         for issue in lane.get("issues", []):
-            info = _gh(f"repos/{repo}/issues/{issue}")
+            info = gh_api(f"repos/{repo}/issues/{issue}")
             closed = info.get("closed_at") if info.get("state_reason") != "not_planned" else None
             entry: dict[str, Any] = {"title": info["title"], "closed_at": closed}
             pulls = pull_requests_of(repo, issue, recorded.get(issue))
@@ -738,11 +702,11 @@ def github_facts(
                 shas = {
                     c["sha"]
                     for pr in pulls
-                    for c in _gh(f"repos/{repo}/pulls/{pr['number']}/commits?per_page=100")
+                    for c in gh_api(f"repos/{repo}/pulls/{pr['number']}/commits?per_page=100")
                 }
                 failed = 0
                 for sha in sorted(shas):
-                    runs = _gh(f"repos/{repo}/commits/{sha}/check-runs?per_page=100")
+                    runs = gh_api(f"repos/{repo}/commits/{sha}/check-runs?per_page=100")
                     failed += sum(r["conclusion"] == "failure" for r in runs["check_runs"])
                 entry["pull_requests"] = [
                     {

@@ -788,21 +788,4 @@ Additions and subtractions of decimals only, exact; no multiplication, division 
 
 ## Sources
 
-- Civil Code art. 2423-ter, 2424, 2425, 2435-bis and 2435-ter (layouts and comparatives);
-  art. 2427, paragraph 1, n. 13 (items of exceptional size or incidence).
-- IFRS 18 *Presentation and Disclosure in Financial Statements* (effective 2027): the subtotals
-  "operating profit or loss" (paragraph 69(a)) and "profit or loss before financing and income
-  taxes"; equity-accounted investments in the investing category (paragraphs 53(a), 54(a)).
-- Banca d'Italia, financial stability analysis of firms, and EBA/GL/2020/06, Annex 3: they use
-  MOL and EBITDA (the EBA lists EBITDA among the metrics for credit granting) but do not define
-  them; the definition of EBITDA here is SPEC-0005 Decision 8.
-- OIC 12 (presentation of the statements; leases and the financial method); D.Lgs. 139/2015
-  (own shares deducted from equity from 2016).
-- ESMA32-382-1138, guideline 39, paragraphs 175 to 186, and Consob, Richiamo di attenzione n.
-  5/21 (net financial indebtedness; leases in financial debt, paragraph 180); see "Against the
-  ESMA table" for where Fairmark differs.
-- Koller, Goedhart, Wessels, *Valuation*, "Reorganizing the financial statements".
-- SPEC-0005, its decisions 1 to 18, the maintainer's decisions D1 to D6 of 2026-11-08 and E1
-  to E7, P1 to P5 of 2026-11-09;
-  SPEC-0007 (net financial position); SPEC-0001 Decision 21 (bridge items and
-  `MeasurementBasis`).
+Civil Code art. 2424, 2425 and 2435-bis; IFRS 18; OIC 12; ESMA32-382-1138; Koller, Goedhart, Wessels, *Valuation*. The full list, with editions, sections and status, is in [SPEC-0005](https://github.com/salvo8519/fairmark/blob/main/specs/0005-statements-reclassification/spec.md#sources); the source of each golden case is in [`tests/golden/statements.reorganise/`](https://github.com/salvo8519/fairmark/tree/main/tests/golden/statements.reorganise).

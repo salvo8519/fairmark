@@ -1,0 +1,603 @@
+{
+ "about": "Inputs of the checks refactored by issue #404: tvm.present_value, tvm.irr, tvm.xirr and the coc methods, valid and invalid. Each is run through the registry and by calling the calculation directly; the two must agree.",
+ "cases": [
+  {
+   "name": "present value, one rate, end of period",
+   "method": "tvm.present_value",
+   "input": {
+    "cash_flows": [
+     "100",
+     "200",
+     "300"
+    ],
+    "timing": "end_of_period",
+    "rate": "0.08"
+   }
+  },
+  {
+   "name": "present value, period rates, mid period",
+   "method": "tvm.present_value",
+   "input": {
+    "cash_flows": [
+     "100",
+     "200",
+     "300"
+    ],
+    "timing": "mid_period",
+    "period_rates": [
+     "0.05",
+     "0.06",
+     "0.07"
+    ]
+   }
+  },
+  {
+   "name": "present value, period rates, beginning of period",
+   "method": "tvm.present_value",
+   "input": {
+    "cash_flows": [
+     "100",
+     "200",
+     "300"
+    ],
+    "timing": "beginning_of_period",
+    "period_rates": [
+     "0.05",
+     "0",
+     "-0.01"
+    ]
+   }
+  },
+  {
+   "name": "present value, no cash flows",
+   "method": "tvm.present_value",
+   "input": {
+    "cash_flows": [],
+    "rate": "0.05",
+    "timing": "end_of_period"
+   }
+  },
+  {
+   "name": "present value, no cash flows and both rates",
+   "method": "tvm.present_value",
+   "input": {
+    "cash_flows": [],
+    "rate": "0.05",
+    "period_rates": [],
+    "timing": "end_of_period"
+   }
+  },
+  {
+   "name": "present value, period rates of the wrong length",
+   "method": "tvm.present_value",
+   "input": {
+    "cash_flows": [
+     "100",
+     "200",
+     "300"
+    ],
+    "timing": "end_of_period",
+    "period_rates": [
+     "0.05",
+     "0.06"
+    ]
+   }
+  },
+  {
+   "name": "present value, both rate forms",
+   "method": "tvm.present_value",
+   "input": {
+    "cash_flows": [
+     "100",
+     "200",
+     "300"
+    ],
+    "timing": "end_of_period",
+    "rate": "0.05",
+    "period_rates": [
+     "0.05",
+     "0.06",
+     "0.07"
+    ]
+   }
+  },
+  {
+   "name": "present value, no rate",
+   "method": "tvm.present_value",
+   "input": {
+    "cash_flows": [
+     "100",
+     "200",
+     "300"
+    ],
+    "timing": "end_of_period"
+   }
+  },
+  {
+   "name": "present value, one rate out of range",
+   "method": "tvm.present_value",
+   "input": {
+    "cash_flows": [
+     "100",
+     "200",
+     "300"
+    ],
+    "timing": "end_of_period",
+    "rate": "-1"
+   }
+  },
+  {
+   "name": "present value, two period rates out of range",
+   "method": "tvm.present_value",
+   "input": {
+    "cash_flows": [
+     "100",
+     "200",
+     "300"
+    ],
+    "timing": "end_of_period",
+    "period_rates": [
+     "-1",
+     "0.05",
+     "-2"
+    ]
+   }
+  },
+  {
+   "name": "wacc from D/E",
+   "method": "coc.wacc",
+   "input": {
+    "cost_of_equity": "0.11",
+    "pre_tax_cost_of_debt": "0.05",
+    "tax_rate": "0.24",
+    "debt_to_equity": "0.25"
+   }
+  },
+  {
+   "name": "wacc from D/(D + E)",
+   "method": "coc.wacc",
+   "input": {
+    "cost_of_equity": "0.11",
+    "pre_tax_cost_of_debt": "0.05",
+    "tax_rate": "0.24",
+    "debt_weight": "0.2"
+   }
+  },
+  {
+   "name": "wacc at zero debt",
+   "method": "coc.wacc",
+   "input": {
+    "cost_of_equity": "0.11",
+    "pre_tax_cost_of_debt": "0.05",
+    "tax_rate": "0.24",
+    "debt_to_equity": "0"
+   }
+  },
+  {
+   "name": "wacc, equity weight rounds to zero",
+   "method": "coc.wacc",
+   "input": {
+    "cost_of_equity": "0.11",
+    "pre_tax_cost_of_debt": "0.05",
+    "tax_rate": "0.24",
+    "debt_to_equity": "21000000000000000000000000000"
+   }
+  },
+  {
+   "name": "wacc, both weight forms",
+   "method": "coc.wacc",
+   "input": {
+    "cost_of_equity": "0.11",
+    "pre_tax_cost_of_debt": "0.05",
+    "tax_rate": "0.24",
+    "debt_to_equity": "0.25",
+    "debt_weight": "0.2"
+   }
+  },
+  {
+   "name": "wacc, no weight form",
+   "method": "coc.wacc",
+   "input": {
+    "cost_of_equity": "0.11",
+    "pre_tax_cost_of_debt": "0.05",
+    "tax_rate": "0.24"
+   }
+  },
+  {
+   "name": "wacc, negative D/E",
+   "method": "coc.wacc",
+   "input": {
+    "cost_of_equity": "0.11",
+    "pre_tax_cost_of_debt": "0.05",
+    "tax_rate": "0.24",
+    "debt_to_equity": "-0.1"
+   }
+  },
+  {
+   "name": "wacc, debt weight of one",
+   "method": "coc.wacc",
+   "input": {
+    "cost_of_equity": "0.11",
+    "pre_tax_cost_of_debt": "0.05",
+    "tax_rate": "0.24",
+    "debt_weight": "1"
+   }
+  },
+  {
+   "name": "wacc, every input error",
+   "method": "coc.wacc",
+   "input": {
+    "cost_of_equity": "0.11",
+    "pre_tax_cost_of_debt": "0.05",
+    "tax_rate": "1",
+    "debt_to_equity": "-1",
+    "debt_weight": "-0.5"
+   }
+  },
+  {
+   "name": "cost of equity, levered beta and defaults",
+   "method": "coc.cost_of_equity",
+   "input": {
+    "risk_free_rate": "0.03",
+    "equity_risk_premium": "0.055",
+    "levered_beta": "1.1"
+   }
+  },
+  {
+   "name": "cost of equity, relevered, every premium",
+   "method": "coc.cost_of_equity",
+   "input": {
+    "risk_free_rate": "0.03",
+    "equity_risk_premium": "0.055",
+    "relever": {
+     "unlevered_beta": "0.9",
+     "debt_to_equity": "0.5",
+     "tax_rate": "0.24",
+     "formula": "hamada",
+     "debt_beta": "0.1"
+    },
+    "country_risk_premium": "0.02",
+    "country_exposure": "0.5",
+    "size_premium": "0.01",
+    "specific_risk_premium": "0.015",
+    "specific_risk_justification": "  key person  "
+   }
+  },
+  {
+   "name": "cost of equity, justification with a zero premium",
+   "method": "coc.cost_of_equity",
+   "input": {
+    "risk_free_rate": "0.03",
+    "equity_risk_premium": "0.055",
+    "levered_beta": "1.1",
+    "specific_risk_premium": "0",
+    "specific_risk_justification": "none"
+   }
+  },
+  {
+   "name": "cost of equity, both beta forms",
+   "method": "coc.cost_of_equity",
+   "input": {
+    "risk_free_rate": "0.03",
+    "equity_risk_premium": "0.055",
+    "levered_beta": "1.1",
+    "relever": {
+     "unlevered_beta": "0.9",
+     "debt_to_equity": "0.5",
+     "tax_rate": "0.24",
+     "formula": "hamada"
+    }
+   }
+  },
+  {
+   "name": "cost of equity, no beta form",
+   "method": "coc.cost_of_equity",
+   "input": {
+    "risk_free_rate": "0.03",
+    "equity_risk_premium": "0.055"
+   }
+  },
+  {
+   "name": "cost of equity, relever out of range",
+   "method": "coc.cost_of_equity",
+   "input": {
+    "risk_free_rate": "0.03",
+    "equity_risk_premium": "0.055",
+    "relever": {
+     "unlevered_beta": "0.9",
+     "debt_to_equity": "-1",
+     "tax_rate": "1",
+     "formula": "hamada"
+    }
+   }
+  },
+  {
+   "name": "cost of equity, negative country premium",
+   "method": "coc.cost_of_equity",
+   "input": {
+    "risk_free_rate": "0.03",
+    "equity_risk_premium": "0.055",
+    "levered_beta": "1",
+    "country_risk_premium": "-0.01"
+   }
+  },
+  {
+   "name": "cost of equity, negative country exposure",
+   "method": "coc.cost_of_equity",
+   "input": {
+    "risk_free_rate": "0.03",
+    "equity_risk_premium": "0.055",
+    "levered_beta": "1",
+    "country_exposure": "-1"
+   }
+  },
+  {
+   "name": "cost of equity, specific premium without justification",
+   "method": "coc.cost_of_equity",
+   "input": {
+    "risk_free_rate": "0.03",
+    "equity_risk_premium": "0.055",
+    "levered_beta": "1",
+    "specific_risk_premium": "0.02"
+   }
+  },
+  {
+   "name": "cost of equity, blank justification",
+   "method": "coc.cost_of_equity",
+   "input": {
+    "risk_free_rate": "0.03",
+    "equity_risk_premium": "0.055",
+    "levered_beta": "1",
+    "specific_risk_premium": "0.02",
+    "specific_risk_justification": "  "
+   }
+  },
+  {
+   "name": "cost of equity, every input error",
+   "method": "coc.cost_of_equity",
+   "input": {
+    "risk_free_rate": "0.03",
+    "equity_risk_premium": "0.055",
+    "country_risk_premium": "-1",
+    "country_exposure": "-1",
+    "specific_risk_premium": "0.02",
+    "relever": {
+     "unlevered_beta": "0.9",
+     "debt_to_equity": "0.5",
+     "tax_rate": "-0.1",
+     "formula": "hamada"
+    }
+   }
+  },
+  {
+   "name": "cost of debt given",
+   "method": "coc.cost_of_debt",
+   "input": {
+    "tax_rate": "0.24",
+    "pre_tax_cost_of_debt": "0.05"
+   }
+  },
+  {
+   "name": "cost of debt from spread",
+   "method": "coc.cost_of_debt",
+   "input": {
+    "tax_rate": "0.24",
+    "risk_free_rate": "0.03",
+    "credit_spread": "0.02"
+   }
+  },
+  {
+   "name": "cost of debt, both forms",
+   "method": "coc.cost_of_debt",
+   "input": {
+    "tax_rate": "0.24",
+    "pre_tax_cost_of_debt": "0.05",
+    "risk_free_rate": "0.03"
+   }
+  },
+  {
+   "name": "cost of debt, spread only",
+   "method": "coc.cost_of_debt",
+   "input": {
+    "tax_rate": "0.24",
+    "credit_spread": "0.02"
+   }
+  },
+  {
+   "name": "cost of debt, no form and tax out of range",
+   "method": "coc.cost_of_debt",
+   "input": {
+    "tax_rate": "1.2"
+   }
+  },
+  {
+   "name": "peer betas, median",
+   "method": "coc.beta_peers",
+   "input": {
+    "peers": [
+     {
+      "name": "A",
+      "levered_beta": "1.2",
+      "debt_to_equity": "0.4",
+      "tax_rate": "0.24"
+     },
+     {
+      "name": "B",
+      "levered_beta": "0.9",
+      "debt_to_equity": "0.1",
+      "tax_rate": "0.3"
+     },
+     {
+      "name": "C",
+      "levered_beta": "1.5",
+      "debt_to_equity": "1.0",
+      "tax_rate": "0.25"
+     }
+    ],
+    "formula": "hamada",
+    "statistic": "median",
+    "target_debt_to_equity": "0.5",
+    "target_tax_rate": "0.24"
+   }
+  },
+  {
+   "name": "peer betas, mean, Harris-Pringle, debt beta",
+   "method": "coc.beta_peers",
+   "input": {
+    "peers": [
+     {
+      "name": "A",
+      "levered_beta": "1.2",
+      "debt_to_equity": "0.4",
+      "tax_rate": "0.24"
+     },
+     {
+      "name": "B",
+      "levered_beta": "0.9",
+      "debt_to_equity": "0.1",
+      "tax_rate": "0.3"
+     },
+     {
+      "name": "C",
+      "levered_beta": "1.5",
+      "debt_to_equity": "1.0",
+      "tax_rate": "0.25"
+     }
+    ],
+    "formula": "harris_pringle",
+    "statistic": "mean",
+    "target_debt_to_equity": "0.5",
+    "target_tax_rate": "0.24",
+    "debt_beta": "0.1"
+   }
+  },
+  {
+   "name": "peer betas, no peers",
+   "method": "coc.beta_peers",
+   "input": {
+    "peers": [],
+    "formula": "hamada",
+    "statistic": "median",
+    "target_debt_to_equity": "0.5",
+    "target_tax_rate": "0.24"
+   }
+  },
+  {
+   "name": "peer betas, every input error",
+   "method": "coc.beta_peers",
+   "input": {
+    "peers": [
+     {
+      "name": "A",
+      "levered_beta": "1",
+      "debt_to_equity": "-1",
+      "tax_rate": "1"
+     },
+     {
+      "name": "B",
+      "levered_beta": "1",
+      "debt_to_equity": "0.2",
+      "tax_rate": "0.2"
+     }
+    ],
+    "formula": "hamada",
+    "statistic": "median",
+    "target_debt_to_equity": "0.5",
+    "target_tax_rate": "1"
+   }
+  },
+  {
+   "name": "irr, default guess",
+   "method": "tvm.irr",
+   "input": {
+    "cash_flows": [
+     "-100",
+     "60",
+     "60"
+    ]
+   }
+  },
+  {
+   "name": "irr, guess given",
+   "method": "tvm.irr",
+   "input": {
+    "cash_flows": [
+     "-100",
+     "60",
+     "60"
+    ],
+    "guess": "0.2"
+   }
+  },
+  {
+   "name": "irr, guess outside the domain and no sign change",
+   "method": "tvm.irr",
+   "input": {
+    "cash_flows": [
+     "100",
+     "60"
+    ],
+    "guess": "-1"
+   }
+  },
+  {
+   "name": "xirr, monthly compounding",
+   "method": "tvm.xirr",
+   "input": {
+    "cash_flows": [
+     {
+      "date": "2024-01-01",
+      "amount": "-1000"
+     },
+     {
+      "date": "2024-07-01",
+      "amount": "300"
+     },
+     {
+      "date": "2025-01-01",
+      "amount": "800"
+     }
+    ],
+    "compounding": "monthly"
+   }
+  },
+  {
+   "name": "xirr, guess outside the monthly domain",
+   "method": "tvm.xirr",
+   "input": {
+    "cash_flows": [
+     {
+      "date": "2024-01-01",
+      "amount": "-1000"
+     },
+     {
+      "date": "2025-01-01",
+      "amount": "1100"
+     }
+    ],
+    "compounding": "monthly",
+    "guess": "-12"
+   }
+  },
+  {
+   "name": "xirr, flows that net to one sign",
+   "method": "tvm.xirr",
+   "input": {
+    "cash_flows": [
+     {
+      "date": "2024-01-01",
+      "amount": "-100"
+     },
+     {
+      "date": "2024-01-01",
+      "amount": "50"
+     },
+     {
+      "date": "2025-01-01",
+      "amount": "-10"
+     }
+    ]
+   }
+  }
+ ]
+}

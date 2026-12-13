@@ -1,0 +1,44 @@
+# Italian release notes (ADR 0011). towncrier builds RELEASE_NOTES.it.md from the translated
+# fragments in changes/it/, which carry the same file names as the English fragments in
+# changes/. Run from the repository root with `--dir .`, because towncrier otherwise resolves
+# `directory` and `filename` against the folder of this file:
+#
+#     uv run towncrier build --config i18n/it.towncrier.toml --dir . --version X.Y.Z --yes
+#
+# Title, issue link, marker and fragment types are the same as the English configuration in
+# pyproject.toml (python/tests/scripts/test_release_note_languages.py checks it); only the
+# section names are translated.
+[tool.towncrier]
+name = "Fairmark"
+directory = "changes/it"
+filename = "RELEASE_NOTES.it.md"
+start_string = "<!-- release notes start -->\n"
+title_format = "## Fairmark {version} — {project_date}"
+issue_format = "[#{issue}](https://github.com/salvo8519/fairmark/issues/{issue})"
+underlines = ["", "", ""]
+wrap = false
+
+[[tool.towncrier.type]]
+directory = "breaking"
+name = "Azioni richieste"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "numerical"
+name = "Risultati che cambiano"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "feature"
+name = "Novità"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "improvement"
+name = "Miglioramenti"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "fix"
+name = "Correzioni"
+showcontent = true

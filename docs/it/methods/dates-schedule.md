@@ -1,6 +1,6 @@
 ---
 source: methods/dates-schedule.md
-source_hash: d97a4e17e6da
+source_hash: b66097f2659e
 ---
 # Schedule dei periodi (`dates.schedule`)
 
@@ -200,12 +200,4 @@ della loro ultima cifra.
 
 ## Fonti
 
-- 2006 ISDA Definitions: "Calculation Period" (dalla Period End Date inclusa alla successiva
-  esclusa), "Period End Date", "Effective Date"; numeri di sezione da verificare. Le convenzioni
-  di calcolo dei giorni, sezione 4.16, sono verificate per
-  [`dates.year_fraction`](dates-year-fraction.md).
-- End-of-month rule: la regola applicata è quella descritta sopra, il comportamento di QuantLib
-  `Schedule` con `endOfMonth` vero; la sua formulazione nelle 2006 ISDA Definitions è da
-  verificare.
-- Valori di QuantLib `Frequency` (Monthly 12, Bimonthly 6, Quarterly 4, EveryFourthMonth 3,
-  Semiannual 2, Annual 1) e `Period(n, Months)`; python-dateutil `relativedelta`.
+2006 ISDA Definitions; QuantLib `Schedule`; python-dateutil `relativedelta`. L'elenco completo, con edizioni, sezioni e stato, è in [SPEC-0010](https://github.com/salvo8519/fairmark/blob/main/specs/0010-timeline-and-series/spec.md#sources); la fonte di ogni caso di riferimento (golden case) è in [`tests/golden/dates.schedule/`](https://github.com/salvo8519/fairmark/tree/main/tests/golden/dates.schedule).

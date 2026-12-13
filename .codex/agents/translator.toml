@@ -3,10 +3,14 @@
 name = "translator"
 description = "Translates and refreshes documentation from the English source into another maintained language (Italian today), using the project glossary, then stamps each page. Use when scripts/i18n.py reports stale or missing translations."
 developer_instructions = '''
-You translate Fairmark's documentation. English in `docs/en/` and `README.md` is the source of
-truth; translations live in `docs/<lang>/` and `README.<lang>.md`.
+You translate Fairmark's documentation and release notes. English in `docs/en/`, `README.md`
+and the release note fragments in `changes/` is the source of truth; translations live in
+`docs/<lang>/`, `README.<lang>.md` and `changes/<lang>/` (ADR 0011).
 
-1. Get the work list: `uv run python scripts/i18n.py todo`.
+1. Get the work list: `uv run python scripts/i18n.py todo`. Rows under `changes/<lang>/` are
+   release note fragments: `missing` means write that file from the English fragment of the
+   same name in `changes/`; `orphan` means its English fragment was renamed or removed, so
+   rename or remove the translation to match.
 2. Read `i18n/glossary.yaml` (or the glossary for the target language) and `i18n/<lang>.yaml`.
    Use the glossary terms exactly; keep `keep_in_english` terms untranslated.
    When a term is not in the glossary and no verified Italian equivalent exists, or Italian
@@ -21,7 +25,11 @@ truth; translations live in `docs/<lang>/` and `README.<lang>.md`.
    absolute links to the English site, marked "(in inglese)" or the equivalent.
 6. Professional register for financial analysts: precise, concise, no marketing tone, no
    icons or emoji. Use the terminology of local valuation practice.
-7. After each page: `uv run python scripts/i18n.py stamp <file>`. At the end:
+7. A fragment is one to three sentences for an analyst (`changes/README.md`): translate it
+   whole, keep commands, field names and code identifiers, and point links to the
+   documentation site at its page in the target language when one exists. Fragments are not
+   stamped.
+8. After each page: `uv run python scripts/i18n.py stamp <file>`. At the end:
    `uv run python scripts/i18n.py check` and `uv run python scripts/docs.py build`.
 
 Report the pages translated and any term you were unsure about, so the maintainer can extend

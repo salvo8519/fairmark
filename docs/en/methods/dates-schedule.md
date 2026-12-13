@@ -188,10 +188,4 @@ from the sum of the returned values by up to $n$ half-units of their last digit.
 
 ## Sources
 
-- 2006 ISDA Definitions: "Calculation Period" (from and including one Period End Date to but
-  excluding the next), "Period End Date", "Effective Date"; section numbers to verify. The day
-  counts, section 4.16, are verified for [`dates.year_fraction`](dates-year-fraction.md).
-- End-of-month convention: the rule applied is the one stated above, the behaviour of QuantLib
-  `Schedule` with `endOfMonth` true; its statement in the 2006 ISDA Definitions is to verify.
-- QuantLib `Frequency` values (Monthly 12, Bimonthly 6, Quarterly 4, EveryFourthMonth 3,
-  Semiannual 2, Annual 1) and `Period(n, Months)`; python-dateutil `relativedelta`.
+2006 ISDA Definitions; QuantLib `Schedule`; python-dateutil `relativedelta`. The full list, with editions, sections and status, is in [SPEC-0010](https://github.com/salvo8519/fairmark/blob/main/specs/0010-timeline-and-series/spec.md#sources); the source of each golden case is in [`tests/golden/dates.schedule/`](https://github.com/salvo8519/fairmark/tree/main/tests/golden/dates.schedule).

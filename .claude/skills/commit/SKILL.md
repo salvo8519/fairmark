@@ -24,7 +24,8 @@ preferred review language (default: English, no translation).
    - a faithful translation of subject and body;
    - a short summary of the files changed.
 4. If the change is visible to users and has no fragment yet, propose one in `changes/`
-   (`changes/README.md`), in plain language for analysts, and show its translation too.
+   (`changes/README.md`), in plain language for analysts, with its translation in
+   `changes/<lang>/` under the same name for each `i18n/<lang>.towncrier.toml`.
 5. Validate the message: `python scripts/conventions.py commit-msg <message file>`
    (after adding the sign-off line), then commit only after the maintainer approves:
    `git commit -s -F <message file>`.

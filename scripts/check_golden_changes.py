@@ -9,17 +9,11 @@ to compute and need explicit maintainer review.
 from __future__ import annotations
 
 import argparse
-import subprocess
 import sys
 from pathlib import Path
 
 import yaml
-
-
-def git(*args: str) -> str:
-    return subprocess.run(
-        ["git", *args], capture_output=True, text=True, check=True, encoding="utf-8"
-    ).stdout
+from _common import git
 
 
 def main() -> None:

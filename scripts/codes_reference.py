@@ -32,8 +32,8 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from _common import ROOT
 
-ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
 I18N = ROOT / "i18n"
 NAME = "codes"

@@ -11,14 +11,11 @@ from __future__ import annotations
 
 import argparse
 import json
-import subprocess
 import time
-from pathlib import Path
 from typing import Any
 
-import yaml
+from _common import ROADMAP, GhApiError, gh_api, gh_pages, load_roadmap
 
-ROADMAP = Path(__file__).resolve().parents[1] / "roadmap" / "roadmap.yaml"
 # Day-to-day changes go through scripts/roadmap.py (new, sync, check); this script only
 # bootstraps a repository from scratch.
 TAG_LABELS = {
@@ -34,22 +31,20 @@ class GitHub:
         self.repo, self.dry_run = repo, dry_run
 
     def api(self, method: str, path: str, **fields: Any) -> Any:
+        """Call `repos/<repo>/<path>`, three attempts; a GET reads every page of a list."""
         if self.dry_run and method != "GET":
             print(f"[dry-run] {method} {path} {json.dumps(fields)[:120]}")
             return {"number": 0, "id": 0}
-        cmd = ["gh", "api", "-X", method, f"repos/{self.repo}/{path}", "--input", "-"]
-        if method == "GET":
-            cmd = ["gh", "api", "--paginate", f"repos/{self.repo}/{path}"]
+        url = f"repos/{self.repo}/{path}"
         for attempt in range(3):
-            out = subprocess.run(
-                cmd, input=json.dumps(fields), capture_output=True, text=True, encoding="utf-8"
-            )
-            if out.returncode == 0:
-                break
-            time.sleep(2 * (attempt + 1))
-        else:
-            raise RuntimeError(f"{method} {path} failed: {out.stderr.strip()}")
-        return json.loads(out.stdout) if out.stdout.strip() else None
+            try:
+                if method == "GET":
+                    return gh_pages(url)
+                return gh_api(url, method, payload=fields)
+            except GhApiError as err:
+                failure = err
+                time.sleep(2 * (attempt + 1))
+        raise RuntimeError(f"{method} {path} failed: {failure.stderr.strip()}")
 
 
 def main() -> None:
@@ -59,17 +54,15 @@ def main() -> None:
     args = parser.parse_args()
 
     gh = GitHub(args.repo, args.dry_run)
-    roadmap = yaml.safe_load(ROADMAP.read_text(encoding="utf-8"))
+    roadmap = load_roadmap(ROADMAP)
 
-    existing_labels = {lbl["name"] for lbl in gh.api("GET", "labels?per_page=100")}
+    existing_labels = {lbl["name"] for lbl in gh.api("GET", "labels")}
     for lbl in roadmap["labels"]:
         if lbl["name"] not in existing_labels:
             gh.api("POST", "labels", name=lbl["name"], color=lbl["color"])
 
-    milestones = {
-        m["title"]: m["number"] for m in gh.api("GET", "milestones?state=all&per_page=100")
-    }
-    issues = {i["title"]: i for i in gh.api("GET", "issues?state=all&per_page=100")}
+    milestones = {m["title"]: m["number"] for m in gh.api("GET", "milestones?state=all")}
+    issues = {i["title"]: i for i in gh.api("GET", "issues?state=all")}
 
     for ms in roadmap["milestones"]:
         if ms["title"] not in milestones:

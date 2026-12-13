@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use rust_decimal::Decimal;
 
 use super::input::{Maturing, StatutoryBalanceSheet, StatutoryIncomeStatement};
+use super::partial::Partial;
 use crate::error::{FairmarkError, Reconciliation, Result};
 use crate::num;
 
@@ -145,6 +146,49 @@ impl Checks {
             },
         )))
     }
+}
+
+/// How a reclassified statement derives its totals (R5): where its formulas are written, and
+/// the fix of `FM-E026` when a total given differs from its derivation.
+pub(crate) struct Derivation {
+    /// The appendix of the spec that writes the formulas, for example `Appendix B.1`.
+    pub formulas: &'static str,
+    /// The fix of `FM-E026`.
+    pub fix: &'static str,
+}
+
+/// A total of a reclassified statement, given, derived by its formula (`by`), or both: the
+/// given total is checked exactly against its derived value (`relation`) and prevails when both
+/// exist. Returns the amount and the pointers it was read from: the total's when given, else
+/// its components' (`components`), so that a relation names only items given.
+pub(crate) fn given_or_derived(
+    checks: &mut Checks,
+    by: &Derivation,
+    relation: &'static str,
+    name: &str,
+    given: (Option<Decimal>, String),
+    derived: &Partial,
+    components: Vec<String>,
+) -> Result<(Partial, Vec<String>)> {
+    checks.equal(
+        relation,
+        Side::new(name.to_owned(), vec![given.1.clone()], given.0),
+        Side::new(
+            format!("{name} derived by {}", by.formulas),
+            components.clone(),
+            derived.value(),
+        ),
+        by.fix,
+    )?;
+    Ok(match given.0 {
+        Some(v) => (Partial::Known(v), vec![given.1]),
+        None if derived.is_known() => (derived.clone(), components),
+        // The total given first, then the ways to derive it (SPEC-0014 audit N1).
+        None => (
+            Partial::or_derived(&Partial::lacking(given.1.clone()), derived),
+            vec![given.1],
+        ),
+    })
 }
 
 fn quoted(pointers: &[String]) -> String {

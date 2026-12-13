@@ -39,8 +39,8 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from _common import ROOT, load_script
 
-REPO = Path(__file__).resolve().parents[1]
 GOLDEN = Path("tests/golden")
 SPEC_DIR = Path("specs/0013-golden-values-schema-shape")
 PLAN = SPEC_DIR / "golden-migration.json"
@@ -86,23 +86,7 @@ RANKED_LISTS = {"ranking"}
 # ---------------------------------------------------------------- pointers and schemas
 
 
-def _schema_helpers() -> Any:
-    """`scripts/golden_schema.py`, loaded from beside this file however this file was loaded."""
-    import importlib.util
-
-    if "golden_schema" in sys.modules:
-        return sys.modules["golden_schema"]
-    spec = importlib.util.spec_from_file_location(
-        "golden_schema", Path(__file__).with_name("golden_schema.py")
-    )
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    sys.modules["golden_schema"] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-gs = _schema_helpers()
+gs = load_script("golden_schema")
 tokens = gs.tokens
 pointer_of = gs.pointer_of
 resolve = gs.resolve
@@ -310,7 +294,7 @@ def lists_never_filled(cases: dict[str, tuple[dict[str, Any], dict[str, Any]]]) 
 
 def cmd_inventory(args: argparse.Namespace) -> int:
     root = Path(args.root)
-    schemas = Schemas(REPO)
+    schemas = Schemas(ROOT)
     cases = {}
     for path in golden_files(root):
         case = load(path)
@@ -778,22 +762,22 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("inventory")
-    p.add_argument("--root", default=str(REPO))
+    p.add_argument("--root", default=str(ROOT))
     p.add_argument("--markdown")
     p.add_argument("--json")
     p = sub.add_parser("list")
-    p.add_argument("--root", default=str(REPO))
-    p.add_argument("--plan", default=str(REPO / PLAN))
+    p.add_argument("--root", default=str(ROOT))
+    p.add_argument("--plan", default=str(ROOT / PLAN))
     p.add_argument("--markdown")
     p = sub.add_parser("apply")
     p.add_argument("files", nargs="+")
-    p.add_argument("--root", default=str(REPO))
-    p.add_argument("--plan", default=str(REPO / PLAN))
+    p.add_argument("--root", default=str(ROOT))
+    p.add_argument("--plan", default=str(ROOT / PLAN))
     p = sub.add_parser("verify")
     p.add_argument("files", nargs="*")
-    p.add_argument("--root", default=str(REPO))
-    p.add_argument("--base-root", default=str(REPO))
-    p.add_argument("--plan", default=str(REPO / PLAN))
+    p.add_argument("--root", default=str(ROOT))
+    p.add_argument("--base-root", default=str(ROOT))
+    p.add_argument("--plan", default=str(ROOT / PLAN))
     args = parser.parse_args(argv)
     return {"inventory": cmd_inventory, "list": cmd_list, "apply": cmd_apply, "verify": cmd_verify}[
         args.cmd

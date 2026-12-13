@@ -43,9 +43,9 @@ class FakeGitHub:
     def api(self, method: str, path: str, **fields: Any) -> Any:
         if method == "GET":
             return {
-                "labels?per_page=100": [{"name": "epic"}],
-                "milestones?state=all&per_page=100": [],
-                "issues?state=all&per_page=100": [{"title": "Existing task", "number": 7}],
+                "labels": [{"name": "epic"}],
+                "milestones?state=all": [],
+                "issues?state=all": [{"title": "Existing task", "number": 7}],
             }[path]
         self.writes.append((method, path, fields))
         self.number += 1

@@ -24,7 +24,7 @@ reviews. For each pull request also read, with `gh api`:
 | Golden cases | existing expected values unchanged, or label `numerical-change` and a `Numerical-change:` trailer |
 | Contracts | `schemas/` changes are additive, or label `breaking-change` |
 | Documentation | `scripts/docs_sync.py impact --base origin/main` on the pull request head |
-| Release note | a fragment in `changes/`, or label `no-release-note` |
+| Release note | a fragment in `changes/` with its translation in `changes/<lang>/` (or label `translation-pending`), or label `no-release-note` |
 | Size and scope | one concern; flag unrelated files and diffs above about 600 changed lines |
 | Overlaps | other open pull requests touching the same files (merge-order risk) |
 

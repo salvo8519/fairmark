@@ -6,6 +6,7 @@ import datetime as dt
 from typing import Any
 
 import pytest
+from _common import GhApiError
 from conftest import load_script
 
 pq = load_script("pr_queue")
@@ -45,14 +46,18 @@ class FakeGitHub:
         self.behind, self.failures, self.drafts = behind, failures, set(drafts)
         self.calls: list[tuple[str, str, dict[str, str]]] = []
 
-    def __call__(self, path: str, method: str = "GET", **fields: str) -> Any:
-        self.calls.append((method, path, fields))
+    def __call__(
+        self, path: str, method: str = "GET", *, fields: dict[str, str] | None = None
+    ) -> Any:
+        self.calls.append((method, path, fields or {}))
         if path.startswith(f"repos/{REPO}/pulls?"):
             return [{"number": n, "draft": n in self.drafts} for n in self.pulls]
         if path.endswith("/update-branch"):
             if int(path.split("/pulls/")[1].split("/")[0]) in self.refuse:
-                raise pq.subprocess.CalledProcessError(
-                    1, ["gh"], stderr="gh: refusing to allow a GitHub App to update workflows\n"
+                raise GhApiError(
+                    ["-X", method, path],
+                    1,
+                    "gh: refusing to allow a GitHub App to update workflows\n",
                 )
             return {"message": "Updating pull request branch."}
         if path.startswith(f"repos/{REPO}/pulls/"):
@@ -83,7 +88,7 @@ def github(monkeypatch: pytest.MonkeyPatch) -> FakeGitHub:
         failures={"sha3": ["Python 3.12", "Python 3.12"], "sha1": []},
         drafts={6},
     )
-    monkeypatch.setattr(pq, "_gh", fake)
+    monkeypatch.setattr(pq, "gh_api", fake)
     return fake
 
 
@@ -147,7 +152,7 @@ def test_a_refused_update_is_logged_and_the_others_continue(
     fake = FakeGitHub(
         pulls=[pull(7), pull(8)], behind={"sha7": 1, "sha8": 1}, failures={}, refuse={7}
     )
-    monkeypatch.setattr(pq, "_gh", fake)
+    monkeypatch.setattr(pq, "gh_api", fake)
     log, refused = pq.update(REPO, pq.queue(REPO, NOW, 3), None, apply=True)
     assert refused == 1
     assert log == [
@@ -161,7 +166,7 @@ def test_a_refused_update_is_logged_and_the_others_continue(
 
 def test_only_pull_requests_into_main_are_updated(monkeypatch: pytest.MonkeyPatch) -> None:
     fake = FakeGitHub(pulls=[pull(9, base="release/v1")], behind={"sha9": 2}, failures={})
-    monkeypatch.setattr(pq, "_gh", fake)
+    monkeypatch.setattr(pq, "gh_api", fake)
     log, _ = pq.update(REPO, pq.queue(REPO, NOW, 3), None, apply=True)
     assert log == ["#9: targets release/v1, not main; not updated"]
     assert not [c for c in fake.calls if c[0] == "PUT"]
@@ -175,13 +180,3 @@ def test_fail_on_stale_exit_code(
     assert pq.main(["list", "--repo", REPO, "--fail-on-stale"]) == 1
     assert pq.main(["list", "--repo", REPO, "--stale-days", "60", "--fail-on-stale"]) == 0
     capsys.readouterr()
-
-
-def test_origin_repo(monkeypatch: pytest.MonkeyPatch) -> None:
-    class Done:
-        stdout = "git@github.com:salvo8519/fairmark.git\n"
-
-    monkeypatch.setattr(pq.subprocess, "run", lambda *a, **k: Done())
-    assert pq.origin_repo() == "salvo8519/fairmark"
-    Done.stdout = "https://github.com/salvo8519/fairmark\n"
-    assert pq.origin_repo() == "salvo8519/fairmark"

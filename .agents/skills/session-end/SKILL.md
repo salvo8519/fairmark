@@ -17,8 +17,11 @@ to GitHub is in English, without icons. Never merge: merging is the maintainer's
    `roadmap/roadmap.yaml` and run `uv run python scripts/roadmap.py render`: merging closes the
    issue, and the file must already say so. CI checks it (`roadmap.py check --pr-body`).
 4. **Release note.** If users can see the change and no fragment exists, write one in
-   `changes/` (`<issue>.<type>.md`, plain language for analysts, see `changes/README.md`).
-   Otherwise the pull request gets the label `no-release-note`.
+   `changes/` (`<issue>.<type>.md`, plain language for analysts, see `changes/README.md`),
+   and its translation with the same name in `changes/<lang>/` for each
+   `i18n/<lang>.towncrier.toml`, with `i18n/glossary.yaml`; if you cannot translate it, label
+   the pull request `translation-pending`. Otherwise the pull request gets the label
+   `no-release-note`.
 5. **Journal.** Write `.agents/journal/<YYYY-MM-DD>-<branch-slug>.md` from `_template.md`:
    what is done (with hashes), what is half done and where, decisions, open questions and the
    very next step. Facts only, no client data.

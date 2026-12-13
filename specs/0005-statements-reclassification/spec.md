@@ -655,6 +655,25 @@ Every golden case compares exactly (tolerance 0).
 | Non-recurring items | `non_recurring_result` | componenti non ricorrenti | Art. 2427 n. 13 (V9); OIC 12 (V12) | verified |
 | Write-downs | `write_downs` | svalutazioni | Art. 2425 B10, D19; OIC 12 (V12) | verified |
 
+## Sources
+Every source used by `statements.reorganise` (ADR 0018). The methodology page carries one line
+naming the principal references and links here; the evidence of each case is in the `source`
+field of the golden cases in `tests/golden/statements.reorganise/`. The detail and status of
+each item are in "Sources verified (2026-11-08)" and "Sources to verify" below, by V number.
+
+| Source | Edition, section | Supports | Status |
+| --- | --- | --- | --- |
+| Civil Code | art. 2423-ter (V2), 2424 (V3), 2425 (V5) | statutory layouts and comparatives; Appendix A | to verify (sources to verify, item 1 and 2) |
+| Civil Code | art. 2435-bis (V7), 2435-ter (V8) | abridged layout and micro-entities | verified |
+| Civil Code | art. 2427, paragraph 1, n. 13 (V9, part) | items of exceptional size or incidence | verified |
+| IFRS 18 *Presentation and Disclosure in Financial Statements* (effective 2027) (V32) | paragraph 69(a), "operating profit or loss"; "profit or loss before financing and income taxes"; paragraphs 53(a), 54(a), equity-accounted investments in the investing category | subtotals of the income statement | verified; other paragraph numbers to verify |
+| Banca d'Italia, financial stability analysis of firms (V30) | publication and page to verify | use of MOL and EBITDA, not defined there; the definition of EBITDA is Decision 8 | verified in part |
+| EBA/GL/2020/06 (V23) | Annex 3 | EBITDA among the metrics for credit granting, not defined there | verified |
+| OIC 12 (V12) | revised December 2016 after D.Lgs. 139/2015 | presentation of the statements; leases and the financial method; own shares deducted from equity from 2016 | verified; paragraph numbers to verify |
+| ESMA32-382-1138 and Consob, Richiamo di attenzione n. 5/21 (V15) | guideline 39, paragraphs 175 to 186 (leases in financial debt, paragraph 180) | net financial indebtedness; where Fairmark differs, the page section "Against the ESMA table" | verified |
+| Koller, Goedhart, Wessels, *Valuation* (V25) | "Reorganizing the financial statements"; edition to verify | the operating and financing reorganisation | to verify (edition) |
+| This spec, SPEC-0007, SPEC-0001 | decisions 1 to 18; the maintainer's decisions D1 to D6 of 2026-11-08 and E1 to E7, P1 to P5 of 2026-11-09; SPEC-0007 (net financial position); SPEC-0001 Decision 21 (bridge items and `MeasurementBasis`) | every number and identifier | approved |
+
 ## Sources verified (2026-11-08)
 Recorded as verified by the coordinator on 2026-11-08; numbers not stated are still to verify.
 
