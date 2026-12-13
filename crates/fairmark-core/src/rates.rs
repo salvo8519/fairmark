@@ -513,6 +513,97 @@ mod tests {
         );
     }
 
+    /// The compoundings with more than one period a year, and their periods.
+    const PERIODIC: [(Compounding, i128); 5] = [
+        (Compounding::SemiAnnual, 2),
+        (Compounding::FourMonthly, 3),
+        (Compounding::Quarterly, 4),
+        (Compounding::Bimonthly, 6),
+        (Compounding::Monthly, 12),
+    ];
+
+    /// `-m + units × 10^-scale`, built from its parts and never read from text. The finest
+    /// scale that holds a number next to `-m` is 28 for m up to 6 and 27 for m = 12, because a
+    /// decimal has 96 bits of digits (about 7.9 × 10^28).
+    fn next_to_minus(m: i128, units: i128) -> Decimal {
+        let scale = if m < 7 { 28 } else { 27 };
+        Decimal::from_i128_with_scale(-m * 10_i128.pow(scale) + units, scale)
+    }
+
+    /// Whether the domain check refuses the rate: the code is `FM-E003`.
+    fn refused_as_out_of_domain(rate: Decimal, compounding: Compounding) -> bool {
+        matches!(
+            growth_factor(rate, compounding, Decimal::ZERO),
+            Err(e) if e.code() == "FM-E003"
+        )
+    }
+
+    /// SPEC-0015 R1, AC1: a rate just above -m is inside the domain, whatever 1 + rate / m
+    /// rounds to. It is never refused with `FM-E003`, whose message says that the rate must be
+    /// greater than -m, which it is.
+    #[test]
+    fn ac1_a_rate_just_above_minus_m_is_never_refused_as_out_of_domain() {
+        for (compounding, m) in PERIODIC {
+            for units in 1..=(2 * m) {
+                let rate = next_to_minus(m, units);
+                assert!(rate > Decimal::from(-m), "{rate}");
+                assert!(
+                    !refused_as_out_of_domain(rate, compounding),
+                    "{compounding:?}: {rate} is greater than -{m} and was refused with FM-E003"
+                );
+            }
+        }
+    }
+
+    /// SPEC-0015 R1, AC1: -m and every rate below it are refused with `FM-E003`.
+    #[test]
+    fn ac1_minus_m_and_every_rate_below_it_are_refused_as_out_of_domain() {
+        for (compounding, m) in PERIODIC {
+            let mut outside = vec![
+                Decimal::from(-m),
+                Decimal::from(-m - 1),
+                Decimal::from(-1000 * m),
+            ];
+            outside.extend((-(2 * m)..=0).map(|units| next_to_minus(m, units)));
+            for rate in outside {
+                assert!(
+                    refused_as_out_of_domain(rate, compounding),
+                    "{compounding:?}: {rate} is not greater than -{m} and was not refused"
+                );
+            }
+        }
+    }
+
+    /// SPEC-0015 R1, AC1: the verdict equals the exact comparison `rate > -m` on a ladder of
+    /// rates on both sides of the bound, at every distance from 10^-28 to 1.
+    #[test]
+    fn ac1_the_domain_verdict_equals_the_exact_comparison() {
+        for (compounding, m) in PERIODIC {
+            let bound = Decimal::from(-m);
+            for exponent in 0..=27_u32 {
+                for sign in [-1_i128, 1] {
+                    for digit in [1_i128, 4, 5, 6, 9] {
+                        let units = sign * digit * 10_i128.pow(exponent);
+                        let rate = next_to_minus(m, units);
+                        assert_eq!(
+                            refused_as_out_of_domain(rate, compounding),
+                            rate <= bound,
+                            "{compounding:?}: {rate} against the bound {bound}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// SPEC-0015 R1: continuous compounding has no bound.
+    #[test]
+    fn ac1_a_continuous_rate_is_never_refused_as_out_of_domain() {
+        for rate in ["-1", "-12", "-66", "-100", "-1000000"] {
+            assert!(!refused_as_out_of_domain(d(rate), Compounding::Continuous));
+        }
+    }
+
     #[test]
     fn rate_below_minus_m_is_rejected() {
         assert!(growth_factor(d("-1"), Compounding::Annual, d("1")).is_err());

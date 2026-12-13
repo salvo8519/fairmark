@@ -1,6 +1,10 @@
 //! Every `FM-E003` names the rate by its JSON pointer and states the rule that applies to it
 //! (issue #174, SPEC-0001 R27): one plus the rate per period, or per compounding period, must
 //! be positive.
+//!
+//! SPEC-0015 R2 and R4 (issue #217): a rate inside its domain whose base or whose growth over
+//! one year is below the precision of a decimal is `FM-E008` at the rate, never `FM-E003`,
+//! never `FM-E012` and never the boundary rate of the target domain.
 
 use fairmark_core::run;
 use serde_json::{json, Value};
@@ -133,4 +137,222 @@ fn limited_horizon_names_the_rate() {
         "/rate",
         &["is -1"],
     );
+}
+
+// ------------------------------------------------- SPEC-0015: rates at the precision limit
+
+/// The JSON report of the error `method` must raise on `input`.
+fn report(method: &str, input: &Value) -> Value {
+    let err = run(method, &input.to_string()).expect_err("the input must be refused");
+    serde_json::to_value(err.to_report()).unwrap()
+}
+
+/// A loan in rate form (a) with annual payments: the input measured by task T1 of SPEC-0015.
+fn loan_form_a(rate: &str, compounding: &str) -> Value {
+    json!({
+        "principal": "1000", "rate": rate, "compounding": compounding,
+        "payment_frequency": "annual", "number_of_instalments": 5, "timing": "ordinary"
+    })
+}
+
+/// The report of plan section A for a rate at the precision limit: `FM-E008` at `/rate`,
+/// `reason` `range`, the pointers and `expected` of the contract, the parts of the message
+/// and of the fix that carry the meaning, and one entry in `errors`.
+fn assert_precision_report(
+    r: &Value,
+    pointers: [&str; 2],
+    expected: &str,
+    message_parts: &[&str],
+    fix_parts: &[&str],
+) {
+    assert_eq!(r["code"], "FM-E008", "{r}");
+    assert_eq!(r["pointer"], "/rate", "{r}");
+    assert_eq!(r["reason"], "range", "{r}");
+    assert_eq!(r["pointers"], json!(pointers), "{r}");
+    assert_eq!(r["expected"], json!([expected]), "{r}");
+    let message = r["message"].as_str().unwrap();
+    for part in message_parts {
+        assert!(message.contains(part), "missing {part:?} in: {message}");
+    }
+    let fix = r["fix"].as_str().unwrap_or_default();
+    for part in fix_parts {
+        assert!(fix.contains(part), "missing {part:?} in the fix: {fix}");
+    }
+    assert_eq!(r["errors"].as_array().unwrap().len(), 1, "{r}");
+}
+
+/// The R2 report for `rate`, inside the domain of `m` compounding periods a year.
+fn assert_base_below_precision(r: &Value, rate: &str, m: u32, pointers: [&str; 2]) {
+    assert_precision_report(
+        r,
+        pointers,
+        &format!("a rate whose base 1 + rate / {m} is at least 10^-28"),
+        &[
+            &format!("`/rate` is {rate}"),
+            &format!("it is greater than -{m}"),
+            &format!("1 + rate / {m} is smaller than a decimal can hold"),
+            "28 decimal places",
+        ],
+        &["raise the rate", &format!("-{m}")],
+    );
+}
+
+const GROWTH_EXPECTED: &str = "a rate whose growth over one year is at least 10^-28";
+
+/// The R4 report (decision D3) for a given rate whose growth over one year is 0 as a decimal.
+fn assert_growth_below_precision(r: &Value, rate: &str, pointers: [&str; 2]) {
+    assert_precision_report(
+        r,
+        pointers,
+        GROWTH_EXPECTED,
+        &[
+            &format!("`/rate` is {rate}"),
+            "its growth over one year is smaller than a decimal can hold",
+            "28 decimal places",
+            "only through the finite precision",
+        ],
+        &["raise the rate", "no equivalent rate"],
+    );
+}
+
+/// Whether a report is the R4 report, by its contract field.
+fn is_growth_report(r: &Value) -> bool {
+    r["code"] == "FM-E008" && r["expected"] == json!([GROWTH_EXPECTED])
+}
+
+/// SPEC-0015 R2, AC2: 1 + rate / m rounds to 0 for these rates, which are greater than -m.
+/// 1/6 and 1/4 of 10^-28 are below half a unit of the 28th decimal place.
+#[test]
+fn ac2_rates_convert_reports_a_base_below_the_precision() {
+    for (rate, from, m) in [
+        ("-5.9999999999999999999999999999", "bimonthly", 6),
+        ("-5.9999999999999999999999999998", "bimonthly", 6),
+        ("-3.9999999999999999999999999999", "quarterly", 4),
+        ("-2.9999999999999999999999999999", "four_monthly", 3),
+    ] {
+        for to in ["annual", "monthly", "continuous"] {
+            let r = report(
+                "rates.convert",
+                &json!({"rate": rate, "from": from, "to": to}),
+            );
+            assert_base_below_precision(&r, rate, m, ["/rate", "/from"]);
+        }
+    }
+}
+
+#[test]
+fn ac2_xnpv_reports_a_base_below_the_precision() {
+    let rate = "-3.9999999999999999999999999999";
+    let r = report(
+        "tvm.xnpv",
+        &json!({"rate": rate, "compounding": "quarterly", "cash_flows": dated_flows()}),
+    );
+    assert_base_below_precision(&r, rate, 4, ["/rate", "/compounding"]);
+}
+
+#[test]
+fn ac2_loan_form_a_reports_a_base_below_the_precision() {
+    let rate = "-5.9999999999999999999999999999";
+    let r = report("loans.instalment", &loan_form_a(rate, "bimonthly"));
+    assert_base_below_precision(&r, rate, 6, ["/rate", "/compounding"]);
+}
+
+/// SPEC-0015 R4, AC5, decision D3: e^-66 is about 2.2 × 10^-29 and rounds to 0; e^-100 is
+/// about 3.7 × 10^-44 and its exponential cannot be evaluated. One condition, one report,
+/// for every target compounding: never the boundary rate -1 that the annual target returned.
+#[test]
+fn ac5_rates_convert_refuses_a_growth_of_zero_for_every_target() {
+    for rate in ["-66", "-100"] {
+        for to in [
+            "annual",
+            "semi_annual",
+            "four_monthly",
+            "quarterly",
+            "bimonthly",
+            "monthly",
+        ] {
+            let r = report(
+                "rates.convert",
+                &json!({"rate": rate, "from": "continuous", "to": to}),
+            );
+            assert_growth_below_precision(&r, rate, ["/rate", "/from"]);
+        }
+    }
+}
+
+/// SPEC-0015 R4, AC5: the loans report the same condition at their own rate, never `FM-E012`.
+#[test]
+fn ac5_loan_form_a_refuses_a_growth_of_zero_and_never_reports_a_defect() {
+    for rate in ["-66", "-100"] {
+        let r = report("loans.instalment", &loan_form_a(rate, "continuous"));
+        assert_ne!(r["code"], "FM-E012", "{r}");
+        assert_growth_below_precision(&r, rate, ["/rate", "/compounding"]);
+    }
+}
+
+/// SPEC-0015 R4 as written: the condition is the growth over one year as a decimal, whatever
+/// the compounding of the given rate. With monthly compounding the base of this rate is
+/// 10^-28, representable (not R2), and its twelfth power, 10^-336, is 0 as a decimal.
+#[test]
+fn r4_rates_convert_refuses_a_periodic_rate_whose_growth_is_zero() {
+    let rate = "-11.999999999999999999999999999";
+    for to in ["annual", "quarterly", "continuous"] {
+        let r = report(
+            "rates.convert",
+            &json!({"rate": rate, "from": "monthly", "to": to}),
+        );
+        assert_growth_below_precision(&r, rate, ["/rate", "/from"]);
+    }
+}
+
+/// SPEC-0015 R4, AC5: e^-65 is about 6.0 × 10^-29, which is 10^-28 as a decimal: the rate is
+/// valid and is converted. Source of the expected rate, independent of the engine: the
+/// closed form 12 × (10^(-28/12) − 1) of a growth of exactly 10^-28, evaluated with Python
+/// `decimal` at 60 digits: -11.944300933996646653291079083788966641081383810498... The
+/// logarithm and the exponential of the conversion are series, hence the tolerance.
+#[test]
+fn ac5_rates_convert_converts_a_growth_of_one_unit_of_the_last_place() {
+    let out = run(
+        "rates.convert",
+        &json!({"rate": "-65", "from": "continuous", "to": "monthly"}).to_string(),
+    )
+    .expect("a growth of 10^-28 is valid");
+    let value = serde_json::to_value(out).unwrap();
+    let decimal = |pointer: &str| -> rust_decimal::Decimal {
+        value
+            .pointer(pointer)
+            .and_then(Value::as_str)
+            .unwrap_or_else(|| panic!("{pointer} missing in {value}"))
+            .parse()
+            .unwrap()
+    };
+    let expected: rust_decimal::Decimal = "-11.944300933996646653291079084".parse().unwrap();
+    let tolerance = rust_decimal::Decimal::new(1, 24);
+    let rate = decimal("/value/rate");
+    assert!((rate - expected).abs() <= tolerance, "{rate}");
+    assert_eq!(
+        decimal("/value/annual_growth_factor"),
+        rust_decimal::Decimal::new(1, 28)
+    );
+}
+
+/// SPEC-0015 AC5: at -65 the conversion is valid, so `loans.instalment` returns neither the
+/// R4 report nor `FM-E012`. What it returns then is not fixed by the spec (the known gap of
+/// the plan); task T13 records it.
+#[test]
+fn ac5_loan_form_a_at_a_valid_conversion_is_neither_refused_as_r4_nor_a_defect() {
+    match run(
+        "loans.instalment",
+        &loan_form_a("-65", "continuous").to_string(),
+    ) {
+        Ok(_) => {}
+        Err(err) => {
+            let r = serde_json::to_value(err.to_report()).unwrap();
+            assert_ne!(r["code"], "FM-E012", "{r}");
+            assert!(!is_growth_report(&r), "{r}");
+            let message = r["message"].as_str().unwrap();
+            assert!(!message.contains("growth over one year"), "{message}");
+            assert!(!message.contains("rate conversion"), "{message}");
+        }
+    }
 }
