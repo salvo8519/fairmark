@@ -220,7 +220,7 @@ pub const CATALOGUE: &[CodeEntry] = &[
             $r/m$ must be greater than −1, so the rate must be greater than $-m$; `tvm.irr` and \
             `tvm.xirr` apply the same rule to `guess`, before any iteration, and name `/guess`",
         reasons: &[Reason::Range],
-        fix: "Rates are decimal fractions: 10% is `0.10`; a nominal rate with compounding is \
+        fix: "Rates are decimal fractions: 10% is `0.1`; a nominal rate with compounding is \
             checked per compounding period ($r/m$)",
         methods: methods!(analyses, "dcf.fcfe", "dcf.fcff", "loans.amortisation_schedule", "loans.instalment", "loans.number_of_instalments", "rates.convert", "rates.real_nominal", "ratios.debt_service", "tv.compare", "tv.limited_horizon", "tvm.annuity", "tvm.future_value", "tvm.irr", "tvm.mirr", "tvm.npv", "tvm.perpetuity", "tvm.present_value", "tvm.xirr", "tvm.xnpv"),
         ..error("FM-E003")

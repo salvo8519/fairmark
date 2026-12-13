@@ -11,7 +11,7 @@ use super::{
 use crate::error::{FairmarkError, Result};
 use crate::explain::Explain;
 use crate::method::Method;
-use crate::num::{div, mul, one_plus, sub};
+use crate::num::{div, mul, one_plus, sub, text};
 
 /// Input of `tv.gordon`.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -135,14 +135,27 @@ pub fn gordon(input: &GordonInput) -> Result<(GordonOutput, Explain)> {
         (None, Some(last)) => {
             ex.convention("flow at N + 1 is the last flow grown by g: CF_N × (1 + g)");
             let next = mul(last, one_plus(g)?)?;
-            ex.step("Flow at N + 1", format!("{last} × (1 + {g})"), next);
+            ex.step(
+                "Flow at N + 1",
+                format!("{last} × (1 + {g})", last = text(last), g = text(g)),
+                next,
+            );
             (next, FlowBasis::LastFlowGrown)
         }
         (next, _) => return Err(flow_form_error(next.is_some())),
     };
     rate_convention(&mut ex, r);
     let tv = div(next, sub(r, g)?)?;
-    ex.step("Terminal value at N", format!("{next} / ({r} − {g})"), tv);
+    ex.step(
+        "Terminal value at N",
+        format!(
+            "{next} / ({r} − {g})",
+            next = text(next),
+            r = text(r),
+            g = text(g)
+        ),
+        tv,
+    );
     let cap = check_growth_cap(&mut ex, "growth", g, input.growth_cap);
     Ok((
         GordonOutput {

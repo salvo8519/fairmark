@@ -5,6 +5,7 @@
 //! use `rust_decimal` series functions: deterministic on every platform and verified against
 //! a 50-digit reference, but approximations (see the methodology pages).
 
+use crate::num::text;
 use rust_decimal::prelude::ToPrimitive;
 use rust_decimal::{Decimal, MathematicalOps};
 use schemars::JsonSchema;
@@ -277,17 +278,17 @@ pub fn convert(input: &ConvertInput) -> Result<(ConvertOutput, Explain)> {
 
 fn growth_formula(rate: Decimal, c: Compounding) -> String {
     match c.per_year() {
-        Some(1) => format!("1 + {rate}"),
-        Some(m) => format!("(1 + {rate} / {m})^{m}"),
-        None => format!("e^{rate}"),
+        Some(1) => format!("1 + {rate}", rate = text(rate)),
+        Some(m) => format!("(1 + {rate} / {m})^{m}", rate = text(rate)),
+        None => format!("e^{rate}", rate = text(rate)),
     }
 }
 
 fn inverse_formula(g: Decimal, c: Compounding) -> String {
     match c.per_year() {
-        Some(1) => format!("{g} − 1"),
-        Some(m) => format!("{m} × ({g}^(1/{m}) − 1)"),
-        None => format!("ln({g})"),
+        Some(1) => format!("{g} − 1", g = text(g)),
+        Some(m) => format!("{m} × ({g}^(1/{m}) − 1)", g = text(g)),
+        None => format!("ln({g})", g = text(g)),
     }
 }
 
@@ -349,14 +350,22 @@ pub fn real_nominal(input: &RealNominalInput) -> Result<(RealNominalOutput, Expl
                 num::div(num::one_plus(input.rate)?, num::one_plus(input.inflation)?)?,
                 one,
             )?,
-            format!("(1 + {}) / (1 + {}) − 1", input.rate, input.inflation),
+            format!(
+                "(1 + {}) / (1 + {}) − 1",
+                text(input.rate),
+                text(input.inflation)
+            ),
         ),
         FisherDirection::ToNominal => (
             num::sub(
                 num::mul(num::one_plus(input.rate)?, num::one_plus(input.inflation)?)?,
                 one,
             )?,
-            format!("(1 + {}) × (1 + {}) − 1", input.rate, input.inflation),
+            format!(
+                "(1 + {}) × (1 + {}) − 1",
+                text(input.rate),
+                text(input.inflation)
+            ),
         ),
     };
     let label = match input.direction {

@@ -39,7 +39,7 @@ fn a_long_decimal_string_is_rounded_and_reported() {
     let w = warnings(&result);
     assert_eq!(w.len(), 1, "{w:?}");
     assert!(w[0].starts_with("warning FM-W001: `/rate` "), "{}", w[0]);
-    assert!(w[0].contains(&format!("given {LONG}")), "{}", w[0]);
+    assert!(w[0].contains(&format!("given \"{LONG}\"")), "{}", w[0]);
     assert!(w[0].contains(&format!("used {USED}")), "{}", w[0]);
     assert!(w[0].contains("half away from zero"), "{}", w[0]);
     // The value is the one computed with the rounded rate, bit for bit.
@@ -54,7 +54,7 @@ fn a_long_json_number_is_rounded_and_reported() {
     let w = warnings(&result);
     assert_eq!(w.len(), 1, "{w:?}");
     assert!(w[0].starts_with("warning FM-W001: `/rate` "), "{}", w[0]);
-    assert!(w[0].contains(&format!("given {LONG}")), "{}", w[0]);
+    assert!(w[0].contains(&format!("given \"{LONG}\"")), "{}", w[0]);
     assert!(w[0].contains(&format!("used {USED}")), "{}", w[0]);
     let rounded = run("tvm.future_value", &future_value(USED)).unwrap();
     assert_eq!(result["value"], rounded["value"]);
@@ -94,7 +94,7 @@ fn the_warning_names_the_pointer_inside_an_array() {
         w[0]
     );
     assert!(
-        w[0].contains("given 1500.00000000000000000000000049"),
+        w[0].contains("given \"1500.00000000000000000000000049\""),
         "{}",
         w[0]
     );
@@ -128,7 +128,7 @@ fn rounding_is_half_away_from_zero() {
         let w = warnings(&result);
         assert_eq!(w.len(), 1, "{given}: {w:?}");
         assert!(
-            w[0].contains(&format!("given {given}, used {used}")),
+            w[0].contains(&format!("given \"{given}\", used {used}")),
             "{}",
             w[0]
         );
@@ -274,11 +274,7 @@ fn an_exponent_is_read_as_its_plain_digits() {
     let plain = npv_with("\"0.000000000000000000000000000001\"").unwrap();
     let w = warnings(&plain);
     assert_eq!(w.len(), 1, "{w:?}");
-    assert!(
-        w[0].contains("used 0.0000000000000000000000000000"),
-        "{}",
-        w[0]
-    );
+    assert!(w[0].contains("used 0, rounded"), "{}", w[0]);
     for form in [
         "1e-30",
         "1E-30",
@@ -291,11 +287,12 @@ fn an_exponent_is_read_as_its_plain_digits() {
         assert_eq!(r["value"], plain["value"], "{form}");
         let w = warnings(&r);
         assert_eq!(w.len(), 1, "{form}: {w:?}");
-        // A JSON number is quoted as `serde_json` keeps it (its exponent letter in lower case).
+        // The text given is quoted between double quotes; a JSON number is quoted as
+        // `serde_json` keeps it (its exponent letter in lower case).
         let given = form.trim_matches('"');
         assert!(
             w[0].to_lowercase()
-                .contains(&format!("given {}, used ", given.to_lowercase())),
+                .contains(&format!("given \"{}\", used ", given.to_lowercase())),
             "{}",
             w[0]
         );

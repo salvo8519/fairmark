@@ -32,5 +32,5 @@ conventions:
         basis: enterprise
   expect:
   - 'basis: enterprise'
-  - 'shared rate 0.10'
+  - 'shared rate 0.1'
   - '[1] tv.gordon: flow at N + 1 given'

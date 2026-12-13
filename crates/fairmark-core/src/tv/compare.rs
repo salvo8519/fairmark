@@ -10,6 +10,7 @@
 //! `tv.*` method therefore requires a new version of `tv.compare` too; a test pins the versions
 //! together.
 
+use crate::num::text;
 use rust_decimal::Decimal;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -480,10 +481,14 @@ pub fn compare(input: &CompareInput) -> Result<(CompareOutput, Explain)> {
     ex.convention(format!(
         "shared rate {r} per period for every technique that uses a discount rate; \
         tv.normalised_income keeps its own capitalisation rate, which is not the shared \
-        discount rate"
+        discount rate",
+        r = text(r)
     ));
     ex.convention(match cap {
-        Some(c) => format!("shared growth cap {c} for every growth-based technique"),
+        Some(c) => format!(
+            "shared growth cap {c} for every growth-based technique",
+            c = text(c)
+        ),
         None => "growth cap: none given (not checked)".to_owned(),
     });
     let has = |f: fn(&Technique) -> bool| input.techniques.iter().any(|t| f(&t.0));

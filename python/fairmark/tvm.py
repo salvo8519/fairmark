@@ -60,7 +60,7 @@ def present_value(
 
     >>> present_value([100, 100, 100], period_rates=["0.05", "0.06", "0.07"],
     ...               timing="end_of_period").present_value
-    Decimal('269.05475644675080400702...')
+    Decimal('269.054756446750804007019...')
     """
     payload: dict[str, Any] = {"cash_flows": list(cash_flows), "timing": timing}
     if rate is not None:

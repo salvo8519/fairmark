@@ -5,6 +5,7 @@
 //! the SPEC-0007 type, the bridge items in the `dcf.fcff` types and the current and non-current
 //! block for SPEC-0007.
 
+use crate::num::text;
 use std::collections::BTreeMap;
 
 use rust_decimal::Decimal;
@@ -641,7 +642,7 @@ pub(crate) fn statutory(
                     destination.id(),
                     origin.id()
                 ),
-                format!("`{pointer}` = {v}"),
+                format!("`{pointer}` = {v}", v = text(v)),
                 v,
             );
             assignments.push(Assignment {
@@ -1158,17 +1159,19 @@ pub(crate) fn statutory(
     if let Some(v) = equity.value() {
         let mut formula = format!(
             "liabilities A {} − subscribed capital unpaid {} − dividends declared {}",
-            eq.value().unwrap_or_default(),
-            a_total.value().unwrap_or_default(),
-            Partial::plus_all(of_kind("dividends_declared").iter().map(|m| &m.amount))?
-                .value()
-                .unwrap_or_default()
+            text(eq.value().unwrap_or_default()),
+            text(a_total.value().unwrap_or_default()),
+            text(
+                Partial::plus_all(of_kind("dividends_declared").iter().map(|m| &m.amount))?
+                    .value()
+                    .unwrap_or_default()
+            )
         );
         for l in &leases {
             formula.push_str(&format!(
                 " + lease equity effect {} {}",
                 l.label,
-                l.effect.value().unwrap_or_default()
+                text(l.effect.value().unwrap_or_default())
             ));
         }
         ex.step(format!("Equity ({year})"), formula, v);

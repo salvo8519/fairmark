@@ -172,14 +172,18 @@ impl NumberFormat {
                 }
                 let declare = "declare the number format `number_format` `it` to read numbers \
                      written in the Italian format";
+                // The text the caller sent is quoted as given; the value to write is a decimal
+                // the engine writes, in canonical text when a decimal holds it (ADR 0019 C4).
                 match NumberFormat::It.to_standard(text) {
                     Some(standard) => format!(
-                        "write {standard} for {text}, with a point as the decimal separator and \
-                         no thousands separator, or {declare}"
+                        "write {standard} for \"{text}\", with a point as the decimal separator \
+                         and no thousands separator, or {declare}",
+                        standard = rust_decimal::Decimal::from_str_exact(&standard)
+                            .map_or(standard, |d| crate::num::text(d).to_string())
                     ),
                     None => format!(
                         "write the value with a point as the decimal separator and no thousands \
-                         separator (1000.5 for 1.000,5), or {declare}"
+                         separator (1000.5 for \"1.000,5\"), or {declare}"
                     ),
                 }
             }
@@ -189,15 +193,15 @@ impl NumberFormat {
                 if is_decimal_text(&standard) && !standard.contains(['e', 'E']) {
                     let italian = standard.replace('.', ",");
                     format!(
-                        "write {italian} for {text} in the Italian format (a comma as the \
+                        "write \"{italian}\" for \"{text}\" in the Italian format (a comma as the \
                          decimal separator, points only between groups of three digits), or \
-                         declare the number format `number_format` `standard` to read {text} as \
-                         written"
+                         declare the number format `number_format` `standard` to read \"{text}\" \
+                         as written"
                     )
                 } else {
                     "write the value in the Italian format, a comma as the decimal separator and \
                      points only between groups of three digits of the whole part, for example \
-                     1.000,5 or 0,10"
+                     \"1.000,5\" or \"0,1\""
                         .to_owned()
                 }
             }

@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::{FairmarkError, Found, Reason, Result};
 use crate::explain::Explain;
 use crate::method::Method;
-use crate::num::{add, div, mul, sub};
+use crate::num::{add, div, mul, sub, text};
 
 const ANNUAL: &str = "all rates are annual effective rates (decimal fractions)";
 
@@ -28,20 +28,24 @@ fn pointer(field: &str) -> String {
 
 fn check_tax_rate(t: Decimal, field: &str) -> Result<()> {
     if t < Decimal::ZERO || t >= Decimal::ONE {
-        return Err(
-            invalid(format!("{field} must be at least 0 and below 1 (got {t})"))
-                .at(pointer(field), Reason::Range)
-                .expected(["a decimal fraction at least 0 and below 1"]),
-        );
+        return Err(invalid(format!(
+            "{field} must be at least 0 and below 1 (got {t})",
+            t = text(t)
+        ))
+        .at(pointer(field), Reason::Range)
+        .expected(["a decimal fraction at least 0 and below 1"]));
     }
     Ok(())
 }
 
 fn check_leverage(de: Decimal, field: &str) -> Result<()> {
     if de < Decimal::ZERO {
-        return Err(invalid(format!("{field} cannot be negative (got {de})"))
-            .at(pointer(field), Reason::Sign)
-            .expected(["zero or more"]));
+        return Err(invalid(format!(
+            "{field} cannot be negative (got {de})",
+            de = text(de)
+        ))
+        .at(pointer(field), Reason::Sign)
+        .expected(["zero or more"]));
     }
     Ok(())
 }
@@ -97,16 +101,28 @@ fn beta_formula_text(
 ) -> String {
     let _ = formula;
     match direction {
-        BetaDirection::Relever => format!("{b} + ({b} − {bd}) × {k}"),
-        BetaDirection::Unlever => format!("({b} + {bd} × {k}) / (1 + {k})"),
+        BetaDirection::Relever => format!(
+            "{b} + ({b} − {bd}) × {k}",
+            b = text(b),
+            bd = text(bd),
+            k = text(k)
+        ),
+        BetaDirection::Unlever => {
+            format!(
+                "({b} + {bd} × {k}) / (1 + {k})",
+                b = text(b),
+                bd = text(bd),
+                k = text(k)
+            )
+        }
     }
 }
 
 /// Leverage factor written out: (1 − t) × D/E for Hamada, D/E for Harris-Pringle.
 fn leverage_text(formula: BetaFormula, de: Decimal, t: Decimal) -> String {
     match formula {
-        BetaFormula::Hamada => format!("(1 − {t}) × {de}"),
-        BetaFormula::HarrisPringle => format!("{de} (tax rate not used)"),
+        BetaFormula::Hamada => format!("(1 − {t}) × {de}", t = text(t), de = text(de)),
+        BetaFormula::HarrisPringle => format!("{de} (tax rate not used)", de = text(de)),
     }
 }
 
@@ -182,7 +198,7 @@ pub struct BetaReleverOutput {
 fn debt_beta_convention(ex: &mut Explain, bd: Option<Decimal>) -> Decimal {
     match bd {
         Some(b) => {
-            ex.convention(format!("debt beta {b} (given)"));
+            ex.convention(format!("debt beta {b} (given)", b = text(b)));
             b
         }
         None => {
@@ -350,12 +366,16 @@ pub fn beta_peers(input: &BetaPeersInput) -> Result<(BetaPeersOutput, Explain)> 
     let total = sorted.iter().try_fold(Decimal::ZERO, |a, b| add(a, *b))?;
     let listed = sorted
         .iter()
-        .map(|b| b.to_string())
+        .map(|b| text(b).to_string())
         .collect::<Vec<_>>()
         .join(", ");
     ex.step("Sum of unlevered betas", format!("Σ of [{listed}]"), total);
     let mean = div(total, Decimal::from(n))?;
-    ex.step("Mean unlevered beta", format!("{total} / {n}"), mean);
+    ex.step(
+        "Mean unlevered beta",
+        format!("{total} / {n}", total = text(total)),
+        mean,
+    );
     let median = if n % 2 == 1 {
         sorted[n / 2]
     } else {
@@ -366,8 +386,8 @@ pub fn beta_peers(input: &BetaPeersInput) -> Result<(BetaPeersOutput, Explain)> 
     } else {
         format!(
             "({} + {}) / 2, values {} and {} of {n} sorted",
-            sorted[n / 2 - 1],
-            sorted[n / 2],
+            text(sorted[n / 2 - 1]),
+            text(sorted[n / 2]),
             n / 2,
             n / 2 + 1
         )
@@ -467,7 +487,7 @@ pub struct CostOfEquityOutput {
 fn premium(ex: &mut Explain, value: Option<Decimal>, name: &str) -> Decimal {
     match value {
         Some(v) => {
-            ex.convention(format!("{name} {v} (given)"));
+            ex.convention(format!("{name} {v} (given)", v = text(v)));
             v
         }
         None => {
@@ -493,14 +513,16 @@ fn beta_form_error(levered_beta_given: bool) -> FairmarkError {
 
 fn country_risk_premium_error(crp: Decimal) -> FairmarkError {
     invalid(format!(
-        "country_risk_premium cannot be negative (got {crp})"
+        "country_risk_premium cannot be negative (got {crp})",
+        crp = text(crp)
     ))
     .at("/country_risk_premium", Reason::Sign)
 }
 
 fn country_exposure_error(lambda: Decimal) -> FairmarkError {
     invalid(format!(
-        "country_exposure cannot be negative (got {lambda})"
+        "country_exposure cannot be negative (got {lambda})",
+        lambda = text(lambda)
     ))
     .at("/country_exposure", Reason::Sign)
 }
@@ -575,7 +597,7 @@ pub fn cost_of_equity(input: &CostOfEquityInput) -> Result<(CostOfEquityOutput, 
     ex.convention(ANNUAL);
     let beta = match terms.beta {
         BetaSource::Levered(b) => {
-            ex.convention(format!("levered beta {b} (given)"));
+            ex.convention(format!("levered beta {b} (given)", b = text(b)));
             b
         }
         BetaSource::Relever(r) => {
@@ -601,7 +623,10 @@ pub fn cost_of_equity(input: &CostOfEquityInput) -> Result<(CostOfEquityOutput, 
     let crp = premium(&mut ex, input.country_risk_premium, "country risk premium");
     let lambda = match input.country_exposure {
         Some(l) => {
-            ex.convention(format!("country exposure (lambda) {l} (given)"));
+            ex.convention(format!(
+                "country exposure (lambda) {l} (given)",
+                l = text(l)
+            ));
             l
         }
         None => {
@@ -628,17 +653,28 @@ pub fn cost_of_equity(input: &CostOfEquityInput) -> Result<(CostOfEquityOutput, 
     let rf = input.risk_free_rate;
     let erp = input.equity_risk_premium;
     let market = mul(beta, erp)?;
-    ex.step("Market risk component", format!("{beta} × {erp}"), market);
+    ex.step(
+        "Market risk component",
+        format!("{beta} × {erp}", beta = text(beta), erp = text(erp)),
+        market,
+    );
     let country = mul(crp, lambda)?;
     ex.step(
         "Country risk component",
-        format!("{crp} × {lambda}"),
+        format!("{crp} × {lambda}", crp = text(crp), lambda = text(lambda)),
         country,
     );
     let ke = capm(rf, beta, erp, country, size, specific)?;
     ex.step(
         "Cost of equity",
-        format!("{rf} + {market} + {country} + {size} + {specific}"),
+        format!(
+            "{rf} + {market} + {country} + {size} + {specific}",
+            rf = text(rf),
+            market = text(market),
+            country = text(country),
+            size = text(size),
+            specific = text(specific)
+        ),
         ke,
     );
     Ok((
@@ -761,14 +797,22 @@ pub fn cost_of_debt(input: &CostOfDebtInput) -> Result<(CostOfDebtOutput, Explai
         } => {
             ex.convention("pre-tax cost of debt = risk-free rate + credit spread");
             let k = add(rf, s)?;
-            ex.step("Pre-tax cost of debt", format!("{rf} + {s}"), k);
+            ex.step(
+                "Pre-tax cost of debt",
+                format!("{rf} + {s}", rf = text(rf), s = text(s)),
+                k,
+            );
             k
         }
     };
     let t = input.tax_rate;
-    ex.convention(format!("tax rate of the tax shield {t}"));
+    ex.convention(format!("tax rate of the tax shield {t}", t = text(t)));
     let after = mul(kd, sub(Decimal::ONE, t)?)?;
-    ex.step("After-tax cost of debt", format!("{kd} × (1 − {t})"), after);
+    ex.step(
+        "After-tax cost of debt",
+        format!("{kd} × (1 − {t})", kd = text(kd), t = text(t)),
+        after,
+    );
     Ok((
         CostOfDebtOutput {
             pre_tax_cost_of_debt: kd,
@@ -818,7 +862,8 @@ pub struct WaccOutput {
 /// `FM-E001`: a debt weight outside [0, 1).
 fn debt_weight_error(w: Decimal) -> FairmarkError {
     invalid(format!(
-        "debt_weight must be at least 0 and below 1 (got {w})"
+        "debt_weight must be at least 0 and below 1 (got {w})",
+        w = text(w)
     ))
     .at("/debt_weight", Reason::Range)
     .expected(["a decimal fraction at least 0 and below 1"])
@@ -878,33 +923,45 @@ pub fn wacc(input: &WaccInput) -> Result<(WaccOutput, Explain)> {
     let form = check_wacc(input)?;
     let mut ex = Explain::new("WACC = E/V × ke + D/V × kd × (1 − t)");
     ex.convention(ANNUAL);
-    ex.convention(format!("tax rate of the tax shield {}", input.tax_rate));
+    ex.convention(format!(
+        "tax rate of the tax shield {}",
+        text(input.tax_rate)
+    ));
     let (we, wd) = match form {
         WeightsForm::DebtToEquity(de) => {
-            ex.convention(format!("target weights from D/E {de}"));
+            ex.convention(format!("target weights from D/E {de}", de = text(de)));
             // E/V = 1 / (1 + D/E) keeps full precision for large ratios.
             let we = div(Decimal::ONE, add(Decimal::ONE, de)?)?;
             if we.is_zero() {
                 return Err(invalid(format!(
-                    "debt_to_equity {de} is too large: the equity weight rounds to zero"
+                    "debt_to_equity {de} is too large: the equity weight rounds to zero",
+                    de = text(de)
                 ))
                 .at("/debt_to_equity", Reason::Range));
             }
-            ex.step("Equity weight", format!("1 / (1 + {de})"), we);
+            ex.step(
+                "Equity weight",
+                format!("1 / (1 + {de})", de = text(de)),
+                we,
+            );
             let wd = sub(Decimal::ONE, we)?;
-            ex.step("Debt weight", format!("1 − {we}"), wd);
+            ex.step("Debt weight", format!("1 − {we}", we = text(we)), wd);
             (we, wd)
         }
         WeightsForm::DebtWeight(w) => {
-            ex.convention(format!("target weights from D/(D + E) {w}"));
+            ex.convention(format!("target weights from D/(D + E) {w}", w = text(w)));
             ex.step("Debt weight", "given", w);
             let we = sub(Decimal::ONE, w)?;
-            ex.step("Equity weight", format!("1 − {w}"), we);
+            ex.step("Equity weight", format!("1 − {w}", w = text(w)), we);
             (we, w)
         }
     };
     let de = div(wd, we)?;
-    ex.step("Implied debt-to-equity ratio", format!("{wd} / {we}"), de);
+    ex.step(
+        "Implied debt-to-equity ratio",
+        format!("{wd} / {we}", wd = text(wd), we = text(we)),
+        de,
+    );
     let (ke, kd, t) = (
         input.cost_of_equity,
         input.pre_tax_cost_of_debt,
@@ -913,11 +970,21 @@ pub fn wacc(input: &WaccInput) -> Result<(WaccOutput, Explain)> {
     let kd_after = mul(kd, sub(Decimal::ONE, t)?)?;
     ex.step(
         "After-tax cost of debt",
-        format!("{kd} × (1 − {t})"),
+        format!("{kd} × (1 − {t})", kd = text(kd), t = text(t)),
         kd_after,
     );
     let w = add(mul(we, ke)?, mul(wd, kd_after)?)?;
-    ex.step("WACC", format!("{we} × {ke} + {wd} × {kd_after}"), w);
+    ex.step(
+        "WACC",
+        format!(
+            "{we} × {ke} + {wd} × {kd_after}",
+            we = text(we),
+            ke = text(ke),
+            wd = text(wd),
+            kd_after = text(kd_after)
+        ),
+        w,
+    );
     Ok((
         WaccOutput {
             wacc: w,

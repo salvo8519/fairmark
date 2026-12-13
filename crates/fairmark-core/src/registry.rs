@@ -13,8 +13,8 @@ use crate::error::{FairmarkError, Result};
 use crate::explain::{Meta, Valuation, ENVELOPE_VERSION};
 use crate::method::Method;
 use crate::number_format::NumberFormat;
-use crate::reading::Source;
 pub(crate) use crate::reading::{nested_error, nested_error_text};
+use crate::reading::{SchemaKind, Source};
 use crate::{
     analysis, coc, dates, dcf, loans, rates, ratios, series, statements, tv, tvm, ENGINE_VERSION,
 };
@@ -345,9 +345,23 @@ pub(crate) fn takes_whole_number(id: &str, input: &Value, pointer: &str) -> bool
 /// reading shares (SPEC-0014 R7); `None` for an unknown method.
 pub(crate) fn internal_schema(id: &str) -> Option<std::sync::Arc<Value>> {
     let info = method(id).ok()?;
-    Some(crate::reading::cached_schema(info.id, || {
-        schema_of(info.id).unwrap_or(Value::Null)
-    }))
+    Some(crate::reading::cached_schema(
+        SchemaKind::Input,
+        info.id,
+        || schema_of(info.id).unwrap_or(Value::Null),
+    ))
+}
+
+/// The output schema of method `id` ([`output_schema`]), built once per method; `None` for an
+/// unknown method. The canonical text of a result reads it for the value of a method that an
+/// analysis returns (ADR 0019 C6).
+pub(crate) fn internal_output_schema(id: &str) -> Option<std::sync::Arc<Value>> {
+    let info = method(id).ok()?;
+    Some(crate::reading::cached_schema(
+        SchemaKind::Output,
+        info.id,
+        || output_schema_of(info.id).unwrap_or(Value::Null),
+    ))
 }
 
 /// For an analysis `id`, the input schema of the method its input names and the value of
@@ -640,7 +654,22 @@ fn execute<M: Method>(input_json: &str, source: Source, options: &RunOptions) ->
             defaults_applied: defaults,
         },
     };
-    serde_json::to_value(envelope).map_err(|e| FairmarkError::InvalidInput(e.to_string()))
+    let mut result =
+        serde_json::to_value(envelope).map_err(|e| FairmarkError::InvalidInput(e.to_string()))?;
+    // ADR 0019 C6: the one place where the decimal fields of a result take their canonical
+    // text, as the result leaves the engine. A result an analysis evaluates (`Source::Engine`)
+    // is read again as numbers by that analysis, so it keeps the scale its operations left: a
+    // rescaled operand could change how a later operation rounds. Its value reaches the caller
+    // inside the result of the analysis, which is walked here.
+    if source == Source::Caller {
+        let schema = crate::reading::cached_schema(
+            SchemaKind::Result,
+            M::ID,
+            crate::schema::result::<Valuation<M::Output>>,
+        );
+        crate::decimal_text::canonicalise(&schema, &mut result);
+    }
+    Ok(result)
 }
 
 /// The canonical input of method `id` that `meta.input_hash` covers, as text: the typed
@@ -3086,7 +3115,7 @@ mod tests {
             w["message"]
                 .as_str()
                 .unwrap()
-                .contains(&format!("given 0,{digits}")),
+                .contains(&format!("given \"0,{digits}\"")),
             "{w}"
         );
     }
@@ -3144,7 +3173,7 @@ mod tests {
             );
             if let Some(rewritten) = rewritten {
                 assert!(
-                    fix.contains(&format!("write {rewritten} for {text}")),
+                    fix.contains(&format!("write {rewritten} for \"{text}\"")),
                     "{text}: {fix}"
                 );
             }

@@ -18,7 +18,7 @@ use crate::diagnostics::WarningCode;
 use crate::error::{FairmarkError, Found, Reason, Result};
 use crate::explain::{DefaultApplied, Explain};
 use crate::method::Method;
-use crate::num::{add, div, mul, one_plus, sub};
+use crate::num::{add, div, mul, one_plus, sub, text};
 use crate::rates::{real_nominal, FisherDirection, RealNominal, RealNominalInput};
 use crate::tv::TerminalBasis;
 use crate::tvm::{period_discount_factors, PeriodTiming};
@@ -655,7 +655,11 @@ pub(crate) fn terminal_weight(
     let w = div(pv_terminal, denominator)?;
     ex.step(
         "Terminal value weight",
-        format!("{pv_terminal} / {denominator}"),
+        format!(
+            "{pv_terminal} / {denominator}",
+            pv_terminal = text(pv_terminal),
+            denominator = text(denominator)
+        ),
         w,
     );
     Ok(Some(w))
@@ -882,7 +886,8 @@ fn check_stage(i: usize, s: &Stage) -> Result<ResolvedStage<'_>> {
                 if g <= -Decimal::ONE {
                     return Err(invalid(format!(
                         "`{at}/{field}` is {g}; a growth must be greater than -1 (-100%); \
-                         growth rates are decimal fractions, 5% is 0.05"
+                         growth rates are decimal fractions, 5% is 0.05",
+                        g = text(g)
                     ))
                     .at(format!("{at}/{field}"), Reason::Range)
                     .expected(["a growth greater than -1 (-100%)"]));
@@ -1360,18 +1365,20 @@ fn resolve_terms(
         Some(i) if i.single => ex.convention(match i.terminal {
             Some(t) => format!(
                 "expected inflation: one rate, {t}, for every period and for the terminal phase \
-                 (`/inflation`)"
+                 (`/inflation`)",
+                t = text(t)
             ),
             None => format!(
                 "expected inflation: one rate, {}, for every period (`/inflation`); the terminal \
                  value uses no terminal rate",
-                i.per_period.first().copied().unwrap_or_default()
+                text(i.per_period.first().copied().unwrap_or_default())
             ),
         }),
         Some(i) => ex.convention(match i.terminal {
             Some(t) => format!(
                 "expected inflation: one rate per period (`/inflation_per_period`); terminal \
-                 inflation {t} (`/terminal_inflation`)"
+                 inflation {t} (`/terminal_inflation`)",
+                t = text(t)
             ),
             None => "expected inflation: one rate per period (`/inflation_per_period`); no \
                      terminal inflation, the terminal value uses no terminal rate"
@@ -1381,13 +1388,14 @@ fn resolve_terms(
     }
     if flows == given {
         if let Some(i) = inflation.filter(|i| !i.single) {
-            let values: Vec<String> = i.per_period.iter().map(Decimal::to_string).collect();
+            let values: Vec<String> = i.per_period.iter().map(|v| text(v).to_string()).collect();
             ex.convention(match i.terminal {
                 Some(t) => format!(
                     "expected inflation per period ({}) validated but not used: the terms are \
                      equal, no discount rate is converted (R18); only the terminal inflation {t} \
                      restates the perpetual growth",
-                    values.join(", ")
+                    values.join(", "),
+                    t = text(t)
                 ),
                 None => format!(
                     "expected inflation per period ({}) validated but not used: the terms are \
@@ -1529,7 +1537,10 @@ fn restate_growth(
         "perpetual growth of the terminal value ({id}): {g} in {} terms, {formula} = {restated} \
          in {} terms, with the expected inflation of the terminal phase {pi} (R17)",
         flows.label(),
-        other.label()
+        other.label(),
+        g = text(g),
+        restated = text(restated),
+        pi = text(pi)
     ));
     if flows == Terms::Nominal && g < pi {
         ex.warn(
@@ -1538,7 +1549,10 @@ fn restate_growth(
             format!(
                 "the perpetual growth {g} (nominal) is below the expected inflation of the \
                  terminal phase {pi}: the flows decline in real terms after the horizon (real \
-                 growth {restated})"
+                 growth {restated})",
+                g = text(g),
+                pi = text(pi),
+                restated = text(restated)
             ),
         );
     }
@@ -1628,7 +1642,8 @@ fn project(
     if let Some(b) = base_flow {
         ex.step("Base flow CF_0", "as given", b);
         ex.convention(format!(
-            "base flow CF_0 = {b}, the flow of the period before the first generated stage"
+            "base flow CF_0 = {b}, the flow of the period before the first generated stage",
+            b = text(b)
         ));
     }
     let mut first = 1u32;
@@ -1645,13 +1660,16 @@ fn project(
             StageKind::Lines(_) => return Err(FairmarkError::Internal("lines not built up")),
             StageKind::ConstantGrowth(g) => format!(
                 "stage {stage}: periods {first} to {last}, constant growth {g} per period: \
-                 CF_k = CF_(k-1) × (1 + g)"
+                 CF_k = CF_(k-1) × (1 + g)",
+                g = text(g)
             ),
             StageKind::LinearDecline { from, to } => format!(
                 "stage {stage}: periods {first} to {last}, growth declining in linear \
                  increments from {from} to {to}: g_j = g_from + (g_to − g_from) × j / {}, \
                  reaching g_to in the last period",
-                s.periods
+                s.periods,
+                from = text(from),
+                to = text(to)
             ),
         });
         for j in 1..=s.periods {
@@ -1665,7 +1683,12 @@ fn project(
                     let g = add(from, step)?;
                     ex.step(
                         format!("Period {k}: growth"),
-                        format!("{from} + ({to} − {from}) × {j} / {m}"),
+                        format!(
+                            "{from} + ({to} − {from}) × {j} / {m}",
+                            from = text(from),
+                            to = text(to),
+                            m = text(m)
+                        ),
                         g,
                     );
                     Some(g)
@@ -1693,14 +1716,16 @@ fn project(
                             Some(format!("/stages/{i}")),
                             format!(
                                 "period {k}: growth {g} applied to a negative flow ({prev}); \
-                                 check the sign of the projection"
+                                 check the sign of the projection",
+                                g = text(g),
+                                prev = text(prev)
                             ),
                         );
                     }
                     let flow = mul(prev, one_plus(g)?)?;
                     ex.step(
                         format!("Period {k}: flow"),
-                        format!("{prev} × (1 + {g})"),
+                        format!("{prev} × (1 + {g})", prev = text(prev), g = text(g)),
                         flow,
                     );
                     flow
@@ -2185,14 +2210,17 @@ fn run_pass(
     };
     ex.convention(match (input.rates.single, &terminal_given) {
         (Some(r), Some(_)) => format!(
-            "discount rate: one rate, {r}, for every period and for the terminal value{as_given}"
+            "discount rate: one rate, {r}, for every period and for the terminal value{as_given}",
+            r = text(r)
         ),
         (Some(r), None) => format!(
             "discount rate: one rate, {r}, for every period{as_given}; the terminal value uses \
-             no terminal rate"
+             no terminal rate",
+            r = text(r)
         ),
         (None, Some((t, _))) => format!(
-            "discount rate: one rate per period; terminal rate {t} given separately{as_given}"
+            "discount rate: one rate per period; terminal rate {t} given separately{as_given}",
+            t = text(t)
         ),
         (None, None) => format!(
             "discount rate: one rate per period{as_given}; the terminal value uses no terminal \
@@ -2226,8 +2254,16 @@ fn run_pass(
         let period = k as u32 + 1;
         let start = if k == 0 { Decimal::ONE } else { ends[k - 1] };
         let formula = match input.timing {
-            Timing::EndOfPeriod => format!("{start} / (1 + {rate})"),
-            Timing::MidPeriod => format!("{start} / (1 + {rate})^0.5"),
+            Timing::EndOfPeriod => format!(
+                "{start} / (1 + {rate})",
+                start = text(start),
+                rate = text(rate)
+            ),
+            Timing::MidPeriod => format!(
+                "{start} / (1 + {rate})^0.5",
+                start = text(start),
+                rate = text(rate)
+            ),
         };
         ex.step(
             format!("Period {period}: discount rate"),
@@ -2256,29 +2292,37 @@ fn run_pass(
         let current = previous.and_then(|g| g.checked_mul(base));
         growth_factors.push(current);
         let denominator = match input.timing {
-            Timing::EndOfPeriod => current.map(|g| (g, format!("{g}"))),
+            Timing::EndOfPeriod => current.map(|g| (g, format!("{g}", g = text(g)))),
             Timing::MidPeriod => match previous {
                 Some(g) => {
                     let root = base.sqrt().ok_or(FairmarkError::Overflow("square root"))?;
-                    g.checked_mul(root)
-                        .map(|d| (d, format!("({g} × (1 + {rate})^0.5)")))
+                    g.checked_mul(root).map(|d| {
+                        (
+                            d,
+                            format!("({g} × (1 + {rate})^0.5)", g = text(g), rate = text(rate)),
+                        )
+                    })
                 }
                 None => None,
             },
         };
         let pv = match denominator {
-            Some((d, text)) => {
+            Some((d, formula)) => {
                 if let Some(g) = current {
                     ex.step(
                         format!("Period {period}: compounding factor"),
-                        format!("{} × (1 + {rate})", previous.unwrap_or(Decimal::ONE)),
+                        format!(
+                            "{} × (1 + {rate})",
+                            text(previous.unwrap_or(Decimal::ONE)),
+                            rate = text(rate)
+                        ),
                         g,
                     );
                 }
                 let pv = div(p.flow, d)?;
                 ex.step(
                     format!("Period {period}: present value"),
-                    format!("{} / {text}", p.flow),
+                    format!("{} / {formula}", text(p.flow)),
                     pv,
                 );
                 pv
@@ -2288,7 +2332,7 @@ fn run_pass(
                 let pv = mul(p.flow, *df)?;
                 ex.step(
                     format!("Period {period}: present value"),
-                    format!("{} × {df}", p.flow),
+                    format!("{} × {df}", text(p.flow), df = text(df)),
                     pv,
                 );
                 pv
@@ -2441,24 +2485,24 @@ mod tests {
         let v = &o["value"];
         assert_eq!(v["terms"]["conversion"], "to_real");
         assert_eq!(v["periods"][0]["flow"], "100");
-        assert_eq!(v["periods"][0]["discount_rate"], "0.10");
+        assert_eq!(v["periods"][0]["discount_rate"], "0.1");
         assert_eq!(v["periods"][0]["inflation"], "0.02");
         assert_eq!(
             v["periods"][0]["rate_used"],
             "0.0784313725490196078431372549"
         );
         assert_eq!(v["terminal"]["rate"], v["terms"]["terminal_rate_used"]);
-        assert_eq!(v["terms"]["terminal_rate_given"], "0.10");
+        assert_eq!(v["terms"]["terminal_rate_given"], "0.1");
         let steps = o["explain"]["steps"].as_array().unwrap();
         let used = steps
             .iter()
             .find(|s| s["label"] == "Period 2: discount rate used (real terms)")
             .unwrap();
-        assert_eq!(used["formula"], "(1 + 0.10) / (1 + 0.02) − 1");
+        assert_eq!(used["formula"], "(1 + 0.1) / (1 + 0.02) − 1");
         assert!(steps
             .iter()
             .any(|s| s["label"] == "Terminal rate used (real terms)"
-                && s["formula"] == "(1 + 0.10) / (1 + 0.02) − 1"));
+                && s["formula"] == "(1 + 0.1) / (1 + 0.02) − 1"));
         let c = conventions(&base());
         assert!(c.iter().any(|c| c
             .contains("every discount rate, the terminal rate included, converted to real terms")
@@ -2491,7 +2535,7 @@ mod tests {
         });
         let v = &out(&input)["value"];
         assert_eq!(v["terms"]["conversion"], "none");
-        assert_eq!(v["periods"][0]["rate_used"], "0.10");
+        assert_eq!(v["periods"][0]["rate_used"], "0.1");
         assert_eq!(v["periods"][0]["inflation"], Value::Null);
         assert!(conventions(&input).iter().any(|c| c.contains(
             "same terms, no conversion: expected inflation is used only to restate the \
@@ -2578,12 +2622,12 @@ mod tests {
             m.insert("terminal_inflation".into(), json!("0.0"));
         });
         let v = &out(&input)["value"];
-        assert_eq!(v["periods"][0]["rate_used"], "0.0");
-        assert_eq!(v["periods"][1]["rate_used"], "0.10");
+        assert_eq!(v["periods"][0]["rate_used"], "0");
+        assert_eq!(v["periods"][1]["rate_used"], "0.1");
         assert_eq!(v["periods"][2]["rate_used"], "-0.12");
         assert_eq!(v["periods"][2]["inflation"], "0.25");
-        assert_eq!(v["terminal"]["rate"], "0.10");
-        assert_eq!(v["terms"]["terminal_inflation"], "0.0");
+        assert_eq!(v["terminal"]["rate"], "0.1");
+        assert_eq!(v["terms"]["terminal_inflation"], "0");
     }
 
     /// R15, R27: `FM-E024` names both fields and states both fixes; every error of the
@@ -2804,7 +2848,7 @@ mod tests {
     fn converted_rate_conventions_say_converted() {
         let c = conventions(&base());
         assert!(c.iter().any(|c| c
-            == "discount rate: one rate, 0.10, for every period and for the terminal value (as \
+            == "discount rate: one rate, 0.1, for every period and for the terminal value (as \
                 given, in nominal terms)"));
         let rate = c
             .iter()
@@ -2821,7 +2865,7 @@ mod tests {
         assert!(c
             .iter()
             .any(|c| c
-                == "discount rate: one rate, 0.10, for every period and for the terminal value"));
+                == "discount rate: one rate, 0.1, for every period and for the terminal value"));
         assert!(c.iter().any(|c| c
             .starts_with("terminal value (tv.gordon v2): rate of the terminal phase")
             && c.contains("(given;")));

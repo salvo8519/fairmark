@@ -3,6 +3,7 @@
 //! fix. `serde` stops at the first error; the text is then read as JSON and walked against the
 //! schema of the input type to find every unknown key, repeated key and positional array.
 
+use crate::num::text;
 use schemars::JsonSchema;
 use serde_json::Value;
 
@@ -250,6 +251,7 @@ impl UnknownKeys<'_> {
         let Some(used) = read_as_serde_does(read) else {
             return;
         };
+        // A comparison inside the reading, not a text of the result: the scale is kept.
         if same_value(read, &used.to_string()) {
             return;
         }
@@ -261,8 +263,9 @@ impl UnknownKeys<'_> {
         }
         let field = format!("{}{}", leaves.prefix, pointer(at).unwrap_or_default());
         let message = format!(
-            "`{field}` has more digits than a decimal holds: given {given}, used {used}, \
-             {ROUNDING_ON_READING}, as the input is read"
+            "`{field}` has more digits than a decimal holds: given \"{given}\", used {used}, \
+             {ROUNDING_ON_READING}, as the input is read",
+            used = text(used)
         );
         found.push((field, message));
     }
@@ -291,7 +294,7 @@ impl UnknownKeys<'_> {
              in the Italian format it would be {italian}: write {italian} if that is the amount \
              meant, or declare the number format `number_format` `it` to read numbers written \
              in the Italian format",
-            read = read.normalize()
+            read = crate::num::text(read)
         );
         found.push((field, message));
     }
@@ -720,26 +723,40 @@ fn canonical(text: &str) -> (bool, String, i64) {
 /// ([`crate::schema::input`]), built once per method (review of #279, S2: building it is far
 /// slower than reading an input).
 fn schema_value<T: JsonSchema>(id: &'static str) -> std::sync::Arc<Value> {
-    cached_schema(id, crate::schema::input::<T>)
+    cached_schema(SchemaKind::Input, id, crate::schema::input::<T>)
 }
 
-/// The input schema of method `id`, from `build` the first time it is asked for: the one cache
-/// of the input schemas, which the reading and the registry share (schemas are pure functions
-/// of the types, so the cache changes no result).
+/// Which schema of a method the cache of [`cached_schema`] holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum SchemaKind {
+    /// The input schema, [`crate::schema::input`]: the reading walks an input against it.
+    Input,
+    /// The output schema, [`crate::schema::output`], of the `value` of a result.
+    Output,
+    /// The schema of the result envelope, [`crate::schema::result`]: a result is walked
+    /// against it to write its decimals in canonical text (ADR 0019 C6).
+    Result,
+}
+
+/// The schema `kind` of method `id`, from `build` the first time it is asked for: the one cache
+/// of the schemas, which the reading and the registry share (schemas are pure functions of the
+/// types, so the cache changes no result).
 pub(crate) fn cached_schema(
+    kind: SchemaKind,
     id: &'static str,
     build: impl FnOnce() -> Value,
 ) -> std::sync::Arc<Value> {
     use std::collections::HashMap;
     use std::sync::{Arc, Mutex, OnceLock};
-    static CACHE: OnceLock<Mutex<HashMap<&'static str, Arc<Value>>>> = OnceLock::new();
+    type Cache = Mutex<HashMap<(SchemaKind, &'static str), Arc<Value>>>;
+    static CACHE: OnceLock<Cache> = OnceLock::new();
     let cache = CACHE.get_or_init(Default::default);
-    if let Some(schema) = cache.lock().ok().and_then(|c| c.get(id).cloned()) {
+    if let Some(schema) = cache.lock().ok().and_then(|c| c.get(&(kind, id)).cloned()) {
         return schema;
     }
     let schema = Arc::new(build());
     if let Ok(mut c) = cache.lock() {
-        c.insert(id, Arc::clone(&schema));
+        c.insert((kind, id), Arc::clone(&schema));
     }
     schema
 }

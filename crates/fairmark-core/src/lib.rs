@@ -26,6 +26,7 @@ pub mod coc;
 pub mod codes;
 pub mod dates;
 pub mod dcf;
+mod decimal_text;
 pub mod diagnostics;
 pub mod error;
 pub mod explain;

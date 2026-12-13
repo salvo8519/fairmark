@@ -14,6 +14,9 @@ use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::{json, Value};
 
+#[allow(dead_code)]
+mod common;
+
 /// The outcome of `run` in the shape of [`direct`]: the value and explain, or the error report.
 fn outcome(method: &str, input: &Value) -> Value {
     match run(method, &input.to_string()) {
@@ -69,7 +72,15 @@ fn direct_calls_agree_with_the_registry() {
         let direct = direct_outcome(method, &case["input"])
             .unwrap_or_else(|| panic!("{method} has no direct call in this test"));
         let via_run = outcome(method, &case["input"]);
-        assert_eq!(direct, via_run, "{}", case["name"]);
+        // The direct call returns decimals with the scale their last operation left; `run`
+        // writes their canonical text (ADR 0019 C6): the comparison is one of numbers, and the
+        // texts of the explain, which both write through the one formatter, compare as they are.
+        assert_eq!(
+            common::same_numbers(&direct),
+            common::same_numbers(&via_run),
+            "{}",
+            case["name"]
+        );
         let entry = seen.entry(method.to_owned()).or_default();
         if via_run.get("error").is_some() {
             entry.1 += 1;

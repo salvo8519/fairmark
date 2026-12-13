@@ -11,7 +11,7 @@ use super::{
 use crate::error::Result;
 use crate::explain::Explain;
 use crate::method::Method;
-use crate::num::{div, mul, sub};
+use crate::num::{div, mul, sub, text};
 
 /// The metric a multiple applies to. Enterprise multiples (EV/EBITDA, EV/EBIT, EV/Sales) give
 /// an enterprise value; P/E and P/BV give an equity value. The two are never mixed.
@@ -142,7 +142,8 @@ pub(crate) fn check(input: &ExitMultipleInput) -> Checked {
     let mut errors = Vec::new();
     if m <= Decimal::ZERO {
         errors.push(on("multiple")(domain(format!(
-            "the multiple must be greater than 0 (got {m})"
+            "the multiple must be greater than 0 (got {m})",
+            m = text(m)
         ))));
     }
     if x <= Decimal::ZERO {
@@ -150,7 +151,8 @@ pub(crate) fn check(input: &ExitMultipleInput) -> Checked {
         errors.push(on("metric_value")(
             domain(format!(
                 "the metric {} must be greater than 0 to carry a multiple (got {x})",
-                metric.name()
+                metric.name(),
+                x = text(x)
             ))
             .between(["/metric_value", "/metric"]),
         ));
@@ -209,7 +211,7 @@ pub fn exit_multiple(input: &ExitMultipleInput) -> Result<(ExitMultipleOutput, E
     let tv = mul(m, x)?;
     ex.step(
         format!("Terminal value at N ({})", metric.multiple_name()),
-        format!("{m} × {x}"),
+        format!("{m} × {x}", m = text(m), x = text(x)),
         tv,
     );
     let (implied, cap) = match pair {
@@ -225,14 +227,28 @@ pub fn exit_multiple(input: &ExitMultipleInput) -> Result<(ExitMultipleOutput, E
                 }
             });
             let yield_next = div(cf, tv)?;
-            ex.step("Flow yield at N + 1", format!("{cf} / {tv}"), yield_next);
+            ex.step(
+                "Flow yield at N + 1",
+                format!("{cf} / {tv}", cf = text(cf), tv = text(tv)),
+                yield_next,
+            );
             let g = sub(r, yield_next)?;
-            ex.step("Implied perpetual growth", format!("{r} − {yield_next}"), g);
+            ex.step(
+                "Implied perpetual growth",
+                format!(
+                    "{r} − {yield_next}",
+                    r = text(r),
+                    yield_next = text(yield_next)
+                ),
+                g,
+            );
             if g >= r {
                 // Reported, not refused (open question in plan.md).
                 ex.convention(format!(
                     "implied growth {g} is not below the rate {r}: the multiple is inconsistent \
-                    with a stable-growth value"
+                    with a stable-growth value",
+                    g = text(g),
+                    r = text(r)
                 ));
             }
             let cap = check_growth_cap(&mut ex, "implied growth", g, input.growth_cap);

@@ -26,7 +26,7 @@ fn a_country_risk_premium_of_zero_is_accepted() {
     let base = json!({"risk_free_rate": "0.03", "levered_beta": "1.2",
                       "equity_risk_premium": "0.05", "country_risk_premium": "0"});
     let r = run("coc.cost_of_equity", &base.to_string()).unwrap();
-    assert_eq!(r["value"]["cost_of_equity"], "0.090");
+    assert_eq!(r["value"]["cost_of_equity"], "0.09");
     let mut negative = base;
     negative["country_risk_premium"] = json!("-0.01");
     let e = run("coc.cost_of_equity", &negative.to_string()).unwrap_err();
@@ -44,7 +44,7 @@ fn a_country_exposure_of_zero_is_accepted() {
                       "equity_risk_premium": "0.05", "country_risk_premium": "0.02",
                       "country_exposure": "0"});
     let r = run("coc.cost_of_equity", &base.to_string()).unwrap();
-    assert_eq!(r["value"]["cost_of_equity"], "0.090");
+    assert_eq!(r["value"]["cost_of_equity"], "0.09");
     let mut negative = base;
     negative["country_exposure"] = json!("-0.5");
     let e = run("coc.cost_of_equity", &negative.to_string()).unwrap_err();
@@ -72,7 +72,7 @@ fn a_debt_weight_below_zero_or_from_one_is_refused_at_the_field() {
     let input = json!({"cost_of_equity": "0.10", "pre_tax_cost_of_debt": "0.06",
                        "tax_rate": "0.25", "debt_weight": "0"});
     let r = run("coc.wacc", &input.to_string()).unwrap();
-    assert_eq!(r["value"]["wacc"], "0.10");
+    assert_eq!(r["value"]["wacc"], "0.1");
 }
 
 /// `error.rs` `FairmarkError::details`: a discount rate converted with an expected inflation

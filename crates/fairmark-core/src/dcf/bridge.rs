@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::diagnostics::WarningCode;
 use crate::error::{FairmarkError, Found, Reason, Result};
 use crate::explain::Explain;
-use crate::num::add;
+use crate::num::{add, text};
 use crate::tv::Line;
 
 /// A claim on the value of the company other than the net financial position, subtracted from
@@ -116,10 +116,13 @@ fn check_labelled_amount(
 ) {
     if value.is_sign_negative() && !value.is_zero() {
         f.push(
-            FairmarkError::InvalidInput(format!("`{pointer}/value` is {value}; {sign_rule}"))
-                .at(format!("{pointer}/value"), Reason::Sign)
-                .expected(["zero or more"])
-                .fix("give the amount as zero or more"),
+            FairmarkError::InvalidInput(format!(
+                "`{pointer}/value` is {value}; {sign_rule}",
+                value = text(value)
+            ))
+            .at(format!("{pointer}/value"), Reason::Sign)
+            .expected(["zero or more"])
+            .fix("give the amount as zero or more"),
         );
     }
     if label.trim().is_empty() {
@@ -225,7 +228,7 @@ pub(crate) fn claims_total(
             c.label,
         ));
         total = add(total, c.value)?;
-        terms.push(c.value.to_string());
+        terms.push(text(c.value).to_string());
     }
     ex.step(format!("{plural}, total"), terms.join(" + "), total);
     Ok(total)
@@ -240,7 +243,8 @@ pub(crate) fn warn_if_negative(ex: &mut Explain, equity_value: Decimal, reason: 
             Some("/value/equity_value".to_owned()),
             format!(
                 "the equity value is negative ({equity_value}): {reason}; it is reported as \
-                 computed, not floored at zero"
+                 computed, not floored at zero",
+                equity_value = text(equity_value)
             ),
         );
     }
