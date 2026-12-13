@@ -173,7 +173,9 @@ the first release after 0.1.0-alpha.1; earlier versions are described in English
    on `main`.
 5. The maintainer checks the result: the workflow is green, PyPI lists one wheel per platform
    and the sdist, crates.io lists `fairmark-core` and `fairmark-cli`, and
-   `pip install fairmark==<version>` works in a new environment. The provenance of a
+   `pip install fairmark==<version>` works in a new environment. The pages of the new version
+   on PyPI and crates.io show the banner and the diagrams
+   ([the README of the package pages](#the-readme-of-the-package-pages)). The provenance of a
    downloaded file is checked with:
 
    ```bash
@@ -182,6 +184,26 @@ the first release after 0.1.0-alpha.1; earlier versions are described in English
      --source-ref refs/tags/vX.Y.Z \
      --deny-self-hosted-runners
    ```
+
+### The README of the package pages
+
+PyPI and crates.io show `packaging/package-readme.md`, not `README.md`. The file is generated
+from `README.md` by `scripts/package_readme.py` and never edited by hand: the banner and the
+two diagrams become PNG images, and every relative link becomes an absolute URL, to the
+documentation site or to GitHub at the release tag. `just check` fails when the file is stale,
+and `scripts/version.py bump` rewrites it, because the URLs carry the version.
+
+- The images and the GitHub links resolve only once the tag `vX.Y.Z` exists: in the release
+  pull request, before the tag, a preview of the file shows broken images. The release
+  workflow reaches PyPI and crates.io only after the tag, so the published pages are complete.
+- A published page cannot be changed: PyPI and crates.io keep the README uploaded with each
+  version. A correction to the page shows from the next release.
+- After publishing, the maintainer opens the page of the new version on PyPI and the pages of
+  both crates on crates.io and checks that the banner and the diagrams are shown and that the
+  links open (step 5).
+- When a diagram of `README.md` is added or edited, `package_readme.py` stops until its image
+  is redrawn: `python scripts/package_readme.py render` (it needs the Mermaid command line,
+  `mmdc`, and `rsvg-convert`) writes the images in `docs/_shared/assets/`.
 
 ### Setting up the Prepare release workflow
 

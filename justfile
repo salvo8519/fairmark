@@ -38,13 +38,15 @@ test:
     cargo test --workspace
     pytest
 
-# Regenerate schema snapshots, the methods reference and .claude/ from .agents/
+# Regenerate schema snapshots, the methods reference, .claude/ from .agents/ and the README
+# of the package indexes (after the methods reference, which writes README.md)
 generate:
     python scripts/schema_snapshots.py
     python scripts/gen_reference.py
     python scripts/codes_reference.py
     python scripts/tool_examples.py
     python scripts/sync_agents.py
+    python scripts/package_readme.py write
 
 # Fail if generated files are stale
 check-generated:
@@ -53,6 +55,7 @@ check-generated:
     python scripts/codes_reference.py --check
     python scripts/tool_examples.py --check
     python scripts/sync_agents.py --check
+    python scripts/package_readme.py check
     python scripts/contract_window.py window
 
 # Documentation coverage (every method documented, tested, exposed)

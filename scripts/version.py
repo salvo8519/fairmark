@@ -90,6 +90,8 @@ def bump(spec: str) -> None:
         cwd=ROOT,
         check=True,
     )
+    # The README of the package indexes links the release tag of the new version (#476).
+    subprocess.run([sys.executable, "scripts/package_readme.py", "write"], cwd=ROOT, check=True)
     print(f"{old} -> {new} (Python {pep440(new)})")
 
 
