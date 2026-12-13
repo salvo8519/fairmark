@@ -2,9 +2,9 @@ name: Weekly maintenance
 
 # Early warning, never blocking: tests against the newest compatible dependencies, security
 # advisories, broken links, the required checks of the ruleset, the protection of the App
-# environment and the Dependabot update runs. A failure opens (or updates) one issue labelled `maintenance`; the next green
-# scheduled run closes it (scripts/failure_issue.py). Mutation testing has its own workflow and
-# its own issue (mutants.yml).
+# environment and the Dependabot update runs. A failure opens (or updates) one issue labelled
+# `maintenance`; the next green scheduled run closes it (scripts/failure_issue.py). Mutation
+# testing has its own workflow and its own issue (mutants.yml).
 # Policy: docs/en/project/dependencies.md.
 on:
   schedule:
@@ -115,25 +115,21 @@ jobs:
   dependabot:
     name: Dependabot update runs succeed
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
-      actions: read
+      actions: read  # the runs started by Dependabot
+      contents: read
     steps:
-      # A Dependabot run that fails opens no pull request and tells nobody: the update of the
-      # release images failed every week for a month before it was seen (#471). The newest run
-      # of each Dependabot job in the last eight days must not have failed.
-      - env:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # A Dependabot run that fails opens no pull request and tells nobody (#471). The newest
+      # completed run of each job of .github/dependabot.yml must have succeeded, and at least
+      # one run must have completed in the last eight days. The standard library only.
+      - name: Newest run of each Dependabot job
+        env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          since=$(date -u -d '8 days ago' +%Y-%m-%dT%H:%M:%SZ)
-          failed=$(gh api -H "Accept: application/vnd.github+json" --paginate \
-            "repos/$GITHUB_REPOSITORY/actions/runs?event=dynamic&branch=main&created=>$since&per_page=100" \
-            --jq '.workflow_runs[] | select(.path == "dynamic/dependabot/dependabot-updates") | [(.name | sub(" - Update #[0-9]+$"; "")), .created_at, .conclusion, .html_url] | @tsv' \
-            | sort -t "$(printf '\t')" -k1,1 -k2,2r | awk -F '\t' '!seen[$1]++ && $3 == "failure" { print $1 ": " $4 }')
-          if [ -n "$failed" ]; then
-            printf '%s\n' "$failed" | while IFS= read -r line; do echo "::error::Dependabot run failed: $line"; done
-            exit 1
-          fi
+        run: python3 scripts/dependabot_runs.py check --repo "$GITHUB_REPOSITORY"
 
   report:
     name: Open, update or close the maintenance issue

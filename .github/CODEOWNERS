@@ -5,3 +5,5 @@
 /scripts/method_status.py       @salvo8519
 /specs/method-evidence.yaml     @salvo8519
 /specs/*/tasks.md               @salvo8519
+# Pinned container images that build and smoke-test the release packages (#471).
+/packaging/release-images/      @salvo8519

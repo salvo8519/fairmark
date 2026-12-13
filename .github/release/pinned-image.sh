@@ -8,7 +8,9 @@ if ! [[ "$name" =~ ^[a-z0-9._-]+$ ]] || [[ "$name" == *..* ]]; then
   echo "::error::invalid image name $name" >&2
   exit 1
 fi
-file="$(dirname "$0")/../../packaging/release-images/$name.Dockerfile"
+# Relative to the repository root, so that the annotation below points at the file.
+file="packaging/release-images/$name.Dockerfile"
+cd "$(dirname "$0")/../.."
 if [ ! -f "$file" ]; then
   echo "::error::no pinned image file $file" >&2
   exit 1
