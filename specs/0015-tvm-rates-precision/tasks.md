@@ -23,7 +23,7 @@ Gates:
   `Numerical-change: <method> v<N> -> v<N+1>` in that commit.
 
 ## Preparation
-- [ ] T1 Golden impact run, before any other task [Golden impact; D4; AC5 baseline].
+- [x] T1 Golden impact run, before any other task [Golden impact; D4; AC5 baseline].
   Role: `core-engineer`.
   Files: `scripts/golden_impact.py` (read-only, reuses `collect_values` of
   `scripts/contract_window.py`), `specs/0015-tvm-rates-precision/values-before.json`,
