@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: f6af2d727dd8
+source_hash: 3de5f360a4cf
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -163,9 +163,9 @@ avvertenza](warnings.md).
 
 Cosa cambiare: un client che controlla `meta.envelope_version` accetta `2`. Un client che valida
 i risultati usa `schemas/envelope/v2.json`. Un client che confronta i risultati come testo (uno
-snapshot, un hash del JSON, `fairmark verify` su un risultato salvato) salva di nuovo i suoi
-risultati una volta; un client che mostra gli importi con un numero fisso di decimali li
-formatta da sé.
+snapshot, un hash del JSON) salva di nuovo i suoi risultati una volta; `fairmark verify` non
+richiede nulla, perché confronta un valore salvato nel suo testo canonico. Un client che mostra
+gli importi con un numero fisso di decimali li formatta da sé.
 
 ### Catalogo dei codici
 

@@ -1,6 +1,6 @@
 ---
 source: concepts/audit-trail.md
-source_hash: 8159c6ca24af
+source_hash: 4d2fff194802
 ---
 # La tracciabilità del calcolo (audit trail)
 
@@ -118,12 +118,19 @@ celle di un'analisi, e `message`, `expected` e `fix` di un report di errore. Ne 
   come `0.05` in una formula, in un output che lo ripete e in un messaggio. Il testo inviato dal
   chiamante compare solo come citazione, tra virgolette doppie e carattere per carattere, dove
   un messaggio riporta ciò che è stato inviato: il valore dato dell'avvertenza `FM-W001`, la
-  stringa di `FM-W018`, una stringa rifiutata.
+  stringa di `FM-W018`, una stringa rifiutata. Il motore scrive virgolette doppie proprie in due
+  punti, e il decimale tra di esse è canonico come ogni altro: un valore predefinito
+  documentato mostrato come sarebbe scritto nell'input (`set to "0"`), e l'esempio di una
+  stringa decimale in una voce di `expected` (`a string such as "0.1"`).
 - **Nessun numero cambia.** Il testo canonico è applicato quando il risultato lascia il
   motore, mai a un valore dentro un calcolo.
 
-Due limiti. `solved_input` di [`analysis.goal_seek`](../methods/analysis-goal-seek.md) è un
-input da rieseguire, non un risultato: conserva i decimali di `base_input` come li ha scritti il
-chiamante. E `fairmark verify` confronta il `value` salvato con quello nuovo come testo: un
-risultato salvato da 0.1.0-alpha.1 i cui decimali avevano zeri finali contiene gli stessi
-numeri e non risulta verificato; va rieseguito e salvato di nuovo una volta.
+Un limite. `solved_input` di [`analysis.goal_seek`](../methods/analysis-goal-seek.md) è un
+input da rieseguire, non un risultato, e non è riscritto: i decimali di `base_input` conservano
+le cifre scritte dal chiamante (un numero JSON diventa una stringa con le stesse cifre), e la
+variabile risolta ha la scala prodotta dalla ricerca, quindi può leggersi `"0.1000"` dove
+`solution`, lo stesso numero nel testo canonico, si legge `"0.1"`.
+
+`fairmark verify` confronta il `value` salvato nel suo testo canonico: un risultato salvato da
+0.1.0-alpha.1, i cui decimali avevano zeri finali, risulta verificato quando i suoi numeri sono
+gli stessi.

@@ -195,6 +195,46 @@ def sources_problems(rel: str, lines: list[str]) -> list[str]:
     return problems
 
 
+# A decimal in an output shown by a Python snippet: digits, one point, digits, not attached to a
+# letter, an underscore, another point or a decimal comma (a version `0.1.0`, `v1.50` and the
+# Italian text `1.000,5` are not decimals). A truncated value (`0.0154...`, `1421.48…`) counts.
+SHOWN_DECIMAL = re.compile(r"(?<![\w.])(?<!\d,)\d+\.\d+(?!\w|,\d|\.\d)")
+PYTHON_FENCE = re.compile(r"^\s*```python\s*$")
+FENCE_END = re.compile(r"^\s*```\s*$")
+
+
+def shown_output_problems(rel: str, lines: list[str]) -> list[str]:
+    """The decimals outside the canonical text in the outputs a Python snippet of a page shows.
+
+    A snippet shows what the engine returns in two places: the comment of a line that prints
+    (`print(r.npv)  # 906.25`) and a comment line that lists a printed row by its pointer
+    (`# /wacc -536.74`). The engine writes every decimal in one canonical text (ADR 0019): no
+    trailing zeros, no point for a whole number. A shown output with `906.250000` or `71.00`
+    is a text no result holds. Nothing else is read: an input may be written `"0.10"`, and a
+    comment of explanation may hold an amount in the Italian format (`120.000`).
+    """
+    problems = []
+    inside = False
+    for number, line in enumerate(lines, 1):
+        if not inside:
+            inside = bool(PYTHON_FENCE.match(line))
+            continue
+        if FENCE_END.match(line):
+            inside = False
+            continue
+        code, mark, comment = line.partition("#")
+        shows_output = "print(" in code or (not code.strip() and comment.startswith(" /"))
+        if not mark or not shows_output:
+            continue
+        for decimal in SHOWN_DECIMAL.findall(comment):
+            if decimal.endswith("0"):
+                problems.append(
+                    f"{rel}:{number}: the shown output holds {decimal}: the engine writes a "
+                    "decimal without trailing zeros (ADR 0019); show the text the result holds"
+                )
+    return problems
+
+
 def public_pages() -> list[Path]:
     pages = [ROOT / "README.md", ROOT / "README.it.md"]
     for lang in ("en", "it"):
@@ -227,6 +267,7 @@ def claims() -> int:
                     "never compliance with the law (ADR 0018)"
                 )
         problems.extend(sources_problems(rel, lines))
+        problems.extend(shown_output_problems(rel, lines))
     if problems:
         print("Public pages claim what is not so:\n  " + "\n  ".join(problems))
         print(

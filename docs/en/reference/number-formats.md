@@ -24,7 +24,7 @@ the format once per run:
 - under `it`, `"12.500"` is 12500 and `"1.000,5"` is 1000.5, read without warning. A string
   outside the Italian grammar (`"1,000.5"`, `"0.095"`, `"1e-3"`) is refused with `FM-E001`
   `type` at its pointer; `expected` states the Italian form and the fix rewrites the value
-  (`write "0,095" for "0.095"`).
+  (`write 0,095 for "0.095"`).
 
 The rule of the engine is "refuse, warn or accept" (ADR 0014 G7.1): a string that is certainly
 wrong in the declared format is refused with a fix, a valid but ambiguous one is accepted with a

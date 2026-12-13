@@ -1,6 +1,6 @@
 ---
 source: reference/warnings.md
-source_hash: 3fd94fc5e377
+source_hash: 37e52babb5f5
 ---
 # Codici delle avvertenze
 
@@ -120,7 +120,8 @@ un punto ed esattamente tre cifre (`"12.500"`, `"-1.500"`, non `"0.500"`), è va
 letta come è scritta (dodici e mezzo, `12.5`); quando il campo è un importo, il motore aggiunge l'avvertenza
 `FM-W018` con il valore che darebbe una lettura italiana (12500). `"12.500"` e `"12.5"` sono lo stesso numero, e il risultato lo mostra in un solo
 [testo canonico](../concepts/audit-trail.md#un-solo-testo-per-un-decimale), `12.5`, in entrambi
-i casi; `meta.input_hash` è diverso, perché l'impronta copre l'input come è scritto. Tassi, beta, multipli, fattori
+i casi; `meta.input_hash` è diverso, perché l'impronta copre ogni decimale come è letto, con la
+sua scala. Tassi, beta, multipli, fattori
 e conteggi non la generano mai: un beta di `"1.150"` o un fattore di crescita di `"1.025"` è
 un decimale qualsiasi. I campi di
 importo sono quelli la cui descrizione indica unità di valuta; ogni schema di input li

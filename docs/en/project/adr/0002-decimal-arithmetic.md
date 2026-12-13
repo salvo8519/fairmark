@@ -18,7 +18,8 @@ Use `rust_decimal` (96-bit mantissa) for every calculation, parse JSON numbers e
 
 ## Amendment of 2026-12-13 (ADR 0019)
 Approved by the maintainer on 2026-12-13. All calculations use exact decimal or integer
-arithmetic (`rust_decimal`, and exact integers inside a building block); every value that enters
-or leaves a building block is a `Decimal`. A decimal that is returned has one canonical text
+arithmetic (`rust_decimal`, and exact integers inside a building block (ADR 0019: the present
+value function and the powers of rates)); every value that enters or leaves a building block is
+a `Decimal`. A decimal that is returned has one canonical text
 (ADR 0019, part 1). The decision above stands for everything else: no binary floating point,
 exact parsing, decimals returned as strings.

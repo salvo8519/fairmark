@@ -30,8 +30,10 @@ the contract; CI enforces it on every commit.
    the default written out have the same hash and the same value. One default is reported
    but not written into the input: the net financial position of `dcf.fcff` (zero, with a
    warning), because a net financial position given as zero carries no warning.
-   `fairmark verify` re-runs a saved result and checks hash and value; the value is compared
-   as text, in its [canonical text](audit-trail.md#one-text-for-a-decimal).
+   `fairmark verify` re-runs a saved result and checks hash and value; the decimals of the
+   saved value are compared in their
+   [canonical text](audit-trail.md#one-text-for-a-decimal), so a result saved with trailing
+   zeros verifies when its numbers are the same.
 7. **Numerical versioning.** If any golden case changes result for the same input, the PR
    carries the `numerical-change` label, bumps `method_version` and a commit trailer
    `Numerical-change: <method> v<N> -> v<N+1>`, which the generated CHANGELOG lists first.

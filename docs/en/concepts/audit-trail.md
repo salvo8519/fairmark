@@ -108,12 +108,18 @@ it:
   formula, in an output that repeats it and in a message. The text the caller sent appears only
   as a quotation, between double quotes and character for character, where a message reports
   what was sent: the value given of warning `FM-W001`, the string of `FM-W018`, a string that
-  is refused.
+  is refused. The engine writes double quotes of its own in two places, and the decimal
+  between them is canonical like any other: a documented default shown as it would be written
+  in the input (`set to "0"`), and the example of a decimal string in an `expected` entry
+  (`a string such as "0.1"`).
 - **No number changes.** The canonical text is applied as the result leaves the engine, never
   to a value inside a calculation.
 
-Two limits. `solved_input` of [`analysis.goal_seek`](../methods/analysis-goal-seek.md) is an
-input to run again, not a result: it keeps the decimals of `base_input` as the caller wrote
-them. And `fairmark verify` compares the stored `value` with the new one as text: a result
-stored by 0.1.0-alpha.1 whose decimals had trailing zeros holds the same numbers and does not
-verify; run it again and store the new result once.
+One limit. `solved_input` of [`analysis.goal_seek`](../methods/analysis-goal-seek.md) is an
+input to run again, not a result, and it is not rewritten: the decimals of `base_input` keep
+the digits the caller wrote (a JSON number becomes a string of the same digits), and the
+solved variable has the scale the search produced, so it may read `"0.1000"` where `solution`,
+the same number in canonical text, reads `"0.1"`.
+
+`fairmark verify` compares the stored `value` in its canonical text: a result stored by
+0.1.0-alpha.1, whose decimals had trailing zeros, verifies when its numbers are the same.

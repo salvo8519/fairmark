@@ -149,8 +149,9 @@ What to change: pass `Decimal` values or strings for amounts and rates. See
 
 What to change: a client that checks `meta.envelope_version` accepts `2`. A client that
 validates results uses `schemas/envelope/v2.json`. A client that compares results as text (a
-snapshot, a hash of the JSON, `fairmark verify` on a stored result) stores its results again
-once; a client that shows amounts with a fixed number of decimals formats them itself.
+snapshot, a hash of the JSON) stores its results again once; `fairmark verify` needs nothing,
+because it compares a stored value in its canonical text. A client that shows amounts with a
+fixed number of decimals formats them itself.
 
 ### Code catalogue
 

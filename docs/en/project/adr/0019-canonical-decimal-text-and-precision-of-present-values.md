@@ -4,7 +4,10 @@ Status: accepted · 2026-12-13 (#217, SPEC-0015; accepted by the maintainer on 2
 the decisions recorded at the end; part 1 is delivered by #475, part 2 is not implemented yet)
 
 ## Context
-Two structural questions came out of SPEC-0015 (rates and present values).
+Two structural questions came out of SPEC-0015 (rates and present values). The documents of
+SPEC-0015 (`specs/0015-tvm-rates-precision/`: the spec, the plan, the tasks and the measurements
+of `golden-impact.md`) are not on `main` yet: they arrive with #217. This ADR cites them by
+requirement, decision, task and section name, never by line.
 
 **Part 1, the text of a decimal.** ADR 0002 and ADR 0014 G7 say that decimals are returned as
 strings. Neither says which string. The envelope is serialised as its types are
@@ -80,6 +83,18 @@ unchanged (G7). The caller's own text appears only as a quotation: between doubl
 character for character, where a message reports what was sent (the value given of `FM-W001`,
 the string of `FM-W018`, a refused text). `FM-W018` already follows both halves of this rule
 (`reading.rs:289` to `294`).
+
+Double quotes around a decimal mean the caller's text, with two stated exceptions, where the
+engine writes the quotes itself and the decimal between them is canonical like any other: a
+documented default shown as it would be written in the input, which is JSON (`set to "0"` in
+the conventions, the `value` of `meta.defaults_applied`), and the example of a decimal string
+in an `expected` entry (`a string such as "0.1"`). A number the engine proposes in the Italian
+number format (the fix of a string refused under `number_format` `it`: `write 0,095 for
+"0.095"`) is written without quotes, as the canonical text of the value with a comma as the
+decimal separator; a fixed example of that format (`1.000,5`) is not a decimal of the standard
+grammar and is outside C1. The test of C6 exempts only the quotations of the caller's text,
+which it recognises by the words that introduce them, and checks every other decimal, between
+quotes or not.
 
 **C5. One consequence stated, not hidden.** The scale of an output carries no information. An
 amount rounded to the cent is written `100.5`, not `100.50`; that it was rounded, and how, is
@@ -157,7 +172,13 @@ the analyst and the agent correct themselves. The design must be stable: no bina
 point, bit-for-bit determinism on every platform, no duplicated arithmetic, the dependency
 policy respected.
 
-**P1. What "kept" means.** The exact value of a building block is the value of its formula on
+**P1. What "kept" means.** A *building block* is one of the two shared calculations through
+which every method discounts or compounds: the present value function (SPEC-0015 R5) and the
+powers of rates (`rates::pow`: an integer power, a fractional power, `exp` and `ln`). This is
+the definition that principle I of the constitution and the first hard rule of `AGENTS.md`
+refer to: exact integers wider than a `Decimal` may live inside these two calculations and
+nowhere else, and every value that enters or leaves one is a `Decimal`. The exact value of a
+building block is the value of its formula on
 its decimal arguments as the engine holds them (amount, rate, number of compounding periods,
 time), in real-number arithmetic. Any result is a `Decimal`, so it is a rounding of that value.
 Three classes of operation differ in what can be guaranteed:
@@ -272,6 +293,9 @@ performance budget.
 − The wording of principle I, ADR 0002 and AGENTS.md changes.
 
 ### Changes to the documents of SPEC-0015
+The documents named here arrive with #217, and these changes are made there, not in the pull
+request of part 1 (#475).
+
 Part 1.
 
 `spec.md`:
@@ -394,6 +418,10 @@ All of 2026-12-13.
    that enters or leaves a building block is a `Decimal`. No `f32`/`f64` in any calculation
    path, in any language." The first hard rule of `AGENTS.md` and ADR 0002 carry the matching
    sentence.
+7. **"Building block" is defined by reference** (amendment approved by the maintainer on
+   2026-12-13, after the review of #475). Principle I and the first hard rule of `AGENTS.md`
+   name the term as "building block (ADR 0019: the present value function and the powers of
+   rates)"; the definition is in this ADR, part 2, P1.
 
 ## Delivery of part 1 (#475)
 What was verified on the code, and where the design above was made more precise.
@@ -403,7 +431,8 @@ What was verified on the code, and where the design above was made more precise.
   `inner_value` of `analysis.goal_seek` (`x-fairmark-output-of`) is walked against the output
   schema of the method it names. `value` of an entry of `meta.defaults_applied` holds constants
   of the engine, already canonical. `solved_input` of `analysis.goal_seek`
-  (`x-fairmark-input-of`) is the third: see the limit below. The tests of
+  (`x-fairmark-input-of`) is the third: see the limit below. A further test holds the set of
+  schema keywords the walk understands and fails when a schema starts to use another one. The tests of
   `crates/fairmark-core/src/decimal_text.rs` hold this list and fail on a new field without a
   schema, and on a composition that could hold either a decimal or a free string.
 - **Applied to the result that leaves the engine, not to the result an analysis evaluates.**
@@ -422,14 +451,21 @@ What was verified on the code, and where the design above was made more precise.
   itself, the decimal an analysis writes into the input of the method it evaluates (a
   calculation path, unchanged), and a comparison inside the reading.
 - **Quotations.** `FM-W001` now quotes the value given between double quotes, as `FM-W018` does,
-  and the fix of a refused decimal string quotes the string refused.
-- **Limit: `solved_input` keeps the text of the caller.** It is an input to run again, and its
-  decimals are those of `base_input` as written. Rewriting them belongs to the open question on
-  `meta.input_hash` and on the scale of an input (follow-up work, above): it is left as it is
-  until that question is answered.
+  and the fix of a refused decimal string quotes the string refused; the exceptions are stated
+  in C4. A fix proposes a rewritten value only when a decimal holds it exactly.
+- **Limit: `solved_input` is not rewritten.** It is an input to run again, not a result. The
+  decimals of `base_input` keep the digits the caller wrote (a JSON number becomes a string of
+  the same digits), and the solved variable is written by the engine with the scale the search
+  produced: a bracket of `"0.1000"` and `"0.3"` can give `solved_input` a rate of `"0.1000"`
+  where `solution` is `"0.1"`, the same number in canonical text. Rewriting `solved_input`
+  belongs to the open question on `meta.input_hash` and on the scale of an input (follow-up
+  work, above): it is left as it is until that question is answered.
 - **Limit: the typed functions of the Rust crate return numbers.** A `Decimal` returned by a
   function of `fairmark-core` called directly keeps the scale its last operation left; the
   canonical text is the text of `run`, which every adapter uses.
-- **`fairmark verify` compares text.** It compares `value` of the stored result with `value` of
-  a new run as JSON. A result stored before this change whose decimals had trailing zeros has
-  the same numbers and the same `input_hash`, and does not verify: it is stored again once.
+- **`fairmark verify` compares the canonical text of the stored value.** The core offers
+  `registry::canonical_value`, which rewrites the decimals of a stored `value` against the
+  output schema of its method; `verify` calls it on the stored value and then compares it with
+  the value of a new run as JSON. A result stored before this change, whose decimals had
+  trailing zeros, verifies when its numbers and its `input_hash` are the same; a different
+  number, or a different text in a field that is not a decimal, does not.

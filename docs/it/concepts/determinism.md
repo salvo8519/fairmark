@@ -1,6 +1,6 @@
 ---
 source: concepts/determinism.md
-source_hash: 9739df843e36
+source_hash: 4175ae778ade
 ---
 # Il contratto di determinismo
 
@@ -39,9 +39,10 @@ metodo. Questo documento è il contratto; la CI lo verifica a ogni commit.
    predefinito è riportato ma non scritto nell'input: la posizione finanziaria netta di
    `dcf.fcff` (zero, con un'avvertenza), perché una posizione finanziaria netta fornita pari a
    zero non comporta avvertenze.
-   `fairmark verify` riesegue un risultato salvato e ne confronta hash e valore; il valore è
-   confrontato come testo, nel suo
-   [testo canonico](audit-trail.md#un-solo-testo-per-un-decimale).
+   `fairmark verify` riesegue un risultato salvato e ne confronta hash e valore; i decimali del
+   valore salvato sono confrontati nel loro
+   [testo canonico](audit-trail.md#un-solo-testo-per-un-decimale), quindi un risultato salvato
+   con zeri finali risulta verificato quando i suoi numeri sono gli stessi.
 7. **Versionamento numerico.** Se un caso di riferimento cambia risultato a parità di input,
    la PR riceve l'etichetta `numerical-change`, incrementa `method_version` e porta nel
    commit la riga `Numerical-change: <metodo> v<N> -> v<N+1>`, che il CHANGELOG generato

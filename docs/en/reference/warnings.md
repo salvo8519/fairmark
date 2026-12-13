@@ -115,7 +115,7 @@ valid, so it is read as written (12.5); when the field is an amount, the engine 
 `FM-W018` with the value an Italian reading would give (12500). `"12.500"` and `"12.5"`
 are the same number, and the result shows it in one
 [canonical text](../concepts/audit-trail.md#one-text-for-a-decimal), `12.5`, either way;
-`meta.input_hash` differs, because the hash covers the input as written. Rates, betas, multiples, factors
+`meta.input_hash` differs, because the hash covers each decimal as read, with its scale. Rates, betas, multiples, factors
 and counts never raise it: a beta of `"1.150"` or a growth factor of `"1.025"` is an ordinary
 decimal. Amount fields are
 the fields whose description states currency units; every input schema marks them with the
