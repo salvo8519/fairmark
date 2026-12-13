@@ -602,6 +602,16 @@ Answers to the four open questions of the plan.
   direct sum, its threshold and its explain step are removed from `tvm.annuity`,
   `tvm.future_value`, the loans and `tv.limited_horizon`.
 
+## Decisions (maintainer, 13 December 2026, on the cost of the wide arithmetic)
+- **D17 — The new arithmetic is not slower than the engine of today** on the case of 10,000
+  periods with the rate solver (gate G6 of `tasks.md`). The criterion is the one of decision
+  D9: the stability, the scalability and the maintainability of the platform. The threshold is
+  no longer provisional. `analysis_budget.rs` guards it by a comparison with the current
+  implementation in the same run where that is possible, otherwise with a recorded baseline,
+  a stated margin and the caveat that the number depends on the machine; it does not assert
+  an absolute number of seconds. A measurement that cannot meet the threshold goes to the
+  maintainer and reopens option (b) of ADR 0019; no bound is weakened to meet it.
+
 ## Open questions
 None.
 

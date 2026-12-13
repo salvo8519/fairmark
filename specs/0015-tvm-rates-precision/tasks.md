@@ -38,6 +38,13 @@ Gates:
 - **G6, cost.** If the budget of `analysis_budget.rs` cannot be met by T8e, work stops and the
   measurement goes to the maintainer: it is a condition that reopens option (b) of ADR 0019. No
   bound is weakened and no budget is raised without that decision.
+  Threshold (decision D17, confirmed by the maintainer on 2026-12-13): on the case of 10,000
+  periods with the rate solver, the new arithmetic is not slower than the engine of today.
+  The guard compares the two in the same run, on the same machine and in the same build
+  profile, where both exist; once the method itself has moved (T10) and no second
+  implementation is left to compare with, it compares with a recorded baseline, with a stated
+  margin and the caveat on the machine written in the test. It never asserts an absolute
+  number of seconds.
 
 ## Preparation
 - [x] T1 Golden impact run, before any other task [Golden impact; D4; AC5 baseline].
