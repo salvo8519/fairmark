@@ -188,6 +188,9 @@ if __name__ == "__main__":
             ),
             "xnpv ecma four_monthly": xnpv(D("0.09"), ecma, None, "act_365_fixed", "four_monthly"),
             "xirr ecma": xirr(ecma),
+            # SPEC-0015 AC4: -100 + 31 / (1 + r/12)^12 = 0, r = 12 (0.31^(1/12) - 1), which is
+            # the monthly rate equivalent to an effective annual rate of -0.69.
+            "xirr monthly, -100 then 31 after one year": convert(D("-0.69"), "annual", "monthly"),
             "mirr 5y 10/12": mirr(
                 [D(x) for x in (-120000, 39000, 30000, 21000, 37000, 46000)], D("0.10"), D("0.12")
             ),

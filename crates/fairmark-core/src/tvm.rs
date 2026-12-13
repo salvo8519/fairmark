@@ -2659,4 +2659,100 @@ mod tests {
             "{m}"
         );
     }
+
+    // ------------------------------------------------ SPEC-0015 R3, AC3: domain of the solver
+
+    /// The dated flows of SPEC-0015 AC4: -100, then +31 after 365 days (Actual/365 Fixed).
+    /// With monthly compounding XNPV(r) = -100 + 31 / (1 + r/12)^12 is zero at
+    /// r = 12 × (0.31^(1/12) − 1), about -1.1158: below -1 and inside the domain r > -12.
+    fn solve_dated(
+        amounts: (&str, &str),
+        compounding: Compounding,
+        guess: Option<&str>,
+    ) -> Result<(XirrOutput, Explain)> {
+        xirr(&XirrInput {
+            cash_flows: dated(&[("2023-01-01", amounts.0), ("2024-01-01", amounts.1)]),
+            day_count: None,
+            compounding: Some(compounding),
+            guess: guess.map(d),
+        })
+    }
+
+    /// 12 × (0.31^(1/12) − 1) at 50 digits (`scripts/reference_time.py`, `convert`), rounded
+    /// to 28 decimal places.
+    const MONTHLY_ROOT: &str = "-1.1158449337301205651637043860";
+
+    /// AC3: with m = 12 an iterate of -1.5 is accepted. From a guess of -1.5 the function is
+    /// positive, decreasing and convex, so every Newton iterate lies between -1.5 and the
+    /// root: all of them are in (-12, -1], inside the domain of a monthly rate. Newton's
+    /// method converges there and returns the rate; no fallback to bisection.
+    #[test]
+    fn ac3_newton_accepts_iterates_between_minus_m_and_minus_one_with_monthly_compounding() {
+        for guess in [Some("-1.5"), None] {
+            let (out, _) = solve_dated(("-100", "31"), Compounding::Monthly, guess).unwrap();
+            assert_eq!(out.solver, "newton", "guess {guess:?}");
+            assert!(
+                (out.xirr - d(MONTHLY_ROOT)).abs() <= d("1e-17"),
+                "guess {guess:?}: {}",
+                out.xirr
+            );
+        }
+    }
+
+    /// AC3: with m = 12 an iterate of -12 or below is rejected. From a guess of 5 the first
+    /// Newton step is 5 − f(5)/f'(5), about -292 (f(5) = -100 + 31 / (1 + 5/12)^12, about
+    /// -99.5; f'(5) = -31 / (1 + 5/12)^13, about -0.335): outside the domain, so Newton's
+    /// method is abandoned and bisection inside the root interval returns the rate.
+    #[test]
+    fn ac3_newton_rejects_an_iterate_at_or_below_minus_m_with_monthly_compounding() {
+        let (out, _) = solve_dated(("-100", "31"), Compounding::Monthly, Some("5")).unwrap();
+        assert_eq!(out.solver, "bisection");
+        assert!(
+            (out.xirr - d(MONTHLY_ROOT)).abs() <= d("1e-17"),
+            "{}",
+            out.xirr
+        );
+    }
+
+    /// AC3: with continuous compounding -20 is accepted, because the domain has no bound.
+    /// XNPV(r) = -100 + P e^(-r) with P = 100 e^(-20) rounded to 28 decimal places
+    /// (e^(-20) = 2.0611536224385578279659403801558...e-9, Python `decimal` at 50 digits), so
+    /// the root is -20 up to the rounding of P, about 10^-20. From a guess of -19 the first
+    /// step is -19 − (e − 1), about -20.72, and the next ones rise to -20: every iterate is
+    /// below -1. No grid interval holds the root (the grid ends at ln 0.01, about -4.6), so
+    /// the rate can come from Newton's method only.
+    #[test]
+    fn ac3_newton_accepts_any_iterate_with_continuous_compounding() {
+        let (out, _) = solve_dated(
+            ("-100", "0.0000002061153622438557827966"),
+            Compounding::Continuous,
+            Some("-19"),
+        )
+        .unwrap();
+        assert_eq!(out.solver, "newton");
+        assert!((out.xirr - d("-20")).abs() <= d("1e-15"), "{}", out.xirr);
+    }
+
+    /// AC3: with m = 1, -1 is rejected. NPV(r) = -100 + 0.5 / (1 + r) has its root at
+    /// -0.995, below the grid (which starts at -0.99), so only Newton's method can find it.
+    /// From the default guess 0.10 the first step is 0.1 − (-99.545...)/(-0.4132...), about
+    /// -240.8: at or below -1, outside the domain of a rate per period. The solver reports
+    /// that it did not converge; it never follows an iterate outside the domain.
+    #[test]
+    fn ac3_newton_rejects_an_iterate_at_or_below_minus_one_for_a_rate_per_period() {
+        let e = irr(&IrrInput {
+            cash_flows: vec![d("-100"), d("0.5")],
+            guess: None,
+        })
+        .unwrap_err();
+        assert_eq!(e.code(), "FM-E005", "{e}");
+        // Inside the domain the same root is found: -0.9952 is an accepted iterate.
+        let (out, _) = irr(&IrrInput {
+            cash_flows: vec![d("-100"), d("0.5")],
+            guess: Some(d("-0.994")),
+        })
+        .unwrap();
+        assert_eq!(out.solver, "newton");
+        assert!((out.irr - d("-0.995")).abs() <= d("1e-17"), "{}", out.irr);
+    }
 }
