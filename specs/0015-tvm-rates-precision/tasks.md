@@ -22,6 +22,11 @@ Gates:
   and merged into this branch before T8a starts. From then on the tests of this spec may assert
   the canonical text of a decimal, and every explain step is written through the one formatter.
   No task of this spec implements the text rule.
+  Note (2026-12-13): T8a to T8d ran before #475 reached `main`. They neither produce nor
+  assert the text of a decimal (their vectors are read with `from_str_exact` and compared as
+  values), so the gate had nothing to protect in them. The gate stands for the tasks that
+  write or assert decimal text: item 5 of T7b and T8f still wait for #475 on `main`, and so
+  does every explain step written by T8g and T9 to T13.
 - **G3, snapshots.** Earlier snapshots are never edited. Each bump is made once, in the task
   named below, with `uv run just generate` and the trailer
   `Numerical-change: <method> v<N> -> v<N+1>` in that commit.
@@ -194,8 +199,9 @@ first by the `test-engineer` and failing, then the code. Each task from T8g on e
   before the pull request: equality on other platforms holds by construction (limbs of `u64`,
   products in `u128`, no result depends on `usize`) and is not shown by a run.
 - [x] T8b Rational operations and the one rounding [R6, R8; D11, D12]. After T8a.
-  Files: `crates/fairmark-core/src/wide.rs`, `crates/fairmark-core/src/rates.rs` (`pow` for a
-  whole exponent calls `wide`), the same two test files.
+  Files: `crates/fairmark-core/src/wide.rs`, the same two test files. `rates.rs` is not a
+  file of this task: `rates::pow` calls `wide` from T8g on, with the methods (line corrected on
+  2026-12-13 to agree with the done condition below).
   Done when: `Exact` offers add, multiply, divide and the integer power; `round` returns the
   correctly rounded `Decimal` with the flags below the precision and beyond the range; the tie
   rule is the one read from `ops/div.rs` of `rust_decimal` 1.43.0, named in the doc comment
@@ -204,12 +210,12 @@ first by the `test-engineer` and failing, then the code. Each task from T8g on e
   representable digit against the 50-digit reference for `1 + r/m`, a product of period bases,
   an integer power up to 10,000 and the division of an amount by a factor, at rates from -0.9
   to 1; `compare` shows no difference from the baseline (no call site of a method is switched;
-  `rates::pow` is switched in T8g and T9 to T13 with the methods).
+  `rates::pow` is switched in T8g with the methods).
   Result (2026-12-13): `Exact`, `Rounded` and `Exact::round` in `wide.rs`. The tie rule read
   is half to even (`ops/div.rs`, lines 398 to 408, 483 to 494, 569 to 590, and 684). `Rounded`
   is an enumeration (`Value`, `BelowPrecision`, `BeyondRange`) and not a value with two flags,
-  so a value beyond the range cannot be read by mistake. `rates.rs` is not touched: the line
-  "Files" names it, the done condition leaves `rates::pow` to T8g; no call site moves, so
+  so a value beyond the range cannot be read by mistake. `rates.rs` is not touched: the done
+  condition leaves `rates::pow` to T8g; no call site moves, so
   `compare` has nothing to show and was not run. Cost: `golden-impact.md`, "Cost of the wide
   arithmetic (gate G6)".
 - [x] T8c Square root [R8; D11]. After T8b.
