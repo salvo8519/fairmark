@@ -267,9 +267,18 @@ What is fixed:
 
 - **One rounding, one tie rule (decision D12).** `Exact::round` is the only place a wide value
   becomes a `Decimal`. Its tie rule is the one the division of `Decimal` applies today, so a
-  result that is exact today does not move. T8b reads which rule that is from the source of
-  `rust_decimal` 1.43.0 (`ops/div.rs`), states it in the doc comment and as a convention, and
-  tests it on ties built by hand. This plan does not name the rule: it has not been read.
+  result that is exact today does not move. Read by T8b from the source of `rust_decimal`
+  1.43.0, `src/ops/div.rs`: the rule is **half to even**. When no further digit fits, the
+  quotient is rounded up if twice the remainder exceeds the divisor, or equals it while the
+  quotient is odd (lines 398 to 408 for a divisor of 32 bits, 483 to 494 for 64 bits, 569 to
+  590 for 96 bits); a quotient that overflows 96 bits by its last digit drops that digit by
+  the same rule with a sticky remainder (`unscale_from_overflow`, line 684). The result keeps
+  as many decimal places as fit 96 bits, 28 at most, which is what "the last representable
+  digit" means. The rule is stated in the doc comment of `Exact::round` and as the convention
+  `wide::ROUNDING_CONVENTION`, and tested on ties built by hand for the three sizes of
+  divisor. On a seeded sample of 30,000 quotients the wide division and the division of
+  `Decimal` return the same decimal in every case, the two flags included: the division of
+  `Decimal` is correctly rounded on that sample, so no quotient of today moves.
 - **Reported as the constitution asks.** The working width and the number of terms of class 3
   and the tie rule are reported in `meta.arithmetic` and, where a series is used, as one line
   of `explain.conventions`.

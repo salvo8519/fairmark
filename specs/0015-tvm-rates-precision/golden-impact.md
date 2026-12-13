@@ -1704,3 +1704,61 @@ an exponential or a logarithm in its calculation path. The other methods (`coc.*
   `CompoundRoot` is a different series, so a moved last digit is expected in T8f wherever a
   stated annual rate is converted to a rate per period. Decision D15 already bumps the method
   in that case; nothing is added to the list.
+
+## Cost of the wide arithmetic (gate G6)
+
+Written by hand by the `core-engineer` of tasks T8a to T8d on 2026-12-13. Measured on the
+development machine (two cores, Linux x86-64), one run each, with the ignored test
+`cost_of_the_building_blocks` of `crates/fairmark-core/tests/wide.rs`, which prints and asserts
+nothing: `cargo test --release -p fairmark-core --test wide -- --ignored --nocapture cost`, and
+the same without `--release` for the test profile, the profile of the gating test of
+`analysis_budget.rs`. The numbers are orders of magnitude, not a benchmark.
+
+### Exact path (T8b)
+
+`(1 + r)^n` as an exact fraction, then one amount divided by it and rounded once. The power
+grows with the number of decimal places of the rate and with the square of the horizon,
+because multiplication is schoolbook.
+
+| Rate | Periods | Exact power, release | Division and rounding, release | Exact power, test profile | Division and rounding, test profile |
+| --- | --- | --- | --- | --- | --- |
+| 2 decimal places | 100 | 1.0 µs | 1.0 µs | 4.4 µs | 3.9 µs |
+| 2 decimal places | 1,000 | 11 µs | 2.6 µs | 101 µs | 15 µs |
+| 2 decimal places | 10,000 | 0.66 ms | 12 µs | 9.4 ms | 96 µs |
+| 6 decimal places | 10,000 | 15 ms | 44 µs | 80 ms | 0.26 ms |
+| 18 decimal places | 10,000 | 62 ms | 0.12 ms | 0.73 s | 0.76 ms |
+| 28 decimal places | 100 | 14 µs | 2.7 µs | 0.19 ms | 24 µs |
+| 28 decimal places | 1,000 | 1.2 ms | 18 µs | 17 ms | 0.19 ms |
+| 28 decimal places | 10,000 | 133 ms | 0.15 ms | 1.8 s | 1.1 ms |
+
+One division of two decimals, for scale: 0.05 µs with `Decimal`, 0.31 µs through `Exact`
+(release).
+
+### The engine today, for comparison
+
+Measured on the unchanged methods of this branch with a scratch test that is not committed:
+a first flow of -1000 and then flows of 7 to 11.
+
+| Call | Test profile | Release |
+| --- | --- | --- |
+| `tvm.npv`, 1,000 flows | 18 ms | 3.4 ms |
+| `tvm.npv`, 10,000 flows | 0.31 s | 56 ms |
+| `tvm.irr`, 1,000 flows (57 iterations) | 0.40 s | 0.22 s |
+| `tvm.irr`, 10,000 flows (57 iterations) | 21.8 s | 4.4 s |
+
+### What it means for gate G6
+
+- A single result at a short or medium horizon costs microseconds on the exact path.
+- The exact path alone cannot carry the rate solver at 10,000 periods. A solver iterate is a
+  rate of 28 decimal places; one evaluation of the present values of its flows, the factor of
+  each period being the exact product so far, was measured in release mode at 0.3 ms for 100
+  periods, 13 ms for 1,000 and 1.16 s for 10,000 (the last divisions work on integers of
+  about 930,000 bits). The solver evaluates the sum on 77 grid points and at every iteration:
+  at 10,000 periods that is minutes, against 4.4 s for the engine today.
+- The engine today already takes 21.8 s in the test profile for `tvm.irr` at 10,000 flows,
+  above the ceiling of 10 s that `analysis_budget.rs` gives its existing case. The budget of
+  the case T8e adds has no number yet: it has to be set against this baseline.
+- The fixed-width path that ADR 0019 P2 and the plan allow ("Engineering may add a fixed-width
+  path with a proven error bound that falls back to the exact path") is therefore required for
+  the solver, not optional. It is not built by T8b. Its arithmetic is the fixed-width type of
+  T8d; the cost of that type is measured below.

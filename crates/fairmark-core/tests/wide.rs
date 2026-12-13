@@ -696,8 +696,80 @@ fn t8b_powers_zero_and_the_flags_of_the_rounding() {
         Exact::one().div(&two.powi(5_000)).unwrap().round(),
         Rounded::BelowPrecision
     );
+    // The rule is written once, as the convention a method reports.
+    assert!(wide::ROUNDING_CONVENTION.contains("rounded once"));
+    assert!(wide::ROUNDING_CONVENTION.contains("a tie to the even last digit"));
     // What a caller reads from each outcome.
     assert_eq!(value("2").value(), Some(dec("2")));
     assert_eq!(Rounded::BelowPrecision.value(), Some(Decimal::ZERO));
     assert_eq!(Rounded::BeyondRange.value(), None);
+}
+
+// ---------------------------------------------------------------- cost, measured not asserted
+
+/// Mean time of `run` over `repeats` calls, in microseconds.
+fn micros(repeats: u32, mut run: impl FnMut()) -> f64 {
+    let start = std::time::Instant::now();
+    for _ in 0..repeats {
+        run();
+    }
+    start.elapsed().as_secs_f64() * 1e6 / f64::from(repeats)
+}
+
+/// Prints the time of the building blocks at the longest horizon the methods accept. It
+/// asserts nothing, so it cannot flake; it is the measurement that gate G6 of SPEC-0015 asks
+/// for: `cargo test --release -p fairmark-core --test wide -- --ignored --nocapture cost`.
+#[test]
+#[ignore = "a measurement, not a check: run with --release -- --ignored --nocapture"]
+fn cost_of_the_building_blocks() {
+    let amount = Exact::of(dec("1234567.89"));
+    for (label, rate) in [
+        ("rate of 2 decimal places", "0.05"),
+        ("rate of 6 decimal places", "0.051234"),
+        ("rate of 18 decimal places", "0.051234567890123456"),
+        (
+            "rate of 28 decimal places",
+            "0.0512345678901234567890123456",
+        ),
+    ] {
+        let base = Exact::one().add(&Exact::of(dec(rate)));
+        for n in [10u32, 100, 1_000, 10_000] {
+            let repeats = if n >= 10_000 { 3 } else { 50 };
+            let power = micros(repeats, || {
+                std::hint::black_box(base.powi(n));
+            });
+            let factor = base.powi(n);
+            let rounding = micros(repeats, || {
+                std::hint::black_box(amount.div(&factor).expect("factor above 0").round());
+            });
+            println!(
+                "{label}, {n} periods: exact power {power:.1} µs, division and rounding {rounding:.1} µs"
+            );
+        }
+    }
+    // One evaluation of a sum of present values, as a rate solver asks for at each iterate:
+    // the factor of each period is the exact product so far.
+    let iterate = Exact::one().add(&Exact::of(dec("0.0089821165850087921617150854")));
+    for n in [100u32, 1_000, 10_000] {
+        let start = std::time::Instant::now();
+        let mut factor = Exact::one();
+        for _ in 0..n {
+            factor = factor.mul(&iterate);
+            std::hint::black_box(amount.div(&factor).expect("factor above 0").round());
+        }
+        println!(
+            "exact present values of {n} periods at a rate of 28 decimal places: {:.1} ms",
+            start.elapsed().as_secs_f64() * 1e3
+        );
+    }
+    // The division of `Decimal`, for scale.
+    let (a, b) = (dec("1234567.89"), dec("1.6288946267774416"));
+    let library = micros(100_000, || {
+        std::hint::black_box(std::hint::black_box(a).checked_div(std::hint::black_box(b)));
+    });
+    let (x, y) = (Exact::of(a), Exact::of(b));
+    let wide = micros(100_000, || {
+        std::hint::black_box(x.div(&y).expect("not zero").round());
+    });
+    println!("one division of two decimals: Decimal {library:.3} µs, wide {wide:.3} µs");
 }

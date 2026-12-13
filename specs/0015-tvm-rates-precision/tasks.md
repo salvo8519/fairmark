@@ -180,7 +180,7 @@ task of T8a to T8d has two commits: the property test against the 50-digit refer
 first by the `test-engineer` and failing, then the code. Each task from T8g on ends with
 `golden_impact.py compare` and the golden runners (G1).
 
-- [ ] T8a Wide integer type [R6, R8; D11]. After gate G2.
+- [x] T8a Wide integer type [R6, R8; D11]. After gate G2.
   Files: `crates/fairmark-core/src/wide.rs` (new), `crates/fairmark-core/src/lib.rs`,
   `crates/fairmark-core/tests/wide.rs`, `python/tests/test_reference_wide.py`.
   Done when: an unsigned integer of 64-bit limbs with 128-bit intermediate products offers
@@ -188,7 +188,12 @@ first by the `test-engineer` and failing, then the code. Each task from T8g on e
   the mantissa of a `Decimal`; no `unsafe`, no dependency, no `f32` or `f64`; a seeded property
   test compares each operation with the integers of Python on operands of up to 100,000 bits;
   the tests give the same results on every platform of CI.
-- [ ] T8b Rational operations and the one rounding [R6, R8; D11, D12]. After T8a.
+  Result (2026-12-13): `Wide` in `wide.rs`; `t8a_*` of `tests/wide.rs` pass on 326 pairs
+  of operands (seeded, with 18 chosen by hand), eight of them of 20,000 to 100,000 bits, against the integers of Python.
+  CI runs the Rust tests on Linux x86-64 only, the platform of this run, and no run exists
+  before the pull request: equality on other platforms holds by construction (limbs of `u64`,
+  products in `u128`, no result depends on `usize`) and is not shown by a run.
+- [x] T8b Rational operations and the one rounding [R6, R8; D11, D12]. After T8a.
   Files: `crates/fairmark-core/src/wide.rs`, `crates/fairmark-core/src/rates.rs` (`pow` for a
   whole exponent calls `wide`), the same two test files.
   Done when: `Exact` offers add, multiply, divide and the integer power; `round` returns the
@@ -200,6 +205,13 @@ first by the `test-engineer` and failing, then the code. Each task from T8g on e
   an integer power up to 10,000 and the division of an amount by a factor, at rates from -0.9
   to 1; `compare` shows no difference from the baseline (no call site of a method is switched;
   `rates::pow` is switched in T8g and T9 to T13 with the methods).
+  Result (2026-12-13): `Exact`, `Rounded` and `Exact::round` in `wide.rs`. The tie rule read
+  is half to even (`ops/div.rs`, lines 398 to 408, 483 to 494, 569 to 590, and 684). `Rounded`
+  is an enumeration (`Value`, `BelowPrecision`, `BeyondRange`) and not a value with two flags,
+  so a value beyond the range cannot be read by mistake. `rates.rs` is not touched: the line
+  "Files" names it, the done condition leaves `rates::pow` to T8g; no call site moves, so
+  `compare` has nothing to show and was not run. Cost: `golden-impact.md`, "Cost of the wide
+  arithmetic (gate G6)".
 - [ ] T8c Square root [R8; D11]. After T8b.
   Files: `crates/fairmark-core/src/wide.rs`, the same two test files.
   Done when: the square root of an `Exact`, alone and multiplied by a factor of class 1, is
