@@ -1,8 +1,8 @@
 # SPEC-0015 — Tasks
 
-Status: active (SPEC-0015 approved on 2026-12-13, amended the same day by decisions D5 to D8 and
-the corrections after T1). Issues #217, #175, #302, #189. Plan: `plan.md`; its one open question
-is cited below as Q5.
+Status: active (SPEC-0015 approved on 2026-12-13, amended the same day by decisions D5 to D8,
+the corrections after T1, and decisions D9 to D14 after ADR 0019). Issues #217, #175, #302,
+#189; depends on #475. Plan: `plan.md`; its one open question is cited below as Q6.
 
 Rules: test first (a test task is committed failing, or shown to fail on a mutation when the
 property already holds, before the task that makes it pass); one task per commit; `[P]` tasks
@@ -14,16 +14,25 @@ One branch, `fix/217-tvm-rates-precision`, one pull request, tier Numerical chan
 Gates:
 
 - **G1, existing golden files.** No existing golden file is edited by any task. A difference
-  found by T1, or by the `compare` run that ends each of T9 to T13, stops the work: the agent
-  reports the file name, the old value and the new value to the orchestrator, who asks the
-  maintainer for the named files (AGENTS.md, "How an approved golden change is made").
-- **G2, open question Q5 (text of a decimal output).** T8 to T13 follow rule 8 of plan section B
-  (the quotient as the division gives it, no padding). T14 and T15 write no sentence on the
-  text of outputs, and the test `present_value_steps_show_the_numbers` keeps a comparison of
-  numbers, until Q5 is answered. The blocks on Q1 to Q4 are lifted by decisions D5 to D8.
+  found by T1, by the repeated run T8f, or by the `compare` run that ends each of T8g and T9 to
+  T13, stops the work: the agent reports the file name, the old value and the new value to the
+  orchestrator, who asks the maintainer for the named files (AGENTS.md, "How an approved golden
+  change is made").
+- **G2, canonical text (ADR 0019, decision D9).** The pull request of issue #475 is on `main`
+  and merged into this branch before T8a starts. From then on the tests of this spec may assert
+  the canonical text of a decimal, and every explain step is written through the one formatter.
+  No task of this spec implements the text rule.
 - **G3, snapshots.** Earlier snapshots are never edited. Each bump is made once, in the task
   named below, with `uv run just generate` and the trailer
   `Numerical-change: <method> v<N> -> v<N+1>` in that commit.
+- **G4, the methods of decision D13.** No method outside the fifteen of the version table is
+  touched before the orchestrator has shown the list of T7c to the maintainer. T8g changes only
+  the methods on the list the maintainer has seen.
+- **G5, open question Q6 (annuity factor and direct sum).** T12, and the annuity part of T8e and
+  T8f, do not start before Q6 is answered.
+- **G6, cost.** If the budget of `analysis_budget.rs` cannot be met by T8e, work stops and the
+  measurement goes to the maintainer: it is a condition that reopens option (b) of ADR 0019. No
+  bound is weakened and no budget is raised without that decision.
 
 ## Preparation
 - [x] T1 Golden impact run, before any other task [Golden impact; D4; AC5 baseline].
@@ -33,38 +42,42 @@ Gates:
   `specs/0015-tvm-rates-precision/values-before.json`,
   `specs/0015-tvm-rates-precision/golden-impact.md`, the table "Current outcome of the AC5
   inputs" of `plan.md`.
-  Steps: baseline on unchanged code; spike of the arithmetic of plan sections B and C on the
-  call sites (no explain text, no version bump, no error report change); run
+  Steps: baseline on unchanged code; spike of the arithmetic of the first design on the call
+  sites (no explain text, no version bump, no error report change); run
   `tv.limited_horizon/horizon-600-near-perpetuity` first, then every golden case of the methods
   of the version table, of `tv.compare`, `series.project`, `loans.number_of_instalments` and
   `analysis.*`, with the Rust and Python runners and `golden_impact.py compare`; measure the
-  AC5 inputs (rates -100 and -65) on the baseline; revert the spike commit.
+  AC5 inputs on the baseline; revert the spike commit.
   Done when: `golden-impact.md` lists every file run with its tolerance and outcome and every
   digit that moved inside a tolerance; the AC5 table is filled; `loans.number_of_instalments`
-  shows no changed digit; the spike is reverted. Any value outside its tolerance or any changed
-  error: stop under G1, nothing else starts.
+  shows no changed digit; the spike is reverted.
   Result (2026-12-13): 316 files in scope, 0 outside tolerance; AC5 measured at -100, -65 and
-  -66; four statements of the spec contradicted and corrected in the spec the same day.
+  -66; four statements of the spec contradicted and corrected in the spec the same day. The run
+  measured the first design: T8f repeats it on the wide arithmetic.
 
 ## Tests (write first, they must fail)
-Role for T2 to T7: `test-engineer`. Each new golden file names its independent source (the
-50-digit reference script and the closed form).
+Role for T2 to T7b: `test-engineer`. Each new golden file names its independent source (the
+50-digit reference script and the closed form). T2 to T7 were delivered on 2026-12-13, before
+ADR 0019. A task is ticked where its done condition, as rewritten below, holds for what was
+delivered; what ADR 0019 and decisions D9 to D14 change in the tests is T7b.
 
-- [ ] T2 [P] Rate domain and conversion errors [R1, R2, R4; AC1, AC2, AC5].
-  Files: tests in `crates/fairmark-core/src/rates.rs` (domain helper),
+- [x] T2 [P] Rate domain and conversion errors [R1, R2, R4; AC1, AC2, AC5].
+  Files: tests in `crates/fairmark-core/src/rates.rs`,
   `crates/fairmark-core/tests/rate_errors.rs`.
   Done when: the tests assert the verdict of the exact comparison for every compounding with
-  m > 1, and `FM-E008` at `/rate` with the `pointers`, `expected` and texts of plan section A
-  for `rates.convert`, `tvm.xnpv` and `loans.instalment` form (a); for AC5, continuous rates of
-  -66 and -100 give the R4 report in `rates.convert` and `loans.instalment`, never `FM-E012`
-  and never a boundary rate, and -65 gives the value of the plan's AC5 table in `rates.convert`
-  and neither the R4 report nor `FM-E012` in `loans.instalment`; they fail on the baseline
-  (the -65 case of `rates.convert` holds today and is shown to fail on a mutation).
-- [ ] T3 [P] Solver domain [R3; AC3, AC4].
-  Files: tests in `crates/fairmark-core/src/tvm.rs` (solver),
-  `tests/golden/tvm.xirr/monthly-rate-below-minus-one.yaml`, `scripts/reference_time.py` if the
-  closed form needs a function.
-  Done when: the unit test fails on the baseline; the golden value is reproduced by the
+  m > 1, through `rates::growth_factor` until the helper `rates::in_domain` exists (T9 moves
+  the assertions onto it); `FM-E008` at `/rate` with the `pointers`, `expected` and texts of
+  plan section A for `rates.convert`, `tvm.xnpv` and `loans.instalment` form (a); for AC5,
+  continuous rates of -66 and -100 give the R4 report in `rates.convert` and
+  `loans.instalment`, never `FM-E012` and never a boundary rate, and -65 gives the value of the
+  plan's AC5 table in `rates.convert`; R4 for a periodic rate
+  (`r4_rates_convert_refuses_a_periodic_rate_whose_growth_is_zero`); they fail on the baseline
+  or on a mutation.
+- [x] T3 [P] Solver domain [R3; AC3, AC4].
+  Files: tests in `crates/fairmark-core/src/tvm.rs`,
+  `tests/golden/tvm.xirr/monthly-rate-below-minus-one.yaml`, `scripts/reference_time.py`.
+  Done when: the rule of AC3 is asserted through `tvm.xirr` and `tvm.irr` until the solver takes
+  its domain (T9 moves the assertions onto `newton`); the golden value is reproduced by the
   reference at 50 digits, tolerance 1e-17.
 - [ ] T4 [P] Present values rounded once [R5 to R10; AC6 to AC9, AC11, AC12].
   Files: `tests/golden/tvm.npv/rounded-once-15-percent.yaml`,
@@ -76,14 +89,15 @@ Role for T2 to T7: `test-engineer`. Each new golden file names its independent s
   `crates/fairmark-core/tests/properties.rs`,
   `python/tests/test_reference_present_value.py`, `scripts/reference_npv_irr.py`,
   `scripts/reference_time.py`, `scripts/reference_dcf.py`.
-  Done when: every expected value comes from a reference script; the property test is seeded
-  and covers rates in [-0.9, 1], horizons 1 to 10,000, amounts 1e-6 to 1e12, and the signed
-  error at a fixed negative rate; it also measures fractional times, mid-period timing and
-  continuous compounding and records the bound found in `golden-impact.md` (decision D8); the
-  three reported discount factors of `dcf.fcff` named in `golden-impact.md` are asserted at
-  their last digit and a seeded property checks R8 as decision D7 reads it; the tests fail on
-  the baseline or on a mutation.
-- [ ] T5 [P] Annuity, future value and limited horizon at the limits [R8, R11, R12; AC10, AC13,
+  Delivered; not ticked, because three of its assertions change with ADR 0019 and are items 1
+  to 3 of T7b.
+  Done when: every expected value comes from a reference script; the cases of AC7 are asserted
+  as correctly rounded (half a unit of the 26th decimal place); AC8 asserts half a unit of the
+  last representable digit on every present value at whole periods, horizons 1 to 10,000, rates
+  in [-0.9, 1], amounts 1e-6 to 1e12, and keeps the trend check with `TREND_LIMIT` 1e-27; R8 is
+  asserted as the correctly rounded value for whole periods and mid period and as one unit for
+  fractional times and continuous compounding; the tests fail on the baseline or on a mutation.
+- [x] T5 [P] Annuity, future value and limited horizon at the limits [R8, R11, R12; AC10, AC13,
   AC14].
   Files: `tests/golden/tvm.future_value/small-payment-6600-periods.yaml`,
   `tests/golden/tvm.future_value/power-near-the-range.yaml`,
@@ -95,20 +109,20 @@ Role for T2 to T7: `test-engineer`. Each new golden file names its independent s
   `python/tests/test_reference_tv.py`, `python/tests/test_reference_loans.py`,
   `scripts/reference_tv.py`, `scripts/reference_loans.py`.
   Done when: the references compute the annuity and the future value at 50 digits; the two
-  cases near the range use rate 0.93 and 100 periods (1.93^100, about 3.60 × 10^28) and are
-  shown to fail on a mutation, because the code before the change returns them; a seeded
-  property covers negative rates and values of |r − g| on both sides of the direct-sum rule of
-  the plan and prints the bound found; AC10 asserts that the two steps are equal and are 0; the
-  other tests fail on the baseline.
-- [ ] T6 [P] Results beyond the range, error report [R13; AC15].
+  cases near the range use rate 0.93 and 100 periods and are shown to fail on a mutation; a
+  seeded property covers negative rates and values of |r − g| close to 0 and prints the bound
+  found against R12; AC10 asserts that the two steps are equal and are 0; the other tests fail
+  on the baseline. The sample of the property stays as delivered whatever the answer to Q6: it
+  is where the closed form loses the most digits.
+- [x] T6 [P] Results beyond the range, error report [R13; AC15].
   Files: `crates/fairmark-core/tests/error_reports.rs`,
   `tests/golden/tvm.future_value/error-result-beyond-the-range.yaml`.
   Done when: the tests assert `reason` `range`, `pointer` `/periods`, the other size inputs
   given in `pointers`, the limit in `expected` and a fix naming the fields, for `tvm.annuity`
   (present value beyond the range), `tvm.future_value` and `tv.limited_horizon`; the golden
-  case is `tvm.future_value` with present value 1, rate 0.9458 and 100 periods (1.9458^100,
-  about 8.12 × 10^28); they fail on the baseline, where the report has no pointer.
-- [ ] T7 Future value not computed, versions [R14, R15; AC16, AC17; D1, D2, D5, D6].
+  case is `tvm.future_value` with present value 1, rate 0.9458 and 100 periods; they fail on
+  the baseline, where the report has no pointer.
+- [x] T7 Future value not computed, versions [R14, R15; AC16, AC17; D1, D2, D5, D6].
   Files: `tests/golden/tvm.annuity/long-horizon-future-value-not-computed.yaml`,
   `tests/golden/tvm.annuity/future-value-beyond-the-range.yaml`,
   `crates/fairmark-core/tests/diagnostics.rs`, a version test in
@@ -117,56 +131,161 @@ Role for T2 to T7: `test-engineer`. Each new golden file names its independent s
   `future_value` `null`, one `not_computed` entry with `out_of_range`,
   `inputs_to_change_pointers` equal to `["/periods", "/rate", "/payment"]`, `missing_any_of`
   and `permitted` empty, the convention line and no error; a test asserts the entry as nested
-  by an analysis, its pointers under `/base_input`; a test asserts that an entry of another
-  reason code has no key `inputs_to_change_pointers`; a test pins the fifteen versions of the
-  plan's table, `tv.compare` 4 included, and the envelope at version 2 with five reason codes
-  and the new property outside `required`.
+  by an analysis; a test asserts that an entry of another reason code has no key
+  `inputs_to_change_pointers`; a test pins the fifteen versions of the plan's table and the
+  envelope at version 2 with five reason codes and the new property outside `required`. The
+  versions of the methods of D13 are added to that test in T8g.
+- [ ] T7b Test corrections after ADR 0019 [R6, R8, R19; AC7, AC8, AC21; D7 to D11, D14]. After
+  #475 is merged into the branch for item 5; the other items do not wait.
+  Files: `python/tests/test_reference_present_value.py`,
+  `crates/fairmark-core/tests/rate_errors.rs`, `crates/fairmark-core/tests/properties.rs`,
+  `specs/0015-tvm-rates-precision/golden-impact.md` (the tables of T4, by a note, not by a
+  rewrite of the measurements).
+  Items:
+  1. AC8: add the assertion of half a unit of the last representable digit on every present
+     value at whole periods; keep `test_ac8_signed_errors_at_a_negative_rate_do_not_grow_with_t`
+     with `TREND_LIMIT` 1e-27 and say in its doc comment that the limit is twice the half unit
+     of a value with 28 significant digits.
+  2. R8: `test_r8_reported_discount_factors_*` expect the correctly rounded value for whole
+     periods, and for half-period factors the correctly rounded square root; one unit only for
+     fractional times and continuous compounding.
+  3. D8: `D8_CEILING` becomes one unit of the last representable digit for fractional times and
+     continuous compounding and half a unit for mid-period timing; the test of the library's
+     series alone (`test_d8_accuracy_of_the_series_functions`) becomes a test of the series of
+     `wide`.
+  4. AC21 (decision D14): `loans.instalment` and `loans.amortisation_schedule`, form (a),
+     continuous rate -65, expect the report of R19;
+     `ac5_loan_form_a_at_a_valid_conversion_is_neither_refused_as_r4_nor_a_defect` is replaced
+     by it.
+  5. Canonical text: where a test of T2 to T7 compares the text of a decimal, of an explain
+     formula or of a message, it asserts the canonical form.
+  Done when: items 1 to 4 fail on the baseline for the reason they name; item 5 passes on the
+  branch after the merge of #475; T4 is ticked with this task.
+- [ ] T7c Callers of a power, a root, the exponential and the logarithm [R15; D13]. Role:
+  `core-engineer`. Before T8a; changes no code.
+  Files: `specs/0015-tvm-rates-precision/golden-impact.md` (a section "Callers of decision
+  D13"), the call table of `plan.md`.
+  Done when: every call of `checked_powi`, `checked_powd`, `powi`, `powd`, `checked_exp`,
+  `checked_ln`, `exp`, `ln` and `sqrt` of `rust_decimal` in a calculation path of
+  `fairmark-core` is listed with file and line, the building block it will call, and every
+  method that reaches it, directly, through a technique or through an analysis; for each method
+  outside the fifteen the list says whether its numbers can move and why; the candidates of the
+  plan (`tvm.mirr`, `loans.number_of_instalments`, `series.project`) are confirmed or removed
+  with the evidence. The orchestrator shows the list to the maintainer (gate G4); the spec's
+  version table and R15 are updated with the answer.
 
 ## Implementation
-Role for T8 to T13: `core-engineer`. Each task ends with `golden_impact.py compare` and the
-golden runners (G1).
+Role for T8a to T13: `core-engineer`, except where a test part names the `test-engineer`. Each
+task of T8a to T8d has two commits: the property test against the 50-digit references, written
+first by the `test-engineer` and failing, then the code. Each task from T8g on ends with
+`golden_impact.py compare` and the golden runners (G1).
 
-- [ ] T8 Building blocks, no method changed [R1, R5 to R9, R11; D7].
+- [ ] T8a Wide integer type [R6, R8; D11]. After gate G2.
+  Files: `crates/fairmark-core/src/wide.rs` (new), `crates/fairmark-core/src/lib.rs`,
+  `crates/fairmark-core/tests/wide.rs`, `python/tests/test_reference_wide.py`.
+  Done when: an unsigned integer of 64-bit limbs with 128-bit intermediate products offers
+  exact add, subtract, multiply, divide with remainder, compare and the conversions from and to
+  the mantissa of a `Decimal`; no `unsafe`, no dependency, no `f32` or `f64`; a seeded property
+  test compares each operation with the integers of Python on operands of up to 100,000 bits;
+  the tests give the same results on every platform of CI.
+- [ ] T8b Rational operations and the one rounding [R6, R8; D11, D12]. After T8a.
+  Files: `crates/fairmark-core/src/wide.rs`, `crates/fairmark-core/src/rates.rs` (`pow` for a
+  whole exponent calls `wide`), the same two test files.
+  Done when: `Exact` offers add, multiply, divide and the integer power; `round` returns the
+  correctly rounded `Decimal` with the flags below the precision and beyond the range; the tie
+  rule is the one read from `ops/div.rs` of `rust_decimal` 1.43.0, named in the doc comment
+  with the lines read, written as a convention, and tested on ties built by hand against
+  `Decimal` division; a seeded property test shows at most half a unit of the last
+  representable digit against the 50-digit reference for `1 + r/m`, a product of period bases,
+  an integer power up to 10,000 and the division of an amount by a factor, at rates from -0.9
+  to 1; `compare` shows no difference from the baseline (no call site of a method is switched;
+  `rates::pow` is switched in T8g and T9 to T13 with the methods).
+- [ ] T8c Square root [R8; D11]. After T8b.
+  Files: `crates/fairmark-core/src/wide.rs`, the same two test files.
+  Done when: the square root of an `Exact`, alone and multiplied by a factor of class 1, is
+  rounded correctly by comparing the candidate with the exact value by squaring; a seeded
+  property test shows at most half a unit against the 50-digit reference for half-period
+  factors of curves of 1 to 300 periods.
+- [ ] T8d Series: logarithm, exponential, fractional power [R8; D11]. After T8b.
+  Files: `crates/fairmark-core/src/wide.rs`, the same two test files.
+  Done when: `ln`, `exp` and a fractional power as `exp(e × ln b)` run at a fixed working width
+  with a fixed number of terms, both stated as constants with the proof of the error bound in
+  the doc comment; no loop depends on the value of a remainder; a seeded property test shows
+  every result within one unit of the last representable digit of the 50-digit reference, on
+  the families of `golden-impact.md` ("Bounds measured by T4") and at the edges of the argument
+  reduction; `meta.arithmetic` reports the width, the number of terms and the tie rule.
+- [ ] T8e Shared present value function and building blocks, no method changed [R1, R5 to R9,
+  R11, R13; D7]. After T8c and T8d. The annuity part waits for Q6 (gate G5).
   Files: `crates/fairmark-core/src/present_value.rs` (new), `crates/fairmark-core/src/lib.rs`,
-  `crates/fairmark-core/src/rates.rs` (`in_domain`; `pow` stays the one place of the integer
-  power, on `Decimal::checked_powi`), `crates/fairmark-core/src/error.rs` (`beyond_range`, the
-  precision conditions of R2 and R4 on the existing builders). No power is added to `num.rs`.
-  Done when: the module implements rules 1 to 8 of plan section B as written (parts of a
-  factor, one rate, rates per period, mid period, reported discount factors, fractional times,
-  continuous compounding, text of the quotient), each with a unit test that names its rule; the
-  code of the reverted spike may be restored as a start, with rule 5 changed as the plan
-  states; no call site is switched; `compare` shows no difference from the baseline; no `f32`
-  or `f64`.
+  `crates/fairmark-core/src/rates.rs` (`in_domain`), `crates/fairmark-core/src/error.rs`
+  (`beyond_range`, the precision conditions of R2 and R4 on the existing builders),
+  `crates/fairmark-core/tests/analysis_budget.rs`.
+  Done when: the module implements rules 1 to 8 of plan section B as rewritten after ADR 0019,
+  each with a unit test that names its rule; `analysis_budget.rs` has a case at 10,000 periods
+  through the rate solver and passes within the budget (gate G6); a source test fails on a call
+  of a power, a root, `exp` or `ln` of `rust_decimal` in a calculation path outside `wide.rs`,
+  with the callers not yet migrated listed as its exceptions; no call site is switched;
+  `compare` shows no difference from the baseline.
+- [ ] T8f T1 repeated on the wide arithmetic [Golden impact; G1]. After T8e.
+  Files: `specs/0015-tvm-rates-precision/golden-impact.md` (generated part and a second
+  measurement record).
+  Steps: spike of the building blocks on every call site of plan sections B and C and on the
+  callers of the list of T7c; `tv.limited_horizon/horizon-600-near-perpetuity` first; both
+  golden runners and `golden_impact.py compare --write` on the 684 golden files; revert the
+  spike.
+  Done when: the record lists every moved value with its distance from the expected value
+  before and after; for each method of D13 it says whether a value moved; the spike is
+  reverted. Any existing golden value outside its tolerance, or any changed error: stop under
+  G1, by file name, before T8g and T9.
+- [ ] T8g Migration of the callers of decision D13 [R5, R15; D13]. After T8f and gate G4.
+  Files: as the list of T7c names them (candidates: `crates/fairmark-core/src/tvm.rs` for the
+  MIRR root and its present values, `crates/fairmark-core/src/loans.rs` for `ln_1p_over_x`,
+  `crates/fairmark-core/src/series.rs` for its powers and conversions), the `schemas/` folders
+  of the methods on the list, `schemas/index.json`, the version test of T7, the methodology
+  pages of those methods (version line and migration note).
+  Done when: every caller on the list the maintainer has seen calls `wide` through `rates::pow`
+  or the shared function; each method whose numbers can move is bumped once, with its snapshots
+  and its trailer; a property test per migrated function shows the guarantee of its class
+  against the 50-digit reference; the exceptions of the source test of T8e that belong to these
+  methods are removed; `compare` under G1.
 - [ ] T9 Rate domains and `rates.convert` v3 [R1 to R4; AC1 to AC5; D3].
-  Files: `crates/fairmark-core/src/rates.rs`, `crates/fairmark-core/src/tvm.rs` (`check_guess`,
-  `solve_rate`, `newton`), `crates/fairmark-core/src/loans.rs` (form (a) error mapping),
+  Files: `crates/fairmark-core/src/rates.rs` (`period_base`, `growth_factor`,
+  `equivalent_rate` on `wide`), `crates/fairmark-core/src/tvm.rs` (`check_guess`, `solve_rate`,
+  `newton`), `crates/fairmark-core/src/loans.rs` (form (a) error mapping),
   `crates/fairmark-core/src/codes.rs` (meaning and pointer of `FM-E008`),
   `schemas/rates.convert/`, `schemas/index.json`, generated references.
-  Done when: T2 and the unit test of T3 pass; `rates.convert` is version 3 with its snapshots;
-  the commit carries `Numerical-change: rates.convert v2 -> v3`; `tvm.xirr` is not bumped yet.
+  Done when: T2 and the unit test of T3 pass; the assertions of AC1 are moved onto
+  `rates::in_domain` and those of AC3 onto the solver; R4 holds for continuous and periodic
+  rates; the outcome of a growth beyond the range in `rates.convert` is recorded in
+  `golden-impact.md` (the known gap of the plan); `rates.convert` is version 3 with its
+  snapshots and the trailer `Numerical-change: rates.convert v2 -> v3`; `tvm.xirr` is not
+  bumped yet.
 - [ ] T10 Present values of `tvm` through the shared function [R5 to R10; AC4, AC6 to AC9, AC11,
   AC12].
-  Files: `crates/fairmark-core/src/tvm.rs` (`npv`, `npv_raw`, `present_value`,
-  `period_discount_factors`, `xnpv`, `dated_npv`, `irr`, `xirr`), `schemas/tvm.npv/`,
-  `schemas/tvm.present_value/`, `schemas/tvm.xnpv/`, `schemas/tvm.irr/`, `schemas/tvm.xirr/`,
-  `schemas/index.json`, `crates/fairmark-core/tests/mutants_tvm.rs`.
-  Done when: T3 and the `tvm` part of T4 pass; the reported discount factors of
-  `tvm.present_value` do not move from the baseline in `compare` (rule 5); versions `tvm.npv`
-  4, `tvm.present_value` 3, `tvm.xnpv` 3, `tvm.irr` 5, `tvm.xirr` 4, with one trailer each.
+  Files: `crates/fairmark-core/src/tvm.rs` (`npv`, `npv_raw`, `check_npv`, `present_value`,
+  `period_discount_factors`, `xnpv`, `check_xnpv`, `dated_npv`, `irr`, `xirr`),
+  `schemas/tvm.npv/`, `schemas/tvm.present_value/`, `schemas/tvm.xnpv/`, `schemas/tvm.irr/`,
+  `schemas/tvm.xirr/`, `schemas/index.json`, `crates/fairmark-core/tests/mutants_tvm.rs`.
+  Done when: T3 and the `tvm` part of T4 and T7b pass; the validation checks at `tvm.rs:108`
+  and `tvm.rs:955` call the domain helper and no longer a discount factor; every reported
+  discount factor of `tvm.present_value` equals the 50-digit reference at its last digit;
+  versions `tvm.npv` 4, `tvm.present_value` 3, `tvm.xnpv` 3, `tvm.irr` 5, `tvm.xirr` 4, with
+  one trailer each.
 - [ ] T11 DCF engine and debt service through the shared function [R5, R6; AC6, AC7]. After T10.
   Files: `crates/fairmark-core/src/dcf/engine.rs`, `crates/fairmark-core/src/dcf/terminal.rs`,
   `crates/fairmark-core/src/dcf/fcff.rs`, `crates/fairmark-core/src/dcf/fcfe.rs`,
   `crates/fairmark-core/src/ratios/debt_service.rs`, `schemas/dcf.fcff/`, `schemas/dcf.fcfe/`,
   `schemas/ratios.debt_service/`, `crates/fairmark-core/tests/mutants_dcf_engine.rs`.
   Not parallel with T12: both regenerate `schemas/index.json`.
-  Done when: the DCF part of T4 passes; the fallback branch and its convention are removed;
-  the reported discount factors of the DCF do not move from the baseline in `compare`, the
-  three named in `golden-impact.md` included (rule 5); the unit test
-  `ratios::debt_service::tests::present_value_steps_show_the_numbers` is updated for the
-  explain text of the division (`96` where it read `96.0`; gate G2);
-  `long-horizon-400-periods` and `long-horizon-300-periods-mid-period` still pass; versions
-  `dcf.fcff` 5, `dcf.fcfe` 3, `ratios.debt_service` 5, with one trailer each.
-- [ ] T12 Annuity and future value [R11 to R14; AC13 to AC16; D1, D2, D6].
+  Done when: the DCF part of T4 and T7b passes; the fallback branch and its convention are
+  removed; the validation check at `ratios/debt_service.rs:207` calls the domain helper; every
+  reported discount factor of the DCF equals the 50-digit reference at its last digit, the
+  three named in `golden-impact.md` included; the unit test
+  `ratios::debt_service::tests::present_value_steps_show_the_numbers` reads `96`, the canonical
+  text; `long-horizon-400-periods` and `long-horizon-300-periods-mid-period` still pass;
+  versions `dcf.fcff` 5, `dcf.fcfe` 3, `ratios.debt_service` 5, with one trailer each.
+- [ ] T12 Annuity and future value [R11 to R14; AC13 to AC16; D1, D2, D6]. After the answer to
+  Q6 (gate G5).
   Files: `crates/fairmark-core/src/tvm.rs` (`annuity_factor`, `accumulation`, `annuity`,
   `future_value`, `level_factor_steps`), `crates/fairmark-core/src/diagnostics.rs`
   (`ReasonCode::OutOfRange`, the field `inputs_to_change_pointers` with
@@ -176,53 +295,60 @@ golden runners (G1).
   `python/fairmark/tvm.py` and `python/fairmark/_core.py` (docstrings only),
   `schemas/tvm.annuity/`, `schemas/tvm.future_value/`, `schemas/envelope/v2.json`,
   `schemas/index.json`.
-  Done when: T6 for the two methods, the `tvm` part of T5 and the golden cases of T7 pass;
-  `AnnuityOutput.future_value` is nullable with its doc comment and units; the key
+  Done when: T6 for the two methods, the `tvm` part of T5 and the golden cases of T7 pass; the
+  property of T5 prints a bound within R12 on its whole sample; the test
+  `annuity_closed_form_applies_at_a_rate_gap_of_exactly_one_billionth` is rewritten as Q6
+  decides (with the recommended answer: the closed form at every gap other than zero, no direct
+  sum); `AnnuityOutput.future_value` is nullable with its doc comment and units; the key
   `inputs_to_change_pointers` is written only on `out_of_range` entries and the existing key
-  test of `tests/diagnostics.rs` passes unchanged; the test
-  `annuity_closed_form_applies_at_a_rate_gap_of_exactly_one_billionth` is rewritten for the
-  direct-sum rule of plan section C; `ENVELOPE_VERSION` is 2, `schemas/envelope/v1.json` is
-  unchanged and `--diff-against` classes the change of `v2.json` as additive; versions
-  `tvm.annuity` 3 and `tvm.future_value` 3, with one trailer each.
-- [ ] T13 Limited horizon, `tv.compare` and loans [R5, R8, R12, R13, R15; AC6, AC10, AC14, AC15,
-  AC17; D5]. After T10 and T12.
+  test of `tests/diagnostics.rs` passes unchanged; `ENVELOPE_VERSION` is 2,
+  `schemas/envelope/v1.json` is unchanged and `--diff-against` classes the change of `v2.json`
+  as additive; versions `tvm.annuity` 3 and `tvm.future_value` 3, with one trailer each.
+- [ ] T13 Limited horizon, `tv.compare` and loans [R5, R8, R12, R13, R15, R19; AC6, AC10, AC14,
+  AC15, AC17, AC21; D5, D14]. After T10 and T12.
   Files: `crates/fairmark-core/src/tv/limited_horizon.rs`,
   `crates/fairmark-core/src/tv/compare.rs` (`Compare::VERSION` 4 and the pinned versions of its
-  test), `crates/fairmark-core/src/loans.rs` (`level_instalment`, the division of
-  `number_of_instalments`), `schemas/tv.limited_horizon/`, `schemas/loans.instalment/`,
-  `schemas/loans.amortisation_schedule/`, `schemas/tv.compare/`, `schemas/index.json`,
-  `docs/en/methods/tv-compare.md` if the page states a version,
-  `specs/0015-tvm-rates-precision/golden-impact.md`,
+  test), `crates/fairmark-core/src/loans.rs` (`level_instalment` with the report of R19, the
+  division of `number_of_instalments`), `schemas/tv.limited_horizon/`,
+  `schemas/loans.instalment/`, `schemas/loans.amortisation_schedule/`, `schemas/tv.compare/`,
+  `schemas/index.json`, `docs/en/methods/tv-compare.md` if the page states a version,
   `crates/fairmark-core/tests/mutants_loans.rs`, `crates/fairmark-core/tests/codes_coverage.rs`.
-  Done when: the rest of T5, T6 and T7 pass; `present_value_single_source.rs` passes with
-  `tvm.mirr` and the solver derivatives as its only exceptions; versions `tv.limited_horizon`
-  3, `tv.compare` 4, `loans.instalment` 3, `loans.amortisation_schedule` 3, with one trailer
-  each; `loans.number_of_instalments` stays 2 and its golden outputs are identical to the
-  baseline digit for digit; the outcome of `loans.instalment` form (a) at a continuous rate of
-  -65 after the change is recorded in `golden-impact.md` (the known gap of the plan);
-  `schemas/index.json` matches AC17 with fifteen methods.
+  Done when: the rest of T5, T6, T7 and item 4 of T7b pass; `loans.instalment` and
+  `loans.amortisation_schedule` at a continuous rate of -65 return the report of R19, with its
+  pointer and its fix; `present_value_single_source.rs` passes with the solver derivatives as
+  its only exceptions (and `tvm.mirr` only if the list of T7c left it out); the source test of
+  T8e has no exception left; versions `tv.limited_horizon` 3, `tv.compare` 4,
+  `loans.instalment` 3, `loans.amortisation_schedule` 3, with one trailer each;
+  `schemas/index.json` matches AC17 with the fifteen methods and those of D13.
 
 ## Documentation
-- [ ] T14 Methodology pages [Documentation impact; R6, R8, R12; D7, D8]. Role: `docs-writer`.
+- [ ] T14 Methodology pages [Documentation impact; R6, R8, R12, R19; D7, D8, D11]. Role:
+  `docs-writer`.
   Files: `docs/en/methods/tvm-npv.md`, `tvm-present-value.md`, `tvm-xnpv.md`, `tvm-irr.md`,
   `tvm-xirr.md`, `tvm-annuity.md`, `tvm-future-value.md`, `tv-limited-horizon.md`,
   `dcf-fcff.md`, `dcf-fcfe.md`, `ratios-debt-service.md`, `loans-instalment.md`,
-  `loans-amortisation-schedule.md`, `loans-number-of-instalments.md`, `rates-convert.md`.
-  Done when: each bumped method has its version line and migration note; every bound stated is
-  the one recorded by T4 and T5, with the measured bound for fractional times, mid-period
-  timing and continuous compounding on the pages of the plan (decision D8) and the accuracy of
-  a discount factor worded as decision D7; the limit of rule 3 of plan section B is stated;
-  no sentence on the text of outputs before Q5 (gate G2);
-  "Long horizons" of `tvm-annuity.md` describes decisions D1 and D6; the
-  examples are regenerated from the engine; `uv run just docs` passes.
+  `loans-amortisation-schedule.md`, `loans-number-of-instalments.md`, `rates-convert.md`, and
+  the pages of the methods of D13.
+  Done when: each bumped method has its version line and migration note; each page states the
+  guarantee of its class (correctly rounded for whole periods and mid period; within one unit
+  of the last digit, with the working width and the number of terms, for fractional times and
+  continuous compounding) and, beside it, the value measured after the change by T4, T5 and
+  T7b; the tie rule of the one rounding is stated once and linked; the loans pages state the
+  report of R19; the direct sum is described or removed as Q6 decides; "Long horizons" of
+  `tvm-annuity.md` describes decisions D1 and D6; the examples are regenerated from the engine,
+  in canonical text; `uv run just docs` passes.
 - [ ] T15 [P] References and release notes [Interfaces; Documentation impact]. Role:
   `docs-writer`.
   Files: `docs/en/reference/errors.md` (prose; generated rows through `uv run just generate`),
-  `i18n/codes.it.yaml`, `docs/en/reference/migration.md`, `docs/en/concepts/audit-trail.md`,
-  `changes/217.numerical.md`, `changes/189.breaking.md`.
-  Done when: `FM-E008` states its conditions and pointer; `out_of_range` is in the list of
-  reason codes and `inputs_to_change_pointers` is described as present only with it;
-  `scripts/docs_sync.py impact` and `coverage` pass.
+  `i18n/codes.it.yaml`, `docs/en/reference/migration.md`, `docs/en/concepts/audit-trail.md`
+  (reason codes and `meta.arithmetic` only), `changes/217.numerical.md`,
+  `changes/189.breaking.md`.
+  Done when: `FM-E008` states its conditions and pointer, R19 included; `out_of_range` is in
+  the list of reason codes and `inputs_to_change_pointers` is described as present only with
+  it; the release note says that every reported present value and discount factor is the
+  correctly rounded value of its formula, or within one unit of its last digit with a
+  fractional time or continuous compounding; nothing on the canonical text is written here
+  (it belongs to #475); `scripts/docs_sync.py impact` and `coverage` pass.
 - [ ] T16 Italian edition. Role: `translator`. After T14 and T15.
   Files: the pages of T14 and T15 under `docs/it/`, `changes/it/217.numerical.md`,
   `changes/it/189.breaking.md`.
@@ -237,14 +363,18 @@ golden runners (G1).
 
 ## Verification
 - [ ] T18 Full gate. Role: orchestrator.
-  Done when: `uv run just check` passes; `golden_impact.py compare` is attached to the pull
+  Done when: `uv run just check` passes; `main` with the reworded principle I, ADR 0002 and
+  AGENTS.md is merged into the branch; `golden_impact.py compare` is attached to the pull
   request with `golden-impact.md`; the pull request body states the tier, the version table and
   one `Numerical-change` trailer per bumped method for the squash commit.
 - [ ] T19 [P] Review of the whole branch. Role: `code-reviewer`.
   Done when: every finding is fixed in the branch; the checklist of AC6 (a search for a present
-  value computed outside `present_value.rs`) is recorded in the review.
+  value computed outside `present_value.rs`, and for a power, a root, `exp` or `ln` of
+  `rust_decimal` outside `wide.rs`) is recorded in the review.
 - [ ] T20 [P] Numerical audit. Role: `numerical-auditor`.
   Done when: every new golden case and every existing case listed in "Golden impact" is
-  recomputed independently at 50 digits; the bounds of R6, R8 and R12 are confirmed on a seeded
-  sample; determinism is checked; every finding is fixed; all AC are ticked in `spec.md` by the
-  orchestrator.
+  recomputed independently at 50 digits; the three classes are confirmed on a seeded sample
+  (half a unit for rational operations and the square root, one unit for the series), and the
+  bounds of R6, R8 and R12 with them; the error bound of each series is checked; determinism
+  across the platforms of CI is checked; AC18 and AC19 are confirmed on the results of this
+  branch; every finding is fixed; all AC are ticked in `spec.md` by the orchestrator.

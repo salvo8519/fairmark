@@ -5,8 +5,13 @@ Status: active (SPEC-0015 approved by the maintainer on 2026-12-13, decisions D1
 and in which pull request. Line numbers refer to the code of the branch on 2026-12-13. The four
 open questions of the first version of this plan were answered by the maintainer on 2026-12-13
 (decisions D5 to D8 of the spec, section "Decisions of 2026-12-13" below). Task T1 has run: its
-record is `golden-impact.md`, and the design below follows what it measured. One question
-remains open, Q5, on the text of a decimal output.
+record is `golden-impact.md`. Tasks T2 to T7 then measured the bounds of the first design
+(`golden-impact.md`, "Bounds measured by T4" and "Bounds measured by T5"), and two of its rules
+could not keep R6 and R8. ADR 0019 and the maintainer's decisions D9 to D14 of 2026-12-13
+answer that: one canonical text for a decimal, delivered by issue #475 before T8, and one wide
+exact integer arithmetic inside the core for the building blocks. The sections below are
+rewritten for them; where a rule of the first design is replaced, the text says so. One
+question is open, Q6, on the annuity factor.
 
 ## Delivery: one branch, one pull request
 
@@ -30,17 +35,27 @@ Why one pull request and not one per section of the spec:
   golden cases.
 - The steps below are still separate commits, one per task, so the review can follow them.
 
-Order of work on the branch, five steps:
+Order of work on the branch, six steps:
 
-1. **Golden impact (T1).** Baseline of every existing golden case, then the new arithmetic run on
-   them. Any difference stops the work.
-2. **Tests (T2 to T7).** Written by the `test-engineer`, committed failing.
-3. **Core (T8 to T13).** Building blocks first, then the methods, one bump per method.
-4. **Documentation (T14 to T17).** Methodology pages, references, release notes, Italian edition.
-5. **Verification (T18 to T20).** Gate, review, audit.
+1. **Golden impact (T1).** Done: baseline of every existing golden case and a first spike.
+2. **Tests (T2 to T7, then T7b).** Written by the `test-engineer`, committed failing; T7b
+   corrects them for ADR 0019.
+3. **Dependency and list (T7c, and issue #475).** The canonical text of a decimal is on `main`
+   through the pull request of #475 and is merged into this branch before T8. T7c lists every
+   caller of a power, a root, `exp` or `ln` and the methods of decision D13; the orchestrator
+   shows the list to the maintainer.
+4. **Core (T8a to T8g, then T9 to T13).** The wide arithmetic and the shared present value
+   function; T1 repeated on them (T8f); then the methods, one bump per method.
+5. **Documentation (T14 to T17).** Methodology pages, references, release notes, Italian edition.
+6. **Verification (T18 to T20).** Gate, review, audit.
+
+The pull request of #475 is separate because the text rule concerns every method and moves no
+number, no schema and no version (ADR 0019 C7): mixed with fifteen numerical bumps, a reviewer
+could not tell a changed text from a changed number. This branch needs it first because its
+tests assert canonical text and its explain steps are written through the one formatter.
 
 The squash commit of the merge carries one trailer `Numerical-change: <method> v<N> -> v<N+1>`
-per bumped method, copied from the commits of T9 to T13.
+per bumped method, copied from the commits of T8g and T9 to T13.
 
 ## Design
 
@@ -67,16 +82,42 @@ Result: every row of the spec's version table is confirmed. Two more callers wer
 - `series.project` calls `rates::equivalent_rate` from annual compounding only, where the base
   `1 + g` is exact and positive. No result changes; T1 confirmed it (0 values moved).
 
-`tvm.mirr` divides by an exact integer power itself (`tvm.rs:1214`) and stays as it is, as the
-spec's scope states. `loans.number_of_instalments` divides the principal by `1 + i` once
-(`loans.rs:677`): it is routed through the shared function, which performs the same single
-division. T1 measured it: no digit changes in its 15 golden files.
+`loans.number_of_instalments` divides the principal by `1 + i` once (`loans.rs:677`): it is
+routed through the shared function, which performs the same single division. T1 measured it: no
+digit changes in its 15 golden files.
+
+Calls of a power, a square root, `exp` or `ln` of `rust_decimal` in a calculation path, read
+from the code on 2026-12-13 (decision D13: one implementation, so each moves to the wide
+arithmetic). T7c confirms the list by a search and by running the engine, and adds the methods
+reached through an analysis or a technique.
+
+| Call | Where | Methods reached | In the version table |
+| --- | --- | --- | --- |
+| `checked_powi`, `checked_powd` in `rates::pow` | `rates.rs:92`, `94` | every method of section B and C; `tvm.mirr` (`tvm.rs:1214`, `1224`) | `tvm.mirr`: candidate of D13 |
+| `checked_exp` | `rates.rs:117`, `175` | `rates.convert`, `tvm.xnpv`, `tvm.xirr`, loans in form (a) | yes |
+| `checked_ln`, `checked_exp` in `rates::equivalent_rate` | `rates.rs:208` to `215` | `rates.convert`, loans in form (a) (`loans.number_of_instalments` included), the solver grid of `tvm.xirr`, `series.project` (`series.rs:373`) | `series.project` and `loans.number_of_instalments`: candidates of D13 |
+| `checked_ln` in `ln_1p_over_x` | `loans.rs:433` | `loans.number_of_instalments` | candidate of D13 |
+| `checked_ln`, `checked_exp` of the MIRR root | `tvm.rs:1263` to `1266` | `tvm.mirr` | candidate of D13 |
+| `checked_powi` | `series.rs:383`, `397` | `series.project` | candidate of D13 |
+| `sqrt` | `tvm.rs:634`, `dcf/engine.rs:2262`, `dcf/terminal.rs:1233` | `tvm.present_value`, `dcf.fcff`, `dcf.fcfe` | yes |
+
+Candidates of D13 so far: `tvm.mirr`, `loans.number_of_instalments`, `series.project`. Until
+T7c is shown to the maintainer the version table reads "fifteen methods, plus the methods of
+D13, to be listed", and none of the three is touched. `tvm.mirr` then stops being the exception
+of R5: its present values of negative flows go through the shared function.
 
 ### A. Rate domains (R1 to R4)
 - **One domain helper.** `rates::in_domain(rate, compounding) -> bool`: `rate > -m` compared on
   the decimal as read, always true for continuous compounding. `tvm::check_guess`
   (`tvm.rs:267`) already holds this comparison for the guess: it calls the helper, so the rule
-  is written once (R1; AC1).
+  is written once (R1; AC1). Until T9 writes the helper, the tests of AC1 and AC3 assert the
+  rule through `rates::growth_factor`, `tvm.xirr` and `tvm.irr`; T9 moves those assertions onto
+  the helper and the solver.
+- **Validation checks.** Three input checks use a discount factor only to raise the domain
+  error: `check_npv` (`tvm.rs:108`), `check_xnpv` (`tvm.rs:955`) and the rate check of
+  `ratios.debt_service` (`ratios/debt_service.rs:207`). T10 and T11 move them onto
+  `rates::in_domain` and `rates::period_base`, so that `tvm::discount_factor` and
+  `rates::discount_factor` keep no caller but the solver derivatives.
 - **`rates::period_base`** asks the helper first. Outside the domain: `RateOutOfRange`
   (`FM-E003`), as today. Inside the domain with a base that rounds to 0 or below: a new
   internal condition, reported as `FM-E008` (R2). It is built with the existing builders of
@@ -140,7 +181,14 @@ so that one reading remains. The condition is the growth as a decimal: 0 is refu
 was rounded to 0 (-66) or is too small for the exponential to be evaluated (-100); $10^{-28}$ or
 more is valid (-65). The test input for the boundary error of decision D3 is -66. The `expected`
 text of the report, "a rate whose growth over one year is at least 10^-28", now agrees with the
-column "Outcome after".
+column "Outcome after". R4 holds for a periodic rate as well: a rate with $m$ periods a year
+whose growth $(1 + r/m)^m$ is 0 as a decimal gets the same report (the test
+`r4_rates_convert_refuses_a_periodic_rate_whose_growth_is_zero` stays). With the wide arithmetic
+the growth is the correctly rounded value for a periodic rate and within one unit for a
+continuous one, so "0 as a decimal" no longer depends on how a library evaluates $e^{r}$.
+
+Decision D14 changes the row of `loans.instalment` at -65: after the change it is the report of
+R19, `FM-E008` at `/rate` with the fix (section D), not an outcome left unstated.
 
 ### B. One present value function (R5 to R10)
 New module `crates/fairmark-core/src/present_value.rs`, `pub(crate)`. It is the only place of
@@ -148,9 +196,9 @@ the core that turns an amount and a compounding factor into a present value.
 
 ```rust
 /// The compounding factor of an amount: (1 + r)^t, Π (1 + r_i) (× (1 + r_k)^0.5 at mid period),
-/// (1 + r/m)^(m t) or e^(r t). Held as parts that each fit a decimal, so that a factor beyond
-/// the decimal range is still exact enough to divide by.
-pub(crate) struct CompoundingFactor { /* parts, text of the factor for the explain */ }
+/// (1 + r/m)^(m t) or e^(r t). Held in the wide arithmetic of `wide.rs` (ADR 0019), never as a
+/// rounded `Decimal`, so a factor beyond the decimal range can still be divided by.
+pub(crate) struct CompoundingFactor { /* wide value, text of the factor for the explain */ }
 
 impl CompoundingFactor {
     pub(crate) fn periodic(rate: Decimal, t: Decimal) -> Result<Self>;
@@ -176,47 +224,84 @@ pub(crate) fn step(ex: &mut Explain, label: impl Into<String>, pv: &PresentValue
 - The domain of the rate is checked by the constructors through `rates::in_domain` and
   `rates::period_base`; the errors are those of section A.
 
-Rules T8 implements. Each was a choice of the T1 spike (`golden-impact.md`, "Choices the spike
-had to make"); each changes last digits, so each is fixed here and none is left to the
-implementer. The gate of T1 was measured with these rules, except rule 5, which T8 changes.
+#### The wide arithmetic (ADR 0019 part 2, decisions D10 to D13)
+New module `crates/fairmark-core/src/wide.rs`, `pub(crate)`: an unsigned integer of 64-bit limbs
+with 128-bit intermediate products, no `unsafe`, no dependency. It holds the intermediate values
+of the building blocks; every value that enters or leaves a building block is a `Decimal`.
 
-1. **When a factor is held in parts.** One part while the power fits a decimal and is exact or
-   at least 0.1. Beyond the decimal range: the exponent is halved, and each half follows the
-   same rule. For a base below 1 whose power is inexact and below 0.1: the largest power that
-   is at least 0.1, repeated, then the remainder. An amount is divided by the parts in turn.
-2. **One rate for every period** (`tvm.npv`, `tvm.irr`, `ratios.debt_service`, the loans,
-   `tv.limited_horizon`): `periodic(r, t)`, the integer power.
-3. **Rates held per period** (`tvm.present_value`, the DCF engine, also when one rate is given
-   for every period, because both hold a rate per period): the product $\prod (1 + r_i)$, one
-   multiplication per period, as the DCF does today. The present values of the DCF are
-   therefore unchanged wherever the factor fits. Stated limit: for the same flat rate, rule 2
-   and rule 3 can differ in the last place once the product has been rounded; both meet R6.
-4. **Mid period.** The factor at the start of the period times the square root of the base of
-   the period (`Decimal::sqrt`, as today).
-5. **Reported discount factors.** A discount factor that a method outputs or shows in the
-   explain is `present_value::discount_factor(factor)`: the present value of 1 from the shared
-   function, computed once and used in every place that shows it (R8). For a factor of rule 2
-   it is 1 divided by the parts, the correctly rounded quotient whenever the factor is one exact
-   part. For a factor of rule 3 it is 1 divided by the base of each period in turn, which is the
-   order `tvm::period_discount_factors` uses today, now inside the shared function. Reason: the
-   spike reported 1 divided by the rounded product, and 12 reported factors of `dcf.fcff` moved
-   one unit of the last place away from their expected value; in three of them the baseline
-   equals the expected value at all 28 places (`golden-impact.md`, "For the auditor"). With
-   this rule the reported factors of a curve are expected not to move from the baseline; the
-   `compare` run of T10 and T11 checks it, and T4 asserts the three factors against the
-   50-digit reference. Stated limit: with a product that no decimal holds exactly, no order of
-   division is correctly rounded in every case, and for a curve the reported factor and the
-   division applied to an amount are two computations of the same quantity. The bound claimed
-   is that of R8 as decision D7 reads it, one unit of the last representable digit.
-6. **Fractional times** (dated flows, exponent $m t$): the integer power of the whole periods
-   times the series power (`checked_powd`) of the fraction, in one part when the product fits.
-7. **Continuous compounding.** $e^{\lvert r t \rvert}$ is computed for the magnitude of $r t$,
-   in parts of $e^{60}$ when it exceeds the range. For a positive $r t$ the amount is divided by
-   the parts; for a negative $r t$ it is multiplied by them, never divided by a small number.
-8. **Text of a present value.** The function returns the quotient as the decimal division gives
-   it and does not pad it to the scale the multiplication had. This is open question Q5.
+```rust
+pub(crate) struct Wide { /* limbs */ }             // T8a: add, sub, mul, div_rem, cmp, shifts
+pub(crate) struct Exact { /* sign, Wide numerator, Wide denominator */ }  // T8b: a rational
+impl Exact {
+    pub(crate) fn of(value: Decimal) -> Self;
+    pub(crate) fn add(&self, o: &Self) -> Self;
+    pub(crate) fn mul(&self, o: &Self) -> Self;
+    pub(crate) fn div(&self, o: &Self) -> Result<Self>;
+    pub(crate) fn powi(&self, n: u32) -> Self;
+    pub(crate) fn sqrt(&self) -> Root;             // T8c: exact comparison by squaring
+    pub(crate) fn round(&self) -> Rounded;         // T8b: the one rounding, tie rule of D12
+}
+pub(crate) struct Rounded { pub value: Decimal, pub below_precision: bool, pub beyond_range: bool }
+pub(crate) fn exp(x: &Exact) -> Series;            // T8d: fixed width, fixed number of terms
+pub(crate) fn ln(x: &Exact) -> Result<Series>;     // T8d
+```
 
-Bounds of rules 4, 6 and 7 are measured by T4 and stated on the methodology pages (decision D8).
+The names are a proposal of this plan; the layout and the widths are engineering (ADR 0019 P6).
+What is fixed:
+
+| Class (ADR 0019 P1) | Operations | Guarantee | Task |
+| --- | --- | --- | --- |
+| 1. Rational | `1 + r/m`, the product of the period bases, an integer power, the division of an amount by a factor | the correctly rounded value: at most half a unit of the last representable digit | T8b |
+| 2. Square root | the half period of mid-period timing, alone or with class 1 | the correctly rounded value | T8c |
+| 3. Series | a fractional power as `exp(e × ln b)`, `exp`, `ln` | within one unit of the last representable digit, always; a fixed working width and a fixed number of terms | T8d |
+
+- **One rounding, one tie rule (decision D12).** `Exact::round` is the only place a wide value
+  becomes a `Decimal`. Its tie rule is the one the division of `Decimal` applies today, so a
+  result that is exact today does not move. T8b reads which rule that is from the source of
+  `rust_decimal` 1.43.0 (`ops/div.rs`), states it in the doc comment and as a convention, and
+  tests it on ties built by hand. This plan does not name the rule: it has not been read.
+- **Reported as the constitution asks.** The working width and the number of terms of class 3
+  and the tie rule are reported in `meta.arithmetic` and, where a series is used, as one line
+  of `explain.conventions`.
+- **No duplicated arithmetic (decision D13).** `rates::pow` (`rates.rs:89`) stays the one entry
+  for a power and calls `wide`; `powi`, `powd`, `exp`, `ln` and `sqrt` of `rust_decimal` are no
+  longer called in any calculation path. A source test fails on such a call outside `wide.rs`.
+- **Cost.** The exact integers of class 1 grow with the horizon. Engineering may add a
+  fixed-width path with a proven error bound that falls back to the exact path whenever the
+  bound does not decide the rounding; the guarantee is the same either way. The test
+  `analysis_budget.rs` is the guard: a budget that cannot be met at 10,000 periods, the rate
+  solver included, is one of the three conditions that reopen option (b) of ADR 0019 (P3), and
+  is put to the maintainer with its measurement.
+
+#### Rules of the shared function
+They replace the eight rules of the version of this plan that preceded ADR 0019. Rules 1, 5, 6
+and 7 of that version (a factor held in decimal parts, the order of division of the baseline for
+reported factors, the library's series power, $e^{60}$ parts) and the stated limit of its rule 3
+are withdrawn: T4 measured that they do not keep R6 and R8.
+
+1. **The factor is exact.** A compounding factor of class 1 is held as an `Exact`, whatever its
+   size; nothing is split in parts and no order of operations matters.
+2. **One quantity, one value.** One rate for every period and a rate per period give the same
+   factor for the same rates, because the product and the integer power are the same exact
+   number. The same quantity has the same value in every method.
+3. **Mid period.** The factor at the start of the period times the square root of the base of
+   the period; the present value is the correctly rounded value of the amount divided by that
+   product (class 2).
+4. **Reported discount factors.** A discount factor that a method outputs or shows in the
+   explain is `present_value::discount_factor(factor)`: the rounding of 1 divided by the exact
+   factor, the correctly rounded value for classes 1 and 2 and within one unit for class 3. It
+   is computed once and used in every place that shows it (R8, decision D7).
+5. **Fractional times** (dated flows, exponent $m t$): the factor is $\exp(m t \ln(1 + r/m))$
+   in the fixed working width of class 3; a whole exponent is class 1.
+6. **Continuous compounding.** $\exp(r t)$ in the fixed working width; a value below the decimal
+   precision is 0 with the R7 flag, a value beyond the range is the error of R13.
+7. **One rounding.** A present value is rounded once, by `Exact::round` or from the series
+   intermediate, never from a rounded factor.
+8. **Text.** The function returns the value; its text is the canonical form of ADR 0019,
+   applied where the result becomes JSON (issue #475). Nothing is padded.
+
+The measurement of fractional times and continuous compounding (decision D8) is run again after
+T10 and T11: it is the check of the guarantee of class 3, not the promise.
 
 Call sites after the change:
 
@@ -235,54 +320,59 @@ Call sites after the change:
 Removed or narrowed: `tvm::discount_factor` and `rates::inverse_pow` lose every caller that
 multiplies an amount; what remains of them is used only by the solver derivatives
 (`npv_derivative`, `rates::discount_factor_derivative`), which are slopes of Newton's method and
-not present values. `tvm::period_discount_factors` stays public and becomes a thin wrapper over
-the curve of `CompoundingFactor` and `present_value::discount_factor` (rule 5), so the reported
-factors have one source.
+not present values; the three validation checks that used them move to the domain helper
+(section A). `tvm::period_discount_factors` stays public and becomes a thin wrapper over the
+curve of `CompoundingFactor` and `present_value::discount_factor` (rule 4), so the reported
+factors have one source. If decision D13 confirms `tvm.mirr`, its present values of negative
+flows (`tvm.rs:1214` to `1215`) call the shared function as well.
 
 ### C. Annuities and future values (R11, R12)
-- **Integer power: the library's, in one place.** Every integer power goes through
-  `rates::pow` (`rates.rs:89`), which calls `Decimal::checked_powi`. No power is written in
-  `num.rs`. Measured basis (T1, `golden-impact.md`, "What the measurement contradicts", item
-  2): `rust_decimal` 1.43.0 squares only up to the highest bit of the exponent and uses a
-  192-bit intermediate from an exponent of 1024, so a square-and-multiply of 96-bit products
-  written here would be less accurate above 1024 periods. The first version of this plan
-  proposed `num::powi` on the premise that the library squares beyond the exponent and fails on
-  $1.9458^{100}$; both parts were false: that power is about $8.12 \times 10^{28}$ and does not
-  fit. An update of `rust_decimal` runs `golden_impact.py compare` again
-  (`docs/en/project/dependencies.md`).
+- **Integer power: one place, the wide arithmetic.** Every power goes through `rates::pow`
+  (`rates.rs:89`), which calls `wide` (class 1 for a whole exponent, class 3 otherwise). The
+  behaviour of `checked_powi` that T1 measured no longer carries the design, and an update of
+  `rust_decimal` can no longer move a last digit of a power.
 - **Annuity factor.** `tvm::annuity_factor` returns a struct instead of a tuple:
   `AnnuityFactor { factor, steps, ratio_power }`. `ratio_power` is $((1 + g)/(1 + r))^n$,
-  computed as the present value of $(1 + g)^n$ through `present_value`, the parts taken in the
-  order that keeps every significant digit (for growth 0 it is
-  `present_value::discount_factor(periodic(r, n))`), never as a rounded ratio raised to $n$.
+  the rounding of the exact quotient of the two powers (for growth 0 it is
+  `present_value::discount_factor(periodic(r, n))`), never a rounded ratio raised to $n$.
   `tv.limited_horizon` shows that same number in "Discount factor from N + n to N" when the
   growth is 0 (R8; AC10: at rate 0.01 and 6,600 periods both show 0, the correctly rounded
   value).
-- **Direct sum.** The rule that chooses the direct sum (`NEAR_EQUAL`, `tvm.rs:1291`) is restated
-  on the quantity that cancels: direct sum when $n \lvert r - g \rvert < 10^{-6} (1 + r)$,
-  closed form otherwise. With the closed form the relative error is then at most about
-  $10^{-22}$; with the direct sum it is at most about $n \times 10^{-28}$. The spike of T1 ran
-  with this rule and no golden case left its tolerance; the constant is confirmed by the
-  property test of T5 before T12 is ticked; the explain step already names the form used. The
-  existing test `annuity_closed_form_applies_at_a_rate_gap_of_exactly_one_billionth`
-  (`tests/mutants_tvm.rs`) pins the old rule and is rewritten for the new one in T12.
+- **The factor itself, and the direct sum: open question Q6.** Recommended, and written below
+  as the design: the whole factor $[1 - ((1 + g)/(1 + r))^n] / (r - g)$ is a rational
+  expression, so it is computed as an `Exact` and rounded once (class 1). The subtraction is
+  then exact and nothing cancels, so the direct sum and its threshold (`NEAR_EQUAL`,
+  `tvm.rs:1291`; the rule $n \lvert r - g \rvert < 10^{-6} (1 + r)$ of the earlier version of
+  this plan) are removed, and with them the explain step "direct sum". R12 then holds with the
+  half unit of class 1. The existing test
+  `annuity_closed_form_applies_at_a_rate_gap_of_exactly_one_billionth`
+  (`tests/mutants_tvm.rs`) is rewritten in T12 to assert that the closed form applies at every
+  gap other than zero. The case $r = g$ keeps its own form, $n / (1 + r)$.
 - **Accumulation.** One helper `tvm::accumulation(payment, r, g, n, timing)` returns the value
-  at $n$ of the payments as $P \,[(1 + r)^n - (1 + g)^n] / (r - g)$ ($\times (1 + r)$ if due),
-  ordered so that no intermediate exceeds the result: the payment is divided by $r - g$ before
-  it meets the power. `tvm.future_value` and the future value of `tvm.annuity` both call it;
-  neither multiplies a present value by $(1 + r)^n$ any more. This removes the false `FM-E008`
-  of R11 (the product of payment and factor) and the loss of digits at negative rates of R12.
-  Where the direct-sum rule applies, the closed form cancels: the accumulation is then the
-  directly summed factor times $(1 + r)^n$.
-- **Exact cases stay exact.** `tvm.future_value` with a present value only keeps
-  `pv × rates::pow(1 + r, n)`, exact when it fits (`present-value-only`, tolerance 0).
+  at $n$ of the payments, $P \,[(1 + r)^n - (1 + g)^n] / (r - g)$ ($\times (1 + r)$ if due), as
+  an `Exact` rounded once. `tvm.future_value` and the future value of `tvm.annuity` both call
+  it; neither multiplies a present value by $(1 + r)^n$ any more. No intermediate can leave the
+  range, which removes the false `FM-E008` of R11, and nothing cancels at negative rates (R12).
+- **Exact cases stay exact.** `tvm.future_value` with a present value only is
+  `pv × (1 + r)^n` rounded once, exact when it fits (`present-value-only`, tolerance 0).
 
 ### D. Results beyond the decimal range (R13, R14)
 - **One builder.** `error::beyond_range(pointer, others)` builds the `FM-E008` of R13:
   `reason` `range`, `pointer` `/periods`, the other size inputs in `pointers`, `expected`
   `["a result of at most about 7.9 × 10^28 in absolute value"]`, and a fix that names the
   fields. Used by `tvm.annuity` (present value, factor), `tvm.future_value` and
-  `tv.limited_horizon`. An input left to its default is not named (ADR 0014 G5).
+  `tv.limited_horizon`. An input left to its default is not named (ADR 0014 G5). The condition
+  is `Rounded::beyond_range` of the one rounding, so a result is refused for its own size and
+  never for an intermediate.
+- **Level instalment that cannot be held (R19, decision D14).** `loans::level_instalment`
+  (`loans.rs:364`) raises the same builder when its annuity factor is beyond the range: `reason`
+  `range`, `pointer` the rate field given (`/rate` in form (a), `/periodic_rate` in form (b)),
+  `pointers` that field and `/number_of_instalments` (with `/compounding` and
+  `/payment_frequency` in form (a), as the rule of the rate depends on them), `expected`
+  `["a periodic rate whose annuity factor is at most about 7.9 × 10^28"]`, and the fix `raise
+  the rate, or reduce the number of instalments: at this rate each period multiplies the debt by
+  less than a decimal can hold`. Measured today (AC5 table, -65): `FM-E008` without a pointer,
+  from a power. The instalment is never returned as 0.
 - **`tvm.annuity` v3.** `AnnuityOutput.future_value` becomes `Option<Decimal>`, always present,
   `null` when the value exceeds the range while `present_value` and `factor` fit. The method
   then calls `Explain::not_computed` with one entry at `/value/future_value` and adds the
@@ -329,10 +419,13 @@ bump writes `schemas/<method>/v<N+1>.json` and `v<N+1>.output.json` with `uv run
 | `loans.instalment` | 2 to 3 | T13 | unchanged | unchanged |
 | `loans.amortisation_schedule` | 2 to 3 | T13 | unchanged | unchanged |
 | `tv.compare` | 3 to 4 (decision D5) | T13 | unchanged | unchanged |
+| the methods of decision D13, to be listed by T7c (candidates: `tvm.mirr`, `loans.number_of_instalments`, `series.project`) | one bump each, after the maintainer has seen the list | T8g | unchanged | unchanged |
 
-Not bumped: `loans.number_of_instalments`, `tvm.mirr`, `tvm.perpetuity`, `rates.real_nominal`,
-`series.project`, `analysis.*` (decision D4). Earlier snapshots are never edited. Golden files
-hold no method version, so a bump alone edits no golden file.
+Fifteen methods, plus the methods of D13, to be listed. Not bumped: `tvm.perpetuity`,
+`rates.real_nominal`, `analysis.*` (decision D4), and any candidate of D13 that T7c shows
+cannot move. No method and no envelope version moves for the canonical text (ADR 0019 C7).
+Earlier snapshots are never edited. Golden files hold no method version, so a bump alone edits
+no golden file.
 
 ### Envelope (decision D2): no new envelope version
 `out_of_range` is added to envelope version 2. `ENVELOPE_VERSION` stays 2 (`explain.rs:183`),
@@ -392,28 +485,38 @@ appears only with `out_of_range`.
 ## Numerical approach
 In implementation order.
 
-1. **Integer powers**: `Decimal::checked_powi` through `rates::pow`, exact while the digits fit
-   (section C states the measured basis).
-2. **Compounding factor.** Integer exponent: `rates::pow` on the exact base. Fractional exponent
-   and continuous compounding: the `rust_decimal` series functions, as today. A factor that
-   would leave the range, or a base below 1 whose power would lose significant digits, is held
-   as several parts, each a decimal with all its significant digits (rules 1 to 7 of section
-   B).
-3. **Division.** `present_value` divides the amount by each part in turn. Each division rounds
-   once, with a relative error of about $10^{-28}$ and no fixed sign, so the error does not grow
-   in one direction with $t$ (R6; AC8). A quotient below $10^{-28}$ is 0 with the R7 flag.
-   When the factor is one exact part the result is the correctly rounded quotient, which is
-   what the DCF computes today up to about 14 periods at 15%.
-4. **Annuity factor and accumulation** as in section C.
-5. **Solver.** Unchanged algorithm; its function is the sum of item 3, its derivative keeps the
-   discount factor form.
+1. **Wide integer** (T8a): limbs, exact add, subtract, multiply, divide with remainder,
+   compare. Integer operations only, of explicit widths: bit-for-bit equal on every platform.
+2. **Rational operations and the one rounding** (T8b): `Exact`, the integer power by squaring
+   on exact integers, and `round`, which decides the last digit on the exact remainder with the
+   tie rule of decision D12.
+3. **Square root** (T8c): a candidate decimal is compared with the exact value by squaring, a
+   comparison of integers, so the returned value is the correctly rounded one.
+4. **Series** (T8d): `ln` and `exp` at a fixed working width with a fixed number of terms and
+   a proven error bound far below one unit of the last digit; a fractional power is
+   `exp(e × ln b)`. No loop widens the precision until it decides: constitution I asks for a
+   fixed cap.
+5. **Present value** (T8e): the amount as an `Exact` divided by the factor, rounded once. A
+   value below $10^{-28}$ is 0 with the R7 flag.
+6. **Annuity factor and accumulation** as in section C.
+7. **Solver.** Unchanged algorithm; its function is the sum of item 5, its derivative keeps the
+   discount factor form on `Decimal`, which is a slope and not a result.
 
-Bounds to prove, by the property tests of T4 and T5 against the 50-digit references: R6
-($\max(10^{-24} \lvert PV \rvert, 10^{-28})$) and R12 ($\max(10^{-22} \lvert v \rvert,
-10^{-28})$). R8 is checked as decision D7 reads it. For fractional times, mid-period timing and
-continuous compounding T4 records the bound found, and the pages state it (decision D8). The
-informal probes of T1 on the spike (`golden-impact.md`, last table) gave relative errors of at
-most $2.3 \times 10^{-28}$ on the inputs of #175 and #302; they are not the proof.
+What is guaranteed, and how it is proved:
+
+- Class 1 and class 2: the relative error of a single value is at most half a unit of its last
+  representable digit at any horizon and any rate. For a value that holds 28 or more
+  significant digits that is at most $5 \times 10^{-28}$ of the value. R6
+  ($\max(10^{-24} \lvert PV \rvert, 10^{-28})$) and R12 ($\max(10^{-22} \lvert v \rvert,
+  10^{-28})$) are kept as written (decision D10) and are met with a wide margin.
+- Class 3: within one unit of the last representable digit, R8 as decision D7 reads it. The
+  error bound of each series is proved in the doc comment of its function and tested.
+- Proof by test: the property tests of T8a to T8d against the integer arithmetic of the
+  50-digit reference scripts, then the tests of T4 and T5 on the methods. The measurements of
+  T4 and T5 before the change (`golden-impact.md`) are the baseline: about 3% of reported
+  factors more than one unit away, a signed drift of $-3.4 \times 10^{-29}$ a period at -2%,
+  $9.4 \times 10^{-26}$ from the library's series, 495 of 1,080 outputs of `tv.limited_horizon`
+  outside R12 near $r = g$.
 
 ## Test strategy
 Tests are written by the `test-engineer` before the `core-engineer` implements. Each test task
@@ -435,9 +538,15 @@ file, the old value and the new value. A subagent never edits an existing golden
 
 Done on 2026-12-13: 316 golden files in scope, 0 outside tolerance, no error or diagnostic
 changed, `horizon-600-near-perpetuity` identical digit for digit, 368 files of the other methods
-identical. The script has its own test, `python/tests/scripts/test_golden_impact.py`. Every task
-from T8 to T13 ends with `golden_impact.py compare` under gate G1, because rule 5 of section B
-and the explain text were not in the spike.
+identical. The script has its own test, `python/tests/scripts/test_golden_impact.py`.
+
+**T1 is repeated (T8f).** The first spike ran the first design. With the wide arithmetic more
+last digits move than it measured, possibly in the methods of D13. When the building blocks of
+T8a to T8e exist, T8f applies them to the call sites as a spike, the callers of D13 included,
+runs both golden runners and `golden_impact.py compare --write`, and reverts the spike. Same
+gate G1: any existing golden value outside its tolerance stops the work and goes to the
+maintainer by file name, with the old and the new value. Every task from T8g to T13 also ends
+with `compare`.
 
 ### New golden cases
 Each file states its independent source: the 50-digit reference script and the closed form.
@@ -465,25 +574,43 @@ regression and are shown to fail on a mutation of the power, not on the baseline
 ### Unit, property and error tests
 | AC | Test | Where |
 | --- | --- | --- |
-| AC1 | domain helper on decimals built from parts, every compounding with $m > 1$, against the exact comparison | `rates.rs` tests |
+| AC1 | the domain rule on decimals built from parts, every compounding with $m > 1$, against the exact comparison; asserted through `rates::growth_factor` until T9 writes `rates::in_domain`, then on the helper | `rates.rs` tests |
 | AC2, AC5 | `FM-E008` at `/rate` with `pointers`, `expected` and the texts of section A; never `FM-E003` or `FM-E012`; continuous rates -66 and -100 refused with the R4 report in `rates.convert` and `loans.instalment`; -65 accepted by `rates.convert` with the value of the AC5 table, and in `loans.instalment` neither the R4 report nor `FM-E012` | `crates/fairmark-core/tests/rate_errors.rs` |
-| AC3 | iterates accepted and rejected by compounding | `tvm.rs` tests |
+| AC3 | iterates accepted and rejected by compounding; asserted through `tvm.xirr` and `tvm.irr` until T9 gives the solver its domain, then on `newton` | `tvm.rs` tests |
+| AC7 | the cases of #175 are correctly rounded: at most half a unit of the 26th decimal place for these values, which hold three integer digits | the golden files of AC7 and `test_ac7_present_values_at_10_percent_meet_r6_at_every_period` |
 | AC6 | per method of R5, the explain names the division of the shared function; a source test fails when a file other than `present_value.rs` and the listed exceptions (`tvm.mirr`, the solver derivatives) calls `tvm::discount_factor`, `rates::discount_factor` or `rates::inverse_pow` | `crates/fairmark-core/tests/present_value_single_source.rs` |
-| AC8 | seeded property against the 50-digit reference: R6, and signed errors at a fixed negative rate without trend in $t$; the bound found for fractional times, mid-period timing and continuous compounding is recorded in `golden-impact.md` for the pages (decision D8) | `python/tests/test_reference_present_value.py` with `scripts/reference_npv_irr.py` and `scripts/reference_time.py` |
-| R8 | the three reported discount factors of `dcf.fcff` named in `golden-impact.md` equal the 50-digit value at their last digit; a seeded property checks one unit of the last representable digit for factors below and above 1 (decision D7) | `python/tests/test_reference_present_value.py` |
+| AC8 | seeded property against the 50-digit reference: every present value at whole periods is within half a unit of its last representable digit, at every horizon from 1 to 10,000; as a consequence the trend check stays, with its limit confirmed (below); fractional times, mid-period timing and continuous compounding are measured again after T10 and T11 against the guarantee of their class, with `D8_CEILING` at one unit of the last digit (half a unit for mid period), and the values found are recorded in `golden-impact.md` (decision D8) | `python/tests/test_reference_present_value.py` with `scripts/reference_npv_irr.py` and `scripts/reference_time.py` |
+| R8 | every reported discount factor of whole periods and of mid-period timing equals the 50-digit value rounded at its last digit (the correctly rounded square root included); the three factors of `dcf.fcff` named in `golden-impact.md` are among them; factors of fractional times and continuous compounding are within one unit (decision D7) | `python/tests/test_reference_present_value.py` |
+| AC21 | `loans.instalment` and `loans.amortisation_schedule`, form (a), continuous rate -65: the report of R19 | `crates/fairmark-core/tests/rate_errors.rs` |
+| wide arithmetic | differential tests of T8a to T8d against the integer arithmetic of the reference scripts; ties of the one rounding built by hand; the error bound of each series; equal results on the platforms of CI | `crates/fairmark-core/tests/wide.rs`, `python/tests/test_reference_wide.py` |
+| AC18 to AC20 | the tests of the text rule itself are written and passed in the pull request of #475 (decision D9); once #475 is on `main` and merged into the branch, the tests of this spec may assert the canonical text of a decimal | the tests of #475; the tests above |
+
+**The trend limit of AC8, confirmed.** The test
+`test_ac8_signed_errors_at_a_negative_rate_do_not_grow_with_t` compares the mean signed
+relative error of the horizons 1,101 to 1,200 with that of 1 to 100 and allows a difference of
+$10^{-27}$ (`TREND_LIMIT`). With class 1 each value of that test, $100 / 0.98^t$, is at least
+100 and holds 28 or more significant digits, so each signed relative error lies within
+$\pm 5 \times 10^{-28}$; each mean lies in the same interval, and two means differ by at most
+$10^{-27}$. The limit of the test is therefore exactly what the class table implies, in the
+worst case, and it is kept. It is a consequence and not the criterion: the criterion of AC8 is
+the half unit on every value, which is stricter (the baseline fails the trend check with
+$4.0 \times 10^{-26}$ and would fail the half unit from a few periods on).
 | AC11 | explain steps of `tvm.npv`, `tvm.present_value`, `tvm.xnpv` show the division | `crates/fairmark-core/tests/properties.rs` |
 | AC12 | over the golden inputs of `tvm.irr` and `tvm.xirr`, exact equality with `tvm.npv` and `tvm.xnpv` at the returned rate | `crates/fairmark-core/tests/properties.rs` |
 | AC13, AC14 | seeded property for R12 over negative rates and $\lvert r - g \rvert$ around the direct-sum rule | `python/tests/test_reference_present_value.py` |
 | AC15 | `FM-E008` report of R13 for `tvm.annuity` (present value beyond the range), `tvm.future_value`, `tv.limited_horizon` | `crates/fairmark-core/tests/error_reports.rs` |
 | AC16 | the `not_computed` entry with `inputs_to_change_pointers`, the convention line, `null`, no error; the entry nested by an analysis, its pointers under `/base_input`; an entry of another reason code has no such key | `crates/fairmark-core/tests/diagnostics.rs` |
-| AC17 | `schemas/index.json`: one new version for each of the fifteen methods of the table, none for the others; envelope still 2 with five reason codes and the new property outside `required` | `scripts/schema_snapshots.py --check` and `--diff-against`, plus a test in `registry.rs` |
+| AC17 | `schemas/index.json`: one new version for each of the fifteen methods of the table and for each method of D13 once listed, none for the others; envelope still 2 with five reason codes and the new property outside `required` | `scripts/schema_snapshots.py --check` and `--diff-against`, plus a test in `registry.rs` |
 
 Existing tests that must be updated with the code, not before:
 
-- `ratios::debt_service::tests::present_value_steps_show_the_numbers`: the explain text shows
-  `96` where it showed `96.0` (T11; its final text depends on Q5).
+- `ratios::debt_service::tests::present_value_steps_show_the_numbers`: the explain text reads
+  `96` (T11; the canonical text, decision D9).
 - `annuity_closed_form_applies_at_a_rate_gap_of_exactly_one_billionth` in
-  `tests/mutants_tvm.rs`: it pins the direct-sum rule that section C replaces (T12).
+  `tests/mutants_tvm.rs`: it pins the direct-sum rule that section C removes (T12, after Q6).
+- Unit tests that compute an expected value with `powi` of `rust_decimal` (`tvm.rs:2150`,
+  `2195`, `2218`, `loans.rs:1687`, `series.rs:924`): they stay as independent checks where the
+  power is exact, and are given a tolerance of half a unit where it is not.
 - The pinned versions of `tv/compare.rs:602` to `613` (T13, decision D5).
 - `registry.rs` tests that read `envelope/v2.json`, `codes_coverage.rs` for the cases of
   `FM-E008` now observed, and the mutation test files `mutants_tvm.rs` and `mutants_loans.rs`
@@ -497,8 +624,11 @@ Existing tests that must be updated with the code, not before:
   measured, line 92; the direct-sum rule), `dcf-fcff.md` and `dcf-fcfe.md` ("Accuracy"),
   `ratios-debt-service.md`, `loans-instalment.md`, `loans-amortisation-schedule.md`,
   `loans-number-of-instalments.md` (the `FM-E008` of R2 and R4 only), `rates-convert.md`. A
-  version line and a migration note for each bumped method; every bound stated is the one
-  measured by T4 and T5.
+  version line and a migration note for each bumped method. Each page states the guarantee of
+  its class (ADR 0019 P1; decision D11): the correctly rounded value for whole periods and mid
+  period, within one unit of the last digit for fractional times and continuous compounding,
+  with the working width and the number of terms. Beside the guarantee, the value measured
+  after the change by T4 and T5 (decision D8). The pages of the methods of D13 once listed.
 - `docs/en/reference/errors.md`: the generated rows follow `codes.rs` (`uv run just generate`);
   prose for the conditions of `FM-E008`. `i18n/codes.it.yaml` for the Italian meaning.
 - `docs/en/reference/migration.md`: `tvm.annuity` v3 (`future_value` may be `null`),
@@ -506,9 +636,13 @@ Existing tests that must be updated with the code, not before:
 - `docs/en/concepts/audit-trail.md` (the list of reason codes, line 36) and the docstring of
   `python/fairmark/_core.py:408`: `out_of_range` added, and `inputs_to_change_pointers` with the
   sentence that the key appears only with that reason code.
-- The measured bounds of decision D8 on `tvm-xnpv.md`, `tvm-xirr.md`, `tvm-present-value.md`,
-  `dcf-fcff.md` and `dcf-fcfe.md` (mid period). The stated limit of rule 3 of section B on
-  `tvm-npv.md` and `tvm-present-value.md`.
+- `loans-instalment.md` and `loans-amortisation-schedule.md`: the report of R19.
+- `tvm-annuity.md`, `tv-limited-horizon.md`, the loans pages: the direct sum is removed from the
+  conventions if Q6 is answered as recommended.
+- Not in this pull request: the sentence of ADR 0014 G7 on the canonical text, the audit trail
+  page and the regenerated examples for the text belong to #475; the wording of constitution I,
+  ADR 0002 and AGENTS.md arrives by a merge of `main`. The examples of the pages of this spec
+  are regenerated after that merge.
 - `docs/en/reference/methods.md` and `schemas/`: generated.
 - Release notes: `changes/217.numerical.md` with the text of the spec, and
   `changes/189.breaking.md` for the nullable `future_value`; translations with the same names in
@@ -519,76 +653,79 @@ Existing tests that must be updated with the code, not before:
 - **An existing golden case moves.** The spec predicts none; `horizon-600-near-perpetuity` is
   the tight one. T1 finds it before anything else is written. The answer is never an edit by a
   subagent: the orchestrator asks the maintainer for the named files.
-- **The series functions limit the bound.** `powd`, `exp` and `ln` of `rust_decimal` are
-  approximations; dated flows and continuous compounding may not reach $10^{-24}$. Decision D8:
-  T4 measures them and the pages state the bound found.
-- **Rule 5 of section B was not in the spike.** The reported factors of a curve follow the order
-  of the baseline, which T1 did not run on the new function. The `compare` run of T10 and T11
-  is the check; a reported factor that leaves a tolerance stops the work under G1.
-- **`rust_decimal` changes its power.** The design rests on the behaviour of version 1.43.0
-  measured by T1; the version is pinned by `Cargo.lock`, and an update is a numerical review.
-- **Solver cost.** The solver evaluates the sum on 77 grid points and up to 200 iterations; a
-  factor in several parts costs more divisions per flow. The test `analysis_budget.rs` and the
-  mutation run in CI show a regression; parts are used only when one decimal cannot hold the
-  factor.
-- **The direct-sum rule moves a result inside its tolerance.** Reported by T1 in
-  `golden-impact.md`; the auditor reads it.
-- **Alternative rejected: an integer power written in `num.rs`.** Less accurate than the library
-  above 1024 periods (T1), and a second implementation of the same arithmetic.
-- **Alternative rejected: one rule for a flat rate in every method** (the integer power also in
-  the DCF and in `tvm.present_value`). It would remove the limit stated in rule 3, but it moves
-  the present values of the DCF wherever the product has been rounded, which T1 did not
-  measure. It can be asked for as a later numerical change.
+- **More last digits move than T1 measured.** Every value becomes the correctly rounded one, in
+  the fifteen methods and in those of D13. T8f repeats T1 on the building blocks before any
+  method is changed; gate G1 applies.
+- **Cost at long horizons.** The exact integers of class 1 grow with the horizon, and the
+  solver evaluates the sum on 77 grid points and up to 200 iterations. The check is
+  `analysis_budget.rs`, extended in T8e with a case at 10,000 periods through the solver. If the
+  budget cannot be met, also with a fixed-width path that falls back to the exact one, the
+  finding goes to the maintainer with its measurement: it is a condition that reopens option
+  (b) of ADR 0019. No bound is weakened silently.
+- **The error bound of a series is wrong.** A bound proved on paper and not met in code would
+  break R8 without a failing golden case. T8d tests each bound against the 50-digit reference
+  on seeded samples and at the edges of the argument reduction; the audit of T20 repeats it.
+- **More code under mutation testing and audit.** The core owns a wide integer type with its
+  own `exp` and `ln` (ADR 0019, consequences).
+- **Chosen: a wider intermediate type inside the core** (ADR 0019 P2, decision D11). The
+  earlier version of this plan rejected it because "stepwise division reaches the bound with
+  `Decimal`"; T4 measured that it does not.
+- **Alternative rejected: keep 96-bit arithmetic and restate R6 and R8 as measured bounds**
+  (ADR 0019 P3). It withdraws decision D7 and states an observation where a guarantee was
+  promised. Reopened only on a demonstrated risk: the budget of `analysis_budget.rs` cannot be
+  met, the arithmetic needs a dependency the policy refuses, or bit-for-bit equality across the
+  platforms of CI cannot be shown.
+- **Alternative rejected: wide arithmetic for classes 1 and 2, the library's series for class 3**
+  (ADR 0019 P4). Two implementations of a power, and R8 restated for dated flows. Reopened
+  under the same conditions, for class 3 alone.
 - **Alternative rejected: one pull request per issue.** Two bumps for seven methods, against R15.
 - **Alternative rejected: the shared function in `tvm.rs` or `rates.rs`.** `tvm.rs` holds the
   methods and `rates.rs` the conventions; the function is used by five modules and needs both,
   so it has its own module and the search of AC6 has one file to exempt.
 - **Alternative rejected: a new envelope version for `out_of_range`.** The snapshot rules class
   the change as additive; a version 3 would be the first envelope bump that breaks nothing.
-- **Alternative rejected: a wider intermediate type.** No dependency is added
-  (`docs/en/project/dependencies.md`); stepwise division reaches the bound with `Decimal`.
 
 ## Decisions of 2026-12-13
-The maintainer's answers to the four questions of the first version of this plan; they are
-decisions D5 to D8 of the spec.
+The maintainer's answers to the questions of the earlier versions of this plan and to ADR 0019;
+they are decisions D5 to D14 of the spec.
 
 | Question | Decision | Where it is applied |
 | --- | --- | --- |
 | Q1, `tv.compare` missing from the version table | D5: `tv.compare` moves from 3 to 4; fifteen methods | spec R15 and version table; "Schema changes"; T13 |
 | Q2, where an `out_of_range` entry names the inputs to change | D6: a new dedicated field, not `missing_any_of`, not the text alone. This plan had recommended `missing_any_of`; that recommendation is withdrawn, and its remark that a new field would touch 25 golden files was wrong: the runners assert named sub-pointers only | spec R14, AC16; section D; "Envelope (decision D6)"; T7, T12 |
-| Q3, R8 and the 28th decimal place | D7: one unit of the last representable digit of the value | spec R8, AC10; rule 5 of section B; T4, T14 |
-| Q4, R6 for fractional times and continuous compounding | D8: measured in T4, stated on the methodology pages | spec R6, AC8; T4, T14 |
+| Q3, R8 and the 28th decimal place | D7: one unit of the last representable digit of the value | spec R8, AC10; rule 4 of section B; T4, T7b, T14 |
+| Q4, R6 for fractional times and continuous compounding | D8: measured in T4, stated on the methodology pages; amended with ADR 0019: the measurement checks the guarantee of class 3, it does not define the promise, and it is run again after the wide arithmetic | spec R6, AC8; T7b, T14 |
+| Q5, the text of a decimal output | D9: one canonical text for every decimal of a result, for all methods, with no exception for amounts rounded to the cent; delivered by issue #475 in its own pull request before T8. This plan had recommended a statement that the scale carries no meaning; the maintainer chose the canonical text | spec section F; rule 8 of section B; gate G2 |
+| ADR 0019, the precision promises | D10: R6 and R8 are kept as written; a departure only when keeping them would undermine the stability or the scalability of the project; an undecided choice takes the solution that lets the analyst and the agent correct themselves | "Numerical approach"; "Risks and alternatives" |
+| ADR 0019 part 2 | D11: option (a), one wide exact integer arithmetic inside the core, rounded once to a `Decimal`; guarantees by class | section B; T8a to T8e |
+| ADR 0019 P6, the tie rule | D12: the rule the division of `Decimal` applies today; T8b verifies it from the source of `rust_decimal` 1.43.0 and states it as a convention | section B; T8b |
+| ADR 0019 P6, the other callers | D13: one implementation; every caller of `ln`, `exp` and a fractional power moves, each a numerical change with its own bump; the list is shown to the maintainer first | call graph; "Schema changes"; T7c, T8g |
+| The known gap of `loans.instalment` at -65 | D14: fixed in this pull request; the report names the field and the fix | spec R19, AC21; section D; T7b, T13 |
 
 ## Open questions
 One question, for the maintainer. Nothing in it is decided by this plan.
 
-- **Q5. The text of a decimal output (trailing zeros).** A division returns `906.25` where the
-  multiplication by a discount factor returned `906.250000`. The numbers are equal; the text is
-  not. T1 found it in three golden files (`tvm.npv/negative-rate`,
-  `tvm.present_value/thousands-group-amount-warning`, `analysis.scenarios/zero-base`, where
-  `0.00000000000000000000000000` becomes `0`); they pass because the runners compare numbers.
-  What the code and the ADR say today: ADR 0014 G7 says "Decimals are returned as strings" and
-  that an output always fits and is read back unchanged; it says nothing of the scale. In the
-  core no output is normalised (the only `normalize` is in a warning message,
-  `reading.rs:294`): the text is whatever scale the last operation left. So no rule fixes the
-  text, and a method that divides (the DCF) and one that multiplied (`tvm.npv`) could already
-  return two texts for one number. Options:
-  (a) state that rule: the scale of a decimal output carries no meaning, clients compare
-  numbers, never text; one sentence in ADR 0014 G7 and in the reference, no code.
-  (b) one canonical text: every decimal output without trailing zeros, written in one place
-  when the envelope is built. It changes the text of outputs of every method, not their
-  numbers; it needs an amendment of ADR 0014 and its own roadmap task, outside this spec.
-  (c) keep the earlier text by padding a quotient to the scale the multiplication had: the
-  engine would imitate an accident of the old arithmetic.
-  Recommendation: (a) in this pull request, with rule 8 of section B as written, and (b) as a
-  separate task before the first stable release if text-stable outputs are wanted; (c) is not
-  recommended. Functional impact: a client that compares the text of a result (a snapshot test,
-  a hash of the JSON, a textual diff in an audit file) sees a difference for an equal number on
-  the methods of this spec, and for `analysis.*` under an unchanged analysis version (decision
-  D4), where only the inner method version tells the change. A client that compares numbers
-  sees nothing. Blocks: the sentence on output text of T14 and T15, and the final text of the
-  test `present_value_steps_show_the_numbers` (T11). T8 to T13 proceed with rule 8; only option
-  (c) would change them.
+- **Q6. Does the wide arithmetic compute the whole annuity factor and the accumulation, which
+  removes the direct sum?** ADR 0019 names as class 1 "the product of the period bases, an
+  integer power, the division of an amount by a factor". The annuity factor
+  $[1 - ((1 + g)/(1 + r))^n] / (r - g)$ and the accumulation are rational expressions of the
+  same kind, shared by `tvm.annuity`, `tvm.future_value`, the loans and `tv.limited_horizon`,
+  but the ADR does not list them.
+  (a) Compute them as an `Exact`, rounded once. The values are correctly rounded for every
+  rate and growth. The direct sum, its threshold and its explain step disappear, because
+  nothing cancels in exact arithmetic; a documented convention of four methodology pages is
+  removed.
+  (b) Compute only the power in the wide arithmetic and keep the subtraction and the division
+  on `Decimal`. The cancellation near $r = g$ remains, so the direct sum stays with the
+  threshold $n \lvert r - g \rvert < 10^{-6} (1 + r)$, which T5 has not yet confirmed: before
+  the change 495 of 1,080 outputs of `tv.limited_horizon` near $r = g$ are outside R12.
+  Recommendation: (a). It is decision D11 applied to a building block ("rounded once to a
+  `Decimal`"), it leaves one rule instead of two forms and a constant, and it gives the analyst
+  the same guarantee for an instalment as for a present value. Functional impact: with (a) the
+  explain of an annuity, an instalment or a limited-horizon value never shows "direct sum", and
+  a value near $r = g$ can be checked with any exact tool to its last digit; with (b) the
+  accuracy near $r = g$ stays a measured bound of about $10^{-22}$ and depends on a constant.
+  Section C is written for (a). Blocks T12 and the annuity part of T8e and T8f; nothing else.
 
 ## Differences between the spec and the code
 Found while reading and by the measurement of T1. Those of T1 were corrected in the spec on
@@ -600,18 +737,24 @@ Found while reading and by the measurement of T1. Those of T1 were corrected in 
   was the wrong one (AC10).
 - **Corrected: AC5.** -66 is the input of the boundary error; -65 is valid; -100 gets the same
   report as -66 (R4 rewritten).
-- **Not covered by the spec, recorded as a known gap.** `loans.instalment` in form (a) with a
-  continuous rate of -65 has a valid conversion and a periodic rate of
-  -0.9999999999999999999999999999; today the instalment then fails with `FM-E008` without a
-  pointer, in a power. R13 names `tvm.annuity`, `tvm.future_value` and `tv.limited_horizon`,
-  not the loans, so no requirement gives that report a pointer. The same holds for a rate whose
-  growth over one year exceeds the range in `rates.convert` (a large positive continuous rate).
-  T13 records the outcome after the change in `golden-impact.md`; a rule for it would be new
+- **Closed by decision D14.** `loans.instalment` in form (a) with a continuous rate of -65 has
+  a valid conversion and a periodic rate of -0.9999999999999999999999999999; today the
+  instalment then fails with `FM-E008` without a pointer, in a power. R19 gives that report its
+  field and its fix (section D).
+- **Still not covered by the spec, recorded as a known gap.** A rate whose growth over one year
+  exceeds the decimal range in `rates.convert` (a large positive continuous rate) is `FM-E008`
+  without a pointer today. R13 names three methods and R4 the growth that is 0; neither covers
+  it. T9 records the outcome after the change in `golden-impact.md`; a rule for it would be new
   scope.
+- **Corrected by ADR 0019.** The earlier version of this plan stated that stepwise division on
+  `Decimal` reaches the bounds of R6 and R8, and that the order of division of the baseline
+  keeps reported factors within one unit. T4 measured both false (`golden-impact.md`, "Bounds
+  measured by T4"); the rules were withdrawn, not adjusted.
 - The spec describes the `FM-E012` of the loans as the conversion "not reached"; in the code it
   is the guard of `loans.rs:286` to `291`, reached when `rates.convert` returns exactly -1.
-- R5 says that no method computes its own division; `tvm.mirr` does and stays out of scope by
-  the spec's own "Out of scope". The search of AC6 lists it as the one exception among methods.
+- R5 says that no method computes its own division; `tvm.mirr` does and was out of scope by the
+  spec's own "Out of scope". Decision D13 names it as a candidate: if T7c and the maintainer
+  confirm it, it is no longer an exception of AC6.
 - The catalogue entry of `FM-E008` reads "Arithmetic overflow" with pointer `null`
   (`docs/en/reference/errors.md:264`); R2 and R4 put conditions of precision under it and R13
   gives it a pointer. The spec decides this (no new code); the meaning text is extended in T9.
