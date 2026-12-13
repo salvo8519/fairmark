@@ -48,6 +48,10 @@ mod test_profile;
 pub mod tv;
 pub mod tvm;
 pub mod types;
+// The building blocks of ADR 0019. No method calls them before tasks T8e to T13 of SPEC-0015
+// switch the call sites, so the module is unused until then.
+#[allow(dead_code)]
+pub(crate) mod wide;
 
 pub use codes::{
     codes, codes_json, codes_request_schema, codes_schema, CodeEntry, CodeKind, CodesRequest,
