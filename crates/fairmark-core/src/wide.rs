@@ -761,3 +761,70 @@ impl Root {
         })
     }
 }
+
+// ---------------------------------------------------------------- series
+
+/// Stub of the test commit of task T8d: the names the tests compile against. No series is
+/// implemented yet, so every test of `tests/wide.rs` on a series fails.
+pub(crate) const WORKING_BITS: u64 = 0;
+pub(crate) const LN_TERMS: u32 = 0;
+pub(crate) const EXP_TERMS: u32 = 0;
+pub(crate) const LN2_MANTISSA: [u64; 4] = [0; 4];
+pub(crate) const SERIES_CONVENTION: &str = "";
+
+pub(crate) fn arithmetic() -> String {
+    String::new()
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct Series {
+    value: Exact,
+}
+
+impl Series {
+    pub(crate) fn of(value: &Exact) -> Self {
+        Self {
+            value: value.clone(),
+        }
+    }
+
+    pub(crate) fn to_exact(&self) -> Exact {
+        Exact::one()
+    }
+
+    pub(crate) fn neg(&self) -> Self {
+        self.clone()
+    }
+
+    pub(crate) fn add(&self, _other: &Self) -> Self {
+        self.clone()
+    }
+
+    pub(crate) fn sub(&self, _other: &Self) -> Self {
+        self.clone()
+    }
+
+    pub(crate) fn mul(&self, _other: &Self) -> Self {
+        self.clone()
+    }
+
+    pub(crate) fn div(&self, _other: &Self) -> Option<Self> {
+        Some(self.clone())
+    }
+
+    pub(crate) fn round(&self) -> Rounded {
+        self.value.neg().round()
+    }
+}
+
+pub(crate) fn ln(x: &Exact) -> Option<Series> {
+    Some(Series::of(x))
+}
+
+pub(crate) fn exp(x: &Series) -> Series {
+    x.clone()
+}
+
+pub(crate) fn pow(base: &Exact, _exponent: &Exact) -> Option<Series> {
+    Some(Series::of(base))
+}

@@ -31,6 +31,7 @@ def _load(name: str) -> Any:
 
 ref = _load("reference_wide")
 npv_ref = _load("reference_npv_irr")
+time_ref = _load("reference_time")
 
 
 @pytest.mark.parametrize("name", sorted(ref.FILES))
@@ -224,3 +225,93 @@ def test_t8c_expected_roots_are_within_half_a_unit_of_the_50_digit_value() -> No
                 agrees(f[3], D(f[1]) / factor)
                 checked += 1
     assert checked >= 600
+
+
+# ------------------------------------------------------------------ T8d: series
+
+
+def _series_lines(kind: str) -> list[list[str]]:
+    text = (ref.FIXTURES / "series.txt").read_text(encoding="utf-8")
+    return [f for f in (line.split(" ") for line in text.splitlines()) if f[0] == kind]
+
+
+def test_t8d_the_constant_of_the_reduction_is_ln_2() -> None:
+    mantissa = ref.ln2_mantissa()
+    assert mantissa.bit_length() == 256
+    # ln 2 = 0.B17217F7D1CF79AB... in hexadecimal (Knuth, volume 2, appendix A, table 2).
+    assert f"{mantissa:x}".startswith("b17217f7d1cf79abc9e3b398")
+    assert _series_lines("ln2") == [["ln2", f"{mantissa:x}"]]
+
+
+def test_t8d_neighbours_are_the_two_decimals_next_to_a_value() -> None:
+    assert ref.neighbours(D("0")) == ("0", "0", "0")
+    assert ref.neighbours(D("2")) == ("2", "2", "2")
+    assert ref.neighbours(D("-1.5")) == ("-1.5", "-1.5", "-1.5")
+    assert ref.neighbours(D("0.33333333333333333333333333334")) == (
+        "0.3333333333333333333333333333",
+        "0.3333333333333333333333333334",
+        "0.3333333333333333333333333333",
+    )
+    assert ref.neighbours(D("-0.33333333333333333333333333337")) == (
+        "-0.3333333333333333333333333333",
+        "-0.3333333333333333333333333334",
+        "-0.3333333333333333333333333334",
+    )
+    unit = "0.0000000000000000000000000001"
+    assert ref.neighbours(D("4e-29")) == (ref.BELOW, unit, ref.BELOW)
+    assert ref.neighbours(D("6e-29")) == (ref.BELOW, unit, unit)
+    assert ref.neighbours(D("1e-500")) == (ref.BELOW, unit, ref.BELOW)
+    assert ref.neighbours(D("1e60")) == (ref.BEYOND, ref.BEYOND, ref.BEYOND)
+    top = "79228162514264337593543950335"
+    assert ref.neighbours(D(top + ".25")) == (top, ref.BEYOND, top)
+    assert ref.neighbours(D("79228162514264337593543950336")) == (ref.BEYOND,) * 3
+    # At 29 digits the last place moves: next to 7.92281625142643375935439503351 are a decimal
+    # of 28 places below and one of 27 places above.
+    assert ref.neighbours(D("7.92281625142643375935439503351")) == (
+        "7.9228162514264337593543950335",
+        "7.922816251426433759354395034",
+        "7.9228162514264337593543950335",
+    )
+
+
+def test_t8d_sample_covers_the_families_measured_by_t4() -> None:
+    dated = _series_lines("dated")
+    fractional = [f for f in dated if f[3] != "0"]
+    continuous = [f for f in dated if f[3] == "0"]
+    assert len(fractional) >= 500 and len(continuous) >= 250
+    assert {f[3] for f in fractional} == {str(m) for m in ref.COMPOUNDINGS}
+    days = [int(f[4]) for f in fractional]
+    assert min(days) < 100 and max(days) > 14_000  # 1 day to 40 years
+    rates = [Fraction(f[2]) for f in fractional]
+    assert min(rates) < Fraction(-4, 10) and max(rates) > Fraction(9, 10)
+    exponents = [Fraction(f[2]) * int(f[4]) / int(f[5]) for f in continuous]
+    assert min(exponents) < -50 and max(exponents) > 50 and max(map(abs, exponents)) <= 60
+    assert len(_series_lines("ln")) >= 300
+    assert len(_series_lines("exp")) >= 290
+    assert len(_series_lines("pow")) >= 200
+    assert len(_series_lines("tight")) >= 200
+
+
+def test_t8d_the_50_digit_reference_lies_between_the_two_neighbours() -> None:
+    """`scripts/reference_time.py`, the 50-digit reference of the dated present values,
+    against the vectors of the series: its value lies between the two decimals a result
+    within one unit may take."""
+    names = {m: name for name, m in time_ref.M.items()}
+    checked = 0
+    for f in _series_lines("dated"):
+        amount, rate, m, days, year = D(f[1]), D(f[2]), int(f[3]), int(f[4]), int(f[5])
+        with localcontext() as ctx:
+            ctx.prec = 50
+            growth = time_ref.growth(rate, "continuous" if m == 0 else names[m], D(days) / year)
+            values = [(1 / growth, f[6], f[7]), (amount / growth, f[9], f[10])]
+        for value, towards, away in values:
+            reference = abs(Fraction(value))
+            slack = reference / 10**44
+            if towards not in (ref.BELOW, ref.BEYOND):
+                assert abs(Fraction(towards)) <= reference + slack, f
+            if away not in (ref.BELOW, ref.BEYOND):
+                assert reference - slack <= abs(Fraction(away)), f
+            if towards == ref.BEYOND:
+                assert reference > ref.MAX_MANTISSA, f
+            checked += 1
+    assert checked >= 1500

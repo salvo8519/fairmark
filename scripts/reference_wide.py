@@ -14,6 +14,9 @@ one file per task under `crates/fairmark-core/tests/fixtures/wide/`:
   sqrt.txt       T8c: integer square roots, and the square root of a rational, alone and with
                  a factor (the half period of mid-period timing on curves of 1 to 300 periods),
                  rounded once
+  series.txt     T8d: the logarithm, the exponential and a fractional power, with the present
+                 values of dated flows and of continuous compounding, each with the two
+                 decimals next to the exact value and the nearest one
 
 The one rounding (`round_once`) is written here from its definition, not from the engine: the
 decimal of at most 28 places and at most 96 bits of mantissa that is nearest to the exact
@@ -32,6 +35,8 @@ from __future__ import annotations
 
 import math
 import sys
+from decimal import MAX_EMAX, MIN_EMIN, ROUND_FLOOR, Context, localcontext
+from decimal import Decimal as D
 from fractions import Fraction
 from pathlib import Path
 
@@ -592,10 +597,281 @@ def sqrt_text() -> str:
     return "\n".join(lines) + "\n"
 
 
+# ------------------------------------------------------------------ T8d: series
+
+# Digits of the `decimal` context the series are computed in. Its `ln` and `exp` are correctly
+# rounded at the precision of the context, so a value composed of a few of them is right to
+# more than 90 digits: 60 digits beyond the 29 a result holds.
+SERIES_PREC = 100
+# A value this close to a decimal, relative to itself, is that decimal: an exact result such
+# as exp(0) or 4^0.5.
+EXACT_WITHIN = D("1e-70")
+
+
+def series_context() -> Context:
+    """The context of the series: `SERIES_PREC` digits and the widest exponents, so that
+    exp(5000000000) is a number and not an error."""
+    return Context(prec=SERIES_PREC, Emax=MAX_EMAX, Emin=MIN_EMIN)
+
+
+def ln2_mantissa() -> int:
+    """floor(ln 2 * 2^256): the constant the engine holds, from the `decimal` module."""
+    with localcontext() as ctx:
+        ctx.prec = 160
+        return int((D(2).ln() * D(2) ** 256).to_integral_value(ROUND_FLOOR))
+
+
+def neighbours(value: D) -> tuple[str, str, str]:
+    """The two decimals next to a value computed at `SERIES_PREC` digits, towards zero and
+    away from it, and the nearest one: a result within one unit of the last representable
+    digit is one of the first two. They are equal when the value is a decimal itself. `below`
+    stands for zero next to a value that is not zero, `beyond` for no decimal."""
+    if value == 0:
+        return ("0", "0", "0")
+    sign = -1 if value < 0 else 1
+    # Far outside the range the answer needs no digits (and the fraction would not fit).
+    if value.adjusted() > 40:
+        return (BEYOND, BEYOND, BEYOND)
+    if value.adjusted() < -40:
+        return (BELOW, decimal_text(sign, MAX_SCALE), BELOW)
+    # `copy_abs` is exact; `abs` would round to the precision of the context in force.
+    x = Fraction(value.copy_abs())
+    nearest = round_ratio(x.numerator, x.denominator)
+    if not isinstance(nearest, str):
+        snapped = Fraction(nearest[0], 10 ** nearest[1])
+        if abs(snapped - x) <= x * Fraction(EXACT_WITHIN):
+            text = decimal_text(sign * nearest[0], nearest[1])
+            return (text, text, text)
+    nearest_text = (
+        nearest if isinstance(nearest, str) else decimal_text(sign * nearest[0], nearest[1])
+    )
+    if x >= MAX_MANTISSA + 1:
+        return (BEYOND, BEYOND, BEYOND)
+    if x > MAX_MANTISSA:
+        return (decimal_text(sign * MAX_MANTISSA, 0), BEYOND, nearest_text)
+    towards, away = BELOW, ""
+    for scale in range(MAX_SCALE, -1, -1):
+        floor = (x * 10**scale).__floor__()
+        if towards == BELOW and floor <= MAX_MANTISSA:
+            towards = decimal_text(sign * floor, scale) if floor else BELOW
+        if not away and floor + 1 <= MAX_MANTISSA:
+            away = decimal_text(sign * (floor + 1), scale)
+        if away:
+            break
+    return (towards, away, nearest_text)
+
+
+def series_line(kind: str, arguments: list[str], value: D) -> str:
+    return " ".join([kind, *arguments, *neighbours(value)])
+
+
+def ln_line(x: str) -> str:
+    with localcontext(series_context()):
+        return series_line("ln", [x], D(x).ln())
+
+
+def exp_line(x: str) -> str:
+    with localcontext(series_context()):
+        return series_line("exp", [x], D(x).exp())
+
+
+def pow_line(base: str, numerator: int, denominator: int) -> str:
+    """`base^(numerator / denominator)` as `exp(e ln b)`."""
+    with localcontext(series_context()):
+        value = (D(base).ln() * numerator / denominator).exp()
+        return series_line("pow", [base, str(numerator), str(denominator)], value)
+
+
+def tight_line(kind: str, arguments: list[str], value: D) -> str:
+    """A value at 80 significant digits, to measure the error of a series before its rounding."""
+    with localcontext(series_context()) as ctx:
+        ctx.prec = 80
+        return " ".join(["tight", kind, *arguments, format(+value, "f")])
+
+
+def tight_lines(rng: SplitMix64) -> list[str]:
+    lines = []
+    with localcontext(series_context()):
+        for x in GIVEN_LOGARITHMS[1:]:
+            lines.append(tight_line("ln", [x], D(x).ln()))
+        for x in [*GIVEN_EXPONENTIALS[:13], "60", "-60", "66.5421", "-64.4"]:
+            lines.append(tight_line("exp", [x], D(x).exp()))
+        for base, numerator, denominator in GIVEN_POWERS[:13]:
+            value = (D(base).ln() * numerator / denominator).exp()
+            lines.append(tight_line("pow", [base, str(numerator), str(denominator)], value))
+        for _ in range(60):
+            x = decimal_text(1 + (rng.next() << 64 | rng.next()) % 10**20, rng.below(21))
+            lines.append(tight_line("ln", [x], D(x).ln()))
+            y = random_decimal(rng, -60, 60, 20)
+            lines.append(tight_line("exp", [y], D(y).exp()))
+            base = decimal_text(1 + rng.below(10**6), rng.below(7))
+            numerator, denominator = rng.below(4001) - 2000, 1 + rng.below(1000)
+            value = (D(base).ln() * numerator / denominator).exp()
+            lines.append(tight_line("pow", [base, str(numerator), str(denominator)], value))
+    return lines
+
+
+def dated_line(amount: str, rate: str, m: int, days: int, year: int) -> str:
+    """The present value of a dated flow, `amount / (1 + rate/m)^(m t)` with `t = days / year`
+    (`m` of 0 stands for continuous compounding, `amount / e^(rate t)`), and its discount
+    factor."""
+    with localcontext(series_context()):
+        t = D(days) / year
+        growth = (D(rate) * t).exp() if m == 0 else ((1 + D(rate) / m).ln() * m * t).exp()
+        arguments = [amount, rate, str(m), str(days), str(year)]
+        return " ".join(
+            ["dated", *arguments, *neighbours(1 / growth), *neighbours(D(amount) / growth)]
+        )
+
+
+# Arguments chosen by hand, at the edges of the reduction of each series: the logarithm
+# writes x = 2^k m with m from 2/3 to 4/3, the exponential x = k ln 2 + r with r within
+# half of ln 2 of zero.
+GIVEN_LOGARITHMS = [
+    "1",
+    "2",
+    "4",
+    "0.5",
+    "0.25",
+    "1024",
+    "0.0009765625",
+    "0.6666666666666666666666666666",
+    "0.6666666666666666666666666667",
+    "1.3333333333333333333333333333",
+    "1.3333333333333333333333333334",
+    "2.6666666666666666666666666666",
+    "2.6666666666666666666666666667",
+    "0.3333333333333333333333333333",
+    "0.3333333333333333333333333334",
+    "1.0000000000000000000000000001",
+    "0.9999999999999999999999999999",
+    "1.000000000000001",
+    "0.999999999999999",
+    "0.0000000000000000000000000001",
+    "79228162514264337593543950335",
+    "2.7182818284590452353602874714",
+    "10",
+    "0.1",
+    "1.5",
+    "0.75",
+]
+GIVEN_EXPONENTIALS = [
+    "0",
+    "1",
+    "-1",
+    "0.0000000000000000000000000001",
+    "-0.0000000000000000000000000001",
+    "0.3465735902799726547086160607",
+    "0.3465735902799726547086160608",
+    "-0.3465735902799726547086160607",
+    "-0.3465735902799726547086160608",
+    "1.0397207708399179641258481821",
+    "1.0397207708399179641258481822",
+    "0.6931471805599453094172321215",
+    "-0.6931471805599453094172321215",
+    "66.5421",  # just below ln(2^96), about 66.54213
+    "66.5422",  # just above: beyond the range
+    "67",
+    "1000",
+    "5000000000",  # above 2^32
+    "-64.4",  # about 1.1 units of the 28th place
+    "-64.8",  # about 0.72 units
+    "-65.3",  # about 0.44 units
+    "-66",
+    "-1000",
+    "-5000000000",
+    "60",
+    "-60",
+]
+GIVEN_POWERS = [
+    ("4", 1, 2),
+    ("8", 1, 3),
+    ("0.0625", 1, 4),
+    ("2", 1, 2),
+    ("2", 1, 12),
+    ("1.05", 1, 12),
+    ("1.05", 5, 2),
+    ("0.31", 1, 12),
+    ("1.0000000000000000000000000001", 70000000000000000000000000000, 1),
+    ("0.9999999999999999999999999999", 70000000000000000000000000000, 1),
+    ("1.0000000000000000000000000001", 1, 3),
+    ("79228162514264337593543950335", 1, 2),
+    ("79228162514264337593543950335", 999, 1000),
+    ("0.0000000000000000000000000001", 1, 2),
+    ("0.0000000000000000000000000001", 1001, 1000),
+    ("10", -57, 2),
+    ("10", 57, 2),
+    ("10", 59, 2),
+    ("3", 0, 1),
+]
+
+
+def series_text() -> str:
+    rng = SplitMix64(8030)
+    lines = [
+        "# Generated by scripts/reference_wide.py: do not edit by hand.",
+        "# ln2 <floor(ln 2 * 2^256), hexadecimal>",
+        "# ln <x> | exp <x> | pow <base> <numerator> <denominator of the exponent>",
+        "# dated <amount> <rate> <m, 0 for continuous> <days> <days in the year>, then the",
+        "#     discount factor and the present value",
+        "# Each value is followed by the decimal next to it towards zero, the one away from",
+        "# zero and the nearest: `below` (zero, the value is not), `beyond` (no decimal).",
+        "# tight <ln | exp | pow> <arguments> <the value at 80 significant digits>",
+        f"ln2 {ln2_mantissa():x}",
+    ]
+    lines += [ln_line(x) for x in GIVEN_LOGARITHMS]
+    for _ in range(120):  # every size of argument
+        digits = 1 + rng.below(29)
+        mantissa = 1 + (rng.next() << 64 | rng.next()) % 10**digits
+        lines.append(ln_line(decimal_text(mantissa, rng.below(29))))
+    for _ in range(120):  # near 1, where the result is small: growth of one period
+        lines.append(ln_line(one_plus_text(random_rate(rng, [2, 4, 6, 10, 18, 28]))))
+    for _ in range(60):  # around the edges of the reduction, 2/3 and 4/3 times a power of 2
+        edge = Fraction([2, 4][rng.below(2)], 3) * Fraction(2) ** (rng.below(41) - 20)
+        offset = Fraction(rng.below(2001) - 1000, 10**6)
+        x = edge * (1 + offset)
+        lines.append(ln_line(round_once(x.numerator, x.denominator)))
+    lines += [exp_line(x) for x in GIVEN_EXPONENTIALS]
+    for _ in range(150):  # the whole range of results
+        lines.append(exp_line(random_decimal(rng, -66, 66, [1, 4, 10, 18, 28][rng.below(5)])))
+    for _ in range(60):  # small arguments
+        lines.append(exp_line(random_decimal(rng, -1, 1, 10 + rng.below(19))))
+    for _ in range(60):  # around the edges of the reduction, odd multiples of half of ln 2
+        with localcontext() as ctx:
+            ctx.prec = 40
+            edge = D(2).ln() * (2 * (rng.below(181) - 90) + 1) / 2
+            x = edge + D(rng.below(2001) - 1000).scaleb(-[6, 12, 20, 27][rng.below(4)])
+            lines.append(exp_line(format(x.quantize(D("1e-28")), "f")))
+    lines += [pow_line(*power) for power in GIVEN_POWERS]
+    for _ in range(100):  # roots: the equivalent rate of a conversion, the root of MIRR
+        base = one_plus_text(random_rate(rng, [2, 4, 6, 10, 18, 28]))
+        lines.append(pow_line(base, 1, [2, 3, 4, 6, 12, 5, 7, 30][rng.below(8)]))
+    for _ in range(100):  # any positive base, a short fractional exponent
+        base = decimal_text(1 + rng.below(10**6), rng.below(7))
+        lines.append(pow_line(base, rng.below(4001) - 2000, 1000))
+    # The families of `golden-impact.md`, "Bounds measured by T4".
+    for _ in range(300):  # fractional times: 1 to 12 periods a year, 1 day to 40 years
+        rate = decimal_text(-5000 + rng.below(15001), 4)
+        m = COMPOUNDINGS[rng.below(len(COMPOUNDINGS))]
+        lines.append(dated_line(random_amount(rng), rate, m, 1 + rng.below(14610), 365))
+    for _ in range(250):  # continuous compounding, the factor between e^-60 and e^60
+        days = 1 + rng.below(14610)
+        bound = min(15_000, 60 * 365 * 10**4 // days)
+        rate = decimal_text(rng.below(2 * bound + 1) - bound, 4)
+        lines.append(dated_line(random_amount(rng), rate, 0, days, 365))
+    for _ in range(200):  # the factor between 0.1 and 10: the series alone
+        rate = decimal_text(1 + rng.below(1000), 4)
+        m = COMPOUNDINGS[rng.below(len(COMPOUNDINGS))]
+        lines.append(dated_line("1", rate, m, 1 + rng.below(7000), [365, 360][rng.below(2)]))
+    lines += tight_lines(rng)
+    return "\n".join(lines) + "\n"
+
+
 FILES = {
     "integers.txt": integers_text,
     "rational.txt": rational_text,
     "sqrt.txt": sqrt_text,
+    "series.txt": series_text,
 }
 
 

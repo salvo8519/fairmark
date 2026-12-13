@@ -19,7 +19,7 @@ use std::path::Path;
 
 use rust_decimal::Decimal;
 
-use wide::{Exact, Rounded, Wide};
+use wide::{Exact, Rounded, Series, Wide};
 
 // ---------------------------------------------------------------- support
 
@@ -860,6 +860,322 @@ fn t8c_roots_of_zero_of_negative_values_and_their_signs() {
         max.powi(40).sqrt().unwrap().recip().unwrap().round(),
         Rounded::BelowPrecision
     );
+}
+
+// ---------------------------------------------------------------- T8d: series
+
+/// A whole number of any size as an exact value.
+fn whole(text: &str) -> Exact {
+    let (negative, digits) = match text.strip_prefix('-') {
+        Some(rest) => (true, rest),
+        None => (false, text),
+    };
+    let chunks: Vec<char> = digits.chars().collect();
+    let mut value = Exact::of(Decimal::ZERO);
+    for chunk in chunks.chunks(18) {
+        let chunk: String = chunk.iter().collect();
+        let shift = Exact::of(dec(&format!("1{}", "0".repeat(chunk.len()))));
+        value = value.mul(&shift).add(&Exact::of(dec(&chunk)));
+    }
+    if negative {
+        value.neg()
+    } else {
+        value
+    }
+}
+
+/// A decimal text of any number of digits as an exact value.
+fn long_decimal(text: &str) -> Exact {
+    let (integer, fraction) = text.split_once('.').unwrap_or((text, ""));
+    let mut scale = Exact::one();
+    for _ in 0..fraction.len() {
+        scale = scale.mul(&Exact::of(dec("10")));
+    }
+    whole(&format!("{integer}{fraction}"))
+        .div(&scale)
+        .expect("a power of ten")
+}
+
+/// The growth of a dated flow: `(1 + rate/m)^(m × days/year)`, or `e^(rate × days/year)` for
+/// an `m` of 0 (continuous compounding).
+fn dated_growth(rate: &str, m: &str, days: &str, year: &str) -> Series {
+    let t = whole(days).div(&whole(year)).expect("a year of days");
+    if m == "0" {
+        wide::exp(&Series::of(&Exact::of(dec(rate)).mul(&t)))
+    } else {
+        wide::pow(&period_base(rate, m), &whole(m).mul(&t)).expect("a base above 0")
+    }
+}
+
+#[test]
+fn t8d_series_are_within_one_unit_of_the_last_digit_of_the_reference() {
+    let lines = fixture("series.txt");
+    let (mut values, mut failures, mut not_nearest) = (0usize, Vec::new(), Vec::new());
+    let mut counts = std::collections::BTreeMap::new();
+    for f in &lines {
+        // Each computed value with the three columns of the reference that follow it.
+        let results: Vec<(Rounded, &[String])> = match f[0].as_str() {
+            "ln" => {
+                let value = wide::ln(&Exact::of(dec(&f[1]))).expect("an argument above 0");
+                vec![(value.round(), &f[2..5])]
+            }
+            "exp" => {
+                let value = wide::exp(&Series::of(&Exact::of(dec(&f[1]))));
+                vec![(value.round(), &f[2..5])]
+            }
+            "pow" => {
+                let exponent = whole(&f[2]).div(&whole(&f[3])).expect("a denominator");
+                let value = wide::pow(&Exact::of(dec(&f[1])), &exponent).expect("a base above 0");
+                vec![(value.round(), &f[4..7])]
+            }
+            "dated" => {
+                let growth = dated_growth(&f[2], &f[3], &f[4], &f[5]);
+                let factor = Series::of(&Exact::one())
+                    .div(&growth)
+                    .expect("growth above 0");
+                let value = Series::of(&Exact::of(dec(&f[1])))
+                    .div(&growth)
+                    .expect("growth above 0");
+                vec![(factor.round(), &f[6..9]), (value.round(), &f[9..12])]
+            }
+            _ => continue,
+        };
+        *counts.entry(f[0].clone()).or_insert(0usize) += 1;
+        for (got, want) in results {
+            values += 1;
+            let got = outcome(got);
+            // The guarantee of class 3: one of the two decimals next to the exact value.
+            if got != expected_outcome(&want[0]) && got != expected_outcome(&want[1]) {
+                failures.push(format!(
+                    "{}: {got}, expected {} or {}",
+                    f[..f.len().min(6)].join(" "),
+                    want[0],
+                    want[1]
+                ));
+            } else if got != expected_outcome(&want[2]) {
+                not_nearest.push(f[..f.len().min(6)].join(" "));
+            }
+        }
+    }
+    for (kind, least) in [("ln", 300), ("exp", 290), ("pow", 200), ("dated", 750)] {
+        assert!(
+            counts.get(kind).copied().unwrap_or(0) >= least,
+            "{counts:?}"
+        );
+    }
+    assert_none(&failures, values);
+    // More than the guarantee asks: on this sample every result is also the nearest decimal.
+    // The error of a series is about 2^-200 of the value, so a result on the wrong side of a
+    // halfway point would need the exact value within that distance of it.
+    assert!(
+        not_nearest.is_empty(),
+        "{} of {values} values are not the nearest decimal: {:?}",
+        not_nearest.len(),
+        &not_nearest[..not_nearest.len().min(5)]
+    );
+}
+
+#[test]
+fn t8d_the_error_of_each_series_is_within_its_proven_bound() {
+    // The value of a series before its rounding, against the reference at 80 digits. The doc
+    // comments prove a relative error below 2^-242 for `ln`, 2^-220 for `exp` and 2^-200 for
+    // `pow`; 80 digits can show an error down to about 2^-262, so the test asserts 2^-240,
+    // 2^-218 and 2^-198 and fails if a bound is missed by a factor of four or more.
+    let lines: Vec<_> = fixture("series.txt")
+        .into_iter()
+        .filter(|f| f[0] == "tight")
+        .collect();
+    assert!(lines.len() >= 200, "{} lines", lines.len());
+    let two = Exact::of(dec("2"));
+    let mut worst = std::collections::BTreeMap::new();
+    for f in &lines {
+        let (series, reference, bound_bits) = match f[1].as_str() {
+            "ln" => (
+                wide::ln(&Exact::of(dec(&f[2]))).expect("above 0"),
+                &f[3],
+                240,
+            ),
+            "exp" => (wide::exp(&Series::of(&Exact::of(dec(&f[2])))), &f[3], 218),
+            "pow" => {
+                let exponent = whole(&f[3]).div(&whole(&f[4])).expect("a denominator");
+                let value = wide::pow(&Exact::of(dec(&f[2])), &exponent).expect("above 0");
+                (value, &f[5], 198)
+            }
+            other => panic!("unknown series {other}"),
+        };
+        let reference = long_decimal(reference);
+        let error = series.to_exact().sub(&reference);
+        let error = if error.is_negative() {
+            error.neg()
+        } else {
+            error
+        };
+        let size = if reference.is_negative() {
+            reference.neg()
+        } else {
+            reference.clone()
+        };
+        // error ≤ |reference| / 2^bound, on exact values.
+        let allowed = size.div(&two.powi(bound_bits)).expect("a power of two");
+        assert!(
+            error.compare(&allowed) != Ordering::Greater,
+            "{} {}: the error exceeds 2^-{bound_bits} of the value",
+            f[1],
+            f[2..f.len() - 1].join(" ")
+        );
+        // The largest error seen, as the smallest n with error ≤ |reference| / 2^n failing.
+        let mut bits = bound_bits;
+        while bits < 262
+            && error.compare(&size.div(&two.powi(bits + 1)).unwrap()) != Ordering::Greater
+        {
+            bits += 1;
+        }
+        let entry = worst.entry(f[1].clone()).or_insert(u32::MAX);
+        *entry = (*entry).min(bits);
+    }
+    println!("smallest n with every relative error at most 2^-n, capped at 262: {worst:?}");
+    assert_eq!(worst.len(), 3);
+}
+
+#[test]
+fn t8d_width_terms_and_constant_are_fixed_and_reported() {
+    // The working width and the numbers of terms are constants, not results of a test of
+    // convergence, and the result reports them (constitution I).
+    assert_eq!(wide::WORKING_BITS, 256);
+    assert_eq!(wide::LN_TERMS, 60);
+    assert_eq!(wide::EXP_TERMS, 50);
+    let ln2 = fixture("series.txt")
+        .into_iter()
+        .find(|f| f[0] == "ln2")
+        .expect("the constant of the reference");
+    assert_eq!(
+        to_hex(&Wide::from_limbs(wide::LN2_MANTISSA.to_vec())),
+        ln2[1]
+    );
+    let text = wide::arithmetic();
+    assert!(
+        text.starts_with("decimal, 96-bit mantissa (28-29 significant digits)"),
+        "{text}"
+    );
+    for part in [
+        "256 bits",
+        "60 terms",
+        "50 terms",
+        "a tie to the even last digit",
+    ] {
+        assert!(text.contains(part), "{text}");
+    }
+    assert!(wide::SERIES_CONVENTION.contains("256 bits"));
+    assert!(wide::SERIES_CONVENTION.contains("within one unit of the last digit"));
+    // Every result of the engine carries that text in `meta.arithmetic`.
+    let out = fairmark_core::run(
+        "rates.real_nominal",
+        r#"{"rate": "0.05", "inflation": "0.02", "direction": "to_real"}"#,
+    )
+    .expect("a result");
+    assert_eq!(out["meta"]["arithmetic"], text);
+}
+
+#[test]
+fn t8d_domains_exact_results_and_the_flags_of_the_series() {
+    let of = |text: &str| Exact::of(dec(text));
+    let value = |text: &str| Rounded::Value(dec(text));
+    // The logarithm and a power need an argument above zero.
+    assert!(wide::ln(&of("0")).is_none());
+    assert!(wide::ln(&of("-1")).is_none());
+    assert!(wide::pow(&of("0"), &of("0.5")).is_none());
+    assert!(wide::pow(&of("-2"), &of("0.5")).is_none());
+    // Results that are decimals are returned as such.
+    assert_eq!(wide::ln(&of("1")).unwrap().round(), value("0"));
+    assert_eq!(wide::exp(&Series::of(&of("0"))).round(), value("1"));
+    assert_eq!(wide::pow(&of("4"), &of("0.5")).unwrap().round(), value("2"));
+    assert_eq!(
+        wide::pow(&of("8"), &of("1").div(&of("3")).unwrap())
+            .unwrap()
+            .round(),
+        value("2")
+    );
+    assert_eq!(wide::pow(&of("3"), &of("0")).unwrap().round(), value("1"));
+    assert_eq!(
+        wide::pow(&of("1"), &of("123456.789")).unwrap().round(),
+        value("1")
+    );
+    assert_eq!(
+        wide::pow(&of("0.0625"), &of("-0.25")).unwrap().round(),
+        value("2")
+    );
+    // Out of the range in both directions, at any distance, without an error and at no cost.
+    for (argument, want) in [
+        ("66.5422", Rounded::BeyondRange),
+        ("1000", Rounded::BeyondRange),
+        ("5000000000", Rounded::BeyondRange),
+        ("79228162514264337593543950335", Rounded::BeyondRange),
+        ("-65.3", Rounded::BelowPrecision),
+        ("-1000", Rounded::BelowPrecision),
+        ("-5000000000", Rounded::BelowPrecision),
+        ("-79228162514264337593543950335", Rounded::BelowPrecision),
+    ] {
+        assert_eq!(
+            wide::exp(&Series::of(&of(argument))).round(),
+            want,
+            "exp({argument})"
+        );
+    }
+    let huge = of("79228162514264337593543950335");
+    assert_eq!(
+        wide::pow(&of("10"), &huge).unwrap().round(),
+        Rounded::BeyondRange
+    );
+    assert_eq!(
+        wide::pow(&of("0.1"), &huge).unwrap().round(),
+        Rounded::BelowPrecision
+    );
+    assert_eq!(
+        wide::pow(&of("10"), &huge.neg()).unwrap().round(),
+        Rounded::BelowPrecision
+    );
+    // A value far outside the range stays outside when a factor of the decimal range joins it.
+    let far = wide::exp(&Series::of(&of("-5000000000")));
+    assert_eq!(far.mul(&Series::of(&huge)).round(), Rounded::BelowPrecision);
+    assert_eq!(
+        Series::of(&of("0.0000000000000000000000000001"))
+            .div(&far)
+            .unwrap()
+            .round(),
+        Rounded::BeyondRange
+    );
+    // The operations of a series value.
+    let (a, b) = (Series::of(&of("1.5")), Series::of(&of("-0.25")));
+    assert_eq!(a.mul(&b).round(), value("-0.375"));
+    assert_eq!(a.div(&b).unwrap().round(), value("-6"));
+    assert_eq!(a.add(&b).round(), value("1.25"));
+    assert_eq!(b.add(&a).round(), value("1.25"));
+    assert_eq!(a.sub(&b).round(), value("1.75"));
+    assert_eq!(b.sub(&a).round(), value("-1.75"));
+    assert_eq!(a.sub(&a).round(), value("0"));
+    assert_eq!(a.neg().round(), value("-1.5"));
+    assert!(a.div(&Series::of(&of("0"))).is_none());
+    assert_eq!(Series::of(&of("0")).mul(&a).round(), value("0"));
+    assert_eq!(Series::of(&of("0")).add(&b).round(), value("-0.25"));
+    assert_eq!(Series::of(&of("0")).div(&a).unwrap().round(), value("0"));
+    // A term too small to reach the working width leaves the larger one unchanged.
+    let tiny = wide::exp(&Series::of(&of("-1000")));
+    assert_eq!(a.add(&tiny).round(), value("1.5"));
+    assert_eq!(tiny.sub(&a).round(), value("-1.5"));
+    // A third is not a decimal: the series value rounds to the nearest one.
+    let third = Series::of(&of("1").div(&of("3")).unwrap());
+    assert_eq!(third.round(), value("0.3333333333333333333333333333"));
+    assert_eq!(
+        third.to_exact().compare(&of("1").div(&of("3")).unwrap()),
+        Ordering::Less
+    );
+    // The equivalent rate of a conversion, 12 × ((1 + g)^(1/12) − 1): the subtraction is
+    // exact before the one rounding.
+    let root = wide::pow(&of("1.05"), &of("1").div(&of("12")).unwrap()).unwrap();
+    let nominal = root
+        .sub(&Series::of(&Exact::one()))
+        .mul(&Series::of(&of("12")));
+    assert_eq!(nominal.round(), value("0.0488894854037796192650352321"));
 }
 
 // ---------------------------------------------------------------- cost, measured not asserted
