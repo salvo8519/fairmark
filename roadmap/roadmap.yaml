@@ -351,7 +351,7 @@ milestones:
           - { issue: 304, title: "Proportional review and audit policy", status: done }
           - { issue: 368, title: "Mutation testing completes in CI or fails explicitly", status: done }
           - { issue: 387, title: "Method pages and spec template follow the sources policy", status: done }
-          - { issue: 388, title: "Checks of the sources policy in docs_sync claims", status: open }
+          - { issue: 388, title: "Checks of the sources policy in docs_sync claims", status: done }
           - { issue: 415, title: "README: status line and how the project is engineered", status: done }
           - { issue: 451, title: "Update serde and serde_json for three security advisories", status: done }
           - { issue: 453, title: "PR hygiene runs on pull_request, now that pull_request_target is blocked", status: done }

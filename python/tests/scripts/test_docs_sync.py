@@ -87,6 +87,70 @@ def test_claims_reject_plans_and_unknown_methods(
     assert "vision.md" not in out
 
 
+SPEC = "[SPEC-0010](https://example.org/specs/0010-timeline-and-series/spec.md#sources)"
+
+
+@pytest.mark.parametrize(
+    ("body", "problem"),
+    [
+        (f"IFRS 13; Damodaran. The full list is in {SPEC}.\n", None),
+        (f"IFRS 13.\n\nDamodaran. {SPEC}.\n", "a Sources section is one line (2 found)"),
+        ("\n", "a Sources section is one line (0 found)"),
+        (f"- IFRS 13. {SPEC}.\n", "a Sources section is a line of text, not a list"),
+        ("IFRS 13; Damodaran.\n", "links the full list in specs/NNNN-*/spec.md#sources"),
+        (f"IFRS 13 (to verify). {SPEC}.\n", "an unverified source stays in the spec"),
+    ],
+)
+def test_claims_hold_the_sources_section_to_one_line(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    body: str,
+    problem: str | None,
+) -> None:
+    page = "## Verified against\n\n- one\n- two\n\n## Sources\n\n" + body + "\n## Next\n\n- a\n"
+    write(
+        tmp_path,
+        {"README.md": "x\n", "README.it.md": "x\n", "docs/it/methods/a.md": page},
+    )
+    monkeypatch.setattr(docs_sync, "ROOT", tmp_path)
+    if problem is None:
+        assert docs_sync.claims() == 0
+    else:
+        assert docs_sync.claims() == 1
+        assert problem in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "The result is compliant with the law.",
+        "Fairmark certifies the value.",
+        "Un valore certificato.",
+        "Il calcolo è conforme alla normativa.",
+    ],
+)
+def test_claims_reject_compliance_with_the_law(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, line: str
+) -> None:
+    write(tmp_path, {"README.md": "x\n", "README.it.md": "x\n", "docs/en/guides/a.md": line})
+    monkeypatch.setattr(docs_sync, "ROOT", tmp_path)
+    assert docs_sync.claims() == 1
+
+
+def test_claims_allow_alignment_with_practice(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    text = "Aligned with practice; follows IVS 105. The compliant side of a covenant.\n"
+    write(tmp_path, {"README.md": text, "README.it.md": "x\n"})
+    monkeypatch.setattr(docs_sync, "ROOT", tmp_path)
+    assert docs_sync.claims() == 0
+
+
+def test_claims_of_the_repository_pass() -> None:
+    assert docs_sync.claims() == 0
+
+
 def test_coverage_of_the_repository_passes() -> None:
     assert docs_sync.coverage() == 0
 

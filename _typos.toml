@@ -14,3 +14,6 @@ correnti = "correnti"
 momento = "momento"
 # DuPont decomposition of ROE (ratios.profitability)
 pont = "pont"
+# Italian words of the compliance phrases that scripts/docs_sync.py claims refuses (ADR 0018)
+alle = "alle"
+certificato = "certificato"

@@ -76,7 +76,9 @@ lists an id that is not registered.
   exists. What comes next is stated only in the roadmap page, generated from the plan, and
   linked from them. `scripts/docs_sync.py claims` fails on plans written in prose (planned,
   coming next, milestone references) and on method ids that are not registered; the README
-  methods table is generated from the registry.
+  methods table is generated from the registry. The same check holds pages to ADR 0018: a
+  `Sources` section is one line of text that links the full list in the spec and shows no
+  source "to verify", and no page claims compliance with the law or certification.
 - **Status**: open or closed, the milestone of the release, and the labels `in-progress`
   (claimed, a branch exists) and `blocked` (with a comment that says on what). The project uses
   no project board.
