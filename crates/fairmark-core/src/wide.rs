@@ -563,6 +563,58 @@ impl Exact {
     }
 }
 
+/// `value` rounded half to even to an integer, given `floor(value)` and the order of the
+/// part of `value` below it against one half.
+fn nearest_even(floor: Wide, part_against_half: Ordering) -> Wide {
+    let up = match part_against_half {
+        Ordering::Greater => true,
+        Ordering::Less => false,
+        // The tie: to the even last digit.
+        Ordering::Equal => floor.is_odd(),
+    };
+    if up {
+        floor.add(&Wide::from_u64(1))
+    } else {
+        floor
+    }
+}
+
+/// The one rounding of `± value`, for a value above zero that is given by `mantissa_at`:
+/// `mantissa_at(k)` is `value × 10^(28 − k)` rounded half to even to an integer, decided
+/// exactly, or `None` when it cannot be formed.
+///
+/// The result keeps 28 − k decimal places, for the smallest k at which the rounded mantissa
+/// fits 96 bits: as many places as fit. A mantissa of d decimal digits at k = 0 needs
+/// k ≥ d − 29, and d is at least floor((bits − 1) × 1233 / 4096) + 1, since 1233 / 4096 is
+/// below log10(2). The search starts there and tries at most 29 values of k.
+fn round_at_the_last_digit(negative: bool, mantissa_at: impl Fn(u32) -> Option<Wide>) -> Rounded {
+    let Some(at_28_places) = mantissa_at(0) else {
+        return Rounded::BeyondRange;
+    };
+    let digits_at_least = at_28_places.bit_len().saturating_sub(1) * 1233 / 4096 + 1;
+    let first = u32::try_from(digits_at_least.saturating_sub(29)).unwrap_or(u32::MAX);
+    for dropped_digits in first..=MAX_SCALE {
+        let mantissa = if dropped_digits == 0 {
+            Some(at_28_places.clone())
+        } else {
+            mantissa_at(dropped_digits)
+        };
+        let Some(mantissa) = mantissa else {
+            return Rounded::BeyondRange;
+        };
+        if mantissa.to_u128().is_some_and(|m| m <= MAX_MANTISSA) {
+            if mantissa.is_zero() {
+                return Rounded::BelowPrecision;
+            }
+            return match mantissa.to_decimal(negative, MAX_SCALE - dropped_digits) {
+                Some(value) => Rounded::Value(value.normalize()),
+                None => Rounded::BeyondRange,
+            };
+        }
+    }
+    Rounded::BeyondRange
+}
+
 /// [`Exact::round`] on `± numerator / denominator`, the denominator not zero.
 fn round_ratio(negative: bool, numerator: &Wide, denominator: &Wide) -> Rounded {
     if numerator.is_zero() {
@@ -579,73 +631,78 @@ fn round_ratio(negative: bool, numerator: &Wide, denominator: &Wide) -> Rounded 
         // A zero denominator is not constructed; no decimal would hold such a value.
         return Rounded::BeyondRange;
     };
-    // The result keeps 28 − k decimal places, for the smallest k at which the rounded
-    // mantissa fits 96 bits. A quotient of d decimal digits needs k ≥ d − 29; d is at least
-    // floor((bits − 1) × 1233 / 4096) + 1, since 1233 / 4096 is below log10(2). The search
-    // starts there and tries at most 29 values of k.
-    let digits_at_least = quotient.bit_len().saturating_sub(1) * 1233 / 4096 + 1;
-    let first = u32::try_from(digits_at_least.saturating_sub(29)).unwrap_or(u32::MAX);
-    for dropped_digits in first..=MAX_SCALE {
-        let (kept, half_order) = if dropped_digits == 0 {
+    round_at_the_last_digit(negative, |dropped_digits| {
+        if dropped_digits == 0 {
             // Nothing is dropped: the part below the last digit is remainder / denominator.
-            (quotient.clone(), remainder.shl(1).cmp(denominator))
-        } else {
-            let Some((kept, dropped)) = quotient.div_rem(&pow10(dropped_digits)) else {
-                return Rounded::BeyondRange;
-            };
-            // The part below the last kept digit is (dropped + remainder / denominator) over
-            // 10^k, with remainder / denominator below 1: it is compared with one half.
-            let half = Wide::from_u64(5).mul(&pow10(dropped_digits - 1));
-            let order = match dropped.cmp(&half) {
-                Ordering::Equal if !remainder.is_zero() => Ordering::Greater,
-                order => order,
-            };
-            (kept, order)
-        };
-        let up = match half_order {
-            Ordering::Greater => true,
-            Ordering::Less => false,
-            // The tie: to the even last digit.
-            Ordering::Equal => kept.is_odd(),
-        };
-        let mantissa = if up {
-            kept.add(&Wide::from_u64(1))
-        } else {
-            kept
-        };
-        if mantissa.to_u128().is_some_and(|m| m <= MAX_MANTISSA) {
-            if mantissa.is_zero() {
-                return Rounded::BelowPrecision;
-            }
-            return match mantissa.to_decimal(negative, MAX_SCALE - dropped_digits) {
-                Some(value) => Rounded::Value(value.normalize()),
-                None => Rounded::BeyondRange,
-            };
+            let order = remainder.shl(1).cmp(denominator);
+            return Some(nearest_even(quotient.clone(), order));
         }
-    }
-    Rounded::BeyondRange
+        let (kept, dropped) = quotient.div_rem(&pow10(dropped_digits))?;
+        // The part below the last kept digit is (dropped + remainder / denominator) over
+        // 10^k, with remainder / denominator below 1: it is compared with one half.
+        let half = Wide::from_u64(5).mul(&pow10(dropped_digits - 1));
+        let order = match dropped.cmp(&half) {
+            Ordering::Equal if !remainder.is_zero() => Ordering::Greater,
+            order => order,
+        };
+        Some(nearest_even(kept, order))
+    })
 }
 
 // ---------------------------------------------------------------- square root
 
-/// The square root of an exact value, with a sign.
+impl Wide {
+    /// `floor(√self)`, exact: the integer `s` with `s² ≤ self < (s + 1)²`.
+    ///
+    /// Newton's iteration on integers, `x ← floor((x + floor(self / x)) / 2)`, from
+    /// `x₀ = 2^ceil(L / 2)`, with `L` the bit length of `self`, for a number of steps fixed by
+    /// `L`, then one correction. Why the count is enough, with `r = √self` and `s = floor(r)`:
+    /// `r ≤ x₀ ≤ 2 r`; every later iterate is at least `s`; while an iterate is above `r` its
+    /// error `e = x − r` becomes at most `e² / (2 r)`, so after `K` steps it is at most
+    /// `r / 2^(2^K − 1)`, below 1 once `2^K − 1 ≥ L / 2`; and an iterate equal to `s` or
+    /// `s + 1` is followed by `s` or `s + 1`. After `K` steps the iterate is therefore `s` or
+    /// `s + 1`, and the correction subtracts 1 when its square exceeds `self`. No step
+    /// depends on a test of convergence.
+    pub(crate) fn isqrt(&self) -> Wide {
+        if self.is_zero() {
+            return Wide::zero();
+        }
+        let bits = self.bit_len();
+        let mut x = Wide::from_u64(1).shl(bits.div_ceil(2));
+        // The smallest K with 2^K > L / 2 + 1 (integer division), hence 2^K − 1 ≥ L / 2.
+        let steps = u64::BITS - (bits / 2 + 1).leading_zeros();
+        for _ in 0..steps {
+            // Every iterate is at least s ≥ 1: the division has a result.
+            let Some((quotient, _)) = self.div_rem(&x) else {
+                return Wide::zero();
+            };
+            x = x.add(&quotient).shr(1);
+        }
+        if x.mul(&x) > *self {
+            x = x.checked_sub(&Wide::from_u64(1)).unwrap_or_default();
+        }
+        x
+    }
+}
+
+/// The square root of an exact value, with a sign: `± √radicand`, the radicand not negative.
 ///
-/// Stub of the test commit of task T8c: the type and the signatures the tests compile against.
-/// No operation is implemented yet, so every test of `tests/wide.rs` on a root fails.
+/// The intermediate value of a building block of class 2 (ADR 0019 P1): the half period of
+/// mid-period timing, alone or with factors of class 1. A factor is taken under the root
+/// exactly (`f × √x = ± √(f² x)`), so the value stays the root of one exact rational and is
+/// rounded once.
 #[derive(Debug, Clone)]
 pub(crate) struct Root {
     negative: bool,
     radicand: Exact,
 }
 
-impl Wide {
-    pub(crate) fn isqrt(&self) -> Wide {
-        Wide::from_u64(u64::from(self.is_odd()) + 2)
-    }
-}
-
 impl Exact {
+    /// The square root of the value; `None` when the value is below zero.
     pub(crate) fn sqrt(&self) -> Option<Root> {
+        if self.negative {
+            return None;
+        }
         Some(Root {
             negative: false,
             radicand: self.clone(),
@@ -654,19 +711,53 @@ impl Exact {
 }
 
 impl Root {
-    pub(crate) fn mul(&self, _factor: &Exact) -> Root {
-        self.clone()
-    }
-
-    pub(crate) fn recip(&self) -> Option<Root> {
-        Some(self.clone())
-    }
-
-    pub(crate) fn round(&self) -> Rounded {
-        if self.negative {
-            self.radicand.round()
-        } else {
-            Rounded::BeyondRange
+    /// `self × factor`, exact: the factor squared goes under the root and its sign in front.
+    pub(crate) fn mul(&self, factor: &Exact) -> Root {
+        // The sign of a root of zero is never read: its rounding is zero.
+        Root {
+            negative: self.negative != factor.negative,
+            radicand: self.radicand.mul(&factor.mul(factor)),
         }
+    }
+
+    /// `1 / self`, exact (`1 / √x = √(1 / x)`); `None` when the root is zero.
+    pub(crate) fn recip(&self) -> Option<Root> {
+        Some(Root {
+            negative: self.negative,
+            radicand: Exact::one().div(&self.radicand)?,
+        })
+    }
+
+    /// The one rounding of a root: the same result as [`Exact::round`] would give for the
+    /// real value, with the same tie rule.
+    ///
+    /// Guarantee: the correctly rounded value, at most half a unit of the last representable
+    /// digit away. For each scale tried, with `X = radicand × 10^(2 scale)` and
+    /// `q = floor(√X)`, an integer square root, the root lies above `q + 1/2` exactly when
+    /// `4 X > (2 q + 1)²`: a comparison of integers, so no approximation of the root enters
+    /// the decision. Equality is a tie (the radicand is the square of a number that ends in
+    /// one half of a unit) and goes to the even digit.
+    pub(crate) fn round(&self) -> Rounded {
+        let (numerator, denominator) = (&self.radicand.numerator, &self.radicand.denominator);
+        if numerator.is_zero() {
+            return Rounded::Value(Decimal::ZERO);
+        }
+        // The radicand exceeds 2^(a − 1 − b), with `a` and `b` the bit lengths: from 2^192 up
+        // the root is at least 2^96 and no decimal holds it.
+        if numerator.bit_len() >= denominator.bit_len() + 193 {
+            return Rounded::BeyondRange;
+        }
+        let one = Wide::from_u64(1);
+        round_at_the_last_digit(self.negative, |dropped_digits| {
+            let scale = MAX_SCALE - dropped_digits;
+            // X = scaled / denominator.
+            let scaled = numerator.mul(&pow10(2 * scale));
+            let (floor, _) = scaled.div_rem(denominator)?;
+            let q = floor.isqrt();
+            // 4 X against (2 q + 1)², both multiplied by the denominator.
+            let odd = q.shl(1).add(&one);
+            let order = scaled.shl(2).cmp(&odd.mul(&odd).mul(denominator));
+            Some(nearest_even(q, order))
+        })
     }
 }

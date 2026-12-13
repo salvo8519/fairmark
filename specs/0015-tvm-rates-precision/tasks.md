@@ -212,12 +212,17 @@ first by the `test-engineer` and failing, then the code. Each task from T8g on e
   "Files" names it, the done condition leaves `rates::pow` to T8g; no call site moves, so
   `compare` has nothing to show and was not run. Cost: `golden-impact.md`, "Cost of the wide
   arithmetic (gate G6)".
-- [ ] T8c Square root [R8; D11]. After T8b.
+- [x] T8c Square root [R8; D11]. After T8b.
   Files: `crates/fairmark-core/src/wide.rs`, the same two test files.
   Done when: the square root of an `Exact`, alone and multiplied by a factor of class 1, is
   rounded correctly by comparing the candidate with the exact value by squaring; a seeded
   property test shows at most half a unit against the 50-digit reference for half-period
   factors of curves of 1 to 300 periods.
+  Result (2026-12-13): `Wide::isqrt` (Newton on integers, a number of steps fixed by the bit
+  length, then one correction), `Exact::sqrt` and `Root` with `mul`, `recip` and `round`. The
+  factor at mid period is `base.sqrt().mul(&factor_at_start)`; a discount factor is its
+  `recip()`, a present value that times the amount. `t8c_*` pass on 373 roots and 150 curves
+  of 1 to 300 periods, ties included.
 - [ ] T8d Series: logarithm, exponential, fractional power [R8; D11]. After T8b.
   Files: `crates/fairmark-core/src/wide.rs`, the same two test files.
   Done when: `ln`, `exp` and a fractional power as `exp(e × ln b)` run at a fixed working width
