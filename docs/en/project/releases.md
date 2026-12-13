@@ -285,7 +285,7 @@ toolchain.
 The Linux wheels are built in containers, and the musllinux wheels are tested in containers.
 Each image is pinned by digest, not by tag, so that a tag moved upstream cannot change what
 builds or tests a release. The pinned reference is the `FROM` line of one file per image in
-`.github/release/images/`; the workflow reads it with `.github/release/pinned-image.sh`, which
+`packaging/release-images/`; the workflow reads it with `.github/release/pinned-image.sh`, which
 fails when the line is not pinned by digest. Dependabot updates the digests weekly
 ([dependency policy](dependencies.md#container-images-are-pinned-to-digests)).
 

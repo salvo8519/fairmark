@@ -81,7 +81,7 @@ jobs:
       matrix:
         include:
           # build-image: the container that builds a Linux wheel, pinned by digest in
-          # .github/release/images/<build-image>.Dockerfile.
+          # packaging/release-images/<build-image>.Dockerfile.
           - { platform: linux-x86_64-manylinux, os: ubuntu-latest, target: x86_64-unknown-linux-gnu, manylinux: auto, build-image: manylinux2014-x86_64, smoke: host }
           - { platform: linux-aarch64-manylinux, os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, manylinux: auto, build-image: manylinux2014-aarch64, smoke: host }
           - { platform: linux-x86_64-musllinux, os: ubuntu-latest, target: x86_64-unknown-linux-musl, manylinux: musllinux_1_2, build-image: rust-musl-cross-x86_64, smoke: alpine }
@@ -94,7 +94,7 @@ jobs:
         with:
           persist-credentials: false
       # Linux wheels are built in a container pinned by digest, not by tag: the FROM line of
-      # .github/release/images/<build-image>.Dockerfile, which Dependabot keeps current.
+      # packaging/release-images/<build-image>.Dockerfile, which Dependabot keeps current.
       # The step fails when that line is not pinned by digest.
       - name: Pinned build image
         id: build-image
@@ -140,7 +140,7 @@ jobs:
           done
       # musllinux wheels are tested on Alpine Linux, which uses musl. The checkout, including
       # dist/, is mounted read-only. The images are the official Python images, pinned by
-      # digest in .github/release/images/smoke-python<version>-alpine.Dockerfile (one file
+      # digest in packaging/release-images/smoke-python<version>-alpine.Dockerfile (one file
       # per version in SMOKE_PYTHONS; a missing or unpinned file fails the step).
       - name: Smoke test in new environments (Alpine Linux)
         if: matrix.smoke == 'alpine'

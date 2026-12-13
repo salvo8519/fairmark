@@ -356,6 +356,7 @@ milestones:
           - { issue: 451, title: "Update serde and serde_json for three security advisories", status: done }
           - { issue: 453, title: "PR hygiene runs on pull_request, now that pull_request_target is blocked", status: done }
           - { issue: 462, title: "Lane check of sprint pull requests compares with the merged base", status: done }
+          - { issue: 471, title: "Weekly update of the release container images fails in Dependabot", status: open }
 
   - title: "M4 · Traditional European methods"
     gate: "Golden cases green for every method."
