@@ -661,22 +661,33 @@ def neighbours(value: D) -> tuple[str, str, str]:
     return (towards, away, nearest_text)
 
 
+def representable(text: str) -> str:
+    """The text of an argument, checked: a `Decimal` of the engine holds it digit for digit."""
+    x = exact(text)
+    if round_once(x.numerator, x.denominator) != text:
+        raise ValueError(f"{text} is not a decimal of 96 bits and 28 places without zeros")
+    return text
+
+
 def series_line(kind: str, arguments: list[str], value: D) -> str:
     return " ".join([kind, *arguments, *neighbours(value)])
 
 
 def ln_line(x: str) -> str:
+    representable(x)
     with localcontext(series_context()):
         return series_line("ln", [x], D(x).ln())
 
 
 def exp_line(x: str) -> str:
+    representable(x)
     with localcontext(series_context()):
         return series_line("exp", [x], D(x).exp())
 
 
 def pow_line(base: str, numerator: int, denominator: int) -> str:
     """`base^(numerator / denominator)` as `exp(e ln b)`."""
+    representable(base)
     with localcontext(series_context()):
         value = (D(base).ln() * numerator / denominator).exp()
         return series_line("pow", [base, str(numerator), str(denominator)], value)
@@ -715,6 +726,7 @@ def dated_line(amount: str, rate: str, m: int, days: int, year: int) -> str:
     """The present value of a dated flow, `amount / (1 + rate/m)^(m t)` with `t = days / year`
     (`m` of 0 stands for continuous compounding, `amount / e^(rate t)`), and its discount
     factor."""
+    representable(amount), representable(rate)
     with localcontext(series_context()):
         t = D(days) / year
         growth = (D(rate) * t).exp() if m == 0 else ((1 + D(rate) / m).ln() * m * t).exp()
@@ -821,7 +833,7 @@ def series_text() -> str:
     ]
     lines += [ln_line(x) for x in GIVEN_LOGARITHMS]
     for _ in range(120):  # every size of argument
-        digits = 1 + rng.below(29)
+        digits = 1 + rng.below(28)
         mantissa = 1 + (rng.next() << 64 | rng.next()) % 10**digits
         lines.append(ln_line(decimal_text(mantissa, rng.below(29))))
     for _ in range(120):  # near 1, where the result is small: growth of one period
@@ -833,7 +845,7 @@ def series_text() -> str:
         lines.append(ln_line(round_once(x.numerator, x.denominator)))
     lines += [exp_line(x) for x in GIVEN_EXPONENTIALS]
     for _ in range(150):  # the whole range of results
-        lines.append(exp_line(random_decimal(rng, -66, 66, [1, 4, 10, 18, 28][rng.below(5)])))
+        lines.append(exp_line(random_decimal(rng, -66, 66, [1, 4, 10, 18, 26][rng.below(5)])))
     for _ in range(60):  # small arguments
         lines.append(exp_line(random_decimal(rng, -1, 1, 10 + rng.below(19))))
     for _ in range(60):  # around the edges of the reduction, odd multiples of half of ln 2
@@ -841,7 +853,8 @@ def series_text() -> str:
             ctx.prec = 40
             edge = D(2).ln() * (2 * (rng.below(181) - 90) + 1) / 2
             x = edge + D(rng.below(2001) - 1000).scaleb(-[6, 12, 20, 27][rng.below(4)])
-            lines.append(exp_line(format(x.quantize(D("1e-28")), "f")))
+            nearest = Fraction(x)
+            lines.append(exp_line(round_once(nearest.numerator, nearest.denominator)))
     lines += [pow_line(*power) for power in GIVEN_POWERS]
     for _ in range(100):  # roots: the equivalent rate of a conversion, the root of MIRR
         base = one_plus_text(random_rate(rng, [2, 4, 6, 10, 18, 28]))

@@ -223,7 +223,7 @@ first by the `test-engineer` and failing, then the code. Each task from T8g on e
   factor at mid period is `base.sqrt().mul(&factor_at_start)`; a discount factor is its
   `recip()`, a present value that times the amount. `t8c_*` pass on 373 roots and 150 curves
   of 1 to 300 periods, ties included.
-- [ ] T8d Series: logarithm, exponential, fractional power [R8; D11]. After T8b.
+- [x] T8d Series: logarithm, exponential, fractional power [R8; D11]. After T8b.
   Files: `crates/fairmark-core/src/wide.rs`, the same two test files.
   Done when: `ln`, `exp` and a fractional power as `exp(e × ln b)` run at a fixed working width
   with a fixed number of terms, both stated as constants with the proof of the error bound in
@@ -231,6 +231,15 @@ first by the `test-engineer` and failing, then the code. Each task from T8g on e
   every result within one unit of the last representable digit of the 50-digit reference, on
   the families of `golden-impact.md` ("Bounds measured by T4") and at the edges of the argument
   reduction; `meta.arithmetic` reports the width, the number of terms and the tie rule.
+  Result (2026-12-13): `Series`, `ln`, `exp` and `pow` in `wide.rs`, at 256 bits with 60 and
+  50 terms. Proven relative errors before the rounding: 2^-242 (`ln`), 2^-220 (`exp`), 2^-200
+  (`pow`); the largest measured against 80-digit values are 2^-253, 2^-249 and 2^-246. On the
+  2,341 values of the sample every result is one of the two neighbours and also the nearest
+  decimal. `meta.arithmetic` is `wide::arithmetic()` for every result from this commit on,
+  although no method calls the building blocks before T8g to T13: the text describes the
+  arithmetic the engine holds, not yet the one each method uses. The line of
+  `explain.conventions` is `wide::series_convention()`, written by the methods that use a
+  series. Cost: `golden-impact.md`.
 - [ ] T8e Shared present value function and building blocks, no method changed [R1, R5 to R9,
   R11, R13; D7]. After T8c and T8d. The annuity part waits for Q6 (gate G5).
   Files: `crates/fairmark-core/src/present_value.rs` (new), `crates/fairmark-core/src/lib.rs`,

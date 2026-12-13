@@ -240,21 +240,38 @@ with 128-bit intermediate products, no `unsafe`, no dependency. It holds the int
 of the building blocks; every value that enters or leaves a building block is a `Decimal`.
 
 ```rust
-pub(crate) struct Wide { /* limbs */ }             // T8a: add, sub, mul, div_rem, cmp, shifts
+pub(crate) struct Wide { /* limbs */ }   // T8a: add, checked_sub, mul, div_rem, cmp, shifts, pow, isqrt
 pub(crate) struct Exact { /* sign, Wide numerator, Wide denominator */ }  // T8b: a rational
 impl Exact {
     pub(crate) fn of(value: Decimal) -> Self;
-    pub(crate) fn add(&self, o: &Self) -> Self;
+    pub(crate) fn add(&self, o: &Self) -> Self;        // also sub, neg, compare
     pub(crate) fn mul(&self, o: &Self) -> Self;
-    pub(crate) fn div(&self, o: &Self) -> Result<Self>;
+    pub(crate) fn div(&self, o: &Self) -> Option<Self>;  // None for a divisor of zero
     pub(crate) fn powi(&self, n: u32) -> Self;
-    pub(crate) fn sqrt(&self) -> Root;             // T8c: exact comparison by squaring
-    pub(crate) fn round(&self) -> Rounded;         // T8b: the one rounding, tie rule of D12
+    pub(crate) fn sqrt(&self) -> Option<Root>;         // T8c: None below zero
+    pub(crate) fn round(&self) -> Rounded;             // T8b: the one rounding, tie rule of D12
 }
-pub(crate) struct Rounded { pub value: Decimal, pub below_precision: bool, pub beyond_range: bool }
-pub(crate) fn exp(x: &Exact) -> Series;            // T8d: fixed width, fixed number of terms
-pub(crate) fn ln(x: &Exact) -> Result<Series>;     // T8d
+pub(crate) enum Rounded { Value(Decimal), BelowPrecision, BeyondRange }
+pub(crate) struct Root { /* sign, Exact radicand */ } // T8c: mul(&Exact), recip(), round()
+pub(crate) struct Series { /* sign, 256-bit mantissa, binary exponent */ }  // T8d
+impl Series { /* of(&Exact), add, sub, mul, div, round() */ }
+pub(crate) fn ln(x: &Exact) -> Option<Series>;         // T8d: None at zero and below
+pub(crate) fn exp(x: &Series) -> Series;               // T8d
+pub(crate) fn pow(base: &Exact, exponent: &Exact) -> Option<Series>;  // T8d: exp(e × ln b)
 ```
+
+As built by T8a to T8d (2026-12-13). Three points differ from the first sketch of this plan:
+
+- `Rounded` is an enumeration and not a value with two flags, so that a value beyond the
+  range cannot be read by mistake; `Rounded::value()` gives 0 below the precision and nothing
+  beyond the range.
+- The operations that can fail return `Option`, not `Result`: the module depends on nothing
+  else in the crate, so that `tests/wide.rs` compiles it from its source. The callers map
+  `None` to the errors of section A and D.
+- The series return a `Series`, a value at the fixed working width, and not a rounded
+  decimal, so that an amount is divided by a factor of class 3 before the one rounding (rule
+  7). `wide::arithmetic()` is the text of `meta.arithmetic`; `wide::ROUNDING_CONVENTION` and
+  `wide::series_convention()` are the lines of `explain.conventions`.
 
 The names are a proposal of this plan; the layout and the widths are engineering (ADR 0019 P6).
 What is fixed:

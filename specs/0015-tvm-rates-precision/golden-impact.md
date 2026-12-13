@@ -1762,3 +1762,45 @@ a first flow of -1000 and then flows of 7 to 11.
   path with a proven error bound that falls back to the exact path") is therefore required for
   the solver, not optional. It is not built by T8b. Its arithmetic is the fixed-width type of
   T8d; the cost of that type is measured below.
+
+### Fixed-width path and series (T8d)
+
+The series of class 3 run at 256 bits with 60 terms (logarithm) and 50 terms (exponential).
+One call each, release mode and test profile, with the functions of `rust_decimal` that the
+methods call today for scale:
+
+| Operation | `wide`, release | `rust_decimal`, release | `wide`, test profile | `rust_decimal`, test profile |
+| --- | --- | --- | --- | --- |
+| `ln` | 31 µs | 20 µs | 113 µs | 69 µs |
+| `exp` | 29 µs | 6 µs | 114 µs | 24 µs |
+| fractional power, `exp(e × ln b)` | 73 µs | 27 µs (`checked_powd`) | 231 µs | 139 µs |
+| one product at the working width | 0.11 µs | | 0.55 µs | |
+| one quotient at the working width and its rounding | 1.8 µs | | 5.8 µs | |
+
+- A fractional power costs about three times the library's in release mode and less than
+  twice in the test profile. A dated flow needs one, so `tvm.xnpv` and `tvm.xirr` slow down by
+  about that factor unless the logarithm of the base, which is the same for every flow of one
+  evaluation, is computed once: then each flow costs one `exp`, about what `checked_powd`
+  costs today. That is a choice for T8e.
+- The last two rows are what a fixed-width path of class 1 would cost for each present value
+  of a curve: one product for the factor of the period, one quotient and its rounding. At
+  about 2 µs in release mode and 6 µs in the test profile, 10,000 flows on 134 evaluations
+  (77 grid points and 57 iterations, as measured above) come to about 2.7 s and 8.4 s, against
+  4.4 s and 21.8 s for the engine today. Gate G6 is therefore not shown unreachable by these
+  tasks, on one condition: T8e builds that path, with a proven error bound and the exact path
+  as the fallback when the bound does not decide the rounding. The estimate is a product of
+  measured operations, not a measured run.
+
+### Digits that decision D13 moves, shown on the building blocks
+
+Printed by the same ignored test. No method is switched; these are the values a method will
+return after T8g, next to the ones it returns today.
+
+| Quantity | Library, as the method computes it today | `wide` | 60-digit value |
+| --- | --- | --- | --- |
+| 12 × (1.05^(1/12) − 1), the rate per period of `series.project` and of `rates.convert` | 0.0488894854037796192650352336 | 0.0488894854037796192650352321 | 0.04888948540377961926503523206529 |
+| 1.8^(1/7), the root of a `tvm.mirr` | 1.0875957472544205518725482239 | 1.0875957472544205518725482238 | not computed here |
+
+The first row confirms the list of T7c: the conversion `CompoundRoot` of `series.project` is
+15 units of the 28th place away from the exact value today and moves to the nearest decimal.
+T8f measures it on the golden cases.

@@ -352,9 +352,10 @@ fn t8a_conversions_from_and_to_the_mantissa_of_a_decimal() {
 
 // ---------------------------------------------------------------- T8b: rational operations
 
+/// A decimal of a fixture or of a test, read exactly: a text that a `Decimal` cannot hold
+/// digit for digit is an error of the test data, never rounded in silence.
 fn dec(text: &str) -> Decimal {
-    text.parse()
-        .unwrap_or_else(|e| panic!("decimal {text}: {e}"))
+    Decimal::from_str_exact(text).unwrap_or_else(|e| panic!("decimal {text}: {e}"))
 }
 
 /// A rounding as the reference writes it: `below`, `beyond`, or the mantissa and the scale of
@@ -1004,7 +1005,10 @@ fn t8d_the_error_of_each_series_is_within_its_proven_bound() {
             other => panic!("unknown series {other}"),
         };
         let reference = long_decimal(reference);
-        let error = series.to_exact().sub(&reference);
+        let error = series
+            .to_exact()
+            .expect("a value near the decimal range")
+            .sub(&reference);
         let error = if error.is_negative() {
             error.neg()
         } else {
@@ -1065,8 +1069,13 @@ fn t8d_width_terms_and_constant_are_fixed_and_reported() {
     ] {
         assert!(text.contains(part), "{text}");
     }
-    assert!(wide::SERIES_CONVENTION.contains("256 bits"));
-    assert!(wide::SERIES_CONVENTION.contains("within one unit of the last digit"));
+    assert!(wide::series_convention().contains("256 bits"));
+    assert!(wide::series_convention().contains("within one unit of the last digit"));
+    assert!(text.contains(wide::ROUNDING_CONVENTION) && text.contains(&wide::series_convention()));
+    // A value far outside the range has no exact form of a reasonable size.
+    assert!(wide::exp(&Series::of(&Exact::of(dec("5000000000"))))
+        .to_exact()
+        .is_none());
     // Every result of the engine carries that text in `meta.arithmetic`.
     let out = fairmark_core::run(
         "rates.real_nominal",
@@ -1166,7 +1175,10 @@ fn t8d_domains_exact_results_and_the_flags_of_the_series() {
     let third = Series::of(&of("1").div(&of("3")).unwrap());
     assert_eq!(third.round(), value("0.3333333333333333333333333333"));
     assert_eq!(
-        third.to_exact().compare(&of("1").div(&of("3")).unwrap()),
+        third
+            .to_exact()
+            .unwrap()
+            .compare(&of("1").div(&of("3")).unwrap()),
         Ordering::Less
     );
     // The equivalent rate of a conversion, 12 × ((1 + g)^(1/12) − 1): the subtraction is
@@ -1235,6 +1247,111 @@ fn cost_of_the_building_blocks() {
             start.elapsed().as_secs_f64() * 1e3
         );
     }
+    // The series, against the functions of `rust_decimal` that the methods call today.
+    use rust_decimal::MathematicalOps;
+    let (base, exponent) = (
+        dec("1.004166666666666666666666667"),
+        dec("453.83013698630136986"),
+    );
+    let (wide_base, wide_exponent) = (Exact::of(base), Exact::of(exponent));
+    let wide_argument = Series::of(&Exact::of(dec("-3.7812345678901234")));
+    let growth = wide::pow(&wide_base, &wide_exponent).expect("a base above 0");
+    let amount_series = Series::of(&amount);
+    for (label, time) in [
+        (
+            "wide ln",
+            micros(2_000, || {
+                std::hint::black_box(wide::ln(&wide_base));
+            }),
+        ),
+        (
+            "wide exp",
+            micros(2_000, || {
+                std::hint::black_box(wide::exp(&wide_argument));
+            }),
+        ),
+        (
+            "wide fractional power",
+            micros(2_000, || {
+                std::hint::black_box(wide::pow(&wide_base, &wide_exponent));
+            }),
+        ),
+        (
+            "wide fractional power, division of an amount and rounding",
+            micros(2_000, || {
+                let growth = wide::pow(&wide_base, &wide_exponent).expect("a base above 0");
+                std::hint::black_box(amount_series.div(&growth).expect("above 0").round());
+            }),
+        ),
+        (
+            "one product at the working width",
+            micros(100_000, || {
+                std::hint::black_box(growth.mul(&growth));
+            }),
+        ),
+        (
+            "one quotient at the working width and its rounding",
+            micros(20_000, || {
+                std::hint::black_box(amount_series.div(&growth).expect("above 0").round());
+            }),
+        ),
+        (
+            "Decimal checked_ln",
+            micros(20_000, || {
+                std::hint::black_box(std::hint::black_box(base).checked_ln());
+            }),
+        ),
+        (
+            "Decimal checked_exp",
+            micros(20_000, || {
+                std::hint::black_box(
+                    std::hint::black_box(dec("-3.7812345678901234")).checked_exp(),
+                );
+            }),
+        ),
+        (
+            "Decimal checked_powd",
+            micros(20_000, || {
+                std::hint::black_box(std::hint::black_box(base).checked_powd(exponent));
+            }),
+        ),
+    ] {
+        println!("{label}: {time:.2} µs");
+    }
+    // What decision D13 moves: the rate per period of `series.project`, 12 × (1.05^(1/12) − 1),
+    // by the series of the library as `rates::equivalent_rate` writes it, and by `wide`.
+    let twelve = dec("12");
+    let library = dec("1.05")
+        .checked_ln()
+        .and_then(|l| l.checked_div(twelve))
+        .and_then(|l| l.checked_exp())
+        .map(|root| twelve * (root - Decimal::ONE));
+    let root = wide::pow(
+        &Exact::of(dec("1.05")),
+        &Exact::one().div(&Exact::of(twelve)).unwrap(),
+    );
+    let wide_rate = root
+        .expect("a base above 0")
+        .sub(&Series::of(&Exact::one()))
+        .mul(&Series::of(&Exact::of(twelve)))
+        .round();
+    println!("12 × (1.05^(1/12) − 1): library {library:?}, wide {wide_rate:?}");
+    let library_root = dec("1.21").sqrt();
+    let wide_root = Exact::of(dec("1.21")).sqrt().expect("not negative").round();
+    println!("√1.21: library {library_root:?}, wide {wide_root:?}");
+    let library_mirr = dec("1.8")
+        .checked_ln()
+        .and_then(|l| l.checked_div(dec("7")))
+        .and_then(|l| l.checked_exp());
+    let wide_mirr = wide::pow(
+        &Exact::of(dec("1.8")),
+        &Exact::one().div(&Exact::of(dec("7"))).unwrap(),
+    );
+    println!(
+        "1.8^(1/7), the root of a MIRR: library {library_mirr:?}, wide {:?}",
+        wide_mirr.expect("a base above 0").round()
+    );
+
     // The division of `Decimal`, for scale.
     let (a, b) = (dec("1234567.89"), dec("1.6288946267774416"));
     let library = micros(100_000, || {

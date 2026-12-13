@@ -764,67 +764,418 @@ impl Root {
 
 // ---------------------------------------------------------------- series
 
-/// Stub of the test commit of task T8d: the names the tests compile against. No series is
-/// implemented yet, so every test of `tests/wide.rs` on a series fails.
-pub(crate) const WORKING_BITS: u64 = 0;
-pub(crate) const LN_TERMS: u32 = 0;
-pub(crate) const EXP_TERMS: u32 = 0;
-pub(crate) const LN2_MANTISSA: [u64; 4] = [0; 4];
-pub(crate) const SERIES_CONVENTION: &str = "";
+/// Working width of the series, in bits: every value of class 3 is held with a mantissa of
+/// exactly this many bits (ADR 0019 P1). Reported in `meta.arithmetic`.
+pub(crate) const WORKING_BITS: u64 = 256;
 
-pub(crate) fn arithmetic() -> String {
-    String::new()
+/// Number of terms of the series of the logarithm, fixed. Reported in `meta.arithmetic`.
+pub(crate) const LN_TERMS: u32 = 60;
+
+/// Number of terms of the series of the exponential after the first, fixed. Reported in
+/// `meta.arithmetic`.
+pub(crate) const EXP_TERMS: u32 = 50;
+
+/// `floor(ln 2 × 2^256)`, least significant limb first: ln 2 with a relative error below
+/// 2^-255. `tests/wide.rs` compares it with the value of the reference script.
+pub(crate) const LN2_MANTISSA: [u64; 4] = [
+    0x8a0d_175b_8baa_fa2b,
+    0x40f3_4326_7298_b62d,
+    0xc9e3_b398_03f2_f6af,
+    0xb172_17f7_d1cf_79ab,
+];
+
+/// The exponential is evaluated for arguments below 2^32 in absolute value. From there on
+/// the result is so far outside the decimal range that it is held as a marker (see [`exp`]).
+const EXP_ARGUMENT_BITS: i64 = 32;
+
+/// Binary exponent of the marker of [`exp`] for an argument of 2^32 or more.
+const FAR_EXPONENT: i64 = 1 << 40;
+
+/// A series value has an exact form only while its binary exponent is within this bound, so
+/// that the form fits a few kilobytes.
+const EXACT_EXPONENT_LIMIT: u64 = 1 << 16;
+
+/// The convention of the series, as a method states it in `explain.conventions` where it
+/// uses one.
+pub(crate) fn series_convention() -> String {
+    format!(
+        "logarithms, exponentials and fractional powers are computed at {WORKING_BITS} bits \
+         with {LN_TERMS} terms (logarithm) and {EXP_TERMS} terms (exponential), and are within \
+         one unit of the last digit"
+    )
 }
 
+/// The text of `meta.arithmetic`: the type of every value, the one rounding with its tie
+/// rule, the working width and the numbers of terms of the series (constitution I and IX).
+pub(crate) fn arithmetic() -> String {
+    format!(
+        "decimal, 96-bit mantissa (28-29 significant digits); wide building blocks: \
+         {ROUNDING_CONVENTION}; {}",
+        series_convention()
+    )
+}
+
+/// A value of class 3 (ADR 0019 P1): `± mantissa × 2^exponent`, the mantissa zero or of
+/// exactly [`WORKING_BITS`] bits.
+///
+/// The intermediate value of a logarithm, an exponential or a fractional power, and of what
+/// is multiplied or divided with them before the one rounding. It is not exact. Each
+/// operation below returns its exact result truncated towards zero to the working width:
+/// with `u = 2^-254`, the returned value `v'` and the exact result `v` of the operation on
+/// the operands as held satisfy `|v' − v| ≤ u |v|`. Only integer operations are used, so the
+/// value is the same on every platform.
 #[derive(Debug, Clone)]
 pub(crate) struct Series {
-    value: Exact,
+    negative: bool,
+    mantissa: Wide,
+    exponent: i64,
+}
+
+/// A bit count as a signed exponent.
+fn signed(bits: u64) -> i64 {
+    i64::try_from(bits).unwrap_or(i64::MAX)
 }
 
 impl Series {
-    pub(crate) fn of(value: &Exact) -> Self {
+    fn zero() -> Self {
         Self {
-            value: value.clone(),
+            negative: false,
+            mantissa: Wide::zero(),
+            exponent: 0,
         }
     }
 
-    pub(crate) fn to_exact(&self) -> Exact {
-        Exact::one()
+    /// `± mantissa × 2^exponent` with the mantissa brought to the working width: shifted up
+    /// exactly, or truncated towards zero, a relative error below 2^-255.
+    fn normalized(negative: bool, mantissa: Wide, exponent: i64) -> Self {
+        let bits = mantissa.bit_len();
+        if bits == 0 {
+            return Self::zero();
+        }
+        let (mantissa, exponent) = if bits > WORKING_BITS {
+            let drop = bits - WORKING_BITS;
+            (mantissa.shr(drop), exponent.saturating_add(signed(drop)))
+        } else {
+            let lift = WORKING_BITS - bits;
+            (mantissa.shl(lift), exponent.saturating_sub(signed(lift)))
+        };
+        Self {
+            negative,
+            mantissa,
+            exponent,
+        }
     }
 
+    /// A whole number, exact.
+    fn integer(value: i64) -> Self {
+        Self::normalized(value < 0, Wide::from_u64(value.unsigned_abs()), 0)
+    }
+
+    /// `± numerator / denominator` truncated to the working width; `None` for a zero
+    /// denominator. The quotient is taken with at least one bit more than the width, so the
+    /// two truncations together stay below `u`.
+    fn from_ratio(negative: bool, numerator: &Wide, denominator: &Wide) -> Option<Self> {
+        if numerator.is_zero() {
+            return (!denominator.is_zero()).then(Self::zero);
+        }
+        let shift = signed(WORKING_BITS + 1)
+            .saturating_add(signed(denominator.bit_len()))
+            .saturating_sub(signed(numerator.bit_len()));
+        let (quotient, _) = if shift >= 0 {
+            numerator.shl(shift.unsigned_abs()).div_rem(denominator)?
+        } else {
+            numerator.div_rem(&denominator.shl(shift.unsigned_abs()))?
+        };
+        Some(Self::normalized(negative, quotient, shift.saturating_neg()))
+    }
+
+    /// The value of an exact rational at the working width: a relative error of at most `u`,
+    /// none when the value is a whole number of at most 256 bits times a power of two.
+    pub(crate) fn of(value: &Exact) -> Self {
+        Self::from_ratio(value.negative, &value.numerator, &value.denominator)
+            .unwrap_or_else(Self::zero)
+    }
+
+    /// The value held, as an exact rational; `None` when its binary exponent is so large that
+    /// the value is far outside the decimal range (beyond 2^65536 either way).
+    pub(crate) fn to_exact(&self) -> Option<Exact> {
+        let shift = self.exponent.unsigned_abs();
+        if shift > EXACT_EXPONENT_LIMIT {
+            return None;
+        }
+        let one = Wide::from_u64(1);
+        Some(if self.exponent >= 0 {
+            Exact::new(self.negative, self.mantissa.shl(shift), one)
+        } else {
+            Exact::new(self.negative, self.mantissa.clone(), one.shl(shift))
+        })
+    }
+
+    /// `−self`, exact.
     pub(crate) fn neg(&self) -> Self {
-        self.clone()
+        Self {
+            negative: !self.negative && !self.mantissa.is_zero(),
+            mantissa: self.mantissa.clone(),
+            exponent: self.exponent,
+        }
     }
 
-    pub(crate) fn add(&self, _other: &Self) -> Self {
-        self.clone()
+    fn abs(&self) -> Self {
+        Self {
+            negative: false,
+            mantissa: self.mantissa.clone(),
+            exponent: self.exponent,
+        }
     }
 
-    pub(crate) fn sub(&self, _other: &Self) -> Self {
-        self.clone()
+    /// `self × 2^bits`, exact.
+    fn scaled(&self, bits: i64) -> Self {
+        Self {
+            negative: self.negative,
+            mantissa: self.mantissa.clone(),
+            exponent: self.exponent.saturating_add(bits),
+        }
     }
 
-    pub(crate) fn mul(&self, _other: &Self) -> Self {
-        self.clone()
+    /// `self + other`. The sum is formed exactly and truncated once, so the error is at most
+    /// `u` of the sum itself, also when the two terms cancel. A term more than 258 binary
+    /// places below the other cannot reach the working width and is left out, which is
+    /// within the same bound.
+    pub(crate) fn add(&self, other: &Self) -> Self {
+        if self.mantissa.is_zero() {
+            return other.clone();
+        }
+        if other.mantissa.is_zero() {
+            return self.clone();
+        }
+        let (high, low) = if self.exponent >= other.exponent {
+            (self, other)
+        } else {
+            (other, self)
+        };
+        let gap = high.exponent.saturating_sub(low.exponent).unsigned_abs();
+        if gap > WORKING_BITS + 2 {
+            return high.clone();
+        }
+        let aligned = high.mantissa.shl(gap);
+        if high.negative == low.negative {
+            return Self::normalized(high.negative, aligned.add(&low.mantissa), low.exponent);
+        }
+        match aligned.checked_sub(&low.mantissa) {
+            Some(difference) => Self::normalized(high.negative, difference, low.exponent),
+            None => Self::normalized(
+                low.negative,
+                low.mantissa.checked_sub(&aligned).unwrap_or_default(),
+                low.exponent,
+            ),
+        }
     }
 
-    pub(crate) fn div(&self, _other: &Self) -> Option<Self> {
-        Some(self.clone())
+    /// `self − other`, with the bound of [`Series::add`].
+    pub(crate) fn sub(&self, other: &Self) -> Self {
+        self.add(&other.neg())
     }
 
+    /// `self × other`, a relative error of at most `u`.
+    pub(crate) fn mul(&self, other: &Self) -> Self {
+        Self::normalized(
+            self.negative != other.negative,
+            self.mantissa.mul(&other.mantissa),
+            self.exponent.saturating_add(other.exponent),
+        )
+    }
+
+    /// `self / other`, a relative error of at most `u`; `None` when `other` is zero.
+    pub(crate) fn div(&self, other: &Self) -> Option<Self> {
+        let quotient = Self::from_ratio(
+            self.negative != other.negative,
+            &self.mantissa,
+            &other.mantissa,
+        )?;
+        Some(quotient.scaled(self.exponent.saturating_sub(other.exponent)))
+    }
+
+    /// `self / divisor` for a divisor of one limb, not zero: a relative error of at most `u`.
+    fn div_limb(&self, divisor: u64) -> Self {
+        let (quotient, _) = self.mantissa.shl(LIMB_BITS).div_rem_limb(divisor);
+        Self::normalized(
+            self.negative,
+            quotient,
+            self.exponent.saturating_sub(signed(LIMB_BITS)),
+        )
+    }
+
+    /// `floor(|self|)` as a whole number, for a value below 2^64; 0 otherwise.
+    fn floor_magnitude(&self) -> u64 {
+        let whole = if self.exponent >= 0 {
+            self.mantissa.shl(self.exponent.unsigned_abs())
+        } else {
+            self.mantissa.shr(self.exponent.unsigned_abs())
+        };
+        whole
+            .to_u128()
+            .and_then(|w| u64::try_from(w).ok())
+            .unwrap_or(0)
+    }
+
+    /// The one rounding of a series value: the decimal nearest to the value held, by
+    /// [`Exact::round`], with its tie rule.
+    ///
+    /// Guarantee: when the value held is within `2^-200` of the exact value in relative terms,
+    /// which [`ln`], [`exp`] and [`pow`] prove for their results, the returned decimal is
+    /// within one unit of the last representable digit of the exact value: one of the two
+    /// decimals next to it. A decimal holds at most 96 bits, so `2^-200` of the value is at
+    /// most `2^-104` of a unit; the rounding adds at most half a unit. The result is the
+    /// correctly rounded value unless the exact value lies within that `2^-104` of a unit of
+    /// a halfway point, which no computation of a fixed size can exclude.
     pub(crate) fn round(&self) -> Rounded {
-        self.value.neg().round()
+        match self.to_exact() {
+            Some(exact) => exact.round(),
+            // No exact form: the value is beyond 2^65536 or below its reciprocal.
+            None if self.exponent > 0 => Rounded::BeyondRange,
+            None => Rounded::BelowPrecision,
+        }
     }
 }
 
+/// ln 2 at the working width.
+fn ln2() -> Series {
+    Series {
+        negative: false,
+        mantissa: Wide::from_limbs(LN2_MANTISSA.to_vec()),
+        exponent: -signed(WORKING_BITS),
+    }
+}
+
+/// The natural logarithm of an exact value above zero; `None` at zero and below.
+///
+/// Method, fixed. The argument is written `x = 2^k × m` with `m` from 2/3 (included) to 4/3
+/// (excluded), by comparisons of integers. Then `ln x = k ln 2 + 2 atanh(z)` with
+/// `z = (m − 1) / (m + 1)`, whose numerator and denominator are exact integers, and
+/// `atanh(z) = z (1 + z²/3 + z⁴/5 + …)` summed over exactly [`LN_TERMS`] terms from the
+/// last to the first.
+///
+/// Error bound, with `u = 2^-254` the bound of one operation of [`Series`]:
+/// - `z` lies between −1/5 and 1/7, so `w = z²` is at most 1/25. `z` carries `u`, `w` 3 `u`.
+/// - The terms left out sum to less than `w^60 / (1 − w) < 2^-278` of the sum, which is at
+///   least 1.
+/// - Every term is positive, so no step cancels: each step adds at most 6 `u` to the relative
+///   error of the partial sum (one division, one product with `w`, one addition), 360 `u` in
+///   all. `2 z ×` the sum is then within `2^-245` of `ln m`.
+/// - `k ln 2` is within 2 `u` of its value. The two parts may have opposite signs, but
+///   `|k ln 2| + |ln m| < 4 |ln x|` for every `k` other than 0 (the worst case is `x` at
+///   4/3), so the sum is within `4 × 2^-245 + u < 2^-242` of `ln x`.
+///
+/// Guarantee: the value returned is within `2^-242` of `ln x` in relative terms, for every
+/// positive `x`, also next to 1 where the logarithm is small. Rounded by [`Series::round`]
+/// it is within one unit of the last representable digit.
 pub(crate) fn ln(x: &Exact) -> Option<Series> {
-    Some(Series::of(x))
+    if x.negative || x.is_zero() {
+        return None;
+    }
+    // m = top / bottom = x / 2^k, first between 1/2 and 2.
+    let mut k = signed(x.numerator.bit_len()).saturating_sub(signed(x.denominator.bit_len()));
+    let (mut top, mut bottom) = if k >= 0 {
+        (x.numerator.clone(), x.denominator.shl(k.unsigned_abs()))
+    } else {
+        (x.numerator.shl(k.unsigned_abs()), x.denominator.clone())
+    };
+    let thrice = top.mul(&Wide::from_u64(3));
+    if thrice >= bottom.shl(2) {
+        // m ≥ 4/3: halve it.
+        k = k.saturating_add(1);
+        bottom = bottom.shl(1);
+    } else if thrice < bottom.shl(1) {
+        // m < 2/3: double it.
+        k = k.saturating_sub(1);
+        top = top.shl(1);
+    }
+    let (negative, difference) = match top.checked_sub(&bottom) {
+        Some(difference) => (false, difference),
+        None => (true, bottom.checked_sub(&top).unwrap_or_default()),
+    };
+    let z = Series::from_ratio(negative, &difference, &top.add(&bottom))?;
+    let w = z.mul(&z);
+    let one = Series::integer(1);
+    // 1 + w/3 + w²/5 + …, from the last term to the first.
+    let mut sum = one.div_limb(u64::from(2 * LN_TERMS - 1));
+    for j in (0..LN_TERMS - 1).rev() {
+        sum = one.div_limb(u64::from(2 * j + 1)).add(&w.mul(&sum));
+    }
+    let ln_m = z.mul(&sum).scaled(1);
+    Some(Series::integer(k).mul(&ln2()).add(&ln_m))
 }
 
+/// The exponential of a series value.
+///
+/// Method, fixed. The argument is written `x = k ln 2 + r` with `k` the whole number nearest
+/// to `x / ln 2`, so that `|r|` is below 0.35. Then `e^x = 2^k × e^r`, with
+/// `e^|r| = 1 + |r| + |r|²/2! + …` summed over the terms up to `|r|^50 / 50!`
+/// ([`EXP_TERMS`]) from the last to the first, and `e^r = 1 / e^|r|` when `r` is negative.
+///
+/// Error bound, for `|x| < 2^32` and with `u = 2^-254`:
+/// - `k ln 2` is within `2^32 × 2 u` of its value in absolute terms, and the subtraction is
+///   exact before its truncation: `r` is within `2^-221` of `x − k ln 2`, which moves `e^r`
+///   by `2^-221` of itself.
+/// - The terms left out sum to less than `0.35^51 / 51! × 1.01 < 2^-296`.
+/// - Every term is positive: each step adds at most 3 `u` (one product, one division, one
+///   addition), 150 `u` in all; the reciprocal adds `u`.
+///
+/// Guarantee: the value returned is within `2^-220` of `e^x` in relative terms, `x` being the
+/// value held by the argument. Rounded by [`Series::round`] it is within one unit of the
+/// last representable digit; a result below the decimal precision or beyond the range is
+/// reported there, never as an error here.
+///
+/// From `|x| = 2^32` up the result is beyond `2^(6 × 10^9)` or below its reciprocal: no
+/// factor that fits in memory brings it back into the decimal range. It is returned as the
+/// marker `2^(±2^40)`, which [`Series::round`] reports as beyond the range or below the
+/// precision, also after a product or a quotient with another value.
 pub(crate) fn exp(x: &Series) -> Series {
-    x.clone()
+    let one = Series::integer(1);
+    if x.mantissa.is_zero() {
+        return one;
+    }
+    // |x| ≥ 2^(exponent + 255).
+    if x.exponent.saturating_add(signed(WORKING_BITS) - 1) >= EXP_ARGUMENT_BITS {
+        return one.scaled(if x.negative {
+            -FAR_EXPONENT
+        } else {
+            FAR_EXPONENT
+        });
+    }
+    let ln2 = ln2();
+    // k = ± floor(|x| / ln 2 + 1/2), below 2^33.
+    let count = match x.abs().div(&ln2) {
+        Some(ratio) => ratio.add(&one.scaled(-1)).floor_magnitude(),
+        None => 0,
+    };
+    let k = signed(count);
+    let k = if x.negative { -k } else { k };
+    let r = x.sub(&Series::integer(k).mul(&ln2));
+    let magnitude = r.abs();
+    // 1 + |r| (1 + |r|/2 (1 + |r|/3 (…))), from the last term to the first.
+    let mut sum = one.clone();
+    for j in (1..=EXP_TERMS).rev() {
+        sum = one.add(&magnitude.mul(&sum).div_limb(u64::from(j)));
+    }
+    if r.negative {
+        sum = one.div(&sum).unwrap_or(sum);
+    }
+    sum.scaled(k)
 }
 
-pub(crate) fn pow(base: &Exact, _exponent: &Exact) -> Option<Series> {
-    Some(Series::of(base))
+/// `base^exponent` for a base above zero and any exponent, as `exp(exponent × ln base)`;
+/// `None` for a base of zero or below.
+///
+/// It is the power of class 3: a fractional time of a dated flow, a root of a conversion. A
+/// whole exponent is class 1 and goes through [`Exact::powi`], which is exact.
+///
+/// Guarantee: for `|exponent × ln base| < 2^32` the value returned is within `2^-200` of the
+/// exact power in relative terms. `ln base` carries `2^-242`, the exponent and the product
+/// `u = 2^-254` each, so the argument of the exponential is within `2^32 × 2^-241 = 2^-209`
+/// of its value in absolute terms, which moves the result by `2^-209` of itself, and [`exp`]
+/// adds `2^-220`. Rounded by [`Series::round`] the power is within one unit of the last
+/// representable digit. Beyond that size the result is the marker of [`exp`].
+pub(crate) fn pow(base: &Exact, exponent: &Exact) -> Option<Series> {
+    Some(exp(&Series::of(exponent).mul(&ln(base)?)))
 }
