@@ -336,3 +336,82 @@ impl PartialOrd for Wide {
         Some(self.cmp(other))
     }
 }
+
+/// An exact rational number.
+///
+/// Stub of the test commit of task T8b: the type and the signatures the tests compile against.
+/// No operation is implemented yet, so every test of `tests/wide.rs` on a result fails.
+#[derive(Debug, Clone)]
+pub(crate) struct Exact {
+    negative: bool,
+    numerator: Wide,
+    denominator: Wide,
+}
+
+/// The result of the one rounding of an exact value to a `Decimal`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Rounded {
+    Value(Decimal),
+    BelowPrecision,
+    BeyondRange,
+}
+
+impl Rounded {
+    pub(crate) fn value(self) -> Option<Decimal> {
+        None
+    }
+}
+
+impl Exact {
+    pub(crate) fn of(_value: Decimal) -> Self {
+        Self::one()
+    }
+
+    pub(crate) fn one() -> Self {
+        Self {
+            negative: false,
+            numerator: Wide::zero(),
+            denominator: Wide::zero(),
+        }
+    }
+
+    pub(crate) fn is_zero(&self) -> bool {
+        self.numerator.is_zero() && !self.denominator.is_zero()
+    }
+
+    pub(crate) fn is_negative(&self) -> bool {
+        self.negative
+    }
+
+    pub(crate) fn neg(&self) -> Self {
+        self.clone()
+    }
+
+    pub(crate) fn add(&self, _other: &Self) -> Self {
+        self.clone()
+    }
+
+    pub(crate) fn sub(&self, _other: &Self) -> Self {
+        self.clone()
+    }
+
+    pub(crate) fn mul(&self, _other: &Self) -> Self {
+        self.clone()
+    }
+
+    pub(crate) fn div(&self, _other: &Self) -> Option<Self> {
+        Some(self.clone())
+    }
+
+    pub(crate) fn powi(&self, _n: u32) -> Self {
+        self.clone()
+    }
+
+    pub(crate) fn compare(&self, _other: &Self) -> Ordering {
+        Ordering::Equal
+    }
+
+    pub(crate) fn round(&self) -> Rounded {
+        Rounded::BeyondRange
+    }
+}

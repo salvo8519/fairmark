@@ -9,6 +9,12 @@ one file per task under `crates/fairmark-core/tests/fixtures/wide/`:
 
   integers.txt   T8a: add, subtract, multiply, divide with remainder, compare and shifts on
                  operands of up to 100,000 bits
+  rational.txt   T8b: `1 + r/m`, a product of period bases, an integer power of up to 10,000
+                 and the division of an amount by a factor, each rounded once to a decimal
+
+The one rounding (`round_once`) is written here from its definition, not from the engine: the
+decimal of at most 28 places and at most 96 bits of mantissa that is nearest to the exact
+value, with as many places as fit, a tie going to the even last digit.
 
 Operands are drawn from a seeded generator (splitmix64, written here and in the Rust test), so
 a file names an operand by its size and its seed and holds the expected results only. A result
@@ -22,6 +28,7 @@ hexadecimal text; a shorter one in full.
 from __future__ import annotations
 
 import sys
+from fractions import Fraction
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -225,8 +232,234 @@ def integers_text() -> str:
     return "\n".join(lines) + "\n"
 
 
+# ------------------------------------------------------------------ T8b: rational operations
+
+MAX_MANTISSA = (1 << 96) - 1
+MAX_SCALE = 28
+BELOW = "below"  # not zero, and nearer to zero than to any other decimal
+BEYOND = "beyond"  # no decimal holds it: the rounded mantissa exceeds 96 bits at every scale
+COMPOUNDINGS = [1, 2, 3, 4, 6, 12]
+
+
+def decimal_text(mantissa: int, scale: int) -> str:
+    """`mantissa / 10^scale` as plain decimal text without trailing zeros."""
+    sign = "-" if mantissa < 0 else ""
+    digits = str(abs(mantissa)).rjust(scale + 1, "0")
+    whole, part = (digits[:-scale], digits[-scale:].rstrip("0")) if scale else (digits, "")
+    return sign + whole + ("." + part if part else "")
+
+
+def exact(text: str) -> Fraction:
+    """The exact value of a decimal text."""
+    return Fraction(text)
+
+
+def round_ratio(numerator: int, denominator: int) -> tuple[int, int] | str:
+    """The one rounding of `numerator / denominator` (denominator positive): mantissa and
+    scale of the nearest decimal with the most places that fit, a tie to the even mantissa;
+    `BELOW` or `BEYOND` when no such decimal other than zero exists."""
+    if numerator == 0:
+        return (0, 0)
+    sign = -1 if numerator < 0 else 1
+    numerator = abs(numerator)
+    for scale in range(MAX_SCALE, -1, -1):
+        quotient, remainder = divmod(numerator * 10**scale, denominator)
+        if 2 * remainder > denominator or (2 * remainder == denominator and quotient % 2 == 1):
+            quotient += 1
+        if quotient <= MAX_MANTISSA:
+            return (sign * quotient, scale) if quotient else BELOW
+    return BEYOND
+
+
+def round_once(numerator: int, denominator: int = 1) -> str:
+    """`round_ratio` as the text the fixture files hold."""
+    rounded = round_ratio(numerator, denominator)
+    return rounded if isinstance(rounded, str) else decimal_text(*rounded)
+
+
+def unit_in_the_last_place(value: Fraction) -> Fraction:
+    """One unit of the last representable digit of a value in the decimal range: 10^-s for
+    the largest scale s of at most 28 at which the value fits 96 bits."""
+    for scale in range(MAX_SCALE, -1, -1):
+        if abs(value) * 10**scale <= MAX_MANTISSA:
+            return Fraction(1, 10**scale)
+    raise ValueError("beyond the decimal range")
+
+
+def random_decimal(rng: SplitMix64, low: int, high: int, scale: int) -> str:
+    """A decimal text of `scale` places, its value uniform from `low` to `high`."""
+    span = (high - low) * 10**scale + 1
+    draw = (rng.next() << 64 | rng.next()) % span
+    return decimal_text(low * 10**scale + draw, scale)
+
+
+def random_rate(rng: SplitMix64, scales: list[int]) -> str:
+    """A rate from -0.9 to 1 (SPEC-0015 T8b), with one of the given numbers of places."""
+    scale = scales[rng.below(len(scales))]
+    span = 19 * 10 ** (scale - 1) + 1
+    draw = (rng.next() << 64 | rng.next()) % span
+    return decimal_text(-9 * 10 ** (scale - 1) + draw, scale)
+
+
+def small_rate(rng: SplitMix64, digits: int, places: int) -> str:
+    """A rate from 0 up, of `digits` significant digits at most and `places` decimal places:
+    small enough for a power of 10,000 periods to stay in the decimal range."""
+    return decimal_text((rng.next() << 64 | rng.next()) % 10**digits, places)
+
+
+def random_amount(rng: SplitMix64) -> str:
+    """An amount from 10^-6 to 10^12 in absolute value, of either sign."""
+    exponent = rng.below(19) - 6
+    scale = 6 + rng.below(13) if exponent < 6 else rng.below(7)
+    mantissa = 10 ** (exponent + scale) + (rng.next() << 64 | rng.next()) % (
+        9 * 10 ** (exponent + scale)
+    )
+    return decimal_text(mantissa if rng.below(4) else -mantissa, scale)
+
+
+def one_plus(rate: str, m: int = 1) -> Fraction:
+    return 1 + exact(rate) / m
+
+
+def power(base: Fraction, n: int) -> tuple[int, int]:
+    """`base^n` as a numerator and a denominator, without reducing the fraction of a long
+    power (a reduction costs more than the power)."""
+    return base.numerator**n, base.denominator**n
+
+
+def base_line(rate: str, m: int) -> str:
+    b = one_plus(rate, m)
+    return f"base {rate} {m} {round_once(b.numerator, b.denominator)}"
+
+
+def power_line(rate: str, m: int, n: int) -> str:
+    numerator, denominator = power(one_plus(rate, m), n)
+    return f"power {rate} {m} {n} {round_once(numerator, denominator)}"
+
+
+def present_value_line(amount: str, rate: str, m: int, n: int) -> str:
+    numerator, denominator = power(one_plus(rate, m), n)
+    a = exact(amount)
+    return (
+        f"pv {amount} {rate} {m} {n} "
+        f"{round_once(a.numerator * denominator, a.denominator * numerator)}"
+    )
+
+
+def product_line(rates: list[str]) -> str:
+    numerator, denominator = 1, 1
+    for rate in rates:
+        b = one_plus(rate)
+        numerator, denominator = numerator * b.numerator, denominator * b.denominator
+    return f"product {round_once(numerator, denominator)} {' '.join(rates)}"
+
+
+def division_line(a: str, b: str) -> str:
+    q = exact(a) / exact(b)
+    return f"div {a} {b} {round_once(q.numerator, q.denominator)}"
+
+
+# Divisions chosen by hand: ties at the last digit (the quotient ends in exactly one half of a
+# unit), on both sides of an even and of an odd digit, at the three sizes of divisor that
+# `rust_decimal` divides by different code (32, 64 and 96 bits), and at the two ends of the
+# range.
+GIVEN_DIVISIONS = [
+    ("0.0000000000000000000000000001", "2"),  # 0.5 units: to the even 0, below the precision
+    ("0.0000000000000000000000000003", "2"),  # 1.5 units: to 2
+    ("0.0000000000000000000000000005", "2"),  # 2.5 units: to 2
+    ("0.0000000000000000000000000007", "2"),  # 3.5 units: to 4
+    ("-0.0000000000000000000000000003", "2"),
+    ("-0.0000000000000000000000000005", "2"),
+    ("0.0000000000000000000000000001", "3"),  # below one half: below the precision
+    ("0.0000000000000000000000000002", "3"),  # above one half: to 1
+    ("79228162514264337593543950335", "2"),  # 29 digits and one half: to the even digit above
+    ("79228162514264337593543950333", "2"),  # the same, to the even digit below
+    ("7.9228162514264337593543950335", "2"),
+    ("0.000000000000000001", "20000000000"),  # a 64-bit divisor: 0.5 units
+    ("0.000000000000000003", "20000000000"),  # 1.5 units
+    ("0.000000000000000005", "20000000000"),  # 2.5 units
+    ("0.000000000000000007", "20000000000"),  # 3.5 units
+    ("1", "0.00000000000000000002"),
+    ("3", "20000000000000000000000000000"),  # a 96-bit divisor, 1.5 units
+    ("5", "20000000000000000000000000000"),  # 2.5 units
+    ("1", "20000000000000000000000000000"),  # 0.5 units
+    ("79228162514264337593543950335", "0.9999999999999999999999999999"),  # beyond the range
+    ("79228162514264337593543950335", "1.0000000000000000000000000001"),
+    ("79228162514264337593543950335", "0.1"),
+    ("1", "3"),
+    ("2", "3"),
+    ("1", "7"),
+    ("100", "1.05"),
+    ("0", "5"),
+]
+
+
+def rational_text() -> str:
+    rng = SplitMix64(8010)
+    short, long_ = [2, 3, 4, 6], [10, 18, 28]
+    lines = [
+        "# Generated by scripts/reference_wide.py: do not edit by hand.",
+        "# base <rate> <m> <1 + rate/m>",
+        "# power <rate> <m> <n> <(1 + rate/m)^n>",
+        "# pv <amount> <rate> <m> <n> <amount / (1 + rate/m)^n>",
+        "# product <product of the 1 + rate> <rate> ...",
+        "# div <a> <b> <a / b>",
+        "# Each result is rounded once: decimal text, `below` (the precision) or `beyond` (the",
+        "# range).",
+    ]
+    for a, b in GIVEN_DIVISIONS:
+        lines.append(division_line(a, b))
+    for _ in range(150):  # divisions prone to ties: a short divisor of factors 2 and 5
+        a = random_decimal(rng, -2, 2, 28)
+        b = str(2 ** rng.below(6) * 5 ** rng.below(3))
+        lines.append(division_line(a, b))
+    for _ in range(240):  # 1 + r/m for every number of compounding periods
+        rate = random_rate(rng, short + long_)
+        lines.append(base_line(rate, COMPOUNDINGS[rng.below(len(COMPOUNDINGS))]))
+    for _ in range(140):  # powers at short and medium horizons
+        rate = random_rate(rng, short + long_)
+        n = 1 + rng.below(60) if rng.below(2) else 1 + rng.below(1200)
+        lines.append(power_line(rate, COMPOUNDINGS[rng.below(len(COMPOUNDINGS))], n))
+    for n in [10_000, 10_000, 9_999, 8_192, 5_000]:  # the longest horizon
+        lines.append(power_line(random_decimal(rng, 0, 1, 4), 1, n))  # grows: may leave the range
+        lines.append(
+            power_line(decimal_text(-rng.below(9001), 4), 1, n)
+        )  # shrinks below the precision
+        lines.append(power_line(small_rate(rng, 6, 9), 12, n))
+        lines.append(power_line("-" + small_rate(rng, 6, 9), 1, n))
+    lines.append(power_line(small_rate(rng, 25, 28), 1, 10_000))  # a rate of 28 places
+    lines.append(power_line("0", 1, 10_000))
+    lines.append(power_line("1", 1, 96))  # 2^96: one more than the largest mantissa
+    lines.append(power_line("1", 1, 95))
+    lines.append(power_line("-0.5", 1, 93))  # 2^-93, about 1.0097 units of the 28th place
+    lines.append(power_line("-0.5", 1, 94))  # 2^-94, about 0.505 units: to 1 unit
+    lines.append(power_line("-0.5", 1, 95))  # 2^-95, about 0.252 units: below the precision
+    for _ in range(200):  # present values: an amount divided by its factor
+        rate = random_rate(rng, short + long_)
+        n = rng.below(61) if rng.below(2) else rng.below(1201)
+        lines.append(
+            present_value_line(
+                random_amount(rng), rate, COMPOUNDINGS[rng.below(len(COMPOUNDINGS))], n
+            )
+        )
+    for n in [10_000, 10_000, 10_000, 9_973, 7_500, 6_600]:  # the longest horizon
+        lines.append(present_value_line(random_amount(rng), random_decimal(rng, 0, 1, 4), 1, n))
+        tiny = small_rate(rng, 6, 9)
+        lines.append(present_value_line(random_amount(rng), tiny, 12, n))
+        lines.append(present_value_line(random_amount(rng), "-" + tiny, 1, n))
+    lines.append(  # a rate of 28 places
+        present_value_line(random_amount(rng), small_rate(rng, 25, 28), 1, 10_000)
+    )
+    for _ in range(30):  # products of the bases of a curve
+        length = 1 + rng.below(60) if rng.below(3) else 1 + rng.below(300)
+        scales = long_ if length <= 40 and rng.below(2) else short
+        lines.append(product_line([random_rate(rng, scales) for _ in range(length)]))
+    return "\n".join(lines) + "\n"
+
+
 FILES = {
     "integers.txt": integers_text,
+    "rational.txt": rational_text,
 }
 
 

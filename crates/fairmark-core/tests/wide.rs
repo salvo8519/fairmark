@@ -19,7 +19,7 @@ use std::path::Path;
 
 use rust_decimal::Decimal;
 
-use wide::Wide;
+use wide::{Exact, Rounded, Wide};
 
 // ---------------------------------------------------------------- support
 
@@ -348,4 +348,356 @@ fn t8a_conversions_from_and_to_the_mantissa_of_a_decimal() {
         assert_eq!(back.scale(), scale, "case {case}");
         assert_eq!(back.mantissa(), decimal.mantissa(), "case {case}");
     }
+}
+
+// ---------------------------------------------------------------- T8b: rational operations
+
+fn dec(text: &str) -> Decimal {
+    text.parse()
+        .unwrap_or_else(|e| panic!("decimal {text}: {e}"))
+}
+
+/// A rounding as the reference writes it: `below`, `beyond`, or the mantissa and the scale of
+/// the decimal. No text of a decimal is compared: the reference writes the value without
+/// trailing zeros, so its mantissa and scale are those of the one representation `round`
+/// returns.
+fn outcome(rounded: Rounded) -> String {
+    match rounded {
+        Rounded::Value(value) => format!("{} e-{}", value.mantissa(), value.scale()),
+        Rounded::BelowPrecision => "below".to_owned(),
+        Rounded::BeyondRange => "beyond".to_owned(),
+    }
+}
+
+fn expected_outcome(text: &str) -> String {
+    match text {
+        "below" | "beyond" => text.to_owned(),
+        value => outcome(Rounded::Value(dec(value))),
+    }
+}
+
+/// `1 + rate / m`, exact.
+fn period_base(rate: &str, m: &str) -> Exact {
+    let per_period = Exact::of(dec(rate))
+        .div(&Exact::of(dec(m)))
+        .expect("m is not zero");
+    Exact::one().add(&per_period)
+}
+
+#[test]
+fn t8b_rational_operations_rounded_once_match_the_reference() {
+    let lines = fixture("rational.txt");
+    let mut failures = Vec::new();
+    let mut counts = std::collections::BTreeMap::new();
+    let mut longest_power = 0;
+    for f in &lines {
+        *counts.entry(f[0].clone()).or_insert(0usize) += 1;
+        let (got, want) = match f[0].as_str() {
+            "base" => (period_base(&f[1], &f[2]).round(), &f[3]),
+            "power" => {
+                let n: u32 = f[3].parse().expect("n");
+                longest_power = longest_power.max(n);
+                (period_base(&f[1], &f[2]).powi(n).round(), &f[4])
+            }
+            "pv" => {
+                let factor = period_base(&f[2], &f[3]).powi(f[4].parse().expect("n"));
+                let value = Exact::of(dec(&f[1]))
+                    .div(&factor)
+                    .expect("a factor above 0");
+                (value.round(), &f[5])
+            }
+            "product" => {
+                let product = f[2..]
+                    .iter()
+                    .fold(Exact::one(), |acc, rate| acc.mul(&period_base(rate, "1")));
+                (product.round(), &f[1])
+            }
+            "div" => {
+                let quotient = Exact::of(dec(&f[1])).div(&Exact::of(dec(&f[2])));
+                (quotient.expect("divisor not zero").round(), &f[3])
+            }
+            other => panic!("unknown line kind {other}"),
+        };
+        if outcome(got) != expected_outcome(want) {
+            failures.push(format!(
+                "{}: {got:?}, expected {want}",
+                f[..f.len().min(5)].join(" ")
+            ));
+        }
+    }
+    for kind in ["base", "power", "pv", "product", "div"] {
+        assert!(counts.get(kind).copied().unwrap_or(0) >= 30, "{counts:?}");
+    }
+    assert_eq!(longest_power, 10_000);
+    assert_none(&failures, lines.len());
+}
+
+/// The three outcomes of a division by `Decimal` and by the wide arithmetic, on one scale.
+fn decimal_division(a: Decimal, b: Decimal) -> String {
+    match a.checked_div(b) {
+        None => "beyond".to_owned(),
+        Some(q) if q.is_zero() && !a.is_zero() => "below".to_owned(),
+        Some(q) => outcome(Rounded::Value(q.normalize())),
+    }
+}
+
+fn wide_division(a: Decimal, b: Decimal) -> String {
+    outcome(
+        Exact::of(a)
+            .div(&Exact::of(b))
+            .expect("divisor not zero")
+            .round(),
+    )
+}
+
+#[test]
+fn t8b_ties_go_to_the_even_digit_as_in_the_division_of_decimal() {
+    // Each case: dividend, divisor, the result rounded half to even, written by hand. The
+    // divisors of 32, 64 and 96 bits take the three rounding branches of `rust_decimal`
+    // 1.43.0 (`ops/div.rs`, lines 398 to 408, 483 to 494 and 569 to 590).
+    let ties = [
+        // One half of the last place: to the even 0, so the value is below the precision.
+        ("0.0000000000000000000000000001", "2", "below"),
+        (
+            "0.0000000000000000000000000003",
+            "2",
+            "0.0000000000000000000000000002",
+        ),
+        (
+            "0.0000000000000000000000000005",
+            "2",
+            "0.0000000000000000000000000002",
+        ),
+        (
+            "0.0000000000000000000000000007",
+            "2",
+            "0.0000000000000000000000000004",
+        ),
+        (
+            "-0.0000000000000000000000000005",
+            "2",
+            "-0.0000000000000000000000000002",
+        ),
+        (
+            "-0.0000000000000000000000000007",
+            "2",
+            "-0.0000000000000000000000000004",
+        ),
+        // 29 digits and one half: no further place fits, the tie is at the units.
+        (
+            "79228162514264337593543950335",
+            "2",
+            "39614081257132168796771975168",
+        ),
+        (
+            "79228162514264337593543950333",
+            "2",
+            "39614081257132168796771975166",
+        ),
+        (
+            "-79228162514264337593543950333",
+            "2",
+            "-39614081257132168796771975166",
+        ),
+        // A 64-bit divisor: 2 × 10^10.
+        ("0.000000000000000001", "20000000000", "below"),
+        (
+            "0.000000000000000003",
+            "20000000000",
+            "0.0000000000000000000000000002",
+        ),
+        (
+            "0.000000000000000005",
+            "20000000000",
+            "0.0000000000000000000000000002",
+        ),
+        (
+            "0.000000000000000007",
+            "20000000000",
+            "0.0000000000000000000000000004",
+        ),
+        // A 96-bit divisor: 2 × 10^28.
+        ("1", "20000000000000000000000000000", "below"),
+        (
+            "3",
+            "20000000000000000000000000000",
+            "0.0000000000000000000000000002",
+        ),
+        (
+            "5",
+            "20000000000000000000000000000",
+            "0.0000000000000000000000000002",
+        ),
+        (
+            "7",
+            "20000000000000000000000000000",
+            "0.0000000000000000000000000004",
+        ),
+    ];
+    for (a, b, want) in ties {
+        let want = expected_outcome(want);
+        assert_eq!(wide_division(dec(a), dec(b)), want, "{a} / {b}, wide");
+        assert_eq!(decimal_division(dec(a), dec(b)), want, "{a} / {b}, Decimal");
+    }
+}
+
+#[test]
+fn t8b_wide_division_equals_the_division_of_decimal_on_a_seeded_sample() {
+    // Decision D12: the one rounding uses the tie rule of the division of `Decimal`, so a
+    // quotient that is exact or correctly rounded today does not move. The sample finds no
+    // quotient where the two differ: the division of `Decimal` is correctly rounded on it.
+    let mut rng = SplitMix64(8011);
+    let decimal = |rng: &mut SplitMix64, bits: u64| -> Decimal {
+        let mantissa = random_integer(rng.below(bits + 1), rng.next());
+        let magnitude = i128::try_from(mantissa.to_u128().unwrap()).unwrap();
+        let signed = if rng.below(2) == 0 {
+            magnitude
+        } else {
+            -magnitude
+        };
+        Decimal::from_i128_with_scale(signed, rng.below(29) as u32)
+    };
+    let small_divisors = [
+        2u64, 4, 5, 8, 16, 20, 25, 32, 40, 64, 125, 250, 1024, 3, 7, 9,
+    ];
+    let (mut cases, mut beyond, mut below, mut failures) = (0, 0, 0, Vec::new());
+    for round in 0..30_000u64 {
+        let a = decimal(&mut rng, 96);
+        let b = match round % 4 {
+            // Short divisors of factors 2 and 5 make ties; the others exercise each divisor size.
+            0 => Decimal::from(small_divisors[rng.below(small_divisors.len() as u64) as usize]),
+            1 => decimal(&mut rng, 32),
+            2 => decimal(&mut rng, 64),
+            _ => decimal(&mut rng, 96),
+        };
+        if b.is_zero() {
+            continue;
+        }
+        cases += 1;
+        let (wide, library) = (wide_division(a, b), decimal_division(a, b));
+        beyond += usize::from(wide == "beyond");
+        below += usize::from(wide == "below");
+        if wide != library {
+            failures.push(format!("{a} / {b}: wide {wide}, Decimal {library}"));
+        }
+    }
+    assert!(
+        cases > 29_000 && beyond > 100 && below > 100,
+        "{cases} {beyond} {below}"
+    );
+    assert_none(&failures, cases);
+}
+
+#[test]
+fn t8b_exact_operations_agree_with_exact_decimal_arithmetic() {
+    // Sums, differences and products of short decimals are exact in `Decimal`: the wide
+    // arithmetic rounds the same exact value to the same decimal, signs included.
+    let mut rng = SplitMix64(8012);
+    for case in 0..5_000 {
+        let mut short = || {
+            let magnitude = i128::from(rng.below(2_000_000_000));
+            let signed = if rng.below(2) == 0 {
+                magnitude
+            } else {
+                -magnitude
+            };
+            Decimal::from_i128_with_scale(signed, rng.below(9) as u32)
+        };
+        let (a, b) = (short(), short());
+        let (x, y) = (Exact::of(a), Exact::of(b));
+        let value = |r: Rounded| match r {
+            Rounded::Value(v) => v,
+            other => panic!("case {case}: {a}, {b}: {other:?}"),
+        };
+        assert_eq!(value(x.add(&y).round()), a + b, "{a} + {b}");
+        assert_eq!(value(x.sub(&y).round()), a - b, "{a} − {b}");
+        assert_eq!(value(y.sub(&x).round()), b - a, "{b} − {a}");
+        assert_eq!(value(x.mul(&y).round()), a * b, "{a} × {b}");
+        assert_eq!(value(x.neg().round()), -a, "−{a}");
+        assert_eq!(x.compare(&y), a.cmp(&b), "{a} against {b}");
+        assert_eq!(x.is_negative(), a < Decimal::ZERO, "{a}");
+        assert_eq!(x.is_zero(), a.is_zero(), "{a}");
+        // The same value through unequal denominators.
+        let third = Exact::of(dec("3"));
+        let through_thirds = x.div(&third).unwrap().add(&y.div(&third).unwrap());
+        assert_eq!(
+            through_thirds.compare(&x.add(&y).div(&third).unwrap()),
+            Ordering::Equal,
+            "({a} + {b}) / 3"
+        );
+    }
+}
+
+#[test]
+fn t8b_powers_zero_and_the_flags_of_the_rounding() {
+    let two = Exact::of(dec("2"));
+    let value = |text: &str| Rounded::Value(dec(text));
+    assert_eq!(two.powi(0).round(), value("1"));
+    assert_eq!(Exact::of(Decimal::ZERO).powi(0).round(), value("1"));
+    assert_eq!(two.powi(1).round(), value("2"));
+    assert_eq!(two.powi(10).round(), value("1024"));
+    assert_eq!(Exact::of(dec("-1.5")).powi(3).round(), value("-3.375"));
+    assert_eq!(Exact::of(dec("-1.5")).powi(2).round(), value("2.25"));
+    assert_eq!(Exact::of(Decimal::ZERO).powi(7).round(), value("0"));
+    // The result has one representation: no trailing zero, zero without a sign.
+    let Rounded::Value(one) = Exact::of(dec("1.000")).mul(&Exact::of(dec("1.00"))).round() else {
+        panic!("a value");
+    };
+    assert_eq!((one.mantissa(), one.scale()), (1, 0));
+    let Rounded::Value(zero) = Exact::of(dec("-0.00")).round() else {
+        panic!("a value");
+    };
+    assert!(zero.is_zero() && !zero.is_sign_negative() && zero.scale() == 0);
+    assert!(!Exact::of(dec("-0.00")).is_negative());
+    assert!(!Exact::of(dec("5")).sub(&Exact::of(dec("5"))).is_negative());
+    // No division by zero, whatever the dividend.
+    assert!(two.div(&Exact::of(Decimal::ZERO)).is_none());
+    assert!(Exact::of(Decimal::ZERO)
+        .div(&Exact::of(Decimal::ZERO))
+        .is_none());
+    assert_eq!(
+        Exact::of(Decimal::ZERO).div(&two).unwrap().round(),
+        value("0")
+    );
+
+    // Beyond the range: the rounded mantissa must fit 96 bits. The largest decimal plus one
+    // half is a tie that the even digit takes out of the range; minus one half it stays.
+    let half = Exact::of(dec("0.5"));
+    let max = Exact::of(Decimal::MAX);
+    assert_eq!(max.round(), Rounded::Value(Decimal::MAX));
+    assert_eq!(max.neg().round(), Rounded::Value(Decimal::MIN));
+    assert_eq!(max.add(&half).round(), Rounded::BeyondRange);
+    assert_eq!(max.neg().sub(&half).round(), Rounded::BeyondRange);
+    assert_eq!(
+        max.sub(&half).round(),
+        value("79228162514264337593543950334")
+    );
+    assert_eq!(
+        max.add(&Exact::of(dec("0.4999"))).round(),
+        Rounded::Value(Decimal::MAX)
+    );
+    assert_eq!(two.powi(96).round(), Rounded::BeyondRange);
+    assert_eq!(two.powi(5_000).round(), Rounded::BeyondRange);
+    assert_eq!(two.powi(5_000).neg().round(), Rounded::BeyondRange);
+    // Below the precision: not zero, and nearer to zero than to 10^-28. One half of 10^-28 is
+    // a tie that goes to the even 0.
+    let unit = Exact::of(dec("0.0000000000000000000000000001"));
+    assert_eq!(unit.mul(&half).round(), Rounded::BelowPrecision);
+    assert_eq!(unit.mul(&half).neg().round(), Rounded::BelowPrecision);
+    assert_eq!(
+        unit.mul(&Exact::of(dec("0.5001"))).round(),
+        value("0.0000000000000000000000000001")
+    );
+    assert_eq!(
+        unit.mul(&Exact::of(dec("1.5"))).round(),
+        value("0.0000000000000000000000000002")
+    );
+    assert_eq!(
+        Exact::one().div(&two.powi(5_000)).unwrap().round(),
+        Rounded::BelowPrecision
+    );
+    // What a caller reads from each outcome.
+    assert_eq!(value("2").value(), Some(dec("2")));
+    assert_eq!(Rounded::BelowPrecision.value(), Some(Decimal::ZERO));
+    assert_eq!(Rounded::BeyondRange.value(), None);
 }

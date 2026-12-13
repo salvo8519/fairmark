@@ -10,6 +10,9 @@ and with the laws of the operations.
 from __future__ import annotations
 
 import importlib.util
+from decimal import Decimal as D
+from decimal import localcontext
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +30,7 @@ def _load(name: str) -> Any:
 
 
 ref = _load("reference_wide")
+npv_ref = _load("reference_npv_irr")
 
 
 @pytest.mark.parametrize("name", sorted(ref.FILES))
@@ -72,3 +76,84 @@ def test_t8a_sample_reaches_100000_bits_and_every_branch_of_the_division() -> No
             quotient, remainder = divmod(a, b)
             assert quotient * b + remainder == a
             assert 0 <= remainder < b
+
+
+# ------------------------------------------------------------------ T8b: rational operations
+
+
+def _rational_lines() -> list[list[str]]:
+    text = (ref.FIXTURES / "rational.txt").read_text(encoding="utf-8")
+    return [line.split(" ") for line in text.splitlines() if not line.startswith("#")]
+
+
+def test_t8b_the_one_rounding_goes_to_the_nearest_decimal_and_to_even_on_a_tie() -> None:
+    unit = 10**28
+    assert ref.round_once(1, 2 * unit) == ref.BELOW  # 0.5 units of the 28th place
+    assert ref.round_once(3, 2 * unit) == "0.0000000000000000000000000002"
+    assert ref.round_once(5, 2 * unit) == "0.0000000000000000000000000002"
+    assert ref.round_once(-7, 2 * unit) == "-0.0000000000000000000000000004"
+    assert ref.round_once(5001, 10000 * unit) == "0.0000000000000000000000000001"
+    assert ref.round_once(1, 3) == "0.3333333333333333333333333333"
+    assert ref.round_once(2, 3) == "0.6666666666666666666666666667"
+    assert ref.round_once(0, 7) == "0"
+    assert ref.round_once(1050, 1000) == "1.05"
+    # 29 digits fit only up to 2^96 - 1: a tie above the largest mantissa leaves the range.
+    top = ref.MAX_MANTISSA
+    assert ref.round_once(top) == "79228162514264337593543950335"
+    assert ref.round_once(2 * top + 1, 2) == ref.BEYOND
+    assert ref.round_once(2 * top - 1, 2) == "79228162514264337593543950334"
+    assert ref.round_once(top + 1) == ref.BEYOND
+    # Past 2^96 - 1 at 28 places the value keeps 27: 7.9228162514264337593543950336 rounds
+    # at the 27th place.
+    assert ref.round_once(top + 1, unit) == "7.922816251426433759354395034"
+    assert ref.unit_in_the_last_place(Fraction(top, unit)) == Fraction(1, unit)
+    assert ref.unit_in_the_last_place(Fraction(top + 1, unit)) == Fraction(1, 10**27)
+    assert ref.unit_in_the_last_place(Fraction(top)) == 1
+
+
+def test_t8b_sample_covers_the_rates_the_horizons_and_the_three_outcomes() -> None:
+    lines = _rational_lines()
+    kinds = {kind: [f for f in lines if f[0] == kind] for kind in ("base", "power", "pv")}
+    rates = [Fraction(f[2] if f[0] == "pv" else f[1]) for fs in kinds.values() for f in fs]
+    assert min(rates) < Fraction(-8, 10) and max(rates) > Fraction(9, 10)
+    assert all(Fraction(-9, 10) <= r <= 1 for r in rates)
+    assert {f[2] for f in kinds["base"]} == {str(m) for m in ref.COMPOUNDINGS}
+    assert max(int(f[3]) for f in kinds["power"]) == 10_000
+    assert max(int(f[4]) for f in kinds["pv"]) == 10_000
+    for kind in ("power", "pv"):
+        outcomes = {f[-1] if f[-1] in (ref.BELOW, ref.BEYOND) else "value" for f in kinds[kind]}
+        assert outcomes == {ref.BELOW, ref.BEYOND, "value"}
+        long = [f for f in kinds[kind] if int(f[-2]) >= 5_000 and f[-1][0] in "-0123456789"]
+        assert len(long) >= 8, kind
+    amounts = [abs(Fraction(f[1])) for f in kinds["pv"]]
+    assert min(amounts) < Fraction(1, 10**5) and max(amounts) > 10**11
+    assert sum(1 for f in lines if f[0] == "product") >= 30
+    assert max(len(f) - 2 for f in lines if f[0] == "product") >= 200
+
+
+def test_t8b_expected_values_are_within_half_a_unit_of_the_50_digit_reference() -> None:
+    """The vectors come from exact fractions. The 50-digit references, written before this
+    task with the `decimal` module, must agree with them: at most half a unit of the last
+    representable digit, plus the 50-digit rounding of the reference itself."""
+    checked = {"base": 0, "power": 0, "pv": 0}
+    for f in _rational_lines():
+        if f[0] not in checked or f[-1] in (ref.BELOW, ref.BEYOND):
+            continue
+        with localcontext() as ctx:
+            ctx.prec = 50
+            if f[0] == "base":
+                at_50_digits = 1 + D(f[1]) / int(f[2])
+            elif f[0] == "power":
+                at_50_digits = (1 + D(f[1]) / int(f[2])) ** int(f[3])
+            elif f[3] == "1":
+                at_50_digits = npv_ref.present_value_at(D(f[2]), D(f[1]), int(f[4]))
+            else:
+                at_50_digits = D(f[1]) / (1 + D(f[2]) / int(f[3])) ** int(f[4])
+        reference = Fraction(at_50_digits)
+        expected = Fraction(f[-1])
+        # A power of 50-digit steps carries the rounding of each step: 10^-45 of the value
+        # is far above it and far below half a unit of a 29-digit result.
+        allowed = ref.unit_in_the_last_place(expected) / 2 + abs(reference) / 10**45
+        assert abs(expected - reference) <= allowed, f
+        checked[f[0]] += 1
+    assert checked["base"] >= 200 and checked["power"] >= 100 and checked["pv"] >= 150
