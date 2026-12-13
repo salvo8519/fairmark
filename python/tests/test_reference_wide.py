@@ -157,3 +157,70 @@ def test_t8b_expected_values_are_within_half_a_unit_of_the_50_digit_reference() 
         assert abs(expected - reference) <= allowed, f
         checked[f[0]] += 1
     assert checked["base"] >= 200 and checked["power"] >= 100 and checked["pv"] >= 150
+
+
+# ------------------------------------------------------------------ T8c: square root
+
+
+def _sqrt_lines(kind: str) -> list[list[str]]:
+    text = (ref.FIXTURES / "sqrt.txt").read_text(encoding="utf-8")
+    return [f for f in (line.split(" ") for line in text.splitlines()) if f[0] == kind]
+
+
+def test_t8c_a_root_is_rounded_once_and_a_tie_goes_to_even() -> None:
+    unit = 10**28
+    assert ref.round_root(1, 9, 4) == "1.5"
+    assert ref.round_root(-1, 9, 4) == "-1.5"
+    assert ref.round_root(1, 2, 1) == "1.4142135623730950488016887242"
+    assert ref.round_root(1, 0, 5) == "0"
+    # Ties: the root ends in exactly one half of a unit of the 28th place.
+    assert ref.round_root(1, 1, 4 * unit**2) == ref.BELOW
+    assert ref.round_root(1, 9, 4 * unit**2) == "0.0000000000000000000000000002"
+    assert ref.round_root(1, 25, 4 * unit**2) == "0.0000000000000000000000000002"
+    assert ref.round_root(1, 49, 4 * unit**2) == "0.0000000000000000000000000004"
+    assert ref.round_root(1, (2 * ref.MAX_MANTISSA + 1) ** 2, 4) == ref.BEYOND
+    assert ref.round_root(1, (2 * ref.MAX_MANTISSA - 1) ** 2, 4) == (
+        "79228162514264337593543950334"
+    )
+
+
+def test_t8c_sample_covers_curves_of_1_to_300_periods_and_the_three_outcomes() -> None:
+    curves = _sqrt_lines("mid")
+    lengths = {len(f) - 4 for f in curves}
+    assert set(range(1, 31)) <= lengths and max(lengths) == 300
+    for column in (2, 3):
+        outcomes = {f[column] if f[column] in (ref.BELOW, ref.BEYOND) else "value" for f in curves}
+        assert outcomes == {ref.BELOW, ref.BEYOND, "value"}
+    assert len(_sqrt_lines("scaled")) >= 350
+    assert len(_sqrt_lines("isqrt")) >= 600
+
+
+def test_t8c_expected_roots_are_within_half_a_unit_of_the_50_digit_value() -> None:
+    """The vectors decide the rounding of a root on integers. The `decimal` module, at 60
+    digits so that a curve of 300 periods keeps 50, must agree within half a unit of the
+    last representable digit."""
+    checked = 0
+
+    def agrees(expected_text: str, at_60_digits: D) -> None:
+        expected, reference = Fraction(expected_text), Fraction(at_60_digits)
+        allowed = ref.unit_in_the_last_place(expected) / 2 + abs(reference) / 10**50
+        assert abs(expected - reference) <= allowed, (expected_text, at_60_digits)
+
+    with localcontext() as ctx:
+        ctx.prec = 60
+        for f in _sqrt_lines("scaled"):
+            if f[3] not in (ref.BELOW, ref.BEYOND):
+                agrees(f[3], D(f[2]) * D(f[1]).sqrt())
+                checked += 1
+        for f in _sqrt_lines("mid"):
+            factor = D(1)
+            for rate in f[4:-1]:
+                factor *= 1 + D(rate)
+            factor *= (1 + D(f[-1])).sqrt()
+            if f[2] not in (ref.BELOW, ref.BEYOND):
+                agrees(f[2], 1 / factor)
+                checked += 1
+            if f[3] not in (ref.BELOW, ref.BEYOND):
+                agrees(f[3], D(f[1]) / factor)
+                checked += 1
+    assert checked >= 600

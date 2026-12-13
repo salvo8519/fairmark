@@ -705,6 +705,163 @@ fn t8b_powers_zero_and_the_flags_of_the_rounding() {
     assert_eq!(Rounded::BeyondRange.value(), None);
 }
 
+// ---------------------------------------------------------------- T8c: square root
+
+#[test]
+fn t8c_integer_square_roots_match_python() {
+    let lines: Vec<_> = fixture("sqrt.txt")
+        .into_iter()
+        .filter(|f| f[0] == "isqrt")
+        .collect();
+    assert!(lines.len() >= 600, "{} lines", lines.len());
+    let mut failures = Vec::new();
+    for f in &lines {
+        let value = operand(&f[1]);
+        let root = value.isqrt();
+        if shown(&root) != f[2] {
+            failures.push(format!(
+                "isqrt {}: {}, expected {}",
+                f[1],
+                shown(&root),
+                f[2]
+            ));
+        }
+        // The definition, with this module's own operations: root^2 ≤ value < (root + 1)^2.
+        let next = root.add(&Wide::from_u64(1));
+        if root.mul(&root) > value || next.mul(&next) <= value {
+            failures.push(format!(
+                "isqrt {}: {} is not the floor of the root",
+                f[1],
+                shown(&root)
+            ));
+        }
+    }
+    assert_none(&failures, lines.len());
+}
+
+#[test]
+fn t8c_square_roots_rounded_once_match_the_reference() {
+    let lines = fixture("sqrt.txt");
+    let (mut scaled, mut mid, mut longest, mut failures) = (0, 0, 0, Vec::new());
+    for f in &lines {
+        match f[0].as_str() {
+            "scaled" => {
+                scaled += 1;
+                let root = Exact::of(dec(&f[1])).sqrt().expect("not negative");
+                let got = root.mul(&Exact::of(dec(&f[2]))).round();
+                if outcome(got) != expected_outcome(&f[3]) {
+                    failures.push(format!("{} × √{}: {got:?}, expected {}", f[2], f[1], f[3]));
+                }
+            }
+            "mid" => {
+                mid += 1;
+                let rates = &f[4..];
+                longest = longest.max(rates.len());
+                let (last, earlier) = rates.split_last().expect("one rate at least");
+                let start = earlier
+                    .iter()
+                    .fold(Exact::one(), |acc, rate| acc.mul(&period_base(rate, "1")));
+                // The factor at mid period: the factor at the start of the period times the
+                // square root of the base of the period (plan section B, rule 3).
+                let factor = period_base(last, "1")
+                    .sqrt()
+                    .expect("a base above 0")
+                    .mul(&start);
+                let discount = factor.recip().expect("a factor above 0");
+                let reported = discount.round();
+                let value = discount.mul(&Exact::of(dec(&f[1]))).round();
+                if outcome(reported) != expected_outcome(&f[2]) {
+                    failures.push(format!(
+                        "discount factor of {} periods: {reported:?}, expected {}",
+                        rates.len(),
+                        f[2]
+                    ));
+                }
+                if outcome(value) != expected_outcome(&f[3]) {
+                    failures.push(format!(
+                        "present value of {} at {} periods: {value:?}, expected {}",
+                        f[1],
+                        rates.len(),
+                        f[3]
+                    ));
+                }
+            }
+            _ => {}
+        }
+    }
+    assert!(scaled >= 350 && mid >= 150, "{scaled} roots, {mid} curves");
+    assert_eq!(longest, 300);
+    assert_none(&failures, scaled + mid);
+}
+
+#[test]
+fn t8c_roots_of_zero_of_negative_values_and_their_signs() {
+    let value = |text: &str| Rounded::Value(dec(text));
+    let of = |text: &str| Exact::of(dec(text));
+    // No real root below zero; the root of zero is zero and has no reciprocal.
+    assert!(of("-0.0000000000000000000000000001").sqrt().is_none());
+    assert!(of("-4").sqrt().is_none());
+    let zero = of("0").sqrt().expect("zero has a root");
+    assert_eq!(zero.round(), value("0"));
+    assert!(zero.recip().is_none());
+    assert_eq!(zero.mul(&of("-5")).round(), value("0"));
+    // Exact roots are returned exact, in one representation.
+    assert_eq!(of("2.25").sqrt().unwrap().round(), value("1.5"));
+    assert_eq!(of("1").sqrt().unwrap().round(), value("1"));
+    assert_eq!(of("0.0001").sqrt().unwrap().round(), value("0.01"));
+    assert_eq!(
+        of("4").sqrt().unwrap().recip().unwrap().round(),
+        value("0.5")
+    );
+    let Rounded::Value(two) = of("4.000").sqrt().unwrap().round() else {
+        panic!("a value");
+    };
+    assert_eq!((two.mantissa(), two.scale()), (2, 0));
+    // The sign is that of the factor; two factors compose; a factor of zero gives zero.
+    let root = of("6.25").sqrt().unwrap();
+    assert_eq!(root.mul(&of("-2")).round(), value("-5"));
+    assert_eq!(root.mul(&of("-2")).mul(&of("-3")).round(), value("15"));
+    assert_eq!(root.mul(&of("-2")).recip().unwrap().round(), value("-0.2"));
+    assert_eq!(root.mul(&of("0")).round(), value("0"));
+    assert!(root.mul(&of("0")).recip().is_none());
+    // The flags of the one rounding, and a tie that goes to the even digit.
+    let unit = of("0.0000000000000000000000000001");
+    assert_eq!(
+        of("0.01").sqrt().unwrap().mul(&unit).round(),
+        Rounded::BelowPrecision
+    );
+    assert_eq!(
+        of("0.25").sqrt().unwrap().mul(&unit).round(),
+        Rounded::BelowPrecision
+    );
+    assert_eq!(
+        of("2.25").sqrt().unwrap().mul(&unit).round(),
+        value("0.0000000000000000000000000002")
+    );
+    assert_eq!(
+        of("6.25").sqrt().unwrap().mul(&unit).round(),
+        value("0.0000000000000000000000000002")
+    );
+    let max = Exact::of(Decimal::MAX);
+    assert_eq!(
+        of("1").sqrt().unwrap().mul(&max).round(),
+        Rounded::Value(Decimal::MAX)
+    );
+    assert_eq!(
+        of("4").sqrt().unwrap().mul(&max).round(),
+        Rounded::BeyondRange
+    );
+    assert_eq!(
+        of("4").sqrt().unwrap().mul(&max.neg()).round(),
+        Rounded::BeyondRange
+    );
+    assert_eq!(max.powi(40).sqrt().unwrap().round(), Rounded::BeyondRange);
+    assert_eq!(
+        max.powi(40).sqrt().unwrap().recip().unwrap().round(),
+        Rounded::BelowPrecision
+    );
+}
+
 // ---------------------------------------------------------------- cost, measured not asserted
 
 /// Mean time of `run` over `repeats` calls, in microseconds.

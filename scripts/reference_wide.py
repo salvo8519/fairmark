@@ -11,6 +11,9 @@ one file per task under `crates/fairmark-core/tests/fixtures/wide/`:
                  operands of up to 100,000 bits
   rational.txt   T8b: `1 + r/m`, a product of period bases, an integer power of up to 10,000
                  and the division of an amount by a factor, each rounded once to a decimal
+  sqrt.txt       T8c: integer square roots, and the square root of a rational, alone and with
+                 a factor (the half period of mid-period timing on curves of 1 to 300 periods),
+                 rounded once
 
 The one rounding (`round_once`) is written here from its definition, not from the engine: the
 decimal of at most 28 places and at most 96 bits of mantissa that is nearest to the exact
@@ -27,6 +30,7 @@ hexadecimal text; a shorter one in full.
 
 from __future__ import annotations
 
+import math
 import sys
 from fractions import Fraction
 from pathlib import Path
@@ -457,9 +461,141 @@ def rational_text() -> str:
     return "\n".join(lines) + "\n"
 
 
+# ------------------------------------------------------------------ T8c: square root
+
+
+def round_root(sign: int, numerator: int, denominator: int) -> str:
+    """The one rounding of `sign * sqrt(numerator / denominator)`: the same rule as
+    `round_ratio`. The side of the halfway point is decided on integers: with
+    q = floor(sqrt(X)) and X the radicand at the scale tried, sqrt(X) > q + 1/2 exactly when
+    4 X > (2 q + 1)^2."""
+    if numerator == 0:
+        return "0"
+    for scale in range(MAX_SCALE, -1, -1):
+        scaled = numerator * 10 ** (2 * scale)
+        q = math.isqrt(scaled // denominator)
+        left, right = 4 * scaled, (2 * q + 1) ** 2 * denominator
+        if left > right or (left == right and q % 2 == 1):
+            q += 1
+        if q <= MAX_MANTISSA:
+            return decimal_text(sign * q, scale) if q else BELOW
+    return BEYOND
+
+
+def one_plus_text(rate: str) -> str:
+    """The decimal text of `1 + rate`, exact."""
+    whole, _, part = rate.lstrip("-").partition(".")
+    mantissa = int(whole + part)
+    signed = -mantissa if rate.startswith("-") else mantissa
+    return decimal_text(10 ** len(part) + signed, len(part))
+
+
+def scaled_root_line(x: str, factor: str) -> str:
+    """`factor * sqrt(x)`, as the root of `factor^2 * x` with the sign of the factor."""
+    f, radicand = exact(factor), exact(factor) ** 2 * exact(x)
+    sign = -1 if f < 0 else 1
+    return f"scaled {x} {factor} {round_root(sign, radicand.numerator, radicand.denominator)}"
+
+
+def mid_period_line(amount: str, rates: list[str]) -> str:
+    """Mid-period timing at the last period of a curve: the factor is the product of the
+    bases of the earlier periods times the square root of the base of the last one. The line
+    holds the discount factor `1 / factor` and the present value `amount / factor`."""
+    numerator, denominator = 1, 1
+    for rate in rates[:-1]:
+        b = one_plus(rate)
+        numerator, denominator = numerator * b.numerator, denominator * b.denominator
+    last = one_plus(rates[-1])
+    # 1 / (P sqrt(b)) = sqrt(1 / (P^2 b)), with P = numerator / denominator.
+    root_n, root_d = denominator**2 * last.denominator, numerator**2 * last.numerator
+    a = exact(amount)
+    sign = -1 if a < 0 else 1
+    factor = round_root(1, root_n, root_d)
+    value = round_root(sign, a.numerator**2 * root_n, a.denominator**2 * root_d)
+    return f"mid {amount} {factor} {value} {' '.join(rates)}"
+
+
+# Roots chosen by hand: exact roots, and ties at the last digit, which a square root reaches
+# only when the radicand is the square of a number that ends in one half of a unit.
+GIVEN_ROOTS = [
+    ("0", "1"),
+    ("1", "1"),
+    ("4", "1"),
+    ("2.25", "1"),
+    ("0.0001", "1"),
+    ("2", "1"),
+    ("0.25", "0.0000000000000000000000000001"),  # 0.5 units of the 28th place: below
+    ("2.25", "0.0000000000000000000000000001"),  # 1.5 units: to 2
+    ("6.25", "0.0000000000000000000000000001"),  # 2.5 units: to 2
+    ("12.25", "0.0000000000000000000000000001"),  # 3.5 units: to 4
+    ("6.25", "-0.0000000000000000000000000001"),
+    ("0.24", "0.0000000000000000000000000001"),  # just below one half
+    ("0.26", "0.0000000000000000000000000001"),  # just above one half
+    ("0.25", "79228162514264337593543950335"),  # 29 digits and one half: to the even digit
+    ("0.25", "79228162514264337593543950333"),
+    ("0.25", "-79228162514264337593543950333"),
+    ("1", "79228162514264337593543950335"),  # the largest decimal
+    ("1.0000000000000000000000000001", "79228162514264337593543950335"),  # beyond the range
+    ("4", "79228162514264337593543950335"),
+    ("0.01", "0.0000000000000000000000000001"),  # 0.1 units: below the precision
+    ("79228162514264337593543950335", "1"),
+    ("0.0000000000000000000000000001", "1"),  # 10^-14 exactly
+    ("0.0000000000000000000000000002", "1"),
+]
+
+
+def sqrt_text() -> str:
+    rng = SplitMix64(8020)
+    short, long_ = [2, 3, 4, 6], [10, 18, 28]
+    lines = [
+        "# Generated by scripts/reference_wide.py: do not edit by hand.",
+        "# isqrt <operand> <floor of its square root>",
+        "# scaled <x> <factor> <factor * sqrt(x)>",
+        "# mid <amount> <1 / factor> <amount / factor> <rate> ..., the factor being the product",
+        "#     of the 1 + rate before the last, times sqrt(1 + last rate)",
+        "# Each result of `scaled` and `mid` is rounded once: decimal text, `below` or `beyond`.",
+    ]
+    seed = 1
+    for value in [0, 1, 2, 3, 4, 8, 9, 15, 16, 17, (1 << 64) - 1, 1 << 64, (1 << 128) - 1]:
+        lines.append(f"isqrt h:{value:x} {shown(math.isqrt(value))}")
+    for _ in range(120):  # squares and their neighbours: the root changes between them
+        root = random_integer(1 + rng.below(700), seed)
+        seed += 1
+        for value in (root * root - 1, root * root, root * root + 2 * root, (root + 1) ** 2):
+            lines.append(f"isqrt h:{value:x} {shown(math.isqrt(value))}")
+    for _ in range(120):
+        spec = f"r:{1 + rng.below(4096)}:{seed}"
+        seed += 1
+        lines.append(f"isqrt {spec} {shown(math.isqrt(operand(spec)))}")
+    for x, factor in GIVEN_ROOTS:
+        lines.append(scaled_root_line(x, factor))
+    for _ in range(200):  # the half period alone: sqrt(1 + r)
+        lines.append(scaled_root_line(one_plus_text(random_rate(rng, short + long_)), "1"))
+    for _ in range(150):  # a root with a factor of either sign
+        x = random_decimal(rng, 0, 4, [2, 6, 18, 28][rng.below(4)])
+        lines.append(scaled_root_line(x, random_amount(rng)))
+    for length in [*range(1, 31), 60, 100, 150, 200, 250, 299, 300, 300]:
+        for _ in range(3):  # mid-period factors of curves of 1 to 300 periods
+            scales = long_ if length <= 40 and rng.below(2) else short
+            rates = [random_rate(rng, scales) for _ in range(length)]
+            lines.append(mid_period_line(random_amount(rng), rates))
+    for _ in range(30):
+        length = 31 + rng.below(270)
+        rates = [random_rate(rng, short) for _ in range(length)]
+        lines.append(mid_period_line(random_amount(rng), rates))
+    for low, high in [(5, 10), (-9, -5)] * 3:  # one direction: below the precision, beyond
+        length = 150 + rng.below(151)
+        rates = [
+            decimal_text(low * 10 + rng.below((high - low) * 10 + 1), 2) for _ in range(length)
+        ]
+        lines.append(mid_period_line(random_amount(rng), rates))
+    return "\n".join(lines) + "\n"
+
+
 FILES = {
     "integers.txt": integers_text,
     "rational.txt": rational_text,
+    "sqrt.txt": sqrt_text,
 }
 
 

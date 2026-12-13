@@ -625,3 +625,48 @@ fn round_ratio(negative: bool, numerator: &Wide, denominator: &Wide) -> Rounded 
     }
     Rounded::BeyondRange
 }
+
+// ---------------------------------------------------------------- square root
+
+/// The square root of an exact value, with a sign.
+///
+/// Stub of the test commit of task T8c: the type and the signatures the tests compile against.
+/// No operation is implemented yet, so every test of `tests/wide.rs` on a root fails.
+#[derive(Debug, Clone)]
+pub(crate) struct Root {
+    negative: bool,
+    radicand: Exact,
+}
+
+impl Wide {
+    pub(crate) fn isqrt(&self) -> Wide {
+        Wide::from_u64(u64::from(self.is_odd()) + 2)
+    }
+}
+
+impl Exact {
+    pub(crate) fn sqrt(&self) -> Option<Root> {
+        Some(Root {
+            negative: false,
+            radicand: self.clone(),
+        })
+    }
+}
+
+impl Root {
+    pub(crate) fn mul(&self, _factor: &Exact) -> Root {
+        self.clone()
+    }
+
+    pub(crate) fn recip(&self) -> Option<Root> {
+        Some(self.clone())
+    }
+
+    pub(crate) fn round(&self) -> Rounded {
+        if self.negative {
+            self.radicand.round()
+        } else {
+            Rounded::BeyondRange
+        }
+    }
+}
