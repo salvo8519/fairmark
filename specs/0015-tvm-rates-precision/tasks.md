@@ -230,14 +230,20 @@ first by the `test-engineer` and failing, then the code. Each task from T8g on e
   the doc comment; no loop depends on the value of a remainder; a seeded property test shows
   every result within one unit of the last representable digit of the 50-digit reference, on
   the families of `golden-impact.md` ("Bounds measured by T4") and at the edges of the argument
-  reduction; `meta.arithmetic` reports the width, the number of terms and the tie rule.
+  reduction; `wide::arithmetic()` holds the text of the width, the number of terms and the
+  tie rule, with its test.
+  Note (2026-12-13, correction made with T8e): the condition "`meta.arithmetic` reports the
+  width, the number of terms and the tie rule" is taken out of this task and moved to T8g. No
+  method calls the building blocks before T8g, and a result states only what the engine did
+  (constitution IX).
   Result (2026-12-13): `Series`, `ln`, `exp` and `pow` in `wide.rs`, at 256 bits with 60 and
   50 terms. Proven relative errors before the rounding: 2^-242 (`ln`), 2^-220 (`exp`), 2^-200
   (`pow`); the largest measured against 80-digit values are 2^-253, 2^-249 and 2^-246. On the
   2,341 values of the sample every result is one of the two neighbours and also the nearest
-  decimal. `meta.arithmetic` is `wide::arithmetic()` for every result from this commit on,
-  although no method calls the building blocks before T8g to T13: the text describes the
-  arithmetic the engine holds, not yet the one each method uses. The line of
+  decimal. The commit of T8d switched `meta.arithmetic` to `wide::arithmetic()` for every
+  result although no method calls the building blocks before T8g to T13; that switch was
+  reverted on 2026-12-13 with T8e (see the note above), and `meta.arithmetic` is again the
+  text of `main`. `wide::arithmetic()` and its test stay ready for T8g. The line of
   `explain.conventions` is `wide::series_convention()`, written by the methods that use a
   series. Cost: `golden-impact.md`.
 - [ ] T8e Shared present value function and building blocks, no method changed [R1, R5 to R9,
@@ -273,7 +279,11 @@ first by the `test-engineer` and failing, then the code. Each task from T8g on e
   or the shared function; each method whose numbers can move is bumped once, with its snapshots
   and its trailer; a property test per migrated function shows the guarantee of its class
   against the 50-digit reference; the exceptions of the source test of T8e that belong to these
-  methods are removed; `compare` under G1.
+  methods are removed; `meta.arithmetic` is switched to `wide::arithmetic()` in the commit
+  that moves the first call site (`registry.rs`, one line), the test
+  `t8d_a_result_reports_the_wide_arithmetic_only_once_a_method_uses_it` of `tests/wide.rs`
+  becomes an equality with that text, and `docs/en/concepts/audit-trail.md` is updated with it
+  (T15); `compare` under G1.
 - [ ] T9 Rate domains and `rates.convert` v3 [R1 to R4; AC1 to AC5; D3].
   Files: `crates/fairmark-core/src/rates.rs` (`period_base`, `growth_factor`,
   `equivalent_rate` on `wide`), `crates/fairmark-core/src/tvm.rs` (`check_guess`, `solve_rate`,

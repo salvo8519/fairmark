@@ -48,8 +48,9 @@ mod test_profile;
 pub mod tv;
 pub mod tvm;
 pub mod types;
-// The building blocks of ADR 0019. No method calls them before tasks T8e to T13 of SPEC-0015
-// switch the call sites: until then only `wide::arithmetic` is used, by `meta.arithmetic`.
+// The building blocks of ADR 0019. No method calls them before tasks T8g to T13 of SPEC-0015
+// switch the call sites. `meta.arithmetic` reports them from the task that moves the first
+// call site, not before: a result states only what the engine did (constitution IX).
 #[allow(dead_code)]
 pub(crate) mod wide;
 
