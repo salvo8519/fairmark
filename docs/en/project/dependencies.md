@@ -89,9 +89,13 @@ needs a dangerous trigger or persisted credentials says why in an inline
 
 The images that build and smoke-test the release wheels are pinned by digest for the same
 reason: a tag can be moved, a digest cannot. Each one is the `FROM` line of a file in
-`.github/release/images/` (`<image>:<tag>@sha256:<digest>`), which the Release workflow reads
-and refuses when it is not pinned. These files are never built. Dependabot (`docker`) updates
-the digest weekly when the tag points to a new image; it does not change the Python versions
+`packaging/release-images/` (`<image>:<tag>@sha256:<digest>`), which the Release workflow reads
+and refuses when it is not pinned. These files are never built. They live outside `.github/`
+because GitHub refuses a Dependabot pull request of the `docker` ecosystem that changes a file
+under `.github/`; the run then fails without opening anything (#471). The weekly maintenance
+workflow fails when the newest run of a Dependabot job did not succeed, or when none ran
+(`scripts/dependabot_runs.py`), so a refused update is reported.
+Dependabot (`docker`) updates the digest weekly when the tag points to a new image; it does not change the Python versions
 of the smoke images, which follow the versions that CI tests and are changed by hand. To add
 an image, add a file there with the digest that `docker buildx imagetools inspect
 <image>:<tag>` prints for the tag, and check that it includes the platform of the runner that
@@ -120,7 +124,7 @@ Fairmark supports Python from 3.12 to the newest stable release. The floor is
   the test matrix and to the classifiers.
 - **What is tested.** The CI matrix and the release smoke test run the floor and the newest
   stable version on Linux, macOS and Windows (`ci.yml`, `SMOKE_PYTHONS` in `release.yml`, and
-  the Alpine images in `.github/release/images/`). Versions in between are covered by the
+  the Alpine images in `packaging/release-images/`). Versions in between are covered by the
   `abi3` build and are not tested separately.
 
 When the matrix changes, the names of the required checks change with it: update

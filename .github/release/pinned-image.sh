@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Prints the pinned reference <image>:<tag>@sha256:<digest> of a container image of the
-# Release workflow, read from the FROM line of .github/release/images/<name>.Dockerfile.
+# Release workflow, read from the FROM line of packaging/release-images/<name>.Dockerfile.
 # Fails unless that file has exactly one FROM line pinned by digest.
 set -euo pipefail
 name="${1:?usage: pinned-image.sh <name>}"
@@ -8,7 +8,9 @@ if ! [[ "$name" =~ ^[a-z0-9._-]+$ ]] || [[ "$name" == *..* ]]; then
   echo "::error::invalid image name $name" >&2
   exit 1
 fi
-file="$(dirname "$0")/images/$name.Dockerfile"
+# Relative to the repository root, so that the annotation below points at the file.
+file="packaging/release-images/$name.Dockerfile"
+cd "$(dirname "$0")/../.."
 if [ ! -f "$file" ]; then
   echo "::error::no pinned image file $file" >&2
   exit 1

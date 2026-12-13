@@ -20,11 +20,13 @@ updates:
     ignore:
       - dependency-name: maturin
   # Container images of the Release workflow, pinned by digest in the FROM line of
-  # .github/release/images/*.Dockerfile: Dependabot updates the digest when the tag moves.
+  # packaging/release-images/*.Dockerfile: Dependabot updates the digest when the tag moves.
+  # The files are outside .github/ because GitHub refuses a docker pull request of Dependabot
+  # that changes a file under .github/ (400 "invalid or unauthorized changes", #471).
   # The Python versions of the smoke images follow SMOKE_PYTHONS in release.yml and ci.yml:
   # change them by hand, so version updates of python are ignored (digest updates are not).
   - package-ecosystem: docker
-    directory: "/.github/release/images"
+    directory: "/packaging/release-images"
     schedule: { interval: weekly }
     commit-message: { prefix: "ci", include: scope }
     groups: { release-images: { patterns: ["*"] } }

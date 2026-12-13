@@ -35,7 +35,12 @@ lanes:
   - name: distribution
     issues: [229, 230]
     paths:
-      - "packaging/"
+      - "packaging/claude-desktop/"
+      - "packaging/claude-skill/"
+      - "packaging/pins.py"
+      - "packaging/release.json"
+      - "packaging/release_common.py"
+      - "packaging/mypy.ini"
       - "skills/"
       - ".claude-plugin/"
       - "python/tests/distribution/"
