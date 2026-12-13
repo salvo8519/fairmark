@@ -133,6 +133,7 @@ nav = [
       "project/adr/0016-constitution-principle-unambiguous-and-transparent.md",
       "project/adr/0017-per-method-schema-manifests.md",
       "project/adr/0018-sources-policy.md",
+      "project/adr/0019-canonical-decimal-text-and-precision-of-present-values.md",
     ] },
   ] },
 ]
