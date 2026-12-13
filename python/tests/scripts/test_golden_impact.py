@@ -106,3 +106,14 @@ def test_the_report_lists_the_file_its_tolerance_and_the_moved_digits() -> None:
 def test_the_hand_written_record_is_kept() -> None:
     assert gi.kept_record("# t\n\ngenerated\n\n## Measurement record\n\nkept\n").endswith("kept\n")
     assert gi.kept_record("").startswith(gi.RECORD)
+
+
+def test_the_record_starts_at_its_heading_not_where_the_introduction_names_it() -> None:
+    """The generated introduction names the heading; cutting there would drop the tables or,
+    on the next run, keep them twice."""
+    found = [gi.file_impact(NAME, CASE, None, snapshot(**{"/npv": "10.005"}))]
+    first = gi.render(found) + "\n" + gi.kept_record("")
+    assert gi.kept_record(first) == f"{gi.RECORD}\n\nNot written yet.\n"
+    written = first.replace("Not written yet.", "By hand.")
+    again = gi.render(found) + "\n" + gi.kept_record(written)
+    assert again == written and again.count("## Files run") == 1

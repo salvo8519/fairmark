@@ -324,9 +324,12 @@ def render(found: list[FileImpact]) -> str:
 
 
 def kept_record(existing: str) -> str:
-    """The part of an existing report written by hand, or an empty section."""
-    at = existing.find(RECORD)
-    return existing[at:] if at >= 0 else f"{RECORD}\n\nNot written yet.\n"
+    """The part of an existing report written by hand, or an empty section.
+
+    The heading is looked for as a line of its own: the generated introduction names it too.
+    """
+    at = existing.find(f"\n{RECORD}\n")
+    return existing[at + 1 :] if at >= 0 else f"{RECORD}\n\nNot written yet.\n"
 
 
 def summary(found: list[FileImpact]) -> list[str]:
