@@ -5,7 +5,8 @@ build-backend = "maturin"
 [project]
 name = "fairmark"
 description = "Deterministic valuation engine for analysts and AI agents — fair value, hallmarked."
-readme = "README.md"
+# Generated from README.md for the package indexes (scripts/package_readme.py).
+readme = "packaging/package-readme.md"
 license = "Apache-2.0"
 requires-python = ">=3.12"
 authors = [{ name = "The Fairmark Authors" }]

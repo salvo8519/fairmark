@@ -131,7 +131,8 @@ Edit them in `.agents/` only; `uv run just generate` mirrors them to `.claude/`.
 
 ## Documentation stays in sync automatically
 - Generated, never hand-edited: `schemas/`, `docs/en/reference/methods.md`, the Python API
-  reference (docstrings), `.claude/` and `CHANGELOG.md` (git-cliff, from Conventional Commits).
+  reference (docstrings), `.claude/`, `CHANGELOG.md` (git-cliff, from Conventional Commits) and
+  `packaging/package-readme.md` (the README that PyPI and crates.io show, from `README.md`).
 - `scripts/docs_sync.py coverage`: every method has a methodology page, nav entry, index row,
   golden cases and a Python helper.
 - `scripts/docs_sync.py impact`: a change to a method, error codes, CLI, MCP or function
