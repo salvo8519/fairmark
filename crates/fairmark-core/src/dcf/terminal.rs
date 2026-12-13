@@ -15,7 +15,8 @@ use crate::diagnostics::WarningCode;
 use crate::error::{FairmarkError, Reason, Result};
 use crate::explain::Explain;
 use crate::method::Method;
-use crate::num::{div, mul, one_plus, sub};
+use crate::num::{mul, one_plus, sub};
+use crate::present_value::{self, CompoundingFactor};
 use crate::tv::{
     self, exit_multiple::ExitMultipleOutput, limited_horizon::LimitedHorizonOutput,
     normalised_income::NormalisedIncomeOutput, ExitMultipleInput, FieldError, GordonInput,
@@ -1070,7 +1071,7 @@ pub(crate) struct TerminalContext<'a> {
     pub last_flow: Decimal,
     pub last_growth: Option<Decimal>,
     pub ends: &'a [Decimal],
-    pub g_n: Option<Decimal>,
+    pub g_n: &'a CompoundingFactor,
     /// JSON pointer of the expected inflation the terminal rate was converted with, if it was
     /// (SPEC-0001 R16): the technique's rate convention then says "converted", not "given".
     pub converted_with: Option<&'a str>,
@@ -1220,7 +1221,7 @@ fn discount(
     let horizon = Decimal::from(n as u64);
     let g_n = c.g_n;
     let at_n = format!("Terminal value: discount factor at t = N = {n}, end of period {n}");
-    let df_n_formula = match g_n {
+    let df_n_formula = match g_n.single() {
         Some(g) => format!("DF_{n} = 1 / Π_(i ≤ {n}) (1 + r_i) = 1 / {g}"),
         None => format!("DF_{n}, the discount factor at the end of period {n}"),
     };
@@ -1264,26 +1265,17 @@ fn discount(
                 format!("DF_{n} × (1 + r_T)^0.5 = {df_n} × (1 + {r_t})^0.5"),
                 df,
             );
-            let pv = match tv_n.checked_mul(root).zip(g_n) {
-                Some((v, g)) => {
-                    let pv = div(v, g)?;
-                    ex.step(
-                        "Present value of the terminal value",
-                        format!("{tv_n} × (1 + {r_t})^0.5 / {g}"),
-                        pv,
-                    );
-                    pv
-                }
-                None => {
-                    let pv = mul(tv_n, df)?;
-                    ex.step(
-                        "Present value of the terminal value",
-                        format!("{tv_n} × {df}"),
-                        pv,
-                    );
-                    pv
-                }
+            // The amount moved half a period first, as before; when that product leaves
+            // the range the division comes first.
+            let pv = match tv_n.checked_mul(root) {
+                Some(v) => present_value::present_value(v, g_n)?.value,
+                None => mul(present_value::present_value(tv_n, g_n)?.value, root)?,
             };
+            ex.step(
+                "Present value of the terminal value",
+                format!("{tv_n} × (1 + {r_t})^0.5 / Π_(i ≤ {n}) (1 + r_i)"),
+                pv,
+            );
             (sub(horizon, Decimal::new(5, 1))?, df, pv)
         }
         (timing, _) => {
@@ -1305,26 +1297,12 @@ fn discount(
                 );
             }
             ex.step(at_n, df_n_formula, df_n);
-            let pv = match g_n {
-                Some(g) => {
-                    let pv = div(tv_n, g)?;
-                    ex.step(
-                        "Present value of the terminal value",
-                        format!("{tv_n} / {g}"),
-                        pv,
-                    );
-                    pv
-                }
-                None => {
-                    let pv = mul(tv_n, df_n)?;
-                    ex.step(
-                        "Present value of the terminal value",
-                        format!("{tv_n} × {df_n}"),
-                        pv,
-                    );
-                    pv
-                }
-            };
+            let pv = present_value::present_value(tv_n, g_n)?.value;
+            ex.step(
+                "Present value of the terminal value",
+                format!("{tv_n} / Π_(i ≤ {n}) (1 + r_i)"),
+                pv,
+            );
             (horizon, df_n, pv)
         }
     };

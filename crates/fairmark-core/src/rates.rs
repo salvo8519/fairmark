@@ -97,7 +97,7 @@ pub(crate) fn pow(base: Decimal, exp: Decimal) -> Result<Decimal> {
 }
 
 /// `1 + rate / m`, validated (the rate per compounding period must exceed -100%).
-fn period_base(rate: Decimal, m: Decimal) -> Result<Decimal> {
+pub(crate) fn period_base(rate: Decimal, m: Decimal) -> Result<Decimal> {
     let base = num::add(Decimal::ONE, num::div(rate, m)?)?;
     if base <= Decimal::ZERO {
         return Err(FairmarkError::RateOutOfRange(rate));
