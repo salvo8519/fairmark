@@ -1,0 +1,15 @@
+# SPEC-0015 R11, AC13: a power close to the largest decimal is computed. 1.93^100 is about
+# 3.60 × 10^28; the largest decimal is 2^96 − 1 = 79228162514264337593543950335, about
+# 7.92 × 10^28. The engine returned this value before SPEC-0015 as well: the case guards R11
+# against a regression of the integer power.
+# Tolerance: the value has 29 integer digits and no decimal place fits; the bound of R12,
+# 10^-22 of the value, is about 3.6 × 10^6. 1000 is asserted, a relative 2.8 × 10^-26.
+method: tvm.future_value
+description: "Present value 1 at 93% over 100 periods: 1.93^100, about 3.60 × 10^28, close to the largest decimal, is returned and not refused"
+source: >
+  Independent 50-digit reference, scripts/reference_loans.py (future_value, PV × (1 + r)^n in
+  Python decimal; printed by `python scripts/reference_loans.py`); closed form 1.93^100.
+input: { present_value: "1", rate: "0.93", periods: 100, timing: "ordinary" }
+expect:
+  future_value: "35952649493027207030171722621.096353681568425791660"
+tolerance: "1000"

@@ -1614,3 +1614,24 @@ For the maintainer; nothing is decided here.
    error of the horizons 1,101 to 1,200 to differ from that of 1 to 100 by 10^-27 (the
    baseline: 4.0 × 10^-26; the model: about 3.5 × 10^-27). AC8 gives no number for "do not
    grow": the limit of 10^-27 is the reading of the test, to confirm or replace.
+
+### Bounds measured by T5 (R12)
+
+Written by the `test-engineer` of task T5 on 2026-12-13, on the engine before the change,
+against the payment-by-payment sums of `scripts/reference_loans.py` (`growing_annuity`), its
+closed form of the future value and the term-by-term sum of `scripts/reference_tv.py`. To
+reproduce: `uv run pytest -s python/tests/test_reference_loans.py python/tests/test_reference_tv.py -k ac1`.
+The bound found is the smallest K with every output of the seeded sample within
+max(K |v|, 10^-28); R12 asks for K of at most 10^-22.
+
+| Sample | Outputs | Outside R12 before the change | K before the change |
+| --- | --- | --- | --- |
+| `tvm.future_value`, rates -0.95 to -0.0001, 1 to 120 periods | 300 | 195, of which refusals with `FM-E008` for a value inside the range | 1.0 (rate -0.4859, 98 periods, due: the value returned has no correct digit) |
+| `tvm.annuity`, rates -0.9 to -0.0001, 1 to 60 periods | 327 | 43, all future values | 2.5 × 10^-1 (rate -0.7936, 41 periods, due) |
+| `tvm.annuity`, the rate within 10^-9 to 10^-3 of the growth, on both sides of n \|r − g\| = 10^-6 (1 + r) and of \|r − g\| = 10^-9 | 780 | 547 | 7.4 × 10^-20 |
+| `tv.limited_horizon`, negative rates and the same distances from the growth | 1,080 | 495 | 7.5 × 10^-20 |
+
+The K that the methodology pages state is the one these tests print on the engine after T12
+and T13. The constant 10^-6 of the direct-sum rule of plan section C is confirmed only if the
+last two rows then show no output outside R12: the sample holds distances of 0.9, 0.99, 1.01
+and 1.1 times the rule, where the closed form loses the most digits.

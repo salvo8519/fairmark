@@ -11,8 +11,10 @@ from __future__ import annotations
 import importlib.util
 import random
 import sys
+from decimal import Context, localcontext
 from decimal import Decimal as D
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -118,3 +120,168 @@ def test_schedules_match_the_reference_row_by_row(kind: str) -> None:
             ):
                 assert abs(row[field] - value) < REL * principal, (payload, row["period"], field)
         assert abs(got.final_adjustment - want.final_adjustment) < REL * principal, payload
+
+
+# ------------------------------------------------------- SPEC-0015 R11, R12 (AC13, AC14)
+#
+# Annuities and future values at the limits, against the payment-by-payment sums of
+# `scripts/reference_loans.py` (no closed form: nothing cancels when the rate is close to the
+# growth, and no power of 1 + r is inverted when the rate is negative).
+
+WIDE = Context(prec=60)
+# R12: every output within max(10^-22 |v|, 10^-28) of the exact value.
+R12_RELATIVE = D("1e-22")
+FLOOR = D("1e-28")
+# The largest decimal of the engine, 2^96 - 1, about 7.9 x 10^28.
+LARGEST = D(2) ** 96 - 1
+# The direct-sum rule of plan section C: direct sum when n |r - g| < 10^-6 (1 + r).
+DIRECT_SUM = D("1e-6")
+
+
+class Bound:
+    """The outputs outside R12, and the smallest K with every error within
+    max(K |v|, 10^-28): the bound found, printed for the methodology pages."""
+
+    def __init__(self, what: str) -> None:
+        self.what, self.outside, self.count = what, [], 0
+        self.worst, self.where = D(0), ""
+
+    def add(self, got: Any, exact: D, where: str) -> None:
+        with localcontext(WIDE):
+            error = abs(D(str(got)) - exact)
+            self.count += 1
+            if error > max(R12_RELATIVE * abs(exact), FLOOR):
+                self.outside.append(f"{where}: {got} against {exact:.40E}, error {error:.3E}")
+            if error > FLOOR and error / abs(exact) > self.worst:
+                self.worst, self.where = error / abs(exact), where
+
+    def refused(self, where: str, error: fm.FairmarkError, exact: D) -> None:
+        self.count += 1
+        self.outside.append(f"{where}: {error.code} for a value of {exact:.6E}, inside the range")
+
+    def check(self) -> None:
+        print(
+            f"\nSPEC-0015 R12, {self.what}: {self.count} values, bound found "
+            f"max({self.worst:.2E} |v|, 1E-28), worst case {self.where or 'none above 1E-28'}"
+        )
+        assert not self.outside, (
+            f"{self.what}: {len(self.outside)} of {self.count} outside R12, "
+            f"first: {self.outside[:3]}"
+        )
+
+
+def engine(method: str, payload: dict[str, Any]) -> dict[str, Any]:
+    value: dict[str, Any] = fm.run(method, payload).raw["value"]
+    return value
+
+
+def six_digits(rng: random.Random, low: int, high: int) -> D:
+    """Six significant digits between 10^(low + 5) and 10^(high + 6)."""
+    return D(rng.randint(100_000, 999_999)).scaleb(rng.randint(low, high))
+
+
+@pytest.mark.parametrize("periods", [6544, 6600, 6686])
+def test_ac13_future_value_fits_when_an_intermediate_product_does_not(periods: int) -> None:
+    """R11, issue #302 item 2: payments of 10^-6 at 1% over 6,544 to 6,686 periods are worth
+    about 2 x 10^24 to 8 x 10^24, inside the decimal range: the value is returned."""
+    exact = ref.future_value(D(0), D("0.000001"), D("0.01"), periods, "ordinary")
+    assert exact < LARGEST
+    got = engine(
+        "tvm.future_value",
+        {"payment": "0.000001", "rate": "0.01", "periods": periods, "timing": "ordinary"},
+    )
+    with localcontext(WIDE):
+        assert abs(D(got["future_value"]) - exact) <= R12_RELATIVE * exact
+
+
+def test_ac14_future_values_at_negative_rates_meet_r12() -> None:
+    """R12 over a seeded sample of `tvm.future_value` at negative rates, where (1 + r)^n is
+    small: rates from -0.95 to -0.0001, 1 to 120 periods, both timings, a present value and
+    payments of either sign."""
+    rng = random.Random(20261213)
+    bound = Bound("tvm.future_value at negative rates")
+    for _ in range(300):
+        rate = D(rng.randint(-9500, -1)).scaleb(-4)
+        periods, timing = rng.randint(1, 120), rng.choice(["ordinary", "due"])
+        payment = six_digits(rng, -6, 2) * rng.choice([1, 1, -1])
+        present = rng.choice([D(0), six_digits(rng, -6, 2)])
+        exact = ref.future_value(present, payment, rate, periods, timing)
+        if exact == 0:
+            continue
+        where = f"rate {rate}, {periods} periods, {timing}, payment {payment}, pv {present}"
+        payload = {
+            "present_value": str(present),
+            "payment": str(payment),
+            "rate": str(rate),
+            "periods": periods,
+            "timing": timing,
+        }
+        try:
+            bound.add(engine("tvm.future_value", payload)["future_value"], exact, where)
+        except fm.FairmarkError as error:
+            bound.refused(where, error, exact)
+    bound.check()
+
+
+def annuity_cases(rng: random.Random) -> list[tuple[D, D, int, str, str]]:
+    """(rate, growth, periods, timing, family): negative rates, and rates whose distance from
+    the growth lies on both sides of the direct-sum rule n |r - g| = 10^-6 (1 + r) and of the
+    earlier rule |r - g| = 10^-9."""
+    cases = []
+    for _ in range(120):
+        rate = D(rng.randint(-9000, -1)).scaleb(-4)
+        growth = rng.choice([D(0), D(rng.randint(-3000, 3000)).scaleb(-4)])
+        timing = rng.choice(["ordinary", "due"])
+        cases.append((rate, growth, rng.randint(1, 60), timing, "negative rate"))
+    multipliers = ["0.001", "0.1", "0.5", "0.9", "0.99", "1.01", "1.1", "2", "10", "1000"]
+    for _ in range(20):
+        rate = D(rng.randint(-3000, 3000)).scaleb(-4)
+        periods, timing = rng.randint(1, 200), rng.choice(["ordinary", "due"])
+        with localcontext(WIDE):
+            threshold = (DIRECT_SUM * (1 + rate) / periods).quantize(D("1e-24"))
+        gaps = [(threshold * D(m)).quantize(D("1e-24")) for m in multipliers]
+        gaps += [D("0.9e-9"), D("1.1e-9"), D("2e-9")]
+        for gap in gaps:
+            growth = rate + gap * rng.choice([1, -1])
+            cases.append((rate, growth, periods, timing, "rate close to growth"))
+    return cases
+
+
+def test_ac14_annuities_meet_r12_at_negative_rates_and_around_the_direct_sum_rule() -> None:
+    """R12 over a seeded sample of `tvm.annuity`: present value, factor and future value. A
+    case whose exact present value or future value exceeds the decimal range is left out
+    (R13 and R14 cover it)."""
+    rng = random.Random(20261214)
+    bounds = {
+        family: Bound(f"tvm.annuity, {family}")
+        for family in ("negative rate", "rate close to growth")
+    }
+    for rate, growth, periods, timing, family in annuity_cases(rng):
+        payment = six_digits(rng, -6, 2)
+        exact = ref.growing_annuity(payment, rate, periods, growth, timing)
+        if max(abs(exact.present_value), abs(exact.future_value)) > LARGEST:
+            continue
+        where = f"rate {rate}, growth {growth}, {periods} periods, {timing}, payment {payment}"
+        payload = {
+            "payment": str(payment),
+            "rate": str(rate),
+            "growth": str(growth),
+            "periods": periods,
+            "timing": timing,
+        }
+        try:
+            got = engine("tvm.annuity", payload)
+        except fm.FairmarkError as error:
+            bounds[family].refused(where, error, exact.present_value)
+            continue
+        for output in ("present_value", "factor", "future_value"):
+            bounds[family].add(got[output], getattr(exact, output), f"{output}, {where}")
+    for bound in bounds.values():
+        assert bound.count >= 150, (bound.what, bound.count)
+    failures = []
+    for bound in bounds.values():
+        try:
+            bound.check()
+        except AssertionError as failure:
+            failures.append(str(failure))
+    assert not failures, "\n".join(failures)

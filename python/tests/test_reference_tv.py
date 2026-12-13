@@ -7,9 +7,12 @@ reference agree across a range of inputs, and the properties of AC2 to AC5.
 from __future__ import annotations
 
 import importlib.util
+import random
+from decimal import Context, localcontext
 from decimal import Decimal as D
 from itertools import product
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -101,3 +104,97 @@ def test_liquidation_accepts_label_pairs() -> None:
     )
     mapping = fm.tv.liquidation({"Lot": 800}, {"Suppliers": 100}, {}, 0, "enterprise")
     assert pairs.terminal_value == mapping.terminal_value == D(700)
+
+
+# ------------------------------------------------- SPEC-0015 R8, R12 (AC10, AC14)
+
+WIDE = Context(prec=60)
+# R12: every output within max(10^-22 |v|, 10^-28) of the exact value.
+R12_RELATIVE = D("1e-22")
+FLOOR = D("1e-28")
+# The direct-sum rule of plan section C: direct sum when n |r - g| < 10^-6 (1 + r).
+DIRECT_SUM = D("1e-6")
+
+
+def limited_horizon_raw(payload: dict[str, Any]) -> dict[str, Any]:
+    raw: dict[str, Any] = fm.run("tv.limited_horizon", payload).raw
+    return raw
+
+
+def test_ac10_the_discount_factor_is_one_number_in_both_places() -> None:
+    """R8, AC10 (issue #302 item 4): at 1% over 6,600 periods 1.01^-6600 is 3.0 x 10^-29, so
+    its correctly rounded value at 28 decimal places is 0. The power inside the annuity factor
+    and the step "Discount factor from N + n to N" show that same number, and the annuity
+    factor built on it is the 50-digit value rounded at its last digit."""
+    raw = limited_horizon_raw({"flow": "100", "rate": "0.01", "periods": 6600})
+    steps = {s["label"]: D(s["value"]) for s in raw["explain"]["steps"]}
+    shown = steps["Discount factor from N + n to N"]
+    assert shown == 0
+    assert D(raw["value"]["discount_factor"]) == 0
+    # The power of the annuity factor is reported in a step of its own when it is below the
+    # decimal precision: "... to the power n ..." or "Discount factor of period n ...".
+    powers = [v for label, v in steps.items() if "to the power n" in label or "period n" in label]
+    assert powers, f"no step shows the power inside the annuity factor: {sorted(steps)}"
+    assert all(power == shown for power in powers), powers
+    _, flows, _ = ref.limited_horizon(D(100), D("0.01"), 6600)
+    with localcontext(WIDE):
+        # 26 decimal places hold a factor of about 100: half a unit of the 26th.
+        assert abs(D(raw["value"]["annuity_factor"]) - flows / 100) <= D("5e-27")
+
+
+def test_ac14_limited_horizon_meets_r12_around_the_direct_sum_rule() -> None:
+    """R12 over a seeded sample of `tv.limited_horizon`: negative rates, and rates whose
+    distance from the growth lies on both sides of the direct-sum rule
+    n |r - g| = 10^-6 (1 + r) and of the earlier rule |r - g| = 10^-9. The bound found is
+    printed (run with `-s`)."""
+    rng = random.Random(20261215)
+    cases = []
+    for _ in range(100):
+        rate = D(rng.randint(-5000, -1)).scaleb(-4)
+        growth = rng.choice([D(0), D(rng.randint(-3000, 3000)).scaleb(-4)])
+        cases.append((rate, growth, rng.randint(1, 60)))
+    multipliers = ["0.001", "0.1", "0.5", "0.9", "0.99", "1.01", "1.1", "2", "10", "1000"]
+    for _ in range(20):
+        rate = D(rng.randint(100, 3000)).scaleb(-4)
+        periods = rng.randint(1, 200)
+        with localcontext(WIDE):
+            threshold = (DIRECT_SUM * (1 + rate) / periods).quantize(D("1e-24"))
+        gaps = [(threshold * D(m)).quantize(D("1e-24")) for m in multipliers]
+        gaps += [D("0.9e-9"), D("1.1e-9"), D("2e-9")]
+        cases += [(rate, rate + gap * rng.choice([1, -1]), periods) for gap in gaps]
+    outside, checked, worst, where = [], 0, D(0), ""
+    for rate, growth, periods in cases:
+        flow = D(rng.randint(100_000, 999_999)).scaleb(rng.randint(-6, 2))
+        residual = rng.choice([D(0), D(rng.randint(100_000, 999_999)).scaleb(-2)])
+        total, flows, _ = ref.limited_horizon(flow, rate, periods, growth, residual)
+        if abs(total) > D("7e28"):
+            continue
+        value = limited_horizon_raw(
+            {
+                "flow": str(flow),
+                "rate": str(rate),
+                "growth": str(growth),
+                "periods": periods,
+                "residual_value": str(residual),
+            }
+        )["value"]
+        expected = {
+            "terminal_value": total,
+            "flows_value": flows,
+            "annuity_factor": flows / flow,
+        }
+        with localcontext(WIDE):
+            for output, exact in expected.items():
+                error = abs(D(value[output]) - exact)
+                checked += 1
+                case = f"{output}, rate {rate}, growth {growth}, {periods} periods"
+                if error > max(R12_RELATIVE * abs(exact), FLOOR):
+                    outside.append(f"{case}: error {error:.3E}, relative {error / exact:.3E}")
+                if error > FLOOR and error / abs(exact) > worst:
+                    worst, where = error / abs(exact), case
+    print(
+        f"\nSPEC-0015 R12, tv.limited_horizon: {checked} values, bound found "
+        f"max({worst:.2E} |v|, 1E-28), worst case {where or 'none above 1E-28'}"
+    )
+    assert checked >= 900, checked
+    assert not outside, f"{len(outside)} of {checked} outside R12, first: {outside[:3]}"

@@ -1,0 +1,24 @@
+# SPEC-0015 R5, R8, AC10 (issue #302 item 4): rate 1%, 6,600 periods.
+# 1.01^-6600 is 3.01 × 10^-29: as a decimal with 28 places the discount factor is 0, its
+# correctly rounded value. The residual value is not: 10^20 / 1.01^6600 is 3.01 × 10^-9, the
+# amount divided by its compounding factor (R5). Before SPEC-0015 the residual value was
+# 10^20 × 0 = 0, and the power inside the annuity factor was 10^-28, one unit away from the
+# discount factor shown for the same quantity.
+# Tolerance: 10^-18, the bound of R12 for the terminal value (10^-22 of 10,000).
+# python/tests/test_reference_tv.py asserts the annuity factor at its last digit and the two
+# explain steps of the power (AC10).
+method: tv.limited_horizon
+description: "Flow 100 for 6,600 periods at 1% with a residual value of 10^20: the discount factor is 0 at 28 decimal places and the residual value is still discounted by division"
+source: >
+  Independent 50-digit reference, scripts/reference_tv.py (limited_horizon, term-by-term sum
+  and residual value / (1 + r)^n in Python decimal; printed by
+  `python scripts/reference_tv.py`); closed forms 100 × (1 − 1.01^-6600) / 0.01 and
+  10^20 / 1.01^6600.
+input: { flow: "100", rate: "0.01", periods: 6600, residual_value: "100000000000000000000" }
+expect:
+  terminal_value: "10000.000000003012541473677864227437960406135929165"
+  flows_value: "9999.9999999999999999999999996987458526322135471303"
+  annuity_factor: "99.999999999999999999999999996987458526322135471303"
+  residual_value_discounted: "0.0000000030125414736778645286921077739223820346978996491137"
+  discount_factor: "0"
+tolerance: "0.000000000000000001"
