@@ -79,6 +79,14 @@ def test_a_changed_error_or_diagnostic_or_leaf_stops() -> None:
     assert gone.outcome == gi.CHANGED and gone.other == ["value /x: 1 -> None"]
 
 
+def test_trailing_zeros_alone_are_reported_as_the_same_number() -> None:
+    found = gi.file_impact(
+        NAME, CASE, snapshot(**{"/npv": "10.0050"}), snapshot(**{"/npv": "10.005"})
+    )
+    assert found.outcome == gi.REWRITTEN and found.moved[0].units == 0
+    assert found.outcome not in gi.STOP
+
+
 def test_identical_and_new_files() -> None:
     same = snapshot(**{"/npv": "10.005"})
     assert gi.file_impact(NAME, CASE, same, same).outcome == gi.IDENTICAL

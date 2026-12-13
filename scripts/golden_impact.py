@@ -13,7 +13,8 @@ Read-only on the golden files: the script writes only into
   `scripts/contract_window.py`, the one implementation of that snapshot).
 - `compare` runs every golden case again and compares with `values-before.json`. A value that
   moved is measured in units of its last place and, when the golden file asserts it, against
-  the expected value and the tolerance of the file. The exit status is 1 when a value leaves
+  the expected value and the tolerance of the file. A value whose text changes while the
+  number does not (trailing zeros) is listed with 0 units. The exit status is 1 when a value leaves
   its tolerance, an error or a diagnostic changes, or a file of the baseline is missing (gate
   G1 of the tasks); digits that move inside a tolerance are listed and do not fail.
 - `compare --write` also writes `golden-impact.md`. The text from the heading
@@ -73,6 +74,7 @@ SCOPE_PREFIX = "analysis."
 
 IDENTICAL = "identical"
 INSIDE = "moved inside the tolerance"
+REWRITTEN = "same numbers, trailing zeros changed"
 UNASSERTED = "moved, value not asserted by the file"
 OUTSIDE = "outside the tolerance"
 CHANGED = "changed"
@@ -194,7 +196,9 @@ def file_impact(
         outcome = CHANGED
     elif any(m.within is False for m in moved):
         outcome = OUTSIDE
-    elif any(m.within for m in moved):
+    elif all(m.units == 0 for m in moved) and moved:
+        outcome = REWRITTEN
+    elif any(m.within for m in moved if m.units):
         outcome = INSIDE
     elif moved:
         outcome = UNASSERTED
@@ -263,7 +267,10 @@ def render(found: list[FileImpact]) -> str:
     """The generated part of `golden-impact.md`."""
     scope = [f for f in found if in_scope(f.name)]
     others = [f for f in found if not in_scope(f.name)]
-    counts = {o: sum(f.outcome == o for f in scope) for o in (IDENTICAL, INSIDE, UNASSERTED, NEW)}
+    counts = {
+        o: sum(f.outcome == o for f in scope)
+        for o in (IDENTICAL, REWRITTEN, INSIDE, UNASSERTED, NEW)
+    }
     stop = [f for f in found if f.outcome in STOP]
     lines = [
         "# SPEC-0015 — Golden impact",
