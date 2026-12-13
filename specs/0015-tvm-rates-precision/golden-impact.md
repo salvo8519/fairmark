@@ -1635,3 +1635,72 @@ The K that the methodology pages state is the one these tests print on the engin
 and T13. The constant 10^-6 of the direct-sum rule of plan section C is confirmed only if the
 last two rows then show no output outside R12: the sample holds distances of 0.9, 0.99, 1.01
 and 1.1 times the rule, where the closed form loses the most digits.
+
+## Callers of decision D13
+
+Written by hand by the `core-engineer` of task T7c on 2026-12-13, before any code of T8a. Read
+from the code of the branch at commit `4972070` by a search of `crates/fairmark-core/src` for
+`checked_powi`, `checked_powd`, `checked_powu`, `powi`, `powd`, `powu`, `checked_exp`,
+`checked_ln`, `exp`, `ln`, `log10` and `sqrt`, then by following each function to the methods
+that call it. Nothing was run: no building block exists yet, and no call site is switched by
+this task. The engine evidence is the repeated run of T8f.
+
+### Calls in a calculation path
+
+| Call of `rust_decimal` | Where | Function | Building block after | Class | Methods that reach it |
+| --- | --- | --- | --- | --- | --- |
+| `checked_powi` | `rates.rs:92` | `rates::pow`, whole exponent | `Exact::powi`, rounded once | 1 | through `rates::growth_factor` (`rates.rs:113`): `rates.convert`, the loans in form (a), `tvm.xirr` (solver grid), `series.project`; through `rates::inverse_pow` (`rates.rs:136`, `147`, `150`): `tvm.npv`, `tvm.irr`, `tvm.xnpv`, `tvm.xirr`, `loans.instalment`, `loans.amortisation_schedule`, `ratios.debt_service`, `tv.limited_horizon`; called directly: `tvm.mirr` (`tvm.rs:1214`, `1224`), `tvm::annuity_factor` (`tvm.rs:1421`), `tvm.annuity` (`tvm.rs:1491`), `tvm.future_value` (`tvm.rs:1724`) |
+| `checked_powd` | `rates.rs:94` | `rates::pow`, fractional exponent | `wide::pow` as `exp(e × ln b)` | 3 | `tvm.xnpv`, `tvm.xirr` (dated flows, exponent `m t`); `tvm.npv`, `tvm.irr`, `ratios.debt_service`, the annuity and loans callers only when a time or a number of periods is not whole, which their inputs do not allow |
+| `checked_exp` | `rates.rs:117` | `rates::growth_factor`, continuous | `wide::exp` | 3 | `rates.convert`; `loans.instalment`, `loans.amortisation_schedule`, `loans.number_of_instalments` in form (a) (`loans.rs:218`, `271`) |
+| `checked_exp` | `rates.rs:175` | `rates::discount_factor`, continuous | `wide::exp` | 3 | `tvm.xnpv` (`tvm.rs:955`, `989`), `tvm.xirr` (`tvm.rs:859`, `878`) |
+| `checked_ln`, `checked_exp` | `rates.rs:208`, `211` | `rates::equivalent_rate`, periodic target: the root `g^(1/m)` | `wide::pow` with exponent `1/m` | 3 | `rates.convert`; the three loans methods in form (a); `tvm.xirr` (solver grid, `tvm.rs:290`); `series.project` (`series.rs:373`, conversion `CompoundRoot`) |
+| `checked_ln` | `rates.rs:215` | `rates::equivalent_rate`, continuous target | `wide::ln` | 3 | `rates.convert`; the three loans methods in form (a) when the payment frequency maps to no periodic compounding (not reachable today: every frequency is periodic); `tvm.xirr` with continuous compounding (solver grid) |
+| `checked_ln` | `loans.rs:433` | `loans::ln_1p_over_x`, `|x|` of 0.01 or more | `wide::ln`, then the division rounded once | 3 | `loans.number_of_instalments` (`loans.rs:715`, `716`) |
+| `checked_ln`, `checked_exp` | `tvm.rs:1263`, `1266` | the root of `tvm::mirr` | `wide::pow` with exponent `1/n` | 3 | `tvm.mirr` |
+| `checked_powi` | `series.rs:383` | `series::convert`, conversion `CompoundPower` | `Exact::powi`, rounded once | 1 | `series.project` |
+| `checked_powi` | `series.rs:397` | `series::effective_annual` | `Exact::powi`, rounded once | 1 | `series.project` (`series.rs:671`, `746` to `749`) |
+| `sqrt` | `tvm.rs:634` | `tvm::period_discount_factors`, mid period | `Exact::sqrt`, with the factor of class 1 | 2 | `tvm.present_value` (`tvm.rs:704`); `dcf.fcff`, `dcf.fcfe` (`dcf/engine.rs:2213`) |
+| `sqrt` | `dcf/engine.rs:2262` | present value of a flow at mid period | `Exact::sqrt`, with the factor of class 1 | 2 | `dcf.fcff`, `dcf.fcfe` |
+| `sqrt` | `dcf/terminal.rs:1233` | discount factor of the terminal value at mid period | `Exact::sqrt`, with the factor of class 1 | 2 | `dcf.fcff`, `dcf.fcfe` |
+
+One more logarithm is in a calculation path without a call of `rust_decimal`: the series of
+`loans::ln_1p_over_x` for `|x|` below 0.01 (`loans.rs:436` onwards), written on `Decimal` and
+summed until a term vanishes. It is a second implementation of the logarithm and its loop ends
+on a remainder, so decision D13 and constitution I both ask it to move to `wide::ln` with the
+call of `loans.rs:433`. It reaches `loans.number_of_instalments` only.
+
+Calls in tests, not in a calculation path, listed so that the search of T19 can exempt them:
+`series.rs:924`, `loans.rs:1687`, `tvm.rs:2150`, `2195`, `2218` (`powi`),
+`dcf/terminal.rs:1848` (`sqrt`). `solver.rs:331` names a square root in a test of the root
+solver and calls none.
+
+### Methods reached, against the version table
+
+| Method | Reached through | In the table | Can its numbers move |
+| --- | --- | --- | --- |
+| `rates.convert`, `tvm.npv`, `tvm.present_value`, `tvm.xnpv`, `tvm.irr`, `tvm.xirr`, `dcf.fcff`, `dcf.fcfe`, `ratios.debt_service`, `tvm.annuity`, `tvm.future_value`, `tv.limited_horizon`, `loans.instalment`, `loans.amortisation_schedule` | the calls above, directly | yes, fourteen of the fifteen | yes |
+| `tv.compare` | `tv.limited_horizon` as a technique (`tv/compare.rs:430`) | yes, the fifteenth (decision D5) | yes, with its technique |
+| `dcf.fcff`, `dcf.fcfe` | also `tv.limited_horizon` as the terminal technique (`dcf/terminal.rs:1050`) | yes | yes |
+| `tvm.mirr` | `rates::pow` at `tvm.rs:1214` and `1224`; the root at `tvm.rs:1263` to `1266` | decision D15 | yes: the root is `exp(ln(ratio) / n)` of the library today, class 3 after; the present values of its negative flows become one rounding of class 1 |
+| `loans.number_of_instalments` | `loans::ln_1p_over_x` (`loans.rs:433` and its own series); form (a) through `rates::convert` | decision D15 | yes: both logarithms of the exact number of periods are series of the library or of `loans.rs` today |
+| `series.project` | `rates::equivalent_rate` at `series.rs:373`; `checked_powi` at `series.rs:383` and `397` | decision D15, "only if T8f shows a moved digit" | yes for the conversion `CompoundRoot`: the rate per period is `m × ((1 + g)^(1/m) − 1)`, computed as `exp(ln(1 + g) / m)` (`rates.rs:208` to `211`), a series of class 3 and not a power on an exact base. The two whole powers are exact today whenever they fit 28 decimal places and cannot move there |
+| `analysis.goal_seek`, `analysis.sensitivity`, `analysis.scenarios`, `analysis.tornado` | they run any method by its id | no (decision D4) | only as the result of the method they run, which carries its own version |
+
+No method outside the fifteen of the table and the three of decision D15 has a power, a root,
+an exponential or a logarithm in its calculation path. The other methods (`coc.*`, `dates.*`,
+`dcf.free_cash_flows`, `rates.real_nominal`, `ratios.capital_structure`, `ratios.covenants`,
+`ratios.liquidity`, `ratios.profitability`, `ratios.working_capital`, `statements.reorganise`,
+`tv.exit_multiple`, `tv.gordon`, `tv.h_model`, `tv.liquidation`, `tv.normalised_income`,
+`tv.value_driver`, `tvm.perpetuity`) call none of them and none of the functions above.
+
+### Candidates of the plan
+
+- `tvm.mirr`: confirmed. Its root and its two powers are on the list.
+- `loans.number_of_instalments`: confirmed, with one call more than the plan named (the series
+  of `ln_1p_over_x` below 0.01).
+- `series.project`: confirmed as a method whose numbers can move, for one conversion. The plan
+  recorded that it uses "the same powers on exact bases" and that T1 moved no digit; T1 ran the
+  first design, which left `ln` and `exp` to the library. With the wide arithmetic the root of
+  `CompoundRoot` is a different series, so a moved last digit is expected in T8f wherever a
+  stated annual rate is converted to a rate per period. Decision D15 already bumps the method
+  in that case; nothing is added to the list.

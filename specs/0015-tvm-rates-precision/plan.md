@@ -86,25 +86,35 @@ Result: every row of the spec's version table is confirmed. Two more callers wer
 routed through the shared function, which performs the same single division. T1 measured it: no
 digit changes in its 15 golden files.
 
-Calls of a power, a square root, `exp` or `ln` of `rust_decimal` in a calculation path, read
-from the code on 2026-12-13 (decision D13: one implementation, so each moves to the wide
-arithmetic). T7c confirms the list by a search and by running the engine, and adds the methods
-reached through an analysis or a technique.
+Calls of a power, a square root, `exp` or `ln` of `rust_decimal` in a calculation path
+(decision D13: one implementation, so each moves to the wide arithmetic). The table was read
+from the code on 2026-12-13 and confirmed by the search of task T7c the same day; the full
+list, with every method reached through a technique or an analysis, is the section "Callers
+of decision D13" of `golden-impact.md`.
 
-| Call | Where | Methods reached | In the version table |
-| --- | --- | --- | --- |
-| `checked_powi`, `checked_powd` in `rates::pow` | `rates.rs:92`, `94` | every method of section B and C; `tvm.mirr` (`tvm.rs:1214`, `1224`) | `tvm.mirr`: candidate of D13 |
-| `checked_exp` | `rates.rs:117`, `175` | `rates.convert`, `tvm.xnpv`, `tvm.xirr`, loans in form (a) | yes |
-| `checked_ln`, `checked_exp` in `rates::equivalent_rate` | `rates.rs:208` to `215` | `rates.convert`, loans in form (a) (`loans.number_of_instalments` included), the solver grid of `tvm.xirr`, `series.project` (`series.rs:373`) | `series.project` and `loans.number_of_instalments`: candidates of D13 |
-| `checked_ln` in `ln_1p_over_x` | `loans.rs:433` | `loans.number_of_instalments` | candidate of D13 |
-| `checked_ln`, `checked_exp` of the MIRR root | `tvm.rs:1263` to `1266` | `tvm.mirr` | candidate of D13 |
-| `checked_powi` | `series.rs:383`, `397` | `series.project` | candidate of D13 |
-| `sqrt` | `tvm.rs:634`, `dcf/engine.rs:2262`, `dcf/terminal.rs:1233` | `tvm.present_value`, `dcf.fcff`, `dcf.fcfe` | yes |
+| Call | Where | Building block after (class) | Methods reached | In the version table |
+| --- | --- | --- | --- | --- |
+| `checked_powi` in `rates::pow` | `rates.rs:92` | `Exact::powi`, rounded once (1) | every method of section B and C; `tvm.mirr` (`tvm.rs:1214`, `1224`) | yes; `tvm.mirr` by decision D15 |
+| `checked_powd` in `rates::pow` | `rates.rs:94` | `wide::pow`, `exp(e × ln b)` (3) | `tvm.xnpv`, `tvm.xirr` (dated flows) | yes |
+| `checked_exp` | `rates.rs:117`, `175` | `wide::exp` (3) | `rates.convert`, `tvm.xnpv`, `tvm.xirr`, loans in form (a) | yes; `loans.number_of_instalments` by decision D15 |
+| `checked_ln`, `checked_exp` in `rates::equivalent_rate` | `rates.rs:208` to `215` | `wide::pow` with exponent `1/m`, `wide::ln` (3) | `rates.convert`, loans in form (a) (`loans.number_of_instalments` included), the solver grid of `tvm.xirr` (`tvm.rs:290`), `series.project` (`series.rs:373`, conversion `CompoundRoot`) | yes; `series.project` and `loans.number_of_instalments` by decision D15 |
+| `checked_ln` in `ln_1p_over_x`, and the series the same function sums on `Decimal` below 0.01 | `loans.rs:433`, `436` onwards | `wide::ln`, then one rounding (3) | `loans.number_of_instalments` | decision D15 |
+| `checked_ln`, `checked_exp` of the MIRR root | `tvm.rs:1263` to `1266` | `wide::pow` with exponent `1/n` (3) | `tvm.mirr` | decision D15 |
+| `checked_powi` | `series.rs:383`, `397` | `Exact::powi`, rounded once (1) | `series.project` | decision D15 |
+| `sqrt` | `tvm.rs:634`, `dcf/engine.rs:2262`, `dcf/terminal.rs:1233` | `Exact::sqrt` with the factor of class 1 (2) | `tvm.present_value`, `dcf.fcff`, `dcf.fcfe` | yes |
 
-Candidates of D13 so far: `tvm.mirr`, `loans.number_of_instalments`, `series.project`. Until
-T7c is shown to the maintainer the version table reads "fifteen methods, plus the methods of
-D13, to be listed", and none of the three is touched. `tvm.mirr` then stops being the exception
-of R5: its present values of negative flows go through the shared function.
+Result of T7c: no method outside the fifteen of the table and the three of decision D15
+(`tvm.mirr`, `loans.number_of_instalments`, `series.project`) has such a call in its
+calculation path. Two points differ from what this plan had read:
+
+- `series.project` does not only use powers on exact bases. Its conversion `CompoundRoot`
+  takes the root `(1 + g)^(1/m)` through `rates::equivalent_rate`, a series of class 3, so a
+  moved last digit is expected in T8f. Decision D15 bumps the method in that case.
+- `loans::ln_1p_over_x` holds a second logarithm, a series on `Decimal` that stops when a term
+  vanishes. It moves to `wide::ln` with the call next to it (T8g).
+
+`tvm.mirr` stops being the exception of R5: its present values of negative flows go through
+the shared function.
 
 ### A. Rate domains (R1 to R4)
 - **One domain helper.** `rates::in_domain(rate, compounding) -> bool`: `rate > -m` compared on
@@ -419,11 +429,13 @@ bump writes `schemas/<method>/v<N+1>.json` and `v<N+1>.output.json` with `uv run
 | `loans.instalment` | 2 to 3 | T13 | unchanged | unchanged |
 | `loans.amortisation_schedule` | 2 to 3 | T13 | unchanged | unchanged |
 | `tv.compare` | 3 to 4 (decision D5) | T13 | unchanged | unchanged |
-| the methods of decision D13, to be listed by T7c (candidates: `tvm.mirr`, `loans.number_of_instalments`, `series.project`) | one bump each, after the maintainer has seen the list | T8g | unchanged | unchanged |
+| `tvm.mirr` | 2 to 3 (decisions D13 and D15) | T8g | unchanged | unchanged |
+| `loans.number_of_instalments` | 2 to 3 (decisions D13 and D15) | T8g | unchanged | unchanged |
+| `series.project` | 2 to 3, only if T8f shows a moved digit (decision D15; T7c expects one for the conversion `CompoundRoot`) | T8g | unchanged | unchanged |
 
-Fifteen methods, plus the methods of D13, to be listed. Not bumped: `tvm.perpetuity`,
-`rates.real_nominal`, `analysis.*` (decision D4), and any candidate of D13 that T7c shows
-cannot move. No method and no envelope version moves for the canonical text (ADR 0019 C7).
+Fifteen methods, plus the methods of decisions D13 and D15: seventeen, or eighteen with
+`series.project`. Not bumped: `tvm.perpetuity`, `rates.real_nominal`, `analysis.*` (decision
+D4), and `series.project` if T8f moves none of its digits. No method and no envelope version moves for the canonical text (ADR 0019 C7).
 Earlier snapshots are never edited. Golden files hold no method version, so a bump alone edits
 no golden file.
 

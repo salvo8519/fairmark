@@ -161,7 +161,7 @@ delivered; what ADR 0019 and decisions D9 to D14 change in the tests is T7b.
      formula or of a message, it asserts the canonical form.
   Done when: items 1 to 4 fail on the baseline for the reason they name; item 5 passes on the
   branch after the merge of #475; T4 is ticked with this task.
-- [ ] T7c Callers of a power, a root, the exponential and the logarithm [R15; D13]. Role:
+- [x] T7c Callers of a power, a root, the exponential and the logarithm [R15; D13]. Role:
   `core-engineer`. Before T8a; changes no code.
   Files: `specs/0015-tvm-rates-precision/golden-impact.md` (a section "Callers of decision
   D13"), the call table of `plan.md`.
