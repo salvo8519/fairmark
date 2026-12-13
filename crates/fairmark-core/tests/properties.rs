@@ -28,7 +28,7 @@ use fairmark_core::rates::{self, Compounding, ConvertInput, FisherDirection, Rea
 use fairmark_core::series;
 use fairmark_core::tvm::{
     self, AnnuityInput, AnnuityTiming, DatedCashFlow, FutureValueInput, IrrInput, MirrInput,
-    NpvInput, XirrInput, XnpvInput,
+    NpvInput, PeriodTiming, PresentValueInput, XirrInput, XnpvInput,
 };
 use fairmark_core::FairmarkError;
 use proptest::prelude::*;
@@ -1486,4 +1486,297 @@ fn series_rules_agree_with_each_other_and_with_dcf_stages() {
             Ok(())
         },
     );
+}
+
+// ---------------------------------------------------------------- SPEC-0015: present values
+
+/// The explain step labelled `label`, which must exist once.
+fn step<'a>(
+    ex: &'a fairmark_core::explain::Explain,
+    label: &str,
+) -> Result<&'a fairmark_core::explain::Step, TestCaseError> {
+    let mut found = ex.steps.iter().filter(|s| s.label == label);
+    match (found.next(), found.next()) {
+        (Some(step), None) => Ok(step),
+        _ => Err(TestCaseError::fail(format!(
+            "not exactly one step {label:?}"
+        ))),
+    }
+}
+
+/// SPEC-0015 R9: the step shows `amount` divided by its compounding factor, and its value is
+/// the present value the method returns.
+fn division_step(
+    ex: &fairmark_core::explain::Explain,
+    label: &str,
+    amount: Decimal,
+    present_value: Decimal,
+) -> TestCaseResult {
+    let step = step(ex, label)?;
+    prop_assert!(
+        step.formula.starts_with(&format!("{amount} / ")),
+        "{}: {:?} does not divide the amount {}",
+        label,
+        step.formula,
+        amount
+    );
+    prop_assert_eq!(step.value, present_value, "{}", label);
+    Ok(())
+}
+
+/// SPEC-0015 R9, AC11: the explain of `tvm.npv` shows each present value as the division
+/// performed, `CF / (1 + r)^t` with the numbers substituted.
+#[test]
+fn ac11_npv_steps_show_the_division() {
+    check(
+        "ac11_npv_steps_show_the_division",
+        64,
+        0x0015_1101,
+        (rate(), conventional_flows()),
+        |(r, flows)| {
+            let (out, ex) = tvm::npv(&NpvInput {
+                rate: r,
+                cash_flows: flows.clone(),
+            })
+            .map_err(|e| TestCaseError::fail(format!("npv failed: {e}")))?;
+            for (t, cf) in flows.iter().enumerate() {
+                let label = format!("Present value, t = {t}");
+                division_step(&ex, &label, *cf, out.present_values[t])?;
+                let formula = &step(&ex, &label)?.formula;
+                prop_assert_eq!(formula, &format!("{cf} / (1 + {r})^{t}"));
+            }
+            Ok(())
+        },
+    );
+}
+
+fn period_timing() -> impl Strategy<Value = PeriodTiming> {
+    prop_oneof![
+        Just(PeriodTiming::EndOfPeriod),
+        Just(PeriodTiming::MidPeriod),
+        Just(PeriodTiming::BeginningOfPeriod),
+    ]
+}
+
+/// SPEC-0015 R9, AC11: the explain of `tvm.present_value` shows each present value as the
+/// flow divided by its compounding factor, for one rate and for a rate per period, at every
+/// timing.
+#[test]
+fn ac11_present_value_steps_show_the_division() {
+    let rates_and_flows = prop::collection::vec((1i64..=2_500, -1_000_000i64..=1_000_000), 1..=12);
+    check(
+        "ac11_present_value_steps_show_the_division",
+        64,
+        0x0015_1102,
+        (rates_and_flows, period_timing(), any::<bool>()),
+        |(pairs, timing, flat)| {
+            let flows: Vec<Decimal> = pairs.iter().map(|(_, cf)| dec(*cf, 2)).collect();
+            let rates: Vec<Decimal> = pairs
+                .iter()
+                .map(|(r, _)| dec(if flat { pairs[0].0 } else { *r }, 4))
+                .collect();
+            let (out, ex) = tvm::present_value(&PresentValueInput {
+                cash_flows: flows.clone(),
+                rate: flat.then_some(rates[0]),
+                period_rates: (!flat).then(|| rates.clone()),
+                timing,
+            })
+            .map_err(|e| TestCaseError::fail(format!("present value failed: {e}")))?;
+            for (k, cf) in flows.iter().enumerate() {
+                let label = format!("Period {}: present value", k + 1);
+                division_step(&ex, &label, *cf, out.present_values[k])?;
+            }
+            Ok(())
+        },
+    );
+}
+
+/// SPEC-0015 R9, AC11: the explain of `tvm.xnpv` shows each present value as the amount
+/// divided by its compounding factor, for every compounding and day count.
+#[test]
+fn ac11_xnpv_steps_show_the_division() {
+    check(
+        "ac11_xnpv_steps_show_the_division",
+        64,
+        0x0015_1103,
+        (dated_case(), 1i64..=3_000),
+        |(case, r)| {
+            let r = dec(r, 4);
+            let (out, ex) = tvm::xnpv(&XnpvInput {
+                rate: r,
+                cash_flows: case.flows.clone(),
+                valuation_date: None,
+                day_count: Some(case.day_count),
+                compounding: Some(case.compounding),
+            })
+            .map_err(|e| TestCaseError::fail(format!("xnpv failed: {e}")))?;
+            let mut seen = std::collections::BTreeSet::new();
+            for (flow, value) in case.flows.iter().zip(&out.flows) {
+                // Two flows on one date share a label: the first is checked.
+                if !seen.insert(flow.date.to_string()) {
+                    continue;
+                }
+                let label = format!("Present value, {}", flow.date);
+                let first = ex.steps.iter().find(|s| s.label == label);
+                let first = first.ok_or_else(|| TestCaseError::fail(format!("no step {label}")))?;
+                prop_assert!(
+                    first.formula.starts_with(&format!("{} / ", flow.amount)),
+                    "{}: {:?} does not divide the amount",
+                    label,
+                    first.formula
+                );
+                prop_assert!(
+                    first.formula.contains(&r.to_string()),
+                    "{:?}",
+                    first.formula
+                );
+                prop_assert_eq!(first.value, value.present_value);
+            }
+            Ok(())
+        },
+    );
+}
+
+/// The value cases of a golden folder: (file name, input).
+fn golden_inputs(method: &str) -> Vec<(String, Value)> {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/golden")
+        .join(method);
+    let mut paths: Vec<_> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    paths.sort();
+    paths
+        .into_iter()
+        .filter_map(|path| {
+            let case: Value =
+                serde_norway::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            case.get("expect_error")
+                .is_none()
+                .then(|| (name, case["input"].clone()))
+        })
+        .collect()
+}
+
+/// The decimal at `pointer` of a result: compared as a number, never as text.
+fn decimal_at(result: &Value, pointer: &str) -> Decimal {
+    let text = result
+        .pointer(pointer)
+        .and_then(Value::as_str)
+        .unwrap_or_else(|| panic!("{pointer} missing in {result}"));
+    Decimal::from_str(text)
+        .or_else(|_| Decimal::from_scientific(text))
+        .unwrap_or_else(|_| panic!("{pointer}: {text} is not a decimal"))
+}
+
+/// SPEC-0015 R10, AC12: over the golden inputs of `tvm.irr`, `npv_at_irr` equals the `npv`
+/// of `tvm.npv` at the returned rate, exactly: the solver and the method evaluate one
+/// function.
+#[test]
+fn ac12_npv_at_irr_equals_npv_at_the_returned_rate_on_the_golden_inputs() {
+    let cases = golden_inputs("tvm.irr");
+    assert!(
+        cases.len() >= 2,
+        "the golden cases of tvm.irr were not found"
+    );
+    for (name, input) in cases {
+        let solved = fairmark_core::run("tvm.irr", &input.to_string()).unwrap();
+        let again = fairmark_core::run(
+            "tvm.npv",
+            &serde_json::json!({
+                "rate": solved["value"]["irr"], "cash_flows": input["cash_flows"]
+            })
+            .to_string(),
+        )
+        .unwrap();
+        assert_eq!(
+            decimal_at(&solved, "/value/npv_at_irr"),
+            decimal_at(&again, "/value/npv"),
+            "{name}"
+        );
+    }
+}
+
+/// SPEC-0015 R10, AC12: over the golden inputs of `tvm.xirr`, `xnpv_at_xirr` equals the
+/// `xnpv` of `tvm.xnpv` at the returned rate with the same flows, day count and compounding,
+/// exactly.
+#[test]
+fn ac12_xnpv_at_xirr_equals_xnpv_at_the_returned_rate_on_the_golden_inputs() {
+    let cases = golden_inputs("tvm.xirr");
+    assert!(
+        cases.len() >= 3,
+        "the golden cases of tvm.xirr were not found"
+    );
+    for (name, input) in cases {
+        let solved = fairmark_core::run("tvm.xirr", &input.to_string()).unwrap();
+        let mut dated = Map::new();
+        dated.insert("rate".to_owned(), solved["value"]["xirr"].clone());
+        for field in ["cash_flows", "day_count", "compounding"] {
+            if let Some(given) = input.get(field) {
+                dated.insert(field.to_owned(), given.clone());
+            }
+        }
+        let again = fairmark_core::run("tvm.xnpv", &Value::Object(dated).to_string()).unwrap();
+        assert_eq!(
+            decimal_at(&solved, "/value/xnpv_at_xirr"),
+            decimal_at(&again, "/value/xnpv"),
+            "{name}"
+        );
+    }
+}
+
+/// SPEC-0015 R7, AC9 (issue #302 item 1): a present value below the decimal precision is 0,
+/// its limit, with an explain step that says so, for continuous compounding as for annual
+/// compounding on the same dates; never `FM-E008`. With a rate of 10, the flow of 2199 is
+/// worth 1000 / e^2992 (continuous) or 1000 / 11^299.2 (annual) at 1900-01-01: both are far
+/// below 10^-28.
+#[test]
+fn ac9_a_present_value_below_the_precision_is_zero_with_an_explain_step() {
+    for compounding in ["continuous", "annual"] {
+        let input = serde_json::json!({
+            "rate": "10", "compounding": compounding,
+            "cash_flows": [
+                {"date": "1900-01-01", "amount": "-1000"},
+                {"date": "1901-01-01", "amount": "1000"},
+                {"date": "2199-01-01", "amount": "1000"}
+            ]
+        });
+        let out = fairmark_core::run("tvm.xnpv", &input.to_string())
+            .unwrap_or_else(|e| panic!("{compounding}: {} {e}", e.code()));
+        assert_eq!(
+            decimal_at(&out, "/value/flows/2/present_value"),
+            Decimal::ZERO,
+            "{compounding}"
+        );
+        let steps = out["explain"]["steps"].as_array().unwrap();
+        let said = steps.iter().any(|s| {
+            let label = s["label"].as_str().unwrap();
+            let formula = s["formula"].as_str().unwrap();
+            label.contains("2199-01-01")
+                && (label.contains("below the decimal precision")
+                    || formula.contains("below the decimal precision"))
+        });
+        assert!(
+            said,
+            "{compounding}: no step of the flow of 2199-01-01 says that its present value is \
+             below the decimal precision: {steps:#?}"
+        );
+        // The flow of 1901 is not below the precision: no such step for it.
+        assert!(
+            !steps.iter().any(|s| {
+                s["label"].as_str().unwrap().contains("1901-01-01")
+                    && (s["label"]
+                        .as_str()
+                        .unwrap()
+                        .contains("below the decimal precision")
+                        || s["formula"]
+                            .as_str()
+                            .unwrap()
+                            .contains("below the decimal precision"))
+            }),
+            "{compounding}: the flow of 1901-01-01 is reported below the precision"
+        );
+    }
 }

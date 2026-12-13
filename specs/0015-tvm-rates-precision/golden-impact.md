@@ -1545,3 +1545,72 @@ are the source of the golden values.
 
 When a later task runs `golden_impact.py compare --write`, the generated part of this file is
 replaced by the state of that commit; the tables of T1 stay in the history of the branch.
+
+### Bounds measured by T4 (decisions D7 and D8)
+
+Written by the `test-engineer` of task T4 on 2026-12-13. Measured on the engine before the
+change (the code of `da74a63`, unchanged by T2 to T7), against the 50-digit references
+`scripts/reference_time.py` and `scripts/reference_npv_irr.py`. To reproduce:
+`uv run pytest -s python/tests/test_reference_present_value.py`; each test prints its
+measurement. The samples are seeded (seed 15 and the five that follow); a bound holds for the
+sample drawn, not for every input.
+
+The bound of a family is the smallest K such that every present value of the sample is within
+max(K |PV|, 10^-28) of the 50-digit value: the form of R6, with K measured.
+
+| Family (decision D8) | Sample | K before the change | Ceiling the test asserts |
+| --- | --- | --- | --- |
+| Fractional times: `tvm.xnpv`, 1 to 12 compounding periods a year, 1 day to 40 years, rates -0.5 to 1 | 300 values | 3.09 × 10^-15 (four-monthly, rate 0.969, 13,804 days) | 10^-24: fails before the change |
+| Continuous compounding: `tvm.xnpv`, the factor between e^-60 and e^60 | 250 values | 2.37 × 10^-12 (rate 0.9909, 14,428 days) | 10^-24: fails before the change |
+| Mid-period timing: `tvm.present_value` and `dcf.fcff`, curves of 1 to 60 periods, rates -0.3 to 0.5 | 6,084 values | 6.52 × 10^-26 (`tvm.present_value`); `dcf.fcff` alone 6.3 × 10^-28 | 10^-24: holds before the change |
+| Series functions alone: reported discount factor of `tvm.xnpv` where the factor lies between 0.1 and 10 | 400 values | 9.43 × 10^-26 (monthly, rate 0.0461, 7,748 days) | 10^-24: holds before the change |
+
+How to read it:
+
+- The first two values are not the accuracy of the series functions. They are the double
+  rounding of issue #175: a present value far in time is the product of the amount and a
+  discount factor that holds few significant digits at 28 decimal places.
+- The fourth row is the floor: where the factor holds 27 significant digits or more, `powd`,
+  `exp` and `ln` leave a relative error of at most 9.4 × 10^-26 on this sample (continuous
+  compounding alone 3.3 × 10^-28, the square root of one period 2.1 × 10^-28). No present value
+  with a fractional time can be more accurate than this after the change.
+- **The bound that the methodology pages state (decision D8) is not known yet.** It is the K of
+  the first three rows on the engine after T10 and T11. The tests assert 10^-24, the constant
+  of R6, until then. After T10 and T11 the same command prints the three values; the task
+  that reads them replaces the ceilings in `D8_CEILING` and this table. A measured K above
+  10^-24 is a finding for the maintainer, not a ceiling to raise silently.
+
+Reported discount factors, R8 as decision D7 reads it (one unit of the last representable
+digit: the 28th decimal place below 1, the 28th significant digit from 1 up), whole periods
+only:
+
+| Factors of `tvm.present_value` | Sample | More than one unit away | Worst |
+| --- | --- | --- | --- |
+| Curves of 1 to 60 periods, rates 0.0001 to 0.5 (factors below 1), end of period | 4,131 factors | 140 | 1.69 units |
+| The same, beginning of period | 4,131 factors | 133 | 1.69 units |
+| Curves of 1 to 60 periods, rates -0.5 to -0.0001 (factors above 1), end of period | 4,593 factors | 123 | 3.06 units |
+| The same, beginning of period | 4,593 factors | 116 | 3.06 units |
+| 300 periods at 10%, end of period | 300 factors | 43 | 1.51 units |
+
+For the maintainer; nothing is decided here.
+
+1. **Rule 5 of plan section B and R8 cannot both hold.** Rule 5 keeps the order of the
+   baseline for the reported factors of a curve (1 divided by the base of each period in turn)
+   and claims the bound of R8, one unit. Measured on the baseline: about 3% of the factors of
+   a curve of up to 60 periods are more than one unit away, up to 3.06 units. The three
+   factors of `dcf.fcff` named above ("For the auditor") are exact at their last digit under
+   rule 5 and one unit off under the rule of the spike; neither rule meets one unit on every
+   factor. The tests `test_r8_reported_discount_factors_*` assert R8 as written and fail
+   before the change; with rule 5 as written they keep failing.
+2. **Rule 1 of plan section B and "no error that grows with t in one direction" (R6, AC8).**
+   At -2%, 100 / 0.98^t on the baseline has a signed relative error of -3.4 × 10^-29 a period,
+   always negative (-4.3 × 10^-26 at 1,200 periods). Rule 1 divides by the largest power of
+   the base that is at least 0.1, repeated: 0.98^113, which the library returns with 27
+   decimal places and a relative error of 3.7 × 10^-28. A model of rule 1 (that power from the
+   engine, the divisions at 28 significant digits in Python) gives -3.5 × 10^-30 a period,
+   negative for 95% of the horizons, -3.8 × 10^-27 at 1,200 periods: ten times slower than
+   the baseline, still in one direction. The model is not the implementation. The test
+   `test_ac8_signed_errors_at_a_negative_rate_do_not_grow_with_t` allows the average signed
+   error of the horizons 1,101 to 1,200 to differ from that of 1 to 100 by 10^-27 (the
+   baseline: 4.0 × 10^-26; the model: about 3.5 × 10^-27). AC8 gives no number for "do not
+   grow": the limit of 10^-27 is the reading of the test, to confirm or replace.

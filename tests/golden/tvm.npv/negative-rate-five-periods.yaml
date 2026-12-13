@@ -1,0 +1,25 @@
+# SPEC-0015 R5, R6, AC7 (issue #175): a negative rate over five periods.
+# Each present value is 100 / 0.98^t. The factors 0.98^t are exact, so every present value is
+# the correctly rounded quotient at 26 decimal places and their sum is the correctly rounded
+# total (the sum of the rounded quotients is 4.8 × 10^-27 from the exact total). The tolerance
+# is half a unit of the 26th decimal place. Before SPEC-0015 the method raised the rounded
+# reciprocal of 0.98 to the power t: the error grew with t, always with the same sign, and the
+# total was 5.5 units of the 26th decimal place off.
+method: tvm.npv
+description: "Six flows of 100 at -2%, t = 0 to 5: every present value and the total are correctly rounded, with no error that grows with t"
+source: >
+  Independent 50-digit reference, scripts/reference_npv_irr.py (npv and present_values,
+  CF_t / (1 + r)^t in Python decimal; `python scripts/reference_npv_irr.py --check` recomputes
+  this file): NPV = 631.45808537724308723416684199471225176263142262068.
+input:
+  rate: "-0.02"
+  cash_flows: ["100", "100", "100", "100", "100", "100"]
+expect:
+  npv: "631.45808537724308723416684199471225176263142262068"
+  /present_values/0: "100"
+  /present_values/1: "102.04081632653061224489795918367346938775510204082"
+  /present_values/2: "104.12328196584756351520199916701374427321949187838"
+  /present_values/3: "106.24824690392608521959387670103443293185662436570"
+  /present_values/4: "108.41657847339396450978967010309636013454757588337"
+  /present_values/5: "110.62916170754486174468333683989424503525262845241"
+tolerance: "0.000000000000000000000000005"

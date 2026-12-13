@@ -1,0 +1,21 @@
+# SPEC-0015 R5, R6, AC7 (issue #175): the DCF engine and `tvm.npv` return the same correctly
+# rounded values for the same flows and rate (tvm.npv/rounded-once-15-percent, where the first
+# flow, 0, occurs at t = 0). The tolerance is half a unit of the 26th decimal place.
+method: dcf.fcff
+description: "Five FCFF of 120, 135, 150, 160, 170 and a WACC of 15%, no terminal value: every present value and the total are correctly rounded, the same values as tvm.npv/rounded-once-15-percent"
+source: >
+  Independent 50-digit reference, scripts/reference_dcf.py (Python decimal, written from
+  SPEC-0001 Decision 24 and R19 to R22, sharing no code with the engine); the same digits as
+  scripts/reference_npv_irr.py for tvm.npv/rounded-once-15-percent.
+input:
+  stages: [{"flows": ["120", "135", "150", "160", "170"]}]
+  wacc: "0.15"
+expect:
+  /pv_explicit_period: "481.05522033241547257503212616232540745575554317102"
+  /value_of_operations: "481.05522033241547257503212616232540745575554317102"
+  /periods/0/present_value: "104.34782608695652173913043478260869565217391304348"
+  /periods/1/present_value: "102.07939508506616257088846880907372400756143667297"
+  /periods/2/present_value: "98.627434864798224706172433631955288896194624804800"
+  /periods/3/present_value: "91.480519294885309872391822499204905642847188224742"
+  /periods/4/present_value: "84.520045000709253686448966439482793256978380425033"
+tolerance: "0.000000000000000000000000005"
