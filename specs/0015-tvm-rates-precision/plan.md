@@ -100,18 +100,43 @@ pointers and `expected` are contract.
 | R2: base not representable | the rate; with its compounding field when given (`/from`, `/compounding`) | `` `/rate` is {rate}: it is greater than -{m}, as {m} compounding periods a year require, but 1 + rate / {m} is smaller than a decimal can hold (28 decimal places) `` | `a rate whose base 1 + rate / {m} is at least 10^-28` | `raise the rate: its distance from -{m} is below the precision of a decimal` |
 | R4: growth over one year rounds to 0 | the given rate; with `/from` (`rates.convert`) or `/compounding` (loans) | `` `/rate` is {rate} with {from}: its growth over one year is smaller than a decimal can hold (28 decimal places), so the equivalent rate with {to} would reach the bound of its domain only through the finite precision `` | `a rate whose growth over one year is at least 10^-28` | `raise the rate: no equivalent rate with {to} can be represented for it` |
 
-Current outcome of the AC5 inputs, to be measured by T1 and written here before T8:
+Current outcome of the AC5 inputs, measured by T1 on the baseline (commit `da74a63`, engine
+built from unchanged code, 2026-12-13):
 
 | Input | Outcome on `main` (measured by T1) | Outcome after |
 | --- | --- | --- |
-| `rates.convert`, continuous rate -100 to monthly | to measure | `FM-E008` at `/rate`, `pointers` `/rate`, `/from` |
-| `loans.instalment`, form (a), continuous rate -100, annual payments | to measure | `FM-E008` at `/rate`, `pointers` `/rate`, `/compounding` |
-| the same two with a continuous rate of -65 | to measure | as above |
+| `rates.convert`, continuous rate -100 to monthly | `FM-E008`, no pointer, `pointers` empty, "arithmetic overflow while computing exponential" | `FM-E008` at `/rate`, `pointers` `/rate`, `/from` |
+| `loans.instalment`, form (a), continuous rate -100, annual payments | `FM-E008` at `/rate`, `pointers` `/rate`, `/compounding`, "arithmetic overflow while computing exponential" | `FM-E008` at `/rate`, `pointers` `/rate`, `/compounding` |
+| `rates.convert`, continuous rate -65 to monthly | a value, no error: `rate` -11.944300933996646653291079083, `annual_growth_factor` 0.0000000000000000000000000001 | as above |
+| `loans.instalment`, form (a), continuous rate -65, annual payments | `FM-E008`, no pointer, "arithmetic overflow while computing power" (the periodic rate is -0.9999999999999999999999999999, inside its domain) | as above |
+| `rates.convert`, continuous rate -66 to monthly (added by T1) | `FM-E008`, no pointer, "arithmetic overflow while computing rate conversion" (`checked_ln` of a growth of 0) | not stated by the plan |
+| `loans.instalment`, form (a), continuous rate -66, annual payments (added by T1) | `FM-E012`, no pointer, "periodic rate at or below -1 after a valid rate conversion" | not stated by the plan |
 
-The rate -65 is added because of what the code shows: `growth_factor` computes $e^{r}$ with
-`checked_exp` (`rates.rs:115` to `118`). For a rate of -100 that call may already fail (an
-`FM-E008` without pointer), so the `FM-E012` of the spec would be reached only where $e^{r}$
-rounds to 0 while the call succeeds, about -65. This is a reading, not a measurement.
+The loan input of the measurement: principal 1000, 5 instalments, ordinary, `payment_frequency`
+`annual`. Before the measurement this plan read from the code that a rate of -100 would fail in
+`checked_exp` and that the `FM-E012` of the spec would be reached at about -65. The measurement
+confirms the first part and corrects the second:
+
+- At -100 `checked_exp` fails (`rates.rs:115` to `118`), so the `FM-E012` of the spec is not
+  reached there, as read. For the loans the `FM-E008` already carries `/rate` and
+  `/compounding`; for `rates.convert` it carries no pointer.
+- At -65 the growth $e^{-65} \approx 6.0 \times 10^{-29}$ rounds to $10^{-28}$, not to 0:
+  `rates.convert` returns a rate for every target (to annual:
+  -0.9999999999999999999999999999), and the loans fail later, in a power. The condition of R4,
+  "the growth over one year rounds to 0", does not hold at -65.
+- The growth rounds to 0 while `checked_exp` succeeds at -66 only, among the integer rates:
+  `rates.convert` to annual returns the boundary rate -1 with `annual_growth_factor` 0, to
+  monthly it returns the `FM-E008` of `checked_ln`, and the loans return `FM-E012`. From -67
+  down every case is the `FM-E008` of the exponential, as at -100.
+
+Consequence for T2 and T9, for the maintainer (nothing is decided here): the column "Outcome
+after" says "as above" for -65, and the `expected` text of R4 is "a rate whose growth over one
+year is at least 10^-28". The growth at -65, as the engine holds it, is exactly $10^{-28}$, so
+that text accepts -65 while the column refuses it. Either -66 replaces -65 in AC5 and in the
+tests, or R4 refuses a growth whose exact value is below $10^{-28}$ whatever its rounding, which
+needs a test on the rate and not on the rounded growth. At -100 and below, R4 as written (the
+growth "rounds to 0") is not the condition met: the exponential fails first, and the report of
+R4 has to be attached to that failure too.
 
 ### B. One present value function (R5 to R10)
 New module `crates/fairmark-core/src/present_value.rs`, `pub(crate)`. It is the only place of
