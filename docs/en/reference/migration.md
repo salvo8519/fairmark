@@ -76,7 +76,7 @@ needs to remove them.
   it: a client validating against the new schemas and the engine now accept the same strings.
 - Under the standard format, a decimal string with a comma or with more than one point
   (`"1.000,5"`, `"1.000.000"`) is `FM-E001` `type` at its pointer. The `fix` gives the value
-  rewritten (`write 1000.5 for 1.000,5`) and names the Italian number format.
+  rewritten (`write 1000.5 for "1.000,5"`) and names the Italian number format.
 - Under the standard format, a decimal string of an amount field written as one Italian
   thousands group (`"12.500"`, `"1.000"`) is read as written (12.5, 1) and raises the new
   warning `FM-W018`, which gives the Italian reading (12500, 1000). A rate, a beta, a multiple,
@@ -139,9 +139,18 @@ What to change: pass `Decimal` values or strings for amounts and rates. See
   `analysis.sensitivity` and `analysis.scenarios`. The enumeration of every code is in
   `schemas/codes/v1.json`; the envelope does not refer to a fixed list, so a client still
   accepts a code it does not know.
+- Every decimal of a result and of an error report has one
+  [canonical text](../concepts/audit-trail.md#one-text-for-a-decimal): no trailing zeros, no
+  decimal point for a whole number, zero written `0`. A result of envelope version 1 wrote the
+  scale its last operation left (`906.250000`, `0.090`, `71.00`); the numbers are the same. No
+  schema and no method version changes for it: the canonical text matches the pattern every
+  output schema already publishes. Warning `FM-W001` and the fix of a refused decimal string
+  now quote the text sent between double quotes.
 
 What to change: a client that checks `meta.envelope_version` accepts `2`. A client that
-validates results uses `schemas/envelope/v2.json`.
+validates results uses `schemas/envelope/v2.json`. A client that compares results as text (a
+snapshot, a hash of the JSON, `fairmark verify` on a stored result) stores its results again
+once; a client that shows amounts with a fixed number of decimals formats them itself.
 
 ### Code catalogue
 

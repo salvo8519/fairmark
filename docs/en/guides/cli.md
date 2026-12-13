@@ -43,7 +43,9 @@ whose `expected` lists every known code; a code of the other kind, such as
 format. `fairmark verify` takes no option: it reads the input again in the format the saved
 result records in `meta.number_format`, so a result computed with `--number-format it` is
 verified with `it`. A result of envelope version 1 records no format and is read in the
-standard format.
+standard format. The value is compared as text: a result stored before decimals had one
+[canonical text](../concepts/audit-trail.md#one-text-for-a-decimal) may hold the same numbers
+with trailing zeros and then does not verify; run it again and store the new result.
 
 Example input:
 

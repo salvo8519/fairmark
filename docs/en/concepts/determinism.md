@@ -10,7 +10,8 @@ the contract; CI enforces it on every commit.
    significant digits). No `f32`/`f64` appears in any calculation path.
 2. **Exact parsing.** JSON numbers are parsed directly into decimals (`arbitrary_precision`),
    never through binary floating point. Outputs serialize decimals as strings so that no
-   consumer (JavaScript, spreadsheets) silently loses precision. A value with more digits than
+   consumer (JavaScript, spreadsheets) silently loses precision, each in one
+   [canonical text](audit-trail.md#one-text-for-a-decimal): equal numbers have equal texts. A value with more digits than
    a decimal holds (more than 28 decimal places) is rounded half away from zero as it is read,
    and the result says so with warning `FM-W001` in `diagnostics.warnings`, at the field's
    pointer, with the value given and the value used (see the
@@ -29,7 +30,8 @@ the contract; CI enforces it on every commit.
    the default written out have the same hash and the same value. One default is reported
    but not written into the input: the net financial position of `dcf.fcff` (zero, with a
    warning), because a net financial position given as zero carries no warning.
-   `fairmark verify` re-runs a saved result and checks hash and value.
+   `fairmark verify` re-runs a saved result and checks hash and value; the value is compared
+   as text, in its [canonical text](audit-trail.md#one-text-for-a-decimal).
 7. **Numerical versioning.** If any golden case changes result for the same input, the PR
    carries the `numerical-change` label, bumps `method_version` and a commit trailer
    `Numerical-change: <method> v<N> -> v<N+1>`, which the generated CHANGELOG lists first.

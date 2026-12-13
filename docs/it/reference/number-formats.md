@@ -1,6 +1,6 @@
 ---
 source: reference/number-formats.md
-source_hash: 057726a55c89
+source_hash: 85f7a3651168
 ---
 # Formati numerici
 
@@ -26,11 +26,11 @@ dichiarare il formato una volta per esecuzione:
   importo il risultato porta l'avvertenza `FM-W018` con la lettura italiana (12500), e una
   stringa con la virgola decimale o con più punti (`"1.000,5"`) è rifiutata con `FM-E001`
   `type`, la cui correzione riporta il valore riscritto nel formato standard
-  (`write 1000.5 for 1.000,5`);
+  (`write 1000.5 for "1.000,5"`);
 - con `it`, `"12.500"` vale 12500 e `"1.000,5"` vale 1000,5, letti senza avvertenze. Una
   stringa fuori dalla grammatica italiana (`"1,000.5"`, `"0.095"`, `"1e-3"`) è rifiutata con
   `FM-E001` `type` al suo pointer; `expected` indica la forma italiana e la correzione riscrive
-  il valore (`write 0,095 for 0.095`).
+  il valore (`write "0,095" for "0.095"`).
 
 La regola del motore è "rifiutare, avvertire o accettare" (ADR 0014 G7.1): una stringa
 certamente sbagliata nel formato dichiarato è rifiutata con una correzione, una valida ma

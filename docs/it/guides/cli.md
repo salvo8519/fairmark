@@ -1,6 +1,6 @@
 ---
 source: guides/cli.md
-source_hash: 938063e1583b
+source_hash: a1976ac65c24
 ---
 # Riga di comando
 
@@ -49,7 +49,11 @@ dell'altro tipo, come `fairmark codes --errors FM-W001`, termina con `1` e `FM-E
 `fairmark verify` non accetta opzioni: rilegge l'input nel formato che il risultato salvato
 registra in `meta.number_format`, quindi un risultato calcolato con `--number-format it` è
 verificato con `it`. Un risultato della versione 1 dell'envelope non registra alcun formato ed è
-letto nel formato standard.
+letto nel formato standard. Il valore è confrontato come testo: un risultato salvato prima che i
+decimali avessero un solo
+[testo canonico](../concepts/audit-trail.md#un-solo-testo-per-un-decimale) può contenere gli
+stessi numeri con zeri finali e allora non risulta verificato; va rieseguito e salvato di
+nuovo.
 
 Esempio di input:
 

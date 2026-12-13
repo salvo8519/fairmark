@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: 266bf02bf495
+source_hash: f6af2d727dd8
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -85,7 +85,7 @@ deve più rimuoverli.
   stesse stringhe.
 - Con il formato standard, una stringa decimale con una virgola o con più di un punto
   (`"1.000,5"`, `"1.000.000"`) è `FM-E001` `type` al suo pointer. Il `fix` riporta il valore
-  riscritto (`write 1000.5 for 1.000,5`) e indica il formato numerico italiano.
+  riscritto (`write 1000.5 for "1.000,5"`) e indica il formato numerico italiano.
 - Con il formato standard, una stringa decimale di un campo di importo scritta come un solo
   gruppo di migliaia italiano (`"12.500"`, `"1.000"`) è letta come è scritta (12,5, 1) e genera
   la nuova avvertenza `FM-W018`, che riporta la lettura italiana (12500, 1000). Un tasso, un
@@ -152,9 +152,20 @@ avvertenza](warnings.md).
   `analysis.sensitivity` e `analysis.scenarios`. L'enumerazione di tutti i codici è in
   `schemas/codes/v1.json`; l'envelope non rimanda a un elenco fisso, quindi un client accetta
   comunque un codice che non conosce.
+- Ogni decimale di un risultato e di un report di errore ha un solo
+  [testo canonico](../concepts/audit-trail.md#un-solo-testo-per-un-decimale): nessuno zero
+  finale, nessun punto decimale per un numero intero, lo zero scritto `0`. Un risultato della
+  versione 1 dell'envelope scriveva la scala lasciata dalla sua ultima operazione
+  (`906.250000`, `0.090`, `71.00`); i numeri sono gli stessi. Nessuno schema e nessuna versione
+  di metodo cambia per questo: il testo canonico rispetta il pattern che ogni schema di output
+  già pubblica. L'avvertenza `FM-W001` e la correzione (`fix`) di una stringa decimale rifiutata
+  ora citano il testo inviato tra virgolette doppie.
 
 Cosa cambiare: un client che controlla `meta.envelope_version` accetta `2`. Un client che valida
-i risultati usa `schemas/envelope/v2.json`.
+i risultati usa `schemas/envelope/v2.json`. Un client che confronta i risultati come testo (uno
+snapshot, un hash del JSON, `fairmark verify` su un risultato salvato) salva di nuovo i suoi
+risultati una volta; un client che mostra gli importi con un numero fisso di decimali li
+formatta da sé.
 
 ### Catalogo dei codici
 

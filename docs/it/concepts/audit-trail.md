@@ -1,6 +1,6 @@
 ---
 source: concepts/audit-trail.md
-source_hash: 93b37272ec08
+source_hash: 8159c6ca24af
 ---
 # La tracciabilità del calcolo (audit trail)
 
@@ -14,7 +14,7 @@ dell'envelope 2):
   "explain": {
     "formula": "Value of operations = Σ FCFF_k × DF_k + TV_N × DF_TV; ...",
     "conventions": ["timing: end of period (flow k discounted at t = k)", "..."],
-    "steps": [ { "label": "Period 1: discount factor", "formula": "1 / (1 + 0.10)", "value": "0.909…" } ]
+    "steps": [ { "label": "Period 1: discount factor", "formula": "1 / (1 + 0.1)", "value": "0.909…" } ]
   },
   "diagnostics": { "not_computed": [], "warnings": [], "checks": [] },
   "meta": { "engine_version": "…", "envelope_version": 2, "method_version": "4", "method_status": "preview",
@@ -23,7 +23,8 @@ dell'envelope 2):
 }
 ```
 
-- **`value`** contiene i risultati, esatti, come stringhe decimali. Il suo JSON Schema
+- **`value`** contiene i risultati, esatti, come stringhe decimali, ciascuna nel suo
+  [testo canonico](#un-solo-testo-per-un-decimale). Il suo JSON Schema
   documenta ogni campo con la sua unità (`fairmark schema <metodo> --output`,
   `fm.output_schema(metodo)`); in Python `result.value` è decodificato in base a esso: ogni
   decimale diventa un `Decimal`, mentre etichette, id, versioni, puntatori e messaggi restano
@@ -88,3 +89,41 @@ Le etichette dei passaggi sono in inglese, perché fanno parte dell'output del m
 Python, `result.steps`, `result.conventions`, `result.diagnostics` e `result.meta` contengono la
 stessa traccia come dati, con `result.not_computed`, `result.warnings`, `result.checks` e
 `result.defaults_applied` come elenchi.
+
+## Un solo testo per un decimale
+
+Ogni decimale che il motore scrive, in un risultato o in un report di errore, ha un solo testo
+canonico (ADR 0019):
+
+- nessuno zero finale dopo il punto decimale: `906.25`, mai `906.250000`;
+- nessun punto decimale per un numero intero: `96`, mai `96.0`;
+- lo zero è `0`, senza segno, qualunque sia il calcolo che lo ha prodotto;
+- uno zero prima del punto (`0.5`, mai `.5`) e mai un esponente, un `+`, un separatore delle
+  migliaia o un simbolo di valuta.
+
+Come pattern: `^-?(0|[1-9]\d*)(\.\d*[1-9])?$`. Due numeri uguali hanno lo stesso testo e due
+testi diversi sono due numeri diversi, quindi due risultati si possono confrontare come testo:
+in un test di snapshot, in un hash del JSON, in un confronto testuale di un file di audit.
+
+La regola vale ovunque nell'output: `value`, il `value`, la `formula` e la `label` di ogni
+passaggio, `explain.formula`, `explain.conventions`, `diagnostics`, `meta.defaults_applied`, le
+celle di un'analisi, e `message`, `expected` e `fix` di un report di errore. Ne consegue che:
+
+- **La scala non porta informazione.** Un importo arrotondato al centesimo è scritto `100.5`,
+  non `100.50`. Che sia stato arrotondato, e come, lo dicono la convenzione e l'input che lo ha
+  chiesto. La presentazione con un numero fisso di decimali spetta al client.
+- **Decimale o intero lo dice lo schema, mai il testo.** Un campo decimale è una stringa, anche
+  quando il suo valore è intero (`"96"`); un numero di periodi o di iterazioni è un numero JSON.
+- **Un input mostrato di nuovo è il numero letto.** Un tasso inviato come `"0.050"` compare
+  come `0.05` in una formula, in un output che lo ripete e in un messaggio. Il testo inviato dal
+  chiamante compare solo come citazione, tra virgolette doppie e carattere per carattere, dove
+  un messaggio riporta ciò che è stato inviato: il valore dato dell'avvertenza `FM-W001`, la
+  stringa di `FM-W018`, una stringa rifiutata.
+- **Nessun numero cambia.** Il testo canonico è applicato quando il risultato lascia il
+  motore, mai a un valore dentro un calcolo.
+
+Due limiti. `solved_input` di [`analysis.goal_seek`](../methods/analysis-goal-seek.md) è un
+input da rieseguire, non un risultato: conserva i decimali di `base_input` come li ha scritti il
+chiamante. E `fairmark verify` confronta il `value` salvato con quello nuovo come testo: un
+risultato salvato da 0.1.0-alpha.1 i cui decimali avevano zeri finali contiene gli stessi
+numeri e non risulta verificato; va rieseguito e salvato di nuovo una volta.
