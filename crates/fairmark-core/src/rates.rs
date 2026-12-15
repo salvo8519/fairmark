@@ -434,6 +434,7 @@ impl Method for RealNominal {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::wide::{self, Exact, Rounded};
     use std::str::FromStr;
 
     fn d(s: &str) -> Decimal {
@@ -526,8 +527,10 @@ mod tests {
         assert_eq!(
             ex.conventions,
             [
-                "from: bimonthly compounding (every two months, 6 periods a year)",
-                "to: four-monthly compounding (every four months, 3 periods a year)",
+                "from: bimonthly compounding (every two months, 6 periods a year)".to_owned(),
+                "to: four-monthly compounding (every four months, 3 periods a year)".to_owned(),
+                wide::ROUNDING_CONVENTION.to_owned(),
+                wide::series_convention(),
             ]
         );
     }
@@ -626,5 +629,173 @@ mod tests {
     #[test]
     fn rate_below_minus_m_is_rejected() {
         assert!(growth_factor(d("-1"), Compounding::Annual, d("1")).is_err());
+    }
+
+    // ------------------------------------------------------------ SPEC-0015 T8g, decision D13
+    //
+    // The powers, exponentials and logarithms of this module against the vectors of the
+    // independent reference `scripts/reference_wide.py` (integers and `decimal` of Python,
+    // 50 digits and more). Each value of `series.txt` is followed by the decimal next to it
+    // towards zero, the one away from zero and the nearest; each value of `rational.txt` is
+    // the one rounding of the exact value.
+
+    const RATIONAL: &str = include_str!("../tests/fixtures/wide/rational.txt");
+    const SERIES: &str = include_str!("../tests/fixtures/wide/series.txt");
+
+    /// The lines of a fixture whose first word is `kind`, split in words.
+    fn lines<'a>(text: &'a str, kind: &str) -> Vec<Vec<&'a str>> {
+        text.lines()
+            .map(|line| line.split_whitespace().collect::<Vec<_>>())
+            .filter(|words| words.first() == Some(&kind))
+            .collect()
+    }
+
+    /// The one rounding written by the reference: `below` is 0, `beyond` is no decimal.
+    fn rounded(text: &str) -> Option<Decimal> {
+        match text {
+            "below" => Some(Decimal::ZERO),
+            "beyond" => None,
+            value => Some(d(value)),
+        }
+    }
+
+    /// Class 3 (decision D11): the result is one of the two decimals next to the exact value,
+    /// within one unit of the last representable digit; beyond the range it is `FM-E008`.
+    fn assert_within_one_unit(what: &str, got: Result<Decimal>, toward: &str, away: &str) {
+        match (rounded(toward), rounded(away)) {
+            (Some(toward), Some(away)) => {
+                let got = got.unwrap_or_else(|e| panic!("{what}: {e}"));
+                assert!(
+                    got == toward || got == away,
+                    "{what}: {got}, not one of the neighbours {toward} and {away}"
+                );
+            }
+            (Some(toward), None) => {
+                // Only the neighbour towards zero is a decimal: the result is that one or
+                // beyond the range.
+                if let Ok(got) = got {
+                    assert_eq!(got, toward, "{what}");
+                }
+            }
+            _ => assert!(
+                matches!(&got, Err(e) if e.code() == "FM-E008"),
+                "{what}: {got:?}, expected FM-E008 beyond the range"
+            ),
+        }
+    }
+
+    /// Class 1: `rates::pow` with a whole exponent is the one rounding of the exact power.
+    #[test]
+    fn t8g_a_whole_power_is_the_one_rounding_of_the_exact_power() {
+        let mut checked = 0;
+        for words in lines(RATIONAL, "power") {
+            let [_, rate, "1", n, expected] = words[..] else {
+                continue;
+            };
+            let base = Decimal::ONE + d(rate);
+            if base - Decimal::ONE != d(rate) {
+                continue;
+            }
+            let got = pow(base, d(n));
+            match rounded(expected) {
+                Some(value) => assert_eq!(got.unwrap(), value, "{base}^{n}"),
+                None => assert_eq!(got.unwrap_err().code(), "FM-E008", "{base}^{n}"),
+            }
+            // A negative exponent is the reciprocal of the exact power, rounded once.
+            let reciprocal = Exact::one().div(&Exact::of(base).powi(n.parse().unwrap()));
+            if let Some(Rounded::Value(value)) = reciprocal.map(|r| r.round()) {
+                assert_eq!(pow(base, -d(n)).unwrap(), value, "{base}^-{n}");
+            }
+            checked += 1;
+        }
+        assert!(checked >= 40, "only {checked} powers checked");
+    }
+
+    /// Class 3: `rates::pow` with an exponent that is not whole, `exp(e × ln b)`.
+    #[test]
+    fn t8g_a_fractional_power_is_within_one_unit() {
+        let mut checked = 0;
+        for words in lines(SERIES, "pow") {
+            let [_, base, numerator, denominator, toward, away, _] = words[..] else {
+                continue;
+            };
+            if denominator == "1" {
+                continue;
+            }
+            // Only exponents that a decimal holds exactly (a denominator of 2s and 5s).
+            let exponent = d(numerator) / d(denominator);
+            if exponent * d(denominator) != d(numerator) {
+                continue;
+            }
+            let what = format!("{base}^({numerator}/{denominator})");
+            assert_within_one_unit(&what, pow(d(base), exponent), toward, away);
+            checked += 1;
+        }
+        assert!(checked >= 30, "only {checked} powers checked");
+    }
+
+    /// Class 3: the continuous growth `e^(r t)` and discount factor `e^(−r t)`.
+    #[test]
+    fn t8g_continuous_growth_and_discount_factors_are_within_one_unit() {
+        let mut checked = 0;
+        for words in lines(SERIES, "exp") {
+            let [_, x, toward, away, _] = words[..] else {
+                continue;
+            };
+            let growth = growth_factor(d(x), Compounding::Continuous, Decimal::ONE);
+            assert_within_one_unit(&format!("e^{x}"), growth, toward, away);
+            let discount = discount_factor(-d(x), Compounding::Continuous, Decimal::ONE);
+            assert_within_one_unit(&format!("e^-(-{x})"), discount, toward, away);
+            checked += 1;
+        }
+        assert!(checked >= 200, "only {checked} exponentials checked");
+    }
+
+    /// Class 3: the conversion to a continuous rate is `ln g`.
+    #[test]
+    fn t8g_a_conversion_to_a_continuous_rate_is_within_one_unit_of_the_logarithm() {
+        let mut checked = 0;
+        for words in lines(SERIES, "ln") {
+            let [_, x, toward, away, _] = words[..] else {
+                continue;
+            };
+            let rate = d(x) - Decimal::ONE;
+            if rate + Decimal::ONE != d(x) || rate <= -Decimal::ONE {
+                continue;
+            }
+            let got = equivalent_rate(rate, Compounding::Annual, Compounding::Continuous);
+            assert_within_one_unit(&format!("ln {x}"), got, toward, away);
+            checked += 1;
+        }
+        assert!(checked >= 200, "only {checked} logarithms checked");
+    }
+
+    /// The arithmetic a conversion uses is stated in its conventions (constitution II).
+    #[test]
+    fn t8g_a_conversion_states_the_arithmetic_it_uses() {
+        let conventions = |from, to| {
+            convert(&ConvertInput {
+                rate: d("0.0735"),
+                from,
+                to,
+            })
+            .unwrap()
+            .1
+            .conventions
+        };
+        let rounding = wide::ROUNDING_CONVENTION.to_owned();
+        let series = wide::series_convention();
+        // A power of the period base, then a root.
+        let both = conventions(Compounding::Monthly, Compounding::Quarterly);
+        assert!(both.contains(&rounding) && both.contains(&series), "{both:?}");
+        // A power only: the annual target needs no root.
+        let power = conventions(Compounding::Monthly, Compounding::Annual);
+        assert!(power.contains(&rounding) && !power.contains(&series), "{power:?}");
+        // An exponential, then a logarithm or a root.
+        let continuous = conventions(Compounding::Continuous, Compounding::Annual);
+        assert!(continuous.contains(&series), "{continuous:?}");
+        // No conversion, no arithmetic.
+        let none = conventions(Compounding::Annual, Compounding::Annual);
+        assert!(!none.contains(&rounding) && !none.contains(&series), "{none:?}");
     }
 }

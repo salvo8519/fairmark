@@ -3883,12 +3883,14 @@ mod tests {
         );
     }
 
-    /// SPEC-0015 R15, AC17 (decisions D4, D5): the fifteen methods of the version table move
-    /// exactly one version each, `tv.compare` included; the methods the spec names as
-    /// unchanged, `series.project` and the analyses keep theirs. The registry and
-    /// `schemas/index.json` agree, and the index keeps the earlier version of each.
+    /// SPEC-0015 R15, AC17 (decisions D4, D5, D13, D15): the fifteen methods of the version
+    /// table move exactly one version each, `tv.compare` included, and so do the three
+    /// methods of decision D13 (`tvm.mirr`, `loans.number_of_instalments`, `series.project`,
+    /// whose digits task T8f saw move); the methods the spec names as unchanged and the
+    /// analyses keep theirs. The registry and `schemas/index.json` agree, and the index keeps
+    /// the earlier version of each.
     #[test]
-    fn spec_0015_moves_fifteen_methods_one_version_each() {
+    fn spec_0015_moves_eighteen_methods_one_version_each() {
         let moved = [
             ("rates.convert", "2", "3"),
             ("tvm.npv", "3", "4"),
@@ -3905,19 +3907,20 @@ mod tests {
             ("ratios.debt_service", "4", "5"),
             ("loans.instalment", "2", "3"),
             ("loans.amortisation_schedule", "2", "3"),
+            // Decision D13, the list of task T7c approved by decision D15.
+            ("loans.number_of_instalments", "2", "3"),
+            ("tvm.mirr", "2", "3"),
+            ("series.project", "2", "3"),
         ];
         let kept = [
-            ("loans.number_of_instalments", "2"),
-            ("tvm.mirr", "2"),
             ("tvm.perpetuity", "2"),
             ("rates.real_nominal", "2"),
-            ("series.project", "2"),
             ("analysis.goal_seek", "3"),
             ("analysis.scenarios", "3"),
             ("analysis.sensitivity", "3"),
             ("analysis.tornado", "3"),
         ];
-        assert_eq!(moved.len(), 15);
+        assert_eq!(moved.len(), 18);
         let index = snapshot("index.json");
         let mut failures = Vec::new();
         let mut check = |id: &str, earlier: Option<&str>, expected: &str| {

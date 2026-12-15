@@ -1080,20 +1080,16 @@ fn t8d_width_terms_and_constant_are_fixed_and_reported() {
 
 #[test]
 fn t8d_a_result_reports_the_wide_arithmetic_only_once_a_method_uses_it() {
-    // Constitution IX: a result states only what the engine did. No method calls the building
-    // blocks before the call sites move (SPEC-0015 T8g to T13), so `meta.arithmetic` is the
-    // text of `main`. The task that moves the first call site switches it to
-    // `wide::arithmetic()` and turns this assertion into an equality with that text.
+    // Constitution IX: a result states the arithmetic of the engine. From SPEC-0015 T8g on,
+    // the methods call the building blocks of `wide.rs`, and `meta.arithmetic` of every
+    // result is `wide::arithmetic()`: the tie rule of the one rounding, the working width and
+    // the numbers of terms of the series.
     let out = fairmark_core::run(
         "rates.real_nominal",
         r#"{"rate": "0.05", "inflation": "0.02", "direction": "to_real"}"#,
     )
     .expect("a result");
-    assert_eq!(
-        out["meta"]["arithmetic"],
-        "decimal, 96-bit mantissa (28-29 significant digits)"
-    );
-    assert_ne!(out["meta"]["arithmetic"], wide::arithmetic());
+    assert_eq!(out["meta"]["arithmetic"], wide::arithmetic());
 }
 
 #[test]

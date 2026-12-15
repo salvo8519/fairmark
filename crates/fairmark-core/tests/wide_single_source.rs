@@ -14,9 +14,9 @@
 //! the operations of `wide.rs`, which bear the same names, are exempted as a whole and named
 //! with the reason. Calls in the unit tests of a module compute no result and are not read.
 //! A logarithm or a power written by hand on `Decimal` calls none of these methods and is
-//! not seen: the series of `loans::ln_1p_over_x` below 0.01 is one, listed by task T7c and
-//! moved with the call next to it (T8g); the search for others is on the review checklist
-//! of AC6 (task T19).
+//! not seen: the series of `loans::ln_1p_over_x` below 0.01 was one, listed by task T7c and
+//! removed by task T8g with the call next to it; the search for others is on the review
+//! checklist of AC6 (task T19).
 
 use std::path::{Path, PathBuf};
 
@@ -40,25 +40,7 @@ const EXEMPT_FILES: [(&str, &str); 4] = [
 
 /// Functions that still call `rust_decimal`, by file, with the task of SPEC-0015 that moves
 /// them (the list of task T7c, `golden-impact.md`, "Callers of decision D13").
-const NOT_YET_MIGRATED: [(&str, &str, &str); 11] = [
-    ("rates.rs", "pow", "T8g: `rates::pow` calls `wide`"),
-    (
-        "rates.rs",
-        "growth_factor",
-        "T9: continuous growth, `wide::exp`",
-    ),
-    (
-        "rates.rs",
-        "discount_factor",
-        "T10: continuous discounting, the shared function",
-    ),
-    (
-        "rates.rs",
-        "equivalent_rate",
-        "T9: `wide::pow` and `wide::ln`",
-    ),
-    ("loans.rs", "ln_1p_over_x", "T8g: `wide::ln`"),
-    ("tvm.rs", "mirr", "T8g: the root of `tvm.mirr`, `wide::pow`"),
+const NOT_YET_MIGRATED: [(&str, &str, &str); 3] = [
     (
         "tvm.rs",
         "period_discount_factors",
@@ -74,8 +56,6 @@ const NOT_YET_MIGRATED: [(&str, &str, &str); 11] = [
         "discount",
         "T11: the curve of the shared function",
     ),
-    ("series.rs", "convert", "T8g: `Exact::powi`"),
-    ("series.rs", "effective_annual", "T8g: `Exact::powi`"),
 ];
 
 fn source_files(dir: &Path, out: &mut Vec<PathBuf>) {
