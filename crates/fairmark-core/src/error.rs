@@ -9,6 +9,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::diagnostics::pointer_cmp;
+use crate::num::text;
 
 /// Every failure the engine can report. Nothing is ever silently defaulted.
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
@@ -19,10 +20,18 @@ pub enum FairmarkError {
     #[error("the cash flow series is empty")]
     EmptyCashFlows,
 
-    #[error("rate out of range (got {0}): one plus the rate per period, or per compounding period, must be positive")]
+    #[error(
+        "rate out of range (got {}): one plus the rate per period, or per compounding period, \
+         must be positive",
+        text(.0)
+    )]
     RateOutOfRange(Decimal),
 
-    #[error("terminal growth ({growth}) must be lower than the discount rate ({rate})")]
+    #[error(
+        "terminal growth ({}) must be lower than the discount rate ({})",
+        text(.growth),
+        text(.rate)
+    )]
     GrowthNotBelowRate { growth: Decimal, rate: Decimal },
 
     #[error(
@@ -95,10 +104,12 @@ pub enum FairmarkError {
     BalloonOutOfRange(String),
 
     #[error(
-        "`instalment` ({instalment}) never repays the loan: it must be greater than 0 and \
-         than the interest of the first period ({interest}), which is periodic rate × principal \
+        "`instalment` ({}) never repays the loan: it must be greater than 0 and \
+         than the interest of the first period ({}), which is periodic rate × principal \
          for payments in arrears and periodic rate × principal / (1 + periodic rate) for \
-         payments in advance; raise `instalment`"
+         payments in advance; raise `instalment`",
+        text(.instalment),
+        text(.interest)
     )]
     LoanNeverRepaid {
         instalment: Decimal,
@@ -112,9 +123,10 @@ pub enum FairmarkError {
     RoundingTooCoarse(String),
 
     #[error(
-        "`{field}`{} is {rate}: a rate must be greater than -1 (-100%); rates are decimal \
-         fractions, 10% is 0.10{}",
+        "`{field}`{} is {}: a rate must be greater than -1 (-100%); rates are decimal \
+         fractions, 10% is 0.1{}",
         converted_note(.converted_with),
+        text(.rate),
         inflation_fix(.converted_with)
     )]
     DiscountRateOutOfRange {
@@ -132,7 +144,8 @@ pub enum FairmarkError {
         "`{field}` is {rate}: with {periods_per_year} compounding periods a year, the rate per \
          compounding period ({rate} / {periods_per_year}) must be greater than -1 (-100%), so \
          the rate must be greater than -{periods_per_year}; rates are decimal fractions, 10% is \
-         0.10"
+         0.1",
+        rate = text(.rate)
     )]
     CompoundedRateOutOfRange {
         /// JSON pointer of the rate as given.
@@ -145,7 +158,7 @@ pub enum FairmarkError {
     /// A `guess` of `tvm.irr` or `tvm.xirr` outside the domain of the rate (issue #190): the
     /// rule of the rate, then how to correct the guess.
     #[error(
-        "{}; give a `guess` near the expected rate, or leave out `guess` to use the default 0.10",
+        "{}; give a `guess` near the expected rate, or leave out `guess` to use the default 0.1",
         guess_rule(*.guess, *.periods_per_year)
     )]
     GuessOutOfRange {
@@ -155,10 +168,12 @@ pub enum FairmarkError {
     },
 
     #[error(
-        "`{growth_field}` ({growth}) must be lower than the discount rate `{rate_field}`{} \
-         ({rate}): a perpetual growth at or above the rate has no finite value; lower the \
+        "`{growth_field}` ({}) must be lower than the discount rate `{rate_field}`{} \
+         ({}): a perpetual growth at or above the rate has no finite value; lower the \
          growth or check the rate{}",
+        text(.growth),
         converted_note(.converted_with),
+        text(.rate),
         inflation_fix(.converted_with)
     )]
     GrowthNotBelowTerminalRate {
@@ -203,7 +218,7 @@ pub enum FairmarkError {
     /// so that every `Result` of the engine stays small.
     #[error(
         "statements do not reconcile: {} is {}, while {} is {} (difference {}); {}",
-        .0.left_name, .0.left, .0.right_name, .0.right, .0.difference, .0.fix
+        .0.left_name, text(.0.left), .0.right_name, text(.0.right), text(.0.difference), .0.fix
     )]
     StatementsDoNotReconcile(Box<Reconciliation>),
 

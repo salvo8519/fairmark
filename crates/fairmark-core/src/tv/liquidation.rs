@@ -10,7 +10,7 @@ use super::{
 use crate::error::Result;
 use crate::explain::Explain;
 use crate::method::Method;
-use crate::num::{add, sub};
+use crate::num::{add, sub, text};
 
 /// Input of `tv.liquidation`.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -65,7 +65,8 @@ fn check_lines(field: &str, lines: &[Line], errors: &mut Vec<FieldError>) {
             errors.push(on(format!("{field}/{i}/value"))(
                 domain(format!(
                     "{field} '{}' cannot be negative (got {})",
-                    line.label, line.value
+                    line.label,
+                    text(line.value)
                 ))
                 .reads([format!("/{field}/{i}/label")]),
             ));
@@ -84,7 +85,8 @@ pub(crate) fn check(input: &LiquidationInput) -> Checked {
     let tax = input.tax_on_gains;
     if tax < Decimal::ZERO {
         errors.push(on("tax_on_gains")(domain(format!(
-            "the tax on gains cannot be negative (got {tax})"
+            "the tax on gains cannot be negative (got {tax})",
+            tax = text(tax)
         ))));
     }
     check_lines("assets", &input.assets, &mut errors);
@@ -101,7 +103,7 @@ fn total(ex: &mut Explain, group: &str, lines: &[Line]) -> Result<Decimal> {
     for line in lines {
         ex.step(format!("{group}: {}", line.label), "given", line.value);
         sum = add(sum, line.value)?;
-        terms.push(line.value.to_string());
+        terms.push(text(line.value).to_string());
     }
     let formula = if terms.is_empty() {
         "no lines".to_owned()
@@ -140,7 +142,13 @@ pub fn liquidation(input: &LiquidationInput) -> Result<(LiquidationOutput, Expla
     let tv = sub(sub(sub(a, l)?, c)?, tax)?;
     ex.step(
         "Net liquidation value at N",
-        format!("{a} − {l} − {c} − {tax}"),
+        format!(
+            "{a} − {l} − {c} − {tax}",
+            a = text(a),
+            l = text(l),
+            c = text(c),
+            tax = text(tax)
+        ),
         tv,
     );
     Ok((

@@ -1,6 +1,6 @@
 ---
 source: methods/dcf-fcff.md
-source_hash: bebe4b938405
+source_hash: bd5b8c7e1378
 ---
 # DCF, flussi di cassa operativi (`dcf.fcff`)
 
@@ -251,7 +251,7 @@ r = fm.dcf.fcff(
     timing="end_of_period",
     terminal=fm.dcf.gordon("0.01", first_flow="last_flow_grown"),
 )
-print(r.periods[0]["rate_used"])  # (1 + 0.10) / (1 + 0.02) − 1 = 0.07843137...
+print(r.periods[0]["rate_used"])  # (1 + 0.1) / (1 + 0.02) − 1 = 0.07843137...
 print(r.terminal["rate"])  # lo stesso tasso reale per il valore terminale
 print(r.value["terms"]["perpetual_growth_other_terms"])  # 1.01 × 1.02 − 1 = 0.0302 nominale
 print(r.value_of_operations)  # 1573.18265943050768644554905...
@@ -412,8 +412,8 @@ r = fm.dcf.fcff(
     timing="end_of_period",
     terminal=fm.dcf.exit_multiple("7.5", "ebitda", 410, next_flow=260),
 )
-print(r.terminal["technique"], r.terminal["terminal_value"])  # tv.exit_multiple 3075.0
-print(r.terminal["output"]["implied_growth"])  # 0.10 − 260 / 3075 = 0.01544...
+print(r.terminal["technique"], r.terminal["terminal_value"])  # tv.exit_multiple 3075
+print(r.terminal["output"]["implied_growth"])  # 0.1 − 260 / 3075 = 0.01544...
 ```
 
 ## Input

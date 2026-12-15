@@ -18,6 +18,7 @@
 //! missing, is not tested with the code `missing_input`, never breached; a denominator given
 //! zero or negative gives the outcome of `if_denominator_not_positive` whatever the numerator.
 
+use crate::num::text;
 use std::cmp::Ordering;
 
 use rust_decimal::Decimal;
@@ -627,7 +628,8 @@ fn test(i: usize, c: &Covenant, ex: &mut Explain) -> (CovenantResult, Missing) {
     ex.convention(format!(
         "{label}: passes when the tested value {} {threshold} ({})",
         op.symbol(),
-        op.describe()
+        op.describe(),
+        threshold = text(threshold)
     ));
     let rule_name = match rule {
         IfDenominatorNotPositive::Breached => "breached",
@@ -693,7 +695,8 @@ fn test(i: usize, c: &Covenant, ex: &mut Explain) -> (CovenantResult, Missing) {
         } else {
             format!(
                 "denominator is negative ({d}): {}",
-                c.denominator.definition
+                c.denominator.definition,
+                d = text(d)
             )
         };
         let relative = RatioValue::undefined(format!("no tested value: {reason}"));
@@ -747,7 +750,11 @@ fn test(i: usize, c: &Covenant, ex: &mut Explain) -> (CovenantResult, Missing) {
     };
     ex.step(
         format!("{label}: tested value"),
-        format!("numerator / denominator = {n} / {d}"),
+        format!(
+            "numerator / denominator = {n} / {d}",
+            n = text(n),
+            d = text(d)
+        ),
         unrounded,
     );
     let (value, value_unrounded) = match c.rounding {
@@ -766,7 +773,10 @@ fn test(i: usize, c: &Covenant, ex: &mut Explain) -> (CovenantResult, Missing) {
                     "{n} / {d} ({unrounded}) rounded to {} decimal places, {}, from the exact \
                      quotient",
                     r.decimal_places,
-                    r.mode.name()
+                    r.mode.name(),
+                    n = text(n),
+                    d = text(d),
+                    unrounded = text(unrounded)
                 ),
                 rounded,
             );
@@ -776,12 +786,20 @@ fn test(i: usize, c: &Covenant, ex: &mut Explain) -> (CovenantResult, Missing) {
     let (headroom, formula) = if op.is_maximum() {
         (
             num::sub(threshold, value),
-            format!("threshold − tested value = {threshold} − {value}"),
+            format!(
+                "threshold − tested value = {threshold} − {value}",
+                threshold = text(threshold),
+                value = text(value)
+            ),
         )
     } else {
         (
             num::sub(value, threshold),
-            format!("tested value − threshold = {value} − {threshold}"),
+            format!(
+                "tested value − threshold = {value} − {threshold}",
+                value = text(value),
+                threshold = text(threshold)
+            ),
         )
     };
     let Ok(headroom) = headroom else {
@@ -802,13 +820,18 @@ fn test(i: usize, c: &Covenant, ex: &mut Explain) -> (CovenantResult, Missing) {
             &relative_label,
             format!(
                 "threshold is negative ({threshold}); the relative headroom on a negative \
-                 threshold is not specified"
+                 threshold is not specified",
+                threshold = text(threshold)
             ),
         )
     } else if let Ok(relative) = num::div(headroom, threshold) {
         ex.step(
             relative_label,
-            format!("headroom / threshold = {headroom} / {threshold}"),
+            format!(
+                "headroom / threshold = {headroom} / {threshold}",
+                headroom = text(headroom),
+                threshold = text(threshold)
+            ),
             relative,
         );
         RatioValue::defined(relative)
@@ -823,10 +846,13 @@ fn test(i: usize, c: &Covenant, ex: &mut Explain) -> (CovenantResult, Missing) {
     // The decision, exact: on numerator − threshold × denominator (denominator positive), or on
     // the rounded value, which is exact, against the threshold.
     let (order, compared) = match value_unrounded {
-        None => (exact_cmp(n, threshold, d), format!("{n} / {d}")),
+        None => (
+            exact_cmp(n, threshold, d),
+            format!("{n} / {d}", n = text(n), d = text(d)),
+        ),
         Some(_) => (
             value.cmp(&threshold),
-            format!("rounded tested value {value}"),
+            format!("rounded tested value {value}", value = text(value)),
         ),
     };
     let passed = op.passes(order);
@@ -839,7 +865,8 @@ fn test(i: usize, c: &Covenant, ex: &mut Explain) -> (CovenantResult, Missing) {
         format!("{label}: outcome"),
         format!(
             "{verdict} ({compared} {} {threshold} is {passed}, decided exactly)",
-            op.name()
+            op.name(),
+            threshold = text(threshold)
         ),
         value,
     );
@@ -855,7 +882,7 @@ fn test(i: usize, c: &Covenant, ex: &mut Explain) -> (CovenantResult, Missing) {
         let shown = if shown_side == Ordering::Equal {
             "rounds to 0".to_owned()
         } else {
-            format!("({headroom}) has the other sign")
+            format!("({headroom}) has the other sign", headroom = text(headroom))
         };
         let note = format!(
             "displayed headroom {shown} at 28 significant digits; the exact comparison decides \
@@ -1452,7 +1479,7 @@ mod tests {
         assert_eq!(rounding.value, dec("3.50"));
         assert_eq!(
             step(&format!("{third}: outcome")).formula,
-            "passed (rounded tested value 3.50 at_most 3.50 is true, decided exactly)"
+            "passed (rounded tested value 3.5 at_most 3.5 is true, decided exactly)"
         );
         assert_eq!(
             step("covenant 4, net leverage (2026-12-31): outcome").formula,

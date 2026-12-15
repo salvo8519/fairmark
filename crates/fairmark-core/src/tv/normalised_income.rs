@@ -12,7 +12,7 @@ use super::{
 use crate::error::Result;
 use crate::explain::Explain;
 use crate::method::Method;
-use crate::num::{div, sub};
+use crate::num::{div, sub, text};
 
 /// Input of `tv.normalised_income`.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -84,7 +84,8 @@ pub(crate) fn check(input: &NormalisedIncomeInput) -> Checked {
     let rate_valid = i > Decimal::ZERO;
     if !rate_valid {
         errors.push(on("capitalisation_rate")(domain(format!(
-            "the capitalisation_rate must be greater than 0 (got {i})"
+            "the capitalisation_rate must be greater than 0 (got {i})",
+            i = text(i)
         ))));
     }
     let g = input.growth.unwrap_or_default();
@@ -109,7 +110,10 @@ pub fn normalised_income(
     let g = input.growth.unwrap_or_default();
     let mut ex = Explain::new("TV_N = R / i; R / (i − g) with growth");
     ex.convention(NOT_DISCOUNTED);
-    ex.convention(format!("capitalisation rate {i} per period (given)"));
+    ex.convention(format!(
+        "capitalisation rate {i} per period (given)",
+        i = text(i)
+    ));
     ex.convention(match input.basis {
         TerminalBasis::Enterprise => {
             "basis: enterprise (declared): an operating income, the terminal value is an \
@@ -123,15 +127,29 @@ pub fn normalised_income(
         None => {
             ex.convention("no growth: R / i (default)");
             let tv = div(income, i)?;
-            ex.step("Terminal value at N", format!("{income} / {i}"), tv);
+            ex.step(
+                "Terminal value at N",
+                format!("{income} / {i}", income = text(income), i = text(i)),
+                tv,
+            );
             tv
         }
         Some(g) => {
             ex.convention(format!(
-                "income grows by {g} per period (given): R / (i − g)"
+                "income grows by {g} per period (given): R / (i − g)",
+                g = text(g)
             ));
             let tv = div(income, sub(i, g)?)?;
-            ex.step("Terminal value at N", format!("{income} / ({i} − {g})"), tv);
+            ex.step(
+                "Terminal value at N",
+                format!(
+                    "{income} / ({i} − {g})",
+                    income = text(income),
+                    i = text(i),
+                    g = text(g)
+                ),
+                tv,
+            );
             tv
         }
     };

@@ -60,7 +60,8 @@ enum Command {
         warnings: bool,
     },
     /// Re-run a saved result's input, read in the number format the result records
-    /// (`meta.number_format`), and check the hash and value match.
+    /// (`meta.number_format`), and check the hash and value match; the decimals of the saved
+    /// value are compared in their canonical text, so trailing zeros do not matter.
     Verify {
         /// Result file produced by `fairmark run`.
         result: String,
@@ -192,7 +193,14 @@ fn dispatch(cmd: Command) -> Result<serde_json::Value, serde_json::Value> {
             let text = read_input(Some(&input)).map_err(io_error)?;
             let fresh = fairmark_core::run_with(&method, &text, &options).map_err(core)?;
             let same_hash = saved["meta"]["input_hash"] == fresh["meta"]["input_hash"];
-            let same_value = saved["value"] == fresh["value"];
+            // The stored value is compared in its canonical text, which the core writes
+            // (ADR 0019): a result stored with the scale an earlier engine left, such as
+            // `750.01008000`, holds the same number as `750.01008`. Only the fields the
+            // output schema types as decimals are rewritten; every other text is compared
+            // as it is stored.
+            let mut stored = saved["value"].clone();
+            fairmark_core::canonical_value(&method, &mut stored).map_err(core)?;
+            let same_value = stored == fresh["value"];
             let report = json!({
                 "verified": same_hash && same_value,
                 "same_input_hash": same_hash,

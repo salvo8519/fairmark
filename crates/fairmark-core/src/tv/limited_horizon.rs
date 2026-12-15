@@ -11,7 +11,7 @@ use super::{
 use crate::error::{FairmarkError, Result};
 use crate::explain::Explain;
 use crate::method::Method;
-use crate::num::{add, mul, one_plus};
+use crate::num::{add, mul, one_plus, text};
 use crate::rates;
 use crate::tvm::{annuity_factor, AnnuityTiming, MAX_PERIODS};
 
@@ -108,9 +108,12 @@ pub(crate) fn check(input: &LimitedHorizonInput) -> Checked {
     let g = input.growth.unwrap_or_default();
     if g <= -Decimal::ONE {
         errors.push(on("growth")(
-            FairmarkError::InvalidInput(format!("growth must be greater than -1 (got {g})"))
-                .because(crate::error::Reason::Range)
-                .expected(["a growth greater than -1 (-100%)"]),
+            FairmarkError::InvalidInput(format!(
+                "growth must be greater than -1 (got {g})",
+                g = text(g)
+            ))
+            .because(crate::error::Reason::Range)
+            .expected(["a growth greater than -1 (-100%)"]),
         ));
     }
     checked(errors)
@@ -138,12 +141,12 @@ pub fn limited_horizon(input: &LimitedHorizonInput) -> Result<(LimitedHorizonOut
     ));
     let g = input.growth.unwrap_or_default();
     ex.convention(match input.growth {
-        Some(g) => format!("flow grows by {g} per period (given)"),
+        Some(g) => format!("flow grows by {g} per period (given)", g = text(g)),
         None => "flow grows by 0 per period (default: constant flow)".to_owned(),
     });
     let rv = input.residual_value.unwrap_or_default();
     ex.convention(match input.residual_value {
-        Some(rv) => format!("residual value at N + {n}: {rv} (given)"),
+        Some(rv) => format!("residual value at N + {n}: {rv} (given)", rv = text(rv)),
         None => format!("residual value at N + {n}: 0 (default)"),
     });
     rate_convention(&mut ex, r);
@@ -151,19 +154,27 @@ pub fn limited_horizon(input: &LimitedHorizonInput) -> Result<(LimitedHorizonOut
     let flows = mul(cf, factor)?;
     ex.step(
         "Value at N of the flows N + 1 to N + n",
-        format!("{cf} × {factor}"),
+        format!("{cf} × {factor}", cf = text(cf), factor = text(factor)),
         flows,
     );
     let df = rates::inverse_pow(one_plus(r)?, Decimal::from(n))?;
     ex.step(
         "Discount factor from N + n to N",
-        format!("(1 + {r})^−{n}"),
+        format!("(1 + {r})^−{n}", r = text(r)),
         df,
     );
     let rv_n = mul(rv, df)?;
-    ex.step("Residual value at N", format!("{rv} × {df}"), rv_n);
+    ex.step(
+        "Residual value at N",
+        format!("{rv} × {df}", rv = text(rv), df = text(df)),
+        rv_n,
+    );
     let tv = add(flows, rv_n)?;
-    ex.step("Terminal value at N", format!("{flows} + {rv_n}"), tv);
+    ex.step(
+        "Terminal value at N",
+        format!("{flows} + {rv_n}", flows = text(flows), rv_n = text(rv_n)),
+        tv,
+    );
     let cap = check_growth_cap(&mut ex, "growth", g, input.growth_cap);
     Ok((
         LimitedHorizonOutput {

@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::{FairmarkError, Found, Reason, Result};
 use crate::explain::Explain;
 use crate::method::Method;
-use crate::num::{add, mul, sub};
+use crate::num::{add, mul, sub, text};
 
 /// A signed, labelled amount added to the free cash flow of a period.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -237,9 +237,9 @@ fn invalid(msg: impl Into<String>) -> FairmarkError {
 /// unambiguously.
 fn term(v: Decimal) -> String {
     if v < Decimal::ZERO {
-        format!("({v})")
+        format!("({})", text(v))
     } else {
-        v.to_string()
+        text(v).to_string()
     }
 }
 
@@ -247,7 +247,8 @@ fn check_tax_rate(t: Decimal, pointer: &str) -> Result<()> {
     if t < Decimal::ZERO || t >= Decimal::ONE {
         return Err(invalid(format!(
             "`{pointer}` must be at least 0 and below 1, as a decimal fraction (got {t}); \
-             write 24% as 0.24"
+             write 24% as 0.24",
+            t = text(t)
         ))
         .at(pointer, Reason::Range)
         .expected(["a decimal fraction at least 0 and below 1"]));
@@ -262,7 +263,8 @@ fn check_not_negative(value: Decimal, at: &Location, index: usize, field: &str) 
             "{} must be zero or more (got {value}); enter disposals and other inflows in `{}` \
              with a positive sign",
             at.field(index, field)?,
-            at.pointer(index, "other_adjustments")
+            at.pointer(index, "other_adjustments"),
+            value = text(value)
         ))
         .at(at.pointer(index, field), Reason::Sign)
         .expected(["zero or more"]));
@@ -573,7 +575,8 @@ pub fn build_up(
     match taxes {
         Taxes::Rate(t, treatment) => {
             ex.convention(format!(
-                "tax form: rate on EBIT, taxes on EBIT_t = {t} × EBIT_t"
+                "tax form: rate on EBIT, taxes on EBIT_t = {t} × EBIT_t",
+                t = text(t)
             ));
             ex.convention(match treatment {
                 NegativeEbit::Credit => {
@@ -601,7 +604,8 @@ pub fn build_up(
         (Taxes::Rate(_, NegativeEbit::Credit), Some(t)) => {
             ex.convention(format!(
                 "interest tax shield at the tax rate on EBIT {t}: shield = {t} × interest, \
-                 interest after taxes = interest − shield, whatever the sign of EBIT"
+                 interest after taxes = interest − shield, whatever the sign of EBIT",
+                t = text(t)
             ));
         }
         (Taxes::Rate(_, NegativeEbit::Zero), Some(t)) => {
@@ -609,14 +613,16 @@ pub fn build_up(
                 "interest tax shield at the tax rate on EBIT {t}, limited to the taxable income \
                  available (treatment zero): shield = {t} × min(interest, max(EBIT, 0)), so the \
                  taxes never fall below zero; zero in a period with a negative EBIT, where the \
-                 interest is subtracted in full, as in the net-income route"
+                 interest is subtracted in full, as in the net-income route",
+                t = text(t)
             ));
         }
         (Taxes::Amounts, Some(t)) => {
             ex.convention(format!(
                 "interest tax shield at the separate interest tax rate {t}: shield = {t} × \
                  interest, interest after taxes = interest − shield, whatever the given operating \
-                 taxes; when they are lower than the shield, the shield implies a tax credit"
+                 taxes; when they are lower than the shield, the shield implies a tax credit",
+                t = text(t)
             ));
         }
         _ => {}
@@ -648,7 +654,7 @@ pub fn build_up(
                     let tax = mul(t, ebit)?;
                     ex.step(
                         format!("Taxes on EBIT, period {n}"),
-                        format!("{t} × {}", term(ebit)),
+                        format!("{t} × {}", term(ebit), t = text(t)),
                         tax,
                     );
                     tax
@@ -733,7 +739,8 @@ pub fn build_up(
                                 "{shield_rate} × min({}, max({}, 0)) (treatment zero: shield \
                                  limited to the taxable income available)",
                                 term(interest),
-                                term(ebit)
+                                term(ebit),
+                                shield_rate = text(shield_rate)
                             ),
                             tax_shield,
                         );
@@ -744,7 +751,8 @@ pub fn build_up(
                                  {shield_rate} × {}",
                                 term(ebit),
                                 term(interest),
-                                term(ebit)
+                                term(ebit),
+                                shield_rate = text(shield_rate)
                             ));
                         }
                         (shield_rate, tax_shield)
@@ -752,7 +760,11 @@ pub fn build_up(
                         let tax_shield = mul(shield_rate, interest)?;
                         ex.step(
                             format!("Interest tax shield, period {n}"),
-                            format!("{shield_rate} × {}", term(interest)),
+                            format!(
+                                "{shield_rate} × {}",
+                                term(interest),
+                                shield_rate = text(shield_rate)
+                            ),
                             tax_shield,
                         );
                         (shield_rate, tax_shield)
@@ -920,7 +932,7 @@ mod tests {
             .iter()
             .find(|s| s.label == "FCFF, period 1")
             .unwrap();
-        assert_eq!(fcff.formula, "100 − 24.00 + 10 − 12 − 3 + 5");
+        assert_eq!(fcff.formula, "100 − 24 + 10 − 12 − 3 + 5");
     }
 
     /// AC2: with zero interest and zero net borrowing, FCFE equals FCFF, in both tax forms and
@@ -1174,7 +1186,7 @@ mod tests {
             "0.24 × min(50, max(30, 0)) (treatment zero: shield limited to the taxable income \
              available)"
         );
-        assert_eq!(formula("Interest after taxes, period 1"), "50 − 7.20");
+        assert_eq!(formula("Interest after taxes, period 1"), "50 − 7.2");
         assert!(
             ex.conventions.iter().any(|c| c
                 == "interest tax shield limited to the taxable income in period 1 (EBIT 30 \
@@ -1280,9 +1292,9 @@ mod tests {
         assert_eq!(formula("Taxes on EBIT, period 1"), "0.24 × (-100)");
         assert_eq!(
             formula("FCFF, period 1"),
-            "(-100) − (-24.00) + 10 − 12 − (-3) + 0"
+            "(-100) − (-24) + 10 − 12 − (-3) + 0"
         );
-        assert_eq!(formula("FCFE, period 1"), "(-75.00) − 1.52 + (-1)");
+        assert_eq!(formula("FCFE, period 1"), "(-75) − 1.52 + (-1)");
     }
 
     /// The shared engine reuses the build-up for the lines of a stage: pointers and period

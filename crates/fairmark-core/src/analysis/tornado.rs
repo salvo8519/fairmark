@@ -12,7 +12,7 @@ use super::{
 use crate::error::{FairmarkError, Found, Result};
 use crate::explain::Explain;
 use crate::method::Method;
-use crate::num::sub;
+use crate::num::{sub, text};
 
 /// One input to vary, with its low and high values.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -112,7 +112,9 @@ fn check(input: &TornadoInput) -> Result<Inner> {
             found.push(
                 FairmarkError::InvalidInput(format!(
                     "{}: low ({}) must be lower than high ({})",
-                    v.variable, v.low, v.high
+                    v.variable,
+                    text(v.low),
+                    text(v.high)
                 ))
                 .at(format!("/variables/{k}/low"), crate::error::Reason::Range)
                 .between([
@@ -164,7 +166,10 @@ pub fn tornado(input: &TornadoInput) -> Result<(TornadoOutput, Explain)> {
             format!("{} at low", v.variable),
             format!(
                 "{} = {} → {} = {output_low}",
-                v.variable, v.low, input.output
+                v.variable,
+                text(v.low),
+                input.output,
+                output_low = text(output_low)
             ),
             output_low,
         );
@@ -172,7 +177,10 @@ pub fn tornado(input: &TornadoInput) -> Result<(TornadoOutput, Explain)> {
             format!("{} at high", v.variable),
             format!(
                 "{} = {} → {} = {output_high}",
-                v.variable, v.high, input.output
+                v.variable,
+                text(v.high),
+                input.output,
+                output_high = text(output_high)
             ),
             output_high,
         );
@@ -180,7 +188,10 @@ pub fn tornado(input: &TornadoInput) -> Result<(TornadoOutput, Explain)> {
             format!("Swing of {}", v.variable),
             format!(
                 "{output_high} − {output_low} = {swing}; |swing| = {}",
-                swing.abs()
+                text(swing.abs()),
+                output_high = text(output_high),
+                output_low = text(output_low),
+                swing = text(swing)
             ),
             swing,
         );

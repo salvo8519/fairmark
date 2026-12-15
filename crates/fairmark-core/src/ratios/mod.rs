@@ -26,6 +26,7 @@ pub mod liquidity;
 pub mod profitability;
 pub mod working_capital;
 
+use crate::num::text;
 use std::collections::BTreeSet;
 
 use rust_decimal::Decimal;
@@ -256,7 +257,7 @@ pub(crate) trait Ratio {
                 return Ok(RatioValue::not_defined(ex, self.label(), reason).lacking(lacking));
             }
             if self.needs_positive_denominator() && d.value.is_sign_negative() {
-                let reason = format!("{} is negative ({})", d.name, d.value);
+                let reason = format!("{} is negative ({})", d.name, text(d.value));
                 return Ok(RatioValue::not_defined(ex, self.label(), reason).lacking(lacking));
             }
         }
@@ -266,7 +267,7 @@ pub(crate) trait Ratio {
                 return Ok(RatioValue::not_defined(ex, self.label(), reason).lacking(lacking));
             }
             if n.value.is_sign_negative() {
-                let reason = format!("{} is negative ({})", n.name, n.value);
+                let reason = format!("{} is negative ({})", n.name, text(n.value));
                 return Ok(RatioValue::not_defined(ex, self.label(), reason).lacking(lacking));
             }
         }
@@ -277,11 +278,16 @@ pub(crate) trait Ratio {
         let (value, substituted) = match self.days() {
             None => (
                 num::div(n.value, d.value)?,
-                format!("{} / {}", n.value, d.value),
+                format!("{} / {}", text(n.value), text(d.value)),
             ),
             Some(days) => (
                 num::div(num::mul(n.value, days)?, d.value)?,
-                format!("{} × {days} / {}", n.value, d.value),
+                format!(
+                    "{} × {days} / {}",
+                    text(n.value),
+                    text(d.value),
+                    days = text(days)
+                ),
             ),
         };
         ex.step(
@@ -626,7 +632,11 @@ impl BalanceBasis {
         let avg = num::div(num::add(open, close)?, Decimal::TWO)?;
         ex.step(
             format!("Average {name}"),
-            format!("({open} + {close}) / 2"),
+            format!(
+                "({open} + {close}) / 2",
+                open = text(open),
+                close = text(close)
+            ),
             avg,
         );
         Ok(term(name, avg))
@@ -843,13 +853,13 @@ impl NfpComposition {
             return Ok(Err(missing));
         };
         let mut total = num::sub(gross, cash)?;
-        let mut formula = format!("{gross} − {cash}");
+        let mut formula = format!("{gross} − {cash}", gross = text(gross), cash = text(cash));
         for amount in items.iter().filter_map(|i| i.amount) {
             total = num::add(total, amount)?;
             if amount.is_sign_negative() && !amount.is_zero() {
-                formula.push_str(&format!(" − {}", amount.abs()));
+                formula.push_str(&format!(" − {}", text(amount.abs())));
             } else {
-                formula.push_str(&format!(" + {amount}"));
+                formula.push_str(&format!(" + {amount}", amount = text(amount)));
             }
         }
         ex.step(format!("Net financial position ({when})"), formula, total);

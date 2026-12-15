@@ -616,7 +616,7 @@ fn a_node_given_as_one_decimal_is_read_in_the_declared_number_format() {
     assert!(it["diagnostics"]["warnings"].as_array().unwrap().is_empty());
     // Standard format: read as 12.5, with FM-W018 at the node, an amount (R29).
     let standard = run_in(&input, "standard");
-    assert_eq!(receivables_read(&standard), "12.500");
+    assert_eq!(receivables_read(&standard), "12.5");
     let warnings = standard["diagnostics"]["warnings"].as_array().unwrap();
     assert!(
         warnings

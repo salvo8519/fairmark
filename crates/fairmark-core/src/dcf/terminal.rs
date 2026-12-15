@@ -15,7 +15,7 @@ use crate::diagnostics::WarningCode;
 use crate::error::{FairmarkError, Reason, Result};
 use crate::explain::Explain;
 use crate::method::Method;
-use crate::num::{div, mul, one_plus, sub};
+use crate::num::{div, mul, one_plus, sub, text};
 use crate::tv::{
     self, exit_multiple::ExitMultipleOutput, limited_horizon::LimitedHorizonOutput,
     normalised_income::NormalisedIncomeOutput, ExitMultipleInput, FieldError, GordonInput,
@@ -953,7 +953,10 @@ fn compute(
         "terminal technique: {id} version {version} on the {} basis",
         basis.name()
     );
-    let at_rate = format!("{on}, at the terminal rate {rate}, in the terms of the cash flows");
+    let at_rate = format!(
+        "{on}, at the terminal rate {rate}, in the terms of the cash flows",
+        rate = text(rate)
+    );
     match technique {
         Technique::Gordon(t) => {
             ex.convention(at_rate);
@@ -993,7 +996,8 @@ fn compute(
             ex.convention(match t.next_flow {
                 Some(_) => format!(
                     "{on}, in the terms of the cash flows; the terminal rate {rate} is used only \
-                     for the growth implied by the multiple"
+                     for the growth implied by the multiple",
+                    rate = text(rate)
                 ),
                 None => format!(
                     "{on}, in the terms of the cash flows; no next flow given: the terminal \
@@ -1020,7 +1024,8 @@ fn compute(
             ex.convention(format!(
                 "{on}, in the terms of the cash flows; capitalisation rate i = the terminal rate \
                  {rate} (R19, Decision 13): no separate capitalisation rate is accepted inside \
-                 the DCF"
+                 the DCF",
+                rate = text(rate)
             ));
             ex.convention(
                 "first terminal flow: the normalised income at N + 1 as given (`income`), in the \
@@ -1130,7 +1135,8 @@ pub(crate) fn value(ex: &mut Explain, c: &TerminalContext<'_>) -> Result<Termina
                 "terminal value: given by the analyst, {v} at the horizon N on the {} basis \
                  ({what}), in the terms of the cash flows; the amount and its basis are the \
                  analyst's, not computed by a technique",
-                c.basis.name()
+                c.basis.name(),
+                v = text(v)
             ));
             if v.is_sign_negative() && !v.is_zero() {
                 ex.warn(
@@ -1138,7 +1144,8 @@ pub(crate) fn value(ex: &mut Explain, c: &TerminalContext<'_>) -> Result<Termina
                     Some("/terminal/given/value".to_owned()),
                     format!(
                         "the given terminal value {v} is negative (for example a \
-                         decommissioning cost); it is discounted as given"
+                         decommissioning cost); it is discounted as given",
+                        v = text(v)
                     ),
                 );
                 ex.warn(
@@ -1198,7 +1205,9 @@ fn report_technique(
                 technique.perpetual_growth_pointer(),
                 format!(
                     "the growth of the last explicit period ({last_growth}) differs from the \
-                     perpetual growth of the terminal value ({g})"
+                     perpetual growth of the terminal value ({g})",
+                    last_growth = text(last_growth),
+                    g = text(g)
                 ),
             );
         }
@@ -1221,7 +1230,7 @@ fn discount(
     let g_n = c.g_n;
     let at_n = format!("Terminal value: discount factor at t = N = {n}, end of period {n}");
     let df_n_formula = match g_n {
-        Some(g) => format!("DF_{n} = 1 / Π_(i ≤ {n}) (1 + r_i) = 1 / {g}"),
+        Some(g) => format!("DF_{n} = 1 / Π_(i ≤ {n}) (1 + r_i) = 1 / {g}", g = text(g)),
         None => format!("DF_{n}, the discount factor at the end of period {n}"),
     };
     let (time, df, pv) = match (c.timing, c.discount_time) {
@@ -1235,7 +1244,8 @@ fn discount(
             let df = mul(df_n, root)?;
             ex.convention(format!(
                 "terminal discounting time: mid_period, t = N − 0.5, factor DF_N × (1 + r_T)^0.5; \
-                 the half-period shift uses the terminal rate r_T = {r_t} (R21, Decision 16)"
+                 the half-period shift uses the terminal rate r_T = {r_t} (R21, Decision 16)",
+                r_t = text(r_t)
             ));
             // Decisions 6, 17 and 24: an amount stated at a date, moved half a period earlier.
             let price_at_date = match c.choice {
@@ -1259,9 +1269,13 @@ fn discount(
             ex.step(
                 format!(
                     "Terminal value: discount factor at t = N − 0.5 = {}",
-                    horizon - Decimal::new(5, 1)
+                    text(horizon - Decimal::new(5, 1))
                 ),
-                format!("DF_{n} × (1 + r_T)^0.5 = {df_n} × (1 + {r_t})^0.5"),
+                format!(
+                    "DF_{n} × (1 + r_T)^0.5 = {df_n} × (1 + {r_t})^0.5",
+                    df_n = text(df_n),
+                    r_t = text(r_t)
+                ),
                 df,
             );
             let pv = match tv_n.checked_mul(root).zip(g_n) {
@@ -1269,7 +1283,12 @@ fn discount(
                     let pv = div(v, g)?;
                     ex.step(
                         "Present value of the terminal value",
-                        format!("{tv_n} × (1 + {r_t})^0.5 / {g}"),
+                        format!(
+                            "{tv_n} × (1 + {r_t})^0.5 / {g}",
+                            tv_n = text(tv_n),
+                            r_t = text(r_t),
+                            g = text(g)
+                        ),
                         pv,
                     );
                     pv
@@ -1278,7 +1297,7 @@ fn discount(
                     let pv = mul(tv_n, df)?;
                     ex.step(
                         "Present value of the terminal value",
-                        format!("{tv_n} × {df}"),
+                        format!("{tv_n} × {df}", tv_n = text(tv_n), df = text(df)),
                         pv,
                     );
                     pv
@@ -1310,7 +1329,7 @@ fn discount(
                     let pv = div(tv_n, g)?;
                     ex.step(
                         "Present value of the terminal value",
-                        format!("{tv_n} / {g}"),
+                        format!("{tv_n} / {g}", tv_n = text(tv_n), g = text(g)),
                         pv,
                     );
                     pv
@@ -1319,7 +1338,7 @@ fn discount(
                     let pv = mul(tv_n, df_n)?;
                     ex.step(
                         "Present value of the terminal value",
-                        format!("{tv_n} × {df_n}"),
+                        format!("{tv_n} × {df_n}", tv_n = text(tv_n), df_n = text(df_n)),
                         pv,
                     );
                     pv
@@ -1765,7 +1784,7 @@ mod tests {
         );
         assert!(conventions(&v)
             .iter()
-            .any(|c| c.contains("capitalisation rate i = the terminal rate 0.10")));
+            .any(|c| c.contains("capitalisation rate i = the terminal rate 0.1")));
 
         let mut separate = terms.clone();
         separate["capitalisation_rate"] = json!("0.08");
@@ -1809,7 +1828,7 @@ mod tests {
             normalised["value"]["terminal"]["terminal_value"],
             as_last["value"]["terminal"]["terminal_value"]
         );
-        assert_eq!(normalised["value"]["periods"][2]["flow"], "106.0900");
+        assert_eq!(normalised["value"]["periods"][2]["flow"], "106.09");
         let c = normalised["explain"]["conventions"].to_string();
         assert!(
             c.contains("normalised base flow CF_N at the horizon N"),

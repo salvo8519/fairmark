@@ -106,7 +106,7 @@ conventions:
   - 'basis: enterprise'
   - 'terms: cash flows and growth rates nominal, discount rates nominal; same terms, no conversion'
   - 'stage 1: periods 1 to 3, given flows'
-  - 'discount rate: one rate, 0.10, for every period and for the terminal value'
+  - 'discount rate: one rate, 0.1, for every period and for the terminal value'
   - 'timing: end of period'
   - 'terminal technique: tv.gordon version 2'
   - 'first terminal flow: the last explicit flow grown'
@@ -174,7 +174,7 @@ conventions:
   - 'terms: cash flows and growth rates real, discount rates nominal; every discount rate, the terminal rate included, converted to real terms'
   - exact Fisher relation (1 + nominal) = (1 + real) × (1 + inflation) (rates.real_nominal v2)
   - cash flows and growth rates are never converted
-  - 'discount rate: one rate, 0.10, for every period and for the terminal value (as given, in nominal terms)'
+  - 'discount rate: one rate, 0.1, for every period and for the terminal value (as given, in nominal terms)'
   - 'perpetual growth of the terminal value (tv.gordon): 0.01 in real terms, (1 + 0.01) × (1 + 0.02) − 1 = 0.0302 in nominal terms'
 - input:
     stages: [{periods: 3, projection: given, flows: ['100', '110', '120']}]

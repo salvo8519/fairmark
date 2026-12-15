@@ -1,6 +1,6 @@
 ---
 source: methods/analysis-sensitivity.md
-source_hash: 4b8144806c17
+source_hash: 134752a50389
 ---
 # Tabella di sensitività (`analysis.sensitivity`)
 
@@ -65,7 +65,7 @@ table = fm.analysis.sensitivity(
     columns=("/terminal/tv.gordon/growth", ["0.01", "0.02", "0.08"]),
 )
 print(table.base)                    # 1785.9356357015730744749501235
-print(table.cells[0][0]["value"])    # 1847.7733182046548911356105383, tasso 8%, crescita 1%
+print(table.cells[0][0]["value"])    # 1847.7733182046548911356105382, tasso 8%, crescita 1%
 print(table.cells[0][2]["error"])    # crescita 8% non inferiore al tasso 8%: FM-E004
 print(table.failed_cells)            # 1
 

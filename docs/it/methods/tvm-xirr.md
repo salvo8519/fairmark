@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-xirr.md
-source_hash: f8981742d111
+source_hash: d6fc928eec4f
 ---
 # Tasso interno di rendimento di flussi datati (`tvm.xirr`)
 
@@ -128,7 +128,7 @@ dichiara se l'unicità è dimostrata o non verificata, con il motivo.
 | --- | --- |
 | `FM-E001` | Un campo è mancante o sconosciuto, oppure una convenzione non è tra le opzioni elencate |
 | `FM-E002` | `cash_flows` è vuoto |
-| `FM-E003` | `guess` è pari o inferiore a $-m$, con $m$ il numero di periodi di capitalizzazione all'anno (con capitalizzazione annua, `guess` ≤ −1): il metodo di Newton non può partire da lì; il messaggio indica `/guess` e suggerisce un guess vicino al tasso atteso oppure di omettere `guess` per usare il default 0.10. Verificato prima di ogni iterazione |
+| `FM-E003` | `guess` è pari o inferiore a $-m$, con $m$ il numero di periodi di capitalizzazione all'anno (con capitalizzazione annua, `guess` ≤ −1): il metodo di Newton non può partire da lì; il messaggio indica `/guess` e suggerisce un guess vicino al tasso atteso oppure di omettere `guess` per usare il default 0.1. Verificato prima di ogni iterazione |
 | `FM-E005` | Nessuna radice è stata isolata sulla griglia e il metodo di Newton a partire da `guess` non converge; il tasso può trovarsi fuori dall'intervallo dei decimali o lontano da `guess`: indica un `guess` vicino al tasso atteso |
 | `FM-E006` | `cash_flows` non contiene alcun importo positivo o alcun importo negativo, così come è fornito oppure dopo la compensazione dei flussi con la stessa data (il messaggio indica quale dei due casi) |
 | `FM-E008` | Overflow aritmetico durante il raffinamento della radice |

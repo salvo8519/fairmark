@@ -1,5 +1,6 @@
 //! `ratios.liquidity`: can the company pay in the short term? (SPEC-0007)
 
+use crate::num::text;
 use rust_decimal::Decimal;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -105,7 +106,11 @@ pub fn liquidity(input: &LiquidityInput) -> Result<(LiquidityOutput, Explain)> {
         let quick = num::sub(a, i)?;
         ex.step(
             "Quick assets",
-            format!("current assets − inventories = {a} − {i}"),
+            format!(
+                "current assets − inventories = {a} − {i}",
+                a = text(a),
+                i = text(i)
+            ),
             quick,
         );
         Ok(quick)
@@ -123,7 +128,11 @@ pub fn liquidity(input: &LiquidityInput) -> Result<(LiquidityOutput, Explain)> {
         let nwc = num::sub(a, l)?;
         ex.step(
             "Net working capital",
-            format!("current assets − current liabilities = {a} − {l}"),
+            format!(
+                "current assets − current liabilities = {a} − {l}",
+                a = text(a),
+                l = text(l)
+            ),
             nwc,
         );
         Ok(nwc)
@@ -132,7 +141,11 @@ pub fn liquidity(input: &LiquidityInput) -> Result<(LiquidityOutput, Explain)> {
         let margin = num::sub(q, l)?;
         ex.step(
             "Treasury margin",
-            format!("current assets − inventories − current liabilities = {q} − {l}"),
+            format!(
+                "current assets − inventories − current liabilities = {q} − {l}",
+                q = text(q),
+                l = text(l)
+            ),
             margin,
         );
         Ok(margin)

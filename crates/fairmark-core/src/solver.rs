@@ -15,7 +15,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::error::{FairmarkError, Result};
-use crate::num::{add, div, mul, sub};
+use crate::num::{add, div, mul, sub, text};
 
 /// How a point was obtained.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
@@ -191,7 +191,11 @@ where
     }
     if same_sign(fa, fb) {
         return Err(FairmarkError::TargetNotBracketed(format!(
-            "output minus target is {fa} at {a} and {fb} at {b}, with the same sign"
+            "output minus target is {fa} at {a} and {fb} at {b}, with the same sign",
+            fa = text(fa),
+            a = text(a),
+            fb = text(fb),
+            b = text(b)
         )));
     }
 
@@ -225,8 +229,10 @@ where
                     "the bracket collapsed to [{lo}, {hi}] (output minus target {} and {}) \
                     without meeting the tolerance; the output jumps across the target there, or \
                     the tolerance is below what the output can resolve",
-                    if lo == b { fb } else { fc },
-                    if hi == b { fb } else { fc },
+                    text(if lo == b { fb } else { fc }),
+                    text(if hi == b { fb } else { fc }),
+                    lo = text(lo),
+                    hi = text(hi)
                 ),
             });
         }
@@ -297,7 +303,12 @@ where
         detail: format!(
             "the closest evaluation was at {} with output minus target {}; the target lies in \
             [{lo}, {hi}] (output minus target {f_lo} and {f_hi})",
-            best.0, best.1
+            text(best.0),
+            text(best.1),
+            lo = text(lo),
+            hi = text(hi),
+            f_lo = text(f_lo),
+            f_hi = text(f_hi)
         ),
     })
 }

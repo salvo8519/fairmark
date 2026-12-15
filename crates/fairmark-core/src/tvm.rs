@@ -7,6 +7,7 @@
 //! * in `tvm.npv`, `tvm.irr` and `tvm.mirr`, `cash_flows[0]` happens at t = 0;
 //! * in `tvm.present_value`, the flows are those of periods 1..n.
 
+use crate::num::text;
 use rust_decimal::{Decimal, MathematicalOps};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -124,7 +125,7 @@ pub fn npv(input: &NpvInput) -> Result<(NpvOutput, Explain)> {
         let pv = cf.checked_mul(df).ok_or(FairmarkError::Overflow("npv"))?;
         ex.step(
             format!("Present value, t = {i}"),
-            format!("{cf} / (1 + {})^{i}", input.rate),
+            format!("{cf} / (1 + {})^{i}", text(input.rate), cf = text(cf)),
             pv,
         );
         pvs.push(pv);
@@ -221,7 +222,11 @@ pub fn irr(input: &IrrInput) -> Result<(IrrOutput, Explain)> {
         format!("{}, {} iterations", sol.solver, sol.iterations),
         sol.rate,
     );
-    ex.step("NPV at IRR (check)", format!("NPV({})", sol.rate), npv_at);
+    ex.step(
+        "NPV at IRR (check)",
+        format!("NPV({})", text(sol.rate)),
+        npv_at,
+    );
 
     Ok((
         IrrOutput {
@@ -251,13 +256,14 @@ pub fn solver_grid() -> Vec<Decimal> {
 /// for IRR, effective annual rates for XIRR.
 pub(crate) fn solver_conventions(ex: &mut Explain, rates_scanned: &str) {
     ex.convention(format!(
-        "roots located on a fixed grid of {rates_scanned}: -0.99, -0.95, -0.90 to 1.00 step \
-         0.05, 1.25 to 10 step 0.25; an ambiguous rate is an error, never a choice"
+        "roots located on a fixed grid of {rates_scanned}: -0.99, -0.95, -0.9 to 1 step 0.05, \
+         1.25 to 10 step 0.25; an ambiguous rate is an error, never a choice"
     ));
     ex.convention("Newton's method from the guess inside the root interval; bisection as fallback");
     ex.convention(format!(
         "stopping rule: step on the rate at most {IRR_TOLERANCE}, at most {IRR_MAX_ITERATIONS} \
-         iterations (a step, not an error bound: accuracy is lower near a double root)"
+         iterations (a step, not an error bound: accuracy is lower near a double root)",
+        IRR_TOLERANCE = text(IRR_TOLERANCE)
     ));
 }
 
@@ -277,8 +283,11 @@ pub(crate) fn check_guess(guess: Decimal, periods_per_year: Option<u32>) -> Resu
 /// The starting point of Newton's method, reported with whether it is the default.
 pub(crate) fn guess_convention(ex: &mut Explain, guess: Option<Decimal>) {
     match guess {
-        Some(g) => ex.convention(format!("Newton starting point: {g} (given)")),
-        None => ex.convention(format!("Newton starting point: {DEFAULT_GUESS} (default)")),
+        Some(g) => ex.convention(format!("Newton starting point: {g} (given)", g = text(g))),
+        None => ex.convention(format!(
+            "Newton starting point: {DEFAULT_GUESS} (default)",
+            DEFAULT_GUESS = text(DEFAULT_GUESS)
+        )),
     }
 }
 
@@ -358,19 +367,27 @@ impl Solution {
             Some(Located::Exact(r)) => {
                 ex.step(
                     "Root located on the grid (exact grid point)",
-                    format!("{value_name}({r}) = 0"),
+                    format!("{value_name}({r}) = 0", r = text(r)),
                     r,
                 );
             }
             Some(Located::Between { lo, f_lo, hi, f_hi }) => {
                 ex.step(
                     "Root interval on the grid, lower rate",
-                    format!("{value_name}({lo}) = {f_lo}"),
+                    format!(
+                        "{value_name}({lo}) = {f_lo}",
+                        lo = text(lo),
+                        f_lo = text(f_lo)
+                    ),
                     lo,
                 );
                 ex.step(
                     "Root interval on the grid, upper rate",
-                    format!("{value_name}({hi}) = {f_hi}"),
+                    format!(
+                        "{value_name}({hi}) = {f_hi}",
+                        hi = text(hi),
+                        f_hi = text(f_hi)
+                    ),
                     hi,
                 );
             }
@@ -426,8 +443,8 @@ pub(crate) fn solve_rate(
     let describe = |rs: &[Root]| {
         rs.iter()
             .map(|r| match r {
-                Root::Exact(x) => format!("{{{x}}}"),
-                Root::Between(a, _, b, _) => format!("[{a}, {b}]"),
+                Root::Exact(x) => format!("{{{x}}}", x = text(x)),
+                Root::Between(a, _, b, _) => format!("[{a}, {b}]", a = text(a), b = text(b)),
             })
             .collect::<Vec<_>>()
             .join(", ")
@@ -710,16 +727,27 @@ pub fn present_value(input: &PresentValueInput) -> Result<(PresentValueOutput, E
             .ok_or(FairmarkError::Overflow("present value"))?;
         let start = if k == 0 { Decimal::ONE } else { ends[k - 1] };
         let formula = match input.timing {
-            PeriodTiming::EndOfPeriod => format!("{start} / (1 + {})", rates[k]),
-            PeriodTiming::MidPeriod => format!("{start} / (1 + {})^0.5", rates[k]),
+            PeriodTiming::EndOfPeriod => {
+                format!("{start} / (1 + {})", text(rates[k]), start = text(start))
+            }
+            PeriodTiming::MidPeriod => {
+                format!(
+                    "{start} / (1 + {})^0.5",
+                    text(rates[k]),
+                    start = text(start)
+                )
+            }
             PeriodTiming::BeginningOfPeriod => {
-                format!("{start} (discount factor at the start of the period)")
+                format!(
+                    "{start} (discount factor at the start of the period)",
+                    start = text(start)
+                )
             }
         };
         ex.step(format!("Period {}: discount factor", k + 1), formula, *df);
         ex.step(
             format!("Period {}: present value", k + 1),
-            format!("{cf} × {df}"),
+            format!("{cf} × {df}", cf = text(cf), df = text(df)),
             pv,
         );
         pvs.push(pv);
@@ -907,9 +935,13 @@ fn net_by_time(flows: &[DatedCashFlow], ts: &[Decimal]) -> Result<Vec<Decimal>> 
 /// The discount factor written out with the numbers substituted.
 fn discount_formula(rate: Decimal, c: Compounding, t: Decimal) -> String {
     match c.per_year() {
-        Some(1) => format!("1 / (1 + {rate})^{t}"),
-        Some(m) => format!("1 / (1 + {rate} / {m})^({m} × {t})"),
-        None => format!("e^(−{rate} × {t})"),
+        Some(1) => format!("1 / (1 + {rate})^{t}", rate = text(rate), t = text(t)),
+        Some(m) => format!(
+            "1 / (1 + {rate} / {m})^({m} × {t})",
+            rate = text(rate),
+            t = text(t)
+        ),
+        None => format!("e^(−{rate} × {t})", rate = text(rate), t = text(t)),
     }
 }
 
@@ -995,7 +1027,7 @@ pub fn xnpv(input: &XnpvInput) -> Result<(XnpvOutput, Explain)> {
         let pv = num::mul(f.amount, df)?;
         ex.step(
             format!("Present value, {}", f.date),
-            format!("{} × {df}", f.amount),
+            format!("{} × {df}", text(f.amount), df = text(df)),
             pv,
         );
         flows.push(DatedFlowValue {
@@ -1137,7 +1169,11 @@ pub fn xirr(input: &XirrInput) -> Result<(XirrOutput, Explain)> {
         format!("{}, {} iterations", sol.solver, sol.iterations),
         sol.rate,
     );
-    ex.step("XNPV at XIRR (check)", format!("XNPV({})", sol.rate), check);
+    ex.step(
+        "XNPV at XIRR (check)",
+        format!("XNPV({})", text(sol.rate)),
+        check,
+    );
     Ok((
         XirrOutput {
             xirr: sol.rate,
@@ -1216,7 +1252,11 @@ pub fn mirr(input: &MirrInput) -> Result<(MirrOutput, Explain)> {
             pv_neg = pv_neg.checked_add(v).ok_or(overflow)?;
             ex.step(
                 format!("PV at t = 0 of the flow at t = {t} (finance rate)"),
-                format!("{cf} / (1 + {})^{t}", input.finance_rate),
+                format!(
+                    "{cf} / (1 + {})^{t}",
+                    text(input.finance_rate),
+                    cf = text(cf)
+                ),
                 v,
             );
             neg_terms.push(v);
@@ -1226,7 +1266,11 @@ pub fn mirr(input: &MirrInput) -> Result<(MirrOutput, Explain)> {
             fv_pos = fv_pos.checked_add(v).ok_or(overflow)?;
             ex.step(
                 format!("FV at t = {n} of the flow at t = {t} (reinvestment rate)"),
-                format!("{cf} × (1 + {})^({n} − {t})", input.reinvest_rate),
+                format!(
+                    "{cf} × (1 + {})^({n} − {t})",
+                    text(input.reinvest_rate),
+                    cf = text(cf)
+                ),
                 v,
             );
             pos_terms.push(v);
@@ -1234,7 +1278,7 @@ pub fn mirr(input: &MirrInput) -> Result<(MirrOutput, Explain)> {
     }
     let terms = |vs: &[Decimal]| {
         vs.iter()
-            .map(|v| format!("({v})"))
+            .map(|v| format!("({v})", v = text(v)))
             .collect::<Vec<_>>()
             .join(" + ")
     };
@@ -1242,7 +1286,7 @@ pub fn mirr(input: &MirrInput) -> Result<(MirrOutput, Explain)> {
         "PV of negative flows at the finance rate",
         format!(
             "Σ CF_t / (1 + {})^t = {}",
-            input.finance_rate,
+            text(input.finance_rate),
             terms(&neg_terms)
         ),
         pv_neg,
@@ -1251,7 +1295,7 @@ pub fn mirr(input: &MirrInput) -> Result<(MirrOutput, Explain)> {
         "FV of positive flows at the reinvestment rate",
         format!(
             "Σ CF_t × (1 + {})^({n} − t) = {}",
-            input.reinvest_rate,
+            text(input.reinvest_rate),
             terms(&pos_terms)
         ),
         fv_pos,
@@ -1268,7 +1312,11 @@ pub fn mirr(input: &MirrInput) -> Result<(MirrOutput, Explain)> {
     let m = num::sub(root, Decimal::ONE)?;
     ex.step(
         "Modified internal rate of return",
-        format!("({fv_pos} / {})^(1/{n}) − 1", -pv_neg),
+        format!(
+            "({fv_pos} / {})^(1/{n}) − 1",
+            text(-pv_neg),
+            fv_pos = text(fv_pos)
+        ),
         m,
     );
     Ok((
@@ -1292,7 +1340,7 @@ const NEAR_EQUAL: Decimal = Decimal::from_parts(1, 0, 0, false, 9); // 1e-9
 
 fn growth_convention(growth: Option<Decimal>) -> String {
     match growth {
-        Some(g) => format!("payment grows by {g} per period (given)"),
+        Some(g) => format!("payment grows by {g} per period (given)", g = text(g)),
         None => "payment grows by 0 per period (default: level payments)".to_owned(),
     }
 }
@@ -1347,9 +1395,12 @@ fn periods_error(n: u32) -> FairmarkError {
 
 /// `FM-E001` for a growth of −100% or lower, named `/growth`.
 fn growth_error(g: Decimal) -> FairmarkError {
-    FairmarkError::InvalidInput(format!("`/growth` must be greater than -1 (got {g})"))
-        .at("/growth", Reason::Range)
-        .expected(["a growth greater than -1 (-100%)"])
+    FairmarkError::InvalidInput(format!(
+        "`/growth` must be greater than -1 (got {g})",
+        g = text(g)
+    ))
+    .at("/growth", Reason::Range)
+    .expected(["a growth greater than -1 (-100%)"])
 }
 
 /// Present value at t = 0 of a first payment of 1 growing at `g` for `n` periods at rate `r`
@@ -1387,7 +1438,11 @@ pub(crate) fn annuity_factor(
         let f = periods
             .checked_div(one_r)
             .ok_or(FairmarkError::Overflow("annuity factor"))?;
-        ex.step("Annuity factor (r = g)", format!("{n} / (1 + {r})"), f);
+        ex.step(
+            "Annuity factor (r = g)",
+            format!("{n} / (1 + {r})", r = text(r)),
+            f,
+        );
         f
     } else if diff.abs() < NEAR_EQUAL {
         // Closed form cancels catastrophically when r and g almost coincide (audit D5):
@@ -1407,7 +1462,11 @@ pub(crate) fn annuity_factor(
             .ok_or(FairmarkError::Overflow("annuity factor"))?;
         ex.step(
             "Annuity factor (r close to g, direct sum)",
-            format!("Σ_(k=1..{n}) ((1 + {g}) / (1 + {r}))^(k−1) / (1 + {r})"),
+            format!(
+                "Σ_(k=1..{n}) ((1 + {g}) / (1 + {r}))^(k−1) / (1 + {r})",
+                g = text(g),
+                r = text(r)
+            ),
             f,
         );
         f
@@ -1420,14 +1479,22 @@ pub(crate) fn annuity_factor(
         // ratio above 1 that leaves the decimal range is an overflow, `FM-E008`.
         let q = rates::pow(ratio, periods)?;
         if q.is_zero() {
-            ex.step(UNDERFLOW_STEP, format!("((1 + {g}) / (1 + {r}))^{n}"), q);
+            ex.step(
+                UNDERFLOW_STEP,
+                format!("((1 + {g}) / (1 + {r}))^{n}", g = text(g), r = text(r)),
+                q,
+            );
         }
         let f = num::sub(one, q)?
             .checked_div(diff)
             .ok_or(FairmarkError::Overflow("annuity factor"))?;
         ex.step(
             "Annuity factor",
-            format!("[1 − ((1 + {g}) / (1 + {r}))^{n}] / ({r} − {g})"),
+            format!(
+                "[1 − ((1 + {g}) / (1 + {r}))^{n}] / ({r} − {g})",
+                g = text(g),
+                r = text(r)
+            ),
             f,
         );
         f
@@ -1440,7 +1507,11 @@ pub(crate) fn annuity_factor(
                 .ok_or(FairmarkError::Overflow("annuity factor"))?;
             ex.step(
                 "Annuity due factor",
-                format!("{ordinary_factor} × (1 + {r})"),
+                format!(
+                    "{ordinary_factor} × (1 + {r})",
+                    ordinary_factor = text(ordinary_factor),
+                    r = text(r)
+                ),
                 f,
             );
             f
@@ -1486,11 +1557,19 @@ pub fn annuity(input: &AnnuityInput) -> Result<(AnnuityOutput, Explain)> {
         .payment
         .checked_mul(factor)
         .ok_or(FairmarkError::Overflow("annuity"))?;
-    ex.step("Present value", format!("{} × {factor}", input.payment), pv);
+    ex.step(
+        "Present value",
+        format!("{} × {factor}", text(input.payment), factor = text(factor)),
+        pv,
+    );
     let fv = pv
         .checked_mul(rates::pow(one_r, periods)?)
         .ok_or(FairmarkError::Overflow("annuity future value"))?;
-    ex.step("Future value at t = n", format!("{pv} × (1 + {r})^{n}"), fv);
+    ex.step(
+        "Future value at t = n",
+        format!("{pv} × (1 + {r})^{n}", pv = text(pv), r = text(r)),
+        fv,
+    );
     Ok((
         AnnuityOutput {
             present_value: pv,
@@ -1575,14 +1654,23 @@ pub fn perpetuity(input: &PerpetuityInput) -> Result<(PerpetuityOutput, Explain)
         .ok_or(FairmarkError::Overflow("perpetuity"))?;
     ex.step(
         "Present value, ordinary",
-        format!("{} / ({r} − {g})", input.payment),
+        format!(
+            "{} / ({r} − {g})",
+            text(input.payment),
+            r = text(r),
+            g = text(g)
+        ),
         pv,
     );
     if input.timing == AnnuityTiming::Due {
         let due = pv
             .checked_mul(num::one_plus(r)?)
             .ok_or(FairmarkError::Overflow("perpetuity"))?;
-        ex.step("Present value, due", format!("{pv} × (1 + {r})"), due);
+        ex.step(
+            "Present value, due",
+            format!("{pv} × (1 + {r})", pv = text(pv), r = text(r)),
+            due,
+        );
         pv = due;
     }
     Ok((PerpetuityOutput { present_value: pv }, ex))
@@ -1604,16 +1692,16 @@ pub(crate) fn level_factor_steps(steps: Vec<Step>, r: Decimal, n: u32) -> Vec<St
             let (label, formula) = match step.label.as_str() {
                 "Annuity factor" => (
                     "Annuity factor (level payments)".to_owned(),
-                    format!("[1 − (1 + {r})^−{n}] / {r}"),
+                    format!("[1 − (1 + {r})^−{n}] / {r}", r = text(r)),
                 ),
                 "Annuity factor (r close to g, direct sum)" => (
                     "Annuity factor (level payments, rate close to 0, direct sum)".to_owned(),
-                    format!("Σ_(k=1..{n}) (1 + {r})^−k"),
+                    format!("Σ_(k=1..{n}) (1 + {r})^−k", r = text(r)),
                 ),
                 UNDERFLOW_STEP => (
                     "Discount factor of period n (below the decimal precision, taken as 0)"
                         .to_owned(),
-                    format!("(1 + {r})^−{n}"),
+                    format!("(1 + {r})^−{n}", r = text(r)),
                 ),
                 _ => (step.label, step.formula),
             };
@@ -1704,11 +1792,11 @@ pub fn future_value(input: &FutureValueInput) -> Result<(FutureValueOutput, Expl
     );
     ex.convention("rate per period, no annual-rate conversion; value at t = n for both timings");
     ex.convention(match input.present_value {
-        Some(v) => format!("present value: {v} (given)"),
+        Some(v) => format!("present value: {v} (given)", v = text(v)),
         None => "present value: 0 (default)".to_owned(),
     });
     ex.convention(match input.payment {
-        Some(v) => format!("payment: {v} (given)"),
+        Some(v) => format!("payment: {v} (given)", v = text(v)),
         None => "payment: 0 (default)".to_owned(),
     });
     let periods = Decimal::from(n);
@@ -1716,17 +1804,21 @@ pub fn future_value(input: &FutureValueInput) -> Result<(FutureValueOutput, Expl
         let fv = num::add(pv, num::mul(periods, pmt)?)?;
         ex.step(
             "Future value (rate zero, limit form)",
-            format!("{pv} + {n} × {pmt}"),
+            format!("{pv} + {n} × {pmt}", pv = text(pv), pmt = text(pmt)),
             fv,
         );
         fv
     } else {
         let growth = rates::pow(num::one_plus(r)?, periods)?;
-        ex.step("Growth factor", format!("(1 + {r})^{n}"), growth);
+        ex.step(
+            "Growth factor",
+            format!("(1 + {r})^{n}", r = text(r)),
+            growth,
+        );
         let fv_pv = num::mul(pv, growth)?;
         ex.step(
             "Present value accumulated to t = n",
-            format!("{pv} × {growth}"),
+            format!("{pv} × {growth}", pv = text(pv), growth = text(growth)),
             fv_pv,
         );
         let (factor, steps) = annuity_factor(r, Decimal::ZERO, n, input.timing)?;
@@ -1734,17 +1826,34 @@ pub fn future_value(input: &FutureValueInput) -> Result<(FutureValueOutput, Expl
         let accumulation = num::mul(factor, growth)?;
         ex.step(
             "Accumulation factor of the payments",
-            format!("{factor} × {growth} (= ((1 + {r})^{n} − 1) / {r}, × (1 + {r}) if due)"),
+            format!(
+                "{factor} × {growth} (= ((1 + {r})^{n} − 1) / {r}, × (1 + {r}) if due)",
+                factor = text(factor),
+                growth = text(growth),
+                r = text(r)
+            ),
             accumulation,
         );
         let fv_pmt = num::mul(pmt, accumulation)?;
         ex.step(
             "Payments accumulated to t = n",
-            format!("{pmt} × {accumulation}"),
+            format!(
+                "{pmt} × {accumulation}",
+                pmt = text(pmt),
+                accumulation = text(accumulation)
+            ),
             fv_pmt,
         );
         let fv = num::add(fv_pv, fv_pmt)?;
-        ex.step("Future value", format!("{fv_pv} + {fv_pmt}"), fv);
+        ex.step(
+            "Future value",
+            format!(
+                "{fv_pv} + {fv_pmt}",
+                fv_pv = text(fv_pv),
+                fv_pmt = text(fv_pmt)
+            ),
+            fv,
+        );
         fv
     };
     Ok((FutureValueOutput { future_value: fv }, ex))
@@ -2111,7 +2220,7 @@ mod tests {
         })
         .unwrap_err();
         assert_eq!(err.code(), "FM-E011");
-        assert!(err.to_string().contains("0.10") && err.to_string().contains("0.20"));
+        assert!(err.to_string().contains("0.1") && err.to_string().contains("0.2"));
     }
 
     #[test]
@@ -2353,7 +2462,7 @@ mod tests {
                 reinvest_rate: d(re),
             }));
             assert_eq!(code, "FM-E003");
-            assert!(m.starts_with(field) && m.contains("10% is 0.10"), "{m}");
+            assert!(m.starts_with(field) && m.contains("10% is 0.1"), "{m}");
         }
         let (m, code) = message(annuity(&AnnuityInput {
             payment: d("1"),
@@ -2487,7 +2596,7 @@ mod tests {
                 "FV at t = 4 of the flow at t = 4 (reinvestment rate)",
             ]
         );
-        assert_eq!(ex.steps[1].formula, "-50 / (1 + 0.10)^2");
+        assert_eq!(ex.steps[1].formula, "-50 / (1 + 0.1)^2");
         let pv = &ex.steps[4];
         assert_eq!(pv.value, ex.steps[0].value + ex.steps[1].value);
         assert!(pv.formula.ends_with(&format!(
@@ -2646,7 +2755,7 @@ mod tests {
             assert_eq!(code, "FM-E003", "{m}");
             assert!(m.starts_with(&format!("`/guess` is {bound}")), "{m}");
             assert!(
-                m.ends_with("or leave out `guess` to use the default 0.10"),
+                m.ends_with("or leave out `guess` to use the default 0.1"),
                 "{m}"
             );
         }
@@ -2655,7 +2764,7 @@ mod tests {
             guess: Some(d("-1")),
         }));
         assert!(
-            m.ends_with("or leave out `guess` to use the default 0.10"),
+            m.ends_with("or leave out `guess` to use the default 0.1"),
             "{m}"
         );
     }

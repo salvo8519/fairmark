@@ -8,6 +8,7 @@
 //!   frequency (`rates.convert`) divided by the payments per year;
 //! * the annuity factor is the one of `tvm.annuity` (no second implementation).
 
+use crate::num::text;
 use rust_decimal::prelude::ToPrimitive;
 use rust_decimal::{Decimal, MathematicalOps, RoundingStrategy};
 use schemars::JsonSchema;
@@ -256,8 +257,8 @@ fn periodic_rate(form: &RateForm, ex: &mut Explain) -> Result<Decimal> {
     check_rate_form(form)?;
     if let Some(i) = form.periodic_rate {
         ex.convention("rate form (b): rate per payment period, as given");
-        ex.convention(format!("periodic rate: {i}"));
-        ex.step("Periodic rate (given)", format!("{i}"), i);
+        ex.convention(format!("periodic rate: {i}", i = text(i)));
+        ex.step("Periodic rate (given)", format!("{i}", i = text(i)), i);
         return Ok(i);
     }
     let (Some(rate), Some(compounding), Some(frequency)) =
@@ -292,11 +293,12 @@ fn periodic_rate(form: &RateForm, ex: &mut Explain) -> Result<Decimal> {
     }
     ex.step(
         "Periodic rate",
-        format!("{} / {per_year}", converted.rate),
+        format!("{} / {per_year}", text(converted.rate)),
         i,
     );
     ex.convention(format!(
-        "rate form (a): annual borrowing rate {rate} converted to the rate per payment period"
+        "rate form (a): annual borrowing rate {rate} converted to the rate per payment period",
+        rate = text(rate)
     ));
     ex.convention(format!("source compounding: {}", compounding.label()));
     ex.convention(format!(
@@ -305,7 +307,7 @@ fn periodic_rate(form: &RateForm, ex: &mut Explain) -> Result<Decimal> {
         frequency.name(),
         target.label()
     ));
-    ex.convention(format!("periodic rate: {i}"));
+    ex.convention(format!("periodic rate: {i}", i = text(i)));
     Ok(i)
 }
 
@@ -323,7 +325,8 @@ fn timing_convention(timing: AnnuityTiming) -> &'static str {
 fn check_principal(principal: Decimal) -> Result<()> {
     if principal <= Decimal::ZERO {
         return Err(FairmarkError::InvalidInput(format!(
-            "`principal` must be greater than 0 (got {principal})"
+            "`principal` must be greater than 0 (got {principal})",
+            principal = text(principal)
         ))
         .at("/principal", Reason::Range)
         .expected(["an amount greater than 0"]));
@@ -347,13 +350,18 @@ fn balloon(principal: Decimal, balloon: Option<Decimal>, ex: &mut Explain) -> Re
     let b = balloon.unwrap_or_default();
     if b < Decimal::ZERO || b >= principal {
         return Err(FairmarkError::BalloonOutOfRange(format!(
-            "`balloon_amount` must be at least 0 and below `principal` ({principal}); got {b}"
+            "`balloon_amount` must be at least 0 and below `principal` ({principal}); got {b}",
+            principal = text(principal),
+            b = text(b)
         ))
         .at("/balloon_amount", Reason::Range)
         .between(["/balloon_amount", "/principal"]));
     }
     ex.convention(match balloon {
-        Some(v) => format!("balloon amount: {v} (given), paid with the last instalment"),
+        Some(v) => format!(
+            "balloon amount: {v} (given), paid with the last instalment",
+            v = text(v)
+        ),
         None => "balloon amount: 0 (default)".to_owned(),
     });
     Ok(b)
@@ -373,7 +381,7 @@ fn level_instalment(
         let a = num::div(num::sub(p, b)?, Decimal::from(n))?;
         ex.step(
             "Instalment (rate zero, limit form)",
-            format!("({p} − {b}) / {n}"),
+            format!("({p} − {b}) / {n}", p = text(p), b = text(b)),
             a,
         );
         return Ok(a);
@@ -384,19 +392,19 @@ fn level_instalment(
         let v_n = tvm::discount_factor(i, Decimal::from(n))?;
         ex.step(
             "Discount factor of period n",
-            format!("(1 + {i})^−{n}"),
+            format!("(1 + {i})^−{n}", i = text(i)),
             v_n,
         );
         let pv_b = num::mul(b, v_n)?;
         ex.step(
             "Present value of the balloon amount",
-            format!("{b} × {v_n}"),
+            format!("{b} × {v_n}", b = text(b), v_n = text(v_n)),
             pv_b,
         );
         let financed = num::sub(p, pv_b)?;
         ex.step(
             "Principal less the present value of the balloon amount",
-            format!("{p} − {pv_b}"),
+            format!("{p} − {pv_b}", p = text(p), pv_b = text(pv_b)),
             financed,
         );
         financed
@@ -404,7 +412,15 @@ fn level_instalment(
     let (factor, steps) = tvm::annuity_factor(i, Decimal::ZERO, n, timing)?;
     ex.steps.extend(tvm::level_factor_steps(steps, i, n));
     let a = num::div(financed, factor)?;
-    ex.step("Instalment", format!("{financed} / {factor}"), a);
+    ex.step(
+        "Instalment",
+        format!(
+            "{financed} / {factor}",
+            financed = text(financed),
+            factor = text(factor)
+        ),
+        a,
+    );
     Ok(a)
 }
 
@@ -553,17 +569,25 @@ pub fn instalment(input: &InstalmentInput) -> Result<(InstalmentOutput, Explain)
         let rounded = r.apply(a);
         ex.step(
             "Rounded instalment",
-            format!("round({a}, {})", r.describe()),
+            format!("round({a}, {})", r.describe(), a = text(a)),
             rounded,
         );
         a = rounded;
     }
     let total_paid = num::add(num::mul(a, Decimal::from(n))?, b)?;
-    ex.step("Total paid", format!("{n} × {a} + {b}"), total_paid);
+    ex.step(
+        "Total paid",
+        format!("{n} × {a} + {b}", a = text(a), b = text(b)),
+        total_paid,
+    );
     let total_interest = num::sub(total_paid, input.principal)?;
     ex.step(
         "Total interest",
-        format!("{total_paid} − {}", input.principal),
+        format!(
+            "{total_paid} − {}",
+            text(input.principal),
+            total_paid = text(total_paid)
+        ),
         total_interest,
     );
     Ok((
@@ -663,7 +687,9 @@ pub fn number_of_instalments(
         "number of instalments N = ⌈n*⌉, an n* within {WHOLE_PERIOD_TOLERANCE} of an integer \
          taken as that integer (within 1e-20 of an integer: the logarithms are series \
          approximations); N is confirmed by the balance recurrence as the first instalment \
-         whose amount owed exceeds the instalment by at most {BALANCE_TOLERANCE} × principal"
+         whose amount owed exceeds the instalment by at most {BALANCE_TOLERANCE} × principal",
+        WHOLE_PERIOD_TOLERANCE = text(WHOLE_PERIOD_TOLERANCE),
+        BALANCE_TOLERANCE = text(BALANCE_TOLERANCE)
     ));
     ex.convention(
         "final instalment: the amount owed on its payment date, so that the outstanding balance \
@@ -677,7 +703,7 @@ pub fn number_of_instalments(
             let v = num::div(p, one_i)?;
             ex.step(
                 "Principal one period before the first instalment",
-                format!("{p} / (1 + {i})"),
+                format!("{p} / (1 + {i})", p = text(p), i = text(i)),
                 v,
             );
             v
@@ -697,20 +723,24 @@ pub fn number_of_instalments(
         let e = num::div(p, a)?;
         ex.step(
             "Exact number of periods (rate zero, limit form)",
-            format!("{p} / {a}"),
+            format!("{p} / {a}", p = text(p), a = text(a)),
             e,
         );
         e
     } else {
         ex.step(
             "Interest of the first period on P'",
-            format!("{i} × {p_eff}"),
+            format!("{i} × {p_eff}", i = text(i), p_eff = text(p_eff)),
             interest,
         );
         // n* = −ln(1 − i q) / ln(1 + i) with q = P' / A, written as
         // q × [ln(1 − i q) / (−i q)] / [ln(1 + i) / i] so that small rates keep every digit.
         let q = num::div(p_eff, a)?;
-        ex.step("P' / A", format!("{p_eff} / {a}"), q);
+        ex.step(
+            "P' / A",
+            format!("{p_eff} / {a}", p_eff = text(p_eff), a = text(a)),
+            q,
+        );
         let ratio = num::mul(i, q)?;
         let f_ratio = ln_1p_over_x(-ratio)?;
         let f_i = ln_1p_over_x(i)?;
@@ -719,7 +749,12 @@ pub fn number_of_instalments(
             "Exact number of periods",
             format!(
                 "−ln(1 − {i} × {q}) / ln(1 + {i}) = {q} × {f_ratio} / {f_i}, \
-                 with ln(1 + x) / x for x = −{ratio} and x = {i}"
+                 with ln(1 + x) / x for x = −{ratio} and x = {i}",
+                i = text(i),
+                q = text(q),
+                f_ratio = text(f_ratio),
+                f_i = text(f_i),
+                ratio = text(ratio)
             ),
             e,
         );
@@ -729,7 +764,8 @@ pub fn number_of_instalments(
     let too_many = || {
         FairmarkError::InvalidInput(format!(
             "with this `instalment` the loan needs more than the {MAX_PERIODS} instalments \
-             allowed (n* = {exact}): raise `instalment`"
+             allowed (n* = {exact}): raise `instalment`",
+            exact = text(exact)
         ))
         .at("/instalment", Reason::Range)
         .fix("raise `instalment`")
@@ -783,14 +819,17 @@ pub fn number_of_instalments(
         "Number of instalments",
         format!(
             "⌈{exact}⌉, confirmed by the balance recurrence (first k whose amount owed exceeds \
-             {a} by at most {tolerance})"
+             {a} by at most {tolerance})",
+            exact = text(exact),
+            a = text(a),
+            tolerance = text(tolerance)
         ),
         Decimal::from(count),
     );
     ex.step(
         "Final instalment (amount owed on its payment date)",
         format!(
-            "b_1 = {first}, b_k = (b_(k−1) − {a}) × (1 + {i}) for k = 2 to {count}; final = b_{count}"
+            "b_1 = {first}, b_k = (b_(k−1) − {a}) × (1 + {i}) for k = 2 to {count}; final = b_{count}", first = text(first), a = text(a), i = text(i)
         ),
         owed,
     );
@@ -963,7 +1002,8 @@ fn check_amortisation_schedule(input: &AmortisationScheduleInput) -> Result<()> 
                 FairmarkError::BalloonOutOfRange(format!(
                     "`balloon_amount` ({b}) cannot be given with `amortisation_type` `bullet`, \
                      which repays the full principal with the last instalment: omit \
-                     `balloon_amount`"
+                     `balloon_amount`",
+                    b = text(b)
                 ))
                 .at("/balloon_amount", Reason::Requires)
                 .between(["/balloon_amount", "/amortisation_type"])
@@ -1087,7 +1127,11 @@ pub fn amortisation_schedule(
         }
         AmortisationType::FixedAmortisationSchedule => {
             let c = num::div(num::sub(p, b)?, Decimal::from(amortising))?;
-            ex.step("Principal portion", format!("({p} − {b}) / ({n} − {g})"), c);
+            ex.step(
+                "Principal portion",
+                format!("({p} − {b}) / ({n} − {g})", p = text(p), b = text(b)),
+                c,
+            );
             Regular::PrincipalPortion(round_regular(
                 c,
                 input.rounding.as_ref(),
@@ -1102,16 +1146,21 @@ pub fn amortisation_schedule(
         match regular {
             Regular::Instalment(a) => format!(
                 "interest_k = {i} × opening balance_k; principal_k = {a} − interest_k \
-                 (0 in the grace periods); closing balance_k = opening balance_k − principal_k"
+                 (0 in the grace periods); closing balance_k = opening balance_k − principal_k",
+                i = text(i),
+                a = text(a)
             ),
             Regular::PrincipalPortion(c) => format!(
                 "interest_k = {i} × opening balance_k; principal_k = {c} (0 in the grace \
                  periods); instalment_k = principal_k + interest_k; closing balance_k = opening \
-                 balance_k − principal_k"
+                 balance_k − principal_k",
+                i = text(i),
+                c = text(c)
             ),
             Regular::InterestOnly => format!(
                 "interest_k = {i} × opening balance_k; principal_k = 0 before the last period; \
-                 instalment_k = interest_k"
+                 instalment_k = interest_k",
+                i = text(i)
             ),
         },
         i,
@@ -1131,24 +1180,38 @@ pub fn amortisation_schedule(
             let (adjustment, formula) = match regular {
                 Regular::Instalment(a) => (
                     num::sub(num::sub(instalment, b)?, a)?,
-                    format!("{instalment} − {b} − {a}"),
+                    format!(
+                        "{instalment} − {b} − {a}",
+                        instalment = text(instalment),
+                        b = text(b),
+                        a = text(a)
+                    ),
                 ),
                 Regular::PrincipalPortion(c) => (
                     num::sub(num::sub(principal, b)?, c)?,
                     format!(
-                        "({principal} − {b}) − {c}, the principal portion above the regular one"
+                        "({principal} − {b}) − {c}, the principal portion above the regular one",
+                        principal = text(principal),
+                        b = text(b),
+                        c = text(c)
                     ),
                 ),
                 Regular::InterestOnly => (
                     num::sub(principal, p)?,
-                    format!("{principal} − {p}, the principal repaid as scheduled"),
+                    format!(
+                        "{principal} − {p}, the principal repaid as scheduled",
+                        principal = text(principal),
+                        p = text(p)
+                    ),
                 ),
             };
             if rounded && (principal < Decimal::ZERO || instalment < Decimal::ZERO) {
                 return Err(FairmarkError::RoundingTooCoarse(format!(
                     "with `rounding` the last principal portion ({principal}) or instalment \
                      ({instalment}) would be negative: raise `rounding.decimal_places` (up to 6) \
-                     or omit `rounding`"
+                     or omit `rounding`",
+                    principal = text(principal),
+                    instalment = text(instalment)
                 )));
             }
             ex.step(
@@ -1162,17 +1225,21 @@ pub fn amortisation_schedule(
             );
             ex.step(
                 format!("Period {k}: interest portion"),
-                format!("{i} × {opening}"),
+                format!("{i} × {opening}", i = text(i), opening = text(opening)),
                 interest,
             );
             ex.step(
                 format!("Period {k}: principal portion (the opening balance)"),
-                format!("{opening}"),
+                format!("{opening}", opening = text(opening)),
                 principal,
             );
             ex.step(
                 format!("Period {k}: last instalment"),
-                format!("{interest} + {principal}"),
+                format!(
+                    "{interest} + {principal}",
+                    interest = text(interest),
+                    principal = text(principal)
+                ),
                 instalment,
             );
             ex.step("Final adjustment", formula, adjustment);
@@ -1198,7 +1265,8 @@ pub fn amortisation_schedule(
                 return Err(FairmarkError::RoundingTooCoarse(format!(
                     "with `rounding` the outstanding balance would become negative ({closing}) in \
                      period {k} of {n}: raise `rounding.decimal_places` (up to 6) or omit \
-                     `rounding`"
+                     `rounding`",
+                    closing = text(closing)
                 )));
             }
             // The first period, and the first amortising period after a grace period, with the
@@ -1259,7 +1327,7 @@ fn round_regular(x: Decimal, rounding: Option<&Rounding>, what: &str, ex: &mut E
             let rounded = r.apply(x);
             ex.step(
                 format!("Rounded {what}"),
-                format!("round({x}, {})", r.describe()),
+                format!("round({x}, {})", r.describe(), x = text(x)),
                 rounded,
             );
             rounded
@@ -1283,20 +1351,26 @@ fn first_period_steps(
 ) {
     ex.step(
         format!("Period {k}: interest portion"),
-        format!("{i} × {opening}"),
+        format!("{i} × {opening}", i = text(i), opening = text(opening)),
         interest,
     );
     let (principal_formula, instalment_formula) = match regular {
         _ if in_grace => (
             "0 (grace period, interest only)".to_owned(),
-            format!("{interest} (interest only)"),
+            format!("{interest} (interest only)", interest = text(interest)),
         ),
         Regular::InterestOnly => (
             "0 (interest only before the last period)".to_owned(),
-            format!("{interest} (interest only)"),
+            format!("{interest} (interest only)", interest = text(interest)),
         ),
-        Regular::Instalment(a) => (format!("{a} − {interest}"), format!("{a} (constant)")),
-        Regular::PrincipalPortion(c) => (format!("{c} (constant)"), format!("{c} + {interest}")),
+        Regular::Instalment(a) => (
+            format!("{a} − {interest}", a = text(a), interest = text(interest)),
+            format!("{a} (constant)", a = text(a)),
+        ),
+        Regular::PrincipalPortion(c) => (
+            format!("{c} (constant)", c = text(c)),
+            format!("{c} + {interest}", c = text(c), interest = text(interest)),
+        ),
     };
     ex.step(
         format!("Period {k}: principal portion"),
@@ -1310,7 +1384,11 @@ fn first_period_steps(
     );
     ex.step(
         format!("Period {k}: outstanding balance"),
-        format!("{opening} − {principal}"),
+        format!(
+            "{opening} − {principal}",
+            opening = text(opening),
+            principal = text(principal)
+        ),
         closing,
     );
 }
