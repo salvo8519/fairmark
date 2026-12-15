@@ -1615,6 +1615,29 @@ For the maintainer; nothing is decided here.
    baseline: 4.0 × 10^-26; the model: about 3.5 × 10^-27). AC8 gives no number for "do not
    grow": the limit of 10^-27 is the reading of the test, to confirm or replace.
 
+Note of task T7b (2026-12-15), after ADR 0019 and decisions D9 to D11. The tables above stay
+as measured; what the tests assert changed:
+
+- **Whole periods (AC7, AC8).** Every present value at whole periods is asserted equal to the
+  correctly rounded value (at most half a unit of its last representable digit, a tie to the
+  even digit), computed from the exact rational value by `round_once` of
+  `scripts/reference_wide.py`. The R6 bound and the trend check stay; `TREND_LIMIT`, 10^-27,
+  is twice the half unit of a value with 28 significant digits.
+- **D8 families.** The relative K above is no longer the measure. Each family is measured in
+  units of the last representable digit of its exact value (10^-s for the largest scale s of
+  at most 28 at which the value fits 96 bits) against the guarantee of its class: one unit for
+  fractional times and continuous compounding, half a unit for mid-period timing. The fourth
+  row is now `test_d8_accuracy_of_the_series_of_wide`: the reported discount factor of
+  `tvm.xnpv`, computed by the series of `wide.rs` from T10 on, within one unit.
+- **R8.** The reported discount factors of `tvm.present_value` are asserted equal to the
+  correctly rounded value at the end and at the beginning of a period, and to the correctly
+  rounded square root at mid period (`round_root` of `scripts/reference_wide.py`), instead of
+  one unit. The table of factors above counts the factors more than one unit away; the tests
+  now fail on any factor that is not the nearest decimal.
+- **The unit of the last place.** The tables above use 28 significant digits from 1 up. A
+  decimal of 96 bits holds 29 significant digits up to about 7.9: the tests of T7b use that
+  grid, which is the one `Exact::round` rounds to.
+
 ### Bounds measured by T5 (R12)
 
 Written by the `test-engineer` of task T5 on 2026-12-13, on the engine before the change,

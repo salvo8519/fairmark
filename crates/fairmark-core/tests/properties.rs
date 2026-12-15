@@ -1512,8 +1512,48 @@ fn step<'a>(
     }
 }
 
+/// The canonical text of a decimal (ADR 0019 C1), written here by hand from the text of the
+/// `Decimal` and not with the formatter of the core, so that a defect of the one definition
+/// cannot hide itself: no trailing zero in the fraction, no point for a whole number, and
+/// zero without a sign.
+fn canonical(value: Decimal) -> String {
+    let text = value.to_string();
+    let text = if text.contains('.') {
+        text.trim_end_matches('0').trim_end_matches('.').to_owned()
+    } else {
+        text
+    };
+    if text == "-0" {
+        "0".to_owned()
+    } else {
+        text
+    }
+}
+
+/// The canonical text drops the trailing zeros of a value read with places, and the sign of
+/// a zero.
+#[test]
+fn canonical_text_of_the_tests_follows_adr_0019() {
+    for (value, text) in [
+        ("1000.00", "1000"),
+        ("0.0000", "0"),
+        ("-0.0000", "0"),
+        ("0.0500", "0.05"),
+        ("-12.30", "-12.3"),
+        ("100", "100"),
+        ("0.000000000001", "0.000000000001"),
+    ] {
+        assert_eq!(
+            canonical(Decimal::from_str(value).unwrap()),
+            text,
+            "{value}"
+        );
+    }
+}
+
 /// SPEC-0015 R9: the step shows `amount` divided by its compounding factor, and its value is
-/// the present value the method returns.
+/// the present value the method returns. Every decimal of the formula is in canonical text
+/// (ADR 0019 C6).
 fn division_step(
     ex: &fairmark_core::explain::Explain,
     label: &str,
@@ -1522,18 +1562,20 @@ fn division_step(
 ) -> TestCaseResult {
     let step = step(ex, label)?;
     prop_assert!(
-        step.formula.starts_with(&format!("{amount} / ")),
+        step.formula
+            .starts_with(&format!("{} / ", canonical(amount))),
         "{}: {:?} does not divide the amount {}",
         label,
         step.formula,
-        amount
+        canonical(amount)
     );
     prop_assert_eq!(step.value, present_value, "{}", label);
     Ok(())
 }
 
 /// SPEC-0015 R9, AC11: the explain of `tvm.npv` shows each present value as the division
-/// performed, `CF / (1 + r)^t` with the numbers substituted.
+/// performed, `CF / (1 + r)^t` with the numbers substituted in canonical text (ADR 0019 C6):
+/// a rate drawn as `0.0000` reads `0`, a flow of `12.30` reads `12.3`.
 #[test]
 fn ac11_npv_steps_show_the_division() {
     check(
@@ -1551,7 +1593,10 @@ fn ac11_npv_steps_show_the_division() {
                 let label = format!("Present value, t = {t}");
                 division_step(&ex, &label, *cf, out.present_values[t])?;
                 let formula = &step(&ex, &label)?.formula;
-                prop_assert_eq!(formula, &format!("{cf} / (1 + {r})^{t}"));
+                prop_assert_eq!(
+                    formula,
+                    &format!("{} / (1 + {})^{t}", canonical(*cf), canonical(r))
+                );
             }
             Ok(())
         },
@@ -1628,16 +1673,14 @@ fn ac11_xnpv_steps_show_the_division() {
                 let first = ex.steps.iter().find(|s| s.label == label);
                 let first = first.ok_or_else(|| TestCaseError::fail(format!("no step {label}")))?;
                 prop_assert!(
-                    first.formula.starts_with(&format!("{} / ", flow.amount)),
+                    first
+                        .formula
+                        .starts_with(&format!("{} / ", canonical(flow.amount))),
                     "{}: {:?} does not divide the amount",
                     label,
                     first.formula
                 );
-                prop_assert!(
-                    first.formula.contains(&r.to_string()),
-                    "{:?}",
-                    first.formula
-                );
+                prop_assert!(first.formula.contains(&canonical(r)), "{:?}", first.formula);
                 prop_assert_eq!(first.value, value.present_value);
             }
             Ok(())

@@ -336,23 +336,58 @@ fn ac5_rates_convert_converts_a_growth_of_one_unit_of_the_last_place() {
     );
 }
 
-/// SPEC-0015 AC5: at -65 the conversion is valid, so `loans.instalment` returns neither the
-/// R4 report nor `FM-E012`. What it returns then is not fixed by the spec (the known gap of
-/// the plan); task T13 records it.
+/// The limit of a decimal as the report states it: the `expected` of SPEC-0015 R13, which R19
+/// reuses (plan section D).
+const BEYOND_RANGE: &str = "a result of at most about 7.9 × 10^28 in absolute value";
+
+/// SPEC-0015 R19, AC21, decision D14: at -65 the conversion is valid (AC5) and the periodic
+/// rate is -0.9999999999999999999999999999, so the annuity factor of five annual payments,
+/// about 10^140, exceeds the decimal range. Both methods of the level instalment return
+/// `FM-E008` with `reason` `range` at `/rate`, the other fields the size depends on in
+/// `pointers`, the limit in `expected` and a fix that names every field; never an `FM-E008`
+/// without a pointer, never `FM-E012`, never the R4 report and never an instalment of 0.
+/// Before the fix the report had no pointer (the error of decision D14).
 #[test]
-fn ac5_loan_form_a_at_a_valid_conversion_is_neither_refused_as_r4_nor_a_defect() {
-    match run(
-        "loans.instalment",
-        &loan_form_a("-65", "continuous").to_string(),
-    ) {
-        Ok(_) => {}
-        Err(err) => {
-            let r = serde_json::to_value(err.to_report()).unwrap();
-            assert_ne!(r["code"], "FM-E012", "{r}");
-            assert!(!is_growth_report(&r), "{r}");
-            let message = r["message"].as_str().unwrap();
-            assert!(!message.contains("growth over one year"), "{message}");
-            assert!(!message.contains("rate conversion"), "{message}");
+fn ac21_loan_form_a_at_a_continuous_rate_of_minus_65_names_the_rate() {
+    let wanted = [
+        "/rate",
+        "/compounding",
+        "/payment_frequency",
+        "/number_of_instalments",
+    ];
+    for method in ["loans.instalment", "loans.amortisation_schedule"] {
+        let mut input = loan_form_a("-65", "continuous");
+        if method == "loans.amortisation_schedule" {
+            input["amortisation_type"] = json!("french");
         }
+        let r = match run(method, &input.to_string()) {
+            Ok(out) => panic!("{method}: a result instead of the R19 report: {out}"),
+            Err(err) => serde_json::to_value(err.to_report()).unwrap(),
+        };
+        assert_eq!(r["code"], "FM-E008", "{method}: {r:#}");
+        assert!(!is_growth_report(&r), "{method}: the R4 report: {r:#}");
+        assert_eq!(r["reason"], "range", "{method}: {r:#}");
+        assert_eq!(r["pointer"], "/rate", "{method}: {r:#}");
+        let mut pointers: Vec<&str> = r["pointers"]
+            .as_array()
+            .unwrap_or_else(|| panic!("{method}: no pointers: {r:#}"))
+            .iter()
+            .map(|p| p.as_str().unwrap())
+            .collect();
+        assert_eq!(pointers.first(), Some(&"/rate"), "{method}: {r:#}");
+        pointers.sort_unstable();
+        let mut sorted = wanted;
+        sorted.sort_unstable();
+        assert_eq!(pointers, sorted, "{method}: {r:#}");
+        assert_eq!(r["expected"], json!([BEYOND_RANGE]), "{method}: {r:#}");
+        let fix = r["fix"].as_str().unwrap_or_default();
+        for field in wanted {
+            let name = field.trim_start_matches('/');
+            assert!(
+                fix.contains(name),
+                "{method}: the fix does not name {name}: {fix:?}"
+            );
+        }
+        assert_eq!(r["errors"].as_array().unwrap().len(), 1, "{method}: {r:#}");
     }
 }

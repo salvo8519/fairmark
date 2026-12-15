@@ -91,7 +91,7 @@ delivered; what ADR 0019 and decisions D9 to D14 change in the tests is T7b.
   Done when: the rule of AC3 is asserted through `tvm.xirr` and `tvm.irr` until the solver takes
   its domain (T9 moves the assertions onto `newton`); the golden value is reproduced by the
   reference at 50 digits, tolerance 1e-17.
-- [ ] T4 [P] Present values rounded once [R5 to R10; AC6 to AC9, AC11, AC12].
+- [x] T4 [P] Present values rounded once [R5 to R10; AC6 to AC9, AC11, AC12].
   Files: `tests/golden/tvm.npv/rounded-once-15-percent.yaml`,
   `tests/golden/tvm.npv/negative-rate-five-periods.yaml`,
   `tests/golden/tvm.present_value/long-horizon-300-periods.yaml`,
@@ -101,8 +101,8 @@ delivered; what ADR 0019 and decisions D9 to D14 change in the tests is T7b.
   `crates/fairmark-core/tests/properties.rs`,
   `python/tests/test_reference_present_value.py`, `scripts/reference_npv_irr.py`,
   `scripts/reference_time.py`, `scripts/reference_dcf.py`.
-  Delivered; not ticked, because three of its assertions change with ADR 0019 and are items 1
-  to 3 of T7b.
+  Delivered; three of its assertions changed with ADR 0019 and are items 1 to 3 of T7b,
+  ticked with it on 2026-12-15.
   Done when: every expected value comes from a reference script; the cases of AC7 are asserted
   as correctly rounded (half a unit of the 26th decimal place); AC8 asserts half a unit of the
   last representable digit on every present value at whole periods, horizons 1 to 10,000, rates
@@ -147,7 +147,7 @@ delivered; what ADR 0019 and decisions D9 to D14 change in the tests is T7b.
   `inputs_to_change_pointers`; a test pins the fifteen versions of the plan's table and the
   envelope at version 2 with five reason codes and the new property outside `required`. The
   versions of the methods of D13 are added to that test in T8g.
-- [ ] T7b Test corrections after ADR 0019 [R6, R8, R19; AC7, AC8, AC21; D7 to D11, D14]. After
+- [x] T7b Test corrections after ADR 0019 [R6, R8, R19; AC7, AC8, AC21; D7 to D11, D14]. After
   #475 is merged into the branch for item 5; the other items do not wait.
   Files: `python/tests/test_reference_present_value.py`,
   `crates/fairmark-core/tests/rate_errors.rs`, `crates/fairmark-core/tests/properties.rs`,
@@ -173,6 +173,24 @@ delivered; what ADR 0019 and decisions D9 to D14 change in the tests is T7b.
      formula or of a message, it asserts the canonical form.
   Done when: items 1 to 4 fail on the baseline for the reason they name; item 5 passes on the
   branch after the merge of #475; T4 is ticked with this task.
+  Result (2026-12-15, after the merge of `main` with #475): "correctly rounded" is asserted as
+  equality with the nearest decimal of the engine, computed from the exact rational value or
+  the exact radicand by `round_once` and `round_root` of `scripts/reference_wide.py`; the unit
+  of the last place is the grid of a decimal of 96 bits (29 significant digits up to about
+  7.9), not 28 significant digits. Item 1: AC7 and both AC8 tests assert every present value
+  at whole periods correctly rounded, before R6; on the engine of today 44 of 50, 294 of 300,
+  126 of 236 and 1,199 of 1,201 values are not. Item 2:
+  `test_r8_reported_discount_factors_are_correctly_rounded` adds mid period (the correctly
+  rounded square root); 1,132 to 3,475 factors of each sample are not correctly rounded today,
+  up to 22 units. Item 3: `D8_CEILING` is in units of the last place (1, 1/2 at mid period),
+  the series test is `test_d8_accuracy_of_the_series_of_wide`; today 1.4 × 10^9, 1.5 × 10^11,
+  1,442 and 2,609 units. Item 4: `ac21_loan_form_a_at_a_continuous_rate_of_minus_65_names_the_rate`
+  replaces the AC5 test of the loans; both methods return `FM-E008` without a pointer today.
+  Item 5: the AC11 tests of `properties.rs` compare the canonical text of the amount and the
+  rate; `ac11_npv_steps_show_the_division`, which the merge of #475 broke (`0.0000` is now
+  written `0`), passes again; the other two still fail on the multiplication of today (T10).
+  The R6 assertions stay. `uv run just lint` passes except `mutants.py check-slices`, which
+  fails on `wide.rs` and `present_value*` since T8a and T8e; the test suite fails by design.
 - [x] T7c Callers of a power, a root, the exponential and the logarithm [R15; D13]. Role:
   `core-engineer`. Before T8a; changes no code.
   Files: `specs/0015-tvm-rates-precision/golden-impact.md` (a section "Callers of decision
