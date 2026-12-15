@@ -6,8 +6,19 @@ the corrections after T1, and decisions D9 to D14 after ADR 0019). Issues #217, 
 
 Rules: test first (a test task is committed failing, or shown to fail on a mutation when the
 property already holds, before the task that makes it pass); one task per commit; `[P]` tasks
-touch files disjoint from every other task open at the same time and can run in parallel; tick a
-task only when `uv run just check` passes. At most three agents at once.
+touch files disjoint from every other task open at the same time and can run in parallel. At
+most three agents at once.
+
+Ticking a task: on this branch a task is ticked when its own done condition holds and
+`uv run just lint` and `uv run just check-generated` pass. `uv run just check` is not the
+condition of a task before T18: the tests written by T2 to T7b fail by design until the code of
+T9 to T13 makes them pass, so the full gate cannot pass earlier. The full gate is the done
+condition of T18, and the pull request is not opened before it passes.
+Note (2026-12-16): this rule replaces "tick a task only when `uv run just check` passes", which
+contradicted the ticks of T2 to T8f, all made while the tests of T2 to T7 failed by design.
+The ticks of T8a to T8f were also made while `just lint` failed on `mutants.py check-slices`
+(recorded in the result of T7b); the slice of `wide.rs` and `present_value*` is added the same
+day, before T8g, and every task from T8g on is ticked under the rule above.
 
 One branch, `fix/217-tvm-rates-precision`, one pull request, tier Numerical change.
 
