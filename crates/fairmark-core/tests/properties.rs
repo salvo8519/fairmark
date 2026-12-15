@@ -1480,7 +1480,15 @@ fn series_rules_agree_with_each_other_and_with_dcf_stages() {
                         .map(|p| p["flow"].clone())
                         .collect();
                     let ours: Vec<Value> = serde_json::from_str(values).unwrap();
-                    prop_assert_eq!(ours, flows);
+                    // The same numbers: `run` writes each flow in canonical text (ADR 0019
+                    // C6), the typed function returns the scale its last operation left.
+                    let numbers = |values: &[Value]| -> Vec<Decimal> {
+                        values
+                            .iter()
+                            .map(|v| Decimal::from_str(v.as_str().unwrap()).unwrap())
+                            .collect()
+                    };
+                    prop_assert_eq!(numbers(&ours), numbers(&flows));
                 }
             }
             Ok(())

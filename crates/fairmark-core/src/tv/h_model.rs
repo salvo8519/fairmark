@@ -14,7 +14,7 @@ use super::{
 use crate::error::Result;
 use crate::explain::Explain;
 use crate::method::Method;
-use crate::num::{add, div, mul, one_plus, sub};
+use crate::num::{add, div, mul, one_plus, sub, text};
 
 /// Input of `tv.h_model`.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -102,7 +102,8 @@ pub(crate) fn check(input: &HModelInput) -> Checked {
     };
     if h < Decimal::ZERO {
         errors.push(on("half_life")(domain(format!(
-            "the half-life must be zero or positive (got {h})"
+            "the half-life must be zero or positive (got {h})",
+            h = text(h)
         ))));
     }
     if long_valid {
@@ -128,24 +129,47 @@ pub fn h_model(input: &HModelInput) -> Result<(HModelOutput, Explain)> {
     let two_h = mul(Decimal::TWO, h)?;
     ex.convention(format!(
         "H-model (Fuller and Hsia): approximation of growth declining linearly from {gs} to \
-        {gl} over 2H = {two_h} periods, then {gl} forever"
+        {gl} over 2H = {two_h} periods, then {gl} forever",
+        gs = text(gs),
+        gl = text(gl),
+        two_h = text(two_h)
     ));
     rate_convention(&mut ex, r);
     let spread = sub(r, gl)?;
     let stable = div(mul(cf, one_plus(gl)?)?, spread)?;
     ex.step(
         "Value at stable growth",
-        format!("{cf} × (1 + {gl}) / ({r} − {gl})"),
+        format!(
+            "{cf} × (1 + {gl}) / ({r} − {gl})",
+            cf = text(cf),
+            gl = text(gl),
+            r = text(r)
+        ),
         stable,
     );
     let extra = div(mul(mul(cf, h)?, sub(gs, gl)?)?, spread)?;
     ex.step(
         "Value of the extra growth",
-        format!("{cf} × {h} × ({gs} − {gl}) / ({r} − {gl})"),
+        format!(
+            "{cf} × {h} × ({gs} − {gl}) / ({r} − {gl})",
+            cf = text(cf),
+            h = text(h),
+            gs = text(gs),
+            gl = text(gl),
+            r = text(r)
+        ),
         extra,
     );
     let tv = add(stable, extra)?;
-    ex.step("Terminal value at N", format!("{stable} + {extra}"), tv);
+    ex.step(
+        "Terminal value at N",
+        format!(
+            "{stable} + {extra}",
+            stable = text(stable),
+            extra = text(extra)
+        ),
+        tv,
+    );
     let cap = check_growth_cap(&mut ex, "long-term growth", gl, input.growth_cap);
     Ok((
         HModelOutput {

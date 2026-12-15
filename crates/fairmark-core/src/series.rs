@@ -5,6 +5,7 @@
 //! or a schedule built by `dates.schedule` (the same function, so the dates are identical by
 //! construction). Annual growth rates are converted to the period length by a stated basis.
 
+use crate::num::text;
 use rust_decimal::{Decimal, MathematicalOps};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -368,15 +369,22 @@ fn given_or_absent(b: Option<GrowthBasis>) -> String {
 /// The rate per period of a stated rate, with the formula substituted.
 fn convert(g: Decimal, c: Conversion) -> Result<(Decimal, String)> {
     Ok(match c {
-        Conversion::None => (g, format!("{g}")),
+        Conversion::None => (g, format!("{g}", g = text(g))),
         Conversion::CompoundRoot { m, compounding } => {
             let nominal = rates::equivalent_rate(g, Compounding::Annual, compounding)?;
             (
                 num::div(nominal, Decimal::from(m))?,
-                format!("{nominal} / {m}, with {nominal} = {m} × ((1 + {g})^(1/{m}) − 1)"),
+                format!(
+                    "{nominal} / {m}, with {nominal} = {m} × ((1 + {g})^(1/{m}) − 1)",
+                    nominal = text(nominal),
+                    g = text(g)
+                ),
             )
         }
-        Conversion::SimpleShare { m } => (num::div(g, Decimal::from(m))?, format!("{g} / {m}")),
+        Conversion::SimpleShare { m } => (
+            num::div(g, Decimal::from(m))?,
+            format!("{g} / {m}", g = text(g)),
+        ),
         Conversion::CompoundPower { k } => (
             num::sub(
                 num::one_plus(g)?
@@ -384,9 +392,12 @@ fn convert(g: Decimal, c: Conversion) -> Result<(Decimal, String)> {
                     .ok_or(FairmarkError::Overflow("power"))?,
                 Decimal::ONE,
             )?,
-            format!("(1 + {g})^{k} − 1"),
+            format!("(1 + {g})^{k} − 1", g = text(g)),
         ),
-        Conversion::SimpleMultiple { k } => (num::mul(g, Decimal::from(k))?, format!("{g} × {k}")),
+        Conversion::SimpleMultiple { k } => (
+            num::mul(g, Decimal::from(k))?,
+            format!("{g} × {k}", g = text(g)),
+        ),
     })
 }
 
@@ -429,7 +440,11 @@ fn stated_rates(rule: &GrowthRule, steps: u32, n: u32, base: BasePeriod) -> Resu
                     Ok(Stated {
                         rate: num::add(from, step)?,
                         pointer: "/growth/linear".to_owned(),
-                        formula: format!("{from} + ({to} − {from}) × {j} / {steps}"),
+                        formula: format!(
+                            "{from} + ({to} − {from}) × {j} / {steps}",
+                            from = text(from),
+                            to = text(to)
+                        ),
                     })
                 })
                 .collect()
@@ -474,15 +489,18 @@ fn stated_rates(rule: &GrowthRule, steps: u32, n: u32, base: BasePeriod) -> Resu
 fn rule_convention(rule: &GrowthRule, steps: u32) -> String {
     match rule {
         GrowthRule::Constant(c) => {
-            format!("growth rule: constant, {} for every growth step", c.growth)
+            format!(
+                "growth rule: constant, {} for every growth step",
+                text(c.growth)
+            )
         }
         GrowthRule::Linear(l) => {
             format!(
             "growth rule: linear from {} to {} over {steps} growth steps, g_j = {} + ({} − {}) × \
              j / {steps}, j = 1..{steps}: {} is the growth before the first step, {} is reached \
              in the last step",
-            l.from_growth, l.to_growth, l.from_growth, l.to_growth, l.from_growth, l.from_growth,
-            l.to_growth
+            text(l.from_growth), text(l.to_growth), text(l.from_growth), text(l.to_growth), text(l.from_growth), text(l.from_growth),
+            text(l.to_growth)
         )
         }
         GrowthRule::PerPeriod(p) => format!(
@@ -500,11 +518,13 @@ fn check_rate(g: Decimal, pointer: &str, converted: Option<&str>) -> Result<()> 
     let detail = match converted {
         None => format!(
             "is {g}; a growth rate must be greater than -1 (-100%); growth rates are decimal \
-             fractions, 5% is 0.05"
+             fractions, 5% is 0.05",
+            g = text(g)
         ),
         Some(how) => format!(
             "converted with {how} to {g} per period, which is -100% or lower; a growth rate per \
-             period must be greater than -1 (-100%): give a higher rate, or `annual_compound`"
+             period must be greater than -1 (-100%): give a higher rate, or `annual_compound`",
+            g = text(g)
         ),
     };
     Err(FairmarkError::InvalidInputAt {
@@ -663,7 +683,11 @@ pub fn project(input: &ProjectInput) -> Result<(ProjectOutput, Explain)> {
                 let (g, _) = applied[i];
                 let previous = v;
                 v = num::mul(v, num::one_plus(g)?)?;
-                last_value_formula = format!("{previous} × (1 + {g})");
+                last_value_formula = format!(
+                    "{previous} × (1 + {g})",
+                    previous = text(previous),
+                    g = text(g)
+                );
                 if first_value_formula.is_none() {
                     first_value_formula = Some(last_value_formula.clone());
                 }
@@ -674,7 +698,8 @@ pub fn project(input: &ProjectInput) -> Result<(ProjectOutput, Explain)> {
                 (Some(stated[i].rate), Some(g), effective)
             }
             None => {
-                first_value_formula = Some(format!("{v}, the base value (`period_1`)"));
+                first_value_formula =
+                    Some(format!("{v}, the base value (`period_1`)", v = text(v)));
                 (None, None, None)
             }
         };
@@ -719,12 +744,12 @@ pub fn project(input: &ProjectInput) -> Result<(ProjectOutput, Explain)> {
         BasePeriod::Period0 => format!(
             "base period: `period_0`, the base value {} is the value before period 1; V_1 = V_0 \
              × (1 + g_1); {steps} growth steps",
-            input.base_value
+            text(input.base_value)
         ),
         BasePeriod::Period1 => format!(
             "base period: `period_1`, the base value {} is the value of period 1; V_1 = V_0; \
              {steps} growth steps, into periods 2 to {n}",
-            input.base_value
+            text(input.base_value)
         ),
     });
     ex.convention(rule_convention(&input.growth, steps));
@@ -743,10 +768,10 @@ pub fn project(input: &ProjectInput) -> Result<(ProjectOutput, Explain)> {
         let first_last = match (applied.first(), applied.last()) {
             (Some((a, _)), Some((b, _))) if applied.len() > 1 && a != b => format!(
                 "{} for the first growth step, {} for the last; every row reports its own",
-                effective_annual(*a, m)?,
-                effective_annual(*b, m)?
+                text(effective_annual(*a, m)?),
+                text(effective_annual(*b, m)?)
             ),
-            (Some((a, _)), _) => format!("{}", effective_annual(*a, m)?),
+            (Some((a, _)), _) => format!("{}", text(effective_annual(*a, m)?)),
             _ => "none (no growth step)".to_owned(),
         };
         ex.convention(format!(
@@ -760,7 +785,7 @@ pub fn project(input: &ProjectInput) -> Result<(ProjectOutput, Explain)> {
             format!(
                 "the base value {} is negative, so a positive growth makes the values more \
                  negative; check the sign of the series",
-                input.base_value
+                text(input.base_value)
             ),
         );
     }

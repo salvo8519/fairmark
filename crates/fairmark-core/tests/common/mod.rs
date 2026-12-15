@@ -84,3 +84,25 @@ pub fn substitute(v: &Value) -> Value {
         other => other.clone(),
     }
 }
+
+/// `value` with every string that reads as a decimal written with no trailing zeros: two
+/// documents that hold the same numbers then compare equal, whatever the scale of each decimal.
+/// The typed functions of the core return decimals with the scale their last operation left;
+/// `run` writes the canonical text (ADR 0019 C6). A comparison of the two is one of numbers.
+pub fn same_numbers(value: &Value) -> Value {
+    use std::str::FromStr;
+    match value {
+        Value::String(text) => match rust_decimal::Decimal::from_str(text) {
+            Ok(decimal) => Value::String(decimal.normalize().to_string()),
+            Err(_) => value.clone(),
+        },
+        Value::Array(items) => Value::Array(items.iter().map(same_numbers).collect()),
+        Value::Object(fields) => Value::Object(
+            fields
+                .iter()
+                .map(|(k, v)| (k.clone(), same_numbers(v)))
+                .collect(),
+        ),
+        other => other.clone(),
+    }
+}

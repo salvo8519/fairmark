@@ -7,6 +7,7 @@
 //! The functions are public so that other methods compose them through typed calls
 //! (ADR 0009): `tv.compare` here, the multi-stage DCF later.
 
+use crate::num::text;
 use rust_decimal::Decimal;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -99,7 +100,11 @@ pub(crate) fn check_growth_cap(
         CapStatus::Respected => "respects",
         CapStatus::Exceeded => "exceeds",
     };
-    ex.convention(format!("{what} {growth} {verb} the growth cap {cap}"));
+    ex.convention(format!(
+        "{what} {growth} {verb} the growth cap {cap}",
+        growth = text(growth),
+        cap = text(cap)
+    ));
     Some(GrowthCapCheck {
         growth,
         cap,
@@ -179,11 +184,12 @@ pub(crate) fn domain(msg: impl Into<String>) -> FairmarkError {
 /// `tvm.perpetuity` (`FM-E001`).
 pub(crate) fn check_growth(g: Decimal, field: &str) -> Result<()> {
     if g <= -Decimal::ONE {
-        return Err(
-            invalid(format!("{field} must be greater than -1 (got {g})"))
-                .because(crate::error::Reason::Range)
-                .expected(["a growth greater than -1 (-100%)"]),
-        );
+        return Err(invalid(format!(
+            "{field} must be greater than -1 (got {g})",
+            g = text(g)
+        ))
+        .because(crate::error::Reason::Range)
+        .expected(["a growth greater than -1 (-100%)"]));
     }
     Ok(())
 }
@@ -199,7 +205,8 @@ pub(crate) fn check_below_rate(g: Decimal, r: Decimal, growth: &str, rate: &str)
 
 pub(crate) fn rate_convention(ex: &mut Explain, r: Decimal) {
     ex.convention(format!(
-        "rate of the terminal phase {r} per period (given; may differ from the explicit phase)"
+        "rate of the terminal phase {r} per period (given; may differ from the explicit phase)",
+        r = text(r)
     ));
 }
 

@@ -1,5 +1,6 @@
 //! `ratios.capital_structure`: is the company financed soundly? (SPEC-0007)
 
+use crate::num::text;
 use rust_decimal::Decimal;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -143,7 +144,11 @@ pub fn capital_structure(
         let margin = num::sub(e, f)?;
         ex.step(
             "Primary structure margin",
-            format!("equity − fixed assets = {e} − {f}"),
+            format!(
+                "equity − fixed assets = {e} − {f}",
+                e = text(e),
+                f = text(f)
+            ),
             margin,
         );
         Ok(margin)
@@ -155,7 +160,7 @@ pub fn capital_structure(
             let sum = num::add(e, n)?;
             ex.step(
                 "Equity and non-current liabilities",
-                format!("{e} + {n}"),
+                format!("{e} + {n}", e = text(e), n = text(n)),
                 sum,
             );
             Ok(sum)
@@ -168,7 +173,11 @@ pub fn capital_structure(
             let margin = num::sub(lt, f)?;
             ex.step(
                 "Secondary structure margin",
-                format!("equity + non-current liabilities − fixed assets = {lt} − {f}"),
+                format!(
+                    "equity + non-current liabilities − fixed assets = {lt} − {f}",
+                    lt = text(lt),
+                    f = text(f)
+                ),
                 margin,
             );
             Ok(margin)

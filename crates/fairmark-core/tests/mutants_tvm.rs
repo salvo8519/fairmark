@@ -339,7 +339,7 @@ fn xnpv_explain_writes_out_each_discount_factor() {
         {"date": "2024-12-31", "amount": "110"}
     ]);
     for (compounding, rate, expected) in [
-        ("annual", "0.10", "1 / (1 + 0.10)^{t}"),
+        ("annual", "0.10", "1 / (1 + 0.1)^{t}"),
         ("monthly", "0.12", "1 / (1 + 0.12 / 12)^(12 × {t})"),
         ("continuous", "0.05", "e^(−0.05 × {t})"),
     ] {

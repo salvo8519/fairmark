@@ -1,5 +1,6 @@
 //! `ratios.debt_service`: can the company service its debt? (SPEC-0007)
 
+use crate::num::text;
 use rust_decimal::Decimal;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -351,7 +352,8 @@ pub fn debt_service(input: &DebtServiceInput) -> Result<(DebtServiceOutput, Expl
     match schedule.discount_rate {
         Some(r) => ex.convention(format!(
             "CFADS discounted at the end of each period at {r} per period, the cost of debt \
-             chosen by the analyst"
+             chosen by the analyst",
+            r = text(r)
         )),
         None => ex.convention(
             "discount rate not given: the present value of CFADS and the LLCR are not computed",
@@ -363,7 +365,8 @@ pub fn debt_service(input: &DebtServiceInput) -> Result<(DebtServiceOutput, Expl
     ));
     match schedule.reserve_balance {
         Some(reserve) => ex.convention(format!(
-            "reserve balance {reserve} added undiscounted to the LLCR numerator"
+            "reserve balance {reserve} added undiscounted to the LLCR numerator",
+            reserve = text(reserve)
         )),
         None if defaults.iter().any(|d| d.pointer == RESERVE_POINTER) => ex.warn(
             WarningCode::NoReserveBalance,
@@ -405,12 +408,15 @@ pub fn debt_service(input: &DebtServiceInput) -> Result<(DebtServiceOutput, Expl
         ex.step(
             format!("Present value of CFADS, period {t}"),
             format!(
-                "CFADS × discount factor = {flow} × {df} (discount factor = 1 / (1 + {r})^{t})"
+                "CFADS × discount factor = {flow} × {df} (discount factor = 1 / (1 + {r})^{t})",
+                flow = text(flow),
+                df = text(df),
+                r = text(r)
             ),
             pv_t,
         );
         pv = num::add(pv, pv_t)?;
-        present_values.push(pv_t.to_string());
+        present_values.push(text(pv_t).to_string());
     }
     let pv_cfads: Given = if pv_missing.is_empty() {
         ex.step(
@@ -429,7 +435,8 @@ pub fn debt_service(input: &DebtServiceInput) -> Result<(DebtServiceOutput, Expl
                 "Present value of CFADS and reserve balance",
                 format!(
                     "present value of CFADS + reserve balance = {} + {reserve}",
-                    pv.value
+                    text(pv.value),
+                    reserve = text(reserve)
                 ),
                 total,
             );
@@ -623,7 +630,7 @@ mod tests {
             .iter()
             .find(|s| s.label == "Present value of CFADS")
             .unwrap();
-        assert_eq!(sum.formula, "Σ PV CFADS_t = 96.0 + 96.00");
+        assert_eq!(sum.formula, "Σ PV CFADS_t = 96 + 96");
     }
 
     #[test]

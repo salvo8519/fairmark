@@ -89,15 +89,15 @@ fn periods_are_numbered_from_one_and_discount_factors_chain() {
     let df = |k: usize| periods[k]["discount_factor"].as_str().unwrap().to_owned();
     assert_eq!(
         step_formula(&out, "Period 1: discount factor"),
-        "1 / (1 + 0.10)"
+        "1 / (1 + 0.1)"
     );
     assert_eq!(
         step_formula(&out, "Period 2: discount factor"),
-        format!("{} / (1 + 0.10)", df(0))
+        format!("{} / (1 + 0.1)", df(0))
     );
     assert_eq!(
         step_formula(&out, "Period 3: discount factor"),
-        format!("{} / (1 + 0.10)", df(1))
+        format!("{} / (1 + 0.1)", df(1))
     );
     for k in 1..=3 {
         assert!(has_step(&out, &format!("Period {k}: discount rate")));

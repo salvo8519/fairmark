@@ -175,7 +175,7 @@ r = fm.dcf.fcfe(
         fm.dcf.bridge_claim("20% of Subsidiary A", 85, measurement_basis="fair_value")
     ],
 )
-print([row["growth"] for row in r.periods][3:])  # 0.055, 0.040, 0.025
+print([row["growth"] for row in r.periods][3:])  # 0.055, 0.04, 0.025
 print(r.bridge["pv_explicit_and_terminal"])      # 2269.51242269056513224936544...
 print(r.equity_value)                            # 2269.51... + 140 − 85 = 2324.51...
 print(r.terminal_value_weight)                   # 0.61677753424248815718841...
@@ -206,7 +206,7 @@ r = fm.dcf.fcfe(
     timing="end_of_period",
     terminal=fm.dcf.exit_multiple("12", "earnings", 300),
 )
-print([row["flow"] for row in r.periods])  # 274 − 30 × 0.76 + 20 = 271.20; 286.24
+print([row["flow"] for row in r.periods])  # 274 − 30 × 0.76 + 20 = 271.2; 286.24
 print(r.terminal["terminal_value"])        # 12 × 300 = 3600
 ```
 

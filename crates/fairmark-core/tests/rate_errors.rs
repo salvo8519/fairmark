@@ -15,7 +15,7 @@ fn assert_rate_error(method: &str, input: &Value, pointer: &str, parts: &[&str])
     let message = err.to_string();
     assert_eq!(err.code(), "FM-E003", "{message}");
     assert!(message.contains(&format!("`{pointer}`")), "{message}");
-    assert!(message.contains("10% is 0.10"), "{message}");
+    assert!(message.contains("10% is 0.1"), "{message}");
     for part in parts {
         assert!(message.contains(part), "missing {part:?} in: {message}");
     }

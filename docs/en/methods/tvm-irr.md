@@ -46,7 +46,7 @@ try:
     fm.tvm.irr([-100, 230, -132])
 except fm.FairmarkError as err:
     assert err.code == "FM-E011"
-    print(err.message)  # no single rate can be isolated: the grid finds roots in {0.10}, {0.20}; ...
+    print(err.message)  # no single rate can be isolated: the grid finds roots in {0.1}, {0.2}; ...
 
 # Three sign changes, one rate isolated on the grid (50%); a further pair cannot be excluded.
 # Here a pair exists (11% and 12%), so the result is flagged.
@@ -124,7 +124,7 @@ false` and a convention. When the rate is ambiguous, prefer NPV at the cost of c
 | --- | --- |
 | `FM-E001` | A field is missing or unknown |
 | `FM-E002` | `cash_flows` is empty |
-| `FM-E003` | `guess` is −100% or lower: Newton's method cannot start there; the message names `/guess` and suggests a guess near the expected rate or leaving out `guess` to use the default 0.10. Checked before any iteration |
+| `FM-E003` | `guess` is −100% or lower: Newton's method cannot start there; the message names `/guess` and suggests a guess near the expected rate or leaving out `guess` to use the default 0.1. Checked before any iteration |
 | `FM-E005` | No root was bracketed on the grid and Newton's method from `guess` did not converge; the rate may lie outside the decimal range or far from `guess`: give a `guess` near the expected rate |
 | `FM-E006` | `cash_flows` has no positive or no negative amount |
 | `FM-E008` | Arithmetic overflow while refining the root |

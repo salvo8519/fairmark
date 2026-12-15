@@ -1,10 +1,10 @@
 name: Weekly maintenance
 
 # Early warning, never blocking: tests against the newest compatible dependencies, security
-# advisories, broken links, the required checks of the ruleset and the protection of the App
-# environment. A failure opens (or updates) one issue labelled `maintenance`; the next green
-# scheduled run closes it (scripts/failure_issue.py). Mutation testing has its own workflow and
-# its own issue (mutants.yml).
+# advisories, broken links, the required checks of the ruleset, the protection of the App
+# environment and the Dependabot update runs. A failure opens (or updates) one issue labelled
+# `maintenance`; the next green scheduled run closes it (scripts/failure_issue.py). Mutation
+# testing has its own workflow and its own issue (mutants.yml).
 # Policy: docs/en/project/dependencies.md.
 on:
   schedule:
@@ -46,7 +46,7 @@ jobs:
       # cargo-deny 0.20.2: install-action downloads it with retries and checks its SHA-256.
       # If the download still fails (GitHub outage on release assets), the next step builds the
       # same version from crates.io with its published lockfile (#181).
-      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+      - uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f # v2.90.18
         id: deny-install
         continue-on-error: true
         timeout-minutes: 5
@@ -112,9 +112,28 @@ jobs:
           [ "$branches" = '[{"name":"main","type":"branch"}]' ] || { echo "::error::fairmark-app: deployment rules are $branches, expected the branch main only"; fail=1; }
           exit "$fail"
 
+  dependabot:
+    name: Dependabot update runs succeed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read  # the runs started by Dependabot
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # A Dependabot run that fails opens no pull request and tells nobody (#471). The newest
+      # completed run of each job of .github/dependabot.yml must have succeeded, and at least
+      # one run must have completed in the last eight days. The standard library only.
+      - name: Newest run of each Dependabot job
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/dependabot_runs.py check --repo "$GITHUB_REPOSITORY"
+
   report:
     name: Open, update or close the maintenance issue
-    needs: [latest-deps, audit, links, required-checks, environments]
+    needs: [latest-deps, audit, links, required-checks, environments, dependabot]
     if: always() && github.event_name == 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -134,7 +153,8 @@ jobs:
             latest-deps=${{ needs.latest-deps.result }}, audit=${{ needs.audit.result }},
             links=${{ needs.links.result }},
             required-checks=${{ needs.required-checks.result }},
-            environments=${{ needs.environments.result }}
+            environments=${{ needs.environments.result }},
+            dependabot=${{ needs.dependabot.result }}
         run: |
           case "$RESULTS" in
             *=failure*) conclusion=failure ;;

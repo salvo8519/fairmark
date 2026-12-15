@@ -11,7 +11,7 @@ use super::{
 use crate::error::Result;
 use crate::explain::Explain;
 use crate::method::Method;
-use crate::num::{div, mul, sub};
+use crate::num::{div, mul, sub, text};
 
 /// Input of `tv.value_driver`.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -99,7 +99,8 @@ pub(crate) fn check(input: &ValueDriverInput) -> Checked {
     };
     if ronic <= Decimal::ZERO {
         errors.push(on("ronic")(domain(format!(
-            "the return on new invested capital must be greater than 0 (got {ronic})"
+            "the return on new invested capital must be greater than 0 (got {ronic})",
+            ronic = text(ronic)
         ))));
     }
     if growth_valid {
@@ -121,7 +122,11 @@ pub fn value_driver(input: &ValueDriverInput) -> Result<(ValueDriverOutput, Expl
     ex.convention("growth is earned by reinvesting g / RONIC of NOPAT_{N+1}");
     rate_convention(&mut ex, r);
     let rr = div(g, ronic)?;
-    ex.step("Reinvestment rate", format!("{g} / {ronic}"), rr);
+    ex.step(
+        "Reinvestment rate",
+        format!("{g} / {ronic}", g = text(g), ronic = text(ronic)),
+        rr,
+    );
     if rr > Decimal::ONE {
         // Reported, not refused (open question in plan.md).
         ex.convention(
@@ -132,7 +137,7 @@ pub fn value_driver(input: &ValueDriverInput) -> Result<(ValueDriverOutput, Expl
     let fcf = mul(nopat, sub(Decimal::ONE, rr)?)?;
     ex.step(
         "Free cash flow at N + 1",
-        format!("{nopat} × (1 − {rr})"),
+        format!("{nopat} × (1 − {rr})", nopat = text(nopat), rr = text(rr)),
         fcf,
     );
     let value_of_growth = match ronic.cmp(&r) {
@@ -150,7 +155,7 @@ pub fn value_driver(input: &ValueDriverInput) -> Result<(ValueDriverOutput, Expl
         let tv = div(nopat, r)?;
         ex.step(
             "Terminal value at N (RONIC = r)",
-            format!("{nopat} / {r}"),
+            format!("{nopat} / {r}", nopat = text(nopat), r = text(r)),
             tv,
         );
         tv
@@ -159,9 +164,21 @@ pub fn value_driver(input: &ValueDriverInput) -> Result<(ValueDriverOutput, Expl
             ValueOfGrowth::Creates => "above the rate: growth creates value",
             _ => "below the rate: growth destroys value",
         };
-        ex.convention(format!("return on new invested capital {ronic} {verb}"));
+        ex.convention(format!(
+            "return on new invested capital {ronic} {verb}",
+            ronic = text(ronic)
+        ));
         let tv = div(fcf, sub(r, g)?)?;
-        ex.step("Terminal value at N", format!("{fcf} / ({r} − {g})"), tv);
+        ex.step(
+            "Terminal value at N",
+            format!(
+                "{fcf} / ({r} − {g})",
+                fcf = text(fcf),
+                r = text(r),
+                g = text(g)
+            ),
+            tv,
+        );
         tv
     };
     let cap = check_growth_cap(&mut ex, "growth", g, input.growth_cap);

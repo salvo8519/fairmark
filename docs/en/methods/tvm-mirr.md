@@ -45,7 +45,7 @@ r = fm.tvm.mirr(flows, finance_rate="0.10", reinvest_rate="0.12")
 assert round(r.mirr, 6) == Decimal("0.126094")
 assert abs(r.mirr - Decimal("0.12609413036590514583")) < Decimal("1e-15")
 print(r.pv_negative_flows)  # -120000
-print(r.fv_positive_flows)  # 217297.49504000
+print(r.fv_positive_flows)  # 217297.49504
 
 three_years = fm.tvm.mirr(flows[:4], finance_rate="0.10", reinvest_rate="0.12")
 assert round(three_years.mirr, 6) == Decimal("-0.048045")

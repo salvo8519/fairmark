@@ -13,8 +13,8 @@ use crate::error::{FairmarkError, Result};
 use crate::explain::{Meta, Valuation, ENVELOPE_VERSION};
 use crate::method::Method;
 use crate::number_format::NumberFormat;
-use crate::reading::Source;
 pub(crate) use crate::reading::{nested_error, nested_error_text};
+use crate::reading::{SchemaKind, Source};
 use crate::{
     analysis, coc, dates, dcf, loans, rates, ratios, series, statements, tv, tvm, ENGINE_VERSION,
 };
@@ -345,9 +345,23 @@ pub(crate) fn takes_whole_number(id: &str, input: &Value, pointer: &str) -> bool
 /// reading shares (SPEC-0014 R7); `None` for an unknown method.
 pub(crate) fn internal_schema(id: &str) -> Option<std::sync::Arc<Value>> {
     let info = method(id).ok()?;
-    Some(crate::reading::cached_schema(info.id, || {
-        schema_of(info.id).unwrap_or(Value::Null)
-    }))
+    Some(crate::reading::cached_schema(
+        SchemaKind::Input,
+        info.id,
+        || schema_of(info.id).unwrap_or(Value::Null),
+    ))
+}
+
+/// The output schema of method `id` ([`output_schema`]), built once per method; `None` for an
+/// unknown method. The canonical text of a result reads it for the value of a method that an
+/// analysis returns (ADR 0019 C6).
+pub(crate) fn internal_output_schema(id: &str) -> Option<std::sync::Arc<Value>> {
+    let info = method(id).ok()?;
+    Some(crate::reading::cached_schema(
+        SchemaKind::Output,
+        info.id,
+        || output_schema_of(info.id).unwrap_or(Value::Null),
+    ))
 }
 
 /// For an analysis `id`, the input schema of the method its input names and the value of
@@ -435,6 +449,20 @@ pub fn result_schema(id: &str) -> Result<Value> {
         Value::from(ENVELOPE_VERSION),
     );
     Ok(result)
+}
+
+/// Rewrites every decimal of `value`, the `value` of a result of method `id`, in its canonical
+/// text (ADR 0019 C1), walking it against the output schema of the method: the numbers are the
+/// same, and a string the schema does not type as a decimal (a label, an id) is left as it is.
+/// A client that compares a stored result with a new one calls it on the stored value first,
+/// so that a result written before the canonical text, with the scale its last operation
+/// left, compares equal when its numbers are equal (`fairmark verify`). `FM-E002` for an
+/// unknown method.
+pub fn canonical_value(id: &str, value: &mut Value) -> Result<()> {
+    let schema =
+        internal_output_schema(id).ok_or_else(|| FairmarkError::UnknownMethod(id.to_owned()))?;
+    crate::decimal_text::canonicalise(&schema, value);
+    Ok(())
 }
 
 /// Name, in the `$defs` of a result schema, of the schema of an error document.
@@ -621,7 +649,7 @@ fn execute<M: Method>(input_json: &str, source: Source, options: &RunOptions) ->
             explain.warn(WarningCode::ArrivedAsBinaryFloat, Some(pointer), message);
         }
     }
-    let canonical = canonical_text(M::ID, &input)?;
+    let hashed = hash_input_text(M::ID, &input)?;
     let diagnostics = explain.take_diagnostics();
     let envelope = Valuation {
         method: M::ID.to_owned(),
@@ -634,13 +662,28 @@ fn execute<M: Method>(input_json: &str, source: Source, options: &RunOptions) ->
             method_version: M::VERSION.to_owned(),
             method_status: status_of(M::ID),
             evaluated_method_status: M::evaluated_method(&input).map(status_of),
-            input_hash: sha256_hex(canonical.as_bytes()),
+            input_hash: sha256_hex(hashed.as_bytes()),
             number_format: format,
             arithmetic: "decimal, 96-bit mantissa (28-29 significant digits)".to_owned(),
             defaults_applied: defaults,
         },
     };
-    serde_json::to_value(envelope).map_err(|e| FairmarkError::InvalidInput(e.to_string()))
+    let mut result =
+        serde_json::to_value(envelope).map_err(|e| FairmarkError::InvalidInput(e.to_string()))?;
+    // ADR 0019 C6: the one place where the decimal fields of a result take their canonical
+    // text, as the result leaves the engine. A result an analysis evaluates (`Source::Engine`)
+    // is read again as numbers by that analysis, so it keeps the scale its operations left: a
+    // rescaled operand could change how a later operation rounds. Its value reaches the caller
+    // inside the result of the analysis, which is walked here.
+    if source == Source::Caller {
+        let schema = crate::reading::cached_schema(
+            SchemaKind::Result,
+            M::ID,
+            crate::schema::result::<Valuation<M::Output>>,
+        );
+        crate::decimal_text::canonicalise(&schema, &mut result);
+    }
+    Ok(result)
 }
 
 /// The canonical input of method `id` that `meta.input_hash` covers, as text: the typed
@@ -649,7 +692,7 @@ fn execute<M: Method>(input_json: &str, source: Source, options: &RunOptions) ->
 /// (SPEC-0014 R37, decision P20): the same values written as JSON numbers or strings, in either
 /// number format, give one hash, as for every other method. A `base_input` that method does not
 /// read is kept as given.
-fn canonical_text<T: Serialize>(id: &str, input: &T) -> Result<String> {
+fn hash_input_text<T: Serialize>(id: &str, input: &T) -> Result<String> {
     let text =
         |r: serde_json::Result<String>| r.map_err(|e| FairmarkError::InvalidInput(e.to_string()));
     if id.starts_with("analysis.") {
@@ -659,7 +702,7 @@ fn canonical_text<T: Serialize>(id: &str, input: &T) -> Result<String> {
     }
 }
 
-/// The canonical input of [`canonical_text`] as a JSON value. The `base_input` of an analysis
+/// The canonical input of [`hash_input_text`] as a JSON value. The `base_input` of an analysis
 /// that names another analysis is read the same way, through `read_canonically`.
 fn canonical_input<T: Serialize>(id: &str, input: &T) -> Result<Value> {
     let mut value =
@@ -1048,6 +1091,41 @@ mod tests {
             cell.as_object().unwrap().keys().collect::<Vec<_>>(),
             ["code", "message"]
         );
+    }
+
+    /// ADR 0019: `canonical_value` rewrites the decimals of a stored value in canonical text,
+    /// leaves a text that is not a decimal field as it is, and refuses an unknown method.
+    #[test]
+    fn canonical_value_rewrites_the_decimals_of_a_stored_value() {
+        let mut stored = serde_json::json!({
+            "npv": "906.250000",
+            "present_values": ["-100.00", "0.0", "-0.000", "60"]
+        });
+        canonical_value("tvm.npv", &mut stored).unwrap();
+        assert_eq!(
+            stored,
+            serde_json::json!({"npv": "906.25", "present_values": ["-100", "0", "0", "60"]})
+        );
+        let fresh = run(
+            "tvm.npv",
+            r#"{"rate": "0.10", "cash_flows": [-100, 60, 60]}"#,
+        )
+        .unwrap();
+        let mut again = fresh["value"].clone();
+        canonical_value("tvm.npv", &mut again).unwrap();
+        assert_eq!(again, fresh["value"], "a canonical value is left as it is");
+        // The name of a scenario is a label: it is not rewritten; its values are.
+        let mut labelled = serde_json::json!({
+            "scenarios": [{"name": "1.50", "value": [{"value": "12.50", "delta": "0.0"}]}]
+        });
+        canonical_value("analysis.scenarios", &mut labelled).unwrap();
+        assert_eq!(labelled["scenarios"][0]["name"], "1.50");
+        assert_eq!(labelled["scenarios"][0]["value"][0]["value"], "12.5");
+        assert_eq!(labelled["scenarios"][0]["value"][0]["delta"], "0");
+        let mut untouched = serde_json::json!({"npv": "1.50"});
+        let error = canonical_value("no.such_method", &mut untouched).unwrap_err();
+        assert_eq!(error.code(), "FM-E007");
+        assert_eq!(untouched, serde_json::json!({"npv": "1.50"}));
     }
 
     /// ADR 0014 G7: decimals are returned as strings, and the output schema says so; a field
@@ -2991,7 +3069,7 @@ mod tests {
         for (text, rewritten) in [
             ("1,000.5", None),
             ("0.095", Some("0,095")),
-            ("12.50", Some("12,50")),
+            ("12.50", Some("12,5")),
             ("1e-3", Some("0,001")),
             ("-2.5", Some("-2,5")),
             ("1.000,", None),
@@ -3086,7 +3164,7 @@ mod tests {
             w["message"]
                 .as_str()
                 .unwrap()
-                .contains(&format!("given 0,{digits}")),
+                .contains(&format!("given \"0,{digits}\"")),
             "{w}"
         );
     }
@@ -3144,7 +3222,7 @@ mod tests {
             );
             if let Some(rewritten) = rewritten {
                 assert!(
-                    fix.contains(&format!("write {rewritten} for {text}")),
+                    fix.contains(&format!("write {rewritten} for \"{text}\"")),
                     "{text}: {fix}"
                 );
             }

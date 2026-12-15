@@ -1,6 +1,8 @@
 [package]
 name = "fairmark-cli"
 description = "Command-line interface to the Fairmark deterministic valuation engine (JSON in, JSON out)."
+# Generated from README.md for the package indexes (scripts/package_readme.py).
+readme = "../../packaging/package-readme.md"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
