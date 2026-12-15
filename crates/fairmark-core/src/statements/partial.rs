@@ -3,6 +3,7 @@
 //! Missing data is never an error and never a silent zero: a sum with a missing term is missing,
 //! and carries every way to complete its missing terms, so `not_computed` can name them.
 
+use crate::num::text;
 use std::collections::BTreeSet;
 
 use rust_decimal::Decimal;
@@ -160,10 +161,10 @@ pub(crate) fn total(
         for (k, (sign, name, term)) in terms.iter().enumerate() {
             let v = term.value().unwrap_or_default();
             match (k, sign) {
-                (0, Sign::Plus) => formula.push_str(&format!("{name} {v}")),
-                (0, Sign::Minus) => formula.push_str(&format!("− {name} {v}")),
-                (_, Sign::Plus) => formula.push_str(&format!(" + {name} {v}")),
-                (_, Sign::Minus) => formula.push_str(&format!(" − {name} {v}")),
+                (0, Sign::Plus) => formula.push_str(&format!("{name} {v}", v = text(v))),
+                (0, Sign::Minus) => formula.push_str(&format!("− {name} {v}", v = text(v))),
+                (_, Sign::Plus) => formula.push_str(&format!(" + {name} {v}", v = text(v))),
+                (_, Sign::Minus) => formula.push_str(&format!(" − {name} {v}", v = text(v))),
             }
         }
         if terms.is_empty() {

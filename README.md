@@ -102,11 +102,11 @@ for s in r.steps:                # every step, with the numbers substituted
 ```
 
 ```text
-Period 1: discount factor            1 / (1 + 0.10)                0.9090909090909090909090909091
-Period 1: present value              100 × 0.9090909090909090...   90.909090909090909090909090910
-Terminal value: Terminal value at N  122.40 / (0.10 − 0.02)        1530
+Period 1: discount factor            1 / (1 + 0.1)                 0.9090909090909090909090909091
+Period 1: present value              100 / 1.1                     90.90909090909090909090909091
+Terminal value: Terminal value at N  122.4 / (0.1 − 0.02)          1530
 Value of operations                  271.9759... + 1149.5116...    1421.4876033057851239669421487
-Equity value                         1421.4876... − 200            1221.4876033057851239669421487
+Equity value                         1421.4876... − 200 − 0 − 0    1221.4876033057851239669421487
 ```
 (excerpt)
 

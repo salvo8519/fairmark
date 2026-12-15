@@ -41,7 +41,7 @@ def cost_of_equity(
     specific premium requires a written justification.
 
     >>> cost_of_equity("0.03", "0.05", levered_beta="1.2").cost_of_equity
-    Decimal('0.090')
+    Decimal('0.09')
     """
     payload = _put(
         {"risk_free_rate": risk_free_rate, "equity_risk_premium": equity_risk_premium},
@@ -137,7 +137,7 @@ def wacc(
     """WACC = E/V * ke + D/V * kd * (1 - t); give ``debt_to_equity`` or ``debt_weight``.
 
     >>> wacc("0.10", "0.06", "0.25", debt_weight="0.3").wacc
-    Decimal('0.08350')
+    Decimal('0.0835')
     """
     payload = _put(
         {

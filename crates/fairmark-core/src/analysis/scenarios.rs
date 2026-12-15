@@ -12,7 +12,7 @@ use super::{
 use crate::error::{FairmarkError, Found, Result};
 use crate::explain::Explain;
 use crate::method::Method;
-use crate::num::{div, sub};
+use crate::num::{div, sub, text};
 
 /// One input change of a scenario.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -239,18 +239,25 @@ pub fn scenarios(input: &ScenariosInput) -> Result<(ScenariosOutput, Explain)> {
             Outcome::Value { value } => {
                 let changes = set
                     .iter()
-                    .map(|(p, v)| format!("{p} = {v}"))
+                    .map(|(p, v)| format!("{p} = {v}", v = text(v)))
                     .collect::<Vec<_>>()
                     .join(", ");
                 for (o, base_value) in value.iter().zip(&base_outputs) {
                     let relative = o
                         .relative_delta
-                        .map_or("not defined (base is zero)".to_owned(), |r| r.to_string());
+                        .map_or("not defined (base is zero)".to_owned(), |r| {
+                            text(r).to_string()
+                        });
                     ex.step(
                         format!("Scenario {}: {}", s.name, o.output),
                         format!(
                             "{changes}; {} = {}; delta {} − {} = {}; relative {}",
-                            o.output, o.value, o.value, base_value, o.delta, relative
+                            o.output,
+                            text(o.value),
+                            text(o.value),
+                            text(base_value),
+                            text(o.delta),
+                            relative
                         ),
                         o.value,
                     );

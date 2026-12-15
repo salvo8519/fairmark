@@ -147,6 +147,42 @@ def test_claims_allow_alignment_with_practice(
     assert docs_sync.claims() == 0
 
 
+def test_claims_reject_a_shown_output_outside_the_canonical_text(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    def problems(*code: str) -> list[str]:
+        lines = ["Text 906.250000 outside a snippet.", "```python", *code, "```"]
+        return docs_sync.shown_output_problems("docs/en/methods/a.md", lines)
+
+    # What the engine returns is shown in its canonical text (ADR 0019).
+    assert problems("print(r.npv)  # 906.25", "print(n)  # 96, then 0.05 and 1421.48...") == []
+    assert len(problems("print(r.npv)  # 906.250000")) == 1
+    assert len(problems("print(r.flow)  # 274 - 30 * 0.76 + 20 = 271.20; 286.24")) == 1
+    assert len(problems("print(a, b)  # tv.exit_multiple 3075.0", "print(g)  # 0.040, 0.10")) == 3
+    # A printed row listed by its pointer.
+    assert len(problems("# /net_financial_position/gross_debt -100.000")) == 1
+    assert problems("# /wacc -536.7420151241019796250302455") == []
+    # Not an output: an input in code, a comment of explanation, an amount in the Italian
+    # format, a version, an identifier.
+    assert (
+        problems('r = fm.tvm.npv("0.10", [1])  # the rate, 0.10', "# 120.000 in 8 trimestri") == []
+    )
+    assert problems("print(v)  # 1.000,50 in the Italian format; version 0.1.0; v1.50") == []
+    # Outside a Python snippet nothing is read.
+    lines = ["```json", '{"rate": "0.10"}  # 0.10', "```", "print(x)  # 1.50"]
+    assert docs_sync.shown_output_problems("a.md", lines) == []
+    write(
+        tmp_path,
+        {
+            "README.md": "x\n",
+            "README.it.md": "x\n",
+            "docs/en/guides/a.md": "```python\nprint(r.npv)  # 906.250000\n```\n",
+        },
+    )
+    monkeypatch.setattr(docs_sync, "ROOT", tmp_path)
+    assert docs_sync.claims() == 1
+
+
 def test_claims_of_the_repository_pass() -> None:
     assert docs_sync.claims() == 0
 

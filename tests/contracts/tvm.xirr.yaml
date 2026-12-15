@@ -19,5 +19,5 @@ conventions:
       amount: '110'
   expect:
   - (default, ECMA-376)
-  - 'Newton starting point: 0.10 (default)'
+  - 'Newton starting point: 0.1 (default)'
   - uniqueness proven

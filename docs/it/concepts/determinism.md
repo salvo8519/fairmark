@@ -1,6 +1,6 @@
 ---
 source: concepts/determinism.md
-source_hash: d2a7393572ee
+source_hash: 4175ae778ade
 ---
 # Il contratto di determinismo
 
@@ -15,7 +15,9 @@ metodo. Questo documento è il contratto; la CI lo verifica a ogni commit.
 2. **Lettura esatta.** I numeri JSON sono convertiti direttamente in decimali
    (`arbitrary_precision`), mai tramite la virgola mobile binaria. Gli output serializzano i
    decimali come stringhe, così nessun consumatore (JavaScript, fogli di calcolo) perde
-   precisione senza accorgersene. Un valore con più cifre di quante un decimale ne contenga
+   precisione senza accorgersene, ciascuno in un solo
+   [testo canonico](audit-trail.md#un-solo-testo-per-un-decimale): numeri uguali hanno testi
+   uguali. Un valore con più cifre di quante un decimale ne contenga
    (più di 28 cifre decimali) è arrotondato alla lettura (le metà si arrotondano allontanandosi dallo zero), e il risultato
    lo dichiara con l'avvertenza `FM-W001` in `diagnostics.warnings`, al pointer del campo, con il
    valore dato e il valore usato (vedi i [codici delle avvertenze](../reference/warnings.md) e il
@@ -37,7 +39,10 @@ metodo. Questo documento è il contratto; la CI lo verifica a ogni commit.
    predefinito è riportato ma non scritto nell'input: la posizione finanziaria netta di
    `dcf.fcff` (zero, con un'avvertenza), perché una posizione finanziaria netta fornita pari a
    zero non comporta avvertenze.
-   `fairmark verify` riesegue un risultato salvato e ne confronta hash e valore.
+   `fairmark verify` riesegue un risultato salvato e ne confronta hash e valore; i decimali del
+   valore salvato sono confrontati nel loro
+   [testo canonico](audit-trail.md#un-solo-testo-per-un-decimale), quindi un risultato salvato
+   con zeri finali risulta verificato quando i suoi numeri sono gli stessi.
 7. **Versionamento numerico.** Se un caso di riferimento cambia risultato a parità di input,
    la PR riceve l'etichetta `numerical-change`, incrementa `method_version` e porta nel
    commit la riga `Numerical-change: <metodo> v<N> -> v<N+1>`, che il CHANGELOG generato

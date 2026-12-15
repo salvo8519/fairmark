@@ -63,6 +63,7 @@ name = "errors, codes, diagnostics and shared types"
 files = [
   "codes.rs",
   "error.rs",
+  "decimal_text.rs",
   "diagnostics.rs",
   "explain.rs",
   "method.rs",

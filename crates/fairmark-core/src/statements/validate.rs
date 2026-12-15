@@ -3,6 +3,7 @@
 //! by its JSON pointer and stating the fix. Unknown fields, unknown destinations and an
 //! override of another aggregate are refused while the input is read (`deny_unknown_fields`).
 
+use crate::num::text;
 use rust_decimal::Decimal;
 
 use super::input::{
@@ -287,7 +288,7 @@ const SIGN_FIX: &str = "amounts are entered as presented in the statutory layout
 fn unsigned(at: &str, value: Option<Decimal>, f: &mut Found) {
     if let Some(v) = value.filter(|v| v.is_sign_negative() && !v.is_zero()) {
         f.push(
-            invalid(format!("`{at}` is {v}: {SIGN_FIX}"))
+            invalid(format!("`{at}` is {v}: {SIGN_FIX}", v = text(v)))
                 .at(at, Reason::Sign)
                 .expected(["zero or more"])
                 .fix("give the amount without sign"),
@@ -392,7 +393,8 @@ fn statutory_balance_sheet(bs: &StatutoryBalanceSheet, at: &str, f: &mut Found) 
                     invalid(format!(
                         "`{at}` is {v}: the negative reserve for own shares (A.X) is zero or \
                          negative, as presented in the statutory layout (R3); give it with its \
-                         minus sign"
+                         minus sign",
+                        v = text(v)
                     ))
                     .at(at, Reason::Sign)
                     .expected(["zero or less"])

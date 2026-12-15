@@ -44,6 +44,9 @@ pub fn read_decimal(doc: &Value, pointer: &str) -> Result<Decimal> {
 }
 
 /// Replaces the decimal at `pointer` with `value`, written as a JSON string to stay exact.
+///
+/// The text keeps the scale of `value`: this is the input of a method an analysis evaluates, a
+/// calculation path, where the canonical form is never applied (ADR 0019 C6).
 pub fn write_decimal(doc: &mut Value, pointer: &str, value: Decimal) -> Result<()> {
     read_decimal(doc, pointer)?;
     let leaf = doc

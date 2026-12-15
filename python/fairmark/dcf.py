@@ -494,7 +494,7 @@ def free_cash_flows(
     ...     negative_ebit="credit",
     ... )
     >>> r.free_cash_flows_to_firm
-    [Decimal('71.00')]
+    [Decimal('71')]
     """
     payload: dict[str, Any] = {"periods": [dict(p) for p in periods]}
     for key, value in (

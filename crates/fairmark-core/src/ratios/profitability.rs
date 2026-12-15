@@ -1,5 +1,6 @@
 //! `ratios.profitability`: does the company earn enough on what it uses? (SPEC-0007)
 
+use crate::num::text;
 use rust_decimal::Decimal;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -329,7 +330,9 @@ pub fn profitability(input: &ProfitabilityInput) -> Result<(ProfitabilityOutput,
                 "ROE, three-factor decomposition",
                 format!(
                     "net margin × asset turnover × equity multiplier = {} × {} × {}",
-                    f[0], f[1], f[2]
+                    text(f[0]),
+                    text(f[1]),
+                    text(f[2])
                 ),
                 value,
             );
@@ -440,7 +443,12 @@ fn leverage_form(
         let effect = num::mul(num::sub(r, i)?, de)?;
         ex.step(
             "Leverage effect",
-            format!("(ROI − i) × D/E = ({r} − {i}) × {de}"),
+            format!(
+                "(ROI − i) × D/E = ({r} − {i}) × {de}",
+                r = text(r),
+                i = text(i),
+                de = text(de)
+            ),
             effect,
         );
         Ok(effect)
@@ -453,7 +461,11 @@ fn leverage_form(
         let pre_tax = num::add(v[0], effect)?;
         ex.step(
             "Pre-tax ROE, leverage form",
-            format!("ROI + leverage effect = {} + {effect}", v[0]),
+            format!(
+                "ROI + leverage effect = {} + {effect}",
+                text(v[0]),
+                effect = text(effect)
+            ),
             pre_tax,
         );
         Ok(pre_tax)
@@ -466,7 +478,11 @@ fn leverage_form(
             let value = num::mul(v[0], num::sub(Decimal::ONE, v[1])?)?;
             ex.step(
                 "ROE, leverage form",
-                format!("pre-tax ROE × (1 − t) = {} × (1 − {})", v[0], v[1]),
+                format!(
+                    "pre-tax ROE × (1 − t) = {} × (1 − {})",
+                    text(v[0]),
+                    text(v[1])
+                ),
                 value,
             );
             Ok(value)

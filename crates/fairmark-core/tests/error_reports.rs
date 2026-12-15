@@ -124,11 +124,11 @@ fn wrong_type_is_reason_type_with_the_accepted_form() {
     assert_eq!(r["reason"], "type");
     assert_eq!(
         r["expected"],
-        json!(["a decimal number (a JSON number or a string such as \"0.10\")"])
+        json!(["a decimal number (a JSON number or a string such as \"0.1\")"])
     );
     assert_eq!(
         r["fix"],
-        "give a decimal number (a JSON number or a string such as \"0.10\")"
+        "give a decimal number (a JSON number or a string such as \"0.1\")"
     );
 }
 
