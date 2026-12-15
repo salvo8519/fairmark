@@ -8,6 +8,7 @@
 //! The statutory computation runs in four steps, one function each: [`assignments`],
 //! [`adjustments`], [`layers`] and [`reconciliations`].
 
+use crate::num::text;
 use std::collections::BTreeMap;
 
 use rust_decimal::Decimal;
@@ -717,7 +718,8 @@ fn write_down_warnings(y: &Year, ex: &mut Explain) {
                     "year {name}: {item} ({v}) is in {line}, below EBITDA, by the default \
                      `operating` of `/treatments/{treatment}`, not given: it lowers \
                      operating_profit; `investing` would place it in investing_result (EBITDA \
-                     and profit_before_financing_and_taxes do not change)"
+                     and profit_before_financing_and_taxes do not change)",
+                    v = text(v)
                 ),
             ),
             _ => {}
@@ -768,7 +770,8 @@ fn c15_conventions(y: &Year, input: &ReorganiseInput, i: usize, ex: &mut Explain
                      financing_result = C17-bis − interest_and_other_financial_charges − the \
                      interest cost, because interest_and_other_financial_charges stays C17 plus \
                      lease interest (P2)",
-                    a.label
+                    a.label,
+                    cost = text(cost)
                 ));
             }
             if a.aggregate == ProvisionSource::EmployeeSeveranceIndemnity && cost.is_none() {
@@ -797,7 +800,7 @@ fn assignments(y: &Year, ex: &mut Explain) -> Vec<Assignment> {
                     d.id(),
                     o.id()
                 ),
-                format!("`{at}` = {v}"),
+                format!("`{at}` = {v}", v = text(v)),
                 v,
             );
             out.push(Assignment {

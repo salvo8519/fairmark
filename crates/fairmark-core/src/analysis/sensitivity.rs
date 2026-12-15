@@ -1,6 +1,7 @@
 //! `analysis.sensitivity`: one output of any method across a one-way or two-way table of
 //! inputs, the data table of spreadsheet models (SPEC-0008 R15 to R17).
 
+use crate::num::text;
 use rust_decimal::Decimal;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -175,13 +176,13 @@ pub fn sensitivity(input: &SensitivityInput) -> Result<(SensitivityOutput, Expla
             };
             let label = set
                 .iter()
-                .map(|(p, v)| format!("{p} = {v}"))
+                .map(|(p, v)| format!("{p} = {v}", v = text(v)))
                 .collect::<Vec<_>>()
                 .join(", ");
             match &cell {
                 Outcome::Value { value } => ex.step(
                     format!("Cell ({}, {}): {label}", i + 1, j + 1),
-                    format!("{} = {value}", input.output),
+                    format!("{} = {value}", input.output, value = text(value)),
                     *value,
                 ),
                 Outcome::Error { .. } => failed += 1,

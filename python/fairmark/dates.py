@@ -24,7 +24,7 @@ def year_fraction(
     Dates are ``datetime.date`` objects or ISO 8601 strings (``"2024-06-30"``).
 
     >>> year_fraction("2003-11-01", "2004-05-01", "act_act_isda").year_fraction
-    Decimal('0.4977243805674077401026606...')
+    Decimal('0.4977243805674077401003069...')
     """
     return run(
         "dates.year_fraction",

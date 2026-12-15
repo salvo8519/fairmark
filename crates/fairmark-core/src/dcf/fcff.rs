@@ -12,7 +12,7 @@ use crate::diagnostics::WarningCode;
 use crate::error::{Found, Result};
 use crate::explain::{DefaultApplied, Explain};
 use crate::method::Method;
-use crate::num::{add, sub};
+use crate::num::{add, sub, text};
 use crate::ratios::{NetFinancialPosition, NFP_CONVENTION};
 use crate::tv::{Line, TerminalBasis};
 
@@ -181,7 +181,7 @@ fn fcff_with_defaults(
     let value_of_operations = add(out.pv_explicit, pv_tv)?;
     ex.step(
         "Value of operations",
-        format!("{} + {pv_tv}", out.pv_explicit),
+        format!("{} + {pv_tv}", text(out.pv_explicit), pv_tv = text(pv_tv)),
         value_of_operations,
     );
     let bridge = bridge(&mut ex, input, value_of_operations)?;
@@ -223,7 +223,11 @@ fn bridge(
     let enterprise_value = add(value_of_operations, total)?;
     ex.step(
         "Enterprise value",
-        format!("{value_of_operations} + {total}"),
+        format!(
+            "{value_of_operations} + {total}",
+            value_of_operations = text(value_of_operations),
+            total = text(total)
+        ),
         enterprise_value,
     );
     let nfp = match &input.net_financial_position {
@@ -279,7 +283,13 @@ fn bridge(
     );
     ex.step(
         "Equity value",
-        format!("{enterprise_value} − {nfp_subtracted} − {debt_like} − {non_controlling}"),
+        format!(
+            "{enterprise_value} − {nfp_subtracted} − {debt_like} − {non_controlling}",
+            enterprise_value = text(enterprise_value),
+            nfp_subtracted = text(nfp_subtracted),
+            debt_like = text(debt_like),
+            non_controlling = text(non_controlling)
+        ),
         equity_value,
     );
     Ok(FcffBridge {
@@ -448,7 +458,7 @@ mod tests {
         assert!(!steps
             .iter()
             .any(|s| s["label"] == "Build-up: FCFF, period 1"));
-        assert_eq!(out["value"]["periods"][2]["flow"], "71.00");
+        assert_eq!(out["value"]["periods"][2]["flow"], "71");
         let mut bad = input.clone();
         bad["stages"][1]["lines"][0]["depreciation_and_amortisation"] = json!("-1");
         let e = err(&bad);
@@ -1073,8 +1083,7 @@ mod tests {
             .iter()
             .any(|c| c.starts_with("warning FM-W010: under mid-period timing")));
         assert!(
-            c.iter()
-                .any(|c| c.contains("r_T = 0.10 (R21, Decision 16)")),
+            c.iter().any(|c| c.contains("r_T = 0.1 (R21, Decision 16)")),
             "{c:?}"
         );
     }

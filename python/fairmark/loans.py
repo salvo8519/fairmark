@@ -98,7 +98,7 @@ def number_of_instalments(
 
     >>> r = number_of_instalments(3000, 800, periodic_rate="0.02", timing="ordinary")
     >>> r.number_of_instalments, r.final_instalment
-    (4, Decimal('750.01008000'))
+    (4, Decimal('750.01008'))
     """
     payload: dict[str, Any] = {
         "principal": principal,
@@ -136,7 +136,7 @@ def amortisation_schedule(
     >>> s = amortisation_schedule(120000, 8, periodic_rate="0.015", timing="ordinary",
     ...                           amortisation_type="fixed_amortisation_schedule")
     >>> s.rows[0]["instalment"], s.totals["interest"]
-    (Decimal('16800.000'), Decimal('8100.000'))
+    (Decimal('16800'), Decimal('8100'))
     """
     payload: dict[str, Any] = {
         "principal": principal,

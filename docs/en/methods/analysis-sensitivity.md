@@ -56,7 +56,7 @@ table = fm.analysis.sensitivity(
     columns=("/terminal/tv.gordon/growth", ["0.01", "0.02", "0.08"]),
 )
 print(table.base)                    # 1785.9356357015730744749501235
-print(table.cells[0][0]["value"])    # 1847.7733182046548911356105383, rate 8%, growth 1%
+print(table.cells[0][0]["value"])    # 1847.7733182046548911356105382, rate 8%, growth 1%
 print(table.cells[0][2]["error"])    # growth 8% is not below the rate 8%: FM-E004
 print(table.failed_cells)            # 1
 

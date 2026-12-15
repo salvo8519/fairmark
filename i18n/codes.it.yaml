@@ -38,9 +38,9 @@ FM-E003:
     il tasso, per esempio `/rate`, e la regola applicabile: il tasso per periodo di capitalizzazione $r/m$
     deve essere maggiore di −1, quindi il tasso deve essere maggiore di $-m$; `tvm.irr` e `tvm.xirr` applicano
     la stessa regola a `guess`, prima di ogni iterazione, e indicano `/guess`'
-  fix: 'I tassi sono frazioni decimali: 10% è `0.10`; un tasso nominale con capitalizzazione è verificato
+  fix: 'I tassi sono frazioni decimali: 10% è `0.1`; un tasso nominale con capitalizzazione è verificato
     per periodo di capitalizzazione ($r/m$)'
-  source: d24f6e3648f6
+  source: a549115e04a0
 FM-E004:
   meaning: Crescita ≥ tasso di attualizzazione (valore terminale, rendita perpetua); nel DCF e in `tvm.perpetuity`
     il messaggio indica la crescita e il tasso con i loro JSON Pointer; nel DCF, quando il tasso terminale

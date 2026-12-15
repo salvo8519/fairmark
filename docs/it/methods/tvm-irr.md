@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-irr.md
-source_hash: 8a926a40dd16
+source_hash: 6d4123856f34
 ---
 # Tasso interno di rendimento (`tvm.irr`)
 
@@ -53,7 +53,7 @@ try:
     fm.tvm.irr([-100, 230, -132])
 except fm.FairmarkError as err:
     assert err.code == "FM-E011"
-    print(err.message)  # no single rate can be isolated: the grid finds roots in {0.10}, {0.20}; ...
+    print(err.message)  # no single rate can be isolated: the grid finds roots in {0.1}, {0.2}; ...
 
 # Tre cambi di segno, un tasso isolato sulla griglia (50%); un'ulteriore coppia non si può escludere.
 # Qui una coppia esiste (11% e 12%), quindi il risultato è segnalato.
@@ -134,7 +134,7 @@ preferisci il VAN al costo del capitale, oppure [`tvm.mirr`](tvm-mirr.md).
 | --- | --- |
 | `FM-E001` | Un campo è mancante o sconosciuto |
 | `FM-E002` | `cash_flows` è vuoto |
-| `FM-E003` | `guess` è pari o inferiore a −100%: il metodo di Newton non può partire da lì; il messaggio indica `/guess` e suggerisce un guess vicino al tasso atteso oppure di omettere `guess` per usare il default 0.10. Verificato prima di ogni iterazione |
+| `FM-E003` | `guess` è pari o inferiore a −100%: il metodo di Newton non può partire da lì; il messaggio indica `/guess` e suggerisce un guess vicino al tasso atteso oppure di omettere `guess` per usare il default 0.1. Verificato prima di ogni iterazione |
 | `FM-E005` | Nessuna radice è stata isolata sulla griglia e il metodo di Newton a partire da `guess` non converge; il tasso può trovarsi fuori dall'intervallo dei decimali o lontano da `guess`: indica un `guess` vicino al tasso atteso |
 | `FM-E006` | `cash_flows` non contiene alcun importo positivo o alcun importo negativo |
 | `FM-E008` | Overflow aritmetico durante il raffinamento della radice |

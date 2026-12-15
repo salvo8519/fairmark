@@ -73,7 +73,7 @@ def project(
 
     >>> r = project(100, base_period="period_0", growth=constant("0.05"), timeline=periods(3))
     >>> r.values
-    [Decimal('105.00'), Decimal('110.2500'), Decimal('115.762500')]
+    [Decimal('105'), Decimal('110.25'), Decimal('115.7625')]
     """
     payload: dict[str, Any] = {
         "base_value": base_value,

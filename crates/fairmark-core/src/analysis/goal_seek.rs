@@ -11,7 +11,7 @@ use crate::diagnostics::Diagnostics;
 use crate::error::{FairmarkError, Found, Result};
 use crate::explain::Explain;
 use crate::method::Method;
-use crate::num::sub;
+use crate::num::{sub, text};
 use crate::solver::{brent, Point};
 
 /// Where the inner value is in the result, the root of the pointers of the solved evaluation.
@@ -98,7 +98,9 @@ fn check(input: &GoalSeekInput) -> Result<Inner> {
     if low >= high {
         found.push(
             FairmarkError::InvalidInput(format!(
-                "bracket low ({low}) must be lower than high ({high})"
+                "bracket low ({low}) must be lower than high ({high})",
+                low = text(low),
+                high = text(high)
             ))
             .at("/bracket", crate::error::Reason::Range),
         );
@@ -107,7 +109,7 @@ fn check(input: &GoalSeekInput) -> Result<Inner> {
         found.push(
             FairmarkError::InvalidInput(format!(
                 "tolerance must be greater than 0 (got {})",
-                input.tolerance
+                text(input.tolerance)
             ))
             .at("/tolerance", crate::error::Reason::Range),
         );
@@ -203,7 +205,12 @@ pub fn goal_seek(input: &GoalSeekInput) -> Result<(GoalSeekOutput, Explain)> {
             format!("Evaluation {} ({})", i + 1, kind.label()),
             format!(
                 "{} = {x} → {} = {y}; {y} − {} = {fx}",
-                input.variable, input.output, input.target
+                input.variable,
+                input.output,
+                text(input.target),
+                x = text(x),
+                y = text(y),
+                fx = text(fx)
             ),
             *x,
         );
@@ -212,7 +219,12 @@ pub fn goal_seek(input: &GoalSeekInput) -> Result<(GoalSeekOutput, Explain)> {
         "Solution",
         format!(
             "{} = {}; {} = {achieved}; residual {} within tolerance {}",
-            input.variable, root.x, input.output, root.fx, input.tolerance
+            input.variable,
+            text(root.x),
+            input.output,
+            text(root.fx),
+            text(input.tolerance),
+            achieved = text(achieved)
         ),
         root.x,
     );
@@ -244,7 +256,9 @@ pub fn goal_seek(input: &GoalSeekInput) -> Result<(GoalSeekOutput, Explain)> {
         "root finding: Brent's method (inverse quadratic interpolation, secant, bisection)",
     );
     ex.convention(format!(
-        "bracket [{low}, {high}] given by the caller; no automatic search"
+        "bracket [{low}, {high}] given by the caller; no automatic search",
+        low = text(low),
+        high = text(high)
     ));
     ex.convention("evaluation order: low end, high end, then one evaluation per iteration");
     ex.convention("if the output meets the tolerance at both bracket ends, low is returned");
@@ -254,7 +268,7 @@ pub fn goal_seek(input: &GoalSeekInput) -> Result<(GoalSeekOutput, Explain)> {
     );
     ex.convention(format!(
         "stop when |output − target| ≤ {} (absolute, in output units){}",
-        input.tolerance,
+        text(input.tolerance),
         if input.tolerance == default_tolerance() {
             ", the default"
         } else {

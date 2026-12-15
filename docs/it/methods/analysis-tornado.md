@@ -1,6 +1,6 @@
 ---
 source: methods/analysis-tornado.md
-source_hash: f4fcbd7d24a9
+source_hash: c7e65ee6cdd9
 ---
 # Tornado (`analysis.tornado`)
 
@@ -69,9 +69,9 @@ t = fm.analysis.tornado(
 print(t.base)  # 1485.9356357015730744749501235
 for bar in t.ranking:
     print(bar["variable_pointer"], bar["swing"])
-# /wacc -536.7420151241019796250302455
+# /wacc -536.7420151241019796250302454
 # /terminal/tv.gordon/growth 413.2480397880313369436240625
-# /net_financial_position/gross_debt -100.0000000000000000000000000
+# /net_financial_position/gross_debt -100
 # /stages/0/flows/0 18.3486238532110091743119266
 
 assert [bar["variable_pointer"] for bar in t.ranking] == [

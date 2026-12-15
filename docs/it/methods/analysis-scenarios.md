@@ -1,6 +1,6 @@
 ---
 source: methods/analysis-scenarios.md
-source_hash: 7c644e23587b
+source_hash: 6f86dbb24859
 ---
 # Analisi di scenario (`analysis.scenarios`)
 
@@ -70,7 +70,7 @@ r = fm.analysis.scenarios(
 )
 print(r.base[1]["value"])        # 1485.9356357015730744749501235, equity value del caso base
 downside = r.scenarios[0]["value"][1]
-print(downside["value"])         # 1114.1421730452534359371324060
+print(downside["value"])         # 1114.142173045253435937132406
 print(downside["delta"])         # -371.7934626563196385378177175
 print(downside["relative_delta"])  # -0.250208322435702416213594832, un calo di circa il 25%
 print(r.scenarios[2]["error"]["code"])  # FM-E004: crescita 12% non inferiore al tasso 9%

@@ -26,6 +26,7 @@ pub mod coc;
 pub mod codes;
 pub mod dates;
 pub mod dcf;
+mod decimal_text;
 pub mod diagnostics;
 pub mod error;
 pub mod explain;
@@ -57,8 +58,8 @@ pub use error::{FairmarkError, Result};
 pub use method::Method;
 pub use number_format::{number_formats, NumberFormat, DECIMAL_PATTERN, ITALIAN_DECIMAL_PATTERN};
 pub use registry::{
-    error_schema, input_schema, method, output_schema, result_schema, run, run_with, MethodInfo,
-    RunOptions, Status, METHODS,
+    canonical_value, error_schema, input_schema, method, output_schema, result_schema, run,
+    run_with, MethodInfo, RunOptions, Status, METHODS,
 };
 
 /// Version of the engine, stamped into every result.

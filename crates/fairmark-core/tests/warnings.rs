@@ -68,7 +68,7 @@ fn fm_w001_a_decimal_rounded_as_it_is_read() {
         "tvm.future_value/ecma-376-monthly-rate-due.yaml",
         "FM-W001",
         Some("/rate"),
-        "`/rate` has more digits than a decimal holds: given 0.009166666666666666666666666667, \
+        "`/rate` has more digits than a decimal holds: given \"0.009166666666666666666666666667\", \
          used 0.0091666666666666666666666667, rounded half away from zero",
     );
 }

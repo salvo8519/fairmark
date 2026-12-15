@@ -1,5 +1,6 @@
 //! `ratios.working_capital`: how much does working capital tie up? (SPEC-0007)
 
+use crate::num::text;
 use rust_decimal::Decimal;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -93,7 +94,7 @@ pub fn working_capital(input: &WorkingCapitalInput) -> Result<(WorkingCapitalOut
     );
     let basis = BalanceBasis::new(input.balances, input.opening.is_some(), &mut ex);
     let days = input.day_basis.days();
-    ex.convention(format!("day basis: {days} days"));
+    ex.convention(format!("day basis: {days} days", days = text(days)));
     ex.convention("DSO on revenue");
     ex.convention("DIO on cost of sales");
     ex.convention("DPO on purchases");
@@ -157,7 +158,12 @@ pub fn working_capital(input: &WorkingCapitalInput) -> Result<(WorkingCapitalOut
             let value = num::sub(num::add(v[0], v[1])?, v[2])?;
             ex.step(
                 "Cash conversion cycle",
-                format!("DSO + DIO − DPO = {} + {} − {}", v[0], v[1], v[2]),
+                format!(
+                    "DSO + DIO − DPO = {} + {} − {}",
+                    text(v[0]),
+                    text(v[1]),
+                    text(v[2])
+                ),
                 value,
             );
             Ok(value)

@@ -15,7 +15,7 @@ use super::engine::{self, dcf_input, DiscountedValue};
 use crate::error::{FairmarkError, Found, Reason, Result};
 use crate::explain::{DefaultApplied, Explain};
 use crate::method::Method;
-use crate::num::{add, sub};
+use crate::num::{add, sub, text};
 use crate::ratios::NetFinancialPosition;
 use crate::tv::{Line, TerminalBasis};
 
@@ -215,7 +215,7 @@ fn fcfe_with_defaults(
     let start = add(out.pv_explicit, pv_tv)?;
     ex.step(
         "Present value of the explicit FCFE and the terminal value",
-        format!("{} + {pv_tv}", out.pv_explicit),
+        format!("{} + {pv_tv}", text(out.pv_explicit), pv_tv = text(pv_tv)),
         start,
     );
     let bridge = equity_bridge(&mut ex, input, start)?;
@@ -267,7 +267,13 @@ fn equity_bridge(ex: &mut Explain, input: &DcfFcfeInput, start: Decimal) -> Resu
     );
     ex.step(
         "Equity value",
-        format!("{start} + {assets} − {debt_like} − {non_controlling}"),
+        format!(
+            "{start} + {assets} − {debt_like} − {non_controlling}",
+            start = text(start),
+            assets = text(assets),
+            debt_like = text(debt_like),
+            non_controlling = text(non_controlling)
+        ),
         equity_value,
     );
     Ok(FcfeBridge {
