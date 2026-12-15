@@ -59,6 +59,13 @@ name = "dates and rates"
 files = ["dates.rs", "rates.rs"]
 
 [[slice]]
+# 566 mutants on 2026-12-16 (wide.rs 478, present_value/arithmetic.rs 68, present_value.rs 20):
+# over the 288 of four weekly shards, so three parts of about 189 mutants, 3 shards each.
+name = "wide arithmetic and present value"
+files = ["wide.rs", "present_value.rs", "present_value/*.rs"]
+parts = 3
+
+[[slice]]
 name = "errors, codes, diagnostics and shared types"
 files = [
   "codes.rs",
