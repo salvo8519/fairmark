@@ -6,7 +6,8 @@
 //! a 50-digit reference, but approximations (see the methodology pages).
 
 use crate::num::text;
-use rust_decimal::Decimal;
+use rust_decimal::prelude::ToPrimitive;
+use rust_decimal::{Decimal, MathematicalOps};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -15,7 +16,6 @@ use crate::explain::Explain;
 use crate::frequency::Frequency;
 use crate::method::Method;
 use crate::num;
-use crate::wide::{self, Exact, Rounded, Series};
 
 // The periodic values take their periods a year from the named frequencies of the engine
 // (`frequency::Frequency`, SPEC-0010 R20).
@@ -96,50 +96,15 @@ pub(crate) fn in_domain(rate: Decimal, compounding: Compounding) -> bool {
     crate::present_value::in_domain(rate, compounding)
 }
 
-/// Spike of T8f: the one rounding of a wide value, 0 below the precision.
-fn settled(rounded: Rounded, what: &'static str) -> Result<Decimal> {
-    rounded.value().ok_or(FairmarkError::Overflow(what))
-}
-
-/// `base^exp` in the wide arithmetic, rounded once: exact for whole exponents (class 1), a
-/// series for the others (class 3). Spike of T8f.
+/// `base^exp`, exact for integer exponents.
 pub(crate) fn pow(base: Decimal, exp: Decimal) -> Result<Decimal> {
-    let exponent = Exact::of(exp);
-    match exponent.to_whole() {
-        Some(e) => {
-            let n =
-                u32::try_from(e.unsigned_abs()).map_err(|_| FairmarkError::Overflow("exponent"))?;
-            let power = Exact::of(base).powi(n);
-            let value = if e < 0 {
-                Exact::one()
-                    .div(&power)
-                    .ok_or(FairmarkError::Overflow("power"))?
-            } else {
-                power
-            };
-            settled(value.round(), "power")
-        }
-        None => {
-            let series =
-                wide::pow(&Exact::of(base), &exponent).ok_or(FairmarkError::Overflow("power"))?;
-            settled(series.round(), "power")
-        }
+    if exp.fract().is_zero() {
+        let e = exp.to_i64().ok_or(FairmarkError::Overflow("exponent"))?;
+        base.checked_powi(e)
+    } else {
+        base.checked_powd(exp)
     }
-}
-
-/// `base^(1/n)` in the wide arithmetic, the exponent the exact fraction 1/n. Spike of T8f.
-pub(crate) fn root(base: Decimal, n: u32) -> Result<Decimal> {
-    let exponent = Exact::one()
-        .div(&Exact::of(Decimal::from(n)))
-        .ok_or(FairmarkError::Overflow("root"))?;
-    let series = wide::pow(&Exact::of(base), &exponent).ok_or(FairmarkError::Overflow("root"))?;
-    settled(series.round(), "root")
-}
-
-/// `e^(rate × t)` in the wide arithmetic. Spike of T8f.
-fn exp_of_product(rate: Decimal, t: Decimal) -> Result<Decimal> {
-    let argument = Exact::of(rate).mul(&Exact::of(t));
-    settled(wide::exp(&Series::of(&argument)).round(), "exponential")
+    .ok_or(FairmarkError::Overflow("power"))
 }
 
 /// `1 + rate / m`, validated (the rate per compounding period must exceed -100%).
@@ -158,7 +123,10 @@ pub fn growth_factor(rate: Decimal, compounding: Compounding, t: Decimal) -> Res
             let m = Decimal::from(m);
             pow(period_base(rate, m)?, num::mul(m, t)?)
         }
-        None => exp_of_product(rate, t),
+        None => rate
+            .checked_mul(t)
+            .and_then(|x| x.checked_exp())
+            .ok_or(FairmarkError::Overflow("exponential")),
     }
 }
 
@@ -213,7 +181,10 @@ pub fn discount_factor(rate: Decimal, compounding: Compounding, t: Decimal) -> R
             let m = Decimal::from(m);
             inverse_pow(period_base(rate, m)?, num::mul(m, t)?)
         }
-        None => exp_of_product(-rate, t),
+        None => (-rate)
+            .checked_mul(t)
+            .and_then(|x| x.checked_exp())
+            .ok_or(FairmarkError::Overflow("exponential")),
     }
 }
 
@@ -243,15 +214,16 @@ pub fn equivalent_rate(rate: Decimal, from: Compounding, to: Compounding) -> Res
     match to.per_year() {
         Some(1) => num::sub(g, Decimal::ONE),
         Some(m) => {
-            let root = root(g, m).map_err(|_| FairmarkError::Overflow("rate conversion"))?;
-            num::mul(Decimal::from(m), num::sub(root, Decimal::ONE)?)
+            let m = Decimal::from(m);
+            let root = g
+                .checked_ln()
+                .ok_or(FairmarkError::Overflow("rate conversion"))
+                .and_then(|l| num::div(l, m))?
+                .checked_exp()
+                .ok_or(FairmarkError::Overflow("rate conversion"))?;
+            num::mul(m, num::sub(root, Decimal::ONE)?)
         }
-        None => settled(
-            wide::ln(&Exact::of(g))
-                .ok_or(FairmarkError::Overflow("logarithm"))?
-                .round(),
-            "logarithm",
-        ),
+        None => g.checked_ln().ok_or(FairmarkError::Overflow("logarithm")),
     }
 }
 

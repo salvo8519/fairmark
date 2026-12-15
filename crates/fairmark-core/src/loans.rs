@@ -10,7 +10,6 @@
 
 use crate::num::text;
 use rust_decimal::prelude::ToPrimitive;
-#[allow(unused_imports)]
 use rust_decimal::{Decimal, MathematicalOps, RoundingStrategy};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -20,10 +19,8 @@ use crate::explain::Explain;
 use crate::frequency::Frequency;
 use crate::method::Method;
 use crate::num;
-use crate::present_value::{self as shared, CompoundingFactor};
 use crate::rates::{self, Compounding, ConvertInput};
 use crate::tvm::{self, AnnuityTiming, MAX_PERIODS};
-use crate::wide::{self, Exact, Series};
 
 /// An exact number of periods within this distance of an integer is taken as that integer
 /// (`loans.number_of_instalments`): the logarithms are series approximations.
@@ -392,14 +389,13 @@ fn level_instalment(
     let financed = if b.is_zero() {
         p
     } else {
-        let to_n = CompoundingFactor::periodic(i, Decimal::from(n))?;
-        let v_n = shared::discount_factor(&to_n)?.value;
+        let v_n = tvm::discount_factor(i, Decimal::from(n))?;
         ex.step(
             "Discount factor of period n",
             format!("(1 + {i})^−{n}", i = text(i)),
             v_n,
         );
-        let pv_b = shared::value(b, &to_n)?;
+        let pv_b = num::mul(b, v_n)?;
         ex.step(
             "Present value of the balloon amount",
             format!("{b} × {v_n}", b = text(b), v_n = text(v_n)),
@@ -441,7 +437,6 @@ fn rounding_convention(rounding: Option<&Rounding>, what: &str) -> String {
 /// Below this magnitude `ln(1 + x) / x` is summed from its series instead of dividing the
 /// logarithm of `1 + x` by `x`: decimals keep at most 28 decimal places, so a small `x` (a rate
 /// of 1e-9 per period) would leave the logarithm with few significant digits.
-#[allow(dead_code)]
 const LN_1P_SERIES: Decimal = Decimal::from_parts(1, 0, 0, false, 2); // 0.01
 
 /// `ln(1 + x) / x` for `x > −1`, `x ≠ 0`, with full relative precision: for |x| < 0.01 the
@@ -449,19 +444,25 @@ const LN_1P_SERIES: Decimal = Decimal::from_parts(1, 0, 0, false, 2); // 0.01
 /// vanishes at 28 digits (a few terms), so the result is near 1 and keeps 28 significant
 /// digits.
 fn ln_1p_over_x(x: Decimal) -> Result<Decimal> {
-    // Spike of T8f: ln(1 + x) / x in the wide arithmetic, rounded once.
-    if x.is_zero() {
-        return Ok(Decimal::ONE);
+    if x.abs() >= LN_1P_SERIES {
+        let ln = num::one_plus(x)?
+            .checked_ln()
+            .ok_or(FairmarkError::Overflow("logarithm"))?;
+        return num::div(ln, x);
     }
-    let one_plus_x = Exact::one().add(&Exact::of(x));
-    let ln = wide::ln(&one_plus_x).ok_or(FairmarkError::Overflow("logarithm"))?;
-    let quotient = ln
-        .div(&Series::of(&Exact::of(x)))
-        .ok_or(FairmarkError::Overflow("logarithm"))?;
-    quotient
-        .round()
-        .value()
-        .ok_or(FairmarkError::Overflow("logarithm"))
+    let two_x = num::add(Decimal::TWO, x)?;
+    let y = num::div(x, two_x)?;
+    let y2 = num::mul(y, y)?;
+    let (mut power, mut sum) = (Decimal::ONE, Decimal::ONE);
+    for k in 1..=64u32 {
+        power = num::mul(power, y2)?;
+        let term = num::div(power, Decimal::from(2 * k + 1))?;
+        if term.is_zero() {
+            break;
+        }
+        sum = num::add(sum, term)?;
+    }
+    num::div(num::mul(Decimal::TWO, sum)?, two_x)
 }
 
 // ---------------------------------------------------------------- loans.instalment
@@ -699,7 +700,7 @@ pub fn number_of_instalments(
     let p_eff = match input.timing {
         AnnuityTiming::Ordinary => p,
         AnnuityTiming::Due => {
-            let v = shared::value(p, &CompoundingFactor::periodic(i, Decimal::ONE)?)?;
+            let v = num::div(p, one_i)?;
             ex.step(
                 "Principal one period before the first instalment",
                 format!("{p} / (1 + {i})", p = text(p), i = text(i)),

@@ -6,7 +6,6 @@
 //! construction). Annual growth rates are converted to the period length by a stated basis.
 
 use crate::num::text;
-#[allow(unused_imports)]
 use rust_decimal::{Decimal, MathematicalOps};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -388,7 +387,9 @@ fn convert(g: Decimal, c: Conversion) -> Result<(Decimal, String)> {
         ),
         Conversion::CompoundPower { k } => (
             num::sub(
-                rates::pow(num::one_plus(g)?, Decimal::from(k))?,
+                num::one_plus(g)?
+                    .checked_powi(i64::from(k))
+                    .ok_or(FairmarkError::Overflow("power"))?,
                 Decimal::ONE,
             )?,
             format!("(1 + {g})^{k} − 1", g = text(g)),
@@ -403,7 +404,9 @@ fn convert(g: Decimal, c: Conversion) -> Result<(Decimal, String)> {
 /// (1 + g)^m − 1, the annual growth implied by a rate per period with m periods a year.
 fn effective_annual(g: Decimal, m: u32) -> Result<Decimal> {
     num::sub(
-        rates::pow(num::one_plus(g)?, Decimal::from(m))?,
+        num::one_plus(g)?
+            .checked_powi(i64::from(m))
+            .ok_or(FairmarkError::Overflow("power"))?,
         Decimal::ONE,
     )
 }

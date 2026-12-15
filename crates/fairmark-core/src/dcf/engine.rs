@@ -19,7 +19,6 @@ use crate::error::{FairmarkError, Found, Reason, Result};
 use crate::explain::{DefaultApplied, Explain};
 use crate::method::Method;
 use crate::num::{add, div, mul, one_plus, sub, text};
-use crate::present_value::CompoundingFactor;
 use crate::rates::{real_nominal, FisherDirection, RealNominal, RealNominalInput};
 use crate::tv::TerminalBasis;
 use crate::tvm::{period_discount_factors, PeriodTiming};
@@ -2249,8 +2248,6 @@ fn run_pass(
     let mut growth_factors = Vec::with_capacity(n + 1); // G_0 .. G_N; None beyond the range
     growth_factors.push(Some(Decimal::ONE));
     let mut fallback_from: Option<u32> = None;
-    // Spike of T8f: the curve of the shared present value function.
-    let mut curve = vec![CompoundingFactor::one()];
     let mut periods = Vec::with_capacity(n);
     let mut pv_explicit = Decimal::ZERO;
     for (k, (p, (rate, df))) in projected.iter().zip(rates.iter().zip(&dfs)).enumerate() {
@@ -2291,12 +2288,6 @@ fn run_pass(
         }
         ex.step(format!("Period {period}: discount factor"), formula, *df);
         let base = one_plus(*rate)?;
-        let shared_end = curve[k].then(*rate)?;
-        let shared_factor = match input.timing {
-            Timing::EndOfPeriod => shared_end.clone(),
-            Timing::MidPeriod => curve[k].half_period(*rate)?,
-        };
-        curve.push(shared_end);
         let previous = growth_factors[k];
         let current = previous.and_then(|g| g.checked_mul(base));
         growth_factors.push(current);
@@ -2315,8 +2306,7 @@ fn run_pass(
                 None => None,
             },
         };
-        let shared_pv = crate::present_value::value(p.flow, &shared_factor)?;
-        let _old_pv = match denominator {
+        let pv = match denominator {
             Some((d, formula)) => {
                 if let Some(g) = current {
                     ex.step(
@@ -2348,7 +2338,6 @@ fn run_pass(
                 pv
             }
         };
-        let pv = shared_pv;
         pv_explicit = add(pv_explicit, pv)?;
         periods.push(PeriodRow {
             period,
@@ -2418,8 +2407,6 @@ fn run_pass(
             last_growth: last.growth,
             ends: &ends,
             g_n: growth_factors[n],
-            factor_n: &curve[n],
-            rates_used: &rates,
             converted_with: used.terminal_converted_with.as_deref(),
         },
     )?;

@@ -11,7 +11,8 @@ use super::{
 use crate::error::{FairmarkError, Result};
 use crate::explain::Explain;
 use crate::method::Method;
-use crate::num::{add, mul, text};
+use crate::num::{add, mul, one_plus, text};
+use crate::rates;
 use crate::tvm::{annuity_factor, AnnuityTiming, MAX_PERIODS};
 
 /// Input of `tv.limited_horizon`.
@@ -156,15 +157,13 @@ pub fn limited_horizon(input: &LimitedHorizonInput) -> Result<(LimitedHorizonOut
         format!("{cf} × {factor}", cf = text(cf), factor = text(factor)),
         flows,
     );
-    // Spike of T8f: the shared present value function.
-    let to_n = crate::present_value::CompoundingFactor::periodic(r, Decimal::from(n))?;
-    let df = crate::present_value::discount_factor(&to_n)?.value;
+    let df = rates::inverse_pow(one_plus(r)?, Decimal::from(n))?;
     ex.step(
         "Discount factor from N + n to N",
         format!("(1 + {r})^−{n}", r = text(r)),
         df,
     );
-    let rv_n = crate::present_value::value(rv, &to_n)?;
+    let rv_n = mul(rv, df)?;
     ex.step(
         "Residual value at N",
         format!("{rv} × {df}", rv = text(rv), df = text(df)),
