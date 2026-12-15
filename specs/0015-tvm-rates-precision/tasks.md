@@ -318,7 +318,7 @@ first by the `test-engineer` and failing, then the code. Each task from T8g on e
   `FairmarkError::Overflow`, whose text is fixed (T9); the slope of the solver is to be taken
   from the same present values, since a slope computed through `rates::pow` on the exact path
   would cost minutes (T10; `plan.md`, "Numerical approach", item 7).
-- [ ] T8f T1 repeated on the wide arithmetic [Golden impact; G1]. After T8e.
+- [x] T8f T1 repeated on the wide arithmetic [Golden impact; G1]. After T8e.
   Files: `specs/0015-tvm-rates-precision/golden-impact.md` (generated part and a second
   measurement record).
   Steps: spike of the building blocks on every call site of plan sections B and C and on the
@@ -329,6 +329,15 @@ first by the `test-engineer` and failing, then the code. Each task from T8g on e
   before and after; for each method of D13 it says whether a value moved; the spike is
   reverted. Any existing golden value outside its tolerance, or any changed error: stop under
   G1, by file name, before T8g and T9.
+  Result (2026-12-15): spike `d769618`, reverted by `23c717d`. Gate G1: no value of a golden
+  file of `main` outside its tolerance, no error changed; `horizon-600-near-perpetuity`
+  identical. 2,541 values moved in the scope of T1, at most 576 units of the last place for a
+  single result (`loans.instalment`) and 129,547 units (1.3 × 10^-23) for a row of an
+  amortisation schedule after the periodic rate moved to its nearest decimal. The methods of
+  D13 all move: `tvm.mirr` (3 values), `loans.number_of_instalments` (3) and `series.project`
+  (136 values, at most 14 units), which therefore moves to version 3 (decision D15). 4 files
+  of the branch fail on the spike and wait for T9 and T12. Record: `golden-impact.md`, "T8f,
+  on the wide arithmetic".
 - [ ] T8g Migration of the callers of decision D13 [R5, R15; D13]. After T8f and gate G4.
   Files: as the list of T7c names them (candidates: `crates/fairmark-core/src/tvm.rs` for the
   MIRR root and its present values, `crates/fairmark-core/src/loans.rs` for `ln_1p_over_x`,
