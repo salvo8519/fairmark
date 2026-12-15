@@ -643,6 +643,12 @@ regression and are shown to fail on a mutation of the power, not on the baseline
 | AC21 | `loans.instalment` and `loans.amortisation_schedule`, form (a), continuous rate -65: the report of R19 | `crates/fairmark-core/tests/rate_errors.rs` |
 | wide arithmetic | differential tests of T8a to T8d against the integer arithmetic of the reference scripts; ties of the one rounding built by hand; the error bound of each series; equal results on the platforms of CI | `crates/fairmark-core/tests/wide.rs`, `python/tests/test_reference_wide.py` |
 | AC18 to AC20 | the tests of the text rule itself are written and passed in the pull request of #475 (decision D9); once #475 is on `main` and merged into the branch, the tests of this spec may assert the canonical text of a decimal | the tests of #475; the tests above |
+| AC11 | explain steps of `tvm.npv`, `tvm.present_value`, `tvm.xnpv` show the division | `crates/fairmark-core/tests/properties.rs` |
+| AC12 | over the golden inputs of `tvm.irr` and `tvm.xirr`, exact equality with `tvm.npv` and `tvm.xnpv` at the returned rate | `crates/fairmark-core/tests/properties.rs` |
+| AC13, AC14 | seeded property for R12 over negative rates and $\lvert r - g \rvert$ around the direct-sum rule | `python/tests/test_reference_present_value.py` |
+| AC15 | `FM-E008` report of R13 for `tvm.annuity` (present value beyond the range), `tvm.future_value`, `tv.limited_horizon` | `crates/fairmark-core/tests/error_reports.rs` |
+| AC16 | the `not_computed` entry with `inputs_to_change_pointers`, the convention line, `null`, no error; the entry nested by an analysis, its pointers under `/base_input`; an entry of another reason code has no such key | `crates/fairmark-core/tests/diagnostics.rs` |
+| AC17 | `schemas/index.json`: one new version for each of the fifteen methods of the table and for each method of D13 once listed, none for the others; envelope still 2 with five reason codes and the new property outside `required` | `scripts/schema_snapshots.py --check` and `--diff-against`, plus a test in `registry.rs` |
 
 **The trend limit of AC8, confirmed.** The test
 `test_ac8_signed_errors_at_a_negative_rate_do_not_grow_with_t` compares the mean signed
@@ -654,12 +660,6 @@ $10^{-27}$. The limit of the test is therefore exactly what the class table impl
 worst case, and it is kept. It is a consequence and not the criterion: the criterion of AC8 is
 the half unit on every value, which is stricter (the baseline fails the trend check with
 $4.0 \times 10^{-26}$ and would fail the half unit from a few periods on).
-| AC11 | explain steps of `tvm.npv`, `tvm.present_value`, `tvm.xnpv` show the division | `crates/fairmark-core/tests/properties.rs` |
-| AC12 | over the golden inputs of `tvm.irr` and `tvm.xirr`, exact equality with `tvm.npv` and `tvm.xnpv` at the returned rate | `crates/fairmark-core/tests/properties.rs` |
-| AC13, AC14 | seeded property for R12 over negative rates and $\lvert r - g \rvert$ around the direct-sum rule | `python/tests/test_reference_present_value.py` |
-| AC15 | `FM-E008` report of R13 for `tvm.annuity` (present value beyond the range), `tvm.future_value`, `tv.limited_horizon` | `crates/fairmark-core/tests/error_reports.rs` |
-| AC16 | the `not_computed` entry with `inputs_to_change_pointers`, the convention line, `null`, no error; the entry nested by an analysis, its pointers under `/base_input`; an entry of another reason code has no such key | `crates/fairmark-core/tests/diagnostics.rs` |
-| AC17 | `schemas/index.json`: one new version for each of the fifteen methods of the table and for each method of D13 once listed, none for the others; envelope still 2 with five reason codes and the new property outside `required` | `scripts/schema_snapshots.py --check` and `--diff-against`, plus a test in `registry.rs` |
 
 Existing tests that must be updated with the code, not before:
 
