@@ -611,6 +611,12 @@ Answers to the four open questions of the plan.
   a stated margin and the caveat that the number depends on the machine; it does not assert
   an absolute number of seconds. A measurement that cannot meet the threshold goes to the
   maintainer and reopens option (b) of ADR 0019; no bound is weakened to meet it.
+- **D18 — Dated flows may cost more than today** (maintainer, 15 December 2026). T8e measured
+  1,000 dated flows at 24 ms against 17 ms today (monthly) and 18 ms against 5 ms (continuous
+  compounding), release build: each flow costs one 256-bit exponential. The maintainer chose
+  precision first: the precision promise of D10 is kept and the series is not shortened. A
+  shorter series would need the proof of T8d to be redone; it is considered only if a
+  measured case of use shows a cost that matters to an analyst or an agent.
 
 ## Open questions
 None.
