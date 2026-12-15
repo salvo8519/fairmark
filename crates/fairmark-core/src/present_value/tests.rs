@@ -108,6 +108,43 @@ fn r9_the_formula_shows_the_division_performed() {
     assert_eq!(text("100", &before), "100 / (1 + 0.05)^(-3)");
 }
 
+/// Rule 8 and ADR 0019 C6: every decimal of a formula is written in its canonical text, so a
+/// value held with trailing zeros, as an amount of two places or a rate read from `"0.050"`,
+/// reads as the same number everywhere in the result.
+#[test]
+fn rule_8_the_formula_writes_every_decimal_in_canonical_text() {
+    let text = |amount: &str, factor: &CompoundingFactor| {
+        present_value(dec(amount), factor).unwrap().formula
+    };
+    let periodic = CompoundingFactor::periodic(dec("0.050"), dec("1000")).unwrap();
+    assert_eq!(text("1000.00", &periodic), "1000 / (1 + 0.05)^1000");
+    let mid = CompoundingFactor::one()
+        .then(dec("0.0600"))
+        .unwrap()
+        .half_period(dec("0.070"))
+        .unwrap();
+    assert_eq!(text("100.50", &mid), "100.5 / [(1 + 0.06) × (1 + 0.07)^0.5]");
+    let fractional = CompoundingFactor::dated(dec("0.120"), Some(12), dec("0.40")).unwrap();
+    assert_eq!(
+        text("0.00", &fractional),
+        "0 / (1 + 0.12 / 12)^(12 × 0.4)"
+    );
+    let annual = CompoundingFactor::periodic(dec("0.10"), dec("0.50")).unwrap();
+    assert_eq!(text("-2.0", &annual), "-2 / (1 + 0.1)^0.5");
+    let continuous = CompoundingFactor::dated(dec("0.120"), None, dec("0.40")).unwrap();
+    assert_eq!(text("100.0", &continuous), "100 / e^(0.12 × 0.4)");
+    let growth: FairmarkError = Annuity {
+        rate: dec("0.05"),
+        growth: dec("-1.50"),
+        periods: 3,
+        due: false,
+    }
+    .factor()
+    .unwrap_err()
+    .into();
+    assert!(growth.to_string().contains("(got -1.5)"), "{growth}");
+}
+
 #[test]
 fn rule_4_the_reported_discount_factor_is_the_present_value_of_one() {
     let factor = CompoundingFactor::periodic(dec("0.15"), dec("5")).unwrap();

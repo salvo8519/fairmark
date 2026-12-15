@@ -36,6 +36,7 @@ use rust_decimal::Decimal;
 
 use crate::error::{base_below_precision, FairmarkError, Reason, Result};
 use crate::explain::Explain;
+use crate::num::text;
 use crate::rates::Compounding;
 use crate::wide::Rounded;
 
@@ -68,7 +69,8 @@ impl From<Refused> for FairmarkError {
                 periods_per_year, ..
             } => base_below_precision(periods_per_year),
             Refused::GrowthOutOfDomain { growth } => FairmarkError::InvalidInput(format!(
-                "`/growth` must be greater than -1 (got {growth})"
+                "`/growth` must be greater than -1 (got {growth})",
+                growth = text(growth)
             ))
             .at("/growth", Reason::Range)
             .expected(["a growth greater than -1 (-100%)"]),
@@ -116,7 +118,11 @@ pub(crate) fn present_value(amount: Decimal, factor: &CompoundingFactor) -> Resu
         settled(arithmetic::present_value(amount, factor), "present value")?;
     Ok(PresentValue {
         value,
-        formula: format!("{amount} / {}", factor_text(&factor.description())),
+        formula: format!(
+            "{amount} / {}",
+            factor_text(&factor.description()),
+            amount = text(amount)
+        ),
         below_precision,
     })
 }
@@ -141,8 +147,8 @@ pub(crate) fn step(ex: &mut Explain, label: impl Into<String>, pv: &PresentValue
 /// One power of a period base: `(1 + r)`, `(1 + r)^n`, `(1 + r / m)^n`.
 fn power_text(power: &PowerOfBase) -> String {
     let base = match power.periods_per_year {
-        1 => format!("(1 + {})", power.rate),
-        m => format!("(1 + {} / {m})", power.rate),
+        1 => format!("(1 + {})", text(power.rate)),
+        m => format!("(1 + {} / {m})", text(power.rate)),
     };
     match power.periods {
         1 => base,
@@ -160,7 +166,7 @@ fn factor_text(description: &Description) -> String {
         } => {
             let mut parts: Vec<String> = powers.iter().map(power_text).collect();
             if let Some(rate) = half_period_rate {
-                parts.push(format!("(1 + {rate})^0.5"));
+                parts.push(format!("(1 + {})^0.5", text(rate)));
             }
             match parts.len() {
                 0 => "1".to_owned(),
@@ -172,13 +178,19 @@ fn factor_text(description: &Description) -> String {
             rate,
             periods_per_year: 1,
             time,
-        } => format!("(1 + {rate})^{time}"),
+        } => format!("(1 + {})^{}", text(rate), text(time)),
         Description::FractionalPower {
             rate,
             periods_per_year,
             time,
-        } => format!("(1 + {rate} / {periods_per_year})^({periods_per_year} × {time})"),
-        Description::Continuous { rate, time } => format!("e^({rate} × {time})"),
+        } => format!(
+            "(1 + {} / {periods_per_year})^({periods_per_year} × {})",
+            text(rate),
+            text(time)
+        ),
+        Description::Continuous { rate, time } => {
+            format!("e^({} × {})", text(rate), text(time))
+        }
     }
 }
 
