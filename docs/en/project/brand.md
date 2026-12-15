@@ -10,6 +10,7 @@ that certifies the value. Files live in `docs/assets/brand/`:
 | `mark-inverted.svg` | Mark on dark or navy backgrounds |
 | `logo-light.svg` / `logo-dark.svg` | Horizontal lockup (mark + wordmark) |
 | `banner-light.svg` / `banner-dark.svg` | README and announcements |
+| `banner-light.png` | Banner of the package pages on PyPI and crates.io, drawn from `banner-light.svg` (`scripts/package_readme.py render`) |
 | `social-preview.png` | GitHub social preview (1280×640) |
 
 Keep clear space around the mark of at least a quarter of its width. Do not recolour,

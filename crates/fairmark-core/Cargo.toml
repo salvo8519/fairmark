@@ -1,7 +1,8 @@
 [package]
 name = "fairmark-core"
 description = "Deterministic valuation engine: decimal-exact time value of money, DCF and auditable results."
-readme = "../../README.md"
+# Generated from README.md for the package indexes (scripts/package_readme.py).
+readme = "../../packaging/package-readme.md"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
