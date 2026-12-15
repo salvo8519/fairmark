@@ -1093,6 +1093,41 @@ mod tests {
         );
     }
 
+    /// ADR 0019: `canonical_value` rewrites the decimals of a stored value in canonical text,
+    /// leaves a text that is not a decimal field as it is, and refuses an unknown method.
+    #[test]
+    fn canonical_value_rewrites_the_decimals_of_a_stored_value() {
+        let mut stored = serde_json::json!({
+            "npv": "906.250000",
+            "present_values": ["-100.00", "0.0", "-0.000", "60"]
+        });
+        canonical_value("tvm.npv", &mut stored).unwrap();
+        assert_eq!(
+            stored,
+            serde_json::json!({"npv": "906.25", "present_values": ["-100", "0", "0", "60"]})
+        );
+        let fresh = run(
+            "tvm.npv",
+            r#"{"rate": "0.10", "cash_flows": [-100, 60, 60]}"#,
+        )
+        .unwrap();
+        let mut again = fresh["value"].clone();
+        canonical_value("tvm.npv", &mut again).unwrap();
+        assert_eq!(again, fresh["value"], "a canonical value is left as it is");
+        // The name of a scenario is a label: it is not rewritten; its values are.
+        let mut labelled = serde_json::json!({
+            "scenarios": [{"name": "1.50", "value": [{"value": "12.50", "delta": "0.0"}]}]
+        });
+        canonical_value("analysis.scenarios", &mut labelled).unwrap();
+        assert_eq!(labelled["scenarios"][0]["name"], "1.50");
+        assert_eq!(labelled["scenarios"][0]["value"][0]["value"], "12.5");
+        assert_eq!(labelled["scenarios"][0]["value"][0]["delta"], "0");
+        let mut untouched = serde_json::json!({"npv": "1.50"});
+        let error = canonical_value("no.such_method", &mut untouched).unwrap_err();
+        assert_eq!(error.code(), "FM-E007");
+        assert_eq!(untouched, serde_json::json!({"npv": "1.50"}));
+    }
+
     /// ADR 0014 G7: decimals are returned as strings, and the output schema says so; a field
     /// skipped when empty is not required.
     #[test]

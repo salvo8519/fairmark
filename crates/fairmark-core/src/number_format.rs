@@ -345,6 +345,15 @@ mod tests {
             let written = format.refusal_fix(text);
             assert!(written.starts_with(fix), "{text}: {written}");
         }
+        // Under the Italian format only a string of the standard grammar is rewritten: a text
+        // outside it, which the decimal type would still read, gets the general guidance.
+        for text in ["1_000.5", "+1.5", "1.000,"] {
+            let written = NumberFormat::It.refusal_fix(text);
+            assert!(
+                written.starts_with("write the value in the Italian format"),
+                "{text}: {written}"
+            );
+        }
         // More digits than a decimal holds: the general guidance, without a rewritten value.
         let standard = NumberFormat::Standard.refusal_fix(&format!("1.000,{long}0"));
         assert!(

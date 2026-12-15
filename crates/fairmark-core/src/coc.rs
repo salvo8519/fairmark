@@ -1117,6 +1117,50 @@ mod tests {
         Decimal::from_str(s).unwrap()
     }
 
+    /// ADR 0019 C4: the relevering and unlevering formulas and the leverage factor are written
+    /// out with the numbers read, in canonical text, also when the input wrote trailing zeros.
+    #[test]
+    fn beta_formulas_are_written_out_in_canonical_text() {
+        let (b, k, bd) = (d("0.850"), d("0.4500"), d("0.10"));
+        for formula in [BetaFormula::Hamada, BetaFormula::HarrisPringle] {
+            assert_eq!(
+                beta_formula_text(formula, BetaDirection::Relever, b, k, bd),
+                "0.85 + (0.85 − 0.1) × 0.45"
+            );
+            assert_eq!(
+                beta_formula_text(formula, BetaDirection::Unlever, b, k, bd),
+                "(0.85 + 0.1 × 0.45) / (1 + 0.45)"
+            );
+        }
+        let (de, t) = (d("0.60"), d("0.240"));
+        assert_eq!(
+            leverage_text(BetaFormula::Hamada, de, t),
+            "(1 − 0.24) × 0.6"
+        );
+        assert_eq!(
+            leverage_text(BetaFormula::HarrisPringle, de, t),
+            "0.6 (tax rate not used)"
+        );
+        // The same texts reach the steps of a result.
+        let out = crate::run(
+            "coc.beta_relever",
+            r#"{"beta": "0.850", "direction": "relever", "formula": "hamada",
+                "debt_to_equity": "0.60", "tax_rate": "0.240", "debt_beta": "0.10"}"#,
+        )
+        .unwrap();
+        let formulas: Vec<&str> = out["explain"]["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|s| s["formula"].as_str())
+            .collect();
+        assert!(formulas.contains(&"(1 − 0.24) × 0.6"), "{formulas:?}");
+        assert!(
+            formulas.contains(&"0.85 + (0.85 − 0.1) × 0.456"),
+            "{formulas:?}"
+        );
+    }
+
     /// AC2: unlever then relever at the same structure returns the original beta.
     #[test]
     fn unlever_relever_round_trip() {
