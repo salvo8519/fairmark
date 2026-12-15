@@ -85,6 +85,16 @@ impl Compounding {
     }
 }
 
+/// Whether `rate` lies in the domain of a rate with the given compounding: `rate > -m` for
+/// `m` compounding periods a year, compared on the decimal as read and never on a rounded
+/// `1 + rate / m`; no bound for continuous compounding (SPEC-0015 R1). The one statement of
+/// the rule, shared with the present value function.
+// Called from tasks T9 to T11 of SPEC-0015, which move the validation checks and the solver.
+#[allow(dead_code)]
+pub(crate) fn in_domain(rate: Decimal, compounding: Compounding) -> bool {
+    crate::present_value::in_domain(rate, compounding)
+}
+
 /// `base^exp`, exact for integer exponents.
 pub(crate) fn pow(base: Decimal, exp: Decimal) -> Result<Decimal> {
     if exp.fract().is_zero() {

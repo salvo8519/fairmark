@@ -211,6 +211,22 @@ impl Wide {
         Wide::from_limbs(out)
     }
 
+    /// `self mod 2^bits`: the bits below position `bits`.
+    fn low_bits(&self, bits: u64) -> Wide {
+        let whole = usize::try_from(bits / LIMB_BITS).unwrap_or(usize::MAX);
+        let part = bits % LIMB_BITS;
+        let Some(kept) = self.limbs.get(..whole) else {
+            return self.clone();
+        };
+        let mut out = kept.to_vec();
+        if part != 0 {
+            if let Some(&l) = self.limbs.get(whole) {
+                out.push(l & ((1u64 << part) - 1));
+            }
+        }
+        Wide::from_limbs(out)
+    }
+
     /// Quotient and remainder of the division by one limb. `divisor` is not zero.
     fn div_rem_limb(&self, divisor: u64) -> (Wide, u64) {
         let mut out = vec![0u64; self.limbs.len()];
@@ -242,6 +258,13 @@ impl Wide {
         if n == 1 {
             let (q, r) = self.div_rem_limb(v_top_raw);
             return Some((q, Wide::from_u64(r)));
+        }
+        if v_top_raw.is_power_of_two() && divisor.limbs[..n - 1].iter().all(|&l| l == 0) {
+            // A power of two, the denominator of every fixed-width value: the quotient is
+            // a shift and the remainder the bits below it. The result is the one of the
+            // long division.
+            let bits = divisor.bit_len() - 1;
+            return Some((self.shr(bits), self.low_bits(bits)));
         }
         // D1: shift both so that the top limb of the divisor has its high bit set.
         let shift = u64::from(v_top_raw.leading_zeros());
@@ -524,6 +547,17 @@ impl Exact {
             self.numerator.pow(n),
             self.denominator.pow(n),
         )
+    }
+
+    /// The value as a whole number, when it is one and fits an `i64`; `None` otherwise.
+    /// Decided on the exact remainder of an integer division.
+    pub(crate) fn to_whole(&self) -> Option<i64> {
+        let (quotient, remainder) = self.numerator.div_rem(&self.denominator)?;
+        if !remainder.is_zero() {
+            return None;
+        }
+        let magnitude = i64::try_from(quotient.to_u128()?).ok()?;
+        Some(if self.negative { -magnitude } else { magnitude })
     }
 
     /// The order of the two values, decided on integers: exact.
@@ -1177,5 +1211,379 @@ pub(crate) fn exp(x: &Series) -> Series {
 /// adds `2^-220`. Rounded by [`Series::round`] the power is within one unit of the last
 /// representable digit. Beyond that size the result is the marker of [`exp`].
 pub(crate) fn pow(base: &Exact, exponent: &Exact) -> Option<Series> {
-    Some(exp(&Series::of(exponent).mul(&ln(base)?)))
+    Some(pow_from_ln(&ln(base)?, exponent))
+}
+
+/// `base^exponent` from `ln_base`, the value of [`ln`] for that base: the same operations and
+/// the same result as [`pow`], bit for bit, with the logarithm computed once for the many
+/// exponents of one base (the dated flows of one evaluation).
+pub(crate) fn pow_from_ln(ln_base: &Series, exponent: &Exact) -> Series {
+    exp(&Series::of(exponent).mul(ln_base))
+}
+
+// ---------------------------------------------------------------- fixed width with a bound
+
+impl Series {
+    /// The square root of the value held, truncated to the working width: a relative error
+    /// of at most `u`. `None` below zero.
+    ///
+    /// The mantissa is shifted up by 256 or 257 bits, whichever leaves an even binary
+    /// exponent, and its integer square root is taken ([`Wide::isqrt`], exact). The root has
+    /// 256 or 257 bits: the floor loses less than `2^-255` of it, and the truncation to the
+    /// working width as much again.
+    pub(crate) fn sqrt(&self) -> Option<Self> {
+        if self.negative {
+            return None;
+        }
+        if self.mantissa.is_zero() {
+            return Some(Self::zero());
+        }
+        let lift = signed(WORKING_BITS) + (self.exponent - signed(WORKING_BITS)).rem_euclid(2);
+        let root = self.mantissa.shl(lift.unsigned_abs()).isqrt();
+        Some(Self::normalized(false, root, (self.exponent - lift) / 2))
+    }
+
+    /// The one rounding of every real number within `2^-bits` of the value held, in
+    /// relative terms, when it is the same decimal for all of them; `None` when it is not.
+    ///
+    /// The two ends of an interval that contains all those numbers are rounded by
+    /// [`Exact::round`]: the mantissa less, and plus, `floor(mantissa / 2^bits) + 1`. The
+    /// one rounding never decreases when its argument grows (proof below), so two equal
+    /// ends give that same result for every number between them. `None` therefore means
+    /// that a rounding boundary may lie inside the interval, and nothing else.
+    ///
+    /// Why the one rounding never decreases. Take `0 < x ≤ y`; negative values mirror them.
+    /// Write `m_k(x)` for `x × 10^(28 − k)` rounded half to even to an integer, which never
+    /// decreases in `x`. [`Exact::round`] returns `m_k(x) / 10^(28 − k)` for the smallest
+    /// `k` from 0 to 28 with `m_k(x) ≤ 2^96 − 1`, and "beyond the range" when there is none.
+    /// That `k` never decreases in `x`, because `m_k(x) ≤ m_k(y)`. With the same `k` for both
+    /// the claim is the one of `m_k`. With `k(x) < k(y) = K`: `m_(K−1)(y)` exceeds `2^96 − 1`,
+    /// so `y × 10^(29 − K) ≥ 2^96 − 1/2`, and `m_K(y)`, that value over ten and rounded, is
+    /// at least 7922816251426433759354395034; the result for `y` is then above
+    /// `(2^96 − 1) / 10^(29 − K)`, which no result with a smaller `k` exceeds. "Below the
+    /// precision" stands for a result of 0 and "beyond the range" for one above every
+    /// decimal, so they take the two ends of the order.
+    pub(crate) fn round_within(&self, bits: u64) -> Option<Rounded> {
+        if self.mantissa.is_zero() {
+            return Some(Rounded::Value(Decimal::ZERO));
+        }
+        let margin = self.mantissa.shr(bits).add(&Wide::from_u64(1));
+        let at = |mantissa: Wide| {
+            Series {
+                negative: self.negative,
+                mantissa,
+                exponent: self.exponent,
+            }
+            .round()
+        };
+        let low = at(self.mantissa.checked_sub(&margin)?);
+        let high = at(self.mantissa.add(&margin));
+        (low == high).then_some(low)
+    }
+}
+
+/// The operations of a rational expression: sums, differences, products, quotients and
+/// integer powers of decimals.
+///
+/// A formula of class 1 is written once, over this trait, and evaluated by two
+/// arithmetics: [`Bounded`], at the fixed working width with a proven error bound, and
+/// [`Exact`], whatever the size ([`round_once`]). Nothing of a formula is written twice.
+pub(crate) trait Rational: Sized {
+    /// The value of a decimal.
+    fn of(value: Decimal) -> Self;
+    /// `self + other`.
+    fn add(&self, other: &Self) -> Self;
+    /// `self − other`.
+    fn sub(&self, other: &Self) -> Self;
+    /// `self × other`.
+    fn mul(&self, other: &Self) -> Self;
+    /// `self / other`; `None` when the divisor is zero or, at the fixed width, not known to
+    /// differ from zero.
+    fn div(&self, other: &Self) -> Option<Self>;
+    /// `self^n`; `x^0` is 1.
+    fn powi(&self, n: u32) -> Self;
+}
+
+impl Rational for Exact {
+    fn of(value: Decimal) -> Self {
+        Exact::of(value)
+    }
+    fn add(&self, other: &Self) -> Self {
+        Exact::add(self, other)
+    }
+    fn sub(&self, other: &Self) -> Self {
+        Exact::sub(self, other)
+    }
+    fn mul(&self, other: &Self) -> Self {
+        Exact::mul(self, other)
+    }
+    fn div(&self, other: &Self) -> Option<Self> {
+        Exact::div(self, other)
+    }
+    fn powi(&self, n: u32) -> Self {
+        Exact::powi(self, n)
+    }
+}
+
+/// The unit of the error bound of [`Bounded`], as a power of two: `w = 2^-253 = 2 u`.
+const BOUND_UNIT_BITS: u64 = 253;
+
+/// A bound of this many units or more is not tracked: the value is held as not bounded.
+const BOUND_LIMIT_BITS: u32 = 120;
+
+/// The count of a value whose error is not bounded.
+const NOT_BOUNDED: u128 = u128::MAX;
+
+/// A value at the fixed working width together with a proven bound of its error: the fast
+/// path of classes 1 and 2 (ADR 0019 P2, "a fixed-width path with a proven error bound").
+///
+/// Invariant. With `x` the real number the operations performed so far define in exact
+/// arithmetic and `x'` the value held, `x'` and `x` have the same sign and
+/// `|ln(x' / x)| ≤ steps × w`, with `w = 2^-253`; a value of zero is held only when `x` is
+/// exactly zero; and `steps` is below `2^120` or the value is marked as not bounded. The
+/// bound is kept on the logarithm so that it adds exactly under products and quotients.
+///
+/// How each operation keeps it, with `u = 2^-254` the bound of one operation of [`Series`]
+/// (a truncation, so the factor it applies lies between `1 − u` and 1, and
+/// `|ln(1 − u)| ≤ w`):
+/// - a decimal, a product, a quotient: the logarithms of the operands add, and the
+///   operation adds one unit: `steps = a + b + 1` (1 for a decimal).
+/// - a square root: the logarithm halves, plus one unit: `steps = a + 1` is enough.
+/// - a sum of two values of the same sign: each term is within the larger of the two
+///   bounds, so the sum is too: `steps = max(a, b) + 1`.
+/// - a difference `t = x − y` (a sum of opposite signs), which can cancel. With `λ ≤ 1`,
+///   `|x' − x| ≤ |x'| (e^λ − 1) ≤ 2 λ |x'|`, so the exact difference `t'` of the values
+///   held is within `Δ = 2 (a |x'| + b |y'|) w` of `t`. A value with binary exponent `e`
+///   lies from `2^(e + 255)` to `2^(e + 256)`; with `E` the larger exponent of the operands
+///   and `r` the exponent of the result, which is `t'` truncated,
+///   `Δ / |t'| < 2^(E − r + 2) (a + b) w =: ρ`. For `ρ ≤ 1/2`, `t` has the sign of `t'` and
+///   `|ln(t' / t)| ≤ −ln(1 − ρ) ≤ 2 ρ`. With the unit of the truncation:
+///   `steps = (a + b) × 2^(E − r + 4) + 1`, which leaves a factor of two unused. A result
+///   of zero is marked as not bounded.
+/// - every count of `2^120` or more is replaced by the mark, so `λ ≤ 2^-133` and `ρ ≤ 1/2`
+///   hold wherever a count is used.
+///
+/// Binary exponents are `i64` and saturate; the expressions of the engine stay far from
+/// that (a base lies between `10^-28` and `2^96`, an exponent is at most `2^32`), and a
+/// saturated value is so far outside the decimal range that its rounding does not depend
+/// on its exponent.
+#[derive(Debug, Clone)]
+pub(crate) struct Bounded {
+    value: Series,
+    steps: u128,
+}
+
+impl Bounded {
+    fn new(value: Series, steps: u128) -> Self {
+        let steps = if steps >> BOUND_LIMIT_BITS != 0 || value.mantissa.is_zero() && steps != 0 {
+            NOT_BOUNDED
+        } else {
+            steps
+        };
+        Self { value, steps }
+    }
+
+    fn is_bounded(&self) -> bool {
+        self.steps != NOT_BOUNDED
+    }
+
+    /// Whether the value is exactly zero, and known to be.
+    fn is_exact_zero(&self) -> bool {
+        self.steps == 0 && self.value.mantissa.is_zero()
+    }
+
+    fn not_bounded() -> Self {
+        Self {
+            value: Series::zero(),
+            steps: NOT_BOUNDED,
+        }
+    }
+
+    /// The whole number `± magnitude`, of at most 256 bits: exact, no unit.
+    pub(crate) fn whole(negative: bool, magnitude: &Wide) -> Self {
+        if magnitude.bit_len() > WORKING_BITS {
+            return Self::not_bounded();
+        }
+        Self::new(Series::normalized(negative, magnitude.clone(), 0), 0)
+    }
+
+    /// `10^scale` for a scale of at most 28: exact, no unit.
+    pub(crate) fn power_of_ten(scale: u32) -> Self {
+        Self::whole(false, &pow10(scale.min(MAX_SCALE)))
+    }
+
+    /// The square root; not bounded below zero.
+    pub(crate) fn sqrt(&self) -> Self {
+        match self.value.sqrt() {
+            Some(root) if self.is_bounded() => Self::new(root, self.steps.saturating_add(1)),
+            _ => Self::not_bounded(),
+        }
+    }
+
+    /// The value held, at the working width.
+    pub(crate) fn held(&self) -> &Series {
+        &self.value
+    }
+
+    /// The bound of the error as a power of two: the exact value is within `2^-bits` of the
+    /// value held, in relative terms. `None` when the value is not bounded.
+    ///
+    /// With `B` the bit length of `steps`, the invariant gives `|ln(x' / x)| < 2^(B − 253)`,
+    /// hence `|x' − x| < 2^(B − 252) |x|` and, since `B` is at most 120,
+    /// `|x' − x| < 2^(B − 251) |x'|`: the bound is `251 − B` bits.
+    pub(crate) fn error_bits(&self) -> Option<u64> {
+        self.is_bounded()
+            .then(|| BOUND_UNIT_BITS - 2 - u64::from(u128::BITS - self.steps.leading_zeros()))
+    }
+
+    /// The one rounding of the exact value, when the bound decides it; `None` when a
+    /// rounding boundary may lie within the bound of the value held, or the value is not
+    /// bounded.
+    ///
+    /// Guarantee: a result of `Some` is the result of [`Exact::round`] on the exact value,
+    /// in every case. Proof. The exact value is one of the numbers within `2^-bits` of the
+    /// value held ([`Bounded::error_bits`]), and [`Series::round_within`] returns a decimal
+    /// only when the one rounding gives that decimal for all of them.
+    pub(crate) fn round(&self) -> Option<Rounded> {
+        self.value.round_within(self.error_bits()?)
+    }
+
+    fn sum(&self, other: &Self) -> Self {
+        if !self.is_bounded() || !other.is_bounded() {
+            return Self::not_bounded();
+        }
+        if self.is_exact_zero() {
+            return other.clone();
+        }
+        if other.is_exact_zero() {
+            return self.clone();
+        }
+        let value = self.value.add(&other.value);
+        if self.value.negative == other.value.negative {
+            return Self::new(value, self.steps.max(other.steps).saturating_add(1));
+        }
+        if value.mantissa.is_zero() {
+            return Self::not_bounded();
+        }
+        // E − r + 4, from 3 up: the result is never above twice the larger operand.
+        let lost = self
+            .value
+            .exponent
+            .max(other.value.exponent)
+            .saturating_sub(value.exponent)
+            .saturating_add(4);
+        let Ok(lost) = u32::try_from(lost) else {
+            return Self::not_bounded();
+        };
+        let both = self.steps.saturating_add(other.steps);
+        if lost >= BOUND_LIMIT_BITS || both >> (BOUND_LIMIT_BITS - lost) != 0 {
+            return Self::not_bounded();
+        }
+        Self::new(value, (both << lost).saturating_add(1))
+    }
+}
+
+impl Rational for Bounded {
+    fn of(value: Decimal) -> Self {
+        if value.is_zero() {
+            return Self::new(Series::zero(), 0);
+        }
+        Self::new(Series::of(&Exact::of(value)), 1)
+    }
+
+    fn add(&self, other: &Self) -> Self {
+        self.sum(other)
+    }
+
+    fn sub(&self, other: &Self) -> Self {
+        self.sum(&Self {
+            value: other.value.neg(),
+            steps: other.steps,
+        })
+    }
+
+    fn mul(&self, other: &Self) -> Self {
+        if self.is_exact_zero() || other.is_exact_zero() {
+            return Self::new(Series::zero(), 0);
+        }
+        if !self.is_bounded() || !other.is_bounded() {
+            return Self::not_bounded();
+        }
+        Self::new(
+            self.value.mul(&other.value),
+            self.steps.saturating_add(other.steps).saturating_add(1),
+        )
+    }
+
+    fn div(&self, other: &Self) -> Option<Self> {
+        if !other.is_bounded() || other.value.mantissa.is_zero() {
+            return None;
+        }
+        if self.is_exact_zero() {
+            return Some(Self::new(Series::zero(), 0));
+        }
+        if !self.is_bounded() {
+            return Some(Self::not_bounded());
+        }
+        Some(Self::new(
+            self.value.div(&other.value)?,
+            self.steps.saturating_add(other.steps).saturating_add(1),
+        ))
+    }
+
+    /// Binary powering, as [`Wide::pow`]: the count follows from the products performed.
+    fn powi(&self, n: u32) -> Self {
+        let mut out = Self::whole(false, &Wide::from_u64(1));
+        for bit in (0..u32::BITS - n.leading_zeros()).rev() {
+            out = out.mul(&out);
+            if (n >> bit) & 1 == 1 {
+                out = out.mul(self);
+            }
+        }
+        out
+    }
+}
+
+/// Which arithmetic gave a result of the one rounding.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Route {
+    /// The fixed working width: its error bound decided the rounding.
+    FixedWidth,
+    /// The exact arithmetic, after the bound of the fixed width could not decide.
+    Exact,
+    /// A series of class 3, rounded from its value at the working width: no exact form
+    /// exists to fall back on.
+    Series,
+}
+
+/// The one rounding of a value of class 1 or 2 by the fast path with its fallback: the
+/// decimal that `fast` decides, otherwise the result of `exact`, computed once.
+///
+/// Guarantee: the result is the one of the exact path in every case, when `fast` holds the
+/// value that `exact` rounds. A decided rounding is the exact one ([`Bounded::round`]); an
+/// undecided one is replaced by the exact one. There is one fallback and no loop: the
+/// width is never raised to try again (constitution I).
+pub(crate) fn round_with_fallback(
+    fast: &Bounded,
+    exact: impl FnOnce() -> Rounded,
+) -> (Rounded, Route) {
+    match fast.round() {
+        Some(rounded) => (rounded, Route::FixedWidth),
+        None => (exact(), Route::Exact),
+    }
+}
+
+/// A rational expression, written once over [`Rational`]. `None` when it divides by zero.
+pub(crate) trait Expression {
+    fn value<T: Rational>(&self) -> Option<T>;
+}
+
+/// The one rounding of a rational expression: the fixed width where its bound decides,
+/// the exact arithmetic otherwise ([`round_with_fallback`]). `None` when the expression
+/// divides by zero in exact arithmetic.
+pub(crate) fn round_once(expression: &impl Expression) -> Option<(Rounded, Route)> {
+    if let Some(rounded) = expression.value::<Bounded>().and_then(|fast| fast.round()) {
+        return Some((rounded, Route::FixedWidth));
+    }
+    Some((expression.value::<Exact>()?.round(), Route::Exact))
 }

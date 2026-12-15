@@ -259,18 +259,47 @@ first by the `test-engineer` and failing, then the code. Each task from T8g on e
   text of `main`. `wide::arithmetic()` and its test stay ready for T8g. The line of
   `explain.conventions` is `wide::series_convention()`, written by the methods that use a
   series. Cost: `golden-impact.md`.
-- [ ] T8e Shared present value function and building blocks, no method changed [R1, R5 to R9,
-  R11, R13; D7]. After T8c and T8d. The annuity part waits for Q6 (gate G5).
-  Files: `crates/fairmark-core/src/present_value.rs` (new), `crates/fairmark-core/src/lib.rs`,
+- [x] T8e Shared present value function and building blocks, no method changed [R1, R5 to R9,
+  R11, R13; D7, D16, D17]. After T8c and T8d. The annuity part waits for Q6 (gate G5).
+  Files: `crates/fairmark-core/src/present_value.rs` and
+  `crates/fairmark-core/src/present_value/arithmetic.rs` (new), `crates/fairmark-core/src/wide.rs`
+  (the fixed width with a bound), `crates/fairmark-core/src/lib.rs`,
   `crates/fairmark-core/src/rates.rs` (`in_domain`), `crates/fairmark-core/src/error.rs`
-  (`beyond_range`, the precision conditions of R2 and R4 on the existing builders),
-  `crates/fairmark-core/tests/analysis_budget.rs`.
+  (`beyond_range`, the precision condition of R2 on the existing builders; the one of R4
+  belongs to the conversion and is written in T9), `crates/fairmark-core/tests/analysis_budget.rs`,
+  `crates/fairmark-core/tests/present_value.rs`, `crates/fairmark-core/tests/wide_single_source.rs`,
+  `scripts/reference_present_value_blocks.py`, `python/tests/test_reference_present_value_blocks.py`.
   Done when: the module implements rules 1 to 8 of plan section B as rewritten after ADR 0019,
   each with a unit test that names its rule; `analysis_budget.rs` has a case at 10,000 periods
   through the rate solver and passes within the budget (gate G6); a source test fails on a call
   of a power, a root, `exp` or `ln` of `rust_decimal` in a calculation path outside `wide.rs`,
   with the callers not yet migrated listed as its exceptions; no call site is switched;
   `compare` shows no difference from the baseline.
+  Result (2026-12-15): `present_value.rs` (errors, text of a formula, explain step) over
+  `present_value/arithmetic.rs` (the numbers, which depends on `wide.rs` only so that the
+  tests and the cost guard compile it from its source). Classes 1 and 2 are computed at 256
+  bits with a proven error bound (`wide::Bounded`) and rounded when the bound holds no
+  rounding boundary; otherwise that value is computed again exactly, once. The result is the
+  one of the exact path in every case: proof in the doc comments of `Bounded`,
+  `Bounded::round` and `Series::round_within`; tests `t8e_*` of `tests/present_value.rs`
+  (18,680 values against the exact path, 37 values on a rounding boundary that all take the
+  fallback, 24 next to one, the error bound itself on 2,263 random expressions). The annuity
+  factor and the accumulation are one expression written once over the trait `Rational` and
+  evaluated by both arithmetics (decision D16): 928 and 446 values of the reference, the gaps
+  of T5 included, all correctly rounded. Rules 1 to 8 have the tests `rule_1_*` to `rule_8_*`.
+  Gate G6, decision D17: 1.9 s against 5.1 s in release mode and 10.1 s against 26.2 s in the
+  test profile, measured in the same run (`golden-impact.md`, "Fixed-width path with the
+  exact fallback"). Not within the case of D17 and slower than today: dated flows at
+  fractional times, by 1.4 to 3.6 in release mode; put to the maintainer. No call site moved:
+  the changes to `rates.rs` and `error.rs` add functions that nothing calls yet;
+  `golden_impact.py compare` on the engine built from this commit reports 700 golden files,
+  0 values moved, and the tests of the core fail on the same 34 tests of T2 to T7 as before
+  the task (878 pass, 849 before). Open points for the tasks that follow:
+  the text of a formula is written with the `Display` of `Decimal` until #475 is merged
+  (gate G2); the message of the R2 report cannot quote the rate while it is built on
+  `FairmarkError::Overflow`, whose text is fixed (T9); the slope of the solver is to be taken
+  from the same present values, since a slope computed through `rates::pow` on the exact path
+  would cost minutes (T10; `plan.md`, "Numerical approach", item 7).
 - [ ] T8f T1 repeated on the wide arithmetic [Golden impact; G1]. After T8e.
   Files: `specs/0015-tvm-rates-precision/golden-impact.md` (generated part and a second
   measurement record).

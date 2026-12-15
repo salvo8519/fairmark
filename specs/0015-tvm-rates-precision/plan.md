@@ -229,6 +229,27 @@ pub(crate) fn discount_factor(factor: &CompoundingFactor) -> Result<PresentValue
 pub(crate) fn step(ex: &mut Explain, label: impl Into<String>, pv: &PresentValue);
 ```
 
+As built by T8e (2026-12-15). The names above stand, with these differences:
+
+- The numbers are in a private submodule, `present_value/arithmetic.rs`, which depends on
+  `wide.rs` only: the tests and the cost guard compile it from its source. `present_value.rs`
+  adds the errors, the text of a formula and the explain step.
+- `dated` takes the periods a year (`None` for continuous) in the submodule; many times of
+  one rate go through `Basis::new(rate, periods)` and `Basis::factor(time)`, which computes
+  the logarithm of the base once for an evaluation.
+- A factor holds what defines it (rates and numbers of periods) and its value at 256 bits
+  with an error bound, not a wide exact value: the exact value is formed only when the bound
+  cannot decide a rounding. The text of the factor is built when a step asks for it
+  (`CompoundingFactor::description`), never for the sums of a solver.
+- `present_value::value(amount, &factor)` returns the decimal alone, for a solver.
+- `compounded(amount, &factor)` is the amount times the factor, for a future value.
+- The annuity factor, `((1 + g) / (1 + r))^n` and the accumulation are
+  `Annuity { rate, growth, periods, due }` with `factor()`, `ratio_power()` and
+  `accumulation(payment)`: section C calls them `tvm::annuity_factor` and
+  `tvm::accumulation`, which become their callers in T12.
+- A value beyond the range is `FM-E008` naming what was computed; the report of R13 is
+  `error::beyond_range`, which the methods of T12 and T13 raise with their pointers.
+
 - `step` writes the explain step of R9 and, when `below_precision` is set, the step of R7. The
   wording of the R7 step is written once, there.
 - The domain of the rate is checked by the constructors through `rates::in_domain` and

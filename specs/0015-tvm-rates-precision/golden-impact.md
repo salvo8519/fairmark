@@ -1791,6 +1791,62 @@ methods call today for scale:
   as the fallback when the bound does not decide the rounding. The estimate is a product of
   measured operations, not a measured run.
 
+### Fixed-width path with the exact fallback (T8e)
+
+Written by hand by the `core-engineer` of task T8e on 2026-12-15, same machine. The shared
+present value function computes each value of classes 1 and 2 at 256 bits with a proven
+error bound, rounds it when the bound holds no rounding boundary, and otherwise computes
+that one value again in exact arithmetic. The result is the one of the exact path in every
+case (`crates/fairmark-core/src/present_value/arithmetic.rs`, `wide.rs`).
+
+The case of decision D17, 10,000 periods with the rate solver, measured by
+`spec_0015_g6_ten_thousand_periods_with_the_solver` of `analysis_budget.rs`, which runs
+`tvm.irr` of today and the same solve on the building blocks in one process (139
+evaluations each: the solver of today makes 138 sums and 1 slope on this case, counted with
+a probe that was not committed):
+
+| Profile | `tvm.irr` today | Building blocks | Ratio | Exact fallbacks |
+| --- | --- | --- | --- | --- |
+| Release | 5.1 s | 1.9 s to 2.0 s | 0.37 to 0.39 | 2 of about 800,000 present values |
+| Test profile | 26.2 s | 10.1 s | 0.39 | 2 |
+
+Decision D17 holds on this case with a factor of about 2.5. Two reasons: one product a period
+on the running factor instead of one power a period, and no second pass for the slope in the
+workload counted (the slope is counted as one more sum).
+
+One evaluation, with the ignored test `cost_of_the_shared_function` of
+`crates/fairmark-core/tests/present_value.rs` (shortest of three runs), next to the function
+a method calls today for the same flows (`tvm::discount_factor`, `rates::discount_factor`):
+
+| Evaluation | Shared function, release | Today, release | Shared function, test profile | Today, test profile |
+| --- | --- | --- | --- | --- |
+| 10,000 present values at whole periods, rate of 28 decimal places | 25 ms | 71 ms | 81 ms | 324 ms |
+| 1,000 dated flows at fractional times, monthly compounding | 24 ms | 17 ms | 93 ms | 95 ms |
+| 1,000 dated flows at fractional times, continuous compounding | 18 ms | 5 ms | 112 ms | 26 ms |
+| annuity factor, 10,000 periods, growth one unit of the 28th place from the rate | 0.01 ms to 0.06 ms | | 0.04 ms to 0.13 ms | |
+| one exact fallback at 10,000 periods (the value computed again exactly) | 169 ms | | 2.8 s | |
+
+- **Dated flows are slower than today**, by a factor of 1.4 with a periodic compounding and
+  3.6 with continuous compounding in release mode. The logarithm of the base is computed once
+  for an evaluation, so each flow costs one exponential of `wide.rs`, about 18 µs to 24 µs,
+  against 5 µs to 17 µs for the series of `rust_decimal`. Decision D17 names the case of
+  10,000 whole periods with the solver, which is met; a `tvm.xirr` on many dated flows is
+  outside that case and is slower by these factors. It is put to the maintainer with these
+  numbers, not decided here. The cost is the 50 terms of the exponential at 256 bits (T8d); a
+  shorter series would need a further reduction of its argument and a new proof.
+- **How often the fallback fires.** On random inputs, never: of 18,680 values of the seeded
+  comparison with the exact path, 60 take the fallback, and all 60 are exact ties from the
+  bases chosen to produce them (2, 1.25, 1.6, 0.5, 0.8, 4, 1.28 and 1). The 356 present
+  values at whole periods of the reference, the 216 values on curves and the 146 at mid
+  period take none; 928 annuity factors take 1 and 446 accumulations take 2. The 37 values
+  built on a rounding boundary take it every time, which the test asserts. A value next to a
+  boundary, at about 2^-190 of the value, is decided at the fixed width: the bound of a
+  present value is about 2^-248.
+- **Cost of a fallback.** It grows with the square of the horizon: 169 ms for one value at
+  10,000 periods with a rate of 28 decimal places. A tie needs a quotient that ends after 29
+  digits, which a long power of a rate does not give, so the ties found are at short
+  horizons, where the exact value costs microseconds.
+
 ### Digits that decision D13 moves, shown on the building blocks
 
 Printed by the same ignored test. No method is switched; these are the values a method will

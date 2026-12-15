@@ -557,6 +557,49 @@ pub(crate) fn rate_field(
     }
 }
 
+/// The `FM-E008` of SPEC-0015 R13: an output beyond the decimal range. `pointer` is the
+/// field to correct, `others` the other inputs given that set the size; a field left to its
+/// default is not passed (ADR 0014 G5). The condition is the outcome "beyond the range" of
+/// the one rounding, so a result is refused for its own size and never for an intermediate.
+// Called from tasks T12 and T13 of SPEC-0015, which move the call sites.
+#[allow(dead_code)]
+pub(crate) fn beyond_range(pointer: &str, others: &[&str]) -> FairmarkError {
+    let fields: Vec<&str> = std::iter::once(pointer)
+        .chain(others.iter().copied())
+        .collect();
+    let names: Vec<String> = fields.iter().map(|f| format!("`{f}`")).collect();
+    FairmarkError::Overflow("the result: it exceeds the decimal range, about 7.9 × 10^28")
+        .at(pointer, Reason::Range)
+        .between(fields.iter().copied())
+        .expected(["a result of at most about 7.9 × 10^28 in absolute value"])
+        .fix(format!(
+            "change {}: the result must stay within the decimal range",
+            names.join(" or ")
+        ))
+}
+
+/// The `FM-E008` of SPEC-0015 R2: a rate inside its domain whose base `1 + rate / m` is
+/// smaller than a decimal can hold. `reason` is `range` and the pointer is `/rate` until the
+/// method names its own field. The message is the fixed text of `Overflow`: the message of
+/// plan section A, which quotes the rate, needs a text that `Overflow` cannot hold, and is
+/// the work of task T9.
+// Called from tasks T9 to T13 of SPEC-0015, which move the call sites.
+#[allow(dead_code)]
+pub(crate) fn base_below_precision(periods_per_year: u32) -> FairmarkError {
+    let m = periods_per_year;
+    FairmarkError::Overflow(
+        "the base of the rate: 1 + rate / m is smaller than a decimal can hold (28 decimal \
+         places)",
+    )
+    .at("/rate", Reason::Range)
+    .expected([format!(
+        "a rate whose base 1 + rate / {m} is at least 10^-28"
+    )])
+    .fix(format!(
+        "raise the rate: its distance from -{m} is below the precision of a decimal"
+    ))
+}
+
 impl FairmarkError {
     /// Stable machine-readable code, e.g. `FM-E004`.
     pub fn code(&self) -> &'static str {
