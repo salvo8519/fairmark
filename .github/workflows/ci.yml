@@ -116,7 +116,13 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
         # The supported floor and the newest stable Python (docs/en/project/dependencies.md).
         python: ["3.12", "3.15"]
-    steps:
+        # GitHub often has no macOS runner free: a job waits 15 minutes, is cancelled and fails
+        # the run. Pull requests test macOS on the floor only; the newest Python on macOS runs
+        # after the merge, in the job below (decision of the maintainer, 2026-12-15).
+        exclude:
+          - os: macos-latest
+            python: "3.15"
+    steps: &python-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -141,6 +147,17 @@ jobs:
           path: junit/pytest.xml
           retention-days: 30
           if-no-files-found: ignore
+
+  python-macos-newest:
+    name: Python ${{ matrix.python }} · ${{ matrix.os }}
+    # On main only: a failure here opens the failure issue of main like any other job.
+    if: github.event_name != 'pull_request'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [macos-latest]
+        python: ["3.15"]
+    steps: *python-steps
 
   workflows:
     name: Quality · workflows, YAML, unused dependencies
