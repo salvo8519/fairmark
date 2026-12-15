@@ -8,6 +8,7 @@
 //! * in `tvm.present_value`, the flows are those of periods 1..n.
 
 use crate::num::text;
+#[allow(unused_imports)]
 use rust_decimal::{Decimal, MathematicalOps};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -17,6 +18,7 @@ use crate::error::{rate_field, FairmarkError, Found, Reason, Result};
 use crate::explain::{Explain, Step};
 use crate::method::Method;
 use crate::num;
+use crate::present_value::{self as shared, Annuity as AnnuityInputs, Basis, CompoundingFactor};
 use crate::rates::{self, Compounding};
 
 /// Absolute tolerance on the rate for the IRR solver.
@@ -48,15 +50,25 @@ fn check_rate(field: impl Into<String>, rate: Decimal) -> Result<()> {
     Ok(())
 }
 
+/// Spike of T8f: the present value at t = 0 of each cash flow through the shared function,
+/// the one computation of `tvm.npv` and of the IRR solver.
+fn periodic_present_values(rate: Decimal, cash_flows: &[Decimal]) -> Result<Vec<Decimal>> {
+    let basis = Basis::new(rate, Some(1))?;
+    cash_flows
+        .iter()
+        .enumerate()
+        .map(|(i, cf)| {
+            let factor = basis.factor(Decimal::from(i as u64))?;
+            shared::value(*cf, &factor).map_err(|_| FairmarkError::Overflow("npv"))
+        })
+        .collect()
+}
+
 fn npv_raw(rate: Decimal, cash_flows: &[Decimal]) -> Result<Decimal> {
-    let mut total = Decimal::ZERO;
-    for (i, cf) in cash_flows.iter().enumerate() {
-        let df = discount_factor(rate, Decimal::from(i as u64))?;
-        total = total
-            .checked_add(cf.checked_mul(df).ok_or(FairmarkError::Overflow("npv"))?)
-            .ok_or(FairmarkError::Overflow("npv"))?;
-    }
-    Ok(total)
+    periodic_present_values(rate, cash_flows)?
+        .iter()
+        .try_fold(Decimal::ZERO, |acc, v| acc.checked_add(*v))
+        .ok_or(FairmarkError::Overflow("npv"))
 }
 
 /// d NPV / d rate, used by Newton's method.
@@ -118,17 +130,14 @@ pub fn npv(input: &NpvInput) -> Result<(NpvOutput, Explain)> {
     let mut ex = Explain::new("NPV = Σ CF_t / (1 + r)^t");
     ex.convention("cash_flows[0] occurs at t = 0 and is not discounted");
 
-    let mut pvs = Vec::with_capacity(input.cash_flows.len());
-    for (i, cf) in input.cash_flows.iter().enumerate() {
-        let df = discount_factor(input.rate, Decimal::from(i as u64))
-            .map_err(rate_field("/rate", None))?;
-        let pv = cf.checked_mul(df).ok_or(FairmarkError::Overflow("npv"))?;
+    let pvs = periodic_present_values(input.rate, &input.cash_flows)
+        .map_err(rate_field("/rate", None))?;
+    for (i, (cf, pv)) in input.cash_flows.iter().zip(&pvs).enumerate() {
         ex.step(
             format!("Present value, t = {i}"),
             format!("{cf} / (1 + {})^{i}", text(input.rate), cf = text(cf)),
-            pv,
+            *pv,
         );
-        pvs.push(pv);
     }
     let total = pvs
         .iter()
@@ -633,25 +642,26 @@ pub struct PresentValueOutput {
 
 /// Discount factors of periods 1..n for a sequence of period rates (SPEC-0002 R5).
 pub fn period_discount_factors(rates: &[Decimal], timing: PeriodTiming) -> Result<Vec<Decimal>> {
-    let mut cum = Decimal::ONE;
+    period_compounding_factors(rates, timing)?
+        .iter()
+        .map(|factor| Ok(shared::discount_factor(factor)?.value))
+        .collect()
+}
+
+/// Spike of T8f: the compounding factors of periods 1..n of a curve.
+pub(crate) fn period_compounding_factors(
+    rates: &[Decimal],
+    timing: PeriodTiming,
+) -> Result<Vec<CompoundingFactor>> {
+    let mut end = CompoundingFactor::one();
     let mut out = Vec::with_capacity(rates.len());
     for r in rates {
-        if *r <= -Decimal::ONE {
-            return Err(FairmarkError::RateOutOfRange(*r));
-        }
-        let base = num::one_plus(*r)?;
-        let prev = cum;
-        cum = cum
-            .checked_div(base)
-            .ok_or(FairmarkError::Overflow("discount factor"))?;
+        let start = end;
+        end = start.then(*r)?;
         out.push(match timing {
-            PeriodTiming::EndOfPeriod => cum,
-            PeriodTiming::BeginningOfPeriod => prev,
-            PeriodTiming::MidPeriod => {
-                let root = base.sqrt().ok_or(FairmarkError::Overflow("square root"))?;
-                prev.checked_div(root)
-                    .ok_or(FairmarkError::Overflow("discount factor"))?
-            }
+            PeriodTiming::EndOfPeriod => end.clone(),
+            PeriodTiming::BeginningOfPeriod => start,
+            PeriodTiming::MidPeriod => start.half_period(*r)?,
         });
     }
     Ok(out)
@@ -718,13 +728,13 @@ pub fn present_value(input: &PresentValueInput) -> Result<(PresentValueOutput, E
     } else {
         "one rate per period (forward period rates)"
     });
+    let factors = period_compounding_factors(&rates, input.timing)?;
     let dfs = period_discount_factors(&rates, input.timing)?;
     let ends = period_discount_factors(&rates, PeriodTiming::EndOfPeriod)?;
     let mut pvs = Vec::with_capacity(n);
     for (k, (cf, df)) in input.cash_flows.iter().zip(&dfs).enumerate() {
-        let pv = cf
-            .checked_mul(*df)
-            .ok_or(FairmarkError::Overflow("present value"))?;
+        let pv = shared::value(*cf, &factors[k])
+            .map_err(|_| FairmarkError::Overflow("present value"))?;
         let start = if k == 0 { Decimal::ONE } else { ends[k - 1] };
         let formula = match input.timing {
             PeriodTiming::EndOfPeriod => {
@@ -881,11 +891,10 @@ fn dated_npv(
     ts: &[Decimal],
 ) -> Result<Decimal> {
     let mut total = Decimal::ZERO;
+    let basis = Basis::new(rate, c.per_year())?;
     for (f, t) in flows.iter().zip(ts) {
-        let pv = f
-            .amount
-            .checked_mul(rates::discount_factor(rate, c, *t)?)
-            .ok_or(FairmarkError::Overflow("xnpv"))?;
+        let factor = basis.factor(*t)?;
+        let pv = shared::value(f.amount, &factor).map_err(|_| FairmarkError::Overflow("xnpv"))?;
         total = total
             .checked_add(pv)
             .ok_or(FairmarkError::Overflow("xnpv"))?;
@@ -1015,16 +1024,22 @@ pub fn xnpv(input: &XnpvInput) -> Result<(XnpvOutput, Explain)> {
         ),
     });
     let mut flows = Vec::with_capacity(ts.len());
+    let basis = Basis::new(input.rate, c.per_year())
+        .map_err(FairmarkError::from)
+        .map_err(rate_field("/rate", c.per_year()))?;
     for ((f, t), yf_formula) in input.cash_flows.iter().zip(ts).zip(&axis.formulas) {
         ex.step(format!("Year fraction, {}", f.date), yf_formula.clone(), *t);
-        let df =
-            rates::discount_factor(input.rate, c, *t).map_err(rate_field("/rate", c.per_year()))?;
+        let factor = basis
+            .factor(*t)
+            .map_err(FairmarkError::from)
+            .map_err(rate_field("/rate", c.per_year()))?;
+        let df = shared::discount_factor(&factor)?.value;
         ex.step(
             format!("Discount factor, {}", f.date),
             discount_formula(input.rate, c, *t),
             df,
         );
-        let pv = num::mul(f.amount, df)?;
+        let pv = shared::value(f.amount, &factor)?;
         ex.step(
             format!("Present value, {}", f.date),
             format!("{} × {df}", text(f.amount), df = text(df)),
@@ -1247,8 +1262,8 @@ pub fn mirr(input: &MirrInput) -> Result<(MirrOutput, Explain)> {
         let t = t as i64;
         let overflow = FairmarkError::Overflow("MIRR");
         if *cf < Decimal::ZERO {
-            let g = rates::pow(num::one_plus(input.finance_rate)?, Decimal::from(t))?;
-            let v = cf.checked_div(g).ok_or(overflow.clone())?;
+            let factor = CompoundingFactor::periodic(input.finance_rate, Decimal::from(t))?;
+            let v = shared::value(*cf, &factor).map_err(|_| overflow.clone())?;
             pv_neg = pv_neg.checked_add(v).ok_or(overflow)?;
             ex.step(
                 format!("PV at t = 0 of the flow at t = {t} (finance rate)"),
@@ -1261,8 +1276,8 @@ pub fn mirr(input: &MirrInput) -> Result<(MirrOutput, Explain)> {
             );
             neg_terms.push(v);
         } else if *cf > Decimal::ZERO {
-            let g = rates::pow(num::one_plus(input.reinvest_rate)?, Decimal::from(n - t))?;
-            let v = cf.checked_mul(g).ok_or(overflow.clone())?;
+            let factor = CompoundingFactor::periodic(input.reinvest_rate, Decimal::from(n - t))?;
+            let v = shared::compounded_value(*cf, &factor).map_err(|_| overflow.clone())?;
             fv_pos = fv_pos.checked_add(v).ok_or(overflow)?;
             ex.step(
                 format!("FV at t = {n} of the flow at t = {t} (reinvestment rate)"),
@@ -1303,12 +1318,11 @@ pub fn mirr(input: &MirrInput) -> Result<(MirrOutput, Explain)> {
     let ratio = fv_pos
         .checked_div(-pv_neg)
         .ok_or(FairmarkError::Overflow("MIRR"))?;
-    let root = ratio
-        .checked_ln()
-        .ok_or(FairmarkError::Overflow("MIRR root"))
-        .and_then(|l| num::div(l, Decimal::from(n)))?
-        .checked_exp()
-        .ok_or(FairmarkError::Overflow("MIRR root"))?;
+    let root = rates::root(
+        ratio,
+        u32::try_from(n).map_err(|_| FairmarkError::Overflow("MIRR root"))?,
+    )
+    .map_err(|_| FairmarkError::Overflow("MIRR root"))?;
     let m = num::sub(root, Decimal::ONE)?;
     ex.step(
         "Modified internal rate of return",
@@ -1414,6 +1428,40 @@ fn growth_error(g: Decimal) -> FairmarkError {
 /// with an explain step that says so. The result is the perpetuity factor to within that
 /// precision. A ratio above 1 that leaves the decimal range is `FM-E008`.
 pub(crate) fn annuity_factor(
+    r: Decimal,
+    g: Decimal,
+    n: u32,
+    timing: AnnuityTiming,
+) -> Result<(Decimal, Vec<Step>)> {
+    if n == 0 || n > MAX_PERIODS {
+        return Err(periods_error(n));
+    }
+    if r <= -Decimal::ONE {
+        return Err(FairmarkError::RateOutOfRange(r));
+    }
+    if g <= -Decimal::ONE {
+        return Err(growth_error(g));
+    }
+    // Spike of T8f: the whole factor is one rational expression rounded once (D16); the
+    // steps of today are kept for the explain, their numbers are not measured.
+    let factor = shared::annuity_value(
+        AnnuityInputs {
+            rate: r,
+            growth: g,
+            periods: n,
+            due: matches!(timing, AnnuityTiming::Due),
+        }
+        .factor(),
+        "annuity factor",
+    )?;
+    let steps = annuity_factor_steps(r, g, n, timing)
+        .map(|(_, steps)| steps)
+        .unwrap_or_default();
+    Ok((factor, steps))
+}
+
+/// The annuity factor of today, kept by the spike of T8f for its explain steps.
+fn annuity_factor_steps(
     r: Decimal,
     g: Decimal,
     n: u32,
@@ -1562,9 +1610,17 @@ pub fn annuity(input: &AnnuityInput) -> Result<(AnnuityOutput, Explain)> {
         format!("{} × {factor}", text(input.payment), factor = text(factor)),
         pv,
     );
-    let fv = pv
-        .checked_mul(rates::pow(one_r, periods)?)
-        .ok_or(FairmarkError::Overflow("annuity future value"))?;
+    let _ = (one_r, periods);
+    let fv = shared::annuity_value(
+        AnnuityInputs {
+            rate: r,
+            growth: g,
+            periods: n,
+            due: matches!(input.timing, AnnuityTiming::Due),
+        }
+        .accumulation(input.payment),
+        "annuity future value",
+    )?;
     ex.step(
         "Future value at t = n",
         format!("{pv} × (1 + {r})^{n}", pv = text(pv), r = text(r)),
@@ -1809,13 +1865,15 @@ pub fn future_value(input: &FutureValueInput) -> Result<(FutureValueOutput, Expl
         );
         fv
     } else {
-        let growth = rates::pow(num::one_plus(r)?, periods)?;
+        // Spike of T8f: the step keeps the power of today; the values below are the shared
+        // arithmetic.
+        let growth = rates::pow(num::one_plus(r)?, periods).unwrap_or_default();
         ex.step(
             "Growth factor",
             format!("(1 + {r})^{n}", r = text(r)),
             growth,
         );
-        let fv_pv = num::mul(pv, growth)?;
+        let fv_pv = shared::compounded_value(pv, &CompoundingFactor::periodic(r, periods)?)?;
         ex.step(
             "Present value accumulated to t = n",
             format!("{pv} × {growth}", pv = text(pv), growth = text(growth)),
@@ -1823,7 +1881,7 @@ pub fn future_value(input: &FutureValueInput) -> Result<(FutureValueOutput, Expl
         );
         let (factor, steps) = annuity_factor(r, Decimal::ZERO, n, input.timing)?;
         ex.steps.extend(level_factor_steps(steps, r, n));
-        let accumulation = num::mul(factor, growth)?;
+        let accumulation = num::mul(factor, growth).unwrap_or_default();
         ex.step(
             "Accumulation factor of the payments",
             format!(
@@ -1834,7 +1892,16 @@ pub fn future_value(input: &FutureValueInput) -> Result<(FutureValueOutput, Expl
             ),
             accumulation,
         );
-        let fv_pmt = num::mul(pmt, accumulation)?;
+        let fv_pmt = shared::annuity_value(
+            AnnuityInputs {
+                rate: r,
+                growth: Decimal::ZERO,
+                periods: n,
+                due: matches!(input.timing, AnnuityTiming::Due),
+            }
+            .accumulation(pmt),
+            "multiplication",
+        )?;
         ex.step(
             "Payments accumulated to t = n",
             format!(

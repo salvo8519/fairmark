@@ -15,6 +15,7 @@ use crate::error::{rate_field, FairmarkError, Found, Reason, Result};
 use crate::explain::{DefaultApplied, Explain};
 use crate::method::Method;
 use crate::num;
+use crate::present_value::CompoundingFactor;
 use crate::tvm::discount_factor;
 
 /// Flows of the period, in currency units. Every amount is optional: absent or null means not
@@ -402,9 +403,12 @@ pub fn debt_service(input: &DebtServiceInput) -> Result<(DebtServiceOutput, Expl
         else {
             continue;
         };
-        let df =
-            discount_factor(r, Decimal::from(t as u64)).map_err(rate_field(RATE_POINTER, None))?;
-        let pv_t = num::mul(flow, df)?;
+        // Spike of T8f: the shared present value function.
+        let factor = CompoundingFactor::periodic(r, Decimal::from(t as u64))
+            .map_err(FairmarkError::from)
+            .map_err(rate_field(RATE_POINTER, None))?;
+        let df = crate::present_value::discount_factor(&factor)?.value;
+        let pv_t = crate::present_value::value(flow, &factor)?;
         ex.step(
             format!("Present value of CFADS, period {t}"),
             format!(

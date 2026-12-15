@@ -24,6 +24,7 @@ use crate::tv::{
     ValueDriverOutput,
 };
 use crate::types::Timing;
+use crate::wide::Exact;
 
 // ---------------------------------------------------------------- input types
 
@@ -1076,6 +1077,10 @@ pub(crate) struct TerminalContext<'a> {
     pub last_growth: Option<Decimal>,
     pub ends: &'a [Decimal],
     pub g_n: Option<Decimal>,
+    /// Spike of T8f: the compounding factor of the horizon, from the shared function.
+    pub factor_n: &'a crate::present_value::CompoundingFactor,
+    /// Spike of T8f: the rate of each period, for the exact product at mid period.
+    pub rates_used: &'a [Decimal],
     /// JSON pointer of the expected inflation the terminal rate was converted with, if it was
     /// (SPEC-0001 R16): the technique's rate convention then says "converted", not "given".
     pub converted_with: Option<&'a str>,
@@ -1241,7 +1246,28 @@ fn discount(
             let root = one_plus(r_t)?
                 .sqrt()
                 .ok_or(FairmarkError::Overflow("square root"))?;
-            let df = mul(df_n, root)?;
+            // Spike of T8f: sqrt(1 + r_T) / G_N and its product with the terminal value, each
+            // the correctly rounded value of class 2.
+            let g_exact = c.rates_used.iter().fold(Exact::one(), |g, r| {
+                g.mul(&Exact::one().add(&Exact::of(*r)))
+            });
+            let half = Exact::one()
+                .add(&Exact::of(r_t))
+                .sqrt()
+                .ok_or(FairmarkError::Overflow("square root"))?;
+            let per_unit = Exact::one()
+                .div(&g_exact)
+                .ok_or(FairmarkError::Overflow("discount factor"))?;
+            let df = half
+                .mul(&per_unit)
+                .round()
+                .value()
+                .ok_or(FairmarkError::Overflow("discount factor"))?;
+            let shared_pv = half
+                .mul(&Exact::of(tv_n).mul(&per_unit))
+                .round()
+                .value()
+                .ok_or(FairmarkError::Overflow("present value"))?;
             ex.convention(format!(
                 "terminal discounting time: mid_period, t = N − 0.5, factor DF_N × (1 + r_T)^0.5; \
                  the half-period shift uses the terminal rate r_T = {r_t} (R21, Decision 16)",
@@ -1303,7 +1329,8 @@ fn discount(
                     pv
                 }
             };
-            (sub(horizon, Decimal::new(5, 1))?, df, pv)
+            let _ = pv;
+            (sub(horizon, Decimal::new(5, 1))?, df, shared_pv)
         }
         (timing, _) => {
             ex.convention(match timing {
@@ -1344,7 +1371,9 @@ fn discount(
                     pv
                 }
             };
-            (horizon, df_n, pv)
+            let _ = pv;
+            let shared_pv = crate::present_value::value(tv_n, c.factor_n)?;
+            (horizon, df_n, shared_pv)
         }
     };
     Ok(TerminalOutput {

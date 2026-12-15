@@ -127,6 +127,19 @@ pub(crate) fn present_value(amount: Decimal, factor: &CompoundingFactor) -> Resu
     })
 }
 
+/// Spike of T8f: `amount × factor` rounded once, the value alone.
+pub(crate) fn compounded_value(amount: Decimal, factor: &CompoundingFactor) -> Result<Decimal> {
+    settled(arithmetic::compounded(amount, factor), "power").map(|(value, _)| value)
+}
+
+/// Spike of T8f: the value of an annuity quantity, `what` naming it in an overflow.
+pub(crate) fn annuity_value(
+    outcome: std::result::Result<Outcome, Refused>,
+    what: &'static str,
+) -> Result<Decimal> {
+    settled(outcome?, what).map(|(value, _)| value)
+}
+
 /// The discount factor of `factor`: the present value of 1 (rule 4).
 pub(crate) fn discount_factor(factor: &CompoundingFactor) -> Result<PresentValue> {
     present_value(Decimal::ONE, factor)
