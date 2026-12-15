@@ -126,7 +126,7 @@ A method may be available only when all of the following hold:
   later version than the one released: when a code is planned for a milestone release and ships
   earlier, its `added_in` is set to the version that ships it;
 - `main` is green, no open pull request carries `numerical-change`, and the roadmap agrees with
-  GitHub.
+  GitHub. The CI of `main` includes the macOS tests, which ordinary pull requests do not run.
 
 ## What users read between releases
 
@@ -161,6 +161,8 @@ the first release after 0.1.0-alpha.1; earlier versions are described in English
    language) and the technical changelog (`CHANGELOG.md`). The maintainer reviews every text in
    it: the English notes are the text of the GitHub Release, which links each translation at
    the tag (`scripts/release_notes.py`).
+   The release pull request also runs the macOS tests; the maintainer merges it only when they
+   are green.
 3. The maintainer merges it and creates the tag `vX.Y.Z` on the merge commit, with the
    maintainer's own credentials. Agents and workflows never create, move or delete a release
    tag, and never merge the release pull request.
