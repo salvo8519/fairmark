@@ -123,12 +123,12 @@ fn rule_8_the_formula_writes_every_decimal_in_canonical_text() {
         .unwrap()
         .half_period(dec("0.070"))
         .unwrap();
-    assert_eq!(text("100.50", &mid), "100.5 / [(1 + 0.06) × (1 + 0.07)^0.5]");
-    let fractional = CompoundingFactor::dated(dec("0.120"), Some(12), dec("0.40")).unwrap();
     assert_eq!(
-        text("0.00", &fractional),
-        "0 / (1 + 0.12 / 12)^(12 × 0.4)"
+        text("100.50", &mid),
+        "100.5 / [(1 + 0.06) × (1 + 0.07)^0.5]"
     );
+    let fractional = CompoundingFactor::dated(dec("0.120"), Some(12), dec("0.40")).unwrap();
+    assert_eq!(text("0.00", &fractional), "0 / (1 + 0.12 / 12)^(12 × 0.4)");
     let annual = CompoundingFactor::periodic(dec("0.10"), dec("0.50")).unwrap();
     assert_eq!(text("-2.0", &annual), "-2 / (1 + 0.1)^0.5");
     let continuous = CompoundingFactor::dated(dec("0.120"), None, dec("0.40")).unwrap();
