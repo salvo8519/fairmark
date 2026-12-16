@@ -349,7 +349,7 @@ first by the `test-engineer` and failing, then the code. Each task from T8g on e
   (136 values, at most 14 units), which therefore moves to version 3 (decision D15). 4 files
   of the branch fail on the spike and wait for T9 and T12. Record: `golden-impact.md`, "T8f,
   on the wide arithmetic".
-- [ ] T8g Migration of the callers of decision D13 [R5, R15; D13]. After T8f and gate G4.
+- [x] T8g Migration of the callers of decision D13 [R5, R15; D13]. After T8f and gate G4.
   Files: as the list of T7c names them (candidates: `crates/fairmark-core/src/tvm.rs` for the
   MIRR root and its present values, `crates/fairmark-core/src/loans.rs` for `ln_1p_over_x`,
   `crates/fairmark-core/src/series.rs` for its powers and conversions), the `schemas/` folders
@@ -364,6 +364,46 @@ first by the `test-engineer` and failing, then the code. Each task from T8g on e
   `t8d_a_result_reports_the_wide_arithmetic_only_once_a_method_uses_it` of `tests/wide.rs`
   becomes an equality with that text, and `docs/en/concepts/audit-trail.md` is updated with it
   (T15); `compare` under G1.
+  Result (2026-12-16): `rates::pow` is the one entry for a power: a whole exponent is the
+  exact power rounded once through `wide::round_once` (fixed width, exact fallback), any
+  other exponent `wide::pow`. The continuous growth and discount factors are `wide::exp`;
+  `rates::equivalent_rate` takes `ln g` from `wide::ln` and the root from the new
+  `rates::rate_from_growth`, `m × (g^(1/m) − 1)` carried at the working width and rounded
+  once, with the proof of the one-unit bound in its doc comment. The MIRR is
+  `rate_from_growth` on the exact quotient of the two sums, and its present values and
+  compounded values are the shared function (`present_value::compounded` is new; the struct
+  `PresentValue` of the shared function is renamed `Reported`, since it now also holds a value
+  carried forward). `loans::ln_1p_over_x` is `wide::ln` divided at the working width; its
+  series on `Decimal` and `LN_1P_SERIES` are removed. The whole powers of `series.project` call
+  `rates::pow`. No power, root, `exp` or `ln` of `rust_decimal` is left in `rates.rs`,
+  `loans.rs`, `tvm::mirr` or `series.rs`; the source test keeps three exceptions, all of T10
+  and T11. Two items of later tasks are done here because their method or function moved in
+  this task: the continuous factors and `equivalent_rate` on `wide` (listed in T9 and T10),
+  and the division `P / (1 + i)` of `loans.number_of_instalments` through the shared function
+  (listed in T13; R15, one version carries every change of the method). Every method that
+  uses a building block states it in `explain.conventions` (`rates::BuildingBlocks`):
+  `rates.convert`, the three loans methods in form (a), `tvm.mirr`,
+  `loans.number_of_instalments` and `series.project`. `meta.arithmetic` is
+  `wide::arithmetic()` from this task on. Versions: `loans.number_of_instalments` 3,
+  `tvm.mirr` 3, `series.project` 3. Tests: `t8g_*` of `rates.rs` against the vectors of
+  `scripts/reference_wide.py`, `python/tests/test_reference_d13_callers.py` at 80 digits;
+  written by the same agent as the code, so the independent check is T20. Gate G1:
+  `golden_impact.py compare` reports 700 golden files and 0 that stop the work; the golden
+  runners fail on 12 files, all added by this branch and asserting what T9 to T13 write, and on
+  no file of `main`. Values moved by a number of units other than zero, by method:
+  `loans.amortisation_schedule` 951 (at most 129,547 units of the last place,
+  `french-rounded-converted-rate`, `/rows/238/interest_portion`), `series.project` 184 (14),
+  `tvm.xnpv` 36 (13), `loans.instalment` 23 (148), `dcf.fcff` 11 (20), `tvm.xirr` 5 (10),
+  `rates.convert` 5 (4), `tvm.future_value` 4 (43), `tv.limited_horizon` 3 (25),
+  `loans.number_of_instalments` 3 (569), `tvm.mirr` 3 (3), `tvm.irr` 1 (4); all inside their
+  tolerance or not asserted. Every method that moves is in the version table or in decision
+  D15; the methods of the table are bumped by their own tasks. One contract case changes its
+  outcome: the extreme input of `tvm.mirr` (the largest decimal as every flow and rate), which
+  was `FM-E008` on `1 + rate`, is now the MIRR 0, since no factor other than 1 is needed;
+  `FM-E008` of `tvm.mirr` is kept observed by a fixture of `codes_coverage.yaml`. Cost: on the
+  case of D17, `tvm.irr` takes 4.7 s in release mode (32.9 units against the 30 recorded);
+  one whole power costs 1.7 to 2.9 µs against 0.6 to 1.6 µs, and one root 35 µs against
+  12 µs.
 - [ ] T9 Rate domains and `rates.convert` v3 [R1 to R4; AC1 to AC5; D3].
   Files: `crates/fairmark-core/src/rates.rs` (`period_base`, `growth_factor`,
   `equivalent_rate` on `wide`), `crates/fairmark-core/src/tvm.rs` (`check_guess`, `solve_rate`,

@@ -10,7 +10,7 @@
 
 use crate::num::text;
 use rust_decimal::prelude::ToPrimitive;
-use rust_decimal::{Decimal, MathematicalOps, RoundingStrategy};
+use rust_decimal::{Decimal, RoundingStrategy};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -19,8 +19,10 @@ use crate::explain::Explain;
 use crate::frequency::Frequency;
 use crate::method::Method;
 use crate::num;
-use crate::rates::{self, Compounding, ConvertInput};
+use crate::present_value::{self, CompoundingFactor};
+use crate::rates::{self, BuildingBlocks, Compounding, ConvertInput};
 use crate::tvm::{self, AnnuityTiming, MAX_PERIODS};
+use crate::wide::{self, Exact, Series};
 
 /// An exact number of periods within this distance of an integer is taken as that integer
 /// (`loans.number_of_instalments`): the logarithms are series approximations.
@@ -253,13 +255,16 @@ fn rate_form_errors(form: &RateForm) -> Result<()> {
 
 /// Reports the rate form and returns the periodic rate (R1, R1a, R3, R5); the form was checked
 /// by [`check_rate_form`].
-fn periodic_rate(form: &RateForm, ex: &mut Explain) -> Result<Decimal> {
+/// The rate per payment period, with its explain steps and conventions, and the building
+/// blocks of `wide.rs` its conversion used: the caller states them once, with its own
+/// ([`BuildingBlocks::report`]).
+fn periodic_rate(form: &RateForm, ex: &mut Explain) -> Result<(Decimal, BuildingBlocks)> {
     check_rate_form(form)?;
     if let Some(i) = form.periodic_rate {
         ex.convention("rate form (b): rate per payment period, as given");
         ex.convention(format!("periodic rate: {i}", i = text(i)));
         ex.step("Periodic rate (given)", format!("{i}", i = text(i)), i);
-        return Ok(i);
+        return Ok((i, BuildingBlocks::default()));
     }
     let (Some(rate), Some(compounding), Some(frequency)) =
         (form.rate, form.compounding, form.payment_frequency)
@@ -308,7 +313,7 @@ fn periodic_rate(form: &RateForm, ex: &mut Explain) -> Result<Decimal> {
         target.label()
     ));
     ex.convention(format!("periodic rate: {i}", i = text(i)));
-    Ok(i)
+    Ok((i, rates::conversion_blocks(compounding, target)))
 }
 
 fn timing_convention(timing: AnnuityTiming) -> &'static str {
@@ -434,35 +439,25 @@ fn rounding_convention(rounding: Option<&Rounding>, what: &str) -> String {
     }
 }
 
-/// Below this magnitude `ln(1 + x) / x` is summed from its series instead of dividing the
-/// logarithm of `1 + x` by `x`: decimals keep at most 28 decimal places, so a small `x` (a rate
-/// of 1e-9 per period) would leave the logarithm with few significant digits.
-const LN_1P_SERIES: Decimal = Decimal::from_parts(1, 0, 0, false, 2); // 0.01
-
-/// `ln(1 + x) / x` for `x > −1`, `x ≠ 0`, with full relative precision: for |x| < 0.01 the
-/// series `2 / (2 + x) × (1 + y²/3 + y⁴/5 + …)`, `y = x / (2 + x)`, summed until a term
-/// vanishes at 28 digits (a few terms), so the result is near 1 and keeps 28 significant
-/// digits.
+/// `ln(1 + x) / x` for `x > −1`, rounded once; 1, its limit, at `x = 0`.
+///
+/// The logarithm is the series of `wide.rs` (SPEC-0015 decision D13), taken on the exact
+/// value `1 + x` and divided by `x` at the working width before the one rounding (class 3).
+/// `wide::ln` is within `2^-242` of `ln(1 + x)` in relative terms for every `1 + x` above
+/// zero, also next to 1 where the logarithm is small, and the division adds `2^-254`: the
+/// quotient is within `2^-241` of its value, and the result within one unit of the last
+/// representable digit. A small `x` (a rate of 10^-9 per period) keeps every digit, so no
+/// second formula is needed for it.
 fn ln_1p_over_x(x: Decimal) -> Result<Decimal> {
-    if x.abs() >= LN_1P_SERIES {
-        let ln = num::one_plus(x)?
-            .checked_ln()
-            .ok_or(FairmarkError::Overflow("logarithm"))?;
-        return num::div(ln, x);
+    if x.is_zero() {
+        return Ok(Decimal::ONE);
     }
-    let two_x = num::add(Decimal::TWO, x)?;
-    let y = num::div(x, two_x)?;
-    let y2 = num::mul(y, y)?;
-    let (mut power, mut sum) = (Decimal::ONE, Decimal::ONE);
-    for k in 1..=64u32 {
-        power = num::mul(power, y2)?;
-        let term = num::div(power, Decimal::from(2 * k + 1))?;
-        if term.is_zero() {
-            break;
-        }
-        sum = num::add(sum, term)?;
-    }
-    num::div(num::mul(Decimal::TWO, sum)?, two_x)
+    let overflow = || FairmarkError::Overflow("logarithm");
+    let one_plus_x = Exact::one().add(&Exact::of(x));
+    wide::ln(&one_plus_x)
+        .and_then(|ln| ln.div(&Series::of(&Exact::of(x))))
+        .and_then(|quotient| quotient.round().value())
+        .ok_or_else(overflow)
 }
 
 // ---------------------------------------------------------------- loans.instalment
@@ -548,7 +543,7 @@ pub fn instalment(input: &InstalmentInput) -> Result<(InstalmentOutput, Explain)
          (P − B) / n when i = 0",
     );
     ex.convention(timing_convention(input.timing));
-    let i = periodic_rate(
+    let (i, conversion) = periodic_rate(
         &RateForm {
             rate: input.rate,
             compounding: input.compounding,
@@ -557,6 +552,7 @@ pub fn instalment(input: &InstalmentInput) -> Result<(InstalmentOutput, Explain)
         },
         &mut ex,
     )?;
+    conversion.report(&mut ex);
     let b = balloon(input.principal, input.balloon_amount, &mut ex)?;
     ex.convention(rounding_convention(input.rounding.as_ref(), "instalment"));
     ex.convention(
@@ -673,7 +669,7 @@ pub fn number_of_instalments(
          n* = P / A when i = 0; N = ⌈n*⌉",
     );
     ex.convention(timing_convention(input.timing));
-    let i = periodic_rate(
+    let (i, conversion) = periodic_rate(
         &RateForm {
             rate: input.rate,
             compounding: input.compounding,
@@ -700,15 +696,25 @@ pub fn number_of_instalments(
     let p_eff = match input.timing {
         AnnuityTiming::Ordinary => p,
         AnnuityTiming::Due => {
-            let v = num::div(p, one_i)?;
-            ex.step(
+            // The present value of the shared function (SPEC-0015 R5), rounded once.
+            let v =
+                present_value::present_value(p, &CompoundingFactor::periodic(i, Decimal::ONE)?)?;
+            present_value::step(
+                &mut ex,
                 "Principal one period before the first instalment",
-                format!("{p} / (1 + {i})", p = text(p), i = text(i)),
-                v,
+                &v,
             );
-            v
+            v.value
         }
     };
+    // The arithmetic of `wide.rs` this result used (constitution II): the conversion of the
+    // rate, the division of the shared function, the two logarithms.
+    conversion
+        .and(BuildingBlocks {
+            exact: input.timing == AnnuityTiming::Due,
+            series: !i.is_zero(),
+        })
+        .report(&mut ex);
     let interest = num::mul(i, p_eff)?;
     // One condition, one code: an instalment that never repays the loan is FM-E021 whatever
     // the sign of the rate (with a negative rate and an instalment <= 0 the balance never
@@ -1072,7 +1078,7 @@ pub fn amortisation_schedule(
     );
     ex.convention(timing_convention(input.timing));
     ex.convention(format!("amortisation type: {}", kind.describe()));
-    let i = periodic_rate(
+    let (i, conversion) = periodic_rate(
         &RateForm {
             rate: input.rate,
             compounding: input.compounding,
@@ -1081,6 +1087,7 @@ pub fn amortisation_schedule(
         },
         &mut ex,
     )?;
+    conversion.report(&mut ex);
     let b = if kind == AmortisationType::Bullet {
         Decimal::ZERO
     } else {
@@ -1453,7 +1460,7 @@ impl Method for NumberOfInstalments {
     const DESCRIPTION: &'static str =
         "Number of instalments needed to repay a loan with a given instalment, the exact number \
         of periods and the final instalment.";
-    const VERSION: &'static str = "2";
+    const VERSION: &'static str = "3";
     type Input = NumberOfInstalmentsInput;
     type Output = NumberOfInstalmentsOutput;
 
@@ -1469,6 +1476,8 @@ impl Method for NumberOfInstalments {
 #[cfg(test)]
 mod tests {
     use super::*;
+    // Independent checks of exact powers in the tests, not a calculation path.
+    use rust_decimal::MathematicalOps;
 
     /// The balloon is compared with the principal only when the principal is valid and the
     /// type accepts a balloon: a refused principal is the only error, not a second one about the

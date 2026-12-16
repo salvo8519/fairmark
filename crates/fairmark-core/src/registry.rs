@@ -664,7 +664,7 @@ fn execute<M: Method>(input_json: &str, source: Source, options: &RunOptions) ->
             evaluated_method_status: M::evaluated_method(&input).map(status_of),
             input_hash: sha256_hex(hashed.as_bytes()),
             number_format: format,
-            arithmetic: "decimal, 96-bit mantissa (28-29 significant digits)".to_owned(),
+            arithmetic: crate::wide::arithmetic(),
             defaults_applied: defaults,
         },
     };

@@ -17,7 +17,9 @@ use crate::error::{rate_field, FairmarkError, Found, Reason, Result};
 use crate::explain::{Explain, Step};
 use crate::method::Method;
 use crate::num;
-use crate::rates::{self, Compounding};
+use crate::present_value::{self as shared, CompoundingFactor};
+use crate::rates::{self, BuildingBlocks, Compounding};
+use crate::wide::Exact;
 
 /// Absolute tolerance on the rate for the IRR solver.
 pub const IRR_TOLERANCE: Decimal = Decimal::from_parts(1, 0, 0, false, 18); // 1e-18
@@ -1243,37 +1245,35 @@ pub fn mirr(input: &MirrInput) -> Result<(MirrOutput, Explain)> {
     ex.convention("positive flows compounded to t = n at the reinvestment rate (ECMA-376 MIRR)");
     let (mut pv_neg, mut fv_pos) = (Decimal::ZERO, Decimal::ZERO);
     let (mut neg_terms, mut pos_terms) = (Vec::new(), Vec::new());
+    // Each flow is divided or multiplied by its exact compounding factor and rounded once,
+    // by the shared function (SPEC-0015 R5, decision D13).
     for (t, cf) in cfs.iter().enumerate() {
         let t = t as i64;
-        let overflow = FairmarkError::Overflow("MIRR");
+        let overflow = |_| FairmarkError::Overflow("MIRR");
         if *cf < Decimal::ZERO {
-            let g = rates::pow(num::one_plus(input.finance_rate)?, Decimal::from(t))?;
-            let v = cf.checked_div(g).ok_or(overflow.clone())?;
-            pv_neg = pv_neg.checked_add(v).ok_or(overflow)?;
-            ex.step(
+            let factor = CompoundingFactor::periodic(input.finance_rate, Decimal::from(t))?;
+            let v = shared::present_value(*cf, &factor).map_err(overflow)?;
+            pv_neg = pv_neg
+                .checked_add(v.value)
+                .ok_or(FairmarkError::Overflow("MIRR"))?;
+            shared::step(
+                &mut ex,
                 format!("PV at t = 0 of the flow at t = {t} (finance rate)"),
-                format!(
-                    "{cf} / (1 + {})^{t}",
-                    text(input.finance_rate),
-                    cf = text(cf)
-                ),
-                v,
+                &v,
             );
-            neg_terms.push(v);
+            neg_terms.push(v.value);
         } else if *cf > Decimal::ZERO {
-            let g = rates::pow(num::one_plus(input.reinvest_rate)?, Decimal::from(n - t))?;
-            let v = cf.checked_mul(g).ok_or(overflow.clone())?;
-            fv_pos = fv_pos.checked_add(v).ok_or(overflow)?;
-            ex.step(
+            let factor = CompoundingFactor::periodic(input.reinvest_rate, Decimal::from(n - t))?;
+            let v = shared::compounded(*cf, &factor).map_err(overflow)?;
+            fv_pos = fv_pos
+                .checked_add(v.value)
+                .ok_or(FairmarkError::Overflow("MIRR"))?;
+            shared::step(
+                &mut ex,
                 format!("FV at t = {n} of the flow at t = {t} (reinvestment rate)"),
-                format!(
-                    "{cf} × (1 + {})^({n} − {t})",
-                    text(input.reinvest_rate),
-                    cf = text(cf)
-                ),
-                v,
+                &v,
             );
-            pos_terms.push(v);
+            pos_terms.push(v.value);
         }
     }
     let terms = |vs: &[Decimal]| {
@@ -1300,16 +1300,19 @@ pub fn mirr(input: &MirrInput) -> Result<(MirrOutput, Explain)> {
         ),
         fv_pos,
     );
-    let ratio = fv_pos
-        .checked_div(-pv_neg)
+    // (FV / −PV)^(1/n) − 1 from the exact quotient of the two sums the explain shows, rounded
+    // once (class 3): the root of `wide.rs`, never a rounded quotient.
+    let growth = Exact::of(fv_pos)
+        .div(&Exact::of(-pv_neg))
         .ok_or(FairmarkError::Overflow("MIRR"))?;
-    let root = ratio
-        .checked_ln()
-        .ok_or(FairmarkError::Overflow("MIRR root"))
-        .and_then(|l| num::div(l, Decimal::from(n)))?
-        .checked_exp()
-        .ok_or(FairmarkError::Overflow("MIRR root"))?;
-    let m = num::sub(root, Decimal::ONE)?;
+    let periods = u32::try_from(n).map_err(|_| FairmarkError::Overflow("MIRR root"))?;
+    let m = rates::rate_from_growth(&growth, periods, 1)
+        .map_err(|_| FairmarkError::Overflow("MIRR root"))?;
+    BuildingBlocks {
+        exact: true,
+        series: true,
+    }
+    .report(&mut ex);
     ex.step(
         "Modified internal rate of return",
         format!(
@@ -1983,7 +1986,7 @@ impl Method for Mirr {
     const DESCRIPTION: &'static str =
         "Rate of return with negative flows financed at a finance rate and positive flows \
         reinvested at a reinvestment rate (ECMA-376 MIRR).";
-    const VERSION: &'static str = "2";
+    const VERSION: &'static str = "3";
     type Input = MirrInput;
     type Output = MirrOutput;
 

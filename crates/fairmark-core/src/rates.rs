@@ -1,13 +1,16 @@
 //! Rate conventions: compounding, growth and discount factors, rate conversion
 //! (ADR 0008, SPEC-0002 R3, R4).
 //!
-//! Integer exponents use exact repeated multiplication. Fractional exponents, `exp` and `ln`
-//! use `rust_decimal` series functions: deterministic on every platform and verified against
-//! a 50-digit reference, but approximations (see the methodology pages).
+//! Every power, root, exponential and logarithm of a rate is computed by the one
+//! implementation of `wide.rs` (SPEC-0015 decision D13, ADR 0019 part 2) and rounded once to
+//! a decimal. A whole power is exact before that rounding, so the result is the correctly
+//! rounded value (class 1); a fractional power, a root, `exp` and `ln` are series at a fixed
+//! working width with a fixed number of terms, within one unit of the last representable
+//! digit (class 3). The methods state the arithmetic they use in `explain.conventions`
+//! ([`BuildingBlocks`]).
 
 use crate::num::text;
-use rust_decimal::prelude::ToPrimitive;
-use rust_decimal::{Decimal, MathematicalOps};
+use rust_decimal::Decimal;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -16,6 +19,7 @@ use crate::explain::Explain;
 use crate::frequency::Frequency;
 use crate::method::Method;
 use crate::num;
+use crate::wide::{self, Exact, Expression, Rational, Series};
 
 // The periodic values take their periods a year from the named frequencies of the engine
 // (`frequency::Frequency`, SPEC-0010 R20).
@@ -96,15 +100,131 @@ pub(crate) fn in_domain(rate: Decimal, compounding: Compounding) -> bool {
     crate::present_value::in_domain(rate, compounding)
 }
 
-/// `base^exp`, exact for integer exponents.
-pub(crate) fn pow(base: Decimal, exp: Decimal) -> Result<Decimal> {
-    if exp.fract().is_zero() {
-        let e = exp.to_i64().ok_or(FairmarkError::Overflow("exponent"))?;
-        base.checked_powi(e)
-    } else {
-        base.checked_powd(exp)
+/// The building blocks of `wide.rs` that a result used, for its conventions (constitution
+/// II): each kind of arithmetic that changes a number is stated once, in the words of
+/// `wide.rs`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct BuildingBlocks {
+    /// A whole power or another rational value, exact and rounded once (class 1).
+    pub exact: bool,
+    /// A fractional power, a root, an exponential or a logarithm (class 3).
+    pub series: bool,
+}
+
+impl BuildingBlocks {
+    /// Both kinds of `self` and of `other`.
+    pub(crate) fn and(self, other: Self) -> Self {
+        Self {
+            exact: self.exact || other.exact,
+            series: self.series || other.series,
+        }
     }
-    .ok_or(FairmarkError::Overflow("power"))
+
+    /// Writes one line of `explain.conventions` for each kind used.
+    pub(crate) fn report(self, ex: &mut Explain) {
+        if self.exact {
+            ex.convention(wide::ROUNDING_CONVENTION);
+        }
+        if self.series {
+            ex.convention(wide::series_convention());
+        }
+    }
+}
+
+/// `base^n` for a whole `n`, or its reciprocal: one rational expression, rounded once.
+struct WholePower {
+    base: Decimal,
+    n: u32,
+    reciprocal: bool,
+}
+
+impl Expression for WholePower {
+    fn value<T: Rational>(&self) -> Option<T> {
+        // The power of the rational arithmetic of `wide.rs`, named by its trait.
+        let power = Rational::powi(&T::of(self.base), self.n);
+        if self.reciprocal {
+            T::of(Decimal::ONE).div(&power)
+        } else {
+            Some(power)
+        }
+    }
+}
+
+/// `base^exp`, rounded once (SPEC-0015 decision D13): the one entry of the core for a power.
+///
+/// A whole exponent is class 1: the exact power, or its reciprocal for an exponent below
+/// zero, rounded once to the nearest decimal, a tie to the even last digit. It is computed
+/// at the fixed working width with a proven error bound and again in exact arithmetic only
+/// when that bound cannot decide the rounding (`wide::round_once`), so the result is the one
+/// of the exact power at every size. An exponent beyond 2^32 − 1 in absolute value is
+/// `FM-E008`.
+///
+/// Any other exponent is class 3: `exp(exp × ln base)` of `wide::pow`, within one unit of
+/// the last representable digit; the base must be above zero.
+///
+/// A result below the decimal precision is 0, its limit; one beyond the range is `FM-E008`.
+pub(crate) fn pow(base: Decimal, exp: Decimal) -> Result<Decimal> {
+    let exponent = Exact::of(exp);
+    let rounded = match exponent.to_whole() {
+        Some(whole) => {
+            let n = u32::try_from(whole.unsigned_abs())
+                .map_err(|_| FairmarkError::Overflow("exponent"))?;
+            let power = WholePower {
+                base,
+                n,
+                reciprocal: whole < 0,
+            };
+            wide::round_once(&power).map(|(rounded, _)| rounded)
+        }
+        None => wide::pow(&Exact::of(base), &exponent).map(|power| power.round()),
+    };
+    rounded
+        .and_then(|rounded| rounded.value())
+        .ok_or(FairmarkError::Overflow("power"))
+}
+
+/// `e^(rate × t)`, the product exact and the exponential a series of `wide.rs` (class 3),
+/// rounded once.
+fn exp_of_product(rate: Decimal, t: Decimal) -> Result<Decimal> {
+    let argument = Exact::of(rate).mul(&Exact::of(t));
+    wide::exp(&Series::of(&argument))
+        .round()
+        .value()
+        .ok_or(FairmarkError::Overflow("exponential"))
+}
+
+/// The rate with `per_year` periods a year whose growth over `periods` periods is `growth`:
+/// `per_year × (growth^(1 / periods) − 1)`, for a growth above zero. The root, the
+/// subtraction and the product are carried at the working width of `wide.rs` and rounded
+/// once (class 3). A growth of exactly 1 is the rate 0.
+///
+/// Guarantee: within one unit of the last representable digit of the exact value, for every
+/// growth above zero, `periods` from 1 and `per_year` from 1 to 12. Proof. Write `R` for the
+/// exact root and `x = per_year × (R − 1)` for the exact result. `wide::pow` holds `R` within
+/// `2^-200` of itself; the subtraction and the product are truncations of `u = 2^-254` each.
+/// - If `|x| < 7.9`, the last representable digit of `x` is the 28th decimal place and
+///   `R < 1 + 7.9`, so the error before the rounding is at most
+///   `12 × 8.9 × 2^-200 + 2 u × 7.9 < 2^-192`, far below a quarter of `10^-28`.
+/// - If `|x| ≥ 7.9`, `|R − 1| ≥ 7.9 / 12 > 0.65`, so `R / |R − 1| < 2.6` and the relative
+///   error of `R − 1` is below `2.6 × 2^-200 + u`; with the product it is below `2^-198`,
+///   while one unit of the last representable digit is at least `2^-96` of the value.
+///
+/// In both cases the value before the rounding is within a quarter unit of `x`, and the one
+/// rounding adds at most half a unit: the result is one of the two decimals next to `x`. The
+/// callers pass a decimal or the quotient of two decimals, whose logarithm is below 140 in
+/// absolute value: far within the `2^32` that `wide::pow` requires.
+pub(crate) fn rate_from_growth(growth: &Exact, periods: u32, per_year: u32) -> Result<Decimal> {
+    let overflow = FairmarkError::Overflow("rate from a growth");
+    if growth.compare(&Exact::one()).is_eq() {
+        return Ok(Decimal::ZERO);
+    }
+    let exponent = Exact::one()
+        .div(&Exact::of(Decimal::from(periods)))
+        .ok_or(overflow.clone())?;
+    let root = wide::pow(growth, &exponent).ok_or(overflow.clone())?;
+    let one = Series::of(&Exact::one());
+    let times = Series::of(&Exact::of(Decimal::from(per_year)));
+    root.sub(&one).mul(&times).round().value().ok_or(overflow)
 }
 
 /// `1 + rate / m`, validated (the rate per compounding period must exceed -100%).
@@ -123,10 +243,7 @@ pub fn growth_factor(rate: Decimal, compounding: Compounding, t: Decimal) -> Res
             let m = Decimal::from(m);
             pow(period_base(rate, m)?, num::mul(m, t)?)
         }
-        None => rate
-            .checked_mul(t)
-            .and_then(|x| x.checked_exp())
-            .ok_or(FairmarkError::Overflow("exponential")),
+        None => exp_of_product(rate, t),
     }
 }
 
@@ -181,10 +298,7 @@ pub fn discount_factor(rate: Decimal, compounding: Compounding, t: Decimal) -> R
             let m = Decimal::from(m);
             inverse_pow(period_base(rate, m)?, num::mul(m, t)?)
         }
-        None => (-rate)
-            .checked_mul(t)
-            .and_then(|x| x.checked_exp())
-            .ok_or(FairmarkError::Overflow("exponential")),
+        None => exp_of_product(-rate, t),
     }
 }
 
@@ -206,6 +320,11 @@ pub fn discount_factor_derivative(
 }
 
 /// Rate with compounding `to` that gives the same growth over one year as `rate` with `from`.
+///
+/// The growth `g` over one year is rounded once ([`growth_factor`]); the rate is then
+/// computed from that decimal, as the explain of `rates.convert` shows it: `g − 1`, exact;
+/// `m × (g^(1/m) − 1)` by [`rate_from_growth`]; or `ln g`, a series of `wide.rs`. Each of the
+/// last two is rounded once, within one unit of the last representable digit.
 pub fn equivalent_rate(rate: Decimal, from: Compounding, to: Compounding) -> Result<Decimal> {
     if from == to {
         return Ok(rate);
@@ -213,17 +332,24 @@ pub fn equivalent_rate(rate: Decimal, from: Compounding, to: Compounding) -> Res
     let g = growth_factor(rate, from, Decimal::ONE)?;
     match to.per_year() {
         Some(1) => num::sub(g, Decimal::ONE),
-        Some(m) => {
-            let m = Decimal::from(m);
-            let root = g
-                .checked_ln()
-                .ok_or(FairmarkError::Overflow("rate conversion"))
-                .and_then(|l| num::div(l, m))?
-                .checked_exp()
-                .ok_or(FairmarkError::Overflow("rate conversion"))?;
-            num::mul(m, num::sub(root, Decimal::ONE)?)
-        }
-        None => g.checked_ln().ok_or(FairmarkError::Overflow("logarithm")),
+        Some(m) => rate_from_growth(&Exact::of(g), m, m)
+            .map_err(|_| FairmarkError::Overflow("rate conversion")),
+        None => wide::ln(&Exact::of(g))
+            .and_then(|ln| ln.round().value())
+            .ok_or(FairmarkError::Overflow("logarithm")),
+    }
+}
+
+/// The building blocks a conversion from `from` to `to` uses: a whole power of a period
+/// base (exact), and a root, a logarithm or an exponential (series). No conversion uses
+/// none.
+pub(crate) fn conversion_blocks(from: Compounding, to: Compounding) -> BuildingBlocks {
+    if from == to {
+        return BuildingBlocks::default();
+    }
+    BuildingBlocks {
+        exact: from.per_year().is_some(),
+        series: from.per_year().is_none() || to.per_year() != Some(1),
     }
 }
 
@@ -277,6 +403,7 @@ pub fn convert(input: &ConvertInput) -> Result<(ConvertOutput, Explain)> {
     );
     let rate = equivalent_rate(input.rate, input.from, input.to)?;
     ex.step("Equivalent rate", inverse_formula(g, input.to), rate);
+    conversion_blocks(input.from, input.to).report(&mut ex);
     Ok((
         ConvertOutput {
             rate,
@@ -434,7 +561,7 @@ impl Method for RealNominal {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::wide::{self, Exact, Rounded};
+    use crate::wide::Rounded;
     use std::str::FromStr;
 
     fn d(s: &str) -> Decimal {
@@ -787,15 +914,24 @@ mod tests {
         let series = wide::series_convention();
         // A power of the period base, then a root.
         let both = conventions(Compounding::Monthly, Compounding::Quarterly);
-        assert!(both.contains(&rounding) && both.contains(&series), "{both:?}");
+        assert!(
+            both.contains(&rounding) && both.contains(&series),
+            "{both:?}"
+        );
         // A power only: the annual target needs no root.
         let power = conventions(Compounding::Monthly, Compounding::Annual);
-        assert!(power.contains(&rounding) && !power.contains(&series), "{power:?}");
+        assert!(
+            power.contains(&rounding) && !power.contains(&series),
+            "{power:?}"
+        );
         // An exponential, then a logarithm or a root.
         let continuous = conventions(Compounding::Continuous, Compounding::Annual);
         assert!(continuous.contains(&series), "{continuous:?}");
         // No conversion, no arithmetic.
         let none = conventions(Compounding::Annual, Compounding::Annual);
-        assert!(!none.contains(&rounding) && !none.contains(&series), "{none:?}");
+        assert!(
+            !none.contains(&rounding) && !none.contains(&series),
+            "{none:?}"
+        );
     }
 }

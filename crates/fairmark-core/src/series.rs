@@ -6,7 +6,7 @@
 //! construction). Annual growth rates are converted to the period length by a stated basis.
 
 use crate::num::text;
-use rust_decimal::{Decimal, MathematicalOps};
+use rust_decimal::Decimal;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -387,9 +387,7 @@ fn convert(g: Decimal, c: Conversion) -> Result<(Decimal, String)> {
         ),
         Conversion::CompoundPower { k } => (
             num::sub(
-                num::one_plus(g)?
-                    .checked_powi(i64::from(k))
-                    .ok_or(FairmarkError::Overflow("power"))?,
+                rates::pow(num::one_plus(g)?, Decimal::from(k))?,
                 Decimal::ONE,
             )?,
             format!("(1 + {g})^{k} − 1", g = text(g)),
@@ -401,14 +399,24 @@ fn convert(g: Decimal, c: Conversion) -> Result<(Decimal, String)> {
     })
 }
 
-/// (1 + g)^m − 1, the annual growth implied by a rate per period with m periods a year.
+/// (1 + g)^m − 1, the annual growth implied by a rate per period with m periods a year: the
+/// power is the one of `rates::pow`, exact and rounded once (SPEC-0015 decision D13).
 fn effective_annual(g: Decimal, m: u32) -> Result<Decimal> {
     num::sub(
-        num::one_plus(g)?
-            .checked_powi(i64::from(m))
-            .ok_or(FairmarkError::Overflow("power"))?,
+        rates::pow(num::one_plus(g)?, Decimal::from(m))?,
         Decimal::ONE,
     )
+}
+
+/// The building blocks of `wide.rs` a projection uses: the root of a compound conversion to a
+/// shorter period (series), the power of one to a longer period and of the effective annual
+/// growth (exact).
+fn projection_blocks(conversion: Conversion, per_year: Option<u32>) -> rates::BuildingBlocks {
+    rates::BuildingBlocks {
+        exact: matches!(conversion, Conversion::CompoundPower { .. })
+            || per_year.is_some_and(|m| m > 1),
+        series: matches!(conversion, Conversion::CompoundRoot { .. }),
+    }
 }
 
 /// A stated rate of the rule: its value, the JSON pointer of the input it comes from, and how
@@ -778,6 +786,7 @@ pub fn project(input: &ProjectInput) -> Result<(ProjectOutput, Explain)> {
             "effective annual growth implied by the rate per period, (1 + g)^{m} − 1: {first_last}"
         ));
     }
+    projection_blocks(conversion, per_year).report(&mut ex);
     if input.base_value.is_sign_negative() && !input.base_value.is_zero() {
         ex.warn(
             WarningCode::NegativeBaseValue,
@@ -857,7 +866,7 @@ impl Method for Project {
         the period length by a stated basis (compound or proportional). The timeline is a \
         number of periods or a `dates.schedule` definition, whose periods run from and \
         including the start date to but excluding the end date; dated values feed `tvm.xnpv`.";
-    const VERSION: &'static str = "2";
+    const VERSION: &'static str = "3";
     type Input = ProjectInput;
     type Output = ProjectOutput;
 
@@ -873,7 +882,9 @@ impl Method for Project {
 #[cfg(test)]
 mod tests {
     use super::*;
+    // Independent checks of exact powers in the tests, not a calculation path.
     use crate::rates::ConvertInput;
+    use rust_decimal::MathematicalOps;
     use serde_json::{json, Value};
     use std::str::FromStr;
 

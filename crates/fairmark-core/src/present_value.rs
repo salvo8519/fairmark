@@ -82,12 +82,13 @@ impl From<Refused> for FairmarkError {
     }
 }
 
-/// A present value, or a discount factor, as a method reports it.
+/// A value of the shared function as a method reports it: a present value, a discount
+/// factor or an amount carried forward.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct PresentValue {
+pub(crate) struct Reported {
     /// The value, rounded once; 0 when the exact value is below the precision.
     pub value: Decimal,
-    /// The division performed, with the numbers substituted (SPEC-0015 R9).
+    /// The division or the product performed, with the numbers substituted (SPEC-0015 R9).
     pub formula: String,
     /// The exact value is not zero and is below half of 10^-28: `value` is 0, its limit
     /// (SPEC-0015 R7).
@@ -113,10 +114,10 @@ pub(crate) fn value(amount: Decimal, factor: &CompoundingFactor) -> Result<Decim
 
 /// The present value of `amount`: the amount divided by its compounding factor, rounded
 /// once, with the text of the division.
-pub(crate) fn present_value(amount: Decimal, factor: &CompoundingFactor) -> Result<PresentValue> {
+pub(crate) fn present_value(amount: Decimal, factor: &CompoundingFactor) -> Result<Reported> {
     let (value, below_precision) =
         settled(arithmetic::present_value(amount, factor), "present value")?;
-    Ok(PresentValue {
+    Ok(Reported {
         value,
         formula: format!(
             "{amount} / {}",
@@ -128,13 +129,30 @@ pub(crate) fn present_value(amount: Decimal, factor: &CompoundingFactor) -> Resu
 }
 
 /// The discount factor of `factor`: the present value of 1 (rule 4).
-pub(crate) fn discount_factor(factor: &CompoundingFactor) -> Result<PresentValue> {
+pub(crate) fn discount_factor(factor: &CompoundingFactor) -> Result<Reported> {
     present_value(Decimal::ONE, factor)
 }
 
-/// Writes the explain step of a present value (SPEC-0015 R9) and, when the value is below
+/// `amount` carried forward: the amount times its compounding factor, rounded once, with the
+/// text of the product. Same guarantees as [`present_value`]; a value beyond the range is
+/// `FM-E008`.
+pub(crate) fn compounded(amount: Decimal, factor: &CompoundingFactor) -> Result<Reported> {
+    let (value, below_precision) =
+        settled(arithmetic::compounded(amount, factor), "compounded value")?;
+    Ok(Reported {
+        value,
+        formula: format!(
+            "{amount} × {}",
+            factor_text(&factor.description()),
+            amount = text(amount)
+        ),
+        below_precision,
+    })
+}
+
+/// Writes the explain step of a reported value (SPEC-0015 R9) and, when the value is below
 /// the precision, says so in the label (R7).
-pub(crate) fn step(ex: &mut Explain, label: impl Into<String>, pv: &PresentValue) {
+pub(crate) fn step(ex: &mut Explain, label: impl Into<String>, pv: &Reported) {
     let label = label.into();
     let label = if pv.below_precision {
         format!("{label} ({BELOW_PRECISION_STEP})")

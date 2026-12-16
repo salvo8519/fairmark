@@ -36,7 +36,7 @@ Start and end dates of n contiguous accrual periods from a start date, each from
 
 ## `series.project`
 
-**Value series projected on a timeline** · versione del metodo 2 · stato anteprima · tool `fairmark_series_project`
+**Value series projected on a timeline** · versione del metodo 3 · stato anteprima · tool `fairmark_series_project`
 
 Values of periods 1 to n grown from a base value period by period, V_k = V_(k−1) × (1 + g_k), with a constant, linear or per-period growth rule; annual rates converted to the period length by a stated basis (compound or proportional). The timeline is a number of periods or a `dates.schedule` definition, whose periods run from and including the start date to but excluding the end date; dated values feed `tvm.xnpv`.
 
@@ -137,7 +137,7 @@ Annual rate at which the XNPV of dated flows is zero, solved deterministically; 
 
 ## `tvm.mirr`
 
-**Modified internal rate of return (MIRR)** · versione del metodo 2 · stato disponibile · tool `fairmark_tvm_mirr`
+**Modified internal rate of return (MIRR)** · versione del metodo 3 · stato disponibile · tool `fairmark_tvm_mirr`
 
 Rate of return with negative flows financed at a finance rate and positive flows reinvested at a reinvestment rate (ECMA-376 MIRR).
 
@@ -208,7 +208,7 @@ Constant instalment of a loan from its principal, rate, number of instalments an
 
 ## `loans.number_of_instalments`
 
-**Number of instalments of a loan** · versione del metodo 2 · stato disponibile · tool `fairmark_loans_number_of_instalments`
+**Number of instalments of a loan** · versione del metodo 3 · stato disponibile · tool `fairmark_loans_number_of_instalments`
 
 Number of instalments needed to repay a loan with a given instalment, the exact number of periods and the final instalment.
 
