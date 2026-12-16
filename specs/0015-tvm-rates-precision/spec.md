@@ -170,7 +170,20 @@ golden cases and acceptance tests of every requirement.
   inside the annuity factor (growth 0) and the step "Discount factor from N + n to N" SHALL be equal
   (#302 item 4).
 - **R9** — THE explain step of each present value SHALL show the division actually performed, with
-  the numbers substituted, for example `1000000 / (1 + 0.05)^1000`.
+  the numbers substituted, for example `1000000 / (1 + 0.05)^1000`. For a curve of period rates
+  (rates that are not all equal) the explain SHALL be a chain, linear in the horizon (decision
+  D24): each period has one step for the cumulative growth, `G_3 = G_2 × (1 + 0.15)`, whose
+  formula is exact and refers to the step before it and whose value is the exact growth
+  rounded once, and the discount factor and the present value of the flow divide by a `G`
+  (`100 / G_3`; `100 / [G_2 × (1 + 0.15)^0.5]` at mid period). Every value is computed from the
+  exact growth and rounded once. THE explain SHALL state in `explain.conventions`, and the
+  methodology pages SHALL state, that recomputing the formulas exactly gives every value
+  shown, and that recomputing a step from the rounded values of the steps it refers to gives
+  its value within 0.5 + max(5, 4 / G) units of its last digit, where G is the value shown
+  that the step divides or multiplies by: 5.5 units when that G is at least 0.8 (the proof is
+  in decision D24). A G beyond the decimal range or below its precision is kept exact and its
+  step says so; no step divides by a 0 shown. With one rate for every period the explain keeps
+  the power, `100 / (1 + 0.1)^3`.
 - **R10** — WHEN `tvm.irr` and `tvm.xirr` evaluate the present value function of the solver, THE
   ENGINE SHALL use the shared function of R5, so that `npv_at_irr` equals the `npv` of `tvm.npv` at
   the returned rate, and `xnpv_at_xirr` the `xnpv` of `tvm.xnpv` with the same flows, day count and
@@ -201,8 +214,10 @@ golden cases and acceptance tests of every requirement.
   and `factor` fit, THE ENGINE SHALL return them, return `future_value` as `null`, list
   `/value/future_value` in `diagnostics.not_computed` with the reason code `out_of_range` (decision
   D2), a reason that names the limit (about $7.9 \times 10^{28}$), and the JSON pointers of the
-  inputs that set the size (`/periods`, `/rate`, `/payment`) in a dedicated field of the entry,
-  `inputs_to_change_pointers` (decision D6). `missing_any_of` and `permitted` of that entry are
+  inputs that set the size in a dedicated field of the entry, `inputs_to_change_pointers`
+  (decision D6): `["/periods", "/rate", "/payment"]`, and `["/periods", "/rate", "/growth",
+  "/payment"]` when the growth is given, because a lower growth also brings the value back into
+  the range (decision D25); a growth left to its default is not named. `missing_any_of` and `permitted` of that entry are
   empty: no input is missing and no choice is asked. The field is written only on an entry whose
   reason code is `out_of_range`; an entry of another reason code does not carry the key. THE
   ENGINE SHALL also add one line to `explain.conventions` saying which output was left out and
@@ -686,6 +701,45 @@ solution that lets the analyst and the agent correct themselves, stable and scal
   input. The tests of D8 measure against the exact day count, as they did. The cost of D18 is
   measured before and after.
 
+## Decisions (maintainer, 16 December 2026)
+- **D24 — The explain of a curve is a chain, linear in the horizon** (`tvm.present_value` and
+  the DCF engine of `dcf.fcff` and `dcf.fcfe` with a rate per period; `tvm.npv` has no curve).
+  Before it, each step of period k wrote the whole product of the k period bases: 1,000
+  periods gave about 1,000,000 factors in the explain. Each period now has one step for the
+  cumulative growth, `G_k = G_(k−1) × (1 + r_k)`, labelled with its symbol, whose formula is
+  exact and refers to the step before it and whose value is the exact growth rounded once; the
+  discount factor and the present value of the flow divide by `G_k` (end of the period), by
+  `G_(k−1)` (beginning) or by `G_(k−1) × (1 + r_k)^0.5` (mid period), and `G_0` is 1 with no
+  step. The value returned is the exact value rounded once, computed from the exact growth
+  (rule 7). A G beyond the decimal range is kept exact: its step says so and shows the largest
+  decimal, a lower bound; a G below the precision is kept exact: its step says so and shows 0,
+  its limit (R7); a step that divides by such a G says in its label that it divides by the
+  exact G, so no step divides by a value shown as 0. With one rate for every period the
+  explain is unchanged. One implementation, in the shared function (`present_value::Curve`).
+  The promise, stated in R9 and as one line of `explain.conventions`: recomputing the
+  formulas exactly gives every value shown; recomputing a step from the rounded values it
+  refers to gives its value within 0.5 + max(5, 4 / G) units of its last digit, G being the
+  value shown that it divides or multiplies by, plus less than 10^-27 of a unit. Proof: let v
+  be the value of the step, the nearest decimal to the exact value x, and u the unit of its
+  last digit; the recomputation from Ĝ, the nearest decimal to the exact G, gives
+  x' = x G / Ĝ, so |x' − v| ≤ |x| |G − Ĝ| / Ĝ + u / 2. A decimal has a mantissa below 2^96, so
+  |x| < (2^96 + 1.5) u. When Ĝ is at least 1 its mantissa is at least 2^96 / 10 or it has 28
+  decimals, so |G − Ĝ| / Ĝ ≤ 5 × 2^-96; below 1 it has 28 decimals and fewer significant
+  digits, so |G − Ĝ| / Ĝ ≤ 0.5 × 10^-28 / Ĝ. Hence |x' − v| ≤ (0.5 + max(5, 3.97 / Ĝ)) u plus
+  less than 10^-27 u: 5.5 units when Ĝ is at least 0.8, and more below, as a G below 1 has
+  fewer significant digits. The same bound holds for the step of G_k recomputed from the G_(k−1)
+  shown. Correction: the first wording of this decision given by the orchestrator promised the
+  recomputation from the rounded values "within one unit"; the probe of task T13 found 4
+  units on a curve of three periods, because a growth rounded to the decimal grid has a
+  relative error of up to 6.3 × 10^-29, which a value of 29 significant digits turns into up
+  to 5 units, so the bound above replaces it.
+- **D25 — The inputs to change of a future value not computed name the growth when it is
+  given.** In the `out_of_range` entry of `tvm.annuity` (R14), `/growth` follows `/rate` in
+  `inputs_to_change_pointers` when the growth is given, because a lower growth is a real lever
+  to bring the value back into the range: `["/periods", "/rate", "/growth", "/payment"]`. A
+  growth left to its default is not named. R14 is rewritten to read that way; the
+  implementation of T12 already does it.
+
 ## Open questions
 Q7 and Q8 were answered on 2026-12-16 by decisions D22 and D23; they are kept below as the
 record of the options.
@@ -736,3 +790,6 @@ record of the options.
   closed. Changed: the table "Computability, defaults and checks" (the row of
   `rates.convert`), the version table (the kind of `rates.convert`) and the conventions (the
   year fraction of a dated flow).
+- 2026-12-16: decisions D24 and D25 of the maintainer recorded. Changed: R9 (the chain form of
+  the explain of a curve and the promise of its recomputation, decision D24) and R14 (`/growth`
+  in `inputs_to_change_pointers` when given, decision D25).
