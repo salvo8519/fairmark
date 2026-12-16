@@ -149,7 +149,10 @@ fn assert_factor_not_computed(out: &Value, index: usize, inputs: &[&str]) {
     assert_eq!(e["permitted"], json!([]));
     let reason = e["reason"].as_str().unwrap();
     assert!(reason.contains("7.9 × 10^28"), "{reason}");
-    assert!(reason.contains(&format!("period {}", index + 1)), "{reason}");
+    assert!(
+        reason.contains(&format!("period {}", index + 1)),
+        "{reason}"
+    );
     let lines: Vec<&str> = out["explain"]["conventions"]
         .as_array()
         .unwrap()

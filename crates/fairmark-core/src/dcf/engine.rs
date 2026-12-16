@@ -2272,6 +2272,8 @@ fn run_pass(
             );
         }
         let (df, pv) = curve.discount(ex, k, p.flow)?;
+        // The engine reports every discount factor: one beyond the range stays `FM-E008`.
+        let df = df.ok_or(FairmarkError::Overflow("present value"))?;
         blocks = blocks.and(shared::blocks(&curve.factors()[k]));
         pv_explicit = add(pv_explicit, pv.value)?;
         periods.push(PeriodRow {

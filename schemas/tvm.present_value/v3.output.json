@@ -4,20 +4,23 @@
   "description": "Output of `tvm.present_value`.",
   "properties": {
     "discount_factors": {
-      "description": "Discount factor applied to each flow.",
+      "description": "Discount factor applied to each flow, a multiple of the flow, one per flow. An entry\nis `null` when the factor exceeds the decimal range, about 7.9 × 10^28 (a cumulative\ngrowth below about 1.26 × 10^-29), while the present value of its flow fits: it is\nthen listed in `diagnostics.not_computed` with the reason code `out_of_range`\n(SPEC-0015 decision D26).",
       "items": {
         "pattern": "^-?\\d+(\\.\\d+)?$",
-        "type": "string"
+        "type": [
+          "string",
+          "null"
+        ]
       },
       "type": "array"
     },
     "present_value": {
-      "description": "Sum of the present values.",
+      "description": "Sum of the present values, in currency units.",
       "pattern": "^-?\\d+(\\.\\d+)?$",
       "type": "string"
     },
     "present_values": {
-      "description": "Present value of each flow.",
+      "description": "Present value of each flow, in currency units, computed from the exact factor.",
       "items": {
         "pattern": "^-?\\d+(\\.\\d+)?$",
         "type": "string"

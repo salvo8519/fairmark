@@ -75,11 +75,14 @@ FM-E008:
     di `loans.instalment` o `loans.amortisation_schedule` il cui fattore di rendita supera l''intervallo
     di un decimale è localizzata sul tasso indicato (`reason` `range`), con i campi che determinano il
     tasso periodico e `/number_of_instalments` in `pointers` e il fattore di rendita che il tasso periodico
-    deve rispettare in `expected`'
+    deve rispettare in `expected`, e così un balloon il cui valore attuale supera l''intervallo di un
+    decimale, con anche `/balloon_amount` in `pointers`; un valore attuale di `tvm.present_value` oltre
+    l''intervallo di un decimale è localizzato sul suo flusso (`/cash_flows/k`; `/cash_flows` per la loro
+    somma), con il campo del tasso in `pointers`'
   fix: 'Verifica unità e ordini di grandezza degli input: i tassi sono frazioni decimali e gli importi
     sono in unità di valuta; un decimale contiene al massimo circa 7,9 × 10^28. Per un errore localizzato
     su un tasso, modifica quel tasso come indicano `expected` e `fix`'
-  source: 21d439ae2b85
+  source: d86d2f48c6c2
 FM-E009:
   meaning: 'Data non valida: malformata, inesistente (`2023-02-29`) o fuori dall''intervallo 1900-01-01
     - 2199-12-31; una data letta dall''input è indicata con il suo JSON Pointer, per esempio `/cash_flows/1/date`;

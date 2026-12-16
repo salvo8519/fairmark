@@ -275,7 +275,11 @@ pub const CATALOGUE: &[CodeEntry] = &[
             `loans.instalment` or `loans.amortisation_schedule` whose annuity factor exceeds the \
             decimal range is located at the rate given (`reason` `range`), with the fields that \
             set the periodic rate and `/number_of_instalments` in `pointers` and the annuity \
-            factor the periodic rate must keep in `expected`",
+            factor the periodic rate must keep in `expected`, and so is a balloon amount whose \
+            present value exceeds the decimal range, with `/balloon_amount` also in `pointers`; \
+            a present value of `tvm.present_value` beyond the decimal range is located at its \
+            flow (`/cash_flows/k`; `/cash_flows` for their sum), with the rate field in \
+            `pointers`",
         reasons: &[Reason::Range],
         fix: "Check the units and magnitudes of the inputs: rates are decimal fractions and \
             amounts are in currency units; a decimal holds at most about 7.9 × 10^28. For an \

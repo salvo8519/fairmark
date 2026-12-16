@@ -697,22 +697,58 @@ pub(crate) fn beyond_range(pointer: &str, others: &[&str]) -> FairmarkError {
 /// and `/number_of_instalments`, the last of them. `expected` names the quantity the analyst
 /// can change (decision D21).
 pub(crate) fn instalment_beyond_range(rate: &str, others: &[&str]) -> FairmarkError {
-    let fields = range_fields(rate, others);
-    let names = quoted(&fields);
-    let (rate_names, count) = names.split_at(names.len().saturating_sub(1));
-    FairmarkError::Overflow(
+    loan_beyond_range(
         "the annuity factor of the level instalment: at this periodic rate it exceeds the \
          decimal range, about 7.9 × 10^28",
+        "a periodic rate whose annuity factor is at most about 7.9 × 10^28",
+        "the annuity factor of the instalments",
+        rate,
+        others,
+        1,
     )
-    .at(rate, Reason::Range)
-    .between(fields.iter().copied())
-    .expected(["a periodic rate whose annuity factor is at most about 7.9 × 10^28"])
-    .fix(format!(
-        "raise the periodic rate (change {}), or reduce {}: at this rate the annuity factor of \
-         the instalments exceeds the decimal range",
-        rate_names.join(" or "),
-        count.join("")
-    ))
+}
+
+/// The `FM-E008` of SPEC-0015 decision D26 (a): the present value of the balloon amount of a
+/// loan, `B / (1 + i)^n`, exceeds the decimal range, a periodic rate so close to -100% that
+/// the balloon is worth more at the start than a decimal can hold. The fields are those of
+/// [`instalment_beyond_range`] with `/balloon_amount` last: `others` ends with
+/// `/number_of_instalments` and `/balloon_amount`, the two that a smaller value reduces.
+pub(crate) fn balloon_beyond_range(rate: &str, others: &[&str]) -> FairmarkError {
+    loan_beyond_range(
+        "the present value of the balloon amount: at this periodic rate it exceeds the decimal \
+         range, about 7.9 × 10^28",
+        "a present value of the balloon amount of at most about 7.9 × 10^28",
+        "the present value of the balloon amount",
+        rate,
+        others,
+        2,
+    )
+}
+
+/// The report shared by R19 and decision D26 (a): `FM-E008` at the rate field given, every
+/// field in `pointers`, and a fix that asks to raise the periodic rate or to reduce the last
+/// `reduce` fields of `others`.
+fn loan_beyond_range(
+    message: &'static str,
+    expected: &str,
+    quantity: &str,
+    rate: &str,
+    others: &[&str],
+    reduce: usize,
+) -> FairmarkError {
+    let fields = range_fields(rate, others);
+    let names = quoted(&fields);
+    let (rate_names, smaller) = names.split_at(names.len().saturating_sub(reduce));
+    FairmarkError::Overflow(message)
+        .at(rate, Reason::Range)
+        .between(fields.iter().copied())
+        .expected([expected])
+        .fix(format!(
+            "raise the periodic rate (change {}), or reduce {}: at this rate {quantity} \
+             exceeds the decimal range",
+            rate_names.join(" or "),
+            smaller.join(" or ")
+        ))
 }
 
 /// The field to correct followed by the other fields of a report beyond the range.
@@ -816,6 +852,34 @@ pub(crate) fn future_value_not_computed_convention(growth_given: bool) -> String
         "future value at t = n not computed: it exceeds the decimal range ({DECIMAL_RANGE}); \
          fewer periods, a lower rate{} or a smaller payment bring it into the range",
         if growth_given { ", a lower growth" } else { "" }
+    )
+}
+
+/// The reason of the `not_computed` entry of a discount factor of `tvm.present_value` beyond
+/// the decimal range (SPEC-0015 decision D26 (b)): the factor of `period` divides 1 by a
+/// cumulative growth below about 1.26 × 10^-29; the present value of its flow is computed
+/// from the same exact factor and returned.
+pub(crate) fn discount_factor_not_computed_reason(period: usize) -> String {
+    format!(
+        "the discount factor of period {period} exceeds the decimal range ({DECIMAL_RANGE}): \
+         the cumulative growth it divides 1 by is below about 1.26 × 10^-29; the present value \
+         of the flow is computed from the exact factor and returned"
+    )
+}
+
+/// The convention line of the same entries: how many discount factors were left out, why,
+/// and which inputs bring them into the range.
+pub(crate) fn discount_factors_not_computed_convention(count: usize) -> String {
+    let factors = if count == 1 {
+        "1 discount factor".to_owned()
+    } else {
+        format!("{count} discount factors")
+    };
+    format!(
+        "{factors} not computed (listed in diagnostics.not_computed): beyond the decimal range \
+         ({DECIMAL_RANGE}), the cumulative growth being below about 1.26 × 10^-29; the present \
+         values are computed from the exact factors; higher rates bring the factors into the \
+         range"
     )
 }
 

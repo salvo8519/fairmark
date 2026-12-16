@@ -692,11 +692,15 @@ pub struct PresentValueInput {
 /// Output of `tvm.present_value`.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct PresentValueOutput {
-    /// Sum of the present values.
+    /// Sum of the present values, in currency units.
     pub present_value: Decimal,
-    /// Discount factor applied to each flow.
-    pub discount_factors: Vec<Decimal>,
-    /// Present value of each flow.
+    /// Discount factor applied to each flow, a multiple of the flow, one per flow. An entry
+    /// is `null` when the factor exceeds the decimal range, about 7.9 × 10^28 (a cumulative
+    /// growth below about 1.26 × 10^-29), while the present value of its flow fits: it is
+    /// then listed in `diagnostics.not_computed` with the reason code `out_of_range`
+    /// (SPEC-0015 decision D26).
+    pub discount_factors: Vec<Option<Decimal>>,
+    /// Present value of each flow, in currency units, computed from the exact factor.
     pub present_values: Vec<Decimal>,
 }
 
@@ -792,19 +796,48 @@ pub fn present_value(input: &PresentValueInput) -> Result<(PresentValueOutput, E
     });
     let mut curve = period_curve(&rates, input.timing)?;
     curve.convention(&mut ex);
+    // The rate field a value beyond the range depends on (SPEC-0015 decision D26): the one
+    // rate, or the list of period rates, every rate up to the flow setting its factor.
+    let rate_field = if input.rate.is_some() {
+        "/rate"
+    } else {
+        "/period_rates"
+    };
     let (mut dfs, mut pvs) = (Vec::with_capacity(n), Vec::with_capacity(n));
+    let mut not_computed = Vec::new();
     let mut used = BuildingBlocks::default();
     for (k, cf) in input.cash_flows.iter().enumerate() {
         // The discount factor and the present value are two values of one exact factor,
         // each rounded once (SPEC-0015 R8, R9): the present value is never the flow times
         // the rounded discount factor. A curve writes them as a chain (decision D24).
-        let (df, pv) = curve.discount(&mut ex, k, *cf)?;
+        let (df, pv) = curve.discount(&mut ex, k, *cf).map_err(|e| match e {
+            FairmarkError::Overflow(_) => {
+                error::beyond_range(&format!("/cash_flows/{k}"), &[rate_field])
+            }
+            other => other,
+        })?;
         used = used.and(shared::blocks(&curve.factors()[k]));
-        dfs.push(df.value);
+        // A factor beyond the range while its present value fits: the partial result of
+        // decision D1, the factor `null` and listed with the inputs to change (D26).
+        if df.is_none() {
+            not_computed.push(NotComputed::out_of_range(
+                format!("/value/discount_factors/{k}"),
+                error::discount_factor_not_computed_reason(k + 1),
+                &[rate_field],
+            ));
+        }
+        dfs.push(df.map(|df| df.value));
         pvs.push(pv.value);
     }
-    let total = sum(&pvs, "present value")?;
+    let total = sum(&pvs, "present value")
+        .map_err(|_| error::beyond_range("/cash_flows", &[rate_field]))?;
     ex.step("Present value", "Σ present values", total);
+    if !not_computed.is_empty() {
+        ex.convention(error::discount_factors_not_computed_convention(
+            not_computed.len(),
+        ));
+        ex.not_computed(not_computed);
+    }
     used.report(&mut ex);
     Ok((
         PresentValueOutput {

@@ -323,17 +323,24 @@ impl Curve {
     /// (R8, R9), each the present value of the shared function on the exact factor. In a
     /// chain the step of the cumulative growth that the flow divides by comes first, and the
     /// step of `G_k` follows the flow of period k when the next flow divides by it.
+    ///
+    /// A discount factor beyond the decimal range (a factor below about 1.26 × 10^-29) is
+    /// `None` and has no step, while the present value, computed from the same exact factor,
+    /// may still fit (SPEC-0015 decision D26); the caller reports it. A present value beyond
+    /// the range is `FM-E008`.
     pub(crate) fn discount(
         &mut self,
         ex: &mut Explain,
         k: usize,
         amount: Decimal,
-    ) -> Result<(Reported, Reported)> {
+    ) -> Result<(Option<Reported>, Reported)> {
         let period = k + 1;
         let factor = &self.flows[k];
         if !self.chained {
-            let df = discount_factor(factor)?;
-            step(ex, format!("Period {period}: discount factor"), &df);
+            let df = representable(discount_factor(factor))?;
+            if let Some(df) = &df {
+                step(ex, format!("Period {period}: discount factor"), df);
+            }
             let pv = present_value(amount, factor)?;
             step(ex, format!("Period {period}: present value"), &pv);
             return Ok((df, pv));
@@ -359,8 +366,10 @@ impl Curve {
             _ => String::new(),
         };
         let factor = &self.flows[k];
-        let df = present_value_over(Decimal::ONE, factor, divisor.clone())?;
-        step(ex, format!("Period {period}: discount factor{note}"), &df);
+        let df = representable(present_value_over(Decimal::ONE, factor, divisor.clone()))?;
+        if let Some(df) = &df {
+            step(ex, format!("Period {period}: discount factor{note}"), df);
+        }
         let pv = present_value_over(amount, factor, divisor)?;
         step(ex, format!("Period {period}: present value{note}"), &pv);
         if self.time != FlowTime::End && period < self.flows.len() {
@@ -396,6 +405,16 @@ impl Curve {
         };
         ex.step(label, formula, value);
         self.shown.push(shown);
+    }
+}
+
+/// A reported value, or `None` when it exceeds the decimal range (the `FM-E008` of
+/// [`settled`]); every other error is returned.
+fn representable(value: Result<Reported>) -> Result<Option<Reported>> {
+    match value {
+        Ok(value) => Ok(Some(value)),
+        Err(FairmarkError::Overflow(_)) => Ok(None),
+        Err(other) => Err(other),
     }
 }
 

@@ -428,8 +428,18 @@ fn level_instalment(
     let financed = if b.is_zero() {
         p
     } else {
+        // A balloon worth more at the start than a decimal holds is refused at the rate, with
+        // the balloon among the fields to change (SPEC-0015 decision D26).
         let pv_b =
-            present_value::present_value(b, &CompoundingFactor::periodic(i, Decimal::from(n))?)?;
+            present_value::present_value(b, &CompoundingFactor::periodic(i, Decimal::from(n))?)
+                .map_err(|e| match e {
+                    FairmarkError::Overflow(_) => {
+                        let (rate, mut others) = form.size_fields();
+                        others.push("/balloon_amount");
+                        error::balloon_beyond_range(rate, &others)
+                    }
+                    other => other,
+                })?;
         present_value::step(ex, "Present value of the balloon amount", &pv_b);
         let financed = num::sub(p, pv_b.value)?;
         ex.step(
