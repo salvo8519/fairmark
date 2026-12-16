@@ -518,7 +518,7 @@ first by the `test-engineer` and failing, then the code. Each task from T8g on e
   `ratios_partial.rs`, `test_providers.py`. Versions `dcf.fcff` 5, `dcf.fcfe` 3,
   `ratios.debt_service` 5, one trailer each. Gate G1 and cost: `golden-impact.md`, "T11".
   Ticked under the rule of 2026-12-16.
-- [ ] T12 Annuity and future value [R11 to R14; AC13 to AC16; D1, D2, D6]. After the answer to
+- [x] T12 Annuity and future value [R11 to R14; AC13 to AC16; D1, D2, D6]. After the answer to
   Q6 (gate G5).
   Note (2026-12-16, decision D22): `rates.convert` is the first method with an `out_of_range`
   entry, so the diagnostics part of this task is done with D22: `ReasonCode::OutOfRange`, the
@@ -546,6 +546,32 @@ first by the `test-engineer` and failing, then the code. Each task from T8g on e
   test of `tests/diagnostics.rs` passes unchanged; `ENVELOPE_VERSION` is 2,
   `schemas/envelope/v1.json` is unchanged and `--diff-against` classes the change of `v2.json`
   as additive; versions `tvm.annuity` 3 and `tvm.future_value` 3, with one trailer each.
+  Result (2026-12-16): every value of an annuity is one rational expression of the inputs,
+  rounded once, through `present_value::Annuity` (decision D16): the factor, the present value
+  (`Annuity::present_value`, the payment times the exact factor), the value at n of the
+  payments (`accumulation`) and the future value of `tvm.future_value`
+  (`Annuity::future_value`, `PV (1 + r)^n` plus the accumulation). `tvm::annuity_factor` keeps
+  its signature and computes the same expression, so the direct sum, `NEAR_EQUAL` and the step
+  "direct sum" are removed for every caller; `level_factor_steps` relabels the factor of an
+  annuity due as one step. `explain` writes each value as its expression with the numbers
+  substituted, one term for each amount given in `tvm.future_value`. R13 is
+  `error::beyond_range` at `/periods` with `/rate`, `/growth`, `/payment` and `/present_value`
+  as given; R14 is `NotComputed::out_of_range` with `inputs_to_change_pointers`
+  `["/periods", "/rate", "/payment"]` (`/growth` after `/rate` when given, the reading of "the
+  inputs that set the size" that R13 uses), the reason and the convention line in `error.rs`.
+  The catalogue entry of `FM-E008`, its Italian text and `errors.md` state the report of R13.
+  Tests: T6 for the two methods, the `tvm` golden cases of T5 and T7, the AC16 tests of
+  `tests/diagnostics.rs` (the key test unchanged), the property of T5 (worst bounds 5.99 ×
+  10^-29, 6.14 × 10^-29 and 5.81 × 10^-29 of the value; 2.04 × 10^-26 for
+  `tv.limited_horizon`, all within R12) and the three rewritten tests of `mutants_tvm.rs`
+  (`annuity_closed_form_applies_at_every_gap_other_than_zero`,
+  `annuity_long_horizon_returns_the_present_value_without_the_future_value`,
+  `future_value_shows_one_expression_of_the_inputs`). The factor of `tv.limited_horizon` and
+  of the loans moves with it; their versions are bumped once in T13, as `dcf.fcff` moved in
+  T10 and was bumped in T11. `schemas/envelope/v1.json` is unchanged and `--diff-against` the
+  schemas of `main` reports additive changes and new versions only. Gate G1:
+  `golden-impact.md`, "T12". Written by the same agent as the code of T8e to T11: the
+  independent check is T20. Ticked under the rule of 2026-12-16.
 - [ ] T13 Limited horizon, `tv.compare` and loans [R5, R8, R12, R13, R15, R19; AC6, AC10, AC14,
   AC15, AC17, AC21; D5, D14]. After T10 and T12.
   Files: `crates/fairmark-core/src/tv/limited_horizon.rs`,

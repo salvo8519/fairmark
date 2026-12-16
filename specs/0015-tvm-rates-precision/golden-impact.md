@@ -5996,3 +5996,30 @@ is about 20 MB of JSON, in `dcf.fcff` as in `tvm.present_value` since T10; at 10
 about 0.27 MB, at 10 periods 15 kB. Put to the orchestrator: whether R9 needs a compact text
 for a long curve of different rates is a question of the spec, not decided here.
 
+## T12, annuities and future values rounded once
+
+Written by hand by the `core-engineer` on 2026-12-16; the same agent wrote the code of T8e to
+T12. The independent check is the numerical audit of T20.
+
+### Gate G1
+
+On the engine of the T12 commit (`maturin develop --release`), `golden_impact.py compare`
+reports 700 golden files, 4,678 values moved against the baseline of T1 and 0 files that stop
+the work: no value of a golden file of `main` outside its tolerance, no error changed. Values
+moved by a number of units other than zero, against the baseline, for the methods this task
+reaches: `tvm.annuity` 10, at most 19 units of the last place (`ordinary`, `/factor` and
+`/present_value`); `tvm.future_value` 7, at most 201 units (`ecma-376-present-and-payments-due`
+and `present-and-payments-due-full-precision`, `/future_value`, both inside their tolerance;
+the value is now the correctly rounded one, 2581.4033740601791537250068359); `tv.limited_horizon`
+6, at most 37 units (`level-flow-ten-periods`, `/annuity_factor`, not asserted); `tv.compare`
+4, at most 8 units; `loans.instalment` 32, at most 576 units, and
+`loans.amortisation_schedule` 1,146, at most 129,547 units, as after T8g. The future value of
+`payments-ordinary-full-precision` is now exact, 12682.5030131969720661201. The Rust and
+Python golden runners fail on one file only, `tv.limited_horizon/horizon-6600-discount-factor`,
+added by this branch and waiting for T13; `rate-close-to-growth`, which failed before, passes.
+
+### Cost
+
+Release build, through the command line: `tvm.annuity` at 10,000 periods, growing and due,
+5 ms; at a gap of 10^-19 between rate and growth, 4 ms; `tvm.future_value` at 6,600 periods,
+4 ms.

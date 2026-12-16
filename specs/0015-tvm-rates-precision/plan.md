@@ -422,6 +422,14 @@ flows (`tvm.rs:1214` to `1215`) call the shared function as well.
   range, which removes the false `FM-E008` of R11, and nothing cancels at negative rates (R12).
 - **Exact cases stay exact.** `tvm.future_value` with a present value only is
   `pv × (1 + r)^n` rounded once, exact when it fits (`present-value-only`, tolerance 0).
+- **As built by T12 (2026-12-16).** No `AnnuityFactor` struct and no `tvm::accumulation`:
+  the one implementation is `present_value::Annuity`, whose `factor`, `ratio_power`,
+  `present_value(payment)`, `accumulation(payment)` and `future_value(present_value,
+  payment)` are each one rational expression rounded once. `tvm::annuity_factor` keeps its
+  tuple `(factor, steps)` and calls `Annuity::factor`; `tv.limited_horizon` takes
+  `ratio_power` from `Annuity` in T13. The future value of `tvm.future_value` is the whole
+  expression `PV (1 + r)^n + A [(1 + r)^n − 1] / r` (× (1 + r) on the payment term if due),
+  not the sum of two rounded terms.
 
 ### D. Results beyond the decimal range (R13, R14)
 - **One builder.** `error::beyond_range(pointer, others)` builds the `FM-E008` of R13:
@@ -443,8 +451,9 @@ flows (`tvm.rs:1214` to `1215`) call the shared function as well.
 - **`tvm.annuity` v3.** `AnnuityOutput.future_value` becomes `Option<Decimal>`, always present,
   `null` when the value exceeds the range while `present_value` and `factor` fit. The method
   then calls `Explain::not_computed` with one entry at `/value/future_value` and adds the
-  convention line `future value at t = n not computed: it exceeds the decimal range (about
-  7.9 × 10^28); shorten periods, or lower rate or payment`.
+  convention line, as built by T12: `future value at t = n not computed: it exceeds the
+  decimal range (about 7.9 × 10^28); fewer periods, a lower rate or a smaller payment bring it
+  into the range` (`, a lower growth` after the rate when a growth is given).
 - **Reason code.** `ReasonCode::OutOfRange` in `diagnostics.rs`, serialised `out_of_range`, with
   a doc comment stating its meaning.
 - **Field of the entry (decision D6): `inputs_to_change_pointers`.** A list of JSON pointers,
