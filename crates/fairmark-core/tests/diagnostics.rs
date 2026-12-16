@@ -493,3 +493,104 @@ fn ac16_only_an_out_of_range_entry_carries_the_inputs_to_change() {
         assert!(seen.contains(code), "no golden case has a {code} entry");
     }
 }
+
+/// The largest rates whose growth over one year a decimal can hold (decision D19), from the
+/// 80-digit reference recorded in `tests/rate_errors.rs`, independent of the engine.
+const LARGEST_CONTINUOUS: &str = "66.542129333754749704054283659";
+const LARGEST_MONTHLY: &str = "3059.9999999999999999999999999";
+
+/// SPEC-0015 decision D22 (question Q7): with the same compounding on both sides,
+/// `rates.convert` returns the rate exactly as given (decision D20). Its growth over one year
+/// is still computed for `annual_growth_factor`; when the growth exceeds the decimal range,
+/// the field is `null` and one `not_computed` entry with `out_of_range` names the rate, the
+/// largest rate whose growth a decimal holds and the inputs to change, as decision D1 does for
+/// the annuity. The rate itself is not an error.
+#[test]
+fn d22_same_compounding_returns_the_rate_and_leaves_a_growth_beyond_the_range_not_computed() {
+    for (rate, compounding, largest) in [
+        ("1000000", "continuous", LARGEST_CONTINUOUS),
+        ("66.54212933375474970405428366", "continuous", LARGEST_CONTINUOUS),
+        ("10000", "monthly", LARGEST_MONTHLY),
+        ("3060", "monthly", LARGEST_MONTHLY),
+    ] {
+        let input = json!({"rate": rate, "from": compounding, "to": compounding});
+        let case = format!("{rate} {compounding}");
+        let out = fairmark_core::run("rates.convert", &input.to_string())
+            .unwrap_or_else(|e| panic!("{case}: {} {e}", e.code()));
+        assert_eq!(out["value"]["rate"], json!(rate), "{case}");
+        assert_eq!(
+            out["value"].get("annual_growth_factor"),
+            Some(&Value::Null),
+            "{case}"
+        );
+        let listed = out["diagnostics"]["not_computed"].as_array().unwrap();
+        assert_eq!(listed.len(), 1, "{case}: {listed:?}");
+        let e = entry(&out, "/value/annual_growth_factor");
+        assert_eq!(e["reason_code"], "out_of_range", "{case}");
+        assert_eq!(
+            e["inputs_to_change_pointers"],
+            json!(["/rate", "/from"]),
+            "{case}"
+        );
+        assert_eq!(e["missing_any_of"], json!([]), "{case}");
+        assert_eq!(e["permitted"], json!([]), "{case}");
+        let reason = e["reason"].as_str().unwrap();
+        for part in [
+            format!("`/rate` is {rate}"),
+            "7.9 × 10^28".to_owned(),
+            format!("at most {largest}"),
+        ] {
+            assert!(reason.contains(&part), "{case}: {part:?} in {reason}");
+        }
+        // One convention line says which output was left out and why; no step shows it.
+        let lines: Vec<&str> = out["explain"]["conventions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c.as_str().unwrap())
+            .filter(|c| c.contains("not computed"))
+            .collect();
+        assert_eq!(lines.len(), 1, "{case}: {lines:?}");
+        assert!(lines[0].contains("annual growth factor"), "{case}: {}", lines[0]);
+        assert!(
+            !out["explain"]["steps"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|s| s["label"].as_str().unwrap().starts_with("Growth over one year")),
+            "{case}"
+        );
+    }
+}
+
+/// Decision D22: at the largest rate the growth is held, so it is reported and nothing is
+/// listed; a change of compounding beyond the range stays the report of decision D19.
+#[test]
+fn d22_a_growth_in_range_is_reported_and_a_conversion_beyond_it_stays_an_error() {
+    for (rate, compounding) in [(LARGEST_CONTINUOUS, "continuous"), (LARGEST_MONTHLY, "monthly")] {
+        let input = json!({"rate": rate, "from": compounding, "to": compounding});
+        let out = run("rates.convert", &input);
+        assert_eq!(out["value"]["rate"], json!(rate));
+        assert!(out["value"]["annual_growth_factor"].is_string(), "{out}");
+        assert_eq!(out["diagnostics"]["not_computed"], json!([]));
+    }
+    let err = fairmark_core::run(
+        "rates.convert",
+        &json!({"rate": "1000000", "from": "continuous", "to": "annual"}).to_string(),
+    )
+    .expect_err("a conversion whose growth exceeds the range is refused (decision D19)");
+    assert_eq!(err.code(), "FM-E008");
+}
+
+/// Decision D22: `annual_growth_factor` is nullable in the output schema of `rates.convert`
+/// version 3, and stays required (always present).
+#[test]
+fn d22_the_annual_growth_factor_is_nullable_and_always_present() {
+    let schema = fairmark_core::output_schema("rates.convert").unwrap();
+    let text = schema["properties"]["annual_growth_factor"].to_string();
+    assert!(text.contains("null"), "{text}");
+    assert!(schema["required"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("annual_growth_factor")));
+}
