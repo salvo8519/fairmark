@@ -6059,3 +6059,20 @@ move against the run after D24: their annuity factor moved in T12, and no golden
 `main` has a balloon whose present value moves. The Rust and Python golden runners pass on every
 file, `tv.limited_horizon/horizon-6600-discount-factor` included.
 
+## Decision D26, the two open points of T13
+
+Written by hand by the `core-engineer` on 2026-12-16; the same agent wrote the tests and the
+code. The independent check is the numerical audit of T20.
+
+### Gate G1
+
+On the engine of the D26 commit (`maturin develop --release`), `golden_impact.py compare`
+reports 700 golden files, 4,681 values moved against the baseline of T1 and 0 files that stop
+the work, the same count as after T13: no value moves, no error of a golden file of `main`
+changes. The change reaches only inputs that returned an `FM-E008` without a field before (a
+balloon worth more than the decimal range at the start, a discount factor or a present value
+of `tvm.present_value` beyond the range), and no golden case has such an input. The Rust suite
+of the workspace and the Python suite pass; the one Python failure,
+`test_docs_sync.py::test_coverage_of_the_repository_passes`, is the version stated by the
+methodology pages, which T14 updates, and fails the same way without this change.
+

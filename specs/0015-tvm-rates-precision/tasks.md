@@ -618,6 +618,16 @@ first by the `test-engineer` and failing, then the code. Each task from T8g on e
   (`dcf::terminal::tests`), the label of the discount factor below the precision in
   `test_reference_tv.py` (R7 says so in the label). `mutants_loans.rs` and `codes_coverage.rs`
   needed no change. Gate G1: `golden-impact.md`, "T13". Ticked under the rule of 2026-12-16.
+  Note (2026-12-16, decision D26): the two open points of T13 are fixed in the same branch,
+  tests first (`tests/range_reports.rs`, written by the same agent as the code). The present
+  value of a balloon beyond the range is `error::balloon_beyond_range`, the report of R19 with
+  `/balloon_amount`; both share `error::loan_beyond_range`. In `tvm.present_value` a discount
+  factor beyond the range is `null` with an `out_of_range` entry (`Curve::discount` returns it
+  as `None`; the DCF engine keeps its `FM-E008`), a present value or a sum beyond the range is
+  `error::beyond_range` at `/cash_flows/k` or `/cash_flows`. The items of `discount_factors`
+  are nullable in `schemas/tvm.present_value/v3.output.json` (version 3, unreleased);
+  `errors.md`, the catalogue entry of `FM-E008` and its Italian text are updated. Gate G1:
+  `golden-impact.md`, "Decision D26".
 
 ## Documentation
 - [ ] T14 Methodology pages [Documentation impact; R6, R8, R12, R19; D7, D8, D11]. Role:

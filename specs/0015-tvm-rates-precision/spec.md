@@ -309,15 +309,16 @@ digit in each, and T8g moved all three to version 3 (decision D15); the rows and
 No new input parameter: every convention above is fixed and reported.
 
 ## Computability, defaults and checks
-Two outputs can be not computed: the future value of `tvm.annuity` (decision D1) and the
+Three outputs can be not computed: the future value of `tvm.annuity` (decision D1), the
 annual growth factor of `rates.convert` with the same compounding on both sides (decision
-D22).
+D22) and a discount factor of `tvm.present_value` (decision D26).
 
 | Output | Inputs it needs | When an input is missing or the value cannot be held | Checks it takes part in |
 | --- | --- | --- | --- |
 | `tvm.annuity` `/value/present_value`, `/value/factor` | `payment`, `rate`, `periods`, `timing`; `growth` (documented default 0, already in `meta.defaults_applied`) | a missing required input is `FM-E001`; beyond the decimal range `FM-E008` (R13) | none |
 | `tvm.annuity` `/value/future_value` | the present value and $(1 + r)^n$ | beyond the decimal range: `null`, listed in `not_computed` with `out_of_range` and `inputs_to_change_pointers` (R14, decisions D1 and D6); never zero | none |
 | `rates.convert` `/value/annual_growth_factor`, same compounding on both sides | `rate`, `from` | beyond the decimal range: `null`, listed in `not_computed` with `out_of_range` and `inputs_to_change_pointers` `["/rate", "/from"]` (decision D22); never zero; the rate is returned as given. Below the precision: 0 with the step of R7. With another compounding the growth is the base of the conversion and a growth beyond the range is `FM-E008` (D19) | none |
+| `tvm.present_value` `/value/discount_factors/k` | the rates up to flow k and `timing` | beyond the decimal range (a cumulative growth below about 1.26 × 10^-29): `null`, listed in `not_computed` with `out_of_range` and `inputs_to_change_pointers` `["/rate"]` or `["/period_rates"]` (decision D26); never zero. The present value of the flow is computed from the exact factor; beyond the range it is `FM-E008` at `/cash_flows/k` | none |
 | every other output of the methods above | unchanged | beyond the decimal range `FM-E008` (R13); below the decimal precision 0 with an explain step (R7) | unchanged |
 
 ## Acceptance criteria
@@ -740,6 +741,43 @@ solution that lets the analyst and the agent correct themselves, stable and scal
   growth left to its default is not named. R14 is rewritten to read that way; the
   implementation of T12 already does it.
 
+## Decisions (orchestrator, 16 December 2026, under the maintainer's rule)
+Taken under the rule of decision D10: the solution that lets the analyst and the agent correct
+themselves.
+
+- **D26 — The two choices of T13 are confirmed, and its two open points are fixed in this pull
+  request.** (1) A cumulative growth `G_k` that a decimal cannot represent keeps the form of
+  decision D24: its step shows the largest decimal (beyond the range) or 0 (below the
+  precision) with the label "kept exact", and a step that divides by it says "(divided by the
+  exact G_k)". The R13 report of `tv.limited_horizon` names `/residual_value` where the
+  residual value or the terminal value is the value refused. (2) The two open points of T13
+  were an `FM-E008` without a field, the defect of R13 and R19, so they get the same report
+  shape and no new code (one condition, one code):
+  (a) a balloon amount of `loans.instalment` or `loans.amortisation_schedule` whose present
+  value `B / (1 + i)^n` exceeds the decimal range (a periodic rate close to -100%) is
+  `FM-E008` with `reason` `range` at the rate field given, as R19: `pointers` the rate field,
+  `/compounding` and `/payment_frequency` in form (a), `/number_of_instalments` and
+  `/balloon_amount`; `expected` "a present value of the balloon amount of at most about
+  7.9 × 10^28"; a `fix` that asks to raise the periodic rate or to reduce
+  `/number_of_instalments` or `/balloon_amount`. The report stands even where the instalment
+  itself would fit (it is then close to minus the balloon): the present value of the balloon
+  and the amount financed are values the explain shows, and neither can be held.
+  (b) In `tvm.present_value` a cumulative growth below about 1.26 × 10^-29 makes the discount
+  factor 1 / G beyond the range, while the present value of its flow, computed from the same
+  exact factor, may fit (a flow of 0, or a small one). The discount factor is an output that
+  can be left out and the present value a headline output, so the choice is the partial
+  result of decision D1, not an error: the factor is `null` (the items of `discount_factors`
+  are nullable in version 3, which is unreleased), one `diagnostics.not_computed` entry per
+  factor at `/value/discount_factors/k` with the reason code `out_of_range`, a reason naming
+  the period and the limit, and `inputs_to_change_pointers` the rate field (`/rate`, or
+  `/period_rates`: every rate up to the flow sets its factor, and naming the list keeps the
+  entries linear in the horizon); one line of `explain.conventions` counts the factors left
+  out; no step shows them. When the present value of a flow exceeds the range the result
+  cannot be given: `FM-E008` with `reason` `range` at `/cash_flows/k` with the rate field in
+  `pointers` (`/cash_flows` for a sum beyond the range), the `expected` and `fix` of R13. The
+  DCF engine, which shares the curve, keeps its report of today for a factor beyond the range;
+  this decision does not change it.
+
 ## Open questions
 Q7 and Q8 were answered on 2026-12-16 by decisions D22 and D23; they are kept below as the
 record of the options.
@@ -793,3 +831,7 @@ record of the options.
 - 2026-12-16: decisions D24 and D25 of the maintainer recorded. Changed: R9 (the chain form of
   the explain of a curve and the promise of its recomputation, decision D24) and R14 (`/growth`
   in `inputs_to_change_pointers` when given, decision D25).
+- 2026-12-16: decision D26 recorded by the orchestrator under the maintainer's rule. It
+  confirms the two choices of T13 and fixes its two open points (the balloon of a loan and a
+  discount factor of `tvm.present_value` beyond the range) with the report shape of R13 and
+  R19 and the partial result of D1; no requirement is added.
