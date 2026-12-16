@@ -35,7 +35,7 @@ use rust_decimal::Decimal;
 
 use arithmetic::{
     compounded, discount_factor, in_domain, present_value, Annuity, Basis, CompoundingFactor,
-    Description, Outcome, PowerOfBase, Refused,
+    Description, Outcome, PowerOfBase, Refused, Time,
 };
 use wide::{Bounded, Exact, Expression, Rational, Rounded, Route, Series};
 
@@ -660,7 +660,7 @@ fn a_factor_describes_what_it_is_made_of() {
         Description::FractionalPower {
             rate: dec("0.08"),
             periods_per_year: 4,
-            time: dec("2.6")
+            time: Time::Decimal(dec("2.6"))
         }
     );
     assert_eq!(
@@ -669,7 +669,7 @@ fn a_factor_describes_what_it_is_made_of() {
             .description(),
         Description::Continuous {
             rate: dec("0.08"),
-            time: dec("2.6")
+            time: Time::Decimal(dec("2.6"))
         }
     );
     // A long curve of different rates is released without a deep recursion.

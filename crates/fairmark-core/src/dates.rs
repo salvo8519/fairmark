@@ -20,6 +20,7 @@ use crate::explain::Explain;
 use crate::frequency::{self, check_number_of_periods, Frequency, PeriodLength};
 use crate::method::Method;
 use crate::num;
+use crate::present_value::YearRatio;
 
 /// First and last supported years.
 pub const MIN_YEAR: i32 = 1900;
@@ -201,6 +202,19 @@ impl DayCount {
         Ok((terms.value()?, formula))
     }
 
+    /// [`DayCount::year_fraction`] with the exact ratio it rounds (SPEC-0015 decision D23):
+    /// the fraction of days over the year basis, or the fractions and the whole years under
+    /// Actual/Actual (ISDA) across years. A compounding factor takes the ratio; the decimal is
+    /// the reported year fraction.
+    pub(crate) fn year_fraction_exact(
+        self,
+        start: Date,
+        end: Date,
+    ) -> Result<(Decimal, String, YearRatio)> {
+        let (terms, formula) = self.terms(start, end)?;
+        Ok((terms.value()?, formula, terms.ratio()?))
+    }
+
     /// The total year fraction of `periods` with a single rounding per denominator, and its
     /// formula with the numbers substituted (for example `121 / 365`, or `a / 365 + b / 366 +
     /// w` under Actual/Actual (ISDA)): the numerators of the exact fractions are added as
@@ -322,6 +336,18 @@ struct FractionTerms {
 }
 
 impl FractionTerms {
+    /// The exact ratio of the terms, in their order.
+    fn ratio(&self) -> Result<YearRatio> {
+        match self.parts {
+            [Some((n, d)), None] => Ok(YearRatio::of(n, d)),
+            [Some((n1, d1)), Some((n2, d2))] => Ok(YearRatio {
+                across: Some((self.whole, YearRatio::of(n2, d2).first)),
+                ..YearRatio::of(n1, d1)
+            }),
+            _ => Err(FairmarkError::Internal("year fraction without terms")),
+        }
+    }
+
     /// The decimal value, in the order of operations of version 1 of `dates.year_fraction`:
     /// `n / d` for one fraction, `(n1 / d1 + whole) + n2 / d2` across years.
     fn value(&self) -> Result<Decimal> {

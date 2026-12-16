@@ -76,7 +76,7 @@ Dates are ISO 8601 strings or `datetime.date` objects; the flows may be in any o
 | --- | --- |
 | `xnpv` | Net present value at the valuation date |
 | `valuation_date` | The valuation date used, given or defaulted |
-| `flows` | For each flow: `date`, `year_fraction` (years from the valuation date), `discount_factor`, `present_value` |
+| `flows` | For each flow: `date`, `year_fraction` (years from the valuation date, rounded once to 28 decimal places; the discount factor and the present value use the exact ratio of the day count, which `explain` writes, for example `177 / 365`), `discount_factor`, `present_value` |
 
 ## Conventions (explicit, reported in `explain.conventions`)
 

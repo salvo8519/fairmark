@@ -23,7 +23,7 @@
           "type": "string"
         },
         "year_fraction": {
-          "description": "Time from the valuation date in years.",
+          "description": "Time from the valuation date in years, the ratio of the day count rounded once to 28\ndecimal places. The discount factor and the present value use the exact ratio, which\n`explain` writes (SPEC-0015 decision D23).",
           "pattern": "^-?\\d+(\\.\\d+)?$",
           "type": "string"
         }

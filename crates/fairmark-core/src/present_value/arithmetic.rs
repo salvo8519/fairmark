@@ -86,6 +86,9 @@ pub(crate) enum Refused {
     /// mid period, at a fractional time or under continuous compounding): a defect of the
     /// caller, not an input error.
     NotAProductOfPeriods,
+    /// A year fraction whose year basis is zero days, which no day count gives: a defect of
+    /// the caller, not an input error.
+    NoYearBasis,
 }
 
 /// The result of the one rounding and the arithmetic that gave it.
@@ -242,6 +245,66 @@ pub(crate) struct PowerOfBase {
     pub periods: i64,
 }
 
+/// A fraction of whole numbers, `numerator / denominator`, with a denominator above zero.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Fraction {
+    /// Whole number of days (or of 30/360 days), at least zero.
+    pub numerator: i64,
+    /// Days of the year basis of the day count: 360, 365 or 366.
+    pub denominator: i64,
+}
+
+/// A time in years exactly as a day count defines it (SPEC-0015 decision D23): one fraction
+/// of days over the days of a year basis, or, under Actual/Actual (ISDA) across years, the
+/// fraction of the first year, the whole years between and the fraction of the last year.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct YearRatio {
+    /// The days of the first (or only) year over its basis.
+    pub first: Fraction,
+    /// The whole years between the first and the last, and the fraction of the last year;
+    /// `None` for one fraction.
+    pub across: Option<(i64, Fraction)>,
+}
+
+impl YearRatio {
+    /// One fraction of days over a year basis.
+    pub(crate) fn of(numerator: i64, denominator: i64) -> Self {
+        Self {
+            first: Fraction {
+                numerator,
+                denominator,
+            },
+            across: None,
+        }
+    }
+
+    /// The exact rational value; `None` for a denominator of zero, which no day count has.
+    pub(crate) fn exact(&self) -> Option<Exact> {
+        let fraction = |f: Fraction| {
+            Exact::of(Decimal::from(f.numerator)).div(&Exact::of(Decimal::from(f.denominator)))
+        };
+        let first = fraction(self.first)?;
+        match self.across {
+            None => Some(first),
+            Some((years, last)) => Some(
+                first
+                    .add(&Exact::of(Decimal::from(years)))
+                    .add(&fraction(last)?),
+            ),
+        }
+    }
+}
+
+/// A time in years as it was given to a factor: a decimal, or the exact ratio of a day count
+/// (decision D23). The value of the factor is computed from the exact value of either.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Time {
+    /// A decimal number of years (in periods for one period a year).
+    Decimal(Decimal),
+    /// The exact year fraction of a day count.
+    Ratio(YearRatio),
+}
+
 /// What a compounding factor is made of, for the text of a formula (SPEC-0015 R9).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Description {
@@ -255,10 +318,10 @@ pub(crate) enum Description {
     FractionalPower {
         rate: Decimal,
         periods_per_year: u32,
-        time: Decimal,
+        time: Time,
     },
     /// `e^(rate × time)`.
-    Continuous { rate: Decimal, time: Decimal },
+    Continuous { rate: Decimal, time: Time },
 }
 
 #[derive(Clone)]
@@ -324,17 +387,33 @@ impl Basis {
     /// class 1 and exact; any other is class 3 (rule 5), as is continuous compounding
     /// (rule 6). A time below zero is a time before the valuation date.
     pub(crate) fn factor(&self, time: Decimal) -> Result<CompoundingFactor, Refused> {
+        self.factor_at(&Exact::of(time), Time::Decimal(time))
+    }
+
+    /// The compounding factor at the exact year fraction of a day count (SPEC-0015 decision
+    /// D23): the same factor as [`Basis::factor`] at the exact value of `ratio`, never at its
+    /// rounded decimal, so the guarantee of the class holds against the dates themselves.
+    pub(crate) fn factor_of_ratio(&self, ratio: &YearRatio) -> Result<CompoundingFactor, Refused> {
+        let exact = ratio.exact().ok_or(Refused::NoYearBasis)?;
+        self.factor_at(&exact, Time::Ratio(*ratio))
+    }
+
+    /// The factor at the exact time `time`, described as `shown`.
+    fn factor_at(&self, time: &Exact, shown: Time) -> Result<CompoundingFactor, Refused> {
         let base = match &self.0 {
             BasisKind::Periodic(base) => base,
             BasisKind::Continuous(rate) => {
-                let argument = Exact::of(*rate).mul(&Exact::of(time));
+                let argument = Exact::of(*rate).mul(time);
                 return Ok(CompoundingFactor(Kind::Series {
                     value: wide::exp(&Series::of(&argument)),
-                    description: Description::Continuous { rate: *rate, time },
+                    description: Description::Continuous {
+                        rate: *rate,
+                        time: shown,
+                    },
                 }));
             }
         };
-        let exponent = Exact::of(time).mul(&Exact::of(Decimal::from(base.periods_per_year)));
+        let exponent = time.mul(&Exact::of(Decimal::from(base.periods_per_year)));
         if let Some(periods) = exponent.to_whole() {
             let power = base.fast.powi(exponent_of(periods)?);
             let (terms, fast) = match periods.cmp(&0) {
@@ -368,7 +447,7 @@ impl Basis {
             description: Description::FractionalPower {
                 rate: base.rate,
                 periods_per_year: base.periods_per_year,
-                time,
+                time: shown,
             },
         }))
     }

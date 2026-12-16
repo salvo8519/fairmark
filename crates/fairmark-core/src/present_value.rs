@@ -43,7 +43,7 @@ use crate::wide::Rounded;
 // `Annuity` is the entry of tasks T12 and T13; nothing here names it yet.
 #[allow(unused_imports)]
 pub(crate) use arithmetic::{
-    Annuity, Basis, CompoundingFactor, Description, Outcome, PowerOfBase, Refused,
+    Annuity, Basis, CompoundingFactor, Description, Outcome, PowerOfBase, Refused, Time, YearRatio,
 };
 
 /// Label of the explain step that reports a value below the decimal precision (SPEC-0015
@@ -79,6 +79,7 @@ impl From<Refused> for FairmarkError {
             Refused::NotAProductOfPeriods => {
                 FairmarkError::Internal("a period was added to a factor that ends a curve")
             }
+            Refused::NoYearBasis => FairmarkError::Internal("a year fraction over zero days"),
         }
     }
 }
@@ -229,6 +230,39 @@ fn power_text(power: &PowerOfBase) -> String {
     }
 }
 
+/// The text of a time in years as an exponent writes it (SPEC-0015 R9, decision D23): a
+/// decimal in its canonical text; the exact ratio of a day count as its fractions, `177 / 365`
+/// or `366 / 366 + 1 + 59 / 365`. `in_product` puts a sum in parentheses, for a time that
+/// multiplies a rate or a number of periods.
+pub(crate) fn time_text(time: &Time, in_product: bool) -> String {
+    match time {
+        Time::Decimal(t) => text(*t).to_string(),
+        Time::Ratio(ratio) => {
+            let fraction = |f: arithmetic::Fraction| format!("{} / {}", f.numerator, f.denominator);
+            match ratio.across {
+                None => fraction(ratio.first),
+                Some((years, last)) => {
+                    let sum = format!("{} + {years} + {}", fraction(ratio.first), fraction(last));
+                    if in_product {
+                        format!("({sum})")
+                    } else {
+                        sum
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// `base^time` with the time as an exponent: a decimal or a single fraction follows the
+/// base, `^0.5` or `^(177 / 365)`; a sum is in parentheses, `^(366 / 366 + 1 + 59 / 365)`.
+pub(crate) fn power_of_time(base: &str, time: &Time) -> String {
+    match time {
+        Time::Decimal(_) => format!("{base}^{}", time_text(time, true)),
+        Time::Ratio(_) => format!("{base}^({})", time_text(time, false)),
+    }
+}
+
 /// The text of a compounding factor, as the divisor of a present value.
 fn factor_text(description: &Description) -> String {
     match description {
@@ -250,7 +284,7 @@ fn factor_text(description: &Description) -> String {
             rate,
             periods_per_year: 1,
             time,
-        } => format!("(1 + {})^{}", text(rate), text(time)),
+        } => power_of_time(&format!("(1 + {})", text(rate)), time),
         Description::FractionalPower {
             rate,
             periods_per_year,
@@ -258,10 +292,10 @@ fn factor_text(description: &Description) -> String {
         } => format!(
             "(1 + {} / {periods_per_year})^({periods_per_year} × {})",
             text(rate),
-            text(time)
+            time_text(time, true)
         ),
         Description::Continuous { rate, time } => {
-            format!("e^({} × {})", text(rate), text(time))
+            format!("e^({} × {})", text(rate), time_text(time, true))
         }
     }
 }

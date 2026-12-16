@@ -17,7 +17,7 @@ use crate::error::{rate_field, FairmarkError, Found, Reason, Result};
 use crate::explain::{Explain, Step};
 use crate::method::Method;
 use crate::num;
-use crate::present_value::{self as shared, Basis, CompoundingFactor};
+use crate::present_value::{self as shared, Basis, CompoundingFactor, Time, YearRatio};
 use crate::rates::{self, BuildingBlocks, Compounding};
 use crate::wide::Exact;
 
@@ -166,7 +166,7 @@ pub fn npv(input: &NpvInput) -> Result<(NpvOutput, Explain)> {
         let pv = shared::present_value_over(
             cf,
             factor,
-            dated_divisor(input.rate, Compounding::Annual, time),
+            dated_divisor(input.rate, Compounding::Annual, &Time::Decimal(time)),
         )?;
         shared::step(&mut ex, format!("Present value, t = {t}"), &pv);
         sum.add(pv.value, time, false, "npv")?;
@@ -861,7 +861,9 @@ pub struct XnpvInput {
 pub struct DatedFlowValue {
     /// Date of the flow (ISO 8601).
     pub date: Date,
-    /// Time from the valuation date in years.
+    /// Time from the valuation date in years, the ratio of the day count rounded once to 28
+    /// decimal places. The discount factor and the present value use the exact ratio, which
+    /// `explain` writes (SPEC-0015 decision D23).
     pub year_fraction: Decimal,
     /// Discount factor from the date of the flow to the valuation date.
     pub discount_factor: Decimal,
@@ -884,7 +886,11 @@ pub struct XnpvOutput {
 /// calculation of each one for the audit trail.
 pub(crate) struct TimeAxis {
     pub valuation_date: Date,
+    /// The year fractions rounded once, as reported.
     pub times: Vec<Decimal>,
+    /// The exact ratios of the day count, which the compounding factors take (SPEC-0015
+    /// decision D23).
+    pub ratios: Vec<YearRatio>,
     pub formulas: Vec<String>,
 }
 
@@ -900,6 +906,7 @@ pub(crate) fn time_axis(
         .ok_or(FairmarkError::EmptyCashFlows)?;
     let v = valuation_date.unwrap_or(earliest);
     let mut times = Vec::with_capacity(flows.len());
+    let mut ratios = Vec::with_capacity(flows.len());
     let mut formulas = Vec::with_capacity(flows.len());
     // Every flow dated before the valuation date is reported (ADR 0014 G5).
     let mut found = Found::new();
@@ -916,47 +923,51 @@ pub(crate) fn time_axis(
             );
             continue;
         }
-        let (t, formula) = day_count.year_fraction(v, f.date)?;
+        let (t, formula, ratio) = day_count.year_fraction_exact(v, f.date)?;
         times.push(t);
+        ratios.push(ratio);
         formulas.push(formula);
     }
     found.finish()?;
     Ok(TimeAxis {
         valuation_date: v,
         times,
+        ratios,
         formulas,
     })
 }
 
 /// The compounding factor of each dated flow at `rate` with compounding `c`: one basis for
-/// the rate, so the base and its logarithm are formed once, then the factor of each year
-/// fraction (SPEC-0015 R5, rules 5 and 6). `each` receives the flow, its time and its
-/// factor, in the order of the flows. `tvm.xnpv` and the function of the solver of
-/// `tvm.xirr` both walk the flows this way (R10).
+/// the rate, so the base and its logarithm are formed once, then the factor of the exact
+/// year fraction of each flow (SPEC-0015 R5, rules 5 and 6, decision D23). `each` receives
+/// the flow, its year fraction as reported, its exact ratio and its factor, in the order of
+/// the flows. `tvm.xnpv` and the function of the solver of `tvm.xirr` both walk the flows
+/// this way (R10).
 fn for_each_dated_flow(
     rate: Decimal,
     c: Compounding,
     flows: &[DatedCashFlow],
-    ts: &[Decimal],
-    mut each: impl FnMut(&DatedCashFlow, Decimal, &CompoundingFactor) -> Result<()>,
+    axis: &TimeAxis,
+    mut each: impl FnMut(&DatedCashFlow, Decimal, &YearRatio, &CompoundingFactor) -> Result<()>,
 ) -> Result<()> {
     let basis = Basis::new(rate, c.per_year())?;
-    for (f, t) in flows.iter().zip(ts) {
-        each(f, *t, &basis.factor(*t)?)?;
+    for ((f, t), ratio) in flows.iter().zip(&axis.times).zip(&axis.ratios) {
+        each(f, *t, ratio, &basis.factor_of_ratio(ratio)?)?;
     }
     Ok(())
 }
 
-/// XNPV at `rate` from the shared function, and `Σ t · PV_t` when `slope` is asked for.
+/// XNPV at `rate` from the shared function, and `Σ t · PV_t` when `slope` is asked for, with
+/// the reported year fractions `t`: the slope only steers Newton's method.
 fn dated_sum(
     rate: Decimal,
     c: Compounding,
     flows: &[DatedCashFlow],
-    ts: &[Decimal],
+    axis: &TimeAxis,
     slope: bool,
 ) -> Result<PresentValueSum> {
     let mut sum = PresentValueSum::default();
-    for_each_dated_flow(rate, c, flows, ts, |f, t, factor| {
+    for_each_dated_flow(rate, c, flows, axis, |f, t, _, factor| {
         sum.add(shared::value(f.amount, factor)?, t, slope, "xnpv")
     })?;
     Ok(sum)
@@ -968,9 +979,9 @@ fn dated_npv(
     rate: Decimal,
     c: Compounding,
     flows: &[DatedCashFlow],
-    ts: &[Decimal],
+    axis: &TimeAxis,
 ) -> Result<Decimal> {
-    dated_sum(rate, c, flows, ts, false).map(|sum| sum.total)
+    dated_sum(rate, c, flows, axis, false).map(|sum| sum.total)
 }
 
 /// The XNPV and its slope in the rate: `−Σ t · PV_t / (1 + r / m)`, or `−Σ t · PV_t` with
@@ -979,9 +990,9 @@ fn dated_npv_and_slope(
     rate: Decimal,
     c: Compounding,
     flows: &[DatedCashFlow],
-    ts: &[Decimal],
+    axis: &TimeAxis,
 ) -> Result<(Decimal, Decimal)> {
-    let sum = dated_sum(rate, c, flows, ts, true)?;
+    let sum = dated_sum(rate, c, flows, axis, true)?;
     let base = match c.per_year() {
         Some(m) => shared::period_base(rate, m)?,
         None => Decimal::ONE,
@@ -1011,25 +1022,27 @@ fn net_by_time(flows: &[DatedCashFlow], ts: &[Decimal]) -> Result<Vec<Decimal>> 
 
 /// The compounding factor of a time `t` as the formula of a method writes it, with the
 /// numbers substituted: `(1 + r)^t`, `(1 + r / m)^(m × t)` or `e^(r × t)`. The divisor of a
-/// present value of `tvm.npv` and `tvm.xnpv` (SPEC-0015 R9).
-fn dated_divisor(rate: Decimal, c: Compounding, t: Decimal) -> String {
+/// present value of `tvm.npv` and `tvm.xnpv` (SPEC-0015 R9); a dated flow writes its exact
+/// year fraction, `177 / 365` (decision D23).
+fn dated_divisor(rate: Decimal, c: Compounding, t: &Time) -> String {
+    let in_product = shared::time_text(t, true);
     match c.per_year() {
-        Some(1) => format!("(1 + {rate})^{t}", rate = text(rate), t = text(t)),
-        Some(m) => format!(
-            "(1 + {rate} / {m})^({m} × {t})",
-            rate = text(rate),
-            t = text(t)
-        ),
-        None => format!("e^({rate} × {t})", rate = text(rate), t = text(t)),
+        Some(1) => shared::power_of_time(&format!("(1 + {})", text(rate)), t),
+        Some(m) => format!("(1 + {rate} / {m})^({m} × {in_product})", rate = text(rate)),
+        None => format!("e^({rate} × {in_product})", rate = text(rate)),
     }
 }
 
 /// The discount factor written out with the numbers substituted: `1 / ` the divisor, or
 /// `e^(−r × t)` with continuous compounding.
-fn discount_formula(rate: Decimal, c: Compounding, t: Decimal) -> String {
+fn discount_formula(rate: Decimal, c: Compounding, t: &Time) -> String {
     match c.per_year() {
         Some(_) => format!("1 / {}", dated_divisor(rate, c, t)),
-        None => format!("e^(−{rate} × {t})", rate = text(rate), t = text(t)),
+        None => format!(
+            "e^(−{rate} × {t})",
+            rate = text(rate),
+            t = shared::time_text(t, true)
+        ),
     }
 }
 
@@ -1092,7 +1105,7 @@ pub fn xnpv(input: &XnpvInput) -> Result<(XnpvOutput, Explain)> {
     check_xnpv(input)?;
     let axis = Some(time_axis(&input.cash_flows, input.valuation_date, dc)?);
     let axis = axis.ok_or(FairmarkError::Internal("time axis not checked"))?;
-    let (v, ts) = (axis.valuation_date, &axis.times);
+    let v = axis.valuation_date;
     ex.convention(match input.valuation_date {
         Some(_) => format!("valuation date {v} (given)"),
         None => format!(
@@ -1100,36 +1113,44 @@ pub fn xnpv(input: &XnpvInput) -> Result<(XnpvOutput, Explain)> {
              flow and rejects earlier ones, which gives the same value whenever it is valid)"
         ),
     });
-    let mut flows = Vec::with_capacity(ts.len());
+    let mut flows = Vec::with_capacity(axis.times.len());
     let mut formulas = axis.formulas.iter();
     let mut sum = PresentValueSum::default();
     let mut used = BuildingBlocks::default();
-    for_each_dated_flow(input.rate, c, &input.cash_flows, ts, |f, t, factor| {
-        let yf_formula = formulas.next().ok_or(FairmarkError::Internal(
-            "a year fraction without its formula",
-        ))?;
-        ex.step(format!("Year fraction, {}", f.date), yf_formula.clone(), t);
-        // The discount factor and the present value are two values of one factor, each
-        // rounded once (SPEC-0015 R8, R9): the present value is never the amount times the
-        // rounded discount factor.
-        let df = shared::discount_factor(factor)?;
-        let df = shared::Reported {
-            formula: discount_formula(input.rate, c, t),
-            ..df
-        };
-        shared::step(&mut ex, format!("Discount factor, {}", f.date), &df);
-        let pv = shared::present_value_over(f.amount, factor, dated_divisor(input.rate, c, t))?;
-        shared::step(&mut ex, format!("Present value, {}", f.date), &pv);
-        used = used.and(shared::blocks(factor));
-        sum.add(pv.value, t, false, "xnpv")?;
-        flows.push(DatedFlowValue {
-            date: f.date,
-            year_fraction: t,
-            discount_factor: df.value,
-            present_value: pv.value,
-        });
-        Ok(())
-    })
+    for_each_dated_flow(
+        input.rate,
+        c,
+        &input.cash_flows,
+        &axis,
+        |f, t, ratio, factor| {
+            let exact = Time::Ratio(*ratio);
+            let yf_formula = formulas.next().ok_or(FairmarkError::Internal(
+                "a year fraction without its formula",
+            ))?;
+            ex.step(format!("Year fraction, {}", f.date), yf_formula.clone(), t);
+            // The discount factor and the present value are two values of one factor, each
+            // rounded once (SPEC-0015 R8, R9): the present value is never the amount times the
+            // rounded discount factor.
+            let df = shared::discount_factor(factor)?;
+            let df = shared::Reported {
+                formula: discount_formula(input.rate, c, &exact),
+                ..df
+            };
+            shared::step(&mut ex, format!("Discount factor, {}", f.date), &df);
+            let pv =
+                shared::present_value_over(f.amount, factor, dated_divisor(input.rate, c, &exact))?;
+            shared::step(&mut ex, format!("Present value, {}", f.date), &pv);
+            used = used.and(shared::blocks(factor));
+            sum.add(pv.value, t, false, "xnpv")?;
+            flows.push(DatedFlowValue {
+                date: f.date,
+                year_fraction: t,
+                discount_factor: df.value,
+                present_value: pv.value,
+            });
+            Ok(())
+        },
+    )
     .map_err(rate_field("/rate", c.per_year()))?;
     let total = sum.total;
     ex.step("Net present value", "Σ present values", total);
@@ -1234,8 +1255,8 @@ pub fn xirr(input: &XirrInput) -> Result<(XirrOutput, Explain)> {
          continuous compounding",
     );
     let (_, c) = dated_conventions(&mut ex, input.day_count, input.compounding);
-    let (v, ts) = (axis.valuation_date, axis.times.clone());
-    for ((f, t), formula) in flows.iter().zip(&ts).zip(&axis.formulas) {
+    let v = axis.valuation_date;
+    for ((f, t), formula) in flows.iter().zip(&axis.times).zip(&axis.formulas) {
         ex.step(format!("Year fraction, {}", f.date), formula.clone(), *t);
     }
     ex.convention(format!("times measured from the earliest flow date {v}"));
@@ -1249,15 +1270,15 @@ pub fn xirr(input: &XirrInput) -> Result<(XirrOutput, Explain)> {
     let guess = checked_guess;
     let sol = solve_rate(
         "XIRR",
-        |r| dated_npv(r, c, flows, &ts),
-        |r| dated_npv_and_slope(r, c, flows, &ts),
+        |r| dated_npv(r, c, flows, &axis),
+        |r| dated_npv_and_slope(r, c, flows, &axis),
         guess,
         c,
         sign_changes(netted.iter()),
         &solver_grid_for(c)?,
     )?;
     ex.convention(sol.uniqueness.clone());
-    let check = dated_npv(sol.rate, c, flows, &ts)?;
+    let check = dated_npv(sol.rate, c, flows, &axis)?;
     sol.location_steps(&mut ex, "XNPV");
     ex.step(
         "Internal rate of return (dated flows)",

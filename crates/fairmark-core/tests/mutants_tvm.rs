@@ -338,7 +338,8 @@ fn present_value_period_rates_of_the_wrong_length_name_both_counts() {
 
 /// SPEC-0002 R6, R13: each discount factor of XNPV is written out with the rate, the
 /// compounding and the year fraction substituted: 1 / (1 + r)^t, 1 / (1 + r / m)^(m × t) or
-/// e^(−r × t).
+/// e^(−r × t). The year fraction is the exact ratio of the day count, as the step "Year
+/// fraction" writes it, also when it is a whole number of years (SPEC-0015 decision D23).
 #[test]
 fn xnpv_explain_writes_out_each_discount_factor() {
     let flows = json!([
@@ -346,7 +347,7 @@ fn xnpv_explain_writes_out_each_discount_factor() {
         {"date": "2024-12-31", "amount": "110"}
     ]);
     for (compounding, rate, expected) in [
-        ("annual", "0.10", "1 / (1 + 0.1)^{t}"),
+        ("annual", "0.10", "1 / (1 + 0.1)^({t})"),
         ("monthly", "0.12", "1 / (1 + 0.12 / 12)^(12 × {t})"),
         ("continuous", "0.05", "e^(−0.05 × {t})"),
     ] {
@@ -354,14 +355,15 @@ fn xnpv_explain_writes_out_each_discount_factor() {
             "tvm.xnpv",
             &json!({"rate": rate, "cash_flows": flows, "compounding": compounding}),
         );
-        let t = out["value"]["flows"][1]["year_fraction"].as_str().unwrap();
+        let t = formula(&out, "Year fraction, 2024-12-31");
+        assert_eq!(t, "365 / 365");
         assert_eq!(
             dec(&out["value"]["flows"][1]["year_fraction"]),
             Decimal::ONE
         );
         assert_eq!(
             formula(&out, "Discount factor, 2024-12-31"),
-            expected.replace("{t}", t),
+            expected.replace("{t}", &t),
             "{compounding}"
         );
     }
