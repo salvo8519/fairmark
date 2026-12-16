@@ -1425,12 +1425,14 @@ mod tests {
         for (id, terms) in techniques() {
             let v = with_terminal(json!({ id: terms }), None);
             let out = run("dcf.fcff", &v.to_string()).unwrap();
+            // `tv.limited_horizon` is version 3 since SPEC-0015 (task T13); the others are 2.
+            let version = if id == "tv.limited_horizon" { "3" } else { "2" };
             assert_eq!(out["value"]["terminal"]["technique"], id);
-            assert_eq!(out["value"]["terminal"]["technique_version"], "2");
+            assert_eq!(out["value"]["terminal"]["technique_version"], version);
             let c = conventions(&v).join("\n");
             assert!(
                 c.contains(&format!(
-                    "terminal technique: {id} version 2 on the enterprise basis"
+                    "terminal technique: {id} version {version} on the enterprise basis"
                 )),
                 "{id}: {c}"
             );
@@ -1439,7 +1441,7 @@ mod tests {
                 "{id}: {c}"
             );
             assert!(
-                c.contains(&format!("terminal value ({id} v2): ")),
+                c.contains(&format!("terminal value ({id} v{version}): ")),
                 "{id}: {c}"
             );
         }

@@ -1636,6 +1636,33 @@ pub(crate) fn annuity_factor(
     Ok((factor, ex.steps))
 }
 
+/// The present value of a first payment `payment` growing at `g` for `n` periods at `r`,
+/// `payment × [1 − ((1 + g)/(1 + r))^n] / (r − g)` (`× (1 + r)` when due): one expression of
+/// the inputs, computed exactly and rounded once (SPEC-0015 R12, decision D16), with the text
+/// of the formula. `None` beyond the decimal range: the method reports it with its own
+/// inputs (R13). Shared by `tvm.annuity` and `tv.limited_horizon`.
+pub(crate) fn annuity_present_value(
+    payment: Decimal,
+    r: Decimal,
+    g: Decimal,
+    n: u32,
+    timing: AnnuityTiming,
+) -> Result<Option<shared::Reported>> {
+    Ok(
+        annuity_value(annuity_of(r, g, n, timing).present_value(payment))?.map(
+            |(value, below_precision)| shared::Reported {
+                value,
+                formula: format!(
+                    "{} × {}",
+                    text(payment),
+                    annuity_factor_text(r, g, n, timing)
+                ),
+                below_precision,
+            },
+        ),
+    )
+}
+
 /// Every input error of `annuity`, without computing (ADR 0014 G5).
 fn check_annuity(input: &AnnuityInput) -> Result<()> {
     let (r, g, n) = (input.rate, input.growth.unwrap_or_default(), input.periods);
@@ -1690,17 +1717,9 @@ pub fn annuity(input: &AnnuityInput) -> Result<(AnnuityOutput, Explain)> {
     ex.steps.extend(steps);
     let annuity = annuity_of(r, g, n, input.timing);
     let payment = text(input.payment);
-    let (pv, below_precision) =
-        annuity_value(annuity.present_value(input.payment))?.ok_or_else(beyond)?;
-    shared::step(
-        &mut ex,
-        "Present value",
-        &shared::Reported {
-            value: pv,
-            formula: format!("{payment} × {}", annuity_factor_text(r, g, n, input.timing)),
-            below_precision,
-        },
-    );
+    let pv = annuity_present_value(input.payment, r, g, n, input.timing)?.ok_or_else(beyond)?;
+    shared::step(&mut ex, "Present value", &pv);
+    let pv = pv.value;
     let fv = match annuity_value(annuity.accumulation(input.payment))? {
         Some((fv, below_precision)) => {
             shared::step(

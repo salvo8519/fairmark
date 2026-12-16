@@ -269,9 +269,13 @@ pub const CATALOGUE: &[CodeEntry] = &[
             rate given to a conversion whose growth over one year is 0 as a decimal (below \
             10^-28), for which no equivalent rate can be represented, or exceeds the decimal \
             range, when `expected` states the largest rate that is converted; a result of \
-            `tvm.annuity` or `tvm.future_value` beyond the decimal range is located at \
-            `/periods` (`reason` `range`), with the other inputs given that set its size in \
-            `pointers` and the limit in `expected`",
+            `tvm.annuity`, `tvm.future_value` or `tv.limited_horizon` beyond the decimal range \
+            is located at `/periods` (`reason` `range`), with the other inputs given that set \
+            its size in `pointers` and the limit in `expected`; the level instalment of \
+            `loans.instalment` or `loans.amortisation_schedule` whose annuity factor exceeds the \
+            decimal range is located at the rate given (`reason` `range`), with the fields that \
+            set the periodic rate and `/number_of_instalments` in `pointers` and the annuity \
+            factor the periodic rate must keep in `expected`",
         reasons: &[Reason::Range],
         fix: "Check the units and magnitudes of the inputs: rates are decimal fractions and \
             amounts are in currency units; a decimal holds at most about 7.9 × 10^28. For an \

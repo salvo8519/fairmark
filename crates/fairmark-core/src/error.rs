@@ -678,18 +678,53 @@ pub(crate) fn rate_field(
 /// default is not passed (ADR 0014 G5). The condition is the outcome "beyond the range" of
 /// the one rounding, so a result is refused for its own size and never for an intermediate.
 pub(crate) fn beyond_range(pointer: &str, others: &[&str]) -> FairmarkError {
-    let fields: Vec<&str> = std::iter::once(pointer)
-        .chain(others.iter().copied())
-        .collect();
-    let names: Vec<String> = fields.iter().map(|f| format!("`{f}`")).collect();
+    let fields = range_fields(pointer, others);
     FairmarkError::Overflow("the result: it exceeds the decimal range, about 7.9 × 10^28")
         .at(pointer, Reason::Range)
         .between(fields.iter().copied())
         .expected(["a result of at most about 7.9 × 10^28 in absolute value"])
         .fix(format!(
             "change {}: the result must stay within the decimal range",
-            names.join(" or ")
+            quoted(&fields).join(" or ")
         ))
+}
+
+/// The `FM-E008` of SPEC-0015 R19 (decision D14): the level instalment of a loan cannot be
+/// held because its annuity factor exceeds the decimal range, a periodic rate so close to
+/// -100% that each period multiplies the debt by more than a decimal can hold. `rate` is the
+/// rate field given (`/rate` in form (a), `/periodic_rate` in form (b)), `others` the fields
+/// that set the periodic rate with it (`/compounding` and `/payment_frequency` in form (a))
+/// and `/number_of_instalments`, the last of them. `expected` names the quantity the analyst
+/// can change (decision D21).
+pub(crate) fn instalment_beyond_range(rate: &str, others: &[&str]) -> FairmarkError {
+    let fields = range_fields(rate, others);
+    let names = quoted(&fields);
+    let (rate_names, count) = names.split_at(names.len().saturating_sub(1));
+    FairmarkError::Overflow(
+        "the annuity factor of the level instalment: at this periodic rate it exceeds the \
+         decimal range, about 7.9 × 10^28",
+    )
+    .at(rate, Reason::Range)
+    .between(fields.iter().copied())
+    .expected(["a periodic rate whose annuity factor is at most about 7.9 × 10^28"])
+    .fix(format!(
+        "raise the periodic rate (change {}), or reduce {}: at this rate the annuity factor of \
+         the instalments exceeds the decimal range",
+        rate_names.join(" or "),
+        count.join("")
+    ))
+}
+
+/// The field to correct followed by the other fields of a report beyond the range.
+fn range_fields<'a>(pointer: &'a str, others: &[&'a str]) -> Vec<&'a str> {
+    std::iter::once(pointer)
+        .chain(others.iter().copied())
+        .collect()
+}
+
+/// Each pointer as the fix of a report names it, `` `/rate` ``.
+fn quoted(fields: &[&str]) -> Vec<String> {
+    fields.iter().map(|f| format!("`{f}`")).collect()
 }
 
 /// The `FM-E008` of SPEC-0015 R2: `rate`, inside the domain of `periods_per_year`

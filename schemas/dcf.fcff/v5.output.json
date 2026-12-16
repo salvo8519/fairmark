@@ -288,7 +288,7 @@
           "type": "string"
         },
         "discount_factor": {
-          "description": "(1 + r)^−n, the factor that brings the residual value from N + n to N.",
+          "description": "(1 + r)^−n, the factor that brings the residual value from N + n to N: the present\nvalue of 1, rounded once from the exact power.",
           "pattern": "^-?\\d+(\\.\\d+)?$",
           "type": "string"
         },

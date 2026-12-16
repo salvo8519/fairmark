@@ -189,7 +189,7 @@ Value at the end of n periods of a present amount and a level series of payments
 
 ## `loans.instalment`
 
-**Loan instalment (constant instalment, optional balloon)** · method version 2 · status available · tool `fairmark_loans_instalment`
+**Loan instalment (constant instalment, optional balloon)** · method version 3 · status available · tool `fairmark_loans_instalment`
 
 Constant instalment of a loan from its principal, rate, number of instalments and timing, with an optional balloon amount and an explicit rounding.
 
@@ -223,7 +223,7 @@ Number of instalments needed to repay a loan with a given instalment, the exact 
 
 ## `loans.amortisation_schedule`
 
-**Amortisation schedule (French, constant principal, bullet)** · method version 2 · status available · tool `fairmark_loans_amortisation_schedule`
+**Amortisation schedule (French, constant principal, bullet)** · method version 3 · status available · tool `fairmark_loans_amortisation_schedule`
 
 Period-by-period schedule of a loan with instalment, interest portion, principal portion and outstanding balance; French, fixed amortisation schedule or bullet, with an optional grace period, balloon amount and rounding.
 
@@ -376,7 +376,7 @@ Terminal value at the horizon N as a multiple of EBITDA, EBIT, revenue (enterpri
 
 ## `tv.limited_horizon`
 
-**Terminal value, finite horizon** · method version 2 · status available · tool `fairmark_tv_limited_horizon`
+**Terminal value, finite horizon** · method version 3 · status available · tool `fairmark_tv_limited_horizon`
 
 Terminal value at the horizon N of a flow lasting n more periods, constant or growing, plus a residual value at N + n (Italian practice); reuses the annuity factor of tvm.annuity.
 
@@ -419,7 +419,7 @@ Net liquidation value at the horizon N: realisable values of labelled assets les
 
 ## `tv.compare`
 
-**Terminal value, comparison of techniques** · method version 3 · status available · tool `fairmark_tv_compare`
+**Terminal value, comparison of techniques** · method version 4 · status available · tool `fairmark_tv_compare`
 
 Runs several terminal value techniques on one rate, growth cap and basis and returns each terminal value at the horizon N with its implied assumptions, side by side.
 

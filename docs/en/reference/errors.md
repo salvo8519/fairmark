@@ -236,15 +236,38 @@ accepted:
 ```
 
 **A result beyond the decimal range (`FM-E008` at `/periods`).** A result of `tvm.annuity`
-(its present value or its factor) or of `tvm.future_value` whose value exceeds the largest
-decimal, about 7.9 × 10^28, is refused for its own size: each result is one expression of the
-inputs, computed exactly and rounded once, so an intermediate power or product never causes
-the refusal. The error has `reason` `range`, `pointer` `/periods`, the other inputs given that
-set the size in `pointers` (`/rate`, `/growth`, `/payment`, `/present_value`, as the method
-has them; a field left to its default is not named), `expected` `a result of at most about
-7.9 × 10^28 in absolute value`, and a `fix` that names those fields. The future value of
+(its present value or its factor), of `tvm.future_value` or of `tv.limited_horizon` whose value
+exceeds the largest decimal, about 7.9 × 10^28, is refused for its own size: each result is one
+expression of the inputs, computed exactly and rounded once, so an intermediate power or
+product never causes the refusal. The error has `reason` `range`, `pointer` `/periods`, the
+other inputs given that set the size in `pointers` (`/rate`, `/growth`, `/payment`,
+`/present_value`, `/flow`, `/residual_value`, as the method has them and as they set the value
+refused; a field left to its default is not named), `expected` `a result of at most about
+7.9 × 10^28 in absolute value`, and a `fix` that names those fields. In `tv.limited_horizon`
+the value of the flows and its annuity factor name `/rate`, `/growth` and `/flow`, the discount
+factor from N + n to N names `/rate`, the residual value brought to N names `/rate` and
+`/residual_value`, and the terminal value names all of them. The future value of
 `tvm.annuity` is not refused: beyond the range it is `null` and listed in
 `diagnostics.not_computed` with the reason code `out_of_range` (concepts, audit trail).
+
+**A level instalment that cannot be held (`FM-E008` at the rate).** In `loans.instalment` and
+`loans.amortisation_schedule` (French type) the instalment divides the amount financed by the
+annuity factor of the periodic rate. A periodic rate so close to -100% that the annuity factor
+exceeds the largest decimal, for example a continuous rate of -65 in form (a), whose periodic
+rate is -0.9999999999999999999999999999, gives an `FM-E008` with `reason` `range`, `pointer`
+the rate field given (`/rate` in form (a), `/periodic_rate` in form (b)), the fields that set
+the periodic rate (`/compounding` and `/payment_frequency` in form (a)) and
+`/number_of_instalments` in `pointers`, `expected` `a periodic rate whose annuity factor is at
+most about 7.9 × 10^28`, and a `fix` that names every field. The instalment is never returned
+as 0.
+
+```json
+{"code": "FM-E008",
+ "message": "arithmetic overflow while computing the annuity factor of the level instalment: at this periodic rate it exceeds the decimal range, about 7.9 × 10^28",
+ "pointer": "/rate", "pointers": ["/rate", "/compounding", "/payment_frequency", "/number_of_instalments"], "reason": "range",
+ "expected": ["a periodic rate whose annuity factor is at most about 7.9 × 10^28"],
+ "fix": "raise the periodic rate (change `/rate` or `/compounding` or `/payment_frequency`), or reduce `/number_of_instalments`: at this rate the annuity factor of the instalments exceeds the decimal range"}
+```
 
 ```json
 {"code": "FM-E008",
@@ -313,7 +336,7 @@ Codes are never reused or renumbered.
 | `FM-E005` | IRR or XIRR solver did not converge; the message names the solver | `null` | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `tvm.irr`, `tvm.xirr` | The rate may lie outside the decimal range or far from `guess`: give a `guess` near the expected rate | 0.1.0-alpha.1 |
 | `FM-E006` | `cash_flows` has no positive or no negative amount | `sign` | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `tvm.irr`, `tvm.mirr`, `tvm.xirr` | IRR, XIRR and MIRR need both outflows and inflows | 0.1.0-alpha.1 |
 | `FM-E007` | Unknown method or tool | `enum` | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado` | Use one of the method ids in `expected` (`fairmark methods`, `fm.methods()`) | 0.1.0-alpha.1 |
-| `FM-E008` | Arithmetic overflow: a value beyond the range of a decimal (about 7.9 × 10^28), or a rate inside its domain that a decimal cannot hold; then the error is located at the rate (`reason` `range`, `pointer` the rate given, its compounding field in `pointers` when given): a compounded rate within m × 10^-28 of -m, whose base 1 + rate / m is below the precision of a decimal (28 decimal places), or a rate given to a conversion whose growth over one year is 0 as a decimal (below 10^-28), for which no equivalent rate can be represented, or exceeds the decimal range, when `expected` states the largest rate that is converted; a result of `tvm.annuity` or `tvm.future_value` beyond the decimal range is located at `/periods` (`reason` `range`), with the other inputs given that set its size in `pointers` and the limit in `expected` | `range` | every method | Check the units and magnitudes of the inputs: rates are decimal fractions and amounts are in currency units; a decimal holds at most about 7.9 × 10^28. For an error located at a rate, change that rate as its `expected` and `fix` state | 0.1.0-alpha.1 |
+| `FM-E008` | Arithmetic overflow: a value beyond the range of a decimal (about 7.9 × 10^28), or a rate inside its domain that a decimal cannot hold; then the error is located at the rate (`reason` `range`, `pointer` the rate given, its compounding field in `pointers` when given): a compounded rate within m × 10^-28 of -m, whose base 1 + rate / m is below the precision of a decimal (28 decimal places), or a rate given to a conversion whose growth over one year is 0 as a decimal (below 10^-28), for which no equivalent rate can be represented, or exceeds the decimal range, when `expected` states the largest rate that is converted; a result of `tvm.annuity`, `tvm.future_value` or `tv.limited_horizon` beyond the decimal range is located at `/periods` (`reason` `range`), with the other inputs given that set its size in `pointers` and the limit in `expected`; the level instalment of `loans.instalment` or `loans.amortisation_schedule` whose annuity factor exceeds the decimal range is located at the rate given (`reason` `range`), with the fields that set the periodic rate and `/number_of_instalments` in `pointers` and the annuity factor the periodic rate must keep in `expected` | `range` | every method | Check the units and magnitudes of the inputs: rates are decimal fractions and amounts are in currency units; a decimal holds at most about 7.9 × 10^28. For an error located at a rate, change that rate as its `expected` and `fix` state | 0.1.0-alpha.1 |
 | `FM-E009` | Invalid date: malformed, impossible (`2023-02-29`) or outside 1900-01-01 to 2199-12-31; a date read from the input is named by its JSON pointer, for example `/cash_flows/1/date`; a schedule (`dates.schedule`, or the `schedule` timeline of `series.project` at `/timeline/schedule/number_of_periods`) whose generated end date falls after 2199-12-31 is named at `/number_of_periods`, with the first date out of range and the last period that fits | `type`, `range` | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `dates.schedule`, `dates.year_fraction`, `ratios.covenants`, `series.project`, `statements.reorganise`, `tvm.xirr`, `tvm.xnpv` | Write dates as ISO 8601 `YYYY-MM-DD` within the supported range; for a schedule, give fewer periods or a shorter period length | 0.1.0-alpha.1 |
 | `FM-E010` | A cash flow is dated before the valuation date | `range` | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `tvm.xnpv` | Move the valuation date to or before the earliest flow, or omit it to use the earliest flow date | 0.1.0-alpha.1 |
 | `FM-E011` | No single rate can be isolated: more than one rate sets the present value to zero, a repeated root is possible, or the sign changes of the flows show that another rate exists; the message lists the intervals | `null` | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `tvm.irr`, `tvm.xirr` | The IRR is ambiguous: use `tvm.npv` at the cost of capital, or `tvm.mirr` with explicit rates | 0.1.0-alpha.1 |

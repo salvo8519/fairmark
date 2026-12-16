@@ -14,7 +14,7 @@ use rust_decimal::{Decimal, RoundingStrategy};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::error::{rate_field, FairmarkError, Found, Reason, Result};
+use crate::error::{self, rate_field, FairmarkError, Found, Reason, Result};
 use crate::explain::Explain;
 use crate::frequency::Frequency;
 use crate::method::Method;
@@ -167,6 +167,25 @@ struct RateForm {
     compounding: Option<Compounding>,
     payment_frequency: Option<PaymentFrequency>,
     periodic_rate: Option<Decimal>,
+}
+
+impl RateForm {
+    /// The fields that set the level instalment's annuity factor, for the report of SPEC-0015
+    /// R19: the rate field given, then, in form (a), the fields its conversion depends on,
+    /// and the number of instalments last.
+    fn size_fields(&self) -> (&'static str, Vec<&'static str>) {
+        match self.periodic_rate {
+            Some(_) => ("/periodic_rate", vec!["/number_of_instalments"]),
+            None => (
+                "/rate",
+                vec![
+                    "/compounding",
+                    "/payment_frequency",
+                    "/number_of_instalments",
+                ],
+            ),
+        }
+    }
 }
 
 /// R1, R1a, R3: one rate form, complete, and a periodic rate above -100%; the checks that need
@@ -374,12 +393,18 @@ fn balloon(principal: Decimal, balloon: Option<Decimal>, ex: &mut Explain) -> Re
 
 /// The constant instalment of R6, unrounded, with its steps: the present value at the periodic
 /// rate `i` of `n` instalments and of `b` at the end of period `n` equals `p`.
+///
+/// The present value of the balloon is the amount divided by its compounding factor
+/// `(1 + i)^n`, rounded once by the shared function (SPEC-0015 R5). An annuity factor beyond
+/// the decimal range, at a periodic rate so close to -100% that the debt cannot be held, is
+/// the `FM-E008` of R19 at the rate field given (`form`), never an instalment of 0.
 fn level_instalment(
     p: Decimal,
     b: Decimal,
     i: Decimal,
     n: u32,
     timing: AnnuityTiming,
+    form: &RateForm,
     ex: &mut Explain,
 ) -> Result<Decimal> {
     if i.is_zero() {
@@ -391,30 +416,29 @@ fn level_instalment(
         );
         return Ok(a);
     }
+    // The factor first: the report of R19 does not depend on the balloon amount.
+    let (factor, steps) =
+        tvm::annuity_factor(i, Decimal::ZERO, n, timing).map_err(|e| match e {
+            FairmarkError::Overflow(_) => {
+                let (rate, others) = form.size_fields();
+                error::instalment_beyond_range(rate, &others)
+            }
+            other => other,
+        })?;
     let financed = if b.is_zero() {
         p
     } else {
-        let v_n = tvm::discount_factor(i, Decimal::from(n))?;
-        ex.step(
-            "Discount factor of period n",
-            format!("(1 + {i})^−{n}", i = text(i)),
-            v_n,
-        );
-        let pv_b = num::mul(b, v_n)?;
-        ex.step(
-            "Present value of the balloon amount",
-            format!("{b} × {v_n}", b = text(b), v_n = text(v_n)),
-            pv_b,
-        );
-        let financed = num::sub(p, pv_b)?;
+        let pv_b =
+            present_value::present_value(b, &CompoundingFactor::periodic(i, Decimal::from(n))?)?;
+        present_value::step(ex, "Present value of the balloon amount", &pv_b);
+        let financed = num::sub(p, pv_b.value)?;
         ex.step(
             "Principal less the present value of the balloon amount",
-            format!("{p} − {pv_b}", p = text(p), pv_b = text(pv_b)),
+            format!("{p} − {pv_b}", p = text(p), pv_b = text(pv_b.value)),
             financed,
         );
         financed
     };
-    let (factor, steps) = tvm::annuity_factor(i, Decimal::ZERO, n, timing)?;
     ex.steps.extend(tvm::level_factor_steps(steps, i, n));
     let a = num::div(financed, factor)?;
     ex.step(
@@ -543,15 +567,13 @@ pub fn instalment(input: &InstalmentInput) -> Result<(InstalmentOutput, Explain)
          (P − B) / n when i = 0",
     );
     ex.convention(timing_convention(input.timing));
-    let (i, conversion) = periodic_rate(
-        &RateForm {
-            rate: input.rate,
-            compounding: input.compounding,
-            payment_frequency: input.payment_frequency,
-            periodic_rate: input.periodic_rate,
-        },
-        &mut ex,
-    )?;
+    let form = RateForm {
+        rate: input.rate,
+        compounding: input.compounding,
+        payment_frequency: input.payment_frequency,
+        periodic_rate: input.periodic_rate,
+    };
+    let (i, conversion) = periodic_rate(&form, &mut ex)?;
     conversion.report(&mut ex);
     let b = balloon(input.principal, input.balloon_amount, &mut ex)?;
     ex.convention(rounding_convention(input.rounding.as_ref(), "instalment"));
@@ -560,7 +582,7 @@ pub fn instalment(input: &InstalmentInput) -> Result<(InstalmentOutput, Explain)
          rounding, the final-period adjustment is computed by loans.amortisation_schedule",
     );
     let n = input.number_of_instalments;
-    let mut a = level_instalment(input.principal, b, i, n, input.timing, &mut ex)?;
+    let mut a = level_instalment(input.principal, b, i, n, input.timing, &form, &mut ex)?;
     if let Some(r) = &input.rounding {
         let rounded = r.apply(a);
         ex.step(
@@ -669,15 +691,13 @@ pub fn number_of_instalments(
          n* = P / A when i = 0; N = ⌈n*⌉",
     );
     ex.convention(timing_convention(input.timing));
-    let (i, conversion) = periodic_rate(
-        &RateForm {
-            rate: input.rate,
-            compounding: input.compounding,
-            payment_frequency: input.payment_frequency,
-            periodic_rate: input.periodic_rate,
-        },
-        &mut ex,
-    )?;
+    let form = RateForm {
+        rate: input.rate,
+        compounding: input.compounding,
+        payment_frequency: input.payment_frequency,
+        periodic_rate: input.periodic_rate,
+    };
+    let (i, conversion) = periodic_rate(&form, &mut ex)?;
     ex.convention("rounding: none (the instalment is used as given)");
     ex.convention(format!(
         "number of instalments N = ⌈n*⌉, an n* within {WHOLE_PERIOD_TOLERANCE} of an integer \
@@ -1078,15 +1098,13 @@ pub fn amortisation_schedule(
     );
     ex.convention(timing_convention(input.timing));
     ex.convention(format!("amortisation type: {}", kind.describe()));
-    let (i, conversion) = periodic_rate(
-        &RateForm {
-            rate: input.rate,
-            compounding: input.compounding,
-            payment_frequency: input.payment_frequency,
-            periodic_rate: input.periodic_rate,
-        },
-        &mut ex,
-    )?;
+    let form = RateForm {
+        rate: input.rate,
+        compounding: input.compounding,
+        payment_frequency: input.payment_frequency,
+        periodic_rate: input.periodic_rate,
+    };
+    let (i, conversion) = periodic_rate(&form, &mut ex)?;
     conversion.report(&mut ex);
     let b = if kind == AmortisationType::Bullet {
         Decimal::ZERO
@@ -1124,7 +1142,7 @@ pub fn amortisation_schedule(
     let amortising = n - g;
     let regular = match kind {
         AmortisationType::French => {
-            let a = level_instalment(p, b, i, amortising, AnnuityTiming::Ordinary, &mut ex)?;
+            let a = level_instalment(p, b, i, amortising, AnnuityTiming::Ordinary, &form, &mut ex)?;
             Regular::Instalment(round_regular(
                 a,
                 input.rounding.as_ref(),
@@ -1415,7 +1433,9 @@ impl Method for Instalment {
     const DESCRIPTION: &'static str =
         "Constant instalment of a loan from its principal, rate, number of instalments and \
         timing, with an optional balloon amount and an explicit rounding.";
-    const VERSION: &'static str = "2";
+    // Version 3 (SPEC-0015 R5, R12, R19): the exact annuity factor, rounded once, and the
+    // balloon divided by its compounding factor in the shared function.
+    const VERSION: &'static str = "3";
     type Input = InstalmentInput;
     type Output = InstalmentOutput;
 
@@ -1438,7 +1458,8 @@ impl Method for AmortisationSchedule {
         "Period-by-period schedule of a loan with instalment, interest portion, principal \
         portion and outstanding balance; French, fixed amortisation schedule or bullet, with an \
         optional grace period, balloon amount and rounding.";
-    const VERSION: &'static str = "2";
+    // Version 3 (SPEC-0015 R5, R12, R19): the level instalment of `loans.instalment` version 3.
+    const VERSION: &'static str = "3";
     type Input = AmortisationScheduleInput;
     type Output = AmortisationScheduleOutput;
 

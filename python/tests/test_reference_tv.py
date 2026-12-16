@@ -128,7 +128,11 @@ def test_ac10_the_discount_factor_is_one_number_in_both_places() -> None:
     factor built on it is the 50-digit value rounded at its last digit."""
     raw = limited_horizon_raw({"flow": "100", "rate": "0.01", "periods": 6600})
     steps = {s["label"]: D(s["value"]) for s in raw["explain"]["steps"]}
-    shown = steps["Discount factor from N + n to N"]
+    # R7: a value below the precision is 0, its limit, and its label says so.
+    label = "Discount factor from N + n to N (below the decimal precision"
+    found = [name for name in steps if name.startswith(label)]
+    assert found, f"no step {label!r}...: {sorted(steps)}"
+    shown = steps[found[0]]
     assert shown == 0
     assert D(raw["value"]["discount_factor"]) == 0
     # The power of the annuity factor is reported in a step of its own when it is below the

@@ -544,8 +544,9 @@ impl Method for Compare {
         "Runs several terminal value techniques on one rate, growth cap and basis and returns \
         each terminal value at the horizon N with its implied assumptions, side by side.";
     // Version 2 (SPEC-0006 Decision of 2026-11-08, issue #199): a key repeated within one
-    // technique entry is refused instead of keeping its last value.
-    const VERSION: &'static str = "3";
+    // technique entry is refused instead of keeping its last value. Version 4 (SPEC-0015
+    // decision D5): it runs `tv.limited_horizon`, which moves to version 3.
+    const VERSION: &'static str = "4";
     type Input = CompareInput;
     type Output = CompareOutput;
 
@@ -611,10 +612,10 @@ mod tests {
                 ("tv.value_driver", "2"),
                 ("tv.h_model", "2"),
                 ("tv.exit_multiple", "2"),
-                ("tv.limited_horizon", "2"),
+                ("tv.limited_horizon", "3"),
                 ("tv.normalised_income", "2"),
                 ("tv.liquidation", "2"),
-                ("tv.compare", "3"),
+                ("tv.compare", "4"),
             ]
         );
     }
