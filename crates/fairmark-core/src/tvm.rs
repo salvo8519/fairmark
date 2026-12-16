@@ -18,7 +18,7 @@ use crate::error::{self, rate_field, FairmarkError, Found, Reason, Result};
 use crate::explain::{Explain, Step};
 use crate::method::Method;
 use crate::num;
-use crate::present_value::{self as shared, Basis, CompoundingFactor, Time, YearRatio};
+use crate::present_value::{self as shared, Basis, CompoundingFactor, FlowTime, Time, YearRatio};
 use crate::rates::{self, BuildingBlocks, Compounding};
 use crate::wide::{Exact, Rounded};
 
@@ -700,40 +700,29 @@ pub struct PresentValueOutput {
     pub present_values: Vec<Decimal>,
 }
 
-/// The compounding factor of the flow of each period 1..n for a sequence of period rates
-/// (SPEC-0002 R5): the curve of the shared function, `Π_{i ≤ k} (1 + r_i)` at the end of
+/// The curve of the shared function for a sequence of period rates (SPEC-0002 R5): the
+/// compounding factor of the flow of each period 1..n, `Π_{i ≤ k} (1 + r_i)` at the end of
 /// period k, the product up to k − 1 at its beginning, and that product times
-/// `(1 + r_k)^0.5` at mid period (SPEC-0015 R5, rule 3). `FM-E003` for a rate at or below -1.
-fn period_factors(rates: &[Decimal], timing: PeriodTiming) -> Result<Vec<CompoundingFactor>> {
-    period_curve(rates, timing).map(|(factors, _)| factors)
-}
-
-/// [`period_factors`] and the factor at the end of the last period, `Π_{i ≤ n} (1 + r_i)`,
-/// from one walk of the curve: the DCF engine discounts its flows with the first and its
-/// terminal value with the second.
-pub(crate) fn period_curve(
-    rates: &[Decimal],
-    timing: PeriodTiming,
-) -> Result<(Vec<CompoundingFactor>, CompoundingFactor)> {
-    let mut end = CompoundingFactor::one();
-    let mut out = Vec::with_capacity(rates.len());
-    for r in rates {
-        let start = end.clone();
-        end = end.then(*r)?;
-        out.push(match timing {
-            PeriodTiming::EndOfPeriod => end.clone(),
-            PeriodTiming::BeginningOfPeriod => start,
-            PeriodTiming::MidPeriod => start.half_period(*r)?,
-        });
-    }
-    Ok((out, end))
+/// `(1 + r_k)^0.5` at mid period (SPEC-0015 R5, rule 3), with the factor at the end of the
+/// last period and the explain of decision D24. `FM-E003` for a rate at or below -1. The DCF
+/// engine discounts its flows on it and its terminal value with [`shared::Curve::end`].
+pub(crate) fn period_curve(rates: &[Decimal], timing: PeriodTiming) -> Result<shared::Curve> {
+    shared::Curve::new(
+        rates,
+        match timing {
+            PeriodTiming::EndOfPeriod => FlowTime::End,
+            PeriodTiming::BeginningOfPeriod => FlowTime::Beginning,
+            PeriodTiming::MidPeriod => FlowTime::Mid,
+        },
+    )
 }
 
 /// Discount factors of periods 1..n for a sequence of period rates (SPEC-0002 R5): each the
 /// present value of 1 of the shared function, `1 / Π_{i ≤ k} (1 + r_i)` adjusted for the
 /// timing, rounded once from its exact value, the correctly rounded value (SPEC-0015 R8).
 pub fn period_discount_factors(rates: &[Decimal], timing: PeriodTiming) -> Result<Vec<Decimal>> {
-    period_factors(rates, timing)?
+    period_curve(rates, timing)?
+        .factors()
         .iter()
         .map(|factor| shared::discount_factor(factor).map(|df| df.value))
         .collect()
@@ -801,18 +790,16 @@ pub fn present_value(input: &PresentValueInput) -> Result<(PresentValueOutput, E
     } else {
         "one rate per period (forward period rates)"
     });
-    let factors = period_factors(&rates, input.timing)?;
+    let mut curve = period_curve(&rates, input.timing)?;
+    curve.convention(&mut ex);
     let (mut dfs, mut pvs) = (Vec::with_capacity(n), Vec::with_capacity(n));
     let mut used = BuildingBlocks::default();
-    for (k, (cf, factor)) in input.cash_flows.iter().zip(&factors).enumerate() {
+    for (k, cf) in input.cash_flows.iter().enumerate() {
         // The discount factor and the present value are two values of one exact factor,
         // each rounded once (SPEC-0015 R8, R9): the present value is never the flow times
-        // the rounded discount factor.
-        let df = shared::discount_factor(factor)?;
-        shared::step(&mut ex, format!("Period {}: discount factor", k + 1), &df);
-        let pv = shared::present_value(*cf, factor)?;
-        shared::step(&mut ex, format!("Period {}: present value", k + 1), &pv);
-        used = used.and(shared::blocks(factor));
+        // the rounded discount factor. A curve writes them as a chain (decision D24).
+        let (df, pv) = curve.discount(&mut ex, k, *cf)?;
+        used = used.and(shared::blocks(&curve.factors()[k]));
         dfs.push(df.value);
         pvs.push(pv.value);
     }

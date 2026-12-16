@@ -138,7 +138,7 @@ class Check:
         if found > limit:
             self.fail(f"{where}: {float(found):.3f} units from the values shown, bound {limit}")
         ratio = found / limit
-        if ratio > self.worst:
+        if growth is not None and ratio > self.worst:
             self.worst, self.where = ratio, f"{where}: {float(found):.3f} units"
 
     def curve(self, flows: list[str], rates: list[str], timing: str) -> None:
@@ -181,9 +181,12 @@ class Check:
         case: str,
     ) -> None:
         where = f"{case}, G_{k}"
-        want = "1 + " + rates[0] if k == 1 else f"G_{k - 1} {TIMES} (1 + {rates[k - 1]})"
+        # The rate as the engine writes every decimal: its canonical text.
+        r = text(Fraction(rates[k - 1]))
+        want = f"1 + {r}" if k == 1 else f"G_{k - 1} {TIMES} (1 + {r})"
         if formula != want:
             self.fail(f"{where}: formula {formula!r}, want {want!r}")
+            shown[k] = None
             return
         once = ref_wide.round_ratio(exact[k].numerator, exact[k].denominator)
         self.recomputed += 1
@@ -228,6 +231,11 @@ class Check:
         index, root = divisor_parts(divisor)
         self.recomputed += 1
         once = rounded(amount, exact[index or 0], root)
+        if once == ref_wide.BELOW:
+            # R7: 0, its limit, and the label says so.
+            once = "0"
+            if "below the decimal precision" not in note:
+                self.fail(f"{where}: below the precision, but the label reads {note!r}")
         if value != once:
             self.fail(f"{where}: shows {value}, the formula recomputed exactly gives {once}")
         growth = shown[index] if index is not None else None
@@ -273,7 +281,7 @@ def test_d24_recomputation_of_the_chain_on_seeded_curves() -> None:
         j = rng.randint(-1, 3)
         target = BOUNDARY * Fraction(10) ** j * (1 + Fraction(rng.randint(-50, 50), 10**27))
         r2 = text(Fraction(round((target / (1 + r1) - 1) * 10**28), 10**28))
-        rates = [str(r1), r2] + [rate(rng, 1, 2000, 4) for _ in range(rng.randint(0, 4))]
+        rates = [text(r1), r2] + [rate(rng, 1, 2000, 4) for _ in range(rng.randint(0, 4))]
         growth = Fraction(1)
         flows = []
         for r in rates:

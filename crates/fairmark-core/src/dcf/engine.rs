@@ -2244,11 +2244,11 @@ fn run_pass(
     // factor the present value of 1 of the same factor, both rounded once (R6, R8): no factor
     // is rounded first and none leaves the range, so no flow is multiplied by a discount factor.
     let projected = project(ex, &stages, input.base_flow)?;
-    let (factors, g_n) = period_curve(&rates, period_timing(input.timing))?;
+    let mut curve = period_curve(&rates, period_timing(input.timing))?;
     let mut periods = Vec::with_capacity(n);
     let mut pv_explicit = Decimal::ZERO;
     let mut blocks = BuildingBlocks::default();
-    for (k, (p, (rate, factor))) in projected.iter().zip(rates.iter().zip(&factors)).enumerate() {
+    for (k, (p, rate)) in projected.iter().zip(&rates).enumerate() {
         let period = k as u32 + 1;
         ex.step(
             format!("Period {period}: discount rate"),
@@ -2271,11 +2271,8 @@ fn run_pass(
                 *rate,
             );
         }
-        let df = shared::discount_factor(factor)?;
-        shared::step(ex, format!("Period {period}: discount factor"), &df);
-        let pv = shared::present_value(p.flow, factor)?;
-        shared::step(ex, format!("Period {period}: present value"), &pv);
-        blocks = blocks.and(shared::blocks(factor));
+        let (df, pv) = curve.discount(ex, k, p.flow)?;
+        blocks = blocks.and(shared::blocks(&curve.factors()[k]));
         pv_explicit = add(pv_explicit, pv.value)?;
         periods.push(PeriodRow {
             period,
@@ -2302,6 +2299,7 @@ fn run_pass(
              value of 1 of the same factor"
         }
     });
+    curve.convention(ex);
     blocks.report(ex);
     ex.step(
         "Present value of the explicit flows",
@@ -2347,7 +2345,7 @@ fn run_pass(
             last_flow: last.flow,
             last_growth: last.growth,
             periods: n,
-            g_n: &g_n,
+            g_n: curve.end(),
             converted_with: used.terminal_converted_with.as_deref(),
         },
     )?;

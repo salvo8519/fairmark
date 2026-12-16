@@ -216,6 +216,189 @@ pub(crate) fn step(ex: &mut Explain, label: impl Into<String>, pv: &Reported) {
     ex.step(label, pv.formula.clone(), pv.value);
 }
 
+/// Where the flow of a period of a curve falls (SPEC-0002 R5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FlowTime {
+    /// At the end of the period: flow k divides by `G_k`.
+    End,
+    /// At the beginning of the period: flow k divides by `G_(k−1)`.
+    Beginning,
+    /// In the middle of the period: flow k divides by `G_(k−1) × (1 + r_k)^0.5` (rule 3).
+    Mid,
+}
+
+/// The note of a cumulative growth below the precision (SPEC-0015 decision D24): the value
+/// shown is 0, its limit (R7), and nothing divides by it.
+const GROWTH_BELOW_PRECISION: &str =
+    "below the decimal precision (10^-28): kept exact, the value shown is 0, its limit";
+
+/// The note of a cumulative growth beyond the decimal range (decision D24): the value shown
+/// is the largest decimal, a lower bound, and nothing divides by it.
+const GROWTH_BEYOND_RANGE: &str = "beyond the decimal range, about 7.9 × 10^28: kept exact, the \
+     value shown is the largest decimal";
+
+/// The line of `explain.conventions` of a curve in chain form (SPEC-0015 R9, decision D24):
+/// what the steps are and what recomputing them gives.
+const CHAIN_CONVENTION: &str = "explain of the curve in chain form: G_k = G_(k−1) × (1 + r_k) is \
+     the cumulative growth to the end of period k, shown rounded once from its exact value; \
+     every discount factor and present value divides by the exact G, so recomputing the \
+     formulas exactly gives every value shown, and recomputing a step from the rounded values \
+     it refers to gives its value within 0.5 + max(5, 4 / G) units of its last digit, G being \
+     the value shown that it divides or multiplies by (5.5 units when G is at least 0.8); a G \
+     beyond the decimal range or below the precision is kept exact and its step says so";
+
+/// A curve of period rates: the compounding factor of the flow of each period and its
+/// explain (SPEC-0015 R5, R9, rule 3, decision D24).
+///
+/// The factor of period k is `G_k = Π_{i ≤ k} (1 + r_i)` at the end of the period,
+/// `G_(k−1)` at its beginning and `G_(k−1) × (1 + r_k)^0.5` at mid period, each held exactly
+/// (rule 1). When the rates are not all equal the explain is a chain, linear in the horizon:
+/// one step for each cumulative growth `G_k = G_(k−1) × (1 + r_k)`, its value rounded once
+/// from the exact product, and the discount factor and the present value of each flow divided
+/// by a `G`. Every value is computed from the exact factor and rounded once (rule 7), so the
+/// rounded `G` shown never enters a value. With one rate for every period the explain keeps
+/// the power of the base, `(1 + r)^k`, which is short at every horizon.
+pub(crate) struct Curve {
+    rates: Vec<Decimal>,
+    time: FlowTime,
+    /// `G_k` for k = 1 to n.
+    growths: Vec<CompoundingFactor>,
+    /// The compounding factor of the flow of each period.
+    flows: Vec<CompoundingFactor>,
+    /// `G_n`, or 1 for a curve without periods.
+    end: CompoundingFactor,
+    /// The rates are not all equal: the explain is a chain.
+    chained: bool,
+    /// For each `G_k` written so far, whether its step shows its value (`false`: kept exact).
+    shown: Vec<bool>,
+}
+
+impl Curve {
+    /// The curve of `rates` with the flows at `time`. `FM-E003` for a rate at or below -1.
+    pub(crate) fn new(rates: &[Decimal], time: FlowTime) -> Result<Self> {
+        let mut end = CompoundingFactor::one();
+        let mut growths = Vec::with_capacity(rates.len());
+        let mut flows = Vec::with_capacity(rates.len());
+        for r in rates {
+            let start = end;
+            end = start.then(*r)?;
+            flows.push(match time {
+                FlowTime::End => end.clone(),
+                FlowTime::Beginning => start,
+                FlowTime::Mid => start.half_period(*r)?,
+            });
+            growths.push(end.clone());
+        }
+        Ok(Self {
+            rates: rates.to_vec(),
+            time,
+            growths,
+            flows,
+            end,
+            chained: rates.windows(2).any(|pair| pair[0] != pair[1]),
+            shown: Vec::with_capacity(rates.len()),
+        })
+    }
+
+    /// The compounding factor of the flow of each period.
+    pub(crate) fn factors(&self) -> &[CompoundingFactor] {
+        &self.flows
+    }
+
+    /// `G_n`, the factor at the end of the last period.
+    pub(crate) fn end(&self) -> &CompoundingFactor {
+        &self.end
+    }
+
+    /// Writes the line of `explain.conventions` of a chain (decision D24); nothing with one
+    /// rate for every period.
+    pub(crate) fn convention(&self, ex: &mut Explain) {
+        if self.chained {
+            ex.convention(CHAIN_CONVENTION);
+        }
+    }
+
+    /// The discount factor and the present value of `amount`, the flow of period `k + 1`,
+    /// with their explain steps `Period k: discount factor` and `Period k: present value`
+    /// (R8, R9), each the present value of the shared function on the exact factor. In a
+    /// chain the step of the cumulative growth that the flow divides by comes first, and the
+    /// step of `G_k` follows the flow of period k when the next flow divides by it.
+    pub(crate) fn discount(
+        &mut self,
+        ex: &mut Explain,
+        k: usize,
+        amount: Decimal,
+    ) -> Result<(Reported, Reported)> {
+        let period = k + 1;
+        let factor = &self.flows[k];
+        if !self.chained {
+            let df = discount_factor(factor)?;
+            step(ex, format!("Period {period}: discount factor"), &df);
+            let pv = present_value(amount, factor)?;
+            step(ex, format!("Period {period}: present value"), &pv);
+            return Ok((df, pv));
+        }
+        if self.time == FlowTime::End {
+            self.growth_step(ex, k);
+        }
+        let rate = text(self.rates[k]);
+        let (divisor, growth) = match (self.time, period) {
+            (FlowTime::End, _) => (format!("G_{period}"), Some(period)),
+            (FlowTime::Beginning, 1) => ("1".to_owned(), None),
+            (FlowTime::Beginning, _) => (format!("G_{}", period - 1), Some(period - 1)),
+            (FlowTime::Mid, 1) => (format!("(1 + {rate})^0.5"), None),
+            (FlowTime::Mid, _) => (
+                format!("[G_{} × (1 + {rate})^0.5]", period - 1),
+                Some(period - 1),
+            ),
+        };
+        // A step that divides by a G kept exact says so: it never reads as a division by the
+        // 0 or the largest decimal that the step of that G shows.
+        let note = match growth {
+            Some(g) if !self.shown[g - 1] => format!(" (divided by the exact G_{g})"),
+            _ => String::new(),
+        };
+        let factor = &self.flows[k];
+        let df = present_value_over(Decimal::ONE, factor, divisor.clone())?;
+        step(ex, format!("Period {period}: discount factor{note}"), &df);
+        let pv = present_value_over(amount, factor, divisor)?;
+        step(ex, format!("Period {period}: present value{note}"), &pv);
+        if self.time != FlowTime::End && period < self.flows.len() {
+            self.growth_step(ex, k);
+        }
+        Ok((df, pv))
+    }
+
+    /// The step of `G_(k+1)`: its formula refers to the step before it, its value is the exact
+    /// growth rounded once; beyond the range or below the precision it is kept exact and the
+    /// step says so.
+    fn growth_step(&mut self, ex: &mut Explain, k: usize) {
+        let g = k + 1;
+        let rate = text(self.rates[k]);
+        let formula = if g == 1 {
+            format!("1 + {rate}")
+        } else {
+            format!("G_{} × (1 + {rate})", g - 1)
+        };
+        let label = format!("Period {g}: cumulative growth G_{g}");
+        let (label, value, shown) = match growth_rounded(&self.growths[k]) {
+            Rounded::Value(value) => (label, value, true),
+            Rounded::BelowPrecision => (
+                format!("{label} ({GROWTH_BELOW_PRECISION})"),
+                Decimal::ZERO,
+                false,
+            ),
+            Rounded::BeyondRange => (
+                format!("{label} ({GROWTH_BEYOND_RANGE})"),
+                Decimal::MAX,
+                false,
+            ),
+        };
+        ex.step(label, formula, value);
+        self.shown.push(shown);
+    }
+}
+
 /// One power of a period base: `(1 + r)`, `(1 + r)^n`, `(1 + r / m)^n`.
 fn power_text(power: &PowerOfBase) -> String {
     let base = match power.periods_per_year {
