@@ -391,3 +391,85 @@ fn ac21_loan_form_a_at_a_continuous_rate_of_minus_65_names_the_rate() {
         assert_eq!(r["errors"].as_array().unwrap().len(), 1, "{method}: {r:#}");
     }
 }
+
+// ------------------------------------------- SPEC-0015 decision D19: growth beyond the range
+
+/// The largest rates whose growth over one year a decimal can hold, independent of the
+/// engine: Python `decimal` at 80 digits, with the largest decimal M = 79228162514264337593543950335
+/// (2^96 − 1).
+/// - Continuous: ln M = 66.5421293337547497040542836599723..., and the growth of the next
+///   decimal up, 66.542129333754749704054283660, exceeds M + 0.5 (ln(M + 0.5) =
+///   66.5421293337547497040542836599786...), so it is beyond the range.
+/// - Monthly: 12 × (M^(1/12) − 1) = 3059.99999999999999999999999999677...; the next decimal
+///   up, 3060, has the growth 256^12 = 2^96 = M + 1, beyond the range.
+const LARGEST_CONTINUOUS: &str = "66.542129333754749704054283659";
+const LARGEST_CONTINUOUS_NEXT: &str = "66.542129333754749704054283660";
+const LARGEST_MONTHLY: &str = "3059.9999999999999999999999999";
+const LARGEST_MONTHLY_NEXT: &str = "3060";
+
+/// The `expected` of decision D19 for the largest rate `largest`.
+fn growth_beyond_range_expected(largest: &str) -> String {
+    format!("a rate of at most {largest}, whose growth over one year is at most about 7.9 × 10^28")
+}
+
+/// The report of decision D19: the report of the lower bound (R4) for a growth over one year
+/// beyond the decimal range, with the largest rate in `expected` and the condition in the fix.
+fn assert_growth_beyond_range(r: &Value, rate: &str, largest: &str, growth: &str) {
+    assert_precision_report(
+        r,
+        ["/rate", "/from"],
+        &growth_beyond_range_expected(largest),
+        &[
+            &format!("`/rate` is {rate}"),
+            &format!("its growth over one year, {growth}, exceeds the decimal range"),
+        ],
+        &[
+            "lower the rate",
+            &format!("at most {largest}"),
+            &format!("{growth}, must be at most about 7.9 × 10^28"),
+        ],
+    );
+}
+
+/// Decision D19: a continuous rate whose growth e^rate exceeds the decimal range names the
+/// largest rate that is converted, ln M, computed by the engine, for every target.
+#[test]
+fn d19_rates_convert_names_the_largest_continuous_rate() {
+    for rate in ["1000000", LARGEST_CONTINUOUS_NEXT] {
+        for to in ["annual", "monthly"] {
+            let r = report(
+                "rates.convert",
+                &json!({"rate": rate, "from": "continuous", "to": to}),
+            );
+            assert_growth_beyond_range(&r, rate, LARGEST_CONTINUOUS, "e^rate");
+            assert!(
+                r["fix"].as_str().unwrap().contains("natural logarithm"),
+                "{r:#}"
+            );
+        }
+    }
+    // The largest rate itself is converted.
+    run(
+        "rates.convert",
+        &json!({"rate": LARGEST_CONTINUOUS, "from": "continuous", "to": "monthly"}).to_string(),
+    )
+    .expect("the largest continuous rate is converted");
+}
+
+/// Decision D19 for a periodic rate: (1 + rate / 12)^12 beyond the range names
+/// 12 × (M^(1/12) − 1), computed by the engine.
+#[test]
+fn d19_rates_convert_names_the_largest_monthly_rate() {
+    for rate in ["10000", LARGEST_MONTHLY_NEXT] {
+        let r = report(
+            "rates.convert",
+            &json!({"rate": rate, "from": "monthly", "to": "annual"}),
+        );
+        assert_growth_beyond_range(&r, rate, LARGEST_MONTHLY, "(1 + rate / 12)^12");
+    }
+    run(
+        "rates.convert",
+        &json!({"rate": LARGEST_MONTHLY, "from": "monthly", "to": "annual"}).to_string(),
+    )
+    .expect("the largest monthly rate is converted");
+}
