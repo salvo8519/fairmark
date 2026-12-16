@@ -5914,4 +5914,42 @@ On the engine of the T10 commit (`maturin develop --release`):
   method in 57 iterations; before T10 it returned `FM-E005`, because the slope computed as a
   discount factor at t + 1 rounded to 0. The fixture of `FM-E005` of `tvm.irr`
   (`tests/fixtures/codes_coverage.yaml`) is now the input of SPEC-0015 R3, -100 and 0.5.
-- The year fraction of a dated flow: see question Q8 of the spec.
+- The year fraction of a dated flow: see question Q8 of the spec, answered by decision D23
+  (next section).
+
+## Decisions D22 and D23
+
+Written by hand by the `core-engineer` on 2026-12-16. The same agent wrote the code and the
+tests of D22 and D23 and the measurements below; the tests of decision D8 that D23 makes pass
+were written by the `test-engineer` in T7b. The independent check is the numerical audit of
+T20.
+
+### Gate G1
+
+On the engine of the D23 commit (`maturin develop --release`), `golden_impact.py compare`
+reports 700 golden files and 0 that stop the work: no value of a golden file outside its
+tolerance, no error of a golden file changed. D22 moves no golden value: no golden file has
+the same compounding on both sides beyond the range. D23 moves the values of dated flows at
+fractional times by a few units of the last place, all inside their tolerance or not
+asserted: `tvm.xnpv` 43 values (at most 14 units, `four-monthly-compounding`, `/xnpv`, as
+after T10; per flow at most 4 units), `tvm.xirr` 6 values (at most 24 units of the 28th
+place, `thirty-360-same-time`, `/xirr`, tolerance 10^-19; 7 units after T10). The Rust and
+Python runners fail on the same 8 files as after T10, all added by this branch and waiting
+for T12 and T13; no file of `main` fails.
+
+### Cost of decision D18
+
+`d18_cost_of_one_thousand_dated_flows` of `tests/dated_year_fraction.rs`, release build, the
+method run with its explain, shortest of five runs, same machine (two cores):
+
+| Method, 1,000 dated flows | Before D23 | After D23 |
+| --- | --- | --- |
+| `tvm.xnpv`, monthly compounding | 35 ms | 34 ms |
+| `tvm.xnpv`, continuous compounding | 28 ms to 36 ms | 33 ms to 34 ms |
+| `tvm.xirr`, monthly compounding | 2.0 s to 2.2 s | 2.2 s |
+| `tvm.xirr`, continuous compounding | 2.1 s | 2.1 s to 2.2 s |
+
+The exact ratio costs nothing measurable: the exponent of a factor is formed from two small
+integers instead of a decimal of 28 places, and the exponential of `wide.rs` costs the same.
+The time of `tvm.xirr` is that of the solver, which evaluates the 1,000 flows at every iterate
+and at the points of its grid; it was not changed by D23.

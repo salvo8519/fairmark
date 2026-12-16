@@ -443,7 +443,7 @@ first by the `test-engineer` and failing, then the code. Each task from T8g on e
   Gate G1 and the growth beyond the range: `golden-impact.md`, "T9, rate domains and
   `rates.convert` version 3". `rates.convert` is version 3; `tvm.xirr` is not bumped (T10).
   Open: the Italian prose of `errors.md` is stale until T16.
-- [ ] T10 Present values of `tvm` through the shared function [R5 to R10; AC4, AC6 to AC9, AC11,
+- [x] T10 Present values of `tvm` through the shared function [R5 to R10; AC4, AC6 to AC9, AC11,
   AC12].
   Files: `crates/fairmark-core/src/tvm.rs` (`npv`, `npv_raw`, `check_npv`, `present_value`,
   `period_discount_factors`, `xnpv`, `check_xnpv`, `dated_npv`, `irr`, `xirr`),
@@ -479,6 +479,16 @@ first by the `test-engineer` and failing, then the code. Each task from T8g on e
   periods takes 12.6 units in release mode against the recorded 30 (2.0 s), 15.7 against 41 in
   the test profile, no margin; the guard of `analysis_budget.rs` now times the method. Gate
   G1: `golden-impact.md`, "T10".
+  Closed (2026-12-16, after decisions D22 and D23): Q8 was answered by D23, option (b). The
+  factor of a dated flow takes the exact ratio of the day count (`YearRatio`,
+  `Basis::factor_of_ratio`, `DayCount::year_fraction_exact`), and `explain` writes that ratio
+  in every factor. `test_d8_bound_of_fractional_times`, `test_d8_bound_of_continuous_compounding`
+  and `test_d8_accuracy_of_the_series_of_wide` pass against the exact day count; the tests of
+  `tests/dated_year_fraction.rs` assert the text. `test_d8_bound_of_mid_period_timing` fails on
+  its `dcf.fcff` half only, which is T11. Q7 was answered by D22, applied in `rates.convert`
+  version 3 (no further bump). The cost of D18 did not move (`golden-impact.md`, "Decisions D22
+  and D23"); gate G1 holds. Ticked under the rule of 2026-12-16: the done condition holds and
+  `uv run just lint` and `uv run just check-generated` pass.
 - [ ] T11 DCF engine and debt service through the shared function [R5, R6; AC6, AC7]. After T10.
   Files: `crates/fairmark-core/src/dcf/engine.rs`, `crates/fairmark-core/src/dcf/terminal.rs`,
   `crates/fairmark-core/src/dcf/fcff.rs`, `crates/fairmark-core/src/dcf/fcfe.rs`,
@@ -494,6 +504,14 @@ first by the `test-engineer` and failing, then the code. Each task from T8g on e
   versions `dcf.fcff` 5, `dcf.fcfe` 3, `ratios.debt_service` 5, with one trailer each.
 - [ ] T12 Annuity and future value [R11 to R14; AC13 to AC16; D1, D2, D6]. After the answer to
   Q6 (gate G5).
+  Note (2026-12-16, decision D22): `rates.convert` is the first method with an `out_of_range`
+  entry, so the diagnostics part of this task is done with D22: `ReasonCode::OutOfRange`, the
+  field `inputs_to_change_pointers` with `skip_serializing_if`, `NotComputed::out_of_range`,
+  `nested`, the field in `not_computed.rs` and `ratios/mod.rs`, the docstring of `_core.py`,
+  the reason codes of `docs/en/concepts/audit-trail.md`, and `schemas/envelope/v2.json`
+  regenerated (`spec_0015_envelope_stays_at_version_two_with_additive_changes` passes). T12
+  keeps the annuity and the future value and uses that constructor; it does not repeat the
+  diagnostics part.
   Files: `crates/fairmark-core/src/tvm.rs` (`annuity_factor`, `accumulation`, `annuity`,
   `future_value`, `level_factor_steps`), `crates/fairmark-core/src/diagnostics.rs`
   (`ReasonCode::OutOfRange`, the field `inputs_to_change_pointers` with
