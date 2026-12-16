@@ -14,13 +14,15 @@ use rust_decimal::Decimal;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::error::{growth_below_precision, rate_field, FairmarkError, Result};
+use crate::error::{
+    growth_below_precision, growth_beyond_range, rate_field, FairmarkError, Result,
+};
 use crate::explain::Explain;
 use crate::frequency::Frequency;
 use crate::method::Method;
 use crate::num;
 use crate::present_value::{self, CompoundingFactor};
-use crate::wide::{self, Exact, Expression, Rational, Series};
+use crate::wide::{self, Exact, Expression, Rational, Rounded, Series};
 
 // The periodic values take their periods a year from the named frequencies of the engine
 // (`frequency::Frequency`, SPEC-0010 R20).
@@ -333,17 +335,63 @@ pub fn equivalent_rate(rate: Decimal, from: Compounding, to: Compounding) -> Res
     rate_with_growth(conversion_growth(rate, from, to)?, to)
 }
 
+/// The growth over one year of `rate` with `from` compounding, as the one rounding gives it.
+/// A growth beyond the decimal range is `FM-E008` at the rate, naming the largest rate with
+/// `from` compounding whose growth a decimal holds (SPEC-0015 decision D19); a growth below
+/// the precision is left to the caller.
+fn growth_over_one_year(rate: Decimal, from: Compounding) -> Result<Rounded> {
+    let factor = CompoundingFactor::dated(rate, from.per_year(), Decimal::ONE)?;
+    match present_value::growth_rounded(&factor) {
+        Rounded::BeyondRange => Err(growth_beyond_range(
+            rate,
+            from,
+            largest_convertible_rate(from)?,
+        )),
+        rounded => Ok(rounded),
+    }
+}
+
+/// How many decimals next to each other [`largest_convertible_rate`] tries, from one unit of
+/// the last place above its candidate down to two units below it.
+const LARGEST_RATE_CANDIDATES: i64 = 4;
+
+/// The largest rate with `from` compounding whose growth over one year a decimal holds
+/// (SPEC-0015 decision D19), computed by the engine and never written by hand.
+///
+/// The candidate is the rate whose growth is the largest decimal, `M = 2^96 − 1`:
+/// `M − 1`, `m × (M^(1/m) − 1)` or `ln M` ([`rate_with_growth`]), within one unit of the last
+/// representable digit of the exact bound. The growth itself is within one unit of its
+/// exact value. The boundary between the rates whose growth is a decimal and those whose
+/// growth is beyond the range therefore lies within the four decimals next to each other
+/// from one unit above the candidate down to two units below it; they are tried from the
+/// top, and the first whose growth is not beyond the range is returned. A fixed number of
+/// trials, no loop on a remainder (constitution I).
+pub(crate) fn largest_convertible_rate(from: Compounding) -> Result<Decimal> {
+    let candidate = rate_with_growth(Decimal::MAX, from)?;
+    let unit = num::unit_in_the_last_place(candidate);
+    for units in (2 - LARGEST_RATE_CANDIDATES..=1).rev() {
+        let rate = num::add(candidate, num::mul(unit, Decimal::from(units))?)?;
+        let factor = CompoundingFactor::dated(rate, from.per_year(), Decimal::ONE)?;
+        if present_value::growth_rounded(&factor) != Rounded::BeyondRange {
+            return Ok(rate);
+        }
+    }
+    Err(FairmarkError::Internal(
+        "no rate next to the bound of the growth is convertible",
+    ))
+}
+
 /// The growth over one year of `rate`, given with `from` compounding to a conversion to `to`
 /// (SPEC-0015 R4, decision D3). A growth that is 0 as a decimal, whether its exact value
 /// rounds to 0 or is too small for the exponential, is refused before any target rate is
 /// computed: no target rate could stand for it, and `g − 1` would return the bound of the
-/// target domain only through the finite precision. A growth of 10^-28 or more is converted.
+/// target domain only through the finite precision. A growth of 10^-28 or more is converted;
+/// a growth beyond the decimal range is refused with the largest convertible rate (D19).
 fn conversion_growth(rate: Decimal, from: Compounding, to: Compounding) -> Result<Decimal> {
-    let g = growth_factor(rate, from, Decimal::ONE)?;
-    if g.is_zero() {
-        return Err(growth_below_precision(rate, from, to));
+    match growth_over_one_year(rate, from)? {
+        Rounded::Value(g) if !g.is_zero() => Ok(g),
+        _ => Err(growth_below_precision(rate, from, to)),
     }
-    Ok(g)
 }
 
 /// The rate with compounding `to` whose growth over one year is `g`, a growth above zero.
@@ -421,8 +469,12 @@ pub fn convert(input: &ConvertInput) -> Result<(ConvertOutput, Explain)> {
         rate_field("/rate", input.from.per_year())(e).between(["/rate", "/from"])
     };
     let (g, below_precision) = if input.from == input.to {
-        // No conversion: the rate is returned as given, and its growth is reported.
-        growth(input.rate, input.from, Decimal::ONE).map_err(at_rate)?
+        // No conversion: the rate is returned as given, and its growth is reported; a growth
+        // beyond the range has the report of a conversion (decision D19).
+        match growth_over_one_year(input.rate, input.from).map_err(at_rate)? {
+            Rounded::Value(g) => (g, false),
+            _ => (Decimal::ZERO, true),
+        }
     } else {
         (
             conversion_growth(input.rate, input.from, input.to).map_err(at_rate)?,

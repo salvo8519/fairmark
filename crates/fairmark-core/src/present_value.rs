@@ -131,6 +131,13 @@ pub(crate) fn growth(factor: &CompoundingFactor) -> Result<(Decimal, bool)> {
     )
 }
 
+/// The growth of one unit over `factor` as the one rounding gives it: a value, below the
+/// precision, or beyond the range. For a caller that reports each outcome itself
+/// (`rates.convert`, SPEC-0015 R4 and decision D19); same number as [`growth`].
+pub(crate) fn growth_rounded(factor: &CompoundingFactor) -> Rounded {
+    arithmetic::compounded(Decimal::ONE, factor).rounded
+}
+
 /// The present value of `amount` alone, without the text of its formula: for the sums a
 /// solver evaluates many times. Same number as [`present_value`], by the same function.
 pub(crate) fn value(amount: Decimal, factor: &CompoundingFactor) -> Result<Decimal> {

@@ -398,12 +398,12 @@ fn ac21_loan_form_a_at_a_continuous_rate_of_minus_65_names_the_rate() {
 /// engine: Python `decimal` at 80 digits, with the largest decimal M = 79228162514264337593543950335
 /// (2^96 − 1).
 /// - Continuous: ln M = 66.5421293337547497040542836599723..., and the growth of the next
-///   decimal up, 66.542129333754749704054283660, exceeds M + 0.5 (ln(M + 0.5) =
+///   decimal up, 66.54212933375474970405428366 in canonical text, exceeds M + 0.5 (ln(M + 0.5) =
 ///   66.5421293337547497040542836599786...), so it is beyond the range.
 /// - Monthly: 12 × (M^(1/12) − 1) = 3059.99999999999999999999999999677...; the next decimal
 ///   up, 3060, has the growth 256^12 = 2^96 = M + 1, beyond the range.
 const LARGEST_CONTINUOUS: &str = "66.542129333754749704054283659";
-const LARGEST_CONTINUOUS_NEXT: &str = "66.542129333754749704054283660";
+const LARGEST_CONTINUOUS_NEXT: &str = "66.54212933375474970405428366";
 const LARGEST_MONTHLY: &str = "3059.9999999999999999999999999";
 const LARGEST_MONTHLY_NEXT: &str = "3060";
 

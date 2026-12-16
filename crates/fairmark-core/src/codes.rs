@@ -267,11 +267,12 @@ pub const CATALOGUE: &[CodeEntry] = &[
             field in `pointers` when given): a compounded rate within m × 10^-28 of -m, whose \
             base 1 + rate / m is below the precision of a decimal (28 decimal places), or a \
             rate given to a conversion whose growth over one year is 0 as a decimal (below \
-            10^-28), for which no equivalent rate can be represented",
+            10^-28), for which no equivalent rate can be represented, or exceeds the decimal \
+            range, when `expected` states the largest rate that is converted",
         reasons: &[Reason::Range],
         fix: "Check the units and magnitudes of the inputs: rates are decimal fractions and \
             amounts are in currency units; a decimal holds at most about 7.9 × 10^28. For an \
-            error located at a rate, raise that rate as its `expected` and `fix` state",
+            error located at a rate, change that rate as its `expected` and `fix` state",
         methods: methods!(every),
         unobserved: &[
             ("dates.schedule", DATE_ARITHMETIC),

@@ -203,10 +203,11 @@ codes raised during the computation (`FM-E005`, `FM-E008`, `FM-E011` to `FM-E014
 analysis pointer (`/variable`, `/output`, `/outputs/k`, an override `pointer`).
 
 **A rate that a decimal cannot hold (`FM-E008` at the rate).** A rate inside its domain can
-still be too close to its bound for a decimal, which holds 28 decimal places. Two conditions
-give an `FM-E008` with `reason` `range`, `pointer` the rate given, and its compounding field
-(`/from`, `/compounding`) in `pointers` when it was given; `expected` and `fix` state the rate
-that is accepted:
+still be too close to its bound for a decimal, which holds 28 decimal places, or so large that
+its growth over one year exceeds the largest decimal. Three conditions give an `FM-E008` with
+`reason` `range`, `pointer` the rate given, and its compounding field (`/from`,
+`/compounding`) in `pointers` when it was given; `expected` and `fix` state the rate that is
+accepted:
 
 - the base of a compounded rate: with m compounding periods a year the rate is greater than
   -m, as its domain requires, but `1 + rate / m` rounds to 0 (a rate within about
@@ -218,7 +219,13 @@ that is accepted:
   represented: returning one would reach the bound of its domain only through the finite
   precision. `expected` is `a rate whose growth over one year is at least 10^-28`; a growth
   of 10^-28 or more is converted (a continuous rate of -65). The loans never return
-  `FM-E012` for it.
+  `FM-E012` for it;
+- the growth over one year of a rate given to a conversion exceeds the decimal range, about
+  7.9 × 10^28: a continuous rate above ln(7.9 × 10^28), about 66.54, or a monthly rate above
+  12 × ((7.9 × 10^28)^(1/12) − 1), about 3060. `expected` states the largest rate with the same
+  compounding that is converted, computed by the engine, for example `a rate of at most
+  66.542129333754749704054283659, whose growth over one year is at most about 7.9 × 10^28`;
+  the fix names the growth, `e^rate` or `(1 + rate / m)^m`, and the bound it sets on the rate.
 
 ```json
 {"code": "FM-E008",
@@ -287,7 +294,7 @@ Codes are never reused or renumbered.
 | `FM-E005` | IRR or XIRR solver did not converge; the message names the solver | `null` | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `tvm.irr`, `tvm.xirr` | The rate may lie outside the decimal range or far from `guess`: give a `guess` near the expected rate | 0.1.0-alpha.1 |
 | `FM-E006` | `cash_flows` has no positive or no negative amount | `sign` | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `tvm.irr`, `tvm.mirr`, `tvm.xirr` | IRR, XIRR and MIRR need both outflows and inflows | 0.1.0-alpha.1 |
 | `FM-E007` | Unknown method or tool | `enum` | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado` | Use one of the method ids in `expected` (`fairmark methods`, `fm.methods()`) | 0.1.0-alpha.1 |
-| `FM-E008` | Arithmetic overflow: a value beyond the range of a decimal (about 7.9 × 10^28), or a rate inside its domain that a decimal cannot hold; then the error is located at the rate (`reason` `range`, `pointer` the rate given, its compounding field in `pointers` when given): a compounded rate within m × 10^-28 of -m, whose base 1 + rate / m is below the precision of a decimal (28 decimal places), or a rate given to a conversion whose growth over one year is 0 as a decimal (below 10^-28), for which no equivalent rate can be represented | `range` | every method | Check the units and magnitudes of the inputs: rates are decimal fractions and amounts are in currency units; a decimal holds at most about 7.9 × 10^28. For an error located at a rate, raise that rate as its `expected` and `fix` state | 0.1.0-alpha.1 |
+| `FM-E008` | Arithmetic overflow: a value beyond the range of a decimal (about 7.9 × 10^28), or a rate inside its domain that a decimal cannot hold; then the error is located at the rate (`reason` `range`, `pointer` the rate given, its compounding field in `pointers` when given): a compounded rate within m × 10^-28 of -m, whose base 1 + rate / m is below the precision of a decimal (28 decimal places), or a rate given to a conversion whose growth over one year is 0 as a decimal (below 10^-28), for which no equivalent rate can be represented, or exceeds the decimal range, when `expected` states the largest rate that is converted | `range` | every method | Check the units and magnitudes of the inputs: rates are decimal fractions and amounts are in currency units; a decimal holds at most about 7.9 × 10^28. For an error located at a rate, change that rate as its `expected` and `fix` state | 0.1.0-alpha.1 |
 | `FM-E009` | Invalid date: malformed, impossible (`2023-02-29`) or outside 1900-01-01 to 2199-12-31; a date read from the input is named by its JSON pointer, for example `/cash_flows/1/date`; a schedule (`dates.schedule`, or the `schedule` timeline of `series.project` at `/timeline/schedule/number_of_periods`) whose generated end date falls after 2199-12-31 is named at `/number_of_periods`, with the first date out of range and the last period that fits | `type`, `range` | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `dates.schedule`, `dates.year_fraction`, `ratios.covenants`, `series.project`, `statements.reorganise`, `tvm.xirr`, `tvm.xnpv` | Write dates as ISO 8601 `YYYY-MM-DD` within the supported range; for a schedule, give fewer periods or a shorter period length | 0.1.0-alpha.1 |
 | `FM-E010` | A cash flow is dated before the valuation date | `range` | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `tvm.xnpv` | Move the valuation date to or before the earliest flow, or omit it to use the earliest flow date | 0.1.0-alpha.1 |
 | `FM-E011` | No single rate can be isolated: more than one rate sets the present value to zero, a repeated root is possible, or the sign changes of the flows show that another rate exists; the message lists the intervals | `null` | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `tvm.irr`, `tvm.xirr` | The IRR is ambiguous: use `tvm.npv` at the cost of capital, or `tvm.mirr` with explicit rates | 0.1.0-alpha.1 |

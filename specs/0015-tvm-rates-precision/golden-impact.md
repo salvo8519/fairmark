@@ -5868,3 +5868,14 @@ The column "Before T9" is read from the code of T8g (`exp_of_product` and `pow` 
 The report now locates the rate because `rates.convert` names its fields for every error of
 the growth (the same mapping as R2 and R4); it states no limit and no fix, since no rule says
 which. A rule for it would be new scope for the maintainer.
+
+Closed by decision D19 (2026-12-16), measured on the engine of the commit that applies it:
+
+| Input | After D19 |
+| --- | --- |
+| continuous rate 1,000,000 to monthly or annual | `FM-E008`, `pointer` `/rate`, `pointers` `/rate`, `/from`, `reason` `range`, `expected` "a rate of at most 66.542129333754749704054283659, whose growth over one year is at most about 7.9 × 10^28", a fix that names `e^rate` and the natural logarithm |
+| monthly rate 10,000 to annual | the same report, `expected` "a rate of at most 3059.9999999999999999999999999, ..." and a fix that names `(1 + rate / 12)^12` |
+
+The largest rates are computed by the engine (`rates::largest_convertible_rate`) and agree
+with Python `decimal` at 80 digits (`tests/rate_errors.rs`, `d19_*`): the rate itself is
+converted, the next decimal up is refused. No golden file holds such an input.
