@@ -267,7 +267,7 @@ whether or not an existing golden case moves.
 | `loans.instalment` | 2 | 3 | R5 (present value of the balloon), R12 (annuity factor at negative rates) | numerical |
 | `loans.amortisation_schedule` | 2 | 3 | as `loans.instalment` (same level instalment) | numerical |
 | `loans.number_of_instalments` | 2 | 3 | D13, D15: the logarithm of `ln(1 + x) / x` moves to the wide arithmetic; R5: the division `P / (1 + i)` through the shared function; R1, R2, R4 for its error report (T8f: 3 values moved) | numerical |
-| `rates.convert` | 2 | 3 | R4: a boundary rate becomes an error (decision D3) | contract |
+| `rates.convert` | 2 | 3 | R4: a boundary rate becomes an error (decision D3); D20, D22: the same compounding is the identity and `annual_growth_factor` is nullable | contract; breaking output |
 | `tvm.mirr` | 2 | 3 | D13, D15: the root `ratio^(1/n)` moves to the wide arithmetic, its present values and compounded values to the shared function (T8f: 3 values moved) | numerical |
 | `series.project` | 2 | 3 | D13, D15: the whole powers and the conversion `CompoundRoot` move to the wide arithmetic (T8f: 136 values moved) | numerical |
 | `tvm.perpetuity`, `rates.real_nominal` | 2 | 2 | no change (see Scope) | none |
@@ -288,17 +288,21 @@ digit in each, and T8g moved all three to version 3 (decision D15); the rows and
 | Domain of a rate with m periods a year | $r > -m$, compared on the rate as read | the only rule | #203; SPEC-0002 decision on the guess; SPEC-0010 R21 |
 | Present value of an amount | amount divided by the compounding factor, in one shared function | the only computation | ECMA-376 NPV and XNPV definitions; SPEC-0001 (numerical audit, finding 1) |
 | Value below the decimal precision | 0, its limit, with an explain step | the only reading | ADR 0002; issue #282 |
+| Year fraction of a dated flow in its compounding factor | the exact ratio of the day count, raised in the wide arithmetic; the output `year_fraction` is that ratio rounded once to 28 places | the only reading | decision D23 |
 | Output beyond the decimal range | `FM-E008` naming the inputs and the limit; `future_value` of `tvm.annuity` not computed instead (decision D1) | the only reading | ADR 0014 G2 and G5; SPEC-0012 R5 |
 
 No new input parameter: every convention above is fixed and reported.
 
 ## Computability, defaults and checks
-Only `tvm.annuity` can gain an output not computed (decision D1).
+Two outputs can be not computed: the future value of `tvm.annuity` (decision D1) and the
+annual growth factor of `rates.convert` with the same compounding on both sides (decision
+D22).
 
 | Output | Inputs it needs | When an input is missing or the value cannot be held | Checks it takes part in |
 | --- | --- | --- | --- |
 | `tvm.annuity` `/value/present_value`, `/value/factor` | `payment`, `rate`, `periods`, `timing`; `growth` (documented default 0, already in `meta.defaults_applied`) | a missing required input is `FM-E001`; beyond the decimal range `FM-E008` (R13) | none |
 | `tvm.annuity` `/value/future_value` | the present value and $(1 + r)^n$ | beyond the decimal range: `null`, listed in `not_computed` with `out_of_range` and `inputs_to_change_pointers` (R14, decisions D1 and D6); never zero | none |
+| `rates.convert` `/value/annual_growth_factor`, same compounding on both sides | `rate`, `from` | beyond the decimal range: `null`, listed in `not_computed` with `out_of_range` and `inputs_to_change_pointers` `["/rate", "/from"]` (decision D22); never zero; the rate is returned as given. Below the precision: 0 with the step of R7. With another compounding the growth is the base of the conversion and a growth beyond the range is `FM-E008` (D19) | none |
 | every other output of the methods above | unchanged | beyond the decimal range `FM-E008` (R13); below the decimal precision 0 with an explain step (R7) | unchanged |
 
 ## Acceptance criteria
@@ -646,22 +650,50 @@ solution that lets the analyst and the agent correct themselves, stable and scal
   rate as given, exactly, without computing a growth, and `explain` states one step "same
   compounding: the rate is unchanged". The step of R7 ("taken as 0") does not apply. R4 reads
   only for a change of compounding.
-  Open point (2026-12-16, task T10): the output `annual_growth_factor` is always present in
-  version 3 and is a growth; "without computing a growth" leaves it without a value. Whether it
-  becomes nullable (a breaking output change inside version 3, with a row in "Computability,
-  defaults and checks" and a `not_computed` entry) or keeps the growth computed for the output
-  only is not settled by the decision. D20 is applied once the maintainer answers.
+  Open point (2026-12-16, task T10), closed the same day by decision D22: the output
+  `annual_growth_factor` is always present in version 3 and is a growth; "without computing a
+  growth" left it without a value. D22 keeps the growth computed for that output only; the
+  rate is not derived from it.
 - **D21 — The `expected` of R19 is the text specific to R19:** "a periodic rate whose annuity
   factor is at most about 7.9 × 10^28", because it names the quantity the analyst can change.
   The test that asserts the `expected` of R13 for it (`tests/rate_errors.rs`,
   `ac21_loan_form_a_at_a_continuous_rate_of_minus_65_names_the_rate`) is corrected in task
   T13, where R19 is implemented.
+- **D22 — Same compounding in `rates.convert` version 3 (question Q7).** Taken on 2026-12-16
+  under the maintainer's rule: keep the precision promises of the value proposition; depart
+  only if stability or scalability is at risk; when undecided, the solution that lets the
+  analyst and the agent correct themselves. The rate is returned exactly as given (the
+  identity of D20). `annual_growth_factor` stays in the output and is computed as before, the
+  correctly rounded growth over one year, 0 with the step of R7 below the precision. When it
+  is not representable (beyond the decimal range), it follows the pattern decision D1 chose
+  for the annuity: the field is nullable in version 3, the value is `null`, and one
+  `diagnostics.not_computed` entry at `/value/annual_growth_factor` with reason code
+  `out_of_range` names the rate, the limit (the largest rate whose growth a decimal holds, as
+  computed for D19) and `inputs_to_change_pointers` `["/rate", "/from"]` (D2, D6), with one
+  line of `explain.conventions`; the rate result itself is not an error. Version 3 is not
+  released, so the nullable field is part of version 3 and needs no further bump. When the
+  compounding changes, D19 stays: the conversion is impossible and the report is `FM-E008`.
+- **D23 — Fractional times in `tvm.xnpv` and `tvm.xirr` (question Q8): option (b).** Taken on
+  2026-12-16 under the same rule. The discount factor uses the exact year fraction as the
+  rational number the day count defines (`days / 365` under Actual/365 (Fixed), `days / 360`
+  under Actual/360, the sum of the two fractions and the whole years under Actual/Actual
+  (ISDA), the adjusted day count over 360 under 30/360 and 30E/360), raised in the wide
+  arithmetic, so that the promise of D11 (within one unit of the last representable digit)
+  holds against the formula itself and not against a rounded input. The output
+  `year_fraction` stays the decimal rounded once to 28 places; `explain` writes the exponent
+  of every factor with that exact ratio (for example `(1 + 0.1)^(181 / 365)`), next to the
+  step that gives its decimal value, so whoever recomputes from `explain` uses the same exact
+  input. The tests of D8 measure against the exact day count, as they did. The cost of D18 is
+  measured before and after.
 
 ## Open questions
-- **Q7 (decision D20).** With the same compounding on both sides, what does
+Q7 and Q8 were answered on 2026-12-16 by decisions D22 and D23; they are kept below as the
+record of the options.
+
+- **Q7 (decision D20), answered by D22.** With the same compounding on both sides, what does
   `annual_growth_factor` hold when no growth is computed: `null` with a `not_computed` entry,
   or the growth computed for the output only? See D20.
-- **Q8 (task T10, 2026-12-16). Against which year fraction is the guarantee of a dated flow
+- **Q8 (task T10, 2026-12-16), answered by D23: option (b). Against which year fraction is the guarantee of a dated flow
   measured?** The engine computes the year fraction of a date as a decimal, rounded once to
   28 places, reports it (`year_fraction`) and substitutes it in the explain; the factor of
   class 3 is then within half a unit of the last place of the formula at that year fraction
@@ -698,3 +730,9 @@ solution that lets the analyst and the agent correct themselves, stable and scal
 - 2026-12-16: decisions D19 to D21 recorded by the orchestrator under the maintainer's standing
   criterion. Changed: R4 (it reads for a change of compounding only, decision D20). Added: Q7
   (the output of D20).
+- 2026-12-16: decisions D22 and D23 recorded by the orchestrator under the maintainer's rule
+  (keep the precision promises; depart only if stability or scalability is at risk; when
+  undecided, the solution that lets the analyst and the agent correct themselves). Q7 and Q8
+  closed. Changed: the table "Computability, defaults and checks" (the row of
+  `rates.convert`), the version table (the kind of `rates.convert`) and the conventions (the
+  year fraction of a dated flow).

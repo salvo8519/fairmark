@@ -356,7 +356,9 @@ are withdrawn: T4 measured that they do not keep R6 and R8.
    factor, the correctly rounded value for classes 1 and 2 and within one unit for class 3. It
    is computed once and used in every place that shows it (R8, decision D7).
 5. **Fractional times** (dated flows, exponent $m t$): the factor is $\exp(m t \ln(1 + r/m))$
-   in the fixed working width of class 3; a whole exponent is class 1.
+   in the fixed working width of class 3; a whole exponent is class 1. The time $t$ of a dated
+   flow is the exact ratio of its day count, never its rounded decimal (decision D23); the
+   explain writes it as that ratio.
 6. **Continuous compounding.** $\exp(r t)$ in the fixed working width; a value below the decimal
    precision is 0 with the R7 flag, a value beyond the range is the error of R13.
 7. **One rounding.** A present value is rounded once, by `Exact::round` or from the series
@@ -469,10 +471,10 @@ bump writes `schemas/<method>/v<N+1>.json` and `v<N+1>.output.json` with `uv run
 
 | Method | Bump | Task | Input | Output |
 | --- | --- | --- | --- | --- |
-| `rates.convert` | 2 to 3 | T9 | unchanged | unchanged; a boundary result becomes an error |
+| `rates.convert` | 2 to 3 | T9 | unchanged | breaking: `annual_growth_factor` nullable (decision D22, applied with T10); a boundary result becomes an error |
 | `tvm.npv` | 3 to 4 | T10 | unchanged | unchanged |
 | `tvm.present_value` | 2 to 3 | T10 | unchanged | unchanged |
-| `tvm.xnpv` | 2 to 3 | T10 | unchanged | unchanged |
+| `tvm.xnpv` | 2 to 3 | T10 | unchanged | unchanged; the description of `year_fraction` states that the factor uses the exact ratio (decision D23) |
 | `tvm.irr` | 4 to 5 | T10 | unchanged | unchanged |
 | `tvm.xirr` | 3 to 4 | T10 | unchanged | unchanged |
 | `dcf.fcff` | 4 to 5 | T11 | unchanged | unchanged |
@@ -775,10 +777,23 @@ they are decisions D5 to D14 of the spec.
 | ADR 0019 P6, the other callers | D13: one implementation; every caller of `ln`, `exp` and a fractional power moves, each a numerical change with its own bump; the list is shown to the maintainer first | call graph; "Schema changes"; T7c, T8g |
 | The known gap of `loans.instalment` at -65 | D14: fixed in this pull request; the report names the field and the fix | spec R19, AC21; section D; T7b, T13 |
 
+## Decisions of 2026-12-16
+Taken by the orchestrator under the maintainer's rule (keep the precision promises of the value
+proposition; depart only if stability or scalability is at risk; when undecided, the solution
+that lets the analyst and the agent correct themselves); they are decisions D22 and D23 of the
+spec.
+
+| Question | Decision | Where it is applied |
+| --- | --- | --- |
+| Q7 of the spec, `annual_growth_factor` with the same compounding | D22: the rate is returned as given; the growth is computed as before; beyond the range it is `null` with an `out_of_range` entry that names the rate, the limit and `["/rate", "/from"]`; another compounding stays `FM-E008` (D19) | `rates.rs` (`convert`); the diagnostics part of section D (reason code, field, constructor), done with D22 because `rates.convert` is its first user; T10 |
+| Q8 of the spec, the year fraction of a dated flow | D23: option (b), the factor takes the exact ratio of the day count; `explain` writes that ratio in every factor; the output `year_fraction` stays rounded | rule 5 of section B; `dates.rs` (the exact ratio), `present_value/arithmetic.rs` (`Basis::factor_at`), `tvm.rs` (`xnpv`, `xirr`); T10 |
+
 ## Open questions
 Q6 was answered by the maintainer on 2026-12-13: option (a), the whole factor is exact (decision
 D16). The methods of D13 were approved the same day (decision D15). The question is kept below
-as the record of the options.
+as the record of the options. Q7 and Q8, which the spec asked on 2026-12-16 and this plan did
+not list, were closed the same day by decisions D22 and D23 (section above): the spec keeps
+their record.
 
 - **Q6. Does the wide arithmetic compute the whole annuity factor and the accumulation, which
   removes the direct sum?** ADR 0019 names as class 1 "the product of the period bases, an
