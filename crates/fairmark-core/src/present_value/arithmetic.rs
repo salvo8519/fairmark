@@ -126,6 +126,16 @@ fn period_base<T: Rational>(rate: Decimal, periods_per_year: u32) -> Option<T> {
     }
 }
 
+/// The base of a compounding period, `1 + rate / m`, rounded once from its exact value
+/// (class 1); refused outside the domain of the rate (R1) and below the precision (R2), as
+/// every factor built on it is.
+pub(crate) fn rounded_period_base(
+    rate: Decimal,
+    periods_per_year: u32,
+) -> Result<Rounded, Refused> {
+    Ok(Base::new(rate, periods_per_year)?.exact.round())
+}
+
 /// The base of a compounding period in both arithmetics, with its logarithm computed at
 /// most once.
 struct Base {

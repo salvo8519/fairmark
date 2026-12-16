@@ -404,7 +404,7 @@ first by the `test-engineer` and failing, then the code. Each task from T8g on e
   case of D17, `tvm.irr` takes 4.7 s in release mode (32.9 units against the 30 recorded);
   one whole power costs 1.7 to 2.9 µs against 0.6 to 1.6 µs, and one root 35 µs against
   12 µs.
-- [ ] T9 Rate domains and `rates.convert` v3 [R1 to R4; AC1 to AC5; D3].
+- [x] T9 Rate domains and `rates.convert` v3 [R1 to R4; AC1 to AC5; D3].
   Files: `crates/fairmark-core/src/rates.rs` (`period_base`, `growth_factor`,
   `equivalent_rate` on `wide`), `crates/fairmark-core/src/tvm.rs` (`check_guess`, `solve_rate`,
   `newton`), `crates/fairmark-core/src/loans.rs` (form (a) error mapping),
@@ -421,6 +421,28 @@ first by the `test-engineer` and failing, then the code. Each task from T8g on e
   `series.project` and the loans moved in that task (R15). T9 does not repeat them: what it
   changes in `rates.rs` is the domain (R1), the base of a compounded rate (R2) and the growth of
   a conversion (R4).
+  Result (2026-12-16): `rates::in_domain` is the one rule of R1, called by `check_guess`,
+  `newton` and, through the shared function, by every check of a compounded rate. `newton`
+  and `solve_rate` take the compounding of the rate solved (annual for `tvm.irr`); the
+  convention of the solver states the domain. `rates::period_base` is the base rounded once
+  by the shared function (`present_value::period_base`); `growth_factor` is the shared
+  function (`CompoundingFactor::dated`, `present_value::growth`), so the growth of a periodic
+  rate is the correctly rounded value of `(1 + r/m)^(m t)`, no longer a power of a rounded
+  base. R2 and R4 are the new variant `FairmarkError::RateBelowPrecision` (code `FM-E008`,
+  plan section A as corrected); R4 is checked in `rates::conversion_growth`, before any target
+  rate, so it holds for every target and for periodic rates; the loans get it through
+  `rates.convert` and never reach `FM-E012`. With the same compounding `rates.convert`
+  returns the rate as given and reports its growth, with the step of R7 when it is 0, and
+  states the arithmetic of the growth (`conversion_blocks`). AC1 is asserted on
+  `rates::in_domain`, with a test tying the conversion to it; AC3 on `newton`, with a function
+  defined at every rate so that only the domain can refuse an iterate; the earlier method
+  tests stay as `r3_*`. Tests: every test of T2 passes except
+  `ac21_loan_form_a_at_a_continuous_rate_of_minus_65_names_the_rate` (R19, T13); the unit
+  tests of T3 pass, and `tvm.xirr/monthly-rate-below-minus-one` passes. `FM-E008` gains
+  `reason` `range` in the catalogue (`codes.rs`, `i18n/codes.it.yaml`, `errors.md`).
+  Gate G1 and the growth beyond the range: `golden-impact.md`, "T9, rate domains and
+  `rates.convert` version 3". `rates.convert` is version 3; `tvm.xirr` is not bumped (T10).
+  Open: the Italian prose of `errors.md` is stale until T16.
 - [ ] T10 Present values of `tvm` through the shared function [R5 to R10; AC4, AC6 to AC9, AC11,
   AC12].
   Files: `crates/fairmark-core/src/tvm.rs` (`npv`, `npv_raw`, `check_npv`, `present_value`,

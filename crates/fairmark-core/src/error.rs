@@ -10,6 +10,7 @@ use serde::Serialize;
 
 use crate::diagnostics::pointer_cmp;
 use crate::num::text;
+use crate::rates::Compounding;
 
 /// Every failure the engine can report. Nothing is ever silently defaulted.
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
@@ -153,6 +154,21 @@ pub enum FairmarkError {
         rate: Decimal,
         /// Compounding periods a year, 2 or more.
         periods_per_year: u32,
+    },
+
+    /// A rate inside its domain that a decimal cannot carry (SPEC-0015 R2, R4): the base of a
+    /// compounded rate, or the growth over one year of a rate given to a conversion, is below
+    /// the precision of a decimal. The condition of `Overflow` (`FM-E008`, the limits of a
+    /// decimal), located at the rate by its JSON pointer and quoting it, so it keeps that code
+    /// (one condition, one code).
+    #[error("{}", precision_message(.field, *.rate, .limit))]
+    RateBelowPrecision {
+        /// JSON pointer of the rate as given.
+        field: String,
+        /// The rate as given, a decimal fraction a year.
+        rate: Decimal,
+        /// Which quantity of the rate is below the precision.
+        limit: PrecisionLimit,
     },
 
     /// A `guess` of `tvm.irr` or `tvm.xirr` outside the domain of the rate (issue #190): the
@@ -525,6 +541,54 @@ pub struct Reconciliation {
     pub pointers: Vec<String>,
 }
 
+/// The quantity of a rate inside its domain that a decimal cannot hold
+/// (`FairmarkError::RateBelowPrecision`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PrecisionLimit {
+    /// `1 + rate / m` rounds to 0 while `rate > -m` (SPEC-0015 R2).
+    Base {
+        /// Compounding periods a year of the rate, 2 or more.
+        periods_per_year: u32,
+    },
+    /// The growth over one year of the rate given to a conversion is 0 as a decimal: rounded
+    /// to 0, or too small for the exponential (SPEC-0015 R4, decision D3).
+    Growth {
+        /// Compounding of the rate given.
+        from: Compounding,
+        /// Compounding of the equivalent rate asked for.
+        to: Compounding,
+    },
+}
+
+/// The growth over one year of a rate with `from` compounding, as a formula of `rate`.
+fn growth_over_one_year(from: Compounding) -> String {
+    match from.per_year() {
+        Some(1) => "1 + rate".to_owned(),
+        Some(m) => format!("(1 + rate / {m})^{m}"),
+        None => "e^rate".to_owned(),
+    }
+}
+
+/// The message of `RateBelowPrecision` (plan of SPEC-0015, section A).
+fn precision_message(field: &str, rate: Decimal, limit: &PrecisionLimit) -> String {
+    let rate = text(rate);
+    match *limit {
+        PrecisionLimit::Base {
+            periods_per_year: m,
+        } => format!(
+            "`{field}` is {rate}: it is greater than -{m}, as {m} compounding periods a year \
+             require, but 1 + rate / {m} is smaller than a decimal can hold (28 decimal places)"
+        ),
+        PrecisionLimit::Growth { from, to } => format!(
+            "`{field}` is {rate} with {}: its growth over one year is smaller than a decimal \
+             can hold (28 decimal places), so the equivalent rate with {} would reach the bound \
+             of its domain only through the finite precision",
+            from.label(),
+            to.label()
+        ),
+    }
+}
+
 /// " (converted with `/inflation`)" when the rate was converted with expected inflation.
 fn converted_note(converted_with: &Option<Box<str>>) -> String {
     converted_with
@@ -568,6 +632,15 @@ pub(crate) fn rate_field(
                 converted_with: None,
             },
         },
+        // The precision limit of a rate inside its domain (SPEC-0015 R2, R4) names the same
+        // field.
+        FairmarkError::RateBelowPrecision { rate, limit, .. } => {
+            FairmarkError::RateBelowPrecision {
+                field: field.to_owned(),
+                rate,
+                limit,
+            }
+        }
         other => other,
     }
 }
@@ -593,26 +666,31 @@ pub(crate) fn beyond_range(pointer: &str, others: &[&str]) -> FairmarkError {
         ))
 }
 
-/// The `FM-E008` of SPEC-0015 R2: a rate inside its domain whose base `1 + rate / m` is
-/// smaller than a decimal can hold. `reason` is `range` and the pointer is `/rate` until the
-/// method names its own field. The message is the fixed text of `Overflow`: the message of
-/// plan section A, which quotes the rate, needs a text that `Overflow` cannot hold, and is
-/// the work of task T9.
-// Called from tasks T9 to T13 of SPEC-0015, which move the call sites.
-#[allow(dead_code)]
-pub(crate) fn base_below_precision(periods_per_year: u32) -> FairmarkError {
-    let m = periods_per_year;
-    FairmarkError::Overflow(
-        "the base of the rate: 1 + rate / m is smaller than a decimal can hold (28 decimal \
-         places)",
-    )
-    .at("/rate", Reason::Range)
-    .expected([format!(
-        "a rate whose base 1 + rate / {m} is at least 10^-28"
-    )])
-    .fix(format!(
-        "raise the rate: its distance from -{m} is below the precision of a decimal"
-    ))
+/// The `FM-E008` of SPEC-0015 R2: `rate`, inside the domain of `periods_per_year`
+/// compounding periods a year, has a base `1 + rate / m` smaller than a decimal can hold.
+/// The field is `/rate` until the method names its own ([`rate_field`]); the method adds the
+/// field of the compounding to `pointers` when it was given.
+pub(crate) fn base_below_precision(rate: Decimal, periods_per_year: u32) -> FairmarkError {
+    FairmarkError::RateBelowPrecision {
+        field: "/rate".to_owned(),
+        rate,
+        limit: PrecisionLimit::Base { periods_per_year },
+    }
+}
+
+/// The `FM-E008` of SPEC-0015 R4 (decision D3): the growth over one year of `rate`, given
+/// with `from` compounding to a conversion to `to`, is 0 as a decimal. The field is `/rate`
+/// until the method names its own ([`rate_field`]).
+pub(crate) fn growth_below_precision(
+    rate: Decimal,
+    from: Compounding,
+    to: Compounding,
+) -> FairmarkError {
+    FairmarkError::RateBelowPrecision {
+        field: "/rate".to_owned(),
+        rate,
+        limit: PrecisionLimit::Growth { from, to },
+    }
 }
 
 impl FairmarkError {
@@ -648,6 +726,9 @@ impl FairmarkError {
             Self::CompoundedRateOutOfRange { .. } => "FM-E003",
             Self::GuessOutOfRange { .. } => "FM-E003",
             Self::GrowthNotBelowTerminalRate { .. } => "FM-E004",
+            // The condition of `Overflow`, the limits of a decimal, at the rate's pointer
+            // (SPEC-0015 R2, R4).
+            Self::RateBelowPrecision { .. } => "FM-E008",
             // Same meanings as `InvalidInput` and `InvalidDate`, with the JSON pointer of the
             // field that could not be read (issue #174).
             Self::InvalidInputAt { .. } => "FM-E001",
@@ -672,6 +753,7 @@ impl FairmarkError {
             self.kind(),
             Self::NoConvergence { .. }
                 | Self::Overflow(_)
+                | Self::RateBelowPrecision { .. }
                 | Self::MultipleRates(_)
                 | Self::Internal(_)
                 | Self::TargetNotBracketed(_)
@@ -988,6 +1070,36 @@ impl FairmarkError {
                 fix: Some(format!(
                     "give `{field}` as a decimal fraction greater than -{periods_per_year}"
                 )),
+                ..Details::default()
+            },
+            Self::RateBelowPrecision { field, limit, .. } => Details {
+                pointer: Some(field.clone()),
+                reason: Some(range),
+                expected: vec![match *limit {
+                    PrecisionLimit::Base {
+                        periods_per_year: m,
+                    } => {
+                        format!("a rate whose base 1 + rate / {m} is at least 10^-28")
+                    }
+                    PrecisionLimit::Growth { .. } => {
+                        "a rate whose growth over one year is at least 10^-28".to_owned()
+                    }
+                }],
+                fix: Some(match *limit {
+                    PrecisionLimit::Base {
+                        periods_per_year: m,
+                    } => format!(
+                        "raise the rate `{field}` to at least -{m} + {m} × 10^-28, where \
+                         1 + rate / {m} is 10^-28, the smallest positive decimal"
+                    ),
+                    PrecisionLimit::Growth { from, to } => format!(
+                        "raise the rate `{field}` until its growth over one year, {}, is at \
+                         least 10^-28: for this rate no equivalent rate with {} can be \
+                         represented",
+                        growth_over_one_year(from),
+                        to.label()
+                    ),
+                }),
                 ..Details::default()
             },
             Self::GuessOutOfRange {
@@ -1405,6 +1517,11 @@ pub(crate) mod samples {
                 periods_per_year: 2,
             }
         },
+        FairmarkError::RateBelowPrecision { .. } => FairmarkError::RateBelowPrecision {
+            field: text(),
+            rate: Decimal::ONE,
+            limit: PrecisionLimit::Base { periods_per_year: 2 },
+        },
         FairmarkError::GuessOutOfRange { .. } => FairmarkError::GuessOutOfRange {
             guess: Decimal::ONE,
             periods_per_year: 1,
@@ -1590,6 +1707,7 @@ mod tests {
             match e {
                 FairmarkError::NoConvergence { .. }
                 | FairmarkError::Overflow(_)
+                | FairmarkError::RateBelowPrecision { .. }
                 | FairmarkError::MultipleRates(_)
                 | FairmarkError::Internal(_)
                 | FairmarkError::TargetNotBracketed(_)

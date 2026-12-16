@@ -133,6 +133,12 @@ the shared function.
   internal condition, reported as `FM-E008` (R2). It is built with the existing builders of
   `error.rs` (`at`, `between`, `expected`, `fix`) on `FairmarkError::Overflow`, so no variant
   and no code are added; `rate_field` (`error.rs:539`) gains the case that names the field.
+  Corrected by T9 (2026-12-16): `Overflow` holds a fixed `&'static str` and cannot quote the
+  rate, as the message of the table below requires, nor be renamed by `rate_field`. T9 adds
+  the variant `FairmarkError::RateBelowPrecision { field, rate, limit }`, with `limit` the base
+  (R2) or the growth of a conversion (R4). It keeps the code `FM-E008` and the class of
+  `Overflow` (an error of the computation): it adds only the location of an existing condition
+  (AGENTS.md, Errors). No code is added.
 - **Solver (R3).** `solve_rate` and `newton` receive the compounding of the rate being solved
   (annual for `tvm.irr`). The test `next <= -1` (`tvm.rs:523`) becomes
   `!rates::in_domain(next, compounding)`. Grid, tolerance, iteration cap and uniqueness rule are

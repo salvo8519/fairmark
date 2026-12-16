@@ -386,7 +386,7 @@
       }
     },
     "rates.convert": {
-      "current": "2",
+      "current": "3",
       "versions": {
         "1": {
           "file": "rates.convert/v1.json",
@@ -401,6 +401,13 @@
           "output_file": "rates.convert/v2.output.json",
           "output_sha256": "c202ba1b91035fe66891ad9b1ed5d98154e63867c408ae3118ad52f307544d5a",
           "sha256": "64588f8e5915f9e95eddcd24b0e7ef9d31d49f545640637ede9f22008e27aa9c"
+        },
+        "3": {
+          "file": "rates.convert/v3.json",
+          "introduced_in": "unreleased",
+          "output_file": "rates.convert/v3.output.json",
+          "output_sha256": "ee7876338d0dbfb3914aa1c0e642200aae7e8e4685ee48b7caf780083f77721d",
+          "sha256": "7bc4643e4c3ede18b3290f3ad8cd9927a8776522f468215b8c898a49ecdfc2f4"
         }
       }
     },

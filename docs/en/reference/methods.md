@@ -50,7 +50,7 @@ Values of periods 1 to n grown from a base value period by period, V_k = V_(k−
 
 ## `rates.convert`
 
-**Rate conversion between compounding conventions** · method version 2 · status available · tool `fairmark_rates_convert`
+**Rate conversion between compounding conventions** · method version 3 · status available · tool `fairmark_rates_convert`
 
 Equivalent annual rate under another compounding (annual, semi-annual, four-monthly, quarterly, bimonthly, monthly, continuous).
 

@@ -62,10 +62,17 @@ FM-E007:
   fix: Usa uno degli id di metodo in `expected` (`fairmark methods`, `fm.methods()`)
   source: e6390a012bea
 FM-E008:
-  meaning: Overflow aritmetico
+  meaning: 'Overflow aritmetico: un valore oltre l''intervallo di un decimale (circa 7,9 × 10^28), oppure
+    un tasso nel suo dominio che un decimale non può contenere; in tal caso l''errore è localizzato sul
+    tasso (`reason` `range`, `pointer` il tasso indicato, il campo della sua capitalizzazione in `pointers`
+    quando indicato): un tasso a capitalizzazione composta entro m × 10^-28 da -m, la cui base 1 + tasso
+    / m è sotto la precisione di un decimale (28 cifre decimali), oppure un tasso dato a una conversione
+    il cui fattore di crescita su un anno è 0 come decimale (sotto 10^-28), per il quale nessun tasso
+    equivalente è rappresentabile'
   fix: 'Verifica unità e ordini di grandezza degli input: i tassi sono frazioni decimali e gli importi
-    sono in unità di valuta; un decimale contiene al massimo circa 7,9 × 10^28'
-  source: 2a9fa8a97d56
+    sono in unità di valuta; un decimale contiene al massimo circa 7,9 × 10^28. Per un errore localizzato
+    su un tasso, alza quel tasso come indicano `expected` e `fix`'
+  source: f6c328f25a57
 FM-E009:
   meaning: 'Data non valida: malformata, inesistente (`2023-02-29`) o fuori dall''intervallo 1900-01-01
     - 2199-12-31; una data letta dall''input è indicata con il suo JSON Pointer, per esempio `/cash_flows/1/date`;

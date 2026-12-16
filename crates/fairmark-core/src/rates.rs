@@ -14,11 +14,12 @@ use rust_decimal::Decimal;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::error::{rate_field, FairmarkError, Result};
+use crate::error::{growth_below_precision, rate_field, FairmarkError, Result};
 use crate::explain::Explain;
 use crate::frequency::Frequency;
 use crate::method::Method;
 use crate::num;
+use crate::present_value::{self, CompoundingFactor};
 use crate::wide::{self, Exact, Expression, Rational, Series};
 
 // The periodic values take their periods a year from the named frequencies of the engine
@@ -94,8 +95,6 @@ impl Compounding {
 /// `m` compounding periods a year, compared on the decimal as read and never on a rounded
 /// `1 + rate / m`; no bound for continuous compounding (SPEC-0015 R1). The one statement of
 /// the rule, shared with the present value function.
-// Called from tasks T9 to T11 of SPEC-0015, which move the validation checks and the solver.
-#[allow(dead_code)]
 pub(crate) fn in_domain(rate: Decimal, compounding: Compounding) -> bool {
     crate::present_value::in_domain(rate, compounding)
 }
@@ -227,24 +226,28 @@ pub(crate) fn rate_from_growth(growth: &Exact, periods: u32, per_year: u32) -> R
     root.sub(&one).mul(&times).round().value().ok_or(overflow)
 }
 
-/// `1 + rate / m`, validated (the rate per compounding period must exceed -100%).
-fn period_base(rate: Decimal, m: Decimal) -> Result<Decimal> {
-    let base = num::add(Decimal::ONE, num::div(rate, m)?)?;
-    if base <= Decimal::ZERO {
-        return Err(FairmarkError::RateOutOfRange(rate));
-    }
-    Ok(base)
+/// `1 + rate / m`, rounded once, for a rate in its domain: `FM-E003` when `rate <= -m`
+/// (SPEC-0015 R1, decided on the rate as read), `FM-E008` at the rate when the base is below
+/// the precision of a decimal (R2).
+fn period_base(rate: Decimal, m: u32) -> Result<Decimal> {
+    present_value::period_base(rate, m)
 }
 
-/// Growth factor of one unit over `t` years at `rate` with the given compounding.
+/// The growth of one unit over `t` years at `rate` with the given compounding, rounded once
+/// by the shared function (`present_value`), and whether its exact value is below the
+/// precision (then it is 0, its limit). The domain of the rate is checked first (R1, R2).
+fn growth(rate: Decimal, compounding: Compounding, t: Decimal) -> Result<(Decimal, bool)> {
+    let factor = CompoundingFactor::dated(rate, compounding.per_year(), t)?;
+    present_value::growth(&factor)
+}
+
+/// Growth factor of one unit over `t` years at `rate` with the given compounding:
+/// `(1 + rate / m)^(m t)` or `e^(rate t)`, rounded once. A whole exponent `m t` is the
+/// correctly rounded value (class 1); any other exponent, and continuous compounding, is
+/// within one unit of the last representable digit (class 3). A growth below the precision
+/// is 0, its limit.
 pub fn growth_factor(rate: Decimal, compounding: Compounding, t: Decimal) -> Result<Decimal> {
-    match compounding.per_year() {
-        Some(m) => {
-            let m = Decimal::from(m);
-            pow(period_base(rate, m)?, num::mul(m, t)?)
-        }
-        None => exp_of_product(rate, t),
-    }
+    growth(rate, compounding, t).map(|(value, _)| value)
 }
 
 /// `base^-e` with full relative precision (audit D1, D2).
@@ -294,10 +297,7 @@ pub(crate) fn inverse_pow(base: Decimal, e: Decimal) -> Result<Decimal> {
 /// Discount factor `1 / growth_factor`, computed without loss of relative precision.
 pub fn discount_factor(rate: Decimal, compounding: Compounding, t: Decimal) -> Result<Decimal> {
     match compounding.per_year() {
-        Some(m) => {
-            let m = Decimal::from(m);
-            inverse_pow(period_base(rate, m)?, num::mul(m, t)?)
-        }
+        Some(m) => inverse_pow(period_base(rate, m)?, num::mul(Decimal::from(m), t)?),
         None => exp_of_product(-rate, t),
     }
 }
@@ -311,7 +311,7 @@ pub fn discount_factor_derivative(
     let df = discount_factor(rate, compounding, t)?;
     let slope = match compounding.per_year() {
         // d/dr (1 + r/m)^(-m t) = -t (1 + r/m)^(-m t - 1)
-        Some(m) => num::div(-t, period_base(rate, Decimal::from(m))?)?,
+        Some(m) => num::div(-t, period_base(rate, m)?)?,
         None => -t,
     };
     slope
@@ -321,15 +321,33 @@ pub fn discount_factor_derivative(
 
 /// Rate with compounding `to` that gives the same growth over one year as `rate` with `from`.
 ///
-/// The growth `g` over one year is rounded once ([`growth_factor`]); the rate is then
+/// The growth `g` over one year is rounded once ([`conversion_growth`]); the rate is then
 /// computed from that decimal, as the explain of `rates.convert` shows it: `g − 1`, exact;
 /// `m × (g^(1/m) − 1)` by [`rate_from_growth`]; or `ln g`, a series of `wide.rs`. Each of the
-/// last two is rounded once, within one unit of the last representable digit.
+/// last two is rounded once, within one unit of the last representable digit. A growth that
+/// is 0 as a decimal is `FM-E008` at the rate, for every target (SPEC-0015 R4).
 pub fn equivalent_rate(rate: Decimal, from: Compounding, to: Compounding) -> Result<Decimal> {
     if from == to {
         return Ok(rate);
     }
+    rate_with_growth(conversion_growth(rate, from, to)?, to)
+}
+
+/// The growth over one year of `rate`, given with `from` compounding to a conversion to `to`
+/// (SPEC-0015 R4, decision D3). A growth that is 0 as a decimal, whether its exact value
+/// rounds to 0 or is too small for the exponential, is refused before any target rate is
+/// computed: no target rate could stand for it, and `g − 1` would return the bound of the
+/// target domain only through the finite precision. A growth of 10^-28 or more is converted.
+fn conversion_growth(rate: Decimal, from: Compounding, to: Compounding) -> Result<Decimal> {
     let g = growth_factor(rate, from, Decimal::ONE)?;
+    if g.is_zero() {
+        return Err(growth_below_precision(rate, from, to));
+    }
+    Ok(g)
+}
+
+/// The rate with compounding `to` whose growth over one year is `g`, a growth above zero.
+fn rate_with_growth(g: Decimal, to: Compounding) -> Result<Decimal> {
     match to.per_year() {
         Some(1) => num::sub(g, Decimal::ONE),
         Some(m) => rate_from_growth(&Exact::of(g), m, m)
@@ -340,17 +358,22 @@ pub fn equivalent_rate(rate: Decimal, from: Compounding, to: Compounding) -> Res
     }
 }
 
-/// The building blocks a conversion from `from` to `to` uses: a whole power of a period
-/// base (exact), and a root, a logarithm or an exponential (series). No conversion uses
-/// none.
+/// The building blocks a conversion from `from` to `to` uses: the growth over one year, a
+/// whole power of a period base (exact) or an exponential (series), which is reported even
+/// when the compounding is the same; then, for another compounding, a root or a logarithm
+/// (series).
 pub(crate) fn conversion_blocks(from: Compounding, to: Compounding) -> BuildingBlocks {
-    if from == to {
-        return BuildingBlocks::default();
-    }
-    BuildingBlocks {
+    let growth = BuildingBlocks {
         exact: from.per_year().is_some(),
-        series: from.per_year().is_none() || to.per_year() != Some(1),
+        series: from.per_year().is_none(),
+    };
+    if from == to {
+        return growth;
     }
+    growth.and(BuildingBlocks {
+        exact: false,
+        series: to.per_year() != Some(1),
+    })
 }
 
 // ---------------------------------------------------------------- rates.convert
@@ -394,15 +417,41 @@ pub fn convert(input: &ConvertInput) -> Result<(ConvertOutput, Explain)> {
     ex.convention(format!("to: {}", input.to.label()));
     // The domain of the rate, reported as the validation reports it (with `/from`).
     check_convert(input)?;
-    let g = growth_factor(input.rate, input.from, Decimal::ONE)
-        .map_err(rate_field("/rate", input.from.per_year()))?;
-    ex.step(
-        "Growth over one year",
-        growth_formula(input.rate, input.from),
-        g,
-    );
-    let rate = equivalent_rate(input.rate, input.from, input.to)?;
-    ex.step("Equivalent rate", inverse_formula(g, input.to), rate);
+    let at_rate = |e: FairmarkError| {
+        rate_field("/rate", input.from.per_year())(e).between(["/rate", "/from"])
+    };
+    let (g, below_precision) = if input.from == input.to {
+        // No conversion: the rate is returned as given, and its growth is reported.
+        growth(input.rate, input.from, Decimal::ONE).map_err(at_rate)?
+    } else {
+        (
+            conversion_growth(input.rate, input.from, input.to).map_err(at_rate)?,
+            false,
+        )
+    };
+    let label = if below_precision {
+        format!(
+            "Growth over one year ({})",
+            present_value::BELOW_PRECISION_STEP
+        )
+    } else {
+        "Growth over one year".to_owned()
+    };
+    ex.step(label, growth_formula(input.rate, input.from), g);
+    let (label, formula, rate) = if input.from == input.to {
+        (
+            "Equivalent rate (same compounding: the rate as given)",
+            text(input.rate).to_string(),
+            input.rate,
+        )
+    } else {
+        (
+            "Equivalent rate",
+            inverse_formula(g, input.to),
+            rate_with_growth(g, input.to)?,
+        )
+    };
+    ex.step(label, formula, rate);
     conversion_blocks(input.from, input.to).report(&mut ex);
     Ok((
         ConvertOutput {
@@ -524,7 +573,7 @@ impl Method for Convert {
     const DESCRIPTION: &'static str =
         "Equivalent annual rate under another compounding (annual, semi-annual, four-monthly, \
         quarterly, bimonthly, monthly, continuous).";
-    const VERSION: &'static str = "2";
+    const VERSION: &'static str = "3";
     type Input = ConvertInput;
     type Output = ConvertOutput;
 
@@ -679,12 +728,44 @@ mod tests {
         Decimal::from_i128_with_scale(-m * 10_i128.pow(scale) + units, scale)
     }
 
-    /// Whether the domain check refuses the rate: the code is `FM-E003`.
+    /// Whether the domain helper refuses the rate. Until T9 of SPEC-0015 the assertions of
+    /// AC1 went through `growth_factor`; they are on the helper now, and
+    /// `ac1_the_conversion_refuses_exactly_what_the_helper_refuses` ties the two together.
     fn refused_as_out_of_domain(rate: Decimal, compounding: Compounding) -> bool {
+        !in_domain(rate, compounding)
+    }
+
+    /// Whether the check of a conversion refuses the rate as out of its domain (`FM-E003`).
+    fn refused_by_the_conversion(rate: Decimal, compounding: Compounding) -> bool {
         matches!(
             growth_factor(rate, compounding, Decimal::ZERO),
             Err(e) if e.code() == "FM-E003"
         )
+    }
+
+    /// SPEC-0015 R1: the check of a rate in the conversion is the helper, so the ladder of
+    /// `ac1_the_domain_verdict_equals_the_exact_comparison` gets the same verdict from both.
+    /// A rate inside the domain whose base is below the precision is `FM-E008` (R2), never
+    /// `FM-E003`.
+    #[test]
+    fn ac1_the_conversion_refuses_exactly_what_the_helper_refuses() {
+        for (compounding, m) in PERIODIC {
+            for exponent in 0..=27_u32 {
+                for sign in [-1_i128, 1] {
+                    for digit in [1_i128, 4, 5, 6, 9] {
+                        let rate = next_to_minus(m, sign * digit * 10_i128.pow(exponent));
+                        assert_eq!(
+                            refused_by_the_conversion(rate, compounding),
+                            !in_domain(rate, compounding),
+                            "{compounding:?}: {rate}"
+                        );
+                    }
+                }
+            }
+        }
+        for rate in ["-1", "-66", "-1000000"] {
+            assert!(!refused_by_the_conversion(d(rate), Compounding::Continuous));
+        }
     }
 
     /// SPEC-0015 R1, AC1: a rate just above -m is inside the domain, whatever 1 + rate / m
@@ -927,11 +1008,17 @@ mod tests {
         // An exponential, then a logarithm or a root.
         let continuous = conventions(Compounding::Continuous, Compounding::Annual);
         assert!(continuous.contains(&series), "{continuous:?}");
-        // No conversion, no arithmetic.
-        let none = conventions(Compounding::Annual, Compounding::Annual);
+        // The same compounding: no root or logarithm, but the growth over one year is still
+        // computed and shown, so its arithmetic is stated (SPEC-0015 T9).
+        let same = conventions(Compounding::Annual, Compounding::Annual);
         assert!(
-            !none.contains(&rounding) && !none.contains(&series),
-            "{none:?}"
+            same.contains(&rounding) && !same.contains(&series),
+            "{same:?}"
+        );
+        let same = conventions(Compounding::Continuous, Compounding::Continuous);
+        assert!(
+            !same.contains(&rounding) && same.contains(&series),
+            "{same:?}"
         );
     }
 }

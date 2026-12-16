@@ -5828,3 +5828,43 @@ In all, 2,541 values moved in the scope of T1; none outside its tolerance.
 by 0 units: they are the trailing zeros that the canonical text of #475 removed, since the
 baseline was taken before #475. The generated part of this file was not rewritten by that
 run.
+
+## T9, rate domains and `rates.convert` version 3
+
+Written by hand by the `core-engineer` of task T9 on 2026-12-16. The same agent wrote the
+code of T8g and T9; the independent check of these numbers is the numerical audit of T20.
+
+### Gate G1
+
+On the engine of the T9 commit (`maturin develop --release`):
+
+- `golden_impact.py compare`: 700 golden files, 0 files stop the work. The values that move
+  by a number of units other than zero are the same files and counts as after T8g:
+  `loans.amortisation_schedule` 951, `series.project` 184, `tvm.xnpv` 36,
+  `loans.instalment` 23, `dcf.fcff` 11, `tvm.xirr` 5, `rates.convert` 5 (at most 4 units,
+  `continuous-to-quarterly`, `/rate`), `tvm.future_value` 4, `tv.limited_horizon` 3,
+  `loans.number_of_instalments` 3, `tvm.mirr` 3, `tvm.irr` 1; all inside their tolerance or
+  not asserted. No error of a golden file changes.
+- Rust runner (`cargo test -p fairmark-core --test golden`) and Python runner
+  (`pytest python/tests/test_golden.py`, 1,443 passed): the same 11 files fail in both, all
+  added by this branch and waiting for T10 to T13 (`tvm.npv` 2, `tvm.present_value` 1,
+  `tvm.annuity` 3, `tvm.future_value` 3, `tv.limited_horizon` 2). No file of `main` fails.
+  `tvm.xirr/monthly-rate-below-minus-one` (AC4), which failed after T8g, passes: the solver
+  now accepts monthly iterates in (-12, -1] (R3).
+
+### A growth beyond the range in `rates.convert` (the known gap of the plan)
+
+No requirement covers it (plan, "Differences between the spec and the code"). Measured on
+the engine of T9:
+
+| Input | Before T9 | After T9 |
+| --- | --- | --- |
+| continuous rate 1,000,000 to monthly | `FM-E008`, no pointer, "arithmetic overflow while computing exponential" | `FM-E008`, `pointer` `/rate`, `pointers` `/rate`, `/from`, `reason` `null`, no `expected` and no `fix`, "arithmetic overflow while computing growth factor" |
+| monthly rate 10,000 to annual | `FM-E008`, no pointer, "arithmetic overflow while computing power" | the same report as the row above |
+
+The column "Before T9" is read from the code of T8g (`exp_of_product` and `pow` mapped by
+`rate_field` only), not run; the column "After T9" is run.
+
+The report now locates the rate because `rates.convert` names its fields for every error of
+the growth (the same mapping as R2 and R4); it states no limit and no fix, since no rule says
+which. A rule for it would be new scope for the maintainer.

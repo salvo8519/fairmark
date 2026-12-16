@@ -193,7 +193,7 @@ fn check_irr(input: &IrrInput) -> Result<Decimal> {
         found.check(require_sign_change(cfs.iter(), false));
     }
     let start = input.guess.unwrap_or(DEFAULT_GUESS);
-    found.check(check_guess(start, Some(1)));
+    found.check(check_guess(start, Compounding::Annual));
     found.finish().map(|()| start)
 }
 
@@ -203,7 +203,11 @@ pub fn irr(input: &IrrInput) -> Result<(IrrOutput, Explain)> {
 
     let mut ex = Explain::new("find r such that Σ CF_t / (1 + r)^t = 0");
     ex.convention("cash_flows[0] occurs at t = 0");
-    solver_conventions(&mut ex, "rates per period (the period of the cash flows)");
+    solver_conventions(
+        &mut ex,
+        "rates per period (the period of the cash flows)",
+        Compounding::Annual,
+    );
     // The guess was checked with the inputs (issue #190: Newton cannot start outside the
     // domain of the rate); the convention reports it.
     guess_convention(&mut ex, input.guess);
@@ -213,6 +217,7 @@ pub fn irr(input: &IrrInput) -> Result<(IrrOutput, Explain)> {
         |r| npv_raw(r, cfs),
         |r| npv_derivative(r, cfs),
         guess,
+        Compounding::Annual,
         sign_changes(cfs.iter()),
         &solver_grid(),
     )?;
@@ -255,13 +260,21 @@ pub fn solver_grid() -> Vec<Decimal> {
 }
 
 /// The solver conventions. `rates_scanned` says what the grid points are: rates per period
-/// for IRR, effective annual rates for XIRR.
-pub(crate) fn solver_conventions(ex: &mut Explain, rates_scanned: &str) {
+/// for IRR, effective annual rates for XIRR; `compounding` is that of the rate solved, whose
+/// domain bounds every Newton iterate (SPEC-0015 R3).
+pub(crate) fn solver_conventions(ex: &mut Explain, rates_scanned: &str, compounding: Compounding) {
     ex.convention(format!(
         "roots located on a fixed grid of {rates_scanned}: -0.99, -0.95, -0.9 to 1 step 0.05, \
          1.25 to 10 step 0.25; an ambiguous rate is an error, never a choice"
     ));
-    ex.convention("Newton's method from the guess inside the root interval; bisection as fallback");
+    let domain = match compounding.per_year() {
+        Some(m) => format!("an iterate at or below -{m} is outside it and stops Newton's method"),
+        None => "no bound with continuous compounding".to_owned(),
+    };
+    ex.convention(format!(
+        "Newton's method from the guess inside the root interval; bisection as fallback; every \
+         iterate is compared directly with the domain of the rate ({domain})"
+    ));
     ex.convention(format!(
         "stopping rule: step on the rate at most {IRR_TOLERANCE}, at most {IRR_MAX_ITERATIONS} \
          iterations (a step, not an error bound: accuracy is lower near a double root)",
@@ -269,12 +282,14 @@ pub(crate) fn solver_conventions(ex: &mut Explain, rates_scanned: &str) {
     ));
 }
 
-/// `FM-E003` when the guess lies outside the domain of a rate with `periods_per_year`
-/// compounding periods a year (issue #190): 1 + guess / m > 0, that is guess > -m, compared
-/// directly so that no arithmetic can overflow or round. `None` (continuous): no bound.
-pub(crate) fn check_guess(guess: Decimal, periods_per_year: Option<u32>) -> Result<()> {
-    match periods_per_year {
-        Some(m) if guess <= -Decimal::from(m) => Err(FairmarkError::GuessOutOfRange {
+/// `FM-E003` when the guess lies outside the domain of a rate with the given compounding
+/// (issue #190): guess > -m, compared directly by the one domain helper
+/// ([`rates::in_domain`], SPEC-0015 R1), so that no arithmetic can overflow or round.
+/// Continuous compounding has no bound; annual compounding is the domain of a rate per
+/// period (`tvm.irr`).
+pub(crate) fn check_guess(guess: Decimal, compounding: Compounding) -> Result<()> {
+    match compounding.per_year() {
+        Some(m) if !rates::in_domain(guess, compounding) => Err(FairmarkError::GuessOutOfRange {
             guess,
             periods_per_year: m,
         }),
@@ -418,11 +433,15 @@ enum Root {
 /// 3. One interval: Newton from `guess`, accepted only inside the interval; otherwise
 ///    bisection inside the interval. No interval and `s = 1`: Newton from `guess`, accepted
 ///    only if it converges, else `FM-E005` naming `solver` (`IRR` or `XIRR`).
+///
+/// `compounding` is that of the rate solved (annual for a rate per period): Newton's method
+/// stops at the first iterate outside its domain (SPEC-0015 R3).
 pub(crate) fn solve_rate(
     solver: &'static str,
     f: impl Fn(Decimal) -> Result<Decimal>,
     df: impl Fn(Decimal) -> Result<Decimal>,
     guess: Decimal,
+    compounding: Compounding,
     sign_changes: usize,
     grid: &[Decimal],
 ) -> Result<Solution> {
@@ -507,7 +526,7 @@ pub(crate) fn solve_rate(
         located,
     };
     match roots.as_slice() {
-        [] => newton(&f, &df, guess, None)
+        [] => newton(&f, &df, guess, compounding, None)
             .map(|(rate, it)| solution(rate, "newton", it))
             .ok_or(FairmarkError::NoConvergence {
                 solver,
@@ -515,7 +534,7 @@ pub(crate) fn solve_rate(
             }),
         [Root::Exact(r)] => Ok(solution(*r, "grid (exact root)", 0)),
         [Root::Between(lo, _, hi, _)] => {
-            if let Some((rate, it)) = newton(&f, &df, guess, Some((*lo, *hi))) {
+            if let Some((rate, it)) = newton(&f, &df, guess, compounding, Some((*lo, *hi))) {
                 return Ok(solution(rate, "newton", it));
             }
             let (rate, it) = bisection(solver, &f, *lo, *hi)?;
@@ -525,10 +544,17 @@ pub(crate) fn solve_rate(
     }
 }
 
+/// Newton's method from `guess` on `f`, with slope `df`, for a rate with the given
+/// compounding. An iterate is accepted if and only if it lies in the domain of that rate,
+/// compared directly by [`rates::in_domain`] (SPEC-0015 R3): `r > -1` for a rate per period,
+/// `r > -m` with `m` periods a year, no bound with continuous compounding. `None` when an
+/// iterate leaves the domain, the slope is zero, a value cannot be evaluated, the iterates
+/// do not settle within [`IRR_MAX_ITERATIONS`], or the root leaves `bracket`.
 fn newton(
     f: &impl Fn(Decimal) -> Result<Decimal>,
     df: &impl Fn(Decimal) -> Result<Decimal>,
     guess: Decimal,
+    compounding: Compounding,
     bracket: Option<(Decimal, Decimal)>,
 ) -> Option<(Decimal, u32)> {
     let mut r = guess;
@@ -539,7 +565,7 @@ fn newton(
             return None;
         }
         let next = r.checked_sub(v.checked_div(d)?)?;
-        if next <= -Decimal::ONE {
+        if !rates::in_domain(next, compounding) {
             return None;
         }
         if num::sub(next, r).ok()?.abs() <= IRR_TOLERANCE {
@@ -1123,10 +1149,8 @@ fn check_xirr(input: &XirrInput) -> Result<XirrChecked> {
     }
     let start = input.guess.unwrap_or(DEFAULT_GUESS);
     // The domain of the guess depends on the compounding of the result.
-    found.check(
-        check_guess(start, c.per_year())
-            .map_err(|e| with_compounding(e, "/guess", input.compounding)),
-    );
+    found
+        .check(check_guess(start, c).map_err(|e| with_compounding(e, "/guess", input.compounding)));
     found.finish().map(|()| XirrChecked {
         axis,
         netted,
@@ -1151,6 +1175,7 @@ pub fn xirr(input: &XirrInput) -> Result<(XirrOutput, Explain)> {
     solver_conventions(
         &mut ex,
         "effective annual rates, each expressed in the compounding of the result",
+        c,
     );
     // The guess was checked with the inputs (issue #190); the convention reports it.
     guess_convention(&mut ex, input.guess);
@@ -1160,6 +1185,7 @@ pub fn xirr(input: &XirrInput) -> Result<(XirrOutput, Explain)> {
         |r| dated_npv(r, c, flows, &ts),
         |r| dated_npv_derivative(r, c, flows, &ts),
         guess,
+        c,
         sign_changes(netted.iter()),
         &solver_grid_for(c)?,
     )?;
@@ -2773,6 +2799,82 @@ mod tests {
     }
 
     // ------------------------------------------------ SPEC-0015 R3, AC3: domain of the solver
+    //
+    // AC3 on the solver itself (moved there by task T9): a function defined at every rate,
+    // `f(r) = r − root` with slope 1, so that Newton's method reaches `root` in one step and
+    // only the domain can refuse it. Without the domain check every call below returns the
+    // root. The tests of `tvm.xirr` and `tvm.irr` that follow show the same rule through the
+    // methods.
+
+    /// Newton's method on `f(r) = r − root` from 0, for a rate with `compounding`.
+    fn newton_to(root: &str, compounding: Compounding) -> Option<(Decimal, u32)> {
+        let root = d(root);
+        newton(
+            &|r: Decimal| Ok(r - root),
+            &|_: Decimal| Ok(Decimal::ONE),
+            Decimal::ZERO,
+            compounding,
+            None,
+        )
+    }
+
+    /// AC3: with m = 12 an iterate of -1.5 is accepted.
+    #[test]
+    fn ac3_newton_accepts_an_iterate_of_minus_1_5_with_monthly_compounding() {
+        assert_eq!(
+            newton_to("-1.5", Compounding::Monthly),
+            Some((d("-1.5"), 2))
+        );
+    }
+
+    /// AC3: with m = 12 an iterate of -12 is rejected, and so is one below it.
+    #[test]
+    fn ac3_newton_rejects_an_iterate_of_minus_12_with_monthly_compounding() {
+        assert_eq!(newton_to("-12", Compounding::Monthly), None);
+        assert_eq!(newton_to("-12.5", Compounding::Monthly), None);
+        // Just inside the domain: accepted.
+        let inside = "-11.999999999999999999999999999";
+        assert_eq!(
+            newton_to(inside, Compounding::Monthly),
+            Some((d(inside), 2))
+        );
+    }
+
+    /// AC3: with continuous compounding -20 is accepted: the domain has no bound.
+    #[test]
+    fn ac3_newton_accepts_an_iterate_of_minus_20_with_continuous_compounding() {
+        assert_eq!(
+            newton_to("-20", Compounding::Continuous),
+            Some((d("-20"), 2))
+        );
+    }
+
+    /// AC3: with m = 1, -1 is rejected; just above it is accepted.
+    #[test]
+    fn ac3_newton_rejects_an_iterate_of_minus_1_for_a_rate_per_period() {
+        assert_eq!(newton_to("-1", Compounding::Annual), None);
+        let inside = "-0.9999999999999999999999999999";
+        assert_eq!(newton_to(inside, Compounding::Annual), Some((d(inside), 2)));
+    }
+
+    /// SPEC-0015 R3: the guess and every iterate are checked by the same helper.
+    #[test]
+    fn r3_the_guess_follows_the_domain_helper() {
+        for (guess, compounding, accepted) in [
+            ("-1", Compounding::Annual, false),
+            ("-0.99", Compounding::Annual, true),
+            ("-12", Compounding::Monthly, false),
+            ("-11.99", Compounding::Monthly, true),
+            ("-1000", Compounding::Continuous, true),
+        ] {
+            assert_eq!(
+                check_guess(d(guess), compounding).is_ok(),
+                accepted,
+                "{guess} {compounding:?}"
+            );
+            assert_eq!(rates::in_domain(d(guess), compounding), accepted);
+        }
+    }
 
     /// The dated flows of SPEC-0015 AC4: -100, then +31 after 365 days (Actual/365 Fixed).
     /// With monthly compounding XNPV(r) = -100 + 31 / (1 + r/12)^12 is zero at
@@ -2799,7 +2901,7 @@ mod tests {
     /// root: all of them are in (-12, -1], inside the domain of a monthly rate. Newton's
     /// method converges there and returns the rate; no fallback to bisection.
     #[test]
-    fn ac3_newton_accepts_iterates_between_minus_m_and_minus_one_with_monthly_compounding() {
+    fn r3_xirr_accepts_iterates_between_minus_m_and_minus_one_with_monthly_compounding() {
         for guess in [Some("-1.5"), None] {
             let (out, _) = solve_dated(("-100", "31"), Compounding::Monthly, guess).unwrap();
             assert_eq!(out.solver, "newton", "guess {guess:?}");
@@ -2816,7 +2918,7 @@ mod tests {
     /// -99.5; f'(5) = -31 / (1 + 5/12)^13, about -0.335): outside the domain, so Newton's
     /// method is abandoned and bisection inside the root interval returns the rate.
     #[test]
-    fn ac3_newton_rejects_an_iterate_at_or_below_minus_m_with_monthly_compounding() {
+    fn r3_xirr_rejects_an_iterate_at_or_below_minus_m_with_monthly_compounding() {
         let (out, _) = solve_dated(("-100", "31"), Compounding::Monthly, Some("5")).unwrap();
         assert_eq!(out.solver, "bisection");
         assert!(
@@ -2834,7 +2936,7 @@ mod tests {
     /// below -1. No grid interval holds the root (the grid ends at ln 0.01, about -4.6), so
     /// the rate can come from Newton's method only.
     #[test]
-    fn ac3_newton_accepts_any_iterate_with_continuous_compounding() {
+    fn r3_xirr_accepts_any_iterate_with_continuous_compounding() {
         let (out, _) = solve_dated(
             ("-100", "0.0000002061153622438557827966"),
             Compounding::Continuous,
@@ -2851,7 +2953,7 @@ mod tests {
     /// -240.8: at or below -1, outside the domain of a rate per period. The solver reports
     /// that it did not converge; it never follows an iterate outside the domain.
     #[test]
-    fn ac3_newton_rejects_an_iterate_at_or_below_minus_one_for_a_rate_per_period() {
+    fn r3_irr_rejects_an_iterate_at_or_below_minus_one_for_a_rate_per_period() {
         let e = irr(&IrrInput {
             cash_flows: vec![d("-100"), d("0.5")],
             guess: None,

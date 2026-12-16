@@ -66,8 +66,9 @@ impl From<Refused> for FairmarkError {
         match refused {
             Refused::RateOutOfDomain { rate, .. } => FairmarkError::RateOutOfRange(rate),
             Refused::BaseBelowPrecision {
-                periods_per_year, ..
-            } => base_below_precision(periods_per_year),
+                rate,
+                periods_per_year,
+            } => base_below_precision(rate, periods_per_year),
             Refused::GrowthOutOfDomain { growth } => FairmarkError::InvalidInput(format!(
                 "`/growth` must be greater than -1 (got {growth})",
                 growth = text(growth)
@@ -104,6 +105,30 @@ pub(crate) fn settled(outcome: Outcome, what: &'static str) -> Result<(Decimal, 
         Rounded::BelowPrecision => Ok((Decimal::ZERO, true)),
         Rounded::BeyondRange => Err(FairmarkError::Overflow(what)),
     }
+}
+
+/// The base of a compounding period, `1 + rate / m`, rounded once (class 1). Outside the
+/// domain of the rate it is `FM-E003` (R1); inside it, with a base below the precision,
+/// `FM-E008` at the rate (R2).
+pub(crate) fn period_base(rate: Decimal, periods_per_year: u32) -> Result<Decimal> {
+    match arithmetic::rounded_period_base(rate, periods_per_year)? {
+        Rounded::Value(base) => Ok(base),
+        // `rounded_period_base` refuses a base below the precision.
+        Rounded::BelowPrecision => Err(FairmarkError::Internal(
+            "a base below the precision was not refused",
+        )),
+        Rounded::BeyondRange => Err(FairmarkError::Overflow("the base of the rate")),
+    }
+}
+
+/// The growth of one unit over `factor`, the factor itself rounded once, and whether its
+/// exact value is below the precision (then it is 0, its limit). Beyond the range it is
+/// `FM-E008`. Same guarantees as [`present_value`].
+pub(crate) fn growth(factor: &CompoundingFactor) -> Result<(Decimal, bool)> {
+    settled(
+        arithmetic::compounded(Decimal::ONE, factor),
+        "growth factor",
+    )
 }
 
 /// The present value of `amount` alone, without the text of its formula: for the sums a
