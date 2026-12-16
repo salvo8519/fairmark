@@ -14,8 +14,8 @@ use rust_decimal::Decimal;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::diagnostics::WarningCode;
-use crate::error::{FairmarkError, Found, Reason, Result};
+use crate::diagnostics::{NotComputed, WarningCode};
+use crate::error::{self, locate_overflow, FairmarkError, Found, Reason, Result};
 use crate::explain::{DefaultApplied, Explain};
 use crate::method::Method;
 use crate::num::{add, div, mul, one_plus, sub, text};
@@ -184,9 +184,12 @@ pub struct PeriodRow {
     /// Expected inflation of the period used to convert the discount rate, decimal fraction;
     /// `null` when no conversion is made.
     pub inflation: Option<Decimal>,
-    /// Discount factor of the flow under the timing chosen.
-    pub discount_factor: Decimal,
-    /// Present value of the flow, in currency units.
+    /// Discount factor of the flow under the timing chosen. `null` when the factor exceeds the
+    /// decimal range, about 7.9 × 10^28 (a cumulative growth below about 1.26 × 10^-29), while
+    /// the present value of the flow fits: it is then listed in `diagnostics.not_computed`
+    /// with the reason code `out_of_range` (SPEC-0015 decision D27).
+    pub discount_factor: Option<Decimal>,
+    /// Present value of the flow, in currency units, computed from the exact factor.
     pub present_value: Decimal,
 }
 
@@ -606,6 +609,28 @@ pub(crate) struct EngineOutput {
     pub pv_explicit: Decimal,
     pub terminal: TerminalOutput,
     pub terms: TermsOutput,
+    /// The inputs that set the size of the value of the flows and the terminal value, for a
+    /// sum of the method beyond the decimal range (SPEC-0015 decision D27): the discount rate
+    /// field given first, then `/stages`, then the terminal value when one is included.
+    pub range_fields: Vec<String>,
+}
+
+impl EngineOutput {
+    /// [`locate_overflow`] at the fields of [`Self::range_fields`] followed by `bridge`, the
+    /// lines of the bridge given that the sum adds.
+    pub(crate) fn beyond_range(&self, bridge: &[&str]) -> impl Fn(FairmarkError) -> FairmarkError {
+        let fields: Vec<String> = self
+            .range_fields
+            .iter()
+            .cloned()
+            .chain(bridge.iter().map(|b| (*b).to_owned()))
+            .collect();
+        move |e| {
+            let others: Vec<&str> = fields[1..].iter().map(String::as_str).collect();
+            let located = locate_overflow(&fields[0], &others)(e);
+            located
+        }
+    }
 }
 
 impl EngineOutput {
@@ -1257,7 +1282,14 @@ fn resolve_inflation(
 /// One rate restated in the terms `to` with the exact Fisher relation, through a typed call to
 /// `rates.real_nominal` (ADR 0009, R16): the converted rate and its formula with the values
 /// substituted.
-fn fisher(rate: Decimal, inflation: Decimal, to: Terms) -> Result<(Decimal, String)> {
+/// `fields` are the JSON pointers of the rate and of the inflation in the DCF input: a rate
+/// beyond the decimal range is reported at them (SPEC-0015 decision D27).
+fn fisher(
+    rate: Decimal,
+    inflation: Decimal,
+    to: Terms,
+    fields: [&str; 2],
+) -> Result<(Decimal, String)> {
     let direction = match to {
         Terms::Real => FisherDirection::ToReal,
         Terms::Nominal => FisherDirection::ToNominal,
@@ -1266,6 +1298,13 @@ fn fisher(rate: Decimal, inflation: Decimal, to: Terms) -> Result<(Decimal, Stri
         rate,
         inflation,
         direction,
+    })
+    .map_err(|e| {
+        if matches!(e.kind(), FairmarkError::Overflow(_)) {
+            error::beyond_range(fields[0], &fields[1..])
+        } else {
+            e
+        }
     })?;
     let formula = ex
         .steps
@@ -1452,12 +1491,12 @@ fn resolve_terms(
     let mut found = Found::new();
     let mut per_period = Vec::with_capacity(rates.len());
     for (k, (rate, infl)) in rates.iter().zip(&inflation.per_period).enumerate() {
-        let (used, formula) = fisher(*rate, *infl, flows)?;
+        let field = match input.rates.single {
+            Some(_) => format!("/{}", f.single),
+            None => format!("/{}/{k}", f.per_period),
+        };
+        let (used, formula) = fisher(*rate, *infl, flows, [&field, &inflation.field(Some(k))])?;
         if used <= -Decimal::ONE {
-            let field = match input.rates.single {
-                Some(_) => format!("/{}", f.single),
-                None => format!("/{}/{k}", f.per_period),
-            };
             found.push(FairmarkError::DiscountRateOutOfRange {
                 field,
                 rate: used,
@@ -1484,8 +1523,13 @@ fn resolve_terms(
     let terminal_inflation = inflation.terminal.ok_or(FairmarkError::Internal(
         "terminal rate without terminal inflation",
     ))?;
-    let (used, formula) = fisher(terminal_rate, terminal_inflation, flows)?;
     let converted_with = inflation.field(None);
+    let (used, formula) = fisher(
+        terminal_rate,
+        terminal_inflation,
+        flows,
+        [terminal_field, &converted_with],
+    )?;
     if used <= -Decimal::ONE {
         found.push(FairmarkError::DiscountRateOutOfRange {
             field: terminal_field.to_owned(),
@@ -1529,7 +1573,12 @@ fn restate_growth(
     let pi = inflation.terminal.ok_or(FairmarkError::Internal(
         "perpetual growth without terminal inflation",
     ))?;
-    let (restated, formula) = fisher(g, pi, other)?;
+    let growth_field = choice
+        .perpetual_growth_pointer()
+        .ok_or(FairmarkError::Internal(
+            "perpetual growth without its field",
+        ))?;
+    let (restated, formula) = fisher(g, pi, other, [&growth_field, &inflation.field(None)])?;
     ex.step(
         format!("Perpetual growth in {} terms", other.label()),
         formula.clone(),
@@ -1631,6 +1680,10 @@ struct Projected {
     projection: Projection,
     growth: Option<Decimal>,
     flow: Decimal,
+    /// JSON pointer of the input the flow comes from, for a report beyond the decimal range
+    /// (SPEC-0015 decision D27): the flow given (`/stages/i/flows/j`), its line items
+    /// (`/stages/i/lines/j`), or the stage that projects it (`/stages/i`).
+    source: String,
 }
 
 /// R7 to R11: the flows of every period, with their explain steps and warnings.
@@ -1649,9 +1702,18 @@ fn project(
         ));
     }
     let mut first = 1u32;
+    // A projected flow beyond the decimal range names its stage and the base flow given
+    // (SPEC-0015 decision D27).
+    let base: &[&str] = if base_flow.is_some() {
+        &["/base_flow"]
+    } else {
+        &[]
+    };
     for (i, s) in stages.iter().enumerate() {
         let stage = i as u32 + 1;
         let last = first + s.periods - 1;
+        let at = format!("/stages/{i}");
+        let beyond = locate_overflow(&at, base);
         ex.convention(match s.kind {
             StageKind::Given(_) if s.built_up.is_some() => format!(
                 "stage {stage}: periods {first} to {last}, given flows built up from line items"
@@ -1681,8 +1743,11 @@ fn project(
                 StageKind::ConstantGrowth(g) => Some(g),
                 StageKind::LinearDecline { from, to } => {
                     let m = Decimal::from(s.periods);
-                    let step = div(mul(sub(to, from)?, Decimal::from(j))?, m)?;
-                    let g = add(from, step)?;
+                    let g = sub(to, from)
+                        .and_then(|d| mul(d, Decimal::from(j)))
+                        .and_then(|d| div(d, m))
+                        .and_then(|step| add(from, step))
+                        .map_err(&beyond)?;
                     ex.step(
                         format!("Period {k}: growth"),
                         format!(
@@ -1696,17 +1761,20 @@ fn project(
                     Some(g)
                 }
             };
-            let flow = match (&s.kind, growth) {
+            let (flow, source) = match (&s.kind, growth) {
                 (StageKind::Given(flows), _) => {
                     let flow = flows[(j - 1) as usize];
-                    let source = match s.built_up {
-                        Some(name) => format!(
-                            "built up from line items (step \"Build-up: {name}, period {k}\")"
+                    let (formula, list) = match s.built_up {
+                        Some(name) => (
+                            format!(
+                                "built up from line items (step \"Build-up: {name}, period {k}\")"
+                            ),
+                            "lines",
                         ),
-                        None => "as given".to_owned(),
+                        None => ("as given".to_owned(), "flows"),
                     };
-                    ex.step(format!("Period {k}: flow"), source, flow);
-                    flow
+                    ex.step(format!("Period {k}: flow"), formula, flow);
+                    (flow, format!("{at}/{list}/{}", j - 1))
                 }
                 (_, Some(g)) => {
                     let prev = previous.ok_or(FairmarkError::Internal(
@@ -1724,13 +1792,15 @@ fn project(
                             ),
                         );
                     }
-                    let flow = mul(prev, one_plus(g)?)?;
+                    let flow = one_plus(g)
+                        .and_then(|base| mul(prev, base))
+                        .map_err(&beyond)?;
                     ex.step(
                         format!("Period {k}: flow"),
                         format!("{prev} × (1 + {g})", prev = text(prev), g = text(g)),
                         flow,
                     );
-                    flow
+                    (flow, at.clone())
                 }
                 (_, None) => return Err(FairmarkError::Internal("generated flow without growth")),
             };
@@ -1739,6 +1809,7 @@ fn project(
                 projection: s.projection,
                 growth,
                 flow,
+                source,
             });
             previous = Some(flow);
         }
@@ -1969,7 +2040,9 @@ fn stage_lines(
                 continue;
             }
             let mut own = Explain::new(FORMULA_FCFF);
-            let out = build_up(lines, taxes, at, &mut own)?;
+            // A flow built up beyond the decimal range names the line items (decision D27).
+            let out =
+                build_up(lines, taxes, at, &mut own).map_err(locate_overflow(&pointer, &[]))?;
             for step in own.steps {
                 ex.step(
                     format!("Build-up: {}", step.label),
@@ -2248,6 +2321,13 @@ fn run_pass(
     let mut periods = Vec::with_capacity(n);
     let mut pv_explicit = Decimal::ZERO;
     let mut blocks = BuildingBlocks::default();
+    // The discount rate field given: a value beyond the decimal range names it first, then
+    // the inputs of the flows (SPEC-0015 decision D27); with one rate per period the list.
+    let rate_field = match input.rates.single {
+        Some(_) => format!("/{}", f.single),
+        None => format!("/{}", f.per_period),
+    };
+    let mut not_computed = Vec::new();
     for (k, (p, rate)) in projected.iter().zip(&rates).enumerate() {
         let period = k as u32 + 1;
         ex.step(
@@ -2271,11 +2351,21 @@ fn run_pass(
                 *rate,
             );
         }
-        let (df, pv) = curve.discount(ex, k, p.flow)?;
-        // The engine reports every discount factor: one beyond the range stays `FM-E008`.
-        let df = df.ok_or(FairmarkError::Overflow("present value"))?;
+        let (df, pv) = curve
+            .discount(ex, k, p.flow)
+            .map_err(locate_overflow(&rate_field, &[p.source.as_str()]))?;
+        // A discount factor beyond the range while the present value fits: the partial result
+        // of decision D1, the factor `null` and listed with the rate field (decision D27).
+        if df.is_none() {
+            not_computed.push(NotComputed::out_of_range(
+                format!("/value/periods/{k}/discount_factor"),
+                error::discount_factor_not_computed_reason(&format!("period {period}")),
+                &[&rate_field],
+            ));
+        }
         blocks = blocks.and(shared::blocks(&curve.factors()[k]));
-        pv_explicit = add(pv_explicit, pv.value)?;
+        pv_explicit =
+            add(pv_explicit, pv.value).map_err(locate_overflow(&rate_field, &["/stages"]))?;
         periods.push(PeriodRow {
             period,
             stage: p.stage,
@@ -2285,7 +2375,7 @@ fn run_pass(
             discount_rate: given_rates[k],
             rate_used: *rate,
             inflation: conversion.as_ref().map(|(i, _)| *i),
-            discount_factor: df.value,
+            discount_factor: df.map(|df| df.value),
             present_value: pv.value,
         });
     }
@@ -2336,22 +2426,34 @@ fn run_pass(
         restate_growth(ex, choice, input.cash_flow_terms, inflation.as_ref())?;
 
     let last = &projected[n - 1];
-    let terminal = terminal::value(
-        ex,
-        &TerminalContext {
-            choice,
-            basis: input.basis,
-            timing: input.timing,
-            discount_time: input.terminal_discount_time,
-            rate: terminal_rate,
-            last_flow: last.flow,
-            last_growth: last.growth,
-            periods: n,
-            g_n: curve.end(),
-            converted_with: used.terminal_converted_with.as_deref(),
-        },
-    )?;
+    let context = TerminalContext {
+        choice,
+        basis: input.basis,
+        timing: input.timing,
+        discount_time: input.terminal_discount_time,
+        rate: terminal_rate,
+        last_flow: last.flow,
+        last_growth: last.growth,
+        periods: n,
+        g_n: curve.end(),
+        converted_with: used.terminal_converted_with.as_deref(),
+        rate_field: &rate_field,
+        terminal_field: &used.terminal_field,
+        last_flow_source: &last.source,
+    };
+    let terminal = terminal::value(ex, &context, &mut not_computed)?;
+    if !not_computed.is_empty() {
+        ex.convention(error::discount_factors_not_computed_convention(
+            not_computed.len(),
+        ));
+        ex.not_computed(not_computed);
+    }
+    let range_fields = std::iter::once(rate_field.clone())
+        .chain(std::iter::once("/stages".to_owned()))
+        .chain(context.terminal_pointer())
+        .collect();
     Ok(Some(EngineOutput {
+        range_fields,
         periods,
         pv_explicit,
         terminal,

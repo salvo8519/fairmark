@@ -7,9 +7,9 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use super::bridge::{self, BridgeClaim};
-use super::engine::{self, dcf_input, DiscountedValue};
+use super::engine::{self, dcf_input, DiscountedValue, EngineOutput};
 use crate::diagnostics::WarningCode;
-use crate::error::{Found, Result};
+use crate::error::{locate_overflow, Found, Result};
 use crate::explain::{DefaultApplied, Explain};
 use crate::method::Method;
 use crate::num::{add, sub, text};
@@ -178,13 +178,13 @@ fn fcff_with_defaults(
     let out = engine::run(&engine_input, &mut ex, found)?;
 
     let pv_tv = out.terminal.present_value;
-    let value_of_operations = add(out.pv_explicit, pv_tv)?;
+    let value_of_operations = add(out.pv_explicit, pv_tv).map_err(out.beyond_range(&[]))?;
     ex.step(
         "Value of operations",
         format!("{} + {pv_tv}", text(out.pv_explicit), pv_tv = text(pv_tv)),
         value_of_operations,
     );
-    let bridge = bridge(&mut ex, input, value_of_operations)?;
+    let bridge = bridge(&mut ex, input, value_of_operations, &out)?;
     let weight = engine::terminal_weight(
         &mut ex,
         pv_tv,
@@ -206,11 +206,13 @@ fn fcff_with_defaults(
 
 /// R23, R25: value of operations + non-operating assets = enterprise value; enterprise value −
 /// net financial position − debt-like items − non-controlling interests = equity value. Every
-/// line echoed in `explain`.
+/// line echoed in `explain`. A value beyond the decimal range names the inputs of the engine,
+/// then the lines given that it adds (SPEC-0015 decision D27).
 fn bridge(
     ex: &mut Explain,
     input: &DcfFcffInput,
     value_of_operations: Decimal,
+    out: &EngineOutput,
 ) -> Result<FcffBridge> {
     ex.convention("bridge items measured at the valuation date, as given");
     ex.convention(
@@ -220,7 +222,12 @@ fn bridge(
          is zero or more",
     );
     let total = bridge::non_operating_assets_total(ex, &input.non_operating_assets)?;
-    let enterprise_value = add(value_of_operations, total)?;
+    let assets: &[&str] = if input.non_operating_assets.is_empty() {
+        &[]
+    } else {
+        &[bridge::NON_OPERATING_ASSETS]
+    };
+    let enterprise_value = add(value_of_operations, total).map_err(out.beyond_range(assets))?;
     ex.step(
         "Enterprise value",
         format!(
@@ -233,19 +240,24 @@ fn bridge(
     let nfp = match &input.net_financial_position {
         Some(p) => {
             ex.convention(NFP_CONVENTION);
-            Some(p.total(ex, "valuation date")?)
+            Some(
+                p.total(ex, "valuation date")
+                    .map_err(locate_overflow(NFP_POINTER, &[]))?,
+            )
         }
         None => None,
     };
     let debt_like = bridge::claims_total(
         ex,
         &input.debt_like_items,
+        bridge::DEBT_LIKE_ITEMS,
         "Debt-like item",
         "Debt-like items",
     )?;
     let non_controlling = bridge::claims_total(
         ex,
         &input.non_controlling_interests,
+        bridge::NON_CONTROLLING_INTERESTS,
         "Non-controlling interest",
         "Non-controlling interests",
     )?;
@@ -272,10 +284,25 @@ fn bridge(
         );
     }
     let nfp_subtracted = nfp.unwrap_or(Decimal::ZERO);
-    let equity_value = sub(
-        sub(sub(enterprise_value, nfp_subtracted)?, debt_like)?,
-        non_controlling,
-    )?;
+    let lines: Vec<&str> = [
+        (
+            bridge::NON_OPERATING_ASSETS,
+            !input.non_operating_assets.is_empty(),
+        ),
+        (NFP_POINTER, nfp.is_some()),
+        (bridge::DEBT_LIKE_ITEMS, !input.debt_like_items.is_empty()),
+        (
+            bridge::NON_CONTROLLING_INTERESTS,
+            !input.non_controlling_interests.is_empty(),
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(field, given)| given.then_some(field))
+    .collect();
+    let equity_value = sub(enterprise_value, nfp_subtracted)
+        .and_then(|v| sub(v, debt_like))
+        .and_then(|v| sub(v, non_controlling))
+        .map_err(out.beyond_range(&lines))?;
     bridge::warn_if_negative(
         ex,
         equity_value,

@@ -457,9 +457,12 @@
       "description": "One period of the explicit horizon (R10).",
       "properties": {
         "discount_factor": {
-          "description": "Discount factor of the flow under the timing chosen.",
+          "description": "Discount factor of the flow under the timing chosen. `null` when the factor exceeds the\ndecimal range, about 7.9 × 10^28 (a cumulative growth below about 1.26 × 10^-29), while\nthe present value of the flow fits: it is then listed in `diagnostics.not_computed`\nwith the reason code `out_of_range` (SPEC-0015 decision D27).",
           "pattern": "^-?\\d+(\\.\\d+)?$",
-          "type": "string"
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "discount_rate": {
           "description": "Discount rate given for the period, decimal fraction.",
@@ -494,7 +497,7 @@
           "type": "integer"
         },
         "present_value": {
-          "description": "Present value of the flow, in currency units.",
+          "description": "Present value of the flow, in currency units, computed from the exact factor.",
           "pattern": "^-?\\d+(\\.\\d+)?$",
           "type": "string"
         },
@@ -613,7 +616,7 @@
       "description": "The terminal value and its discounting (R19 to R22).",
       "properties": {
         "discount_factor": {
-          "description": "Discount factor applied to the terminal value; `null` with no terminal value (`none`).",
+          "description": "Discount factor applied to the terminal value; `null` with no terminal value (`none`),\nand when the factor exceeds the decimal range, about 7.9 × 10^28, while the present\nvalue fits: it is then listed in `diagnostics.not_computed` with the reason code\n`out_of_range` (SPEC-0015 decision D27).",
           "pattern": "^-?\\d+(\\.\\d+)?$",
           "type": [
             "string",
@@ -640,7 +643,7 @@
           "description": "The technique's own output, with its implied assumptions; `null` for `given` and `none`."
         },
         "present_value": {
-          "description": "Present value of the terminal value, in currency units.",
+          "description": "Present value of the terminal value, in currency units, computed from the exact factor.",
           "pattern": "^-?\\d+(\\.\\d+)?$",
           "type": "string"
         },

@@ -11,7 +11,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use super::bridge::{self, BridgeClaim};
-use super::engine::{self, dcf_input, DiscountedValue};
+use super::engine::{self, dcf_input, DiscountedValue, EngineOutput};
 use crate::error::{FairmarkError, Found, Reason, Result};
 use crate::explain::{DefaultApplied, Explain};
 use crate::method::Method;
@@ -212,13 +212,13 @@ fn fcfe_with_defaults(
     let out = engine::run(&engine_input, &mut ex, found)?;
 
     let pv_tv = out.terminal.present_value;
-    let start = add(out.pv_explicit, pv_tv)?;
+    let start = add(out.pv_explicit, pv_tv).map_err(out.beyond_range(&[]))?;
     ex.step(
         "Present value of the explicit FCFE and the terminal value",
         format!("{} + {pv_tv}", text(out.pv_explicit), pv_tv = text(pv_tv)),
         start,
     );
-    let bridge = equity_bridge(&mut ex, input, start)?;
+    let bridge = equity_bridge(&mut ex, input, start, &out)?;
     let weight = engine::terminal_weight(
         &mut ex,
         pv_tv,
@@ -238,7 +238,14 @@ fn fcfe_with_defaults(
 
 /// R24, R25: present value of the FCFE and the terminal value + non-operating assets −
 /// debt-like items − non-controlling interests = equity value. Every line echoed in `explain`.
-fn equity_bridge(ex: &mut Explain, input: &DcfFcfeInput, start: Decimal) -> Result<FcfeBridge> {
+/// A value beyond the decimal range names the inputs of the engine, then the lines given
+/// (SPEC-0015 decision D27).
+fn equity_bridge(
+    ex: &mut Explain,
+    input: &DcfFcfeInput,
+    start: Decimal,
+    out: &EngineOutput,
+) -> Result<FcfeBridge> {
     ex.convention("bridge items measured at the valuation date, as given");
     ex.convention(
         "bridge signs (equity basis): non-operating assets added to the present value of the \
@@ -249,16 +256,35 @@ fn equity_bridge(ex: &mut Explain, input: &DcfFcfeInput, start: Decimal) -> Resu
     let debt_like = bridge::claims_total(
         ex,
         &input.debt_like_items,
+        bridge::DEBT_LIKE_ITEMS,
         "Debt-like item",
         "Debt-like items",
     )?;
     let non_controlling = bridge::claims_total(
         ex,
         &input.non_controlling_interests,
+        bridge::NON_CONTROLLING_INTERESTS,
         "Non-controlling interest",
         "Non-controlling interests",
     )?;
-    let equity_value = sub(sub(add(start, assets)?, debt_like)?, non_controlling)?;
+    let lines: Vec<&str> = [
+        (
+            bridge::NON_OPERATING_ASSETS,
+            !input.non_operating_assets.is_empty(),
+        ),
+        (bridge::DEBT_LIKE_ITEMS, !input.debt_like_items.is_empty()),
+        (
+            bridge::NON_CONTROLLING_INTERESTS,
+            !input.non_controlling_interests.is_empty(),
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(field, given)| given.then_some(field))
+    .collect();
+    let equity_value = add(start, assets)
+        .and_then(|v| sub(v, debt_like))
+        .and_then(|v| sub(v, non_controlling))
+        .map_err(out.beyond_range(&lines))?;
     bridge::warn_if_negative(
         ex,
         equity_value,

@@ -34,7 +34,7 @@ mod arithmetic;
 
 use rust_decimal::Decimal;
 
-use crate::error::{base_below_precision, FairmarkError, Reason, Result};
+use crate::error::{base_below_precision, base_beyond_range, FairmarkError, Reason, Result};
 use crate::explain::Explain;
 use crate::num::text;
 use crate::rates::{BuildingBlocks, Compounding};
@@ -108,8 +108,8 @@ pub(crate) fn settled(outcome: Outcome, what: &'static str) -> Result<(Decimal, 
 }
 
 /// The base of a compounding period, `1 + rate / m`, rounded once (class 1). Outside the
-/// domain of the rate it is `FM-E003` (R1); inside it, with a base below the precision,
-/// `FM-E008` at the rate (R2).
+/// domain of the rate it is `FM-E003` (R1); inside it, with a base below the precision or
+/// beyond the decimal range, `FM-E008` at the rate (R2, decision D27).
 pub(crate) fn period_base(rate: Decimal, periods_per_year: u32) -> Result<Decimal> {
     match arithmetic::rounded_period_base(rate, periods_per_year)? {
         Rounded::Value(base) => Ok(base),
@@ -117,7 +117,8 @@ pub(crate) fn period_base(rate: Decimal, periods_per_year: u32) -> Result<Decima
         Rounded::BelowPrecision => Err(FairmarkError::Internal(
             "a base below the precision was not refused",
         )),
-        Rounded::BeyondRange => Err(FairmarkError::Overflow("the base of the rate")),
+        // A rate so large that its base cannot be held, at the rate (decision D27).
+        Rounded::BeyondRange => Err(base_beyond_range(rate, periods_per_year)),
     }
 }
 
@@ -410,7 +411,7 @@ impl Curve {
 
 /// A reported value, or `None` when it exceeds the decimal range (the `FM-E008` of
 /// [`settled`]); every other error is returned.
-fn representable(value: Result<Reported>) -> Result<Option<Reported>> {
+pub(crate) fn representable(value: Result<Reported>) -> Result<Option<Reported>> {
     match value {
         Ok(value) => Ok(Some(value)),
         Err(FairmarkError::Overflow(_)) => Ok(None),

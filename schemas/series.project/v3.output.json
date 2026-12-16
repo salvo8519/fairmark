@@ -30,7 +30,7 @@
       "description": "One projected period (R16).",
       "properties": {
         "effective_annual_growth": {
-          "description": "The annual growth implied by `growth_per_period`, (1 + g)^m − 1 with m periods a year;\nonly when the months per period divide 12.",
+          "description": "The annual growth implied by `growth_per_period`, (1 + g)^m − 1 with m periods a year;\nonly when the months per period divide 12. `null` when it exceeds the decimal range,\nabout 7.9 × 10^28, while the value of the period fits: it is then listed in\n`diagnostics.not_computed` with the reason code `out_of_range` (SPEC-0015 decision D27).",
           "pattern": "^-?\\d+(\\.\\d+)?$",
           "type": [
             "string",

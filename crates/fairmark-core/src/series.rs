@@ -11,8 +11,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::dates::{self, BuiltSchedule, Date, ScheduleInput};
-use crate::diagnostics::WarningCode;
-use crate::error::{FairmarkError, Reason, Result};
+use crate::diagnostics::{NotComputed, WarningCode};
+use crate::error::{self, FairmarkError, Reason, Result};
 use crate::explain::Explain;
 use crate::frequency::{self, check_number_of_periods, Frequency, PeriodLength};
 use crate::method::Method;
@@ -193,9 +193,11 @@ pub struct ProjectedPeriod {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub growth_per_period: Option<Decimal>,
     /// The annual growth implied by `growth_per_period`, (1 + g)^m − 1 with m periods a year;
-    /// only when the months per period divide 12.
+    /// only when the months per period divide 12. `null` when it exceeds the decimal range,
+    /// about 7.9 × 10^28, while the value of the period fits: it is then listed in
+    /// `diagnostics.not_computed` with the reason code `out_of_range` (SPEC-0015 decision D27).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub effective_annual_growth: Option<Decimal>,
+    pub effective_annual_growth: Option<Option<Decimal>>,
     /// The value of the period, in the units of the base value.
     pub value: Decimal,
 }
@@ -630,8 +632,11 @@ fn prepare(input: &ProjectInput) -> Result<Prepared> {
     // The number of growth steps comes from the timeline and the base period: the rates stated
     // per step read both.
     let steps_read = ["/timeline", "/base_period"];
+    // A linear step beyond the decimal range names the linear rule (SPEC-0015 decision D27).
     let stated = found.take(
-        stated_rates(&input.growth, steps, n, input.base_period).map_err(|e| e.reads(steps_read)),
+        stated_rates(&input.growth, steps, n, input.base_period)
+            .map_err(error::locate_overflow("/growth/linear", &[]))
+            .map_err(|e| e.reads(steps_read)),
     );
     if !matches!(input.growth, GrowthRule::Linear(_)) {
         for s in stated.iter().flatten() {
@@ -658,6 +663,24 @@ fn prepare(input: &ProjectInput) -> Result<Prepared> {
     })
 }
 
+/// The effective annual growth of `g`, `None` when it exceeds the decimal range (SPEC-0015
+/// decision D27); every other error is returned.
+fn effective_in_range(g: Decimal, m: u32) -> Result<Option<Decimal>> {
+    match effective_annual(g, m) {
+        Ok(value) => Ok(Some(value)),
+        Err(FairmarkError::Overflow(_)) => Ok(None),
+        Err(other) => Err(other),
+    }
+}
+
+/// The effective annual growth of `g` as the convention writes it.
+fn effective_text(g: Decimal, m: u32) -> Result<String> {
+    Ok(match effective_in_range(g, m)? {
+        Some(value) => text(value).to_string(),
+        None => "beyond the decimal range (about 7.9 × 10^28)".to_owned(),
+    })
+}
+
 pub fn project(input: &ProjectInput) -> Result<(ProjectOutput, Explain)> {
     let Prepared {
         n,
@@ -669,9 +692,18 @@ pub fn project(input: &ProjectInput) -> Result<(ProjectOutput, Explain)> {
         basis_convention,
     } = prepare(input)?;
     let how = input.growth_basis.map(basis_name).unwrap_or("per_period");
+    // A value beyond the decimal range names the stated growth and the inputs that convert or
+    // apply it (SPEC-0015 decision D27): the basis when given, the timeline.
+    let basis: &[&str] = if input.growth_basis.is_some() {
+        &["/growth_basis"]
+    } else {
+        &[]
+    };
     let mut applied = Vec::with_capacity(stated.len());
     for s in &stated {
-        let (rate, formula) = convert(s.rate, conversion)?;
+        let converted_with: Vec<&str> = basis.iter().copied().chain(["/timeline"]).collect();
+        let (rate, formula) = convert(s.rate, conversion)
+            .map_err(error::locate_overflow(&s.pointer, &converted_with))?;
         check_rate(rate, &s.pointer, Some(&format!("`{how}`")))?;
         applied.push((rate, formula));
     }
@@ -681,6 +713,7 @@ pub fn project(input: &ProjectInput) -> Result<(ProjectOutput, Explain)> {
     let mut values = Vec::with_capacity(n as usize);
     let mut rows = Vec::with_capacity(n as usize);
     let mut v = input.base_value;
+    let mut not_computed = Vec::new();
     let mut first_value_formula = None;
     let mut last_value_formula = String::new();
     let offset = n - steps; // 0 under period_0, 1 under period_1
@@ -690,7 +723,13 @@ pub fn project(input: &ProjectInput) -> Result<(ProjectOutput, Explain)> {
             Some(i) => {
                 let (g, _) = applied[i];
                 let previous = v;
-                v = num::mul(v, num::one_plus(g)?)?;
+                let pointer = stated[i].pointer.as_str();
+                v = num::one_plus(g)
+                    .and_then(|base| num::mul(v, base))
+                    .map_err(error::locate_overflow(
+                        "/base_value",
+                        &[pointer, "/timeline"],
+                    ))?;
                 last_value_formula = format!(
                     "{previous} × (1 + {g})",
                     previous = text(previous),
@@ -699,8 +738,23 @@ pub fn project(input: &ProjectInput) -> Result<(ProjectOutput, Explain)> {
                 if first_value_formula.is_none() {
                     first_value_formula = Some(last_value_formula.clone());
                 }
+                // Beyond the decimal range the effective growth is `null` and listed with the
+                // inputs that set it, while the value fits (decision D27).
                 let effective = match per_year {
-                    Some(m) => Some(effective_annual(g, m)?),
+                    Some(m) => {
+                        let effective = effective_in_range(g, m)?;
+                        if effective.is_none() {
+                            let inputs: Vec<&str> = std::iter::once(pointer)
+                                .chain(basis.iter().copied())
+                                .collect();
+                            not_computed.push(NotComputed::out_of_range(
+                                format!("/value/periods/{}/effective_annual_growth", k - 1),
+                                error::effective_growth_not_computed_reason(k),
+                                &inputs,
+                            ));
+                        }
+                        Some(effective)
+                    }
                     None => None,
                 };
                 (Some(stated[i].rate), Some(g), effective)
@@ -776,15 +830,21 @@ pub fn project(input: &ProjectInput) -> Result<(ProjectOutput, Explain)> {
         let first_last = match (applied.first(), applied.last()) {
             (Some((a, _)), Some((b, _))) if applied.len() > 1 && a != b => format!(
                 "{} for the first growth step, {} for the last; every row reports its own",
-                text(effective_annual(*a, m)?),
-                text(effective_annual(*b, m)?)
+                effective_text(*a, m)?,
+                effective_text(*b, m)?
             ),
-            (Some((a, _)), _) => format!("{}", text(effective_annual(*a, m)?)),
+            (Some((a, _)), _) => effective_text(*a, m)?,
             _ => "none (no growth step)".to_owned(),
         };
         ex.convention(format!(
             "effective annual growth implied by the rate per period, (1 + g)^{m} − 1: {first_last}"
         ));
+    }
+    if !not_computed.is_empty() {
+        ex.convention(error::effective_growths_not_computed_convention(
+            not_computed.len(),
+        ));
+        ex.not_computed(not_computed);
     }
     projection_blocks(conversion, per_year).report(&mut ex);
     if input.base_value.is_sign_negative() && !input.base_value.is_zero() {

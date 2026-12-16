@@ -78,11 +78,19 @@ FM-E008:
     deve rispettare in `expected`, e così un balloon il cui valore attuale supera l''intervallo di un
     decimale, con anche `/balloon_amount` in `pointers`; un valore attuale di `tvm.present_value` oltre
     l''intervallo di un decimale è localizzato sul suo flusso (`/cash_flows/k`; `/cash_flows` per la loro
-    somma), con il campo del tasso in `pointers`'
+    somma), con il campo del tasso in `pointers`; un tasso la cui base 1 + tasso / m supera l''intervallo
+    di un decimale è localizzato sul tasso; un valore di `dcf.fcff` o `dcf.fcfe` oltre l''intervallo di
+    un decimale è localizzato sul tasso di sconto indicato, con in `pointers` gli input dei flussi, del
+    valore terminale e delle voci del bridge che somma; un importo di `loans.instalment`, `loans.amortisation_schedule`
+    o `loans.number_of_instalments` è localizzato su `/principal` (su `/rounding` quando lo stesso piano
+    senza arrotondamento rientra nell''intervallo); gli altri metodi della SPEC-0015 localizzano un valore
+    oltre l''intervallo sull''input che lo determina, e un fattore di sconto, un indice o una crescita
+    effettiva che può essere omesso è invece `null`, elencato in `diagnostics.not_computed` con il codice
+    di motivo `out_of_range`'
   fix: 'Verifica unità e ordini di grandezza degli input: i tassi sono frazioni decimali e gli importi
     sono in unità di valuta; un decimale contiene al massimo circa 7,9 × 10^28. Per un errore localizzato
     su un tasso, modifica quel tasso come indicano `expected` e `fix`'
-  source: d86d2f48c6c2
+  source: 914c01a7d24e
 FM-E009:
   meaning: 'Data non valida: malformata, inesistente (`2023-02-29`) o fuori dall''intervallo 1900-01-01
     - 2199-12-31; una data letta dall''input è indicata con il suo JSON Pointer, per esempio `/cash_flows/1/date`;

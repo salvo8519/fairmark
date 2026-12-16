@@ -558,6 +558,12 @@ pub enum RateLimit {
         /// Compounding of the equivalent rate asked for.
         to: Compounding,
     },
+    /// `1 + rate / m` exceeds the decimal range, about 7.9 × 10^28: a rate so large that the
+    /// base of its compounding period cannot be held (SPEC-0015 decision D27).
+    BaseBeyondRange {
+        /// Compounding periods a year of the rate, 1 or more.
+        periods_per_year: u32,
+    },
     /// The growth over one year of the rate given to a conversion exceeds the decimal range,
     /// about 7.9 × 10^28 (SPEC-0015 decision D19).
     GrowthBeyondRange {
@@ -591,6 +597,14 @@ fn growth_over_one_year(from: Compounding) -> String {
     }
 }
 
+/// The base of a compounding period with `m` periods a year, as a formula of `rate`.
+fn base_formula(m: u32) -> String {
+    match m {
+        1 => "1 + rate".to_owned(),
+        m => format!("1 + rate / {m}"),
+    }
+}
+
 /// The message of `RateNotRepresentable` (plan of SPEC-0015, section A).
 fn rate_limit_message(field: &str, rate: Decimal, limit: &RateLimit) -> String {
     let rate = text(rate);
@@ -600,6 +614,13 @@ fn rate_limit_message(field: &str, rate: Decimal, limit: &RateLimit) -> String {
         } => format!(
             "`{field}` is {rate}: it is greater than -{m}, as {m} compounding periods a year \
              require, but 1 + rate / {m} is smaller than a decimal can hold (28 decimal places)"
+        ),
+        RateLimit::BaseBeyondRange {
+            periods_per_year: m,
+        } => format!(
+            "`{field}` is {rate}: the base of its compounding period, {}, exceeds the decimal \
+             range ({DECIMAL_RANGE})",
+            base_formula(m)
         ),
         RateLimit::GrowthBelowPrecision { from, to } => format!(
             "`{field}` is {rate} with {}: its growth over one year is smaller than a decimal \
@@ -678,15 +699,59 @@ pub(crate) fn rate_field(
 /// default is not passed (ADR 0014 G5). The condition is the outcome "beyond the range" of
 /// the one rounding, so a result is refused for its own size and never for an intermediate.
 pub(crate) fn beyond_range(pointer: &str, others: &[&str]) -> FairmarkError {
+    range_report(
+        "the result: it exceeds the decimal range, about 7.9 × 10^28",
+        "a result of at most about 7.9 × 10^28 in absolute value",
+        "the result",
+        pointer,
+        others,
+    )
+}
+
+/// The `FM-E008` of SPEC-0015 decision D27 for `tvm.xirr`: the flows of one time are netted
+/// before the rate is solved, and their sum exceeds the decimal range. `pointer` is
+/// `/cash_flows`, `others` the day count when given (it decides which dates share a time).
+pub(crate) fn net_amount_beyond_range(pointer: &str, others: &[&str]) -> FairmarkError {
+    range_report(
+        "the sum of the flows of one time: it exceeds the decimal range, about 7.9 × 10^28",
+        "flows of one time whose sum is at most about 7.9 × 10^28 in absolute value",
+        "the sum of the flows of one time",
+        pointer,
+        others,
+    )
+}
+
+/// The report shared by R13 and decision D27: `FM-E008` with `reason` `range` at `pointer`,
+/// every field in `pointers`, the limit in `expected` and a fix that names the fields.
+fn range_report(
+    message: &'static str,
+    expected: &str,
+    quantity: &str,
+    pointer: &str,
+    others: &[&str],
+) -> FairmarkError {
     let fields = range_fields(pointer, others);
-    FairmarkError::Overflow("the result: it exceeds the decimal range, about 7.9 × 10^28")
+    FairmarkError::Overflow(message)
         .at(pointer, Reason::Range)
         .between(fields.iter().copied())
-        .expected(["a result of at most about 7.9 × 10^28 in absolute value"])
+        .expected([expected])
         .fix(format!(
-            "change {}: the result must stay within the decimal range",
+            "change {}: {quantity} must stay within the decimal range",
             quoted(&fields).join(" or ")
         ))
+}
+
+/// Gives the bare `FM-E008` of an arithmetic step, which names no field, the report of R13
+/// ([`beyond_range`]) at `pointer` with `others` (SPEC-0015 decision D27); every other error,
+/// a located `FM-E008` included, is returned unchanged.
+pub(crate) fn locate_overflow<'a>(
+    pointer: &'a str,
+    others: &'a [&'a str],
+) -> impl Fn(FairmarkError) -> FairmarkError + 'a {
+    move |e| match e {
+        FairmarkError::Overflow(_) => beyond_range(pointer, others),
+        other => other,
+    }
 }
 
 /// The `FM-E008` of SPEC-0015 R19 (decision D14): the level instalment of a loan cannot be
@@ -775,6 +840,17 @@ pub(crate) fn base_below_precision(rate: Decimal, periods_per_year: u32) -> Fair
     }
 }
 
+/// The `FM-E008` of SPEC-0015 decision D27: `rate`, with `periods_per_year` compounding
+/// periods a year, has a base `1 + rate / m` beyond the decimal range. The field is `/rate`
+/// until the method names its own ([`rate_field`]).
+pub(crate) fn base_beyond_range(rate: Decimal, periods_per_year: u32) -> FairmarkError {
+    FairmarkError::RateNotRepresentable {
+        field: "/rate".to_owned(),
+        rate,
+        limit: RateLimit::BaseBeyondRange { periods_per_year },
+    }
+}
+
 /// The `FM-E008` of SPEC-0015 R4 (decision D3): the growth over one year of `rate`, given
 /// with `from` compounding to a conversion to `to`, is 0 as a decimal. The field is `/rate`
 /// until the method names its own ([`rate_field`]).
@@ -855,15 +931,62 @@ pub(crate) fn future_value_not_computed_convention(growth_given: bool) -> String
     )
 }
 
-/// The reason of the `not_computed` entry of a discount factor of `tvm.present_value` beyond
-/// the decimal range (SPEC-0015 decision D26 (b)): the factor of `period` divides 1 by a
-/// cumulative growth below about 1.26 × 10^-29; the present value of its flow is computed
-/// from the same exact factor and returned.
-pub(crate) fn discount_factor_not_computed_reason(period: usize) -> String {
+/// The reason of the `not_computed` entry of a discount factor beyond the decimal range
+/// (SPEC-0015 decisions D26 (b) and D27): the factor of `what` (`period 3`, `the flow of
+/// 2035-01-02`, `the terminal value`) divides 1 by a growth below about 1.26 × 10^-29; the
+/// present value is computed from the same exact factor and returned.
+pub(crate) fn discount_factor_not_computed_reason(what: &str) -> String {
     format!(
-        "the discount factor of period {period} exceeds the decimal range ({DECIMAL_RANGE}): \
-         the cumulative growth it divides 1 by is below about 1.26 × 10^-29; the present value \
-         of the flow is computed from the exact factor and returned"
+        "the discount factor of {what} exceeds the decimal range ({DECIMAL_RANGE}): the \
+         cumulative growth it divides 1 by is below about 1.26 × 10^-29; the present value is \
+         computed from the exact factor and returned"
+    )
+}
+
+/// The reason of the `not_computed` entry of a ratio beyond the decimal range (SPEC-0015
+/// decision D27): its denominator is so small, against its numerator, that the quotient
+/// exceeds it; the other ratios are returned.
+pub(crate) fn ratio_not_computed_reason(label: &str) -> String {
+    format!(
+        "{label} exceeds the decimal range ({DECIMAL_RANGE}): its denominator is too small \
+         against its numerator; the other outputs are returned"
+    )
+}
+
+/// The convention line of the same entries: how many ratios were left out and why.
+pub(crate) fn ratios_not_computed_convention(count: usize) -> String {
+    let ratios = if count == 1 {
+        "1 ratio".to_owned()
+    } else {
+        format!("{count} ratios")
+    };
+    format!(
+        "{ratios} not computed (listed in diagnostics.not_computed): the quotient exceeds the \
+         decimal range ({DECIMAL_RANGE}); a larger denominator or a smaller numerator brings it \
+         into the range"
+    )
+}
+
+/// The reason of the `not_computed` entry of an effective annual growth of `series.project`
+/// beyond the decimal range (SPEC-0015 decision D27): `(1 + g)^m − 1` of period `period`
+/// exceeds it; the value of the period is returned.
+pub(crate) fn effective_growth_not_computed_reason(period: u32) -> String {
+    format!(
+        "the effective annual growth of period {period}, (1 + g)^m − 1, exceeds the decimal \
+         range ({DECIMAL_RANGE}); the value of the period is returned"
+    )
+}
+
+/// The convention line of the same entries: how many were left out and why.
+pub(crate) fn effective_growths_not_computed_convention(count: usize) -> String {
+    let rates = if count == 1 {
+        "1 effective annual growth rate".to_owned()
+    } else {
+        format!("{count} effective annual growth rates")
+    };
+    format!(
+        "{rates} not computed (listed in diagnostics.not_computed): (1 + g)^m − 1 exceeds the \
+         decimal range ({DECIMAL_RANGE}); a lower growth brings it into the range"
     )
 }
 
@@ -1271,6 +1394,12 @@ impl FairmarkError {
                     } => {
                         format!("a rate whose base 1 + rate / {m} is at least 10^-28")
                     }
+                    RateLimit::BaseBeyondRange {
+                        periods_per_year: m,
+                    } => format!(
+                        "a rate whose base {} is at most {DECIMAL_RANGE}",
+                        base_formula(m)
+                    ),
                     RateLimit::GrowthBelowPrecision { .. } => {
                         "a rate whose growth over one year is at least 10^-28".to_owned()
                     }
@@ -1286,6 +1415,14 @@ impl FairmarkError {
                     } => format!(
                         "raise the rate `{field}` to at least -{m} + {m} × 10^-28, where \
                          1 + rate / {m} is 10^-28, the smallest positive decimal"
+                    ),
+                    RateLimit::BaseBeyondRange {
+                        periods_per_year: m,
+                    } => format!(
+                        "lower the rate `{field}`: the base {} must be at most {DECIMAL_RANGE}, \
+                         the largest decimal; check that the rate is a decimal fraction (0.05 \
+                         for 5%)",
+                        base_formula(m)
                     ),
                     RateLimit::GrowthBelowPrecision { from, to } => format!(
                         "raise the rate `{field}` until its growth over one year, {}, is at \

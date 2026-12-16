@@ -270,7 +270,7 @@
           "file": "dcf.fcfe/v3.json",
           "introduced_in": "unreleased",
           "output_file": "dcf.fcfe/v3.output.json",
-          "output_sha256": "4b7e0d16d98adb9b976e2d32292164797057ac797978463a59abdbd419b16817",
+          "output_sha256": "e03b1e143e04f48240bd5752a01cac54d36485af71f10b93a9a1f986fc604b49",
           "sha256": "be694f38cd5a8e002095062b31c47241197a64ed1cf5bca9b6c4576636f540bf"
         }
       }
@@ -306,7 +306,7 @@
           "file": "dcf.fcff/v5.json",
           "introduced_in": "unreleased",
           "output_file": "dcf.fcff/v5.output.json",
-          "output_sha256": "2e1283056130f479929714b17cc2f37edb04b4a174c6cf927a4c8abd89746983",
+          "output_sha256": "5d472c4fd18abd267d9dd32ecc984ae2359d13def01999c513d975203550f01f",
           "sha256": "4499e4e7940fc0ed67bed549c49e5a14bca84483032d6b90423f5faf67153596"
         }
       }
@@ -672,7 +672,7 @@
           "file": "series.project/v3.json",
           "introduced_in": "unreleased",
           "output_file": "series.project/v3.output.json",
-          "output_sha256": "713fb365e69b0bf6d6e55b7e321b369012f5aeffdb6e4d89b6814dfff939c39c",
+          "output_sha256": "a4859e3c75229282095751491c2ddc814b9f4fb2b41f848f484d0f62b5deaa07",
           "sha256": "8149eaafeb632957abc7628de8ed3bd4652d809b7af2c07bb7d2be71356bd03f"
         }
       }
@@ -1116,7 +1116,7 @@
           "file": "tvm.xnpv/v3.json",
           "introduced_in": "unreleased",
           "output_file": "tvm.xnpv/v3.output.json",
-          "output_sha256": "cee9acf11e27b0eb7653220a8974a3495f902919b1ffa602e9bf5f23406e3b4c",
+          "output_sha256": "34ae8fe72e3ddf97b9014379b56be7a48e5dd43a322b2fd1b445e611cbd718b5",
           "sha256": "6e9936e322bb94f3fcf3fab2b39677f7c5c9163a5d6185a2e98a774e0c2aaae7"
         }
       }

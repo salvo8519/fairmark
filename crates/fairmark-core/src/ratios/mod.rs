@@ -151,6 +151,17 @@ impl RatioValue {
         }
     }
 
+    /// Beyond the decimal range (SPEC-0015 decision D27): `null`, with every input it needs
+    /// given and no reason of "not defined"; the caller lists it as `out_of_range`.
+    pub(crate) fn beyond_range() -> Self {
+        Self {
+            value: None,
+            not_defined: None,
+            missing: BTreeSet::new(),
+            lacking: BTreeSet::new(),
+        }
+    }
+
     fn is_not_defined(&self) -> bool {
         self.value.is_none() && self.missing.is_empty()
     }

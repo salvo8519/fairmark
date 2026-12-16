@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::diagnostics::NotComputed;
 use crate::error::{
-    growth_below_precision, growth_beyond_range, growth_not_computed_convention,
+    self, growth_below_precision, growth_beyond_range, growth_not_computed_convention,
     growth_not_computed_reason, rate_field, FairmarkError, Result,
 };
 use crate::explain::Explain;
@@ -623,12 +623,18 @@ pub fn real_nominal(input: &RealNominalInput) -> Result<(RealNominalOutput, Expl
     check_real_nominal(input)?;
     let mut ex = Explain::new("(1 + nominal) = (1 + real) × (1 + inflation)");
     ex.convention("exact Fisher relation (not the additive approximation)");
+    // A rate beyond the decimal range names the rate, then the inflation (SPEC-0015 decision
+    // D27).
+    let beyond = error::locate_overflow("/rate", &["/inflation"]);
+    let (one_r, one_i) = (
+        num::one_plus(input.rate).map_err(&beyond)?,
+        num::one_plus(input.inflation).map_err(&beyond)?,
+    );
     let (rate, formula) = match input.direction {
         FisherDirection::ToReal => (
-            num::sub(
-                num::div(num::one_plus(input.rate)?, num::one_plus(input.inflation)?)?,
-                one,
-            )?,
+            num::div(one_r, one_i)
+                .and_then(|g| num::sub(g, one))
+                .map_err(&beyond)?,
             format!(
                 "(1 + {}) / (1 + {}) − 1",
                 text(input.rate),
@@ -636,10 +642,9 @@ pub fn real_nominal(input: &RealNominalInput) -> Result<(RealNominalOutput, Expl
             ),
         ),
         FisherDirection::ToNominal => (
-            num::sub(
-                num::mul(num::one_plus(input.rate)?, num::one_plus(input.inflation)?)?,
-                one,
-            )?,
+            num::mul(one_r, one_i)
+                .and_then(|g| num::sub(g, one))
+                .map_err(&beyond)?,
             format!(
                 "(1 + {}) × (1 + {}) − 1",
                 text(input.rate),

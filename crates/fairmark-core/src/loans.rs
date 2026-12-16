@@ -174,19 +174,42 @@ impl RateForm {
     /// R19: the rate field given, then, in form (a), the fields its conversion depends on,
     /// and the number of instalments last.
     fn size_fields(&self) -> (&'static str, Vec<&'static str>) {
+        let mut fields = self.rate_fields();
+        let rate = fields.remove(0);
+        fields.push("/number_of_instalments");
+        (rate, fields)
+    }
+
+    /// The rate fields given: `/periodic_rate` in form (b); `/rate`, `/compounding` and
+    /// `/payment_frequency` in form (a).
+    fn rate_fields(&self) -> Vec<&'static str> {
         match self.periodic_rate {
-            Some(_) => ("/periodic_rate", vec!["/number_of_instalments"]),
-            None => (
-                "/rate",
-                vec![
-                    "/compounding",
-                    "/payment_frequency",
-                    "/number_of_instalments",
-                ],
-            ),
+            Some(_) => vec!["/periodic_rate"],
+            None => vec!["/rate", "/compounding", "/payment_frequency"],
         }
     }
 }
+
+/// The fields of a loan amount beyond the decimal range, for the report of SPEC-0015 R13
+/// (decision D27): `first` (`/principal`, or `/rounding` when the rounding causes it), the
+/// principal when it is not first, the fields of the rate and the number of instalments
+/// ([`RateForm::size_fields`]), then the balloon amount when given.
+fn amount_fields(form: &RateForm, first: &'static str, balloon: bool) -> Vec<&'static str> {
+    let (rate, others) = form.size_fields();
+    let mut fields = vec![first];
+    if first != PRINCIPAL {
+        fields.push(PRINCIPAL);
+    }
+    fields.push(rate);
+    fields.extend(others);
+    if balloon {
+        fields.push("/balloon_amount");
+    }
+    fields
+}
+
+/// JSON pointer of the principal, the first field of an amount beyond the decimal range.
+const PRINCIPAL: &str = "/principal";
 
 /// R1, R1a, R3: one rate form, complete, and a periodic rate above -100%; the checks that need
 /// no conversion, so that they are reported with the other input errors (ADR 0014 G5).
@@ -592,7 +615,12 @@ pub fn instalment(input: &InstalmentInput) -> Result<(InstalmentOutput, Explain)
          rounding, the final-period adjustment is computed by loans.amortisation_schedule",
     );
     let n = input.number_of_instalments;
-    let mut a = level_instalment(input.principal, b, i, n, input.timing, &form, &mut ex)?;
+    // An instalment or a total beyond the decimal range names the principal first (SPEC-0015
+    // decision D27); the reports of R19 and of the balloon are kept.
+    let fields = amount_fields(&form, PRINCIPAL, input.balloon_amount.is_some());
+    let beyond = error::locate_overflow(fields[0], &fields[1..]);
+    let mut a = level_instalment(input.principal, b, i, n, input.timing, &form, &mut ex)
+        .map_err(&beyond)?;
     if let Some(r) = &input.rounding {
         let rounded = r.apply(a);
         ex.step(
@@ -602,13 +630,15 @@ pub fn instalment(input: &InstalmentInput) -> Result<(InstalmentOutput, Explain)
         );
         a = rounded;
     }
-    let total_paid = num::add(num::mul(a, Decimal::from(n))?, b)?;
+    let total_paid = num::mul(a, Decimal::from(n))
+        .and_then(|paid| num::add(paid, b))
+        .map_err(&beyond)?;
     ex.step(
         "Total paid",
         format!("{n} × {a} + {b}", a = text(a), b = text(b)),
         total_paid,
     );
-    let total_interest = num::sub(total_paid, input.principal)?;
+    let total_interest = num::sub(total_paid, input.principal).map_err(&beyond)?;
     ex.step(
         "Total interest",
         format!(
@@ -722,13 +752,22 @@ pub fn number_of_instalments(
          is exactly zero; lower than the instalment when n* is not whole, and above it by at \
          most 1e-20 × principal when n* is taken as a whole number",
     );
-    let one_i = num::one_plus(i)?;
+    // A periodic rate whose base 1 + i exceeds the decimal range, at the rate field given
+    // (SPEC-0015 decision D27); form (a) is refused by the conversion first (decision D19).
+    let one_i = num::one_plus(i).map_err(|_| {
+        let (rate, _) = form.size_fields();
+        rate_field(rate, None)(error::base_beyond_range(i, 1))
+    })?;
+    // An amount beyond the decimal range names the principal, the rate fields and the timing
+    // (SPEC-0015 decision D27).
+    let amount_fields: Vec<&str> = form.rate_fields().into_iter().chain(["/timing"]).collect();
+    let beyond = error::locate_overflow(PRINCIPAL, &amount_fields);
     let p_eff = match input.timing {
         AnnuityTiming::Ordinary => p,
         AnnuityTiming::Due => {
             // The present value of the shared function (SPEC-0015 R5), rounded once.
-            let v =
-                present_value::present_value(p, &CompoundingFactor::periodic(i, Decimal::ONE)?)?;
+            let v = present_value::present_value(p, &CompoundingFactor::periodic(i, Decimal::ONE)?)
+                .map_err(&beyond)?;
             present_value::step(
                 &mut ex,
                 "Principal one period before the first instalment",
@@ -745,7 +784,7 @@ pub fn number_of_instalments(
             series: !i.is_zero(),
         })
         .report(&mut ex);
-    let interest = num::mul(i, p_eff)?;
+    let interest = num::mul(i, p_eff).map_err(&beyond)?;
     // One condition, one code: an instalment that never repays the loan is FM-E021 whatever
     // the sign of the rate (with a negative rate and an instalment <= 0 the balance never
     // reaches zero either). Decision 3, maintainer, 2026-11-08.
@@ -755,8 +794,23 @@ pub fn number_of_instalments(
             interest,
         });
     }
+    // n* beyond the decimal range is far more than the instalments allowed: the report of
+    // that limit, at the instalment (SPEC-0015 decision D27; one condition, one code).
+    let max = Decimal::from(MAX_PERIODS);
+    let too_many = |n_star: &str| {
+        FairmarkError::InvalidInput(format!(
+            "with this `instalment` the loan needs more than the {MAX_PERIODS} instalments \
+             allowed (n* = {n_star}): raise `instalment`"
+        ))
+        .at("/instalment", Reason::Range)
+        .fix("raise `instalment`")
+    };
+    let n_star_beyond = |e: FairmarkError| match e {
+        FairmarkError::Overflow(_) => too_many("beyond the decimal range, about 7.9 × 10^28"),
+        other => other,
+    };
     let exact = if i.is_zero() {
-        let e = num::div(p, a)?;
+        let e = num::div(p, a).map_err(n_star_beyond)?;
         ex.step(
             "Exact number of periods (rate zero, limit form)",
             format!("{p} / {a}", p = text(p), a = text(a)),
@@ -771,16 +825,18 @@ pub fn number_of_instalments(
         );
         // n* = −ln(1 − i q) / ln(1 + i) with q = P' / A, written as
         // q × [ln(1 − i q) / (−i q)] / [ln(1 + i) / i] so that small rates keep every digit.
-        let q = num::div(p_eff, a)?;
+        let q = num::div(p_eff, a).map_err(n_star_beyond)?;
         ex.step(
             "P' / A",
             format!("{p_eff} / {a}", p_eff = text(p_eff), a = text(a)),
             q,
         );
-        let ratio = num::mul(i, q)?;
+        let ratio = num::mul(i, q).map_err(n_star_beyond)?;
         let f_ratio = ln_1p_over_x(-ratio)?;
         let f_i = ln_1p_over_x(i)?;
-        let e = num::div(num::mul(q, f_ratio)?, f_i)?;
+        let e = num::mul(q, f_ratio)
+            .and_then(|e| num::div(e, f_i))
+            .map_err(n_star_beyond)?;
         ex.step(
             "Exact number of periods",
             format!(
@@ -796,16 +852,8 @@ pub fn number_of_instalments(
         );
         e
     };
-    let max = Decimal::from(MAX_PERIODS);
-    let too_many = || {
-        FairmarkError::InvalidInput(format!(
-            "with this `instalment` the loan needs more than the {MAX_PERIODS} instalments \
-             allowed (n* = {exact}): raise `instalment`",
-            exact = text(exact)
-        ))
-        .at("/instalment", Reason::Range)
-        .fix("raise `instalment`")
-    };
+    let exact_text = text(exact).to_string();
+    let too_many = || too_many(&exact_text);
     // n* comes from series logarithms: far above the limit it cannot be within one period of
     // it, so the limit is applied at once; near the limit it is confirmed by the recurrence.
     if exact > max + Decimal::TWO {
@@ -826,13 +874,17 @@ pub fn number_of_instalments(
     // BALANCE_TOLERANCE × principal; at small rates the logarithms can miss it by one.
     let tolerance = num::mul(p, BALANCE_TOLERANCE)?;
     let first = match input.timing {
-        AnnuityTiming::Ordinary => num::mul(p, one_i)?,
+        AnnuityTiming::Ordinary => num::mul(p, one_i).map_err(&beyond)?,
         AnnuityTiming::Due => p,
     };
     let mut owed = vec![first];
     while (owed.len() as u32) < candidate {
         let last = owed[owed.len() - 1];
-        owed.push(num::mul(num::sub(last, a)?, one_i)?);
+        owed.push(
+            num::sub(last, a)
+                .and_then(|left| num::mul(left, one_i))
+                .map_err(&beyond)?,
+        );
     }
     // Down: the loan is already repaid by instalment N − 1.
     while owed.len() > 1 && num::sub(owed[owed.len() - 2], a)? <= tolerance {
@@ -844,7 +896,11 @@ pub fn number_of_instalments(
             return Err(too_many());
         }
         let last = owed[owed.len() - 1];
-        owed.push(num::mul(num::sub(last, a)?, one_i)?);
+        owed.push(
+            num::sub(last, a)
+                .and_then(|left| num::mul(left, one_i))
+                .map_err(&beyond)?,
+        );
     }
     let count = owed.len() as u32;
     if count > MAX_PERIODS {
@@ -1096,6 +1152,39 @@ fn check_amortisation_schedule(input: &AmortisationScheduleInput) -> Result<()> 
 pub fn amortisation_schedule(
     input: &AmortisationScheduleInput,
 ) -> Result<(AmortisationScheduleOutput, Explain)> {
+    schedule(input).map_err(|e| {
+        if !matches!(e, FairmarkError::Overflow(_)) {
+            return e;
+        }
+        // A value beyond the decimal range (SPEC-0015 decision D27) names the principal
+        // first, or the rounding when the same schedule without rounding fits: a rounded
+        // regular amount moves the balance by its rounding error, compounded every period.
+        let rounding_causes_it = input.rounding.is_some()
+            && schedule(&AmortisationScheduleInput {
+                rounding: None,
+                ..input.clone()
+            })
+            .is_ok();
+        let first = if rounding_causes_it {
+            "/rounding"
+        } else {
+            PRINCIPAL
+        };
+        let form = RateForm {
+            rate: input.rate,
+            compounding: input.compounding,
+            payment_frequency: input.payment_frequency,
+            periodic_rate: input.periodic_rate,
+        };
+        let balloon =
+            input.balloon_amount.is_some() && input.amortisation_type != AmortisationType::Bullet;
+        let fields = amount_fields(&form, first, balloon);
+        error::beyond_range(fields[0], &fields[1..])
+    })
+}
+
+/// [`amortisation_schedule`] before an amount beyond the decimal range is located.
+fn schedule(input: &AmortisationScheduleInput) -> Result<(AmortisationScheduleOutput, Explain)> {
     check_amortisation_schedule(input)?;
     let kind = input.amortisation_type;
     let (p, n) = (input.principal, input.number_of_instalments);

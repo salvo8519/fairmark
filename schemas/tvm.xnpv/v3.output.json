@@ -13,12 +13,15 @@
           "description": "Date of the flow (ISO 8601)."
         },
         "discount_factor": {
-          "description": "Discount factor from the date of the flow to the valuation date.",
+          "description": "Discount factor from the date of the flow to the valuation date. `null` when the factor\nexceeds the decimal range, about 7.9 × 10^28, while the present value of the flow fits:\nit is then listed in `diagnostics.not_computed` with the reason code `out_of_range`\n(SPEC-0015 decision D27).",
           "pattern": "^-?\\d+(\\.\\d+)?$",
-          "type": "string"
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "present_value": {
-          "description": "Value of the flow at the valuation date, in currency units.",
+          "description": "Value of the flow at the valuation date, in currency units, computed from the exact\nfactor.",
           "pattern": "^-?\\d+(\\.\\d+)?$",
           "type": "string"
         },

@@ -11,8 +11,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::engine::TerminalDiscountTime;
-use crate::diagnostics::WarningCode;
-use crate::error::{FairmarkError, Reason, Result};
+use crate::diagnostics::{NotComputed, WarningCode};
+use crate::error::{self, FairmarkError, Reason, Result};
 use crate::explain::Explain;
 use crate::method::Method;
 use crate::num::{sub, text};
@@ -359,9 +359,12 @@ pub struct TerminalOutput {
     /// Time at which the terminal value is discounted, in periods: N, or N − 0.5; `null` with
     /// no terminal value (`none`).
     pub discount_time: Option<Decimal>,
-    /// Discount factor applied to the terminal value; `null` with no terminal value (`none`).
+    /// Discount factor applied to the terminal value; `null` with no terminal value (`none`),
+    /// and when the factor exceeds the decimal range, about 7.9 × 10^28, while the present
+    /// value fits: it is then listed in `diagnostics.not_computed` with the reason code
+    /// `out_of_range` (SPEC-0015 decision D27).
     pub discount_factor: Option<Decimal>,
-    /// Present value of the terminal value, in currency units.
+    /// Present value of the terminal value, in currency units, computed from the exact factor.
     pub present_value: Decimal,
     /// The technique's own output, with its implied assumptions; `null` for `given` and `none`.
     pub output: Option<TechniqueOutput>,
@@ -426,6 +429,36 @@ impl Technique<'_> {
             Self::ValueDriver(t) => Some(t.growth),
             Self::NormalisedIncome(t) => Some(t.growth),
             Self::ExitMultiple(_) | Self::LimitedHorizon(_) | Self::Liquidation(_) => None,
+        }
+    }
+
+    /// Whether the technique computes with the terminal rate: every technique but a liquidation
+    /// and an exit multiple without a next flow.
+    fn uses_rate(self) -> bool {
+        match self {
+            Self::Liquidation(_) => false,
+            Self::ExitMultiple(t) => t.next_flow.is_some(),
+            _ => true,
+        }
+    }
+
+    /// Whether the technique reads the last explicit flow CF_N.
+    fn reads_last_flow(self) -> bool {
+        match self {
+            Self::Gordon(t) => t.first_flow == FirstTerminalFlow::LastFlowGrown,
+            Self::HModel(t) => t.first_flow == HModelFirstFlow::LastFlowGrown,
+            _ => false,
+        }
+    }
+
+    /// The pointer, in the DCF input, of the field `p` of the technique's own input (R27): the
+    /// rate is the terminal rate field `rate_field`.
+    fn dcf_field(self, p: &str, rate_field: &str) -> String {
+        let at = format!("/terminal/{}", self.id());
+        match (self, p) {
+            (_, "/rate" | "/capitalisation_rate") => rate_field.to_owned(),
+            (Self::Gordon(_), "/next_flow") => format!("{at}/normalised_next_flow"),
+            (_, p) => format!("{at}{p}"),
         }
     }
 
@@ -667,19 +700,13 @@ fn at_pointer(
     converted_with: Option<&str>,
 ) -> FairmarkError {
     // Every field the technique's check read, at its place in the DCF input (review round 6).
-    let at = format!("/terminal/{}", technique.id());
-    let place = |p: &str| match (technique, p) {
-        (_, "/rate" | "/capitalisation_rate") => rate_field.to_owned(),
-        (Technique::Gordon(_), "/next_flow") => format!("{at}/normalised_next_flow"),
-        (_, p) => format!("{at}{p}"),
-    };
     let read: Vec<String> = e
         .error
         .details()
         .declared()
         .iter()
         .filter(|p| p.starts_with('/'))
-        .map(|p| place(p))
+        .map(|p| technique.dcf_field(p, rate_field))
         .collect();
     terminal_error(e, technique, rate_field, converted_with).reads(read)
 }
@@ -1083,6 +1110,75 @@ pub(crate) struct TerminalContext<'a> {
     /// JSON pointer of the expected inflation the terminal rate was converted with, if it was
     /// (SPEC-0001 R16): the technique's rate convention then says "converted", not "given".
     pub converted_with: Option<&'a str>,
+    /// JSON pointer of the discount rate field given for the explicit periods, which sets G_N:
+    /// the first field of a report beyond the decimal range (SPEC-0015 decision D27).
+    pub rate_field: &'a str,
+    /// JSON pointer of the terminal rate as given; empty without a terminal rate.
+    pub terminal_field: &'a str,
+    /// JSON pointer of the input of the last explicit flow CF_N.
+    pub last_flow_source: &'a str,
+}
+
+impl TerminalContext<'_> {
+    /// JSON pointer of the terminal value in the input: the technique, or the value given;
+    /// `None` without a terminal value.
+    pub(crate) fn terminal_pointer(&self) -> Option<String> {
+        match self.choice {
+            TerminalChoice::Technique(t) => Some(format!("/terminal/{}", t.id())),
+            TerminalChoice::Given(_) => Some("/terminal/given/value".to_owned()),
+            TerminalChoice::None => None,
+        }
+    }
+
+    /// The report of R13 for a terminal value of `technique` beyond the decimal range, at the
+    /// fields of the DCF (SPEC-0015 decision D27): the terminal rate first when the technique
+    /// uses it, then the fields the technique names in its own report, moved to their place
+    /// in the DCF input, or else the technique and the last explicit flow when it reads it.
+    /// Every other error is returned unchanged.
+    fn technique_beyond_range(&self, e: FairmarkError, technique: Technique<'_>) -> FairmarkError {
+        if !matches!(e.kind(), FairmarkError::Overflow(_)) {
+            return e;
+        }
+        let details = e.details();
+        let theirs: Vec<String> = if details.pointers.is_empty() {
+            details.pointer.into_iter().collect()
+        } else {
+            details.pointers
+        };
+        let named: Vec<String> = if theirs.is_empty() {
+            std::iter::once(format!("/terminal/{}", technique.id()))
+                .chain(
+                    technique
+                        .reads_last_flow()
+                        .then(|| self.last_flow_source.to_owned()),
+                )
+                .collect()
+        } else {
+            theirs
+                .iter()
+                .map(|p| match p.as_str() {
+                    "/last_flow" => self.last_flow_source.to_owned(),
+                    p => technique.dcf_field(p, self.terminal_field),
+                })
+                .collect()
+        };
+        let rate = technique
+            .uses_rate()
+            .then(|| self.terminal_field.to_owned());
+        range_report(rate.into_iter().chain(named))
+    }
+}
+
+/// [`error::beyond_range`] at the first of `fields`, each named once, in order.
+fn range_report(fields: impl IntoIterator<Item = String>) -> FairmarkError {
+    let mut unique: Vec<String> = Vec::new();
+    for f in fields {
+        if !unique.contains(&f) {
+            unique.push(f);
+        }
+    }
+    let others: Vec<&str> = unique[1..].iter().map(String::as_str).collect();
+    error::beyond_range(&unique[0], &others)
 }
 
 /// Decision 24: no terminal value. The value covers the explicit flows only; the terminal
@@ -1125,8 +1221,14 @@ fn no_terminal_value(ex: &mut Explain, c: &TerminalContext<'_>) -> TerminalOutpu
 }
 
 /// R19 to R22: the terminal value through the typed `tv` function, or given by the analyst
-/// (Decision 24), and its discounting; no terminal value for `none`.
-pub(crate) fn value(ex: &mut Explain, c: &TerminalContext<'_>) -> Result<TerminalOutput> {
+/// (Decision 24), and its discounting; no terminal value for `none`. A discount factor beyond
+/// the decimal range while the present value fits is added to `not_computed` (SPEC-0015
+/// decision D27).
+pub(crate) fn value(
+    ex: &mut Explain,
+    c: &TerminalContext<'_>,
+    not_computed: &mut Vec<NotComputed>,
+) -> Result<TerminalOutput> {
     let (tv_n, output, id, version) = match c.choice {
         TerminalChoice::None => return Ok(no_terminal_value(ex, c)),
         TerminalChoice::Given(g) => {
@@ -1167,12 +1269,13 @@ pub(crate) fn value(ex: &mut Explain, c: &TerminalContext<'_>) -> Result<Termina
             let rate = c
                 .rate
                 .ok_or(FairmarkError::Internal("technique without a terminal rate"))?;
-            let (tv_n, output, tv_ex) = compute(ex, technique, rate, c.last_flow, c.basis)?;
+            let (tv_n, output, tv_ex) = compute(ex, technique, rate, c.last_flow, c.basis)
+                .map_err(|e| c.technique_beyond_range(e, technique))?;
             report_technique(ex, c, technique, tv_ex);
             (tv_n, Some(output), id, Some(version))
         }
     };
-    discount(ex, c, tv_n, output, id, version)
+    discount(ex, c, tv_n, output, id, version, not_computed)
 }
 
 /// The steps and conventions of the technique's own method, and the continuity warning (R11).
@@ -1220,6 +1323,7 @@ fn report_technique(
 
 /// R21, R22: the terminal value at N discounted at N, or at N − 0.5 with the half-period shift
 /// at the terminal rate (Decision 16), for a technique and for a given value alike.
+#[allow(clippy::too_many_arguments)]
 fn discount(
     ex: &mut Explain,
     c: &TerminalContext<'_>,
@@ -1227,22 +1331,47 @@ fn discount(
     output: Option<TechniqueOutput>,
     id: &'static str,
     version: Option<&'static str>,
+    not_computed: &mut Vec<NotComputed>,
 ) -> Result<TerminalOutput> {
     let n = c.periods;
     let horizon = Decimal::from(n as u64);
     // The discount factor at N is the present value of 1 of the factor at N, the number of
-    // the last period of the explicit flows at the end of the period (SPEC-0015 R8).
-    let df_n = shared::discount_factor(c.g_n)?;
+    // the last period of the explicit flows at the end of the period (SPEC-0015 R8). Beyond
+    // the decimal range it has no step (SPEC-0015 decision D27).
+    let df_n = shared::representable(shared::discount_factor(c.g_n))?;
     let at_n = format!("Terminal value: discount factor at t = N = {n}, end of period {n}");
     let at_n_step = |ex: &mut Explain| {
-        shared::step(
-            ex,
-            at_n.clone(),
-            &Reported {
-                formula: format!("DF_{n} = {}", df_n.formula),
-                ..df_n.clone()
-            },
-        );
+        if let Some(df_n) = &df_n {
+            shared::step(
+                ex,
+                at_n.clone(),
+                &Reported {
+                    formula: format!("DF_{n} = {}", df_n.formula),
+                    ..df_n.clone()
+                },
+            );
+        }
+    };
+    // A value beyond the range names the discount rate of the explicit periods first, then the
+    // terminal value, and the terminal rate when the half-period shift uses it (decision D27).
+    let shifted_by_rate = matches!(
+        (c.timing, c.discount_time),
+        (Timing::MidPeriod, Some(TerminalDiscountTime::MidPeriod))
+    );
+    let mut inputs = vec![c.rate_field.to_owned()];
+    if shifted_by_rate && c.terminal_field != c.rate_field && !c.terminal_field.is_empty() {
+        inputs.push(c.terminal_field.to_owned());
+    }
+    let beyond = |e: FairmarkError| match e {
+        FairmarkError::Overflow(_) => range_report(
+            inputs
+                .iter()
+                .take(1)
+                .cloned()
+                .chain(c.terminal_pointer())
+                .chain(inputs.iter().skip(1).cloned()),
+        ),
+        other => other,
     };
     let (time, df, pv) = match (c.timing, c.discount_time) {
         (Timing::MidPeriod, Some(TerminalDiscountTime::MidPeriod)) => {
@@ -1276,21 +1405,27 @@ fn discount(
             // G_N / (1 + r_T)^0.5, held exactly: DF_N × (1 + r_T)^0.5 is its present value of
             // 1, the correctly rounded square root of an exact rational (rule 3, class 2).
             let shifted = c.g_n.half_period_earlier(r_t)?;
-            let df = shared::discount_factor(&shifted)?;
-            shared::step(
-                ex,
-                format!(
-                    "Terminal value: discount factor at t = N − 0.5 = {}",
-                    text(horizon - Decimal::new(5, 1))
-                ),
-                &Reported {
-                    formula: format!("DF_{n} × (1 + r_T)^0.5 = {}", df.formula),
-                    ..df.clone()
-                },
-            );
-            let pv = shared::present_value(tv_n, &shifted)?;
+            let df = shared::representable(shared::discount_factor(&shifted))?;
+            if let Some(df) = &df {
+                shared::step(
+                    ex,
+                    format!(
+                        "Terminal value: discount factor at t = N − 0.5 = {}",
+                        text(horizon - Decimal::new(5, 1))
+                    ),
+                    &Reported {
+                        formula: format!("DF_{n} × (1 + r_T)^0.5 = {}", df.formula),
+                        ..df.clone()
+                    },
+                );
+            }
+            let pv = shared::present_value(tv_n, &shifted).map_err(beyond)?;
             shared::step(ex, "Present value of the terminal value", &pv);
-            (sub(horizon, Decimal::new(5, 1))?, df.value, pv.value)
+            (
+                sub(horizon, Decimal::new(5, 1))?,
+                df.map(|df| df.value),
+                pv.value,
+            )
         }
         (timing, _) => {
             ex.convention(match timing {
@@ -1311,18 +1446,28 @@ fn discount(
                 );
             }
             at_n_step(ex);
-            let pv = shared::present_value(tv_n, c.g_n)?;
+            let pv = shared::present_value(tv_n, c.g_n).map_err(beyond)?;
             shared::step(ex, "Present value of the terminal value", &pv);
-            (horizon, df_n.value, pv.value)
+            (horizon, df_n.as_ref().map(|df| df.value), pv.value)
         }
     };
+    // The discount factor beyond the range while the present value fits: the partial result
+    // of decision D1, `null` and listed with the rates that set it (decision D27).
+    if df.is_none() {
+        let rates: Vec<&str> = inputs.iter().map(String::as_str).collect();
+        not_computed.push(NotComputed::out_of_range(
+            "/value/terminal/discount_factor",
+            error::discount_factor_not_computed_reason("the terminal value"),
+            &rates,
+        ));
+    }
     Ok(TerminalOutput {
         technique: id.to_owned(),
         technique_version: version.map(str::to_owned),
         rate: c.rate,
         terminal_value: tv_n,
         discount_time: Some(time),
-        discount_factor: Some(df),
+        discount_factor: df,
         present_value: pv,
         output,
     })

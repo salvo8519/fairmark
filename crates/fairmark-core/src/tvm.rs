@@ -164,13 +164,20 @@ pub fn npv(input: &NpvInput) -> Result<(NpvOutput, Explain)> {
         let time = Decimal::from(t);
         used = used.and(shared::blocks(factor));
         // The division performed, written as the formula of the method writes it.
+        // A present value or the sum beyond the decimal range names the flows, then the rate
+        // (SPEC-0015 decision D27).
         let pv = shared::present_value_over(
             cf,
             factor,
             dated_divisor(input.rate, Compounding::Annual, &Time::Decimal(time)),
-        )?;
+        )
+        .map_err(error::locate_overflow(
+            &format!("/cash_flows/{t}"),
+            &["/rate"],
+        ))?;
         shared::step(&mut ex, format!("Present value, t = {t}"), &pv);
-        sum.add(pv.value, time, false, "npv")?;
+        sum.add(pv.value, time, false, "npv")
+            .map_err(error::locate_overflow("/cash_flows", &["/rate"]))?;
         pvs.push(pv.value);
         Ok(())
     })
@@ -822,7 +829,7 @@ pub fn present_value(input: &PresentValueInput) -> Result<(PresentValueOutput, E
         if df.is_none() {
             not_computed.push(NotComputed::out_of_range(
                 format!("/value/discount_factors/{k}"),
-                error::discount_factor_not_computed_reason(k + 1),
+                error::discount_factor_not_computed_reason(&format!("period {}", k + 1)),
                 &[rate_field],
             ));
         }
@@ -896,9 +903,13 @@ pub struct DatedFlowValue {
     /// decimal places. The discount factor and the present value use the exact ratio, which
     /// `explain` writes (SPEC-0015 decision D23).
     pub year_fraction: Decimal,
-    /// Discount factor from the date of the flow to the valuation date.
-    pub discount_factor: Decimal,
-    /// Value of the flow at the valuation date, in currency units.
+    /// Discount factor from the date of the flow to the valuation date. `null` when the factor
+    /// exceeds the decimal range, about 7.9 × 10^28, while the present value of the flow fits:
+    /// it is then listed in `diagnostics.not_computed` with the reason code `out_of_range`
+    /// (SPEC-0015 decision D27).
+    pub discount_factor: Option<Decimal>,
+    /// Value of the flow at the valuation date, in currency units, computed from the exact
+    /// factor.
     pub present_value: Decimal,
 }
 
@@ -1148,12 +1159,14 @@ pub fn xnpv(input: &XnpvInput) -> Result<(XnpvOutput, Explain)> {
     let mut formulas = axis.formulas.iter();
     let mut sum = PresentValueSum::default();
     let mut used = BuildingBlocks::default();
+    let mut not_computed = Vec::new();
     for_each_dated_flow(
         input.rate,
         c,
         &input.cash_flows,
         &axis,
         |f, t, ratio, factor| {
+            let j = flows.len();
             let exact = Time::Ratio(*ratio);
             let yf_formula = formulas.next().ok_or(FairmarkError::Internal(
                 "a year fraction without its formula",
@@ -1161,22 +1174,37 @@ pub fn xnpv(input: &XnpvInput) -> Result<(XnpvOutput, Explain)> {
             ex.step(format!("Year fraction, {}", f.date), yf_formula.clone(), t);
             // The discount factor and the present value are two values of one factor, each
             // rounded once (SPEC-0015 R8, R9): the present value is never the amount times the
-            // rounded discount factor.
-            let df = shared::discount_factor(factor)?;
-            let df = shared::Reported {
-                formula: discount_formula(input.rate, c, &exact),
-                ..df
-            };
-            shared::step(&mut ex, format!("Discount factor, {}", f.date), &df);
+            // rounded discount factor. A factor beyond the decimal range while the present
+            // value fits is `null` and listed (decision D27); a present value or the sum
+            // beyond it names the flows, then the rate.
+            let df = shared::representable(shared::discount_factor(factor))?.map(|df| {
+                shared::Reported {
+                    formula: discount_formula(input.rate, c, &exact),
+                    ..df
+                }
+            });
+            match &df {
+                Some(df) => shared::step(&mut ex, format!("Discount factor, {}", f.date), df),
+                None => not_computed.push(NotComputed::out_of_range(
+                    format!("/value/flows/{j}/discount_factor"),
+                    error::discount_factor_not_computed_reason(&format!("the flow of {}", f.date)),
+                    &["/rate"],
+                )),
+            }
             let pv =
-                shared::present_value_over(f.amount, factor, dated_divisor(input.rate, c, &exact))?;
+                shared::present_value_over(f.amount, factor, dated_divisor(input.rate, c, &exact))
+                    .map_err(error::locate_overflow(
+                        &format!("/cash_flows/{j}/amount"),
+                        &["/rate"],
+                    ))?;
             shared::step(&mut ex, format!("Present value, {}", f.date), &pv);
             used = used.and(shared::blocks(factor));
-            sum.add(pv.value, t, false, "xnpv")?;
+            sum.add(pv.value, t, false, "xnpv")
+                .map_err(error::locate_overflow("/cash_flows", &["/rate"]))?;
             flows.push(DatedFlowValue {
                 date: f.date,
                 year_fraction: t,
-                discount_factor: df.value,
+                discount_factor: df.map(|df| df.value),
                 present_value: pv.value,
             });
             Ok(())
@@ -1185,6 +1213,12 @@ pub fn xnpv(input: &XnpvInput) -> Result<(XnpvOutput, Explain)> {
     .map_err(rate_field("/rate", c.per_year()))?;
     let total = sum.total;
     ex.step("Net present value", "Σ present values", total);
+    if !not_computed.is_empty() {
+        ex.convention(error::discount_factors_not_computed_convention(
+            not_computed.len(),
+        ));
+        ex.not_computed(not_computed);
+    }
     used.report(&mut ex);
     Ok((
         XnpvOutput {
@@ -1251,7 +1285,19 @@ fn check_xirr(input: &XirrInput) -> Result<XirrChecked> {
     let mut ex = Explain::new("");
     let (dc, c) = dated_conventions(&mut ex, input.day_count, input.compounding);
     let axis = time_axis(flows, None, dc)?;
-    let netted = net_by_time(flows, &axis.times)?;
+    // The flows of one time netted beyond the decimal range name the flows and the day count
+    // given, which puts dates at one time (SPEC-0015 decision D27).
+    let netted = net_by_time(flows, &axis.times).map_err(|e| match e {
+        FairmarkError::Overflow(_) => error::net_amount_beyond_range(
+            "/cash_flows",
+            if input.day_count.is_some() {
+                &["/day_count"]
+            } else {
+                &[]
+            },
+        ),
+        other => other,
+    })?;
     let mut found = Found::new();
     if require_sign_change(netted.iter(), true).is_err() {
         // Say whether the flows lacked a sign change as given or only after netting.
@@ -1392,15 +1438,20 @@ pub fn mirr(input: &MirrInput) -> Result<(MirrOutput, Explain)> {
     let (mut neg_terms, mut pos_terms) = (Vec::new(), Vec::new());
     // Each flow is divided or multiplied by its exact compounding factor and rounded once,
     // by the shared function (SPEC-0015 R5, decision D13).
+    // A value beyond the decimal range names the flow, or the flows for a sum, then the rate
+    // that moves it (SPEC-0015 decision D27).
+    let finance = ["/finance_rate"];
+    let reinvest = ["/reinvest_rate"];
     for (t, cf) in cfs.iter().enumerate() {
+        let at = format!("/cash_flows/{t}");
         let t = t as i64;
-        let overflow = |_| FairmarkError::Overflow("MIRR");
         if *cf < Decimal::ZERO {
             let factor = CompoundingFactor::periodic(input.finance_rate, Decimal::from(t))?;
-            let v = shared::present_value(*cf, &factor).map_err(overflow)?;
+            let v = shared::present_value(*cf, &factor)
+                .map_err(|_| error::beyond_range(&at, &finance))?;
             pv_neg = pv_neg
                 .checked_add(v.value)
-                .ok_or(FairmarkError::Overflow("MIRR"))?;
+                .ok_or_else(|| error::beyond_range("/cash_flows", &finance))?;
             shared::step(
                 &mut ex,
                 format!("PV at t = 0 of the flow at t = {t} (finance rate)"),
@@ -1409,10 +1460,11 @@ pub fn mirr(input: &MirrInput) -> Result<(MirrOutput, Explain)> {
             neg_terms.push(v.value);
         } else if *cf > Decimal::ZERO {
             let factor = CompoundingFactor::periodic(input.reinvest_rate, Decimal::from(n - t))?;
-            let v = shared::compounded(*cf, &factor).map_err(overflow)?;
+            let v = shared::compounded(*cf, &factor)
+                .map_err(|_| error::beyond_range(&at, &reinvest))?;
             fv_pos = fv_pos
                 .checked_add(v.value)
-                .ok_or(FairmarkError::Overflow("MIRR"))?;
+                .ok_or_else(|| error::beyond_range("/cash_flows", &reinvest))?;
             shared::step(
                 &mut ex,
                 format!("FV at t = {n} of the flow at t = {t} (reinvestment rate)"),
@@ -1452,7 +1504,7 @@ pub fn mirr(input: &MirrInput) -> Result<(MirrOutput, Explain)> {
         .ok_or(FairmarkError::Overflow("MIRR"))?;
     let periods = u32::try_from(n).map_err(|_| FairmarkError::Overflow("MIRR root"))?;
     let m = rates::rate_from_growth(&growth, periods, 1)
-        .map_err(|_| FairmarkError::Overflow("MIRR root"))?;
+        .map_err(|_| error::beyond_range("/cash_flows", &["/finance_rate", "/reinvest_rate"]))?;
     BuildingBlocks {
         exact: true,
         series: true,
@@ -1865,10 +1917,18 @@ pub fn perpetuity(input: &PerpetuityInput) -> Result<(PerpetuityOutput, Explain)
         AnnuityTiming::Due => "first payment immediately (perpetuity due)",
     });
     ex.convention(growth_convention(input.growth));
+    // A value beyond the decimal range names the payment, the rate and the growth given
+    // (SPEC-0015 decision D27).
+    let size: &[&str] = if input.growth.is_some() {
+        &["/rate", "/growth"]
+    } else {
+        &["/rate"]
+    };
+    let beyond = || error::beyond_range("/payment", size);
     let mut pv = input
         .payment
         .checked_div(num::sub(r, g)?)
-        .ok_or(FairmarkError::Overflow("perpetuity"))?;
+        .ok_or_else(beyond)?;
     ex.step(
         "Present value, ordinary",
         format!(
@@ -1880,9 +1940,7 @@ pub fn perpetuity(input: &PerpetuityInput) -> Result<(PerpetuityOutput, Explain)
         pv,
     );
     if input.timing == AnnuityTiming::Due {
-        let due = pv
-            .checked_mul(num::one_plus(r)?)
-            .ok_or(FairmarkError::Overflow("perpetuity"))?;
+        let due = pv.checked_mul(num::one_plus(r)?).ok_or_else(beyond)?;
         ex.step(
             "Present value, due",
             format!("{pv} × (1 + {r})", pv = text(pv), r = text(r)),

@@ -279,7 +279,15 @@ pub const CATALOGUE: &[CodeEntry] = &[
             present value exceeds the decimal range, with `/balloon_amount` also in `pointers`; \
             a present value of `tvm.present_value` beyond the decimal range is located at its \
             flow (`/cash_flows/k`; `/cash_flows` for their sum), with the rate field in \
-            `pointers`",
+            `pointers`; a rate whose base 1 + rate / m exceeds the decimal range is located at \
+            the rate; a value of `dcf.fcff` or `dcf.fcfe` beyond the decimal range is located at \
+            the discount rate given, with the inputs of the flows, of the terminal value and of \
+            the bridge lines it adds in `pointers`; an amount of `loans.instalment`, \
+            `loans.amortisation_schedule` or `loans.number_of_instalments` is located at \
+            `/principal` (at `/rounding` when the same schedule without rounding fits); the other \
+            methods of SPEC-0015 locate a value beyond the range at the input that drives it, and \
+            a discount factor, a ratio or an effective growth that can be left out is `null` \
+            instead, listed in `diagnostics.not_computed` with the reason code `out_of_range`",
         reasons: &[Reason::Range],
         fix: "Check the units and magnitudes of the inputs: rates are decimal fractions and \
             amounts are in currency units; a decimal holds at most about 7.9 × 10^28. For an \

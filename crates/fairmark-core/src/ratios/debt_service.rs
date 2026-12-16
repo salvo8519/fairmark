@@ -10,8 +10,8 @@ use super::{
     require_definition, term, union, warn_defaults, BalanceBasis, Balances, Given, Missing,
     NfpComposition, NotComputedList, Ratio, RatioValue, MISSING_CONVENTION, NFP_CONVENTION,
 };
-use crate::diagnostics::WarningCode;
-use crate::error::{rate_field, FairmarkError, Found, Reason, Result};
+use crate::diagnostics::{NotComputed, WarningCode};
+use crate::error::{self, locate_overflow, rate_field, FairmarkError, Found, Reason, Result};
 use crate::explain::{DefaultApplied, Explain};
 use crate::method::Method;
 use crate::num;
@@ -156,6 +156,38 @@ fn no_reserve() -> Option<Decimal> {
 
 const RATE_POINTER: &str = "/debt_schedule/discount_rate";
 const RESERVE_POINTER: &str = "/debt_schedule/reserve_balance";
+const PERIODS_POINTER: &str = "/debt_schedule/periods";
+
+/// The ratios beyond the decimal range: their entries and one convention line (decision D27).
+fn report_beyond(ex: &mut Explain, beyond: Vec<NotComputed>) {
+    if !beyond.is_empty() {
+        ex.convention(error::ratios_not_computed_convention(beyond.len()));
+        ex.not_computed(beyond);
+    }
+}
+
+/// A ratio whose quotient exceeds the decimal range (SPEC-0015 decision D27): `null`, with one
+/// `out_of_range` entry at `output` naming `inputs`, added to `beyond`; every other result is
+/// returned unchanged.
+fn in_range(
+    value: Result<RatioValue>,
+    output: &str,
+    label: &str,
+    inputs: &[&str],
+    beyond: &mut Vec<NotComputed>,
+) -> Result<RatioValue> {
+    match value {
+        Err(FairmarkError::Overflow(_)) => {
+            beyond.push(NotComputed::out_of_range(
+                format!("/value{output}"),
+                error::ratio_not_computed_reason(label),
+                inputs,
+            ));
+            Ok(RatioValue::beyond_range())
+        }
+        other => other,
+    }
+}
 
 /// The documented defaults of an input (R13): `other_items` of each net financial position read,
 /// and `reserve_balance` when the LLCR has every other input (rate, every CFADS, debt
@@ -198,7 +230,7 @@ fn check_debt_service(input: &DebtServiceInput) -> Result<()> {
     {
         found.push(
             FairmarkError::EmptyCashFlows
-                .at("/debt_schedule/periods", Reason::Length)
+                .at(PERIODS_POINTER, Reason::Length)
                 .fix("give at least one period, or leave out `debt_schedule`"),
         );
     }
@@ -255,6 +287,18 @@ pub fn debt_service(input: &DebtServiceInput) -> Result<(DebtServiceOutput, Expl
     );
     ex.convention(MISSING_CONVENTION);
 
+    // An amount beyond the decimal range names its inputs (SPEC-0015 decision D27); a ratio
+    // beyond it is `null` and listed in `beyond`.
+    let nfp_fields: &[&str] = if basis.is_average() {
+        &[
+            "/closing/net_financial_position",
+            "/opening/net_financial_position",
+        ]
+    } else {
+        &["/closing/net_financial_position"]
+    };
+    let nfp_beyond = locate_overflow(nfp_fields[0], &nfp_fields[1..]);
+    let mut beyond = Vec::new();
     let (closing_nfp, opening_nfp) = nfp_totals(
         &basis,
         &mut ex,
@@ -266,8 +310,11 @@ pub fn debt_service(input: &DebtServiceInput) -> Result<(DebtServiceOutput, Expl
             .opening
             .as_ref()
             .and_then(|o| o.net_financial_position.as_ref()),
-    )?;
-    let nfp = basis.resolve(&mut ex, "net financial position", closing_nfp, opening_nfp)?;
+    )
+    .map_err(&nfp_beyond)?;
+    let nfp = basis
+        .resolve(&mut ex, "net financial position", closing_nfp, opening_nfp)
+        .map_err(&nfp_beyond)?;
 
     let interest = defined_amount(
         "interest",
@@ -284,23 +331,45 @@ pub fn debt_service(input: &DebtServiceInput) -> Result<(DebtServiceOutput, Expl
         "/ebitda_definition",
     );
     let ebit = given("EBIT", is.ebit, "/income_statement/ebit");
-    let interest_cover_ebit =
+    let interest_cover_ebit = in_range(
         both_positive("Interest cover, EBIT", "EBIT / interest", &ebit, &interest)
-            .evaluate(&mut ex)?;
-    let interest_cover_ebitda = both_positive(
-        "Interest cover, EBITDA",
-        "EBITDA / interest",
-        &ebitda,
-        &interest,
-    )
-    .evaluate(&mut ex)?;
-    let nfp_to_ebitda = over_positive(
+            .evaluate(&mut ex),
+        "/interest_cover_ebit",
+        "interest cover, EBIT",
+        &["/income_statement/ebit", "/income_statement/interest"],
+        &mut beyond,
+    )?;
+    let interest_cover_ebitda = in_range(
+        both_positive(
+            "Interest cover, EBITDA",
+            "EBITDA / interest",
+            &ebitda,
+            &interest,
+        )
+        .evaluate(&mut ex),
+        "/interest_cover_ebitda",
+        "interest cover, EBITDA",
+        &["/income_statement/ebitda", "/income_statement/interest"],
+        &mut beyond,
+    )?;
+    let nfp_inputs: Vec<&str> = nfp_fields
+        .iter()
+        .copied()
+        .chain(["/income_statement/ebitda"])
+        .collect();
+    let nfp_to_ebitda = in_range(
+        over_positive(
+            "NFP / EBITDA",
+            "net financial position / EBITDA",
+            &nfp,
+            &ebitda,
+        )
+        .evaluate(&mut ex),
+        "/nfp_to_ebitda",
         "NFP / EBITDA",
-        "net financial position / EBITDA",
-        &nfp,
-        &ebitda,
-    )
-    .evaluate(&mut ex)?;
+        &nfp_inputs,
+        &mut beyond,
+    )?;
 
     let mut nc = NotComputedList::default();
     let net_financial_position = nc.amount("/net_financial_position", &nfp);
@@ -316,6 +385,7 @@ pub fn debt_service(input: &DebtServiceInput) -> Result<(DebtServiceOutput, Expl
         let llcr = RatioValue::block_not_given(NO_SCHEDULE, "/debt_schedule");
         let llcr = nc.ratio("/llcr", llcr);
         ex.not_computed(nc.finish(DebtService::ID)?);
+        report_beyond(&mut ex, beyond);
         return Ok((
             DebtServiceOutput {
                 net_financial_position,
@@ -339,13 +409,7 @@ pub fn debt_service(input: &DebtServiceInput) -> Result<(DebtServiceOutput, Expl
         .periods
         .iter()
         .enumerate()
-        .map(|(i, p)| {
-            given(
-                "CFADS",
-                p.cfads,
-                &format!("/debt_schedule/periods/{i}/cfads"),
-            )
-        })
+        .map(|(i, p)| given("CFADS", p.cfads, &format!("{PERIODS_POINTER}/{i}/cfads")))
         .collect();
     let pv_missing = union(std::iter::once(&rate).chain(&cfads));
     match schedule.discount_rate {
@@ -392,11 +456,21 @@ pub fn debt_service(input: &DebtServiceInput) -> Result<(DebtServiceOutput, Expl
             &given(
                 "debt service",
                 p.debt_service,
-                &format!("/debt_schedule/periods/{i}/debt_service"),
+                &format!("{PERIODS_POINTER}/{i}/debt_service"),
             ),
         );
-        let value = Labelled(&label, &ratio).evaluate(&mut ex)?;
-        dscr.push(nc.ratio(&format!("/dscr/{i}"), value));
+        let output = format!("/dscr/{i}");
+        let value = in_range(
+            Labelled(&label, &ratio).evaluate(&mut ex),
+            &output,
+            &label,
+            &[
+                &format!("{PERIODS_POINTER}/{i}/cfads"),
+                &format!("{PERIODS_POINTER}/{i}/debt_service"),
+            ],
+            &mut beyond,
+        )?;
+        dscr.push(nc.ratio(&output, value));
         let (Some(r), Some(flow), true) = (schedule.discount_rate, p.cfads, pv_missing.is_empty())
         else {
             continue;
@@ -404,7 +478,10 @@ pub fn debt_service(input: &DebtServiceInput) -> Result<(DebtServiceOutput, Expl
         // The flow divided by its compounding factor (1 + r)^t, rounded once (SPEC-0015 R5).
         let factor = CompoundingFactor::periodic(r, Decimal::from(t as u64))
             .map_err(|e| rate_field(RATE_POINTER, None)(e.into()))?;
-        let pv_t = shared::present_value(flow, &factor)?;
+        let pv_t = shared::present_value(flow, &factor).map_err(locate_overflow(
+            &format!("{PERIODS_POINTER}/{i}/cfads"),
+            &[RATE_POINTER],
+        ))?;
         shared::step(
             &mut ex,
             format!("Present value of CFADS, period {t}"),
@@ -414,7 +491,7 @@ pub fn debt_service(input: &DebtServiceInput) -> Result<(DebtServiceOutput, Expl
             },
         );
         let pv_t = pv_t.value;
-        pv = num::add(pv, pv_t)?;
+        pv = num::add(pv, pv_t).map_err(locate_overflow(PERIODS_POINTER, &[RATE_POINTER]))?;
         present_values.push(text(pv_t).to_string());
     }
     let pv_cfads: Given = if pv_missing.is_empty() {
@@ -429,7 +506,10 @@ pub fn debt_service(input: &DebtServiceInput) -> Result<(DebtServiceOutput, Expl
     };
     let (numerator, formula) = match (schedule.reserve_balance, &pv_cfads) {
         (Some(reserve), Ok(pv)) => {
-            let total = num::add(pv.value, reserve)?;
+            let total = num::add(pv.value, reserve).map_err(locate_overflow(
+                RESERVE_POINTER,
+                &[PERIODS_POINTER, RATE_POINTER],
+            ))?;
             ex.step(
                 "Present value of CFADS and reserve balance",
                 format!(
@@ -453,21 +533,33 @@ pub fn debt_service(input: &DebtServiceInput) -> Result<(DebtServiceOutput, Expl
             "present value of CFADS / debt outstanding",
         ),
     };
-    let llcr = over_positive(
+    let llcr_inputs: Vec<&str> = [PERIODS_POINTER, RATE_POINTER]
+        .into_iter()
+        .chain(schedule.reserve_balance.map(|_| RESERVE_POINTER))
+        .chain(["/debt_schedule/debt_outstanding"])
+        .collect();
+    let llcr = in_range(
+        over_positive(
+            "LLCR",
+            formula,
+            &numerator,
+            &given(
+                "debt outstanding",
+                schedule.debt_outstanding,
+                "/debt_schedule/debt_outstanding",
+            ),
+        )
+        .evaluate(&mut ex),
+        "/llcr",
         "LLCR",
-        formula,
-        &numerator,
-        &given(
-            "debt outstanding",
-            schedule.debt_outstanding,
-            "/debt_schedule/debt_outstanding",
-        ),
-    )
-    .evaluate(&mut ex)?;
+        &llcr_inputs,
+        &mut beyond,
+    )?;
     let pv_cfads = nc.amount("/pv_cfads", &pv_cfads);
     let llcr = nc.ratio("/llcr", llcr);
 
     ex.not_computed(nc.finish(DebtService::ID)?);
+    report_beyond(&mut ex, beyond);
     Ok((
         DebtServiceOutput {
             net_financial_position,
