@@ -371,29 +371,39 @@ fn xnpv_explain_writes_out_each_discount_factor() {
 
 // ------------------------------------------------------------- annuity factor (SPEC-0002 R11)
 
-/// tvm-annuity.md: the direct summation applies when |r − g| < 10^-9; at |r − g| = 10^-9
-/// exactly the closed form is used.
+/// SPEC-0015 decision D16: the whole annuity factor is one rational expression rounded
+/// once, so the closed form applies at every gap between the rate and the growth other than
+/// zero, however small; no direct sum is left. `r = g` keeps its own form, `n / (1 + r)`.
 #[test]
-fn annuity_closed_form_applies_at_a_rate_gap_of_exactly_one_billionth() {
-    let at = ok(
+fn annuity_closed_form_applies_at_every_gap_other_than_zero() {
+    for growth in [
+        "0.049999999",
+        "0.0499999991",
+        "0.0499999999999999999",
+        "0.0499999999999999999999999999",
+        "0.0500000000000000000000000001",
+    ] {
+        let out = ok(
+            "tvm.annuity",
+            &json!({"payment": "1", "rate": "0.05", "growth": growth, "periods": 10,
+                    "timing": "ordinary"}),
+        );
+        assert_eq!(
+            formula(&out, "Annuity factor"),
+            format!("[1 − ((1 + {growth}) / (1 + 0.05))^10] / (0.05 − {growth})")
+        );
+        assert!(
+            !labels(&out).iter().any(|l| l.contains("direct sum")),
+            "{growth}: {:?}",
+            labels(&out)
+        );
+    }
+    let equal = ok(
         "tvm.annuity",
-        &json!({"payment": "1", "rate": "0.05", "growth": "0.049999999", "periods": 10,
+        &json!({"payment": "1", "rate": "0.05", "growth": "0.05", "periods": 10,
                 "timing": "ordinary"}),
     );
-    assert_eq!(
-        formula(&at, "Annuity factor"),
-        "[1 − ((1 + 0.049999999) / (1 + 0.05))^10] / (0.05 − 0.049999999)"
-    );
-    let below = ok(
-        "tvm.annuity",
-        &json!({"payment": "1", "rate": "0.05", "growth": "0.0499999991", "periods": 10,
-                "timing": "ordinary"}),
-    );
-    assert!(
-        labels(&below).contains(&"Annuity factor (r close to g, direct sum)".to_owned()),
-        "{:?}",
-        labels(&below)
-    );
+    assert_eq!(formula(&equal, "Annuity factor (r = g)"), "10 / (1 + 0.05)");
 }
 
 /// tv-limited-horizon.md and tvm-annuity.md "Long horizons": a growth-to-discount ratio above 1
@@ -408,15 +418,22 @@ fn limited_horizon_growth_above_rate_overflows_at_a_long_horizon() {
     assert_eq!(code, "FM-E008");
 }
 
-/// tvm-annuity.md "Long horizons": `tvm.annuity` computes the future value too, so a long
-/// horizon at 50% per period is `FM-E008` there.
+/// tvm-annuity.md "Long horizons" (SPEC-0015 R14, decision D1): at 50% per period over
+/// 10,000 periods the present value and the factor fit and are returned; the future value
+/// exceeds the decimal range and is `null`, listed in `not_computed`. It is never an error.
 #[test]
-fn annuity_long_horizon_is_an_overflow() {
-    let (code, _) = err(
+fn annuity_long_horizon_returns_the_present_value_without_the_future_value() {
+    let out = ok(
         "tvm.annuity",
         &json!({"payment": "1", "rate": "0.5", "periods": 10000, "timing": "ordinary"}),
     );
-    assert_eq!(code, "FM-E008");
+    assert_eq!(dec(&out["value"]["present_value"]), Decimal::from(2));
+    assert_eq!(dec(&out["value"]["factor"]), Decimal::from(2));
+    assert_eq!(out["value"]["future_value"], Value::Null);
+    let listed = out["diagnostics"]["not_computed"].as_array().unwrap();
+    assert_eq!(listed.len(), 1, "{listed:?}");
+    assert_eq!(listed[0]["pointer"], "/value/future_value");
+    assert_eq!(listed[0]["reason_code"], "out_of_range");
 }
 
 // ------------------------------------------------------------- future value (SPEC-0009)
@@ -444,29 +461,40 @@ fn future_value_accepts_one_to_ten_thousand_periods() {
     }
 }
 
-/// tvm-future-value.md: the payments accumulate with the level annuity factor, written with the
-/// level formulas: [1 − (1 + r)^−n] / r, and Σ_(k=1..n) (1 + r)^−k by direct summation when the
-/// rate is within 10^-9 of 0.
+/// SPEC-0015 R11 and decision D16: the future value is one rational expression of the
+/// inputs, rounded once, and its step writes that expression with the numbers substituted,
+/// one term for each amount given; a rate close to 0 has the same closed form, no direct sum.
 #[test]
-fn future_value_reports_the_level_annuity_factor() {
+fn future_value_shows_one_expression_of_the_inputs() {
     let out = ok(
         "tvm.future_value",
         &json!({"payment": "100", "rate": "0.05", "periods": 10, "timing": "ordinary"}),
     );
     assert_eq!(
-        formula(&out, "Annuity factor (level payments)"),
-        "[1 − (1 + 0.05)^−10] / 0.05"
+        formula(&out, "Future value"),
+        "100 × [(1 + 0.05)^10 − 1] / 0.05"
+    );
+    let both = ok(
+        "tvm.future_value",
+        &json!({"present_value": "-300", "payment": "100", "rate": "0.05", "periods": 10,
+                "timing": "due"}),
+    );
+    assert_eq!(
+        formula(&both, "Future value"),
+        "-300 × (1 + 0.05)^10 + 100 × [(1 + 0.05)^10 − 1] / 0.05 × (1 + 0.05)"
     );
     let near_zero = ok(
         "tvm.future_value",
         &json!({"payment": "100", "rate": "0.0000000001", "periods": 10, "timing": "ordinary"}),
     );
     assert_eq!(
-        formula(
-            &near_zero,
-            "Annuity factor (level payments, rate close to 0, direct sum)"
-        ),
-        "Σ_(k=1..10) (1 + 0.0000000001)^−k"
+        formula(&near_zero, "Future value"),
+        "100 × [(1 + 0.0000000001)^10 − 1] / 0.0000000001"
+    );
+    assert!(
+        !labels(&near_zero).iter().any(|l| l.contains("direct sum")),
+        "{:?}",
+        labels(&near_zero)
     );
 }
 
