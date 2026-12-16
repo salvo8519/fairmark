@@ -704,6 +704,16 @@ pub struct PresentValueOutput {
 /// period k, the product up to k − 1 at its beginning, and that product times
 /// `(1 + r_k)^0.5` at mid period (SPEC-0015 R5, rule 3). `FM-E003` for a rate at or below -1.
 fn period_factors(rates: &[Decimal], timing: PeriodTiming) -> Result<Vec<CompoundingFactor>> {
+    period_curve(rates, timing).map(|(factors, _)| factors)
+}
+
+/// [`period_factors`] and the factor at the end of the last period, `Π_{i ≤ n} (1 + r_i)`,
+/// from one walk of the curve: the DCF engine discounts its flows with the first and its
+/// terminal value with the second.
+pub(crate) fn period_curve(
+    rates: &[Decimal],
+    timing: PeriodTiming,
+) -> Result<(Vec<CompoundingFactor>, CompoundingFactor)> {
     let mut end = CompoundingFactor::one();
     let mut out = Vec::with_capacity(rates.len());
     for r in rates {
@@ -715,7 +725,7 @@ fn period_factors(rates: &[Decimal], timing: PeriodTiming) -> Result<Vec<Compoun
             PeriodTiming::MidPeriod => start.half_period(*r)?,
         });
     }
-    Ok(out)
+    Ok((out, end))
 }
 
 /// Discount factors of periods 1..n for a sequence of period rates (SPEC-0002 R5): each the

@@ -153,7 +153,7 @@ def test_results_report_the_method_status() -> None:
         ]
         == "available"
     )
-    # The inner input of the golden case, dcf.fcff version 3.
+    # The inner input of the golden case, run by dcf.fcff version 5 (SPEC-0015 task T11).
     case = yaml.safe_load(
         (ROOT / "tests/golden/analysis.sensitivity/wacc-one-way.yaml").read_text(encoding="utf-8")
     )
@@ -163,4 +163,4 @@ def test_results_report_the_method_status() -> None:
     assert out["meta"]["evaluated_method_status"] == "preview"
     assert "Evaluated method dcf.fcff is preview" in " ".join(out["explain"]["conventions"])
     inner = fm.run("dcf.fcff", case["input"]["base_input"])
-    assert inner.meta["method_status"] == "preview" and inner.meta["method_version"] == "4"
+    assert inner.meta["method_status"] == "preview" and inner.meta["method_version"] == "5"

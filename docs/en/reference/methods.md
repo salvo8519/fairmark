@@ -432,7 +432,7 @@ Runs several terminal value techniques on one rate, growth cap and basis and ret
 
 ## `dcf.fcff`
 
-**DCF — unlevered free cash flow** · method version 4 · status preview · tool `fairmark_dcf_fcff`
+**DCF — unlevered free cash flow** · method version 5 · status preview · tool `fairmark_dcf_fcff`
 
 Value of operations, enterprise value and equity value from FCFF discounted at the WACC over one to three explicit stages (given flows, constant growth, linear decline of growth) and a terminal value by a tv.* technique on the enterprise basis (stable growth, H-model, value driver, exit multiple, finite horizon, normalised income, liquidation), given as an amount, or none. The minimal input is a list of FCFF and one WACC; the defaults applied are reported. Returns every period and step for audit.
 
@@ -460,7 +460,7 @@ Value of operations, enterprise value and equity value from FCFF discounted at t
 
 ## `dcf.fcfe`
 
-**DCF — free cash flow to equity** · method version 2 · status preview · tool `fairmark_dcf_fcfe`
+**DCF — free cash flow to equity** · method version 3 · status preview · tool `fairmark_dcf_fcfe`
 
 Equity value from FCFE discounted at the cost of equity over one to three explicit stages (given flows or flows built up from line items with interest and net borrowing, constant growth, linear decline of growth) and a terminal value by a tv.* technique on the equity basis, plus non-operating assets, minus debt-like items and non-controlling interests; no net financial position, debt is in the flows. The terminal value may also be given as an amount, or none. The minimal input is a list of FCFE and one cost of equity; the defaults applied are reported. Returns every period and step for audit.
 
@@ -569,7 +569,7 @@ Days sales outstanding, days inventory outstanding, days payable outstanding and
 
 ## `ratios.debt_service`
 
-**Ratios — debt service** · method version 4 · status preview · tool `fairmark_ratios_debt_service`
+**Ratios — debt service** · method version 5 · status preview · tool `fairmark_ratios_debt_service`
 
 Interest cover on EBIT and EBITDA, net financial position to EBITDA, DSCR per period and LLCR on a loan schedule with an explicit discount rate. Every amount is optional: a ratio whose amounts are not all given is null and listed in diagnostics.not_computed with the inputs it lacks; a ratio that is not meaningful is null, with the reason in diagnostics.not_computed (not_defined).
 

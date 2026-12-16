@@ -319,7 +319,7 @@ impl Method for Fcff {
         growth, H-model, value driver, exit multiple, finite horizon, normalised income, \
         liquidation), given as an amount, or none. The minimal input is a list of FCFF and \
         one WACC; the defaults applied are reported. Returns every period and step for audit.";
-    const VERSION: &'static str = "4";
+    const VERSION: &'static str = "5";
     type Input = DcfFcffInput;
     type Output = DcfFcffOutput;
 

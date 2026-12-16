@@ -35,7 +35,7 @@ use rust_decimal::Decimal;
 
 use arithmetic::{
     compounded, discount_factor, in_domain, present_value, Annuity, Basis, CompoundingFactor,
-    Description, Outcome, PowerOfBase, Refused, Time,
+    Description, HalfPeriod, Outcome, PowerOfBase, Refused, Time,
 };
 use wide::{Bounded, Exact, Expression, Rational, Rounded, Route, Series};
 
@@ -336,6 +336,56 @@ fn rule_3_mid_period_is_the_correctly_rounded_root() {
     );
 }
 
+/// Rule 3, half a period earlier (task T11, the terminal value of a DCF discounted at
+/// N − 0.5): the factor at the end of the period divided by the square root of the base of
+/// the period is the factor at mid period, the same exact number, so both the discount factor
+/// and the present value equal the 50-digit reference of the mid-period vectors (class 2),
+/// for a division and for a product.
+#[test]
+fn rule_3_half_a_period_earlier_is_the_mid_period_factor() {
+    let mut tally = Tally::default();
+    for f in lines("mid") {
+        let amount = dec(&f[1]);
+        let rates: Vec<Decimal> = f[4..].iter().map(|r| dec(r)).collect();
+        let last = *rates.last().expect("at least one period");
+        let earlier = curve(&rates).half_period_earlier(last).unwrap();
+        let name = format!("half a period before the end of {} periods", rates.len());
+        tally.check(&name, discount_factor(&earlier), &f[2]);
+        tally.check(&name, present_value(amount, &earlier), &f[3]);
+        let mid = curve(&rates[..rates.len() - 1]).half_period(last).unwrap();
+        assert_eq!(
+            compounded(amount, &earlier).rounded,
+            compounded(amount, &mid).rounded,
+            "{name}"
+        );
+    }
+    assert!(tally.cases > 140, "{} values", tally.cases);
+    tally.finish("half a period earlier");
+    // An exact root: 100 × 1.21 / 1.21^0.5 is 110; the factor is described as such.
+    let factor = curve(&[dec("0.21")])
+        .half_period_earlier(dec("0.21"))
+        .unwrap();
+    assert_eq!(
+        compounded(dec("100"), &factor).rounded,
+        Rounded::Value(dec("110"))
+    );
+    assert_eq!(
+        factor.description(),
+        Description::Product {
+            powers: vec![PowerOfBase {
+                rate: dec("0.21"),
+                periods_per_year: 1,
+                periods: 1
+            }],
+            half_period: Some(HalfPeriod::Earlier(dec("0.21"))),
+        }
+    );
+    assert_eq!(
+        factor.then(dec("0.05")).unwrap_err(),
+        Refused::NotAProductOfPeriods
+    );
+}
+
 /// Rule 4: a reported discount factor is the present value of 1, computed by the same
 /// function, so the same number wherever it is shown (SPEC-0015 R8). In an annuity with a
 /// growth of 0, `((1 + g) / (1 + r))^n` is that same number (issue #302 item 4, AC10).
@@ -623,21 +673,21 @@ fn a_factor_describes_what_it_is_made_of() {
         factor.description(),
         Description::Product {
             powers: vec![power("0.05", 2), power("0.06", 1), power("0.05", 1)],
-            half_period_rate: None,
+            half_period: None,
         }
     );
     assert_eq!(
         factor.half_period(dec("0.07")).unwrap().description(),
         Description::Product {
             powers: vec![power("0.05", 2), power("0.06", 1), power("0.05", 1)],
-            half_period_rate: Some(dec("0.07")),
+            half_period: Some(HalfPeriod::Later(dec("0.07"))),
         }
     );
     assert_eq!(
         CompoundingFactor::one().description(),
         Description::Product {
             powers: vec![],
-            half_period_rate: None
+            half_period: None
         }
     );
     assert_eq!(
@@ -650,7 +700,7 @@ fn a_factor_describes_what_it_is_made_of() {
                 periods_per_year: 4,
                 periods: 10
             }],
-            half_period_rate: None,
+            half_period: None,
         }
     );
     assert_eq!(

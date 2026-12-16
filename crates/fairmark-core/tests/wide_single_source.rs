@@ -39,19 +39,9 @@ const EXEMPT_FILES: [(&str, &str); 4] = [
 ];
 
 /// Functions that still call `rust_decimal`, by file, with the task of SPEC-0015 that moves
-/// them (the list of task T7c, `golden-impact.md`, "Callers of decision D13").
-const NOT_YET_MIGRATED: [(&str, &str, &str); 2] = [
-    (
-        "dcf/engine.rs",
-        "run_pass",
-        "T11: the curve of the shared function",
-    ),
-    (
-        "dcf/terminal.rs",
-        "discount",
-        "T11: the curve of the shared function",
-    ),
-];
+/// them (the list of task T7c, `golden-impact.md`, "Callers of decision D13"). Empty since
+/// task T11 moved the DCF engine and its terminal value to the curve of the shared function.
+const NOT_YET_MIGRATED: [(&str, &str, &str); 0] = [];
 
 fn source_files(dir: &Path, out: &mut Vec<PathBuf>) {
     let mut entries: Vec<PathBuf> = std::fs::read_dir(dir)

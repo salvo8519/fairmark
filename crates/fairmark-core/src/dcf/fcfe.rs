@@ -302,7 +302,7 @@ impl Method for Fcfe {
         interests; no net financial position, debt is in the flows. The terminal value may \
         also be given as an amount, or none. The minimal input is a list of FCFE and one cost \
         of equity; the defaults applied are reported. Returns every period and step for audit.";
-    const VERSION: &'static str = "2";
+    const VERSION: &'static str = "3";
     type Input = DcfFcfeInput;
     type Output = DcfFcfeOutput;
 

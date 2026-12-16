@@ -71,8 +71,9 @@ fn with_stages(stages: Value) -> Value {
 // ------------------------------------------------------------- periods and explain (R10)
 
 /// SPEC-0001 R10, SPEC-0002 R5: every period is returned with its number, 1 to N, and recorded
-/// in `explain`; the discount factor of period k is DF_(k−1) / (1 + r_k), with the factor of
-/// the previous period substituted.
+/// in `explain`; the discount factor of period k is 1 divided by its compounding factor
+/// Π_(i ≤ k) (1 + r_i), the division the shared function performs (SPEC-0015 R8, R9; until
+/// task T11 it was DF_(k−1) / (1 + r_k), the factor of the previous period rounded first).
 #[test]
 fn periods_are_numbered_from_one_and_discount_factors_chain() {
     let out = ok(
@@ -86,18 +87,22 @@ fn periods_are_numbered_from_one_and_discount_factors_chain() {
         .map(|p| p["period"].as_u64().unwrap())
         .collect();
     assert_eq!(numbers, [1, 2, 3]);
-    let df = |k: usize| periods[k]["discount_factor"].as_str().unwrap().to_owned();
     assert_eq!(
         step_formula(&out, "Period 1: discount factor"),
         "1 / (1 + 0.1)"
     );
     assert_eq!(
         step_formula(&out, "Period 2: discount factor"),
-        format!("{} / (1 + 0.1)", df(0))
+        "1 / (1 + 0.1)^2"
     );
     assert_eq!(
         step_formula(&out, "Period 3: discount factor"),
-        format!("{} / (1 + 0.1)", df(1))
+        "1 / (1 + 0.1)^3"
+    );
+    // 1 / 1.1^3 = 0.7513148009015777610818933133..., rounded once.
+    assert_eq!(
+        periods[2]["discount_factor"],
+        "0.7513148009015777610818933133"
     );
     for k in 1..=3 {
         assert!(has_step(&out, &format!("Period {k}: discount rate")));

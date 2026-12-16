@@ -15,7 +15,8 @@ use crate::error::{rate_field, FairmarkError, Found, Reason, Result};
 use crate::explain::{DefaultApplied, Explain};
 use crate::method::Method;
 use crate::num;
-use crate::tvm::discount_factor;
+use crate::present_value::{self as shared, CompoundingFactor};
+use crate::rates::{self, Compounding};
 
 /// Flows of the period, in currency units. Every amount is optional: absent or null means not
 /// given, and the ratios that need it are not computed (never taken as zero).
@@ -205,9 +206,7 @@ fn check_debt_service(input: &DebtServiceInput) -> Result<()> {
     // an error, also when the present value of CFADS is not computed.
     if let Some(r) = input.debt_schedule.as_ref().and_then(|s| s.discount_rate) {
         found.check(
-            discount_factor(r, Decimal::ONE)
-                .map(|_| ())
-                .map_err(rate_field(RATE_POINTER, None)),
+            rates::check_rate(r, Compounding::Annual).map_err(rate_field(RATE_POINTER, None)),
         );
     }
     found.check(require_definition(
@@ -402,19 +401,19 @@ pub fn debt_service(input: &DebtServiceInput) -> Result<(DebtServiceOutput, Expl
         else {
             continue;
         };
-        let df =
-            discount_factor(r, Decimal::from(t as u64)).map_err(rate_field(RATE_POINTER, None))?;
-        let pv_t = num::mul(flow, df)?;
-        ex.step(
+        // The flow divided by its compounding factor (1 + r)^t, rounded once (SPEC-0015 R5).
+        let factor = CompoundingFactor::periodic(r, Decimal::from(t as u64))
+            .map_err(|e| rate_field(RATE_POINTER, None)(e.into()))?;
+        let pv_t = shared::present_value(flow, &factor)?;
+        shared::step(
+            &mut ex,
             format!("Present value of CFADS, period {t}"),
-            format!(
-                "CFADS × discount factor = {flow} × {df} (discount factor = 1 / (1 + {r})^{t})",
-                flow = text(flow),
-                df = text(df),
-                r = text(r)
-            ),
-            pv_t,
+            &shared::Reported {
+                formula: format!("CFADS / (1 + r)^{t} = {}", pv_t.formula),
+                ..pv_t.clone()
+            },
         );
+        let pv_t = pv_t.value;
         pv = num::add(pv, pv_t)?;
         present_values.push(text(pv_t).to_string());
     }
@@ -522,7 +521,7 @@ impl Method for DebtService {
         ratio whose amounts are not all given is null and listed in diagnostics.not_computed \
         with the inputs it lacks; a ratio that is not meaningful is null, with the reason in \
         diagnostics.not_computed (not_defined).";
-    const VERSION: &'static str = "4";
+    const VERSION: &'static str = "5";
     type Input = DebtServiceInput;
     type Output = DebtServiceOutput;
 
@@ -621,10 +620,7 @@ mod tests {
             .iter()
             .find(|s| s.label == "Present value of CFADS, period 1")
             .unwrap();
-        assert_eq!(
-            step.formula,
-            "CFADS × discount factor = 120 × 0.8 (discount factor = 1 / (1 + 0.25)^1)"
-        );
+        assert_eq!(step.formula, "CFADS / (1 + r)^1 = 120 / (1 + 0.25)");
         let sum = ex
             .steps
             .iter()

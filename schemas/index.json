@@ -250,7 +250,7 @@
       }
     },
     "dcf.fcfe": {
-      "current": "2",
+      "current": "3",
       "versions": {
         "1": {
           "file": "dcf.fcfe/v1.json",
@@ -265,11 +265,18 @@
           "output_file": "dcf.fcfe/v2.output.json",
           "output_sha256": "4abe78ff22017e8ddc42f61b735b4c8560059d7fea730d89cd3c30d3a6ca3740",
           "sha256": "518ce5a152fc442f1ee01e1c71a94c955f31de828ec15cd13cbe4ca7a826180a"
+        },
+        "3": {
+          "file": "dcf.fcfe/v3.json",
+          "introduced_in": "unreleased",
+          "output_file": "dcf.fcfe/v3.output.json",
+          "output_sha256": "b2f73580475c79e977f4550d9d84a98418e60a9f93b8ccc064342c1b184e40b8",
+          "sha256": "be694f38cd5a8e002095062b31c47241197a64ed1cf5bca9b6c4576636f540bf"
         }
       }
     },
     "dcf.fcff": {
-      "current": "4",
+      "current": "5",
       "versions": {
         "1": {
           "file": "dcf.fcff/v1.json",
@@ -294,6 +301,13 @@
           "output_file": "dcf.fcff/v4.output.json",
           "output_sha256": "c45279ddb9015da6a3624f841b82025ff458c85bf3d4386bc8a94c7e21bd3daa",
           "sha256": "c9109ca3c91277909acc85c3c32d9d6d4928ee933b0fc682c1eaba97230c0e17"
+        },
+        "5": {
+          "file": "dcf.fcff/v5.json",
+          "introduced_in": "unreleased",
+          "output_file": "dcf.fcff/v5.output.json",
+          "output_sha256": "ec0fe6fab94d4d3f0a2c5deced0f9dc74081e890ed226f96754f44c9120c516d",
+          "sha256": "4499e4e7940fc0ed67bed549c49e5a14bca84483032d6b90423f5faf67153596"
         }
       }
     },
@@ -493,7 +507,7 @@
       }
     },
     "ratios.debt_service": {
-      "current": "4",
+      "current": "5",
       "versions": {
         "1": {
           "file": "ratios.debt_service/v1.json",
@@ -520,6 +534,13 @@
           "output_file": "ratios.debt_service/v4.output.json",
           "output_sha256": "03b4c0dfb0c306856ae1871ddee22efdd2a1bae71d6ed76a546a3f7caee66ee1",
           "sha256": "b7bd6e6ce78cc0d22fa5f006e64b934691a3c7520c4721f6074de1e73d920422"
+        },
+        "5": {
+          "file": "ratios.debt_service/v5.json",
+          "introduced_in": "unreleased",
+          "output_file": "ratios.debt_service/v5.output.json",
+          "output_sha256": "2b3fbb90dcb5317a9039650d07d50c1d3925ca8be57db53f0d2da3ccf610fe2e",
+          "sha256": "30c8746530d3e19599a107a80023464ffb8682e5a08b7ec2551f75b2f7cc32c5"
         }
       }
     },

@@ -43,7 +43,8 @@ use crate::wide::Rounded;
 // `Annuity` is the entry of tasks T12 and T13; nothing here names it yet.
 #[allow(unused_imports)]
 pub(crate) use arithmetic::{
-    Annuity, Basis, CompoundingFactor, Description, Outcome, PowerOfBase, Refused, Time, YearRatio,
+    Annuity, Basis, CompoundingFactor, Description, HalfPeriod, Outcome, PowerOfBase, Refused,
+    Time, YearRatio,
 };
 
 /// Label of the explain step that reports a value below the decimal precision (SPEC-0015
@@ -268,11 +269,15 @@ fn factor_text(description: &Description) -> String {
     match description {
         Description::Product {
             powers,
-            half_period_rate,
+            half_period,
         } => {
             let mut parts: Vec<String> = powers.iter().map(power_text).collect();
-            if let Some(rate) = half_period_rate {
-                parts.push(format!("(1 + {})^0.5", text(rate)));
+            match half_period {
+                Some(HalfPeriod::Later(rate)) => parts.push(format!("(1 + {})^0.5", text(rate))),
+                Some(HalfPeriod::Earlier(rate)) => {
+                    parts.push(format!("(1 + {})^(-0.5)", text(rate)))
+                }
+                None => {}
             }
             match parts.len() {
                 0 => "1".to_owned(),

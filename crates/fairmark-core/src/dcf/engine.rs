@@ -10,7 +10,7 @@
 //! optional fields, checked here at run time, so that a new option is an additive change of
 //! the method's schema (R29; see `specs/0001-dcf-complete/plan.md`).
 
-use rust_decimal::{Decimal, MathematicalOps};
+use rust_decimal::Decimal;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -19,9 +19,11 @@ use crate::error::{FairmarkError, Found, Reason, Result};
 use crate::explain::{DefaultApplied, Explain};
 use crate::method::Method;
 use crate::num::{add, div, mul, one_plus, sub, text};
+use crate::present_value as shared;
+use crate::rates::BuildingBlocks;
 use crate::rates::{real_nominal, FisherDirection, RealNominal, RealNominalInput};
 use crate::tv::TerminalBasis;
-use crate::tvm::{period_discount_factors, PeriodTiming};
+use crate::tvm::{period_curve, PeriodTiming};
 use crate::types::Timing;
 
 use super::free_cash_flows::{
@@ -2236,35 +2238,18 @@ fn run_pass(
         }
     ));
 
-    // Flows, then discount factors through the tvm building block (SPEC-0002 R5).
+    // Flows, then the curve of compounding factors of the shared function (SPEC-0002 R5,
+    // SPEC-0015 R5): G_k = Π_(i ≤ k) (1 + r_i), times (1 + r_k)^0.5 at mid period, held
+    // exactly. Each present value is the flow divided by its factor and each reported discount
+    // factor the present value of 1 of the same factor, both rounded once (R6, R8): no factor
+    // is rounded first and none leaves the range, so no flow is multiplied by a discount factor.
     let projected = project(ex, &stages, input.base_flow)?;
-    let dfs = period_discount_factors(&rates, period_timing(input.timing))?;
-    let ends = period_discount_factors(&rates, PeriodTiming::EndOfPeriod)?;
-
-    // Present values divide each amount by its compounding factor G_k = Π_(i ≤ k) (1 + r_i)
-    // (mid period: G_(k−1) × (1 + r_k)^0.5) rather than multiplying by the discount factor:
-    // at long horizons the factor is small and would carry few significant digits, while the
-    // compounding factor keeps all of them. The factors of `tvm` are reported unchanged.
-    let mut growth_factors = Vec::with_capacity(n + 1); // G_0 .. G_N; None beyond the range
-    growth_factors.push(Some(Decimal::ONE));
-    let mut fallback_from: Option<u32> = None;
+    let (factors, g_n) = period_curve(&rates, period_timing(input.timing))?;
     let mut periods = Vec::with_capacity(n);
     let mut pv_explicit = Decimal::ZERO;
-    for (k, (p, (rate, df))) in projected.iter().zip(rates.iter().zip(&dfs)).enumerate() {
+    let mut blocks = BuildingBlocks::default();
+    for (k, (p, (rate, factor))) in projected.iter().zip(rates.iter().zip(&factors)).enumerate() {
         let period = k as u32 + 1;
-        let start = if k == 0 { Decimal::ONE } else { ends[k - 1] };
-        let formula = match input.timing {
-            Timing::EndOfPeriod => format!(
-                "{start} / (1 + {rate})",
-                start = text(start),
-                rate = text(rate)
-            ),
-            Timing::MidPeriod => format!(
-                "{start} / (1 + {rate})^0.5",
-                start = text(start),
-                rate = text(rate)
-            ),
-        };
         ex.step(
             format!("Period {period}: discount rate"),
             "as given",
@@ -2286,59 +2271,12 @@ fn run_pass(
                 *rate,
             );
         }
-        ex.step(format!("Period {period}: discount factor"), formula, *df);
-        let base = one_plus(*rate)?;
-        let previous = growth_factors[k];
-        let current = previous.and_then(|g| g.checked_mul(base));
-        growth_factors.push(current);
-        let denominator = match input.timing {
-            Timing::EndOfPeriod => current.map(|g| (g, format!("{g}", g = text(g)))),
-            Timing::MidPeriod => match previous {
-                Some(g) => {
-                    let root = base.sqrt().ok_or(FairmarkError::Overflow("square root"))?;
-                    g.checked_mul(root).map(|d| {
-                        (
-                            d,
-                            format!("({g} × (1 + {rate})^0.5)", g = text(g), rate = text(rate)),
-                        )
-                    })
-                }
-                None => None,
-            },
-        };
-        let pv = match denominator {
-            Some((d, formula)) => {
-                if let Some(g) = current {
-                    ex.step(
-                        format!("Period {period}: compounding factor"),
-                        format!(
-                            "{} × (1 + {rate})",
-                            text(previous.unwrap_or(Decimal::ONE)),
-                            rate = text(rate)
-                        ),
-                        g,
-                    );
-                }
-                let pv = div(p.flow, d)?;
-                ex.step(
-                    format!("Period {period}: present value"),
-                    format!("{} / {formula}", text(p.flow)),
-                    pv,
-                );
-                pv
-            }
-            None => {
-                fallback_from.get_or_insert(period);
-                let pv = mul(p.flow, *df)?;
-                ex.step(
-                    format!("Period {period}: present value"),
-                    format!("{} × {df}", text(p.flow), df = text(df)),
-                    pv,
-                );
-                pv
-            }
-        };
-        pv_explicit = add(pv_explicit, pv)?;
+        let df = shared::discount_factor(factor)?;
+        shared::step(ex, format!("Period {period}: discount factor"), &df);
+        let pv = shared::present_value(p.flow, factor)?;
+        shared::step(ex, format!("Period {period}: present value"), &pv);
+        blocks = blocks.and(shared::blocks(factor));
+        pv_explicit = add(pv_explicit, pv.value)?;
         periods.push(PeriodRow {
             period,
             stage: p.stage,
@@ -2348,20 +2286,23 @@ fn run_pass(
             discount_rate: given_rates[k],
             rate_used: *rate,
             inflation: conversion.as_ref().map(|(i, _)| *i),
-            discount_factor: *df,
-            present_value: pv,
+            discount_factor: df.value,
+            present_value: pv.value,
         });
     }
-    ex.convention(match fallback_from {
-        None => "present values: each flow divided by its compounding factor Π (1 + r_i), \
-                 which keeps every significant digit at long horizons"
-            .to_owned(),
-        Some(k) => format!(
-            "present values: each flow divided by its compounding factor Π (1 + r_i); from \
-             period {k} the factor exceeds the decimal range and the flow is multiplied by its \
-             discount factor instead"
-        ),
+    ex.convention(match input.timing {
+        Timing::EndOfPeriod => {
+            "present values: each flow divided by its compounding factor Π (1 + r_i), held \
+             exactly and rounded once; each discount factor is the present value of 1 of the \
+             same factor"
+        }
+        Timing::MidPeriod => {
+            "present values: each flow divided by its compounding factor Π_(i < k) (1 + r_i) × \
+             (1 + r_k)^0.5, held exactly and rounded once; each discount factor is the present \
+             value of 1 of the same factor"
+        }
     });
+    blocks.report(ex);
     ex.step(
         "Present value of the explicit flows",
         "Σ present values",
@@ -2405,8 +2346,8 @@ fn run_pass(
             rate: terminal_rate,
             last_flow: last.flow,
             last_growth: last.growth,
-            ends: &ends,
-            g_n: growth_factors[n],
+            periods: n,
+            g_n: &g_n,
             converted_with: used.terminal_converted_with.as_deref(),
         },
     )?;

@@ -6,7 +6,7 @@
 //! so that a new technique is an additive change of the method's schema (R29; see
 //! `specs/0001-dcf-complete/plan.md`, issue #43).
 
-use rust_decimal::{Decimal, MathematicalOps};
+use rust_decimal::Decimal;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -15,7 +15,8 @@ use crate::diagnostics::WarningCode;
 use crate::error::{FairmarkError, Reason, Result};
 use crate::explain::Explain;
 use crate::method::Method;
-use crate::num::{div, mul, one_plus, sub, text};
+use crate::num::{sub, text};
+use crate::present_value::{self as shared, CompoundingFactor, Reported};
 use crate::tv::{
     self, exit_multiple::ExitMultipleOutput, limited_horizon::LimitedHorizonOutput,
     normalised_income::NormalisedIncomeOutput, ExitMultipleInput, FieldError, GordonInput,
@@ -1074,8 +1075,11 @@ pub(crate) struct TerminalContext<'a> {
     pub rate: Option<Decimal>,
     pub last_flow: Decimal,
     pub last_growth: Option<Decimal>,
-    pub ends: &'a [Decimal],
-    pub g_n: Option<Decimal>,
+    /// The explicit horizon N, in periods.
+    pub periods: usize,
+    /// The compounding factor at the end of period N, `Π_(i ≤ N) (1 + r_i)`, held exactly by
+    /// the shared function (SPEC-0015 R5).
+    pub g_n: &'a CompoundingFactor,
     /// JSON pointer of the expected inflation the terminal rate was converted with, if it was
     /// (SPEC-0001 R16): the technique's rate convention then says "converted", not "given".
     pub converted_with: Option<&'a str>,
@@ -1084,7 +1088,7 @@ pub(crate) struct TerminalContext<'a> {
 /// Decision 24: no terminal value. The value covers the explicit flows only; the terminal
 /// value and its present value are zero, with a warning.
 fn no_terminal_value(ex: &mut Explain, c: &TerminalContext<'_>) -> TerminalOutput {
-    let n = c.ends.len();
+    let n = c.periods;
     ex.convention(format!(
         "terminal value: none (`/terminal/none`): the value covers the {n} explicit flows only, \
          a holding period of N = {n} periods"
@@ -1224,24 +1228,27 @@ fn discount(
     id: &'static str,
     version: Option<&'static str>,
 ) -> Result<TerminalOutput> {
-    let n = c.ends.len();
-    let df_n = c.ends[n - 1];
+    let n = c.periods;
     let horizon = Decimal::from(n as u64);
-    let g_n = c.g_n;
+    // The discount factor at N is the present value of 1 of the factor at N, the number of
+    // the last period of the explicit flows at the end of the period (SPEC-0015 R8).
+    let df_n = shared::discount_factor(c.g_n)?;
     let at_n = format!("Terminal value: discount factor at t = N = {n}, end of period {n}");
-    let df_n_formula = match g_n {
-        Some(g) => format!("DF_{n} = 1 / Π_(i ≤ {n}) (1 + r_i) = 1 / {g}", g = text(g)),
-        None => format!("DF_{n}, the discount factor at the end of period {n}"),
+    let at_n_step = |ex: &mut Explain| {
+        shared::step(
+            ex,
+            at_n.clone(),
+            &Reported {
+                formula: format!("DF_{n} = {}", df_n.formula),
+                ..df_n.clone()
+            },
+        );
     };
     let (time, df, pv) = match (c.timing, c.discount_time) {
         (Timing::MidPeriod, Some(TerminalDiscountTime::MidPeriod)) => {
             let r_t = c.rate.ok_or(FairmarkError::Internal(
                 "half-period shift without a terminal rate",
             ))?;
-            let root = one_plus(r_t)?
-                .sqrt()
-                .ok_or(FairmarkError::Overflow("square root"))?;
-            let df = mul(df_n, root)?;
             ex.convention(format!(
                 "terminal discounting time: mid_period, t = N − 0.5, factor DF_N × (1 + r_T)^0.5; \
                  the half-period shift uses the terminal rate r_T = {r_t} (R21, Decision 16)",
@@ -1265,45 +1272,25 @@ fn discount(
                     ),
                 );
             }
-            ex.step(at_n, df_n_formula, df_n);
-            ex.step(
+            at_n_step(ex);
+            // G_N / (1 + r_T)^0.5, held exactly: DF_N × (1 + r_T)^0.5 is its present value of
+            // 1, the correctly rounded square root of an exact rational (rule 3, class 2).
+            let shifted = c.g_n.half_period_earlier(r_t)?;
+            let df = shared::discount_factor(&shifted)?;
+            shared::step(
+                ex,
                 format!(
                     "Terminal value: discount factor at t = N − 0.5 = {}",
                     text(horizon - Decimal::new(5, 1))
                 ),
-                format!(
-                    "DF_{n} × (1 + r_T)^0.5 = {df_n} × (1 + {r_t})^0.5",
-                    df_n = text(df_n),
-                    r_t = text(r_t)
-                ),
-                df,
+                &Reported {
+                    formula: format!("DF_{n} × (1 + r_T)^0.5 = {}", df.formula),
+                    ..df.clone()
+                },
             );
-            let pv = match tv_n.checked_mul(root).zip(g_n) {
-                Some((v, g)) => {
-                    let pv = div(v, g)?;
-                    ex.step(
-                        "Present value of the terminal value",
-                        format!(
-                            "{tv_n} × (1 + {r_t})^0.5 / {g}",
-                            tv_n = text(tv_n),
-                            r_t = text(r_t),
-                            g = text(g)
-                        ),
-                        pv,
-                    );
-                    pv
-                }
-                None => {
-                    let pv = mul(tv_n, df)?;
-                    ex.step(
-                        "Present value of the terminal value",
-                        format!("{tv_n} × {df}", tv_n = text(tv_n), df = text(df)),
-                        pv,
-                    );
-                    pv
-                }
-            };
-            (sub(horizon, Decimal::new(5, 1))?, df, pv)
+            let pv = shared::present_value(tv_n, &shifted)?;
+            shared::step(ex, "Present value of the terminal value", &pv);
+            (sub(horizon, Decimal::new(5, 1))?, df.value, pv.value)
         }
         (timing, _) => {
             ex.convention(match timing {
@@ -1323,28 +1310,10 @@ fn discount(
                      discounted at the horizon N as chosen",
                 );
             }
-            ex.step(at_n, df_n_formula, df_n);
-            let pv = match g_n {
-                Some(g) => {
-                    let pv = div(tv_n, g)?;
-                    ex.step(
-                        "Present value of the terminal value",
-                        format!("{tv_n} / {g}", tv_n = text(tv_n), g = text(g)),
-                        pv,
-                    );
-                    pv
-                }
-                None => {
-                    let pv = mul(tv_n, df_n)?;
-                    ex.step(
-                        "Present value of the terminal value",
-                        format!("{tv_n} × {df_n}", tv_n = text(tv_n), df_n = text(df_n)),
-                        pv,
-                    );
-                    pv
-                }
-            };
-            (horizon, df_n, pv)
+            at_n_step(ex);
+            let pv = shared::present_value(tv_n, c.g_n)?;
+            shared::step(ex, "Present value of the terminal value", &pv);
+            (horizon, df_n.value, pv.value)
         }
     };
     Ok(TerminalOutput {

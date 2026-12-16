@@ -305,14 +305,24 @@ pub(crate) enum Time {
     Ratio(YearRatio),
 }
 
+/// Half a period that ends a product of period bases (rule 3, class 2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum HalfPeriod {
+    /// Times `(1 + rate)^0.5`: the middle of the period that follows (mid-period timing).
+    Later(Decimal),
+    /// Times `(1 + rate)^-0.5`: half a period before the end of the product (a terminal
+    /// value of a DCF discounted at N − 0.5 with its own rate).
+    Earlier(Decimal),
+}
+
 /// What a compounding factor is made of, for the text of a formula (SPEC-0015 R9).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Description {
-    /// A product of powers of period bases, in the order of time, and the rate of the
-    /// half period that ends it at mid period. No power at all is the factor 1.
+    /// A product of powers of period bases, in the order of time, and the half period that
+    /// ends it, if any. No power at all is the factor 1.
     Product {
         powers: Vec<PowerOfBase>,
-        half_period_rate: Option<Decimal>,
+        half_period: Option<HalfPeriod>,
     },
     /// `(1 + rate / m)^(m × time)` with an exponent that is not whole.
     FractionalPower {
@@ -331,11 +341,12 @@ enum Kind {
         terms: Option<Rc<Term>>,
         fast: Bounded,
     },
-    /// Class 2: the product `start` times the square root of `base`. `fast` holds the whole
-    /// factor.
+    /// Class 2: the product `start` times the square root of `base`, or divided by it when
+    /// `earlier`. `fast` holds the whole factor.
     Rooted {
         start: Option<Rc<Term>>,
         base: Rc<Base>,
+        earlier: bool,
         fast: Bounded,
     },
     /// Class 3: the value at the working width.
@@ -515,6 +526,18 @@ impl CompoundingFactor {
     /// This factor times `(1 + rate)^0.5`: the middle of the period that follows (rule 3,
     /// class 2). The result ends a curve: no period can be added to it.
     pub(crate) fn half_period(&self, rate: Decimal) -> Result<Self, Refused> {
+        self.rooted(rate, false)
+    }
+
+    /// This factor divided by `(1 + rate)^0.5`: half a period earlier, at the rate of that
+    /// half period (rule 3, class 2), for a value at the end of a curve discounted at
+    /// N − 0.5. The result ends a curve.
+    pub(crate) fn half_period_earlier(&self, rate: Decimal) -> Result<Self, Refused> {
+        self.rooted(rate, true)
+    }
+
+    /// This product times, or divided by when `earlier`, the square root of `1 + rate`.
+    fn rooted(&self, rate: Decimal, earlier: bool) -> Result<Self, Refused> {
         let Kind::Rational { terms, fast } = &self.0 else {
             return Err(Refused::NotAProductOfPeriods);
         };
@@ -524,20 +547,41 @@ impl CompoundingFactor {
             }
             _ => Rc::new(Base::new(rate, 1)?),
         };
-        let fast = fast.mul(&base.fast.sqrt());
+        let root = base.fast.sqrt();
+        let fast = if earlier {
+            // The base is above zero (R1), so its root is not zero.
+            fast.div(&root).ok_or(Refused::RateOutOfDomain {
+                rate,
+                periods_per_year: 1,
+            })?
+        } else {
+            fast.mul(&root)
+        };
         Ok(Self(Kind::Rooted {
             start: terms.clone(),
             base,
+            earlier,
             fast,
         }))
     }
 
     /// What the factor is made of, for the text of a formula.
     pub(crate) fn description(&self) -> Description {
-        let (terms, half_period_rate) = match &self.0 {
+        let (terms, half_period) = match &self.0 {
             Kind::Series { description, .. } => return description.clone(),
             Kind::Rational { terms, .. } => (terms, None),
-            Kind::Rooted { start, base, .. } => (start, Some(base.rate)),
+            Kind::Rooted {
+                start,
+                base,
+                earlier: false,
+                ..
+            } => (start, Some(HalfPeriod::Later(base.rate))),
+            Kind::Rooted {
+                start,
+                base,
+                earlier: true,
+                ..
+            } => (start, Some(HalfPeriod::Earlier(base.rate))),
         };
         let mut powers = Vec::new();
         let mut next = terms.as_deref();
@@ -552,7 +596,7 @@ impl CompoundingFactor {
         powers.reverse();
         Description::Product {
             powers,
-            half_period_rate,
+            half_period,
         }
     }
 }
@@ -603,21 +647,31 @@ fn combine(amount: Decimal, factor: &CompoundingFactor, divide: bool) -> Outcome
                 None => (exact(), Route::Exact),
             }
         }
-        Kind::Rooted { start, base, fast } => {
+        Kind::Rooted {
+            start,
+            base,
+            earlier,
+            fast,
+        } => {
             // amount / (start × √base) = (amount / start) × √(1 / base), and
-            // amount × start × √base: the root of one exact rational, rounded once.
+            // amount × start × √base: the root of one exact rational, rounded once. Half a
+            // period earlier the root is √base in the division and √(1 / base) in the
+            // product.
             let exact = || {
                 let product = exact_product(start);
                 let amount = Exact::of(amount);
-                let root = if divide {
-                    Exact::one()
-                        .div(&base.exact)
-                        .and_then(|b| b.sqrt())
-                        .zip(amount.div(&product))
+                let rational = if divide {
+                    amount.div(&product)
                 } else {
-                    base.exact.sqrt().zip(Some(amount.mul(&product)))
+                    Some(amount.mul(&product))
                 };
-                root.map_or(beyond, |(root, rational)| root.mul(&rational).round())
+                let root = if divide != *earlier {
+                    Exact::one().div(&base.exact).and_then(|b| b.sqrt())
+                } else {
+                    base.exact.sqrt()
+                };
+                root.zip(rational)
+                    .map_or(beyond, |(root, rational)| root.mul(&rational).round())
             };
             match fast_of(fast) {
                 Some(fast) => wide::round_with_fallback(&fast, exact),
