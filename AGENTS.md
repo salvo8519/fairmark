@@ -41,7 +41,11 @@ changing anything: its principles override convenience.
    spec.** Tooling, docs and refactors don't need one.
 2. Read `plan.md` and `tasks.md`. Work one task at a time, **test first**.
 3. Cite requirement ids in commits and PRs: `feat(dcf): FCFF build-up [SPEC-0001 R2]`.
-4. Tick tasks in `tasks.md` only when `just check` passes.
+4. Tick tasks in `tasks.md` only when `just check` passes. One exception: in a spec whose tests
+   are written before the code and fail by design until a later task (test first across tasks),
+   a task is ticked when its own done condition holds and `just lint` and `just check-generated`
+   pass; the full `just check` is then the condition of the last task, before the pull request
+   (maintainer decision of 2026-12-16).
 
 ## Hard rules
 - `rust_decimal::Decimal` for every value that enters or leaves a building block (ADR 0019: the
