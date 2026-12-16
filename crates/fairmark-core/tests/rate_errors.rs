@@ -336,9 +336,9 @@ fn ac5_rates_convert_converts_a_growth_of_one_unit_of_the_last_place() {
     );
 }
 
-/// The limit of a decimal as the report states it: the `expected` of SPEC-0015 R13, which R19
-/// reuses (plan section D).
-const BEYOND_RANGE: &str = "a result of at most about 7.9 × 10^28 in absolute value";
+/// The `expected` of SPEC-0015 R19: the quantity the analyst can change, the periodic rate
+/// and its annuity factor (decision D21), not the `expected` of R13.
+const BEYOND_RANGE: &str = "a periodic rate whose annuity factor is at most about 7.9 × 10^28";
 
 /// SPEC-0015 R19, AC21, decision D14: at -65 the conversion is valid (AC5) and the periodic
 /// rate is -0.9999999999999999999999999999, so the annuity factor of five annual payments,
