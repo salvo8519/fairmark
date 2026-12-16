@@ -53,6 +53,12 @@ changing anything: its principles override convenience.
   one. **Never** `f32`/`f64` in a calculation path; in Python never `float` for money or rates
   (use `Decimal` or strings).
 - Financial logic only in `fairmark-core`. Adapters translate, they never compute.
+- **Public surface is never removed silently.** A method id, a method version, an input or
+  output field, a function of the Python SDK, a CLI command or an MCP tool is removed only by a
+  decision of the maintainer, with a version bump and a release note. Internal code that one
+  shared implementation replaces (for example arithmetic moved to a building block) is
+  removed, not kept beside it, provided the methods, their inputs and outputs stay the same
+  (maintainer decision of 2026-12-16).
 - One agent session works in one git worktree, never in a checkout shared with another
   session: one working tree has one HEAD and one index, and two sessions in it commit each
   other's files. Create it from an up-to-date `main`, work there for the whole issue, remove
