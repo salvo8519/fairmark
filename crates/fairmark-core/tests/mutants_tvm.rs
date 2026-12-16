@@ -278,9 +278,11 @@ fn xirr_monthly_compounding_converges_by_newton_in_six_iterations() {
 
 /// SPEC-0002 R5: the discount factor of period k is the product of (1 + r_i)^-1 for i ≤ k.
 /// SPEC-0015 R8, R9 (task T10): the explain shows the division actually performed, 1 divided
-/// by the exact product of the period bases, with every rate substituted, and the factor is
-/// rounded once from that product; it is no longer the rounded factor of the previous period
-/// divided again (constitution, principle II).
+/// by the exact product of the period bases, and the factor is rounded once from that
+/// product; it is no longer the rounded factor of the previous period divided again
+/// (constitution, principle II). Decision D24: the product is written as a chain, each
+/// cumulative growth G_k = G_(k−1) × (1 + r_k) a step of its own, so the explain stays linear
+/// in the horizon; the factor divides by the exact G_k.
 #[test]
 fn present_value_explain_chains_the_discount_factors() {
     let out = ok(
@@ -297,19 +299,19 @@ fn present_value_explain_chains_the_discount_factors() {
         .iter()
         .map(|d| d.as_str().unwrap().to_owned())
         .collect();
-    assert_eq!(formula(&out, "Period 1: discount factor"), "1 / (1 + 0.05)");
+    assert_eq!(formula(&out, "Period 1: cumulative growth G_1"), "1 + 0.05");
     assert_eq!(
-        formula(&out, "Period 2: discount factor"),
-        "1 / [(1 + 0.05) × (1 + 0.06)]"
+        formula(&out, "Period 2: cumulative growth G_2"),
+        "G_1 × (1 + 0.06)"
     );
     assert_eq!(
-        formula(&out, "Period 3: discount factor"),
-        "1 / [(1 + 0.05) × (1 + 0.06) × (1 + 0.07)]"
+        formula(&out, "Period 3: cumulative growth G_3"),
+        "G_2 × (1 + 0.07)"
     );
-    assert_eq!(
-        formula(&out, "Period 3: present value"),
-        "100 / [(1 + 0.05) × (1 + 0.06) × (1 + 0.07)]"
-    );
+    assert_eq!(formula(&out, "Period 1: discount factor"), "1 / G_1");
+    assert_eq!(formula(&out, "Period 2: discount factor"), "1 / G_2");
+    assert_eq!(formula(&out, "Period 3: discount factor"), "1 / G_3");
+    assert_eq!(formula(&out, "Period 3: present value"), "100 / G_3");
     // DF_2 = 1 / (1.05 × 1.06), the value of the methodology page, correctly rounded to 28
     // decimal places from 0.898472596585804132973944294699... (Python `decimal`, 60 digits).
     assert_eq!(dfs[1], "0.8984725965858041329739442947");
