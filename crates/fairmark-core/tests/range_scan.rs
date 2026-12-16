@@ -303,23 +303,20 @@ fn d27_debt_service_a_ratio_beyond_the_range_is_not_computed() {
     assert_eq!(out["value"]["interest_cover_ebitda"]["value"], json!("1"));
     assert_eq!(out["value"]["nfp_to_ebitda"]["value"], Value::Null);
     let nfp = "/closing/net_financial_position";
+    // In the order of the result (pointers compared token by token).
     assert_eq!(
         out_of_range(&out),
         vec![
-            (
-                "/value/interest_cover_ebit".to_owned(),
-                json!(["/income_statement/ebit", "/income_statement/interest"])
-            ),
-            (
-                "/value/nfp_to_ebitda".to_owned(),
-                json!([nfp, "/income_statement/ebitda"])
-            ),
             (
                 "/value/dscr/0".to_owned(),
                 json!([
                     "/debt_schedule/periods/0/cfads",
                     "/debt_schedule/periods/0/debt_service"
                 ])
+            ),
+            (
+                "/value/interest_cover_ebit".to_owned(),
+                json!(["/income_statement/ebit", "/income_statement/interest"])
             ),
             (
                 "/value/llcr".to_owned(),
@@ -329,6 +326,10 @@ fn d27_debt_service_a_ratio_beyond_the_range_is_not_computed() {
                     "/debt_schedule/reserve_balance",
                     "/debt_schedule/debt_outstanding"
                 ])
+            ),
+            (
+                "/value/nfp_to_ebitda".to_owned(),
+                json!([nfp, "/income_statement/ebitda"])
             ),
         ]
     );
@@ -453,7 +454,12 @@ fn d27_series_an_effective_annual_growth_beyond_the_range_is_not_computed() {
     );
     let rows = out["value"]["periods"].as_array().unwrap();
     for row in rows {
-        assert_eq!(row["effective_annual_growth"], Value::Null, "{out}");
+        // Present and null, not left out.
+        assert_eq!(
+            row.get("effective_annual_growth"),
+            Some(&Value::Null),
+            "{out}"
+        );
         assert!(row["value"].is_string(), "{out}");
     }
     assert_eq!(
@@ -499,6 +505,122 @@ fn d27_number_of_instalments_beyond_the_range() {
         "loans.number_of_instalments",
         &r,
         &["/principal", "/periodic_rate", "/timing"],
+        RESULT_BEYOND_RANGE,
+    );
+}
+
+/// The largest decimal, 2^96 − 1: a rate this large has a base 1 + rate beyond the range.
+const MAX: &str = "79228162514264337593543950335";
+
+/// Asserts the `FM-E008` of a rate whose base `1 + rate` exceeds the decimal range, at `field`.
+fn assert_base_beyond_range(method: &str, input: &Value, field: &str) {
+    let r = report(method, input);
+    assert_eq!(r["code"], "FM-E008", "{method}: {r:#}");
+    assert_eq!(r["reason"], "range", "{method}: {r:#}");
+    assert_eq!(r["pointer"], field, "{method}: {r:#}");
+    assert_eq!(
+        r["expected"],
+        json!(["a rate whose base 1 + rate is at most about 7.9 × 10^28"]),
+        "{method}: {r:#}"
+    );
+    let message = r["message"].as_str().unwrap();
+    assert!(message.contains("7.9 × 10^28"), "{method}: {message}");
+    assert!(
+        message.contains(&format!("`{field}`")),
+        "{method}: {message}"
+    );
+    let fix = r["fix"].as_str().unwrap();
+    assert!(fix.contains(&format!("`{field}`")), "{method}: {fix}");
+}
+
+/// From the second scan (rates up to the largest decimal): a rate whose base `1 + rate`
+/// exceeds the decimal range is `FM-E008` at the rate field, in every method that checks a
+/// rate per period.
+#[test]
+fn d27_a_rate_whose_base_exceeds_the_range_names_the_rate() {
+    assert_base_beyond_range(
+        "tvm.npv",
+        &json!({"rate": MAX, "cash_flows": ["-1", "2"]}),
+        "/rate",
+    );
+    assert_base_beyond_range(
+        "tvm.present_value",
+        &json!({"period_rates": [MAX, "0.1"], "cash_flows": ["1", "1"], "timing": "end_of_period"}),
+        "/period_rates/0",
+    );
+    assert_base_beyond_range(
+        "tvm.xnpv",
+        &json!({"rate": MAX, "cash_flows": dated("1")}),
+        "/rate",
+    );
+    assert_base_beyond_range(
+        "tvm.mirr",
+        &json!({"cash_flows": ["-1", "2"], "finance_rate": MAX, "reinvest_rate": "0"}),
+        "/finance_rate",
+    );
+    assert_base_beyond_range(
+        "tvm.future_value",
+        &json!({"payment": "1", "rate": MAX, "periods": 2, "timing": "due"}),
+        "/rate",
+    );
+    assert_base_beyond_range(
+        "tvm.perpetuity",
+        &json!({"payment": "1", "rate": MAX, "timing": "due"}),
+        "/rate",
+    );
+    assert_base_beyond_range(
+        "ratios.debt_service",
+        &debt_service(json!({"discount_rate": MAX, "debt_outstanding": "1",
+                             "periods": [{"cfads": "1", "debt_service": "1"}]})),
+        "/debt_schedule/discount_rate",
+    );
+    assert_base_beyond_range(
+        "loans.number_of_instalments",
+        &json!({"principal": "1000", "periodic_rate": MAX, "instalment": "1", "timing": "ordinary"}),
+        "/periodic_rate",
+    );
+}
+
+/// From the second scan: the exact Fisher relation with a rate whose base exceeds the range
+/// names the rate, then the inflation, in `rates.real_nominal` and in the DCF.
+#[test]
+fn d27_a_fisher_conversion_beyond_the_range_names_the_rate_and_the_inflation() {
+    let r = report(
+        "rates.real_nominal",
+        &json!({"rate": MAX, "inflation": "0.03", "direction": "to_nominal"}),
+    );
+    assert_range_report(
+        "rates.real_nominal",
+        &r,
+        &["/rate", "/inflation"],
+        RESULT_BEYOND_RANGE,
+    );
+    let r = report(
+        "dcf.fcff",
+        &json!({"stages": [{"flows": ["1"]}], "cash_flow_terms": "real", "wacc": MAX,
+                "inflation": "0.02", "terminal": {"none": {}}}),
+    );
+    assert_range_report(
+        "dcf.fcff",
+        &r,
+        &["/wacc", "/inflation"],
+        RESULT_BEYOND_RANGE,
+    );
+}
+
+/// From the second scan: a linear growth step beyond the range names the linear rule.
+#[test]
+fn d27_series_a_linear_step_beyond_the_range_names_the_rule() {
+    let input = json!({
+        "base_value": "100", "base_period": "period_0",
+        "growth": {"linear": {"from_growth": MAX, "to_growth": "-0.5"}},
+        "timeline": {"periods": {"number_of_periods": 5}}
+    });
+    let r = report("series.project", &input);
+    assert_range_report(
+        "series.project",
+        &r,
+        &["/growth/linear"],
         RESULT_BEYOND_RANGE,
     );
 }
