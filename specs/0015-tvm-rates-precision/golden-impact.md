@@ -5953,3 +5953,46 @@ The exact ratio costs nothing measurable: the exponent of a factor is formed fro
 integers instead of a decimal of 28 places, and the exponential of `wide.rs` costs the same.
 The time of `tvm.xirr` is that of the solver, which evaluates the 1,000 flows at every iterate
 and at the points of its grid; it was not changed by D23.
+
+## T11, the DCF engine and the debt service through the shared function
+
+Written by hand by the `core-engineer` on 2026-12-16; the same agent wrote the code of D22,
+D23 and T11. The independent check is the numerical audit of T20.
+
+### Gate G1
+
+On the engine of the T11 commit (`maturin develop --release`), `golden_impact.py compare`
+reports 700 golden files and 0 that stop the work: no value of a golden file outside its
+tolerance, no error changed. New against D23: `dcf.fcff` 1,084 values moved (374 after T10),
+at most 20 units of the last place (`terminal-limited-horizon-end-of-period`,
+`/terminal/output/flows_value`, as after T10), the present values now rounded once from the
+exact factor; `dcf.fcfe` 24 (9 after T10), at most 3 units
+(`stage-with-build-up-lines-interest-and-net-borrowing`, `/periods/1/present_value`);
+`ratios.debt_service` 4, at most 1 unit (`loan-schedule`, `/llcr/value`);
+`analysis.goal_seek` 17 (6 after T10), at most 2 units, through the inner `dcf.fcff`
+(decision D4: the analyses keep their versions). The Rust and Python runners fail on the same
+8 files as after T10, all of this branch and waiting for T12 and T13; no file of `main` fails.
+
+### Cost
+
+Gate G6, decision D17: `tvm.irr` at 10,000 periods with the solver, 2.2 s, 12.3 units in
+release mode against the recorded 30; 15.0 units against 41 in the test profile; the 21 × 21
+table on a ten-year DCF, 115 ms in release mode.
+
+`dcf.fcff` through the Python extension (release build, shortest of three runs, no terminal
+value), before and after T11:
+
+| Horizon and rates | Before T11 | After T11 |
+| --- | --- | --- |
+| 100 periods, one rate, end and mid period | 5.0 ms, 5.5 ms | 4.0 ms, 4.0 ms |
+| 100 periods, a rate per period, end and mid period | 6.5 ms, 7.2 ms | 5.4 ms, 5.7 ms |
+| 1,000 periods, one rate, end and mid period | 45 ms, 50 ms | 32 ms, 35 ms |
+| 1,000 periods, a rate per period, end and mid period | 148 ms, 153 ms | 253 ms, 228 ms |
+
+The last row grows with the text of the formulas, not with the arithmetic: with a different
+rate in every period, the divisor of period k is written as the product of its k bases
+(R9), so the explain grows with the square of the horizon. The result of 1,000 such periods
+is about 20 MB of JSON, in `dcf.fcff` as in `tvm.present_value` since T10; at 100 periods it is
+about 0.27 MB, at 10 periods 15 kB. Put to the orchestrator: whether R9 needs a compact text
+for a long curve of different rates is a question of the spec, not decided here.
+

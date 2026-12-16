@@ -489,7 +489,7 @@ first by the `test-engineer` and failing, then the code. Each task from T8g on e
   version 3 (no further bump). The cost of D18 did not move (`golden-impact.md`, "Decisions D22
   and D23"); gate G1 holds. Ticked under the rule of 2026-12-16: the done condition holds and
   `uv run just lint` and `uv run just check-generated` pass.
-- [ ] T11 DCF engine and debt service through the shared function [R5, R6; AC6, AC7]. After T10.
+- [x] T11 DCF engine and debt service through the shared function [R5, R6; AC6, AC7]. After T10.
   Files: `crates/fairmark-core/src/dcf/engine.rs`, `crates/fairmark-core/src/dcf/terminal.rs`,
   `crates/fairmark-core/src/dcf/fcff.rs`, `crates/fairmark-core/src/dcf/fcfe.rs`,
   `crates/fairmark-core/src/ratios/debt_service.rs`, `schemas/dcf.fcff/`, `schemas/dcf.fcfe/`,
@@ -502,6 +502,22 @@ first by the `test-engineer` and failing, then the code. Each task from T8g on e
   `ratios::debt_service::tests::present_value_steps_show_the_numbers` reads `96`, the canonical
   text; `long-horizon-400-periods` and `long-horizon-300-periods-mid-period` still pass;
   versions `dcf.fcff` 5, `dcf.fcfe` 3, `ratios.debt_service` 5, with one trailer each.
+  Result (2026-12-16): the engine takes the curve of the shared function
+  (`tvm::period_curve`, which also returns the factor at N); every present value and reported
+  discount factor of a period is rounded once from its exact factor; the fallback and its
+  convention are removed. The terminal value at N − 0.5 is divided by the factor at N divided
+  by the square root of the base of the terminal rate, a new building block of class 2
+  (`CompoundingFactor::half_period_earlier`, tested against the 50-digit vectors of mid
+  period, written by the same agent as the code). `ratios.debt_service` divides each CFADS by
+  `(1 + r)^t` and checks its rate with `rates::check_rate`. `wide_single_source.rs` has no
+  exception left. Tests: the DCF half of `test_d8_bound_of_mid_period_timing`, the three named
+  factors, `ac6_debt_service_shows_the_division` and the unit test pass; the golden cases
+  `flows-only-rounded-once-15-percent`, `long-horizon-400-periods` and
+  `long-horizon-300-periods-mid-period` pass. Tests on `main` changed with the versions:
+  `mutants_dcf_engine.rs` (the chain DF_(k−1) / (1 + r_k) is now 1 / (1 + r)^k),
+  `ratios_partial.rs`, `test_providers.py`. Versions `dcf.fcff` 5, `dcf.fcfe` 3,
+  `ratios.debt_service` 5, one trailer each. Gate G1 and cost: `golden-impact.md`, "T11".
+  Ticked under the rule of 2026-12-16.
 - [ ] T12 Annuity and future value [R11 to R14; AC13 to AC16; D1, D2, D6]. After the answer to
   Q6 (gate G5).
   Note (2026-12-16, decision D22): `rates.convert` is the first method with an `out_of_range`
