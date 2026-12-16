@@ -572,7 +572,7 @@ first by the `test-engineer` and failing, then the code. Each task from T8g on e
   schemas of `main` reports additive changes and new versions only. Gate G1:
   `golden-impact.md`, "T12". Written by the same agent as the code of T8e to T11: the
   independent check is T20. Ticked under the rule of 2026-12-16.
-- [ ] T13 Limited horizon, `tv.compare` and loans [R5, R8, R12, R13, R15, R19; AC6, AC10, AC14,
+- [x] T13 Limited horizon, `tv.compare` and loans [R5, R8, R12, R13, R15, R19; AC6, AC10, AC14,
   AC15, AC17, AC21; D5, D14]. After T10 and T12.
   Files: `crates/fairmark-core/src/tv/limited_horizon.rs`,
   `crates/fairmark-core/src/tv/compare.rs` (`Compare::VERSION` 4 and the pinned versions of its
@@ -596,6 +596,28 @@ first by the `test-engineer` and failing, then the code. Each task from T8g on e
   `expected` of R13. `tests/rate_errors.rs` (the constant `BEYOND_RANGE`, line 341, used by
   `ac21_loan_form_a_at_a_continuous_rate_of_minus_65_names_the_rate`) is corrected to it in
   this task.
+  Note (2026-12-16, decision D24, applied before T13): the explain of a curve of period rates
+  is a chain, `present_value::Curve` (`tvm.present_value`, the DCF engine); `tvm::period_curve`
+  returns it. Tests `tests/curve_explain.rs` and `python/tests/test_reference_curve_explain.py`,
+  written by the same agent as the code. Record: `golden-impact.md`, "Decision D24".
+  Result (2026-12-16): `tv.limited_horizon` takes every output from the shared function: the
+  value of the flows is `tvm::annuity_present_value` (the flow times the exact factor, shared
+  with `tvm.annuity`), the discount factor `present_value::discount_factor` of `(1 + r)^n`, the
+  residual value its division; `ratio_power` is not needed, because the step "Discount factor
+  from N + n to N" is `(1 + r)^−n` at every growth and the power inside the factor is the step
+  of `annuity_factor`. R13 names the inputs of the value refused (`/rate`, `/growth`, `/flow`
+  for the flows; `/rate` for the discount factor; `/rate`, `/residual_value` for the residual
+  value; all for the terminal value). `level_instalment` divides the balloon by `(1 + i)^n`
+  in the shared function, computes the factor first, and raises `error::instalment_beyond_range`
+  (R19, D21) at the rate field of the form; the step "Discount factor of period n" is removed.
+  Versions `tv.limited_horizon` 3, `tv.compare` 4, `loans.instalment` 3,
+  `loans.amortisation_schedule` 3, one trailer each. Tests: every test of T2 to T7b passes,
+  the Rust suite of the core in full; `present_value_single_source.rs` keeps the helpers and
+  the slope as its only exceptions, `wide_single_source.rs` none. Tests changed with the
+  versions: the pinned versions of `tv.compare`, the technique version of the DCF terminal
+  (`dcf::terminal::tests`), the label of the discount factor below the precision in
+  `test_reference_tv.py` (R7 says so in the label). `mutants_loans.rs` and `codes_coverage.rs`
+  needed no change. Gate G1: `golden-impact.md`, "T13". Ticked under the rule of 2026-12-16.
 
 ## Documentation
 - [ ] T14 Methodology pages [Documentation impact; R6, R8, R12, R19; D7, D8, D11]. Role:

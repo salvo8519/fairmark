@@ -393,6 +393,14 @@ curve of `CompoundingFactor` and `present_value::discount_factor` (rule 4), so t
 factors have one source. If decision D13 confirms `tvm.mirr`, its present values of negative
 flows (`tvm.rs:1214` to `1215`) call the shared function as well.
 
+As built by decision D24 (2026-12-16): the curve of `tvm.present_value` and of the DCF engine is
+`present_value::Curve` (`tvm::period_curve` returns it). It holds the factor of each flow and of
+the end of each period, and writes the explain as a chain: one step for each cumulative growth
+`G_k = G_(k−1) × (1 + r_k)`, the discount factor and the present value divided by a `G`, with
+one line of `explain.conventions` stating the recomputation of D24. The text of a factor
+(`CompoundingFactor::description`) is no longer written for a curve of different rates; one
+rate for every period keeps `(1 + r)^k`.
+
 ### C. Annuities and future values (R11, R12)
 - **Integer power: one place, the wide arithmetic.** Every power goes through `rates::pow`
   (`rates.rs:89`), which calls `wide` (class 1 for a whole exponent, class 3 otherwise). The
@@ -426,8 +434,10 @@ flows (`tvm.rs:1214` to `1215`) call the shared function as well.
   the one implementation is `present_value::Annuity`, whose `factor`, `ratio_power`,
   `present_value(payment)`, `accumulation(payment)` and `future_value(present_value,
   payment)` are each one rational expression rounded once. `tvm::annuity_factor` keeps its
-  tuple `(factor, steps)` and calls `Annuity::factor`; `tv.limited_horizon` takes
-  `ratio_power` from `Annuity` in T13. The future value of `tvm.future_value` is the whole
+  tuple `(factor, steps)` and calls `Annuity::factor`. Corrected by T13: `tv.limited_horizon`
+  does not take `ratio_power`; its step "Discount factor from N + n to N" is `(1 + r)^−n` at
+  every growth, `present_value::discount_factor`, and equals the power inside the factor at
+  growth 0 because both round the same exact value. The future value of `tvm.future_value` is the whole
   expression `PV (1 + r)^n + A [(1 + r)^n − 1] / r` (× (1 + r) on the payment term if due),
   not the sum of two rounded terms.
 
@@ -444,10 +454,12 @@ flows (`tvm.rs:1214` to `1215`) call the shared function as well.
   `range`, `pointer` the rate field given (`/rate` in form (a), `/periodic_rate` in form (b)),
   `pointers` that field and `/number_of_instalments` (with `/compounding` and
   `/payment_frequency` in form (a), as the rule of the rate depends on them), `expected`
-  `["a periodic rate whose annuity factor is at most about 7.9 × 10^28"]`, and the fix `raise
-  the rate, or reduce the number of instalments: at this rate each period multiplies the debt by
-  less than a decimal can hold`. Measured today (AC5 table, -65): `FM-E008` without a pointer,
-  from a power. The instalment is never returned as 0.
+  `["a periodic rate whose annuity factor is at most about 7.9 × 10^28"]`, and a fix that names
+  every field (AC21): as built by T13 (`error::instalment_beyond_range`), `raise the periodic
+  rate (change ...), or reduce ...: at this rate the annuity factor of the instalments exceeds
+  the decimal range`. The wording first written here ("each period multiplies the debt by less
+  than a decimal can hold") named no field and is withdrawn. Measured before T13 (AC5 table,
+  -65): `FM-E008` without a pointer, from a power. The instalment is never returned as 0.
 - **`tvm.annuity` v3.** `AnnuityOutput.future_value` becomes `Option<Decimal>`, always present,
   `null` when the value exceeds the range while `present_value` and `factor` fit. The method
   then calls `Explain::not_computed` with one entry at `/value/future_value` and adds the

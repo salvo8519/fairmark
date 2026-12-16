@@ -6023,3 +6023,39 @@ added by this branch and waiting for T13; `rate-close-to-growth`, which failed b
 Release build, through the command line: `tvm.annuity` at 10,000 periods, growing and due,
 5 ms; at a gap of 10^-19 between rate and growth, 4 ms; `tvm.future_value` at 6,600 periods,
 4 ms.
+
+## Decision D24, the explain of a curve in chain form
+
+Written by hand by the `core-engineer` on 2026-12-16. No value moves: the explain only changes.
+On the engine of the D24 commit (`maturin develop --release`), `golden_impact.py compare`
+reports 700 golden files, 4,678 values moved against the baseline of T1 and 0 files that stop
+the work, as after T12. Size and time of `tvm.present_value` with 1,000 period rates (0.01,
+0.02, ...), release build of the command line, three runs: before, 14,374,761 bytes of result,
+2,001 steps, the longest formula 13,005 characters, 0.125 s; after, 539,422 bytes, 3,001 steps,
+the longest formula 18 characters, 0.020 s; the values are identical. The property test of
+`python/tests/test_reference_curve_explain.py` recomputes 16,974 formulas exactly (every one
+gives the value shown) and 16,113 steps from the values shown, the worst at 4.57 units of the
+last digit against the bound 5.5 of decision D24.
+
+## T13, limited horizon, `tv.compare` and loans
+
+Written by hand by the `core-engineer` on 2026-12-16; the same agent wrote the code of T8e to
+T13. The independent check is the numerical audit of T20.
+
+### Gate G1
+
+On the engine of the T13 commit (`maturin develop --release`), `golden_impact.py compare`
+reports 700 golden files, 4,681 values moved against the baseline of T1 and 0 files that stop
+the work: no value of a golden file of `main` outside its tolerance, no error changed. Against
+the run after D24, three files move: the residual value of a limited horizon is now divided by
+its compounding factor and the terminal value is the sum of two values each rounded once.
+`tv.limited_horizon/growing-flow-with-residual`, `/residual_value_discounted`
+310.46066152957758722392285675 to 310.46066152957758722392285673 (the 50-digit reference
+310.4606615295775872239228567348, now correctly rounded) and `/terminal_value` ...84195 to
+...84193 (reference 703.5265201706291795766558419383, now correctly rounded); the same row in
+`tv.compare/seven-techniques`; `dcf.fcff/terminal-limited-horizon-end-of-period`,
+`/terminal/output/residual_value_discounted`, -2 units, inside its tolerance. The loans do not
+move against the run after D24: their annuity factor moved in T12, and no golden case of
+`main` has a balloon whose present value moves. The Rust and Python golden runners pass on every
+file, `tv.limited_horizon/horizon-6600-discount-factor` included.
+
