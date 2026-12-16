@@ -509,6 +509,11 @@ first by the `test-engineer` and failing, then the code. Each task from T8g on e
   Note (2026-12-16): the division `P / (1 + i)` of `loans.number_of_instalments` goes through
   the shared function since T8g, which moved the method to version 3 (R15: one version carries
   every change of the method). T13 neither repeats that division nor bumps that method again.
+  Note (2026-12-16, decision D21): the `expected` of the report of R19 is "a periodic rate
+  whose annuity factor is at most about 7.9 × 10^28", the text specific to R19, and not the
+  `expected` of R13. `tests/rate_errors.rs` (the constant `BEYOND_RANGE`, line 341, used by
+  `ac21_loan_form_a_at_a_continuous_rate_of_minus_65_names_the_rate`) is corrected to it in
+  this task.
 
 ## Documentation
 - [ ] T14 Methodology pages [Documentation impact; R6, R8, R12, R19; D7, D8, D11]. Role:

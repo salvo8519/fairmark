@@ -811,11 +811,11 @@ Found while reading and by the measurement of T1. Those of T1 were corrected in 
   a valid conversion and a periodic rate of -0.9999999999999999999999999999; today the
   instalment then fails with `FM-E008` without a pointer, in a power. R19 gives that report its
   field and its fix (section D).
-- **Still not covered by the spec, recorded as a known gap.** A rate whose growth over one year
-  exceeds the decimal range in `rates.convert` (a large positive continuous rate) is `FM-E008`
-  without a pointer today. R13 names three methods and R4 the growth that is 0; neither covers
-  it. T9 records the outcome after the change in `golden-impact.md`; a rule for it would be new
-  scope.
+- **Closed by decision D19 (2026-12-16).** A rate whose growth over one year exceeds the
+  decimal range in `rates.convert` (a large positive continuous rate) was `FM-E008` without a
+  pointer, then, after T9, at the rate without a limit or a fix. It now gets the report of the
+  lower bound: `expected` the largest rate whose growth is representable, computed by the
+  engine, and a fix that names the condition.
 - **Corrected by ADR 0019.** The earlier version of this plan stated that stepwise division on
   `Decimal` reaches the bounds of R6 and R8, and that the order of division of the baseline
   keeps reported factors within one unit. T4 measured both false (`golden-impact.md`, "Bounds

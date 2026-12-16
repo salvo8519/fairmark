@@ -117,7 +117,8 @@ golden cases and acceptance tests of every requirement.
   in the domain of the rate being solved, compared directly: $r > -1$ for `tvm.irr`, $r > -m$ for
   `tvm.xirr` with $m$ periods a year, no bound with continuous compounding. The grid, the tolerance,
   the iteration cap and the uniqueness rule stay as in SPEC-0002 R9.
-- **R4** — IF the growth over one year of the rate given to a conversion is 0 as a decimal,
+- **R4** — IF the growth over one year of the rate given to a conversion to another
+  compounding is 0 as a decimal,
   because it rounds to 0 (a continuous rate of $-66$, growth about $2.2 \times 10^{-29}$) or
   because it is too small for the exponential to be evaluated (a continuous rate of $-100$),
   THEN THE ENGINE SHALL return `FM-E008` at the pointer of the given rate, with `reason` `range`
@@ -126,7 +127,8 @@ golden cases and acceptance tests of every requirement.
   return `FM-E012` (the loan methods today, at $-66$). A growth that is $10^{-28}$ or more as a
   decimal is valid and is converted (a continuous rate of $-65$). The rule holds for a periodic
   rate as for a continuous one: a rate with $m$ periods a year whose growth $(1 + r/m)^m$ is 0
-  as a decimal gets the same report. Rewritten after T1,
+  as a decimal gets the same report. A conversion to the same compounding is the identity
+  and computes no growth (decision D20, rewritten 2026-12-16). Rewritten after T1,
   2026-12-13: the earlier sentence, "cannot represent its result in the target domain because
   the growth over one year is below the decimal precision (it rounds to 0)", read two ways at
   $-65$ (exact growth below $10^{-28}$, decimal growth exactly $10^{-28}$) and at $-100$ (the
@@ -627,8 +629,38 @@ Answers to the four open questions of the plan.
   shorter series would need the proof of T8d to be redone; it is considered only if a
   measured case of use shows a cost that matters to an analyst or an agent.
 
+## Decisions (orchestrator, 16 December 2026, under the maintainer's standing criterion)
+Taken under the criterion the maintainer set for undecided choices (decision D10): the
+solution that lets the analyst and the agent correct themselves, stable and scalable.
+
+- **D19 — A growth beyond the range in `rates.convert` gets the report of the lower bound.**
+  A rate whose growth over one year exceeds the decimal range (a large positive continuous
+  rate, or a periodic rate whose $(1 + r/m)^m$ exceeds about $7.9 \times 10^{28}$) returns the
+  same report as the lower bound of T9: `FM-E008` at the rate, `reason` `range`, the
+  compounding field in `pointers`, `expected` stating the largest rate for which the growth is
+  representable, and a `fix` that names the condition (for a continuous rate: $e^{rate}$ at
+  most about $7.9 \times 10^{28}$, so the rate at most its natural logarithm). The largest rate
+  is a number computed by the engine, not written by hand. It closes the known gap of the plan
+  ("Differences between the spec and the code") and of `golden-impact.md` (T9).
+- **D20 — The same compounding on both sides is the identity.** `rates.convert` returns the
+  rate as given, exactly, without computing a growth, and `explain` states one step "same
+  compounding: the rate is unchanged". The step of R7 ("taken as 0") does not apply. R4 reads
+  only for a change of compounding.
+  Open point (2026-12-16, task T10): the output `annual_growth_factor` is always present in
+  version 3 and is a growth; "without computing a growth" leaves it without a value. Whether it
+  becomes nullable (a breaking output change inside version 3, with a row in "Computability,
+  defaults and checks" and a `not_computed` entry) or keeps the growth computed for the output
+  only is not settled by the decision. D20 is applied once the maintainer answers.
+- **D21 — The `expected` of R19 is the text specific to R19:** "a periodic rate whose annuity
+  factor is at most about 7.9 × 10^28", because it names the quantity the analyst can change.
+  The test that asserts the `expected` of R13 for it (`tests/rate_errors.rs`,
+  `ac21_loan_form_a_at_a_continuous_rate_of_minus_65_names_the_rate`) is corrected in task
+  T13, where R19 is implemented.
+
 ## Open questions
-None.
+- **Q7 (decision D20).** With the same compounding on both sides, what does
+  `annual_growth_factor` hold when no growth is computed: `null` with a `not_computed` entry,
+  or the growth computed for the output only? See D20.
 
 ## Approval
 - 2026-12-13: the maintainer approved the whole spec as written, with decisions D1 to D4. The
@@ -644,3 +676,6 @@ None.
   class), R15 and the version table (the methods of D13, to be listed), AC1 and AC3 (how they
   are tested until the helpers exist), AC7 (correctly rounded), AC8 (a number for "do not
   grow").
+- 2026-12-16: decisions D19 to D21 recorded by the orchestrator under the maintainer's standing
+  criterion. Changed: R4 (it reads for a change of compounding only, decision D20). Added: Q7
+  (the output of D20).
