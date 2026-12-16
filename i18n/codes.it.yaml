@@ -69,11 +69,13 @@ FM-E008:
     / m è sotto la precisione di un decimale (28 cifre decimali), oppure un tasso dato a una conversione
     il cui fattore di crescita su un anno è 0 come decimale (sotto 10^-28), per il quale nessun tasso
     equivalente è rappresentabile, oppure supera l''intervallo di un decimale, e allora `expected` indica
-    il tasso più alto che viene convertito'
+    il tasso più alto che viene convertito; un risultato di `tvm.annuity` o `tvm.future_value` oltre l''intervallo
+    di un decimale è localizzato su `/periods` (`reason` `range`), con gli altri input indicati che ne
+    determinano la grandezza in `pointers` e il limite in `expected`'
   fix: 'Verifica unità e ordini di grandezza degli input: i tassi sono frazioni decimali e gli importi
     sono in unità di valuta; un decimale contiene al massimo circa 7,9 × 10^28. Per un errore localizzato
     su un tasso, modifica quel tasso come indicano `expected` e `fix`'
-  source: ac1ac43c688b
+  source: 539393aaf8e0
 FM-E009:
   meaning: 'Data non valida: malformata, inesistente (`2023-02-29`) o fuori dall''intervallo 1900-01-01
     - 2199-12-31; una data letta dall''input è indicata con il suo JSON Pointer, per esempio `/cash_flows/1/date`;

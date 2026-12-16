@@ -268,7 +268,10 @@ pub const CATALOGUE: &[CodeEntry] = &[
             base 1 + rate / m is below the precision of a decimal (28 decimal places), or a \
             rate given to a conversion whose growth over one year is 0 as a decimal (below \
             10^-28), for which no equivalent rate can be represented, or exceeds the decimal \
-            range, when `expected` states the largest rate that is converted",
+            range, when `expected` states the largest rate that is converted; a result of \
+            `tvm.annuity` or `tvm.future_value` beyond the decimal range is located at \
+            `/periods` (`reason` `range`), with the other inputs given that set its size in \
+            `pointers` and the limit in `expected`",
         reasons: &[Reason::Range],
         fix: "Check the units and magnitudes of the inputs: rates are decimal fractions and \
             amounts are in currency units; a decimal holds at most about 7.9 × 10^28. For an \

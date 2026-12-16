@@ -677,8 +677,6 @@ pub(crate) fn rate_field(
 /// field to correct, `others` the other inputs given that set the size; a field left to its
 /// default is not passed (ADR 0014 G5). The condition is the outcome "beyond the range" of
 /// the one rounding, so a result is refused for its own size and never for an intermediate.
-// Called from tasks T12 and T13 of SPEC-0015, which move the call sites.
-#[allow(dead_code)]
 pub(crate) fn beyond_range(pointer: &str, others: &[&str]) -> FairmarkError {
     let fields: Vec<&str> = std::iter::once(pointer)
         .chain(others.iter().copied())
@@ -763,6 +761,26 @@ pub(crate) fn growth_not_computed_convention(largest: Decimal) -> String {
         "annual growth factor not computed: the growth over one year of the rate exceeds the \
          decimal range ({DECIMAL_RANGE}); a rate of at most {} has one",
         text(largest)
+    )
+}
+
+/// The reason of the `not_computed` entry of the future value of `tvm.annuity` beyond the
+/// decimal range (SPEC-0015 R14, decisions D1 and D6): it names the limit and says what is
+/// still returned; the inputs to change are in the field of the entry.
+pub(crate) fn future_value_not_computed_reason() -> String {
+    format!(
+        "the value at t = n of the payments exceeds the decimal range ({DECIMAL_RANGE}); the \
+         present value and the factor are returned"
+    )
+}
+
+/// The convention line of the same entry: which output was left out, why, and which inputs
+/// bring it into the range (`growth` when it was given).
+pub(crate) fn future_value_not_computed_convention(growth_given: bool) -> String {
+    format!(
+        "future value at t = n not computed: it exceeds the decimal range ({DECIMAL_RANGE}); \
+         fewer periods, a lower rate{} or a smaller payment bring it into the range",
+        if growth_given { ", a lower growth" } else { "" }
     )
 }
 

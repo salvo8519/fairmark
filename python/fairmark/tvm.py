@@ -145,7 +145,12 @@ def annuity(
     growth: Number | None = None,
     number_format: str | None = None,
 ) -> Result:
-    """Present and future value of a level (default) or growing annuity, ordinary or due."""
+    """Present and future value of a level (default) or growing annuity, ordinary or due.
+
+    The future value is ``None`` when it exceeds the decimal range (about 7.9e28) while
+    the present value and the factor fit: ``diagnostics.not_computed`` then lists it with the
+    reason code ``out_of_range`` and the inputs to change.
+    """
     payload: dict[str, Any] = {
         "payment": payment,
         "rate": rate,
@@ -187,7 +192,7 @@ def future_value(
     of ``present_value`` and ``payment``.
 
     >>> future_value("0.01", 12, payment=1000, timing="ordinary").future_value
-    Decimal('12682.50301319697206612010...')
+    Decimal('12682.5030131969720661201')
     """
     payload: dict[str, Any] = {"rate": rate, "periods": periods, "timing": timing}
     if present_value is not None:

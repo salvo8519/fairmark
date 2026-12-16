@@ -149,7 +149,7 @@ Rate of return with negative flows financed at a finance rate and positive flows
 
 ## `tvm.annuity`
 
-**Annuity (level or growing, ordinary or due)** · versione del metodo 2 · stato disponibile · tool `fairmark_tvm_annuity`
+**Annuity (level or growing, ordinary or due)** · versione del metodo 3 · stato disponibile · tool `fairmark_tvm_annuity`
 
 Present and future value of a finite series of level or growing payments.
 
@@ -176,7 +176,7 @@ Present value of a level or growing perpetuity (Gordon), ordinary or due.
 
 ## `tvm.future_value`
 
-**Future value of a present amount and level payments** · versione del metodo 2 · stato disponibile · tool `fairmark_tvm_future_value`
+**Future value of a present amount and level payments** · versione del metodo 3 · stato disponibile · tool `fairmark_tvm_future_value`
 
 Value at the end of n periods of a present amount and a level series of payments, ordinary or due, at a rate per period.
 

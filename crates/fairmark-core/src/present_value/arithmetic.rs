@@ -737,8 +737,15 @@ enum Quantity {
     RatioPower,
     /// The present value at 0 of a first payment of 1.
     Factor,
+    /// The present value at 0 of the payments, for a first payment of `payment`.
+    PresentValue { payment: Decimal },
     /// The value at `n` of the payments, for a first payment of `payment`.
     Accumulation { payment: Decimal },
+    /// The value at `n` of an amount at 0 and of the payments.
+    FutureValue {
+        present_value: Decimal,
+        payment: Decimal,
+    },
 }
 
 struct AnnuityExpression {
@@ -760,24 +767,43 @@ impl Expression for AnnuityExpression {
         let one_r = sum::<T>(Decimal::ONE, rate);
         let one_g = sum::<T>(Decimal::ONE, growth);
         let gap = || sum::<T>(rate, -growth);
-        let ordinary = match self.quantity {
-            Quantity::RatioPower => return one_g.powi(periods).div(&one_r.powi(periods)),
-            // n / (1 + r)
-            Quantity::Factor if rate == growth => T::of(Decimal::from(periods)).div(&one_r)?,
-            // [1 − ((1 + g) / (1 + r))^n] / (r − g)
-            Quantity::Factor => T::of(Decimal::ONE)
-                .sub(&one_g.powi(periods).div(&one_r.powi(periods))?)
-                .div(&gap())?,
-            // P × n × (1 + r)^(n − 1)
-            Quantity::Accumulation { payment } if rate == growth => T::of(payment)
-                .mul(&T::of(Decimal::from(periods)))
-                .mul(&one_r.powi(periods.saturating_sub(1))),
-            // P × [(1 + r)^n − (1 + g)^n] / (r − g)
-            Quantity::Accumulation { payment } => T::of(payment)
-                .mul(&one_r.powi(periods).sub(&one_g.powi(periods)))
-                .div(&gap())?,
+        // × (1 + r) when the payments are due.
+        let timed = |ordinary: T| if due { ordinary.mul(&one_r) } else { ordinary };
+        // The present value at 0 of a first payment of 1, ordinary.
+        let factor = || -> Option<T> {
+            if rate == growth {
+                // n / (1 + r)
+                T::of(Decimal::from(periods)).div(&one_r)
+            } else {
+                // [1 − ((1 + g) / (1 + r))^n] / (r − g)
+                T::of(Decimal::ONE)
+                    .sub(&one_g.powi(periods).div(&one_r.powi(periods))?)
+                    .div(&gap())
+            }
         };
-        Some(if due { ordinary.mul(&one_r) } else { ordinary })
+        // The value at n of a first payment of 1, ordinary.
+        let accumulation = || -> Option<T> {
+            if rate == growth {
+                // n × (1 + r)^(n − 1)
+                Some(T::of(Decimal::from(periods)).mul(&one_r.powi(periods.saturating_sub(1))))
+            } else {
+                // [(1 + r)^n − (1 + g)^n] / (r − g)
+                one_r.powi(periods).sub(&one_g.powi(periods)).div(&gap())
+            }
+        };
+        Some(match self.quantity {
+            Quantity::RatioPower => return one_g.powi(periods).div(&one_r.powi(periods)),
+            Quantity::Factor => timed(factor()?),
+            Quantity::PresentValue { payment } => T::of(payment).mul(&timed(factor()?)),
+            Quantity::Accumulation { payment } => T::of(payment).mul(&timed(accumulation()?)),
+            // PV × (1 + r)^n + P × accumulation
+            Quantity::FutureValue {
+                present_value,
+                payment,
+            } => T::of(present_value)
+                .mul(&one_r.powi(periods))
+                .add(&T::of(payment).mul(&timed(accumulation()?))),
+        })
     }
 }
 
@@ -826,5 +852,27 @@ impl Annuity {
     /// intermediate can leave the range (SPEC-0015 R11) and nothing cancels (R12).
     pub(crate) fn accumulation(self, payment: Decimal) -> Result<Outcome, Refused> {
         self.rounded(Quantity::Accumulation { payment })
+    }
+
+    /// The present value at 0 of the payments, for a first payment of `payment`: the
+    /// payment times the exact annuity factor, rounded once (class 1), never the payment
+    /// times the rounded factor.
+    pub(crate) fn present_value(self, payment: Decimal) -> Result<Outcome, Refused> {
+        self.rounded(Quantity::PresentValue { payment })
+    }
+
+    /// The value at `n` of `present_value` at 0 and of the payments, for a first payment of
+    /// `payment`: `PV (1 + r)^n` plus the accumulation, one rational expression rounded once
+    /// (class 1). A result is refused for its own size only, never for a term (SPEC-0015
+    /// R11).
+    pub(crate) fn future_value(
+        self,
+        present_value: Decimal,
+        payment: Decimal,
+    ) -> Result<Outcome, Refused> {
+        self.rounded(Quantity::FutureValue {
+            present_value,
+            payment,
+        })
     }
 }

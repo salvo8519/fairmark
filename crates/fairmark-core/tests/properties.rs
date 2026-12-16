@@ -1101,10 +1101,14 @@ fn future_and_present_value_match_explicit_sums() {
             .unwrap()
             .0;
             let (fv_payments, size) = accumulate(Decimal::ZERO, pmt, r, n, timing);
+            // The sample stays within the decimal range: the future value is computed.
+            let ann_fv = ann
+                .future_value
+                .expect("the future value fits the decimal range");
             prop_assert!(
-                close_scaled(ann.future_value, fv_payments, tol, size),
+                close_scaled(ann_fv, fv_payments, tol, size),
                 "annuity future value {} vs explicit {}",
-                ann.future_value,
+                ann_fv,
                 fv_payments
             );
             let pv_payments = discount_payments(pmt, r, n, timing);

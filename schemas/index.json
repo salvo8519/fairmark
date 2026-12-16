@@ -847,7 +847,7 @@
       }
     },
     "tvm.annuity": {
-      "current": "2",
+      "current": "3",
       "versions": {
         "1": {
           "file": "tvm.annuity/v1.json",
@@ -862,11 +862,18 @@
           "output_file": "tvm.annuity/v2.output.json",
           "output_sha256": "020fe69f6091666bb045296b90b26c86b020d32525cbc3cbfa4885f3f3172cc9",
           "sha256": "bea89196226660562278116ec21eaf1284351270e87650e168122b8e1546276e"
+        },
+        "3": {
+          "file": "tvm.annuity/v3.json",
+          "introduced_in": "unreleased",
+          "output_file": "tvm.annuity/v3.output.json",
+          "output_sha256": "13b51015e5edf2d53347f9302dc9e7e07364eafb0480fc3235ee66b528184be9",
+          "sha256": "231d52e0176d4b663568913778167927dc4cc4251b450d26711f40f4d5d9a511"
         }
       }
     },
     "tvm.future_value": {
-      "current": "2",
+      "current": "3",
       "versions": {
         "1": {
           "file": "tvm.future_value/v1.json",
@@ -881,6 +888,13 @@
           "output_file": "tvm.future_value/v2.output.json",
           "output_sha256": "27a8bd5cbb3ccae39a8429661220d363c564d31d7b5f51db8387b75b4241a6c0",
           "sha256": "03af2766686b730a6ecc59e7cfc67c9cc362661286130047df2e45a8f87e27ee"
+        },
+        "3": {
+          "file": "tvm.future_value/v3.json",
+          "introduced_in": "unreleased",
+          "output_file": "tvm.future_value/v3.output.json",
+          "output_sha256": "98dc740007f4f98ca4415c3f07ba45745c75ba5da0da67a4ec7cc177290ac725",
+          "sha256": "2ede1f318fafec5d4fb6984d1ae08ffeaf14f4699e871a8c26c1e883971e8f06"
         }
       }
     },

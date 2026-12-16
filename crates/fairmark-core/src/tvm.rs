@@ -13,13 +13,14 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::dates::{Date, DayCount};
-use crate::error::{rate_field, FairmarkError, Found, Reason, Result};
+use crate::diagnostics::NotComputed;
+use crate::error::{self, rate_field, FairmarkError, Found, Reason, Result};
 use crate::explain::{Explain, Step};
 use crate::method::Method;
 use crate::num;
 use crate::present_value::{self as shared, Basis, CompoundingFactor, Time, YearRatio};
 use crate::rates::{self, BuildingBlocks, Compounding};
-use crate::wide::Exact;
+use crate::wide::{Exact, Rounded};
 
 /// Absolute tolerance on the rate for the IRR solver.
 pub const IRR_TOLERANCE: Decimal = Decimal::from_parts(1, 0, 0, false, 18); // 1e-18
@@ -1458,12 +1459,8 @@ pub fn mirr(input: &MirrInput) -> Result<(MirrOutput, Explain)> {
 
 // ---------------------------------------------------------------- annuities
 
-/// Largest number of annuity payments accepted (bounds the direct summation); defined with the
-/// frequencies (SPEC-0010).
+/// Largest number of annuity payments accepted; defined with the frequencies (SPEC-0010).
 pub use crate::frequency::MAX_PERIODS;
-
-/// Below this distance between rate and growth, annuities are summed directly.
-const NEAR_EQUAL: Decimal = Decimal::from_parts(1, 0, 0, false, 9); // 1e-9
 
 fn growth_convention(growth: Option<Decimal>) -> String {
     match growth {
@@ -1503,11 +1500,15 @@ pub struct AnnuityInput {
 /// Output of `tvm.annuity`.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct AnnuityOutput {
-    /// Present value at t = 0.
+    /// Present value at t = 0, in the currency units of the payment.
     pub present_value: Decimal,
-    /// Value at t = n of the same payments (present value × (1 + r)^n).
-    pub future_value: Decimal,
-    /// Present value of a first payment of 1.
+    /// Value at t = n of the same payments, in the currency units of the payment: the
+    /// present value carried forward by (1 + r)^n. Always present; `null` when it exceeds the
+    /// decimal range, about 7.9 × 10^28, while the present value and the factor fit: it is
+    /// then listed in `diagnostics.not_computed` with the reason code `out_of_range`
+    /// (SPEC-0015 R14, decision D1).
+    pub future_value: Option<Decimal>,
+    /// Present value of a first payment of 1, a multiple of the payment.
     pub factor: Decimal,
 }
 
@@ -1530,16 +1531,86 @@ fn growth_error(g: Decimal) -> FairmarkError {
     .expected(["a growth greater than -1 (-100%)"])
 }
 
+/// Label of the annuity factor step, ordinary payments.
+const ANNUITY_FACTOR_STEP: &str = "Annuity factor";
+/// Label of the annuity factor step, payments due.
+const ANNUITY_DUE_FACTOR_STEP: &str = "Annuity due factor";
+
+/// The annuity of the shared function (`present_value.rs`): every value of an annuity, the
+/// factor, the present value and the value at n, is one rational expression of the inputs,
+/// computed exactly and rounded once (SPEC-0015 R11, R12, decision D16).
+fn annuity_of(r: Decimal, g: Decimal, n: u32, timing: AnnuityTiming) -> shared::Annuity {
+    shared::Annuity {
+        rate: r,
+        growth: g,
+        periods: n,
+        due: timing == AnnuityTiming::Due,
+    }
+}
+
+/// The decimal of an annuity value and whether its exact value is below the precision (then
+/// it is 0, its limit, SPEC-0015 R7); `None` beyond the decimal range. The refusals of the
+/// shared function are the errors of the engine.
+fn annuity_value(
+    outcome: std::result::Result<shared::Outcome, shared::Refused>,
+) -> Result<Option<(Decimal, bool)>> {
+    Ok(match outcome?.rounded {
+        Rounded::Value(value) => Some((value, false)),
+        Rounded::BelowPrecision => Some((Decimal::ZERO, true)),
+        Rounded::BeyondRange => None,
+    })
+}
+
+/// `× (1 + r)` when the payments are due, nothing otherwise: the text that ends a formula.
+fn due_text(r: Decimal, timing: AnnuityTiming) -> String {
+    match timing {
+        AnnuityTiming::Ordinary => String::new(),
+        AnnuityTiming::Due => format!(" × (1 + {})", text(r)),
+    }
+}
+
+/// The formula of the annuity factor with the numbers substituted: `n / (1 + r)` when
+/// `r = g`, the closed form otherwise, `× (1 + r)` when due.
+fn annuity_factor_text(r: Decimal, g: Decimal, n: u32, timing: AnnuityTiming) -> String {
+    let ordinary = if r == g {
+        format!("{n} / (1 + {r})", r = text(r))
+    } else {
+        format!(
+            "[1 − ((1 + {g}) / (1 + {r}))^{n}] / ({r} − {g})",
+            g = text(g),
+            r = text(r)
+        )
+    };
+    format!("{ordinary}{}", due_text(r, timing))
+}
+
+/// The formula of the value at n of a first payment of 1 with the numbers substituted:
+/// `n × (1 + r)^(n − 1)` when `r = g`, `[(1 + r)^n − (1 + g)^n] / (r − g)` otherwise, `× (1 + r)`
+/// when due.
+fn accumulation_text(r: Decimal, g: Decimal, n: u32, timing: AnnuityTiming) -> String {
+    let ordinary = if r == g {
+        format!("{n} × (1 + {r})^{}", n.saturating_sub(1), r = text(r))
+    } else {
+        format!(
+            "[(1 + {r})^{n} − (1 + {g})^{n}] / ({r} − {g})",
+            g = text(g),
+            r = text(r)
+        )
+    };
+    format!("{ordinary}{}", due_text(r, timing))
+}
+
 /// Present value at t = 0 of a first payment of 1 growing at `g` for `n` periods at rate `r`
 /// (the annuity factor), with the explain steps that compute it. Validates `n` (1 to
-/// [`MAX_PERIODS`], `FM-E001`), `r` (`FM-E003`) and `g` (`FM-E001`). Shared by `tvm.annuity`
-/// and `tv.limited_horizon`; it never computes a future value, so it cannot overflow on the
-/// growth factor (1 + r)^n.
+/// [`MAX_PERIODS`], `FM-E001`), `r` (`FM-E003`) and `g` (`FM-E001`). Shared by `tvm.annuity`,
+/// `tv.limited_horizon` and the loans.
 ///
-/// For a long horizon ((1 + g)/(1 + r))^n can fall below the decimal precision (about
-/// 10^−28); the integer power then rounds to 0, its correct limit, and the factor reports it
-/// with an explain step that says so. The result is the perpetuity factor to within that
-/// precision. A ratio above 1 that leaves the decimal range is `FM-E008`.
+/// The whole factor is one rational expression, `[1 − ((1 + g)/(1 + r))^n] / (r − g)`
+/// (`n / (1 + r)` when `r = g`, times `1 + r` when due), computed exactly and rounded once:
+/// the correctly rounded value at every rate and growth, with no direct sum and no threshold
+/// (SPEC-0015 R12, decision D16). When `((1 + g)/(1 + r))^n` is below the decimal precision
+/// (about 10^−28) a step says so: the factor is then the perpetuity factor to within that
+/// precision. A factor beyond the decimal range is `FM-E008`.
 pub(crate) fn annuity_factor(
     r: Decimal,
     g: Decimal,
@@ -1549,101 +1620,32 @@ pub(crate) fn annuity_factor(
     if n == 0 || n > MAX_PERIODS {
         return Err(periods_error(n));
     }
-    if r <= -Decimal::ONE {
-        return Err(FairmarkError::RateOutOfRange(r));
-    }
-    if g <= -Decimal::ONE {
-        return Err(growth_error(g));
-    }
-    let one = Decimal::ONE;
-    let periods = Decimal::from(n);
-    let one_r = num::one_plus(r)?;
-    let one_g = num::one_plus(g)?;
-    let diff = num::sub(r, g)?;
+    let annuity = annuity_of(r, g, n, timing);
+    let (factor, below_precision) =
+        annuity_value(annuity.factor())?.ok_or(FairmarkError::Overflow("annuity factor"))?;
     let mut ex = Explain::new("");
-    let ordinary_factor = if r == g {
-        let f = periods
-            .checked_div(one_r)
-            .ok_or(FairmarkError::Overflow("annuity factor"))?;
+    if r != g && annuity.ratio_power()?.rounded == Rounded::BelowPrecision {
         ex.step(
-            "Annuity factor (r = g)",
-            format!("{n} / (1 + {r})", r = text(r)),
-            f,
+            UNDERFLOW_STEP,
+            format!("((1 + {g}) / (1 + {r}))^{n}", g = text(g), r = text(r)),
+            Decimal::ZERO,
         );
-        f
-    } else if diff.abs() < NEAR_EQUAL {
-        // Closed form cancels catastrophically when r and g almost coincide (audit D5):
-        // sum the geometric series by Horner's rule instead.
-        let ratio = one_g
-            .checked_div(one_r)
-            .ok_or(FairmarkError::Overflow("annuity factor"))?;
-        let mut acc = Decimal::ZERO;
-        for _ in 0..n {
-            acc = acc
-                .checked_mul(ratio)
-                .and_then(|a| a.checked_add(one))
-                .ok_or(FairmarkError::Overflow("annuity factor"))?;
-        }
-        let f = acc
-            .checked_div(one_r)
-            .ok_or(FairmarkError::Overflow("annuity factor"))?;
-        ex.step(
-            "Annuity factor (r close to g, direct sum)",
-            format!(
-                "Σ_(k=1..{n}) ((1 + {g}) / (1 + {r}))^(k−1) / (1 + {r})",
-                g = text(g),
-                r = text(r)
-            ),
-            f,
-        );
-        f
-    } else {
-        let ratio = one_g
-            .checked_div(one_r)
-            .ok_or(FairmarkError::Overflow("annuity factor"))?;
-        // The integer power of a ratio below 1 never overflows: below the decimal precision
-        // (about 10^−28) it rounds to 0, its limit, which the explain reports (issue #282). A
-        // ratio above 1 that leaves the decimal range is an overflow, `FM-E008`.
-        let q = rates::pow(ratio, periods)?;
-        if q.is_zero() {
-            ex.step(
-                UNDERFLOW_STEP,
-                format!("((1 + {g}) / (1 + {r}))^{n}", g = text(g), r = text(r)),
-                q,
-            );
-        }
-        let f = num::sub(one, q)?
-            .checked_div(diff)
-            .ok_or(FairmarkError::Overflow("annuity factor"))?;
-        ex.step(
-            "Annuity factor",
-            format!(
-                "[1 − ((1 + {g}) / (1 + {r}))^{n}] / ({r} − {g})",
-                g = text(g),
-                r = text(r)
-            ),
-            f,
-        );
-        f
+    }
+    let label = match (timing, r == g) {
+        (AnnuityTiming::Ordinary, false) => ANNUITY_FACTOR_STEP.to_owned(),
+        (AnnuityTiming::Due, false) => ANNUITY_DUE_FACTOR_STEP.to_owned(),
+        (AnnuityTiming::Ordinary, true) => format!("{ANNUITY_FACTOR_STEP} (r = g)"),
+        (AnnuityTiming::Due, true) => format!("{ANNUITY_DUE_FACTOR_STEP} (r = g)"),
     };
-    let factor = match timing {
-        AnnuityTiming::Ordinary => ordinary_factor,
-        AnnuityTiming::Due => {
-            let f = ordinary_factor
-                .checked_mul(one_r)
-                .ok_or(FairmarkError::Overflow("annuity factor"))?;
-            ex.step(
-                "Annuity due factor",
-                format!(
-                    "{ordinary_factor} × (1 + {r})",
-                    ordinary_factor = text(ordinary_factor),
-                    r = text(r)
-                ),
-                f,
-            );
-            f
-        }
-    };
+    shared::step(
+        &mut ex,
+        label,
+        &shared::Reported {
+            value: factor,
+            formula: annuity_factor_text(r, g, n, timing),
+            below_precision,
+        },
+    );
     Ok((factor, ex.steps))
 }
 
@@ -1664,14 +1666,33 @@ fn check_annuity(input: &AnnuityInput) -> Result<()> {
     found.finish()
 }
 
+/// The inputs given that set the size of a value of `tvm.annuity`, for the report of a
+/// result beyond the range (SPEC-0015 R13) and the entry of a future value not computed
+/// (R14): the rate, the growth when given (a default is never named, ADR 0014 G5) and the
+/// payment.
+fn annuity_size_inputs(input: &AnnuityInput) -> Vec<&'static str> {
+    let mut inputs = vec!["/rate"];
+    if input.growth.is_some() {
+        inputs.push("/growth");
+    }
+    inputs.push("/payment");
+    inputs
+}
+
 pub fn annuity(input: &AnnuityInput) -> Result<(AnnuityOutput, Explain)> {
     let (r, g, n) = (input.rate, input.growth.unwrap_or_default(), input.periods);
     check_annuity(input)?;
-    let (factor, steps) =
-        annuity_factor(r, g, n, input.timing).map_err(rate_field("/rate", None))?;
-    let periods = Decimal::from(n);
-    let one_r = num::one_plus(r)?;
-    let mut ex = Explain::new("PV = P × [1 − ((1 + g)/(1 + r))^n] / (r − g); P × n / (1 + r) when r = g; × (1 + r) if due",
+    let size = annuity_size_inputs(input);
+    // A value beyond the decimal range is refused for its own size (R13).
+    let beyond = || error::beyond_range("/periods", &size);
+    let (factor, steps) = annuity_factor(r, g, n, input.timing).map_err(|e| match e {
+        FairmarkError::Overflow(_) => beyond(),
+        other => rate_field("/rate", None)(other),
+    })?;
+    let mut ex = Explain::new(
+        "PV = P × [1 − ((1 + g)/(1 + r))^n] / (r − g); P × n / (1 + r) when r = g; × (1 + r) if \
+         due; FV = P × [(1 + r)^n − (1 + g)^n] / (r − g); P × n × (1 + r)^(n − 1) when r = g; \
+         × (1 + r) if due",
     );
     ex.convention(match input.timing {
         AnnuityTiming::Ordinary => "ordinary annuity: payments at the end of each period",
@@ -1680,23 +1701,53 @@ pub fn annuity(input: &AnnuityInput) -> Result<(AnnuityOutput, Explain)> {
     ex.convention(growth_convention(input.growth));
     ex.convention("future value at t = n for both timings");
     ex.steps.extend(steps);
-    let pv = input
-        .payment
-        .checked_mul(factor)
-        .ok_or(FairmarkError::Overflow("annuity"))?;
-    ex.step(
+    let annuity = annuity_of(r, g, n, input.timing);
+    let payment = text(input.payment);
+    let (pv, below_precision) =
+        annuity_value(annuity.present_value(input.payment))?.ok_or_else(beyond)?;
+    shared::step(
+        &mut ex,
         "Present value",
-        format!("{} × {factor}", text(input.payment), factor = text(factor)),
-        pv,
+        &shared::Reported {
+            value: pv,
+            formula: format!("{payment} × {}", annuity_factor_text(r, g, n, input.timing)),
+            below_precision,
+        },
     );
-    let fv = pv
-        .checked_mul(rates::pow(one_r, periods)?)
-        .ok_or(FairmarkError::Overflow("annuity future value"))?;
-    ex.step(
-        "Future value at t = n",
-        format!("{pv} × (1 + {r})^{n}", pv = text(pv), r = text(r)),
-        fv,
-    );
+    let fv = match annuity_value(annuity.accumulation(input.payment))? {
+        Some((fv, below_precision)) => {
+            shared::step(
+                &mut ex,
+                "Future value at t = n",
+                &shared::Reported {
+                    value: fv,
+                    formula: format!("{payment} × {}", accumulation_text(r, g, n, input.timing)),
+                    below_precision,
+                },
+            );
+            Some(fv)
+        }
+        // The present value and the factor fit: they are returned, and the future value is
+        // reported as not computed, with the inputs to change (R14, decisions D1, D2, D6).
+        None => {
+            let mut inputs = vec!["/periods"];
+            inputs.extend(&size);
+            ex.not_computed([NotComputed::out_of_range(
+                "/value/future_value",
+                error::future_value_not_computed_reason(),
+                &inputs,
+            )]);
+            ex.convention(error::future_value_not_computed_convention(
+                input.growth.is_some(),
+            ));
+            None
+        }
+    };
+    BuildingBlocks {
+        exact: true,
+        series: false,
+    }
+    .report(&mut ex);
     Ok((
         AnnuityOutput {
             present_value: pv,
@@ -1810,20 +1861,20 @@ const UNDERFLOW_STEP: &str =
     "Growth-to-discount ratio to the power n (below the decimal precision, taken as 0)";
 
 /// The steps of [`annuity_factor`] for level payments (growth 0), relabelled with the level
-/// formulas: same values, no `(1 + 0)` in the text. Used by `tvm.future_value` and the loan
-/// methods; `tvm.annuity` keeps its own labels.
+/// formulas: same values, no `(1 + 0)` in the text. Used by the loan methods; `tvm.annuity`
+/// keeps its own labels.
 pub(crate) fn level_factor_steps(steps: Vec<Step>, r: Decimal, n: u32) -> Vec<Step> {
+    let level = format!("[1 − (1 + {r})^−{n}] / {r}", r = text(r));
     steps
         .into_iter()
         .map(|step| {
             let (label, formula) = match step.label.as_str() {
-                "Annuity factor" => (
-                    "Annuity factor (level payments)".to_owned(),
-                    format!("[1 − (1 + {r})^−{n}] / {r}", r = text(r)),
-                ),
-                "Annuity factor (r close to g, direct sum)" => (
-                    "Annuity factor (level payments, rate close to 0, direct sum)".to_owned(),
-                    format!("Σ_(k=1..{n}) (1 + {r})^−k", r = text(r)),
+                ANNUITY_FACTOR_STEP => {
+                    ("Annuity factor (level payments)".to_owned(), level.clone())
+                }
+                ANNUITY_DUE_FACTOR_STEP => (
+                    "Annuity due factor (level payments)".to_owned(),
+                    format!("{level} × (1 + {r})", r = text(r)),
                 ),
                 UNDERFLOW_STEP => (
                     "Discount factor of period n (below the decimal precision, taken as 0)"
@@ -1900,11 +1951,51 @@ fn check_future_value(input: &FutureValueInput) -> Result<()> {
     found.finish()
 }
 
+/// The inputs given that set the size of the future value, for the report of a result
+/// beyond the range (SPEC-0015 R13): the rate, then the payment and the present value when
+/// given (a default is never named, ADR 0014 G5).
+fn future_value_size_inputs(input: &FutureValueInput) -> Vec<&'static str> {
+    let mut inputs = vec!["/rate"];
+    if input.payment.is_some() {
+        inputs.push("/payment");
+    }
+    if input.present_value.is_some() {
+        inputs.push("/present_value");
+    }
+    inputs
+}
+
+/// The formula of the future value with the numbers substituted, one term for each amount
+/// given: `PV × (1 + r)^n` and `A × [(1 + r)^n − 1] / r` (`× (1 + r)` if due); with the rate
+/// zero, the limit form `PV + n × A`.
+fn future_value_text(input: &FutureValueInput) -> String {
+    let (r, n) = (input.rate, input.periods);
+    let (pv, pmt) = (input.present_value, input.payment);
+    if r.is_zero() {
+        return format!(
+            "{} + {n} × {}",
+            text(pv.unwrap_or_default()),
+            text(pmt.unwrap_or_default())
+        );
+    }
+    let mut terms = Vec::with_capacity(2);
+    if let Some(pv) = pv {
+        terms.push(format!("{pv} × (1 + {r})^{n}", pv = text(pv), r = text(r)));
+    }
+    if let Some(pmt) = pmt {
+        terms.push(format!(
+            "{pmt} × [(1 + {r})^{n} − 1] / {r}{due}",
+            pmt = text(pmt),
+            r = text(r),
+            due = due_text(r, input.timing)
+        ));
+    }
+    terms.join(" + ")
+}
+
 pub fn future_value(input: &FutureValueInput) -> Result<(FutureValueOutput, Explain)> {
     let (r, n) = (input.rate, input.periods);
     check_future_value(input)?;
-    let pv = input.present_value.unwrap_or_default();
-    let pmt = input.payment.unwrap_or_default();
     let mut ex = Explain::new(
         "FV = PV (1 + r)^n + A ((1 + r)^n − 1) / r, A the level payment, the payment term \
          × (1 + r) if due; PV + n A when r = 0",
@@ -1926,63 +2017,35 @@ pub fn future_value(input: &FutureValueInput) -> Result<(FutureValueOutput, Expl
         Some(v) => format!("payment: {v} (given)", v = text(v)),
         None => "payment: 0 (default)".to_owned(),
     });
-    let periods = Decimal::from(n);
-    let fv = if r.is_zero() {
-        let fv = num::add(pv, num::mul(periods, pmt)?)?;
-        ex.step(
-            "Future value (rate zero, limit form)",
-            format!("{pv} + {n} × {pmt}", pv = text(pv), pmt = text(pmt)),
-            fv,
-        );
-        fv
-    } else {
-        let growth = rates::pow(num::one_plus(r)?, periods)?;
-        ex.step(
-            "Growth factor",
-            format!("(1 + {r})^{n}", r = text(r)),
-            growth,
-        );
-        let fv_pv = num::mul(pv, growth)?;
-        ex.step(
-            "Present value accumulated to t = n",
-            format!("{pv} × {growth}", pv = text(pv), growth = text(growth)),
-            fv_pv,
-        );
-        let (factor, steps) = annuity_factor(r, Decimal::ZERO, n, input.timing)?;
-        ex.steps.extend(level_factor_steps(steps, r, n));
-        let accumulation = num::mul(factor, growth)?;
-        ex.step(
-            "Accumulation factor of the payments",
-            format!(
-                "{factor} × {growth} (= ((1 + {r})^{n} − 1) / {r}, × (1 + {r}) if due)",
-                factor = text(factor),
-                growth = text(growth),
-                r = text(r)
-            ),
-            accumulation,
-        );
-        let fv_pmt = num::mul(pmt, accumulation)?;
-        ex.step(
-            "Payments accumulated to t = n",
-            format!(
-                "{pmt} × {accumulation}",
-                pmt = text(pmt),
-                accumulation = text(accumulation)
-            ),
-            fv_pmt,
-        );
-        let fv = num::add(fv_pv, fv_pmt)?;
-        ex.step(
-            "Future value",
-            format!(
-                "{fv_pv} + {fv_pmt}",
-                fv_pv = text(fv_pv),
-                fv_pmt = text(fv_pmt)
-            ),
-            fv,
-        );
-        fv
-    };
+    // The whole future value is one rational expression of the inputs, computed exactly and
+    // rounded once: no term or power is rounded first, so a value is refused for its own
+    // size only (SPEC-0015 R11, R13) and nothing cancels at a negative rate (R12).
+    let size = future_value_size_inputs(input);
+    let (fv, below_precision) =
+        annuity_value(annuity_of(r, Decimal::ZERO, n, input.timing).future_value(
+            input.present_value.unwrap_or_default(),
+            input.payment.unwrap_or_default(),
+        ))
+        .map_err(rate_field("/rate", None))?
+        .ok_or_else(|| error::beyond_range("/periods", &size))?;
+    shared::step(
+        &mut ex,
+        if r.is_zero() {
+            "Future value (rate zero, limit form)"
+        } else {
+            "Future value"
+        },
+        &shared::Reported {
+            value: fv,
+            formula: future_value_text(input),
+            below_precision,
+        },
+    );
+    BuildingBlocks {
+        exact: true,
+        series: false,
+    }
+    .report(&mut ex);
     Ok((FutureValueOutput { future_value: fv }, ex))
 }
 
@@ -2131,7 +2194,7 @@ impl Method for Annuity {
     const TITLE: &'static str = "Annuity (level or growing, ordinary or due)";
     const DESCRIPTION: &'static str =
         "Present and future value of a finite series of level or growing payments.";
-    const VERSION: &'static str = "2";
+    const VERSION: &'static str = "3";
     type Input = AnnuityInput;
     type Output = AnnuityOutput;
 
@@ -2153,7 +2216,7 @@ impl Method for FutureValue {
     const DESCRIPTION: &'static str =
         "Value at the end of n periods of a present amount and a level series of payments, \
         ordinary or due, at a rate per period.";
-    const VERSION: &'static str = "2";
+    const VERSION: &'static str = "3";
     type Input = FutureValueInput;
     type Output = FutureValueOutput;
 
@@ -2385,7 +2448,8 @@ mod tests {
                 timing,
             })
             .unwrap();
-            let expected = a.future_value - d("300") * d("1.0125").powi(40);
+            let expected =
+                a.future_value.expect("the future value fits") - d("300") * d("1.0125").powi(40);
             assert!(
                 (fv.future_value - expected).abs() < d("1e-20"),
                 "{timing:?}"

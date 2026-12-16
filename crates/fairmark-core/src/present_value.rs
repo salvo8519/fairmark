@@ -40,8 +40,6 @@ use crate::num::text;
 use crate::rates::{BuildingBlocks, Compounding};
 use crate::wide::Rounded;
 
-// `Annuity` is the entry of tasks T12 and T13; nothing here names it yet.
-#[allow(unused_imports)]
 pub(crate) use arithmetic::{
     Annuity, Basis, CompoundingFactor, Description, HalfPeriod, Outcome, PowerOfBase, Refused,
     Time, YearRatio,
