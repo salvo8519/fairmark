@@ -124,7 +124,8 @@ the shared function.
   rule through `rates::growth_factor`, `tvm.xirr` and `tvm.irr`; T9 moves those assertions onto
   the helper and the solver.
 - **Validation checks.** Three input checks use a discount factor only to raise the domain
-  error: `check_npv` (`tvm.rs:108`), `check_xnpv` (`tvm.rs:955`) and the rate check of
+  error: `check_npv` (`tvm.rs:108`, `tvm.rs:111` at T10), `check_xnpv` (`tvm.rs:955`,
+  `tvm.rs:1015` at T10) and the rate check of
   `ratios.debt_service` (`ratios/debt_service.rs:207`). T10 and T11 move them onto
   `rates::in_domain` and `rates::period_base`, so that `tvm::discount_factor` and
   `rates::discount_factor` keep no caller but the solver derivatives.
@@ -381,9 +382,10 @@ Call sites after the change:
 | `loans.number_of_instalments` | `p / (1 + i)` (`loans.rs:677`) | `present_value(p, periodic(i, 1))`, same digits (T1) |
 
 Removed or narrowed: `tvm::discount_factor` and `rates::inverse_pow` lose every caller that
-multiplies an amount; what remains of them is used only by the solver derivatives
-(`npv_derivative`, `rates::discount_factor_derivative`), which are slopes of Newton's method and
-not present values; the three validation checks that used them move to the domain helper
+multiplies an amount; they stay as public Rust functions. Corrected by T10 (2026-12-16): the
+solvers take their slope from the present values (item 7 of "Numerical approach"), so
+`npv_derivative` and `dated_npv_derivative` are removed and `rates::discount_factor_derivative`
+has no caller in a method; the three validation checks that used them move to the domain helper
 (section A). `tvm::period_discount_factors` stays public and becomes a thin wrapper over the
 curve of `CompoundingFactor` and `present_value::discount_factor` (rule 4), so the reported
 factors have one source. If decision D13 confirms `tvm.mirr`, its present values of negative
@@ -567,8 +569,11 @@ In implementation order.
 5. **Present value** (T8e): the amount as an `Exact` divided by the factor, rounded once. A
    value below $10^{-28}$ is 0 with the R7 flag.
 6. **Annuity factor and accumulation** as in section C.
-7. **Solver.** Unchanged algorithm; its function is the sum of item 5, its derivative keeps the
-   discount factor form on `Decimal`, which is a slope and not a result.
+7. **Solver.** Unchanged algorithm; its function is the sum of item 5. Corrected by T10
+   (2026-12-16): the slope is taken from the same present values, `−Σ t · PV_t / (1 + r/m)`
+   (`−Σ t · PV_t` with continuous compounding), and Newton's method receives the value and the
+   slope from one evaluation. The discount factor form of the earlier text would compute a
+   second factor through `rates::pow` on the exact path, minutes at 10,000 periods (T8e).
 
 What is guaranteed, and how it is proved:
 

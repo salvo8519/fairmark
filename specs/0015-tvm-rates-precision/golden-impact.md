@@ -5879,3 +5879,39 @@ Closed by decision D19 (2026-12-16), measured on the engine of the commit that a
 The largest rates are computed by the engine (`rates::largest_convertible_rate`) and agree
 with Python `decimal` at 80 digits (`tests/rate_errors.rs`, `d19_*`): the rate itself is
 converted, the next decimal up is refused. No golden file holds such an input.
+
+## T10, present values of `tvm` through the shared function
+
+Written by hand by the `core-engineer` of task T10 on 2026-12-16. The same agent wrote the
+code of T8g, T9, decision D19 and T10; the independent check of these numbers is the
+numerical audit of T20.
+
+### Gate G1
+
+On the engine of the T10 commit (`maturin develop --release`):
+
+- `golden_impact.py compare`: 700 golden files, 0 files stop the work, no value outside its
+  tolerance, no error of a golden file changed. Values that move by a number of units other
+  than zero, by method, with the largest move: `loans.amortisation_schedule` 951 (129,547
+  units, `french-rounded-converted-rate`, `/rows/238/interest_portion`, as after T8g),
+  `dcf.fcff` 374 (20, `terminal-limited-horizon-end-of-period`, `/terminal/output/flows_value`),
+  `series.project` 184 (14), `tvm.xnpv` 43 (14, `four-monthly-compounding`, `/xnpv`),
+  `loans.instalment` 23 (148), `dcf.fcfe` 9 (1), `tvm.npv` 6 (1), `analysis.goal_seek` 6 (2),
+  `rates.convert` 5 (4), `tvm.xirr` 5 (7), `tvm.future_value` 4 (43), `tv.limited_horizon` 3
+  (25), `loans.number_of_instalments` 3 (569), `tvm.mirr` 3 (3), `tvm.present_value` 3 (1),
+  `tvm.irr` 2 (4). New against T9: `dcf.fcff` (11 to 374) and `dcf.fcfe` (0 to 9), whose
+  reported discount factors come from `tvm::period_discount_factors`, now the curve of the
+  shared function; `tvm.npv`, `tvm.present_value`, `tvm.xnpv`; `analysis.goal_seek`, which
+  runs `tvm.npv` and keeps its version (decision D4).
+- Rust runner and Python runner (1,446 passed): the same 8 files fail in both, all added by
+  this branch and waiting for T12 and T13 (`tvm.annuity` 3, `tvm.future_value` 3,
+  `tv.limited_horizon` 2). The 3 files of `tvm.npv` and `tvm.present_value` that waited for
+  T10 pass. No file of `main` fails.
+
+### Outside the golden files
+
+- `tvm.irr` with the flows -1 and 10^15 returns 999999999999999, the exact rate, by Newton's
+  method in 57 iterations; before T10 it returned `FM-E005`, because the slope computed as a
+  discount factor at t + 1 rounded to 0. The fixture of `FM-E005` of `tvm.irr`
+  (`tests/fixtures/codes_coverage.yaml`) is now the input of SPEC-0015 R3, -100 and 0.5.
+- The year fraction of a dated flow: see question Q8 of the spec.

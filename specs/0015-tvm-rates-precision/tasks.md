@@ -457,6 +457,28 @@ first by the `test-engineer` and failing, then the code. Each task from T8g on e
   Note (2026-12-16): the continuous discount factor `e^(−r t)` of `rates::discount_factor` is
   `wide::exp` since T8g; T10 does not repeat it and routes the present values through the
   shared function.
+  Result (2026-12-16, not ticked: one condition waits for question Q8 of the spec): `tvm.npv`,
+  `tvm.present_value` and `tvm.xnpv` take every present value and reported discount factor
+  from the shared function (`present_value::present_value_over` keeps the divisor as the
+  formula of the method writes it, `(1 + r)^t` at every t and the year fraction of a dated
+  flow); `period_discount_factors` is a wrapper over the curve. `tvm.irr` and `tvm.xirr` walk
+  the same curve and the same basis (`for_each_period`, `for_each_dated_flow`), so AC12 holds;
+  Newton's method takes value and slope from one evaluation, the slope `−Σ t · PV_t / (1 +
+  r/m)` from the same present values. The validation checks of `check_npv` and `check_xnpv`
+  (`tvm.rs:111` and `tvm.rs:1015` before the change) call `rates::check_rate`, the domain
+  helper and the base (R1, R2). Versions: `tvm.npv` 4, `tvm.present_value` 3, `tvm.xnpv` 3,
+  `tvm.irr` 5, `tvm.xirr` 4, one trailer each; none of them is touched by a later task.
+  `dcf.fcff` and `dcf.fcfe` read `period_discount_factors`, so their reported factors move
+  here and they are bumped once, in T11. Tests: T3, AC6 of the three methods, AC7, AC8, AC9,
+  AC11, AC12, R8 (`test_r8_reported_discount_factors_*`) and the mid-period sample of
+  `tvm.present_value` pass. Not passing: `test_d8_bound_of_fractional_times`,
+  `test_d8_bound_of_continuous_compounding` and `test_d8_accuracy_of_the_series_of_wide`
+  (up to 24 units against the exact day count, at most 0.5 unit against the year fraction the
+  engine reports and shows: question Q8), and the `dcf.fcff` half of
+  `test_d8_bound_of_mid_period_timing` (T11). Gate G6, decision D17: `tvm.irr` at 10,000
+  periods takes 12.6 units in release mode against the recorded 30 (2.0 s), 15.7 against 41 in
+  the test profile, no margin; the guard of `analysis_budget.rs` now times the method. Gate
+  G1: `golden-impact.md`, "T10".
 - [ ] T11 DCF engine and debt service through the shared function [R5, R6; AC6, AC7]. After T10.
   Files: `crates/fairmark-core/src/dcf/engine.rs`, `crates/fairmark-core/src/dcf/terminal.rs`,
   `crates/fairmark-core/src/dcf/fcff.rs`, `crates/fairmark-core/src/dcf/fcfe.rs`,

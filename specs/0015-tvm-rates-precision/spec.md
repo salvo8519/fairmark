@@ -661,6 +661,25 @@ solution that lets the analyst and the agent correct themselves, stable and scal
 - **Q7 (decision D20).** With the same compounding on both sides, what does
   `annual_growth_factor` hold when no growth is computed: `null` with a `not_computed` entry,
   or the growth computed for the output only? See D20.
+- **Q8 (task T10, 2026-12-16). Against which year fraction is the guarantee of a dated flow
+  measured?** The engine computes the year fraction of a date as a decimal, rounded once to
+  28 places, reports it (`year_fraction`) and substitutes it in the explain; the factor of
+  class 3 is then within half a unit of the last place of the formula at that year fraction
+  (measured on the samples of D8). The tests of decision D8 (T7b, item 3) compare with the
+  exact day count, `days / 365` at 50 digits: up to 24 units away for `tvm.xnpv`, because the
+  rounding of the year fraction moves the exponent `m t`.
+  (a) The guarantee holds for the formula as the result shows it, at the reported year
+  fraction; the tests measure there, and the methodology pages state that the year fraction
+  is rounded once to 28 places before the factor. Every number of the explain reproduces the
+  result.
+  (b) The factor carries the exact year fraction (a rational of the day count) into the
+  series; the reported `year_fraction` stays rounded, and the explain writes the exponent as
+  `m × days / basis`. The value is within one unit of the factor of the dates themselves.
+  Functional impact: the difference is below 2.5 × 10^-27 of the value in the sample; (a)
+  needs no code, (b) changes the factor of `tvm.xnpv` and `tvm.xirr` (versions 3 and 4 of
+  this branch) and the dated path of the shared function. Recommendation: (a), because an
+  analyst or an agent who recomputes a discount factor from the explain gets the engine's
+  number, and the rounding of the year fraction is a stated input of the formula.
 
 ## Approval
 - 2026-12-13: the maintainer approved the whole spec as written, with decisions D1 to D4. The
