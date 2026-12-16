@@ -14,8 +14,10 @@ use rust_decimal::Decimal;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::diagnostics::NotComputed;
 use crate::error::{
-    growth_below_precision, growth_beyond_range, rate_field, FairmarkError, Result,
+    growth_below_precision, growth_beyond_range, growth_not_computed_convention,
+    growth_not_computed_reason, rate_field, FairmarkError, Result,
 };
 use crate::explain::Explain;
 use crate::frequency::Frequency;
@@ -351,8 +353,7 @@ pub fn equivalent_rate(rate: Decimal, from: Compounding, to: Compounding) -> Res
 /// `from` compounding whose growth a decimal holds (SPEC-0015 decision D19); a growth below
 /// the precision is left to the caller.
 fn growth_over_one_year(rate: Decimal, from: Compounding) -> Result<Rounded> {
-    let factor = CompoundingFactor::dated(rate, from.per_year(), Decimal::ONE)?;
-    match present_value::growth_rounded(&factor) {
+    match growth_rounded(rate, from)? {
         Rounded::BeyondRange => Err(growth_beyond_range(
             rate,
             from,
@@ -360,6 +361,13 @@ fn growth_over_one_year(rate: Decimal, from: Compounding) -> Result<Rounded> {
         )),
         rounded => Ok(rounded),
     }
+}
+
+/// The one rounding of the growth over one year of `rate` with `from` compounding, beyond
+/// the range included.
+fn growth_rounded(rate: Decimal, from: Compounding) -> Result<Rounded> {
+    let factor = CompoundingFactor::dated(rate, from.per_year(), Decimal::ONE)?;
+    Ok(present_value::growth_rounded(&factor))
 }
 
 /// How many decimals next to each other [`largest_convertible_rate`] tries, from one unit of
@@ -382,8 +390,7 @@ pub(crate) fn largest_convertible_rate(from: Compounding) -> Result<Decimal> {
     let unit = num::unit_in_the_last_place(candidate);
     for units in (2 - LARGEST_RATE_CANDIDATES..=1).rev() {
         let rate = num::add(candidate, num::mul(unit, Decimal::from(units))?)?;
-        let factor = CompoundingFactor::dated(rate, from.per_year(), Decimal::ONE)?;
-        if present_value::growth_rounded(&factor) != Rounded::BeyondRange {
+        if growth_rounded(rate, from)? != Rounded::BeyondRange {
             return Ok(rate);
         }
     }
@@ -454,17 +461,25 @@ pub struct ConvertInput {
 pub struct ConvertOutput {
     /// Equivalent annual rate with the target compounding.
     pub rate: Decimal,
-    /// Growth of one unit over one year, identical for both rates.
-    pub annual_growth_factor: Decimal,
+    /// Growth of one unit over one year, identical for both rates, a multiple (1.12 = 12%
+    /// growth). `null` only when `from` and `to` are the same compounding and the growth
+    /// exceeds the decimal range, about 7.9 × 10^28: the rate is then returned as given and
+    /// the field is listed in `diagnostics.not_computed` with `out_of_range` (SPEC-0015
+    /// decision D22). With another compounding such a growth is an error (`FM-E008`).
+    pub annual_growth_factor: Option<Decimal>,
 }
 
 /// The input check of `convert`, without computing: the rate within the domain of its
 /// compounding, with a base a decimal holds ([`check_rate`]).
 fn check_convert(input: &ConvertInput) -> Result<()> {
-    check_rate(input.rate, input.from).map_err(|e| {
-        // The domain of the rate depends on its compounding (a continuous rate may be -2).
-        rate_field("/rate", input.from.per_year())(e).between(["/rate", "/from"])
-    })
+    check_rate(input.rate, input.from).map_err(at_rate(input))
+}
+
+/// An error on the rate of `rates.convert`, at `/rate`; the domain of the rate depends on its
+/// compounding (a continuous rate may be -2), so `/from` is the other side of the rule.
+fn at_rate(input: &ConvertInput) -> impl Fn(FairmarkError) -> FairmarkError {
+    let per_year = input.from.per_year();
+    move |e| rate_field("/rate", per_year)(e).between(["/rate", "/from"])
 }
 
 pub fn convert(input: &ConvertInput) -> Result<(ConvertOutput, Explain)> {
@@ -474,50 +489,67 @@ pub fn convert(input: &ConvertInput) -> Result<(ConvertOutput, Explain)> {
     ex.convention(format!("to: {}", input.to.label()));
     // The domain of the rate, reported as the validation reports it (with `/from`).
     check_convert(input)?;
-    let at_rate = |e: FairmarkError| {
-        rate_field("/rate", input.from.per_year())(e).between(["/rate", "/from"])
-    };
-    let (g, below_precision) = if input.from == input.to {
-        // No conversion: the rate is returned as given, and its growth is reported; a growth
-        // beyond the range has the report of a conversion (decision D19).
-        match growth_over_one_year(input.rate, input.from).map_err(at_rate)? {
-            Rounded::Value(g) => (g, false),
-            _ => (Decimal::ZERO, true),
-        }
-    } else {
-        (
-            conversion_growth(input.rate, input.from, input.to).map_err(at_rate)?,
-            false,
-        )
-    };
-    let label = if below_precision {
-        format!(
-            "Growth over one year ({})",
-            present_value::BELOW_PRECISION_STEP
-        )
-    } else {
-        "Growth over one year".to_owned()
-    };
-    ex.step(label, growth_formula(input.rate, input.from), g);
-    let (label, formula, rate) = if input.from == input.to {
-        (
-            "Equivalent rate (same compounding: the rate as given)",
-            text(input.rate).to_string(),
-            input.rate,
-        )
-    } else {
-        (
-            "Equivalent rate",
-            inverse_formula(g, input.to),
-            rate_with_growth(g, input.to)?,
-        )
-    };
-    ex.step(label, formula, rate);
+    if input.from == input.to {
+        return same_compounding(input, ex);
+    }
+    let g = conversion_growth(input.rate, input.from, input.to).map_err(at_rate(input))?;
+    ex.step(
+        "Growth over one year",
+        growth_formula(input.rate, input.from),
+        g,
+    );
+    let rate = rate_with_growth(g, input.to)?;
+    ex.step("Equivalent rate", inverse_formula(g, input.to), rate);
     conversion_blocks(input.from, input.to).report(&mut ex);
     Ok((
         ConvertOutput {
             rate,
-            annual_growth_factor: g,
+            annual_growth_factor: Some(g),
+        },
+        ex,
+    ))
+}
+
+/// `rates.convert` with the same compounding on both sides (SPEC-0015 decisions D20 and D22):
+/// the rate is returned exactly as given. Its growth over one year is computed for the
+/// output only, as a conversion computes it: below the precision it is 0 with the step of
+/// R7; beyond the decimal range it is `null`, listed in `diagnostics.not_computed` with
+/// `out_of_range`, the largest rate whose growth a decimal holds and the inputs to change,
+/// and one convention line; the rate is still returned.
+fn same_compounding(input: &ConvertInput, mut ex: Explain) -> Result<(ConvertOutput, Explain)> {
+    let growth = match growth_rounded(input.rate, input.from).map_err(at_rate(input))? {
+        Rounded::Value(g) => Some((g, "Growth over one year".to_owned())),
+        Rounded::BelowPrecision => Some((
+            Decimal::ZERO,
+            format!(
+                "Growth over one year ({})",
+                present_value::BELOW_PRECISION_STEP
+            ),
+        )),
+        Rounded::BeyondRange => None,
+    };
+    match &growth {
+        Some((g, label)) => ex.step(label.clone(), growth_formula(input.rate, input.from), *g),
+        None => {
+            let largest = largest_convertible_rate(input.from)?;
+            ex.not_computed([NotComputed::out_of_range(
+                "/value/annual_growth_factor",
+                growth_not_computed_reason(input.rate, input.from, largest),
+                &["/rate", "/from"],
+            )]);
+            ex.convention(growth_not_computed_convention(largest));
+        }
+    }
+    ex.step(
+        "Equivalent rate (same compounding: the rate as given)",
+        text(input.rate).to_string(),
+        input.rate,
+    );
+    conversion_blocks(input.from, input.to).report(&mut ex);
+    Ok((
+        ConvertOutput {
+            rate: input.rate,
+            annual_growth_factor: growth.map(|(g, _)| g),
         },
         ex,
     ))

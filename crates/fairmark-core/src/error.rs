@@ -737,6 +737,35 @@ pub(crate) fn growth_beyond_range(
     }
 }
 
+/// The reason of the `out_of_range` entry of `rates.convert` with the same compounding on
+/// both sides (SPEC-0015 decision D22): the rate is returned as given, and its growth over one
+/// year exceeds the decimal range; `largest` is the largest rate with `from` compounding whose
+/// growth a decimal holds, the number of the report of decision D19.
+pub(crate) fn growth_not_computed_reason(
+    rate: Decimal,
+    from: Compounding,
+    largest: Decimal,
+) -> String {
+    format!(
+        "`/rate` is {} with {}: its growth over one year, {}, exceeds the decimal range \
+         ({DECIMAL_RANGE}); the rate is returned as given, and the growth is held for a rate of \
+         at most {}",
+        text(rate),
+        from.label(),
+        growth_over_one_year(from),
+        text(largest)
+    )
+}
+
+/// The convention line of the same entry (decision D22): which output was left out and why.
+pub(crate) fn growth_not_computed_convention(largest: Decimal) -> String {
+    format!(
+        "annual growth factor not computed: the growth over one year of the rate exceeds the \
+         decimal range ({DECIMAL_RANGE}); a rate of at most {} has one",
+        text(largest)
+    )
+}
+
 impl FairmarkError {
     /// Stable machine-readable code, e.g. `FM-E004`.
     pub fn code(&self) -> &'static str {

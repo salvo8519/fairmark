@@ -3970,7 +3970,8 @@ mod tests {
     fn spec_0015_envelope_stays_at_version_two_with_additive_changes() {
         assert_eq!(ENVELOPE_VERSION, 2);
         let index = snapshot("index.json");
-        assert_eq!(index["envelope"]["current"], 2, "{}", index["envelope"]);
+        // `schemas/index.json` writes the current version as text, as for every method.
+        assert_eq!(index["envelope"]["current"], "2", "{}", index["envelope"]);
         let mut failures = Vec::new();
         let mut check = |at: &str, schema: &Value| {
             let codes: Vec<&str> = schema["$defs"]["ReasonCode"]["oneOf"]

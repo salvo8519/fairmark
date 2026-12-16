@@ -34,8 +34,11 @@ Every result is an envelope with five parts, in this order (ADR 0014 G4; envelop
     (`/value/...`); `reason_code` is `missing_input` (the inputs that would make it computable
     are in `missing_any_of`, alternative sets of input pointers), `choice_required` (a
     treatment to give, with its permitted values in `permitted`), `not_defined` (a given term
-    makes a ratio not defined, for example a negative equity) or `not_applicable` (no input
-    could supply it in the form given). Ordered by pointer.
+    makes a ratio not defined, for example a negative equity), `not_applicable` (no input
+    could supply it in the form given) or `out_of_range` (its value exceeds the decimal range,
+    about 7.9 × 10^28, while the other outputs fit). An `out_of_range` entry, and only such an
+    entry, carries `inputs_to_change_pointers`: the inputs given, from the root of the input
+    sent, whose change can bring the value into the range. Ordered by pointer.
   - `warnings`: `{code, pointer, message}`, with a stable code `FM-Wnnn` documented in the
     [warning codes](../reference/warnings.md); each is echoed in `explain.conventions` as
     `warning FM-Wnnn: <message>`. The schema constrains `code` to `^FM-W[0-9]{3}$` and names

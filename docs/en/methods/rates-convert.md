@@ -79,7 +79,7 @@ because `from` is a Python keyword); in JSON, the CLI and the MCP server the fie
 | Field | Meaning |
 | --- | --- |
 | `rate` | Equivalent annual rate with `to` compounding, decimal fraction |
-| `annual_growth_factor` | Growth of one unit over one year, identical for both rates |
+| `annual_growth_factor` | Growth of one unit over one year, identical for both rates; `null` only when `from` and `to` are equal and the growth exceeds the decimal range (see below) |
 
 ## Conventions (explicit, reported in `explain.conventions`)
 
@@ -89,7 +89,13 @@ because `from` is a Python keyword); in JSON, the CLI and the MCP server the fie
 | Target compounding (`to`) | same options | none |
 | Quotation | rates are always per year: a monthly-compounded rate of 0.12 means 1% a month | fixed |
 
-When `from` and `to` are equal the rate is returned unchanged.
+When `from` and `to` are equal the rate is returned exactly as given. Its growth over one year
+is still reported in `annual_growth_factor`. When that growth exceeds the decimal range (about
+7.9 × 10^28), the field is `null` and `diagnostics.not_computed` lists
+`/value/annual_growth_factor` with the reason code `out_of_range`, the largest rate whose
+growth a decimal holds, and `inputs_to_change_pointers` `["/rate", "/from"]`; one line of
+`explain.conventions` says the same. The rate is not an error. With different compounding the
+same growth makes the conversion impossible, and the result is `FM-E008` at `/rate`.
 
 ## Errors
 

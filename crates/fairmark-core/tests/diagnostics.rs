@@ -509,7 +509,11 @@ const LARGEST_MONTHLY: &str = "3059.9999999999999999999999999";
 fn d22_same_compounding_returns_the_rate_and_leaves_a_growth_beyond_the_range_not_computed() {
     for (rate, compounding, largest) in [
         ("1000000", "continuous", LARGEST_CONTINUOUS),
-        ("66.54212933375474970405428366", "continuous", LARGEST_CONTINUOUS),
+        (
+            "66.54212933375474970405428366",
+            "continuous",
+            LARGEST_CONTINUOUS,
+        ),
         ("10000", "monthly", LARGEST_MONTHLY),
         ("3060", "monthly", LARGEST_MONTHLY),
     ] {
@@ -551,13 +555,20 @@ fn d22_same_compounding_returns_the_rate_and_leaves_a_growth_beyond_the_range_no
             .filter(|c| c.contains("not computed"))
             .collect();
         assert_eq!(lines.len(), 1, "{case}: {lines:?}");
-        assert!(lines[0].contains("annual growth factor"), "{case}: {}", lines[0]);
+        assert!(
+            lines[0].contains("annual growth factor"),
+            "{case}: {}",
+            lines[0]
+        );
         assert!(
             !out["explain"]["steps"]
                 .as_array()
                 .unwrap()
                 .iter()
-                .any(|s| s["label"].as_str().unwrap().starts_with("Growth over one year")),
+                .any(|s| s["label"]
+                    .as_str()
+                    .unwrap()
+                    .starts_with("Growth over one year")),
             "{case}"
         );
     }
@@ -567,7 +578,10 @@ fn d22_same_compounding_returns_the_rate_and_leaves_a_growth_beyond_the_range_no
 /// listed; a change of compounding beyond the range stays the report of decision D19.
 #[test]
 fn d22_a_growth_in_range_is_reported_and_a_conversion_beyond_it_stays_an_error() {
-    for (rate, compounding) in [(LARGEST_CONTINUOUS, "continuous"), (LARGEST_MONTHLY, "monthly")] {
+    for (rate, compounding) in [
+        (LARGEST_CONTINUOUS, "continuous"),
+        (LARGEST_MONTHLY, "monthly"),
+    ] {
         let input = json!({"rate": rate, "from": compounding, "to": compounding});
         let out = run("rates.convert", &input);
         assert_eq!(out["value"]["rate"], json!(rate));

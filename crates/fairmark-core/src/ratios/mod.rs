@@ -481,6 +481,7 @@ impl NotComputedList {
             reason: crate::diagnostics::MISSING_INPUT_REASON.to_owned(),
             missing_any_of: vec![ordered(missing)],
             permitted: Vec::new(),
+            inputs_to_change_pointers: Vec::new(),
         });
     }
 
@@ -492,6 +493,7 @@ impl NotComputedList {
             reason: reason.to_owned(),
             missing_any_of: Vec::new(),
             permitted: Vec::new(),
+            inputs_to_change_pointers: Vec::new(),
         });
     }
 

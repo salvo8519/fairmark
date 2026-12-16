@@ -406,7 +406,10 @@ class Result:
     def not_computed(self) -> list[dict[str, Any]]:
         """The outputs not computed: ``pointer`` (from the envelope root, ``/value/...``),
         ``reason_code`` (``missing_input``, ``choice_required``, ``not_defined``,
-        ``not_applicable``), ``reason``, ``missing_any_of`` and ``permitted``."""
+        ``not_applicable``, ``out_of_range``), ``reason``, ``missing_any_of`` and ``permitted``;
+        an ``out_of_range`` entry, and only such an entry, also has
+        ``inputs_to_change_pointers``, the inputs given whose change can bring the value into
+        the decimal range."""
         return list(self.diagnostics["not_computed"])
 
     @property

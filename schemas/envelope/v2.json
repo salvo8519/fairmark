@@ -440,6 +440,13 @@
       "additionalProperties": false,
       "description": "An output not computed, and why.",
       "properties": {
+        "inputs_to_change_pointers": {
+          "description": "JSON pointers, from the root of the input sent, of the inputs given whose change can\nbring the output into the decimal range. Written only with the reason code\n`out_of_range`, where it is never empty; absent with every other reason code\n(SPEC-0015 R14, decision D6).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "missing_any_of": {
           "description": "Alternative sets of input pointers, from the root of the input sent: any one set given\nmakes the output computable. Empty for `not_defined` and `not_applicable`.",
           "items": {
@@ -530,6 +537,11 @@
         {
           "const": "not_applicable",
           "description": "No input could supply it in the form given, for example a statutory output of an entry\ngiven in reclassified form.",
+          "type": "string"
+        },
+        {
+          "const": "out_of_range",
+          "description": "Its value exceeds the decimal range, about 7.9 × 10^28 in absolute value, while the\nother outputs fit (SPEC-0015 R14, decisions D1, D2 and D22); `inputs_to_change_pointers`\nlists the inputs given whose change can bring it into the range.",
           "type": "string"
         }
       ]
