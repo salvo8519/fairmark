@@ -4,10 +4,10 @@
 //!
 //! Two kinds of test:
 //!
-//! - a source test: outside `present_value.rs`, no code of `fairmark-core` calls
-//!   `tvm::discount_factor`, `rates::discount_factor` or `rates::inverse_pow`, except the
-//!   listed exceptions (the slopes of Newton's method, which are not present values, and
-//!   `tvm.mirr`, out of the scope of the spec);
+//! - a source test: outside `present_value.rs` and its submodules, no code of `fairmark-core`
+//!   calls `tvm::discount_factor`, `rates::discount_factor` or `rates::inverse_pow`, except the
+//!   listed exceptions (the helpers themselves, kept as public Rust functions, and the slope
+//!   of a discount factor, which is not a present value);
 //! - one test per method of R5: the explain step of a present value shows the division, the
 //!   amount divided by its compounding factor with the numbers substituted (R9).
 //!
@@ -26,28 +26,20 @@ use serde_json::{json, Value};
 const HELPERS: [&str; 2] = ["discount_factor", "inverse_pow"];
 
 /// Functions that may call the helpers, with the file that holds them and the reason.
-const EXCEPTIONS: [(&str, &str, &str); 6] = [
+const EXCEPTIONS: [(&str, &str, &str); 4] = [
     (
         "tvm.rs",
         "discount_factor",
-        "the helper itself, kept for the slope of the solver",
+        "the helper itself, a public Rust function",
     ),
     ("rates.rs", "discount_factor", "the helper itself"),
     ("rates.rs", "inverse_pow", "the helper itself"),
     (
-        "tvm.rs",
-        "npv_derivative",
-        "slope of Newton's method for `tvm.irr`, not a present value",
-    ),
-    (
         "rates.rs",
         "discount_factor_derivative",
-        "slope of Newton's method for `tvm.xirr`, not a present value",
-    ),
-    (
-        "tvm.rs",
-        "mirr",
-        "`tvm.mirr` divides by an exact integer power and is out of the scope of SPEC-0015",
+        "the slope of a discount factor, a public Rust function, not a present value; the \
+         solvers of `tvm.irr` and `tvm.xirr` take their slope from the present values since \
+         task T10",
     ),
 ];
 
@@ -155,7 +147,8 @@ fn ac6_only_the_shared_function_and_the_solver_slopes_use_a_discount_factor() {
             .unwrap()
             .to_string_lossy()
             .replace('\\', "/");
-        if name == "present_value.rs" {
+        // The shared function and its submodules (its arithmetic and its unit tests).
+        if name == "present_value.rs" || name.starts_with("present_value/") {
             continue;
         }
         let text = std::fs::read_to_string(&path).unwrap();

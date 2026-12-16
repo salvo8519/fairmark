@@ -8,7 +8,7 @@
 //! * in `tvm.present_value`, the flows are those of periods 1..n.
 
 use crate::num::text;
-use rust_decimal::{Decimal, MathematicalOps};
+use rust_decimal::Decimal;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -17,7 +17,7 @@ use crate::error::{rate_field, FairmarkError, Found, Reason, Result};
 use crate::explain::{Explain, Step};
 use crate::method::Method;
 use crate::num;
-use crate::present_value::{self as shared, CompoundingFactor};
+use crate::present_value::{self as shared, Basis, CompoundingFactor};
 use crate::rates::{self, BuildingBlocks, Compounding};
 use crate::wide::Exact;
 
@@ -26,11 +26,13 @@ pub const IRR_TOLERANCE: Decimal = Decimal::from_parts(1, 0, 0, false, 18); // 1
 /// Maximum iterations for each solver stage.
 pub const IRR_MAX_ITERATIONS: u32 = 200;
 
-/// `1 / (1 + rate)^t`. Integer `t` uses exact repeated multiplication, fractional `t`
-/// (mid-period) decimal `powd`; rates below zero raise the reciprocal of the base so that no
-/// precision is lost, and very long horizons underflow to zero instead of overflowing. A
-/// negative `t` (before the valuation date) gives the compounding factor (1 + rate)^|t|, or
-/// `FM-E008` beyond the decimal range.
+/// `1 / (1 + rate)^t`, a public Rust function: the power is `rates::pow` (exact for a whole
+/// `t`, a series of `wide.rs` otherwise), rates below zero raise the reciprocal of the base so
+/// that no precision is lost, and very long horizons underflow to zero instead of
+/// overflowing. A negative `t` (before the valuation date) gives the compounding factor
+/// (1 + rate)^|t|, or `FM-E008` beyond the decimal range. The methods of `tvm` take their
+/// present values and discount factors from the shared function (`present_value.rs`,
+/// SPEC-0015 R5), never from this one.
 pub fn discount_factor(rate: Decimal, t: Decimal) -> Result<Decimal> {
     if rate <= -Decimal::ONE {
         return Err(FairmarkError::RateOutOfRange(rate));
@@ -38,44 +40,82 @@ pub fn discount_factor(rate: Decimal, t: Decimal) -> Result<Decimal> {
     rates::inverse_pow(num::one_plus(rate)?, t)
 }
 
-/// `FM-E003` naming `field` when `rate` is −100% or lower.
-fn check_rate(field: impl Into<String>, rate: Decimal) -> Result<()> {
-    if rate <= -Decimal::ONE {
-        return Err(FairmarkError::DiscountRateOutOfRange {
-            field: field.into(),
-            rate,
-            converted_with: None,
-        });
+/// `FM-E003` naming `field` when `rate` is −100% or lower: the domain of a rate per period,
+/// decided by the one domain helper (SPEC-0015 R1), without computing a factor.
+fn check_rate(field: &str, rate: Decimal) -> Result<()> {
+    rates::check_rate(rate, Compounding::Annual).map_err(rate_field(field, None))
+}
+
+/// The compounding factor of each flow at one rate per period, `(1 + r)^t` for t = 0, 1, ...:
+/// the curve of the shared function, one period more at a time (SPEC-0015 R5). `each`
+/// receives the time, the flow and its factor. `tvm.npv` and the function of the solver of
+/// `tvm.irr` both walk this curve, so they divide the same flows by the same factors (R10).
+fn for_each_period(
+    rate: Decimal,
+    cash_flows: &[Decimal],
+    mut each: impl FnMut(u64, Decimal, &CompoundingFactor) -> Result<()>,
+) -> Result<()> {
+    let mut factor = CompoundingFactor::one();
+    for (t, cf) in (0_u64..).zip(cash_flows) {
+        if t > 0 {
+            factor = factor.then(rate)?;
+        }
+        each(t, *cf, &factor)?;
     }
     Ok(())
 }
 
-fn npv_raw(rate: Decimal, cash_flows: &[Decimal]) -> Result<Decimal> {
-    let mut total = Decimal::ZERO;
-    for (i, cf) in cash_flows.iter().enumerate() {
-        let df = discount_factor(rate, Decimal::from(i as u64))?;
-        total = total
-            .checked_add(cf.checked_mul(df).ok_or(FairmarkError::Overflow("npv"))?)
-            .ok_or(FairmarkError::Overflow("npv"))?;
-    }
-    Ok(total)
+/// The sum of the present values `pv_t` at the times `t`, in the order given, and, for the
+/// slope of the solver, `Σ t · pv_t`. The sum is the one `tvm.npv` and `tvm.xnpv` report:
+/// the same values added in the same order (SPEC-0015 R10).
+#[derive(Debug, Clone, Copy, Default)]
+struct PresentValueSum {
+    total: Decimal,
+    weighted: Decimal,
 }
 
-/// d NPV / d rate, used by Newton's method.
-fn npv_derivative(rate: Decimal, cash_flows: &[Decimal]) -> Result<Decimal> {
-    let mut total = Decimal::ZERO;
-    for (i, cf) in cash_flows.iter().enumerate().skip(1) {
-        let t = Decimal::from(i as u64);
-        let df = discount_factor(rate, t + Decimal::ONE)?;
-        let term = (-t)
-            .checked_mul(*cf)
-            .and_then(|v| v.checked_mul(df))
-            .ok_or(FairmarkError::Overflow("npv derivative"))?;
-        total = total
-            .checked_add(term)
-            .ok_or(FairmarkError::Overflow("npv derivative"))?;
+impl PresentValueSum {
+    /// Adds `pv` at time `t`; `weighted` is kept only when the slope is asked for.
+    fn add(&mut self, pv: Decimal, t: Decimal, slope: bool, what: &'static str) -> Result<()> {
+        self.total = self
+            .total
+            .checked_add(pv)
+            .ok_or(FairmarkError::Overflow(what))?;
+        if slope {
+            self.weighted = num::add(self.weighted, num::mul(t, pv)?)?;
+        }
+        Ok(())
     }
-    Ok(total)
+
+    /// The slope of the sum in the rate, `−Σ t · pv_t / base`: the derivative of every
+    /// `amount / base^(m t)` is `−t · pv / base` (`base` is `1 + r / m`, or 1 for continuous
+    /// compounding, where the derivative of `e^(−r t)` is `−t e^(−r t)`). A slope steers
+    /// Newton's method and is not a result: it is taken from the present values already
+    /// computed, so the solver never computes a second, exact discount factor (SPEC-0015
+    /// task T10; `golden-impact.md`, gate G6).
+    fn slope(&self, base: Decimal) -> Result<Decimal> {
+        num::div(-self.weighted, base)
+    }
+}
+
+/// NPV at `rate` from the shared function, and `Σ t · PV_t` when `slope` is asked for.
+fn npv_sum(rate: Decimal, cash_flows: &[Decimal], slope: bool) -> Result<PresentValueSum> {
+    let mut sum = PresentValueSum::default();
+    for_each_period(rate, cash_flows, |t, cf, factor| {
+        sum.add(shared::value(cf, factor)?, Decimal::from(t), slope, "npv")
+    })?;
+    Ok(sum)
+}
+
+/// The function the solver of `tvm.irr` sets to zero: the NPV of `tvm.npv`, the same number.
+fn npv_raw(rate: Decimal, cash_flows: &[Decimal]) -> Result<Decimal> {
+    npv_sum(rate, cash_flows, false).map(|sum| sum.total)
+}
+
+/// The NPV and its slope `d NPV / d r = −Σ t · PV_t / (1 + r)`, for Newton's method.
+fn npv_and_slope(rate: Decimal, cash_flows: &[Decimal]) -> Result<(Decimal, Decimal)> {
+    let sum = npv_sum(rate, cash_flows, true)?;
+    Ok((sum.total, sum.slope(num::one_plus(rate)?)?))
 }
 
 // ---------------------------------------------------------------- NPV
@@ -107,11 +147,7 @@ fn check_npv(input: &NpvInput) -> Result<()> {
     if input.cash_flows.is_empty() {
         found.push(FairmarkError::EmptyCashFlows);
     }
-    found.check(
-        discount_factor(input.rate, Decimal::ZERO)
-            .map(|_| ())
-            .map_err(rate_field("/rate", None)),
-    );
+    found.check(check_rate("/rate", input.rate));
     found.finish()
 }
 
@@ -121,22 +157,26 @@ pub fn npv(input: &NpvInput) -> Result<(NpvOutput, Explain)> {
     ex.convention("cash_flows[0] occurs at t = 0 and is not discounted");
 
     let mut pvs = Vec::with_capacity(input.cash_flows.len());
-    for (i, cf) in input.cash_flows.iter().enumerate() {
-        let df = discount_factor(input.rate, Decimal::from(i as u64))
-            .map_err(rate_field("/rate", None))?;
-        let pv = cf.checked_mul(df).ok_or(FairmarkError::Overflow("npv"))?;
-        ex.step(
-            format!("Present value, t = {i}"),
-            format!("{cf} / (1 + {})^{i}", text(input.rate), cf = text(cf)),
-            pv,
-        );
-        pvs.push(pv);
-    }
-    let total = pvs
-        .iter()
-        .try_fold(Decimal::ZERO, |acc, v| acc.checked_add(*v))
-        .ok_or(FairmarkError::Overflow("npv"))?;
+    let mut sum = PresentValueSum::default();
+    let mut used = BuildingBlocks::default();
+    for_each_period(input.rate, &input.cash_flows, |t, cf, factor| {
+        let time = Decimal::from(t);
+        used = used.and(shared::blocks(factor));
+        // The division performed, written as the formula of the method writes it.
+        let pv = shared::present_value_over(
+            cf,
+            factor,
+            dated_divisor(input.rate, Compounding::Annual, time),
+        )?;
+        shared::step(&mut ex, format!("Present value, t = {t}"), &pv);
+        sum.add(pv.value, time, false, "npv")?;
+        pvs.push(pv.value);
+        Ok(())
+    })
+    .map_err(rate_field("/rate", None))?;
+    let total = sum.total;
     ex.step("Net present value", "Σ present values", total);
+    used.report(&mut ex);
     Ok((
         NpvOutput {
             npv: total,
@@ -215,7 +255,7 @@ pub fn irr(input: &IrrInput) -> Result<(IrrOutput, Explain)> {
     let sol = solve_rate(
         "IRR",
         |r| npv_raw(r, cfs),
-        |r| npv_derivative(r, cfs),
+        |r| npv_and_slope(r, cfs),
         guess,
         Compounding::Annual,
         sign_changes(cfs.iter()),
@@ -434,12 +474,14 @@ enum Root {
 ///    bisection inside the interval. No interval and `s = 1`: Newton from `guess`, accepted
 ///    only if it converges, else `FM-E005` naming `solver` (`IRR` or `XIRR`).
 ///
-/// `compounding` is that of the rate solved (annual for a rate per period): Newton's method
-/// stops at the first iterate outside its domain (SPEC-0015 R3).
+/// `f_and_slope` gives the value of `f` and its slope at one rate, from one evaluation of
+/// the present values (Newton's method). `compounding` is that of the rate solved (annual
+/// for a rate per period): Newton's method stops at the first iterate outside its domain
+/// (SPEC-0015 R3).
 pub(crate) fn solve_rate(
     solver: &'static str,
     f: impl Fn(Decimal) -> Result<Decimal>,
-    df: impl Fn(Decimal) -> Result<Decimal>,
+    f_and_slope: impl Fn(Decimal) -> Result<(Decimal, Decimal)>,
     guess: Decimal,
     compounding: Compounding,
     sign_changes: usize,
@@ -526,7 +568,7 @@ pub(crate) fn solve_rate(
         located,
     };
     match roots.as_slice() {
-        [] => newton(&f, &df, guess, compounding, None)
+        [] => newton(&f_and_slope, guess, compounding, None)
             .map(|(rate, it)| solution(rate, "newton", it))
             .ok_or(FairmarkError::NoConvergence {
                 solver,
@@ -534,7 +576,7 @@ pub(crate) fn solve_rate(
             }),
         [Root::Exact(r)] => Ok(solution(*r, "grid (exact root)", 0)),
         [Root::Between(lo, _, hi, _)] => {
-            if let Some((rate, it)) = newton(&f, &df, guess, compounding, Some((*lo, *hi))) {
+            if let Some((rate, it)) = newton(&f_and_slope, guess, compounding, Some((*lo, *hi))) {
                 return Ok(solution(rate, "newton", it));
             }
             let (rate, it) = bisection(solver, &f, *lo, *hi)?;
@@ -544,23 +586,21 @@ pub(crate) fn solve_rate(
     }
 }
 
-/// Newton's method from `guess` on `f`, with slope `df`, for a rate with the given
-/// compounding. An iterate is accepted if and only if it lies in the domain of that rate,
+/// Newton's method from `guess` on the function whose value and slope `f_and_slope` gives,
+/// for a rate with the given compounding. An iterate is accepted if and only if it lies in the domain of that rate,
 /// compared directly by [`rates::in_domain`] (SPEC-0015 R3): `r > -1` for a rate per period,
 /// `r > -m` with `m` periods a year, no bound with continuous compounding. `None` when an
 /// iterate leaves the domain, the slope is zero, a value cannot be evaluated, the iterates
 /// do not settle within [`IRR_MAX_ITERATIONS`], or the root leaves `bracket`.
 fn newton(
-    f: &impl Fn(Decimal) -> Result<Decimal>,
-    df: &impl Fn(Decimal) -> Result<Decimal>,
+    f_and_slope: &impl Fn(Decimal) -> Result<(Decimal, Decimal)>,
     guess: Decimal,
     compounding: Compounding,
     bracket: Option<(Decimal, Decimal)>,
 ) -> Option<(Decimal, u32)> {
     let mut r = guess;
     for it in 1..=IRR_MAX_ITERATIONS {
-        let v = f(r).ok()?;
-        let d = df(r).ok()?;
+        let (v, d) = f_and_slope(r).ok()?;
         if d.is_zero() {
             return None;
         }
@@ -659,30 +699,33 @@ pub struct PresentValueOutput {
     pub present_values: Vec<Decimal>,
 }
 
-/// Discount factors of periods 1..n for a sequence of period rates (SPEC-0002 R5).
-pub fn period_discount_factors(rates: &[Decimal], timing: PeriodTiming) -> Result<Vec<Decimal>> {
-    let mut cum = Decimal::ONE;
+/// The compounding factor of the flow of each period 1..n for a sequence of period rates
+/// (SPEC-0002 R5): the curve of the shared function, `Π_{i ≤ k} (1 + r_i)` at the end of
+/// period k, the product up to k − 1 at its beginning, and that product times
+/// `(1 + r_k)^0.5` at mid period (SPEC-0015 R5, rule 3). `FM-E003` for a rate at or below -1.
+fn period_factors(rates: &[Decimal], timing: PeriodTiming) -> Result<Vec<CompoundingFactor>> {
+    let mut end = CompoundingFactor::one();
     let mut out = Vec::with_capacity(rates.len());
     for r in rates {
-        if *r <= -Decimal::ONE {
-            return Err(FairmarkError::RateOutOfRange(*r));
-        }
-        let base = num::one_plus(*r)?;
-        let prev = cum;
-        cum = cum
-            .checked_div(base)
-            .ok_or(FairmarkError::Overflow("discount factor"))?;
+        let start = end.clone();
+        end = end.then(*r)?;
         out.push(match timing {
-            PeriodTiming::EndOfPeriod => cum,
-            PeriodTiming::BeginningOfPeriod => prev,
-            PeriodTiming::MidPeriod => {
-                let root = base.sqrt().ok_or(FairmarkError::Overflow("square root"))?;
-                prev.checked_div(root)
-                    .ok_or(FairmarkError::Overflow("discount factor"))?
-            }
+            PeriodTiming::EndOfPeriod => end.clone(),
+            PeriodTiming::BeginningOfPeriod => start,
+            PeriodTiming::MidPeriod => start.half_period(*r)?,
         });
     }
     Ok(out)
+}
+
+/// Discount factors of periods 1..n for a sequence of period rates (SPEC-0002 R5): each the
+/// present value of 1 of the shared function, `1 / Π_{i ≤ k} (1 + r_i)` adjusted for the
+/// timing, rounded once from its exact value, the correctly rounded value (SPEC-0015 R8).
+pub fn period_discount_factors(rates: &[Decimal], timing: PeriodTiming) -> Result<Vec<Decimal>> {
+    period_factors(rates, timing)?
+        .iter()
+        .map(|factor| shared::discount_factor(factor).map(|df| df.value))
+        .collect()
 }
 
 /// Every input error of `present_value`, without computing (ADR 0014 G5): the rate of each
@@ -727,7 +770,7 @@ fn check_present_value(input: &PresentValueInput) -> Result<Vec<Decimal>> {
                 found.check(check_rate("/rate", *r));
             }
             None => {
-                found.check(check_rate(format!("/period_rates/{k}"), *r));
+                found.check(check_rate(&format!("/period_rates/{k}"), *r));
             }
         }
     }
@@ -738,50 +781,33 @@ fn check_present_value(input: &PresentValueInput) -> Result<Vec<Decimal>> {
 pub fn present_value(input: &PresentValueInput) -> Result<(PresentValueOutput, Explain)> {
     let rates = check_present_value(input)?;
     let n = rates.len();
-    let mut ex =
-        Explain::new("PV = Σ CF_k × DF_k, DF_k = Π_{i ≤ k} (1 + r_i)^-1 (adjusted for timing)");
+    let mut ex = Explain::new(
+        "PV = Σ CF_k / G_k, G_k = Π_{i ≤ k} (1 + r_i) (adjusted for timing); DF_k = 1 / G_k",
+    );
     ex.convention(format!("timing: {}", input.timing.label()));
     ex.convention(if input.rate.is_some() {
         "one rate for every period"
     } else {
         "one rate per period (forward period rates)"
     });
-    let dfs = period_discount_factors(&rates, input.timing)?;
-    let ends = period_discount_factors(&rates, PeriodTiming::EndOfPeriod)?;
-    let mut pvs = Vec::with_capacity(n);
-    for (k, (cf, df)) in input.cash_flows.iter().zip(&dfs).enumerate() {
-        let pv = cf
-            .checked_mul(*df)
-            .ok_or(FairmarkError::Overflow("present value"))?;
-        let start = if k == 0 { Decimal::ONE } else { ends[k - 1] };
-        let formula = match input.timing {
-            PeriodTiming::EndOfPeriod => {
-                format!("{start} / (1 + {})", text(rates[k]), start = text(start))
-            }
-            PeriodTiming::MidPeriod => {
-                format!(
-                    "{start} / (1 + {})^0.5",
-                    text(rates[k]),
-                    start = text(start)
-                )
-            }
-            PeriodTiming::BeginningOfPeriod => {
-                format!(
-                    "{start} (discount factor at the start of the period)",
-                    start = text(start)
-                )
-            }
-        };
-        ex.step(format!("Period {}: discount factor", k + 1), formula, *df);
-        ex.step(
-            format!("Period {}: present value", k + 1),
-            format!("{cf} × {df}", cf = text(cf), df = text(df)),
-            pv,
-        );
-        pvs.push(pv);
+    let factors = period_factors(&rates, input.timing)?;
+    let (mut dfs, mut pvs) = (Vec::with_capacity(n), Vec::with_capacity(n));
+    let mut used = BuildingBlocks::default();
+    for (k, (cf, factor)) in input.cash_flows.iter().zip(&factors).enumerate() {
+        // The discount factor and the present value are two values of one exact factor,
+        // each rounded once (SPEC-0015 R8, R9): the present value is never the flow times
+        // the rounded discount factor.
+        let df = shared::discount_factor(factor)?;
+        shared::step(&mut ex, format!("Period {}: discount factor", k + 1), &df);
+        let pv = shared::present_value(*cf, factor)?;
+        shared::step(&mut ex, format!("Period {}: present value", k + 1), &pv);
+        used = used.and(shared::blocks(factor));
+        dfs.push(df.value);
+        pvs.push(pv.value);
     }
     let total = sum(&pvs, "present value")?;
     ex.step("Present value", "Σ present values", total);
+    used.report(&mut ex);
     Ok((
         PresentValueOutput {
             present_value: total,
@@ -902,42 +928,65 @@ pub(crate) fn time_axis(
     })
 }
 
+/// The compounding factor of each dated flow at `rate` with compounding `c`: one basis for
+/// the rate, so the base and its logarithm are formed once, then the factor of each year
+/// fraction (SPEC-0015 R5, rules 5 and 6). `each` receives the flow, its time and its
+/// factor, in the order of the flows. `tvm.xnpv` and the function of the solver of
+/// `tvm.xirr` both walk the flows this way (R10).
+fn for_each_dated_flow(
+    rate: Decimal,
+    c: Compounding,
+    flows: &[DatedCashFlow],
+    ts: &[Decimal],
+    mut each: impl FnMut(&DatedCashFlow, Decimal, &CompoundingFactor) -> Result<()>,
+) -> Result<()> {
+    let basis = Basis::new(rate, c.per_year())?;
+    for (f, t) in flows.iter().zip(ts) {
+        each(f, *t, &basis.factor(*t)?)?;
+    }
+    Ok(())
+}
+
+/// XNPV at `rate` from the shared function, and `Σ t · PV_t` when `slope` is asked for.
+fn dated_sum(
+    rate: Decimal,
+    c: Compounding,
+    flows: &[DatedCashFlow],
+    ts: &[Decimal],
+    slope: bool,
+) -> Result<PresentValueSum> {
+    let mut sum = PresentValueSum::default();
+    for_each_dated_flow(rate, c, flows, ts, |f, t, factor| {
+        sum.add(shared::value(f.amount, factor)?, t, slope, "xnpv")
+    })?;
+    Ok(sum)
+}
+
+/// The function the solver of `tvm.xirr` sets to zero: the XNPV of `tvm.xnpv`, the same
+/// number.
 fn dated_npv(
     rate: Decimal,
     c: Compounding,
     flows: &[DatedCashFlow],
     ts: &[Decimal],
 ) -> Result<Decimal> {
-    let mut total = Decimal::ZERO;
-    for (f, t) in flows.iter().zip(ts) {
-        let pv = f
-            .amount
-            .checked_mul(rates::discount_factor(rate, c, *t)?)
-            .ok_or(FairmarkError::Overflow("xnpv"))?;
-        total = total
-            .checked_add(pv)
-            .ok_or(FairmarkError::Overflow("xnpv"))?;
-    }
-    Ok(total)
+    dated_sum(rate, c, flows, ts, false).map(|sum| sum.total)
 }
 
-fn dated_npv_derivative(
+/// The XNPV and its slope in the rate: `−Σ t · PV_t / (1 + r / m)`, or `−Σ t · PV_t` with
+/// continuous compounding, for Newton's method.
+fn dated_npv_and_slope(
     rate: Decimal,
     c: Compounding,
     flows: &[DatedCashFlow],
     ts: &[Decimal],
-) -> Result<Decimal> {
-    let mut total = Decimal::ZERO;
-    for (f, t) in flows.iter().zip(ts) {
-        let d = f
-            .amount
-            .checked_mul(rates::discount_factor_derivative(rate, c, *t)?)
-            .ok_or(FairmarkError::Overflow("xnpv derivative"))?;
-        total = total
-            .checked_add(d)
-            .ok_or(FairmarkError::Overflow("xnpv derivative"))?;
-    }
-    Ok(total)
+) -> Result<(Decimal, Decimal)> {
+    let sum = dated_sum(rate, c, flows, ts, true)?;
+    let base = match c.per_year() {
+        Some(m) => shared::period_base(rate, m)?,
+        None => Decimal::ONE,
+    };
+    Ok((sum.total, sum.slope(base)?))
 }
 
 /// Amounts in time order, netting flows that fall at the same time `t`. Under 30/360 two
@@ -960,15 +1009,26 @@ fn net_by_time(flows: &[DatedCashFlow], ts: &[Decimal]) -> Result<Vec<Decimal>> 
     Ok(out.into_iter().map(|(_, a)| a).collect())
 }
 
-/// The discount factor written out with the numbers substituted.
-fn discount_formula(rate: Decimal, c: Compounding, t: Decimal) -> String {
+/// The compounding factor of a time `t` as the formula of a method writes it, with the
+/// numbers substituted: `(1 + r)^t`, `(1 + r / m)^(m × t)` or `e^(r × t)`. The divisor of a
+/// present value of `tvm.npv` and `tvm.xnpv` (SPEC-0015 R9).
+fn dated_divisor(rate: Decimal, c: Compounding, t: Decimal) -> String {
     match c.per_year() {
-        Some(1) => format!("1 / (1 + {rate})^{t}", rate = text(rate), t = text(t)),
+        Some(1) => format!("(1 + {rate})^{t}", rate = text(rate), t = text(t)),
         Some(m) => format!(
-            "1 / (1 + {rate} / {m})^({m} × {t})",
+            "(1 + {rate} / {m})^({m} × {t})",
             rate = text(rate),
             t = text(t)
         ),
+        None => format!("e^({rate} × {t})", rate = text(rate), t = text(t)),
+    }
+}
+
+/// The discount factor written out with the numbers substituted: `1 / ` the divisor, or
+/// `e^(−r × t)` with continuous compounding.
+fn discount_formula(rate: Decimal, c: Compounding, t: Decimal) -> String {
+    match c.per_year() {
+        Some(_) => format!("1 / {}", dated_divisor(rate, c, t)),
         None => format!("e^(−{rate} × {t})", rate = text(rate), t = text(t)),
     }
 }
@@ -1011,25 +1071,23 @@ fn check_xnpv(input: &XnpvInput) -> Result<()> {
     let (dc, c) = dated_conventions(&mut ex, input.day_count, input.compounding);
     let mut found = Found::new();
     found.check(time_axis(&input.cash_flows, input.valuation_date, dc).map(|_| ()));
-    found.check(
-        rates::discount_factor(input.rate, c, Decimal::ZERO)
-            .map(|_| ())
-            .map_err(|e| {
-                // The domain of the rate depends on its compounding (a continuous rate may be
-                // -2), given or annual by default; a default is read, never named.
-                with_compounding(
-                    rate_field("/rate", c.per_year())(e),
-                    "/rate",
-                    input.compounding,
-                )
-            }),
-    );
+    found.check(rates::check_rate(input.rate, c).map_err(|e| {
+        // The domain of the rate depends on its compounding (a continuous rate may be
+        // -2), given or annual by default; a default is read, never named.
+        with_compounding(
+            rate_field("/rate", c.per_year())(e),
+            "/rate",
+            input.compounding,
+        )
+    }));
     found.finish()
 }
 
 pub fn xnpv(input: &XnpvInput) -> Result<(XnpvOutput, Explain)> {
-    let mut ex =
-        Explain::new("XNPV = Σ CF_j × DF(r, t_j), t_j = year fraction(valuation date, d_j)");
+    let mut ex = Explain::new(
+        "XNPV = Σ CF_j / (1 + r/m)^(m t_j), or Σ CF_j / e^(r t_j) with continuous compounding, \
+         t_j = year fraction(valuation date, d_j); DF_j = 1 / (1 + r/m)^(m t_j)",
+    );
     let (dc, c) = dated_conventions(&mut ex, input.day_count, input.compounding);
     check_xnpv(input)?;
     let axis = Some(time_axis(&input.cash_flows, input.valuation_date, dc)?);
@@ -1043,33 +1101,39 @@ pub fn xnpv(input: &XnpvInput) -> Result<(XnpvOutput, Explain)> {
         ),
     });
     let mut flows = Vec::with_capacity(ts.len());
-    for ((f, t), yf_formula) in input.cash_flows.iter().zip(ts).zip(&axis.formulas) {
-        ex.step(format!("Year fraction, {}", f.date), yf_formula.clone(), *t);
-        let df =
-            rates::discount_factor(input.rate, c, *t).map_err(rate_field("/rate", c.per_year()))?;
-        ex.step(
-            format!("Discount factor, {}", f.date),
-            discount_formula(input.rate, c, *t),
-            df,
-        );
-        let pv = num::mul(f.amount, df)?;
-        ex.step(
-            format!("Present value, {}", f.date),
-            format!("{} × {df}", text(f.amount), df = text(df)),
-            pv,
-        );
+    let mut formulas = axis.formulas.iter();
+    let mut sum = PresentValueSum::default();
+    let mut used = BuildingBlocks::default();
+    for_each_dated_flow(input.rate, c, &input.cash_flows, ts, |f, t, factor| {
+        let yf_formula = formulas.next().ok_or(FairmarkError::Internal(
+            "a year fraction without its formula",
+        ))?;
+        ex.step(format!("Year fraction, {}", f.date), yf_formula.clone(), t);
+        // The discount factor and the present value are two values of one factor, each
+        // rounded once (SPEC-0015 R8, R9): the present value is never the amount times the
+        // rounded discount factor.
+        let df = shared::discount_factor(factor)?;
+        let df = shared::Reported {
+            formula: discount_formula(input.rate, c, t),
+            ..df
+        };
+        shared::step(&mut ex, format!("Discount factor, {}", f.date), &df);
+        let pv = shared::present_value_over(f.amount, factor, dated_divisor(input.rate, c, t))?;
+        shared::step(&mut ex, format!("Present value, {}", f.date), &pv);
+        used = used.and(shared::blocks(factor));
+        sum.add(pv.value, t, false, "xnpv")?;
         flows.push(DatedFlowValue {
             date: f.date,
-            year_fraction: *t,
-            discount_factor: df,
-            present_value: pv,
+            year_fraction: t,
+            discount_factor: df.value,
+            present_value: pv.value,
         });
-    }
-    let total = flows
-        .iter()
-        .try_fold(Decimal::ZERO, |acc, f| acc.checked_add(f.present_value))
-        .ok_or(FairmarkError::Overflow("xnpv"))?;
+        Ok(())
+    })
+    .map_err(rate_field("/rate", c.per_year()))?;
+    let total = sum.total;
     ex.step("Net present value", "Σ present values", total);
+    used.report(&mut ex);
     Ok((
         XnpvOutput {
             xnpv: total,
@@ -1165,7 +1229,10 @@ pub fn xirr(input: &XirrInput) -> Result<(XirrOutput, Explain)> {
         netted,
         guess: checked_guess,
     } = check_xirr(input)?;
-    let mut ex = Explain::new("find r such that Σ CF_j × DF(r, t_j) = 0");
+    let mut ex = Explain::new(
+        "find r such that Σ CF_j / (1 + r/m)^(m t_j) = 0, or Σ CF_j / e^(r t_j) = 0 with \
+         continuous compounding",
+    );
     let (_, c) = dated_conventions(&mut ex, input.day_count, input.compounding);
     let (v, ts) = (axis.valuation_date, axis.times.clone());
     for ((f, t), formula) in flows.iter().zip(&ts).zip(&axis.formulas) {
@@ -1183,7 +1250,7 @@ pub fn xirr(input: &XirrInput) -> Result<(XirrOutput, Explain)> {
     let sol = solve_rate(
         "XIRR",
         |r| dated_npv(r, c, flows, &ts),
-        |r| dated_npv_derivative(r, c, flows, &ts),
+        |r| dated_npv_and_slope(r, c, flows, &ts),
         guess,
         c,
         sign_changes(netted.iter()),
@@ -1898,7 +1965,7 @@ impl Method for Npv {
     const TITLE: &'static str = "Net present value";
     const DESCRIPTION: &'static str =
         "Net present value of a cash flow series; the first flow is at t = 0.";
-    const VERSION: &'static str = "3";
+    const VERSION: &'static str = "4";
     type Input = NpvInput;
     type Output = NpvOutput;
 
@@ -1922,7 +1989,7 @@ impl Method for Irr {
         refuses inputs with more than one IRR.";
     // Version 3 (SPEC-0002 Decision of 2026-11-08, issue #190): a guess outside the rate
     // domain is refused with `FM-E003` instead of being ignored.
-    const VERSION: &'static str = "4";
+    const VERSION: &'static str = "5";
     type Input = IrrInput;
     type Output = IrrOutput;
 
@@ -1944,7 +2011,7 @@ impl Method for PresentValue {
     const DESCRIPTION: &'static str =
         "Present value of periodic flows for periods 1..n with one rate or one rate per period, \
         at end, mid or beginning of period. Returns every discount factor.";
-    const VERSION: &'static str = "2";
+    const VERSION: &'static str = "3";
     type Input = PresentValueInput;
     type Output = PresentValueOutput;
 
@@ -1966,7 +2033,7 @@ impl Method for Xnpv {
     const DESCRIPTION: &'static str =
         "Present value of dated flows at a valuation date, with explicit day count and \
         compounding (defaults as in ECMA-376 XNPV).";
-    const VERSION: &'static str = "2";
+    const VERSION: &'static str = "3";
     type Input = XnpvInput;
     type Output = XnpvOutput;
 
@@ -1990,7 +2057,7 @@ impl Method for Xirr {
         inputs with more than one rate.";
     // Version 2 (SPEC-0002 Decision of 2026-11-08, issue #190): a guess outside the rate
     // domain is refused with `FM-E003` instead of being ignored.
-    const VERSION: &'static str = "3";
+    const VERSION: &'static str = "4";
     type Input = XirrInput;
     type Output = XirrOutput;
 
@@ -2093,6 +2160,8 @@ impl Method for Perpetuity {
 mod tests {
     use super::*;
     use rust_decimal::prelude::FromStr;
+    // The references of the tests below are written with the library powers.
+    use rust_decimal::MathematicalOps;
 
     fn d(s: &str) -> Decimal {
         Decimal::from_str(s).unwrap()
@@ -2692,10 +2761,11 @@ mod tests {
         }
     }
 
-    /// The guess check is a contract change: new method versions (ADR 0009).
+    /// The guess check is a contract change: new method versions (ADR 0009), 4 and 3; the
+    /// present values of SPEC-0015 (R3, R10) moved them again, to 5 and 4 (task T10).
     #[test]
     fn the_guess_check_is_a_new_method_version() {
-        assert_eq!((Irr::VERSION, Xirr::VERSION), ("4", "3"));
+        assert_eq!((Irr::VERSION, Xirr::VERSION), ("5", "4"));
     }
 
     /// Issue #190: a guess outside the domain of the rate is refused before iterating, with
@@ -2810,8 +2880,7 @@ mod tests {
     fn newton_to(root: &str, compounding: Compounding) -> Option<(Decimal, u32)> {
         let root = d(root);
         newton(
-            &|r: Decimal| Ok(r - root),
-            &|_: Decimal| Ok(Decimal::ONE),
+            &|r: Decimal| Ok((r - root, Decimal::ONE)),
             Decimal::ZERO,
             compounding,
             None,

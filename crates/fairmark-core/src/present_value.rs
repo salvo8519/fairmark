@@ -37,10 +37,10 @@ use rust_decimal::Decimal;
 use crate::error::{base_below_precision, FairmarkError, Reason, Result};
 use crate::explain::Explain;
 use crate::num::text;
-use crate::rates::Compounding;
+use crate::rates::{BuildingBlocks, Compounding};
 use crate::wide::Rounded;
 
-// `Annuity` and `Basis` are the entries of tasks T10 to T13; nothing here names them yet.
+// `Annuity` is the entry of tasks T12 and T13; nothing here names it yet.
 #[allow(unused_imports)]
 pub(crate) use arithmetic::{
     Annuity, Basis, CompoundingFactor, Description, Outcome, PowerOfBase, Refused,
@@ -147,17 +147,39 @@ pub(crate) fn value(amount: Decimal, factor: &CompoundingFactor) -> Result<Decim
 /// The present value of `amount`: the amount divided by its compounding factor, rounded
 /// once, with the text of the division.
 pub(crate) fn present_value(amount: Decimal, factor: &CompoundingFactor) -> Result<Reported> {
+    present_value_over(amount, factor, factor_text(&factor.description()))
+}
+
+/// [`present_value`] with the divisor written as the formula of the method writes it,
+/// `divisor` with the numbers substituted: `(1 + r)^t` at every `t` of `tvm.npv`, the year
+/// fraction of `tvm.xnpv`. The same number as [`present_value`] and [`value`]; only the text
+/// differs (SPEC-0015 R9).
+pub(crate) fn present_value_over(
+    amount: Decimal,
+    factor: &CompoundingFactor,
+    divisor: String,
+) -> Result<Reported> {
     let (value, below_precision) =
         settled(arithmetic::present_value(amount, factor), "present value")?;
     Ok(Reported {
         value,
-        formula: format!(
-            "{amount} / {}",
-            factor_text(&factor.description()),
-            amount = text(amount)
-        ),
+        formula: format!("{amount} / {divisor}", amount = text(amount)),
         below_precision,
     })
+}
+
+/// The building blocks a value of `factor` uses, for `explain.conventions`: a product of
+/// period bases or a half period is computed exactly and rounded once (classes 1 and 2); a
+/// fractional time and continuous compounding are series (class 3).
+pub(crate) fn blocks(factor: &CompoundingFactor) -> BuildingBlocks {
+    let series = matches!(
+        factor.description(),
+        Description::FractionalPower { .. } | Description::Continuous { .. }
+    );
+    BuildingBlocks {
+        exact: !series,
+        series,
+    }
 }
 
 /// The discount factor of `factor`: the present value of 1 (rule 4).

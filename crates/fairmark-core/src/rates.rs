@@ -101,6 +101,17 @@ pub(crate) fn in_domain(rate: Decimal, compounding: Compounding) -> bool {
     crate::present_value::in_domain(rate, compounding)
 }
 
+/// The input check of a rate with its compounding, without computing a factor: `FM-E003`
+/// outside its domain (SPEC-0015 R1, decided by [`in_domain`] inside the base), `FM-E008` at
+/// the rate when its base `1 + rate / m` is below the precision of a decimal (R2). A
+/// continuous rate has no bound. The caller names the field (`error::rate_field`).
+pub(crate) fn check_rate(rate: Decimal, compounding: Compounding) -> Result<()> {
+    match compounding.per_year() {
+        Some(m) => period_base(rate, m).map(|_| ()),
+        None => Ok(()),
+    }
+}
+
 /// The building blocks of `wide.rs` that a result used, for its conventions (constitution
 /// II): each kind of arithmetic that changes a number is stated once, in the words of
 /// `wide.rs`.
@@ -448,14 +459,12 @@ pub struct ConvertOutput {
 }
 
 /// The input check of `convert`, without computing: the rate within the domain of its
-/// compounding (the growth over no time, which raises the same error as over one year).
+/// compounding, with a base a decimal holds ([`check_rate`]).
 fn check_convert(input: &ConvertInput) -> Result<()> {
-    growth_factor(input.rate, input.from, Decimal::ZERO)
-        .map(|_| ())
-        .map_err(|e| {
-            // The domain of the rate depends on its compounding (a continuous rate may be -2).
-            rate_field("/rate", input.from.per_year())(e).between(["/rate", "/from"])
-        })
+    check_rate(input.rate, input.from).map_err(|e| {
+        // The domain of the rate depends on its compounding (a continuous rate may be -2).
+        rate_field("/rate", input.from.per_year())(e).between(["/rate", "/from"])
+    })
 }
 
 pub fn convert(input: &ConvertInput) -> Result<(ConvertOutput, Explain)> {

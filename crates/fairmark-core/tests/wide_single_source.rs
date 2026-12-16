@@ -40,12 +40,7 @@ const EXEMPT_FILES: [(&str, &str); 4] = [
 
 /// Functions that still call `rust_decimal`, by file, with the task of SPEC-0015 that moves
 /// them (the list of task T7c, `golden-impact.md`, "Callers of decision D13").
-const NOT_YET_MIGRATED: [(&str, &str, &str); 3] = [
-    (
-        "tvm.rs",
-        "period_discount_factors",
-        "T10: the curve of the shared function",
-    ),
+const NOT_YET_MIGRATED: [(&str, &str, &str); 2] = [
     (
         "dcf/engine.rs",
         "run_pass",

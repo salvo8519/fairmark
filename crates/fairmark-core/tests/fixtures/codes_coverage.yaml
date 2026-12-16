@@ -5,7 +5,7 @@
 - {method: tvm.npv, code: FM-E003, why: a rate of -100%, input: {rate: '-1', cash_flows: ['-100', '60']}}
 - {method: tvm.irr, code: FM-E002, why: an empty cash flow series, input: {cash_flows: []}}
 - {method: tvm.irr, code: FM-E003, why: a guess of -100%, input: {cash_flows: ['-100', '110'], guess: '-1'}}
-- {method: tvm.irr, code: FM-E005, why: a rate beyond the grid that Newton does not reach, input: {cash_flows: ['-1', '1000000000000000']}}
+- {method: tvm.irr, code: FM-E005, why: a rate below the grid from which Newton leaves the domain of the rate, input: {cash_flows: ['-100', '0.5']}}
 - {method: tvm.irr, code: FM-E006, why: no negative flow, input: {cash_flows: ['100', '110']}}
 - {method: tvm.xirr, code: FM-E002, why: an empty cash flow series, input: {cash_flows: []}}
 - {method: tvm.xirr, code: FM-E003, why: a guess of -100%, input: {cash_flows: [{date: '2024-01-01', amount: '-100'}, {date: '2025-01-01', amount: '110'}], guess: '-1'}}

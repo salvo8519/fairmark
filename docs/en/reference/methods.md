@@ -74,7 +74,7 @@ Converts a nominal rate to a real rate, or the reverse, with the exact Fisher re
 
 ## `tvm.npv`
 
-**Net present value** · method version 3 · status available · tool `fairmark_tvm_npv`
+**Net present value** · method version 4 · status available · tool `fairmark_tvm_npv`
 
 Net present value of a cash flow series; the first flow is at t = 0.
 
@@ -85,7 +85,7 @@ Net present value of a cash flow series; the first flow is at t = 0.
 
 ## `tvm.present_value`
 
-**Present value with a constant or time-varying rate** · method version 2 · status available · tool `fairmark_tvm_present_value`
+**Present value with a constant or time-varying rate** · method version 3 · status available · tool `fairmark_tvm_present_value`
 
 Present value of periodic flows for periods 1..n with one rate or one rate per period, at end, mid or beginning of period. Returns every discount factor.
 
@@ -98,7 +98,7 @@ Present value of periodic flows for periods 1..n with one rate or one rate per p
 
 ## `tvm.xnpv`
 
-**Net present value of dated cash flows (XNPV)** · method version 2 · status available · tool `fairmark_tvm_xnpv`
+**Net present value of dated cash flows (XNPV)** · method version 3 · status available · tool `fairmark_tvm_xnpv`
 
 Present value of dated flows at a valuation date, with explicit day count and compounding (defaults as in ECMA-376 XNPV).
 
@@ -112,7 +112,7 @@ Present value of dated flows at a valuation date, with explicit day count and co
 
 ## `tvm.irr`
 
-**Internal rate of return** · method version 4 · status available · tool `fairmark_tvm_irr`
+**Internal rate of return** · method version 5 · status available · tool `fairmark_tvm_irr`
 
 Rate at which the NPV of a periodic cash flow series is zero, solved deterministically; refuses inputs with more than one IRR.
 
@@ -123,7 +123,7 @@ Rate at which the NPV of a periodic cash flow series is zero, solved determinist
 
 ## `tvm.xirr`
 
-**Internal rate of return of dated cash flows (XIRR)** · method version 3 · status available · tool `fairmark_tvm_xirr`
+**Internal rate of return of dated cash flows (XIRR)** · method version 4 · status available · tool `fairmark_tvm_xirr`
 
 Annual rate at which the XNPV of dated flows is zero, solved deterministically; refuses inputs with more than one rate.
 
