@@ -82,7 +82,9 @@ golden cases and acceptance tests of every requirement.
   perpetuity has no power. They keep their versions unless the plan routes them through the shared
   function with a change of result (then they are added here first). Amended on 2026-12-13 by
   decision D13: `tvm.mirr` computes a root with `ln` and `exp` and is a candidate to move to
-  the wide arithmetic, with the other methods that task T7c lists.
+  the wide arithmetic, with the other methods that task T7c lists. Note (2026-12-16): T8g
+  moved `tvm.mirr`, `loans.number_of_instalments` and `series.project` to version 3
+  (decision D15); `series.project` still does no discounting, its powers and roots moved.
 - `dcf.free_cash_flows`, `series.project`, `coc.*`, `ratios.*` other than `ratios.debt_service`: no
   discounting.
 - `analysis.*`: they run methods by id and keep their versions (decision D4).
@@ -262,17 +264,21 @@ whether or not an existing golden case moves.
 | `ratios.debt_service` | 4 | 5 | R5: present value of CFADS by division | numerical |
 | `loans.instalment` | 2 | 3 | R5 (present value of the balloon), R12 (annuity factor at negative rates) | numerical |
 | `loans.amortisation_schedule` | 2 | 3 | as `loans.instalment` (same level instalment) | numerical |
-| `loans.number_of_instalments` | 2 | 2 | R1, R2, R4 only: error report | none |
+| `loans.number_of_instalments` | 2 | 3 | D13, D15: the logarithm of `ln(1 + x) / x` moves to the wide arithmetic; R5: the division `P / (1 + i)` through the shared function; R1, R2, R4 for its error report (T8f: 3 values moved) | numerical |
 | `rates.convert` | 2 | 3 | R4: a boundary rate becomes an error (decision D3) | contract |
-| `tvm.mirr`, `tvm.perpetuity`, `rates.real_nominal` | 2 | 2 | no change (see Scope) | none |
+| `tvm.mirr` | 2 | 3 | D13, D15: the root `ratio^(1/n)` moves to the wide arithmetic, its present values and compounded values to the shared function (T8f: 3 values moved) | numerical |
+| `series.project` | 2 | 3 | D13, D15: the whole powers and the conversion `CompoundRoot` move to the wide arithmetic (T8f: 136 values moved) | numerical |
+| `tvm.perpetuity`, `rates.real_nominal` | 2 | 2 | no change (see Scope) | none |
 
-Fifteen methods move one version each, `rates.convert` (decision D3) and `tv.compare` (decision
-D5) included, plus the methods of decision D13, to be listed: task T7c lists from the code every
-caller of a power, a logarithm or an exponential outside this table (candidates: `tvm.mirr`,
-`loans.number_of_instalments`, `series.project`), and the rows are added here after the
-maintainer has seen the list. The plan confirms each row
+Eighteen methods move one version each: the fifteen of the first rows, `rates.convert`
+(decision D3) and `tv.compare` (decision D5) included, and the three methods of decision D13
+that the maintainer approved (decision D15). The plan confirms each row
 from the call graph of the shared function, `tvm::newton`, `rates::period_base` and
 `tvm::annuity_factor`, before any code is written.
+Note (2026-12-16): the table listed `loans.number_of_instalments` and `tvm.mirr` as 2 to 2 and
+left out `series.project` until task T8g. T7c listed the three callers, T8f measured a moved
+digit in each, and T8g moved all three to version 3 (decision D15); the rows and the count
+(eighteen, earlier "fifteen" and "seventeen") are updated here to agree.
 
 ## Conventions and parameters
 | Convention | Options | Default | Source |
@@ -548,7 +554,8 @@ form written out.
 Answers to the four open questions of the plan.
 
 - **D5 — `tv.compare` moves from version 3 to 4.** It runs `tv.limited_horizon` and pins its
-  version, so it moves with it (R15, version table: fifteen methods).
+  version, so it moves with it (R15, version table: fifteen methods; eighteen with the methods
+  of decision D15, note of 2026-12-16 under the version table).
 - **D6 — Inputs to change of an `out_of_range` entry: a dedicated field.** Not `missing_any_of`
   and not the reason text alone: one name, one meaning (constitution IX). The field is
   `inputs_to_change_pointers` (R14), present only on an entry it applies to.
@@ -597,6 +604,8 @@ Answers to the four open questions of the plan.
   version 2 to 3 and `tvm.mirr` from 2 to 3: their logarithm, exponential and root move to the
   one wide implementation. `series.project` uses the same powers on exact bases: it moves from
   version 2 to 3 only if T8f shows a moved digit. Seventeen methods change version.
+  Note (2026-12-16): T8f moved 136 values of `series.project`, so T8g moved it to version 3
+  with the other two: eighteen methods change version (version table).
 - **D16 — The whole annuity factor and the accumulation are computed exactly** (question Q6 of
   the plan, option (a)): one rational expression in the wide arithmetic, rounded once. The
   direct sum, its threshold and its explain step are removed from `tvm.annuity`,

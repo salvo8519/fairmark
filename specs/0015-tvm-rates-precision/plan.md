@@ -50,7 +50,7 @@ Order of work on the branch, six steps:
 6. **Verification (T18 to T20).** Gate, review, audit.
 
 The pull request of #475 is separate because the text rule concerns every method and moves no
-number, no schema and no version (ADR 0019 C7): mixed with fifteen numerical bumps, a reviewer
+number, no schema and no version (ADR 0019 C7): mixed with eighteen numerical bumps, a reviewer
 could not tell a changed text from a changed number. This branch needs it first because its
 tests assert canonical text and its explain steps are written through the one formatter.
 
@@ -103,7 +103,7 @@ of decision D13" of `golden-impact.md`.
 | `checked_powi` | `series.rs:383`, `397` | `Exact::powi`, rounded once (1) | `series.project` | decision D15 |
 | `sqrt` | `tvm.rs:634`, `dcf/engine.rs:2262`, `dcf/terminal.rs:1233` | `Exact::sqrt` with the factor of class 1 (2) | `tvm.present_value`, `dcf.fcff`, `dcf.fcfe` | yes |
 
-Result of T7c: no method outside the fifteen of the table and the three of decision D15
+Result of T7c: no method outside the fifteen of the table (before decision D15) and the three of decision D15
 (`tvm.mirr`, `loans.number_of_instalments`, `series.project`) has such a call in its
 calculation path. Two points differ from what this plan had read:
 
@@ -478,11 +478,14 @@ bump writes `schemas/<method>/v<N+1>.json` and `v<N+1>.output.json` with `uv run
 | `tv.compare` | 3 to 4 (decision D5) | T13 | unchanged | unchanged |
 | `tvm.mirr` | 2 to 3 (decisions D13 and D15) | T8g | unchanged | unchanged |
 | `loans.number_of_instalments` | 2 to 3 (decisions D13 and D15) | T8g | unchanged | unchanged |
-| `series.project` | 2 to 3, only if T8f shows a moved digit (decision D15; T7c expects one for the conversion `CompoundRoot`) | T8g | unchanged | unchanged |
+| `series.project` | 2 to 3 (decision D15; T8f moved 136 of its values) | T8g | unchanged | unchanged |
 
-Fifteen methods, plus the methods of decisions D13 and D15: seventeen, or eighteen with
-`series.project`. Not bumped: `tvm.perpetuity`, `rates.real_nominal`, `analysis.*` (decision
-D4), and `series.project` if T8f moves none of its digits. No method and no envelope version moves for the canonical text (ADR 0019 C7).
+Fifteen methods, plus the three methods of decisions D13 and D15: eighteen. Not bumped:
+`tvm.perpetuity`, `rates.real_nominal`, `analysis.*` (decision D4). No method and no envelope
+version moves for the canonical text (ADR 0019 C7).
+Note (2026-12-16): this paragraph read "seventeen, or eighteen with `series.project`" until
+T8f moved digits of `series.project` and T8g bumped it; the spec's version table now holds the
+three rows of decision D15.
 Earlier snapshots are never edited. Golden files hold no method version, so a bump alone edits
 no golden file.
 
@@ -648,7 +651,7 @@ regression and are shown to fail on a mutation of the power, not on the baseline
 | AC13, AC14 | seeded property for R12 over negative rates and $\lvert r - g \rvert$ around the direct-sum rule | `python/tests/test_reference_present_value.py` |
 | AC15 | `FM-E008` report of R13 for `tvm.annuity` (present value beyond the range), `tvm.future_value`, `tv.limited_horizon` | `crates/fairmark-core/tests/error_reports.rs` |
 | AC16 | the `not_computed` entry with `inputs_to_change_pointers`, the convention line, `null`, no error; the entry nested by an analysis, its pointers under `/base_input`; an entry of another reason code has no such key | `crates/fairmark-core/tests/diagnostics.rs` |
-| AC17 | `schemas/index.json`: one new version for each of the fifteen methods of the table and for each method of D13 once listed, none for the others; envelope still 2 with five reason codes and the new property outside `required` | `scripts/schema_snapshots.py --check` and `--diff-against`, plus a test in `registry.rs` |
+| AC17 | `schemas/index.json`: one new version for each of the eighteen methods of the version table (the three of decision D15 included), none for the others; envelope still 2 with five reason codes and the new property outside `required` | `scripts/schema_snapshots.py --check` and `--diff-against`, plus a test in `registry.rs` |
 
 **The trend limit of AC8, confirmed.** The test
 `test_ac8_signed_errors_at_a_negative_rate_do_not_grow_with_t` compares the mean signed
@@ -713,7 +716,7 @@ Existing tests that must be updated with the code, not before:
   the tight one. T1 finds it before anything else is written. The answer is never an edit by a
   subagent: the orchestrator asks the maintainer for the named files.
 - **More last digits move than T1 measured.** Every value becomes the correctly rounded one, in
-  the fifteen methods and in those of D13. T8f repeats T1 on the building blocks before any
+  the eighteen methods of the version table. T8f repeats T1 on the building blocks before any
   method is changed; gate G1 applies.
 - **Cost at long horizons.** The exact integers of class 1 grow with the horizon, and the
   solver evaluates the sum on 77 grid points and up to 200 iterations. The check is
@@ -750,7 +753,7 @@ they are decisions D5 to D14 of the spec.
 
 | Question | Decision | Where it is applied |
 | --- | --- | --- |
-| Q1, `tv.compare` missing from the version table | D5: `tv.compare` moves from 3 to 4; fifteen methods | spec R15 and version table; "Schema changes"; T13 |
+| Q1, `tv.compare` missing from the version table | D5: `tv.compare` moves from 3 to 4; fifteen methods (eighteen with decision D15, note of 2026-12-16) | spec R15 and version table; "Schema changes"; T13 |
 | Q2, where an `out_of_range` entry names the inputs to change | D6: a new dedicated field, not `missing_any_of`, not the text alone. This plan had recommended `missing_any_of`; that recommendation is withdrawn, and its remark that a new field would touch 25 golden files was wrong: the runners assert named sub-pointers only | spec R14, AC16; section D; "Envelope (decision D6)"; T7, T12 |
 | Q3, R8 and the 28th decimal place | D7: one unit of the last representable digit of the value | spec R8, AC10; rule 4 of section B; T4, T7b, T14 |
 | Q4, R6 for fractional times and continuous compounding | D8: measured in T4, stated on the methodology pages; amended with ADR 0019: the measurement checks the guarantee of class 3, it does not define the promise, and it is run again after the wide arithmetic | spec R6, AC8; T7b, T14 |

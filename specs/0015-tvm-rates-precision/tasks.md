@@ -41,9 +41,9 @@ Gates:
 - **G3, snapshots.** Earlier snapshots are never edited. Each bump is made once, in the task
   named below, with `uv run just generate` and the trailer
   `Numerical-change: <method> v<N> -> v<N+1>` in that commit.
-- **G4, the methods of decision D13.** No method outside the fifteen of the version table is
-  touched before the orchestrator has shown the list of T7c to the maintainer. T8g changes only
-  the methods on the list the maintainer has seen.
+- **G4, the methods of decision D13.** No method outside the fifteen of the version table (as it
+  stood before decision D15) is touched before the orchestrator has shown the list of T7c to
+  the maintainer. T8g changes only the methods on the list the maintainer has seen.
 - **G5, lifted.** Q6 was answered on 2026-12-13 (decision D16, the whole annuity factor is
   exact); the list of T7c was shown and approved the same day (decision D15).
 - **G6, cost.** If the budget of `analysis_budget.rs` cannot be met by T8e, work stops and the
@@ -416,6 +416,11 @@ first by the `test-engineer` and failing, then the code. Each task from T8g on e
   `golden-impact.md` (the known gap of the plan); `rates.convert` is version 3 with its
   snapshots and the trailer `Numerical-change: rates.convert v2 -> v3`; `tvm.xirr` is not
   bumped yet.
+  Note (2026-12-16): T8g already moved the continuous growth and discount factors to
+  `wide::exp` and `equivalent_rate` to `wide::ln` and `rates::rate_from_growth`, because
+  `series.project` and the loans moved in that task (R15). T9 does not repeat them: what it
+  changes in `rates.rs` is the domain (R1), the base of a compounded rate (R2) and the growth of
+  a conversion (R4).
 - [ ] T10 Present values of `tvm` through the shared function [R5 to R10; AC4, AC6 to AC9, AC11,
   AC12].
   Files: `crates/fairmark-core/src/tvm.rs` (`npv`, `npv_raw`, `check_npv`, `present_value`,
@@ -427,6 +432,9 @@ first by the `test-engineer` and failing, then the code. Each task from T8g on e
   discount factor of `tvm.present_value` equals the 50-digit reference at its last digit;
   versions `tvm.npv` 4, `tvm.present_value` 3, `tvm.xnpv` 3, `tvm.irr` 5, `tvm.xirr` 4, with
   one trailer each.
+  Note (2026-12-16): the continuous discount factor `e^(−r t)` of `rates::discount_factor` is
+  `wide::exp` since T8g; T10 does not repeat it and routes the present values through the
+  shared function.
 - [ ] T11 DCF engine and debt service through the shared function [R5, R6; AC6, AC7]. After T10.
   Files: `crates/fairmark-core/src/dcf/engine.rs`, `crates/fairmark-core/src/dcf/terminal.rs`,
   `crates/fairmark-core/src/dcf/fcff.rs`, `crates/fairmark-core/src/dcf/fcfe.rs`,
@@ -475,7 +483,10 @@ first by the `test-engineer` and failing, then the code. Each task from T8g on e
   its only exceptions (and `tvm.mirr` only if the list of T7c left it out); the source test of
   T8e has no exception left; versions `tv.limited_horizon` 3, `tv.compare` 4,
   `loans.instalment` 3, `loans.amortisation_schedule` 3, with one trailer each;
-  `schemas/index.json` matches AC17 with the fifteen methods and those of D13.
+  `schemas/index.json` matches AC17 with the eighteen methods of the version table.
+  Note (2026-12-16): the division `P / (1 + i)` of `loans.number_of_instalments` goes through
+  the shared function since T8g, which moved the method to version 3 (R15: one version carries
+  every change of the method). T13 neither repeats that division nor bumps that method again.
 
 ## Documentation
 - [ ] T14 Methodology pages [Documentation impact; R6, R8, R12, R19; D7, D8, D11]. Role:
