@@ -311,7 +311,10 @@ No new input parameter: every convention above is fixed and reported.
 ## Computability, defaults and checks
 Three outputs can be not computed: the future value of `tvm.annuity` (decision D1), the
 annual growth factor of `rates.convert` with the same compounding on both sides (decision
-D22) and a discount factor of `tvm.present_value` (decision D26).
+D22) and a discount factor of `tvm.present_value` (decision D26). Decision D27 adds the
+discount factors of `dcf.fcff`, `dcf.fcfe` and `tvm.xnpv`, the ratios of
+`ratios.debt_service` and the effective annual growth of `series.project`, each `null` with an
+`out_of_range` entry when beyond the decimal range.
 
 | Output | Inputs it needs | When an input is missing or the value cannot be held | Checks it takes part in |
 | --- | --- | --- | --- |
@@ -778,6 +781,45 @@ themselves.
   DCF engine, which shares the curve, keeps its report of today for a factor beyond the range;
   this decision does not change it.
 
+- **D27 — No `FM-E008` without a field in the methods of this spec** (2026-12-16, taken by
+  the orchestrator under the rule of decision D10). The last two cases of the defect of R13 and
+  R19, and every further path a scan of the version table found (rates near the lower bound
+  and up to the largest decimal, horizons of 10000 periods, amounts near 10^28), get the report
+  shape of R13, R19 and D26, with no new code. The rule: an amount beyond the decimal range is
+  `FM-E008` with `reason` `range` at the input that drives it, the other inputs given that set
+  its size in `pointers`, the limit in `expected` and a `fix` that names them; a discount
+  factor, a ratio or an effective growth that can be left out is `null`, listed in
+  `diagnostics.not_computed` with `out_of_range` and its inputs in `inputs_to_change_pointers`,
+  with one line of `explain.conventions` that counts them (decision D1). A field left to its
+  default is never named.
+  (1) `dcf.fcff` and `dcf.fcfe`: the split of D26. A discount factor of a period or of the
+  terminal value beyond the range while the present value fits is `null` (the period factor is
+  nullable in versions 5 and 3, unreleased), with the discount rate input given (`/wacc`,
+  `/cost_of_equity`, or the list of rates per period). A present value names the discount rate
+  first, then the input of its flow (`/stages/i/flows/j`, `/stages/i/lines/j`, `/stages/i`);
+  the present value of the explicit flows, the value of operations, the enterprise value and
+  the equity value name the discount rate, `/stages`, the terminal value when one is included
+  and the bridge lines given; a terminal technique names the terminal rate, then its own
+  fields at their place in the DCF input. Projected and built-up flows, the totals of the bridge
+  and the exact Fisher conversion name their inputs. This replaces the sentence of D26 that kept
+  the report of the DCF for a factor beyond the range.
+  (2) `loans.instalment` and `loans.amortisation_schedule`: an instalment, a row or a total
+  beyond the range is the report of R13 at `/principal`, with the rate fields,
+  `/number_of_instalments` and `/balloon_amount` when given; in a rounded schedule whose
+  unrounded twin fits, at `/rounding` first, since the rounding error compounds every period.
+  (3) From the scan, in the methods of the version table and of D15: `tvm.npv`, `tvm.xnpv`
+  (its discount factor nullable in version 3), `tvm.xirr` (the flows of one time netted),
+  `tvm.mirr`, `tvm.perpetuity`, `ratios.debt_service` (a ratio beyond the range is `null`),
+  `series.project` (an effective annual growth beyond the range is `null`), `rates.real_nominal`
+  and `loans.number_of_instalments`, whose exact number of periods beyond the range is the
+  existing refusal of more than 10000 instalments (`FM-E001` at `/instalment`, one condition,
+  one code). A rate whose base `1 + rate / m` exceeds the range is `FM-E008` at the rate field
+  (`RateLimit::BaseBeyondRange`, a new variant under the same code). The terminal value weight
+  of the DCF cannot exceed the range (its quotient is bounded by the 96-bit mantissa) and is
+  unchanged. Methods outside the version table that the scan found are listed in
+  `golden-impact.md` ("Decision D27") and are not changed. An error report change only: no
+  version moves beyond those of this branch.
+
 ## Open questions
 Q7 and Q8 were answered on 2026-12-16 by decisions D22 and D23; they are kept below as the
 record of the options.
@@ -835,3 +877,7 @@ record of the options.
   confirms the two choices of T13 and fixes its two open points (the balloon of a loan and a
   discount factor of `tvm.present_value` beyond the range) with the report shape of R13 and
   R19 and the partial result of D1; no requirement is added.
+- 2026-12-16: decision D27 recorded by the orchestrator under the maintainer's rule. It closes
+  the defect of an `FM-E008` without a field in the DCF and the loans and in every path the
+  scan of the version table found. Changed: the introduction of "Computability, defaults and
+  checks" (the outputs that can be not computed).

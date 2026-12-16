@@ -6076,3 +6076,67 @@ of the workspace and the Python suite pass; the one Python failure,
 `test_docs_sync.py::test_coverage_of_the_repository_passes`, is the version stated by the
 methodology pages, which T14 updates, and fails the same way without this change.
 
+
+## Decision D27, values beyond the range without a field
+
+Written by hand by the `core-engineer` on 2026-12-16; the same agent wrote the tests and the
+code. The independent check is the numerical audit of T20.
+
+### Gate G1
+
+On the engine of the D27 commit (`maturin develop --release`), `golden_impact.py compare`
+reports 700 golden files, 4,681 values moved against the baseline of T1, the same count as
+after D26: no golden value moves. The Rust golden runner (13 tests) and the Python golden
+runners (2,883 cases) pass.
+
+One golden file of `main` changes its error report, not its error:
+`tests/golden/series.project/error-overflow.yaml` (`base_value` 79228162514264337593543950335,
+growth 1, two periods). Before: `{"code": "FM-E008", "errors": ["FM-E008 - -"]}`, an
+`FM-E008` without a pointer. After: `{"code": "FM-E008", "errors": ["FM-E008 /base_value
+range"]}`, located at `/base_value` with `reason` `range`. The code is unchanged, the file
+asserts only `expect_error: FM-E008`, which still holds, and the file is not edited. The
+script lists it among the files that stop the work because it compares the whole report; the
+orchestrator cleared it on 2026-12-16 without an approval: the guard stops the work when a
+golden value or error code of `main` changes, and a report that gains a pointer under the same
+code is the purpose of D27, not a change of the golden case.
+
+### The scan
+
+A script outside the repository ran every golden input of a method with extreme values: each
+decimal leaf replaced in turn by rates near the lower bound (-0.99, -0.9999999999999999,
+-0.9999999999999999999999999999), large rates (0.5, 10, 1000000, the largest decimal), amounts
+near the range (±10^28, 5 × 10^28, ±79228162514264337593543950335, 10^-28), whole numbers by
+1000 and 10000, and the combinations of all rates, all amounts and 10000 periods. It reported
+every `FM-E008` whose report has no pointer. On the methods of the version table and of D15
+(45,452 runs) it now finds none; every path it found before is reproduced in
+`tests/range_reports.rs` and `tests/range_scan.rs`.
+
+### Methods outside the version table, listed and not changed
+
+Each still returns an `FM-E008` without a pointer for a value beyond the range (95,273 runs).
+One triggering input each, from the golden file named:
+
+| Method | Arithmetic | Triggering input |
+| --- | --- | --- |
+| `analysis.goal_seek` | subtraction | `dcf-implied-discount-rate`: `/target` -79228162514264337593543950335 |
+| `coc.beta_peers` | addition | `three-peers-mean-harris-pringle`: `/peers/0/debt_to_equity` at the largest decimal |
+| `coc.beta_peers` | multiplication | same file: `/debt_beta` 5 × 10^28 with the tax rates at 0.5 |
+| `coc.beta_relever` | addition, multiplication, subtraction | `/beta` at the largest decimal; `/beta` and `/debt_to_equity` 5 × 10^28; `/debt_beta` at minus the largest decimal |
+| `coc.cost_of_debt` | addition | `spread`: `/credit_spread` at the largest decimal |
+| `coc.cost_of_equity` | addition, multiplication | `/relever/unlevered_beta` at the largest decimal; `capm-basic`: `/equity_risk_premium` at the largest decimal |
+| `coc.wacc` | addition | `/pre_tax_cost_of_debt` and `/debt_to_equity` at the largest decimal |
+| `dcf.free_cash_flows` | addition, subtraction | `amounts-form-with-adjustments`: `/periods/0/depreciation_and_amortisation` at the largest decimal; `/periods/0/ebit` at minus it |
+| `ratios.capital_structure` | addition, division, subtraction | `/closing/equity` at the largest decimal; `/closing/equity` 10^-28; `/closing/net_financial_position/gross_debt` at minus the largest decimal |
+| `ratios.liquidity` | addition, division, subtraction | `/closing/current_assets` at the largest decimal; `/closing/current_liabilities` 10^-28; `/closing/current_assets` at minus it |
+| `ratios.profitability` | addition, division | `/closing/equity` at the largest decimal; `/income_statement/revenue` 10^-28 |
+| `ratios.working_capital` | addition, division, multiplication | `/closing/trade_receivables` at the largest decimal; `/income_statement/revenue` 10^-28; `/closing/trade_receivables` -10^28 |
+| `statements.reorganise` | addition, subtraction | `abridged-aggregates`: `/years/0/statutory/balance_sheet/subscribed_capital_unpaid` at the largest decimal; `.../equity/total` at minus it |
+| `tv.exit_multiple` | division, multiplication | `pbv-equity-basis`: `/metric_value` 10^-28; `/multiple` 5 × 10^28 |
+| `tv.gordon` | division, multiplication | `/next_flow` -10^28; `last-flow-grown`: `/last_flow` at the largest decimal |
+| `tv.h_model` | division, multiplication | `declining-growth`: `/last_flow` -10^28; `/last_flow` at the largest decimal |
+| `tv.liquidation` | addition | `separable-assets`: `/assets/0/value` at the largest decimal |
+| `tv.normalised_income` | division | `/income` 5 × 10^28 with `/capitalisation_rate` 0.5 |
+| `tv.value_driver` | division | `/nopat_next` -10^28 |
+
+Inside `dcf.fcff` and `dcf.fcfe` a terminal technique beyond the range is located at the fields
+of the DCF (D27); the methods above, run on their own, are not.

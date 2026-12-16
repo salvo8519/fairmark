@@ -628,6 +628,17 @@ first by the `test-engineer` and failing, then the code. Each task from T8g on e
   are nullable in `schemas/tvm.present_value/v3.output.json` (version 3, unreleased);
   `errors.md`, the catalogue entry of `FM-E008` and its Italian text are updated. Gate G1:
   `golden-impact.md`, "Decision D26".
+  Note (2026-12-16, decision D27): the last two cases of an `FM-E008` without a field, the DCF
+  and the amounts of the loans, and every further path of the scan of the version table, get
+  the report shape of R13, R19 and D26. Tests first (`tests/range_reports.rs`, section D27, and
+  `tests/range_scan.rs`, written by the same agent as the code; each failed on the code before
+  it). One helper, `error::locate_overflow`, gives the bare `FM-E008` of an arithmetic step its
+  report; the DCF engine reports through `EngineOutput::beyond_range` and
+  `TerminalContext::technique_beyond_range`. Schemas: the discount factors of `dcf.fcff` v5,
+  `dcf.fcfe` v3 and `tvm.xnpv` v3 nullable (unreleased). `errors.md`, the catalogue entry of
+  `FM-E008` and its Italian text updated; the Italian page `reference/errors.md` was already
+  stale before this change and is left to the translation of T14. Gate G1: `golden-impact.md`,
+  "Decision D27".
 
 ## Documentation
 - [ ] T14 Methodology pages [Documentation impact; R6, R8, R12, R19; D7, D8, D11]. Role:
