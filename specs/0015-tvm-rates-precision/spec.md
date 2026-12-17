@@ -983,6 +983,31 @@ themselves.
   with an exact rational reference over the twelve pairs with a whole ratio in
   `python/tests/test_reference_rate_conversion.py` (600 conversions, 300 periodic rates).
 
+- **D33 — A converted rate below the decimal precision says so** (2026-12-17, taken by the
+  orchestrator under constitution IX). Finding: a nonzero rate whose converted value is below
+  half of 10^-28 became 0 with no report, before D32 as after it. It happens to the rate per
+  period of `loans.*` in rate form (a), for a rate within about $p \times 10^{-28} / 2$ of zero
+  ($p$ payments a year): monthly to quarterly, 10^-28 gives `(1 + 0.0000000000000000000000000001
+  / 12)^3 − 1`, about 2.5 × 10^-29, shown as 0 in a step "Periodic rate" without a note.
+  Decision: when the conversion of a nonzero rate gives 0, the value is below the precision
+  (a conversion maps 0 to 0 and keeps the sign, so its exact value is not zero), and the step
+  carries the one wording of that condition, `below_precision!` of `present_value.rs` (R7):
+  "Periodic rate (below the decimal precision (10^-28), taken as 0, its limit)". The rule is
+  written once, `rates::converted`, and reported by `present_value::step` with the shared
+  `Reported`; `rates::periodic_equivalent_rate` (both of its branches, the whole ratio and the
+  division) and the step "Equivalent rate" of `rates.convert` use it. The nominal rate of
+  `rates.convert` is never below the precision for a nonzero rate, since near zero it is about
+  the rate itself (tested for ±10^-28 between every pair of compoundings); its step would carry
+  the same note. No value changes, no error is added, no version moves: `rates.convert` (3) and
+  `loans.*` (3) are unpublished versions of this branch. Golden impact: none;
+  `scripts/golden_impact.py compare` gives the same report before and after. Tests, failing
+  before the change: `d33_a_periodic_rate_below_the_precision_is_reported` in `rates.rs` and
+  in `loans.rs`, and `d33_a_converted_rate_of_the_smallest_rates_is_a_value` in `rates.rs`.
+  Known gap, outside this decision: `series.project` takes the value of the same function for a
+  stated growth with `annual_compound` and writes its own step, so a growth within about
+  $m \times 10^{-28} / 2$ of zero still gives a growth per period of 0 without the note
+  (10^-28 with bimonthly periods); reported to the orchestrator.
+
 ## Open questions
 Q7 and Q8 were answered on 2026-12-16 by decisions D22 and D23; they are kept below as the
 record of the options.
@@ -1060,3 +1085,7 @@ record of the options.
   ratio is one exact expression rounded once, for `rates.convert` and the periodic rate of
   `loans.*`. Changed: the version table (the reasons of `rates.convert` and of the three
   `loans.*` rows; no new bump). No requirement is added; no golden value moves.
+- 2026-12-17: decision D33 recorded by the orchestrator under constitution IX: a converted
+  rate below the decimal precision is 0 and its explain step says so, in `rates.convert` and
+  the periodic rate of `loans.*`. No requirement is added; no value, version or golden value
+  moves.
