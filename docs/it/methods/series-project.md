@@ -1,6 +1,6 @@
 ---
 source: methods/series-project.md
-source_hash: bcd6025e403b
+source_hash: ec7a98901810
 ---
 # Proiezione di una serie di valori (`series.project`)
 
@@ -18,7 +18,9 @@ Versione del metodo: 3. La versione 3 calcola le potenze e le radici della growt
 motore, in modo esatto o a 256 bit, arrotondate una sola volta: i valori possono variare nelle
 ultime cifre, verso il valore esatto. Una crescita annua effettiva oltre l'intervallo dei
 decimali è `null` con il codice di motivo `out_of_range`, e un valore oltre l'intervallo indica
-gli input da modificare. La versione 2 modifica il contratto, non i numeri: `null` è letto come
+gli input da modificare. La `year_fraction` di un periodo con Actual/Actual (ISDA) a cavallo di
+una fine d'anno è arrotondata una sola volta, come un unico razionale esatto, come in
+[`dates.schedule`](dates-schedule.md) versione 2. La versione 2 modifica il contratto, non i numeri: `null` è letto come
 non fornito e le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
 input. Vedi la [migrazione dalla 0.1.0-alpha.1](../reference/migration.md).
 

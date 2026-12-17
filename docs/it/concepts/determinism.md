@@ -1,6 +1,6 @@
 ---
 source: concepts/determinism.md
-source_hash: 676cd19b86ea
+source_hash: dd1005013f0e
 ---
 # Il contratto di determinismo
 
@@ -82,7 +82,9 @@ sola volta a un decimale (ADR 0019). La garanzia dipende dall'operazione:
 - **Flussi datati.** L'esponente del fattore di un flusso datato è la frazione d'anno esatta
   della sua convenzione di calcolo dei giorni, un rapporto come `181 / 365`, e l'explain la
   scrive come tale rapporto. L'output `year_fraction` è lo stesso rapporto arrotondato una sola
-  volta a 28 cifre decimali.
+  volta, con le metà alla cifra pari, ad al massimo 28 cifre decimali; con Actual/Actual (ISDA) a
+  cavallo di più anni le due frazioni e gli anni interi sono sommati in modo esatto prima di
+  quell'unico arrotondamento.
 - **Totali.** Una somma di valori attuali (un valore attuale netto, il value of operations) è
   la somma dei valori mostrati, eseguita in aritmetica decimale. Non è un unico arrotondamento
   del totale esatto, quindi può differirne di qualche unità dell'ultima cifra. Ricalcolarla dai

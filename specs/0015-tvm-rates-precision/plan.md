@@ -510,8 +510,11 @@ bump writes `schemas/<method>/v<N+1>.json` and `v<N+1>.output.json` with `uv run
 | `tvm.mirr` | 2 to 3 (decisions D13 and D15) | T8g | unchanged | unchanged |
 | `loans.number_of_instalments` | 2 to 3 (decisions D13 and D15) | T8g | unchanged | unchanged |
 | `series.project` | 2 to 3 (decision D15; T8f moved 136 of its values) | T8g | unchanged | unchanged |
+| `dates.year_fraction` | 1 to 2 (decision D31) | T20, finding B1 | unchanged | unchanged |
+| `dates.schedule` | 1 to 2 (decision D31) | T20, finding B1 | unchanged | unchanged |
 
-Fifteen methods, plus the three methods of decisions D13 and D15: eighteen. Not bumped:
+Fifteen methods, plus the three methods of decisions D13 and D15, plus the two methods of
+decision D31 (the year fraction rounded once, 2026-12-17): twenty. Not bumped:
 `tvm.perpetuity`, `rates.real_nominal`, `analysis.*` (decision D4). No method and no envelope
 version moves for the canonical text (ADR 0019 C7).
 Note (2026-12-16): this paragraph read "seventeen, or eighteen with `series.project`" until
@@ -685,7 +688,7 @@ regression and are shown to fail on a mutation of the power, not on the baseline
 | AC13, AC14 | seeded property for R12 over negative rates and $\lvert r - g \rvert$ around the direct-sum rule | `python/tests/test_reference_present_value.py` |
 | AC15 | `FM-E008` report of R13 for `tvm.annuity` (present value beyond the range), `tvm.future_value`, `tv.limited_horizon` | `crates/fairmark-core/tests/error_reports.rs` |
 | AC16 | the `not_computed` entry with `inputs_to_change_pointers`, the convention line, `null`, no error; the entry nested by an analysis, its pointers under `/base_input`; an entry of another reason code has no such key | `crates/fairmark-core/tests/diagnostics.rs` |
-| AC17 | `schemas/index.json`: one new version for each of the eighteen methods of the version table (the three of decision D15 included), none for the others; envelope still 2 with five reason codes and the new property outside `required` | `scripts/schema_snapshots.py --check` and `--diff-against`, plus a test in `registry.rs` |
+| AC17 | `schemas/index.json`: one new version for each of the twenty methods of the version table (the three of decision D15 and the two of decision D31 included), none for the others; envelope still 2 with five reason codes and the new property outside `required` | `scripts/schema_snapshots.py --check` and `--diff-against`, plus a test in `registry.rs` |
 
 **The trend limit of AC8, confirmed.** The test
 `test_ac8_signed_errors_at_a_negative_rate_do_not_grow_with_t` compares the mean signed

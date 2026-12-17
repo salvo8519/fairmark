@@ -11,6 +11,8 @@ discount factor; results can move in their last digits, towards the exact value.
 continuous compounding a far flow whose present value is below the decimal precision is 0
 instead of an error. A rate just above $-m$ is accepted, a rate whose base $1 + r/m$ a
 decimal cannot hold names `/rate`, and a discount factor beyond the decimal range is `null`.
+The reported `year_fraction` of a flow under Actual/Actual (ISDA) across years is rounded once,
+as one exact rational, instead of as two rounded fractions added.
 Version 2 changes the contract, not the numbers: `null` is read as not given,
 decimal strings follow the number grammar published in the input schema and it marks the amount
 fields with `x-fairmark-unit`. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
@@ -82,7 +84,7 @@ Dates are ISO 8601 strings or `datetime.date` objects; the flows may be in any o
 | --- | --- |
 | `xnpv` | Net present value at the valuation date |
 | `valuation_date` | The valuation date used, given or defaulted |
-| `flows` | For each flow: `date`, `year_fraction` (years from the valuation date, rounded once to 28 decimal places; the discount factor and the present value use the exact ratio of the day count, which `explain` writes, for example `177 / 365`), `discount_factor`, `present_value` |
+| `flows` | For each flow: `date`, `year_fraction` (years from the valuation date, the exact ratio rounded once to at most 28 decimal places; the discount factor and the present value use the exact ratio of the day count, which `explain` writes, for example `177 / 365`), `discount_factor`, `present_value` |
 
 ## Conventions (explicit, reported in `explain.conventions`)
 

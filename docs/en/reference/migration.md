@@ -25,8 +25,8 @@ window. The earlier snapshots stay in `schemas/`, listed in `schemas/index.json`
 | `analysis.sensitivity` | 2 | 3 | changed | changed (code constraint) |
 | `analysis.tornado` | 2 | 3 | changed | unchanged |
 | `coc.beta_peers`, `coc.beta_relever`, `coc.cost_of_debt`, `coc.cost_of_equity`, `coc.wacc` | 1 | 2 | changed | unchanged |
-| `dates.schedule` | 1 | 1 | unchanged | unchanged |
-| `dates.year_fraction` | 1 | 1 | unchanged | unchanged |
+| `dates.schedule` | 1 | 2 | unchanged | unchanged |
+| `dates.year_fraction` | 1 | 2 | unchanged | unchanged |
 | `dcf.fcfe` | 1 | 3 | changed | changed (`discount_factor` of a period nullable) |
 | `dcf.fcff` | 3 | 5 | changed | changed (`discount_factor` of a period nullable) |
 | `dcf.free_cash_flows` | 2 | 3 | changed | unchanged |
@@ -54,7 +54,8 @@ The eighteen methods that discount or compound took two versions in the window: 
 contract changes and one for the precision of present values and powers. The input change of
 every method except `statements.reorganise` widens what the schema accepts: an input valid in the earlier version is valid in the new one and gives the same
 value. `dates.schedule` and `dates.year_fraction` have no decimal field, and the optional
-fields of `dates.schedule` already admitted `null`, so they keep version 1.
+fields of `dates.schedule` already admitted `null`, so their contract is unchanged; they move
+to version 2 for the precision of the year fraction alone (see below).
 
 The method version of a result is in `meta.method_version`; `fm.methods()` and
 `fairmark methods` list the current version of every method.
@@ -196,6 +197,13 @@ methods that discount or compound move one version for it: `tvm.npv`, `tvm.prese
 `tv.limited_horizon`, `tv.compare`, `dcf.fcff`, `dcf.fcfe`, `ratios.debt_service`,
 `loans.instalment`, `loans.amortisation_schedule`, `loans.number_of_instalments`,
 `rates.convert` and `series.project`.
+
+A year fraction is one exact rational of its day count, rounded once. Under Actual/Actual
+(ISDA) across years, the two partial-year fractions and the whole years between them are added
+exactly before that one rounding, instead of being rounded and then added: a year fraction can
+move by one unit of its last digit, to the correctly rounded value. `dates.year_fraction` and
+`dates.schedule` move to version 2 for it; the `year_fraction` reported by `tvm.xnpv` and
+`series.project` follows, within the versions above.
 
 - **Last digits.** Results can change in their last decimal places, towards the exact value:
   at long horizons, at negative rates, with a rate close to the growth of an annuity, with

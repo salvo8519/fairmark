@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-xnpv.md
-source_hash: '629667037888'
+source_hash: 4d9ff8a25db4
 ---
 # Valore attuale netto di flussi datati (`tvm.xnpv`)
 
@@ -17,7 +17,9 @@ variare nelle ultime cifre, verso il valore esatto. Con capitalizzazione continu
 lontano il cui valore attuale è sotto la precisione dei decimali vale 0 invece di generare un
 errore. Un tasso appena superiore a $-m$ è accettato, un tasso la cui base $1 + r/m$ un decimale
 non può contenere indica `/rate`, e un fattore di sconto oltre l'intervallo dei decimali è
-`null`. La versione 2 modifica il contratto, non i numeri: `null` è letto come
+`null`. La `year_fraction` riportata di un flusso con Actual/Actual (ISDA) a cavallo di più anni
+è arrotondata una sola volta, come un unico razionale esatto, invece che come somma di due
+frazioni arrotondate. La versione 2 modifica il contratto, non i numeri: `null` è letto come
 non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
 input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione
 dalla 0.1.0-alpha.1](../reference/migration.md).
@@ -91,7 +93,7 @@ qualsiasi ordine.
 | --- | --- |
 | `xnpv` | Valore attuale netto alla data di valutazione |
 | `valuation_date` | La data di valutazione usata, fornita o di default |
-| `flows` | Per ciascun flusso: `date`, `year_fraction` (anni dalla data di valutazione, arrotondati una sola volta a 28 cifre decimali; il fattore di sconto e il valore attuale usano il rapporto esatto della convenzione di calcolo dei giorni, che `explain` riporta, per esempio `177 / 365`), `discount_factor`, `present_value` |
+| `flows` | Per ciascun flusso: `date`, `year_fraction` (anni dalla data di valutazione, il rapporto esatto arrotondato una sola volta ad al massimo 28 cifre decimali; il fattore di sconto e il valore attuale usano il rapporto esatto della convenzione di calcolo dei giorni, che `explain` riporta, per esempio `177 / 365`), `discount_factor`, `present_value` |
 
 ## Convenzioni (esplicite, riportate in `explain.conventions`)
 

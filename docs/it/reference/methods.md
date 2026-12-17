@@ -10,7 +10,7 @@ sorgente e sono in inglese.
 
 ## `dates.year_fraction`
 
-**Year fraction (day count)** · versione del metodo 1 · stato disponibile · tool `fairmark_dates_year_fraction`
+**Year fraction (day count)** · versione del metodo 2 · stato disponibile · tool `fairmark_dates_year_fraction`
 
 Fraction of a year between two dates under an ISDA 2006 day-count convention: Actual/365 Fixed, Actual/360, Actual/Actual ISDA, 30/360, 30E/360.
 
@@ -22,7 +22,7 @@ Fraction of a year between two dates under an ISDA 2006 day-count convention: Ac
 
 ## `dates.schedule`
 
-**Schedule of accrual periods** · versione del metodo 1 · stato anteprima · tool `fairmark_dates_schedule`
+**Schedule of accrual periods** · versione del metodo 2 · stato anteprima · tool `fairmark_dates_schedule`
 
 Start and end dates of n contiguous accrual periods from a start date, each from and including its start date to but excluding its end date (2006 ISDA Definitions): the end date is the first day of the next period. Period length as a frequency (`monthly` 1 month, `bimonthly` 2, `quarterly` 3, `four_monthly` 4, `semi_annual` 6, `annual` 12) or as `period_months`; unadjusted dates with the end-of-month rule; optional year fractions under a day count.
 

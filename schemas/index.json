@@ -226,7 +226,7 @@
       }
     },
     "dates.schedule": {
-      "current": "1",
+      "current": "2",
       "versions": {
         "1": {
           "file": "dates.schedule/v1.json",
@@ -234,11 +234,18 @@
           "output_file": "dates.schedule/v1.output.json",
           "output_sha256": "cc9b6479b1ec8cd28a0d2eed1ab3a1b4f1025c7c90f4533d7df595f7d0d0b861",
           "sha256": "cd8ee332d77b29e6d23765be465dc010b79a51dc231e7d3356591d42c57e76d2"
+        },
+        "2": {
+          "file": "dates.schedule/v2.json",
+          "introduced_in": "unreleased",
+          "output_file": "dates.schedule/v2.output.json",
+          "output_sha256": "06cc8aa5b772f561746543c09185129f565cedc0cfc4400f27083e88076f7c22",
+          "sha256": "7ecc157db73162c0c1afcb696ae75bce7ce8e71aebd3dc559f9d584a8d526d9d"
         }
       }
     },
     "dates.year_fraction": {
-      "current": "1",
+      "current": "2",
       "versions": {
         "1": {
           "file": "dates.year_fraction/v1.json",
@@ -246,6 +253,13 @@
           "output_file": "dates.year_fraction/v1.output.json",
           "output_sha256": "9c23630159f6276946850bc0058b02ceeeda795df850c12bb66ac47575437562",
           "sha256": "51ab5b308f51a54753187d0da3472cea8078439a0f7b79fe93f2b2a8ac3c88e5"
+        },
+        "2": {
+          "file": "dates.year_fraction/v2.json",
+          "introduced_in": "unreleased",
+          "output_file": "dates.year_fraction/v2.output.json",
+          "output_sha256": "d87d9467730a2637b964fd93be66ca655d9726c329e2c1f130189ef1bdb4226c",
+          "sha256": "89b1b2be0ece64be77a495533d5f9b6bf7a1cfa410000e6b1ab5c04e3b65b2c5"
         }
       }
     },

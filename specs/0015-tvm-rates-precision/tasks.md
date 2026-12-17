@@ -729,3 +729,8 @@ first by the `test-engineer` and failing, then the code. Each task from T8g on e
   bounds of R6, R8 and R12 with them; the error bound of each series is checked; determinism
   across the platforms of CI is checked; AC18 and AC19 are confirmed on the results of this
   branch; every finding is fixed; all AC are ticked in `spec.md` by the orchestrator.
+  Note (2026-12-17): finding B1 of the audit (the Actual/Actual (ISDA) year fraction rounded
+  piece by piece) is fixed by decision D31: `dates.year_fraction` and `dates.schedule` move to
+  version 2, with the trailers `Numerical-change: dates.year_fraction v1 -> v2` and
+  `Numerical-change: dates.schedule v1 -> v2` in the commit of the fix. The reference test and
+  the code were written by the same agent; the independent check is the audit's own script.

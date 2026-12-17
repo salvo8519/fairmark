@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: 0e8ecb183b0f
+source_hash: a571fc16e852
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -32,8 +32,8 @@ le modifiche della finestra. Gli snapshot precedenti restano in `schemas/`, elen
 | `analysis.sensitivity` | 2 | 3 | modificato | modificato (vincolo sul codice) |
 | `analysis.tornado` | 2 | 3 | modificato | invariato |
 | `coc.beta_peers`, `coc.beta_relever`, `coc.cost_of_debt`, `coc.cost_of_equity`, `coc.wacc` | 1 | 2 | modificato | invariato |
-| `dates.schedule` | 1 | 1 | invariato | invariato |
-| `dates.year_fraction` | 1 | 1 | invariato | invariato |
+| `dates.schedule` | 1 | 2 | invariato | invariato |
+| `dates.year_fraction` | 1 | 2 | invariato | invariato |
 | `dcf.fcfe` | 1 | 3 | modificato | modificato (`discount_factor` di un periodo può essere `null`) |
 | `dcf.fcff` | 3 | 5 | modificato | modificato (`discount_factor` di un periodo può essere `null`) |
 | `dcf.free_cash_flows` | 2 | 3 | modificato | invariato |
@@ -62,7 +62,8 @@ una per le modifiche del contratto e una per la precisione dei valori attuali e 
 modifica dell'input di ogni metodo salvo `statements.reorganise` amplia ciò che lo schema
 accetta: un input valido nella versione precedente è valido nella nuova e dà lo stesso valore.
 `dates.schedule` e `dates.year_fraction` non hanno campi decimali, e i campi facoltativi di
-`dates.schedule` ammettevano già `null`, quindi mantengono la versione 1.
+`dates.schedule` ammettevano già `null`, quindi il loro contratto è invariato; passano alla
+versione 2 solo per la precisione della frazione d'anno (vedi sotto).
 
 La versione del metodo di un risultato è in `meta.method_version`; `fm.methods()` e
 `fairmark methods` elencano la versione corrente di ogni metodo.
@@ -211,6 +212,14 @@ metodi che attualizzano o capitalizzano passano per questo a una nuova versione:
 `tvm.future_value`, `tv.limited_horizon`, `tv.compare`, `dcf.fcff`, `dcf.fcfe`,
 `ratios.debt_service`, `loans.instalment`, `loans.amortisation_schedule`,
 `loans.number_of_instalments`, `rates.convert` e `series.project`.
+
+Una frazione d'anno è un unico razionale esatto della sua convenzione di calcolo dei giorni,
+arrotondato una sola volta. Con Actual/Actual (ISDA) a cavallo di più anni, le due frazioni
+degli anni parziali e gli anni interi tra di esse sono sommati in modo esatto prima di
+quell'unico arrotondamento, invece di essere arrotondati e poi sommati: una frazione d'anno può
+variare di un'unità nell'ultima cifra, verso il valore arrotondato correttamente.
+`dates.year_fraction` e `dates.schedule` passano alla versione 2 per questo motivo; la
+`year_fraction` riportata da `tvm.xnpv` e `series.project` segue, nelle versioni indicate sopra.
 
 - **Ultime cifre.** I risultati possono cambiare nelle ultime cifre decimali, verso il valore
   esatto: su orizzonti lunghi, con tassi negativi, con un tasso vicino alla crescita di una

@@ -3883,14 +3883,15 @@ mod tests {
         );
     }
 
-    /// SPEC-0015 R15, AC17 (decisions D4, D5, D13, D15): the fifteen methods of the version
-    /// table move exactly one version each, `tv.compare` included, and so do the three
+    /// SPEC-0015 R15, AC17 (decisions D4, D5, D13, D15, D31): the fifteen methods of the
+    /// version table move exactly one version each, `tv.compare` included, and so do the three
     /// methods of decision D13 (`tvm.mirr`, `loans.number_of_instalments`, `series.project`,
-    /// whose digits task T8f saw move); the methods the spec names as unchanged and the
-    /// analyses keep theirs. The registry and `schemas/index.json` agree, and the index keeps
+    /// whose digits task T8f saw move) and the two of decision D31 (`dates.year_fraction`,
+    /// `dates.schedule`: the Actual/Actual (ISDA) year fraction rounded once); the methods the
+    /// spec names as unchanged and the analyses keep theirs. The registry and `schemas/index.json` agree, and the index keeps
     /// the earlier version of each.
     #[test]
-    fn spec_0015_moves_eighteen_methods_one_version_each() {
+    fn spec_0015_moves_twenty_methods_one_version_each() {
         let moved = [
             ("rates.convert", "2", "3"),
             ("tvm.npv", "3", "4"),
@@ -3911,6 +3912,9 @@ mod tests {
             ("loans.number_of_instalments", "2", "3"),
             ("tvm.mirr", "2", "3"),
             ("series.project", "2", "3"),
+            // Decision D31, the year fraction of a day count rounded once.
+            ("dates.year_fraction", "1", "2"),
+            ("dates.schedule", "1", "2"),
         ];
         let kept = [
             ("tvm.perpetuity", "2"),
@@ -3920,7 +3924,7 @@ mod tests {
             ("analysis.sensitivity", "3"),
             ("analysis.tornado", "3"),
         ];
-        assert_eq!(moved.len(), 18);
+        assert_eq!(moved.len(), 20);
         let index = snapshot("index.json");
         let mut failures = Vec::new();
         let mut check = |id: &str, earlier: Option<&str>, expected: &str| {

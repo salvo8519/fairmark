@@ -69,7 +69,9 @@ is guaranteed depends on the operation:
   result are fixed.
 - **Dated flows.** The exponent of the factor of a dated flow is the exact year fraction of
   its day count, a ratio such as `181 / 365`, and the explain writes it as that ratio. The
-  output `year_fraction` is the same ratio rounded once to 28 decimal places.
+  output `year_fraction` is the same ratio rounded once, half to even, to at most 28 decimal
+  places; under Actual/Actual (ISDA) across years the two fractions and the whole years are
+  added exactly before that one rounding.
 - **Totals.** A sum of present values (a net present value, the value of operations) is the
   sum of the values shown, added in decimal arithmetic. It is not one rounding of the exact
   total, so it can differ from it by a few units of its last digit. Recomputing it from the

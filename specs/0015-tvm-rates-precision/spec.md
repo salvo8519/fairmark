@@ -285,11 +285,13 @@ whether or not an existing golden case moves.
 | `rates.convert` | 2 | 3 | R4: a boundary rate becomes an error (decision D3); D20, D22: the same compounding is the identity and `annual_growth_factor` is nullable | contract; breaking output |
 | `tvm.mirr` | 2 | 3 | D13, D15: the root `ratio^(1/n)` moves to the wide arithmetic, its present values and compounded values to the shared function (T8f: 3 values moved) | numerical |
 | `series.project` | 2 | 3 | D13, D15: the whole powers and the conversion `CompoundRoot` move to the wide arithmetic (T8f: 136 values moved) | numerical |
+| `dates.year_fraction` | 1 | 2 | D31: under Actual/Actual (ISDA) across years the year fraction is one exact rational rounded once, not the sum of rounded fractions | numerical |
+| `dates.schedule` | 1 | 2 | D31: its year fractions, and the total year fraction of its explain, are those of `dates.year_fraction` | numerical |
 | `tvm.perpetuity`, `rates.real_nominal` | 2 | 2 | no change (see Scope) | none |
 
-Eighteen methods move one version each: the fifteen of the first rows, `rates.convert`
-(decision D3) and `tv.compare` (decision D5) included, and the three methods of decision D13
-that the maintainer approved (decision D15). The plan confirms each row
+Twenty methods move one version each: the fifteen of the first rows, `rates.convert`
+(decision D3) and `tv.compare` (decision D5) included, the three methods of decision D13
+that the maintainer approved (decision D15), and the two methods of decision D31. The plan confirms each row
 from the call graph of the shared function, `tvm::newton`, `rates::period_base` and
 `tvm::annuity_factor`, before any code is written.
 Note (2026-12-16): the table listed `loans.number_of_instalments` and `tvm.mirr` as 2 to 2 and
@@ -303,7 +305,7 @@ digit in each, and T8g moved all three to version 3 (decision D15); the rows and
 | Domain of a rate with m periods a year | $r > -m$, compared on the rate as read | the only rule | #203; SPEC-0002 decision on the guess; SPEC-0010 R21 |
 | Present value of an amount | amount divided by the compounding factor, in one shared function | the only computation | ECMA-376 NPV and XNPV definitions; SPEC-0001 (numerical audit, finding 1) |
 | Value below the decimal precision | 0, its limit, with an explain step | the only reading | ADR 0002; issue #282 |
-| Year fraction of a dated flow in its compounding factor | the exact ratio of the day count, raised in the wide arithmetic; the output `year_fraction` is that ratio rounded once to 28 places | the only reading | decision D23 |
+| Year fraction of a dated flow in its compounding factor | the exact ratio of the day count, raised in the wide arithmetic; the output `year_fraction` is that ratio rounded once, half to even, to at most 28 places, across years under Actual/Actual (ISDA) too | the only reading | decisions D23 and D31 |
 | Output beyond the decimal range | `FM-E008` naming the inputs and the limit; `future_value` of `tvm.annuity` not computed instead (decision D1) | the only reading | ADR 0014 G2 and G5; SPEC-0012 R5 |
 
 No new input parameter: every convention above is fixed and reported.
@@ -906,6 +908,34 @@ themselves.
   implementations run before the old one was removed (200,000 triples of decimals of every
   sign and scale, and constructed ties, for both tie rules and 0 to 6 places: identical
   values, mantissas and scales). No version bump.
+- **D31 — Every year fraction of a day count is one exact rational rounded once**
+  (2026-12-17, approved by the maintainer; numerical audit T20, finding B1). Finding: under
+  Actual/Actual (ISDA) across years, `DayCount::year_fraction` rounded the two partial-year
+  fractions and added them to the whole years (for example 316/365 + 3 + 206/365), so the
+  result was up to 1.04 units of the last place away from the correctly rounded value, on 22%
+  of random Actual/Actual (ISDA) date pairs (1954-02-19 to 1958-07-26 gave
+  4.4301369863013698630136986302 for 4.4301369863013698630136986301), against D23, the
+  methodology page of `tvm.xnpv` and "Dated flows" in `docs/en/concepts/determinism.md`. The
+  total year fraction of a schedule in its explain (`DayCount::year_fraction_sum`) added one
+  rounded quotient per denominator in the same way. Decision: the fix is in the one shared
+  function of `dates.rs`. The year fraction is formed as one exact rational, the whole years
+  plus the two partial-year fractions over their year lengths, with a common exact
+  denominator in integer arithmetic (`YearRatio::exact`, `wide::Exact`), and rounded once,
+  half to even, by the one rounding of ADR 0019 (`Exact::round`); no new rounding helper.
+  Every caller uses that function: `dates.year_fraction`, the year fractions and the total of
+  `dates.schedule`, the timeline of `series.project` and the reported `year_fraction` of
+  `tvm.xnpv` (the factors of `tvm.xnpv` and `tvm.xirr` already used the exact ratio, D23).
+  Effect: a year fraction across years under Actual/Actual (ISDA) can move by one unit of its
+  last digit, to the correctly rounded value; the other day counts were already one division
+  rounded once and do not move. Versions: `dates.year_fraction` 1 to 2 and `dates.schedule`
+  1 to 2 (version table); `tvm.xnpv` (3), `series.project` (3) and `tvm.xirr` (4) are already
+  bumped in this branch and stay there. Golden impact: one value moves inside its tolerance,
+  `dates.schedule/day-count-act-act-isda.yaml` `/year_fractions/3`, by one unit of the last
+  place (`golden-impact.md`). Tests, failing before the change: the two reference pairs and a
+  total of two periods in `dates.rs` (`d31_act_act_across_years_is_rounded_once`), and the
+  seeded comparison with an exact rational reference in
+  `python/tests/test_reference_year_fraction.py` (3,000 pairs of `dates.year_fraction`, 200
+  schedules, 300 flows of `tvm.xnpv`).
 
 ## Open questions
 Q7 and Q8 were answered on 2026-12-16 by decisions D22 and D23; they are kept below as the
@@ -975,3 +1005,7 @@ record of the options.
   S2 and S3): the public discount factor helpers return the value of the shared function, and
   `ratios.covenants` uses the wide arithmetic of the core. No requirement is added; no method
   result and no golden case changes.
+- 2026-12-17: decision D31 approved by the maintainer (numerical audit T20, finding B1): every
+  year fraction is one exact rational rounded once. Changed: the version table (two rows,
+  twenty methods) and the conventions (the year fraction of a dated flow). No requirement is
+  added; no golden file changes, one golden value moves inside its tolerance.

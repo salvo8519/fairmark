@@ -19,8 +19,8 @@ use crate::error::{FairmarkError, Result};
 use crate::explain::Explain;
 use crate::frequency::{self, check_number_of_periods, Frequency, PeriodLength};
 use crate::method::Method;
-use crate::num;
 use crate::present_value::YearRatio;
+use crate::wide::Exact;
 
 /// First and last supported years.
 pub const MIN_YEAR: i32 = 1900;
@@ -196,7 +196,8 @@ impl DayCount {
     }
 
     /// Year fraction from `start` to `end` (`end` must not precede `start`), with the
-    /// calculation written out for the audit trail.
+    /// calculation written out for the audit trail: the exact ratio of the day count rounded
+    /// once, also across years under Actual/Actual (ISDA) (SPEC-0015 decision D31).
     pub fn year_fraction(self, start: Date, end: Date) -> Result<(Decimal, String)> {
         let (terms, formula) = self.terms(start, end)?;
         Ok((terms.value()?, formula))
@@ -215,13 +216,14 @@ impl DayCount {
         Ok((terms.value()?, formula, terms.ratio()?))
     }
 
-    /// The total year fraction of `periods` with a single rounding per denominator, and its
-    /// formula with the numbers substituted (for example `121 / 365`, or `a / 365 + b / 366 +
-    /// w` under Actual/Actual (ISDA)): the numerators of the exact fractions are added as
-    /// integers first, so that under Actual/365 (Fixed) the total of contiguous periods equals
-    /// their total days / 365 exactly (SPEC-0010 AC3). It may differ from the sum of the rounded
-    /// year fractions by up to n half-units of their last digit. Each fraction is the one of
-    /// [`DayCount::year_fraction`] (no second definition).
+    /// The total year fraction of `periods`, one exact rational rounded once (SPEC-0015
+    /// decision D31), and its formula with the numbers substituted (for example `121 / 365`,
+    /// or `a / 365 + b / 366 + w` under Actual/Actual (ISDA)): the numerators of the exact
+    /// fractions are added as integers by denominator, so that under Actual/365 (Fixed) the
+    /// total of contiguous periods equals their total days / 365 exactly (SPEC-0010 AC3). It
+    /// may differ from the sum of the rounded year fractions by up to n half-units of their
+    /// last digit. Each fraction is the one of [`DayCount::year_fraction`] (no second
+    /// definition).
     pub(crate) fn year_fraction_sum(self, periods: &[(Date, Date)]) -> Result<(Decimal, String)> {
         // Numerators by denominator (360, 365, 366) and whole years, all exact integers.
         let mut by_denominator: Vec<(i64, i64)> = Vec::new();
@@ -243,16 +245,18 @@ impl DayCount {
             }
         }
         by_denominator.sort_by_key(|(_, d)| *d);
-        let mut total = Decimal::from(whole);
+        let mut total = Some(Exact::of(Decimal::from(whole)));
         let mut terms = Vec::with_capacity(by_denominator.len() + 1);
         for (n, d) in by_denominator {
-            total = num::add(total, num::div(Decimal::from(n), Decimal::from(d))?)?;
+            total = total
+                .zip(YearRatio::of(n, d).exact())
+                .map(|(t, f)| t.add(&f));
             terms.push(format!("{n} / {d}"));
         }
         if whole != 0 || terms.is_empty() {
             terms.push(whole.to_string());
         }
-        Ok((total, terms.join(" + ")))
+        Ok((rounded_once(total)?, terms.join(" + ")))
     }
 
     /// The exact terms of the year fraction from `start` to `end`, and its formula.
@@ -348,16 +352,23 @@ impl FractionTerms {
         }
     }
 
-    /// The decimal value, in the order of operations of version 1 of `dates.year_fraction`:
-    /// `n / d` for one fraction, `(n1 / d1 + whole) + n2 / d2` across years.
+    /// The decimal value: the exact ratio rounded once (SPEC-0015 decision D31).
     fn value(&self) -> Result<Decimal> {
-        let div = |(n, d): (i64, i64)| num::div(Decimal::from(n), Decimal::from(d));
-        match self.parts {
-            [Some(a), None] => div(a),
-            [Some(a), Some(b)] => num::add(num::add(div(a)?, Decimal::from(self.whole))?, div(b)?),
-            _ => Err(FairmarkError::Internal("year fraction without terms")),
-        }
+        rounded_once(self.ratio()?.exact())
     }
+}
+
+/// A year fraction from its exact rational value, rounded once, half to even, by the one
+/// rounding of the building blocks (ADR 0019, [`Exact::round`]): every year fraction of a day
+/// count passes here (SPEC-0015 decision D31). `None`, a zero denominator, no day count has.
+fn rounded_once(exact: Option<Exact>) -> Result<Decimal> {
+    exact
+        .ok_or(FairmarkError::Internal(
+            "year fraction without a denominator",
+        ))?
+        .round()
+        .value()
+        .ok_or(FairmarkError::Overflow("year fraction"))
 }
 
 // ---------------------------------------------------------------- dates.year_fraction
@@ -729,7 +740,7 @@ impl Method for YearFraction {
     const DESCRIPTION: &'static str =
         "Fraction of a year between two dates under an ISDA 2006 day-count convention: Actual/365 \
         Fixed, Actual/360, Actual/Actual ISDA, 30/360, 30E/360.";
-    const VERSION: &'static str = "1";
+    const VERSION: &'static str = "2";
     type Input = YearFractionInput;
     type Output = YearFractionOutput;
 
@@ -755,7 +766,7 @@ impl Method for Schedule {
         month, `bimonthly` 2, `quarterly` 3, `four_monthly` 4, `semi_annual` 6, `annual` 12) or \
         as `period_months`; unadjusted dates with the end-of-month rule; optional year \
         fractions under a day count.";
-    const VERSION: &'static str = "1";
+    const VERSION: &'static str = "2";
     type Input = ScheduleInput;
     type Output = ScheduleOutput;
 
@@ -844,6 +855,46 @@ mod tests {
             .unwrap();
         assert_eq!(a, Decimal::from(46) / Decimal::from(360));
         assert_eq!(b, Decimal::from(45) / Decimal::from(360));
+    }
+
+    /// SPEC-0015 decision D31: across years, Actual/Actual (ISDA) is `a / d1 + w + b / d2` as
+    /// one exact rational rounded once. Rounding the two fractions first and adding them put
+    /// these pairs one unit of the last place above the correctly rounded value (numerical
+    /// audit T20, finding B1); the expected values are `round_once` of
+    /// `scripts/reference_wide.py` on the exact fractions 316 / 365 + 3 + 206 / 365 and
+    /// 2 / 365 + 9 + 75 / 365.
+    #[test]
+    fn d31_act_act_across_years_is_rounded_once() {
+        for (start, end, expected) in [
+            ("1954-02-19", "1958-07-26", "4.4301369863013698630136986301"),
+            ("1925-12-30", "1935-03-17", "9.210958904109589041095890411"),
+        ] {
+            let (yf, formula) = DayCount::ActActIsda
+                .year_fraction(d(start), d(end))
+                .unwrap();
+            assert_eq!(yf.to_string(), expected, "{start} to {end}: {formula}");
+            let (exact, _, ratio) = DayCount::ActActIsda
+                .year_fraction_exact(d(start), d(end))
+                .unwrap();
+            assert_eq!(exact, yf);
+            assert_eq!(ratio.exact().unwrap().round().value(), Some(yf));
+            // The total of one period is the year fraction of that period.
+            let (total, _) = DayCount::ActActIsda
+                .year_fraction_sum(&[(d(start), d(end))])
+                .unwrap();
+            assert_eq!(total, yf);
+        }
+        // The total of two periods, 1 / 365 + 2 / 366 and 365 / 365: 366 / 365 + 2 / 366 is
+        // 1.00820420690171420016468298526..., rounded once to ...853; the rounded terms
+        // 1.0027397260273972602739726027 and 0.0054644808743169398907103825 add to ...852.
+        let (total, formula) = DayCount::ActActIsda
+            .year_fraction_sum(&[
+                (d("2023-12-31"), d("2024-01-03")),
+                (d("2025-01-01"), d("2026-01-01")),
+            ])
+            .unwrap();
+        assert_eq!(formula, "366 / 365 + 2 / 366");
+        assert_eq!(total.to_string(), "1.0082042069017142001646829853");
     }
 
     #[test]

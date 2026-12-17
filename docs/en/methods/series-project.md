@@ -11,7 +11,9 @@ Method version: 3. Version 3 computes the powers and roots of the growth basis
 `annual_compound` and the effective annual growth with the engine's one implementation of a
 power, exactly or at 256 bits, rounded once: values can move in their last digits, towards the
 exact value. An effective annual growth beyond the decimal range is `null` with the reason code
-`out_of_range`, and a value beyond the range names the inputs to change. Version 2 changes the
+`out_of_range`, and a value beyond the range names the inputs to change. The `year_fraction` of
+a period under Actual/Actual (ISDA) across a year end is rounded once, as one exact rational,
+as in [`dates.schedule`](dates-schedule.md) version 2. Version 2 changes the
 contract, not the numbers: `null` is read as not given
 and decimal strings follow the number grammar published in the input schema. See the
 [migration from 0.1.0-alpha.1](../reference/migration.md).
