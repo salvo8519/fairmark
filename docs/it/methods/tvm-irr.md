@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-irr.md
-source_hash: bd8bce00f330
+source_hash: e911c42a6b5f
 ---
 # Tasso interno di rendimento (`tvm.irr`)
 
@@ -146,13 +146,17 @@ preferisci il VAN al costo del capitale, oppure [`tvm.mirr`](tvm-mirr.md).
 | `FM-E003` | `guess` è pari o inferiore a −100%: il metodo di Newton non può partire da lì; il messaggio indica `/guess` e suggerisce un guess vicino al tasso atteso oppure di omettere `guess` per usare il default 0.1. Verificato prima di ogni iterazione |
 | `FM-E005` | Nessuna radice è stata isolata sulla griglia e il metodo di Newton a partire da `guess` non converge; il tasso può trovarsi fuori dall'intervallo dei decimali o lontano da `guess`: indica un `guess` vicino al tasso atteso |
 | `FM-E006` | `cash_flows` non contiene alcun importo positivo o alcun importo negativo |
-| `FM-E008` | Il valore attuale netto a un tasso della bisezione, o al tasso trovato quando viene verificato, supera l'intervallo dei decimali (circa $7{,}9 \times 10^{28}$): `reason` `range` su `/cash_flows`, `expected` `flows whose net present value at the rates searched is at most about 7.9 × 10^28 in absolute value` e un `fix` che indica `/cash_flows`. Non osservato su 50.000 input con seme fisso (vedi sotto) |
+| `FM-E008` | Il valore attuale netto a un tasso della bisezione, o al tasso trovato quando viene verificato, supera l'intervallo dei decimali (circa $7{,}9 \times 10^{28}$): `reason` `range` su `/cash_flows`, `expected` `flows whose net present value at the rates searched is at most about 7.9 × 10^28 in absolute value` e un `fix` che indica `/cash_flows`. Non osservato nelle scansioni con seme fisso descritte sotto |
 | `FM-E011` | Nessun tasso unico può essere isolato: più tassi annullano il VAN, è possibile una radice multipla, oppure è noto che esiste un altro tasso oltre a quello trovato; il messaggio elenca gli intervalli e suggerisce `tvm.npv` al costo del capitale o `tvm.mirr` con tassi espliciti |
 
 La ricerca del tasso tratta un tasso di prova il cui valore attuale supera l'intervallo dei
 decimali come un tasso che non può valutare e ne prova altri, quindi gli input al limite
-dell'intervallo terminano con `FM-E005` o `FM-E011`. `FM-E008` non è stato osservato su 50.000
-input con seme fisso con flussi fino a $7{,}9 \times 10^{28}$. Due passaggi non possono saltare un tasso: la bisezione all'interno
+dell'intervallo terminano con `FM-E005` o `FM-E011`. `FM-E008` non è stato osservato su
+input con seme fisso composti da 2 a 121 flussi di entrambi i segni, ciascuno di 1-29 cifre e
+fino a $7{,}9 \times 10^{28}$, metà dei quali con un `guess` da −0,99 a 9,99
+(`crates/fairmark-core/tests/irr_scan.rs`, seme `0x00150019`): ogni esecuzione dei test verifica
+i primi 500 e un'esecuzione in modalità release dello stesso test ne verifica 50.000; ciascuno
+termina con un tasso, `FM-E005`, `FM-E006` o `FM-E011`. Due passaggi non possono saltare un tasso: la bisezione all'interno
 dell'intervallo della griglia che contiene la radice e la verifica del valore attuale netto al tasso trovato. Se
 uno dei due incontrasse un valore oltre l'intervallo, l'errore sarebbe il `FM-E008` localizzato
 della tabella, su `/cash_flows`: i flussi determinano sia il tasso sia la dimensione del valore,
