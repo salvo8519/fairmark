@@ -28,18 +28,10 @@
 # (now caught, unviable or gone), to be removed.
 
 [[equivalent]]
-file = "crates/fairmark-core/src/dcf/engine.rs"
-function = "check_stages"
-mutation = "replace && with || in check_stages"
-line = 713
-reason = "check_stages runs only on inputs whose defaults are filled in (registry, fcff, fcfe; compute_with_defaults requires it), and apply_defaults gives a projection to every stage with exactly one of flows and lines, so a stage without projection has both or neither, where && and || agree; Method::compute_with_defaults is public and its documented precondition is that the defaults were applied, so a caller that skips apply_defaults is outside its contract"
-reviewer = "salvo8519"
-
-[[equivalent]]
 file = "crates/fairmark-core/src/loans.rs"
-function = "amortisation_schedule"
-mutation = "replace > with >= in amortisation_schedule"
-line = 1197
+function = "schedule"
+mutation = "replace > with >= in schedule"
+line = 1422
 reason = "g (principal_grace_periods) is a u32, so g >= 0 differs from g > 0 only at g = 0, where k == g + 1 is k == 1, already the first operand of the || (k == 1 || (g > 0 && k == g + 1 && ...)): the first-period steps are written for the same periods either way"
 reviewer = "salvo8519"
 
@@ -47,7 +39,7 @@ reviewer = "salvo8519"
 file = "crates/fairmark-core/src/reading.rs"
 function = "UnknownKeys<'_>::rounded_leaf"
 mutation = "replace || with && in UnknownKeys<'_>::rounded_leaf"
-line = 247
+line = 248
 reason = "the early return only skips work: a decimal that fits is read unchanged and returns at same_value, and a text outside the grammar is refused, so no FM-W001 is ever reported for it"
 reviewer = "salvo8519"
 
@@ -55,7 +47,7 @@ reviewer = "salvo8519"
 file = "crates/fairmark-core/src/dcf/engine.rs"
 function = "end_of_period"
 mutation = "replace end_of_period -> Option<Timing> with Some(Default::default())"
-line = 474
+line = 479
 reason = "end_of_period returns Some(Timing::EndOfPeriod), and Timing derives Default with #[default] on EndOfPeriod (types.rs), so Some(Default::default()) is the same value; it would differ only if the default variant of Timing changed"
 reviewer = "salvo8519"
 
@@ -63,7 +55,7 @@ reviewer = "salvo8519"
 file = "crates/fairmark-core/src/ratios/debt_service.rs"
 function = "no_reserve"
 mutation = "replace no_reserve -> Option<Decimal> with Some(Default::default())"
-line = 152
+line = 154
 reason = "no_reserve returns Some(Decimal::ZERO), and Decimal::default() is Decimal::ZERO, so Some(Default::default()) is the same value"
 reviewer = "salvo8519"
 
@@ -71,6 +63,126 @@ reviewer = "salvo8519"
 file = "crates/fairmark-core/src/wide.rs"
 function = "Series::round"
 mutation = "replace > with >= in Series::round"
-line = 1127
+line = 1125
 reason = "the guard is reached only when to_exact() returns None, that is when |exponent| > 2^16 (EXACT_EXPONENT_LIMIT), so the exponent is never 0 there; zero has exponent 0 and always goes through Some; exponent > 0 and exponent >= 0 therefore always agree (approved by the maintainer on 2026-12-17)"
+reviewer = "salvo8519"
+
+[[equivalent]]
+file = "crates/fairmark-core/src/wide.rs"
+function = "Wide::shl"
+mutation = "replace | with ^ in Wide::shl"
+line = 187
+reason = "l << part has its low part bits zero and carry, the high bits of the previous limb shifted right by 64 − part, is below 2^part, so the two operands share no set bit and | and ^ give the same limb (approved by the maintainer on 2026-12-17)"
+reviewer = "salvo8519"
+
+[[equivalent]]
+file = "crates/fairmark-core/src/wide.rs"
+function = "Wide::shr"
+mutation = "replace | with ^ in Wide::shr"
+line = 208
+reason = "l >> part is below 2^(64 − part) and above << (64 − part) has its low 64 − part bits zero, so the two operands share no set bit and | and ^ give the same limb (approved by the maintainer on 2026-12-17)"
+reviewer = "salvo8519"
+
+[[equivalent]]
+file = "crates/fairmark-core/src/wide.rs"
+function = "round_at_the_last_digit"
+mutation = "replace * with / in round_at_the_last_digit"
+line = 676
+reason = "the expression is only a lower bound on the first number of dropped digits that can fit; with / the bound is 1 and the search starts at k = 0, finds the same smallest k whose mantissa fits (mantissa_at never returns None: its divisors are not zero) and returns the same rounding; only the number of tries changes (approved by the maintainer on 2026-12-17)"
+reviewer = "salvo8519"
+
+[[equivalent]]
+file = "crates/fairmark-core/src/wide.rs"
+function = "round_ratio"
+mutation = "replace + with * in round_ratio"
+line = 708
+reason = "the early return is a shortcut for values of 2^96 or more; the full computation gives BeyondRange for every such value (its mantissa at k = 28 already exceeds 2^96 − 1), and with * the shortcut fires for a denominator of one bit at a numerator of 97 bits, also a value of at least 2^96, and later otherwise, so the result is the same and only the cost changes (approved by the maintainer on 2026-12-17)"
+reviewer = "salvo8519"
+
+[[equivalent]]
+file = "crates/fairmark-core/src/wide.rs"
+function = "Wide::isqrt"
+mutation = "replace / with * in Wide::isqrt"
+line = 758
+reason = "more Newton steps than needed: an iterate equal to s or s + 1 is followed by s or s + 1 (floor((s + 1 + floor(N / (s + 1))) / 2) = s and floor((s + floor(N / s)) / 2) is s or s + 1), so after the extra steps the iterate is still s or s + 1 and the final correction returns s (approved by the maintainer on 2026-12-17)"
+reviewer = "salvo8519"
+
+[[equivalent]]
+file = "crates/fairmark-core/src/wide.rs"
+function = "Root::round"
+mutation = "replace + with * in Root::round"
+line = 832
+reason = "the early return is a shortcut for radicands of 2^192 or more, whose root is at least 2^96 and which the full computation also reports BeyondRange; with * it fires for a denominator of one bit at a numerator of 193 bits, also a radicand of at least 2^192, and later otherwise, so only the cost changes (approved by the maintainer on 2026-12-17)"
+reviewer = "salvo8519"
+
+[[equivalent]]
+file = "crates/fairmark-core/src/wide.rs"
+function = "Series::normalized"
+mutation = "replace > with >= in Series::normalized"
+line = 940
+reason = "at bits = WORKING_BITS both branches shift by 0 (shr(0) and shl(0)) and add or subtract 0 from the exponent, so the value is the same (approved by the maintainer on 2026-12-17)"
+reviewer = "salvo8519"
+
+[[equivalent]]
+file = "crates/fairmark-core/src/wide.rs"
+function = "Series::integer"
+mutation = "replace < with <= in Series::integer"
+line = 956
+reason = "the sign differs only for the value 0, whose mantissa has no bit, and normalized returns Series::zero() for it, which is never negative (approved by the maintainer on 2026-12-17)"
+reviewer = "salvo8519"
+
+[[equivalent]]
+file = "crates/fairmark-core/src/wide.rs"
+function = "Series::to_exact"
+mutation = "replace > with >= in Series::to_exact"
+line = 993
+reason = "the two differ only at |exponent| = 2^16, where to_exact is read only by Series::round (round_within calls it), and the exact form rounds to the same outcome: a mantissa of 256 bits times 2^65536 is BeyondRange and divided by 2^65536 is BelowPrecision, as the None branch reports by the sign of the exponent (approved by the maintainer on 2026-12-17)"
+reviewer = "salvo8519"
+
+[[equivalent]]
+file = "crates/fairmark-core/src/wide.rs"
+function = "Series::sqrt"
+mutation = "replace + with - in Series::sqrt"
+line = 1298
+reason = "for an odd exponent the root of mantissa × 2^257 has 257 bits and normalized drops one, giving floor(sqrt(M × 2^257) / 2) = isqrt(M × 2^255) at exponent (e − 255) / 2, which is what a lift of 255 gives with no bit dropped; for an even exponent the lift is 256 either way, so the value held is the same bit for bit (approved by the maintainer on 2026-12-17)"
+reviewer = "salvo8519"
+
+[[equivalent]]
+file = "crates/fairmark-core/src/wide.rs"
+function = "Bounded::sum"
+mutation = "replace || with && in Bounded::sum"
+line = 1509
+reason = "a not-bounded operand carries steps = u128::MAX, so every later path of sum returns NOT_BOUNDED (the counts saturate at u128::MAX and Bounded::new marks them, or the difference overflows the limit), or returns the not-bounded operand itself; the value of a not-bounded result is never read outside the tests (held() is not called by the engine) and its round() is None either way (approved by the maintainer on 2026-12-17)"
+reviewer = "salvo8519"
+
+[[equivalent]]
+file = "crates/fairmark-core/src/wide.rs"
+function = "<impl Rational for Bounded>::mul"
+mutation = "replace || with && in <impl Rational for Bounded>::mul"
+line = 1566
+reason = "with one operand not bounded the count self.steps + other.steps + 1 saturates at u128::MAX and Bounded::new marks the product as not bounded, which the early return gives too; the value of a not-bounded result is never read outside the tests and its round() is None either way (approved by the maintainer on 2026-12-17)"
+reviewer = "salvo8519"
+
+[[equivalent]]
+file = "crates/fairmark-core/src/num.rs"
+function = "unit_in_the_last_place"
+mutation = "replace > with >= in unit_in_the_last_place"
+line = 39
+reason = "at scale = value.scale() the body computes the mantissa times 10^0, which always fits 2^96 − 1 since it is the mantissa of a decimal, and breaks with the same scale the loop would end with (approved by the maintainer on 2026-12-17)"
+reviewer = "salvo8519"
+
+[[equivalent]]
+file = "crates/fairmark-core/src/present_value.rs"
+function = "power_text"
+mutation = "replace < with <= in power_text"
+line = 443
+reason = "no power of a period base has 0 periods: a factor at a whole time of 0 periods is CompoundingFactor::one() with no term, and every other term has the exponent of a non-zero whole time, 1 or the previous exponent plus 1 (approved by the maintainer on 2026-12-17)"
+reviewer = "salvo8519"
+
+[[equivalent]]
+file = "crates/fairmark-core/src/rates.rs"
+function = "pow"
+mutation = "replace < with <= in pow"
+line = 189
+reason = "the reciprocal differs only for an exponent of 0, where the power is 1 (Wide and Bounded powering start from 1 and do not read the base, also for 0^0) and 1 / 1 is 1, by either arithmetic (approved by the maintainer on 2026-12-17)"
 reviewer = "salvo8519"
