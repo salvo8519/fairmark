@@ -332,6 +332,9 @@ discount factors of `dcf.fcff`, `dcf.fcfe` and `tvm.xnpv`, the ratios of
 | every other output of the methods above | unchanged | beyond the decimal range `FM-E008` (R13); below the decimal precision 0 with an explain step (R7) | unchanged |
 
 ## Acceptance criteria
+Status on 2026-12-17: every criterion below is verified by the gate (T18), the review (T19)
+and three passes of the independent numerical audit (T20).
+
 - **AC1** (R1) — Unit test on the domain helper with decimals built directly (no reading), for every
   compounding with $m > 1$: a rate within $m \times 10^{-28}$ above $-m$ is never refused with
   `FM-E003`; $-m$ and any rate below it always are. The verdict equals the exact comparison.

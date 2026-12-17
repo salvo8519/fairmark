@@ -713,16 +713,16 @@ first by the `test-engineer` and failing, then the code. Each task from T8g on e
   versions only.
 
 ## Verification
-- [ ] T18 Full gate. Role: orchestrator.
+- [x] T18 Full gate. Role: orchestrator.
   Done when: `uv run just check` passes; `main` with the reworded principle I, ADR 0002 and
   AGENTS.md is merged into the branch; `golden_impact.py compare` is attached to the pull
   request with `golden-impact.md`; the pull request body states the tier, the version table and
   one `Numerical-change` trailer per bumped method for the squash commit.
-- [ ] T19 [P] Review of the whole branch. Role: `code-reviewer`.
+- [x] T19 [P] Review of the whole branch. Role: `code-reviewer`.
   Done when: every finding is fixed in the branch; the checklist of AC6 (a search for a present
   value computed outside `present_value.rs`, and for a power, a root, `exp` or `ln` of
   `rust_decimal` outside `wide.rs`) is recorded in the review.
-- [ ] T20 [P] Numerical audit. Role: `numerical-auditor`.
+- [x] T20 [P] Numerical audit. Role: `numerical-auditor`.
   Done when: every new golden case and every existing case listed in "Golden impact" is
   recomputed independently at 50 digits; the three classes are confirmed on a seeded sample
   (half a unit for rational operations and the square root, one unit for the series), and the
@@ -734,3 +734,10 @@ first by the `test-engineer` and failing, then the code. Each task from T8g on e
   version 2, with the trailers `Numerical-change: dates.year_fraction v1 -> v2` and
   `Numerical-change: dates.schedule v1 -> v2` in the commit of the fix. The reference test and
   the code were written by the same agent; the independent check is the audit's own script.
+  Done on 2026-12-17. T18: `uv run just check` passes on the branch with `main` merged; the
+  pull request carries `golden-impact.md`, the tier, the version table of 20 methods and one
+  `Numerical-change` trailer per bumped method. T19: one review round, no blocking finding;
+  findings S1 to S7 and N1 to N7 fixed (decisions D29 and D30). T20: three passes; the
+  blocking finding B1 fixed by D31 (`dates.year_fraction` 2, `dates.schedule` 2), the
+  rate-conversion finding by D32, the silent zero by D33; the two equivalent mutants decided
+  by the maintainer; the third pass found nothing. Every acceptance criterion is verified.
