@@ -40,6 +40,7 @@ lanes:
       - "scripts/golden_impact.py"
       - "tests/contracts/"
       - "tests/mutants/"
+      - "sprints/S02.yaml"
     generates: [registry]
   # Distribution lane: Fairmark for analysts without an IDE, both approved on 2026-11-08.
   # Verify the current packaging formats on the official documentation before starting.
