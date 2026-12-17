@@ -1974,6 +1974,12 @@ fn schedule_principal_portions_sum_to_the_principal() {
     );
     let (differing, above_measured) = (differing.into_inner(), above_measured.into_inner());
     assert_eq!(stats.passed, 512, "{stats:?}");
-    assert_eq!(differing, 246, "loans whose principal portions do not sum to the principal");
-    assert_eq!(above_measured, 0, "loans beyond 2.2 × 10^-27 of the principal");
+    assert_eq!(
+        differing, 246,
+        "loans whose principal portions do not sum to the principal"
+    );
+    assert_eq!(
+        above_measured, 0,
+        "loans beyond 2.2 × 10^-27 of the principal"
+    );
 }
