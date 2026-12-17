@@ -1,6 +1,6 @@
 ---
 source: methods/rates-convert.md
-source_hash: cf473d7b09d7
+source_hash: bf37198f9388
 ---
 # Conversione di tassi (`rates.convert`)
 
@@ -57,6 +57,13 @@ $$
 un'espressione razionale del tasso fornito. Il motore la calcola in questa forma, e il passaggio
 "Equivalent rate" dell'explain la mostra con i numeri sostituiti, per esempio
 `2 × ((1 + 0.177156 / 12)^6 − 1)`.
+
+Il tasso equivalente di un tasso diverso da zero non scende mai sotto la precisione dei
+decimali: vicino a zero è all'incirca il tasso stesso (verificato per $\pm 10^{-28}$ tra ogni
+coppia di capitalizzazioni). Il tasso per periodo di
+[`loans.instalment`](loans-instalment.md#il-tasso-periodico) invece può scendervi; il suo
+passaggio riporta allora la nota "below the decimal precision (10^-28), taken as 0, its limit",
+l'unica formulazione di questa condizione, che riporterebbe anche il passaggio "Equivalent rate".
 
 | Capitalizzazione | Valore di `from` / `to` | $m$ |
 | --- | --- | --- |

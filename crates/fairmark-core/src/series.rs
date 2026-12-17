@@ -376,8 +376,9 @@ fn convert(g: Decimal, c: Conversion) -> Result<(Decimal, String)> {
             let nominal = rates::equivalent_rate(g, Compounding::Annual, compounding)?;
             // The rate per period by the one function of `rates` (from annual compounding the
             // ratio is never whole, so it is `nominal / m`, the step written below).
-            let (per_period, _) =
-                rates::periodic_equivalent_rate(g, Compounding::Annual, compounding, nominal)?;
+            let per_period =
+                rates::periodic_equivalent_rate(g, Compounding::Annual, compounding, nominal)?
+                    .value;
             (
                 per_period,
                 format!(

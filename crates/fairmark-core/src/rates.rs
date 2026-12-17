@@ -23,7 +23,7 @@ use crate::explain::Explain;
 use crate::frequency::Frequency;
 use crate::method::Method;
 use crate::num;
-use crate::present_value::{self, Basis, CompoundingFactor};
+use crate::present_value::{self, Basis, CompoundingFactor, Reported};
 use crate::wide::{self, Exact, Expression, Rational, Rounded, Series};
 
 // The periodic values take their periods a year from the named frequencies of the engine
@@ -365,7 +365,8 @@ impl WholeRatio {
     /// half to even, to the nearest decimal (`wide::round_once`, ADR 0019 P2): the correctly
     /// rounded value (class 1). The rate must be in its domain (checked by the caller with
     /// the growth over one year). A value below the precision is 0, its limit, as the
-    /// division `nominal / m'` it replaces gives it: only a rate per period can be, for a
+    /// division `nominal / m'` it replaces gives it, and its step says so ([`converted`],
+    /// decision D33): only a rate per period can be, for a
     /// given rate within about `m' × 10^-28` of zero; the nominal rate has the sign of the
     /// given rate and at least its size when the rate is positive.
     pub(crate) fn rate(self, rate: Decimal, quote: Quote) -> Result<Decimal> {
@@ -419,15 +420,17 @@ impl Expression for WholeRatioRate {
 ///
 /// For a whole ratio ([`WholeRatio`]) it is `(1 + r / m)^k − 1`, rounded once (class 1,
 /// decision D32), never `nominal / m'` rounded a second time; otherwise it is `nominal / m'`,
-/// one division rounded once. `FM-E008` when `to` is continuous, which has no period.
+/// one division rounded once. A value below the precision is 0 and reported as such
+/// ([`converted`], decision D33). `FM-E008` when `to` is continuous, which has no period.
 pub(crate) fn periodic_equivalent_rate(
     rate: Decimal,
     from: Compounding,
     to: Compounding,
     nominal: Decimal,
-) -> Result<(Decimal, String)> {
+) -> Result<Reported> {
     if let Some(ratio) = WholeRatio::of(from, to) {
-        return Ok((
+        return Ok(converted(
+            rate,
             ratio.rate(rate, Quote::PerPeriod)?,
             ratio.formula(rate, Quote::PerPeriod),
         ));
@@ -435,10 +438,23 @@ pub(crate) fn periodic_equivalent_rate(
     let per_year = to
         .per_year()
         .ok_or(FairmarkError::Internal("a continuous rate has no period"))?;
-    Ok((
+    Ok(converted(
+        rate,
         num::div(nominal, Decimal::from(per_year))?,
         format!("{} / {per_year}", text(nominal)),
     ))
+}
+
+/// A rate converted from `rate`, as its explain step reports it (SPEC-0015 decision D33). A
+/// conversion maps 0 to 0 and keeps the sign, so the exact value of a nonzero rate is not
+/// zero: a result of 0 is a value below the decimal precision taken as 0, its limit, and the
+/// step says so ([`present_value::step`], R7).
+fn converted(rate: Decimal, value: Decimal, formula: String) -> Reported {
+    Reported {
+        value,
+        formula,
+        below_precision: !rate.is_zero() && value.is_zero(),
+    }
 }
 
 /// The growth over one year of `rate` with `from` compounding, as the one rounding gives it.
@@ -593,16 +609,20 @@ pub fn convert(input: &ConvertInput) -> Result<(ConvertOutput, Explain)> {
         growth_formula(input.rate, input.from),
         g,
     );
-    let rate = converted_rate(input.rate, g, input.from, input.to)?;
     let formula = match WholeRatio::of(input.from, input.to) {
         Some(ratio) => ratio.formula(input.rate, Quote::Nominal),
         None => inverse_formula(g, input.to),
     };
-    ex.step("Equivalent rate", formula, rate);
+    let rate = converted(
+        input.rate,
+        converted_rate(input.rate, g, input.from, input.to)?,
+        formula,
+    );
+    present_value::step(&mut ex, "Equivalent rate", &rate);
     conversion_blocks(input.from, input.to).report(&mut ex);
     Ok((
         ConvertOutput {
-            rate,
+            rate: rate.value,
             annual_growth_factor: Some(g),
         },
         ex,
@@ -1215,6 +1235,65 @@ mod tests {
             })
             .unwrap();
             assert_eq!(out.rate, d(expected), "{what}");
+        }
+    }
+
+    /// SPEC-0015 D33: a rate per period below the decimal precision is 0, its limit, and says
+    /// so, through either branch of the shared function: the whole ratio, monthly to quarterly
+    /// (`(1 + 10^-28 / 12)^3 − 1`, about 2.5 × 10^-29), and the division, monthly to monthly
+    /// (`10^-28 / 12`). A rate of zero is 0 without the note.
+    #[test]
+    fn d33_a_periodic_rate_below_the_precision_is_reported() {
+        let tiny = d("0.0000000000000000000000000001");
+        for (rate, to, below) in [
+            (tiny, Compounding::Quarterly, true),
+            (tiny, Compounding::Monthly, true),
+            (-tiny, Compounding::Quarterly, true),
+            (Decimal::ZERO, Compounding::Quarterly, false),
+            (Decimal::ZERO, Compounding::Monthly, false),
+        ] {
+            let nominal = equivalent_rate(rate, Compounding::Monthly, to).unwrap();
+            let periodic =
+                periodic_equivalent_rate(rate, Compounding::Monthly, to, nominal).unwrap();
+            assert_eq!(periodic.value, Decimal::ZERO, "{rate} {to:?}");
+            assert_eq!(periodic.below_precision, below, "{rate} {to:?}");
+        }
+        // Above the precision nothing is reported.
+        let periodic = periodic_equivalent_rate(
+            d("0.12"),
+            Compounding::Monthly,
+            Compounding::Quarterly,
+            d("0.1212"),
+        )
+        .unwrap();
+        assert!(!periodic.below_precision);
+    }
+
+    /// SPEC-0015 D33: the converted nominal rate of the smallest rates is never below the
+    /// precision, for every pair of compoundings, so `rates.convert` reports it as a value.
+    #[test]
+    fn d33_a_converted_rate_of_the_smallest_rates_is_a_value() {
+        let all = [
+            Compounding::Annual,
+            Compounding::SemiAnnual,
+            Compounding::Quarterly,
+            Compounding::Monthly,
+            Compounding::Continuous,
+            Compounding::Bimonthly,
+            Compounding::FourMonthly,
+        ];
+        let tiny = d("0.0000000000000000000000000001");
+        for rate in [tiny, -tiny] {
+            for from in all {
+                for to in all.into_iter().filter(|&to| to != from) {
+                    let (out, ex) = convert(&ConvertInput { rate, from, to }).unwrap();
+                    assert!(!out.rate.is_zero(), "{rate} {from:?} -> {to:?}");
+                    assert!(
+                        ex.steps.iter().any(|s| s.label == "Equivalent rate"),
+                        "{rate} {from:?} -> {to:?}"
+                    );
+                }
+            }
         }
     }
 

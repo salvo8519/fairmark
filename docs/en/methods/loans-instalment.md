@@ -46,7 +46,9 @@ The rate is given in exactly one of two forms:
   the compounding frequency $m$ is a whole multiple of the payment frequency ($k = m / p$
   compounding periods in one payment period), the periodic rate is $(1 + r/m)^{k} - 1$,
   computed in that form: 5% compounded quarterly with semi-annual instalments gives
-  $(1 + 0.05/4)^2 - 1 = 0.02515625$.
+  $(1 + 0.05/4)^2 - 1 = 0.02515625$. A periodic rate below the decimal precision, for a
+  rate within about $p \times 10^{-28} / 2$ of zero, is 0, its limit, and its step says so:
+  `Periodic rate (below the decimal precision (10^-28), taken as 0, its limit)`. The loan is then computed with the limit form of a zero rate.
 - **Form (b)**: a `periodic_rate`, the rate per payment period, as
   [`tvm.annuity`](tvm-annuity.md) takes it.
 

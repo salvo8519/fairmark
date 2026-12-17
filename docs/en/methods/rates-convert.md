@@ -50,6 +50,12 @@ a rational expression of the given rate. The engine computes it in that form, an
 step "Equivalent rate" shows it with the numbers substituted, for example
 `2 × ((1 + 0.177156 / 12)^6 − 1)`.
 
+The equivalent rate of a nonzero rate is never below the decimal precision: it is about the
+rate itself when the rate is near zero (tested for $\pm 10^{-28}$ between every pair of
+compoundings). The rate per period of [`loans.instalment`](loans-instalment.md#the-periodic-rate)
+can be; its step then carries the note "below the decimal precision (10^-28), taken as 0, its
+limit", the one wording of that condition, which the step "Equivalent rate" would carry too.
+
 | Compounding | `from` / `to` value | $m$ |
 | --- | --- | --- |
 | Annual (effective annual rate) | `annual` | 1 |

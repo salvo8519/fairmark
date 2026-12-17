@@ -1,6 +1,6 @@
 ---
 source: methods/loans-instalment.md
-source_hash: 2f10529f4fd8
+source_hash: 528f725864ab
 ---
 # Rata di un finanziamento (`loans.instalment`)
 
@@ -52,7 +52,10 @@ Il tasso si indica in una sola di due forme:
   capitalizzazione $m$ è un multiplo intero della periodicità della rata ($k = m / p$ periodi di
   capitalizzazione in un periodo di pagamento), il tasso periodico è $(1 + r/m)^{k} - 1$,
   calcolato in questa forma: il 5% con capitalizzazione trimestrale e rate semestrali dà
-  $(1 + 0.05/4)^2 - 1 = 0.02515625$.
+  $(1 + 0.05/4)^2 - 1 = 0.02515625$. Un tasso periodico sotto la precisione dei decimali, per
+  un tasso entro circa $p \times 10^{-28} / 2$ da zero, vale 0, il suo limite, e il suo
+  passaggio lo dichiara: `Periodic rate (below the decimal precision (10^-28), taken as 0, its limit)`. Il
+  finanziamento si calcola allora con la forma limite del tasso zero.
 - **Forma (b)**: un `periodic_rate`, il tasso per periodo di pagamento, come lo accetta
   [`tvm.annuity`](tvm-annuity.md).
 
