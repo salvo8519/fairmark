@@ -739,19 +739,20 @@ pub fn number_of_instalments(
     };
     let (i, conversion) = periodic_rate(&form, &mut ex)?;
     ex.convention("rounding: none (the instalment is used as given)");
+    // Both tolerances are written from their constants, in canonical decimal text (ADR 0019
+    // C1), so that each number has one source.
+    let (whole_period, balance) = (text(WHOLE_PERIOD_TOLERANCE), text(BALANCE_TOLERANCE));
     ex.convention(format!(
-        "number of instalments N = ⌈n*⌉, an n* within {WHOLE_PERIOD_TOLERANCE} of an integer \
-         taken as that integer (within 1e-20 of an integer: the logarithms are series \
-         approximations); N is confirmed by the balance recurrence as the first instalment \
-         whose amount owed exceeds the instalment by at most {BALANCE_TOLERANCE} × principal",
-        WHOLE_PERIOD_TOLERANCE = text(WHOLE_PERIOD_TOLERANCE),
-        BALANCE_TOLERANCE = text(BALANCE_TOLERANCE)
+        "number of instalments N = ⌈n*⌉, an n* within {whole_period} of an integer taken as \
+         that integer (the logarithms are series approximations); N is confirmed by the balance \
+         recurrence as the first instalment whose amount owed exceeds the instalment by at most \
+         {balance} × principal"
     ));
-    ex.convention(
+    ex.convention(format!(
         "final instalment: the amount owed on its payment date, so that the outstanding balance \
          is exactly zero; lower than the instalment when n* is not whole, and above it by at \
-         most 1e-20 × principal when n* is taken as a whole number",
-    );
+         most {balance} × principal when n* is taken as a whole number"
+    ));
     // A periodic rate whose base 1 + i exceeds the decimal range, at the rate field given
     // (SPEC-0015 decision D27); form (a) is refused by the conversion first (decision D19).
     let one_i = num::one_plus(i).map_err(|_| {
