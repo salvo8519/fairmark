@@ -284,10 +284,15 @@ pub const CATALOGUE: &[CodeEntry] = &[
             the discount rate given, with the inputs of the flows, of the terminal value and of \
             the bridge lines it adds in `pointers`; an amount of `loans.instalment`, \
             `loans.amortisation_schedule` or `loans.number_of_instalments` is located at \
-            `/principal` (at `/rounding` when the same schedule without rounding fits); the other \
-            methods of SPEC-0015 locate a value beyond the range at the input that drives it, and \
-            a discount factor, a ratio or an effective growth that can be left out is `null` \
-            instead, listed in `diagnostics.not_computed` with the reason code `out_of_range`",
+            `/principal` (at `/rounding` when the same schedule without rounding fits); a value \
+            of `tvm.npv`, `tvm.xnpv`, `tvm.xirr`, `tvm.mirr`, `tvm.perpetuity`, \
+            `rates.real_nominal`, `ratios.debt_service` or `series.project` beyond the decimal \
+            range is located at the input that drives it (`reason` `range`), with the other \
+            inputs given that set its size in `pointers`: the report names the field to change; \
+            a discount factor (`tvm.present_value`, `tvm.xnpv`, `dcf.fcff`, `dcf.fcfe`), a ratio \
+            (`ratios.debt_service`) or an effective annual growth (`series.project`) beyond the \
+            range is `null` instead, listed in `diagnostics.not_computed` with the reason code \
+            `out_of_range` and the inputs to change in `inputs_to_change_pointers`",
         reasons: &[Reason::Range],
         fix: "Check the units and magnitudes of the inputs: rates are decimal fractions and \
             amounts are in currency units; a decimal holds at most about 7.9 × 10^28. For an \
