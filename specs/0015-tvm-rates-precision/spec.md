@@ -1003,10 +1003,26 @@ themselves.
   `scripts/golden_impact.py compare` gives the same report before and after. Tests, failing
   before the change: `d33_a_periodic_rate_below_the_precision_is_reported` in `rates.rs` and
   in `loans.rs`, and `d33_a_converted_rate_of_the_smallest_rates_is_a_value` in `rates.rs`.
-  Known gap, outside this decision: `series.project` takes the value of the same function for a
-  stated growth with `annual_compound` and writes its own step, so a growth within about
-  $m \times 10^{-28} / 2$ of zero still gives a growth per period of 0 without the note
-  (10^-28 with bimonthly periods); reported to the orchestrator.
+  Extension (2026-12-17, the orchestrator: a defect is fixed now, not deferred): the growth per
+  period of `series.project` follows the same rule. A nonzero growth within about
+  $m \times 10^{-28} / 2$ of zero ($m$ periods a year) gave a growth per period of 0 with no
+  report, with `annual_compound` (the root of `rates`, 10^-28 with bimonthly periods) and with
+  `annual_simple` (the division $g / m$). Every conversion of a stated growth now goes through
+  `rates::converted` (no second implementation): the step "Growth per period, first step"
+  carries the wording of `below_precision!` through `present_value::step`, and, since the
+  explain shows only the first growth step, a convention names the growth steps affected with
+  the same wording, bounded to their count and the first period they grow into (R19): "growth
+  per period below the decimal precision (10^-28), taken as 0, its limit: 1 of 2 growth steps,
+  the first into period 2 (stated growth 0.0000000000000000000000000001); their rows report 0".
+  A growth used as given, the power $(1 + g)^k - 1$ and the multiple $g \times k$ of a period
+  of whole years cannot become 0 for a nonzero growth. The scan of `loans`, `tvm`, `dcf`,
+  `series` and `rates` finds no other division or conversion of a rate or a growth to a
+  per-period value: the base $1 + r / m$ of the shared function is computed exactly inside it
+  and not reported. No value, error or version changes (`series.project` 3 is an unpublished
+  version of this branch); `scripts/golden_impact.py compare` gives the same report before and
+  after. Tests, failing before the change:
+  `d33_a_growth_per_period_below_the_precision_is_reported` and
+  `d33_a_later_growth_step_below_the_precision_is_reported` in `series.rs`.
 
 ## Open questions
 Q7 and Q8 were answered on 2026-12-16 by decisions D22 and D23; they are kept below as the
@@ -1089,3 +1105,6 @@ record of the options.
   rate below the decimal precision is 0 and its explain step says so, in `rates.convert` and
   the periodic rate of `loans.*`. No requirement is added; no value, version or golden value
   moves.
+- 2026-12-17: decision D33 extended by the orchestrator (a defect is fixed now, not deferred):
+  the growth per period of `series.project` below the decimal precision is reported by the
+  same rule. No requirement is added; no value, version or golden value moves.
