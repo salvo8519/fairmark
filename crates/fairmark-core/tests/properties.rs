@@ -1835,3 +1835,126 @@ fn ac9_a_present_value_below_the_precision_is_zero_with_an_explain_step() {
         );
     }
 }
+
+// ---------------------------------------------------------------- closure of a schedule
+
+/// A value as an exact integer of units of 10^-28, so that the reported principal portions are
+/// summed without any rounding. The generated principals are at most 10^9 and no principal
+/// portion exceeds the principal, so every value and every partial sum stays below 10^37 units,
+/// within an `i128`.
+fn units_of_1e_28(x: Decimal) -> i128 {
+    i128::from_str(&x.mantissa().to_string()).unwrap() * 10i128.pow(28 - x.scale())
+}
+
+/// True when `value` is within 10^-26 of `principal` in relative terms, both in units of
+/// 10^-28: `|value − principal| × 10^26 ≤ principal`, in exact integers.
+fn within_ac14(value: i128, principal: i128) -> bool {
+    (value - principal)
+        .abs()
+        .checked_mul(10i128.pow(26))
+        .is_some_and(|scaled| scaled <= principal)
+}
+
+/// SPEC-0009 AC14, the closure of a schedule (decision D28 of SPEC-0015). For French, fixed
+/// amortisation and bullet schedules, with and without grace periods, balloon amount and
+/// rounding, on 512 seeded loans:
+/// - the closing balance of the last row is exactly 0: the last period repays the opening
+///   balance, by construction;
+/// - the reported principal portions, summed exactly (as integers of 10^-28, no rounding), and
+///   `totals.principal` equal the principal to the last of the engine's 28 significant
+///   digits, read as in `schedule_properties_hold_on_a_grid` (`loans.rs`): within 10^-26 of
+///   the principal.
+///
+/// The sum is not exact in general: a closing balance `opening − principal portion` whose exact
+/// value needs more digits than a decimal holds is rounded, and no row repays that residual
+/// (345 rows of 360 for 150,000 at 0.5% over 360 periods). Measured on this sample: at most
+/// 2.2 × 10^-27 of the principal (9.1 units of its 28th significant digit), in 246 of the 512
+/// loans a difference other than zero.
+#[test]
+fn schedule_principal_portions_sum_to_the_principal() {
+    use fairmark_core::loans::{
+        AmortisationScheduleInput, AmortisationType, Rounding, RoundingMode,
+    };
+    let kind = prop_oneof![
+        Just(AmortisationType::French),
+        Just(AmortisationType::FixedAmortisationSchedule),
+        Just(AmortisationType::Bullet),
+    ];
+    let rounding = prop_oneof![
+        2 => Just(None),
+        1 => (0u32..=6, prop_oneof![Just(RoundingMode::HalfUp), Just(RoundingMode::HalfEven)])
+            .prop_map(|(decimal_places, mode)| Some(Rounding { decimal_places, mode: Some(mode) })),
+    ];
+    let strategy = (
+        kind,
+        (100i64..=1_000_000_000, 0u32..=2).prop_map(|(m, s)| dec(m, s)),
+        prop_oneof![
+            4 => (0i64..=300).prop_map(|m| dec(m, 4)),
+            1 => (-200i64..=-1).prop_map(|m| dec(m, 4)),
+            1 => (1i64..=99_999_999).prop_map(|m| dec(m, 9)),
+        ],
+        1u32..=120,
+        0u32..=100,
+        prop_oneof![Just(None), (1i64..=99).prop_map(Some)],
+        rounding,
+    );
+    check(
+        "schedule_principal_portions_sum_to_the_principal",
+        512,
+        0x0d28,
+        strategy,
+        |(kind, principal, i, n, grace_draw, balloon_percent, rounding)| {
+            let bullet = kind == AmortisationType::Bullet;
+            let grace = (!bullet && grace_draw % 3 == 0).then_some(grace_draw % n);
+            let balloon = if bullet {
+                None
+            } else {
+                balloon_percent.map(|p| (principal * Decimal::new(p, 2)).round_dp(2))
+            };
+            let input = AmortisationScheduleInput {
+                principal,
+                rate: None,
+                compounding: None,
+                payment_frequency: None,
+                periodic_rate: Some(i),
+                number_of_instalments: n,
+                timing: AnnuityTiming::Ordinary,
+                amortisation_type: kind,
+                principal_grace_periods: grace,
+                balloon_amount: balloon,
+                rounding,
+            };
+            let output = match loans::amortisation_schedule(&input) {
+                Ok((output, _)) => output,
+                // A rounding too coarse for the loan is refused, never closed by a guess.
+                Err(e) if matches!(e.kind(), FairmarkError::RoundingTooCoarse(_)) => {
+                    return Err(TestCaseError::reject("rounding too coarse"))
+                }
+                Err(e) => panic!("{input:?}: {e}"),
+            };
+            let last = output.rows.last().unwrap();
+            prop_assert_eq!(last.outstanding_balance, Decimal::ZERO, "{:?}", input);
+            let exact = output
+                .rows
+                .iter()
+                .try_fold(0i128, |s, r| {
+                    s.checked_add(units_of_1e_28(r.principal_portion))
+                })
+                .unwrap();
+            let p = units_of_1e_28(principal);
+            prop_assert!(
+                within_ac14(exact, p),
+                "exact sum of the principal portions {} units of 10^-28 from the principal: {:?}",
+                exact - p,
+                input
+            );
+            prop_assert!(
+                within_ac14(units_of_1e_28(output.totals.principal), p),
+                "totals.principal {}: {:?}",
+                output.totals.principal,
+                input
+            );
+            Ok(())
+        },
+    );
+}
