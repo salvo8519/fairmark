@@ -473,3 +473,52 @@ fn d27_the_terminal_rate_is_named_only_when_the_half_period_shift_uses_it() {
         assert_eq!(report["pointers"], expected, "{time}: {report}");
     }
 }
+
+/// SPEC-0015 decision D27: a terminal value beyond the decimal range names the terminal rate
+/// first only when the technique uses it. A liquidation adds up its assets without any rate,
+/// so two assets of 5 × 10^28 name the technique alone, not `/terminal_wacc`.
+#[test]
+fn d27_a_liquidation_beyond_the_range_names_no_terminal_rate() {
+    let asset = |label: &str| json!({"label": label, "value": "50000000000000000000000000000"});
+    let input = json!({"stages": [{"flows": ["100", "110"]}],
+                       "wacc_per_period": ["0.1", "0.1"], "terminal_wacc": "0.08",
+                       "terminal": {"tv.liquidation": {
+                           "assets": [asset("Plant"), asset("Land")], "liabilities": [],
+                           "liquidation_costs": [], "tax_on_gains": "0",
+                           "basis": "enterprise"}}});
+    let e = fairmark_core::run("dcf.fcff", &input.to_string()).unwrap_err();
+    assert_eq!(e.code(), "FM-E008");
+    let report = serde_json::to_value(e.to_report()).unwrap();
+    assert_eq!(
+        report["pointers"],
+        json!(["/terminal/tv.liquidation"]),
+        "{report}"
+    );
+}
+
+/// SPEC-0015 R8 and R9: under mid-period timing a terminal value discounted at N − 0.5 shows
+/// its discount factor as `DF_N × (1 + r_T)^0.5 = ` followed by the division performed. At a
+/// WACC of 0.09 over five periods: `1 / [(1 + 0.09)^5 × (1 + 0.09)^(-0.5)]`, whose value
+/// 0.6785482882715873527413877665 is 1.09^0.5 / 1.09^5 correctly rounded (Python `decimal`
+/// at 60 digits).
+#[test]
+fn r9_the_half_period_discount_factor_step_names_df_n_and_the_division() {
+    let out = ok(
+        "dcf.fcff",
+        &json!({"stages": [{"flows": ["120", "135", "150", "160", "170"]}], "wacc": "0.09",
+                "timing": "mid_period", "terminal_discount_time": "mid_period",
+                "terminal": {"tv.gordon": {"growth": "0.02", "first_flow": "last_flow_grown"}}}),
+    );
+    let label = "Terminal value: discount factor at t = N − 0.5 = 4.5";
+    assert_eq!(
+        step_formula(&out, label),
+        "DF_5 × (1 + r_T)^0.5 = 1 / [(1 + 0.09)^5 × (1 + 0.09)^(-0.5)]"
+    );
+    let step = out["explain"]["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["label"] == label)
+        .unwrap();
+    assert_eq!(step["value"], "0.6785482882715873527413877665");
+}
