@@ -132,7 +132,7 @@ WIDE = Context(prec=60)
 # R12: every output within max(10^-22 |v|, 10^-28) of the exact value.
 R12_RELATIVE = D("1e-22")
 FLOOR = D("1e-28")
-# The largest decimal of the engine, 2^96 - 1, about 7.9 x 10^28.
+# The largest decimal of the engine, 2^96 - 1, about 7.9 × 10^28.
 LARGEST = D(2) ** 96 - 1
 # The direct-sum rule of plan section C: direct sum when n |r - g| < 10^-6 (1 + r).
 DIRECT_SUM = D("1e-6")
@@ -527,3 +527,93 @@ def test_s4_exact_number_of_periods_when_the_instalment_barely_covers_the_intere
     with localcontext(EIGHTY):
         assert f"{(1 + i) ** exact:.1E}" == "1.9E+7"
         assert f"{abs(out.exact_number_of_periods - exact):.1E}" == "3.3E-19"
+
+
+FINAL_SEED = 20261218
+FINALS = 400
+
+
+def test_s3_final_instalment_against_the_exact_recurrence() -> None:
+    """The final instalment comes from the balance recurrence in decimal arithmetic: each
+    subtraction and multiplication is rounded to the 28 to 29 significant digits of a decimal,
+    so the error grows with the number of periods. On 400 seeded loans (horizons from half to
+    all of the longest term with (1 + i)^N at most 100, up to 10,000 instalments; periodic
+    rates from -2.99% to 2.99%, zero and ±10^-9 and ±10^-11; both timings; instalments of 28
+    significant digits or rounded up to 10^-6) it differs from the 50-digit recurrence by at
+    most 8.7 × 10^-25 of the principal (asserted: 10^-24), and by at most 7.5 × 10^-28 of the
+    principal per instalment (asserted: 10^-27).
+    """
+    rng = random.Random(FINAL_SEED)
+    worst_relative, worst_per_period, longest_seen = D(0), D(0), 0
+    for _ in range(FINALS):
+        draw = rng.random()
+        if draw < 0.25:
+            i = D(rng.choice([1, -1])) * D(rng.choice(["1e-9", "1e-11"]))
+        elif draw < 0.35:
+            i = D(0)
+        elif draw < 0.5:
+            i = -D(rng.randrange(1, 300)) / 10_000
+        else:
+            i = D(rng.randrange(1, 300)) / 10_000
+        principal = D(rng.randrange(1000, 10**8)) / 100
+        with localcontext(EIGHTY):
+            longest = 10_000 if i == 0 else min(10_000, int(D(100).ln() / abs((1 + i).ln())))
+        target = rng.randrange(max(1, longest // 2), longest + 1)
+        timing = rng.choice(["ordinary", "due"])
+        with localcontext(EIGHTY):
+            if i == 0:
+                a = principal / target
+            else:
+                a = principal * i / (1 - (1 + i) ** -target)
+                if timing == "due":
+                    a /= 1 + i
+            if rng.random() < 0.5:
+                a = a.quantize(D("0.000001"), rounding=ROUND_CEILING)
+        a = Context(prec=28).plus(a)
+        out = fm.run(
+            "loans.number_of_instalments",
+            {
+                "principal": str(principal),
+                "instalment": str(a),
+                "periodic_rate": str(i),
+                "timing": timing,
+            },
+        )
+        expected = ref.number_of_instalments(principal, i, a, timing)
+        assert out.number_of_instalments == expected.count, (principal, i, a, timing)
+        with localcontext(EIGHTY):
+            relative = abs(out.final_instalment - expected.final) / principal
+            worst_relative = max(worst_relative, relative)
+            worst_per_period = max(worst_per_period, relative / expected.count)
+        longest_seen = max(longest_seen, expected.count)
+    print(
+        f"\nS3 final instalment: {FINALS} loans, worst {worst_relative:.2E} of the principal, "
+        f"{worst_per_period:.2E} per instalment"
+    )
+    assert longest_seen > 9000, longest_seen
+    assert worst_relative <= D("1e-24"), worst_relative
+    assert worst_per_period <= D("1e-27"), worst_per_period
+
+
+def test_s3_final_instalment_of_10000_periods_at_a_small_negative_rate() -> None:
+    """The case of the numerical audit T20 (finding S3): 100,000 at -10^-11 a period in
+    advance, 10,000 instalments. The recurrence accumulates 1.5 × 10^-21 over the periods,
+    about 1.5 × 10^6 units of the last place of the final instalment and 1.5 × 10^-26 of the
+    principal: the final instalment does not hold to the last of its 28 digits."""
+    principal, i, a = D("100000"), D("-0.00000000001"), D("9.999999500050008328333750125")
+    out = fm.run(
+        "loans.number_of_instalments",
+        {
+            "principal": str(principal),
+            "instalment": str(a),
+            "periodic_rate": str(i),
+            "timing": "due",
+        },
+    )
+    expected = ref.number_of_instalments(principal, i, a, "due")
+    assert out.number_of_instalments == expected.count == 10_000
+    assert out.final_instalment == D("9.999999500050008328335237976")
+    with localcontext(EIGHTY):
+        error = abs(out.final_instalment - expected.final)
+        assert f"{error:.1E}" == "1.5E-21", error
+        assert f"{error / principal:.1E}" == "1.5E-26", error

@@ -124,9 +124,18 @@ error grows: $1 - i P'/A$ is small and the last digit of $P'/A$ weighs in propor
 $(1 + i)^{n^*}$. For 829,357.22 at 0.69% in advance with an instalment of 5,683.35,
 $(1 + i)^{n^*}$ is about $1.9 \times 10^{7}$ and $n^*$ differs by about
 $3.3 \times 10^{-19}$. `python/tests/test_reference_loans.py` asserts these figures. The
-number of instalments and the final instalment do not depend on that accuracy: $N$ is confirmed by the balance
-recurrence, which uses only multiplication and subtraction and holds to the last of the
-engine's 28 significant digits. The golden cases are checked to $10^{-20}$.
+number of instalments and the final instalment do not depend on that accuracy: $N$ is
+confirmed by the balance recurrence, which uses only multiplication and subtraction. Each step
+of the recurrence is rounded to the 28 to 29 significant digits of a decimal, so the final
+instalment carries the rounding of every period, not of its last step only. On 400 seeded
+loans (seed 20261218: up to 10,000 instalments with $(1 + i)^N$ at most 100, periodic rates
+from −2.99% to 2.99%, zero, and $\pm 10^{-9}$ and $\pm 10^{-11}$, both timings) it differs
+from the recurrence at 50 digits by at most $8.7 \times 10^{-25}$ of the principal, and by at
+most $7.5 \times 10^{-28}$ of the principal per instalment. For 100,000 at $-10^{-11}$ a
+period in advance over 10,000 instalments, the final instalment
+`9.999999500050008328335237976` differs by $1.5 \times 10^{-21}$, about $1.5 \times 10^{6}$
+units of its last digit. The same test file asserts these figures. The golden cases are
+checked to $10^{-20}$.
 
 ## Verified against
 
