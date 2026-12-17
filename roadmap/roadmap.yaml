@@ -339,6 +339,7 @@ milestones:
           - { issue: 404, title: "Statement helpers and checks that return resolved data", status: done }
           - { issue: 405, title: "Error report shape owned by the core, not rebuilt by adapters", status: open }
           - { issue: 475, title: "One canonical text for every decimal the engine writes", status: done }
+          - { issue: 482, title: "Every value beyond the decimal range names the field to change", status: open }
       - title: "Release readiness for v0.1"
         labels: []
         tasks:
