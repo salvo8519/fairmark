@@ -29,6 +29,17 @@ lanes:
       - "scripts/reference_*.py"
       - "Cargo.toml"
       - "Cargo.lock"
+      # Moved from the process lane once its issues closed (2026-12-17): the pull request of
+      # #217 changes the docs_sync rules, the glossary, the mutation budget and the contracts.
+      - "_typos.toml"
+      - "docs/en/project/"
+      - "i18n/"
+      - "pyproject.toml"
+      - "python/tests/scripts/"
+      - "scripts/docs_sync.py"
+      - "scripts/golden_impact.py"
+      - "tests/contracts/"
+      - "tests/mutants/"
     generates: [registry]
   # Distribution lane: Fairmark for analysts without an IDE, both approved on 2026-11-08.
   # Verify the current packaging formats on the official documentation before starting.
@@ -65,7 +76,6 @@ lanes:
       - "scripts/contract_window.py"
       - "scripts/conventions.py"
       - "scripts/docs.py"
-      - "scripts/docs_sync.py"
       - "scripts/envelope_inventory.py"
       - "scripts/failure_issue.py"
       - "scripts/gen_reference.py"
@@ -92,15 +102,10 @@ lanes:
       - "scripts/tool_examples.py"
       - "scripts/version.py"
       - "scripts/workspace_report.py"
-      - "python/tests/scripts/"
       - ".github/workflows/prepare-release.yml"
       - ".github/workflows/docs.yml"
       - ".agents/"
       - "AGENTS.md"
-      - "i18n/"
-      - "pyproject.toml"
-      - "_typos.toml"
       - "RELEASE_NOTES.it.md"
-      - "docs/en/project/"
       - "docs/it/project/"
     generates: [agents]
