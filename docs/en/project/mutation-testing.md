@@ -93,14 +93,15 @@ run. A run is split into shards so that each fits its budget:
 
 | Run | Run minutes per shard | Mutants per shard | Maximum shards | Job limit |
 | --- | --- | --- | --- | --- |
-| Pull request | 30 | 33 | 8 | 40 minutes |
-| Weekly slice | 45 | 51 | 4 | 55 minutes |
+| Pull request | 30 | 25 | 8 | 40 minutes |
+| Weekly slice | 45 | 39 | 4 | 55 minutes |
 
-With `seconds_per_mutant` = 50, `baseline_minutes` = 2 and `setup_minutes` = 10. The estimate
-was measured on the pull request of SPEC-0015 in December 2026: 706 mutants tested in 20 shards,
-47.7 s per mutant on average with every outcome (35 s to 72 s from one runner to another), and a
-baseline of 105 s on average (81 s to 144 s); the earlier estimate was 35 s (33 s measured in
-November 2026), when one test run of the core took 25 s instead of 54 s to 98 s. The summary of
+With `seconds_per_mutant` = 65, `baseline_minutes` = 2 and `setup_minutes` = 10. The estimate
+was measured on the pull request of SPEC-0015 in December 2026: about 61 s per mutant with every
+outcome, the per-mutant test timeouts included (57 to 64 mutants tested in a shard of 60
+minutes; 47.7 s over 706 mutants of an earlier run whose shards stopped before the slowest
+mutants), and a baseline of 105 s on average (81 s to 144 s); the earlier estimate was 35 s (33 s
+measured in November 2026), when one test run of the core took 25 s instead of 54 s to 98 s. The summary of
 every run prints the mean time per mutant it measured: when it moves away from
 `seconds_per_mutant`, update the estimate (and the slices if needed) in a pull request.
 

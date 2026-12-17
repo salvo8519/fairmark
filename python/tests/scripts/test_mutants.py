@@ -367,11 +367,12 @@ def test_plan_sizes_the_shards_and_refuses_more_than_the_budget(
         == 0
     )
     plan = json.loads(capsys.readouterr().out)
-    # floor((45 - 2) x 60 / 50) = 51 mutants a shard with the budget of tests/mutants/budget.toml.
-    assert (plan["mutants"], plan["shards"], plan["per_shard"]) == (100, 2, 51)
-    assert [m["shard"] for m in plan["matrix"]] == ["1/6", "4/6"]
-    assert "shards=2" in out.read_text(encoding="utf-8")
-    assert (tmp_path / "s.txt").read_text(encoding="utf-8") == "0 1/6\n1 4/6\n"
+    # floor((45 - 2) x 60 / 65) = 39 mutants a shard with the budget of tests/mutants/budget.toml,
+    # so 100 mutants need 3 shards: shard j of part 1 of 3 is shard 3 j + 1 of 9.
+    assert (plan["mutants"], plan["shards"], plan["per_shard"]) == (100, 3, 39)
+    assert [m["shard"] for m in plan["matrix"]] == ["1/9", "4/9", "7/9"]
+    assert "shards=3" in out.read_text(encoding="utf-8")
+    assert (tmp_path / "s.txt").read_text(encoding="utf-8") == "0 1/9\n1 4/9\n2 7/9\n"
     listed.write_text("".join(name(i) + "\n" for i in range(337)), encoding="utf-8")
     assert mt.main(["plan", "--kind", "weekly", "--list", str(listed)]) == 1
     assert "Split this slice" in capsys.readouterr().err

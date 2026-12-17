@@ -15,8 +15,9 @@
 [estimate]
 # Mean time of one mutant (incremental build and test run, mutants test profile) on a
 # GitHub-hosted ubuntu-latest runner, rounded up. Unviable mutants (build only) are faster.
-# Measured on the pull request of SPEC-0015 (December 2026): 47.7 s over 706 mutants.
-seconds_per_mutant = 50
+# Measured on the pull request of SPEC-0015 (December 2026): about 61 s a mutant with the
+# per-mutant test timeouts included (57 to 64 mutants tested in a shard of 60 minutes).
+seconds_per_mutant = 65
 # Unmutated baseline in the scratch directory: full build and one test run (105 s on average,
 # measured with the estimate above).
 baseline_minutes = 2
