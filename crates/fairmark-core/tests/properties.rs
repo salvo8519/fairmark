@@ -1867,9 +1867,9 @@ fn within_ac14(value: i128, principal: i128) -> bool {
 ///
 /// The sum is not exact in general: a closing balance `opening − principal portion` whose exact
 /// value needs more digits than a decimal holds is rounded, and no row repays that residual
-/// (345 rows of 360 for 150,000 at 0.5% over 360 periods). Measured on this sample: at most
-/// 2.2 × 10^-27 of the principal (9.1 units of its 28th significant digit), in 246 of the 512
-/// loans a difference other than zero.
+/// (345 rows of 360 for 150,000 at 0.5% over 360 periods). Measured on this sample and
+/// asserted (code review T19, S4: the figures of `loans-amortisation-schedule.md`): at most
+/// 2.2 × 10^-27 of the principal, in 246 of the 512 loans a difference other than zero.
 #[test]
 fn schedule_principal_portions_sum_to_the_principal() {
     use fairmark_core::loans::{
@@ -1898,7 +1898,10 @@ fn schedule_principal_portions_sum_to_the_principal() {
         prop_oneof![Just(None), (1i64..=99).prop_map(Some)],
         rounding,
     );
-    check(
+    // Loans whose sum differs from the principal, and loans whose difference exceeds
+    // 2.2 × 10^-27 of the principal.
+    let (differing, above_measured) = (AtomicU32::new(0), AtomicU32::new(0));
+    let stats = check(
         "schedule_principal_portions_sum_to_the_principal",
         512,
         0x0d28,
@@ -1942,6 +1945,18 @@ fn schedule_principal_portions_sum_to_the_principal() {
                 })
                 .unwrap();
             let p = units_of_1e_28(principal);
+            if exact != p {
+                differing.fetch_add(1, Ordering::Relaxed);
+            }
+            // |exact − p| × 10^28 ≤ 22 p, in exact unsigned integers: 22 p < 2.3 × 10^38 fits a
+            // `u128`, and a product that does not fit exceeds it.
+            let within_measured = (exact - p)
+                .unsigned_abs()
+                .checked_mul(10u128.pow(28))
+                .is_some_and(|scaled| scaled <= 22 * p.unsigned_abs());
+            if !within_measured {
+                above_measured.fetch_add(1, Ordering::Relaxed);
+            }
             prop_assert!(
                 within_ac14(exact, p),
                 "exact sum of the principal portions {} units of 10^-28 from the principal: {:?}",
@@ -1957,4 +1972,8 @@ fn schedule_principal_portions_sum_to_the_principal() {
             Ok(())
         },
     );
+    let (differing, above_measured) = (differing.into_inner(), above_measured.into_inner());
+    assert_eq!(stats.passed, 512, "{stats:?}");
+    assert_eq!(differing, 246, "loans whose principal portions do not sum to the principal");
+    assert_eq!(above_measured, 0, "loans beyond 2.2 × 10^-27 of the principal");
 }

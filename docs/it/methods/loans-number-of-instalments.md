@@ -1,6 +1,6 @@
 ---
 source: methods/loans-number-of-instalments.md
-source_hash: c3ffc6d0775e
+source_hash: d328d31b54a6
 ---
 # Numero delle rate (`loans.number_of_instalments`)
 
@@ -121,10 +121,16 @@ rapporto $\ln(1 + x)/x$ è il logaritmo del valore esatto $1 + x$, calcolato a 2
 numero fisso di termini e diviso per $x$ con la stessa ampiezza, poi arrotondato una sola volta:
 entro un'unità della sua ultima cifra, anche per tassi piccoli, positivi o negativi
 ([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)). Con
-rata anticipata, $P' = P / (1 + i)$ è il valore correttamente arrotondato. Misure contro un
-riferimento indipendente a 50 cifre su 440 finanziamenti con seme fisso (orizzonti fino a 9.000
-periodi, compresi tassi di $\pm 10^{-9}$ e $\pm 10^{-11}$ per periodo): $n^*$ differisce al
-massimo di $9{,}3 \times 10^{-25}$, al massimo $1{,}6 \times 10^{-27}$ del suo valore. Il numero delle rate e l'ultima rata non dipendono da questa precisione: $N$ è
+rata anticipata, $P' = P / (1 + i)$ è il valore correttamente arrotondato. Misure contro la
+formula chiusa a 80 cifre su 440 finanziamenti con seme fisso (seme 20261217: orizzonti fino a
+9.000 periodi con $(1 + i)^{n^*}$ da 1/100 a 100, tassi periodici da −2,99% a 2,99%, zero, e
+$\pm 10^{-9}$ e $\pm 10^{-11}$, rata posticipata e anticipata): $n^*$ differisce al massimo di
+$5 \times 10^{-24}$, al massimo $2 \times 10^{-27}$ del suo valore. Più la rata si avvicina
+all'interesse, più l'errore cresce: $1 - i P'/A$ è piccolo e l'ultima cifra di $P'/A$ pesa in
+proporzione a $(1 + i)^{n^*}$. Per 829.357,22 allo 0,69% con rata anticipata di 5.683,35,
+$(1 + i)^{n^*}$ è circa $1{,}9 \times 10^{7}$ e $n^*$ differisce di circa $3{,}3 \times 10^{-19}$.
+`python/tests/test_reference_loans.py` verifica questi valori. Il numero delle rate e l'ultima
+rata non dipendono da questa precisione: $N$ è
 confermato dalla ricorrenza del debito residuo, che usa solo moltiplicazioni e sottrazioni ed è
 esatta fino all'ultima delle 28 cifre significative del motore. I casi di riferimento sono
 verificati a $10^{-20}$.

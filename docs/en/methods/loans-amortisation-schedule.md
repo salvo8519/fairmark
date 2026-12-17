@@ -183,8 +183,9 @@ principal portions therefore add up to the principal within $10^{-26}$ of the pr
 not exactly: on 512 seeded schedules (the three types,
 grace periods, balloon amounts and rounding, up to 120 periods) the exact sum of the reported
 principal portions differs from the principal in 246, by at most $2.2 \times 10^{-27}$ of the
-principal (9 units of its 28th significant digit); in the 360-period case, by
-$5.6 \times 10^{-23}$. `totals.principal` holds to the same bound. The closing balance of the
+principal (asserted by `crates/fairmark-core/tests/properties.rs`); in the 360-period case, by
+$5.6 \times 10^{-23}$ in currency units, $3.7 \times 10^{-28}$ of the principal.
+`totals.principal` holds to the same bound. The closing balance of the
 last row is always exactly zero, by construction: the last period repays the opening balance.
 
 The instalment itself is stored with 28 to 29 significant digits. The last period pays the
@@ -199,13 +200,17 @@ about 88, far inside the range. With rounding, the adjustment is dominated by th
 itself.
 
 The present value of the instalments at the periodic rate, recomputed at 80 digits from the
-rows as returned, was measured against the principal on 899 seeded schedules without rounding
-(the three types, grace periods and balloon amounts, up to 3,000 periods). At a rate of zero or
-above it equals the principal within $4.7 \times 10^{-26}$ of the principal. At a negative rate
+rows as returned, was measured against the principal on 200 seeded schedules without rounding
+(seed 20261219: the three types, grace periods and balloon amounts, 1 to 3,000 periods,
+periodic rates from −4.99% to 4.99% and of ±$10^{-9}$ to ±$10^{-7}$). At a rate of zero or
+above it equals the principal within $5 \times 10^{-26}$ of the principal. At a negative rate
 each discount factor $(1 + i)^{-k}$ is above 1 and amplifies the last stored digit of the
-rows: within $2.7 \times 10^{-18}$ of the principal while $(1 + i)^{-n} \le 10^{10}$, and
-without a useful bound beyond (about $10^{15}$ times the principal at $-4.83\%$ over 2,017
-periods, where $(1 + i)^{-n}$ is about $10^{43}$). The golden cases are checked to $10^{-20}$, or exactly where every value is a
+rows: within $10^{-19}$ of the principal while $(1 + i)^{-n} \le 10^{10}$, and without a
+useful bound beyond: a fixed amortisation schedule of 150,000 at $-4.83\%$ over 2,017
+periods, where $(1 + i)^{-n}$ is about $2.3 \times 10^{43}$, gives about
+$1.3 \times 10^{13}$ times the principal. `python/tests/test_reference_loans.py` asserts
+these bounds and this example, the 360-period case and the final adjustments above.
+The golden cases are checked to $10^{-20}$, or exactly where every value is a
 terminating decimal.
 
 ## Verified against

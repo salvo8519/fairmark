@@ -11,7 +11,7 @@ from __future__ import annotations
 import importlib.util
 import random
 import sys
-from decimal import Context, localcontext
+from decimal import ROUND_CEILING, Context, localcontext
 from decimal import Decimal as D
 from pathlib import Path
 from typing import Any
@@ -143,7 +143,8 @@ class Bound:
     max(K |v|, 10^-28): the bound found, printed for the methodology pages."""
 
     def __init__(self, what: str) -> None:
-        self.what, self.outside, self.count = what, [], 0
+        self.what, self.count = what, 0
+        self.outside: list[str] = []
         self.worst, self.where = D(0), ""
 
     def add(self, got: Any, exact: D, where: str) -> None:
@@ -285,3 +286,244 @@ def test_ac14_annuities_meet_r12_at_negative_rates_and_around_the_direct_sum_rul
         except AssertionError as failure:
             failures.append(str(failure))
     assert not failures, "\n".join(failures)
+
+
+# ------------------------------------------- SPEC-0015 code review T19 (S4): measured claims
+#
+# The precision stated by `docs/en/methods/loans-amortisation-schedule.md` and
+# `docs/en/methods/loans-number-of-instalments.md`, recomputed here at 80 significant digits
+# from the values the engine returns. Each bound asserted below is the number the page states.
+
+EIGHTY = Context(prec=80)
+
+
+def schedule_rows(payload: dict[str, Any]) -> Any:
+    """A schedule in arrears; French unless `payload` names the type."""
+    return fm.run(
+        "loans.amortisation_schedule",
+        {"timing": "ordinary", "amortisation_type": "french", **payload},
+    )
+
+
+def present_value_of_instalments(rows: list[dict[str, Any]], i: D) -> tuple[D, D]:
+    """Sum of instalment_k (1 + i)^-k at 80 digits, and (1 + i)^-n."""
+    with localcontext(EIGHTY):
+        v, factor, total = 1 / (1 + i), D(1), D(0)
+        for row in rows:
+            factor *= v
+            total += row["instalment"] * factor
+        return total, factor
+
+
+def test_s4_principal_portions_of_the_360_period_case() -> None:
+    """150,000 at 0.5% over 360 periods: the exact sum of the principal portions differs from
+    the principal by 5.6 x 10^-23 in currency units, 3.7 x 10^-28 of the principal."""
+    principal = D(150_000)
+    out = schedule_rows(
+        {"principal": "150000", "periodic_rate": "0.005", "number_of_instalments": 360}
+    )
+    with localcontext(EIGHTY):
+        difference = abs(sum((r["principal_portion"] for r in out.rows), D(0)) - principal)
+        assert f"{difference:.1E}" == "5.6E-23", difference
+        assert f"{difference / principal:.1E}" == "3.7E-28", difference / principal
+
+
+@pytest.mark.parametrize(
+    ("rate", "periods", "stated"),
+    [("0.005", 360, "3E-22"), ("0.001", 10000, "8E-19"), ("0.25", 100, "1.3E-14")],
+)
+def test_s4_final_adjustment_without_rounding(rate: str, periods: int, stated: str) -> None:
+    """The final adjustment of a French schedule of 150,000 without rounding, as stated."""
+    out = schedule_rows(
+        {"principal": "150000", "periodic_rate": rate, "number_of_instalments": periods}
+    )
+    digits = len(stated.split("E")[0].replace(".", "")) - 1
+    assert f"{abs(out.final_adjustment):.{digits}E}" == stated, out.final_adjustment
+
+
+@pytest.mark.parametrize(("rate", "periods"), [("0.019", 1200), ("0.05", 470)])
+def test_s4_final_adjustment_below_1e_18_while_the_growth_is_at_most_1e10(
+    rate: str, periods: int
+) -> None:
+    principal = D(150_000)
+    with localcontext(EIGHTY):
+        assert (1 + D(rate)) ** periods <= D("1e10")
+    out = schedule_rows(
+        {"principal": "150000", "periodic_rate": rate, "number_of_instalments": periods}
+    )
+    assert abs(out.final_adjustment) < D("1e-18") * principal, out.final_adjustment
+
+
+def test_s4_final_adjustment_beyond_the_range() -> None:
+    """About 397 at 5% over 1,200 periods, where (1 + i)^n is about 2.7 x 10^25."""
+    out = schedule_rows(
+        {"principal": "150000", "periodic_rate": "0.05", "number_of_instalments": 1200}
+    )
+    assert round(out.final_adjustment) == 397, out.final_adjustment
+
+
+SCHEDULE_SEED = 20261219
+SCHEDULES = 200
+# The bounds stated by the page, by class of the periodic rate i and of (1 + i)^-n.
+PV_AT_NON_NEGATIVE_RATES = D("5e-26")
+PV_AT_NEGATIVE_RATES = D("1e-19")
+
+
+def test_s4_present_value_of_the_rows_equals_the_principal() -> None:
+    """On 200 seeded schedules without rounding (the three types, grace periods and balloon
+    amounts, 1 to 3,000 periods, periodic rates from -4.99% to 4.99% and of +-10^-9 to
+    +-10^-7), the present value of the instalments at the periodic rate, recomputed at 80
+    digits from the rows as returned, against the principal: within 5 x 10^-26 of the
+    principal at a rate of zero or above; within 10^-19 at a negative rate while
+    (1 + i)^-n <= 10^10. Beyond that no bound is asserted (the pinned case below)."""
+    rng = random.Random(SCHEDULE_SEED)
+    worst = {"non-negative": D(0), "negative, inside": D(0)}
+    counts = {"non-negative": 0, "negative, inside": 0, "negative, beyond": 0, "refused": 0}
+    for _ in range(SCHEDULES):
+        kind = rng.choice(["french", "fixed_amortisation_schedule", "bullet"])
+        principal = D(rng.randrange(100, 10**9)) / 100
+        draw = rng.random()
+        if draw < 0.6:
+            i = D(rng.randrange(0, 500)) / 10_000
+        elif draw < 0.7:
+            i = D(rng.choice([1, -1]) * rng.randrange(1, 100)) * D("1e-9")
+        else:
+            i = -D(rng.randrange(1, 500)) / 10_000
+        n = rng.randrange(1, 3001)
+        payload: dict[str, Any] = {
+            "principal": str(principal),
+            "periodic_rate": str(i),
+            "number_of_instalments": n,
+            "amortisation_type": kind,
+        }
+        if kind != "bullet":
+            if rng.random() < 0.4:
+                payload["principal_grace_periods"] = rng.randrange(0, min(n, 24))
+            if rng.random() < 0.4:
+                balloon = (principal * D(rng.randrange(1, 60)) / 100).quantize(D("0.01"))
+                payload["balloon_amount"] = str(balloon)
+        try:
+            out = schedule_rows(payload)
+        except fm.FairmarkError as error:
+            # A negative rate whose values exceed the decimal range: FM-E008, not a guess.
+            assert error.code == "FM-E008" and i < 0, (payload, error.code)
+            counts["refused"] += 1
+            continue
+        total, factor = present_value_of_instalments(out.rows, i)
+        with localcontext(EIGHTY):
+            relative = abs(total - principal) / principal
+        if i >= 0:
+            family = "non-negative"
+        elif factor <= D("1e10"):
+            family = "negative, inside"
+        else:
+            counts["negative, beyond"] += 1
+            continue
+        counts[family] += 1
+        worst[family] = max(worst[family], relative)
+    print(f"\nS4 present value of the rows: {counts}, worst {worst}")
+    assert counts["non-negative"] >= 100 and counts["negative, inside"] >= 20, counts
+    assert worst["non-negative"] <= PV_AT_NON_NEGATIVE_RATES, worst
+    assert worst["negative, inside"] <= PV_AT_NEGATIVE_RATES, worst
+
+
+def test_s4_present_value_of_the_rows_beyond_the_range() -> None:
+    """Fixed amortisation of 150,000 at -4.83% over 2,017 periods: (1 + i)^-n is about
+    2.3 x 10^43 and the present value of the rows differs from the principal by about
+    1.3 x 10^13 times the principal."""
+    principal, i = D(150_000), D("-0.0483")
+    out = schedule_rows(
+        {
+            "principal": "150000",
+            "periodic_rate": str(i),
+            "number_of_instalments": 2017,
+            "amortisation_type": "fixed_amortisation_schedule",
+        }
+    )
+    total, factor = present_value_of_instalments(out.rows, i)
+    with localcontext(EIGHTY):
+        assert f"{factor:.1E}" == "2.3E+43", factor
+        relative = abs(total - principal) / principal
+        assert f"{relative:.1E}" == "1.3E+13", relative
+
+
+TERM_SEED = 20261217
+TERMS = 440
+
+
+def exact_number_of_periods(principal: D, i: D, a: D, timing: str) -> D:
+    """n* = -ln(1 - i P' / A) / ln(1 + i), P' = P / (1 + i) in advance; P / A at i = 0."""
+    with localcontext(EIGHTY):
+        if i == 0:
+            return principal / a
+        reduced = principal if timing == "ordinary" else principal / (1 + i)
+        return -(1 - i * reduced / a).ln() / (1 + i).ln()
+
+
+def test_s4_exact_number_of_periods_against_80_digits() -> None:
+    """On 440 seeded loans (horizons up to 9,000 periods with (1 + i)^n* from 1/100 to 100,
+    periodic rates from -2.99% to 2.99%, zero and +-10^-9 and +-10^-11, both timings), n*
+    differs from the 80-digit value by at most 5 x 10^-24, at most 2 x 10^-27 of its value."""
+    rng = random.Random(TERM_SEED)
+    worst_absolute, worst_relative, longest_seen = D(0), D(0), D(0)
+    for _ in range(TERMS):
+        draw = rng.random()
+        if draw < 0.2:
+            i = D(rng.choice([1, -1])) * D(rng.choice(["1e-9", "1e-11"]))
+        elif draw < 0.3:
+            i = D(0)
+        elif draw < 0.45:
+            i = -D(rng.randrange(1, 300)) / 10_000
+        else:
+            i = D(rng.randrange(1, 300)) / 10_000
+        principal = D(rng.randrange(1000, 10**8)) / 100
+        with localcontext(EIGHTY):
+            longest = 9000 if i == 0 else min(9000, int(D(100).ln() / abs((1 + i).ln())))
+        target = rng.randrange(1, longest + 1)
+        timing = rng.choice(["ordinary", "due"])
+        with localcontext(EIGHTY):
+            if i == 0:
+                a = principal / target
+            else:
+                a = principal * i / (1 - (1 + i) ** -target)
+                if timing == "due":
+                    a /= 1 + i
+            a = a.quantize(D("0.000001"), rounding=ROUND_CEILING)
+        out = fm.run(
+            "loans.number_of_instalments",
+            {
+                "principal": str(principal),
+                "instalment": str(a),
+                "periodic_rate": str(i),
+                "timing": timing,
+            },
+        )
+        exact = exact_number_of_periods(principal, i, a, timing)
+        with localcontext(EIGHTY):
+            error = abs(out.exact_number_of_periods - exact)
+            worst_absolute = max(worst_absolute, error)
+            worst_relative = max(worst_relative, error / exact)
+            longest_seen = max(longest_seen, exact)
+    print(f"\nS4 n*: {TERMS} loans, worst {worst_absolute:.2E}, {worst_relative:.2E} relative")
+    assert longest_seen > 8000, longest_seen
+    assert worst_absolute <= D("5e-24"), worst_absolute
+    assert worst_relative <= D("2e-27"), worst_relative
+
+
+def test_s4_exact_number_of_periods_when_the_instalment_barely_covers_the_interest() -> None:
+    """829,357.22 at 0.69% in advance with an instalment of 5,683.35: 1 - i P' / A is about
+    5.2 x 10^-8, (1 + i)^n* about 1.9 x 10^7, and n* differs by about 3.3 x 10^-19."""
+    principal, i, a = D("829357.22"), D("0.0069"), D("5683.35")
+    out = fm.run(
+        "loans.number_of_instalments",
+        {
+            "principal": str(principal),
+            "instalment": str(a),
+            "periodic_rate": str(i),
+            "timing": "due",
+        },
+    )
+    exact = exact_number_of_periods(principal, i, a, "due")
+    with localcontext(EIGHTY):
+        assert f"{(1 + i) ** exact:.1E}" == "1.9E+7"
+        assert f"{abs(out.exact_number_of_periods - exact):.1E}" == "3.3E-19"

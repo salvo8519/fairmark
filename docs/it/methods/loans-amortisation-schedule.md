@@ -1,6 +1,6 @@
 ---
 source: methods/loans-amortisation-schedule.md
-source_hash: e7dbd4799df6
+source_hash: 5aa6d204089a
 ---
 # Piano di ammortamento (`loans.amortisation_schedule`)
 
@@ -190,9 +190,9 @@ sola volta, e nessuna riga rimborsa il residuo di un debito residuo finale (345 
 150.000 allo 0,5% su 360 periodi ne hanno uno). Le quote capitale sommano quindi al capitale entro
 $10^{-26}$ del capitale, e non esattamente: su 512 piani con seme fisso (i tre tipi, preammortamento,
 balloon e arrotondamento, fino a 120 periodi) la somma esatta delle quote capitale riportate
-differisce dal capitale in 246 casi, al massimo di $2{,}2 \times 10^{-27}$ del capitale (9 unità
-della sua 28ª cifra significativa); nel caso a 360 periodi, di $5{,}6 \times 10^{-23}$.
-`totals.principal` rispetta lo stesso limite. Il debito residuo finale dell'ultima riga è sempre
+differisce dal capitale in 246 casi, al massimo di $2{,}2 \times 10^{-27}$ del capitale (verificato
+da `crates/fairmark-core/tests/properties.rs`); nel caso a 360 periodi, di $5{,}6 \times 10^{-23}$
+in unità di valuta, $3{,}7 \times 10^{-28}$ del capitale. `totals.principal` rispetta lo stesso limite. Il debito residuo finale dell'ultima riga è sempre
 esattamente zero, per costruzione: l'ultimo periodo rimborsa il debito residuo iniziale.
 
 La rata è memorizzata con 28-29 cifre significative. L'ultimo periodo paga il debito residuo
@@ -207,13 +207,17 @@ finanziamento trentennale a rate mensili al 15% annuo ha $(1 + i)^n$ pari a circ
 l'intervallo. Con l'arrotondamento, la rettifica è dominata dall'arrotondamento stesso.
 
 Il valore attuale delle rate al tasso periodico, ricalcolato a 80 cifre dalle righe restituite, è
-stato misurato rispetto al capitale su 899 piani con seme fisso senza arrotondamento (i tre tipi,
-preammortamento e balloon, fino a 3.000 periodi). Con un tasso pari a zero o superiore coincide
-con il capitale entro $4{,}7 \times 10^{-26}$ del capitale. Con un tasso negativo ogni fattore di
+stato misurato rispetto al capitale su 200 piani con seme fisso senza arrotondamento (seme
+20261219: i tre tipi, preammortamento e balloon, da 1 a 3.000 periodi, tassi periodici da
+−4,99% a 4,99% e di ±$10^{-9}$ fino a ±$10^{-7}$). Con un tasso pari a zero o superiore coincide
+con il capitale entro $5 \times 10^{-26}$ del capitale. Con un tasso negativo ogni fattore di
 sconto $(1 + i)^{-k}$ è maggiore di 1 e amplifica l'ultima cifra memorizzata delle righe: entro
-$2{,}7 \times 10^{-18}$ del capitale finché $(1 + i)^{-n} \le 10^{10}$, e senza un limite utile
-oltre (circa $10^{15}$ volte il capitale a $-4{,}83\%$ su 2.017 periodi, dove $(1 + i)^{-n}$ è
-circa $10^{43}$). I casi di riferimento sono verificati a $10^{-20}$, oppure esattamente quando
+$10^{-19}$ del capitale finché $(1 + i)^{-n} \le 10^{10}$, e senza un limite utile oltre: un
+ammortamento all'italiana di 150.000 a $-4{,}83\%$ su 2.017 periodi, dove $(1 + i)^{-n}$ è circa
+$2{,}3 \times 10^{43}$, dà circa $1{,}3 \times 10^{13}$ volte il capitale.
+`python/tests/test_reference_loans.py` verifica questi limiti e questo esempio, il caso a 360
+periodi e le rettifiche dell'ultima rata indicate sopra.
+I casi di riferimento sono verificati a $10^{-20}$, oppure esattamente quando
 tutti i valori sono decimali finiti.
 
 ## Verificato con
