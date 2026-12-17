@@ -147,7 +147,7 @@ def annuity(
 ) -> Result:
     """Present and future value of a level (default) or growing annuity, ordinary or due.
 
-    The future value is ``None`` when it exceeds the decimal range (about 7.9 x 10^28) while
+    The future value is ``None`` when it exceeds the decimal range (about 7.9 × 10^28) while
     the present value and the factor fit: ``diagnostics.not_computed`` then lists it with the
     reason code ``out_of_range`` and the inputs to change.
     """

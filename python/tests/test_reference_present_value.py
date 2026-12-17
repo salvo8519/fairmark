@@ -62,7 +62,7 @@ SEED = 15
 # R6: every present value within max(10^-24 |PV|, 10^-28) of the exact value.
 R6_RELATIVE = D("1e-24")
 FLOOR = D("1e-28")
-# The largest decimal of the engine, 2^96 - 1, about 7.9 x 10^28.
+# The largest decimal of the engine, 2^96 - 1, about 7.9 × 10^28.
 LARGEST = D(2) ** 96 - 1
 PER_YEAR = {
     "annual": 1,
