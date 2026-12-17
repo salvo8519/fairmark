@@ -131,9 +131,16 @@ states whether uniqueness is proven or not verified, with the reason.
 | `FM-E003` | `guess` is $-m$ or lower, with $m$ the compounding periods a year (with annual compounding, `guess` ≤ −1): Newton's method cannot start there; the message names `/guess` and suggests a guess near the expected rate or leaving out `guess` to use the default 0.1. Checked before any iteration |
 | `FM-E005` | No root was bracketed on the grid and Newton's method from `guess` did not converge; the rate may lie outside the decimal range or far from `guess`: give a `guess` near the expected rate |
 | `FM-E006` | `cash_flows` has no positive or no negative amount, as given or after flows on the same date are netted (the message says which) |
-| `FM-E008` | The flows of one date sum beyond the decimal range, about $7.9 \times 10^{28}$: at `/cash_flows`, with `reason` `range` and `/day_count` in `pointers` when given; or an arithmetic overflow while refining the root |
+| `FM-E008` | The flows of one date sum beyond the decimal range, about $7.9 \times 10^{28}$: at `/cash_flows`, with `reason` `range` and `/day_count` in `pointers` when given; or the XNPV at a rate of the bisection, or at the rate found when it is checked, exceeds the decimal range: `reason` `range` at `/cash_flows`, `expected` `flows whose net present value at the rates searched is at most about 7.9 × 10^28 in absolute value`, and a `fix` that names `/cash_flows` |
 | `FM-E009` | A date is malformed, does not exist or is outside 1900-01-01 to 2199-12-31 |
 | `FM-E011` | No single rate can be isolated: several rates set XNPV to zero, a repeated root is possible, or another rate is known to exist beside the one found; the message lists the intervals and suggests `tvm.npv` at the cost of capital or `tvm.mirr` with explicit rates |
+
+The rate search treats a trial rate whose XNPV exceeds the decimal range as a rate it cannot
+evaluate and tries others. Two steps cannot skip a rate: the bisection inside the grid interval
+that holds the root, and the check of the XNPV at the rate found. If either met a value beyond
+the range, the error would be the located `FM-E008` of the table, at `/cash_flows`: the flows
+set both the rate and the size of the value, and `guess` moves neither. No input is known to
+reach either step.
 
 ## Accuracy
 

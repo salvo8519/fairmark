@@ -113,15 +113,21 @@ fn npv_raw(rate: Decimal, cash_flows: &[Decimal]) -> Result<Decimal> {
     npv_sum(rate, cash_flows, false).map(|sum| sum.total)
 }
 
-/// The NPV that `tvm.irr` sets to zero and checks at the rate found, with a value beyond the
-/// decimal range located at `/cash_flows` (SPEC-0015 decision D27). The grid and Newton's
-/// method skip a rate they cannot evaluate; the bisection and the final check propagate the
-/// error, which then names the field to change.
-fn irr_npv(rate: Decimal, cash_flows: &[Decimal]) -> Result<Decimal> {
-    npv_raw(rate, cash_flows).map_err(|e| match e {
+/// A value of the function that `tvm.irr` or `tvm.xirr` sets to zero and checks at the rate
+/// found, with a value beyond the decimal range located at `/cash_flows` (SPEC-0015 decision
+/// D27). The grid and Newton's method skip a rate they cannot evaluate; the bisection and the
+/// final check propagate the error, which then names the field to change. The flows set both
+/// the rate and the size of the value; the guess moves neither and is not named.
+fn search_value(value: Result<Decimal>) -> Result<Decimal> {
+    value.map_err(|e| match e {
         FairmarkError::Overflow(_) => error::npv_beyond_range("/cash_flows", &[]),
         other => other,
     })
+}
+
+/// The NPV that `tvm.irr` sets to zero and checks at the rate found, located (`search_value`).
+fn irr_npv(rate: Decimal, cash_flows: &[Decimal]) -> Result<Decimal> {
+    search_value(npv_raw(rate, cash_flows))
 }
 
 /// The NPV and its slope `d NPV / d r = −Σ t · PV_t / (1 + r)`, for Newton's method.
@@ -1037,6 +1043,17 @@ fn dated_npv(
     dated_sum(rate, c, flows, axis, false).map(|sum| sum.total)
 }
 
+/// The XNPV that `tvm.xirr` sets to zero and checks at the rate found, located
+/// (`search_value`).
+fn xirr_npv(
+    rate: Decimal,
+    c: Compounding,
+    flows: &[DatedCashFlow],
+    axis: &TimeAxis,
+) -> Result<Decimal> {
+    search_value(dated_npv(rate, c, flows, axis))
+}
+
 /// The XNPV and its slope in the rate: `−Σ t · PV_t / (1 + r / m)`, or `−Σ t · PV_t` with
 /// continuous compounding, for Newton's method.
 fn dated_npv_and_slope(
@@ -1358,7 +1375,7 @@ pub fn xirr(input: &XirrInput) -> Result<(XirrOutput, Explain)> {
     let guess = checked_guess;
     let sol = solve_rate(
         "XIRR",
-        |r| dated_npv(r, c, flows, &axis),
+        |r| xirr_npv(r, c, flows, &axis),
         |r| dated_npv_and_slope(r, c, flows, &axis),
         guess,
         c,
@@ -1366,7 +1383,7 @@ pub fn xirr(input: &XirrInput) -> Result<(XirrOutput, Explain)> {
         &solver_grid_for(c)?,
     )?;
     ex.convention(sol.uniqueness.clone());
-    let check = dated_npv(sol.rate, c, flows, &axis)?;
+    let check = xirr_npv(sol.rate, c, flows, &axis)?;
     sol.location_steps(&mut ex, "XNPV");
     ex.step(
         "Internal rate of return (dated flows)",
@@ -2401,30 +2418,59 @@ mod tests {
     /// the inner functions are called with values that force them. With the flows
     /// [-1, 7.9 × 10^28] the NPV at 0 fits, and at -0.49 the flow divided by 0.51 exceeds the
     /// largest decimal, about 7.92 × 10^28.
+    /// The located `FM-E008` of SPEC-0015 decision D27 for a value of a rate search, shared
+    /// by the tests of `tvm.irr` and `tvm.xirr`.
+    fn assert_search_value_located(e: FairmarkError) {
+        let r = serde_json::to_value(e.to_report()).unwrap();
+        assert_eq!(r["code"], "FM-E008", "{r:#}");
+        assert_eq!(r["reason"], "range", "{r:#}");
+        assert_eq!(r["pointer"], "/cash_flows", "{r:#}");
+        assert_eq!(r["pointers"], serde_json::json!(["/cash_flows"]), "{r:#}");
+        assert!(
+            r["message"].as_str().unwrap().contains("7.9 × 10^28"),
+            "{r:#}"
+        );
+        assert!(
+            r["fix"].as_str().unwrap().contains("`/cash_flows`"),
+            "{r:#}"
+        );
+    }
+
     #[test]
     fn irr_locates_a_value_beyond_the_range() {
         let cfs = [d("-1"), d("79000000000000000000000000000")];
-        let assert_located = |e: FairmarkError| {
-            let r = serde_json::to_value(e.to_report()).unwrap();
-            assert_eq!(r["code"], "FM-E008", "{r:#}");
-            assert_eq!(r["reason"], "range", "{r:#}");
-            assert_eq!(r["pointer"], "/cash_flows", "{r:#}");
-            assert_eq!(r["pointers"], serde_json::json!(["/cash_flows"]), "{r:#}");
-            assert!(
-                r["message"].as_str().unwrap().contains("7.9 × 10^28"),
-                "{r:#}"
-            );
-            assert!(
-                r["fix"].as_str().unwrap().contains("`/cash_flows`"),
-                "{r:#}"
-            );
-        };
+        let assert_located = assert_search_value_located;
         // The check at the rate found.
         assert!(irr_npv(Decimal::ZERO, &cfs).is_ok());
         assert_located(irr_npv(d("-0.49"), &cfs).unwrap_err());
         // A trial rate of the bisection: lo = 0 fits, the midpoint -0.49 does not.
         let e = bisection("IRR", &|r| irr_npv(r, &cfs), Decimal::ZERO, d("-0.98")).unwrap_err();
         assert_located(e);
+    }
+
+    /// SPEC-0015 decision D27, as for `tvm.irr` above: the two paths of `tvm.xirr` that
+    /// propagate an `FM-E008` (a trial rate of the bisection, and the check at the rate found)
+    /// report it at `/cash_flows`, `reason` `range`, with the limit and a fix; the guess is not
+    /// named. The inner functions are called with values that force them: the flows
+    /// -1 on 2021-01-01 and 7.9 × 10^28 one year of 365 days later (`act_365_fixed`, so
+    /// t = 1), whose XNPV fits at 0 and exceeds the largest decimal at -0.49, with every
+    /// compounding that has a period.
+    #[test]
+    fn xirr_locates_a_value_beyond_the_range() {
+        let flows = dated(&[
+            ("2021-01-01", "-1"),
+            ("2022-01-01", "79000000000000000000000000000"),
+        ]);
+        let axis = time_axis(&flows, None, DayCount::Act365Fixed).unwrap();
+        for c in [Compounding::Annual, Compounding::Monthly] {
+            let npv = |r: Decimal| xirr_npv(r, c, &flows, &axis);
+            // The check at the rate found.
+            assert!(npv(Decimal::ZERO).is_ok());
+            assert_search_value_located(npv(d("-0.49")).unwrap_err());
+            // A trial rate of the bisection: lo = 0 fits, the midpoint -0.49 does not.
+            let e = bisection("XIRR", &npv, Decimal::ZERO, d("-0.98")).unwrap_err();
+            assert_search_value_located(e);
+        }
     }
 
     #[test]

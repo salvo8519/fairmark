@@ -314,11 +314,11 @@ code `out_of_range` and its inputs in `inputs_to_change_pointers`, with one line
   both rates. A discount factor of `tvm.xnpv` beyond the range while the present value fits is
   `null` (`/value/flows/k/discount_factor`). `tvm.xirr` locates the sum of the flows of one
   time at `/cash_flows`, with `/day_count` when given, `expected` `flows of one time whose sum
-  is at most about 7.9 × 10^28 in absolute value`. `tvm.irr` locates the net present value
-  of its bisection and of the check at the rate found at `/cash_flows`, `expected` `flows whose
-  net present value at the rates searched is at most about 7.9 × 10^28 in absolute value`
-  (not observed on seeded inputs: the grid and Newton's method skip a rate they cannot
-  evaluate). `tvm.perpetuity` locates its value at `/payment`, with `/rate` and `/growth` when
+  is at most about 7.9 × 10^28 in absolute value`. `tvm.irr` and `tvm.xirr` locate the net
+  present value (the XNPV for `tvm.xirr`) of their bisection and of the check at the rate found
+  at `/cash_flows`, `expected` `flows whose net present value at the rates searched is at most
+  about 7.9 × 10^28 in absolute value` (not observed on seeded inputs: the grid and Newton's
+  method skip a rate they cannot evaluate). `tvm.perpetuity` locates its value at `/payment`, with `/rate` and `/growth` when
   given.
 - `ratios.debt_service`: a present value of CFADS names its period and the discount rate, their
   sum `/debt_schedule/periods`, the sum with the reserve `/debt_schedule/reserve_balance`, the

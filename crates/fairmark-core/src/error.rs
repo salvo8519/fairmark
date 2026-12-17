@@ -721,10 +721,11 @@ pub(crate) fn net_amount_beyond_range(pointer: &str, others: &[&str]) -> Fairmar
     )
 }
 
-/// The `FM-E008` of SPEC-0015 decision D27 for `tvm.irr`: the net present value at a rate of
-/// the search (a trial rate of the bisection, or the rate found, checked) exceeds the decimal
-/// range. `pointer` is `/cash_flows`: the flows set both the rate and the size of the value,
-/// and the guess moves neither (it only starts Newton's method).
+/// The `FM-E008` of SPEC-0015 decision D27 for `tvm.irr` and `tvm.xirr`: the net present
+/// value (the XNPV for `tvm.xirr`) at a rate of the search (a trial rate of the bisection, or
+/// the rate found, checked) exceeds the decimal range. `pointer` is `/cash_flows`: the flows
+/// set both the rate and the size of the value, and the guess moves neither (it only starts
+/// Newton's method).
 pub(crate) fn npv_beyond_range(pointer: &str, others: &[&str]) -> FairmarkError {
     range_report(
         "the net present value at a rate of the search: it exceeds the decimal range, about \
