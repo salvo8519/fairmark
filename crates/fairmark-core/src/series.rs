@@ -1545,4 +1545,95 @@ mod tests {
             )
         );
     }
+
+    /// Constitution II, SPEC-0015 decisions D12 and D13: the conventions of a projection name
+    /// the building blocks it used and the effective annual growth it implies. A period
+    /// shorter than a year reports the one rounding (the power `(1 + g)^m` of the effective
+    /// annual growth); so does a period of two years under `annual_compound` (the whole power
+    /// `(1 + g)^2`), with no period a year; one period a year uses no power. A root of a
+    /// compound conversion is a series. The effective growth is written once when every step
+    /// has the same rate, and as first and last otherwise; 1.01^12 − 1 is
+    /// 0.126825030131969720661201, exact.
+    #[test]
+    fn d12_projection_conventions_name_the_blocks_and_the_effective_growth() {
+        let rounding = "each result is computed exactly and rounded once to a decimal (at most \
+                        28 decimal places, 96-bit mantissa), a tie to the even last digit";
+        let series = "logarithms, exponentials and fractional powers are computed at 256 bits \
+                      with 60 terms (logarithm) and 50 terms (exponential), and are within one \
+                      unit of the last digit";
+        let effective = |m: u32, text: &str| {
+            format!(
+                "effective annual growth implied by the rate per period, (1 + g)^{m} − 1: {text}"
+            )
+        };
+        let per_period = |rates: Value, n: u32| {
+            input(
+                json!({"per_period": {"growth_rates": rates}}),
+                None,
+                periods(n, Some(("frequency", json!("annual")))),
+            )
+        };
+        let cases: Vec<(Value, bool, bool, Option<String>)> = vec![
+            (
+                input(
+                    json!({"constant": {"growth": "0.12"}}),
+                    Some("annual_simple"),
+                    periods(3, Some(("frequency", json!("monthly")))),
+                ),
+                true,
+                false,
+                Some(effective(12, "0.126825030131969720661201")),
+            ),
+            (
+                input(
+                    json!({"constant": {"growth": "0.12"}}),
+                    Some("annual_compound"),
+                    periods(2, Some(("period_months", json!(24)))),
+                ),
+                true,
+                false,
+                None,
+            ),
+            (
+                input(
+                    json!({"constant": {"growth": "0.12"}}),
+                    Some("annual_compound"),
+                    periods(3, Some(("frequency", json!("monthly")))),
+                ),
+                true,
+                true,
+                None,
+            ),
+            (
+                per_period(json!(["0.1", "0.2", "0.1"]), 3),
+                false,
+                false,
+                Some(effective(1, "0.1")),
+            ),
+            (
+                per_period(json!(["0.1", "0.2", "0.3"]), 3),
+                false,
+                false,
+                Some(effective(
+                    1,
+                    "0.1 for the first growth step, 0.3 for the last; every row reports its own",
+                )),
+            ),
+            (
+                per_period(json!(["0.05"]), 1),
+                false,
+                false,
+                Some(effective(1, "0.05")),
+            ),
+        ];
+        for (case, exact, fractional, growth) in cases {
+            let (_, ex) = run(case.clone()).unwrap();
+            let has = |text: &str| ex.conventions.iter().any(|c| c == text);
+            assert_eq!(has(rounding), exact, "{case}: {:#?}", ex.conventions);
+            assert_eq!(has(series), fractional, "{case}: {:#?}", ex.conventions);
+            if let Some(growth) = growth {
+                assert!(has(&growth), "{case}: {:#?}", ex.conventions);
+            }
+        }
+    }
 }
