@@ -15,18 +15,21 @@
 [estimate]
 # Mean time of one mutant (incremental build and test run, mutants test profile) on a
 # GitHub-hosted ubuntu-latest runner, rounded up. Unviable mutants (build only) are faster.
-seconds_per_mutant = 35
-# Unmutated baseline in the scratch directory: full build and one test run.
-baseline_minutes = 3
+# Measured on the pull request of SPEC-0015 (December 2026): 47.7 s over 706 mutants.
+seconds_per_mutant = 50
+# Unmutated baseline in the scratch directory: full build and one test run (105 s on average,
+# measured with the estimate above).
+baseline_minutes = 2
 # Checkout, toolchain, cargo-mutants and the upload of the results.
 setup_minutes = 10
 
 [pr]
 # Job "Mutation testing · changed lines of the core" in ci.yml: the mutants of the lines a
 # pull request changes in crates/fairmark-core/src.
-run_minutes = 30
-# Raised from 8 to 24 for the pull request of SPEC-0015 only (1032 mutants, 23 shards),
-# approved by the maintainer on 2026-12-17; restored to 8 right after its merge.
+# Raised from 30 to 45 minutes and from 8 to 24 shards for the pull request of SPEC-0015 only
+# (1032 mutants, 23 shards of 30 minutes did not finish at 50 s a mutant), approved by the
+# maintainer on 2026-12-17; restored to 30 minutes and 8 shards right after its merge.
+run_minutes = 45
 max_shards = 24
 
 [weekly]
