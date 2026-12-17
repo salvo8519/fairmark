@@ -5,8 +5,15 @@ quoted with another. Two rates are equivalent when they give the same growth of 
 one year. Use it to reconcile a monthly-compounded loan rate with an effective annual cost of
 capital, or to move between periodic and continuously compounded rates before discounting.
 
-Method version: 2. Version 2 changes the contract, not the numbers: `null` is read as not given
-and decimal strings follow the number grammar published in the input schema. See the
+Method version: 3. Version 3 computes the growth over one year exactly and rounds it once, and
+the equivalent rate from that growth with a root or a logarithm computed at 256 bits and rounded
+once; results can move in their last digits. A rate whose growth over one year is 0 as a decimal
+(a continuous rate of −66 or −100), or exceeds the decimal range, is refused with `FM-E008` at
+`/rate` instead of returning a rate at the bound of its domain. With the same compounding on
+both sides the rate is returned exactly as given, and `annual_growth_factor` can be `null` (see
+below); a client that reads it must accept `null`. Version 2 changes the contract, not the
+numbers: `null` is read as not given and decimal strings follow the number grammar published in
+the input schema. See the
 [migration from 0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
@@ -45,8 +52,8 @@ once in the engine.
 ## Example
 
 A rate of 12% a year compounded monthly is an effective annual rate of
-$(1 + 0.12/12)^{12} - 1 = 12.6825\ldots\%$. The calculation uses integer powers only, so the
-result is exact to the 28 digits of the decimal type.
+$(1 + 0.12/12)^{12} - 1 = 12.6825\ldots\%$. The growth is an integer power, computed exactly
+and rounded once; here it holds 24 decimal places and is exact.
 
 ```python
 from decimal import Decimal
@@ -102,17 +109,34 @@ same growth makes the conversion impossible, and the result is `FM-E008` at `/ra
 | Code | When |
 | --- | --- |
 | `FM-E001` | A field is missing or unknown, or a compounding is not one of the seven options |
-| `FM-E003` | The rate per compounding period, $r/m$, is −100% or lower; the message names `/rate` and, with more than one compounding period a year, the bound $-m$ |
-| `FM-E008` | The exponential or logarithm overflows (rates far outside a realistic range) |
+| `FM-E003` | The rate per compounding period, $r/m$, is −100% or lower, that is $r \le -m$, compared on the rate as given; the message names `/rate` and, with more than one compounding period a year, the bound $-m$ |
+| `FM-E008` | At `/rate`, with `reason` `range` and `/from` in `pointers`; `expected` and `fix` state the rate accepted. The rate is above $-m$ but its base $1 + r/m$ is below the decimal precision (within about $m \times 10^{-28}$ of $-m$); or, with another compounding as target, its growth over one year is 0 as a decimal (below $10^{-28}$, for example a continuous rate of −66, or −100), so no equivalent rate can be represented; or its growth over one year exceeds the decimal range, and `expected` states the largest rate converted (with continuous compounding about 66.54) |
+
+A continuous rate of −65 has a growth over one year of $10^{-28}$ as a decimal and is converted.
+The error of a growth below the precision names the precision limit, so that an agent explains
+that the input is too close to the bound of its domain for a decimal, not that it is invalid:
+
+```python
+import fairmark as fm
+
+try:
+    fm.rates.convert("-66", "continuous", "monthly")
+except fm.FairmarkError as error:
+    print(error.code, error.pointer, error.pointers)  # FM-E008 /rate ['/rate', '/from']
+    print(error.expected)  # ['a rate whose growth over one year is at least 10^-28']
+```
 
 ## Accuracy
 
-Conversion to an annual rate from a periodic rate uses exact integer powers; measured against
-an independent 60-digit computation, it agrees to about $10^{-24}$ relative or better.
-Conversions that involve continuous compounding or a non-annual target use the decimal
-exponential and logarithm, which agree to about $10^{-18}$ relative or better on typical
-inputs. A conversion followed by its inverse returns the original rate to within $10^{-20}$.
-The golden cases are checked to $10^{-19}$.
+The growth over one year is computed exactly from the rate and rounded once: the correctly
+rounded value of $(1 + r/m)^m$, at most half a unit of its last digit from the exact value, or
+within one unit for $e^r$. The equivalent rate is computed from that growth, the value shown in
+`annual_growth_factor`, and rounded once: $G - 1$ for an annual target, and within one unit of
+its last digit for a root $m' (G^{1/m'} - 1)$ or a logarithm $\ln G$, computed at 256 bits with a
+fixed number of terms
+([precision of computed values](../concepts/determinism.md#precision-of-computed-values)).
+A conversion followed by its inverse returns the original rate to within $10^{-20}$. The golden
+cases are checked to $10^{-19}$.
 
 ## Verified against
 

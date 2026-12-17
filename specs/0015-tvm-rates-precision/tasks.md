@@ -641,7 +641,7 @@ first by the `test-engineer` and failing, then the code. Each task from T8g on e
   "Decision D27".
 
 ## Documentation
-- [ ] T14 Methodology pages [Documentation impact; R6, R8, R12, R19; D7, D8, D11]. Role:
+- [x] T14 Methodology pages [Documentation impact; R6, R8, R12, R19; D7, D8, D11]. Role:
   `docs-writer`.
   Files: `docs/en/methods/tvm-npv.md`, `tvm-present-value.md`, `tvm-xnpv.md`, `tvm-irr.md`,
   `tvm-xirr.md`, `tvm-annuity.md`, `tvm-future-value.md`, `tv-limited-horizon.md`,
@@ -656,6 +656,23 @@ first by the `test-engineer` and failing, then the code. Each task from T8g on e
   report of R19; the direct sum is described or removed as Q6 decides; "Long horizons" of
   `tvm-annuity.md` describes decisions D1 and D6; the examples are regenerated from the engine,
   in canonical text; `uv run just docs` passes.
+  Result (2026-12-17): the eighteen pages of the version table (`tv-compare.md` already had its
+  version line from T13) state the version, the change it carries, the guarantee of the class
+  of each output and the error reports of R13, R19 and D27; the not-computed outputs of D1, D22,
+  D26 and D27 are described where they occur. The tie rule, the three classes, the series
+  constants, the totals and `meta.arithmetic` are stated once, in
+  `docs/en/concepts/determinism.md` ("Precision of computed values"), and linked from every
+  page; the chain explain of D24 with its bound is in `docs/en/concepts/audit-trail.md` ("The
+  explain of a curve") and on `tvm-present-value.md`. Measured values quoted are those the
+  tests of T4, T5 and T7b print on the engine of this branch (`pytest -s`): whole periods and
+  the 26,172 reported factors correctly rounded; fractional times, continuous compounding and
+  mid period within 0.5 unit; R12 at most 6.14 × 10^-29 of the value (annuity, future value)
+  and 4.8 × 10^-28 (`tv.limited_horizon`). Every Python snippet of the pages was run against
+  the engine and every shown output equals the engine's text; `tvm-annuity.md` printed the
+  wrong convention (`conventions[-1]`), corrected to `conventions[1]`. The English part of
+  `docs_sync.py coverage` passes, and both sites build in strict mode
+  (`scripts/docs.py build`); `uv run just docs` stops on the Italian version lines and the
+  stale Italian pages, which are T16.
 - [ ] T15 [P] References and release notes [Interfaces; Documentation impact]. Role:
   `docs-writer`.
   Files: `docs/en/reference/errors.md` (prose; generated rows through `uv run just generate`),

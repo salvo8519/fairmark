@@ -7,7 +7,13 @@ solver is deterministic, refuses inputs for which more than one rate solves the 
 states whether the rate it returns is proven unique. With the defaults, the result is that of
 the spreadsheet `XIRR` function.
 
-Method version: 3. Version 3 changes the contract, not the numbers: `null` is read as not given,
+Method version: 4. Version 4 accepts every iterate inside the domain of the rate being
+solved, $r > -m$ with $m$ compounding periods a year and no bound with continuous compounding,
+where version 3 refused any iterate at or below −1: with $m > 1$ a rate between $-m$ and −1 is
+now found (for example −1.1158 with monthly compounding for −100 followed by +31 a year later),
+and `solver`, `iterations` and some results change. The net present value is the function of
+[`tvm.xnpv`](tvm-xnpv.md) version 3, so `xnpv_at_xirr` is exactly the `xnpv` of `tvm.xnpv` at
+the returned rate. Version 3 changes the contract, not the numbers: `null` is read as not given,
 decimal strings follow the number grammar published in the input schema and it marks the amount
 fields with `x-fairmark-unit`. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
 Version 2 refuses a `guess` outside the domain of the rate (the guess per
@@ -72,7 +78,10 @@ The same deterministic solver as [`tvm.irr`](tvm-irr.md#solver), with two differ
 
 As in `tvm.irr`, the result of Newton's method is accepted only inside the closed interval
 [lower rate, upper rate] of the grid, ends included; otherwise bisection runs inside the
-interval.
+interval. An iterate is accepted only inside the domain of the rate, compared on the rate
+itself: above $-m$ with $m$ compounding periods a year (−1 annual, −12 monthly), any rate with
+continuous compounding. Each evaluation is the XNPV of `tvm.xnpv`, and Newton's step uses the
+slope computed from the same present values.
 
 The uniqueness rule is the one of `tvm.irr`: more than one root found, an odd gap between the
 sign changes $s$ and the roots found, or no root found with $s > 1$ give `FM-E011`. One root
@@ -122,16 +131,17 @@ states whether uniqueness is proven or not verified, with the reason.
 | `FM-E003` | `guess` is $-m$ or lower, with $m$ the compounding periods a year (with annual compounding, `guess` ≤ −1): Newton's method cannot start there; the message names `/guess` and suggests a guess near the expected rate or leaving out `guess` to use the default 0.1. Checked before any iteration |
 | `FM-E005` | No root was bracketed on the grid and Newton's method from `guess` did not converge; the rate may lie outside the decimal range or far from `guess`: give a `guess` near the expected rate |
 | `FM-E006` | `cash_flows` has no positive or no negative amount, as given or after flows on the same date are netted (the message says which) |
-| `FM-E008` | Arithmetic overflow while refining the root |
+| `FM-E008` | The flows of one date sum beyond the decimal range, about $7.9 \times 10^{28}$: at `/cash_flows`, with `reason` `range` and `/day_count` in `pointers` when given; or an arithmetic overflow while refining the root |
 | `FM-E009` | A date is malformed, does not exist or is outside 1900-01-01 to 2199-12-31 |
 | `FM-E011` | No single rate can be isolated: several rates set XNPV to zero, a repeated root is possible, or another rate is known to exist beside the one found; the message lists the intervals and suggests `tvm.npv` at the cost of capital or `tvm.mirr` with explicit rates |
 
 ## Accuracy
 
-Year fractions are exact ratios. Discount factors with a fractional exponent use the decimal
-power function, and continuous compounding the decimal exponential. Measured against an
-independent 60-digit computation, these agree to about $10^{-18}$ relative or better on
-typical inputs; integer powers agree to about $10^{-24}$ relative or better. The tolerance of
+Each evaluation is that of `tvm.xnpv`: every present value is computed from the exact year
+fraction of the day count and rounded once, the correctly rounded value at a whole number of
+compounding periods and within one unit of its last digit at a fraction of a period or with
+continuous compounding ([precision of computed values](../concepts/determinism.md#precision-of-computed-values)).
+`xnpv_at_xirr` equals the `xnpv` of `tvm.xnpv` at the returned rate, digit for digit. The tolerance of
 $10^{-18}$ is a stopping rule on the step of the rate, not an error bound, and accuracy is
 lower near a double root. The full-precision golden case is checked to $10^{-19}$.
 

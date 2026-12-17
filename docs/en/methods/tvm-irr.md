@@ -6,7 +6,12 @@ more than one rate solves the equation, and states whether the rate it returns i
 unique. For flows on calendar dates use [`tvm.xirr`](tvm-xirr.md); to state the finance and
 reinvestment rates explicitly use [`tvm.mirr`](tvm-mirr.md).
 
-Method version: 4. Version 4 changes the contract, not the numbers: `null` is read as not given,
+Method version: 5. Version 5 evaluates the net present value with the function of
+[`tvm.npv`](tvm-npv.md) version 4, each flow divided by its compounding factor and rounded once,
+so `npv_at_irr` is exactly the `npv` of `tvm.npv` at the returned rate; the slope of Newton's
+method comes from the same present values. `npv_at_irr` and the last digits of `irr` can
+change, and an input whose root Newton's method could not reach before, because the slope
+rounded to zero, can now return a rate. Version 4 changes the contract, not the numbers: `null` is read as not given,
 decimal strings follow the number grammar published in the input schema and it marks the amount
 fields with `x-fairmark-unit`. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
 Version 3 refuses a `guess` at or below −100% with `FM-E003` before any
@@ -82,6 +87,9 @@ print(flagged.conventions[-1])  # uniqueness not verified: the flows change sign
    converges; otherwise `FM-E005`.
 4. **Stopping rule.** Iteration stops when the step on the rate is at most $10^{-18}$, at most
    200 iterations per stage.
+5. **Domain.** An iterate is accepted only if it is above −1 (−100%), compared on the rate
+   itself. Each evaluation is the net present value of `tvm.npv`, and Newton's step uses the
+   slope $-\sum_t t \cdot PV_t / (1 + r)$ computed from the same present values.
 
 The remaining limit is the even gap: when one rate is found and $s - 1$ is even and
 positive, further rates may exist in pairs (two roots inside one grid interval, or outside
@@ -132,8 +140,9 @@ false` and a convention. When the rate is ambiguous, prefer NPV at the cost of c
 
 ## Accuracy
 
-Each NPV evaluation uses integer powers only; measured against an independent 60-digit
-computation, such operations agree to about $10^{-24}$ relative or better. The tolerance of
+Each NPV evaluation is that of `tvm.npv`: every present value is the correctly rounded value
+of $CF_t / (1 + r)^t$ ([precision of computed values](../concepts/determinism.md#precision-of-computed-values)),
+so `npv_at_irr` equals the `npv` of `tvm.npv` at the returned rate, digit for digit. The tolerance of
 $10^{-18}$ is a stopping rule on the step of the rate, not an error bound: for a simple root
 the returned rate is accurate to about that step, and near a double root (two rates very
 close together) accuracy is lower. The golden cases are checked to $10^{-12}$.

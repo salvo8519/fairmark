@@ -6,8 +6,12 @@ the contract; CI enforces it on every commit.
 
 ## Rules
 
-1. **Decimal arithmetic only.** All calculations use `rust_decimal` (96-bit mantissa, 28–29
-   significant digits). No `f32`/`f64` appears in any calculation path.
+1. **Decimal arithmetic, one rounding.** Every value that enters or leaves a calculation is a
+   decimal of `rust_decimal` (96-bit mantissa, 28–29 significant digits, at most 28 decimal
+   places). Inside the two shared building blocks, the present value function and the powers
+   of rates, the engine computes with exact integers wider than a decimal and rounds the
+   result once (see [precision](#precision-of-computed-values)). No `f32`/`f64` appears in any
+   calculation path.
 2. **Exact parsing.** JSON numbers are parsed directly into decimals (`arbitrary_precision`),
    never through binary floating point. Outputs serialize decimals as strings so that no
    consumer (JavaScript, spreadsheets) silently loses precision, each in one
@@ -16,12 +20,13 @@ the contract; CI enforces it on every commit.
    and the result says so with warning `FM-W001` in `diagnostics.warnings`, at the field's
    pointer, with the value given and the value used (see the
    [warning codes](../reference/warnings.md) and the errors reference, number grammar).
-3. **Integer powers are exact.** Discount factors with integer exponents use repeated
-   multiplication. Fractional exponents (mid-period convention) use decimal `powd`, whose
-   precision is verified against an independent 50-digit reference in the golden tests.
-4. **Reproducible solvers.** Iterative methods (IRR, and in the future circular WACC) use a
-   fixed algorithm, starting point, tolerance and iteration cap. The solver used and the
-   number of iterations are returned in the result.
+3. **One implementation of every power.** Integer powers, square roots, fractional powers,
+   exponentials and logarithms are computed in one place, with integer operations of fixed
+   widths and a fixed number of terms. The same quantity has the same value in every method
+   that uses it, on every platform, and an update of a library cannot move a last digit.
+4. **Reproducible solvers.** Iterative methods (IRR, XIRR) use a fixed algorithm, starting
+   point, tolerance and iteration cap. The solver used and the number of iterations are
+   returned in the result.
 5. **No silent defaults.** Defaults exist only where documented in the input schema. Unknown
    fields are rejected (`FM-E001`), so a typo never falls back to a default. A default that
    the engine fills in is reported in `meta.defaults_applied` and in `explain.conventions`.
@@ -37,6 +42,69 @@ the contract; CI enforces it on every commit.
 7. **Numerical versioning.** If any golden case changes result for the same input, the PR
    carries the `numerical-change` label, bumps `method_version` and a commit trailer
    `Numerical-change: <method> v<N> -> v<N+1>`, which the generated CHANGELOG lists first.
+
+## Precision of computed values
+
+Every present value, discount factor, compounding factor, annuity factor and future value is
+one expression of the inputs as the engine reads them. The engine computes that expression
+exactly, with integers wider than a decimal, and rounds it once to a decimal (ADR 0019). What
+is guaranteed depends on the operation:
+
+| Operation | Examples | Guarantee |
+| --- | --- | --- |
+| Rational | $1 + r/m$, the product of the period bases of a curve, an integer power, the division of an amount by its compounding factor, the annuity factor and the value at $t = n$ of a level or growing annuity | The correctly rounded value: at most half a unit of the last digit from the exact value |
+| Square root | The half period of mid-period timing, alone or with the factors of whole periods | The correctly rounded value |
+| Series | A fractional power (a dated flow at a fraction of a year), the exponential (continuous compounding), the logarithm (a conversion between compoundings, the number of instalments) | Within one unit of the last digit: one of the two decimals next to the exact value, and the correctly rounded value whenever the error of the computation leaves no doubt about the rounding |
+
+- **The last digit** is the last digit a decimal can hold for the value: the 28th decimal place
+  for a value below about 7.9, one place fewer for each further digit before the point.
+- **Ties.** A value exactly halfway between two decimals is rounded to the one whose last digit
+  is even (half to even), the rule of the division of `rust_decimal` 1.43.0, so a value that
+  was exact before is unchanged.
+- **Series.** The logarithm and the exponential are computed at a fixed working width of 256
+  bits with a fixed number of terms, 60 for the logarithm and 50 for the exponential; a
+  fractional power is $e^{e \ln b}$. The proven error before the one rounding is at most
+  $2^{-200}$ of the value for the logarithm, the exponential and a fractional power, far below
+  one unit of the last digit. No loop depends on the value being computed, so the cost and the
+  result are fixed.
+- **Dated flows.** The exponent of the factor of a dated flow is the exact year fraction of
+  its day count, a ratio such as `181 / 365`, and the explain writes it as that ratio. The
+  output `year_fraction` is the same ratio rounded once to 28 decimal places.
+- **Totals.** A sum of present values (a net present value, the value of operations) is the
+  sum of the values shown, added in decimal arithmetic. It is not one rounding of the exact
+  total, so it can differ from it by a few units of its last digit; recomputing it from the
+  values shown gives the same digits.
+- **Below the precision.** A present value or a factor whose exact value is not zero but
+  rounds to 0 (at most half of $10^{-28}$) is returned as 0, its limit, and its explain step
+  says so.
+- **Beyond the range.** A value above the largest decimal, about $7.9 \times 10^{28}$, is
+  never returned silently: either the call is refused with `FM-E008` at the input that drives
+  the value, or an output that can be left out is `null` and listed in
+  `diagnostics.not_computed` with the reason code `out_of_range`
+  ([audit trail](audit-trail.md), [error codes](../reference/errors.md)).
+
+Each result states the arithmetic it used. `meta.arithmetic` reads:
+
+```text
+decimal, 96-bit mantissa (28-29 significant digits); wide building blocks: each result is
+computed exactly and rounded once to a decimal (at most 28 decimal places, 96-bit mantissa),
+a tie to the even last digit; logarithms, exponentials and fractional powers are computed at
+256 bits with 60 terms (logarithm) and 50 terms (exponential), and are within one unit of the
+last digit
+```
+
+(one line in the result). A method that uses a building block also writes the part that
+applies to it in `explain.conventions`: the line on the one rounding, the line on the series,
+or both.
+
+**Measured.** The guarantees are checked against independent 50-digit references on seeded
+samples. Every present value at whole periods returned on a sample of 300 draws (rates from
+−0.9 to 1, horizons from 1 to 10,000 periods, amounts from $10^{-6}$ to $10^{12}$; a draw
+beyond the decimal range is refused with `FM-E008`), and each of 26,172 reported discount
+factors of curves of 1 to 60 periods, at the end, the beginning and the middle of the period,
+is the correctly rounded value. Present values with fractional times (300 values), continuous compounding (250
+values) and mid-period timing (6,084 values) are within half a unit of the last digit on their
+samples, inside the one unit that the series guarantee.
 
 ## Golden cases
 
