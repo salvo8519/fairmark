@@ -820,6 +820,33 @@ themselves.
   `golden-impact.md` ("Decision D27") and are not changed. An error report change only: no
   version moves beyond those of this branch.
 
+## Decisions (orchestrator, 17 December 2026)
+
+- **D28 — The closure of an amortisation schedule keeps the promise of SPEC-0009 AC14**
+  (2026-12-17, taken by the orchestrator). Finding: the methodology page of
+  `loans.amortisation_schedule` said that the principal portions add up to the principal, read
+  as exactly. They do not: a closing balance `opening − principal portion` whose exact value
+  needs more digits than a decimal holds is rounded once at the decimal precision, and no row
+  repays that residual (345 of the 360 rows of 150,000 at 0.5% over 360 periods). The total of
+  the residuals is within the promise the maintainer approved in SPEC-0009 AC14 (amendment of
+  2026-11-08): the sum of the principal portions equals the principal to the last of the
+  engine's 28 significant digits, read as the tests of AC14 read it, within 10^-26 of the
+  principal. Measured on 512 seeded schedules (the three types, grace periods, balloon amounts
+  and rounding, up to 120 periods): the exact sum differs from the principal in 246, by at most
+  2.2 × 10^-27 of the principal, 9 units of its 28th significant digit; 5.6 × 10^-23 in the
+  case of 360 periods. The closing balance of the last row is exactly 0, by construction.
+  Options considered and not taken: (a) changing the row identities so that each row carries
+  its residual into the principal portion; (b) a fixed decimal grid for every amount of a
+  schedule. Reason: the approved promise is met and the closing balance is exact, so a change
+  of method, with its version bump and golden impact, is not justified. No change to the code.
+  The page now states the AC14 promise, the exact zero closing balance and the measured
+  deviation; the property test `schedule_principal_portions_sum_to_the_principal`
+  (`tests/properties.rs`) checks both on the 512 seeded loans.
+  Note for the maintainer: read strictly, "to the last of 28 significant digits" would mean at
+  most one unit of that digit; the measured deviation reaches 9 units, so the strict reading
+  does not hold. The tests of AC14 have applied 10^-26 of the principal since SPEC-0009; that
+  reading is the one recorded here.
+
 ## Open questions
 Q7 and Q8 were answered on 2026-12-16 by decisions D22 and D23; they are kept below as the
 record of the options.
@@ -881,3 +908,6 @@ record of the options.
   the defect of an `FM-E008` without a field in the DCF and the loans and in every path the
   scan of the version table found. Changed: the introduction of "Computability, defaults and
   checks" (the outputs that can be not computed).
+- 2026-12-17: decision D28 recorded by the orchestrator: the closure of a schedule keeps the
+  promise of SPEC-0009 AC14; the methodology page is corrected, the code is unchanged; no
+  requirement is added.
