@@ -1,6 +1,6 @@
 ---
 source: methods/loans-amortisation-schedule.md
-source_hash: 2ea21d819e1b
+source_hash: e7dbd4799df6
 ---
 # Piano di ammortamento (`loans.amortisation_schedule`)
 
@@ -11,7 +11,12 @@ un preammortamento iniziale facoltativo e un balloon facoltativo. Si usa per ins
 interessi di ogni anno e il debito residuo in un business plan e nella posizione finanziaria
 netta, o per riconciliare un piano con quello della banca.
 
-Versione del metodo: 2. La versione 2 modifica il contratto, non i numeri: `null` è letto come
+Versione del metodo: 3. La versione 3 recepisce la rata di [`loans.instalment`](loans-instalment.md)
+versione 3: il fattore di rendita, il valore attuale del balloon e, nella forma (a), la conversione
+del tasso sono ciascuno calcolati in modo esatto e arrotondati una sola volta, quindi le righe
+possono variare nelle ultime cifre. Un tasso periodico così vicino a −100% che la rata costante
+non può essere rappresentata è rifiutato con `FM-E008` sul campo del tasso, e un importo oltre
+l'intervallo dei decimali indica gli input da modificare. La versione 2 modifica il contratto, non i numeri: `null` è letto come
 non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
 input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione
 dalla 0.1.0-alpha.1](../reference/migration.md).
@@ -136,7 +141,7 @@ Le forme del tasso sono descritte in [`loans.instalment`](loans-instalment.md).
 | --- | --- |
 | `periodic_rate` | Tasso per periodo di pagamento utilizzato |
 | `rows` | Una riga per periodo: `period`, `time`, `instalment`, `interest_portion`, `principal_portion`, `outstanding_balance` e, nell'ultima riga, `balloon_amount` |
-| `totals` | `instalments`, `interest` e `principal` (le quote capitale sommano al capitale) |
+| `totals` | `instalments`, `interest` e `principal` (le quote capitale sommano al capitale entro $10^{-26}$ del capitale, non esattamente: vedi [Precisione](#precisione)) |
 | `final_adjustment` | Ultima rata meno il balloon meno la rata ordinaria dell'ultimo periodo |
 
 ## Convenzioni (esplicite, riportate in `explain.conventions`)
@@ -163,32 +168,53 @@ periodo.
 | Codice | Quando |
 | --- | --- |
 | `FM-E001` | Momento di pagamento `due`, capitale pari a 0 o negativo, `number_of_instalments` pari a 0 o superiore a 10000, forma di tasso incompleta o doppia, arrotondamento senza modalità o con più di 6 decimali, oppure un campo mancante o sconosciuto |
-| `FM-E003` | `periodic_rate` è pari o inferiore a −100%, oppure `rate` è pari o inferiore a −100% per periodo di capitalizzazione ($r/m$); il messaggio indica il campo, `/periodic_rate` o `/rate` |
+| `FM-E003` | `periodic_rate` è pari o inferiore a −100%, oppure `rate` è pari o inferiore a −100% per periodo di capitalizzazione ($r \le -m$, confrontato sul tasso così come fornito); il messaggio indica il campo, `/periodic_rate` o `/rate` |
 | `FM-E020` | Il balloon è negativo, non inferiore al capitale, oppure indicato con `bullet` |
 | `FM-E022` | Il preammortamento non è inferiore al numero delle rate, oppure è indicato con `bullet` |
 | `FM-E023` | Con l'arrotondamento, il debito residuo diventerebbe negativo prima dell'ultimo periodo, oppure l'ultima quota capitale o l'ultima rata sarebbe negativa (arrotondamento troppo grossolano per il finanziamento) |
-| `FM-E008` | Overflow aritmetico (input molto al di fuori di un intervallo realistico) |
+| `FM-E008` | Con `reason` `range`, un campo da modificare e un `fix` che indica ogni campo. Un piano alla francese la cui rata costante non può essere rappresentata, perché il tasso periodico è così vicino a −100% che il fattore di rendita supera l'intervallo dei decimali, circa $7{,}9 \times 10^{28}$ (per esempio un tasso continuo di −65 nella forma (a)), o il cui balloon ha un valore attuale oltre l'intervallo: sul campo del tasso fornito (`/rate` o `/periodic_rate`), con `/compounding` e `/payment_frequency` nella forma (a), `/number_of_instalments` e, per il balloon, `/balloon_amount` in `pointers`, come in [`loans.instalment`](loans-instalment.md#errori). Un tasso della forma (a) che non può essere convertito, come in [`rates.convert`](rates-convert.md#errori). Una rata, una riga o un totale oltre l'intervallo: su `/principal`, con i campi del tasso, `/number_of_instalments` e `/balloon_amount` quando forniti; con `rounding`, quando lo stesso piano senza arrotondamento rientra nell'intervallo, su `/rounding`, perché un importo arrotondato sposta il debito residuo del suo errore di arrotondamento, capitalizzato a ogni periodo. La rata non è mai restituita pari a 0 |
 
 ## Precisione
 
-Ogni periodo usa una moltiplicazione e due sottrazioni, quindi ogni riga è esatta fino
-all'ultima delle 28 cifre significative del motore: rata = quota interessi + quota capitale,
-debito residuo finale del periodo = debito residuo iniziale − quota capitale, e le quote
-capitale sommano al capitale. Il debito residuo finale è sempre esattamente zero, per
-costruzione.
+La rata costante di un piano alla francese è quella di `loans.instalment`: il suo fattore di
+rendita e il valore attuale del balloon sono i valori correttamente arrotondati delle loro
+espressioni ([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)),
+e la rata è il loro quoziente in aritmetica decimale.
 
-La rata è memorizzata con 28 cifre significative. L'ultimo periodo paga il debito residuo
+Ogni periodo usa una moltiplicazione e due sottrazioni, ciascuna arrotondata al massimo una volta
+alle 28 cifre significative del motore, quindi ogni riga è esatta entro $10^{-26}$ del capitale:
+rata = quota interessi + quota capitale e debito residuo finale del periodo = debito residuo
+iniziale − quota capitale. Queste identità non sono esatte: una quota capitale o un debito residuo
+finale il cui valore esatto richiede più cifre di quante un decimale ne contenga è arrotondato una
+sola volta, e nessuna riga rimborsa il residuo di un debito residuo finale (345 delle 360 righe di
+150.000 allo 0,5% su 360 periodi ne hanno uno). Le quote capitale sommano quindi al capitale entro
+$10^{-26}$ del capitale, e non esattamente: su 512 piani con seme fisso (i tre tipi, preammortamento,
+balloon e arrotondamento, fino a 120 periodi) la somma esatta delle quote capitale riportate
+differisce dal capitale in 246 casi, al massimo di $2{,}2 \times 10^{-27}$ del capitale (9 unità
+della sua 28ª cifra significativa); nel caso a 360 periodi, di $5{,}6 \times 10^{-23}$.
+`totals.principal` rispetta lo stesso limite. Il debito residuo finale dell'ultima riga è sempre
+esattamente zero, per costruzione: l'ultimo periodo rimborsa il debito residuo iniziale.
+
+La rata è memorizzata con 28-29 cifre significative. L'ultimo periodo paga il debito residuo
 effettivamente rimasto, quindi la rettifica dell'ultima rata assorbe quell'errore di
-memorizzazione, amplificato di $(1 + i)$ a ogni periodo. Misurata senza arrotondamento: circa
-$10^{-21}$ su 360 periodi mensili; $1.3 \times 10^{-17}$ su 10000 periodi allo 0,1%;
-$2.9 \times 10^{-13}$ al 25% su 100 periodi. Resta sotto $10^{-18}$ del capitale finché
-$(1 + i)^n \le 10^{10}$ (ad esempio 1200 periodi all'1,9%, oppure 470 periodi al 5%); oltre
-cresce con $(1 + i)^n$, fino a circa 400 su un capitale di 150.000 al 5% su 1200 periodi, che è
-la conseguenza della ventottesima cifra della rata, non della ricorrenza. In pratica: un finanziamento trentennale a rate mensili al 15% annuo ha
-$(1 + i)^n$ pari a circa 88, ben dentro l'intervallo. Il valore attuale delle
-rate coincide con il capitale entro $10^{-18}$ in termini relativi in ogni caso. Con
-l'arrotondamento, la rettifica è dominata dall'arrotondamento stesso. I casi di riferimento sono
-verificati a $10^{-20}$, oppure esattamente quando tutti i valori sono decimali finiti.
+memorizzazione, amplificato di $(1 + i)$ a ogni periodo. Misurata senza arrotondamento su un
+capitale di 150.000: circa $3 \times 10^{-22}$ su 360 periodi mensili allo 0,5%;
+$8 \times 10^{-19}$ su 10000 periodi allo 0,1%; $1{,}3 \times 10^{-14}$ al 25% su 100 periodi.
+Resta sotto $10^{-18}$ del capitale finché $(1 + i)^n \le 10^{10}$ (ad esempio 1200 periodi
+all'1,9%, oppure 470 periodi al 5%); oltre cresce con $(1 + i)^n$, fino a circa 397 al 5% su 1200
+periodi, che è la conseguenza dell'ultima cifra della rata, non della ricorrenza. In pratica: un
+finanziamento trentennale a rate mensili al 15% annuo ha $(1 + i)^n$ pari a circa 88, ben dentro
+l'intervallo. Con l'arrotondamento, la rettifica è dominata dall'arrotondamento stesso.
+
+Il valore attuale delle rate al tasso periodico, ricalcolato a 80 cifre dalle righe restituite, è
+stato misurato rispetto al capitale su 899 piani con seme fisso senza arrotondamento (i tre tipi,
+preammortamento e balloon, fino a 3.000 periodi). Con un tasso pari a zero o superiore coincide
+con il capitale entro $4{,}7 \times 10^{-26}$ del capitale. Con un tasso negativo ogni fattore di
+sconto $(1 + i)^{-k}$ è maggiore di 1 e amplifica l'ultima cifra memorizzata delle righe: entro
+$2{,}7 \times 10^{-18}$ del capitale finché $(1 + i)^{-n} \le 10^{10}$, e senza un limite utile
+oltre (circa $10^{15}$ volte il capitale a $-4{,}83\%$ su 2.017 periodi, dove $(1 + i)^{-n}$ è
+circa $10^{43}$). I casi di riferimento sono verificati a $10^{-20}$, oppure esattamente quando
+tutti i valori sono decimali finiti.
 
 ## Verificato con
 

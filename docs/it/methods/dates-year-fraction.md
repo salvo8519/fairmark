@@ -1,6 +1,6 @@
 ---
 source: methods/dates-year-fraction.md
-source_hash: 4e0a94d33927
+source_hash: 22c7725ec1c5
 ---
 # Frazione d'anno (`dates.year_fraction`)
 
@@ -102,6 +102,12 @@ cedole, e le rettifiche per giorni lavorativi sono fuori ambito.
 Le frazioni d'anno sono rapporti tra interi, arrotondati una sola volta nella divisione
 finale. Rispetto a un calcolo indipendente a 60 cifre, concordano entro circa $10^{-24}$ in
 termini relativi o meglio. I casi di riferimento sono verificati entro $10^{-19}$.
+
+`tvm.xnpv` e `tvm.xirr` capitalizzano con il rapporto esatto che sta dietro questa frazione
+d'anno, non con il decimale arrotondato: i giorni sulla base annua oppure, con Actual/Actual
+(ISDA) a cavallo di più anni, le due frazioni e gli anni interi tra di esse. Come frazione d'anno
+di ogni flusso riportano il decimale arrotondato, cioè il valore di questo metodo (decisione D23
+della SPEC-0015). L'output di `dates.year_fraction` non cambia.
 
 ## Verificato con
 

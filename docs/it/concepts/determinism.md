@@ -1,6 +1,6 @@
 ---
 source: concepts/determinism.md
-source_hash: 4175ae778ade
+source_hash: c40062212bdf
 ---
 # Il contratto di determinismo
 
@@ -10,8 +10,13 @@ metodo. Questo documento è il contratto; la CI lo verifica a ogni commit.
 
 ## Regole
 
-1. **Solo aritmetica decimale.** Tutti i calcoli usano `rust_decimal` (mantissa a 96 bit,
-   28–29 cifre significative). Nessun `f32`/`f64` compare in un percorso di calcolo.
+1. **Aritmetica decimale, un solo arrotondamento.** Ogni valore che entra in un calcolo o ne
+   esce è un decimale di `rust_decimal` (mantissa a 96 bit, 28–29 cifre significative, al
+   massimo 28 cifre decimali). All'interno dei due blocchi di calcolo condivisi (building
+   block), la funzione del valore attuale e le potenze dei tassi, il motore calcola con interi
+   esatti più ampi di un decimale e arrotonda il risultato una sola volta (vedi la
+   [precisione](#precisione-dei-valori-calcolati)). Nessun `f32`/`f64` compare in un percorso
+   di calcolo.
 2. **Lettura esatta.** I numeri JSON sono convertiti direttamente in decimali
    (`arbitrary_precision`), mai tramite la virgola mobile binaria. Gli output serializzano i
    decimali come stringhe, così nessun consumatore (JavaScript, fogli di calcolo) perde
@@ -22,13 +27,14 @@ metodo. Questo documento è il contratto; la CI lo verifica a ogni commit.
    lo dichiara con l'avvertenza `FM-W001` in `diagnostics.warnings`, al pointer del campo, con il
    valore dato e il valore usato (vedi i [codici delle avvertenze](../reference/warnings.md) e il
    riferimento degli errori, grammatica dei numeri).
-3. **Le potenze intere sono esatte.** I fattori di sconto con esponente intero usano la
-   moltiplicazione ripetuta. Gli esponenti frazionari (convenzione di metà periodo) usano
-   `powd` decimale, la cui precisione è verificata nei casi di riferimento contro
-   un'implementazione indipendente a 50 cifre.
-4. **Algoritmi iterativi riproducibili.** I metodi iterativi (TIR e, in futuro, il WACC
-   circolare) usano algoritmo, punto di partenza, tolleranza e numero massimo di iterazioni
-   fissi. L'algoritmo usato e il numero di iterazioni sono riportati nel risultato.
+3. **Un'unica implementazione di ogni potenza.** Potenze intere, radici quadrate, potenze
+   frazionarie, esponenziali e logaritmi sono calcolati in un solo punto, con operazioni su
+   interi di ampiezza fissa e un numero fisso di termini. La stessa grandezza ha lo stesso
+   valore in ogni metodo che la usa, su ogni piattaforma, e l'aggiornamento di una libreria non
+   può spostare un'ultima cifra.
+4. **Algoritmi iterativi riproducibili.** I metodi iterativi (TIR, XIRR) usano algoritmo,
+   punto di partenza, tolleranza e numero massimo di iterazioni fissi. L'algoritmo usato e il
+   numero di iterazioni sono riportati nel risultato.
 5. **Nessun valore predefinito implicito.** I default esistono solo dove documentati nello
    schema di input. I campi sconosciuti sono rifiutati (`FM-E001`): un refuso non ricade mai
    su un valore predefinito. Un valore predefinito assegnato dal motore è riportato in
@@ -47,6 +53,72 @@ metodo. Questo documento è il contratto; la CI lo verifica a ogni commit.
    la PR riceve l'etichetta `numerical-change`, incrementa `method_version` e porta nel
    commit la riga `Numerical-change: <metodo> v<N> -> v<N+1>`, che il CHANGELOG generato
    elenca per prima.
+
+## Precisione dei valori calcolati
+
+Ogni valore attuale, fattore di sconto, fattore di capitalizzazione, fattore di rendita e valore
+futuro (montante) è un'unica espressione degli input, così come il motore li legge. Il motore
+calcola quell'espressione in modo esatto, con interi più ampi di un decimale, e la arrotonda una
+sola volta a un decimale (ADR 0019). La garanzia dipende dall'operazione:
+
+| Operazione | Esempi | Garanzia |
+| --- | --- | --- |
+| Razionale | $1 + r/m$, il prodotto delle basi di periodo di una curva, una potenza intera, la divisione di un importo per il suo fattore di capitalizzazione, il fattore di rendita e il valore in $t = n$ di una rendita costante o crescente | Il valore correttamente arrotondato: al massimo mezza unità dell'ultima cifra dal valore esatto |
+| Radice quadrata | Il mezzo periodo della convenzione di metà periodo, da solo o con i fattori dei periodi interi | Il valore correttamente arrotondato |
+| Serie | Una potenza frazionaria (un flusso datato a una frazione d'anno), l'esponenziale (capitalizzazione continua), il logaritmo (una conversione tra capitalizzazioni, il numero delle rate) | Entro un'unità dell'ultima cifra: uno dei due decimali adiacenti al valore esatto, e il valore correttamente arrotondato ogni volta che l'errore del calcolo non lascia dubbi sull'arrotondamento |
+
+- **L'ultima cifra** è l'ultima cifra che un decimale può contenere per quel valore: la 28ª
+  cifra decimale per un valore inferiore a circa 7,9, una cifra in meno per ogni ulteriore
+  cifra prima della virgola.
+- **Le metà.** Un valore esattamente a metà tra due decimali è arrotondato a quello la cui
+  ultima cifra è pari (half_even, le metà si arrotondano alla cifra pari), la regola della
+  divisione di `rust_decimal` 1.43.0: un valore che era già esatto non cambia.
+- **Serie.** Il logaritmo e l'esponenziale sono calcolati con un'ampiezza di lavoro fissa di
+  256 bit e un numero fisso di termini, 60 per il logaritmo e 50 per l'esponenziale; una
+  potenza frazionaria è $e^{e \ln b}$. L'errore dimostrato prima dell'unico arrotondamento è al
+  massimo $2^{-200}$ del valore per il logaritmo, l'esponenziale e una potenza frazionaria,
+  molto al di sotto di un'unità dell'ultima cifra. Nessun ciclo dipende dal valore calcolato,
+  quindi il costo e il risultato sono fissi.
+- **Flussi datati.** L'esponente del fattore di un flusso datato è la frazione d'anno esatta
+  della sua convenzione di calcolo dei giorni, un rapporto come `181 / 365`, e l'explain la
+  scrive come tale rapporto. L'output `year_fraction` è lo stesso rapporto arrotondato una sola
+  volta a 28 cifre decimali.
+- **Totali.** Una somma di valori attuali (un valore attuale netto, il value of operations) è
+  la somma dei valori mostrati, eseguita in aritmetica decimale. Non è un unico arrotondamento
+  del totale esatto, quindi può differirne di qualche unità dell'ultima cifra; ricalcolarla dai
+  valori mostrati dà le stesse cifre.
+- **Sotto la precisione.** Un valore attuale o un fattore il cui valore esatto non è zero ma si
+  arrotonda a 0 (al massimo la metà di $10^{-28}$) è restituito come 0, il suo limite, e il
+  relativo passaggio dell'explain lo dichiara.
+- **Oltre l'intervallo.** Un valore superiore al decimale più grande, circa $7{,}9 \times 10^{28}$,
+  non è mai restituito in silenzio: o la chiamata è rifiutata con `FM-E008` sull'input che
+  determina il valore, oppure un output che può essere omesso è `null` ed è elencato in
+  `diagnostics.not_computed` con il codice di motivo `out_of_range`
+  ([tracciabilità del calcolo](audit-trail.md), [codici di errore](../reference/errors.md)).
+
+Ogni risultato dichiara l'aritmetica usata. `meta.arithmetic` riporta:
+
+```text
+decimal, 96-bit mantissa (28-29 significant digits); wide building blocks: each result is
+computed exactly and rounded once to a decimal (at most 28 decimal places, 96-bit mantissa),
+a tie to the even last digit; logarithms, exponentials and fractional powers are computed at
+256 bits with 60 terms (logarithm) and 50 terms (exponential), and are within one unit of the
+last digit
+```
+
+(una sola riga nel risultato). Un metodo che usa un blocco di calcolo scrive anche la parte che
+lo riguarda in `explain.conventions`: la riga sull'unico arrotondamento, quella sulle serie, o
+entrambe.
+
+**Misure.** Le garanzie sono verificate su campioni con seme fisso contro riferimenti
+indipendenti a 50 cifre. Ogni valore attuale a periodi interi restituito su un campione di 300
+estrazioni (tassi da −0,9 a 1, orizzonti da 1 a 10.000 periodi, importi da $10^{-6}$ a
+$10^{12}$; un'estrazione oltre l'intervallo dei decimali è rifiutata con `FM-E008`), e ciascuno
+dei 26.172 fattori di sconto riportati per curve da 1 a 60 periodi, a fine, inizio e metà
+periodo, è il valore correttamente arrotondato. I valori attuali con tempi frazionari (300
+valori), in capitalizzazione continua (250 valori) e con la convenzione di metà periodo (6.084
+valori) sono entro mezza unità dell'ultima cifra sui rispettivi campioni, all'interno
+dell'unità garantita dalle serie.
 
 ## Casi di riferimento (golden case)
 

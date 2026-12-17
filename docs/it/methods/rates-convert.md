@@ -1,6 +1,6 @@
 ---
 source: methods/rates-convert.md
-source_hash: 59f4c4b12bff
+source_hash: 44fa03b3db50
 ---
 # Conversione di tassi (`rates.convert`)
 
@@ -11,8 +11,15 @@ finanziamento a capitalizzazione mensile con un costo del capitale espresso come
 effettivo, oppure per passare da tassi periodali a tassi a capitalizzazione continua prima
 dell'attualizzazione.
 
-Versione del metodo: 2. La versione 2 modifica il contratto, non i numeri: `null` è letto come
-non fornito e le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
+Versione del metodo: 3. La versione 3 calcola la crescita su un anno in modo esatto e la arrotonda
+una sola volta, e il tasso equivalente da quella crescita con una radice o un logaritmo calcolati
+a 256 bit e arrotondati una sola volta; i risultati possono variare nelle ultime cifre. Un tasso
+la cui crescita su un anno è 0 come decimale (un tasso continuo di −66 o −100), o supera
+l'intervallo dei decimali, è rifiutato con `FM-E008` su `/rate` invece di restituire un tasso al
+limite del suo dominio. Con la stessa capitalizzazione dai due lati il tasso è restituito
+esattamente come fornito, e `annual_growth_factor` può essere `null` (vedi sotto); un client che
+lo legge deve accettare `null`. La versione 2 modifica il contratto, non i numeri: `null` è letto
+come non fornito e le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
 input. Vedi la [migrazione dalla 0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
@@ -51,8 +58,8 @@ periodicità di pagamento dei finanziamenti.
 ## Esempio
 
 Un tasso del 12% annuo a capitalizzazione mensile corrisponde a un tasso annuo effettivo di
-$(1 + 0.12/12)^{12} - 1 = 12.6825\ldots\%$. Il calcolo usa solo potenze intere, quindi il
-risultato è esatto alle 28 cifre del tipo decimale.
+$(1 + 0.12/12)^{12} - 1 = 12.6825\ldots\%$. La crescita è una potenza intera, calcolata in
+modo esatto e arrotondata una sola volta; qui ha 24 cifre decimali ed è esatta.
 
 ```python
 from decimal import Decimal
@@ -86,7 +93,7 @@ campo è `from`.
 | Campo | Significato |
 | --- | --- |
 | `rate` | Tasso annuo equivalente con capitalizzazione `to`, frazione decimale |
-| `annual_growth_factor` | Crescita di un'unità in un anno, identica per i due tassi |
+| `annual_growth_factor` | Crescita di un'unità in un anno, identica per i due tassi; `null` solo quando `from` e `to` coincidono e la crescita supera l'intervallo dei decimali (vedi sotto) |
 
 ## Convenzioni (esplicite, riportate in `explain.conventions`)
 
@@ -96,25 +103,49 @@ campo è `from`.
 | Capitalizzazione di destinazione (`to`) | stesse opzioni | nessuno |
 | Espressione del tasso | i tassi sono sempre espressi su base annua: un tasso di 0.12 a capitalizzazione mensile significa 1% al mese | fissa |
 
-Quando `from` e `to` coincidono il tasso viene restituito invariato.
+Quando `from` e `to` coincidono il tasso viene restituito esattamente come fornito. La sua
+crescita su un anno è comunque riportata in `annual_growth_factor`. Quando quella crescita supera
+l'intervallo dei decimali (circa 7,9 × 10^28), il campo è `null` e `diagnostics.not_computed`
+elenca `/value/annual_growth_factor` con il codice di motivo `out_of_range`, il tasso più alto la
+cui crescita un decimale può contenere, e `inputs_to_change_pointers` `["/rate", "/from"]`; una
+riga di `explain.conventions` riporta la stessa informazione. Il tasso non è un errore. Con
+capitalizzazioni diverse la stessa crescita rende impossibile la conversione, e il risultato è
+`FM-E008` su `/rate`.
 
 ## Errori
 
 | Codice | Quando |
 | --- | --- |
 | `FM-E001` | Un campo è mancante o sconosciuto, oppure una capitalizzazione non è una delle sette opzioni |
-| `FM-E003` | Il tasso per periodo di capitalizzazione, $r/m$, è pari o inferiore a −100%; il messaggio indica `/rate` e, con più di un periodo di capitalizzazione all'anno, il limite $-m$ |
-| `FM-E008` | L'esponenziale o il logaritmo va in overflow (tassi molto al di fuori di un intervallo realistico) |
+| `FM-E003` | Il tasso per periodo di capitalizzazione, $r/m$, è pari o inferiore a −100%, cioè $r \le -m$, confrontato sul tasso così come fornito; il messaggio indica `/rate` e, con più di un periodo di capitalizzazione all'anno, il limite $-m$ |
+| `FM-E008` | Su `/rate`, con `reason` `range` e `/from` in `pointers`; `expected` e `fix` indicano il tasso accettato. Il tasso è superiore a $-m$ ma la sua base $1 + r/m$ è sotto la precisione dei decimali (entro circa $m \times 10^{-28}$ da $-m$); oppure, con un'altra capitalizzazione come destinazione, la sua crescita su un anno è 0 come decimale (sotto $10^{-28}$, per esempio un tasso continuo di −66, o −100), quindi nessun tasso equivalente può essere rappresentato; oppure la sua crescita su un anno supera l'intervallo dei decimali, ed `expected` indica il tasso più alto che viene convertito (con capitalizzazione continua circa 66,54) |
+
+Un tasso continuo di −65 ha una crescita su un anno di $10^{-28}$ come decimale e viene
+convertito. L'errore di una crescita sotto la precisione indica il limite di precisione, così che
+un agente spieghi che l'input è troppo vicino al limite del suo dominio per un decimale, non che
+è non valido:
+
+```python
+import fairmark as fm
+
+try:
+    fm.rates.convert("-66", "continuous", "monthly")
+except fm.FairmarkError as error:
+    print(error.code, error.pointer, error.pointers)  # FM-E008 /rate ['/rate', '/from']
+    print(error.expected)  # ['a rate whose growth over one year is at least 10^-28']
+```
 
 ## Precisione
 
-La conversione in tasso annuo a partire da un tasso periodale usa potenze intere esatte;
-rispetto a un calcolo indipendente a 60 cifre, concorda entro circa $10^{-24}$ in termini
-relativi o meglio. Le conversioni che coinvolgono la capitalizzazione continua o una
-destinazione non annuale usano l'esponenziale e il logaritmo decimali, che concordano entro
-circa $10^{-18}$ in termini relativi o meglio su input tipici. Una conversione seguita dalla
-sua inversa restituisce il tasso originale entro $10^{-20}$. I casi di riferimento sono
-verificati entro $10^{-19}$.
+La crescita su un anno è calcolata in modo esatto dal tasso e arrotondata una sola volta: il
+valore correttamente arrotondato di $(1 + r/m)^m$, al massimo mezza unità della sua ultima cifra
+dal valore esatto, oppure entro un'unità per $e^r$. Il tasso equivalente è calcolato da quella
+crescita, il valore mostrato in `annual_growth_factor`, e arrotondato una sola volta: $G - 1$ per
+una destinazione annuale, ed entro un'unità della sua ultima cifra per una radice
+$m' (G^{1/m'} - 1)$ o un logaritmo $\ln G$, calcolati a 256 bit con un numero fisso di termini
+([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)).
+Una conversione seguita dalla sua inversa restituisce il tasso originale entro $10^{-20}$. I casi
+di riferimento sono verificati entro $10^{-19}$.
 
 ## Verificato con
 

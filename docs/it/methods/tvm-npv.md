@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-npv.md
-source_hash: 902c67db38fd
+source_hash: 2ab3d0bac228
 ---
 # Valore attuale netto (`tvm.npv`)
 
@@ -8,7 +8,11 @@ Attualizza in $t = 0$ una serie di flussi di cassa periodici a un unico tasso pe
 flussi in date di calendario usa [`tvm.xnpv`](tvm-xnpv.md); per un tasso diverso in ogni
 periodo o per la convenzione di metà periodo usa [`tvm.present_value`](tvm-present-value.md).
 
-Versione del metodo: 3. La versione 3 modifica il contratto, non i numeri: `null` è letto come
+Versione del metodo: 4. La versione 4 divide ogni flusso per il suo fattore di capitalizzazione
+$(1 + r)^t$, calcolato in modo esatto e arrotondato una sola volta, invece di moltiplicarlo per un
+fattore di sconto arrotondato: i risultati possono variare nelle ultime cifre, verso il valore
+esatto, su orizzonti lunghi e con tassi negativi. Un valore oltre l'intervallo dei decimali è
+rifiutato sul flusso che lo determina. La versione 3 modifica il contratto, non i numeri: `null` è letto come
 non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
 input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione
 dalla 0.1.0-alpha.1](../reference/migration.md).
@@ -61,15 +65,20 @@ print(r.npv)   # 503.0695432159...
 | `FM-E001` | Un campo è mancante o sconosciuto |
 | `FM-E002` | `cash_flows` è vuoto |
 | `FM-E003` | Il tasso è pari o inferiore a −100% |
-| `FM-E008` | Overflow aritmetico (input molto al di fuori di un intervallo realistico) |
+| `FM-E008` | Un tasso così grande che $1 + r$ supera l'intervallo dei decimali (su `/rate`), oppure un valore attuale o la somma oltre l'intervallo dei decimali, circa $7{,}9 \times 10^{28}$ (su `/cash_flows/k` o `/cash_flows`, con `/rate` in `pointers`) |
 
 ## Precisione
 
-Le potenze intere sono calcolate con moltiplicazioni esatte. Rispetto a un calcolo
-indipendente a 60 cifre, i risultati concordano entro circa $10^{-24}$ in termini relativi o
-meglio. I tassi negativi sono attualizzati tramite il reciproco di $1 + r$, mantenendo la piena
-precisione relativa, e gli orizzonti molto lunghi tendono a zero (underflow) invece di andare
-in overflow. Il caso di riferimento è verificato entro $10^{-9}$.
+Ogni valore attuale è il valore correttamente arrotondato di $CF_t / (1 + r)^t$: al massimo
+mezza unità della sua ultima cifra dal valore esatto, a ogni orizzonte e con tassi negativi,
+senza un errore che cresce con $t$ ([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)).
+L'explain mostra ogni divisione con i numeri sostituiti, per esempio `1200 / (1 + 0.07)^1`. Il
+valore attuale netto è la somma dei valori attuali mostrati. Un valore attuale sotto la
+precisione dei decimali è 0, e il suo passaggio lo dichiara. Misure contro un riferimento
+indipendente a 50 cifre: ogni valore attuale di un campione con seme fisso di orizzonti da 1 a
+10.000 periodi e tassi da −0,9 a 1 è il valore correttamente arrotondato, e così i flussi 0, 120,
+135, 150, 160, 170 al 15% e cinque flussi a −2%. I flussi al 15% danno le stesse cifre del value
+of operations di [`dcf.fcff`](dcf-fcff.md) con gli stessi flussi.
 
 ## Verificato con
 

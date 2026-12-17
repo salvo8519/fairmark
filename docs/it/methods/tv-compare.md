@@ -1,6 +1,6 @@
 ---
 source: methods/tv-compare.md
-source_hash: e4efb7e1cdad
+source_hash: 13590832e22a
 ---
 # Confronto tra tecniche di valore terminale (`tv.compare`)
 
@@ -39,7 +39,10 @@ comune `rate` è rifiutato (da una tecnica che ne controlla l'intervallo), nessu
 confronta la propria crescita con esso (ADR 0014 G5, decisione del maintainer del
 2026-11-17).
 
-Versione del metodo: 3. La versione 3 modifica il contratto, non i numeri: `null` è letto come
+Versione del metodo: 4. La versione 4 esegue `tv.limited_horizon` versione 3, i cui output sono
+ciascuno un'unica espressione degli input calcolata in modo esatto e arrotondata una sola volta,
+il valore residuo diviso per il fattore di capitalizzazione: la riga di `tv.limited_horizon` può
+variare nelle ultime cifre, le righe delle altre tecniche non cambiano. La versione 3 modifica il contratto, non i numeri: `null` è letto come
 non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
 input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione
 dalla 0.1.0-alpha.1](../reference/migration.md).

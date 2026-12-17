@@ -1,6 +1,6 @@
 ---
 source: methods/ratios-debt-service.md
-source_hash: 35f07677fead
+source_hash: f4a5d03a8c9c
 ---
 # Indici di servizio del debito (`ratios.debt_service`)
 
@@ -10,7 +10,11 @@ posizione finanziaria netta ed EBITDA, il DSCR (indice di copertura del servizio
 ogni periodo di un piano di rimborso e l'LLCR (indice di copertura sulla durata del
 finanziamento).
 
-Versione del metodo: 4. La versione 4 modifica il contratto, non i numeri: `null` è letto come
+Versione del metodo: 5. La versione 5 divide ogni CFADS per il suo fattore di capitalizzazione
+$(1 + r)^t$, calcolato in modo esatto e arrotondato una sola volta, invece di moltiplicarlo per un
+fattore di sconto arrotondato: il valore attuale dei CFADS e l'LLCR possono variare nelle ultime
+cifre, verso il valore esatto. Un indice oltre l'intervallo dei decimali è `null` con il codice di
+motivo `out_of_range`, e un importo oltre l'intervallo indica gli input da modificare. La versione 4 modifica il contratto, non i numeri: `null` è letto come
 non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
 input, lo schema di input pubblica i valori predefiniti e contrassegna i campi di importo con
 `x-fairmark-unit`. Vedi la [migrazione dalla 0.1.0-alpha.1](../reference/migration.md).
@@ -34,7 +38,8 @@ attualizzazione per periodo del piano (il costo del debito per periodo scelto da
 riserva il saldo della riserva per il servizio del debito (DSRA) alla data di valutazione,
 sommato senza attualizzazione (zero se non fornito), $n$ il numero di periodi fino alla scadenza finale e il
 debito residuo è misurato all'inizio del primo periodo. L'attualizzazione è quella di
-[`tvm.present_value`](tvm-present-value.md), a fine periodo.
+[`tvm.present_value`](tvm-present-value.md), a fine periodo: l'explain mostra ogni divisione, per
+esempio `CFADS / (1 + r)^2 = 250 / (1 + 0.06)^2`.
 
 ## Esempio
 
@@ -98,7 +103,7 @@ assert s.interest_cover_ebitda["value"] == Decimal("8")
 | `dscr` | CFADS / servizio del debito di ogni periodo, multiplo, nell'ordine del piano; vuoto senza piano di rimborso |
 | `pv_cfads` | Valore attuale dei CFADS all'inizio del primo periodo, in unità monetarie; null senza piano di rimborso |
 | `llcr` | (Valore attuale dei CFADS + riserva) / debito residuo, multiplo |
-| `diagnostics.not_computed` | Nell'envelope, non in `value` (versione 3, SPEC-0012): una voce per ogni output non calcolato o indice non definito, in ordine di pointer, `{"pointer", "reason_code", "reason", "missing_any_of", "permitted"}`; `pointer` è l'output dalla radice dell'envelope (`/value/...`); `missing_input` elenca in `missing_any_of` l'unico insieme di pointer degli input che mancano all'output; `not_defined` indica il motivo per cui un termine fornito rende l'indice non definito; vuoto quando ogni output è calcolato e definito |
+| `diagnostics.not_computed` | Nell'envelope, non in `value` (versione 3, SPEC-0012): una voce per ogni output non calcolato o indice non definito, in ordine di pointer, `{"pointer", "reason_code", "reason", "missing_any_of", "permitted"}`; `pointer` è l'output dalla radice dell'envelope (`/value/...`); `missing_input` elenca in `missing_any_of` l'unico insieme di pointer degli input che mancano all'output; `not_defined` indica il motivo per cui un termine fornito rende l'indice non definito; `out_of_range` indica che l'indice supera l'intervallo dei decimali, circa $7{,}9 \times 10^{28}$ (un denominatore troppo piccolo rispetto al suo numeratore), e ne indica numeratore e denominatore in `inputs_to_change_pointers`, un campo presente solo in una voce di questo tipo; vuoto quando ogni output è calcolato e definito |
 
 Gli indici sono oggetti `{"value": ...}`, come in ogni gruppo di indici (versione 3); il motivo per cui un indice non è definito è la sua voce in `diagnostics.not_computed`.
 
@@ -150,12 +155,15 @@ Senza piano di rimborso `dscr` è vuoto e `pv_cfads` e `llcr` sono elencati con
 | `FM-E002` | È fornito un piano di rimborso senza periodi |
 | `FM-E003` | Tasso di attualizzazione pari o inferiore a −100% per periodo; il messaggio indica `/debt_schedule/discount_rate` |
 | `FM-E027` | Sotto la soglia minima di input: nessun output ha tutti gli input che gli servono; il messaggio elenca gli insiemi alternativi di input (ne basta uno) |
-| `FM-E008` | Overflow aritmetico (input molto al di fuori di un intervallo realistico) |
+| `FM-E008` | Un importo oltre l'intervallo dei decimali, circa $7{,}9 \times 10^{28}$, con `reason` `range`: un valore attuale dei CFADS sul suo periodo, con `/debt_schedule/discount_rate` in `pointers`; la loro somma su `/debt_schedule/periods`; la somma con la riserva su `/debt_schedule/reserve_balance`; la posizione finanziaria netta sul suo stato patrimoniale. Un tasso di attualizzazione la cui base $1 + r$ supera l'intervallo dei decimali, su `/debt_schedule/discount_rate`. Un indice oltre l'intervallo non è un errore: è `null`, elencato in `diagnostics.not_computed` con `out_of_range` |
 
 ## Precisione
 
-Gli indici sono ciascuno una divisione decimale; i fattori di sconto sono potenze intere di
-$1 + r$. I risultati sono esatti fino alle 28 cifre significative del tipo decimale.
+Ogni valore attuale dei CFADS è il valore correttamente arrotondato di
+$\text{CFADS}_t / (1 + r)^t$, al massimo mezza unità della sua ultima cifra dal valore esatto
+([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)); il
+valore attuale dei CFADS è la loro somma. Gli indici sono ciascuno una divisione decimale dei
+valori mostrati, esatti fino alle 28 cifre significative del tipo decimale.
 
 ## Verificato con
 

@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-mirr.md
-source_hash: 5ec528a2aa5f
+source_hash: 71c4b64e80fd
 ---
 # Tasso interno di rendimento modificato (`tvm.mirr`)
 
@@ -11,7 +11,11 @@ differenza del TIR, dichiara in modo esplicito i tassi ai quali il denaro viene 
 prestito e reinvestito, e ha sempre un unico valore. La definizione è quella della funzione
 `MIRR` dei fogli di calcolo.
 
-Versione del metodo: 2. La versione 2 modifica il contratto, non i numeri: `null` è letto come
+Versione del metodo: 3. La versione 3 calcola ogni flusso attualizzato e ogni flusso capitalizzato
+dal suo fattore di capitalizzazione esatto, arrotondato una sola volta, e la radice $n$-esima dal
+quoziente esatto delle due somme, arrotondata una sola volta; i risultati possono variare nelle
+ultime cifre, verso il valore esatto. Un valore oltre l'intervallo dei decimali indica il flusso
+o i tassi da modificare. La versione 2 modifica il contratto, non i numeri: `null` è letto come
 non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
 input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione
 dalla 0.1.0-alpha.1](../reference/migration.md).
@@ -92,15 +96,17 @@ assert round(reinvest_14.mirr, 6) == Decimal("0.134759")
 | `FM-E001` | Meno di due flussi di cassa, oppure un campo è mancante o sconosciuto |
 | `FM-E003` | `finance_rate` o `reinvest_rate` è pari o inferiore a −100%; entrambi sono verificati prima di qualsiasi calcolo, e il messaggio indica il campo |
 | `FM-E006` | `cash_flows` non contiene alcun importo positivo o alcun importo negativo |
-| `FM-E008` | Overflow aritmetico (input molto al di fuori di un intervallo realistico) |
+| `FM-E008` | Un tasso così grande che $1 + r$ supera l'intervallo dei decimali (sul tasso), un flusso attualizzato o capitalizzato oltre l'intervallo dei decimali, circa $7{,}9 \times 10^{28}$ (su `/cash_flows/k`, con il suo tasso in `pointers`), una somma oltre l'intervallo (su `/cash_flows`) oppure un tasso oltre l'intervallo (su `/cash_flows`, con entrambi i tassi in `pointers`) |
 
 ## Precisione
 
-Il valore attuale e il valore futuro usano potenze intere esatte; rispetto a un calcolo
-indipendente a 60 cifre, concordano entro circa $10^{-24}$ in termini relativi o meglio. La
-radice $n$-esima è calcolata come $\exp(\ln(x)/n)$ con il logaritmo e l'esponenziale decimali,
-che concordano entro circa $10^{-18}$ in termini relativi o meglio su input tipici. I casi di
-riferimento sono verificati entro $10^{-19}$.
+Ogni flusso attualizzato e ogni flusso capitalizzato è il valore correttamente arrotondato di
+$CF_t / (1 + r_{\text{fin}})^t$ o di $CF_t (1 + r_{\text{re}})^{n - t}$, e le due somme sono le
+somme dei valori mostrati. Il tasso è $(FV^{+} / -PV^{-})^{1/n} - 1$ dal quoziente esatto di
+quelle due somme, una radice calcolata a 256 bit con un numero fisso di termini e arrotondata una
+sola volta: entro un'unità della sua ultima cifra
+([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)).
+I casi di riferimento sono verificati entro $10^{-19}$.
 
 ## Verificato con
 
