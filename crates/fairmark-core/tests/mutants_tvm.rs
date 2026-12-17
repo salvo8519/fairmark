@@ -714,3 +714,95 @@ fn d29_the_public_discount_factors_are_the_value_of_the_building_block() {
         npv_of_one_at("-0.02", 101, "-100")
     );
 }
+
+// ---------------------------------------------------------------- mutation testing of #484
+
+/// The convention of the one rounding (SPEC-0015 decision D12), as `explain.conventions`
+/// shows it.
+const ROUNDING: &str = "each result is computed exactly and rounded once to a decimal (at most \
+                        28 decimal places, 96-bit mantissa), a tie to the even last digit";
+
+/// The convention of the series (SPEC-0015 decision D13), as `explain.conventions` shows it.
+const SERIES: &str = "logarithms, exponentials and fractional powers are computed at 256 bits \
+                      with 60 terms (logarithm) and 50 terms (exponential), and are within one \
+                      unit of the last digit";
+
+fn conventions(out: &Value) -> Vec<String> {
+    serde_json::from_value(out["explain"]["conventions"].clone()).unwrap()
+}
+
+/// Constitution II, SPEC-0015 decisions D12 and D13: the conventions name the building blocks
+/// a result used. `tvm.npv` divides by whole powers of `1 + r` only: the one rounding, no
+/// series. `tvm.xnpv` with a flow half a year after the first divides by a fractional power:
+/// the series.
+#[test]
+fn d12_the_conventions_name_the_building_blocks_of_whole_and_fractional_times() {
+    let out = ok(
+        "tvm.npv",
+        &json!({"rate": "0.1", "cash_flows": ["-100", "50", "60"]}),
+    );
+    let used = conventions(&out);
+    assert!(used.iter().any(|c| c == ROUNDING), "{used:#?}");
+    assert!(!used.iter().any(|c| c == SERIES), "{used:#?}");
+    let out = ok(
+        "tvm.xnpv",
+        &json!({"rate": "0.1", "cash_flows": [
+            {"date": "2026-01-01", "amount": "-100"},
+            {"date": "2026-07-01", "amount": "110"}]}),
+    );
+    let used = conventions(&out);
+    assert!(used.iter().any(|c| c == SERIES), "{used:#?}");
+}
+
+/// SPEC-0015 R12 and constitution II: the step of the future value of `tvm.annuity` writes
+/// the accumulation with the numbers of the input: `[(1 + r)^n − (1 + g)^n] / (r − g)` for
+/// a growth other than the rate, `n × (1 + r)^(n − 1)` when they are equal, each times the
+/// payment, and `× (1 + r)` when the annuity is due.
+#[test]
+fn r12_the_future_value_step_writes_the_accumulation_with_the_input_numbers() {
+    let cases = [
+        (
+            json!({"payment": "1000", "rate": "0.08", "growth": "0.03", "periods": 20,
+                   "timing": "ordinary"}),
+            "1000 × [(1 + 0.08)^20 − (1 + 0.03)^20] / (0.08 − 0.03)",
+        ),
+        (
+            json!({"payment": "1000", "rate": "0.06", "growth": "0.06", "periods": 15,
+                   "timing": "ordinary"}),
+            "1000 × 15 × (1 + 0.06)^14",
+        ),
+        (
+            json!({"payment": "1000", "rate": "0.06", "growth": "0.06", "periods": 15,
+                   "timing": "due"}),
+            "1000 × 15 × (1 + 0.06)^14 × (1 + 0.06)",
+        ),
+    ];
+    for (input, expected) in cases {
+        let out = ok("tvm.annuity", &input);
+        assert_eq!(formula(&out, "Future value at t = n"), expected, "{input}");
+    }
+}
+
+/// SPEC-0002 R5, SPEC-0015 R8: the discount factors of a sequence of period rates are
+/// `1 / Π_(i ≤ k) (1 + r_i)`, each correctly rounded. For 0.1, 0.2 and 0.05 at the end of
+/// each period: 1 / 1.1, 1 / 1.32 and 1 / 1.386 (Python `decimal` at 60 digits).
+#[test]
+fn r8_period_discount_factors_are_the_correctly_rounded_products() {
+    use fairmark_core::tvm::{period_discount_factors, PeriodTiming};
+    let rates: Vec<Decimal> = ["0.1", "0.2", "0.05"]
+        .iter()
+        .map(|r| r.parse().unwrap())
+        .collect();
+    let expected: Vec<Decimal> = [
+        "0.9090909090909090909090909091",
+        "0.7575757575757575757575757576",
+        "0.7215007215007215007215007215",
+    ]
+    .iter()
+    .map(|v| v.parse().unwrap())
+    .collect();
+    assert_eq!(
+        period_discount_factors(&rates, PeriodTiming::EndOfPeriod).unwrap(),
+        expected
+    );
+}
