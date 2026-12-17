@@ -285,7 +285,7 @@ pub const CATALOGUE: &[CodeEntry] = &[
             the bridge lines it adds in `pointers`; an amount of `loans.instalment`, \
             `loans.amortisation_schedule` or `loans.number_of_instalments` is located at \
             `/principal` (at `/rounding` when the same schedule without rounding fits); a value \
-            of `tvm.npv`, `tvm.xnpv`, `tvm.xirr`, `tvm.mirr`, `tvm.perpetuity`, \
+            of `tvm.npv`, `tvm.xnpv`, `tvm.irr`, `tvm.xirr`, `tvm.mirr`, `tvm.perpetuity`, \
             `rates.real_nominal`, `ratios.debt_service` or `series.project` beyond the decimal \
             range is located at the input that drives it (`reason` `range`), with the other \
             inputs given that set its size in `pointers`: the report names the field to change; \

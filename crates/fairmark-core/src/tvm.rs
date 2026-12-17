@@ -113,6 +113,17 @@ fn npv_raw(rate: Decimal, cash_flows: &[Decimal]) -> Result<Decimal> {
     npv_sum(rate, cash_flows, false).map(|sum| sum.total)
 }
 
+/// The NPV that `tvm.irr` sets to zero and checks at the rate found, with a value beyond the
+/// decimal range located at `/cash_flows` (SPEC-0015 decision D27). The grid and Newton's
+/// method skip a rate they cannot evaluate; the bisection and the final check propagate the
+/// error, which then names the field to change.
+fn irr_npv(rate: Decimal, cash_flows: &[Decimal]) -> Result<Decimal> {
+    npv_raw(rate, cash_flows).map_err(|e| match e {
+        FairmarkError::Overflow(_) => error::npv_beyond_range("/cash_flows", &[]),
+        other => other,
+    })
+}
+
 /// The NPV and its slope `d NPV / d r = −Σ t · PV_t / (1 + r)`, for Newton's method.
 fn npv_and_slope(rate: Decimal, cash_flows: &[Decimal]) -> Result<(Decimal, Decimal)> {
     let sum = npv_sum(rate, cash_flows, true)?;
@@ -262,7 +273,7 @@ pub fn irr(input: &IrrInput) -> Result<(IrrOutput, Explain)> {
     let guess = checked_guess;
     let sol = solve_rate(
         "IRR",
-        |r| npv_raw(r, cfs),
+        |r| irr_npv(r, cfs),
         |r| npv_and_slope(r, cfs),
         guess,
         Compounding::Annual,
@@ -270,7 +281,7 @@ pub fn irr(input: &IrrInput) -> Result<(IrrOutput, Explain)> {
         &solver_grid(),
     )?;
     ex.convention(sol.uniqueness.clone());
-    let npv_at = npv_raw(sol.rate, cfs)?;
+    let npv_at = irr_npv(sol.rate, cfs)?;
     sol.location_steps(&mut ex, "NPV");
     ex.step(
         "Internal rate of return",
@@ -2381,6 +2392,39 @@ mod tests {
         })
         .unwrap();
         assert!(npv_raw(out.irr, &cfs).unwrap().abs() < d("0.000000001"));
+    }
+
+    /// SPEC-0015 decision D27: the two paths of `tvm.irr` that propagate an `FM-E008` (a
+    /// trial rate of the bisection, and the check at the rate found) report it at
+    /// `/cash_flows`, `reason` `range`, with the limit and a fix. No input found reaches them
+    /// through the method (the grid and Newton's method skip a rate they cannot evaluate), so
+    /// the inner functions are called with values that force them. With the flows
+    /// [-1, 7.9 × 10^28] the NPV at 0 fits, and at -0.49 the flow divided by 0.51 exceeds the
+    /// largest decimal, about 7.92 × 10^28.
+    #[test]
+    fn irr_locates_a_value_beyond_the_range() {
+        let cfs = [d("-1"), d("79000000000000000000000000000")];
+        let assert_located = |e: FairmarkError| {
+            let r = serde_json::to_value(e.to_report()).unwrap();
+            assert_eq!(r["code"], "FM-E008", "{r:#}");
+            assert_eq!(r["reason"], "range", "{r:#}");
+            assert_eq!(r["pointer"], "/cash_flows", "{r:#}");
+            assert_eq!(r["pointers"], serde_json::json!(["/cash_flows"]), "{r:#}");
+            assert!(
+                r["message"].as_str().unwrap().contains("7.9 × 10^28"),
+                "{r:#}"
+            );
+            assert!(
+                r["fix"].as_str().unwrap().contains("`/cash_flows`"),
+                "{r:#}"
+            );
+        };
+        // The check at the rate found.
+        assert!(irr_npv(Decimal::ZERO, &cfs).is_ok());
+        assert_located(irr_npv(d("-0.49"), &cfs).unwrap_err());
+        // A trial rate of the bisection: lo = 0 fits, the midpoint -0.49 does not.
+        let e = bisection("IRR", &|r| irr_npv(r, &cfs), Decimal::ZERO, d("-0.98")).unwrap_err();
+        assert_located(e);
     }
 
     #[test]
