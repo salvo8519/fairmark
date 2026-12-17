@@ -4,11 +4,13 @@ Version 0.1.0-alpha.1 published the first contracts of Fairmark: an input and an
 for every method version, and version 1 of the result envelope. Three contract changes were
 collected after it into one window, so that a client migrates once: `null` read as "not given"
 with one number grammar, one catalogue of error and warning codes, and the statements contract
-of `statements.reorganise` version 3.
+of `statements.reorganise` version 3. A fourth change, the
+[precision of present values and powers](#precision-of-present-values-and-powers), moves the
+last digits of the methods that discount or compound.
 
-No computed number changes. The same values, given in a form both versions accept, give the
-same `value` in both versions. What changes is what an input may contain, how the result
-describes itself and the shape of `statements.reorganise`.
+Apart from those last digits, no computed number changes. The same values, given in a form both
+versions accept, give the same `value` in both versions. What changes is what an input may
+contain, how the result describes itself and the shape of `statements.reorganise`.
 
 The published snapshots of 0.1.0-alpha.1 are immutable, so every method whose input or output
 schema changes takes exactly one new version, and that version carries every change of the
@@ -25,24 +27,32 @@ window. The earlier snapshots stay in `schemas/`, listed in `schemas/index.json`
 | `coc.beta_peers`, `coc.beta_relever`, `coc.cost_of_debt`, `coc.cost_of_equity`, `coc.wacc` | 1 | 2 | changed | unchanged |
 | `dates.schedule` | 1 | 1 | unchanged | unchanged |
 | `dates.year_fraction` | 1 | 1 | unchanged | unchanged |
-| `dcf.fcfe` | 1 | 2 | changed | unchanged |
-| `dcf.fcff` | 3 | 4 | changed | unchanged |
+| `dcf.fcfe` | 1 | 3 | changed | changed (`discount_factor` of a period nullable) |
+| `dcf.fcff` | 3 | 5 | changed | changed (`discount_factor` of a period nullable) |
 | `dcf.free_cash_flows` | 2 | 3 | changed | unchanged |
-| `loans.amortisation_schedule`, `loans.instalment`, `loans.number_of_instalments` | 1 | 2 | changed | unchanged |
-| `rates.convert`, `rates.real_nominal` | 1 | 2 | changed | unchanged |
-| `ratios.capital_structure`, `ratios.covenants`, `ratios.debt_service`, `ratios.liquidity`, `ratios.profitability`, `ratios.working_capital` | 3 | 4 | changed | unchanged |
-| `series.project` | 1 | 2 | changed | unchanged |
+| `loans.amortisation_schedule`, `loans.instalment`, `loans.number_of_instalments` | 1 | 3 | changed | unchanged |
+| `rates.convert` | 1 | 3 | changed | changed (`annual_growth_factor` nullable) |
+| `rates.real_nominal` | 1 | 2 | changed | unchanged |
+| `ratios.capital_structure`, `ratios.covenants`, `ratios.liquidity`, `ratios.profitability`, `ratios.working_capital` | 3 | 4 | changed | unchanged |
+| `ratios.debt_service` | 3 | 5 | changed | unchanged |
+| `series.project` | 1 | 3 | changed | unchanged |
 | `statements.reorganise` | 2 | 3 | changed (breaking) | changed (breaking) |
-| `tv.compare` | 2 | 3 | changed | unchanged |
-| `tv.exit_multiple`, `tv.gordon`, `tv.h_model`, `tv.limited_horizon`, `tv.liquidation`, `tv.normalised_income`, `tv.value_driver` | 1 | 2 | changed | unchanged |
-| `tvm.annuity`, `tvm.future_value`, `tvm.mirr`, `tvm.perpetuity`, `tvm.present_value`, `tvm.xnpv` | 1 | 2 | changed | unchanged |
-| `tvm.irr` | 3 | 4 | changed | unchanged |
-| `tvm.npv`, `tvm.xirr` | 2 | 3 | changed | unchanged |
+| `tv.compare` | 2 | 4 | changed | unchanged |
+| `tv.exit_multiple`, `tv.gordon`, `tv.h_model`, `tv.liquidation`, `tv.normalised_income`, `tv.value_driver` | 1 | 2 | changed | unchanged |
+| `tv.limited_horizon` | 1 | 3 | changed | unchanged |
+| `tvm.annuity` | 1 | 3 | changed | changed (`future_value` nullable) |
+| `tvm.future_value`, `tvm.mirr` | 1 | 3 | changed | unchanged |
+| `tvm.perpetuity` | 1 | 2 | changed | unchanged |
+| `tvm.present_value` | 1 | 3 | changed | changed (items of `discount_factors` nullable) |
+| `tvm.xnpv` | 1 | 3 | changed | changed (`discount_factor` of a flow nullable) |
+| `tvm.irr` | 3 | 5 | changed | unchanged |
+| `tvm.npv`, `tvm.xirr` | 2 | 4 | changed | unchanged |
 | Result envelope | 1 | 2 | not applicable | changed |
 | Code catalogue schema, `schemas/codes/v1.json` | none | 1 | not applicable | new |
 
-The input change of every method except `statements.reorganise` widens what the schema
-accepts: an input valid in the earlier version is valid in the new one and gives the same
+The eighteen methods that discount or compound took two versions in the window: one for the
+contract changes and one for the precision of present values and powers. The input change of
+every method except `statements.reorganise` widens what the schema accepts: an input valid in the earlier version is valid in the new one and gives the same
 value. `dates.schedule` and `dates.year_fraction` have no decimal field, and the optional
 fields of `dates.schedule` already admitted `null`, so they keep version 1.
 
@@ -175,6 +185,51 @@ for the same input; its values do not.
 format. A result of an analysis or of `statements.reorganise` saved with 0.1.0-alpha.1 does
 not verify against the new versions, because its hash, and for statements its input shape,
 changed: verify it with the release that produced it.
+
+## Precision of present values and powers
+
+Every present value, discount factor, compounding factor, annuity factor and future value is
+now one expression of the inputs, computed exactly and rounded once
+([precision of computed values](../concepts/determinism.md#precision-of-computed-values)). The
+methods that discount or compound move one version for it: `tvm.npv`, `tvm.present_value`,
+`tvm.xnpv`, `tvm.irr`, `tvm.xirr`, `tvm.mirr`, `tvm.annuity`, `tvm.future_value`,
+`tv.limited_horizon`, `tv.compare`, `dcf.fcff`, `dcf.fcfe`, `ratios.debt_service`,
+`loans.instalment`, `loans.amortisation_schedule`, `loans.number_of_instalments`,
+`rates.convert` and `series.project`.
+
+- **Last digits.** Results can change in their last decimal places, towards the exact value:
+  at long horizons, at negative rates, with a rate close to the growth of an annuity, with
+  fractional times and continuous compounding. A value that was exact stays the same. The golden
+  cases of every method pass within their tolerance.
+- **Results that fit are returned.** A result inside the decimal range is returned even when an
+  intermediate power or product is not, and a present value below the decimal precision is 0
+  with an explain step, also with continuous compounding, instead of `FM-E008`.
+- **Rates near their bound.** A rate is checked against its domain on the rate as given
+  ($r > -m$ with $m$ compounding periods a year), so a rate just above $-m$ is no longer refused
+  with `FM-E003`. The solver of `tvm.xirr` accepts every iterate inside that domain, so a rate
+  between $-m$ and −1 can be found. A rate inside its domain that a decimal cannot hold is
+  `FM-E008` at the rate.
+- **Outputs that can be `null`.** `future_value` of `tvm.annuity`, `annual_growth_factor` of
+  `rates.convert` (same compounding on both sides), the items of `discount_factors` of
+  `tvm.present_value`, `discount_factor` of a flow of `tvm.xnpv` and of a period of `dcf.fcff`
+  and `dcf.fcfe` are `null` when their value exceeds the decimal range, with a
+  `diagnostics.not_computed` entry of the reason code `out_of_range`. Such an entry also carries
+  `inputs_to_change_pointers`, the inputs whose change brings the value into the range; an
+  entry of another reason code does not have the key. Both are additive changes of envelope
+  version 2.
+- **Errors name the field to change.** An `FM-E008` of these methods has `reason` `range`, a
+  `pointer` at the input that drives the value, the other inputs in `pointers`, the limit in
+  `expected` and a `fix` (see [error codes](errors.md)).
+- **The explain** shows each present value as the division performed, and the explain of a
+  curve of different rates is a chain of cumulative growths
+  ([the explain of a curve](../concepts/audit-trail.md#the-explain-of-a-curve)).
+  `meta.arithmetic` states the arithmetic used.
+
+What to change: a client that reads one of the outputs above accepts `null` and reads the
+`not_computed` entry. A client that stores results of these methods to compare them later
+stores them again once. A result of these methods saved with 0.1.0-alpha.1 whose last digits
+moved does not pass `fairmark verify` against the new versions: verify it with the release that
+produced it.
 
 ## `statements.reorganise` version 3
 

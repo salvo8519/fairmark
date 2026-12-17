@@ -673,7 +673,7 @@ first by the `test-engineer` and failing, then the code. Each task from T8g on e
   `docs_sync.py coverage` passes, and both sites build in strict mode
   (`scripts/docs.py build`); `uv run just docs` stops on the Italian version lines and the
   stale Italian pages, which are T16.
-- [ ] T15 [P] References and release notes [Interfaces; Documentation impact]. Role:
+- [x] T15 [P] References and release notes [Interfaces; Documentation impact]. Role:
   `docs-writer`.
   Files: `docs/en/reference/errors.md` (prose; generated rows through `uv run just generate`),
   `i18n/codes.it.yaml`, `docs/en/reference/migration.md`, `docs/en/concepts/audit-trail.md`
@@ -685,6 +685,15 @@ first by the `test-engineer` and failing, then the code. Each task from T8g on e
   correctly rounded value of its formula, or within one unit of its last digit with a
   fractional time or continuous compounding; nothing on the canonical text is written here
   (it belongs to #475); `scripts/docs_sync.py impact` and `coverage` pass.
+  Result (2026-12-17): `errors.md` reads as one page (the example of R13 moved under its
+  paragraph, references to the spec and to past behaviour removed from the prose; the generated
+  catalogue rows are unchanged). `migration.md` gains the versions of the eighteen methods, the
+  nullable outputs and a section "Precision of present values and powers". `audit-trail.md`
+  describes `meta.arithmetic` and the chain explain; its list of reason codes already had
+  `out_of_range` and `inputs_to_change_pointers` (D22). Fragments: `217.numerical.md`,
+  `217.fix.md`, `189.breaking.md`, `189.improvement.md`, each with its Italian translation in
+  `changes/it/`. `uv run just generate` leaves no difference. `docs_sync.py impact` passes;
+  `coverage` fails only on the version lines of `docs/it/`, which are T16.
 - [ ] T16 Italian edition. Role: `translator`. After T14 and T15.
   Files: the pages of T14 and T15 under `docs/it/`, `changes/it/217.numerical.md`,
   `changes/it/189.breaking.md`.

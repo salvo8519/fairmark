@@ -37,7 +37,7 @@ A refused call returns `{"error": <report>}` (ADR 0014 G5):
 | --- | --- |
 | `code` | The stable code of the table below. |
 | `message` | What is wrong and, where known, how to fix it, in English. The same text as before the report gained the other fields. |
-| `pointer` | JSON pointer of the field to correct, always from the root of the input you sent (inside an analysis, under `/base_input`); `""` (the empty pointer) for the input as a whole, for example an input that is not an object. It is `null` only for a text that is not JSON (`reason` `syntax`, the message gives the line and column), for an error raised during the computation that no single field causes (for example `FM-E005`, an `FM-E008` of a value beyond the range in a method that does not yet locate it (listed under "A value beyond the decimal range" below), `FM-E012`, or an `FM-E026` whose message names only items taken as zero by default), for `FM-E027`, which names its inputs in `missing_any_of`, and for `FM-E007` when the method id is not part of the input (the method argument of the CLI, of `fairmark.run` or of a tool call; inside an analysis it is `/method`). |
+| `pointer` | JSON pointer of the field to correct, always from the root of the input you sent (inside an analysis, under `/base_input`); `""` (the empty pointer) for the input as a whole, for example an input that is not an object. It is `null` only for a text that is not JSON (`reason` `syntax`, the message gives the line and column), for an error raised during the computation that no single field causes (for example `FM-E005`, an `FM-E008` of a value beyond the range in a method that does not locate it (listed under "A value beyond the decimal range" below), `FM-E012`, or an `FM-E026` whose message names only items taken as zero by default), for `FM-E027`, which names its inputs in `missing_any_of`, and for `FM-E007` when the method id is not part of the input (the method argument of the CLI, of `fairmark.run` or of a tool call; inside an analysis it is `/method`). |
 | `pointers` | Every field of a relation: both sides of an `FM-E026` reconciliation, both fields of a conflict, a value and the field its domain depends on (a nominal `/rate` and its `/compounding`, when given, or `/from`, a technique of another basis and `/basis`, `metric_value` and `metric` of an exit multiple), a missing field and the misspelt key that stands for it; empty when the error concerns one field. Every field that `pointer` and `pointers` name is in the input you sent, or is a field to give (`reason` `missing` or `requires`, for example `/inflation` of `FM-E024`), defined by the input schema; a `requires` entry is located at a field you sent. A field left to its default (a `compounding`, `timing`, `terminal` or terms field not given, an item of the statements taken as zero) is never named, though the message may say which default was used, and a conflict names only the fields given. |
 | `reason` | The sub-kind of the error (values below), which tells apart the conditions that share a code, above all `FM-E001`; `null` when the code has one meaning only. |
 | `expected` | A list of strings. When the accepted values form a closed list, the literal values: the values of an enumeration (`reason` `enum`, and the method ids of `FM-E007`), the fields an object accepts (`unknown_field`, the tag of an internally tagged object included), the keys of a choice written as an object with one key (`length`, `unknown_field`). Otherwise short descriptions of the accepted form in plain words, for example `"an amount greater than 0"` or `"a whole number of 0 or more"`, never a Rust type name. Empty when not known. When the message also quotes accepted values, `expected`, not the message, is the complete list. |
@@ -214,7 +214,7 @@ accepted:
   m × 10^-28 of -m). `expected` is `a rate whose base 1 + rate / m is at least 10^-28`. It is
   never the `FM-E003` of a rate out of its domain, which the rate is not;
 - the base of a rate per period so large that `1 + rate / m` exceeds the largest decimal, for
-  example a rate of 79228162514264337593543950335 (SPEC-0015 decision D27). `expected` is `a rate
+  example a rate of 79228162514264337593543950335. `expected` is `a rate
   whose base 1 + rate is at most about 7.9 × 10^28` (`1 + rate / m` with m compounding periods
   a year), and the fix asks to lower the rate and to check that it is a decimal fraction. Every
   method that checks a rate per period reports it at its own rate field (`/rate`,
@@ -256,6 +256,14 @@ factor from N + n to N names `/rate`, the residual value brought to N names `/ra
 `tvm.annuity` is not refused: beyond the range it is `null` and listed in
 `diagnostics.not_computed` with the reason code `out_of_range` (concepts, audit trail).
 
+```json
+{"code": "FM-E008",
+ "message": "arithmetic overflow while computing the result: it exceeds the decimal range, about 7.9 × 10^28",
+ "pointer": "/periods", "pointers": ["/periods", "/rate", "/present_value"], "reason": "range",
+ "expected": ["a result of at most about 7.9 × 10^28 in absolute value"],
+ "fix": "change `/periods` or `/rate` or `/present_value`: the result must stay within the decimal range"}
+```
+
 In `tvm.present_value` the error is located at the flow whose present value exceeds the
 largest decimal, `/cash_flows/k`, or at `/cash_flows` when the sum of the present values does,
 with the rate field in `pointers` (`/rate`, or `/period_rates`, every rate up to the flow
@@ -265,8 +273,8 @@ present value of its flow fits: the factor is `null`, listed in `diagnostics.not
 with the reason code `out_of_range` and the rate field in `inputs_to_change_pointers`, and the
 present values are returned.
 
-**A value beyond the decimal range (`FM-E008` at the input that drives it).** Since
-SPEC-0015 decision D27 every method of SPEC-0015 locates a value beyond the decimal range: an
+**A value beyond the decimal range (`FM-E008` at the input that drives it).** The methods
+below, with those of the paragraphs above, locate a value beyond the decimal range: an
 amount is refused at the input that drives it, with the other inputs given that set its size
 in `pointers`, `expected` `a result of at most about 7.9 × 10^28 in absolute value` and a `fix`
 that names every field; a discount factor, a ratio or an effective growth that can be left out
@@ -294,8 +302,7 @@ code `out_of_range` and its inputs in `inputs_to_change_pointers`, with one line
   with the discount rate in `inputs_to_change_pointers`.
 - `loans.instalment` and `loans.amortisation_schedule`: an instalment, a row of the schedule
   or a total beyond the range is located at `/principal`, with the rate fields,
-  `/number_of_instalments` and `/balloon_amount` (when given) in `pointers`. The intermediate
-  overflow without a pointer is no longer the behaviour of these methods. In a schedule with
+  `/number_of_instalments` and `/balloon_amount` (when given) in `pointers`. In a schedule with
   `rounding`, when the same schedule without rounding fits, the error is located at
   `/rounding`: a rounded regular amount moves the balance by its rounding error, compounded
   every period. `loans.number_of_instalments` locates the principal one period before the first
@@ -319,8 +326,8 @@ code `out_of_range` and its inputs in `inputs_to_change_pointers`, with one line
   range is `null` (`/value/periods/k/effective_annual_growth`).
 - `rates.real_nominal` locates the exact Fisher relation at `/rate`, with `/inflation`.
 
-The methods outside SPEC-0015 still return an `FM-E008` without a pointer for a value beyond
-the range, a known gap: `coc.*`, `dcf.free_cash_flows`, `ratios.capital_structure`,
+The other methods return an `FM-E008` without a pointer for a value beyond the range, a known
+gap: `coc.*`, `dcf.free_cash_flows`, `ratios.capital_structure`,
 `ratios.liquidity`, `ratios.profitability`, `ratios.working_capital`, `statements.reorganise`,
 `tv.exit_multiple`, `tv.gordon`, `tv.h_model`, `tv.liquidation`, `tv.normalised_income`,
 `tv.value_driver`, and `analysis.goal_seek` with a target at the edge of the range. Inside the
@@ -347,14 +354,6 @@ most about 7.9 × 10^28`, and a `fix` that asks to raise the periodic rate or to
  "pointer": "/rate", "pointers": ["/rate", "/compounding", "/payment_frequency", "/number_of_instalments"], "reason": "range",
  "expected": ["a periodic rate whose annuity factor is at most about 7.9 × 10^28"],
  "fix": "raise the periodic rate (change `/rate` or `/compounding` or `/payment_frequency`), or reduce `/number_of_instalments`: at this rate the annuity factor of the instalments exceeds the decimal range"}
-```
-
-```json
-{"code": "FM-E008",
- "message": "arithmetic overflow while computing the result: it exceeds the decimal range, about 7.9 × 10^28",
- "pointer": "/periods", "pointers": ["/periods", "/rate", "/present_value"], "reason": "range",
- "expected": ["a result of at most about 7.9 × 10^28 in absolute value"],
- "fix": "change `/periods` or `/rate` or `/present_value`: the result must stay within the decimal range"}
 ```
 
 ## The code catalogue
