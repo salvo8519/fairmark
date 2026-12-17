@@ -115,9 +115,10 @@ ratio $\ln(1 + x)/x$ is the logarithm of the exact value $1 + x$, computed at 25
 fixed number of terms and divided by $x$ at that width, then rounded once: within one unit of
 its last digit, also for small rates of either sign
 ([precision of computed values](../concepts/determinism.md#precision-of-computed-values)). In
-advance, $P' = P / (1 + i)$ is the correctly rounded value. $n^*$ agrees with an independent
-50-digit reference to about $10^{-24}$, including rates of $\pm 10^{-9}$ and $-10^{-11}$ per
-period. The number of instalments
+advance, $P' = P / (1 + i)$ is the correctly rounded value. Measured against an independent
+50-digit reference on 440 seeded loans (horizons up to 9,000 periods, rates of $\pm 10^{-9}$ and
+$\pm 10^{-11}$ per period included), $n^*$ differs by at most $9.3 \times 10^{-25}$, at most
+$1.6 \times 10^{-27}$ of its value. The number of instalments
 and the final instalment do not depend on that accuracy: $N$ is confirmed by the balance
 recurrence, which uses only multiplication and subtraction and holds to the last of the
 engine's 28 significant digits. The golden cases are checked to $10^{-20}$.

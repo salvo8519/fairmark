@@ -186,9 +186,17 @@ $3 \times 10^{-22}$ on 360 monthly periods at 0.5%; $8 \times 10^{-19}$ at 10000
 while $(1 + i)^n \le 10^{10}$ (for example 1200 periods at 1.9%, or 470 periods at 5%); beyond
 that it grows with $(1 + i)^n$, to about 397 at 5% over 1200 periods, which is the consequence
 of the last digit of the instalment, not of the recurrence. In practice: a 30-year monthly loan at 15% a year has $(1 + i)^n$ of
-about 88, far inside the range. The present value of the instalments equals the principal within
-$10^{-18}$ relative in every case. With rounding, the adjustment is dominated by the rounding
-itself. The golden cases are checked to $10^{-20}$, or exactly where every value is a
+about 88, far inside the range. With rounding, the adjustment is dominated by the rounding
+itself.
+
+The present value of the instalments at the periodic rate, recomputed at 80 digits from the
+rows as returned, was measured against the principal on 899 seeded schedules without rounding
+(the three types, grace periods and balloon amounts, up to 3,000 periods). At a rate of zero or
+above it equals the principal within $4.7 \times 10^{-26}$ of the principal. At a negative rate
+each discount factor $(1 + i)^{-k}$ is above 1 and amplifies the last stored digit of the
+rows: within $2.7 \times 10^{-18}$ of the principal while $(1 + i)^{-n} \le 10^{10}$, and
+without a useful bound beyond (about $10^{15}$ times the principal at $-4.83\%$ over 2,017
+periods, where $(1 + i)^{-n}$ is about $10^{43}$). The golden cases are checked to $10^{-20}$, or exactly where every value is a
 terminating decimal.
 
 ## Verified against
