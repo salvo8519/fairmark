@@ -202,3 +202,83 @@ mutation = "replace <impl std::fmt::Debug for CompoundingFactor>::fmt -> std::fm
 line = 371
 reason = "the Debug text of a compounding factor is written only in the messages of failed test assertions: no result, explain step, convention, warning or error of the engine formats a factor with Debug, and the type is pub(crate), so no caller outside the crate can (approved by the maintainer on 2026-12-17)"
 reviewer = "salvo8519"
+
+[[equivalent]]
+file = "crates/fairmark-core/src/wide.rs"
+function = "Wide::div_rem"
+mutation = "replace - with / in Wide::div_rem"
+line = 261
+reason = "with / the slice is divisor.limbs[..n], which includes the top limb, never zero (from_limbs drops zero limbs at the top), so the power-of-two shortcut is never taken and the long division runs; the comment of the shortcut states that its result is the one of the long division, so quotient and remainder are the same and only the cost changes (approved by the maintainer on 2026-12-17)"
+reviewer = "salvo8519"
+
+[[equivalent]]
+file = "crates/fairmark-core/src/wide.rs"
+function = "round_at_the_last_digit"
+mutation = "replace + with * in round_at_the_last_digit"
+line = 676
+reason = "the lower bound of the digits becomes one smaller, so the search may start one value of k earlier; it still returns the smallest k whose rounded mantissa fits, since mantissa_at never returns None (its divisors are not zero), so the rounding is the same and only the number of tries changes (approved by the maintainer on 2026-12-17)"
+reviewer = "salvo8519"
+
+[[equivalent]]
+file = "crates/fairmark-core/src/wide.rs"
+function = "Wide::isqrt"
+mutation = "replace - with + in Wide::isqrt"
+line = 758
+reason = "the number of Newton steps grows to 64 plus the leading zeros: more steps than needed; an iterate equal to s or s + 1 is followed by s or s + 1, so the last iterate is still s or s + 1 and the final correction returns s; only the cost changes (approved by the maintainer on 2026-12-17)"
+reviewer = "salvo8519"
+
+[[equivalent]]
+file = "crates/fairmark-core/src/wide.rs"
+function = "Series::sqrt"
+mutation = "replace - with + in Series::sqrt"
+line = 1298
+reason = "(exponent + 256).rem_euclid(2) equals (exponent - 256).rem_euclid(2), since the two arguments differ by 512, an even number: the lift is the same (approved by the maintainer on 2026-12-17)"
+reviewer = "salvo8519"
+
+[[equivalent]]
+file = "crates/fairmark-core/src/wide.rs"
+function = "Bounded::sqrt"
+mutation = "replace match guard self.is_bounded() with true in Bounded::sqrt"
+line = 1475
+reason = "for a value not bounded the count steps + 1 saturates at u128::MAX and Bounded::new marks the root as not bounded, as the other arm does; the value of a not-bounded result is never read outside the tests (held() is not called by the engine) and its round() is None either way (approved by the maintainer on 2026-12-17)"
+reviewer = "salvo8519"
+
+[[equivalent]]
+file = "crates/fairmark-core/src/wide.rs"
+function = "<impl Rational for Bounded>::div"
+mutation = "replace || with && in <impl Rational for Bounded>::div"
+line = 1576
+reason = "the two differ for an exact-zero divisor with a numerator that is exact zero or not bounded, and for a not-bounded divisor whose held value is not zero; no expression of the engine divides by a value that is exactly zero over an exact zero (the divisors are 1 + r, (1 + r)^n, r - g with r different from g, a base to a power over 1, m and a frequency, none zero over a zero numerator), a nonzero numerator over zero still returns None through Series::div, and every other case gives a not-bounded value, so round() is None and the exact path gives the result in both (approved by the maintainer on 2026-12-17)"
+reviewer = "salvo8519"
+
+[[equivalent]]
+file = "crates/fairmark-core/src/present_value/arithmetic.rs"
+function = "exact_sum"
+mutation = "replace exact_sum -> Option<Decimal> with None"
+line = 107
+reason = "exact_sum only chooses how sum forms a + b: T::of(a).add(T::of(b)) is the same exact value in Exact, and in Bounded only the bound of the fast path can change, whose decided rounding is always the exact one and whose undecided rounding falls back to the exact path, so every result is the same (approved by the maintainer on 2026-12-17)"
+reviewer = "salvo8519"
+
+[[equivalent]]
+file = "crates/fairmark-core/src/present_value/arithmetic.rs"
+function = "Basis::factor_one_period_after"
+mutation = "delete match arm Rounded::Value(t) in Basis::factor_one_period_after"
+line = 428
+reason = "the arm only sets the time shown in the description of the factor; the one caller, rates::discount_factor_derivative, reads the value of the present value and never the description, and the value is computed from the exact time either way (approved by the maintainer on 2026-12-17)"
+reviewer = "salvo8519"
+
+[[equivalent]]
+file = "crates/fairmark-core/src/present_value/arithmetic.rs"
+function = "CompoundingFactor::then"
+mutation = "replace > with >= in CompoundingFactor::then"
+line = 522
+reason = "the two differ only at an exponent of 0, which no term has: a whole time of 0 periods gives CompoundingFactor::one() with no term, and every other term has the exponent of a nonzero whole time, 1, or the previous exponent plus 1 (approved by the maintainer on 2026-12-17)"
+reviewer = "salvo8519"
+
+[[equivalent]]
+file = "crates/fairmark-core/src/present_value/arithmetic.rs"
+function = "CompoundingFactor::rooted"
+mutation = "replace match guard last.base.periods_per_year == 1 && last.base.rate == rate with false in CompoundingFactor::rooted"
+line = 567
+reason = "the guard only reuses the last base when it is Base::new(rate, 1) already: same rate, one period a year; with false the base is built again by Base::new(rate, 1), which succeeded for that rate before and gives the same exact and fixed-width values, so the root and every result are the same and only the work of building the base is repeated (approved by the maintainer on 2026-12-17)"
+reviewer = "salvo8519"
