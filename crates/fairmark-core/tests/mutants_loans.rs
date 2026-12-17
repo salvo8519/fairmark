@@ -61,3 +61,86 @@ fn the_balloon_period_opens_with_the_previous_closing_balance() {
         assert_eq!(step(&out, &label)["formula"], formula, "{n}");
     }
 }
+
+// ---------------------------------------------------------------- mutation testing of #484
+
+/// The convention of the one rounding (SPEC-0015 decision D12), as `explain.conventions`
+/// shows it.
+const ROUNDING: &str = "each result is computed exactly and rounded once to a decimal (at most \
+                        28 decimal places, 96-bit mantissa), a tie to the even last digit";
+
+/// The convention of the series (SPEC-0015 decision D13), as `explain.conventions` shows it.
+const SERIES: &str = "logarithms, exponentials and fractional powers are computed at 256 bits \
+                      with 60 terms (logarithm) and 50 terms (exponential), and are within one \
+                      unit of the last digit";
+
+fn conventions(out: &Value) -> Vec<String> {
+    serde_json::from_value(out["explain"]["conventions"].clone()).unwrap()
+}
+
+/// Constitution II, SPEC-0015 decisions D12 and D13: `loans.number_of_instalments` with a
+/// rate per period (no conversion) reports the series when the rate is not zero (the two
+/// logarithms) and not when it is (the limit form P / A), and the one rounding only when the
+/// instalments are due (the principal one period before the first, a division rounded once).
+#[test]
+fn d12_number_of_instalments_names_the_building_blocks_it_used() {
+    for (rate, timing, rounding, series) in [
+        ("0.01", "ordinary", false, true),
+        ("0.01", "due", true, true),
+        ("0", "ordinary", false, false),
+    ] {
+        let input = json!({"principal": "10000", "periodic_rate": rate, "timing": timing,
+                           "instalment": "500"});
+        let out = run("loans.number_of_instalments", &input.to_string()).unwrap();
+        let used = conventions(&out);
+        assert_eq!(
+            used.iter().any(|c| c == ROUNDING),
+            rounding,
+            "{input}: {used:#?}"
+        );
+        assert_eq!(
+            used.iter().any(|c| c == SERIES),
+            series,
+            "{input}: {used:#?}"
+        );
+    }
+}
+
+/// SPEC-0009, relabelled by `tvm::level_factor_steps`: the annuity factor of level payments
+/// is written without `(1 + 0)`, `[1 − (1 + i)^−n] / i`, and `× (1 + i)` when the
+/// instalments are due.
+#[test]
+fn the_level_annuity_factor_steps_carry_the_level_labels_and_formulas() {
+    for (timing, label, formula) in [
+        (
+            "ordinary",
+            "Annuity factor (level payments)",
+            "[1 − (1 + 0.01)^−12] / 0.01",
+        ),
+        (
+            "due",
+            "Annuity due factor (level payments)",
+            "[1 − (1 + 0.01)^−12] / 0.01 × (1 + 0.01)",
+        ),
+    ] {
+        let input = json!({"principal": "10000", "periodic_rate": "0.01", "timing": timing,
+                           "number_of_instalments": 12});
+        let out = run("loans.instalment", &input.to_string()).unwrap();
+        assert_eq!(step(&out, label)["formula"], formula, "{timing}");
+    }
+}
+
+/// SPEC-0015 decision D27: an amortisation schedule beyond the decimal range names the
+/// rounding first only when the same schedule without rounding fits. A principal of 7 × 10^28
+/// at 50% a period overflows with and without rounding, so the principal comes first.
+#[test]
+fn d27_an_overflow_that_rounding_does_not_cause_names_the_principal_first() {
+    let input = json!({"principal": "70000000000000000000000000000", "periodic_rate": "0.5",
+                       "number_of_instalments": 12, "timing": "ordinary",
+                       "amortisation_type": "french",
+                       "rounding": {"decimal_places": 2, "mode": "half_up"}});
+    let e = run("loans.amortisation_schedule", &input.to_string()).unwrap_err();
+    assert_eq!(e.code(), "FM-E008");
+    let report = serde_json::to_value(e.to_report()).unwrap();
+    assert_eq!(report["pointer"], "/principal", "{report}");
+}
