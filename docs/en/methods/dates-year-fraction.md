@@ -99,6 +99,12 @@ Year fractions are ratios of integers, rounded once in the final division. Measu
 independent 60-digit computation, they agree to about $10^{-24}$ relative or better. The
 golden cases are checked to $10^{-19}$.
 
+`tvm.xnpv` and `tvm.xirr` compound with the exact ratio behind this year fraction, not with the
+rounded decimal: the days over the year basis, or under Actual/Actual (ISDA) across years the
+two fractions and the whole years between them. They report the rounded decimal, the value of
+this method, as the year fraction of each flow (SPEC-0015 decision D23). The output of
+`dates.year_fraction` is the same.
+
 ## Verified against
 
 - Definitions: 2006 ISDA Definitions, section 4.16.

@@ -75,10 +75,13 @@ RULES: list[tuple[str, str, str]] = [
 # catalogue of error and warning codes, SPEC-0014) in docs/en/reference/errors.md and warnings.md;
 # `schema` (the one generator of the method schemas, SPEC-0014 R6 and R7) in the generated
 # docs/en/reference/methods.md and the schema snapshots; `decimal_text` (the canonical text of the
-# decimals of a result, ADR 0019) in docs/en/concepts/audit-trail.md.
+# decimals of a result, ADR 0019) in docs/en/concepts/audit-trail.md; `present_value` (the one
+# present value function) and `wide` (the exact wide integers it computes with), the building
+# blocks of ADR 0019, in docs/en/concepts/determinism.md ("Precision of computed values").
 NON_METHOD_FILES = {
     "error", "explain", "registry", "types", "lib", "num", "method", "solver", "frequency",
     "not_computed", "diagnostics", "reading", "codes", "number_format", "schema", "decimal_text",
+    "present_value", "wide",
 }  # fmt: skip
 
 
