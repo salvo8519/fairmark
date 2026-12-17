@@ -261,8 +261,10 @@ pub const CATALOGUE: &[CodeEntry] = &[
         ..error("FM-E007")
     },
     CodeEntry {
-        meaning: "Arithmetic overflow: a value beyond the range of a decimal (about \
-            7.9 × 10^28), or a rate inside its domain that a decimal cannot hold; then the error \
+        meaning: concat!(
+            "Arithmetic overflow: a value beyond the range of a decimal (",
+            crate::error::decimal_range!(),
+            "), or a rate inside its domain that a decimal cannot hold; then the error \
             is located at the rate (`reason` `range`, `pointer` the rate given, its compounding \
             field in `pointers` when given): a compounded rate within m × 10^-28 of -m, whose \
             base 1 + rate / m is below the precision of a decimal (28 decimal places), or a \
@@ -296,11 +298,16 @@ pub const CATALOGUE: &[CodeEntry] = &[
             a discount factor (`tvm.present_value`, `tvm.xnpv`, `dcf.fcff`, `dcf.fcfe`), a ratio \
             (`ratios.debt_service`) or an effective annual growth (`series.project`) beyond the \
             range is `null` instead, listed in `diagnostics.not_computed` with the reason code \
-            `out_of_range` and the inputs to change in `inputs_to_change_pointers`",
+            `out_of_range` and the inputs to change in `inputs_to_change_pointers`"
+        ),
         reasons: &[Reason::Range],
-        fix: "Check the units and magnitudes of the inputs: rates are decimal fractions and \
-            amounts are in currency units; a decimal holds at most about 7.9 × 10^28. For an \
-            error located at a rate, change that rate as its `expected` and `fix` state",
+        fix: concat!(
+            "Check the units and magnitudes of the inputs: rates are decimal fractions and \
+             amounts are in currency units; a decimal holds at most ",
+            crate::error::decimal_range!(),
+            ". For an error located at a rate, change that rate as its `expected` and `fix` \
+             state"
+        ),
         methods: methods!(every),
         unobserved: &[
             ("dates.schedule", DATE_ARITHMETIC),

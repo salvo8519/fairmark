@@ -235,8 +235,11 @@ const GROWTH_BELOW_PRECISION: &str =
 
 /// The note of a cumulative growth beyond the decimal range (decision D24): the value shown
 /// is the largest decimal, a lower bound, and nothing divides by it.
-const GROWTH_BEYOND_RANGE: &str = "beyond the decimal range, about 7.9 × 10^28: kept exact, the \
-     value shown is the largest decimal";
+const GROWTH_BEYOND_RANGE: &str = concat!(
+    "beyond the decimal range, ",
+    crate::error::decimal_range!(),
+    ": kept exact, the value shown is the largest decimal"
+);
 
 /// The line of `explain.conventions` of a curve in chain form (SPEC-0015 R9, decision D24):
 /// what the steps are and what recomputing them gives.

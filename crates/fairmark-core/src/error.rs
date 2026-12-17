@@ -575,16 +575,35 @@ pub enum RateLimit {
     },
 }
 
-/// The largest decimal, about 7.9 × 10^28, as the reports of a rate state it.
-const DECIMAL_RANGE: &str = "about 7.9 × 10^28";
+/// The largest decimal, 2^96 − 1 = 79228162514264337593543950335, as every message writes
+/// it: `7.9 × 10^28`. A macro that expands to a literal, so that `concat!` builds the
+/// `&'static str` of a message from it: the one source of the wording.
+macro_rules! largest_decimal {
+    () => {
+        "7.9 × 10^28"
+    };
+}
+
+/// The decimal range as every message states it, "about 7.9 × 10^28": [`largest_decimal`]
+/// with "about", a literal for `concat!`.
+macro_rules! decimal_range {
+    () => {
+        concat!("about ", $crate::error::largest_decimal!())
+    };
+}
+
+pub(crate) use {decimal_range, largest_decimal};
+
+/// The decimal range as the reports of a rate state it, for `format!`.
+const DECIMAL_RANGE: &str = decimal_range!();
 
 /// The rate whose growth over one year is the largest decimal, as a formula: the bound of
 /// decision D19 in words.
 fn bound_of_the_growth(from: Compounding) -> String {
     match from.per_year() {
         Some(1) => format!("{DECIMAL_RANGE} − 1"),
-        Some(m) => format!("{m} × ((7.9 × 10^28)^(1/{m}) − 1)"),
-        None => "its natural logarithm, ln(7.9 × 10^28)".to_owned(),
+        Some(m) => format!("{m} × (({})^(1/{m}) − 1)", largest_decimal!()),
+        None => concat!("its natural logarithm, ln(", largest_decimal!(), ")").to_owned(),
     }
 }
 
@@ -700,8 +719,15 @@ pub(crate) fn rate_field(
 /// the one rounding, so a result is refused for its own size and never for an intermediate.
 pub(crate) fn beyond_range(pointer: &str, others: &[&str]) -> FairmarkError {
     range_report(
-        "the result: it exceeds the decimal range, about 7.9 × 10^28",
-        "a result of at most about 7.9 × 10^28 in absolute value",
+        concat!(
+            "the result: it exceeds the decimal range, ",
+            decimal_range!()
+        ),
+        concat!(
+            "a result of at most ",
+            decimal_range!(),
+            " in absolute value"
+        ),
         "the result",
         pointer,
         others,
@@ -713,8 +739,15 @@ pub(crate) fn beyond_range(pointer: &str, others: &[&str]) -> FairmarkError {
 /// `/cash_flows`, `others` the day count when given (it decides which dates share a time).
 pub(crate) fn net_amount_beyond_range(pointer: &str, others: &[&str]) -> FairmarkError {
     range_report(
-        "the sum of the flows of one time: it exceeds the decimal range, about 7.9 × 10^28",
-        "flows of one time whose sum is at most about 7.9 × 10^28 in absolute value",
+        concat!(
+            "the sum of the flows of one time: it exceeds the decimal range, ",
+            decimal_range!()
+        ),
+        concat!(
+            "flows of one time whose sum is at most ",
+            decimal_range!(),
+            " in absolute value"
+        ),
         "the sum of the flows of one time",
         pointer,
         others,
@@ -728,10 +761,15 @@ pub(crate) fn net_amount_beyond_range(pointer: &str, others: &[&str]) -> Fairmar
 /// Newton's method).
 pub(crate) fn npv_beyond_range(pointer: &str, others: &[&str]) -> FairmarkError {
     range_report(
-        "the net present value at a rate of the search: it exceeds the decimal range, about \
-         7.9 × 10^28",
-        "flows whose net present value at the rates searched is at most about 7.9 × 10^28 in \
-         absolute value",
+        concat!(
+            "the net present value at a rate of the search: it exceeds the decimal range, ",
+            decimal_range!()
+        ),
+        concat!(
+            "flows whose net present value at the rates searched is at most ",
+            decimal_range!(),
+            " in absolute value"
+        ),
         "the net present value of the flows",
         pointer,
         others,
@@ -780,9 +818,15 @@ pub(crate) fn locate_overflow<'a>(
 /// can change (decision D21).
 pub(crate) fn instalment_beyond_range(rate: &str, others: &[&str]) -> FairmarkError {
     loan_beyond_range(
-        "the annuity factor of the level instalment: at this periodic rate it exceeds the \
-         decimal range, about 7.9 × 10^28",
-        "a periodic rate whose annuity factor is at most about 7.9 × 10^28",
+        concat!(
+            "the annuity factor of the level instalment: at this periodic rate it exceeds the \
+             decimal range, ",
+            decimal_range!()
+        ),
+        concat!(
+            "a periodic rate whose annuity factor is at most ",
+            decimal_range!()
+        ),
         "the annuity factor of the instalments",
         rate,
         others,
@@ -797,9 +841,15 @@ pub(crate) fn instalment_beyond_range(rate: &str, others: &[&str]) -> FairmarkEr
 /// `/number_of_instalments` and `/balloon_amount`, the two that a smaller value reduces.
 pub(crate) fn balloon_beyond_range(rate: &str, others: &[&str]) -> FairmarkError {
     loan_beyond_range(
-        "the present value of the balloon amount: at this periodic rate it exceeds the decimal \
-         range, about 7.9 × 10^28",
-        "a present value of the balloon amount of at most about 7.9 × 10^28",
+        concat!(
+            "the present value of the balloon amount: at this periodic rate it exceeds the \
+             decimal range, ",
+            decimal_range!()
+        ),
+        concat!(
+            "a present value of the balloon amount of at most ",
+            decimal_range!()
+        ),
         "the present value of the balloon amount",
         rate,
         others,

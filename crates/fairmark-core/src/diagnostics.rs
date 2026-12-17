@@ -50,8 +50,9 @@ pub enum ReasonCode {
     /// given in reclassified form.
     NotApplicable,
     /// Its value exceeds the decimal range, about 7.9 × 10^28 in absolute value, while the
-    /// other outputs fit (SPEC-0015 R14, decisions D1, D2 and D22); `inputs_to_change_pointers`
-    /// lists the inputs given whose change can bring it into the range.
+    /// other outputs fit (SPEC-0015 R14, decisions D1, D2, D22, D26 and D27);
+    /// `inputs_to_change_pointers` lists the inputs given whose change can bring it into the
+    /// range.
     OutOfRange,
 }
 

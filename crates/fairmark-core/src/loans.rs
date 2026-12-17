@@ -806,7 +806,10 @@ pub fn number_of_instalments(
         .fix("raise `instalment`")
     };
     let n_star_beyond = |e: FairmarkError| match e {
-        FairmarkError::Overflow(_) => too_many("beyond the decimal range, about 7.9 × 10^28"),
+        FairmarkError::Overflow(_) => too_many(concat!(
+            "beyond the decimal range, ",
+            crate::error::decimal_range!()
+        )),
         other => other,
     };
     let exact = if i.is_zero() {

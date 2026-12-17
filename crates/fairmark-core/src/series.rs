@@ -677,7 +677,12 @@ fn effective_in_range(g: Decimal, m: u32) -> Result<Option<Decimal>> {
 fn effective_text(g: Decimal, m: u32) -> Result<String> {
     Ok(match effective_in_range(g, m)? {
         Some(value) => text(value).to_string(),
-        None => "beyond the decimal range (about 7.9 × 10^28)".to_owned(),
+        None => concat!(
+            "beyond the decimal range (",
+            crate::error::decimal_range!(),
+            ")"
+        )
+        .to_owned(),
     })
 }
 
