@@ -149,6 +149,7 @@ The rate forms are described in [`loans.instalment`](loans-instalment.md).
 | Rounding | none, or 0 to 6 decimal places with `half_up` or `half_even`, on the instalment (`french`) or the principal portion (`fixed_amortisation_schedule`) | none |
 | Interest of a period | periodic rate × opening balance (compound interest), never rounded | fixed |
 | Final-period adjustment | last principal portion = opening balance of the last period | always applied, reported |
+| Arithmetic | at a rate other than zero, the level annuity factor of `french` and the present value of the balloon amount (and in form (a) the conversion of the rate) are each computed exactly and rounded once to a decimal, a tie to the even last digit | fixed, reported |
 
 The audit trail has a fixed number of steps whatever the term: the periodic rate, the regular
 amount and its rounding, the recurrence stated once, the first period (and the first period

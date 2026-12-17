@@ -118,6 +118,7 @@ assert same.instalment == again.instalment
 | Balloon amount | paid with the last instalment, at the end of period $n$ for both timings | 0, reported as default |
 | Rounding | none, or 0 to 6 decimal places with `half_up` (halves away from zero) or `half_even` (halves to the even digit) | none |
 | Rate zero | limit form $(P - B) / n$, shown as a separate step | applied when $i = 0$ |
+| Arithmetic | at a rate other than zero, the annuity factor and the present value of the balloon amount (and in form (a) the conversion of the rate) are each computed exactly and rounded once to a decimal, a tie to the even last digit | fixed, reported |
 
 With rounding, the last instalment of a real schedule differs from the others by the
 accumulated rounding: [`loans.amortisation_schedule`](loans-amortisation-schedule.md) computes

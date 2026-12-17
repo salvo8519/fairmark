@@ -1,6 +1,6 @@
 ---
 source: methods/loans-instalment.md
-source_hash: 528f725864ab
+source_hash: 0a76d96bf980
 ---
 # Rata di un finanziamento (`loans.instalment`)
 
@@ -127,6 +127,7 @@ assert same.instalment == again.instalment
 | Balloon | pagato con l'ultima rata, alla fine del periodo $n$ per entrambi i momenti di pagamento | 0, riportato come default |
 | Arrotondamento | nessuno, oppure da 0 a 6 decimali con `half_up` (la metà si arrotonda per eccesso in valore assoluto) o `half_even` (la metà si arrotonda alla cifra pari) | nessuno |
 | Tasso zero | forma limite $(P - B) / n$, mostrata come passaggio separato | applicata quando $i = 0$ |
+| Aritmetica | con un tasso diverso da zero, il fattore di rendita e il valore attuale del balloon (e nella forma (a) la conversione del tasso) sono ciascuno calcolati in modo esatto e arrotondati una sola volta a un decimale, con le metà alla cifra pari | fissa, riportata |
 
 Con l'arrotondamento, l'ultima rata di un piano effettivo differisce dalle altre per
 l'arrotondamento accumulato: [`loans.amortisation_schedule`](loans-amortisation-schedule.md)

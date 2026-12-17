@@ -144,3 +144,46 @@ fn d27_an_overflow_that_rounding_does_not_cause_names_the_principal_first() {
     let report = serde_json::to_value(e.to_report()).unwrap();
     assert_eq!(report["pointer"], "/principal", "{report}");
 }
+
+/// AGENTS.md and constitution II, SPEC-0015 decision D12: every convention that changes a
+/// number is reported. At a rate other than zero `loans.instalment` and a `french`
+/// `loans.amortisation_schedule` compute the level annuity factor exactly and round it once,
+/// so the one rounding is reported in form (b) too, where no conversion of the rate reports
+/// it, for both timings, and once in form (a). At a rate of zero (the limit form) and for a
+/// `fixed_amortisation_schedule`, which uses no annuity factor, it is not.
+#[test]
+fn d12_the_level_annuity_factor_reports_the_one_rounding() {
+    let count = |out: &Value| conventions(out).iter().filter(|c| *c == ROUNDING).count();
+    for (input, expected) in [
+        (
+            json!({"principal": "10000", "periodic_rate": "0.01", "timing": "ordinary",
+                   "number_of_instalments": 12}),
+            1,
+        ),
+        (
+            json!({"principal": "10000", "periodic_rate": "0.01", "timing": "due",
+                   "number_of_instalments": 12, "balloon_amount": "1000"}),
+            1,
+        ),
+        (
+            json!({"principal": "10000", "rate": "0.12", "compounding": "monthly",
+                   "payment_frequency": "monthly", "timing": "ordinary",
+                   "number_of_instalments": 12}),
+            1,
+        ),
+        (
+            json!({"principal": "10000", "periodic_rate": "0", "timing": "ordinary",
+                   "number_of_instalments": 12}),
+            0,
+        ),
+    ] {
+        let out = run("loans.instalment", &input.to_string()).unwrap();
+        assert_eq!(count(&out), expected, "{input}: {:#?}", conventions(&out));
+    }
+    for (kind, expected) in [("french", 1), ("fixed_amortisation_schedule", 0)] {
+        let input = json!({"principal": "10000", "periodic_rate": "0.01", "timing": "ordinary",
+                           "number_of_instalments": 12, "amortisation_type": kind});
+        let out = run("loans.amortisation_schedule", &input.to_string()).unwrap();
+        assert_eq!(count(&out), expected, "{input}: {:#?}", conventions(&out));
+    }
+}

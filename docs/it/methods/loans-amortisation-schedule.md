@@ -1,6 +1,6 @@
 ---
 source: methods/loans-amortisation-schedule.md
-source_hash: a87a37b9b81e
+source_hash: 0720dfdcb91c
 ---
 # Piano di ammortamento (`loans.amortisation_schedule`)
 
@@ -156,6 +156,7 @@ Le forme del tasso sono descritte in [`loans.instalment`](loans-instalment.md).
 | Arrotondamento | nessuno, oppure da 0 a 6 decimali con `half_up` o `half_even`, sulla rata (`french`) o sulla quota capitale (`fixed_amortisation_schedule`) | nessuno |
 | Interessi di un periodo | tasso periodico × debito residuo iniziale (regime di interesse composto), mai arrotondati | fissa |
 | Rettifica dell'ultima rata | ultima quota capitale = debito residuo iniziale dell'ultimo periodo | sempre applicata, riportata |
+| Aritmetica | con un tasso diverso da zero, il fattore di rendita di `french` e il valore attuale del balloon (e nella forma (a) la conversione del tasso) sono ciascuno calcolati in modo esatto e arrotondati una sola volta a un decimale, con le metà alla cifra pari | fissa, riportata |
 
 La tracciabilità del calcolo (audit trail) ha un numero fisso di passaggi qualunque sia la
 durata: il tasso periodico, l'importo ordinario e il suo arrotondamento, la ricorrenza

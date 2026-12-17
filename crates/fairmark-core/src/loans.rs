@@ -415,6 +415,16 @@ fn balloon(principal: Decimal, balloon: Option<Decimal>, ex: &mut Explain) -> Re
     Ok(b)
 }
 
+/// The building blocks [`level_instalment`] uses: none at a rate of zero (the limit form
+/// `(P − B) / n`), otherwise the annuity factor and the present value of the balloon, exact
+/// and rounded once.
+fn level_blocks(i: Decimal) -> BuildingBlocks {
+    BuildingBlocks {
+        exact: !i.is_zero(),
+        series: false,
+    }
+}
+
 /// The constant instalment of R6, unrounded, with its steps: the present value at the periodic
 /// rate `i` of `n` instalments and of `b` at the end of period `n` equals `p`.
 ///
@@ -608,7 +618,10 @@ pub fn instalment(input: &InstalmentInput) -> Result<(InstalmentOutput, Explain)
         periodic_rate: input.periodic_rate,
     };
     let (i, conversion) = periodic_rate(&form, &mut ex)?;
-    conversion.report(&mut ex);
+    // The arithmetic of `wide.rs` this result used (constitution II): the conversion of the
+    // rate and, at a rate other than zero, the level annuity factor and the present value of
+    // the balloon, each exact and rounded once.
+    conversion.and(level_blocks(i)).report(&mut ex);
     let b = balloon(input.principal, input.balloon_amount, &mut ex)?;
     ex.convention(rounding_convention(input.rounding.as_ref(), "instalment"));
     ex.convention(
@@ -1209,7 +1222,13 @@ fn schedule(input: &AmortisationScheduleInput) -> Result<(AmortisationScheduleOu
         periodic_rate: input.periodic_rate,
     };
     let (i, conversion) = periodic_rate(&form, &mut ex)?;
-    conversion.report(&mut ex);
+    // As in `instalment`: a french schedule computes its regular instalment with the level
+    // annuity factor of [`level_instalment`].
+    if kind == AmortisationType::French {
+        conversion.and(level_blocks(i)).report(&mut ex);
+    } else {
+        conversion.report(&mut ex);
+    }
     let b = if kind == AmortisationType::Bullet {
         Decimal::ZERO
     } else {
