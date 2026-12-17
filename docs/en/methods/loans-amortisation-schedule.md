@@ -72,8 +72,8 @@ payments in arrears only.
 
 The worked example of a business loan in Watts, *Business and Financial Mathematics*,
 section 6.1: 50,000 at 5% compounded quarterly, repaid by six semi-annual instalments rounded to
-the cent. The periodic rate is $1.0125^2 - 1 = 0.02515625$, computed through the series functions
-of the rate conversion, so it is exact to about $10^{-27}$:
+the cent. The periodic rate is $1.0125^2 - 1 = 0.02515625$: four is a whole multiple of two,
+so the engine computes this expression exactly and rounds it once, and the rate is exact:
 
 ```python
 from decimal import Decimal
@@ -84,7 +84,7 @@ loan = fm.loans.amortisation_schedule(
     50000, 6, rate="0.05", compounding="quarterly", payment_frequency="semi_annual",
     amortisation_type="french", timing="ordinary", decimal_places=2, rounding_mode="half_up",
 )
-assert round(loan.periodic_rate, 20) == Decimal("0.02515625")  # series functions: 1e-27
+assert loan.periodic_rate == Decimal("0.02515625")  # (1 + 0.05 / 4)^2 − 1, exact
 first, last = loan.rows[0], loan.rows[-1]
 assert first["instalment"] == Decimal("9082.24")
 assert round(first["interest_portion"], 20) == Decimal("1257.8125")  # not rounded

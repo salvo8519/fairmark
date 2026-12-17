@@ -503,11 +503,30 @@ fn future_value_shows_one_expression_of_the_inputs() {
 // ------------------------------------------------------------- rates.convert (SPEC-0002 R3)
 
 /// SPEC-0002 R3: the conversion shows the growth over one year with the given rate and its
-/// compounding substituted, then the equivalent rate written from that growth factor.
+/// compounding substituted, then the equivalent rate written from that growth factor or, when
+/// the source frequency is a whole multiple of the target, as the one exact expression of the
+/// given rate that the engine rounds once (SPEC-0015 decision D32).
 #[test]
 fn rates_convert_explain_writes_out_both_conversions() {
     for (from, to, growth, inverse) in [
-        ("monthly", "annual", "(1 + 0.12 / 12)^12", "{g} − 1"),
+        (
+            "monthly",
+            "annual",
+            "(1 + 0.12 / 12)^12",
+            "(1 + 0.12 / 12)^12 − 1",
+        ),
+        (
+            "monthly",
+            "quarterly",
+            "(1 + 0.12 / 12)^12",
+            "4 × ((1 + 0.12 / 12)^3 − 1)",
+        ),
+        (
+            "quarterly",
+            "monthly",
+            "(1 + 0.12 / 4)^4",
+            "12 × ({g}^(1/12) − 1)",
+        ),
         ("annual", "quarterly", "1 + 0.12", "4 × ({g}^(1/4) − 1)"),
         ("annual", "continuous", "1 + 0.12", "ln({g})"),
         ("continuous", "annual", "e^0.12", "{g} − 1"),

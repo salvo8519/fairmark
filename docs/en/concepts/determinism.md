@@ -52,9 +52,9 @@ is guaranteed depends on the operation:
 
 | Operation | Examples | Guarantee |
 | --- | --- | --- |
-| Rational | $1 + r/m$, the product of the period bases of a curve, an integer power, the division of an amount by its compounding factor, the annuity factor and the value at $t = n$ of a level or growing annuity | The correctly rounded value: at most half a unit of the last digit from the exact value |
+| Rational | $1 + r/m$, the product of the period bases of a curve, an integer power, the division of an amount by its compounding factor, the annuity factor and the value at $t = n$ of a level or growing annuity, a conversion between compoundings whose source frequency is a whole multiple of the target, $m' ((1 + r/m)^{m/m'} - 1)$, and its rate per period | The correctly rounded value: at most half a unit of the last digit from the exact value |
 | Square root | The half period of mid-period timing, alone or with the factors of whole periods | The correctly rounded value |
-| Series | A fractional power (a dated flow at a fraction of a year), the exponential (continuous compounding), the logarithm (a conversion between compoundings, the number of instalments) | Within one unit of the last digit: one of the two decimals next to the exact value, and the correctly rounded value whenever the error of the computation leaves no doubt about the rounding |
+| Series | A fractional power (a dated flow at a fraction of a year), the exponential (continuous compounding), the logarithm (any other conversion between compoundings: a root or a logarithm of the growth over one year; the number of instalments) | Within one unit of the last digit: one of the two decimals next to the exact value, and the correctly rounded value whenever the error of the computation leaves no doubt about the rounding |
 
 - **The last digit** is the last digit a decimal can hold for the value: the 28th decimal place
   for a value below about 7.9, one place fewer for each further digit before the point.

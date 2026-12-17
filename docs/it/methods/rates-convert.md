@@ -1,6 +1,6 @@
 ---
 source: methods/rates-convert.md
-source_hash: 44fa03b3db50
+source_hash: cf473d7b09d7
 ---
 # Conversione di tassi (`rates.convert`)
 
@@ -12,8 +12,11 @@ effettivo, oppure per passare da tassi periodali a tassi a capitalizzazione cont
 dell'attualizzazione.
 
 Versione del metodo: 3. La versione 3 calcola la crescita su un anno in modo esatto e la arrotonda
-una sola volta, e il tasso equivalente da quella crescita con una radice o un logaritmo calcolati
-a 256 bit e arrotondati una sola volta; i risultati possono variare nelle ultime cifre. Un tasso
+una sola volta, e il tasso equivalente una sola volta: quando la frequenza di origine è un
+multiplo intero di quella di destinazione, come razionale esatto
+$m' \left((1 + r/m)^{m/m'} - 1\right)$ arrotondato una sola volta, altrimenti da quella crescita
+con una radice o un logaritmo calcolati a 256 bit e arrotondati una sola volta; i risultati
+possono variare nelle ultime cifre. Un tasso
 la cui crescita su un anno è 0 come decimale (un tasso continuo di −66 o −100), o supera
 l'intervallo dei decimali, è rifiutato con `FM-E008` su `/rate` invece di restituire un tasso al
 limite del suo dominio. Con la stessa capitalizzazione dai due lati il tasso è restituito
@@ -41,6 +44,19 @@ r' = \ln G\ \text{(continuous compounding)}
 $$
 
 Per una destinazione annuale ($m' = 1$) si ha semplicemente $r' = G - 1$.
+
+Quando la frequenza di origine è un multiplo intero di quella di destinazione ($k = m / m'$
+intero: da mensile a trimestrale, semestrale o quadrimestrale, da bimestrale a quadrimestrale,
+da qualsiasi capitalizzazione periodica ad annuale), un periodo di destinazione contiene
+esattamente $k$ periodi di origine e lo stesso tasso è
+
+$$
+r' = m' \left(\left(1 + \frac{r}{m}\right)^{k} - 1\right)
+$$
+
+un'espressione razionale del tasso fornito. Il motore la calcola in questa forma, e il passaggio
+"Equivalent rate" dell'explain la mostra con i numeri sostituiti, per esempio
+`2 × ((1 + 0.177156 / 12)^6 − 1)`.
 
 | Capitalizzazione | Valore di `from` / `to` | $m$ |
 | --- | --- | --- |
@@ -139,11 +155,20 @@ except fm.FairmarkError as error:
 
 La crescita su un anno è calcolata in modo esatto dal tasso e arrotondata una sola volta: il
 valore correttamente arrotondato di $(1 + r/m)^m$, al massimo mezza unità della sua ultima cifra
-dal valore esatto, oppure entro un'unità per $e^r$. Il tasso equivalente è calcolato da quella
-crescita, il valore mostrato in `annual_growth_factor`, e arrotondato una sola volta: $G - 1$ per
-una destinazione annuale, ed entro un'unità della sua ultima cifra per una radice
-$m' (G^{1/m'} - 1)$ o un logaritmo $\ln G$, calcolati a 256 bit con un numero fisso di termini
-([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)).
+dal valore esatto, oppure entro un'unità per $e^r$. Il tasso equivalente è arrotondato una sola
+volta, e la sua garanzia dipende dalla coppia di capitalizzazioni
+([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)):
+
+| Coppia | Calcolato come | Garanzia |
+| --- | --- | --- |
+| Frequenza di origine multiplo intero di quella di destinazione, destinazione annuale compresa | $m' ((1 + r/m)^{k} - 1)$, in modo esatto, dal tasso fornito | Il valore correttamente arrotondato: al massimo mezza unità della sua ultima cifra |
+| Ogni altra coppia di capitalizzazioni periodiche | $m' (G^{1/m'} - 1)$ da $G$ come mostrato in `annual_growth_factor`, a 256 bit | Entro un'unità della sua ultima cifra |
+| Da capitalizzazione continua a destinazione annuale | $G - 1$ da $G$ come mostrato | Esatto rispetto a $G$, che è entro un'unità di $e^r$ |
+| Verso capitalizzazione continua | $\ln G$ da $G$ come mostrato, a 256 bit | Entro un'unità della sua ultima cifra |
+
+La stessa regola dà il tasso per periodo di pagamento della forma (a) dei metodi `loans.*`:
+$(1 + r/m)^{k} - 1$ arrotondato una sola volta per un rapporto intero, altrimenti il tasso
+equivalente diviso per il numero di rate all'anno.
 Una conversione seguita dalla sua inversa restituisce il tasso originale entro $10^{-20}$. I casi
 di riferimento sono verificati entro $10^{-19}$.
 

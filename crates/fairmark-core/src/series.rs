@@ -374,8 +374,12 @@ fn convert(g: Decimal, c: Conversion) -> Result<(Decimal, String)> {
         Conversion::None => (g, format!("{g}", g = text(g))),
         Conversion::CompoundRoot { m, compounding } => {
             let nominal = rates::equivalent_rate(g, Compounding::Annual, compounding)?;
+            // The rate per period by the one function of `rates` (from annual compounding the
+            // ratio is never whole, so it is `nominal / m`, the step written below).
+            let (per_period, _) =
+                rates::periodic_equivalent_rate(g, Compounding::Annual, compounding, nominal)?;
             (
-                num::div(nominal, Decimal::from(m))?,
+                per_period,
                 format!(
                     "{nominal} / {m}, with {nominal} = {m} × ((1 + {g})^(1/{m}) − 1)",
                     nominal = text(nominal),

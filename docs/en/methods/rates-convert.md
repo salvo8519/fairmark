@@ -6,8 +6,10 @@ one year. Use it to reconcile a monthly-compounded loan rate with an effective a
 capital, or to move between periodic and continuously compounded rates before discounting.
 
 Method version: 3. Version 3 computes the growth over one year exactly and rounds it once, and
-the equivalent rate from that growth with a root or a logarithm computed at 256 bits and rounded
-once; results can move in their last digits. A rate whose growth over one year is 0 as a decimal
+the equivalent rate once: when the source frequency is a whole multiple of the target, as the
+exact rational $m' \left((1 + r/m)^{m/m'} - 1\right)$ rounded once, otherwise from that growth
+with a root or a logarithm computed at 256 bits and rounded once; results can move in their last
+digits. A rate whose growth over one year is 0 as a decimal
 (a continuous rate of −66 or −100), or exceeds the decimal range, is refused with `FM-E008` at
 `/rate` instead of returning a rate at the bound of its domain. With the same compounding on
 both sides the rate is returned exactly as given, and `annual_growth_factor` can be `null` (see
@@ -35,6 +37,18 @@ r' = \ln G\ \text{(continuous compounding)}
 $$
 
 For an annual target ($m' = 1$) this is simply $r' = G - 1$.
+
+When the source frequency is a whole multiple of the target ($k = m / m'$ a whole number:
+monthly to quarterly, semi-annual or four-monthly, bimonthly to four-monthly, any periodic
+compounding to annual), one target period holds exactly $k$ source periods and the same rate is
+
+$$
+r' = m' \left(\left(1 + \frac{r}{m}\right)^{k} - 1\right)
+$$
+
+a rational expression of the given rate. The engine computes it in that form, and the explain
+step "Equivalent rate" shows it with the numbers substituted, for example
+`2 × ((1 + 0.177156 / 12)^6 − 1)`.
 
 | Compounding | `from` / `to` value | $m$ |
 | --- | --- | --- |
@@ -130,11 +144,20 @@ except fm.FairmarkError as error:
 
 The growth over one year is computed exactly from the rate and rounded once: the correctly
 rounded value of $(1 + r/m)^m$, at most half a unit of its last digit from the exact value, or
-within one unit for $e^r$. The equivalent rate is computed from that growth, the value shown in
-`annual_growth_factor`, and rounded once: $G - 1$ for an annual target, and within one unit of
-its last digit for a root $m' (G^{1/m'} - 1)$ or a logarithm $\ln G$, computed at 256 bits with a
-fixed number of terms
-([precision of computed values](../concepts/determinism.md#precision-of-computed-values)).
+within one unit for $e^r$. The equivalent rate is rounded once, and its guarantee depends on the
+pair of compoundings
+([precision of computed values](../concepts/determinism.md#precision-of-computed-values)):
+
+| Pair | Computed as | Guarantee |
+| --- | --- | --- |
+| Source frequency a whole multiple of the target, annual target included | $m' ((1 + r/m)^{k} - 1)$, exactly, from the given rate | The correctly rounded value: at most half a unit of its last digit |
+| Any other pair of periodic compoundings | $m' (G^{1/m'} - 1)$ from $G$ as shown in `annual_growth_factor`, at 256 bits | Within one unit of its last digit |
+| From continuous compounding to an annual target | $G - 1$ from $G$ as shown | Exact from $G$, which is within one unit of $e^r$ |
+| To continuous compounding | $\ln G$ from $G$ as shown, at 256 bits | Within one unit of its last digit |
+
+The same rule gives the rate per payment period of the rate form (a) of the `loans.*` methods:
+$(1 + r/m)^{k} - 1$ rounded once for a whole ratio, the equivalent rate divided by the number of
+payments a year otherwise.
 A conversion followed by its inverse returns the original rate to within $10^{-20}$. The golden
 cases are checked to $10^{-19}$.
 

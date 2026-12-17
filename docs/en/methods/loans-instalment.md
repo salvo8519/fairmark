@@ -42,7 +42,11 @@ The rate is given in exactly one of two forms:
   `payment_frequency` of the instalments ($p$ a year). The periodic rate is the equivalent rate
   with compounding equal to the payment frequency (as [`rates.convert`](rates-convert.md)
   computes it), divided by $p$. When the compounding equals the payment frequency this is
-  simply `rate` / $p$: 6% compounded monthly with monthly instalments gives 0.5% a month.
+  simply `rate` / $p$: 6% compounded monthly with monthly instalments gives 0.5% a month. When
+  the compounding frequency $m$ is a whole multiple of the payment frequency ($k = m / p$
+  compounding periods in one payment period), the periodic rate is $(1 + r/m)^{k} - 1$,
+  computed in that form: 5% compounded quarterly with semi-annual instalments gives
+  $(1 + 0.05/4)^2 - 1 = 0.02515625$.
 - **Form (b)**: a `periodic_rate`, the rate per payment period, as
   [`tvm.annuity`](tvm-annuity.md) takes it.
 
@@ -147,9 +151,11 @@ values of their expressions, at most half a unit of the last digit from the exac
 ([precision of computed values](../concepts/determinism.md#precision-of-computed-values)). The
 instalment is the amount financed divided by the annuity factor, both as shown, in decimal
 arithmetic: recomputing it from the explain gives the same digits. In form (a), when the
-compounding differs from the payment frequency, the equivalent rate is a root computed at 256
-bits and rounded once, within one unit of its last digit; the periodic rate is that rate
-divided by the payments per year. The golden cases are checked to $10^{-20}$ against an
+compounding frequency is a whole multiple of the payment frequency, the periodic rate
+$(1 + r/m)^{k} - 1$ is computed exactly from the given rate and rounded once: the correctly
+rounded value. When the compounding differs from the payment frequency otherwise, the
+equivalent rate is a root computed at 256 bits and rounded once, within one unit of its last
+digit, and the periodic rate is that rate divided by the payments per year. The golden cases are checked to $10^{-20}$ against an
 independent 50-digit reference. When $(1 + i)^{-n}$ in the annuity factor falls below the
 decimal precision, its step shows 0 and says so, and the factor is computed from the exact
 power.

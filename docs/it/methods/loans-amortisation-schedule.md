@@ -1,6 +1,6 @@
 ---
 source: methods/loans-amortisation-schedule.md
-source_hash: 5aa6d204089a
+source_hash: a87a37b9b81e
 ---
 # Piano di ammortamento (`loans.amortisation_schedule`)
 
@@ -78,9 +78,9 @@ solo rate posticipate.
 
 L'esempio svolto di un finanziamento alle imprese in Watts, *Business and Financial
 Mathematics*, sezione 6.1: 50.000 al 5% con capitalizzazione trimestrale, rimborsati con sei
-rate semestrali arrotondate al centesimo. Il tasso periodico è $1.0125^2 - 1 = 0.02515625$,
-calcolato con le funzioni in serie della conversione dei tassi, quindi esatto a circa
-$10^{-27}$:
+rate semestrali arrotondate al centesimo. Il tasso periodico è $1.0125^2 - 1 = 0.02515625$:
+quattro è un multiplo intero di due, quindi il motore calcola questa espressione in modo esatto e
+la arrotonda una sola volta, e il tasso è esatto:
 
 ```python
 from decimal import Decimal
@@ -91,7 +91,7 @@ loan = fm.loans.amortisation_schedule(
     50000, 6, rate="0.05", compounding="quarterly", payment_frequency="semi_annual",
     amortisation_type="french", timing="ordinary", decimal_places=2, rounding_mode="half_up",
 )
-assert round(loan.periodic_rate, 20) == Decimal("0.02515625")  # series functions: 1e-27
+assert loan.periodic_rate == Decimal("0.02515625")  # (1 + 0.05 / 4)^2 − 1, exact
 first, last = loan.rows[0], loan.rows[-1]
 assert first["instalment"] == Decimal("9082.24")
 assert round(first["interest_portion"], 20) == Decimal("1257.8125")  # not rounded

@@ -330,7 +330,7 @@ fn periodic_rate(form: &RateForm, ex: &mut Explain) -> Result<(Decimal, Building
         );
     }
     let per_year = frequency.per_year();
-    let i = num::div(converted.rate, Decimal::from(per_year))?;
+    let (i, formula) = rates::periodic_equivalent_rate(rate, compounding, target, converted.rate)?;
     if i <= -Decimal::ONE {
         // Not reached: a rate that passed the conversion has a periodic rate above -1, so
         // reaching this is a defect, not an input error.
@@ -338,11 +338,7 @@ fn periodic_rate(form: &RateForm, ex: &mut Explain) -> Result<(Decimal, Building
             "periodic rate at or below -1 after a valid rate conversion",
         ));
     }
-    ex.step(
-        "Periodic rate",
-        format!("{} / {per_year}", text(converted.rate)),
-        i,
-    );
+    ex.step("Periodic rate", formula, i);
     ex.convention(format!(
         "rate form (a): annual borrowing rate {rate} converted to the rate per payment period",
         rate = text(rate)
@@ -350,9 +346,13 @@ fn periodic_rate(form: &RateForm, ex: &mut Explain) -> Result<(Decimal, Building
     ex.convention(format!("source compounding: {}", compounding.label()));
     ex.convention(format!(
         "payment frequency: {} ({per_year} instalments a year); periodic rate = equivalent rate \
-         with {} / {per_year}",
+         with {} / {per_year}{}",
         frequency.name(),
-        target.label()
+        target.label(),
+        match rates::WholeRatio::of(compounding, target) {
+            Some(_) => ", computed as one exact expression of the given rate rounded once",
+            None => "",
+        }
     ));
     ex.convention(format!("periodic rate: {i}", i = text(i)));
     Ok((i, rates::conversion_blocks(compounding, target)))
@@ -1652,6 +1652,32 @@ mod tests {
         let (y, _) = instalment(&b).unwrap();
         assert_eq!(x.periodic_rate, d("0.005"));
         assert_eq!(x.instalment, y.instalment);
+    }
+
+    /// SPEC-0015 decision D32: in form (a), when the compounding frequency is a whole
+    /// multiple of the payment frequency (k = m / m'), the periodic rate (1 + r / m)^k − 1 is
+    /// one rational rounded once, not the nominal rate rounded and then divided by m'. The
+    /// expected value is the exact rational rounded once, half to even, by
+    /// `scripts/reference_wide.py`; the engine returned 0.556 units above it before the
+    /// decision (numerical audit T20, second pass).
+    #[test]
+    fn d32_a_whole_ratio_periodic_rate_is_rounded_once() {
+        let input = InstalmentInput {
+            rate: Some(d("0.059353")),
+            compounding: Some(Compounding::Bimonthly),
+            payment_frequency: Some(PaymentFrequency::FourMonthly),
+            ..loan(24, AnnuityTiming::Ordinary)
+        };
+        let (out, ex) = instalment(&input).unwrap();
+        assert_eq!(out.periodic_rate, d("0.0198821882946944444444444444"));
+        // The explain shows the one expression that gives it.
+        let step = ex
+            .steps
+            .iter()
+            .find(|s| s.label == "Periodic rate")
+            .expect("a periodic rate step");
+        assert_eq!(step.formula, "(1 + 0.059353 / 6)^2 − 1");
+        assert_eq!(step.value, out.periodic_rate);
     }
 
     /// R1a: the conflicting or missing fields are named.

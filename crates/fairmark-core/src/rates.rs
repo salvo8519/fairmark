@@ -285,16 +285,160 @@ pub fn discount_factor_derivative(
 
 /// Rate with compounding `to` that gives the same growth over one year as `rate` with `from`.
 ///
-/// The growth `g` over one year is rounded once ([`conversion_growth`]); the rate is then
-/// computed from that decimal, as the explain of `rates.convert` shows it: `g − 1`, exact;
-/// `m × (g^(1/m) − 1)` by [`rate_from_growth`]; or `ln g`, a series of `wide.rs`. Each of the
-/// last two is rounded once, within one unit of the last representable digit. A growth that
-/// is 0 as a decimal is `FM-E008` at the rate, for every target (SPEC-0015 R4).
+/// The growth `g` over one year is rounded once ([`conversion_growth`]). When the source
+/// frequency is a whole multiple of the target, the rate is the rational expression
+/// `m' × ((1 + r / m)^k − 1)` of the input, rounded once (class 1, [`WholeRatio`], SPEC-0015
+/// decision D32). Otherwise it is computed from the rounded growth, as the explain of
+/// `rates.convert` shows it: `g − 1`, exact, from continuous compounding to annual;
+/// `m × (g^(1/m) − 1)` by [`rate_from_growth`], or `ln g`, a series of `wide.rs`, each rounded
+/// once, within one unit of the last representable digit (class 3). A growth that is 0 as a
+/// decimal is `FM-E008` at the rate, for every target (SPEC-0015 R4).
 pub fn equivalent_rate(rate: Decimal, from: Compounding, to: Compounding) -> Result<Decimal> {
     if from == to {
         return Ok(rate);
     }
-    rate_with_growth(conversion_growth(rate, from, to)?, to)
+    let g = conversion_growth(rate, from, to)?;
+    converted_rate(rate, g, from, to)
+}
+
+/// The rate with `to` compounding equivalent to `rate` with `from`, whose growth over one year
+/// `g` was rounded by [`conversion_growth`]: the one implementation of the target rate for
+/// [`equivalent_rate`] and `rates.convert`.
+fn converted_rate(
+    rate: Decimal,
+    g: Decimal,
+    from: Compounding,
+    to: Compounding,
+) -> Result<Decimal> {
+    match WholeRatio::of(from, to) {
+        Some(ratio) => ratio.rate(rate, Quote::Nominal),
+        None => rate_with_growth(g, to),
+    }
+}
+
+/// How a converted rate is quoted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Quote {
+    /// The nominal annual rate with the target compounding: `m'` times the rate per period.
+    Nominal,
+    /// The rate per period of the target compounding.
+    PerPeriod,
+}
+
+/// A conversion between periodic compoundings whose source frequency `m` is a whole multiple
+/// `k = m / m'` of the target frequency `m'`, with `k` above 1 (monthly to quarterly,
+/// bimonthly to four-monthly, any frequency to annual). One target period holds exactly `k`
+/// source periods, so the rate per target period is `(1 + r / m)^k − 1`: a rational
+/// expression of the input, rounded once (SPEC-0015 decision D32).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct WholeRatio {
+    /// Source periods a year, `m`.
+    source: u32,
+    /// Source periods in one target period, `k = m / m'`.
+    k: u32,
+    /// Target periods a year, `m'`.
+    target: u32,
+}
+
+impl WholeRatio {
+    /// The whole ratio of a conversion from `from` to `to`, `None` when the ratio is not a
+    /// whole number above 1 or either compounding is continuous.
+    pub(crate) fn of(from: Compounding, to: Compounding) -> Option<Self> {
+        let (source, target) = (from.per_year()?, to.per_year()?);
+        (source > target && source % target == 0).then_some(Self {
+            source,
+            k: source / target,
+            target,
+        })
+    }
+
+    /// How many periods of the target compounding a quote counts: `m'` for the nominal rate,
+    /// 1 for the rate per period.
+    fn times(self, quote: Quote) -> u32 {
+        match quote {
+            Quote::Nominal => self.target,
+            Quote::PerPeriod => 1,
+        }
+    }
+
+    /// The converted rate, `times × ((1 + rate / m)^k − 1)`, the exact value rounded once,
+    /// half to even, to the nearest decimal (`wide::round_once`, ADR 0019 P2): the correctly
+    /// rounded value (class 1). The rate must be in its domain (checked by the caller with
+    /// the growth over one year). A value below the precision is 0, its limit, as the
+    /// division `nominal / m'` it replaces gives it: only a rate per period can be, for a
+    /// given rate within about `m' × 10^-28` of zero; the nominal rate has the sign of the
+    /// given rate and at least its size when the rate is positive.
+    pub(crate) fn rate(self, rate: Decimal, quote: Quote) -> Result<Decimal> {
+        let expression = WholeRatioRate {
+            rate,
+            ratio: self,
+            times: self.times(quote),
+        };
+        match wide::round_once(&expression).map(|(rounded, _)| rounded) {
+            Some(Rounded::Value(value)) => Ok(value),
+            Some(Rounded::BelowPrecision) => Ok(Decimal::ZERO),
+            _ => Err(FairmarkError::Overflow("rate conversion")),
+        }
+    }
+
+    /// The formula of [`WholeRatio::rate`] with the numbers substituted.
+    pub(crate) fn formula(self, rate: Decimal, quote: Quote) -> String {
+        let power = format!(
+            "(1 + {rate} / {m})^{k} − 1",
+            rate = text(rate),
+            m = self.source,
+            k = self.k
+        );
+        match self.times(quote) {
+            1 => power,
+            times => format!("{times} × ({power})"),
+        }
+    }
+}
+
+/// `times × ((1 + rate / m)^k − 1)`, one rational expression of [`WholeRatio::rate`].
+struct WholeRatioRate {
+    rate: Decimal,
+    ratio: WholeRatio,
+    times: u32,
+}
+
+impl Expression for WholeRatioRate {
+    fn value<T: Rational>(&self) -> Option<T> {
+        let one = T::of(Decimal::ONE);
+        let share = T::of(self.rate).div(&T::of(Decimal::from(self.ratio.source)))?;
+        let growth = Rational::powi(&one.add(&share), self.ratio.k);
+        Some(T::of(Decimal::from(self.times)).mul(&growth.sub(&one)))
+    }
+}
+
+/// The rate per period of `to` compounding equivalent to `rate` with `from`, whose nominal
+/// annual rate with `to` is `nominal` ([`equivalent_rate`]), with the formula of the step
+/// that gives it: the one implementation for the rate per period of `loans.*` in rate form
+/// (a) and of `series.project`.
+///
+/// For a whole ratio ([`WholeRatio`]) it is `(1 + r / m)^k − 1`, rounded once (class 1,
+/// decision D32), never `nominal / m'` rounded a second time; otherwise it is `nominal / m'`,
+/// one division rounded once. `FM-E008` when `to` is continuous, which has no period.
+pub(crate) fn periodic_equivalent_rate(
+    rate: Decimal,
+    from: Compounding,
+    to: Compounding,
+    nominal: Decimal,
+) -> Result<(Decimal, String)> {
+    if let Some(ratio) = WholeRatio::of(from, to) {
+        return Ok((
+            ratio.rate(rate, Quote::PerPeriod)?,
+            ratio.formula(rate, Quote::PerPeriod),
+        ));
+    }
+    let per_year = to
+        .per_year()
+        .ok_or(FairmarkError::Internal("a continuous rate has no period"))?;
+    Ok((
+        num::div(nominal, Decimal::from(per_year))?,
+        format!("{} / {per_year}", text(nominal)),
+    ))
 }
 
 /// The growth over one year of `rate` with `from` compounding, as the one rounding gives it.
@@ -375,8 +519,9 @@ fn rate_with_growth(g: Decimal, to: Compounding) -> Result<Decimal> {
 
 /// The building blocks a conversion from `from` to `to` uses: the growth over one year, a
 /// whole power of a period base (exact) or an exponential (series), which is reported even
-/// when the compounding is the same; then, for another compounding, a root or a logarithm
-/// (series).
+/// when the compounding is the same; then, for another compounding, a whole power of the
+/// source period base when the ratio of the frequencies is whole ([`WholeRatio`], exact), a
+/// root or a logarithm otherwise (series).
 pub(crate) fn conversion_blocks(from: Compounding, to: Compounding) -> BuildingBlocks {
     let growth = BuildingBlocks {
         exact: from.per_year().is_some(),
@@ -385,9 +530,10 @@ pub(crate) fn conversion_blocks(from: Compounding, to: Compounding) -> BuildingB
     if from == to {
         return growth;
     }
+    let whole = WholeRatio::of(from, to).is_some();
     growth.and(BuildingBlocks {
-        exact: false,
-        series: to.per_year() != Some(1),
+        exact: whole,
+        series: !whole,
     })
 }
 
@@ -447,8 +593,12 @@ pub fn convert(input: &ConvertInput) -> Result<(ConvertOutput, Explain)> {
         growth_formula(input.rate, input.from),
         g,
     );
-    let rate = rate_with_growth(g, input.to)?;
-    ex.step("Equivalent rate", inverse_formula(g, input.to), rate);
+    let rate = converted_rate(input.rate, g, input.from, input.to)?;
+    let formula = match WholeRatio::of(input.from, input.to) {
+        Some(ratio) => ratio.formula(input.rate, Quote::Nominal),
+        None => inverse_formula(g, input.to),
+    };
+    ex.step("Equivalent rate", formula, rate);
     conversion_blocks(input.from, input.to).report(&mut ex);
     Ok((
         ConvertOutput {
@@ -752,8 +902,8 @@ mod tests {
             [
                 "from: bimonthly compounding (every two months, 6 periods a year)".to_owned(),
                 "to: four-monthly compounding (every four months, 3 periods a year)".to_owned(),
+                // Six is a whole multiple of three: one exact expression, no root (D32).
                 wide::ROUNDING_CONVENTION.to_owned(),
-                wide::series_convention(),
             ]
         );
     }
@@ -1025,6 +1175,49 @@ mod tests {
         assert!(checked >= 200, "only {checked} logarithms checked");
     }
 
+    /// SPEC-0015 decision D32: when the source frequency is a whole multiple of the target
+    /// (k = m / m'), the converted rate m' × ((1 + r / m)^k − 1) is rational and is its one
+    /// rounding (class 1). The expected values are the exact rationals rounded once, half to
+    /// even, by `scripts/reference_wide.py` (`fractions.Fraction`); the engine returned one
+    /// unit below each before the decision (numerical audit T20, second pass).
+    #[test]
+    fn d32_a_whole_ratio_conversion_is_rounded_once() {
+        for (rate, from, to, expected) in [
+            (
+                "0.177156",
+                Compounding::Monthly,
+                Compounding::SemiAnnual,
+                "0.1838245200934048015573542019",
+            ),
+            (
+                "-0.292385",
+                Compounding::Monthly,
+                Compounding::SemiAnnual,
+                "-0.2751429274203682754665953938",
+            ),
+            (
+                "0.116957",
+                Compounding::Monthly,
+                Compounding::Quarterly,
+                "0.1181006150053979617893518519",
+            ),
+        ] {
+            let what = format!("{rate} {from:?} -> {to:?}");
+            assert_eq!(
+                equivalent_rate(d(rate), from, to).unwrap(),
+                d(expected),
+                "{what}"
+            );
+            let (out, _) = convert(&ConvertInput {
+                rate: d(rate),
+                from,
+                to,
+            })
+            .unwrap();
+            assert_eq!(out.rate, d(expected), "{what}");
+        }
+    }
+
     /// The arithmetic a conversion uses is stated in its conventions (constitution II).
     #[test]
     fn t8g_a_conversion_states_the_arithmetic_it_uses() {
@@ -1040,18 +1233,21 @@ mod tests {
         };
         let rounding = wide::ROUNDING_CONVENTION.to_owned();
         let series = wide::series_convention();
-        // A power of the period base, then a root.
-        let both = conventions(Compounding::Monthly, Compounding::Quarterly);
+        // A power of the period base, then a root: the ratio 4 / 12 is not whole.
+        let both = conventions(Compounding::Quarterly, Compounding::Monthly);
         assert!(
             both.contains(&rounding) && both.contains(&series),
             "{both:?}"
         );
-        // A power only: the annual target needs no root.
-        let power = conventions(Compounding::Monthly, Compounding::Annual);
-        assert!(
-            power.contains(&rounding) && !power.contains(&series),
-            "{power:?}"
-        );
+        // A power only: the ratio of the frequencies is whole (12 / 4, 12 / 1), so the rate is
+        // one exact expression and needs no root (SPEC-0015 decision D32).
+        for to in [Compounding::Quarterly, Compounding::Annual] {
+            let power = conventions(Compounding::Monthly, to);
+            assert!(
+                power.contains(&rounding) && !power.contains(&series),
+                "{to:?}: {power:?}"
+            );
+        }
         // An exponential, then a logarithm or a root.
         let continuous = conventions(Compounding::Continuous, Compounding::Annual);
         assert!(continuous.contains(&series), "{continuous:?}");

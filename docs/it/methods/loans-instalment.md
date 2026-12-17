@@ -1,6 +1,6 @@
 ---
 source: methods/loans-instalment.md
-source_hash: 746b595d7ebe
+source_hash: 2f10529f4fd8
 ---
 # Rata di un finanziamento (`loans.instalment`)
 
@@ -48,7 +48,11 @@ Il tasso si indica in una sola di due forme:
   periodico è il tasso equivalente con capitalizzazione pari alla periodicità della rata (come
   lo calcola [`rates.convert`](rates-convert.md)), diviso $p$. Quando la capitalizzazione
   coincide con la periodicità della rata è semplicemente `rate` / $p$: il 6% con
-  capitalizzazione mensile e rate mensili dà lo 0,5% al mese.
+  capitalizzazione mensile e rate mensili dà lo 0,5% al mese. Quando la frequenza di
+  capitalizzazione $m$ è un multiplo intero della periodicità della rata ($k = m / p$ periodi di
+  capitalizzazione in un periodo di pagamento), il tasso periodico è $(1 + r/m)^{k} - 1$,
+  calcolato in questa forma: il 5% con capitalizzazione trimestrale e rate semestrali dà
+  $(1 + 0.05/4)^2 - 1 = 0.02515625$.
 - **Forma (b)**: un `periodic_rate`, il tasso per periodo di pagamento, come lo accetta
   [`tvm.annuity`](tvm-annuity.md).
 
@@ -156,9 +160,12 @@ delle loro espressioni, al massimo mezza unità dell'ultima cifra dal valore esa
 ([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)). La
 rata è l'importo finanziato diviso per il fattore di rendita, entrambi come mostrati, in
 aritmetica decimale: ricalcolarla dall'explain dà le stesse cifre. Nella forma (a), quando la
-capitalizzazione è diversa dalla periodicità della rata, il tasso equivalente è una radice
-calcolata a 256 bit e arrotondata una sola volta, entro un'unità della sua ultima cifra; il tasso
-periodico è quel tasso diviso per il numero di rate all'anno. I casi di riferimento sono
+frequenza di capitalizzazione è un multiplo intero della periodicità della rata, il tasso
+periodico $(1 + r/m)^{k} - 1$ è calcolato in modo esatto dal tasso fornito e arrotondato una sola
+volta: il valore correttamente arrotondato. Quando altrimenti la capitalizzazione è diversa
+dalla periodicità della rata, il tasso equivalente è una radice calcolata a 256 bit e
+arrotondata una sola volta, entro un'unità della sua ultima cifra, e il tasso periodico è quel
+tasso diviso per il numero di rate all'anno. I casi di riferimento sono
 verificati a $10^{-20}$ rispetto a un riferimento indipendente a 50 cifre. Quando
 $(1 + i)^{-n}$ nel fattore di rendita scende sotto la precisione dei decimali, il suo passaggio
 mostra 0 e lo dichiara, e il fattore è calcolato dalla potenza esatta.

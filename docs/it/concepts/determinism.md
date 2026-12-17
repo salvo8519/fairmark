@@ -1,6 +1,6 @@
 ---
 source: concepts/determinism.md
-source_hash: dd1005013f0e
+source_hash: 4837b346af71
 ---
 # Il contratto di determinismo
 
@@ -63,9 +63,9 @@ sola volta a un decimale (ADR 0019). La garanzia dipende dall'operazione:
 
 | Operazione | Esempi | Garanzia |
 | --- | --- | --- |
-| Razionale | $1 + r/m$, il prodotto delle basi di periodo di una curva, una potenza intera, la divisione di un importo per il suo fattore di capitalizzazione, il fattore di rendita e il valore in $t = n$ di una rendita costante o crescente | Il valore correttamente arrotondato: al massimo mezza unità dell'ultima cifra dal valore esatto |
+| Razionale | $1 + r/m$, il prodotto delle basi di periodo di una curva, una potenza intera, la divisione di un importo per il suo fattore di capitalizzazione, il fattore di rendita e il valore in $t = n$ di una rendita costante o crescente, una conversione tra capitalizzazioni in cui la frequenza di origine è un multiplo intero di quella di destinazione, $m' ((1 + r/m)^{m/m'} - 1)$, e il suo tasso per periodo | Il valore correttamente arrotondato: al massimo mezza unità dell'ultima cifra dal valore esatto |
 | Radice quadrata | Il mezzo periodo della convenzione di metà periodo, da solo o con i fattori dei periodi interi | Il valore correttamente arrotondato |
-| Serie | Una potenza frazionaria (un flusso datato a una frazione d'anno), l'esponenziale (capitalizzazione continua), il logaritmo (una conversione tra capitalizzazioni, il numero delle rate) | Entro un'unità dell'ultima cifra: uno dei due decimali adiacenti al valore esatto, e il valore correttamente arrotondato ogni volta che l'errore del calcolo non lascia dubbi sull'arrotondamento |
+| Serie | Una potenza frazionaria (un flusso datato a una frazione d'anno), l'esponenziale (capitalizzazione continua), il logaritmo (ogni altra conversione tra capitalizzazioni: una radice o un logaritmo della crescita su un anno; il numero delle rate) | Entro un'unità dell'ultima cifra: uno dei due decimali adiacenti al valore esatto, e il valore correttamente arrotondato ogni volta che l'errore del calcolo non lascia dubbi sull'arrotondamento |
 
 - **L'ultima cifra** è l'ultima cifra che un decimale può contenere per quel valore: la 28ª
   cifra decimale per un valore inferiore a circa 7,9, una cifra in meno per ogni ulteriore
