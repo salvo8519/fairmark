@@ -695,17 +695,22 @@ first by the `test-engineer` and failing, then the code. Each task from T8g on e
   `217.fix.md`, `189.breaking.md`, `189.improvement.md`, each with its Italian translation in
   `changes/it/`. `uv run just generate` leaves no difference. `docs_sync.py impact` passes;
   `coverage` fails only on the version lines of `docs/it/`, which are T16.
-- [ ] T16 Italian edition. Role: `translator`. After T14 and T15.
+- [x] T16 Italian edition. Role: `translator`. After T14 and T15.
   Files: the pages of T14 and T15 under `docs/it/`, `changes/it/217.numerical.md`,
   `changes/it/189.breaking.md`.
   Done when: `uv run just i18n` reports no stale or missing translation; the terms follow
   `i18n/glossary.yaml`.
-- [ ] T17 Regeneration check. Role: `core-engineer`.
+  Done on 2026-12-17: 23 Italian pages updated and stamped, glossary extended with twelve terms;
+  the four Italian release-note fragments were already in the branch and current.
+- [x] T17 Regeneration check. Role: `core-engineer`.
   Files: `schemas/`, `docs/en/reference/methods.md`, `.claude/` if touched,
   `specs/method-evidence.yaml` if it names a version.
   Done when: `uv run just generate` leaves no difference;
   `scripts/schema_snapshots.py --check` and `--diff-against` the schemas of `main` report new
   versions and additive changes only.
+  Done on 2026-12-17 by the orchestrator: `just generate` leaves no difference; the snapshots
+  are current (44 methods) and the diff against `main` reports additive changes and new
+  versions only.
 
 ## Verification
 - [ ] T18 Full gate. Role: orchestrator.
