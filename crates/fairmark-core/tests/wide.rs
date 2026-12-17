@@ -19,7 +19,7 @@ use std::path::Path;
 
 use rust_decimal::Decimal;
 
-use wide::{Exact, Rounded, Series, Tie, Wide};
+use wide::{Bounded, Exact, Rational, Rounded, Series, Tie, Wide};
 
 // ---------------------------------------------------------------- support
 
@@ -1533,5 +1533,161 @@ fn s4_a_sum_leaves_out_a_term_only_beyond_the_width_plus_two() {
                 "beyond u at 2^-{places}"
             );
         }
+    }
+}
+
+// ---------------------------------------------------------------- mutation testing of #484
+
+/// SPEC-0015 decision D12 and R13: the one rounding keeps as many decimal places as fit a
+/// mantissa of at most 2^96 − 1. The exact value 2^96 / 10^28 = 7.9228162514264337593543950336
+/// needs the mantissa 2^96 at 28 places, one more than fits, so it is rounded at 27 places,
+/// half to even: 7.922816251426433759354395034 (Python `decimal` at 60 digits). Returning
+/// "beyond the range" for it would refuse a value that a decimal holds.
+#[test]
+fn d12_a_mantissa_of_2_to_the_96_drops_one_place_and_stays_in_range() {
+    let two_to_96 = Exact::of(Decimal::MAX).add(&Exact::one());
+    let ten_to_28 = Exact::of(dec("10000000000000000000000000000"));
+    let value = two_to_96.div(&ten_to_28).unwrap();
+    assert_eq!(
+        value.round(),
+        Rounded::Value(dec("7.922816251426433759354395034"))
+    );
+    assert_eq!(
+        value.neg().round(),
+        Rounded::Value(dec("-7.922816251426433759354395034"))
+    );
+}
+
+/// SPEC-0007 decision D30: a rounding to `places` keeps a mantissa of exactly 2^96 − 1, the
+/// largest that fits, at that scale: (2^96 − 1) / 10 at one place is
+/// 7922816251426433759354395033.5, a decimal. A rounded value whose digits do not fit even
+/// at 0 places is beyond the range, `None`: 10^29 at 0 places.
+#[test]
+fn d30_round_to_keeps_the_largest_mantissa_and_refuses_beyond_it_at_zero_places() {
+    let max_over_ten = Exact::of(Decimal::MAX).div(&Exact::of(dec("10"))).unwrap();
+    assert_eq!(
+        max_over_ten.round_to(1, Tie::HalfEven),
+        Some(dec("7922816251426433759354395033.5"))
+    );
+    assert_eq!(
+        max_over_ten.round_to(1, Tie::HalfUp),
+        Some(dec("7922816251426433759354395033.5"))
+    );
+    let ten_to_29 = Exact::of(dec("10000000000000000000000000000")).mul(&Exact::of(dec("10")));
+    assert_eq!(ten_to_29.round_to(0, Tie::HalfEven), None);
+    assert_eq!(ten_to_29.round_to(0, Tie::HalfUp), None);
+}
+
+/// SPEC-0015 decision D13, the fixed method of `wide::ln`: the argument is written
+/// `x = 2^k × m` with `m` from 2/3 (included) to 4/3 (excluded) and `ln x = k ln 2 + ln m`,
+/// the two parts each held at the working width and added once. So for every `m` of that
+/// interval the value held for `ln(2^k × m)` is, bit for bit, the value held for `ln(2^k)`
+/// plus the value held for `ln m`; and `4/3`, outside it, is reduced to `2^(k + 1) × 2/3`.
+/// The ends 2/3 and 4/3 are the cases a different reduction would treat otherwise: the
+/// same input would give another value in its last bits (constitution I).
+#[test]
+fn d13_the_logarithm_reduces_its_argument_to_two_thirds_included_four_thirds_excluded() {
+    let ratio = |n: &str, d: &str| Exact::of(dec(n)).div(&Exact::of(dec(d))).unwrap();
+    let held = |x: &Exact| wide::ln(x).unwrap().to_exact().unwrap();
+    let ln_sum = |k: i32, m: &Exact| {
+        wide::ln(&power_of_two(k))
+            .unwrap()
+            .add(&wide::ln(m).unwrap())
+            .to_exact()
+            .unwrap()
+    };
+    let two_thirds = ratio("2", "3");
+    let four_thirds = ratio("4", "3");
+    let inside = [
+        two_thirds.clone(),
+        ratio("7", "10"),
+        ratio("99", "100"),
+        ratio("13", "10"),
+    ];
+    for k in [-40, -3, -1, 1, 2, 3, 5, 17, 64] {
+        for m in &inside {
+            let x = power_of_two(k).mul(m);
+            assert_eq!(
+                held(&x).compare(&ln_sum(k, m)),
+                Ordering::Equal,
+                "ln(2^{k} × {m:?})"
+            );
+        }
+        let x = power_of_two(k).mul(&four_thirds);
+        assert_eq!(
+            held(&x).compare(&ln_sum(k + 1, &two_thirds)),
+            Ordering::Equal,
+            "ln(2^{k} × 4/3)"
+        );
+    }
+}
+
+/// SPEC-0015 decision D13: `wide::exp` is within `2^-220` of `e^x` in relative terms for every
+/// `|x| < 2^32`, and only from `2^32` on returns the marker of a value far outside the
+/// range. So `e^(2^31 + 1) / e^(2^31)`, two values held inside that bound, is `e` within one
+/// unit of its last digit: 2.7182818284590452353602874714 or ...4713 (`e` is
+/// 2.71828182845904523536028747135..., Python `decimal` at 60 digits).
+#[test]
+fn d13_the_exponential_holds_its_bound_up_to_two_to_the_32() {
+    let at = |text: &str| wide::exp(&Series::of(&Exact::of(dec(text))));
+    let ratio = at("2147483649").div(&at("2147483648")).unwrap().round();
+    assert!(
+        [
+            Rounded::Value(dec("2.7182818284590452353602874714")),
+            Rounded::Value(dec("2.7182818284590452353602874713")),
+        ]
+        .contains(&ratio),
+        "{ratio:?}"
+    );
+    let ratio = at("-2147483648").div(&at("-2147483649")).unwrap().round();
+    assert!(
+        [
+            Rounded::Value(dec("2.7182818284590452353602874714")),
+            Rounded::Value(dec("2.7182818284590452353602874713")),
+        ]
+        .contains(&ratio),
+        "{ratio:?}"
+    );
+}
+
+/// ADR 0019 P2, the bound of `Bounded` as its documentation derives it: a whole number of at
+/// most 256 bits is exact (0 units, a bound of 251 bits) and one of 257 bits is not bounded;
+/// a decimal carries 1 unit (250 bits); a product adds the units of its operands and 1, so
+/// `x^8` by binary powering carries 31 (bit length 5, 246 bits); a difference that cancels
+/// carries `(a + b) × 2^(E − r + 4) + 1` units. With `a = 1.5^8 = 25.62890625`, held exactly,
+/// and `b = 25.62890525` (1 unit), the difference 0.000001 has `E = −251` and `r = −275`:
+/// `32 × 2^28 + 1` units, bit length 34, a bound of 217 bits, which decides its rounding.
+#[test]
+fn adr0019_the_error_bound_of_the_fixed_width_follows_its_documented_count() {
+    let top = Wide::from_u64(1).shl(255).add(&Wide::from_u64(12345));
+    assert_eq!(top.bit_len(), 256);
+    assert_eq!(Bounded::whole(false, &top).error_bits(), Some(251));
+    assert_eq!(Bounded::whole(true, &top).error_bits(), Some(251));
+    let over = Wide::from_u64(1).shl(256);
+    assert_eq!(Bounded::whole(false, &over).error_bits(), None);
+    assert_eq!(Bounded::whole(false, &over).round(), None);
+
+    assert_eq!(
+        <Bounded as Rational>::of(dec("0.1")).error_bits(),
+        Some(250)
+    );
+    let a = <Bounded as Rational>::of(dec("1.5")).powi(8);
+    assert_eq!(a.error_bits(), Some(246));
+    let b = <Bounded as Rational>::of(dec("25.62890525"));
+    let difference = a.sub(&b);
+    assert_eq!(difference.error_bits(), Some(217));
+    assert_eq!(difference.round(), Some(Rounded::Value(dec("0.000001"))));
+}
+
+/// ADR 0019 P2, the invariant of `Bounded`: a value of zero is held only when the exact value
+/// is zero, and a product with an exact zero is an exact zero, whose rounding the fixed width
+/// decides: 0.
+#[test]
+fn adr0019_a_product_with_an_exact_zero_is_an_exact_zero() {
+    let zero = <Bounded as Rational>::of(Decimal::ZERO);
+    let x = <Bounded as Rational>::of(dec("1.1"));
+    for product in [zero.mul(&x), x.mul(&zero), zero.mul(&zero)] {
+        assert_eq!(product.error_bits(), Some(251));
+        assert_eq!(product.round(), Some(Rounded::Value(Decimal::ZERO)));
     }
 }
