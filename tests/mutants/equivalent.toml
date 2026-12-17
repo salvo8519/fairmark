@@ -194,3 +194,11 @@ mutation = "replace + with * in Wide::isqrt"
 line = 758
 reason = "one Newton step fewer only when floor(L / 2) + 1 is a power of two, L the bit length; the mutant still runs the K steps with 2^K - 1 >= floor(L / 2), and with x0 = 2^ceil(L / 2) the relative error e_k = x_k / r - 1 of the real iteration obeys e_(k+1) <= e_k^2 / 2, so the error after K steps is at most 2 r (e_0 / 2)^(2^K): for an even L, r < 2^(L / 2) <= 2^(2^K - 1) and it is below 1; for an odd L = 2c - 1 at 2^K = c, with u = 2^c / r in (sqrt 2, 2], the bound is (2 / u) (u - 1)^c, below 1 for u < 2 and 1 at u = 2, where r = 2^(c - 1) is a whole number; the integer iterates are at least s and at most the real ones, so the last iterate is s or s + 1 and the final correction returns s (exhaustive check up to 2^20 and the edges of the affected lengths to 2047 bits) (approved by the maintainer on 2026-12-17)"
 reviewer = "salvo8519"
+
+[[equivalent]]
+file = "crates/fairmark-core/src/present_value/arithmetic.rs"
+function = "<impl std::fmt::Debug for CompoundingFactor>::fmt"
+mutation = "replace <impl std::fmt::Debug for CompoundingFactor>::fmt -> std::fmt::Result with Ok(Default::default())"
+line = 371
+reason = "the Debug text of a compounding factor is written only in the messages of failed test assertions: no result, explain step, convention, warning or error of the engine formats a factor with Debug, and the type is pub(crate), so no caller outside the crate can (approved by the maintainer on 2026-12-17)"
+reviewer = "salvo8519"
