@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: 3de5f360a4cf
+source_hash: 0e8ecb183b0f
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -9,9 +9,11 @@ di output per ogni versione dei metodi, e la versione 1 della busta (envelope) d
 Dopo di essa tre modifiche del contratto sono state raccolte in un'unica finestra, così che un
 client migri una sola volta: `null` letto come "non fornito" con un'unica grammatica dei
 numeri, un unico catalogo dei codici di errore e di avvertenza, e il contratto del bilancio di
-`statements.reorganise` versione 3.
+`statements.reorganise` versione 3. Una quarta modifica, la
+[precisione dei valori attuali e delle potenze](#precisione-dei-valori-attuali-e-delle-potenze),
+sposta le ultime cifre dei metodi che attualizzano o capitalizzano.
 
-Nessun numero calcolato cambia. Gli stessi valori, forniti in una forma che entrambe le versioni
+A parte quelle ultime cifre, nessun numero calcolato cambia. Gli stessi valori, forniti in una forma che entrambe le versioni
 accettano, danno lo stesso `value` in entrambe le versioni. Cambiano ciò che un input può
 contenere, il modo in cui il risultato descrive sé stesso e la struttura di
 `statements.reorganise`.
@@ -32,23 +34,32 @@ le modifiche della finestra. Gli snapshot precedenti restano in `schemas/`, elen
 | `coc.beta_peers`, `coc.beta_relever`, `coc.cost_of_debt`, `coc.cost_of_equity`, `coc.wacc` | 1 | 2 | modificato | invariato |
 | `dates.schedule` | 1 | 1 | invariato | invariato |
 | `dates.year_fraction` | 1 | 1 | invariato | invariato |
-| `dcf.fcfe` | 1 | 2 | modificato | invariato |
-| `dcf.fcff` | 3 | 4 | modificato | invariato |
+| `dcf.fcfe` | 1 | 3 | modificato | modificato (`discount_factor` di un periodo può essere `null`) |
+| `dcf.fcff` | 3 | 5 | modificato | modificato (`discount_factor` di un periodo può essere `null`) |
 | `dcf.free_cash_flows` | 2 | 3 | modificato | invariato |
-| `loans.amortisation_schedule`, `loans.instalment`, `loans.number_of_instalments` | 1 | 2 | modificato | invariato |
-| `rates.convert`, `rates.real_nominal` | 1 | 2 | modificato | invariato |
-| `ratios.capital_structure`, `ratios.covenants`, `ratios.debt_service`, `ratios.liquidity`, `ratios.profitability`, `ratios.working_capital` | 3 | 4 | modificato | invariato |
-| `series.project` | 1 | 2 | modificato | invariato |
+| `loans.amortisation_schedule`, `loans.instalment`, `loans.number_of_instalments` | 1 | 3 | modificato | invariato |
+| `rates.convert` | 1 | 3 | modificato | modificato (`annual_growth_factor` può essere `null`) |
+| `rates.real_nominal` | 1 | 2 | modificato | invariato |
+| `ratios.capital_structure`, `ratios.covenants`, `ratios.liquidity`, `ratios.profitability`, `ratios.working_capital` | 3 | 4 | modificato | invariato |
+| `ratios.debt_service` | 3 | 5 | modificato | invariato |
+| `series.project` | 1 | 3 | modificato | invariato |
 | `statements.reorganise` | 2 | 3 | modificato (modifica incompatibile) | modificato (modifica incompatibile) |
-| `tv.compare` | 2 | 3 | modificato | invariato |
-| `tv.exit_multiple`, `tv.gordon`, `tv.h_model`, `tv.limited_horizon`, `tv.liquidation`, `tv.normalised_income`, `tv.value_driver` | 1 | 2 | modificato | invariato |
-| `tvm.annuity`, `tvm.future_value`, `tvm.mirr`, `tvm.perpetuity`, `tvm.present_value`, `tvm.xnpv` | 1 | 2 | modificato | invariato |
-| `tvm.irr` | 3 | 4 | modificato | invariato |
-| `tvm.npv`, `tvm.xirr` | 2 | 3 | modificato | invariato |
+| `tv.compare` | 2 | 4 | modificato | invariato |
+| `tv.exit_multiple`, `tv.gordon`, `tv.h_model`, `tv.liquidation`, `tv.normalised_income`, `tv.value_driver` | 1 | 2 | modificato | invariato |
+| `tv.limited_horizon` | 1 | 3 | modificato | invariato |
+| `tvm.annuity` | 1 | 3 | modificato | modificato (`future_value` può essere `null`) |
+| `tvm.future_value`, `tvm.mirr` | 1 | 3 | modificato | invariato |
+| `tvm.perpetuity` | 1 | 2 | modificato | invariato |
+| `tvm.present_value` | 1 | 3 | modificato | modificato (gli elementi di `discount_factors` possono essere `null`) |
+| `tvm.xnpv` | 1 | 3 | modificato | modificato (`discount_factor` di un flusso può essere `null`) |
+| `tvm.irr` | 3 | 5 | modificato | invariato |
+| `tvm.npv`, `tvm.xirr` | 2 | 4 | modificato | invariato |
 | Busta (envelope) del risultato | 1 | 2 | non applicabile | modificato |
 | Schema del catalogo dei codici, `schemas/codes/v1.json` | nessuna | 1 | non applicabile | nuovo |
 
-La modifica dell'input di ogni metodo salvo `statements.reorganise` amplia ciò che lo schema
+I diciotto metodi che attualizzano o capitalizzano hanno ricevuto due versioni nella finestra:
+una per le modifiche del contratto e una per la precisione dei valori attuali e delle potenze. La
+modifica dell'input di ogni metodo salvo `statements.reorganise` amplia ciò che lo schema
 accetta: un input valido nella versione precedente è valido nella nuova e dà lo stesso valore.
 `dates.schedule` e `dates.year_fraction` non hanno campi decimali, e i campi facoltativi di
 `dates.schedule` ammettevano già `null`, quindi mantengono la versione 1.
@@ -189,6 +200,52 @@ la 0.1.0-alpha.1 dava per lo stesso input; i suoi valori no.
 letto nel formato standard. Un risultato di un'analisi o di `statements.reorganise` salvato con
 la 0.1.0-alpha.1 non si verifica con le nuove versioni, perché il suo hash, e per il bilancio la
 struttura del suo input, sono cambiati: verificarlo con la release che lo ha prodotto.
+
+## Precisione dei valori attuali e delle potenze
+
+Ogni valore attuale, fattore di sconto, fattore di capitalizzazione, fattore di rendita e valore
+futuro è ora un'unica espressione degli input, calcolata in modo esatto e arrotondata una sola
+volta ([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)). I
+metodi che attualizzano o capitalizzano passano per questo a una nuova versione: `tvm.npv`,
+`tvm.present_value`, `tvm.xnpv`, `tvm.irr`, `tvm.xirr`, `tvm.mirr`, `tvm.annuity`,
+`tvm.future_value`, `tv.limited_horizon`, `tv.compare`, `dcf.fcff`, `dcf.fcfe`,
+`ratios.debt_service`, `loans.instalment`, `loans.amortisation_schedule`,
+`loans.number_of_instalments`, `rates.convert` e `series.project`.
+
+- **Ultime cifre.** I risultati possono cambiare nelle ultime cifre decimali, verso il valore
+  esatto: su orizzonti lunghi, con tassi negativi, con un tasso vicino alla crescita di una
+  rendita, con tempi frazionari e con capitalizzazione continua. Un valore che era esatto resta
+  uguale. I casi di riferimento di ogni metodo rientrano nella loro tolleranza.
+- **I risultati che rientrano nell'intervallo sono restituiti.** Un risultato all'interno
+  dell'intervallo dei decimali è restituito anche quando una potenza o un prodotto intermedio non
+  vi rientra, e un valore attuale sotto la precisione dei decimali è 0 con un passaggio di
+  explain, anche con capitalizzazione continua, invece di `FM-E008`.
+- **Tassi vicini al loro limite.** Un tasso è verificato rispetto al suo dominio sul tasso così
+  come fornito ($r > -m$ con $m$ periodi di capitalizzazione all'anno), quindi un tasso appena
+  superiore a $-m$ non è più rifiutato con `FM-E003`. L'algoritmo di `tvm.xirr` accetta ogni
+  iterata all'interno di quel dominio, quindi può trovare un tasso tra $-m$ e −1. Un tasso
+  all'interno del suo dominio che un decimale non può contenere è `FM-E008` sul tasso.
+- **Output che possono essere `null`.** `future_value` di `tvm.annuity`, `annual_growth_factor`
+  di `rates.convert` (stessa capitalizzazione dai due lati), gli elementi di `discount_factors` di
+  `tvm.present_value`, `discount_factor` di un flusso di `tvm.xnpv` e di un periodo di `dcf.fcff`
+  e `dcf.fcfe` sono `null` quando il loro valore supera l'intervallo dei decimali, con una voce di
+  `diagnostics.not_computed` con il codice di motivo `out_of_range`. Una voce di questo tipo
+  riporta anche `inputs_to_change_pointers`, gli input la cui modifica riporta il valore
+  nell'intervallo; una voce con un altro codice di motivo non ha questa chiave. Entrambe sono
+  modifiche additive della versione 2 dell'envelope.
+- **Gli errori indicano il campo da modificare.** Un `FM-E008` di questi metodi ha `reason`
+  `range`, un `pointer` sull'input che determina il valore, gli altri input in `pointers`, il
+  limite in `expected` e un `fix` (vedi [codici di errore](errors.md)).
+- **L'explain** mostra ogni valore attuale come la divisione eseguita, e l'explain di una curva
+  di tassi diversi è una catena di crescite cumulate
+  ([l'explain di una curva](../concepts/audit-trail.md#lexplain-di-una-curva)).
+  `meta.arithmetic` dichiara l'aritmetica usata.
+
+Che cosa modificare: un client che legge uno degli output sopra elencati accetta `null` e legge
+la voce di `not_computed`. Un client che salva i risultati di questi metodi per confrontarli in
+seguito li salva di nuovo una volta. Un risultato di questi metodi salvato con la 0.1.0-alpha.1
+le cui ultime cifre sono cambiate non si verifica con `fairmark verify` rispetto alle nuove
+versioni: verificarlo con la release che lo ha prodotto.
 
 ## `statements.reorganise` versione 3
 

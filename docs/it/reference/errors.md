@@ -1,6 +1,6 @@
 ---
 source: reference/errors.md
-source_hash: 53956351c69b
+source_hash: 342a24b9f2fe
 ---
 # Codici di errore
 
@@ -42,7 +42,7 @@ Una chiamata rifiutata restituisce `{"error": <report>}` (ADR 0014 G5):
 | --- | --- |
 | `code` | Il codice stabile della tabella sotto. |
 | `message` | Che cosa non va e, quando è noto, come correggerlo, in inglese. Lo stesso testo di prima che il report avesse gli altri campi. |
-| `pointer` | JSON Pointer del campo da correggere, sempre dalla radice dell'input inviato (dentro un'analisi, sotto `/base_input`); `""` (il pointer vuoto) per l'input nel suo insieme, per esempio un input che non è un oggetto. È `null` solo per un testo che non è JSON (`reason` `syntax`, il messaggio indica riga e colonna), per un errore sollevato durante il calcolo che nessun singolo campo causa (per esempio `FM-E005`, `FM-E008`, `FM-E012`, o un `FM-E026` il cui messaggio indica solo voci considerate pari a zero per default), per `FM-E027`, che indica i suoi input in `missing_any_of`, e per `FM-E007` quando l'id del metodo non fa parte dell'input (l'argomento del metodo della CLI, di `fairmark.run` o di una chiamata di tool; dentro un'analisi è `/method`). |
+| `pointer` | JSON Pointer del campo da correggere, sempre dalla radice dell'input inviato (dentro un'analisi, sotto `/base_input`); `""` (il pointer vuoto) per l'input nel suo insieme, per esempio un input che non è un oggetto. È `null` solo per un testo che non è JSON (`reason` `syntax`, il messaggio indica riga e colonna), per un errore sollevato durante il calcolo che nessun singolo campo causa (per esempio `FM-E005`, un `FM-E008` di un valore oltre l'intervallo in un metodo che non lo localizza (elencati sotto "Un valore oltre l'intervallo dei decimali"), `FM-E012`, o un `FM-E026` il cui messaggio indica solo voci considerate pari a zero per default), per `FM-E027`, che indica i suoi input in `missing_any_of`, e per `FM-E007` quando l'id del metodo non fa parte dell'input (l'argomento del metodo della CLI, di `fairmark.run` o di una chiamata di tool; dentro un'analisi è `/method`). |
 | `pointers` | Tutti i campi di una relazione: i due lati di una quadratura `FM-E026`, i due campi di un conflitto, un valore e il campo da cui dipende il suo dominio (un `/rate` nominale e il suo `/compounding`, se indicato, o `/from`, una tecnica di un'altra base e `/basis`, `metric_value` e `metric` di un multiplo di uscita), un campo mancante e la chiave scritta male che lo rappresenta; vuoto quando l'errore riguarda un solo campo. Ogni campo indicato da `pointer` e `pointers` è nell'input inviato, oppure è un campo da indicare (`reason` `missing` o `requires`, per esempio `/inflation` di `FM-E024`), definito dallo schema di input; una voce `requires` è collocata su un campo inviato. Un campo lasciato al suo default (un `compounding`, `timing`, `terminal` o un campo dei termini non indicato, una voce del bilancio considerata pari a zero) non è mai indicato, anche se il messaggio può dire quale default è stato usato, e un conflitto indica solo i campi presenti. |
 | `reason` | Il sottotipo dell'errore (valori sotto), che distingue le condizioni che condividono un codice, soprattutto `FM-E001`; `null` quando il codice ha un solo significato. |
 | `expected` | Una lista di stringhe. Quando i valori ammessi formano un elenco chiuso, i valori letterali: i valori di un'enumerazione (`reason` `enum`, e gli id dei metodi di `FM-E007`), i campi che un oggetto accetta (`unknown_field`, compreso il tag di un oggetto etichettato internamente), le chiavi di una scelta scritta come oggetto con una sola chiave (`length`, `unknown_field`). Altrimenti brevi descrizioni della forma ammessa in parole semplici, per esempio `"an amount greater than 0"` o `"a whole number of 0 or more"`, mai il nome di un tipo Rust. Vuota quando non sono noti. Quando anche il messaggio cita i valori ammessi, l'elenco completo è `expected`, non il messaggio. |
@@ -209,15 +209,181 @@ compatto, `{"code", "message"}`, che fa parte dell'output dei metodi di analisi.
 | `requires` | Un campo è indicato senza il campo che gli serve (flussi di cassa e tassi di attualizzazione in termini diversi senza inflazione attesa), o non è usato dalla scelta fatta | `FM-E001`, `FM-E020`, `FM-E022`, `FM-E024`, `FM-E025` |
 | `sign` | Un importo con il segno sbagliato per il suo campo | `FM-E001`, `FM-E006` |
 | `blank` | Un testo che deve dire qualcosa è vuoto o fatto di soli spazi | `FM-E001` |
-| `range` | Un numero fuori dal dominio del suo campo | `FM-E001`, `FM-E003`, `FM-E004`, `FM-E009`, `FM-E010`, `FM-E018`, da `FM-E020` a `FM-E023` |
+| `range` | Un numero fuori dal dominio del suo campo, oppure un tasso all'interno del suo dominio che un decimale non può contenere (`FM-E008`) | `FM-E001`, `FM-E003`, `FM-E004`, `FM-E008`, `FM-E009`, `FM-E010`, `FM-E018`, da `FM-E020` a `FM-E023` |
 | `length` | Una lista con un numero sbagliato di voci (vuota, troppo lunga, non una voce per periodo o per esercizio), o una scelta scritta come oggetto senza chiavi o con due | `FM-E001`, `FM-E002`, `FM-E025` |
 | `reconcile` | I due lati di una relazione che devono coincidere differiscono | `FM-E026` |
 
 I valori si aggiungono, non si rinominano né si rimuovono: un client accetta un valore che non
 conosce. I codici sollevati durante il calcolo (`FM-E005`, `FM-E008`, da `FM-E011` a
-`FM-E014`) hanno `reason` `null`, come `FM-E015` e `FM-E016`, che hanno un solo significato
-ciascuno; `FM-E015` indica comunque il campo che contiene il pointer dell'analisi
-(`/variable`, `/output`, `/outputs/k`, il `pointer` di una modifica).
+`FM-E014`) hanno `reason` `null`, salvo un `FM-E008` localizzato su un input (sotto), come
+`FM-E015` e `FM-E016`, che hanno un solo significato ciascuno; `FM-E015` indica comunque il campo
+che contiene il pointer dell'analisi (`/variable`, `/output`, `/outputs/k`, il `pointer` di una
+modifica).
+
+**Un tasso che un decimale non può contenere (`FM-E008` sul tasso).** Un tasso all'interno del
+suo dominio può comunque essere troppo vicino al suo limite per un decimale, che contiene 28 cifre
+decimali, oppure così grande che la sua crescita su un anno supera il decimale più grande.
+Quattro condizioni danno un `FM-E008` con `reason` `range`, `pointer` il tasso fornito e il suo
+campo di capitalizzazione (`/from`, `/compounding`) in `pointers` quando è stato fornito;
+`expected` e `fix` indicano il tasso accettato:
+
+- la base di un tasso a capitalizzazione composta: con m periodi di capitalizzazione all'anno il
+  tasso è maggiore di -m, come richiede il suo dominio, ma `1 + rate / m` si arrotonda a 0 (un
+  tasso entro circa m × 10^-28 da -m). `expected` è `a rate whose base 1 + rate / m is at least
+  10^-28`. Non è mai l'`FM-E003` di un tasso fuori dal suo dominio, perché il tasso non lo è;
+- la base di un tasso per periodo così grande che `1 + rate / m` supera il decimale più grande,
+  per esempio un tasso di 79228162514264337593543950335. `expected` è `a rate
+  whose base 1 + rate is at most about 7.9 × 10^28` (`1 + rate / m` con m periodi di
+  capitalizzazione all'anno), e il fix chiede di ridurre il tasso e di verificare che sia una
+  frazione decimale. Ogni metodo che verifica un tasso per periodo lo segnala sul proprio campo
+  del tasso (`/rate`, `/period_rates/k`, `/finance_rate`, `/debt_schedule/discount_rate`,
+  `/periodic_rate`);
+- la crescita su un anno di un tasso dato a una conversione (`rates.convert`, la forma (a) del
+  tasso dei finanziamenti) è 0 come decimale: arrotondata a 0, per esempio un tasso continuo di
+  -66, oppure troppo piccola perché l'esponenziale possa essere valutato, per esempio -100.
+  Nessun tasso equivalente può essere rappresentato: restituirne uno raggiungerebbe il limite del
+  suo dominio solo per effetto della precisione finita. `expected` è `a rate whose growth over
+  one year is at least 10^-28`; una crescita di 10^-28 o superiore viene convertita (un tasso
+  continuo di -65). I finanziamenti non restituiscono mai `FM-E012` in questo caso;
+- la crescita su un anno di un tasso dato a una conversione supera l'intervallo dei decimali,
+  circa 7,9 × 10^28: un tasso continuo superiore a ln(7,9 × 10^28), circa 66,54, oppure un tasso
+  mensile superiore a 12 × ((7,9 × 10^28)^(1/12) − 1), circa 3060. `expected` indica il tasso più
+  alto con la stessa capitalizzazione che viene convertito, calcolato dal motore, per esempio
+  `a rate of at most 66.542129333754749704054283659, whose growth over one year is at most
+  about 7.9 × 10^28`; il fix indica la crescita, `e^rate` o `(1 + rate / m)^m`, e il limite che
+  essa pone al tasso.
+
+```json
+{"code": "FM-E008",
+ "message": "`/rate` is -66 with continuous compounding: its growth over one year is smaller than a decimal can hold (28 decimal places), so the equivalent rate with monthly compounding would reach the bound of its domain only through the finite precision",
+ "pointer": "/rate", "pointers": ["/rate", "/from"], "reason": "range",
+ "expected": ["a rate whose growth over one year is at least 10^-28"],
+ "fix": "raise the rate `/rate` until its growth over one year, e^rate, is at least 10^-28: for this rate no equivalent rate with monthly compounding can be represented"}
+```
+
+**Un risultato oltre l'intervallo dei decimali (`FM-E008` su `/periods`).** Un risultato di
+`tvm.annuity` (il suo valore attuale o il suo fattore), di `tvm.future_value` o di
+`tv.limited_horizon` il cui valore supera il decimale più grande, circa 7,9 × 10^28, è rifiutato
+per la propria dimensione: ogni risultato è un'unica espressione degli input, calcolata in modo
+esatto e arrotondata una sola volta, quindi una potenza o un prodotto intermedio non causa mai il
+rifiuto. L'errore ha `reason` `range`, `pointer` `/periods`, gli altri input forniti che ne
+determinano la dimensione in `pointers` (`/rate`, `/growth`, `/payment`, `/present_value`,
+`/flow`, `/residual_value`, secondo il metodo e secondo come determinano il valore rifiutato; un
+campo lasciato al valore predefinito non è indicato), `expected` `a result of at most about
+7.9 × 10^28 in absolute value`, e un `fix` che indica quei campi. In `tv.limited_horizon` il
+valore dei flussi e il suo fattore di rendita indicano `/rate`, `/growth` e `/flow`, il fattore
+di sconto da N + n a N indica `/rate`, il valore residuo riportato in N indica `/rate` e
+`/residual_value`, e il valore terminale li indica tutti. Il valore futuro di `tvm.annuity` non è
+rifiutato: oltre l'intervallo è `null` ed è elencato in `diagnostics.not_computed` con il codice
+di motivo `out_of_range` (concetti, tracciabilità del calcolo).
+
+```json
+{"code": "FM-E008",
+ "message": "arithmetic overflow while computing the result: it exceeds the decimal range, about 7.9 × 10^28",
+ "pointer": "/periods", "pointers": ["/periods", "/rate", "/present_value"], "reason": "range",
+ "expected": ["a result of at most about 7.9 × 10^28 in absolute value"],
+ "fix": "change `/periods` or `/rate` or `/present_value`: the result must stay within the decimal range"}
+```
+
+In `tvm.present_value` l'errore è localizzato sul flusso il cui valore attuale supera il decimale
+più grande, `/cash_flows/k`, oppure su `/cash_flows` quando è la somma dei valori attuali a
+superarlo, con il campo del tasso in `pointers` (`/rate`, oppure `/period_rates`, poiché ogni
+tasso fino al flusso determina il suo fattore), lo stesso `expected` e un `fix` che li indica. Un
+fattore di sconto oltre l'intervallo (una crescita cumulata inferiore a circa 1,26 × 10^-29) non
+è rifiutato quando il valore attuale del suo flusso rientra nell'intervallo: il fattore è `null`,
+elencato in `diagnostics.not_computed` con il codice di motivo `out_of_range` e il campo del
+tasso in `inputs_to_change_pointers`, e i valori attuali sono restituiti.
+
+**Un valore oltre l'intervallo dei decimali (`FM-E008` sull'input che lo determina).** I metodi
+seguenti, insieme a quelli dei paragrafi precedenti, localizzano un valore oltre l'intervallo dei
+decimali: un importo è rifiutato sull'input che lo determina, con gli altri input forniti che ne
+determinano la dimensione in `pointers`, `expected` `a result of at most about 7.9 × 10^28 in
+absolute value` e un `fix` che indica ogni campo; un fattore di sconto, un indice o una crescita
+effettiva che può essere omesso non è rifiutato ma restituito come `null`, elencato in
+`diagnostics.not_computed` con il codice di motivo `out_of_range` e i suoi input in
+`inputs_to_change_pointers`, con una riga di `explain.conventions` che li conta. Un campo
+lasciato al valore predefinito non è mai indicato.
+
+- `dcf.fcff` e `dcf.fcfe`: il valore attuale di un flusso indica prima il tasso di
+  attualizzazione fornito (`/wacc`, `/cost_of_equity`, oppure la lista `/wacc_per_period`,
+  `/cost_of_equity_per_period`), poi l'input del flusso (`/stages/i/flows/j`,
+  `/stages/i/lines/j`, oppure `/stages/i` per un flusso proiettato); il valore attuale dei flussi
+  espliciti, il value of operations (o il valore attuale dei FCFE e il valore terminale),
+  l'enterprise value e l'equity value indicano il tasso di attualizzazione, `/stages`, il valore
+  terminale quando è incluso (`/terminal/<technique>` o `/terminal/given/value`) e le voci del
+  bridge fornite che sommano (`/non_operating_assets`, `/net_financial_position`,
+  `/debt_like_items`, `/non_controlling_interests`); il valore attuale del valore terminale
+  indica il tasso di attualizzazione e il valore terminale. Un valore terminale di una tecnica
+  oltre l'intervallo indica il tasso terminale (quando la tecnica ne usa uno), poi i campi che la
+  tecnica indica, riportati alla loro posizione nell'input del DCF
+  (`/terminal/tv.limited_horizon/periods`), oppure la tecnica e l'ultimo flusso esplicito che fa
+  crescere. Un flusso proiettato indica il suo stage e `/base_flow`; un flusso costruito dalle
+  voci indica `/stages/i/lines`; un totale del bridge indica le sue voci; un tasso convertito con
+  la relazione di Fisher esatta indica il tasso e l'inflazione. Un fattore di sconto di un
+  periodo (`/value/periods/k/discount_factor`) o del valore terminale
+  (`/value/terminal/discount_factor`) oltre l'intervallo mentre il valore attuale vi rientra è
+  `null`, con il tasso di attualizzazione in `inputs_to_change_pointers`.
+- `loans.instalment` e `loans.amortisation_schedule`: una rata, una riga del piano o un totale
+  oltre l'intervallo è localizzato su `/principal`, con i campi del tasso,
+  `/number_of_instalments` e `/balloon_amount` (quando fornito) in `pointers`. In un piano con
+  `rounding`, quando lo stesso piano senza arrotondamento rientra nell'intervallo, l'errore è
+  localizzato su `/rounding`: un importo ordinario arrotondato sposta il debito residuo del suo
+  errore di arrotondamento, capitalizzato a ogni periodo. `loans.number_of_instalments` localizza
+  il capitale un periodo prima della prima rata su `/principal` (con i campi del tasso e
+  `/timing`); un numero esatto di periodi oltre l'intervallo corrisponde al rifiuto di più di
+  10000 rate (`FM-E001` su `/instalment`).
+- `tvm.npv`, `tvm.xnpv` e `tvm.mirr`: il valore attuale o il valore in t = n di un flusso indica
+  il flusso (`/cash_flows/k`, `/cash_flows/k/amount`), una somma indica `/cash_flows`, ciascuno
+  con il tasso che lo determina; il tasso di `tvm.mirr` oltre l'intervallo indica `/cash_flows` e
+  entrambi i tassi. Un fattore di sconto di `tvm.xnpv` oltre l'intervallo mentre il valore
+  attuale vi rientra è `null` (`/value/flows/k/discount_factor`). `tvm.xirr` localizza la somma
+  dei flussi di una stessa data su `/cash_flows`, con `/day_count` quando fornito, `expected`
+  `flows of one time whose sum is at most about 7.9 × 10^28 in absolute value`. `tvm.irr` e
+  `tvm.xirr` localizzano il valore attuale netto (l'XNPV per `tvm.xirr`) della loro bisezione e
+  della verifica al tasso trovato su `/cash_flows`, `expected` `flows whose net present value at
+  the rates searched is at most about 7.9 × 10^28 in absolute value` (non osservato su input con
+  seme fisso: la griglia e il metodo di Newton saltano un tasso che non possono valutare).
+  `tvm.perpetuity` localizza il suo valore su `/payment`, con `/rate` e `/growth` quando forniti.
+- `ratios.debt_service`: un valore attuale dei CFADS indica il suo periodo e il tasso di
+  attualizzazione, la loro somma `/debt_schedule/periods`, la somma con la riserva
+  `/debt_schedule/reserve_balance`, la posizione finanziaria netta il suo stato patrimoniale; un
+  indice oltre l'intervallo (un denominatore troppo piccolo) è `null` con numeratore e
+  denominatore in `inputs_to_change_pointers`.
+- `series.project`: un valore indica `/base_value`, la crescita indicata e `/timeline`; una
+  crescita per periodo di un periodo più lungo di un anno indica la crescita indicata,
+  `/growth_basis` e `/timeline`; un passo lineare indica `/growth/linear`; una crescita annua
+  effettiva oltre l'intervallo è `null` (`/value/periods/k/effective_annual_growth`).
+- `rates.real_nominal` localizza la relazione di Fisher esatta su `/rate`, con `/inflation`.
+
+Gli altri metodi restituiscono un `FM-E008` senza pointer per un valore oltre l'intervallo, una
+lacuna nota: `coc.*`, `dcf.free_cash_flows`, `ratios.capital_structure`, `ratios.liquidity`,
+`ratios.profitability`, `ratios.working_capital`, `statements.reorganise`, `tv.exit_multiple`,
+`tv.gordon`, `tv.h_model`, `tv.liquidation`, `tv.normalised_income`, `tv.value_driver`, e
+`analysis.goal_seek` con un valore obiettivo al limite dell'intervallo. All'interno del DCF una
+tecnica del valore terminale è localizzata come sopra.
+
+**Una rata costante che non può essere rappresentata (`FM-E008` sul tasso).** In
+`loans.instalment` e `loans.amortisation_schedule` (ammortamento alla francese) la rata divide
+l'importo finanziato per il fattore di rendita del tasso periodico. Un tasso periodico così
+vicino a -100% che il fattore di rendita supera il decimale più grande, per esempio un tasso
+continuo di -65 nella forma (a), il cui tasso periodico è -0.9999999999999999999999999999, dà un
+`FM-E008` con `reason` `range`, `pointer` il campo del tasso fornito (`/rate` nella forma (a),
+`/periodic_rate` nella forma (b)), i campi che determinano il tasso periodico (`/compounding` e
+`/payment_frequency` nella forma (a)) e `/number_of_instalments` in `pointers`, `expected` `a
+periodic rate whose annuity factor is at most about 7.9 × 10^28`, e un `fix` che indica ogni
+campo. La rata non è mai restituita pari a 0. Un balloon il cui valore attuale, il balloon diviso
+per la crescita del tasso periodico sulla durata delle rate, supera il decimale più grande dà la
+stessa segnalazione con `/balloon_amount` per ultimo in `pointers`, `expected` `a present value of
+the balloon amount of at most about 7.9 × 10^28`, e un `fix` che chiede di aumentare il tasso
+periodico o di ridurre `/number_of_instalments` o `/balloon_amount`.
+
+```json
+{"code": "FM-E008",
+ "message": "arithmetic overflow while computing the annuity factor of the level instalment: at this periodic rate it exceeds the decimal range, about 7.9 × 10^28",
+ "pointer": "/rate", "pointers": ["/rate", "/compounding", "/payment_frequency", "/number_of_instalments"], "reason": "range",
+ "expected": ["a periodic rate whose annuity factor is at most about 7.9 × 10^28"],
+ "fix": "raise the periodic rate (change `/rate` or `/compounding` or `/payment_frequency`), or reduce `/number_of_instalments`: at this rate the annuity factor of the instalments exceeds the decimal range"}
+```
 
 ## Il catalogo dei codici
 
