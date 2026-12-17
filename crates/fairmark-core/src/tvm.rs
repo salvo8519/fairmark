@@ -27,18 +27,18 @@ pub const IRR_TOLERANCE: Decimal = Decimal::from_parts(1, 0, 0, false, 18); // 1
 /// Maximum iterations for each solver stage.
 pub const IRR_MAX_ITERATIONS: u32 = 200;
 
-/// `1 / (1 + rate)^t`, a public Rust function: the power is `rates::pow` (exact for a whole
-/// `t`, a series of `wide.rs` otherwise), rates below zero raise the reciprocal of the base so
-/// that no precision is lost, and very long horizons underflow to zero instead of
-/// overflowing. A negative `t` (before the valuation date) gives the compounding factor
-/// (1 + rate)^|t|, or `FM-E008` beyond the decimal range. The methods of `tvm` take their
-/// present values and discount factors from the shared function (`present_value.rs`,
-/// SPEC-0015 R5), never from this one.
+/// `1 / (1 + rate)^t`, a public Rust function: the present value of 1 by the shared function
+/// (`present_value::discount_factor`, ADR 0019 P2), the exact quotient rounded once. A whole
+/// `t` gives the correctly rounded value (class 1), a fractional `t` a value within one unit
+/// of the last representable digit (class 3). A value below the precision (very long
+/// horizons) is 0, its limit. A negative `t` (before the valuation date) gives the
+/// compounding factor (1 + rate)^|t|, or `FM-E008` beyond the decimal range. A rate of −100%
+/// or lower is `FM-E003`. The methods of `tvm` take their present values and discount factors
+/// from the shared function directly (SPEC-0015 R5); this function returns the same number
+/// (decision D29).
 pub fn discount_factor(rate: Decimal, t: Decimal) -> Result<Decimal> {
-    if rate <= -Decimal::ONE {
-        return Err(FairmarkError::RateOutOfRange(rate));
-    }
-    rates::inverse_pow(num::one_plus(rate)?, t)
+    let factor = CompoundingFactor::periodic(rate, t)?;
+    shared::discount_factor(&factor).map(|df| df.value)
 }
 
 /// `FM-E003` naming `field` when `rate` is −100% or lower: the domain of a rate per period,

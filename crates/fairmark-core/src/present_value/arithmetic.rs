@@ -409,6 +409,28 @@ impl Basis {
         self.factor_at(&exact, Time::Ratio(*ratio))
     }
 
+    /// The compounding factor one compounding period after `time` years,
+    /// `(1 + rate / m)^(m × time + 1)`, at the exact time `time + 1/m`: the factor of the
+    /// slope `d/d rate (1 + rate / m)^(−m × time) = −time × (1 + rate / m)^(−m × time − 1)`.
+    /// It is described at that time rounded to a decimal; its value is computed from the
+    /// exact time. `None` under continuous compounding, which has no period.
+    pub(crate) fn factor_one_period_after(
+        &self,
+        time: Decimal,
+    ) -> Option<Result<CompoundingFactor, Refused>> {
+        let BasisKind::Periodic(base) = &self.0 else {
+            return None;
+        };
+        let period =
+            Exact::of(Decimal::ONE).div(&Exact::of(Decimal::from(base.periods_per_year)))?;
+        let later = Exact::of(time).add(&period);
+        let shown = match later.round() {
+            Rounded::Value(t) => t,
+            _ => time,
+        };
+        Some(self.factor_at(&later, Time::Decimal(shown)))
+    }
+
     /// The factor at the exact time `time`, described as `shown`.
     fn factor_at(&self, time: &Exact, shown: Time) -> Result<CompoundingFactor, Refused> {
         let base = match &self.0 {

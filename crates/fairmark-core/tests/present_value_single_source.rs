@@ -5,9 +5,10 @@
 //! Two kinds of test:
 //!
 //! - a source test: outside `present_value.rs` and its submodules, no code of `fairmark-core`
-//!   calls `tvm::discount_factor`, `rates::discount_factor` or `rates::inverse_pow`, except the
-//!   listed exceptions (the helpers themselves, kept as public Rust functions, and the slope
-//!   of a discount factor, which is not a present value);
+//!   calls `tvm::discount_factor` or `rates::discount_factor`, except the listed exceptions.
+//!   Since decision D29 the two helpers, kept as public Rust functions, are themselves the
+//!   shared function (`present_value::discount_factor`), so no exception is needed; the
+//!   search still keeps a present value from being computed from one of them;
 //! - one test per method of R5: the explain step of a present value shows the division, the
 //!   amount divided by its compounding factor with the numbers substituted (R9).
 //!
@@ -23,25 +24,12 @@ use serde_json::{json, Value};
 
 /// The functions that return a rounded discount factor. A call to one of them outside the
 /// shared function is a present value computed elsewhere, or about to be.
-const HELPERS: [&str; 2] = ["discount_factor", "inverse_pow"];
+const HELPERS: [&str; 1] = ["discount_factor"];
 
-/// Functions that may call the helpers, with the file that holds them and the reason.
-const EXCEPTIONS: [(&str, &str, &str); 4] = [
-    (
-        "tvm.rs",
-        "discount_factor",
-        "the helper itself, a public Rust function",
-    ),
-    ("rates.rs", "discount_factor", "the helper itself"),
-    ("rates.rs", "inverse_pow", "the helper itself"),
-    (
-        "rates.rs",
-        "discount_factor_derivative",
-        "the slope of a discount factor, a public Rust function, not a present value; the \
-         solvers of `tvm.irr` and `tvm.xirr` take their slope from the present values since \
-         task T10",
-    ),
-];
+/// Functions that may call the helpers, with the file that holds them and the reason. None
+/// since decision D29: the helpers delegate to the shared function, and `rates::inverse_pow`,
+/// which rounded twice, is removed.
+const EXCEPTIONS: [(&str, &str, &str); 0] = [];
 
 fn source_files(dir: &Path, out: &mut Vec<PathBuf>) {
     let mut entries: Vec<PathBuf> = std::fs::read_dir(dir)
@@ -107,8 +95,7 @@ fn the_call_search_reads_qualified_and_bare_calls() {
         "let df = discount_factor(rate, t)?;",
         "let df = tvm::discount_factor(i, Decimal::from(n))?;",
         ".checked_mul(rates::discount_factor(rate, c, *t)?)",
-        "let df = crate::rates::inverse_pow(one_plus(r)?, n)?;",
-        "inverse_pow(period_base(rate, m)?, num::mul(m, t)?)",
+        "let df = crate::rates::discount_factor(r, c, n)?;",
     ] {
         assert!(HELPERS.iter().any(|h| calls(line, h)), "{line}");
     }
@@ -123,8 +110,8 @@ fn the_call_search_reads_qualified_and_bare_calls() {
         assert!(!HELPERS.iter().any(|h| calls(line, h)), "{line}");
     }
     assert_eq!(
-        declared_function("pub(crate) fn inverse_pow(b: Decimal)"),
-        Some("inverse_pow")
+        declared_function("pub(crate) fn period_base(b: Decimal)"),
+        Some("period_base")
     );
     assert_eq!(
         declared_function("    fn npv_raw(rate: Decimal"),

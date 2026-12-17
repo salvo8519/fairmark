@@ -23,7 +23,7 @@ use crate::explain::Explain;
 use crate::frequency::Frequency;
 use crate::method::Method;
 use crate::num;
-use crate::present_value::{self, CompoundingFactor};
+use crate::present_value::{self, Basis, CompoundingFactor};
 use crate::wide::{self, Exact, Expression, Rational, Rounded, Series};
 
 // The periodic values take their periods a year from the named frequencies of the engine
@@ -197,16 +197,6 @@ pub(crate) fn pow(base: Decimal, exp: Decimal) -> Result<Decimal> {
         .ok_or(FairmarkError::Overflow("power"))
 }
 
-/// `e^(rate × t)`, the product exact and the exponential a series of `wide.rs` (class 3),
-/// rounded once.
-fn exp_of_product(rate: Decimal, t: Decimal) -> Result<Decimal> {
-    let argument = Exact::of(rate).mul(&Exact::of(t));
-    wide::exp(&Series::of(&argument))
-        .round()
-        .value()
-        .ok_or(FairmarkError::Overflow("exponential"))
-}
-
 /// The rate with `per_year` periods a year whose growth over `periods` periods is `growth`:
 /// `per_year × (growth^(1 / periods) − 1)`, for a growth above zero. The root, the
 /// subtraction and the product are carried at the working width of `wide.rs` and rounded
@@ -265,73 +255,32 @@ pub fn growth_factor(rate: Decimal, compounding: Compounding, t: Decimal) -> Res
     growth(rate, compounding, t).map(|(value, _)| value)
 }
 
-/// `base^-e` with full relative precision (audit D1, D2).
-///
-/// A negative `e` (a time before the valuation date) gives `base^|e|` (issue #282): computed
-/// directly when `base >= 1`, `FM-E008` beyond the decimal range; when `base < 1` it is below
-/// one and is computed as `1 / (1/base)^|e|`, the same way as a positive `e` with `base >= 1`,
-/// so both directions keep the same precision and a value below the decimal precision is 0,
-/// its limit, for integer and fractional times alike. When `base >= 1` the growth `base^e` is computed
-/// and inverted; if it overflows, the reciprocal is raised instead and may underflow towards
-/// zero, which is the correct limit. When `base < 1` the reciprocal (greater than one) is
-/// raised directly, so the result keeps all significant digits instead of inverting a tiny
-/// growth factor.
-pub(crate) fn inverse_pow(base: Decimal, e: Decimal) -> Result<Decimal> {
-    if e.is_sign_negative() {
-        if base >= Decimal::ONE {
-            return pow(base, -e);
-        }
-        let inv = Decimal::ONE
-            .checked_div(base)
-            .ok_or(FairmarkError::Overflow("discount factor"))?;
-        return inverse_pow(inv, -e);
-    }
-    let reciprocal = || -> Result<Decimal> {
-        let inv = Decimal::ONE
-            .checked_div(base)
-            .ok_or(FairmarkError::Overflow("discount factor"))?;
-        pow(inv, e)
-    };
-    if base >= Decimal::ONE {
-        match pow(base, e) {
-            // A base of at least 1 to a non-negative power is at least 1, never 0.
-            Ok(g) => Decimal::ONE
-                .checked_div(g)
-                .ok_or(FairmarkError::Overflow("discount factor")),
-            // Growth overflowed: the reciprocal underflows towards zero, the correct limit.
-            _ => match reciprocal() {
-                Err(e) if matches!(e.kind(), FairmarkError::Overflow(_)) => Ok(Decimal::ZERO),
-                other => other,
-            },
-        }
-    } else {
-        reciprocal()
-    }
-}
-
-/// Discount factor `1 / growth_factor`, computed without loss of relative precision.
+/// Discount factor `1 / growth_factor`, the present value of 1 by the shared function
+/// (`present_value::discount_factor`, ADR 0019 P2): the exact quotient rounded once. A whole
+/// exponent `m t` gives the correctly rounded value (class 1); any other exponent, and
+/// continuous compounding, is within one unit of the last representable digit (class 3). A
+/// value below the precision is 0, its limit; a negative `t` (a time before the valuation
+/// date) gives the compounding factor, `FM-E008` beyond the decimal range. The domain of the
+/// rate is checked first (SPEC-0015 R1, R2).
 pub fn discount_factor(rate: Decimal, compounding: Compounding, t: Decimal) -> Result<Decimal> {
-    match compounding.per_year() {
-        Some(m) => inverse_pow(period_base(rate, m)?, num::mul(Decimal::from(m), t)?),
-        None => exp_of_product(-rate, t),
-    }
+    let factor = CompoundingFactor::dated(rate, compounding.per_year(), t)?;
+    present_value::discount_factor(&factor).map(|df| df.value)
 }
 
-/// d(discount factor) / d(rate), used by the rate solvers.
+/// d(discount factor) / d(rate), the slope of [`discount_factor`]:
+/// `−t (1 + rate / m)^(−m t − 1)`, or `−t e^(−rate t)` under continuous compounding, each
+/// the present value of `−t` by the shared function, rounded once (decision D29).
 pub fn discount_factor_derivative(
     rate: Decimal,
     compounding: Compounding,
     t: Decimal,
 ) -> Result<Decimal> {
-    let df = discount_factor(rate, compounding, t)?;
-    let slope = match compounding.per_year() {
-        // d/dr (1 + r/m)^(-m t) = -t (1 + r/m)^(-m t - 1)
-        Some(m) => num::div(-t, period_base(rate, m)?)?,
-        None => -t,
+    let basis = Basis::new(rate, compounding.per_year())?;
+    let factor = match basis.factor_one_period_after(t) {
+        Some(later) => later?,
+        None => basis.factor(t)?,
     };
-    slope
-        .checked_mul(df)
-        .ok_or(FairmarkError::Overflow("discount factor derivative"))
+    present_value::present_value(-t, &factor).map(|pv| pv.value)
 }
 
 /// Rate with compounding `to` that gives the same growth over one year as `rate` with `from`.

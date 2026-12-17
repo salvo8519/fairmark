@@ -634,3 +634,43 @@ fn discount_factor_at_a_negative_time_underflows_to_zero() {
         );
     }
 }
+
+/// The value of the shared present value function for 1 received at period `t` at `rate` per
+/// period, read from `tvm.npv` (flows 0 at t = 0..t − 1, then `amount` at t).
+fn npv_of_one_at(rate: &str, t: usize, amount: &str) -> Decimal {
+    let mut flows = vec![json!("0"); t + 1];
+    flows[t] = json!(amount);
+    let out = run(
+        "tvm.npv",
+        &json!({"rate": rate, "cash_flows": flows}).to_string(),
+    )
+    .unwrap();
+    out["value"]["npv"].as_str().unwrap().parse().unwrap()
+}
+
+/// Code review T19 (S2), decision D29: the public discount factor helpers return the value of
+/// the building block, the present value of 1 rounded once (ADR 0019 P2). At −2% over 100
+/// periods they rounded twice and were up to 271 units of the last place below it.
+#[test]
+fn d29_the_public_discount_factors_are_the_value_of_the_building_block() {
+    use fairmark_core::rates::{self, Compounding};
+    let r: Decimal = "-0.02".parse().unwrap();
+    let t = Decimal::from(100);
+    let shared = npv_of_one_at("-0.02", 100, "1");
+    assert_eq!(fairmark_core::tvm::discount_factor(r, t).unwrap(), shared);
+    assert_eq!(
+        rates::discount_factor(r, Compounding::Annual, t).unwrap(),
+        shared
+    );
+    // Quarterly compounding: (1 − 0.02 / 4)^(−4 × 25) at a rate per period of −0.005.
+    assert_eq!(
+        rates::discount_factor(r, Compounding::Quarterly, Decimal::from(25)).unwrap(),
+        npv_of_one_at("-0.005", 100, "1")
+    );
+    // The slope d/dr (1 + r)^−t = −t (1 + r)^(−t − 1): −100 received one period later,
+    // rounded once.
+    assert_eq!(
+        rates::discount_factor_derivative(r, Compounding::Annual, t).unwrap(),
+        npv_of_one_at("-0.02", 101, "-100")
+    );
+}
