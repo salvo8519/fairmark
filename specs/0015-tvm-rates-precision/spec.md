@@ -1023,6 +1023,12 @@ themselves.
   after. Tests, failing before the change:
   `d33_a_growth_per_period_below_the_precision_is_reported` and
   `d33_a_later_growth_step_below_the_precision_is_reported` in `series.rs`.
+  Outside D33 (orchestrator, 2026-12-17): a growth of the `linear` rule of `series.project`
+  is an interpolation, not a conversion of a stated rate, and can be exactly 0. When its exact
+  value is nonzero and rounds to 0, the step "Stated growth" shows the formula with the numbers
+  substituted and the correctly rounded result, as for every other rounding of the engine at the
+  decimal precision; no further declaration is added, because 0 is then the correctly rounded
+  value and not a limit taken in place of one.
 
 ## Open questions
 Q7 and Q8 were answered on 2026-12-16 by decisions D22 and D23; they are kept below as the
