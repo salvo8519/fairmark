@@ -667,7 +667,8 @@ first by the `test-engineer` and failing, then the code. Each task from T8g on e
   tests of T4, T5 and T7b print on the engine of this branch (`pytest -s`): whole periods and
   the 26,172 reported factors correctly rounded; fractional times, continuous compounding and
   mid period within 0.5 unit; R12 at most 6.14 × 10^-29 of the value (annuity, future value)
-  and 4.8 × 10^-28 (`tv.limited_horizon`). Every Python snippet of the pages was run against
+  and 4.8 × 10^-28 (`tv.limited_horizon`; corrected on 2026-12-17 to 1.0 × 10^-28: the
+  test divided its reference annuity factor at 28 digits and measured its own rounding). Every Python snippet of the pages was run against
   the engine and every shown output equals the engine's text; `tvm-annuity.md` printed the
   wrong convention (`conventions[-1]`), corrected to `conventions[1]`. The English part of
   `docs_sync.py coverage` passes, and both sites build in strict mode

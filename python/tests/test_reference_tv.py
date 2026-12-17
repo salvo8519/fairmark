@@ -182,12 +182,14 @@ def test_ac14_limited_horizon_meets_r12_around_the_direct_sum_rule() -> None:
                 "residual_value": str(residual),
             }
         )["value"]
-        expected = {
-            "terminal_value": total,
-            "flows_value": flows,
-            "annuity_factor": flows / flow,
-        }
         with localcontext(WIDE):
+            # The reference factor is divided at 60 digits: at the default 28 digits the
+            # division itself would round, and the test would measure its own error.
+            expected = {
+                "terminal_value": total,
+                "flows_value": flows,
+                "annuity_factor": flows / flow,
+            }
             for output, exact in expected.items():
                 error = abs(D(value[output]) - exact)
                 checked += 1

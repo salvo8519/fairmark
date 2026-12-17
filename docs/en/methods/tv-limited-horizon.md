@@ -101,7 +101,7 @@ every gap between $r$ and $g$
 ([precision of computed values](../concepts/determinism.md#precision-of-computed-values)). The
 terminal value is the sum of the two values shown. Measured against a term-by-term sum at 50
 digits on 1,080 seeded outputs at negative rates and with $\lvert r - g \rvert$ from $10^{-9}$
-upwards, the largest relative difference is $4.8 \times 10^{-28}$; the golden cases agree to
+upwards, the largest relative difference is $1.0 \times 10^{-28}$; the golden cases agree to
 $10^{-22}$, including a flow of $10^9$ over 600 periods.
 
 Every n from 1 to 10,000 is accepted: no value at N + n is computed, so long horizons stay
