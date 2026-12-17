@@ -336,6 +336,30 @@ fn rule_3_mid_period_is_the_correctly_rounded_root() {
     );
 }
 
+/// Rule 3: the half period is the square root of the base of one period a year, `1 + rate`,
+/// whatever the compounding of the factor it extends. After `(1 + 0.12 / 12)^12` the half
+/// period at 0.12 is `1.12^0.5`, not `1.01^0.5`, although the last power has the same rate:
+/// only a base of one period a year is reused. The discount factor
+/// `1 / (1.01^12 × 1.12^0.5)` is 0.8385606968744769958760186264 (Python `decimal` at 60
+/// digits, correctly rounded, class 2).
+#[test]
+fn rule_3_the_half_period_reuses_only_a_base_of_one_period_a_year() {
+    let monthly = CompoundingFactor::dated(dec("0.12"), Some(12), dec("1")).unwrap();
+    let factor = monthly.half_period(dec("0.12")).unwrap();
+    assert_eq!(
+        discount_factor(&factor).rounded,
+        Rounded::Value(dec("0.8385606968744769958760186264"))
+    );
+    // Half a period earlier the root divides: 1.01^12 / 1.12^0.5, the same rule.
+    let earlier = monthly.half_period_earlier(dec("0.12")).unwrap();
+    let expected = Exact::of(dec("1.12"))
+        .sqrt()
+        .unwrap()
+        .mul(&Exact::one().div(&Exact::of(dec("1.01")).powi(12)).unwrap())
+        .round();
+    assert_eq!(discount_factor(&earlier).rounded, expected);
+}
+
 /// Rule 3, half a period earlier (task T11, the terminal value of a DCF discounted at
 /// N − 0.5): the factor at the end of the period divided by the square root of the base of
 /// the period is the factor at mid period, the same exact number, so both the discount factor
