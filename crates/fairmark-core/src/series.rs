@@ -869,7 +869,8 @@ pub fn project(input: &ProjectInput) -> Result<(ProjectOutput, Explain)> {
     }
     if let Some(m) = per_year {
         let first_last = match (applied.first(), applied.last()) {
-            (Some(a), Some(b)) if applied.len() > 1 && a.value != b.value => format!(
+            // With one step the first and the last are the same row, so their values are equal.
+            (Some(a), Some(b)) if a.value != b.value => format!(
                 "{} for the first growth step, {} for the last; every row reports its own",
                 effective_text(a.value, m)?,
                 effective_text(b.value, m)?
