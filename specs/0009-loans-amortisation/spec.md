@@ -364,10 +364,13 @@ its tests have applied since this spec (10^-26 of the principal), in place of "t
 the engine's 28 significant digits", which could also be read as one unit of that digit. The
 measured deviation of the sum of the principal portions is at most 2.2 × 10^-27 of the
 principal on 512 seeded schedules (SPEC-0015 D28). In the same restatement the present-value
-clause is limited to periodic rates of zero or above, where it was measured within
-4.7 × 10^-26 of the principal; at a negative rate it does not hold in general (about 10^15 times
-the principal at −4.83% over 2,017 periods) and the page states the measured deviation instead.
-No change to the engine or to any golden case.
+clause is limited to periodic rates of zero or above, where the seeded test of the methodology
+page measures it within 5 × 10^-26 of the principal; at a negative rate it does not hold in
+general (1.3 × 10^13 times the principal for an Italian-type schedule of 150,000 at −4.83% over
+2,017 periods) and the page states the measured deviation instead. No change to the engine or to
+any golden case. Correction of the same day: the first text of this amendment cited 4.7 × 10^-26
+and about 10^15, figures from a measurement outside the repository; the seeded tests of
+SPEC-0015 review finding S4 replaced them.
 
 Further instructions recorded with the approval: error codes renumbered from `FM-E020`
 (provisional, because SPEC-0006 takes `FM-E018` and `FM-E019`); at least one textbook or
