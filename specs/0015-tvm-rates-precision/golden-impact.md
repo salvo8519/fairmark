@@ -6111,6 +6111,16 @@ every `FM-E008` whose report has no pointer. On the methods of the version table
 (45,452 runs) it now finds none; every path it found before is reproduced in
 `tests/range_reports.rs` and `tests/range_scan.rs`.
 
+The criterion of the pointer alone was too weak. The code review of T19 (finding S1) found that
+`tv.compare` located a technique beyond the range at `/techniques/k/<id>` without `reason`,
+`expected` or `fix`, and kept the local fields of `tv.limited_horizon` (`/periods`) in its
+`fix`. The criterion of the scan is therefore every `FM-E008` whose report lacks a pointer, a
+`reason` or a `fix`. `tv.compare` now builds its report with the helper of the `tv` module that
+the DCF uses (`tv::technique_beyond_range`), and `tests/range_scan.rs` reproduces one case for
+each technique. Run again by the `core-engineer` on 2026-12-17 with the extended criterion (each
+decimal leaf of every golden input replaced in turn by the rates and amounts above, without the
+combinations; 30,736 runs on the methods of the version table and of D15), the scan finds none.
+
 ### Methods outside the version table, listed and not changed
 
 Each still returns an `FM-E008` without a pointer for a value beyond the range (95,273 runs).

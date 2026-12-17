@@ -874,6 +874,38 @@ themselves.
   does not hold. The tests of AC14 have applied 10^-26 of the principal since SPEC-0009; that
   reading is the one recorded here. On 2026-12-17 the maintainer chose to restate AC14 with
   that one reading (amendment recorded in SPEC-0009).
+- **D29 — The public discount factor helpers return the value of the building block**
+  (2026-12-17, taken by the orchestrator under the maintainer's standing criterion; code review
+  of T19, finding S2). Finding: `tvm::discount_factor`, `rates::discount_factor` and
+  `rates::discount_factor_derivative`, public Rust functions, rounded twice (`1 / base` or the
+  power, then a division, through `rates::inverse_pow`), against ADR 0019 P2 (one
+  implementation per quantity). At −2% over 100 periods `tvm::discount_factor` returned
+  7.540366073866206384434347618, 271 units of the last place below the value of the shared
+  function, 7.5403660738662063844343476451, which `tvm.npv` and `tvm.present_value` report.
+  Decision: the three helpers keep their signatures and delegate to the shared function:
+  `CompoundingFactor::periodic` or `CompoundingFactor::dated`, then
+  `present_value::discount_factor`; the slope is the present value of `−t` one compounding
+  period later, `−t (1 + r/m)^(−m t − 1)`, or of `−t` at `t` under continuous compounding,
+  rounded once. `rates::inverse_pow` is removed, with its exception in the source test of AC6
+  (`tests/present_value_single_source.rs`). Effect: the helpers return the correctly rounded
+  value of the building block (class 1 for a whole exponent, class 3 otherwise); their values
+  move by a few units of the last place. No method result changes, because no method calls
+  them (the source test of AC6 checks it); no golden case changes. The test
+  `d29_the_public_discount_factors_are_the_value_of_the_building_block` (`tests/mutants_tvm.rs`)
+  failed before the change.
+- **D30 — One wide integer arithmetic in the core** (2026-12-17, taken by the orchestrator;
+  code review of T19, finding S3). Finding: `ratios.covenants` kept its own unsigned wide
+  integer, its own exact comparison and its own rounding division beside `wide.rs`, against
+  ADR 0019 P1 and P2 and constitution I. Decision: in this pull request `ratios.covenants`
+  uses `wide::Exact` for the exact comparison of the tested value with the threshold and
+  `wide::Exact::round_to` for the contractual rounding, with the tie rule as a parameter
+  (`wide::Tie`: half up for a covenant that states it, half even for the building blocks and
+  for a covenant that states it). Its private wide integer is removed. Effect: none on any
+  result, since both computations are exact; the proof is the golden cases of
+  `ratios.covenants`, unchanged, its tests, and a seeded comparison of the two
+  implementations run before the old one was removed (200,000 triples of decimals of every
+  sign and scale, and constructed ties, for both tie rules and 0 to 6 places: identical
+  values, mantissas and scales). No version bump.
 
 ## Open questions
 Q7 and Q8 were answered on 2026-12-16 by decisions D22 and D23; they are kept below as the
@@ -939,3 +971,7 @@ record of the options.
 - 2026-12-17: decision D28 recorded by the orchestrator: the closure of a schedule keeps the
   promise of SPEC-0009 AC14; the methodology page is corrected, the code is unchanged; no
   requirement is added.
+- 2026-12-17: decisions D29 and D30 recorded by the orchestrator (code review of T19, findings
+  S2 and S3): the public discount factor helpers return the value of the shared function, and
+  `ratios.covenants` uses the wide arithmetic of the core. No requirement is added; no method
+  result and no golden case changes.
