@@ -831,6 +831,16 @@ themselves.
   700 golden files and 4,681 values moved, as after D27; no `tvm.irr` golden value or error
   moves; the one error report it lists is `series.project/error-overflow.yaml`, cleared on
   2026-12-16.
+  (5) Completed on 2026-12-17: `tvm.xirr`. It uses the same solver and had the same two paths
+  (a trial rate of the bisection and the check of the XNPV at the rate found); they now give
+  the same report at `/cash_flows` (`reason` `range`, the same `expected` and `fix`, same
+  code). One function, `search_value` (`tvm.rs`), locates the value for both `tvm.irr` and
+  `tvm.xirr`; the guess is not named, for the reason of item (4). The unit test
+  `xirr_locates_a_value_beyond_the_range` (`tvm.rs`) forces both paths through the inner
+  functions, with annual and monthly compounding, and failed before the change. No version
+  bump. Gate G1: the `tvm.xirr` golden cases pass and `golden_impact.py compare` gives output
+  identical to the run before the change (700 golden files, 4,681 values moved, the one error
+  report `series.project/error-overflow.yaml`, cleared on 2026-12-16).
 
 ## Decisions (orchestrator, 17 December 2026)
 
