@@ -50,6 +50,28 @@ def test_a_method_area_needs_its_methodology_page(
     assert impact(monkeypatch, branch) == 0
 
 
+@pytest.mark.parametrize(
+    "source",
+    [
+        "crates/fairmark-core/src/present_value.rs",
+        "crates/fairmark-core/src/present_value/arithmetic.rs",
+        "crates/fairmark-core/src/wide.rs",
+    ],
+)
+def test_a_building_block_needs_the_determinism_page(
+    branch: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], source: str
+) -> None:
+    """Code review T19 (N3): `present_value` and `wide` are exempt from the method-area rule
+    and documented in docs/en/concepts/determinism.md, which a change to either requires."""
+    commit(branch, {source: "// x\n"})
+    assert impact(monkeypatch, branch) == 1
+    out = capsys.readouterr().out
+    assert "update docs/en/concepts/determinism.md" in out
+    assert "method area" not in out
+    commit(branch, {"docs/en/concepts/determinism.md": "# Determinism\n"})
+    assert impact(monkeypatch, branch) == 0
+
+
 def test_the_trailer_waives_the_check(branch: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     commit(
         branch,

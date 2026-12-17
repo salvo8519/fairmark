@@ -50,6 +50,12 @@ RULES: list[tuple[str, str, str]] = [
         "engine contract changed: update docs/en/concepts/ or docs/en/reference/",
     ),
     (
+        r"^crates/fairmark-core/src/(present_value|wide)(\.rs|/.*\.rs)$",
+        r"^docs/en/concepts/determinism\.md$",
+        "present value function or wide arithmetic changed: update "
+        "docs/en/concepts/determinism.md (Precision of computed values)",
+    ),
+    (
         r"^crates/fairmark-cli/src/",
         r"^docs/en/guides/cli\.md$",
         "CLI changed: update docs/en/guides/cli.md",
@@ -77,7 +83,8 @@ RULES: list[tuple[str, str, str]] = [
 # docs/en/reference/methods.md and the schema snapshots; `decimal_text` (the canonical text of the
 # decimals of a result, ADR 0019) in docs/en/concepts/audit-trail.md; `present_value` (the one
 # present value function) and `wide` (the exact wide integers it computes with), the building
-# blocks of ADR 0019, in docs/en/concepts/determinism.md ("Precision of computed values").
+# blocks of ADR 0019, in docs/en/concepts/determinism.md ("Precision of computed values"), which
+# the rule of RULES above requires when either changes.
 NON_METHOD_FILES = {
     "error", "explain", "registry", "types", "lib", "num", "method", "solver", "frequency",
     "not_computed", "diagnostics", "reading", "codes", "number_format", "schema", "decimal_text",
