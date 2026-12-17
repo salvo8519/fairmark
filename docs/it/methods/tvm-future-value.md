@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-future-value.md
-source_hash: e59a8e470273
+source_hash: b55eb1e59639
 ---
 # Valore futuro (`tvm.future_value`)
 
@@ -9,7 +9,12 @@ pagamenti periodici, a un tasso per periodo, con i pagamenti alla fine di ciascu
 (rendita posticipata) o all'inizio (rendita anticipata). Si usa per piani di accumulo, fondi di
 ammortamento o il saldo di un deposito con prelievi regolari.
 
-Versione del metodo: 2. La versione 2 modifica il contratto, non i numeri: `null` è letto come
+Versione del metodo: 3. La versione 3 calcola il valore futuro come un'unica espressione degli
+input, in modo esatto, arrotondata una sola volta: un risultato che rientra nell'intervallo dei
+decimali è restituito anche quando una potenza o un prodotto intermedio non vi rientra, un valore
+che è un decimale finito risulta esatto, e i risultati possono variare nelle ultime cifre, verso
+il valore esatto, in particolare con tassi negativi. Un risultato oltre l'intervallo dei decimali
+indica gli input da modificare. La versione 2 modifica il contratto, non i numeri: `null` è letto come
 non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
 input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione
 dalla 0.1.0-alpha.1](../reference/migration.md).
@@ -27,8 +32,10 @@ FV = PV + n\,A \text{ quando } r = 0
 $$
 
 dove $PV$ è l'importo attuale e $A$ il pagamento costante di ogni periodo.
-Il motore capitalizza fino a $t = n$ il fattore di rendita di [`tvm.annuity`](tvm-annuity.md):
-i due metodi condividono un'unica implementazione.
+Il motore valuta l'intera espressione in modo esatto, con la capitalizzazione di
+[`tvm.annuity`](tvm-annuity.md), quindi i due metodi condividono un'unica implementazione.
+L'explain la mostra come un unico passaggio con i numeri sostituiti, un termine per ogni importo
+fornito, per esempio `1000 × (1 + 0.05)^3 + 50 × [(1 + 0.05)^3 − 1] / 0.05 × (1 + 0.05)`.
 
 **Convenzione sui segni.** Gli importi dello stesso segno si accumulano nella stessa direzione;
 un importo negativo è un prelievo. È diversa dalla convenzione sui segni dei flussi dei fogli
@@ -90,16 +97,19 @@ print(overdrawn.conventions[1])  # sign convention: amounts of the same sign acc
 | --- | --- |
 | `FM-E001` | `present_value` e `payment` entrambi omessi, `periods` pari a 0 o superiore a 10000, oppure un campo mancante o sconosciuto |
 | `FM-E003` | Il tasso è pari o inferiore a −100% |
-| `FM-E008` | Overflow aritmetico (input molto al di fuori di un intervallo realistico) |
+| `FM-E008` | Il valore futuro supera l'intervallo dei decimali, circa $7{,}9 \times 10^{28}$: su `/periods`, con `reason` `range`, gli altri input forniti (`/rate`, `/present_value`, `/payment`) in `pointers`, il limite in `expected` e un `fix` che li indica; oppure un tasso così grande che $1 + r$ supera l'intervallo dei decimali, su `/rate` |
 
 ## Precisione
 
-Solo potenze intere, moltiplicazioni e divisioni; il fattore di rendita divide per $1 + r$,
-quindi i valori che sono decimali finiti risultano esatti fino all'ultima delle 28 cifre
-significative del motore, non esattamente. I casi di riferimento sono verificati a $10^{-20}$
-rispetto a un riferimento indipendente a 50 cifre. Quando $(1 + r)^{-n}$ nel fattore di rendita
-scende sotto la precisione dei decimali (circa $10^{-28}$), è considerato pari a 0, il suo
-limite, e un passaggio di explain lo dichiara.
+Il valore futuro è il valore correttamente arrotondato della sua espressione, al massimo mezza
+unità dell'ultima cifra dal valore esatto
+([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)).
+Lo limita solo la dimensione del risultato: un pagamento di $10^{-6}$ all'1% su 6.600 periodi
+restituisce circa $3{,}3 \times 10^{24}$, e un valore attuale di 1 al 93% su 100 periodi circa
+$3{,}6 \times 10^{28}$. Rispetto a un riferimento indipendente a 50 cifre su 300 output con seme
+fisso, con tassi negativi da −0,95 a −0,0001, l'errore relativo massimo è
+$5{,}99 \times 10^{-29}$ del valore, l'ordine di grandezza di mezza unità dell'ultima cifra. I
+casi di riferimento sono verificati a $10^{-20}$.
 
 ## Verificato con
 

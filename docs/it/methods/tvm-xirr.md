@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-xirr.md
-source_hash: d6fc928eec4f
+source_hash: dccb00cb3849
 ---
 # Tasso interno di rendimento di flussi datati (`tvm.xirr`)
 
@@ -11,7 +11,14 @@ irregolari. L'algoritmo è deterministico, rifiuta gli input per i quali più di
 risolve l'equazione e dichiara se l'unicità del tasso restituito è dimostrata. Con i valori di
 default il risultato coincide con quello della funzione `XIRR` dei fogli di calcolo.
 
-Versione del metodo: 3. La versione 3 modifica il contratto, non i numeri: `null` è letto come
+Versione del metodo: 4. La versione 4 accetta ogni iterata all'interno del dominio del tasso
+cercato, $r > -m$ con $m$ periodi di capitalizzazione all'anno e nessun limite con
+capitalizzazione continua, mentre la versione 3 rifiutava qualsiasi iterata pari o inferiore a
+−1: con $m > 1$ viene ora trovato un tasso tra $-m$ e −1 (per esempio −1,1158 con
+capitalizzazione mensile per −100 seguito da +31 un anno dopo), e `solver`, `iterations` e alcuni
+risultati cambiano. Il valore attuale netto è la funzione di [`tvm.xnpv`](tvm-xnpv.md) versione
+3, quindi `xnpv_at_xirr` è esattamente l'`xnpv` di `tvm.xnpv` al tasso restituito. La versione 3
+modifica il contratto, non i numeri: `null` è letto come
 non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
 input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione
 dalla 0.1.0-alpha.1](../reference/migration.md).
@@ -80,7 +87,11 @@ Lo stesso algoritmo deterministico di [`tvm.irr`](tvm-irr.md#algoritmo), con due
 
 Come in `tvm.irr`, il risultato del metodo di Newton è accettato solo all'interno
 dell'intervallo chiuso [tasso inferiore, tasso superiore] della griglia, estremi inclusi;
-altrimenti si applica la bisezione all'interno dell'intervallo.
+altrimenti si applica la bisezione all'interno dell'intervallo. Un'iterata è accettata solo
+all'interno del dominio del tasso, confrontata sul tasso stesso: superiore a $-m$ con $m$ periodi
+di capitalizzazione all'anno (−1 annuale, −12 mensile), qualsiasi tasso con capitalizzazione
+continua. Ogni valutazione è l'XNPV di `tvm.xnpv`, e il passo del metodo di Newton usa la
+pendenza calcolata dagli stessi valori attuali.
 
 La regola di unicità è quella di `tvm.irr`: più di una radice trovata, uno scarto dispari tra i
 cambi di segno $s$ e le radici trovate, oppure nessuna radice trovata con $s > 1$ danno
@@ -131,17 +142,27 @@ dichiara se l'unicità è dimostrata o non verificata, con il motivo.
 | `FM-E003` | `guess` è pari o inferiore a $-m$, con $m$ il numero di periodi di capitalizzazione all'anno (con capitalizzazione annua, `guess` ≤ −1): il metodo di Newton non può partire da lì; il messaggio indica `/guess` e suggerisce un guess vicino al tasso atteso oppure di omettere `guess` per usare il default 0.1. Verificato prima di ogni iterazione |
 | `FM-E005` | Nessuna radice è stata isolata sulla griglia e il metodo di Newton a partire da `guess` non converge; il tasso può trovarsi fuori dall'intervallo dei decimali o lontano da `guess`: indica un `guess` vicino al tasso atteso |
 | `FM-E006` | `cash_flows` non contiene alcun importo positivo o alcun importo negativo, così come è fornito oppure dopo la compensazione dei flussi con la stessa data (il messaggio indica quale dei due casi) |
-| `FM-E008` | Overflow aritmetico durante il raffinamento della radice |
+| `FM-E008` | I flussi di una stessa data sommano oltre l'intervallo dei decimali, circa $7{,}9 \times 10^{28}$: su `/cash_flows`, con `reason` `range` e `/day_count` in `pointers` quando fornito; oppure l'XNPV a un tasso della bisezione, o al tasso trovato quando viene verificato, supera l'intervallo dei decimali: `reason` `range` su `/cash_flows`, `expected` `flows whose net present value at the rates searched is at most about 7.9 × 10^28 in absolute value` e un `fix` che indica `/cash_flows` |
 | `FM-E009` | Una data è malformata, non esiste o è fuori dall'intervallo 1900-01-01 - 2199-12-31 |
 | `FM-E011` | Nessun tasso unico può essere isolato: più tassi annullano l'XNPV, è possibile una radice multipla, oppure è noto che esiste un altro tasso oltre a quello trovato; il messaggio elenca gli intervalli e suggerisce `tvm.npv` al costo del capitale o `tvm.mirr` con tassi espliciti |
 
+La ricerca del tasso tratta un tasso di prova il cui XNPV supera l'intervallo dei decimali come
+un tasso che non può valutare e ne prova altri. Due passaggi non possono saltare un tasso: la bisezione all'interno
+dell'intervallo della griglia che contiene la radice e la verifica del XNPV al tasso trovato. Se
+uno dei due incontrasse un valore oltre l'intervallo, l'errore sarebbe il `FM-E008` localizzato
+della tabella, su `/cash_flows`: i flussi determinano sia il tasso sia la dimensione del valore,
+e `guess` non modifica né l'uno né l'altra. Non è noto
+alcun input che raggiunga uno dei due passaggi.
+
 ## Precisione
 
-Le frazioni d'anno sono rapporti esatti. I fattori di sconto con esponente frazionario usano la
-funzione potenza decimale, e la capitalizzazione continua l'esponenziale decimale. Rispetto a
-un calcolo indipendente a 60 cifre, questi concordano entro circa $10^{-18}$ in termini
-relativi o meglio su input tipici; le potenze intere concordano entro circa $10^{-24}$ in
-termini relativi o meglio. La tolleranza di $10^{-18}$ è un criterio di arresto sul passo del
+Ogni valutazione è quella di `tvm.xnpv`: ogni valore attuale è calcolato dalla frazione d'anno
+esatta della convenzione di calcolo dei giorni e arrotondato una sola volta, il valore
+correttamente arrotondato a un numero intero di periodi di capitalizzazione ed entro un'unità
+della sua ultima cifra a una frazione di periodo o con capitalizzazione continua
+([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)).
+`xnpv_at_xirr` coincide con l'`xnpv` di `tvm.xnpv` al tasso restituito, cifra per cifra. La
+tolleranza di $10^{-18}$ è un criterio di arresto sul passo del
 tasso, non un limite all'errore, e vicino a una radice doppia la precisione è minore. Il caso
 di riferimento a piena precisione è verificato entro $10^{-19}$.
 
