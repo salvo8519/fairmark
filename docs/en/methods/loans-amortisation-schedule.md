@@ -134,7 +134,7 @@ The rate forms are described in [`loans.instalment`](loans-instalment.md).
 | --- | --- |
 | `periodic_rate` | Rate per payment period used |
 | `rows` | One row per period: `period`, `time`, `instalment`, `interest_portion`, `principal_portion`, `outstanding_balance`, and `balloon_amount` in the last row |
-| `totals` | `instalments`, `interest` and `principal` (the principal portions add up to the principal to the last of the engine's 28 significant digits, not exactly: see [Accuracy](#accuracy)) |
+| `totals` | `instalments`, `interest` and `principal` (the principal portions add up to the principal within $10^{-26}$ of the principal, not exactly: see [Accuracy](#accuracy)) |
 | `final_adjustment` | Last instalment less the balloon amount less the regular instalment of the last period |
 
 ## Conventions (explicit, reported in `explain.conventions`)
@@ -173,14 +173,14 @@ and the present value of the balloon are correctly rounded values of their expre
 ([precision of computed values](../concepts/determinism.md#precision-of-computed-values)), and
 the instalment is their quotient in decimal arithmetic.
 
-Each period uses one multiplication and two subtractions, so every row holds to the last of
-the engine's 28 significant digits: instalment = interest portion + principal portion and
+Each period uses one multiplication and two subtractions, each rounded at most once at the
+engine's 28 significant digits, so every row holds within $10^{-26}$ of the principal: instalment = interest portion + principal portion and
 closing balance = opening balance − principal portion. These identities are not exact: a
 principal portion or a closing balance whose exact value needs more digits than a decimal holds
 is rounded once, and no row repays the residual of a closing balance (345 of the 360 rows of
 150,000 at 0.5% over 360 periods carry one). The
-principal portions therefore add up to the principal to the last of the 28 significant digits,
-within $10^{-26}$ of the principal, and not exactly: on 512 seeded schedules (the three types,
+principal portions therefore add up to the principal within $10^{-26}$ of the principal, and
+not exactly: on 512 seeded schedules (the three types,
 grace periods, balloon amounts and rounding, up to 120 periods) the exact sum of the reported
 principal portions differs from the principal in 246, by at most $2.2 \times 10^{-27}$ of the
 principal (9 units of its 28th significant digit); in the 360-period case, by

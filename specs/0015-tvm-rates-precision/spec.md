@@ -867,7 +867,8 @@ themselves.
   Note for the maintainer: read strictly, "to the last of 28 significant digits" would mean at
   most one unit of that digit; the measured deviation reaches 9 units, so the strict reading
   does not hold. The tests of AC14 have applied 10^-26 of the principal since SPEC-0009; that
-  reading is the one recorded here.
+  reading is the one recorded here. On 2026-12-17 the maintainer chose to restate AC14 with
+  that one reading (amendment recorded in SPEC-0009).
 
 ## Open questions
 Q7 and Q8 were answered on 2026-12-16 by decisions D22 and D23; they are kept below as the
