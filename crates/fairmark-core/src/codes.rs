@@ -282,7 +282,11 @@ pub const CATALOGUE: &[CodeEntry] = &[
             `pointers`; a rate whose base 1 + rate / m exceeds the decimal range is located at \
             the rate; a value of `dcf.fcff` or `dcf.fcfe` beyond the decimal range is located at \
             the discount rate given, with the inputs of the flows, of the terminal value and of \
-            the bridge lines it adds in `pointers`; an amount of `loans.instalment`, \
+            the bridge lines it adds in `pointers`; a terminal value of a technique of \
+            `tv.compare` beyond the decimal range is located at the shared `/rate` when the \
+            technique uses it (`reason` `range`), with the fields the technique names, under \
+            `/techniques/k/<id>`, or else the technique itself in `pointers`; an amount of \
+            `loans.instalment`, \
             `loans.amortisation_schedule` or `loans.number_of_instalments` is located at \
             `/principal` (at `/rounding` when the same schedule without rounding fits); a value \
             of `tvm.npv`, `tvm.xnpv`, `tvm.irr`, `tvm.xirr`, `tvm.mirr`, `tvm.perpetuity`, \

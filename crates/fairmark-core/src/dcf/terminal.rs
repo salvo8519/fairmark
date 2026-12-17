@@ -1136,49 +1136,23 @@ impl TerminalContext<'_> {
     /// in the DCF input, or else the technique and the last explicit flow when it reads it.
     /// Every other error is returned unchanged.
     fn technique_beyond_range(&self, e: FairmarkError, technique: Technique<'_>) -> FairmarkError {
-        if !matches!(e.kind(), FairmarkError::Overflow(_)) {
-            return e;
-        }
-        let details = e.details();
-        let theirs: Vec<String> = if details.pointers.is_empty() {
-            details.pointer.into_iter().collect()
-        } else {
-            details.pointers
-        };
-        let named: Vec<String> = if theirs.is_empty() {
-            std::iter::once(format!("/terminal/{}", technique.id()))
-                .chain(
-                    technique
-                        .reads_last_flow()
-                        .then(|| self.last_flow_source.to_owned()),
-                )
-                .collect()
-        } else {
-            theirs
-                .iter()
-                .map(|p| match p.as_str() {
-                    "/last_flow" => self.last_flow_source.to_owned(),
-                    p => technique.dcf_field(p, self.terminal_field),
-                })
-                .collect()
-        };
-        let rate = technique
-            .uses_rate()
-            .then(|| self.terminal_field.to_owned());
-        range_report(rate.into_iter().chain(named))
+        let fallback: Vec<String> = std::iter::once(format!("/terminal/{}", technique.id()))
+            .chain(
+                technique
+                    .reads_last_flow()
+                    .then(|| self.last_flow_source.to_owned()),
+            )
+            .collect();
+        tv::technique_beyond_range(
+            e,
+            technique.uses_rate().then_some(self.terminal_field),
+            &fallback,
+            |p| match p {
+                "/last_flow" => self.last_flow_source.to_owned(),
+                p => technique.dcf_field(p, self.terminal_field),
+            },
+        )
     }
-}
-
-/// [`error::beyond_range`] at the first of `fields`, each named once, in order.
-fn range_report(fields: impl IntoIterator<Item = String>) -> FairmarkError {
-    let mut unique: Vec<String> = Vec::new();
-    for f in fields {
-        if !unique.contains(&f) {
-            unique.push(f);
-        }
-    }
-    let others: Vec<&str> = unique[1..].iter().map(String::as_str).collect();
-    error::beyond_range(&unique[0], &others)
 }
 
 /// Decision 24: no terminal value. The value covers the explicit flows only; the terminal
@@ -1363,7 +1337,7 @@ fn discount(
         inputs.push(c.terminal_field.to_owned());
     }
     let beyond = |e: FairmarkError| match e {
-        FairmarkError::Overflow(_) => range_report(
+        FairmarkError::Overflow(_) => tv::range_report(
             inputs
                 .iter()
                 .take(1)

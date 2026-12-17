@@ -1,6 +1,6 @@
 ---
 source: methods/tv-compare.md
-source_hash: 13590832e22a
+source_hash: d56991789ed4
 ---
 # Confronto tra tecniche di valore terminale (`tv.compare`)
 
@@ -38,6 +38,14 @@ rifiutate anche una voce vuota e una chiave ripetuta nella stessa voce. Quando i
 comune `rate` è rifiutato (da una tecnica che ne controlla l'intervallo), nessuna tecnica
 confronta la propria crescita con esso (ADR 0014 G5, decisione del maintainer del
 2026-11-17).
+
+Una tecnica il cui valore terminale supera l'intervallo di un decimale, circa 7,9 × 10^28, è
+segnalata come all'interno di `dcf.fcff` (`FM-E008`, decisione D27 della SPEC-0015): `reason`
+`range`, il limite in `expected` e un `fix` che nomina ogni campo di `pointers`. I campi sono
+prima il tasso comune `/rate`, quando la tecnica lo usa, poi i campi che la tecnica indica nella
+propria segnalazione, spostati sotto la sua voce (per esempio
+`/techniques/1/tv.limited_horizon/periods`), oppure la voce della tecnica stessa (per esempio
+`/techniques/0/tv.gordon`).
 
 Versione del metodo: 4. La versione 4 esegue `tv.limited_horizon` versione 3, i cui output sono
 ciascuno un'unica espressione degli input calcolata in modo esatto e arrotondata una sola volta,

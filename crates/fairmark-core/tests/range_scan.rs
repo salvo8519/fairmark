@@ -624,3 +624,72 @@ fn d27_series_a_linear_step_beyond_the_range_names_the_rule() {
         RESULT_BEYOND_RANGE,
     );
 }
+
+/// `tv.compare` with one technique that holds and `technique` second, at `/techniques/1`.
+fn compare(basis: &str, technique: Value) -> Value {
+    json!({"rate": "0.09", "basis": basis, "techniques": [
+        {"tv.gordon": {"growth": "0.02", "next_flow": "100"}},
+        technique
+    ]})
+}
+
+/// Code review T19 (S1): a technique of `tv.compare` whose terminal value exceeds the range
+/// gets the report of R13, as inside `dcf.fcff` (decision D27 (1)): the shared rate first
+/// when the technique uses it, then the fields the technique names, moved under its entry,
+/// or else the technique.
+#[test]
+fn d27_compare_a_technique_beyond_the_range_names_its_fields() {
+    let at = |id: &str, field: &str| format!("/techniques/1/{id}{field}");
+    let cases = [
+        (
+            "equity",
+            json!({"tv.gordon": {"growth": "0.02", "next_flow": NEAR_MAX}}),
+            vec!["/rate".to_owned(), at("tv.gordon", "")],
+        ),
+        (
+            "equity",
+            json!({"tv.value_driver": {"nopat_next": NEAR_MAX, "growth": "0.02", "ronic": "0.1"}}),
+            vec!["/rate".to_owned(), at("tv.value_driver", "")],
+        ),
+        (
+            "equity",
+            json!({"tv.h_model": {"last_flow": NEAR_MAX, "short_term_growth": "0.05",
+                                  "long_term_growth": "0.02", "half_life": "2"}}),
+            vec!["/rate".to_owned(), at("tv.h_model", "")],
+        ),
+        (
+            "enterprise",
+            json!({"tv.exit_multiple": {"metric": "ebitda", "metric_value": MAX,
+                                        "multiple": "10"}}),
+            vec![at("tv.exit_multiple", "")],
+        ),
+        (
+            "equity",
+            json!({"tv.limited_horizon": {"flow": NEAR_MAX, "periods": 5}}),
+            vec![
+                "/rate".to_owned(),
+                at("tv.limited_horizon", "/periods"),
+                at("tv.limited_horizon", "/flow"),
+            ],
+        ),
+        (
+            "equity",
+            json!({"tv.normalised_income": {"income": NEAR_MAX, "capitalisation_rate": "0.05",
+                                            "basis": "equity"}}),
+            vec![at("tv.normalised_income", "")],
+        ),
+        (
+            "equity",
+            json!({"tv.liquidation": {"assets": [{"label": "Land", "value": NEAR_MAX},
+                                                 {"label": "Plant", "value": NEAR_MAX}],
+                                      "liabilities": [], "liquidation_costs": [],
+                                      "tax_on_gains": "0", "basis": "equity"}}),
+            vec![at("tv.liquidation", "")],
+        ),
+    ];
+    for (basis, technique, fields) in cases {
+        let r = report("tv.compare", &compare(basis, technique));
+        let fields: Vec<&str> = fields.iter().map(String::as_str).collect();
+        assert_range_report("tv.compare", &r, &fields, RESULT_BEYOND_RANGE);
+    }
+}
