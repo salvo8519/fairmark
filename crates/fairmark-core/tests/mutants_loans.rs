@@ -187,3 +187,25 @@ fn d12_the_level_annuity_factor_reports_the_one_rounding() {
         assert_eq!(count(&out), expected, "{input}: {:#?}", conventions(&out));
     }
 }
+
+/// SPEC-0015 decision D27: an amortisation schedule beyond the decimal range names the
+/// balloon amount among the fields to change when a `french` schedule has one.
+#[test]
+fn d27_an_overflow_with_a_balloon_names_the_balloon_amount() {
+    let input = json!({"principal": "70000000000000000000000000000", "periodic_rate": "0.5",
+                       "number_of_instalments": 12, "timing": "ordinary",
+                       "amortisation_type": "french", "balloon_amount": "1000"});
+    let e = run("loans.amortisation_schedule", &input.to_string()).unwrap_err();
+    assert_eq!(e.code(), "FM-E008");
+    let report = serde_json::to_value(e.to_report()).unwrap();
+    assert_eq!(
+        report["pointers"],
+        json!([
+            "/principal",
+            "/periodic_rate",
+            "/number_of_instalments",
+            "/balloon_amount"
+        ]),
+        "{report}"
+    );
+}
