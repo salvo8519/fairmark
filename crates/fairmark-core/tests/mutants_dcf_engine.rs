@@ -413,3 +413,63 @@ fn r9_the_terminal_discount_factor_step_names_df_n_and_the_division() {
         .unwrap();
     assert_eq!(step["value"], "0.6499313862983454840528818807");
 }
+
+/// SPEC-0015 decision D27: a terminal value beyond the decimal range names the terminal rate,
+/// the technique and, only when the technique reads it, the last explicit flow. An H-model
+/// grown from the last flow names `/stages/0/flows/1`; one on a normalised base flow does
+/// not, since it never reads that flow.
+#[test]
+fn d27_an_h_model_names_the_last_flow_only_when_it_grows_it() {
+    let huge = "70000000000000000000000000000";
+    for (first_flow, names_flow) in [("last_flow_grown", true), ("normalised_base_flow", false)] {
+        let mut h_model = json!({"short_term_growth": "0.06", "long_term_growth": "0.02",
+                                 "half_life": "3", "first_flow": first_flow});
+        if !names_flow {
+            h_model["normalised_base_flow"] = json!(huge);
+        }
+        let input = json!({"stages": [{"flows": ["120", huge]}], "wacc": "0.09",
+                           "terminal": {"tv.h_model": h_model}});
+        let e = fairmark_core::run("dcf.fcff", &input.to_string()).unwrap_err();
+        assert_eq!(e.code(), "FM-E008", "{first_flow}");
+        let report = serde_json::to_value(e.to_report()).unwrap();
+        let mut expected = vec!["/wacc", "/terminal/tv.h_model"];
+        if names_flow {
+            expected.push("/stages/0/flows/1");
+        }
+        assert_eq!(
+            report["pointers"],
+            json!(expected),
+            "{first_flow}: {report}"
+        );
+    }
+}
+
+/// SPEC-0015 decision D27: a terminal value whose present value exceeds the decimal range
+/// names the discount rate of the explicit periods, then the terminal value, and the terminal
+/// rate only when the half-period shift uses it. At a WACC of −50% per period the factor of
+/// two periods is 1 / 4, so a terminal value of about 5.1 × 10^28 is worth about 2 × 10^29.
+/// Discounted at N − 0.5 with `/terminal_wacc` the three fields are named; at the horizon the
+/// terminal rate is not.
+#[test]
+fn d27_the_terminal_rate_is_named_only_when_the_half_period_shift_uses_it() {
+    for (time, expected) in [
+        (
+            "mid_period",
+            json!(["/wacc_per_period", "/terminal/tv.gordon", "/terminal_wacc"]),
+        ),
+        (
+            "horizon",
+            json!(["/wacc_per_period", "/terminal/tv.gordon"]),
+        ),
+    ] {
+        let input = json!({"stages": [{"flows": ["100", "3000000000000000000000000000"]}],
+                           "wacc_per_period": ["-0.5", "-0.5"], "terminal_wacc": "0.08",
+                           "terminal": {"tv.gordon": {"growth": "0.02",
+                                                      "first_flow": "last_flow_grown"}},
+                           "timing": "mid_period", "terminal_discount_time": time});
+        let e = fairmark_core::run("dcf.fcff", &input.to_string()).unwrap_err();
+        assert_eq!(e.code(), "FM-E008", "{time}");
+        let report = serde_json::to_value(e.to_report()).unwrap();
+        assert_eq!(report["pointers"], expected, "{time}: {report}");
+    }
+}
