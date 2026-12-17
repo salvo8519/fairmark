@@ -388,9 +388,6 @@ fn pow10(n: u32) -> Wide {
 /// The largest mantissa of a `Decimal`: 2^96 − 1.
 const MAX_MANTISSA: u128 = (1 << 96) - 1;
 
-/// The largest scale of a `Decimal`: 28 decimal places.
-const MAX_SCALE: u32 = 28;
-
 /// The convention of the one rounding, as a method states it in `explain.conventions`
 /// (SPEC-0015 decision D12).
 pub(crate) const ROUNDING_CONVENTION: &str = "each result is computed exactly and rounded once \
@@ -595,22 +592,75 @@ impl Exact {
     pub(crate) fn round(&self) -> Rounded {
         round_ratio(self.negative, &self.numerator, &self.denominator)
     }
+
+    /// The value rounded once to `places` decimal places, a tie decided by `tie`: a rounding
+    /// that a method states as an input (the covenants of SPEC-0007), not the one rounding of
+    /// a building block ([`Exact::round`]). The decision is taken on the exact remainder of an
+    /// integer division, so no earlier rounding enters it.
+    ///
+    /// The result has `places` decimal places, less the trailing zeros dropped to fit the 96
+    /// bits of a mantissa; zero has no sign. `None` when the rounded value does not fit a
+    /// decimal (at most 28 decimal places, a mantissa of 96 bits).
+    pub(crate) fn round_to(&self, places: u32, tie: Tie) -> Option<Decimal> {
+        // floor(|value| × 10^places) and the exact remainder of that division.
+        let (quotient, remainder) = self
+            .numerator
+            .mul(&pow10(places))
+            .div_rem(&self.denominator)?;
+        let order = remainder.shl(1).cmp(&self.denominator);
+        let mut mantissa = nearest(quotient, order, tie);
+        let mut scale = places;
+        // Trailing zeros carry no value: they are dropped, lowering the scale, until the
+        // mantissa fits. A rounded value that still does not fit exceeds the decimal range.
+        let ten = Wide::from_u64(10);
+        while mantissa.to_u128().is_none_or(|m| m > MAX_MANTISSA) && scale > 0 {
+            let (kept, dropped) = mantissa.div_rem(&ten)?;
+            if !dropped.is_zero() {
+                return None;
+            }
+            mantissa = kept;
+            scale -= 1;
+        }
+        if mantissa.to_u128().is_none_or(|m| m > MAX_MANTISSA) {
+            return None;
+        }
+        mantissa.to_decimal(self.negative, scale)
+    }
 }
 
-/// `value` rounded half to even to an integer, given `floor(value)` and the order of the
-/// part of `value` below it against one half.
-fn nearest_even(floor: Wide, part_against_half: Ordering) -> Wide {
+/// The rule that decides a tie, a value exactly halfway between two decimals.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Tie {
+    /// To the decimal whose last digit is even: the rule of the building blocks
+    /// ([`Exact::round`], SPEC-0015 decision D12).
+    HalfEven,
+    /// Away from zero: the commercial rounding a covenant may state (SPEC-0007).
+    HalfUp,
+}
+
+/// `value` rounded to an integer, given `floor(value)` of its magnitude, the order of the part
+/// of the magnitude below it against one half, and the rule of a tie. Ties go to the even
+/// integer, or away from zero, by `tie`.
+fn nearest(floor: Wide, part_against_half: Ordering, tie: Tie) -> Wide {
     let up = match part_against_half {
         Ordering::Greater => true,
         Ordering::Less => false,
-        // The tie: to the even last digit.
-        Ordering::Equal => floor.is_odd(),
+        Ordering::Equal => match tie {
+            Tie::HalfEven => floor.is_odd(),
+            Tie::HalfUp => true,
+        },
     };
     if up {
         floor.add(&Wide::from_u64(1))
     } else {
         floor
     }
+}
+
+/// `value` rounded half to even to an integer: [`nearest`] with the rule of the building
+/// blocks.
+fn nearest_even(floor: Wide, part_against_half: Ordering) -> Wide {
+    nearest(floor, part_against_half, Tie::HalfEven)
 }
 
 /// The one rounding of `± value`, for a value above zero that is given by `mantissa_at`:
@@ -627,7 +677,7 @@ fn round_at_the_last_digit(negative: bool, mantissa_at: impl Fn(u32) -> Option<W
     };
     let digits_at_least = at_28_places.bit_len().saturating_sub(1) * 1233 / 4096 + 1;
     let first = u32::try_from(digits_at_least.saturating_sub(29)).unwrap_or(u32::MAX);
-    for dropped_digits in first..=MAX_SCALE {
+    for dropped_digits in first..=Decimal::MAX_SCALE {
         let mantissa = if dropped_digits == 0 {
             Some(at_28_places.clone())
         } else {
@@ -640,7 +690,7 @@ fn round_at_the_last_digit(negative: bool, mantissa_at: impl Fn(u32) -> Option<W
             if mantissa.is_zero() {
                 return Rounded::BelowPrecision;
             }
-            return match mantissa.to_decimal(negative, MAX_SCALE - dropped_digits) {
+            return match mantissa.to_decimal(negative, Decimal::MAX_SCALE - dropped_digits) {
                 Some(value) => Rounded::Value(value.normalize()),
                 None => Rounded::BeyondRange,
             };
@@ -661,7 +711,10 @@ fn round_ratio(negative: bool, numerator: &Wide, denominator: &Wide) -> Rounded 
         return Rounded::BeyondRange;
     }
     // floor(value × 10^28) and the exact remainder of that division.
-    let Some((quotient, remainder)) = numerator.mul(&pow10(MAX_SCALE)).div_rem(denominator) else {
+    let Some((quotient, remainder)) = numerator
+        .mul(&pow10(Decimal::MAX_SCALE))
+        .div_rem(denominator)
+    else {
         // A zero denominator is not constructed; no decimal would hold such a value.
         return Rounded::BeyondRange;
     };
@@ -783,7 +836,7 @@ impl Root {
         }
         let one = Wide::from_u64(1);
         round_at_the_last_digit(self.negative, |dropped_digits| {
-            let scale = MAX_SCALE - dropped_digits;
+            let scale = Decimal::MAX_SCALE - dropped_digits;
             // X = scaled / denominator.
             let scaled = numerator.mul(&pow10(2 * scale));
             let (floor, _) = scaled.div_rem(denominator)?;
@@ -1409,7 +1462,7 @@ impl Bounded {
 
     /// `10^scale` for a scale of at most 28: exact, no unit.
     pub(crate) fn power_of_ten(scale: u32) -> Self {
-        Self::whole(false, &pow10(scale.min(MAX_SCALE)))
+        Self::whole(false, &pow10(scale.min(Decimal::MAX_SCALE)))
     }
 
     /// The square root; not bounded below zero.

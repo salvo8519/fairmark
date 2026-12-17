@@ -28,9 +28,6 @@ pub(crate) fn one_plus(r: Decimal) -> Result<Decimal> {
     add(Decimal::ONE, r)
 }
 
-/// The largest number of decimal places a decimal can have.
-const MAX_SCALE: u32 = 28;
-
 /// One unit of the last representable digit of `value`: `10^-s` for the largest number of
 /// decimal places `s`, at most 28, at which the digits of `value` still fit the 96 bits of a
 /// decimal. For example 66.542129333754749704054283659 (29 digits) has the unit 10^-27 and
@@ -38,7 +35,7 @@ const MAX_SCALE: u32 = 28;
 pub(crate) fn unit_in_the_last_place(value: Decimal) -> Decimal {
     let mantissa = value.mantissa().unsigned_abs();
     let largest = Decimal::MAX.mantissa().unsigned_abs();
-    let mut scale = MAX_SCALE;
+    let mut scale = Decimal::MAX_SCALE;
     while scale > value.scale() {
         let widened = 10_u128
             .checked_pow(scale - value.scale())
@@ -116,7 +113,7 @@ mod tests {
             // One unit finer would not hold the value's digits.
             let finer = Decimal::from_str(value).unwrap() + got / Decimal::TEN;
             assert!(
-                got.scale() == MAX_SCALE || finer == Decimal::from_str(value).unwrap(),
+                got.scale() == Decimal::MAX_SCALE || finer == Decimal::from_str(value).unwrap(),
                 "{value}"
             );
         }

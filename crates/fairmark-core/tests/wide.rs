@@ -19,7 +19,7 @@ use std::path::Path;
 
 use rust_decimal::Decimal;
 
-use wide::{Exact, Rounded, Series, Wide};
+use wide::{Exact, Rounded, Series, Tie, Wide};
 
 // ---------------------------------------------------------------- support
 
@@ -1369,4 +1369,44 @@ fn cost_of_the_building_blocks() {
         std::hint::black_box(x.div(&y).expect("not zero").round());
     });
     println!("one division of two decimals: Decimal {library:.3} µs, wide {wide:.3} µs");
+}
+
+/// Code review T19 (S3), decision D30: the rounding of a covenant to its stated places is the
+/// wide arithmetic with the tie rule as a parameter. Values worked by hand: 3.505 is a tie at
+/// two places, 3.51 half up and 3.50 half even; 3.515 gives 3.52 by both rules; −3.505 half
+/// up is −3.51 (away from zero). 2/3 at 6 places is 0.666667. 79228162514264337593543950335
+/// (2^96 − 1) at 2 places drops its two trailing zeros; one more unit does not fit, nor does
+/// 1/3 at 29 places.
+#[test]
+fn d30_round_to_places_with_the_tie_of_the_agreement() {
+    let x = |s: &str| Exact::of(s.parse::<Decimal>().unwrap());
+    let d = |s: &str| s.parse::<Decimal>().unwrap();
+    let cases = [
+        ("3.505", 2, Tie::HalfUp, "3.51"),
+        ("3.505", 2, Tie::HalfEven, "3.50"),
+        ("3.515", 2, Tie::HalfEven, "3.52"),
+        ("3.515", 2, Tie::HalfUp, "3.52"),
+        ("-3.505", 2, Tie::HalfUp, "-3.51"),
+        ("-3.505", 2, Tie::HalfEven, "-3.50"),
+        ("0.5", 0, Tie::HalfEven, "0"),
+        ("0.5", 0, Tie::HalfUp, "1"),
+        ("-0.0001", 2, Tie::HalfUp, "0.00"),
+    ];
+    for (value, places, tie, expected) in cases {
+        let rounded = x(value).round_to(places, tie).unwrap();
+        assert_eq!(rounded, d(expected), "{value} {tie:?}");
+        assert_eq!(rounded.scale(), places, "{value} {tie:?}");
+        assert!(
+            !rounded.is_sign_negative() || !rounded.is_zero(),
+            "{value}: signed zero"
+        );
+    }
+    let two_thirds = x("2").div(&x("3")).unwrap();
+    assert_eq!(two_thirds.round_to(6, Tie::HalfUp), Some(d("0.666667")));
+    let max = x("79228162514264337593543950335");
+    assert_eq!(max.round_to(2, Tie::HalfEven), Some(Decimal::MAX));
+    assert_eq!(max.add(&Exact::one()).round_to(2, Tie::HalfEven), None);
+    // 1/3 at 29 places: 29 digits, no trailing zero to drop, one place more than a decimal.
+    let third = x("1").div(&x("3")).unwrap();
+    assert_eq!(third.round_to(29, Tie::HalfEven), None);
 }
