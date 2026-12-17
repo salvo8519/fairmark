@@ -26,10 +26,12 @@ setup_minutes = 10
 [pr]
 # Job "Mutation testing · changed lines of the core" in ci.yml: the mutants of the lines a
 # pull request changes in crates/fairmark-core/src.
-# Raised from 30 to 45 minutes and from 8 to 24 shards for the pull request of SPEC-0015 only
-# (1032 mutants, 23 shards of 30 minutes did not finish at 50 s a mutant), approved by the
-# maintainer on 2026-12-17; restored to 30 minutes and 8 shards right after its merge.
-run_minutes = 45
+# Raised from 30 to 60 minutes and from 8 to 24 shards for the pull request of SPEC-0015 only
+# (1032 mutants: 23 shards of 30 minutes did not finish at 50 s a mutant, and at 45 minutes six
+# shards stopped early after 9 mutants reached the test timeout), approved by the maintainer on
+# 2026-12-17 (45 minutes) and by the orchestrator the same day (60 minutes); restored to 30
+# minutes and 8 shards right after its merge.
+run_minutes = 60
 max_shards = 24
 
 [weekly]
