@@ -518,7 +518,9 @@ pub(crate) fn largest_convertible_rate(from: Compounding) -> Result<Decimal> {
 /// a growth beyond the decimal range is refused with the largest convertible rate (D19).
 fn conversion_growth(rate: Decimal, from: Compounding, to: Compounding) -> Result<Decimal> {
     match growth_over_one_year(rate, from)? {
-        Rounded::Value(g) if !g.is_zero() => Ok(g),
+        // A value is never 0 here: the exact growth is a power of a base above zero or an
+        // exponential, never zero, and one that rounds to 0 is `BelowPrecision`.
+        Rounded::Value(g) => Ok(g),
         _ => Err(growth_below_precision(rate, from, to)),
     }
 }
