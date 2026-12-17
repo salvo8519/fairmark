@@ -819,6 +819,18 @@ themselves.
   unchanged. Methods outside the version table that the scan found are listed in
   `golden-impact.md` ("Decision D27") and are not changed. An error report change only: no
   version moves beyond those of this branch.
+  (4) Completed on 2026-12-17: `tvm.irr`. The two paths that could still return `FM-E008`
+  without a field, a trial rate of the bisection and the check of the NPV at the rate found,
+  now give the report of this decision at `/cash_flows` (`reason` `range`, `expected` "flows
+  whose net present value at the rates searched is at most about 7.9 × 10^28 in absolute
+  value", a `fix` that names `/cash_flows`). The guess is not named: it only starts Newton's
+  method and moves neither the root nor the grid interval that holds it. The grid and Newton's
+  method still skip a rate they cannot evaluate, and no input found reaches either path, so
+  the unit test `irr_locates_a_value_beyond_the_range` (`tvm.rs`) calls the inner function
+  with values that force them. No version bump. Gate G1: `golden_impact.py compare` reports
+  700 golden files and 4,681 values moved, as after D27; no `tvm.irr` golden value or error
+  moves; the one error report it lists is `series.project/error-overflow.yaml`, cleared on
+  2026-12-16.
 
 ## Decisions (orchestrator, 17 December 2026)
 
