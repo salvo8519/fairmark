@@ -279,10 +279,10 @@ whether or not an existing golden case moves.
 | `dcf.fcff` | 4 | 5 | R5, R6: the engine uses the shared function; last digits change at long horizons and negative rates | numerical |
 | `dcf.fcfe` | 2 | 3 | as `dcf.fcff` | numerical |
 | `ratios.debt_service` | 4 | 5 | R5: present value of CFADS by division | numerical |
-| `loans.instalment` | 2 | 3 | R5 (present value of the balloon), R12 (annuity factor at negative rates) | numerical |
-| `loans.amortisation_schedule` | 2 | 3 | as `loans.instalment` (same level instalment) | numerical |
-| `loans.number_of_instalments` | 2 | 3 | D13, D15: the logarithm of `ln(1 + x) / x` moves to the wide arithmetic; R5: the division `P / (1 + i)` through the shared function; R1, R2, R4 for its error report (T8f: 3 values moved) | numerical |
-| `rates.convert` | 2 | 3 | R4: a boundary rate becomes an error (decision D3); D20, D22: the same compounding is the identity and `annual_growth_factor` is nullable | contract; breaking output |
+| `loans.instalment` | 2 | 3 | R5 (present value of the balloon), R12 (annuity factor at negative rates); D32 (periodic rate of a whole ratio in rate form (a)) | numerical |
+| `loans.amortisation_schedule` | 2 | 3 | as `loans.instalment` (same level instalment and periodic rate) | numerical |
+| `loans.number_of_instalments` | 2 | 3 | D13, D15: the logarithm of `ln(1 + x) / x` moves to the wide arithmetic; R5: the division `P / (1 + i)` through the shared function; R1, R2, R4 for its error report (T8f: 3 values moved); D32 (periodic rate of a whole ratio in rate form (a)) | numerical |
+| `rates.convert` | 2 | 3 | R4: a boundary rate becomes an error (decision D3); D20, D22: the same compounding is the identity and `annual_growth_factor` is nullable; D32: a whole ratio of frequencies is one exact expression rounded once | contract; breaking output; numerical |
 | `tvm.mirr` | 2 | 3 | D13, D15: the root `ratio^(1/n)` moves to the wide arithmetic, its present values and compounded values to the shared function (T8f: 3 values moved) | numerical |
 | `series.project` | 2 | 3 | D13, D15: the whole powers and the conversion `CompoundRoot` move to the wide arithmetic (T8f: 136 values moved) | numerical |
 | `dates.year_fraction` | 1 | 2 | D31: under Actual/Actual (ISDA) across years the year fraction is one exact rational rounded once, not the sum of rounded fractions | numerical |
@@ -937,6 +937,52 @@ themselves.
   `python/tests/test_reference_year_fraction.py` (3,000 pairs of `dates.year_fraction`, 200
   schedules, 300 flows of `tvm.xnpv`).
 
+- **D32 — A conversion between frequencies with a whole ratio is one exact expression rounded
+  once** (2026-12-17, taken by the orchestrator under the maintainer's standing criterion:
+  precision promises kept, one implementation; numerical audit T20, second pass). Finding:
+  when the source compounding frequency $m$ is a whole multiple of the target frequency $m'$
+  ($k = m / m'$ a whole number: monthly to quarterly, semi-annual, four-monthly or annual;
+  bimonthly to four-monthly; and so on), the converted nominal rate
+  $m' ((1 + r/m)^k - 1)$ is a rational expression of the input, so R8 and
+  `docs/en/concepts/determinism.md` promise its correctly rounded value. The engine computed it
+  as a root of the growth over one year already rounded, a series result: up to 0.84 units of
+  the last place away, on 43 of 300 targeted pairs (seed 5). Examples: monthly to semi-annual,
+  0.177156 gave 0.1838245200934048015573542018 for 0.1838245200934048015573542019; monthly to
+  semi-annual, −0.292385 gave −0.2751429274203682754665953937 for
+  −0.2751429274203682754665953938; monthly to quarterly, 0.116957 gave
+  0.1181006150053979617893518518 for 0.1181006150053979617893518519. The periodic rate of the
+  rate form (a) of `loans.*`, the nominal rate rounded and then divided by $m'$, had the same
+  defect (13 of 300; bimonthly to four-monthly, 0.059353 gave 0.0198821882946944444444444445,
+  0.556 units above 0.0198821882946944444444444444). Decision: for a whole ratio above 1 the
+  rate is computed as one exact expression of the given rate through the building block of
+  ADR 0019 (`wide::round_once`: exact integer power, rounded once, half to even):
+  $m' ((1 + r/m)^k - 1)$ for the nominal rate and $(1 + r/m)^k - 1$ for the rate per period.
+  One shared type of `rates.rs`, `WholeRatio`, serves `rates.convert`, `rates::equivalent_rate`
+  and the rate per period of `loans.*` (`rates::periodic_equivalent_rate`, also used by the
+  division of `series.project`); no arithmetic is duplicated. The growth over one year is still
+  computed first, reported in `annual_growth_factor` and checked as before (R4, D19); the
+  explain step "Equivalent rate" shows the expression computed, for example
+  `2 × ((1 + 0.177156 / 12)^6 − 1)`, and for a periodic compounding to annual
+  `(1 + 0.12 / 12)^12 − 1` instead of `G − 1`; the step "Periodic rate" of `loans.*` shows
+  `(1 + 0.059353 / 6)^2 − 1`. `explain.conventions` states the exact arithmetic only, with no
+  series line, for these pairs. The other pairs (a ratio that is not whole, and continuous
+  compounding on either side) are unchanged: series results within one unit of the last place.
+  Other callers checked: `series.project` and the solver grid of `tvm.irr` and `tvm.xirr`
+  convert from annual compounding, whose ratio is never whole, and `tvm.mirr` takes a root of
+  its own ratio; the `dcf.*` methods do not convert. Their results do not change. Versions:
+  `rates.convert` (3) and `loans.instalment`, `loans.amortisation_schedule` and
+  `loans.number_of_instalments` (3) are already bumped in this branch and stay there; no other
+  method changes an output. Golden impact: none; `scripts/golden_impact.py compare` gives the
+  same report before and after, and no golden value or error code moves. Measured after the
+  change on the seeded samples of the audit (seed 5, rates of six places from −0.5 to 1): 300
+  conversions with a whole ratio and 300 periodic rates of `loans.instalment`, every one the
+  correctly rounded value (at most 0.4996 units); 300 conversions of the other pairs, within
+  one unit (at most 0.93 units). Tests, failing before the change: the three conversions and
+  the periodic rate above (`d32_a_whole_ratio_conversion_is_rounded_once` in `rates.rs`,
+  `d32_a_whole_ratio_periodic_rate_is_rounded_once` in `loans.rs`) and the seeded comparison
+  with an exact rational reference over the twelve pairs with a whole ratio in
+  `python/tests/test_reference_rate_conversion.py` (600 conversions, 300 periodic rates).
+
 ## Open questions
 Q7 and Q8 were answered on 2026-12-16 by decisions D22 and D23; they are kept below as the
 record of the options.
@@ -1009,3 +1055,8 @@ record of the options.
   year fraction is one exact rational rounded once. Changed: the version table (two rows,
   twenty methods) and the conventions (the year fraction of a dated flow). No requirement is
   added; no golden file changes, one golden value moves inside its tolerance.
+- 2026-12-17: decision D32 recorded by the orchestrator under the maintainer's standing
+  criterion (numerical audit T20, second pass): a conversion between frequencies with a whole
+  ratio is one exact expression rounded once, for `rates.convert` and the periodic rate of
+  `loans.*`. Changed: the version table (the reasons of `rates.convert` and of the three
+  `loans.*` rows; no new bump). No requirement is added; no golden value moves.
