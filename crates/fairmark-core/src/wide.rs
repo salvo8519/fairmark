@@ -958,14 +958,19 @@ impl Series {
         Self::normalized(value < 0, Wide::from_u64(value.unsigned_abs()), 0)
     }
 
-    /// `± numerator / denominator` truncated to the working width; `None` for a zero
-    /// denominator. The quotient is taken with at least one bit more than the width, so the
-    /// two truncations together stay below `u`.
+    /// `± numerator / denominator` truncated once to the working width; `None` for a zero
+    /// denominator.
+    ///
+    /// With `W` the working width, `b(x)` the bit length and `s = W + b(d) − b(n)`, the
+    /// quotient `floor(n × 2^s / d)` lies in `[2^(W−1), 2^(W+1))`: `W` or `W + 1` bits, never
+    /// fewer than `W`. [`Series::normalized`] then only shifts it down, and
+    /// `floor(floor(x) / 2^j) = floor(x / 2^j)`, so the mantissa is `floor(v × 2^k)` for the
+    /// exact value `v` at the `k` that gives `W` bits: one truncation, below `u`.
     fn from_ratio(negative: bool, numerator: &Wide, denominator: &Wide) -> Option<Self> {
         if numerator.is_zero() {
             return (!denominator.is_zero()).then(Self::zero);
         }
-        let shift = signed(WORKING_BITS + 1)
+        let shift = signed(WORKING_BITS)
             .saturating_add(signed(denominator.bit_len()))
             .saturating_sub(signed(numerator.bit_len()));
         let (quotient, _) = if shift >= 0 {

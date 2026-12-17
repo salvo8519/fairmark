@@ -66,3 +66,11 @@ mutation = "replace no_reserve -> Option<Decimal> with Some(Default::default())"
 line = 152
 reason = "no_reserve returns Some(Decimal::ZERO), and Decimal::default() is Decimal::ZERO, so Some(Default::default()) is the same value"
 reviewer = "salvo8519"
+
+[[equivalent]]
+file = "crates/fairmark-core/src/wide.rs"
+function = "Series::round"
+mutation = "replace > with >= in Series::round"
+line = 1127
+reason = "the guard is reached only when to_exact() returns None, that is when |exponent| > 2^16 (EXACT_EXPONENT_LIMIT), so the exponent is never 0 there; zero has exponent 0 and always goes through Some; exponent > 0 and exponent >= 0 therefore always agree (approved by the maintainer on 2026-12-17)"
+reviewer = "salvo8519"
