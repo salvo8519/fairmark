@@ -448,8 +448,10 @@ pub(crate) fn periodic_equivalent_rate(
 /// A rate converted from `rate`, as its explain step reports it (SPEC-0015 decision D33). A
 /// conversion maps 0 to 0 and keeps the sign, so the exact value of a nonzero rate is not
 /// zero: a result of 0 is a value below the decimal precision taken as 0, its limit, and the
-/// step says so ([`present_value::step`], R7).
-fn converted(rate: Decimal, value: Decimal, formula: String) -> Reported {
+/// step says so ([`present_value::step`], R7). The one rule of that condition for every rate
+/// or growth converted to a period: `periodic_equivalent_rate`, `rates.convert` and the growth
+/// per period of `series.project`.
+pub(crate) fn converted(rate: Decimal, value: Decimal, formula: String) -> Reported {
     Reported {
         value,
         formula,

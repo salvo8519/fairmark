@@ -1,6 +1,6 @@
 ---
 source: methods/series-project.md
-source_hash: ec7a98901810
+source_hash: 05dee2b12112
 ---
 # Proiezione di una serie di valori (`series.project`)
 
@@ -214,6 +214,15 @@ arrotondata una sola volta, entro un'unità della sua ultima cifra, divisa per $
 annua effettiva $(1 + g)^m - 1$ è la potenza calcolata in modo esatto e arrotondata una sola
 volta ([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)).
 Dodici periodi mensili al 12% arrivano a 1.120 entro $10^{-20}$ relativo.
+
+Una crescita annua diversa da zero entro circa $m \times 10^{-28} / 2$ da zero ha una crescita per
+periodo sotto la precisione dei decimali con $m$ periodi all'anno, per entrambe le basi annue:
+per esempio $10^{-28}$ con periodi bimestrali. La crescita per periodo vale allora 0, il suo
+limite, e l'explain lo dichiara con l'unica formulazione di questa condizione, "below the
+decimal precision (10^-28), taken as 0, its limit": nell'etichetta del passaggio "Growth per
+period, first step" quando riguarda il primo passo di crescita, e in una convenzione che indica
+quanti passi di crescita ne sono interessati e il primo periodo verso cui crescono. Una
+crescita esattamente pari a zero non porta alcuna nota.
 
 ## Verificato con
 

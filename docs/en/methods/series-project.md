@@ -203,6 +203,14 @@ effective annual growth $(1 + g)^m - 1$ is the power computed exactly and rounde
 ([precision of computed values](../concepts/determinism.md#precision-of-computed-values)).
 Twelve monthly periods at 12% reach 1,120 within $10^{-20}$ relative.
 
+A nonzero annual growth within about $m \times 10^{-28} / 2$ of zero has a growth per period
+below the decimal precision with $m$ periods a year, for both annual bases: $10^{-28}$ with
+bimonthly periods, for example. The growth per period is then 0, its limit, and the explain
+says so with the one wording of that condition, "below the decimal precision (10^-28), taken
+as 0, its limit": in the label of the step "Growth per period, first step" when the first
+growth step is affected, and in a convention that gives the number of growth steps affected and
+the first period they grow into. A growth of exactly zero carries no note.
+
 ## Verified against
 
 - Golden cases in `tests/golden/series.project/`, from an independent 50-digit computation

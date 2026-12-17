@@ -17,6 +17,7 @@ use crate::explain::Explain;
 use crate::frequency::{self, check_number_of_periods, Frequency, PeriodLength};
 use crate::method::Method;
 use crate::num;
+use crate::present_value::{self, Reported, BELOW_PRECISION_STEP};
 use crate::rates::{self, Compounding};
 use crate::tvm::DatedCashFlow;
 
@@ -368,14 +369,19 @@ fn given_or_absent(b: Option<GrowthBasis>) -> String {
     }
 }
 
-/// The rate per period of a stated rate, with the formula substituted.
-fn convert(g: Decimal, c: Conversion) -> Result<(Decimal, String)> {
-    Ok(match c {
+/// The rate per period of a stated rate, with the formula substituted. A nonzero growth whose
+/// rate per period is below the decimal precision is 0, its limit, and reported as such by the
+/// one rule of `rates` ([`rates::converted`], SPEC-0015 decision D33): the root of
+/// `annual_compound` and the division g / m of `annual_simple` can give it, within about
+/// `m × 10^-28 / 2` of zero; a rate used as given, a power and a multiple cannot.
+fn convert(g: Decimal, c: Conversion) -> Result<Reported> {
+    let (value, formula) = match c {
         Conversion::None => (g, format!("{g}", g = text(g))),
         Conversion::CompoundRoot { m, compounding } => {
             let nominal = rates::equivalent_rate(g, Compounding::Annual, compounding)?;
             // The rate per period by the one function of `rates` (from annual compounding the
-            // ratio is never whole, so it is `nominal / m`, the step written below).
+            // ratio is never whole, so it is `nominal / m`, the step written below); its report
+            // below the precision is the one of `converted`, applied below to every branch.
             let per_period =
                 rates::periodic_equivalent_rate(g, Compounding::Annual, compounding, nominal)?
                     .value;
@@ -403,7 +409,32 @@ fn convert(g: Decimal, c: Conversion) -> Result<(Decimal, String)> {
             num::mul(g, Decimal::from(k))?,
             format!("{g} × {k}", g = text(g)),
         ),
-    })
+    };
+    Ok(rates::converted(g, value, formula))
+}
+
+/// The convention that names the growth steps whose growth per period is below the decimal
+/// precision, with the one wording of that condition (SPEC-0015 decision D33): the explain
+/// shows only the first growth step, so a later one is reported here; bounded to a count and
+/// the first such step (R19). `offset` is the number of periods before the first growth step.
+fn below_precision_convention(
+    applied: &[Reported],
+    stated: &[Stated],
+    offset: u32,
+) -> Option<String> {
+    let mut below = applied
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| r.below_precision);
+    let (first, _) = below.next()?;
+    let count = 1 + below.count();
+    Some(format!(
+        "growth per period {BELOW_PRECISION_STEP}: {count} of {steps} growth steps, the first \
+         into period {period} (stated growth {g}); their rows report 0",
+        steps = applied.len(),
+        period = first as u32 + offset + 1,
+        g = text(stated[first].rate)
+    ))
 }
 
 /// (1 + g)^m − 1, the annual growth implied by a rate per period with m periods a year: the
@@ -712,10 +743,10 @@ pub fn project(input: &ProjectInput) -> Result<(ProjectOutput, Explain)> {
     let mut applied = Vec::with_capacity(stated.len());
     for s in &stated {
         let converted_with: Vec<&str> = basis.iter().copied().chain(["/timeline"]).collect();
-        let (rate, formula) = convert(s.rate, conversion)
+        let rate = convert(s.rate, conversion)
             .map_err(error::locate_overflow(&s.pointer, &converted_with))?;
-        check_rate(rate, &s.pointer, Some(&format!("`{how}`")))?;
-        applied.push((rate, formula));
+        check_rate(rate.value, &s.pointer, Some(&format!("`{how}`")))?;
+        applied.push(rate);
     }
     let per_year = length.and_then(PeriodLength::per_year);
 
@@ -731,7 +762,7 @@ pub fn project(input: &ProjectInput) -> Result<(ProjectOutput, Explain)> {
         let step = (k - 1).checked_sub(offset).map(|i| i as usize);
         let (stated_growth, growth_per_period, effective) = match step {
             Some(i) => {
-                let (g, _) = applied[i];
+                let g = applied[i].value;
                 let previous = v;
                 let pointer = stated[i].pointer.as_str();
                 v = num::one_plus(g)
@@ -838,17 +869,20 @@ pub fn project(input: &ProjectInput) -> Result<(ProjectOutput, Explain)> {
     }
     if let Some(m) = per_year {
         let first_last = match (applied.first(), applied.last()) {
-            (Some((a, _)), Some((b, _))) if applied.len() > 1 && a != b => format!(
+            (Some(a), Some(b)) if applied.len() > 1 && a.value != b.value => format!(
                 "{} for the first growth step, {} for the last; every row reports its own",
-                effective_text(*a, m)?,
-                effective_text(*b, m)?
+                effective_text(a.value, m)?,
+                effective_text(b.value, m)?
             ),
-            (Some((a, _)), _) => effective_text(*a, m)?,
+            (Some(a), _) => effective_text(a.value, m)?,
             _ => "none (no growth step)".to_owned(),
         };
         ex.convention(format!(
             "effective annual growth implied by the rate per period, (1 + g)^{m} − 1: {first_last}"
         ));
+    }
+    if let Some(convention) = below_precision_convention(&applied, &stated, offset) {
+        ex.convention(convention);
     }
     if !not_computed.is_empty() {
         ex.convention(error::effective_growths_not_computed_convention(
@@ -890,11 +924,7 @@ pub fn project(input: &ProjectInput) -> Result<(ProjectOutput, Explain)> {
             s.rate,
         );
         if conversion != Conversion::None {
-            ex.step(
-                "Growth per period, first step",
-                applied[0].1.clone(),
-                applied[0].0,
-            );
+            present_value::step(&mut ex, "Growth per period, first step", &applied[0]);
         }
     }
     ex.step(
@@ -1429,5 +1459,90 @@ mod tests {
         let json = serde_json::to_value(&out).unwrap();
         assert!(json.get("dated_values").is_none());
         assert!(json.get("months_per_period").is_none());
+    }
+
+    /// The convention of the growth steps whose growth per period is below the precision.
+    fn below_precision_convention(ex: &Explain) -> Option<&String> {
+        ex.conventions
+            .iter()
+            .find(|c| c.starts_with("growth per period below the decimal precision"))
+    }
+
+    /// SPEC-0015 D33: a nonzero growth whose growth per period is below the decimal precision
+    /// is 0, its limit, and the explain says so with the one wording of that condition, for
+    /// both annual bases (the root of `rates`, the division g / m) and both signs. A growth of
+    /// zero and a growth above the precision carry no note.
+    #[test]
+    fn d33_a_growth_per_period_below_the_precision_is_reported() {
+        let label = format!(
+            "Growth per period, first step ({})",
+            crate::present_value::BELOW_PRECISION_STEP
+        );
+        for basis in ["annual_compound", "annual_simple"] {
+            for frequency in ["bimonthly", "monthly", "semi_annual"] {
+                for (growth, below) in [
+                    ("0.0000000000000000000000000001", true),
+                    ("-0.0000000000000000000000000001", true),
+                    ("0", false),
+                    ("0.12", false),
+                ] {
+                    let case = format!("{basis} {frequency} {growth}");
+                    let (out, ex) = run(input(
+                        json!({"constant": {"growth": growth}}),
+                        Some(basis),
+                        periods(3, Some(("frequency", json!(frequency)))),
+                    ))
+                    .unwrap();
+                    let step = ex
+                        .steps
+                        .iter()
+                        .find(|s| s.label.starts_with("Growth per period"))
+                        .expect("a growth per period step");
+                    let applied = out.periods[0].growth_per_period.unwrap();
+                    assert_eq!(step.value, applied, "{case}");
+                    if below {
+                        assert_eq!(applied, Decimal::ZERO, "{case}");
+                        assert_eq!(step.label, label, "{case}");
+                        let convention = below_precision_convention(&ex).expect(&case);
+                        assert!(
+                            convention.contains("3 of 3 growth steps, the first into period 1"),
+                            "{case}: {convention}"
+                        );
+                    } else {
+                        assert_eq!(step.label, "Growth per period, first step", "{case}");
+                        assert!(below_precision_convention(&ex).is_none(), "{case}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// SPEC-0015 D33: a growth step after the first, whose growth per period is below the
+    /// precision, is named in the conventions with the same wording; the first step, above
+    /// it, carries no note.
+    #[test]
+    fn d33_a_later_growth_step_below_the_precision_is_reported() {
+        let (out, ex) = run(input(
+            json!({"per_period": {"growth_rates": ["0.12", "0.0000000000000000000000000001"]}}),
+            Some("annual_simple"),
+            periods(2, Some(("frequency", json!("monthly")))),
+        ))
+        .unwrap();
+        assert_eq!(out.periods[1].growth_per_period, Some(Decimal::ZERO));
+        let step = ex
+            .steps
+            .iter()
+            .find(|s| s.label.starts_with("Growth per period"))
+            .unwrap();
+        assert_eq!(step.label, "Growth per period, first step");
+        let convention = below_precision_convention(&ex).expect("a convention");
+        assert_eq!(
+            convention,
+            &format!(
+                "growth per period {}: 1 of 2 growth steps, the first into period 2 (stated \
+                 growth 0.0000000000000000000000000001); their rows report 0",
+                crate::present_value::BELOW_PRECISION_STEP
+            )
+        );
     }
 }
