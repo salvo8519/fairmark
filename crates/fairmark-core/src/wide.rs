@@ -34,6 +34,11 @@ fn high(x: u128) -> u64 {
     (x >> LIMB_BITS) as u64
 }
 
+/// The 128-bit integer `high × 2^64 + low` of two limbs.
+fn join(high: u64, low: u64) -> u128 {
+    (u128::from(high) << LIMB_BITS) + u128::from(low)
+}
+
 /// `a − b − borrow` on one limb: the difference modulo 2^64 and the borrow out (0 or 1).
 fn sub_limb(a: u64, b: u64, borrow: u64) -> (u64, u64) {
     let (d, under_b) = a.overflowing_sub(b);
@@ -51,11 +56,6 @@ pub(crate) struct Wide {
 }
 
 impl Wide {
-    /// Zero.
-    pub(crate) fn zero() -> Self {
-        Self::default()
-    }
-
     /// The integer `value`.
     pub(crate) fn from_u64(value: u64) -> Self {
         Self::from_limbs(vec![value])
@@ -106,7 +106,7 @@ impl Wide {
         match self.limbs.as_slice() {
             [] => Some(0),
             [l] => Some(u128::from(*l)),
-            [l, h] => Some(u128::from(*l) | (u128::from(*h) << LIMB_BITS)),
+            [l, h] => Some(join(*h, *l)),
             _ => None,
         }
     }
@@ -152,9 +152,8 @@ impl Wide {
     /// `self × other`, exact. Schoolbook multiplication: the cost is the product of the two
     /// numbers of limbs.
     pub(crate) fn mul(&self, other: &Wide) -> Wide {
-        if self.is_zero() || other.is_zero() {
-            return Wide::zero();
-        }
+        // A zero operand needs no shortcut: it has no limb, so no product is formed and the
+        // result is zero.
         let width = other.limbs.len();
         let mut out = vec![0u64; self.limbs.len() + width];
         for (i, &a) in self.limbs.iter().enumerate() {
@@ -173,7 +172,7 @@ impl Wide {
     /// `self × 2^bits`, exact.
     pub(crate) fn shl(&self, bits: u64) -> Wide {
         if self.is_zero() {
-            return Wide::zero();
+            return Wide::default();
         }
         // The count of whole limbs indexes memory: a shift that does not fit `usize` could not
         // be held at all.
@@ -198,7 +197,7 @@ impl Wide {
         let whole = usize::try_from(bits / LIMB_BITS).unwrap_or(usize::MAX);
         let part = bits % LIMB_BITS;
         let Some(kept) = self.limbs.get(whole..) else {
-            return Wide::zero();
+            return Wide::default();
         };
         if part == 0 {
             return Wide::from_limbs(kept.to_vec());
@@ -233,7 +232,7 @@ impl Wide {
         let mut rem = 0u64;
         for (i, &l) in self.limbs.iter().enumerate().rev() {
             // `rem < divisor`, so the quotient of this step fits one limb.
-            let cur = (u128::from(rem) << LIMB_BITS) | u128::from(l);
+            let cur = join(rem, l);
             out[i] = low(cur / u128::from(divisor));
             rem = low(cur % u128::from(divisor));
         }
@@ -253,7 +252,7 @@ impl Wide {
     pub(crate) fn div_rem(&self, divisor: &Wide) -> Option<(Wide, Wide)> {
         let (&v_top_raw, n) = (divisor.limbs.last()?, divisor.limbs.len());
         if *self < *divisor {
-            return Some((Wide::zero(), self.clone()));
+            return Some((Wide::default(), self.clone()));
         }
         if n == 1 {
             let (q, r) = self.div_rem_limb(v_top_raw);
@@ -276,7 +275,7 @@ impl Wide {
         let mut q = vec![0u64; steps];
         for j in (0..steps).rev() {
             // D3: estimate the quotient limb from the two top limbs of the remainder.
-            let top = (u128::from(u[j + n]) << LIMB_BITS) | u128::from(u[j + n - 1]);
+            let top = join(u[j + n], u[j + n - 1]);
             let mut q_hat = if u[j + n] >= v_top {
                 u128::from(u64::MAX)
             } else {
@@ -284,9 +283,8 @@ impl Wide {
             };
             let mut r_hat = top - q_hat * u128::from(v_top);
             for _ in 0..2 {
-                if high(r_hat) != 0
-                    || q_hat * u128::from(v_next)
-                        <= ((r_hat << LIMB_BITS) | u128::from(u[j + n - 2]))
+                // Reached only when `r_hat` fits one limb, so `low(r_hat)` is all of it.
+                if high(r_hat) != 0 || q_hat * u128::from(v_next) <= join(low(r_hat), u[j + n - 2])
                 {
                     break;
                 }
@@ -752,7 +750,7 @@ impl Wide {
     /// depends on a test of convergence.
     pub(crate) fn isqrt(&self) -> Wide {
         if self.is_zero() {
-            return Wide::zero();
+            return Wide::default();
         }
         let bits = self.bit_len();
         let mut x = Wide::from_u64(1).shl(bits.div_ceil(2));
@@ -761,7 +759,7 @@ impl Wide {
         for _ in 0..steps {
             // Every iterate is at least s ≥ 1: the division has a result.
             let Some((quotient, _)) = self.div_rem(&x) else {
-                return Wide::zero();
+                return Wide::default();
             };
             x = x.add(&quotient).shr(1);
         }
@@ -927,7 +925,7 @@ impl Series {
     fn zero() -> Self {
         Self {
             negative: false,
-            mantissa: Wide::zero(),
+            mantissa: Wide::default(),
             exponent: 0,
         }
     }
@@ -1189,9 +1187,10 @@ pub(crate) fn ln(x: &Exact) -> Option<Series> {
     let z = Series::from_ratio(negative, &difference, &top.add(&bottom))?;
     let w = z.mul(&z);
     let one = Series::integer(1);
-    // 1 + w/3 + w²/5 + …, from the last term to the first.
-    let mut sum = one.div_limb(u64::from(2 * LN_TERMS - 1));
-    for j in (0..LN_TERMS - 1).rev() {
+    // 1 + w/3 + w²/5 + …, from the last term to the first. The sum starts at zero, so the
+    // first step gives the last term exactly (w × 0 is 0, and 0 + x is x).
+    let mut sum = Series::zero();
+    for j in (0..LN_TERMS).rev() {
         sum = one.div_limb(u64::from(2 * j + 1)).add(&w.mul(&sum));
     }
     let ln_m = z.mul(&sum).scaled(1);

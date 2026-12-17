@@ -57,7 +57,7 @@ impl SplitMix64 {
 /// An integer of exactly `bits` bits, as `random_integer` of the reference draws it.
 fn random_integer(bits: u64, seed: u64) -> Wide {
     if bits == 0 {
-        return Wide::zero();
+        return Wide::default();
     }
     let mut rng = SplitMix64(seed);
     let count = bits.div_ceil(64);
@@ -182,7 +182,7 @@ fn the_generator_and_the_hash_are_those_of_the_reference() {
         to_hex(&from_hex("1f00000000000000000")),
         "1f00000000000000000"
     );
-    assert_eq!(to_hex(&Wide::zero()), "0");
+    assert_eq!(to_hex(&Wide::default()), "0");
 }
 
 // ---------------------------------------------------------------- T8a: the wide integer
@@ -257,9 +257,9 @@ fn t8a_integer_operations_match_the_integers_of_python() {
 
 #[test]
 fn t8a_bit_length_and_small_values() {
-    assert_eq!(Wide::zero().bit_len(), 0);
-    assert!(Wide::zero().is_zero());
-    assert!(!Wide::zero().is_odd());
+    assert_eq!(Wide::default().bit_len(), 0);
+    assert!(Wide::default().is_zero());
+    assert!(!Wide::default().is_odd());
     assert_eq!(Wide::from_u64(1).bit_len(), 1);
     assert!(Wide::from_u64(1).is_odd());
     assert!(!Wide::from_u64(2).is_odd());
@@ -272,21 +272,21 @@ fn t8a_bit_length_and_small_values() {
     }
     // Zero limbs at the top are dropped: one value, one representation.
     assert_eq!(Wide::from_limbs(vec![7, 0, 0]), Wide::from_u64(7));
-    assert_eq!(Wide::from_limbs(vec![0, 0]), Wide::zero());
-    assert_eq!(Wide::from_u64(0), Wide::zero());
+    assert_eq!(Wide::from_limbs(vec![0, 0]), Wide::default());
+    assert_eq!(Wide::from_u64(0), Wide::default());
     assert_eq!(Wide::from_u128(5).limbs(), &[5]);
     // Back to 128 bits, and no further.
-    assert_eq!(Wide::zero().to_u128(), Some(0));
+    assert_eq!(Wide::default().to_u128(), Some(0));
     assert_eq!(Wide::from_u64(9).to_u128(), Some(9));
     assert_eq!(Wide::from_u128(u128::MAX).to_u128(), Some(u128::MAX));
     assert_eq!(Wide::from_limbs(vec![0, 0, 1]).to_u128(), None);
     // A shift beyond the length leaves nothing; zero stays zero.
-    assert_eq!(Wide::from_u64(5).shr(64), Wide::zero());
-    assert_eq!(Wide::from_u64(5).shr(1_000_000), Wide::zero());
-    assert_eq!(Wide::zero().shl(1_000), Wide::zero());
+    assert_eq!(Wide::from_u64(5).shr(64), Wide::default());
+    assert_eq!(Wide::from_u64(5).shr(1_000_000), Wide::default());
+    assert_eq!(Wide::default().shl(1_000), Wide::default());
     // No division by zero, also of zero.
-    assert_eq!(Wide::zero().div_rem(&Wide::zero()), None);
-    assert_eq!(Wide::from_u64(5).div_rem(&Wide::zero()), None);
+    assert_eq!(Wide::default().div_rem(&Wide::default()), None);
+    assert_eq!(Wide::from_u64(5).div_rem(&Wide::default()), None);
 }
 
 #[test]
@@ -308,8 +308,11 @@ fn t8a_conversions_from_and_to_the_mantissa_of_a_decimal() {
     assert!(!negative);
     assert!(mantissa.is_zero());
     assert_eq!(scale, 3);
-    assert_eq!(Wide::zero().to_decimal(true, 0), Some(Decimal::ZERO));
-    assert!(!Wide::zero().to_decimal(true, 5).unwrap().is_sign_negative());
+    assert_eq!(Wide::default().to_decimal(true, 0), Some(Decimal::ZERO));
+    assert!(!Wide::default()
+        .to_decimal(true, 5)
+        .unwrap()
+        .is_sign_negative());
     // Back to a decimal: the scale asked for, and the limits of the type.
     let back = Wide::from_u64(1050).to_decimal(false, 3).unwrap();
     assert_eq!((back.mantissa(), back.scale()), (1050, 3));
