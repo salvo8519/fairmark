@@ -389,3 +389,27 @@ fn real_decline_warning_only_below_inflation() {
     assert!(!warns(&ok("dcf.fcff", &input("0.02"))));
     assert!(warns(&ok("dcf.fcff", &input("0.019"))));
 }
+
+// ---------------------------------------------------------------- mutation testing of #484
+
+/// SPEC-0015 R8 and R9: the step of the discount factor of the terminal value names it,
+/// `DF_N = `, followed by the division actually performed: for five periods at a WACC of
+/// 0.09, `DF_5 = 1 / (1 + 0.09)^5`, whose value 0.6499313862983454840528818807 is
+/// 1 / 1.09^5 correctly rounded (Python `decimal` at 60 digits).
+#[test]
+fn r9_the_terminal_discount_factor_step_names_df_n_and_the_division() {
+    let out = ok(
+        "dcf.fcff",
+        &json!({"stages": [{"flows": ["120", "135", "150", "160", "170"]}], "wacc": "0.09",
+                "terminal": {"tv.gordon": {"growth": "0.02", "first_flow": "last_flow_grown"}}}),
+    );
+    let label = "Terminal value: discount factor at t = N = 5, end of period 5";
+    assert_eq!(step_formula(&out, label), "DF_5 = 1 / (1 + 0.09)^5");
+    let step = out["explain"]["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["label"] == label)
+        .unwrap();
+    assert_eq!(step["value"], "0.6499313862983454840528818807");
+}
