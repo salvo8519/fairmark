@@ -1410,3 +1410,128 @@ fn d30_round_to_places_with_the_tie_of_the_agreement() {
     let third = x("1").div(&x("3")).unwrap();
     assert_eq!(third.round_to(29, Tie::HalfEven), None);
 }
+
+/// `2^k` as an exact value, `k` of either sign.
+fn power_of_two(k: i32) -> Exact {
+    let two = Exact::of(Decimal::TWO);
+    let magnitude = two.powi(k.unsigned_abs());
+    if k >= 0 {
+        magnitude
+    } else {
+        Exact::one().div(&magnitude).unwrap()
+    }
+}
+
+/// Numerical audit T20, finding S4: `Series::of` of a rational is its exact value truncated
+/// towards zero to the working width, the 256 leading bits of the quotient, whatever the two
+/// truncations inside. Each expected value is `floor(n × 2^k / d) / 2^k`, with `k` the one
+/// that gives a quotient of exactly 256 bits, worked with the integers of `Wide`. A quotient
+/// one bit short of the width would come back with its last bit lost: 1/7 is 0.001001...
+/// in binary, so its 256th significant bit is 1 (256 = 3 × 85 + 1).
+#[test]
+fn s4_a_ratio_at_the_working_width_is_its_truncation() {
+    let width = wide::WORKING_BITS;
+    let big = |shift: u64, plus: u64| Wide::from_u64(1).shl(shift).add(&Wide::from_u64(plus));
+    let cases = [
+        (Wide::from_u64(1), Wide::from_u64(7)),
+        (Wide::from_u64(2), Wide::from_u64(3)),
+        (Wide::from_u64(10), Wide::from_u64(7)),
+        (Wide::from_u64(1), big(200, 7)),
+        (big(300, 1), Wide::from_u64(3)),
+        (big(130, 5), big(70, 11)),
+    ];
+    for (n, d) in cases {
+        let exact = exact_whole(&n).div(&exact_whole(&d)).unwrap();
+        // The k at which floor(n × 2^k / d) has exactly 256 bits.
+        let mut k = i64::try_from(width).unwrap() - i64::try_from(n.bit_len()).unwrap()
+            + i64::try_from(d.bit_len()).unwrap()
+            - 1;
+        let quotient_at = |k: i64| {
+            if k >= 0 {
+                n.shl(k.unsigned_abs()).div_rem(&d).unwrap().0
+            } else {
+                n.div_rem(&d.shl(k.unsigned_abs())).unwrap().0
+            }
+        };
+        while quotient_at(k).bit_len() < width {
+            k += 1;
+        }
+        while quotient_at(k).bit_len() > width {
+            k -= 1;
+        }
+        let truncated = exact_whole(&quotient_at(k)).mul(&power_of_two(-i32::try_from(k).unwrap()));
+        let held = Series::of(&exact).to_exact().unwrap();
+        assert_eq!(
+            held.compare(&truncated),
+            Ordering::Equal,
+            "{n:?} / {d:?}: not the truncation at {width} bits"
+        );
+        assert_eq!(
+            Series::of(&exact.neg())
+                .to_exact()
+                .unwrap()
+                .compare(&truncated.neg()),
+            Ordering::Equal
+        );
+    }
+}
+
+/// `n` as an exact whole number.
+fn exact_whole(n: &Wide) -> Exact {
+    let mut value = Exact::of(Decimal::ZERO);
+    let mut place = Exact::one();
+    let base = Wide::from_u64(1).shl(64);
+    let mut rest = n.clone();
+    while !rest.is_zero() {
+        let (high, low) = rest.div_rem(&base).unwrap();
+        let limb = Exact::of(Decimal::from(low.to_u128().unwrap()));
+        value = value.add(&limb.mul(&place));
+        place = place.mul(&power_of_two(64));
+        rest = high;
+    }
+    value
+}
+
+/// Numerical audit T20, finding S4: `Series::add` leaves out a term more than 258 binary
+/// places (the width plus 2) below the other, and forms every other sum exactly before its
+/// one truncation. With 1 and −2^-258 (258 places apart) the exact sum 1 − 2^-258 is
+/// truncated towards zero to 256 bits: 1 − 2^-256. With 1 and −2^-259 (259 places apart) the
+/// term is left out and the sum is 1. Both are within `u = 2^-254` of the exact sum; the same
+/// signs give 1.
+#[test]
+fn s4_a_sum_leaves_out_a_term_only_beyond_the_width_plus_two() {
+    let width = i32::try_from(wide::WORKING_BITS).unwrap();
+    let one = Series::of(&Exact::one());
+    let u = power_of_two(-254);
+    for (places, opposite, expected) in [
+        (width + 2, true, Exact::one().sub(&power_of_two(-width))),
+        (width + 3, true, Exact::one()),
+        (width + 2, false, Exact::one()),
+        (width + 3, false, Exact::one()),
+        // Closer terms are always added: 1 − 2^-200 is held exactly.
+        (200, true, Exact::one().sub(&power_of_two(-200))),
+    ] {
+        let tiny = power_of_two(-places);
+        let term = if opposite { tiny.neg() } else { tiny };
+        let exact_sum = Exact::one().add(&term);
+        for sum in [one.add(&Series::of(&term)), Series::of(&term).add(&one)] {
+            let held = sum.to_exact().unwrap();
+            assert_eq!(
+                held.compare(&expected),
+                Ordering::Equal,
+                "1 and 2^-{places}, opposite signs {opposite}"
+            );
+            let error = held.sub(&exact_sum);
+            let error = if error.is_negative() {
+                error.neg()
+            } else {
+                error
+            };
+            assert_ne!(
+                error.compare(&u.mul(&exact_sum)),
+                Ordering::Greater,
+                "beyond u at 2^-{places}"
+            );
+        }
+    }
+}
