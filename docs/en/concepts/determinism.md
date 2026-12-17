@@ -72,8 +72,11 @@ is guaranteed depends on the operation:
   output `year_fraction` is the same ratio rounded once to 28 decimal places.
 - **Totals.** A sum of present values (a net present value, the value of operations) is the
   sum of the values shown, added in decimal arithmetic. It is not one rounding of the exact
-  total, so it can differ from it by a few units of its last digit; recomputing it from the
-  values shown gives the same digits.
+  total, so it can differ from it by a few units of its last digit. Recomputing it from the
+  values shown gives the same digits only when they are added one at a time in decimal
+  arithmetic (28 to 29 significant digits, each addition rounded once) in the order of the
+  flows; in a DCF, the present values of the periods in order, then the present value of the
+  terminal value. An exact sum, or another order, can differ in the last digit.
 - **Below the precision.** A present value or a factor whose exact value is not zero but
   rounds to 0 (at most half of $10^{-28}$) is returned as 0, its limit, and its explain step
   says so.

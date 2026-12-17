@@ -1,6 +1,6 @@
 ---
 source: concepts/determinism.md
-source_hash: c40062212bdf
+source_hash: 676cd19b86ea
 ---
 # Il contratto di determinismo
 
@@ -85,8 +85,11 @@ sola volta a un decimale (ADR 0019). La garanzia dipende dall'operazione:
   volta a 28 cifre decimali.
 - **Totali.** Una somma di valori attuali (un valore attuale netto, il value of operations) è
   la somma dei valori mostrati, eseguita in aritmetica decimale. Non è un unico arrotondamento
-  del totale esatto, quindi può differirne di qualche unità dell'ultima cifra; ricalcolarla dai
-  valori mostrati dà le stesse cifre.
+  del totale esatto, quindi può differirne di qualche unità dell'ultima cifra. Ricalcolarla dai
+  valori mostrati dà le stesse cifre solo sommandoli uno alla volta in aritmetica decimale (da
+  28 a 29 cifre significative, ogni addizione arrotondata una sola volta) nell'ordine dei
+  flussi; in un DCF, i valori attuali dei periodi in ordine, poi il valore attuale del valore
+  terminale. Una somma esatta, o un altro ordine, può differire nell'ultima cifra.
 - **Sotto la precisione.** Un valore attuale o un fattore il cui valore esatto non è zero ma si
   arrotonda a 0 (al massimo la metà di $10^{-28}$) è restituito come 0, il suo limite, e il
   relativo passaggio dell'explain lo dichiara.
