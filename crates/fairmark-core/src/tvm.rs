@@ -1981,9 +1981,13 @@ pub fn perpetuity(input: &PerpetuityInput) -> Result<(PerpetuityOutput, Explain)
 
 // ---------------------------------------------------------------- future value
 
-/// Label of the step that reports ((1 + g)/(1 + r))^n below the decimal precision, taken as 0.
-const UNDERFLOW_STEP: &str =
-    "Growth-to-discount ratio to the power n (below the decimal precision, taken as 0)";
+/// Label of the step that reports ((1 + g)/(1 + r))^n below the decimal precision, taken as 0
+/// (SPEC-0015 R7), with the one wording of that condition.
+const UNDERFLOW_STEP: &str = concat!(
+    "Growth-to-discount ratio to the power n (",
+    crate::present_value::below_precision!(),
+    ")"
+);
 
 /// The steps of [`annuity_factor`] for level payments (growth 0), relabelled with the level
 /// formulas: same values, no `(1 + 0)` in the text. Used by the loan methods; `tvm.annuity`
@@ -2002,8 +2006,12 @@ pub(crate) fn level_factor_steps(steps: Vec<Step>, r: Decimal, n: u32) -> Vec<St
                     format!("{level} × (1 + {r})", r = text(r)),
                 ),
                 UNDERFLOW_STEP => (
-                    "Discount factor of period n (below the decimal precision, taken as 0)"
-                        .to_owned(),
+                    concat!(
+                        "Discount factor of period n (",
+                        crate::present_value::below_precision!(),
+                        ")"
+                    )
+                    .to_owned(),
                     format!("(1 + {r})^−{n}", r = text(r)),
                 ),
                 _ => (step.label, step.formula),

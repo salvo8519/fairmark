@@ -45,10 +45,20 @@ pub(crate) use arithmetic::{
     Time, YearRatio,
 };
 
+/// The note of an explain step that reports a value below the decimal precision (SPEC-0015
+/// R7), a literal for `concat!`. The wording is written once, here: every label of that
+/// condition carries it ([`BELOW_PRECISION_STEP`], the steps of `tvm::annuity_factor`).
+macro_rules! below_precision {
+    () => {
+        "below the decimal precision (10^-28), taken as 0, its limit"
+    };
+}
+
+pub(crate) use below_precision;
+
 /// Label of the explain step that reports a value below the decimal precision (SPEC-0015
-/// R7). The wording is written once, here.
-pub(crate) const BELOW_PRECISION_STEP: &str =
-    "below the decimal precision (10^-28), taken as 0, its limit";
+/// R7), for `format!`.
+pub(crate) const BELOW_PRECISION_STEP: &str = below_precision!();
 
 /// Whether `rate` lies in the domain of a rate with the given compounding: `rate > -m` on
 /// the decimal as read, no bound for continuous compounding (SPEC-0015 R1). The rule is

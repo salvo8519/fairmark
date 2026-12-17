@@ -540,8 +540,28 @@ fn limited_horizon_reports_the_power_taken_as_zero() {
         &json!({"flow": "1", "rate": "0.5", "periods": 10000}),
     );
     assert_eq!(dec(&out["value"]["annuity_factor"]), Decimal::TWO);
-    let label = "Growth-to-discount ratio to the power n (below the decimal precision, taken as 0)";
+    let label = "Growth-to-discount ratio to the power n (below the decimal precision \
+                 (10^-28), taken as 0, its limit)";
     assert_eq!(formula(&out, label), "((1 + 0) / (1 + 0.5))^10000");
+    // One condition, one wording (SPEC-0015 T20, finding N3): at 1% over 6,600 periods both
+    // the power and the discount factor are below the precision, and both labels say so with
+    // the same words.
+    let far = ok(
+        "tv.limited_horizon",
+        &json!({"flow": "100", "rate": "0.01", "periods": 6600,
+                "residual_value": "100000000000000000000"}),
+    );
+    let below: Vec<String> = labels(&far)
+        .into_iter()
+        .filter(|l| l.contains("below the decimal precision"))
+        .collect();
+    assert_eq!(below.len(), 2, "{below:?}");
+    for l in &below {
+        assert!(
+            l.ends_with(" (below the decimal precision (10^-28), taken as 0, its limit)"),
+            "{l}"
+        );
+    }
     let short = ok(
         "tv.limited_horizon",
         &json!({"flow": "1", "rate": "0.5", "periods": 10}),
@@ -564,7 +584,8 @@ fn loan_instalment_reports_the_discount_factor_taken_as_zero() {
                 "timing": "ordinary"}),
     );
     assert_eq!(dec(&out["value"]["instalment"]), Decimal::from(50));
-    let label = "Discount factor of period n (below the decimal precision, taken as 0)";
+    let label =
+        "Discount factor of period n (below the decimal precision (10^-28), taken as 0, its limit)";
     assert_eq!(formula(&out, label), "(1 + 0.5)^−10000");
     assert!(
         !labels(&out)
