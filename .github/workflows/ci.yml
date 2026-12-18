@@ -193,6 +193,23 @@ jobs:
       - run: uv run python scripts/check_style.py
       - run: uv run python scripts/check_task_ids.py
       - run: uv run python scripts/test_failures.py quarantine-check
+      # cargo-mutants 27.1.0, as in mutants-run.yml: install-action downloads it with retries and
+      # checks its SHA-256; if that fails, the next step builds the same version from crates.io
+      # with its lockfile. check-slices lists the mutants of the core (`cargo mutants --list`,
+      # no build) and fails when a weekly slice no longer fits its shards (issue #485).
+      - uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f # v2.90.18
+        id: mutants-install
+        continue-on-error: true
+        timeout-minutes: 5
+        with:
+          tool: cargo-mutants@27.1.0
+          fallback: none
+      - name: Build cargo-mutants from crates.io (download failed)
+        if: steps.mutants-install.outcome == 'failure'
+        run: cargo install --locked cargo-mutants@27.1.0
+      - run: uv run python scripts/mutants.py check-exclusions
+      - name: Weekly mutation slices fit their shards (tests/mutants/budget.toml)
+        run: uv run python scripts/mutants.py check-slices --require-cargo-mutants
       - run: uv run just check-generated
       - run: uv run python scripts/docs_sync.py coverage
       - run: uv run python scripts/docs_sync.py claims

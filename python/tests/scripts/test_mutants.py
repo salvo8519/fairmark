@@ -367,19 +367,147 @@ def test_plan_sizes_the_shards_and_refuses_more_than_the_budget(
         == 0
     )
     plan = json.loads(capsys.readouterr().out)
-    # floor((45 - 2) x 60 / 65) = 39 mutants a shard with the budget of tests/mutants/budget.toml,
-    # so 100 mutants need 3 shards: shard j of part 1 of 3 is shard 3 j + 1 of 9.
-    assert (plan["mutants"], plan["shards"], plan["per_shard"]) == (100, 3, 39)
-    assert [m["shard"] for m in plan["matrix"]] == ["1/9", "4/9", "7/9"]
-    assert "shards=3" in out.read_text(encoding="utf-8")
-    assert (tmp_path / "s.txt").read_text(encoding="utf-8") == "0 1/9\n1 4/9\n2 7/9\n"
-    listed.write_text("".join(name(i) + "\n" for i in range(337)), encoding="utf-8")
+    # floor((60 - 2) x 60 / 65) = 53 mutants a shard with the budget of tests/mutants/budget.toml,
+    # so 100 mutants need 2 shards: shard j of part 1 of 3 is shard 3 j + 1 of 6.
+    assert (plan["mutants"], plan["shards"], plan["per_shard"]) == (100, 2, 53)
+    assert [m["shard"] for m in plan["matrix"]] == ["1/6", "4/6"]
+    assert "shards=2" in out.read_text(encoding="utf-8")
+    assert (tmp_path / "s.txt").read_text(encoding="utf-8") == "0 1/6\n1 4/6\n"
+    # 213 mutants need 5 shards of 53, one more than the 4 of the weekly budget.
+    listed.write_text("".join(name(i) + "\n" for i in range(213)), encoding="utf-8")
     assert mt.main(["plan", "--kind", "weekly", "--list", str(listed)]) == 1
     assert "Split this slice" in capsys.readouterr().err
     empty = tmp_path / "none.txt"
     empty.write_text("", encoding="utf-8")
     assert mt.main(["plan", "--kind", "pr", "--list", str(empty)]) == 0
     assert json.loads(capsys.readouterr().out)["shards"] == 0
+
+
+# Issue #485: every weekly slice fits its shards, checked in `just lint` from committed counts.
+
+
+def core_sources(tmp_path: Path) -> Path:
+    """A source tree of the core: a.rs, b.rs and tv/c.rs."""
+    src = tmp_path / "src"
+    (src / "tv").mkdir(parents=True)
+    for f in ("a.rs", "b.rs", "tv/c.rs"):
+        (src / f).write_text(f"// {f}\n", encoding="utf-8")
+    return src
+
+
+def listing(**per_file: int) -> list[str]:
+    """Names of `cargo mutants --list`: `a=3` gives three mutants of a.rs (tv_c for tv/c.rs)."""
+    return [
+        f"{mt.CORE_SRC}{f.replace('_', '/')}.rs:{i + 1}:5: replace x"
+        for f, n in per_file.items()
+        for i in range(n)
+    ]
+
+
+def test_counts_come_from_the_listing_with_every_file(tmp_path: Path) -> None:
+    src = core_sources(tmp_path)
+    counts = mt.count_mutants(listing(a=3, tv_c=2), src)
+    assert {f.removeprefix(mt.CORE_SRC): n for f, n in counts.items()} == {
+        "a.rs": 3,
+        "b.rs": 0,  # a file without mutants still has a count
+        "tv/c.rs": 2,
+    }
+    with pytest.raises(SystemExit, match="outside the source files"):
+        mt.count_mutants(listing(z=1), src)
+
+
+def test_a_slice_or_part_that_does_not_fit_its_weekly_shards_is_named(tmp_path: Path) -> None:
+    """Weekly budget of `budget_file`: floor((45 - 3) x 60 / 30) = 84 mutants a shard, 4 shards,
+    so at most 336 mutants a slice or a part."""
+    src = core_sources(tmp_path)
+    path = budget_file(
+        tmp_path,
+        '[[slice]]\nname = "small"\nfiles = ["a.rs"]\n'
+        '[[slice]]\nname = "wide"\nfiles = ["b.rs", "tv/*.rs"]\nparts = 2\n',
+    )
+    budget = mt.load_budget("weekly", path)
+
+    def fits(**per_file: int) -> list[Any]:
+        return mt.slice_fits(mt.count_mutants(listing(**per_file), src), path, src)
+
+    ok = fits(a=336, b=600, tv_c=73)  # the wide slice: parts of 337 and 336 mutants
+    assert [(f.slice.label, f.mutants, f.shards) for f in ok] == [
+        ("small", 336, 4),
+        ("wide (part 1 of 2)", 337, 5),
+        ("wide (part 2 of 2)", 336, 4),
+    ]
+    problems = mt.fit_problems(ok, budget)
+    assert problems == [
+        "slice 'wide (part 1 of 2)': 337 mutants need 5 shards of 84 (45 minutes each at 30 s "
+        "a mutant), more than the 4 of the weekly budget (336 mutants): raise its parts or move "
+        "files to another slice"
+    ]
+    assert mt.fit_problems(fits(a=336, b=600, tv_c=72), budget) == []
+    assert len(mt.fit_problems(fits(a=337, b=0, tv_c=0), budget)) == 1
+
+
+@pytest.fixture
+def slices_core(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A budget with one slice of the whole core in two parts (336 mutants a part at most)."""
+    src = core_sources(tmp_path)
+    path = budget_file(
+        tmp_path, '[[slice]]\nname = "core"\nfiles = ["*.rs", "tv/*.rs"]\nparts = 2\n'
+    )
+    monkeypatch.setattr(mt, "BUDGET", path)
+    monkeypatch.setattr(mt, "SRC", src)
+    return tmp_path
+
+
+def test_check_slices_fails_on_a_slice_that_does_not_fit_the_listed_mutants(
+    slices_core: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    listed = slices_core / "list.txt"
+    listed.write_text("\n".join(listing(a=300, b=300, tv_c=72)) + "\n", encoding="utf-8")
+    assert mt.main(["check-slices", "--list", str(listed), "--table"]) == 0
+    out = capsys.readouterr().out
+    assert "| core (part 1 of 2) | 336 | 4 |" in out
+    assert "every slice fits 4 shards of 84 mutants" in out
+    listed.write_text("\n".join(listing(a=300, b=300, tv_c=73)) + "\n", encoding="utf-8")
+    assert mt.main(["check-slices", "--list", str(listed)]) == 1
+    err = capsys.readouterr().err
+    assert "slice 'core (part 1 of 2)': 337 mutants need 5 shards of 84" in err
+
+
+def test_without_cargo_mutants_only_the_coverage_is_checked_unless_required(
+    slices_core: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(mt.shutil, "which", lambda _: None)
+
+    def no_listing() -> list[str]:
+        raise AssertionError("cargo-mutants must not run")
+
+    monkeypatch.setattr(mt, "list_mutants", no_listing)
+    assert mt.main(["check-slices"]) == 0
+    out = capsys.readouterr().out.strip()
+    assert out.startswith("cargo-mutants is not installed: the slices cover the core")
+    assert len(out.splitlines()) == 1
+    assert mt.main(["check-slices", "--require-cargo-mutants"]) == 1
+    assert "cargo-mutants is not installed" in capsys.readouterr().err
+    # The coverage of the slices is still checked without cargo-mutants.
+    (slices_core / "src" / "d").mkdir()
+    (slices_core / "src" / "d" / "e.rs").write_text("", encoding="utf-8")
+    assert mt.main(["check-slices"]) == 1
+    assert "d/e.rs is in no slice" in capsys.readouterr().err
+
+
+def test_another_cargo_mutants_version_is_noted_or_refused_when_required(
+    slices_core: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(mt, "cargo_mutants_version", lambda: "0.0.1")
+    monkeypatch.setattr(mt, "list_mutants", lambda: [])
+    assert mt.main(["check-slices", "--require-cargo-mutants"]) == 1
+    err = capsys.readouterr().err
+    assert (
+        f"cargo-mutants 0.0.1 is installed, but the pinned version is {mt.CARGO_MUTANTS_VERSION}"
+        in err
+    )
+    assert mt.main(["check-slices"]) == 0
+    assert capsys.readouterr().out.startswith("Note: cargo-mutants 0.0.1 is installed")
 
 
 def test_the_slice_of_a_week_rotates_through_the_cycle() -> None:
