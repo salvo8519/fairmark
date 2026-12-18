@@ -367,19 +367,139 @@ def test_plan_sizes_the_shards_and_refuses_more_than_the_budget(
         == 0
     )
     plan = json.loads(capsys.readouterr().out)
-    # floor((45 - 2) x 60 / 65) = 39 mutants a shard with the budget of tests/mutants/budget.toml,
-    # so 100 mutants need 3 shards: shard j of part 1 of 3 is shard 3 j + 1 of 9.
-    assert (plan["mutants"], plan["shards"], plan["per_shard"]) == (100, 3, 39)
-    assert [m["shard"] for m in plan["matrix"]] == ["1/9", "4/9", "7/9"]
-    assert "shards=3" in out.read_text(encoding="utf-8")
-    assert (tmp_path / "s.txt").read_text(encoding="utf-8") == "0 1/9\n1 4/9\n2 7/9\n"
-    listed.write_text("".join(name(i) + "\n" for i in range(337)), encoding="utf-8")
+    # floor((60 - 2) x 60 / 65) = 53 mutants a shard with the budget of tests/mutants/budget.toml,
+    # so 100 mutants need 2 shards: shard j of part 1 of 3 is shard 3 j + 1 of 6.
+    assert (plan["mutants"], plan["shards"], plan["per_shard"]) == (100, 2, 53)
+    assert [m["shard"] for m in plan["matrix"]] == ["1/6", "4/6"]
+    assert "shards=2" in out.read_text(encoding="utf-8")
+    assert (tmp_path / "s.txt").read_text(encoding="utf-8") == "0 1/6\n1 4/6\n"
+    # 213 mutants need 5 shards of 53, one more than the 4 of the weekly budget.
+    listed.write_text("".join(name(i) + "\n" for i in range(213)), encoding="utf-8")
     assert mt.main(["plan", "--kind", "weekly", "--list", str(listed)]) == 1
     assert "Split this slice" in capsys.readouterr().err
     empty = tmp_path / "none.txt"
     empty.write_text("", encoding="utf-8")
     assert mt.main(["plan", "--kind", "pr", "--list", str(empty)]) == 0
     assert json.loads(capsys.readouterr().out)["shards"] == 0
+
+
+# Issue #485: every weekly slice fits its shards, checked in `just lint` from committed counts.
+
+
+def core_sources(tmp_path: Path) -> tuple[Path, Path]:
+    """A source tree of the core (a.rs, b.rs, tv/c.rs) and a cargo-mutants configuration."""
+    src = tmp_path / "src"
+    (src / "tv").mkdir(parents=True)
+    for f in ("a.rs", "b.rs", "tv/c.rs"):
+        (src / f).write_text(f"// {f}\n", encoding="utf-8")
+    config = tmp_path / "mutants.toml"
+    config.write_text("exclude_re = []\n", encoding="utf-8")
+    return src, config
+
+
+def listing(**per_file: int) -> list[str]:
+    """Names of `cargo mutants --list`: `a=3` gives three mutants of a.rs (tv_c for tv/c.rs)."""
+    return [
+        f"{mt.CORE_SRC}{f.replace('_', '/')}.rs:{i + 1}:5: replace x"
+        for f, n in per_file.items()
+        for i in range(n)
+    ]
+
+
+def test_counts_record_each_file_and_detect_a_stale_one(tmp_path: Path) -> None:
+    src, config = core_sources(tmp_path)
+    data = {
+        "config_sha256": mt.source_digest(config),
+        "files": mt.count_mutants(listing(a=3, tv_c=2), src),
+    }
+    assert {f.removeprefix(mt.CORE_SRC): e["mutants"] for f, e in data["files"].items()} == {
+        "a.rs": 3,
+        "b.rs": 0,  # a file without mutants still has a count
+        "tv/c.rs": 2,
+    }
+    assert mt.stale_counts(data, src, config) == []
+    # A Windows checkout (CRLF) has the same digest.
+    (src / "a.rs").write_bytes(b"// a.rs\r\n")
+    assert mt.stale_counts(data, src, config) == []
+    (src / "b.rs").write_text("fn f() -> u8 { 1 }\n", encoding="utf-8")
+    (src / "d.rs").write_text("", encoding="utf-8")
+    config.write_text('exclude_re = ["x"]\n', encoding="utf-8")
+    assert mt.stale_counts(data, src, config) == [
+        str(config),
+        f"{mt.CORE_SRC}b.rs",
+        f"{mt.CORE_SRC}d.rs",
+    ]
+    (src / "tv" / "c.rs").unlink()
+    assert f"{mt.CORE_SRC}tv/c.rs" in mt.stale_counts(data, src, config)
+    with pytest.raises(SystemExit, match="outside the source files"):
+        mt.count_mutants(listing(z=1), src)
+
+
+def test_a_slice_or_part_that_does_not_fit_its_weekly_shards_is_named(tmp_path: Path) -> None:
+    """Weekly budget of `budget_file`: floor((45 - 3) x 60 / 30) = 84 mutants a shard, 4 shards,
+    so at most 336 mutants a slice or a part."""
+    src, _ = core_sources(tmp_path)
+    path = budget_file(
+        tmp_path,
+        '[[slice]]\nname = "small"\nfiles = ["a.rs"]\n'
+        '[[slice]]\nname = "wide"\nfiles = ["b.rs", "tv/*.rs"]\nparts = 2\n',
+    )
+    budget = mt.load_budget("weekly", path)
+
+    def fits(**per_file: int) -> list[Any]:
+        return mt.slice_fits(mt.count_mutants(listing(**per_file), src), path, src)
+
+    ok = fits(a=336, b=600, tv_c=73)  # the wide slice: parts of 337 and 336 mutants
+    assert [(f.slice.label, f.mutants, f.shards) for f in ok] == [
+        ("small", 336, 4),
+        ("wide (part 1 of 2)", 337, 5),
+        ("wide (part 2 of 2)", 336, 4),
+    ]
+    problems = mt.fit_problems(ok, budget)
+    assert problems == [
+        "slice 'wide (part 1 of 2)': 337 mutants need 5 shards of 84 (45 minutes each at 30 s "
+        "a mutant), more than the 4 of the weekly budget (336 mutants): raise its parts or move "
+        "files to another slice"
+    ]
+    assert mt.fit_problems(fits(a=336, b=600, tv_c=72), budget) == []
+    assert len(mt.fit_problems(fits(a=337, b=0, tv_c=0), budget)) == 1
+
+
+def test_check_slices_fails_in_lint_on_stale_counts_and_on_a_slice_that_does_not_fit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    src, config = core_sources(tmp_path)
+    path = budget_file(
+        tmp_path, '[[slice]]\nname = "core"\nfiles = ["*.rs", "tv/*.rs"]\nparts = 2\n'
+    )
+    counts = tmp_path / "counts.json"
+    listed = tmp_path / "list.txt"
+    for attr, value in (("BUDGET", path), ("SRC", src), ("MUTANTS_CONFIG", config)):
+        monkeypatch.setattr(mt, attr, value)
+    monkeypatch.setattr(mt, "COUNTS", counts)
+
+    def write(**per_file: int) -> None:
+        listed.write_text("\n".join(listing(**per_file)) + "\n", encoding="utf-8")
+        assert mt.main(["counts", "--list", str(listed)]) == 0
+
+    write(a=300, b=300, tv_c=72)  # 672 mutants: two parts of 336, 4 shards each
+    capsys.readouterr()
+    assert mt.main(["check-slices"]) == 0
+    assert "every slice fits 4 shards of 84 mutants" in capsys.readouterr().out
+    write(a=300, b=300, tv_c=73)  # 673: the first part has 337 mutants
+    capsys.readouterr()
+    assert mt.main(["check-slices"]) == 1
+    err = capsys.readouterr().err
+    assert "slice 'core (part 1 of 2)': 337 mutants need 5 shards of 84" in err
+    (src / "a.rs").write_text("fn g() {}\n", encoding="utf-8")
+    assert mt.main(["check-slices"]) == 1
+    err = capsys.readouterr().err
+    assert f"counts.json is stale for {mt.CORE_SRC}a.rs" in err
+    assert "uv run just mutants-counts" in err
+
+
+def test_committed_counts_match_the_sources() -> None:
+    assert mt.stale_counts(mt.load_counts()) == []
 
 
 def test_the_slice_of_a_week_rotates_through_the_cycle() -> None:
