@@ -2,6 +2,11 @@
 
 Coding agents work best with a CLI and a skill that tells them how to use it.
 
+The `fairmark` command line is installed with Cargo, `cargo install fairmark-cli --locked`
+with the version of the release (see [Command line](cli.md#install-the-command-line)); the
+Python package does not include it. Without Cargo, the agent can use the Python package or the
+[MCP server](mcp.md), which run the same engine.
+
 ## Install the skill
 
 Copy `skills/fairmark/` from the repository into your agent's skills directory (for Claude

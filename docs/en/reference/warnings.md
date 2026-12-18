@@ -1,5 +1,7 @@
 # Warning codes
 
+--8<-- "docs/_includes/development-version.md"
+
 A warning tells the reader of a result something they could miss: a value the engine used as
 given although it looks wrong, a default that decided an amount, a convention that moves a
 value. A warning never stops the calculation and never changes a number: the result is complete

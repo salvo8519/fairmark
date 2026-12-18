@@ -1,6 +1,9 @@
 # Number formats
 
-Fairmark reads every decimal of an input as a string in one number format, so that a value is
+--8<-- "docs/_includes/development-version.md"
+
+The number formats are available from the next release. Fairmark reads every decimal of an
+input as a string in one number format, so that a value is
 never interpreted by guesswork. The format is a run option, `number_format`, declared by the
 caller; it is not a field of any method schema. Two formats exist today: `standard`, the
 default, and `it`, the Italian format. Results are always written in the standard format.

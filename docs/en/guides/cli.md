@@ -1,7 +1,25 @@
 # Command line
 
+--8<-- "docs/_includes/development-version.md"
+
 The `fairmark` binary reads JSON and writes JSON. Errors go to stderr as JSON with a
 non-zero exit code.
+
+## Install the command line
+
+The command line is the Rust crate `fairmark-cli`, installed with Cargo (it needs a Rust
+toolchain, see [rustup](https://rustup.rs/)):
+
+```bash
+cargo install fairmark-cli --version 0.1.0-alpha.1 --locked   # installs the `fairmark` binary
+```
+
+The Python package installs the library and the MCP server command, `fairmark-mcp`; it does
+not install the `fairmark` command. Releases attach no prebuilt binaries of the command line,
+so Cargo is the way to install it. To install the development version described on this site,
+use `cargo install --git https://github.com/salvo8519/fairmark fairmark-cli --locked`.
+
+## Commands
 
 Exit codes:
 
@@ -32,13 +50,13 @@ fairmark codes --warnings                          # warning codes only (--error
 fairmark codes FM-E004                             # one entry
 ```
 
-`fairmark codes` prints the [code catalogue](../reference/errors.md#the-code-catalogue): for
+From the next release, `fairmark codes` prints the [code catalogue](../reference/errors.md#the-code-catalogue): for
 each code its meaning, the `reason` values it can carry, the fix, the methods that can emit it
 and the engine version that introduced it. An unknown code exits with `1` and error `FM-E028`,
 whose `expected` lists every known code; a code of the other kind, such as
 `fairmark codes --errors FM-W001`, exits with `1` and `FM-E001` `conflict`.
 
-`--number-format it` reads the decimal strings of the input in the Italian format (see
+From the next release, `--number-format it` reads the decimal strings of the input in the Italian format (see
 [number formats](../reference/number-formats.md)); without it they are read in the standard
 format. `fairmark verify` takes no option: it reads the input again in the format the saved
 result records in `meta.number_format`, so a result computed with `--number-format it` is

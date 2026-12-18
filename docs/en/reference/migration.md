@@ -1,5 +1,7 @@
 # Migration from 0.1.0-alpha.1
 
+--8<-- "docs/_includes/development-version.md"
+
 Version 0.1.0-alpha.1 published the first contracts of Fairmark: an input and an output schema
 for every method version, and version 1 of the result envelope. Three contract changes were
 collected after it into one window, so that a client migrates once: `null` read as "not given"

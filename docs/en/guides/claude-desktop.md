@@ -1,5 +1,7 @@
 # Claude Desktop extension
 
+--8<-- "docs/_includes/development-version.md"
+
 The Fairmark extension for Claude Desktop is designed to put every Fairmark method at
 Claude's disposal without an IDE or a configuration file: you install one file, and Claude
 computes valuations with the Fairmark engine on your computer. The extension is an
@@ -9,11 +11,11 @@ Desktop installs with one click. It starts the same local server described in
 
 ## Status
 
-No published Fairmark release includes the extension yet. The first one will be the release
-after 0.1.0-alpha.1. Until then, a bundle built from the repository stops at start: it installs
-release 0.1.0-alpha.1 from PyPI, whose server does not accept the `--number-format` option
-that the extension passes to it. The extension has not yet been verified in a real Claude
-Desktop installation.
+The extension is available from the next release, the first after 0.1.0-alpha.1: that
+release brings the `--number-format` option of the server, which the extension passes to it.
+A bundle built from the repository before then installs release 0.1.0-alpha.1 from PyPI, whose
+server does not know that option and stops at start. The extension is built and tested in the
+repository; its first run in a real Claude Desktop installation is still to be recorded.
 
 ## Your data stays on your computer
 
@@ -42,8 +44,7 @@ Desktop installation.
 
 ## Get the extension file
 
-The extension file is built from the Fairmark repository. A file attached to each Fairmark
-release is not available yet. The build needs [git](https://git-scm.com/) and
+The extension file is built from the Fairmark repository. The build needs [git](https://git-scm.com/) and
 [uv](https://docs.astral.sh/uv/); it does not build the Rust engine.
 
 ```bash

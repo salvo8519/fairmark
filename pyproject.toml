@@ -12,7 +12,7 @@ requires-python = ">=3.12"
 authors = [{ name = "The Fairmark Authors" }]
 keywords = ["valuation", "dcf", "corporate-finance", "real-estate", "ai-agents", "mcp", "function-calling", "decimal"]
 classifiers = [
-    "Development Status :: 2 - Pre-Alpha",
+    "Development Status :: 3 - Alpha",
     "Intended Audience :: Financial and Insurance Industry",
     "Intended Audience :: Developers",
     "Programming Language :: Python :: 3",
