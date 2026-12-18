@@ -1,8 +1,10 @@
 ---
 source: concepts/audit-trail.md
-source_hash: e882e9e529b8
+source_hash: 52fc10f4942c
 ---
 # La tracciabilità del calcolo (audit trail)
+
+--8<-- "docs/_includes/development-version.it.md"
 
 Ogni risultato è una busta (envelope) in cinque parti, in questo ordine (ADR 0014 G4; versione
 dell'envelope 2):

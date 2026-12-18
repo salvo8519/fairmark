@@ -1,8 +1,10 @@
 ---
 source: guides/claude-skill-and-plugin.md
-source_hash: 0c38f057a48f
+source_hash: 859962bef50c
 ---
 # Skill per Claude e plugin per Claude Code
+
+--8<-- "docs/_includes/development-version.it.md"
 
 La skill di Fairmark spiega a Claude come lavorare con Fairmark: trovare il metodo, leggerne
 lo schema degli input, estrarre gli input dai tuoi documenti, lasciare il calcolo al motore e
@@ -21,13 +23,13 @@ Per Claude Desktop con il server MCP sul tuo computer, vedi
 
 ## Stato
 
-- Nessuna release pubblicata di Fairmark include ancora il plugin o la build del file della
-  skill. La prima sarà la release successiva alla 0.1.0-alpha.1.
-- Fino ad allora, il plugin avvia il server della release 0.1.0-alpha.1 da PyPI, che non
-  accetta l'opzione `--number-format` che il plugin gli passa, quindi il server si ferma
+- Il plugin e la build del file della skill sono disponibili dalla prossima release, la prima
+  dopo la 0.1.0-alpha.1.
+- Prima di allora, il plugin avvia il server della release 0.1.0-alpha.1 da PyPI, che non
+  conosce l'opzione `--number-format` che il plugin gli passa, quindi il server si ferma
   all'avvio; la skill del plugin si carica. In Claude, la skill installa la release della sua
-  versione, oggi la 0.1.0-alpha.1, a cui manca una parte di ciò che la skill descrive, per
-  esempio il catalogo dei codici (`fm.codes`) e le `diagnostics` di un risultato.
+  versione, oggi la 0.1.0-alpha.1; il catalogo dei codici (`fm.codes`) arriva con la prossima
+  release, e la skill lo usa solo dove esiste.
 - Verificato con Claude Code 2.1.340: `claude plugin validate --strict` passa sul repository,
   e il plugin si installa con una skill e un server MCP sia da una copia locale del repository
   sia da GitHub, con `claude plugin marketplace add salvo8519/fairmark@<branch>`. Verificato
@@ -64,8 +66,7 @@ Per Claude Desktop con il server MCP sul tuo computer, vedi
 ### Ottieni il file della skill
 
 Il file della skill è un archivio zip la cui radice è la cartella `fairmark/`, come richiede
-Claude. Si costruisce dal repository di Fairmark; un file allegato a ogni release non è ancora
-disponibile. La build richiede [git](https://git-scm.com/) e [uv](https://docs.astral.sh/uv/).
+Claude. Si costruisce dal repository di Fairmark. La build richiede [git](https://git-scm.com/) e [uv](https://docs.astral.sh/uv/).
 
 ```bash
 git checkout v<version>                       # il tag di una release di Fairmark

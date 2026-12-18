@@ -1,10 +1,13 @@
 ---
 source: reference/number-formats.md
-source_hash: 8435b425e7ef
+source_hash: 329d8cab14c6
 ---
 # Formati numerici
 
-Fairmark legge ogni decimale di un input come stringa in un solo formato numerico, così un
+--8<-- "docs/_includes/development-version.it.md"
+
+I formati numerici sono disponibili dalla prossima release. Fairmark legge ogni decimale di
+un input come stringa in un solo formato numerico, così un
 valore non è mai interpretato per supposizione. Il formato è un'opzione di esecuzione,
 `number_format`, dichiarata da chi chiama; non è un campo dello schema di alcun metodo. Oggi
 esistono due formati: `standard`, il predefinito, e `it`, il formato italiano. I risultati sono

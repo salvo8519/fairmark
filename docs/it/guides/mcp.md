@@ -1,8 +1,10 @@
 ---
 source: guides/mcp.md
-source_hash: af31ae74a40a
+source_hash: 12cef9ad88fa
 ---
 # Server MCP
+
+--8<-- "docs/_includes/development-version.it.md"
 
 `fairmark-mcp` espone ogni metodo come tool MCP. Per impostazione predefinita gira in locale
 via stdio: non c'è un server da ospitare e nessun dato lascia il tuo computer. Con `--http`
@@ -65,7 +67,7 @@ dalle aree scelte non è elencato, ma una sua chiamata viene comunque eseguita.
 
 ## Numeri nel formato italiano
 
-`--number-format it`, in modalità stdio e HTTP, fa leggere a ogni tool le stringhe decimali nel
+Dalla prossima release, `--number-format it`, in modalità stdio e HTTP, fa leggere a ogni tool le stringhe decimali nel
 formato italiano (`"1.000,5"` vale 1000,5): gli schemi che il modello vede dichiarano il pattern
 italiano e indicano il formato, e ogni chiamata è letta in quel formato. Il formato è fissato
 all'avvio del server, mai scelto dal modello; un formato sconosciuto ferma il server con il
@@ -105,7 +107,7 @@ finanziari.
   metodo: un valore aggiunto a un'enumerazione di output non è una modifica incompatibile,
   quindi un client accetta un valore che non conosce (per esempio mostrandolo come testo)
   invece di rifiutare il risultato.
-- Il tool `fairmark_codes` e le risorse `fairmark://codes`, `fairmark://codes/errors`,
+- Dalla prossima release, il tool `fairmark_codes` e le risorse `fairmark://codes`, `fairmark://codes/errors`,
   `fairmark://codes/warnings` e `fairmark://codes/{code}`: il
   [catalogo dei codici](../reference/errors.md#il-catalogo-dei-codici), intero, per tipo o
   una sola voce. Un codice sconosciuto è rifiutato con `FM-E028`.

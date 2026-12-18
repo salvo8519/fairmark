@@ -1,8 +1,10 @@
 ---
 source: reference/migration.md
-source_hash: a571fc16e852
+source_hash: 75a340fad9fd
 ---
 # Migrazione dalla 0.1.0-alpha.1
+
+--8<-- "docs/_includes/development-version.it.md"
 
 La versione 0.1.0-alpha.1 ha pubblicato i primi contratti di Fairmark: uno schema di input e uno
 di output per ogni versione dei metodi, e la versione 1 della busta (envelope) del risultato.
