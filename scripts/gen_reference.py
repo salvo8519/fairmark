@@ -3,8 +3,9 @@
     python scripts/gen_reference.py           # write the generated pages and blocks
     python scripts/gen_reference.py --check   # fail if any is stale (CI)
 
-Writes docs/<lang>/reference/methods.md, the status block of docs/<lang>/methods/index.md
-and the methods table of README.md and README.it.md. Field descriptions come from the Rust
+Writes docs/<lang>/reference/methods.md, the status block of docs/<lang>/methods/index.md,
+the methods table of README.md and README.it.md, and the count of methods by status in the
+READMEs and on the site home of each language. Field descriptions come from the Rust
 doc comments (English) in both editions; the status of each method comes from the registry
 (ADR 0012). The Italian README shows the Italian method titles of i18n/method_titles/it.yaml;
 both modes fail when that file misses a registered method or lists an unknown id.
@@ -225,6 +226,53 @@ def index_with_block(lang: str) -> tuple[Path, str]:
     return path, head + index_block(lang) + tail
 
 
+SUMMARY = {
+    "en": "{total} methods, {available} available and {preview} in preview",
+    "it": "{total} metodi, {available} disponibili e {preview} in anteprima",
+}
+SUMMARY_START = "<!-- generated:summary:start (scripts/gen_reference.py) -->"
+SUMMARY_END = "<!-- generated:summary:end -->"
+# Pages that state the size of the catalogue, by language: the count is read from the registry,
+# never written by hand, so a promotion or a new method cannot leave it stale.
+SUMMARY_PAGES = {
+    "en": ["README.md", "docs/en/index.md"],
+    "it": ["README.it.md", "docs/it/index.md"],
+}
+
+
+def summary_text(lang: str) -> str:
+    """The count of methods by status, in one line of the given language."""
+    states = [m["status"] for m in fm.methods()]
+    return SUMMARY[lang].format(
+        total=len(states), available=states.count("available"), preview=states.count("preview")
+    )
+
+
+def with_summary(text: str, lang: str) -> str:
+    """Every summary block of a page, rewritten with the current count."""
+    out, rest = "", text
+    while SUMMARY_START in rest:
+        head, tail = rest.split(SUMMARY_START, 1)
+        if SUMMARY_END not in tail:
+            sys.exit(f"summary block without its end marker: {SUMMARY_END}")
+        tail = tail.split(SUMMARY_END, 1)[1]
+        out += head + SUMMARY_START + summary_text(lang) + SUMMARY_END
+        rest = tail
+    return out + rest
+
+
+def summary_blocks() -> list[tuple[Path, str]]:
+    blocks = []
+    for lang, pages in SUMMARY_PAGES.items():
+        for rel in pages:
+            path = ROOT / rel
+            text = path.read_text(encoding="utf-8")
+            if SUMMARY_START not in text:
+                sys.exit(f"{rel}: no summary block ({SUMMARY_START})")
+            blocks.append((path, with_summary(text, lang)))
+    return blocks
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true")
@@ -248,6 +296,13 @@ def main() -> None:
     blocks = [readme_with_block(lang) for lang in README]
     blocks += [index_with_block(lang) for lang in INDEX]
     for path, content in blocks:
+        if args.check:
+            if path.read_text(encoding="utf-8") != content:
+                stale.append(str(path.relative_to(ROOT)))
+        else:
+            path.write_text(content, encoding="utf-8", newline="\n")
+    # After the methods tables: the README carries both, so the summary reads the file written.
+    for path, content in summary_blocks():
         if args.check:
             if path.read_text(encoding="utf-8") != content:
                 stale.append(str(path.relative_to(ROOT)))
