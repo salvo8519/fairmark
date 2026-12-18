@@ -20,7 +20,7 @@
       "2": {
         "file": "envelope/v2.json",
         "introduced_in": "unreleased",
-        "sha256": "3587206744107570de39bd644771b2b097bd44ef9c66fb0ff61695cc48428d4c"
+        "sha256": "12252c28774a2fb00365e4fd79d122192b4070bb30df0beb006ed89da4cc429b"
       }
     }
   },
@@ -226,7 +226,7 @@
       }
     },
     "dates.schedule": {
-      "current": "1",
+      "current": "2",
       "versions": {
         "1": {
           "file": "dates.schedule/v1.json",
@@ -234,11 +234,18 @@
           "output_file": "dates.schedule/v1.output.json",
           "output_sha256": "cc9b6479b1ec8cd28a0d2eed1ab3a1b4f1025c7c90f4533d7df595f7d0d0b861",
           "sha256": "cd8ee332d77b29e6d23765be465dc010b79a51dc231e7d3356591d42c57e76d2"
+        },
+        "2": {
+          "file": "dates.schedule/v2.json",
+          "introduced_in": "unreleased",
+          "output_file": "dates.schedule/v2.output.json",
+          "output_sha256": "06cc8aa5b772f561746543c09185129f565cedc0cfc4400f27083e88076f7c22",
+          "sha256": "7ecc157db73162c0c1afcb696ae75bce7ce8e71aebd3dc559f9d584a8d526d9d"
         }
       }
     },
     "dates.year_fraction": {
-      "current": "1",
+      "current": "2",
       "versions": {
         "1": {
           "file": "dates.year_fraction/v1.json",
@@ -246,11 +253,18 @@
           "output_file": "dates.year_fraction/v1.output.json",
           "output_sha256": "9c23630159f6276946850bc0058b02ceeeda795df850c12bb66ac47575437562",
           "sha256": "51ab5b308f51a54753187d0da3472cea8078439a0f7b79fe93f2b2a8ac3c88e5"
+        },
+        "2": {
+          "file": "dates.year_fraction/v2.json",
+          "introduced_in": "unreleased",
+          "output_file": "dates.year_fraction/v2.output.json",
+          "output_sha256": "d87d9467730a2637b964fd93be66ca655d9726c329e2c1f130189ef1bdb4226c",
+          "sha256": "89b1b2be0ece64be77a495533d5f9b6bf7a1cfa410000e6b1ab5c04e3b65b2c5"
         }
       }
     },
     "dcf.fcfe": {
-      "current": "2",
+      "current": "3",
       "versions": {
         "1": {
           "file": "dcf.fcfe/v1.json",
@@ -265,11 +279,18 @@
           "output_file": "dcf.fcfe/v2.output.json",
           "output_sha256": "4abe78ff22017e8ddc42f61b735b4c8560059d7fea730d89cd3c30d3a6ca3740",
           "sha256": "518ce5a152fc442f1ee01e1c71a94c955f31de828ec15cd13cbe4ca7a826180a"
+        },
+        "3": {
+          "file": "dcf.fcfe/v3.json",
+          "introduced_in": "unreleased",
+          "output_file": "dcf.fcfe/v3.output.json",
+          "output_sha256": "e03b1e143e04f48240bd5752a01cac54d36485af71f10b93a9a1f986fc604b49",
+          "sha256": "be694f38cd5a8e002095062b31c47241197a64ed1cf5bca9b6c4576636f540bf"
         }
       }
     },
     "dcf.fcff": {
-      "current": "4",
+      "current": "5",
       "versions": {
         "1": {
           "file": "dcf.fcff/v1.json",
@@ -294,6 +315,13 @@
           "output_file": "dcf.fcff/v4.output.json",
           "output_sha256": "c45279ddb9015da6a3624f841b82025ff458c85bf3d4386bc8a94c7e21bd3daa",
           "sha256": "c9109ca3c91277909acc85c3c32d9d6d4928ee933b0fc682c1eaba97230c0e17"
+        },
+        "5": {
+          "file": "dcf.fcff/v5.json",
+          "introduced_in": "unreleased",
+          "output_file": "dcf.fcff/v5.output.json",
+          "output_sha256": "5d472c4fd18abd267d9dd32ecc984ae2359d13def01999c513d975203550f01f",
+          "sha256": "4499e4e7940fc0ed67bed549c49e5a14bca84483032d6b90423f5faf67153596"
         }
       }
     },
@@ -322,7 +350,7 @@
       }
     },
     "loans.amortisation_schedule": {
-      "current": "2",
+      "current": "3",
       "versions": {
         "1": {
           "file": "loans.amortisation_schedule/v1.json",
@@ -337,11 +365,18 @@
           "output_file": "loans.amortisation_schedule/v2.output.json",
           "output_sha256": "08f2ebc47aeeb063086112e84ae7b8b754b670696fb20e7e67db7e8cb18b96e5",
           "sha256": "523b5e8107ed3ee9af680b631fa39b895743e330867c6390d579fb0b33012dc7"
+        },
+        "3": {
+          "file": "loans.amortisation_schedule/v3.json",
+          "introduced_in": "unreleased",
+          "output_file": "loans.amortisation_schedule/v3.output.json",
+          "output_sha256": "b0e056fc81d37de77f7af616b4bd356bba52e00a2eb534232cbef048855938c7",
+          "sha256": "d1db773e98203e398e729d5dc6da05e741b5339e141ec2e4599cca2dc9c65050"
         }
       }
     },
     "loans.instalment": {
-      "current": "2",
+      "current": "3",
       "versions": {
         "1": {
           "file": "loans.instalment/v1.json",
@@ -356,11 +391,18 @@
           "output_file": "loans.instalment/v2.output.json",
           "output_sha256": "07328d61f6f70b2844ba6d6698f20e1a3b1d6d749834bf1c3317cd6f471d55f2",
           "sha256": "9e62239d793270c46f6077769e4ca544cacd0878cedbd7b641120ec0c9f12a53"
+        },
+        "3": {
+          "file": "loans.instalment/v3.json",
+          "introduced_in": "unreleased",
+          "output_file": "loans.instalment/v3.output.json",
+          "output_sha256": "845bba99a20a620e580a8a986be33e52190ac020d778f38d96fd64db6bef5af2",
+          "sha256": "b5aa30375dd8aa213997ad413ce8a001639a5ede53c6ba50d2fa075d34b9c1cd"
         }
       }
     },
     "loans.number_of_instalments": {
-      "current": "2",
+      "current": "3",
       "versions": {
         "1": {
           "file": "loans.number_of_instalments/v1.json",
@@ -375,11 +417,18 @@
           "output_file": "loans.number_of_instalments/v2.output.json",
           "output_sha256": "9b7f50d6db34d6066606bcc019c156be22e028d2157fcbac35998bcd9fa6dbcd",
           "sha256": "f7e4d152d631f617fb7f881d4f3c749c1ab39e3e7615f0334e4cb7ae6bf39011"
+        },
+        "3": {
+          "file": "loans.number_of_instalments/v3.json",
+          "introduced_in": "unreleased",
+          "output_file": "loans.number_of_instalments/v3.output.json",
+          "output_sha256": "66df43e144a96cf1a30f2f120355b4ed56654720389e05dc85e8986ca8291d61",
+          "sha256": "62d51f836ff880a6057585aa69493324fbc236d2be86d57df7bf3a6e326c27b2"
         }
       }
     },
     "rates.convert": {
-      "current": "2",
+      "current": "3",
       "versions": {
         "1": {
           "file": "rates.convert/v1.json",
@@ -394,6 +443,13 @@
           "output_file": "rates.convert/v2.output.json",
           "output_sha256": "c202ba1b91035fe66891ad9b1ed5d98154e63867c408ae3118ad52f307544d5a",
           "sha256": "64588f8e5915f9e95eddcd24b0e7ef9d31d49f545640637ede9f22008e27aa9c"
+        },
+        "3": {
+          "file": "rates.convert/v3.json",
+          "introduced_in": "unreleased",
+          "output_file": "rates.convert/v3.output.json",
+          "output_sha256": "3bb7cdb7f53cb34d7a8f9a54378fa3d7af9b4645df18b0a13bb5381bdf809902",
+          "sha256": "7bc4643e4c3ede18b3290f3ad8cd9927a8776522f468215b8c898a49ecdfc2f4"
         }
       }
     },
@@ -479,7 +535,7 @@
       }
     },
     "ratios.debt_service": {
-      "current": "4",
+      "current": "5",
       "versions": {
         "1": {
           "file": "ratios.debt_service/v1.json",
@@ -506,6 +562,13 @@
           "output_file": "ratios.debt_service/v4.output.json",
           "output_sha256": "03b4c0dfb0c306856ae1871ddee22efdd2a1bae71d6ed76a546a3f7caee66ee1",
           "sha256": "b7bd6e6ce78cc0d22fa5f006e64b934691a3c7520c4721f6074de1e73d920422"
+        },
+        "5": {
+          "file": "ratios.debt_service/v5.json",
+          "introduced_in": "unreleased",
+          "output_file": "ratios.debt_service/v5.output.json",
+          "output_sha256": "2b3fbb90dcb5317a9039650d07d50c1d3925ca8be57db53f0d2da3ccf610fe2e",
+          "sha256": "30c8746530d3e19599a107a80023464ffb8682e5a08b7ec2551f75b2f7cc32c5"
         }
       }
     },
@@ -603,7 +666,7 @@
       }
     },
     "series.project": {
-      "current": "2",
+      "current": "3",
       "versions": {
         "1": {
           "file": "series.project/v1.json",
@@ -618,6 +681,13 @@
           "output_file": "series.project/v2.output.json",
           "output_sha256": "f30f555ad89d4a6ba659ccb724d4adc13afe1bf5b793caf867de784de9f9dea9",
           "sha256": "9640660f44fa18a6e1cafdfb8e6556644881252bd254f5d528580dd9493065b0"
+        },
+        "3": {
+          "file": "series.project/v3.json",
+          "introduced_in": "unreleased",
+          "output_file": "series.project/v3.output.json",
+          "output_sha256": "a4859e3c75229282095751491c2ddc814b9f4fb2b41f848f484d0f62b5deaa07",
+          "sha256": "8149eaafeb632957abc7628de8ed3bd4652d809b7af2c07bb7d2be71356bd03f"
         }
       }
     },
@@ -648,7 +718,7 @@
       }
     },
     "tv.compare": {
-      "current": "3",
+      "current": "4",
       "versions": {
         "1": {
           "file": "tv.compare/v1.json",
@@ -668,6 +738,13 @@
           "output_file": "tv.compare/v3.output.json",
           "output_sha256": "2d57fa73b9fb764feea6dcb2f18a8796b7eefb9429ae3503d20898e3ffb67eeb",
           "sha256": "efc24e9f3bd709fac889b597c80f52531fc4a851a64440aed3885ac131510efa"
+        },
+        "4": {
+          "file": "tv.compare/v4.json",
+          "introduced_in": "unreleased",
+          "output_file": "tv.compare/v4.output.json",
+          "output_sha256": "5222843ed3c8e37c67a7f6a3ed10bac3a57c625302e5d760c021d447ac3d655b",
+          "sha256": "6605c832a4f82bf9670093c4a64cda658a42bbb0f964fd8bdb8d311063ec463c"
         }
       }
     },
@@ -729,7 +806,7 @@
       }
     },
     "tv.limited_horizon": {
-      "current": "2",
+      "current": "3",
       "versions": {
         "1": {
           "file": "tv.limited_horizon/v1.json",
@@ -744,6 +821,13 @@
           "output_file": "tv.limited_horizon/v2.output.json",
           "output_sha256": "3034efd5a44d5ce4d588ad882060b441115e94f96c3765c19f90d52193afbce5",
           "sha256": "e4368875e0ae2bddcf8b3daec15a6677ab6d8db0e670a2bcd094bfe7d3377c91"
+        },
+        "3": {
+          "file": "tv.limited_horizon/v3.json",
+          "introduced_in": "unreleased",
+          "output_file": "tv.limited_horizon/v3.output.json",
+          "output_sha256": "ace8c71f98cf3481ee5ef5067dceb03c475aa2a0b3d7b6b2d63fffe9d8f3eb99",
+          "sha256": "c4162d8f016b12fdc8370f586e3b852977429326c56c4c400b1fd36d2531667f"
         }
       }
     },
@@ -805,7 +889,7 @@
       }
     },
     "tvm.annuity": {
-      "current": "2",
+      "current": "3",
       "versions": {
         "1": {
           "file": "tvm.annuity/v1.json",
@@ -820,11 +904,18 @@
           "output_file": "tvm.annuity/v2.output.json",
           "output_sha256": "020fe69f6091666bb045296b90b26c86b020d32525cbc3cbfa4885f3f3172cc9",
           "sha256": "bea89196226660562278116ec21eaf1284351270e87650e168122b8e1546276e"
+        },
+        "3": {
+          "file": "tvm.annuity/v3.json",
+          "introduced_in": "unreleased",
+          "output_file": "tvm.annuity/v3.output.json",
+          "output_sha256": "13b51015e5edf2d53347f9302dc9e7e07364eafb0480fc3235ee66b528184be9",
+          "sha256": "231d52e0176d4b663568913778167927dc4cc4251b450d26711f40f4d5d9a511"
         }
       }
     },
     "tvm.future_value": {
-      "current": "2",
+      "current": "3",
       "versions": {
         "1": {
           "file": "tvm.future_value/v1.json",
@@ -839,11 +930,18 @@
           "output_file": "tvm.future_value/v2.output.json",
           "output_sha256": "27a8bd5cbb3ccae39a8429661220d363c564d31d7b5f51db8387b75b4241a6c0",
           "sha256": "03af2766686b730a6ecc59e7cfc67c9cc362661286130047df2e45a8f87e27ee"
+        },
+        "3": {
+          "file": "tvm.future_value/v3.json",
+          "introduced_in": "unreleased",
+          "output_file": "tvm.future_value/v3.output.json",
+          "output_sha256": "98dc740007f4f98ca4415c3f07ba45745c75ba5da0da67a4ec7cc177290ac725",
+          "sha256": "2ede1f318fafec5d4fb6984d1ae08ffeaf14f4699e871a8c26c1e883971e8f06"
         }
       }
     },
     "tvm.irr": {
-      "current": "4",
+      "current": "5",
       "versions": {
         "1": {
           "file": "tvm.irr/v1.json",
@@ -868,11 +966,18 @@
           "output_file": "tvm.irr/v4.output.json",
           "output_sha256": "46f4fd0762638a6f0f7d7b67cee81c43243068c93c5b26bb6ef654b3552a4a46",
           "sha256": "24d0b5cdfaccafbece51f4bd34b9ce419f3506ba6dc8711fc241f6611a27ccab"
+        },
+        "5": {
+          "file": "tvm.irr/v5.json",
+          "introduced_in": "unreleased",
+          "output_file": "tvm.irr/v5.output.json",
+          "output_sha256": "daf8d56fc58a49cba2cc80ee3abf0c45c4f863dc7adcae0cd3c60e3619ecb4d4",
+          "sha256": "fc5a5582a243b5987d33a7e81f54216a7d918e084db3d1ff0c7d0775b0f2a9ec"
         }
       }
     },
     "tvm.mirr": {
-      "current": "2",
+      "current": "3",
       "versions": {
         "1": {
           "file": "tvm.mirr/v1.json",
@@ -887,11 +992,18 @@
           "output_file": "tvm.mirr/v2.output.json",
           "output_sha256": "92d0e8acf065270b0dd95751adc0d06a3f5e083849f43d71689598544f0969da",
           "sha256": "6d3a6281216952f20b63b04f7ae7891a539821f4d9bfb3df41036a1ec1760c06"
+        },
+        "3": {
+          "file": "tvm.mirr/v3.json",
+          "introduced_in": "unreleased",
+          "output_file": "tvm.mirr/v3.output.json",
+          "output_sha256": "1c11ba179ec54dc1f9ad28d81fe8c62d6f2c4f759bfe52bd44e878a78f62424b",
+          "sha256": "8b6cca2bb36cb90bf4e1c9474d12e54b74c022aa001f384423a5f50206528ba0"
         }
       }
     },
     "tvm.npv": {
-      "current": "3",
+      "current": "4",
       "versions": {
         "1": {
           "file": "tvm.npv/v1.json",
@@ -911,6 +1023,13 @@
           "output_file": "tvm.npv/v3.output.json",
           "output_sha256": "629a203ae00b96e24ef58385ca50c7d027b91d89064a3276db3c81c87737c91f",
           "sha256": "5547c6b113fca6697911d1c225abb0f75ab04998ae3927419a447d2a1dcf337f"
+        },
+        "4": {
+          "file": "tvm.npv/v4.json",
+          "introduced_in": "unreleased",
+          "output_file": "tvm.npv/v4.output.json",
+          "output_sha256": "0a92f87511e88d0c664bb0061367b56f3d4be17a2bbbc3772a456fcf46f65e38",
+          "sha256": "c7ea0bf5ec406443d4fb7b1c0f7c5d2b56210c543bc0d12d9e9e31d073d5754f"
         }
       }
     },
@@ -934,7 +1053,7 @@
       }
     },
     "tvm.present_value": {
-      "current": "2",
+      "current": "3",
       "versions": {
         "1": {
           "file": "tvm.present_value/v1.json",
@@ -949,11 +1068,18 @@
           "output_file": "tvm.present_value/v2.output.json",
           "output_sha256": "bd1ecc5da6692914790cc12a0bfdfaea86cccc48fa8215e4d6211a20d72586fa",
           "sha256": "f34cf1e09838d9801adb91f27a3f72f0d79011b30417be06bbc24f15df231751"
+        },
+        "3": {
+          "file": "tvm.present_value/v3.json",
+          "introduced_in": "unreleased",
+          "output_file": "tvm.present_value/v3.output.json",
+          "output_sha256": "83d74ddc83fa77e7e496245d194245088b813c0e2428e6c351e4e750576f01c7",
+          "sha256": "59e297b247c59f6b0dbaba9404cf453899654cd8f5a504942091764fb5964bea"
         }
       }
     },
     "tvm.xirr": {
-      "current": "3",
+      "current": "4",
       "versions": {
         "1": {
           "file": "tvm.xirr/v1.json",
@@ -973,11 +1099,18 @@
           "output_file": "tvm.xirr/v3.output.json",
           "output_sha256": "cd1cc92cbe4c7a4a81f2a26896b610a81accc1ca3c1a3f1f19209fa73d91693a",
           "sha256": "0648fe322ca005a90926cfe386b1d3be81e1201b0d24e309e0b9c19302dd0f00"
+        },
+        "4": {
+          "file": "tvm.xirr/v4.json",
+          "introduced_in": "unreleased",
+          "output_file": "tvm.xirr/v4.output.json",
+          "output_sha256": "125a5f8f1061fbad0cd80618e8c34c45db7eaa893884ef7dd2235fb22e358236",
+          "sha256": "5b18cb324b5c9a810394da2905ee8b7a2b1156313cc6d4ef888f8b1a2f8b9b22"
         }
       }
     },
     "tvm.xnpv": {
-      "current": "2",
+      "current": "3",
       "versions": {
         "1": {
           "file": "tvm.xnpv/v1.json",
@@ -992,6 +1125,13 @@
           "output_file": "tvm.xnpv/v2.output.json",
           "output_sha256": "2543224d78041ae016384c5288ccfdba98c53f427f2db63f3a409701fdccf19c",
           "sha256": "97da6158d68bb605b338391ee0898c4f0a3c1fa563d991aba4fbb252a3fb8751"
+        },
+        "3": {
+          "file": "tvm.xnpv/v3.json",
+          "introduced_in": "unreleased",
+          "output_file": "tvm.xnpv/v3.output.json",
+          "output_sha256": "34ae8fe72e3ddf97b9014379b56be7a48e5dd43a322b2fd1b445e611cbd718b5",
+          "sha256": "6e9936e322bb94f3fcf3fab2b39677f7c5c9163a5d6185a2e98a774e0c2aaae7"
         }
       }
     }

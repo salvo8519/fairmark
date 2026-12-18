@@ -15,17 +15,25 @@
 [estimate]
 # Mean time of one mutant (incremental build and test run, mutants test profile) on a
 # GitHub-hosted ubuntu-latest runner, rounded up. Unviable mutants (build only) are faster.
-seconds_per_mutant = 35
-# Unmutated baseline in the scratch directory: full build and one test run.
-baseline_minutes = 3
+# Measured on the pull request of SPEC-0015 (December 2026): about 61 s a mutant with the
+# per-mutant test timeouts included (57 to 64 mutants tested in a shard of 60 minutes).
+seconds_per_mutant = 65
+# Unmutated baseline in the scratch directory: full build and one test run (105 s on average,
+# measured with the estimate above).
+baseline_minutes = 2
 # Checkout, toolchain, cargo-mutants and the upload of the results.
 setup_minutes = 10
 
 [pr]
 # Job "Mutation testing · changed lines of the core" in ci.yml: the mutants of the lines a
 # pull request changes in crates/fairmark-core/src.
-run_minutes = 30
-max_shards = 8
+# Raised from 30 to 60 minutes and from 8 to 24 shards for the pull request of SPEC-0015 only
+# (1032 mutants: 23 shards of 30 minutes did not finish at 50 s a mutant, and at 45 minutes six
+# shards stopped early after 9 mutants reached the test timeout), approved by the maintainer on
+# 2026-12-17 (45 minutes) and by the orchestrator the same day (60 minutes); restored to 30
+# minutes and 8 shards right after its merge.
+run_minutes = 60
+max_shards = 24
 
 [weekly]
 # Workflow "Mutation testing" (mutants.yml): one slice of the core per week.
@@ -57,6 +65,13 @@ files = ["tvm.rs"]
 [[slice]]
 name = "dates and rates"
 files = ["dates.rs", "rates.rs"]
+
+[[slice]]
+# 566 mutants on 2026-12-16 (wide.rs 478, present_value/arithmetic.rs 68, present_value.rs 20):
+# over the 288 of four weekly shards, so three parts of about 189 mutants, 3 shards each.
+name = "wide arithmetic and present value"
+files = ["wide.rs", "present_value.rs", "present_value/*.rs"]
+parts = 3
 
 [[slice]]
 name = "errors, codes, diagnostics and shared types"

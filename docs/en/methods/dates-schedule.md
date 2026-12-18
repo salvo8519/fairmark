@@ -6,7 +6,11 @@ instead of typing dates by hand, so that month ends, February and leap years are
 by a stated rule, and the dates feed [`tvm.xnpv`](tvm-xnpv.md), [`tvm.xirr`](tvm-xirr.md) and
 [`series.project`](series-project.md) without retyping.
 
-Method version: 1. The contract window of 0.1.0 leaves this method unchanged; see the
+Method version: 2. Version 2 rounds each year fraction under Actual/Actual (ISDA) of a period
+across a year end, and the total year fraction in `explain`, once, as one exact rational,
+instead of rounding the fractions and adding them: a value can move by one unit in its last
+digit, to the correctly rounded value. Dates and the other day counts are unchanged. The
+contract window of 0.1.0 leaves the input and the output unchanged; see the
 [migration from 0.1.0-alpha.1](../reference/migration.md).
 
 ## What a period is: [start, end)
@@ -142,11 +146,11 @@ assert (
 | Period definition | [start, end): from and including the start date, to but excluding the end date | fixed |
 | Date generation | from the start date, $k \times p$ months (forward, no drift) | fixed |
 | End-of-month rule | a month-end start keeps month ends; otherwise the start day, clamped to the month length; `explain` states whether the start is a month end and how many end dates fall on another day | fixed |
-| Business days | none: dates are unadjusted | fixed in version 1 |
+| Business days | none: dates are unadjusted | fixed |
 | Day count | the five day counts of [`dates.year_fraction`](dates-year-fraction.md) | none: without it no year fraction is computed |
 
 An end date, a termination date, a calendar, a business-day convention or a stub period are not
-part of version 1 and are refused as unknown fields.
+part of the method and are refused as unknown fields.
 
 `explain` lists the number of periods, the months per period, the periods a year when defined,
 the actual days of the whole schedule and, with a day count, the year fraction of period 1 with
@@ -165,11 +169,12 @@ vectors, so the number of steps does not grow with the number of periods.
 ## Accuracy
 
 Dates are integer arithmetic on months and days: exact. Year fractions are those of
-[`dates.year_fraction`](dates-year-fraction.md), ratios of integers rounded once. The total year
-fraction of the schedule in `explain` adds the integer numerators before dividing, so under
-Actual/365 (Fixed) it equals the total days of the schedule / 365 exactly. Because each
-returned `year_fractions` value is rounded once to 28 significant digits, the total can differ
-from the sum of the returned values by up to $n$ half-units of their last digit.
+[`dates.year_fraction`](dates-year-fraction.md): each is one exact rational rounded once, half to
+even. The total year fraction of the schedule in `explain` adds the integer numerators of each
+denominator and the whole years exactly, then rounds once, so under Actual/365 (Fixed) it
+equals the total days of the schedule / 365 exactly. Because each returned `year_fractions`
+value is rounded once, the total can differ from the sum of the returned values by up to $n$
+half-units of their last digit.
 
 ## Verified against
 

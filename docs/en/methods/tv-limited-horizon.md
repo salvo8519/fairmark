@@ -8,7 +8,13 @@ residual value is zero unless given. The value of the n flows is the flow times 
 factor of [`tvm.annuity`](tvm-annuity.md); only the factor is reused, so no value at N + n is
 computed.
 
-Method version: 2. Version 2 changes the contract, not the numbers: `null` is read as not given,
+Method version: 3. Version 3 computes the value of the flows, the annuity factor, the discount
+factor and the residual value at N each as one expression of the inputs, exactly, rounded once;
+the residual value is divided by its compounding factor $(1 + r)^n$. The direct sum used close
+to $r = g$ is removed, the power inside the annuity factor and the step "Discount factor from
+N + n to N" now show the same value, and results can move in their last digits, towards the
+exact value. A value beyond the decimal range names the inputs to change. Version 2 changes
+the contract, not the numbers: `null` is read as not given,
 decimal strings follow the number grammar published in the input schema and it marks the amount
 fields with `x-fairmark-unit`. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
 
@@ -83,17 +89,27 @@ assert long.terminal_value == Decimal("1000")
 | `FM-E001` | The growth is −100% or lower, or a field is missing or unknown |
 | `FM-E003` | The rate is −100% or lower; the message names `/rate` |
 | `FM-E018` | `periods` is outside 1 to 10,000 (the same code for both ends of the range) |
-| `FM-E008` | Arithmetic overflow (inputs far outside a realistic range) |
+| `FM-E008` | A value beyond the decimal range, about $7.9 \times 10^{28}$: at `/periods`, with `reason` `range`, the limit in `expected` and a `fix` that names the fields; `pointers` names the inputs given that set the value refused (`/rate`, `/growth`, `/flow` for the value of the flows and the annuity factor; `/rate` for the discount factor; `/rate`, `/residual_value` for the residual value at N; all of them for the terminal value). A rate so large that $1 + r$ exceeds the decimal range is reported at `/rate` |
 
 ## Accuracy
 
-The value of the flows uses the annuity factor of [`tvm.annuity`](tvm-annuity.md) times the
-flow; the residual value uses one discount factor. Measured against a term-by-term sum at 50
-digits, the golden cases agree to $10^{-22}$, including a flow of $10^9$ over 600 periods. Every
-n from 1 to 10,000 is accepted: no value at N + n is computed, so long horizons stay within the
-decimal range. When $((1 + g)/(1 + r))^n$ falls below the decimal precision (about
-$10^{-28}$), it is taken as 0, its limit, and an explain step says so; the value is then the
-perpetuity to within that precision.
+The value of the flows is the flow times the exact annuity factor of
+[`tvm.annuity`](tvm-annuity.md), rounded once; the annuity factor, the discount factor
+$(1 + r)^{-n}$ and the residual value at N, $RV / (1 + r)^n$, are each the correctly rounded
+value of their expression, at most half a unit of the last digit from the exact value, at
+every gap between $r$ and $g$
+([precision of computed values](../concepts/determinism.md#precision-of-computed-values)). The
+terminal value is the sum of the two values shown. Measured against a term-by-term sum at 50
+digits on 1,080 seeded outputs at negative rates and with $\lvert r - g \rvert$ from $10^{-9}$
+upwards, the largest relative difference is $1.0 \times 10^{-28}$; the golden cases agree to
+$10^{-22}$, including a flow of $10^9$ over 600 periods.
+
+Every n from 1 to 10,000 is accepted: no value at N + n is computed, so long horizons stay
+within the decimal range. When $((1 + g)/(1 + r))^n$ falls below the decimal precision, its
+step shows 0 and says so, and the factor is computed from the exact power. A quantity used in
+two places has one value: with $g = 0$, the power $(1 + r)^{-n}$ inside the annuity factor and
+the step "Discount factor from N + n to N" are equal; at 1% over 6,600 periods both are 0, the
+correctly rounded value of about $3.0 \times 10^{-29}$.
 
 ## Verified against
 

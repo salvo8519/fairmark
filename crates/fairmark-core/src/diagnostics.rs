@@ -49,6 +49,11 @@ pub enum ReasonCode {
     /// No input could supply it in the form given, for example a statutory output of an entry
     /// given in reclassified form.
     NotApplicable,
+    /// Its value exceeds the decimal range, about 7.9 × 10^28 in absolute value, while the
+    /// other outputs fit (SPEC-0015 R14, decisions D1, D2, D22, D26 and D27);
+    /// `inputs_to_change_pointers` lists the inputs given whose change can bring it into the
+    /// range.
+    OutOfRange,
 }
 
 /// A choice the analyst must make for an output to be computed.
@@ -76,6 +81,12 @@ pub struct NotComputed {
     pub missing_any_of: Vec<Vec<String>>,
     /// The choices to make for `choice_required`; empty otherwise.
     pub permitted: Vec<Permitted>,
+    /// JSON pointers, from the root of the input sent, of the inputs given whose change can
+    /// bring the output into the decimal range. Written only with the reason code
+    /// `out_of_range`, where it is never empty; absent with every other reason code
+    /// (SPEC-0015 R14, decision D6).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub inputs_to_change_pointers: Vec<String>,
 }
 
 /// The status of a relation. Values may be added, never renamed (ADR 0014 G8). A relation that
@@ -356,6 +367,25 @@ impl Warning {
 }
 
 impl NotComputed {
+    /// The entry of an output whose value exceeds the decimal range (SPEC-0015 R14, decisions
+    /// D1, D2, D6 and D22): `pointer` from the root of the result envelope, `reason` naming
+    /// the limit, and the inputs given whose change can bring the value into the range, from
+    /// the root of the input sent. Nothing is missing and no choice is asked.
+    pub(crate) fn out_of_range(
+        pointer: impl Into<String>,
+        reason: impl Into<String>,
+        inputs_to_change: &[&str],
+    ) -> Self {
+        Self {
+            pointer: pointer.into(),
+            reason_code: ReasonCode::OutOfRange,
+            reason: reason.into(),
+            missing_any_of: Vec::new(),
+            permitted: Vec::new(),
+            inputs_to_change_pointers: inputs_to_change.iter().map(|p| (*p).to_owned()).collect(),
+        }
+    }
+
     /// The entry of an evaluated method, result pointer under `result`, input pointers under
     /// `input` (R14).
     pub(crate) fn nested(&self, input: &str, result: &str) -> Self {
@@ -375,6 +405,11 @@ impl NotComputed {
                     pointer: under(input, &p.pointer),
                     values: p.values.clone(),
                 })
+                .collect(),
+            inputs_to_change_pointers: self
+                .inputs_to_change_pointers
+                .iter()
+                .map(|p| under(input, p))
                 .collect(),
         }
     }

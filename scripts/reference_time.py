@@ -118,6 +118,33 @@ def present_value(cfs: list[D], rates: list[D], timing: str) -> tuple[list[D], D
 
 
 @at_50_digits
+def discount_factors(rates: list[D], timing: str) -> list[D]:
+    """1 / compounding factor of each period (SPEC-0015 R8): the factor is the product
+    Π (1 + r_i) up to the period, with (1 + r_k)^0.5 for the last one at mid period and
+    without it at the beginning of the period. One division per factor, at 50 digits."""
+    cum, out = D(1), []
+    for r in rates:
+        if timing == "end_of_period":
+            out.append(1 / (cum * (1 + r)))
+        elif timing == "mid_period":
+            out.append(1 / (cum * (1 + r).sqrt()))
+        else:
+            out.append(1 / cum)
+        cum *= 1 + r
+    return out
+
+
+@at_50_digits
+def dated_present_values(
+    rate: D, flows: list[tuple[date, D]], valuation=None, basis="act_365_fixed", comp="annual"
+) -> list[D]:
+    """amount / growth(rate, t) of each dated flow (SPEC-0015 R5 to R7): the terms of
+    `xnpv`, one by one. A term below 10^-28 is 0 as a decimal of the engine."""
+    v = valuation or min(d for d, _ in flows)
+    return [a / growth(rate, comp, yf(v, d, basis)) for d, a in flows]
+
+
+@at_50_digits
 def xnpv(rate, flows, valuation=None, basis="act_365_fixed", comp="annual"):
     v = valuation or min(d for d, _ in flows)
     return sum(a / growth(rate, comp, yf(v, d, basis)) for d, a in flows)
@@ -188,6 +215,9 @@ if __name__ == "__main__":
             ),
             "xnpv ecma four_monthly": xnpv(D("0.09"), ecma, None, "act_365_fixed", "four_monthly"),
             "xirr ecma": xirr(ecma),
+            # SPEC-0015 AC4: -100 + 31 / (1 + r/12)^12 = 0, r = 12 (0.31^(1/12) - 1), which is
+            # the monthly rate equivalent to an effective annual rate of -0.69.
+            "xirr monthly, -100 then 31 after one year": convert(D("-0.69"), "annual", "monthly"),
             "mirr 5y 10/12": mirr(
                 [D(x) for x in (-120000, 39000, 30000, 21000, 37000, 46000)], D("0.10"), D("0.12")
             ),
@@ -212,6 +242,27 @@ if __name__ == "__main__":
         pv_e, tot_e = present_value(
             [D(100)] * 3, [D("0.05"), D("0.06"), D("0.07")], "end_of_period"
         )
+        # SPEC-0015 AC7: 1000 a period at 10%, end of period, 50 and 300 periods.
+        pv_long, tot_long = present_value([D(1000)] * 300, [D("0.10")] * 300, "end_of_period")
+        # SPEC-0015 AC9 (issue #302 item 1): continuous rate of 10, flows from 1900 to 2199.
+        far = [
+            (date(1900, 1, 1), D(-1000)),
+            (date(1900, 7, 1), D(1000)),
+            (date(1901, 1, 1), D(1000)),
+            (date(1905, 1, 1), D(1000)),
+            (date(1906, 7, 1), D(1000)),
+            (date(1950, 1, 1), D(1000)),
+            (date(2199, 1, 1), D(1000)),
+        ]
+        far_pvs = dated_present_values(D(10), far, comp="continuous")
+        full = {
+            "pv 1000 at 10%, 50 periods": sum(pv_long[:50]),
+            "pv 1000 at 10%, 300 periods": tot_long,
+            "pv 1000 at 10%, period 200": pv_long[199],
+            "pv 1000 at 10%, period 250": pv_long[249],
+            "pv 1000 at 10%, period 300": pv_long[299],
+            "xnpv continuous rate 10, 1900 to 2199": xnpv(D(10), far, comp="continuous"),
+        } | {f"  present value {d}": pv for (d, _), pv in zip(far, far_pvs, strict=True)}
         out |= {
             "pv flat end": tot_c,
             "pv curve mid": tot_m,
@@ -220,3 +271,6 @@ if __name__ == "__main__":
         }
         for k, v in out.items():
             print(f"{k}: {v.quantize(Q)}")
+        # Full 50 digits: the golden cases of SPEC-0015 assert beyond the 20th decimal place.
+        for k, v in full.items():
+            print(f"{k}: {v}")

@@ -117,6 +117,13 @@ def number_of_instalments(principal: D, i: D, a: D, timing: str) -> Term:
     return Term(exact, count, owed)
 
 
+@dataclass
+class Annuity:
+    present_value: D
+    factor: D
+    future_value: D
+
+
 # ---------------------------------------------------------------- future value (R10)
 @at_50_digits
 def future_value(pv: D, pmt: D, r: D, n: int, timing: str) -> D:
@@ -128,6 +135,23 @@ def future_value(pv: D, pmt: D, r: D, n: int, timing: str) -> D:
     if timing == "due":
         payments *= 1 + r
     return pv * g + payments
+
+
+# ---------------------------------------------------------------- annuity (SPEC-0015 R11, R12)
+@at_50_digits
+def growing_annuity(payment: D, r: D, n: int, g: D = D(0), timing: str = "ordinary") -> Annuity:
+    """Present value, factor and value at n of n payments, the first equal to `payment`, then
+    growing by `g` a period, summed payment by payment (no closed form, so nothing cancels
+    when r is close to g and no power of 1 + r is inverted when r is negative):
+
+      PV = sum_(k=1..n) P (1 + g)^(k-1) / (1 + r)^k        (x (1 + r) when due)
+      FV = sum_(k=1..n) P (1 + g)^(k-1) (1 + r)^(n-k)      (x (1 + r) when due)
+
+    The factor is the present value of a first payment of 1."""
+    due = 1 + r if timing == "due" else D(1)
+    factor = sum(((1 + g) ** (k - 1) / (1 + r) ** k for k in range(1, n + 1)), D(0)) * due
+    value_at_n = sum(((1 + g) ** (k - 1) * (1 + r) ** (n - k) for k in range(1, n + 1)), D(0))
+    return Annuity(payment * factor, factor, payment * value_at_n * due)
 
 
 # ---------------------------------------------------------------- schedules (R12 to R20)
@@ -234,3 +258,23 @@ if __name__ == "__main__":
             "  instalment, 20000 over 18 payments in arrears:",
             instalment(D(20000), k, 18, "ordinary"),
         )
+    # SPEC-0015 AC13, AC14 (issue #302 items 2 and 3): future values and annuities at the
+    # limits, at the full 50 digits. The largest decimal of the engine is 2^96 - 1.
+    print("SPEC-0015, largest decimal:", D(2) ** 96 - 1)
+    print(
+        "  future value, payment 1e-6 at 1%, 6600 periods:",
+        future_value(D(0), D("0.000001"), D("0.01"), 6600, "ordinary"),
+    )
+    print(
+        "  future value, present value 1 at 93%, 100 periods:",
+        future_value(D(1), D(0), D("0.93"), 100, "ordinary"),
+    )
+    print(
+        "  future value, payment 100 at -46.73%, 53 periods:",
+        future_value(D(0), D(100), D("-0.4673"), 53, "ordinary"),
+    )
+    print("  annuity, payment 1 at 93%, 100 periods:", growing_annuity(D(1), D("0.93"), 100))
+    print(
+        "  annuity due, payment 100 at -85.29%, 20 periods:",
+        growing_annuity(D(100), D("-0.8529"), 20, timing="due"),
+    )

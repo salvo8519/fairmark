@@ -7,7 +7,12 @@ interests. Debt is already in the flows, through interest and net borrowing, so 
 financial position is subtracted. Every choice that changes the value is an explicit input, as
 in [`dcf.fcff`](dcf-fcff.md), which shares the same engine.
 
-Method version: 2. Version 2 changes the contract, not the numbers: `null` is read as not given,
+Method version: 3. Version 3 takes the changes of the engine of [`dcf.fcff`](dcf-fcff.md)
+version 5: every present value and every reported discount factor is computed from the exact
+compounding factor and rounded once, so results can move in their last digits, towards the
+exact value; with a rate per period the explain is a chain of cumulative growths; a discount
+factor beyond the decimal range is `null` instead of an error, and a value beyond the range
+names the inputs to change. Version 2 changes the contract, not the numbers: `null` is read as not given,
 decimal strings follow the number grammar published in the input schema, the input schema
 publishes the defaults and it marks the amount fields with `x-fairmark-unit`. See the
 [migration from 0.1.0-alpha.1](../reference/migration.md). Status: preview.
@@ -245,7 +250,7 @@ the equity value of `dcf.fcff` without a net financial position, to the last dig
 | `equity_value` | Present value of the explicit FCFE and of the terminal value, plus the non-operating assets, minus the debt-like items and the non-controlling interests |
 | `pv_explicit_period` | Present value of the explicit FCFE |
 | `terminal_value_weight` | Present value of the terminal value divided by the present value of the explicit FCFE plus the present value of the terminal value; `null` when that sum is zero |
-| `periods` | Per period, as in `dcf.fcff`: stage, projection, growth applied, flow, discount rate given, rate used, inflation used, discount factor, present value |
+| `periods` | Per period, as in `dcf.fcff`: stage, projection, growth applied, flow, discount rate given, rate used, inflation used, discount factor (`null` when it exceeds the decimal range), present value |
 | `terms` | Terms of the flows and of the rates, the conversion, terminal rate given and used, perpetual growth in both terms |
 | `terminal` | Technique and its method version, terminal rate, value at N, discounting time, factor, present value, the technique's own output |
 | `bridge` | `pv_explicit_and_terminal`, every non-operating asset, debt-like item and non-controlling interest with its label and basis, the total of each list, and `equity_value` |
@@ -275,7 +280,7 @@ warning, never floored at zero.
 | `FM-E001` | As in [`dcf.fcff`](dcf-fcff.md#errors), with the cost of equity fields in place of the WACC fields (for example `/terminal_cost_of_equity` with `cost_of_equity`); a field of `dcf.fcff` that this method does not have, such as `wacc`; `lines` without `interest_expense` and `net_borrowing`; `interest_tax_rate` without `lines` |
 | `FM-E003` | A cost of equity, given or converted, or an expected inflation is −100% or lower (for example `/cost_of_equity_per_period/2`) |
 | `FM-E004` | The perpetual growth is equal to or greater than the terminal cost of equity in the terms of the cash flows |
-| `FM-E008` | Arithmetic overflow (inputs far outside a realistic range) |
+| `FM-E008` | A value beyond the decimal range, about $7.9 \times 10^{28}$, located as in [`dcf.fcff`](dcf-fcff.md#errors), with the cost of equity given (`/cost_of_equity` or `/cost_of_equity_per_period`) as the discount rate. A discount factor beyond the range while the present value fits is `null`, listed in `diagnostics.not_computed` with the reason code `out_of_range` |
 | `FM-E018` | A term of the terminal technique outside its domain, as in `dcf.fcff` |
 | `FM-E019` | A `net_financial_position` is given; or the terminal technique is on the enterprise basis: an exit multiple on `ebitda`, `ebit` or `revenue`, a normalised income or a liquidation with `basis` enterprise, or `tv.value_driver`, whose NOPAT and RONIC are firm-level quantities (Decision 23) |
 | `FM-E024` | `cash_flow_terms` and `discount_rate_terms` differ and no expected inflation is given; the message says when one of them took its default |
@@ -288,8 +293,10 @@ with the values expected).
 
 ## Accuracy
 
-The engine is the one of `dcf.fcff`: discount factors by exact divisions (end of period) or a
-decimal square root (mid period), present values by division by the compounding factor. The
+The engine is the one of `dcf.fcff`: every present value and every reported discount factor
+is the correctly rounded value of its formula, at most half a unit of its last digit from the
+exact value, at the end of the period and at mid period
+([precision of computed values](../concepts/determinism.md#precision-of-computed-values)). The
 golden cases from the reference are checked to $10^{-20}$.
 
 ## Verified against

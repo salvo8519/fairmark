@@ -10,7 +10,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::diagnostics::WarningCode;
-use crate::error::{FairmarkError, Found, Reason, Result};
+use crate::error::{locate_overflow, FairmarkError, Found, Reason, Result};
 use crate::explain::Explain;
 use crate::num::{add, text};
 use crate::tv::Line;
@@ -81,7 +81,7 @@ pub(crate) fn check_lines(
 ) {
     for (i, a) in non_operating_assets.iter().enumerate() {
         check_labelled_amount(
-            &format!("/non_operating_assets/{i}"),
+            &format!("{NON_OPERATING_ASSETS}/{i}"),
             &a.label,
             a.value,
             "name the asset",
@@ -179,8 +179,15 @@ fn check_claims(claims: &[BridgeClaim], field: &str, sign_rule: &str, f: &mut Fo
     }
 }
 
+/// JSON pointer of the non-operating assets, in the input of every DCF method.
+pub(crate) const NON_OPERATING_ASSETS: &str = "/non_operating_assets";
+/// JSON pointer of the debt-like items, in the input of every DCF method.
+pub(crate) const DEBT_LIKE_ITEMS: &str = "/debt_like_items";
+/// JSON pointer of the non-controlling interests, in the input of every DCF method.
+pub(crate) const NON_CONTROLLING_INTERESTS: &str = "/non_controlling_interests";
+
 /// R25: each non-operating asset as an explain step, "none given" when there is none, and
-/// their sum.
+/// their sum; a sum beyond the decimal range names the assets (SPEC-0015 decision D27).
 pub(crate) fn non_operating_assets_total(ex: &mut Explain, assets: &[Line]) -> Result<Decimal> {
     let mut total = Decimal::ZERO;
     if assets.is_empty() {
@@ -192,16 +199,18 @@ pub(crate) fn non_operating_assets_total(ex: &mut Explain, assets: &[Line]) -> R
             "as given",
             a.value,
         );
-        total = add(total, a.value)?;
+        total = add(total, a.value).map_err(locate_overflow(NON_OPERATING_ASSETS, &[]))?;
     }
     Ok(total)
 }
 
 /// R25: each claim as an explain step labelled with its basis, its stated basis as a
-/// convention, and the total with the values substituted.
+/// convention, and the total with the values substituted; a total beyond the decimal range
+/// names `field`, the pointer of the claims (SPEC-0015 decision D27).
 pub(crate) fn claims_total(
     ex: &mut Explain,
     claims: &[BridgeClaim],
+    field: &str,
     singular: &str,
     plural: &str,
 ) -> Result<Decimal> {
@@ -227,7 +236,7 @@ pub(crate) fn claims_total(
             singular.to_lowercase(),
             c.label,
         ));
-        total = add(total, c.value)?;
+        total = add(total, c.value).map_err(locate_overflow(field, &[]))?;
         terms.push(text(c.value).to_string());
     }
     ex.step(format!("{plural}, total"), terms.join(" + "), total);

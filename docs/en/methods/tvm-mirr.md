@@ -6,7 +6,11 @@ the inflows, reinvested at a reinvestment rate. Unlike the IRR, it states explic
 at which money is borrowed and reinvested, and it always has a single value. The definition is
 that of the spreadsheet `MIRR` function.
 
-Method version: 2. Version 2 changes the contract, not the numbers: `null` is read as not given,
+Method version: 3. Version 3 computes each discounted and each compounded flow from its exact
+compounding factor, rounded once, and the $n$-th root from the exact quotient of the two sums,
+rounded once; results can move in their last digits, towards the exact value. A value beyond
+the decimal range names the flow or the rates to change. Version 2 changes the contract, not
+the numbers: `null` is read as not given,
 decimal strings follow the number grammar published in the input schema and it marks the amount
 fields with `x-fairmark-unit`. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
 
@@ -86,14 +90,17 @@ assert round(reinvest_14.mirr, 6) == Decimal("0.134759")
 | `FM-E001` | Fewer than two cash flows, or a field is missing or unknown |
 | `FM-E003` | `finance_rate` or `reinvest_rate` is −100% or lower; both are checked before any calculation, and the message names the field |
 | `FM-E006` | `cash_flows` has no positive or no negative amount |
-| `FM-E008` | Arithmetic overflow (inputs far outside a realistic range) |
+| `FM-E008` | A rate so large that $1 + r$ exceeds the decimal range (at the rate), a discounted or compounded flow beyond the decimal range, about $7.9 \times 10^{28}$ (at `/cash_flows/k`, with its rate in `pointers`), a sum beyond it (at `/cash_flows`), or a rate beyond it (at `/cash_flows`, with both rates in `pointers`) |
 
 ## Accuracy
 
-The present and future values use exact integer powers; measured against an independent
-60-digit computation, these agree to about $10^{-24}$ relative or better. The $n$-th root is
-computed as $\exp(\ln(x)/n)$ with the decimal logarithm and exponential, which agree to about
-$10^{-18}$ relative or better on typical inputs. The golden cases are checked to $10^{-19}$.
+Each discounted and each compounded flow is the correctly rounded value of
+$CF_t / (1 + r_{\text{fin}})^t$ or $CF_t (1 + r_{\text{re}})^{n - t}$, and the two sums are the
+sums of the values shown. The rate is $(FV^{+} / -PV^{-})^{1/n} - 1$ from the exact quotient of
+those two sums, a root computed at 256 bits with a fixed number of terms and rounded once:
+within one unit of its last digit
+([precision of computed values](../concepts/determinism.md#precision-of-computed-values)).
+The golden cases are checked to $10^{-19}$.
 
 ## Verified against
 

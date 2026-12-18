@@ -276,9 +276,13 @@ fn xirr_monthly_compounding_converges_by_newton_in_six_iterations() {
 
 // ------------------------------------------------------------- present value (SPEC-0002 R5)
 
-/// SPEC-0002 R5: the discount factor of period k is the product of (1 + r_i)^-1 for i ≤ k, and
-/// the explain shows it as DF_(k−1) / (1 + r_k) with the factor of the previous period
-/// substituted (constitution, principle II).
+/// SPEC-0002 R5: the discount factor of period k is the product of (1 + r_i)^-1 for i ≤ k.
+/// SPEC-0015 R8, R9 (task T10): the explain shows the division actually performed, 1 divided
+/// by the exact product of the period bases, and the factor is rounded once from that
+/// product; it is no longer the rounded factor of the previous period divided again
+/// (constitution, principle II). Decision D24: the product is written as a chain, each
+/// cumulative growth G_k = G_(k−1) × (1 + r_k) a step of its own, so the explain stays linear
+/// in the horizon; the factor divides by the exact G_k.
 #[test]
 fn present_value_explain_chains_the_discount_factors() {
     let out = ok(
@@ -295,16 +299,21 @@ fn present_value_explain_chains_the_discount_factors() {
         .iter()
         .map(|d| d.as_str().unwrap().to_owned())
         .collect();
-    assert_eq!(formula(&out, "Period 1: discount factor"), "1 / (1 + 0.05)");
+    assert_eq!(formula(&out, "Period 1: cumulative growth G_1"), "1 + 0.05");
     assert_eq!(
-        formula(&out, "Period 2: discount factor"),
-        format!("{} / (1 + 0.06)", dfs[0])
+        formula(&out, "Period 2: cumulative growth G_2"),
+        "G_1 × (1 + 0.06)"
     );
     assert_eq!(
-        formula(&out, "Period 3: discount factor"),
-        format!("{} / (1 + 0.07)", dfs[1])
+        formula(&out, "Period 3: cumulative growth G_3"),
+        "G_2 × (1 + 0.07)"
     );
-    // DF_2 = 1 / (1.05 × 1.06), the value of the methodology page.
+    assert_eq!(formula(&out, "Period 1: discount factor"), "1 / G_1");
+    assert_eq!(formula(&out, "Period 2: discount factor"), "1 / G_2");
+    assert_eq!(formula(&out, "Period 3: discount factor"), "1 / G_3");
+    assert_eq!(formula(&out, "Period 3: present value"), "100 / G_3");
+    // DF_2 = 1 / (1.05 × 1.06), the value of the methodology page, correctly rounded to 28
+    // decimal places from 0.898472596585804132973944294699... (Python `decimal`, 60 digits).
     assert_eq!(dfs[1], "0.8984725965858041329739442947");
 }
 
@@ -331,7 +340,8 @@ fn present_value_period_rates_of_the_wrong_length_name_both_counts() {
 
 /// SPEC-0002 R6, R13: each discount factor of XNPV is written out with the rate, the
 /// compounding and the year fraction substituted: 1 / (1 + r)^t, 1 / (1 + r / m)^(m × t) or
-/// e^(−r × t).
+/// e^(−r × t). The year fraction is the exact ratio of the day count, as the step "Year
+/// fraction" writes it, also when it is a whole number of years (SPEC-0015 decision D23).
 #[test]
 fn xnpv_explain_writes_out_each_discount_factor() {
     let flows = json!([
@@ -339,7 +349,7 @@ fn xnpv_explain_writes_out_each_discount_factor() {
         {"date": "2024-12-31", "amount": "110"}
     ]);
     for (compounding, rate, expected) in [
-        ("annual", "0.10", "1 / (1 + 0.1)^{t}"),
+        ("annual", "0.10", "1 / (1 + 0.1)^({t})"),
         ("monthly", "0.12", "1 / (1 + 0.12 / 12)^(12 × {t})"),
         ("continuous", "0.05", "e^(−0.05 × {t})"),
     ] {
@@ -347,14 +357,15 @@ fn xnpv_explain_writes_out_each_discount_factor() {
             "tvm.xnpv",
             &json!({"rate": rate, "cash_flows": flows, "compounding": compounding}),
         );
-        let t = out["value"]["flows"][1]["year_fraction"].as_str().unwrap();
+        let t = formula(&out, "Year fraction, 2024-12-31");
+        assert_eq!(t, "365 / 365");
         assert_eq!(
             dec(&out["value"]["flows"][1]["year_fraction"]),
             Decimal::ONE
         );
         assert_eq!(
             formula(&out, "Discount factor, 2024-12-31"),
-            expected.replace("{t}", t),
+            expected.replace("{t}", &t),
             "{compounding}"
         );
     }
@@ -362,29 +373,39 @@ fn xnpv_explain_writes_out_each_discount_factor() {
 
 // ------------------------------------------------------------- annuity factor (SPEC-0002 R11)
 
-/// tvm-annuity.md: the direct summation applies when |r − g| < 10^-9; at |r − g| = 10^-9
-/// exactly the closed form is used.
+/// SPEC-0015 decision D16: the whole annuity factor is one rational expression rounded
+/// once, so the closed form applies at every gap between the rate and the growth other than
+/// zero, however small; no direct sum is left. `r = g` keeps its own form, `n / (1 + r)`.
 #[test]
-fn annuity_closed_form_applies_at_a_rate_gap_of_exactly_one_billionth() {
-    let at = ok(
+fn annuity_closed_form_applies_at_every_gap_other_than_zero() {
+    for growth in [
+        "0.049999999",
+        "0.0499999991",
+        "0.0499999999999999999",
+        "0.0499999999999999999999999999",
+        "0.0500000000000000000000000001",
+    ] {
+        let out = ok(
+            "tvm.annuity",
+            &json!({"payment": "1", "rate": "0.05", "growth": growth, "periods": 10,
+                    "timing": "ordinary"}),
+        );
+        assert_eq!(
+            formula(&out, "Annuity factor"),
+            format!("[1 − ((1 + {growth}) / (1 + 0.05))^10] / (0.05 − {growth})")
+        );
+        assert!(
+            !labels(&out).iter().any(|l| l.contains("direct sum")),
+            "{growth}: {:?}",
+            labels(&out)
+        );
+    }
+    let equal = ok(
         "tvm.annuity",
-        &json!({"payment": "1", "rate": "0.05", "growth": "0.049999999", "periods": 10,
+        &json!({"payment": "1", "rate": "0.05", "growth": "0.05", "periods": 10,
                 "timing": "ordinary"}),
     );
-    assert_eq!(
-        formula(&at, "Annuity factor"),
-        "[1 − ((1 + 0.049999999) / (1 + 0.05))^10] / (0.05 − 0.049999999)"
-    );
-    let below = ok(
-        "tvm.annuity",
-        &json!({"payment": "1", "rate": "0.05", "growth": "0.0499999991", "periods": 10,
-                "timing": "ordinary"}),
-    );
-    assert!(
-        labels(&below).contains(&"Annuity factor (r close to g, direct sum)".to_owned()),
-        "{:?}",
-        labels(&below)
-    );
+    assert_eq!(formula(&equal, "Annuity factor (r = g)"), "10 / (1 + 0.05)");
 }
 
 /// tv-limited-horizon.md and tvm-annuity.md "Long horizons": a growth-to-discount ratio above 1
@@ -399,15 +420,22 @@ fn limited_horizon_growth_above_rate_overflows_at_a_long_horizon() {
     assert_eq!(code, "FM-E008");
 }
 
-/// tvm-annuity.md "Long horizons": `tvm.annuity` computes the future value too, so a long
-/// horizon at 50% per period is `FM-E008` there.
+/// tvm-annuity.md "Long horizons" (SPEC-0015 R14, decision D1): at 50% per period over
+/// 10,000 periods the present value and the factor fit and are returned; the future value
+/// exceeds the decimal range and is `null`, listed in `not_computed`. It is never an error.
 #[test]
-fn annuity_long_horizon_is_an_overflow() {
-    let (code, _) = err(
+fn annuity_long_horizon_returns_the_present_value_without_the_future_value() {
+    let out = ok(
         "tvm.annuity",
         &json!({"payment": "1", "rate": "0.5", "periods": 10000, "timing": "ordinary"}),
     );
-    assert_eq!(code, "FM-E008");
+    assert_eq!(dec(&out["value"]["present_value"]), Decimal::from(2));
+    assert_eq!(dec(&out["value"]["factor"]), Decimal::from(2));
+    assert_eq!(out["value"]["future_value"], Value::Null);
+    let listed = out["diagnostics"]["not_computed"].as_array().unwrap();
+    assert_eq!(listed.len(), 1, "{listed:?}");
+    assert_eq!(listed[0]["pointer"], "/value/future_value");
+    assert_eq!(listed[0]["reason_code"], "out_of_range");
 }
 
 // ------------------------------------------------------------- future value (SPEC-0009)
@@ -435,40 +463,70 @@ fn future_value_accepts_one_to_ten_thousand_periods() {
     }
 }
 
-/// tvm-future-value.md: the payments accumulate with the level annuity factor, written with the
-/// level formulas: [1 − (1 + r)^−n] / r, and Σ_(k=1..n) (1 + r)^−k by direct summation when the
-/// rate is within 10^-9 of 0.
+/// SPEC-0015 R11 and decision D16: the future value is one rational expression of the
+/// inputs, rounded once, and its step writes that expression with the numbers substituted,
+/// one term for each amount given; a rate close to 0 has the same closed form, no direct sum.
 #[test]
-fn future_value_reports_the_level_annuity_factor() {
+fn future_value_shows_one_expression_of_the_inputs() {
     let out = ok(
         "tvm.future_value",
         &json!({"payment": "100", "rate": "0.05", "periods": 10, "timing": "ordinary"}),
     );
     assert_eq!(
-        formula(&out, "Annuity factor (level payments)"),
-        "[1 − (1 + 0.05)^−10] / 0.05"
+        formula(&out, "Future value"),
+        "100 × [(1 + 0.05)^10 − 1] / 0.05"
+    );
+    let both = ok(
+        "tvm.future_value",
+        &json!({"present_value": "-300", "payment": "100", "rate": "0.05", "periods": 10,
+                "timing": "due"}),
+    );
+    assert_eq!(
+        formula(&both, "Future value"),
+        "-300 × (1 + 0.05)^10 + 100 × [(1 + 0.05)^10 − 1] / 0.05 × (1 + 0.05)"
     );
     let near_zero = ok(
         "tvm.future_value",
         &json!({"payment": "100", "rate": "0.0000000001", "periods": 10, "timing": "ordinary"}),
     );
     assert_eq!(
-        formula(
-            &near_zero,
-            "Annuity factor (level payments, rate close to 0, direct sum)"
-        ),
-        "Σ_(k=1..10) (1 + 0.0000000001)^−k"
+        formula(&near_zero, "Future value"),
+        "100 × [(1 + 0.0000000001)^10 − 1] / 0.0000000001"
+    );
+    assert!(
+        !labels(&near_zero).iter().any(|l| l.contains("direct sum")),
+        "{:?}",
+        labels(&near_zero)
     );
 }
 
 // ------------------------------------------------------------- rates.convert (SPEC-0002 R3)
 
 /// SPEC-0002 R3: the conversion shows the growth over one year with the given rate and its
-/// compounding substituted, then the equivalent rate written from that growth factor.
+/// compounding substituted, then the equivalent rate written from that growth factor or, when
+/// the source frequency is a whole multiple of the target, as the one exact expression of the
+/// given rate that the engine rounds once (SPEC-0015 decision D32).
 #[test]
 fn rates_convert_explain_writes_out_both_conversions() {
     for (from, to, growth, inverse) in [
-        ("monthly", "annual", "(1 + 0.12 / 12)^12", "{g} − 1"),
+        (
+            "monthly",
+            "annual",
+            "(1 + 0.12 / 12)^12",
+            "(1 + 0.12 / 12)^12 − 1",
+        ),
+        (
+            "monthly",
+            "quarterly",
+            "(1 + 0.12 / 12)^12",
+            "4 × ((1 + 0.12 / 12)^3 − 1)",
+        ),
+        (
+            "quarterly",
+            "monthly",
+            "(1 + 0.12 / 4)^4",
+            "12 × ({g}^(1/12) − 1)",
+        ),
         ("annual", "quarterly", "1 + 0.12", "4 × ({g}^(1/4) − 1)"),
         ("annual", "continuous", "1 + 0.12", "ln({g})"),
         ("continuous", "annual", "e^0.12", "{g} − 1"),
@@ -501,8 +559,28 @@ fn limited_horizon_reports_the_power_taken_as_zero() {
         &json!({"flow": "1", "rate": "0.5", "periods": 10000}),
     );
     assert_eq!(dec(&out["value"]["annuity_factor"]), Decimal::TWO);
-    let label = "Growth-to-discount ratio to the power n (below the decimal precision, taken as 0)";
+    let label = "Growth-to-discount ratio to the power n (below the decimal precision \
+                 (10^-28), taken as 0, its limit)";
     assert_eq!(formula(&out, label), "((1 + 0) / (1 + 0.5))^10000");
+    // One condition, one wording (SPEC-0015 T20, finding N3): at 1% over 6,600 periods both
+    // the power and the discount factor are below the precision, and both labels say so with
+    // the same words.
+    let far = ok(
+        "tv.limited_horizon",
+        &json!({"flow": "100", "rate": "0.01", "periods": 6600,
+                "residual_value": "100000000000000000000"}),
+    );
+    let below: Vec<String> = labels(&far)
+        .into_iter()
+        .filter(|l| l.contains("below the decimal precision"))
+        .collect();
+    assert_eq!(below.len(), 2, "{below:?}");
+    for l in &below {
+        assert!(
+            l.ends_with(" (below the decimal precision (10^-28), taken as 0, its limit)"),
+            "{l}"
+        );
+    }
     let short = ok(
         "tv.limited_horizon",
         &json!({"flow": "1", "rate": "0.5", "periods": 10}),
@@ -525,7 +603,8 @@ fn loan_instalment_reports_the_discount_factor_taken_as_zero() {
                 "timing": "ordinary"}),
     );
     assert_eq!(dec(&out["value"]["instalment"]), Decimal::from(50));
-    let label = "Discount factor of period n (below the decimal precision, taken as 0)";
+    let label =
+        "Discount factor of period n (below the decimal precision (10^-28), taken as 0, its limit)";
     assert_eq!(formula(&out, label), "(1 + 0.5)^−10000");
     assert!(
         !labels(&out)
@@ -594,4 +673,136 @@ fn discount_factor_at_a_negative_time_underflows_to_zero() {
             "rates {t}"
         );
     }
+}
+
+/// The value of the shared present value function for 1 received at period `t` at `rate` per
+/// period, read from `tvm.npv` (flows 0 at t = 0..t − 1, then `amount` at t).
+fn npv_of_one_at(rate: &str, t: usize, amount: &str) -> Decimal {
+    let mut flows = vec![json!("0"); t + 1];
+    flows[t] = json!(amount);
+    let out = run(
+        "tvm.npv",
+        &json!({"rate": rate, "cash_flows": flows}).to_string(),
+    )
+    .unwrap();
+    out["value"]["npv"].as_str().unwrap().parse().unwrap()
+}
+
+/// Code review T19 (S2), decision D29: the public discount factor helpers return the value of
+/// the building block, the present value of 1 rounded once (ADR 0019 P2). At −2% over 100
+/// periods they rounded twice and were up to 271 units of the last place below it.
+#[test]
+fn d29_the_public_discount_factors_are_the_value_of_the_building_block() {
+    use fairmark_core::rates::{self, Compounding};
+    let r: Decimal = "-0.02".parse().unwrap();
+    let t = Decimal::from(100);
+    let shared = npv_of_one_at("-0.02", 100, "1");
+    assert_eq!(fairmark_core::tvm::discount_factor(r, t).unwrap(), shared);
+    assert_eq!(
+        rates::discount_factor(r, Compounding::Annual, t).unwrap(),
+        shared
+    );
+    // Quarterly compounding: (1 − 0.02 / 4)^(−4 × 25) at a rate per period of −0.005.
+    assert_eq!(
+        rates::discount_factor(r, Compounding::Quarterly, Decimal::from(25)).unwrap(),
+        npv_of_one_at("-0.005", 100, "1")
+    );
+    // The slope d/dr (1 + r)^−t = −t (1 + r)^(−t − 1): −100 received one period later,
+    // rounded once.
+    assert_eq!(
+        rates::discount_factor_derivative(r, Compounding::Annual, t).unwrap(),
+        npv_of_one_at("-0.02", 101, "-100")
+    );
+}
+
+// ---------------------------------------------------------------- mutation testing of #484
+
+/// The convention of the one rounding (SPEC-0015 decision D12), as `explain.conventions`
+/// shows it.
+const ROUNDING: &str = "each result is computed exactly and rounded once to a decimal (at most \
+                        28 decimal places, 96-bit mantissa), a tie to the even last digit";
+
+/// The convention of the series (SPEC-0015 decision D13), as `explain.conventions` shows it.
+const SERIES: &str = "logarithms, exponentials and fractional powers are computed at 256 bits \
+                      with 60 terms (logarithm) and 50 terms (exponential), and are within one \
+                      unit of the last digit";
+
+fn conventions(out: &Value) -> Vec<String> {
+    serde_json::from_value(out["explain"]["conventions"].clone()).unwrap()
+}
+
+/// Constitution II, SPEC-0015 decisions D12 and D13: the conventions name the building blocks
+/// a result used. `tvm.npv` divides by whole powers of `1 + r` only: the one rounding, no
+/// series. `tvm.xnpv` with a flow half a year after the first divides by a fractional power:
+/// the series.
+#[test]
+fn d12_the_conventions_name_the_building_blocks_of_whole_and_fractional_times() {
+    let out = ok(
+        "tvm.npv",
+        &json!({"rate": "0.1", "cash_flows": ["-100", "50", "60"]}),
+    );
+    let used = conventions(&out);
+    assert!(used.iter().any(|c| c == ROUNDING), "{used:#?}");
+    assert!(!used.iter().any(|c| c == SERIES), "{used:#?}");
+    let out = ok(
+        "tvm.xnpv",
+        &json!({"rate": "0.1", "cash_flows": [
+            {"date": "2026-01-01", "amount": "-100"},
+            {"date": "2026-07-01", "amount": "110"}]}),
+    );
+    let used = conventions(&out);
+    assert!(used.iter().any(|c| c == SERIES), "{used:#?}");
+}
+
+/// SPEC-0015 R12 and constitution II: the step of the future value of `tvm.annuity` writes
+/// the accumulation with the numbers of the input: `[(1 + r)^n − (1 + g)^n] / (r − g)` for
+/// a growth other than the rate, `n × (1 + r)^(n − 1)` when they are equal, each times the
+/// payment, and `× (1 + r)` when the annuity is due.
+#[test]
+fn r12_the_future_value_step_writes_the_accumulation_with_the_input_numbers() {
+    let cases = [
+        (
+            json!({"payment": "1000", "rate": "0.08", "growth": "0.03", "periods": 20,
+                   "timing": "ordinary"}),
+            "1000 × [(1 + 0.08)^20 − (1 + 0.03)^20] / (0.08 − 0.03)",
+        ),
+        (
+            json!({"payment": "1000", "rate": "0.06", "growth": "0.06", "periods": 15,
+                   "timing": "ordinary"}),
+            "1000 × 15 × (1 + 0.06)^14",
+        ),
+        (
+            json!({"payment": "1000", "rate": "0.06", "growth": "0.06", "periods": 15,
+                   "timing": "due"}),
+            "1000 × 15 × (1 + 0.06)^14 × (1 + 0.06)",
+        ),
+    ];
+    for (input, expected) in cases {
+        let out = ok("tvm.annuity", &input);
+        assert_eq!(formula(&out, "Future value at t = n"), expected, "{input}");
+    }
+}
+
+/// SPEC-0002 R5, SPEC-0015 R8: the discount factors of a sequence of period rates are
+/// `1 / Π_(i ≤ k) (1 + r_i)`, each correctly rounded. For 0.1, 0.2 and 0.05 at the end of
+/// each period: 1 / 1.1, 1 / 1.32 and 1 / 1.386 (Python `decimal` at 60 digits).
+#[test]
+fn r8_period_discount_factors_are_the_correctly_rounded_products() {
+    use fairmark_core::tvm::{period_discount_factors, PeriodTiming};
+    let rates: Vec<Decimal> = ["0.1", "0.2", "0.05"]
+        .iter()
+        .map(|r| r.parse().unwrap())
+        .collect();
+    let expected: Vec<Decimal> = [
+        "0.9090909090909090909090909091",
+        "0.7575757575757575757575757576",
+        "0.7215007215007215007215007215",
+    ]
+    .iter()
+    .map(|v| v.parse().unwrap())
+    .collect();
+    assert_eq!(
+        period_discount_factors(&rates, PeriodTiming::EndOfPeriod).unwrap(),
+        expected
+    );
 }

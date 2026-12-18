@@ -1,0 +1,14 @@
+# SPEC-0015 R12, AC14 (issue #302 item 3): a negative rate with a small (1 + r)^n. Here
+# 0.5327^53 is about 3.2 × 10^-15. Before SPEC-0015 the value was the product of an annuity
+# factor of about 6.7 × 10^14 and that power, held with 14 significant digits: 3.1 × 10^-13
+# off. Tolerance: the bound of R12, 10^-22 of the value, about 2 × 10^-20.
+method: tvm.future_value
+description: "Payments of 100 at -46.73% over 53 periods, ordinary: the value keeps its digits although (1 + r)^n is about 3 × 10^-15"
+source: >
+  Independent 50-digit reference, scripts/reference_loans.py (future_value, closed form
+  PMT × ((1 + r)^n − 1) / r in Python decimal; printed by `python scripts/reference_loans.py`),
+  confirmed by the payment-by-payment sum of growing_annuity in the same script.
+input: { payment: "100", rate: "-0.4673", periods: 53, timing: "ordinary" }
+expect:
+  future_value: "213.99529210357303905962667119723687023427074237051"
+tolerance: "0.00000000000000000002"

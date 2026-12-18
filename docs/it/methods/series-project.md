@@ -1,6 +1,6 @@
 ---
 source: methods/series-project.md
-source_hash: 7a6b7362d050
+source_hash: 05dee2b12112
 ---
 # Proiezione di una serie di valori (`series.project`)
 
@@ -13,7 +13,14 @@ conversione di un tasso annuo alla lunghezza del periodo e la data di ogni valor
 dichiarati, non presunti. Con una `timeline` datata il
 risultato alimenta direttamente [`tvm.xnpv`](tvm-xnpv.md) e [`tvm.xirr`](tvm-xirr.md).
 
-Versione del metodo: 2. La versione 2 modifica il contratto, non i numeri: `null` è letto come
+Versione del metodo: 3. La versione 3 calcola le potenze e le radici della growth basis
+`annual_compound` e la crescita annua effettiva con l'unica implementazione di una potenza del
+motore, in modo esatto o a 256 bit, arrotondate una sola volta: i valori possono variare nelle
+ultime cifre, verso il valore esatto. Una crescita annua effettiva oltre l'intervallo dei
+decimali è `null` con il codice di motivo `out_of_range`, e un valore oltre l'intervallo indica
+gli input da modificare. La `year_fraction` di un periodo con Actual/Actual (ISDA) a cavallo di
+una fine d'anno è arrotondata una sola volta, come un unico razionale esatto, come in
+[`dates.schedule`](dates-schedule.md) versione 2. La versione 2 modifica il contratto, non i numeri: `null` è letto come
 non fornito e le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
 input. Vedi la [migrazione dalla 0.1.0-alpha.1](../reference/migration.md).
 
@@ -158,7 +165,7 @@ print([p["stated_growth"] for p in fade.periods])  # 0.11464, 0.09848, 0.08232, 
 
 | Campo | Significato |
 | --- | --- |
-| `periods` | Una riga per periodo: `period`, `start_date`, `end_date` e `year_fraction` (con uno `schedule`), `stated_growth` (il tasso della regola), `growth_per_period` (dopo la conversione), `effective_annual_growth` (quando i mesi per periodo dividono 12), `value` |
+| `periods` | Una riga per periodo: `period`, `start_date`, `end_date` e `year_fraction` (con uno `schedule`), `stated_growth` (il tasso della regola), `growth_per_period` (dopo la conversione), `effective_annual_growth` (quando i mesi per periodo dividono 12; `null` quando supera l'intervallo dei decimali, elencata in `diagnostics.not_computed` con il codice di motivo `out_of_range` e i suoi input in `inputs_to_change_pointers`), `value` |
 | `values` | I valori dei periodi da 1 a $n$, nella forma di `cash_flows` di [`tvm.present_value`](tvm-present-value.md) |
 | `dated_values` | Con uno `schedule`: un `{date, amount}` per periodo, nella forma di `cash_flows` di [`tvm.xnpv`](tvm-xnpv.md) e [`tvm.xirr`](tvm-xirr.md) |
 | `months_per_period` | Mesi per periodo, quando la `timeline` ha una lunghezza del periodo |
@@ -192,18 +199,30 @@ di periodi.
 | Codice | Quando |
 | --- | --- |
 | `FM-E001` | Un tasso di crescita pari a −1 o inferiore, come indicato o dopo la conversione, indicato con il suo pointer (`/growth/constant/growth`, `/growth/per_period/growth_rates/1`); una lista `per_period` senza esattamente $s$ tassi, con il numero atteso ed effettivo e il base period; `growth_basis` mancante con periodi diversi da 12 mesi, una base annua senza lunghezza del periodo o con una durata che non divide 12 e non è multipla di 12; `timing` indicato con una `timeline` di tipo `periods` o mancante con uno `schedule`; sia `frequency` sia `period_months`; `number_of_periods` fuori dall'intervallo da 1 a 10000 |
-| `FM-E008` | Un valore oltre l'intervallo dei decimali |
+| `FM-E008` | Un valore oltre l'intervallo dei decimali, circa $7{,}9 \times 10^{28}$, con `reason` `range`: su `/base_value`, con la crescita indicata e `/timeline` in `pointers`; una crescita per periodo di un periodo più lungo di un anno alla crescita indicata, con `/growth_basis` e `/timeline`; un passo lineare su `/growth/linear` |
 | `FM-E009` | Una data della `timeline` di tipo `schedule` fuori intervallo, indicata in `/timeline/schedule/...` come in [`dates.schedule`](dates-schedule.md) |
 
 ## Precisione
 
 La ricorrenza usa la moltiplicazione decimale esatta: con input decimali i valori sono esatti
 finché non si esauriscono le 28 cifre significative del tipo decimale. La regola lineare divide
-una volta per passo. `annual_simple` è una divisione o una moltiplicazione; `annual_compound`
-con periodi di anni interi è una potenza intera esatta; con $m$ periodi all'anno passa per il
-logaritmo e l'esponenziale di [`rates.convert`](rates-convert.md), con un errore relativo
-vicino a $10^{-27}$, quindi dodici periodi mensili al 12% arrivano a 1.120 entro $10^{-20}$
-relativo.
+una volta per passo. `annual_simple` è una divisione o una moltiplicazione. `annual_compound`
+con periodi di anni interi è $(1 + g)^k - 1$, la potenza calcolata in modo esatto e arrotondata
+una sola volta; con $m$ periodi all'anno è il tasso equivalente di
+[`rates.convert`](rates-convert.md), $m ((1 + g)^{1/m} - 1)$, una radice calcolata a 256 bit e
+arrotondata una sola volta, entro un'unità della sua ultima cifra, divisa per $m$. La crescita
+annua effettiva $(1 + g)^m - 1$ è la potenza calcolata in modo esatto e arrotondata una sola
+volta ([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)).
+Dodici periodi mensili al 12% arrivano a 1.120 entro $10^{-20}$ relativo.
+
+Una crescita annua diversa da zero entro circa $m \times 10^{-28} / 2$ da zero ha una crescita per
+periodo sotto la precisione dei decimali con $m$ periodi all'anno, per entrambe le basi annue:
+per esempio $10^{-28}$ con periodi bimestrali. La crescita per periodo vale allora 0, il suo
+limite, e l'explain lo dichiara con l'unica formulazione di questa condizione, "below the
+decimal precision (10^-28), taken as 0, its limit": nell'etichetta del passaggio "Growth per
+period, first step" quando riguarda il primo passo di crescita, e in una convenzione che indica
+quanti passi di crescita ne sono interessati e il primo periodo verso cui crescono. Una
+crescita esattamente pari a zero non porta alcuna nota.
 
 ## Verificato con
 

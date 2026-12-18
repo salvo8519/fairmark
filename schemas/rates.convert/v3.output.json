@@ -1,0 +1,28 @@
+{
+  "$id": "urn:fairmark:schema:rates.convert:v3:output",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Output of `rates.convert`.",
+  "properties": {
+    "annual_growth_factor": {
+      "description": "Growth of one unit over one year, identical for both rates, a multiple (1.12 = 12%\ngrowth). `null` only when `from` and `to` are the same compounding and the growth\nexceeds the decimal range, about 7.9 × 10^28: the rate is then returned as given and\nthe field is listed in `diagnostics.not_computed` with `out_of_range` (SPEC-0015\ndecision D22). With another compounding such a growth is an error (`FM-E008`).",
+      "pattern": "^-?\\d+(\\.\\d+)?$",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "rate": {
+      "description": "Equivalent annual rate with the target compounding.",
+      "pattern": "^-?\\d+(\\.\\d+)?$",
+      "type": "string"
+    }
+  },
+  "required": [
+    "rate",
+    "annual_growth_factor"
+  ],
+  "title": "ConvertOutput",
+  "type": "object",
+  "x-fairmark-method": "rates.convert",
+  "x-fairmark-method-version": "3"
+}

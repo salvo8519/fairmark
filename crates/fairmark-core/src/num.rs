@@ -28,6 +28,26 @@ pub(crate) fn one_plus(r: Decimal) -> Result<Decimal> {
     add(Decimal::ONE, r)
 }
 
+/// One unit of the last representable digit of `value`: `10^-s` for the largest number of
+/// decimal places `s`, at most 28, at which the digits of `value` still fit the 96 bits of a
+/// decimal. For example 66.542129333754749704054283659 (29 digits) has the unit 10^-27 and
+/// 3060 the unit 10^-25. Integer arithmetic only; at most 28 steps.
+pub(crate) fn unit_in_the_last_place(value: Decimal) -> Decimal {
+    let mantissa = value.mantissa().unsigned_abs();
+    let largest = Decimal::MAX.mantissa().unsigned_abs();
+    let mut scale = Decimal::MAX_SCALE;
+    while scale > value.scale() {
+        let widened = 10_u128
+            .checked_pow(scale - value.scale())
+            .and_then(|power| mantissa.checked_mul(power));
+        if widened.is_some_and(|digits| digits <= largest) {
+            break;
+        }
+        scale -= 1;
+    }
+    Decimal::new(1, scale)
+}
+
 /// The one definition of the canonical form of a decimal the engine writes (ADR 0019 C1): the
 /// same number with no trailing zero in its fraction, and zero as an unsigned zero of scale 0.
 /// The text of the returned value follows `^-?(0|[1-9]\d*)(\.\d*[1-9])?$` and is never `-0`:
@@ -70,6 +90,34 @@ mod tests {
     use proptest::test_runner::{Config, RngAlgorithm, RngSeed, TestRunner};
 
     use super::*;
+
+    /// The unit of the last representable digit: the most decimal places whose digits fit
+    /// 96 bits (2^96 − 1 = 79228162514264337593543950335), at most 28.
+    #[test]
+    fn the_unit_in_the_last_place_is_the_finest_that_fits() {
+        for (value, unit) in [
+            (
+                "66.542129333754749704054283659",
+                "0.000000000000000000000000001",
+            ),
+            ("3060", "0.0000000000000000000000001"),
+            ("-3060", "0.0000000000000000000000001"),
+            ("0.5", "0.0000000000000000000000000001"),
+            ("7.9", "0.0000000000000000000000000001"),
+            ("8", "0.000000000000000000000000001"),
+            ("0", "0.0000000000000000000000000001"),
+            ("79228162514264337593543950335", "1"),
+        ] {
+            let got = unit_in_the_last_place(Decimal::from_str(value).unwrap());
+            assert_eq!(got, Decimal::from_str(unit).unwrap(), "{value}");
+            // One unit finer would not hold the value's digits.
+            let finer = Decimal::from_str(value).unwrap() + got / Decimal::TEN;
+            assert!(
+                got.scale() == Decimal::MAX_SCALE || finer == Decimal::from_str(value).unwrap(),
+                "{value}"
+            );
+        }
+    }
 
     /// The grammar of ADR 0019 C1, written by hand: `^-?(0|[1-9]\d*)(\.\d*[1-9])?$`, never
     /// `-0`.

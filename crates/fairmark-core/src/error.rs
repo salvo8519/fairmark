@@ -10,6 +10,7 @@ use serde::Serialize;
 
 use crate::diagnostics::pointer_cmp;
 use crate::num::text;
+use crate::rates::Compounding;
 
 /// Every failure the engine can report. Nothing is ever silently defaulted.
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
@@ -153,6 +154,21 @@ pub enum FairmarkError {
         rate: Decimal,
         /// Compounding periods a year, 2 or more.
         periods_per_year: u32,
+    },
+
+    /// A rate inside its domain that a decimal cannot carry (SPEC-0015 R2, R4, decision D19):
+    /// the base of a compounded rate, or the growth over one year of a rate given to a
+    /// conversion, is below the precision of a decimal, or that growth exceeds the decimal
+    /// range. The condition of `Overflow` (`FM-E008`, the limits of a decimal), located at the
+    /// rate by its JSON pointer and quoting it, so it keeps that code (one condition, one code).
+    #[error("{}", rate_limit_message(.field, *.rate, .limit))]
+    RateNotRepresentable {
+        /// JSON pointer of the rate as given.
+        field: String,
+        /// The rate as given, a decimal fraction a year.
+        rate: Decimal,
+        /// Which quantity of the rate a decimal cannot hold.
+        limit: RateLimit,
     },
 
     /// A `guess` of `tvm.irr` or `tvm.xirr` outside the domain of the rate (issue #190): the
@@ -525,6 +541,122 @@ pub struct Reconciliation {
     pub pointers: Vec<String>,
 }
 
+/// The quantity of a rate inside its domain that a decimal cannot hold
+/// (`FairmarkError::RateNotRepresentable`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RateLimit {
+    /// `1 + rate / m` rounds to 0 while `rate > -m` (SPEC-0015 R2).
+    Base {
+        /// Compounding periods a year of the rate, 2 or more.
+        periods_per_year: u32,
+    },
+    /// The growth over one year of the rate given to a conversion is 0 as a decimal: rounded
+    /// to 0, or too small for the exponential (SPEC-0015 R4, decision D3).
+    GrowthBelowPrecision {
+        /// Compounding of the rate given.
+        from: Compounding,
+        /// Compounding of the equivalent rate asked for.
+        to: Compounding,
+    },
+    /// `1 + rate / m` exceeds the decimal range, about 7.9 × 10^28: a rate so large that the
+    /// base of its compounding period cannot be held (SPEC-0015 decision D27).
+    BaseBeyondRange {
+        /// Compounding periods a year of the rate, 1 or more.
+        periods_per_year: u32,
+    },
+    /// The growth over one year of the rate given to a conversion exceeds the decimal range,
+    /// about 7.9 × 10^28 (SPEC-0015 decision D19).
+    GrowthBeyondRange {
+        /// Compounding of the rate given.
+        from: Compounding,
+        /// The largest rate with `from` compounding whose growth over one year a decimal
+        /// holds, computed by the engine (`rates::largest_convertible_rate`).
+        largest: Decimal,
+    },
+}
+
+/// The largest decimal, 2^96 − 1 = 79228162514264337593543950335, as every message writes
+/// it: `7.9 × 10^28`. A macro that expands to a literal, so that `concat!` builds the
+/// `&'static str` of a message from it: the one source of the wording.
+macro_rules! largest_decimal {
+    () => {
+        "7.9 × 10^28"
+    };
+}
+
+/// The decimal range as every message states it, "about 7.9 × 10^28": [`largest_decimal`]
+/// with "about", a literal for `concat!`.
+macro_rules! decimal_range {
+    () => {
+        concat!("about ", $crate::error::largest_decimal!())
+    };
+}
+
+pub(crate) use {decimal_range, largest_decimal};
+
+/// The decimal range as the reports of a rate state it, for `format!`.
+const DECIMAL_RANGE: &str = decimal_range!();
+
+/// The rate whose growth over one year is the largest decimal, as a formula: the bound of
+/// decision D19 in words.
+fn bound_of_the_growth(from: Compounding) -> String {
+    match from.per_year() {
+        Some(1) => format!("{DECIMAL_RANGE} − 1"),
+        Some(m) => format!("{m} × (({})^(1/{m}) − 1)", largest_decimal!()),
+        None => concat!("its natural logarithm, ln(", largest_decimal!(), ")").to_owned(),
+    }
+}
+
+/// The growth over one year of a rate with `from` compounding, as a formula of `rate`.
+fn growth_over_one_year(from: Compounding) -> String {
+    match from.per_year() {
+        Some(1) => "1 + rate".to_owned(),
+        Some(m) => format!("(1 + rate / {m})^{m}"),
+        None => "e^rate".to_owned(),
+    }
+}
+
+/// The base of a compounding period with `m` periods a year, as a formula of `rate`.
+fn base_formula(m: u32) -> String {
+    match m {
+        1 => "1 + rate".to_owned(),
+        m => format!("1 + rate / {m}"),
+    }
+}
+
+/// The message of `RateNotRepresentable` (plan of SPEC-0015, section A).
+fn rate_limit_message(field: &str, rate: Decimal, limit: &RateLimit) -> String {
+    let rate = text(rate);
+    match *limit {
+        RateLimit::Base {
+            periods_per_year: m,
+        } => format!(
+            "`{field}` is {rate}: it is greater than -{m}, as {m} compounding periods a year \
+             require, but 1 + rate / {m} is smaller than a decimal can hold (28 decimal places)"
+        ),
+        RateLimit::BaseBeyondRange {
+            periods_per_year: m,
+        } => format!(
+            "`{field}` is {rate}: the base of its compounding period, {}, exceeds the decimal \
+             range ({DECIMAL_RANGE})",
+            base_formula(m)
+        ),
+        RateLimit::GrowthBelowPrecision { from, to } => format!(
+            "`{field}` is {rate} with {}: its growth over one year is smaller than a decimal \
+             can hold (28 decimal places), so the equivalent rate with {} would reach the bound \
+             of its domain only through the finite precision",
+            from.label(),
+            to.label()
+        ),
+        RateLimit::GrowthBeyondRange { from, .. } => format!(
+            "`{field}` is {rate} with {}: its growth over one year, {}, exceeds the decimal \
+             range ({DECIMAL_RANGE}), so no equivalent rate can be computed from it",
+            from.label(),
+            growth_over_one_year(from)
+        ),
+    }
+}
+
 /// " (converted with `/inflation`)" when the rate was converted with expected inflation.
 fn converted_note(converted_with: &Option<Box<str>>) -> String {
     converted_with
@@ -568,8 +700,377 @@ pub(crate) fn rate_field(
                 converted_with: None,
             },
         },
+        // The precision limit of a rate inside its domain (SPEC-0015 R2, R4) names the same
+        // field.
+        FairmarkError::RateNotRepresentable { rate, limit, .. } => {
+            FairmarkError::RateNotRepresentable {
+                field: field.to_owned(),
+                rate,
+                limit,
+            }
+        }
         other => other,
     }
+}
+
+/// The `FM-E008` of SPEC-0015 R13: an output beyond the decimal range. `pointer` is the
+/// field to correct, `others` the other inputs given that set the size; a field left to its
+/// default is not passed (ADR 0014 G5). The condition is the outcome "beyond the range" of
+/// the one rounding, so a result is refused for its own size and never for an intermediate.
+pub(crate) fn beyond_range(pointer: &str, others: &[&str]) -> FairmarkError {
+    range_report(
+        concat!(
+            "the result: it exceeds the decimal range, ",
+            decimal_range!()
+        ),
+        concat!(
+            "a result of at most ",
+            decimal_range!(),
+            " in absolute value"
+        ),
+        "the result",
+        pointer,
+        others,
+    )
+}
+
+/// The `FM-E008` of SPEC-0015 decision D27 for `tvm.xirr`: the flows of one time are netted
+/// before the rate is solved, and their sum exceeds the decimal range. `pointer` is
+/// `/cash_flows`, `others` the day count when given (it decides which dates share a time).
+pub(crate) fn net_amount_beyond_range(pointer: &str, others: &[&str]) -> FairmarkError {
+    range_report(
+        concat!(
+            "the sum of the flows of one time: it exceeds the decimal range, ",
+            decimal_range!()
+        ),
+        concat!(
+            "flows of one time whose sum is at most ",
+            decimal_range!(),
+            " in absolute value"
+        ),
+        "the sum of the flows of one time",
+        pointer,
+        others,
+    )
+}
+
+/// The `FM-E008` of SPEC-0015 decision D27 for `tvm.irr` and `tvm.xirr`: the net present
+/// value (the XNPV for `tvm.xirr`) at a rate of the search (a trial rate of the bisection, or
+/// the rate found, checked) exceeds the decimal range. `pointer` is `/cash_flows`: the flows
+/// set both the rate and the size of the value, and the guess moves neither (it only starts
+/// Newton's method).
+pub(crate) fn npv_beyond_range(pointer: &str, others: &[&str]) -> FairmarkError {
+    range_report(
+        concat!(
+            "the net present value at a rate of the search: it exceeds the decimal range, ",
+            decimal_range!()
+        ),
+        concat!(
+            "flows whose net present value at the rates searched is at most ",
+            decimal_range!(),
+            " in absolute value"
+        ),
+        "the net present value of the flows",
+        pointer,
+        others,
+    )
+}
+
+/// The report shared by R13 and decision D27: `FM-E008` with `reason` `range` at `pointer`,
+/// every field in `pointers`, the limit in `expected` and a fix that names the fields.
+fn range_report(
+    message: &'static str,
+    expected: &str,
+    quantity: &str,
+    pointer: &str,
+    others: &[&str],
+) -> FairmarkError {
+    let fields = range_fields(pointer, others);
+    FairmarkError::Overflow(message)
+        .at(pointer, Reason::Range)
+        .between(fields.iter().copied())
+        .expected([expected])
+        .fix(format!(
+            "change {}: {quantity} must stay within the decimal range",
+            quoted(&fields).join(" or ")
+        ))
+}
+
+/// Gives the bare `FM-E008` of an arithmetic step, which names no field, the report of R13
+/// ([`beyond_range`]) at `pointer` with `others` (SPEC-0015 decision D27); every other error,
+/// a located `FM-E008` included, is returned unchanged.
+pub(crate) fn locate_overflow<'a>(
+    pointer: &'a str,
+    others: &'a [&'a str],
+) -> impl Fn(FairmarkError) -> FairmarkError + 'a {
+    move |e| match e {
+        FairmarkError::Overflow(_) => beyond_range(pointer, others),
+        other => other,
+    }
+}
+
+/// The `FM-E008` of SPEC-0015 R19 (decision D14): the level instalment of a loan cannot be
+/// held because its annuity factor exceeds the decimal range, a periodic rate so close to
+/// -100% that each period multiplies the debt by more than a decimal can hold. `rate` is the
+/// rate field given (`/rate` in form (a), `/periodic_rate` in form (b)), `others` the fields
+/// that set the periodic rate with it (`/compounding` and `/payment_frequency` in form (a))
+/// and `/number_of_instalments`, the last of them. `expected` names the quantity the analyst
+/// can change (decision D21).
+pub(crate) fn instalment_beyond_range(rate: &str, others: &[&str]) -> FairmarkError {
+    loan_beyond_range(
+        concat!(
+            "the annuity factor of the level instalment: at this periodic rate it exceeds the \
+             decimal range, ",
+            decimal_range!()
+        ),
+        concat!(
+            "a periodic rate whose annuity factor is at most ",
+            decimal_range!()
+        ),
+        "the annuity factor of the instalments",
+        rate,
+        others,
+        1,
+    )
+}
+
+/// The `FM-E008` of SPEC-0015 decision D26 (a): the present value of the balloon amount of a
+/// loan, `B / (1 + i)^n`, exceeds the decimal range, a periodic rate so close to -100% that
+/// the balloon is worth more at the start than a decimal can hold. The fields are those of
+/// [`instalment_beyond_range`] with `/balloon_amount` last: `others` ends with
+/// `/number_of_instalments` and `/balloon_amount`, the two that a smaller value reduces.
+pub(crate) fn balloon_beyond_range(rate: &str, others: &[&str]) -> FairmarkError {
+    loan_beyond_range(
+        concat!(
+            "the present value of the balloon amount: at this periodic rate it exceeds the \
+             decimal range, ",
+            decimal_range!()
+        ),
+        concat!(
+            "a present value of the balloon amount of at most ",
+            decimal_range!()
+        ),
+        "the present value of the balloon amount",
+        rate,
+        others,
+        2,
+    )
+}
+
+/// The report shared by R19 and decision D26 (a): `FM-E008` at the rate field given, every
+/// field in `pointers`, and a fix that asks to raise the periodic rate or to reduce the last
+/// `reduce` fields of `others`.
+fn loan_beyond_range(
+    message: &'static str,
+    expected: &str,
+    quantity: &str,
+    rate: &str,
+    others: &[&str],
+    reduce: usize,
+) -> FairmarkError {
+    let fields = range_fields(rate, others);
+    let names = quoted(&fields);
+    let (rate_names, smaller) = names.split_at(names.len().saturating_sub(reduce));
+    FairmarkError::Overflow(message)
+        .at(rate, Reason::Range)
+        .between(fields.iter().copied())
+        .expected([expected])
+        .fix(format!(
+            "raise the periodic rate (change {}), or reduce {}: at this rate {quantity} \
+             exceeds the decimal range",
+            rate_names.join(" or "),
+            smaller.join(" or ")
+        ))
+}
+
+/// The field to correct followed by the other fields of a report beyond the range.
+fn range_fields<'a>(pointer: &'a str, others: &[&'a str]) -> Vec<&'a str> {
+    std::iter::once(pointer)
+        .chain(others.iter().copied())
+        .collect()
+}
+
+/// Each pointer as the fix of a report names it, `` `/rate` ``.
+fn quoted(fields: &[&str]) -> Vec<String> {
+    fields.iter().map(|f| format!("`{f}`")).collect()
+}
+
+/// The `FM-E008` of SPEC-0015 R2: `rate`, inside the domain of `periods_per_year`
+/// compounding periods a year, has a base `1 + rate / m` smaller than a decimal can hold.
+/// The field is `/rate` until the method names its own ([`rate_field`]); the method adds the
+/// field of the compounding to `pointers` when it was given.
+pub(crate) fn base_below_precision(rate: Decimal, periods_per_year: u32) -> FairmarkError {
+    FairmarkError::RateNotRepresentable {
+        field: "/rate".to_owned(),
+        rate,
+        limit: RateLimit::Base { periods_per_year },
+    }
+}
+
+/// The `FM-E008` of SPEC-0015 decision D27: `rate`, with `periods_per_year` compounding
+/// periods a year, has a base `1 + rate / m` beyond the decimal range. The field is `/rate`
+/// until the method names its own ([`rate_field`]).
+pub(crate) fn base_beyond_range(rate: Decimal, periods_per_year: u32) -> FairmarkError {
+    FairmarkError::RateNotRepresentable {
+        field: "/rate".to_owned(),
+        rate,
+        limit: RateLimit::BaseBeyondRange { periods_per_year },
+    }
+}
+
+/// The `FM-E008` of SPEC-0015 R4 (decision D3): the growth over one year of `rate`, given
+/// with `from` compounding to a conversion to `to`, is 0 as a decimal. The field is `/rate`
+/// until the method names its own ([`rate_field`]).
+pub(crate) fn growth_below_precision(
+    rate: Decimal,
+    from: Compounding,
+    to: Compounding,
+) -> FairmarkError {
+    FairmarkError::RateNotRepresentable {
+        field: "/rate".to_owned(),
+        rate,
+        limit: RateLimit::GrowthBelowPrecision { from, to },
+    }
+}
+
+/// The `FM-E008` of decision D19 of SPEC-0015: the growth over one year of `rate`, given with
+/// `from` compounding to a conversion, exceeds the decimal range; `largest` is the largest
+/// rate with `from` compounding whose growth a decimal holds. The field is `/rate` until the
+/// method names its own ([`rate_field`]).
+pub(crate) fn growth_beyond_range(
+    rate: Decimal,
+    from: Compounding,
+    largest: Decimal,
+) -> FairmarkError {
+    FairmarkError::RateNotRepresentable {
+        field: "/rate".to_owned(),
+        rate,
+        limit: RateLimit::GrowthBeyondRange { from, largest },
+    }
+}
+
+/// The reason of the `out_of_range` entry of `rates.convert` with the same compounding on
+/// both sides (SPEC-0015 decision D22): the rate is returned as given, and its growth over one
+/// year exceeds the decimal range; `largest` is the largest rate with `from` compounding whose
+/// growth a decimal holds, the number of the report of decision D19.
+pub(crate) fn growth_not_computed_reason(
+    rate: Decimal,
+    from: Compounding,
+    largest: Decimal,
+) -> String {
+    format!(
+        "`/rate` is {} with {}: its growth over one year, {}, exceeds the decimal range \
+         ({DECIMAL_RANGE}); the rate is returned as given, and the growth is held for a rate of \
+         at most {}",
+        text(rate),
+        from.label(),
+        growth_over_one_year(from),
+        text(largest)
+    )
+}
+
+/// The convention line of the same entry (decision D22): which output was left out and why.
+pub(crate) fn growth_not_computed_convention(largest: Decimal) -> String {
+    format!(
+        "annual growth factor not computed: the growth over one year of the rate exceeds the \
+         decimal range ({DECIMAL_RANGE}); a rate of at most {} has one",
+        text(largest)
+    )
+}
+
+/// The reason of the `not_computed` entry of the future value of `tvm.annuity` beyond the
+/// decimal range (SPEC-0015 R14, decisions D1 and D6): it names the limit and says what is
+/// still returned; the inputs to change are in the field of the entry.
+pub(crate) fn future_value_not_computed_reason() -> String {
+    format!(
+        "the value at t = n of the payments exceeds the decimal range ({DECIMAL_RANGE}); the \
+         present value and the factor are returned"
+    )
+}
+
+/// The convention line of the same entry: which output was left out, why, and which inputs
+/// bring it into the range (`growth` when it was given).
+pub(crate) fn future_value_not_computed_convention(growth_given: bool) -> String {
+    format!(
+        "future value at t = n not computed: it exceeds the decimal range ({DECIMAL_RANGE}); \
+         fewer periods, a lower rate{} or a smaller payment bring it into the range",
+        if growth_given { ", a lower growth" } else { "" }
+    )
+}
+
+/// The reason of the `not_computed` entry of a discount factor beyond the decimal range
+/// (SPEC-0015 decisions D26 (b) and D27): the factor of `what` (`period 3`, `the flow of
+/// 2035-01-02`, `the terminal value`) divides 1 by a growth below about 1.26 × 10^-29; the
+/// present value is computed from the same exact factor and returned.
+pub(crate) fn discount_factor_not_computed_reason(what: &str) -> String {
+    format!(
+        "the discount factor of {what} exceeds the decimal range ({DECIMAL_RANGE}): the \
+         cumulative growth it divides 1 by is below about 1.26 × 10^-29; the present value is \
+         computed from the exact factor and returned"
+    )
+}
+
+/// The reason of the `not_computed` entry of a ratio beyond the decimal range (SPEC-0015
+/// decision D27): its denominator is so small, against its numerator, that the quotient
+/// exceeds it; the other ratios are returned.
+pub(crate) fn ratio_not_computed_reason(label: &str) -> String {
+    format!(
+        "{label} exceeds the decimal range ({DECIMAL_RANGE}): its denominator is too small \
+         against its numerator; the other outputs are returned"
+    )
+}
+
+/// The convention line of the same entries: how many ratios were left out and why.
+pub(crate) fn ratios_not_computed_convention(count: usize) -> String {
+    let ratios = if count == 1 {
+        "1 ratio".to_owned()
+    } else {
+        format!("{count} ratios")
+    };
+    format!(
+        "{ratios} not computed (listed in diagnostics.not_computed): the quotient exceeds the \
+         decimal range ({DECIMAL_RANGE}); a larger denominator or a smaller numerator brings it \
+         into the range"
+    )
+}
+
+/// The reason of the `not_computed` entry of an effective annual growth of `series.project`
+/// beyond the decimal range (SPEC-0015 decision D27): `(1 + g)^m − 1` of period `period`
+/// exceeds it; the value of the period is returned.
+pub(crate) fn effective_growth_not_computed_reason(period: u32) -> String {
+    format!(
+        "the effective annual growth of period {period}, (1 + g)^m − 1, exceeds the decimal \
+         range ({DECIMAL_RANGE}); the value of the period is returned"
+    )
+}
+
+/// The convention line of the same entries: how many were left out and why.
+pub(crate) fn effective_growths_not_computed_convention(count: usize) -> String {
+    let rates = if count == 1 {
+        "1 effective annual growth rate".to_owned()
+    } else {
+        format!("{count} effective annual growth rates")
+    };
+    format!(
+        "{rates} not computed (listed in diagnostics.not_computed): (1 + g)^m − 1 exceeds the \
+         decimal range ({DECIMAL_RANGE}); a lower growth brings it into the range"
+    )
+}
+
+/// The convention line of the same entries: how many discount factors were left out, why,
+/// and which inputs bring them into the range.
+pub(crate) fn discount_factors_not_computed_convention(count: usize) -> String {
+    let factors = if count == 1 {
+        "1 discount factor".to_owned()
+    } else {
+        format!("{count} discount factors")
+    };
+    format!(
+        "{factors} not computed (listed in diagnostics.not_computed): beyond the decimal range \
+         ({DECIMAL_RANGE}), the cumulative growth being below about 1.26 × 10^-29; the present \
+         values are computed from the exact factors; higher rates bring the factors into the \
+         range"
+    )
 }
 
 impl FairmarkError {
@@ -605,6 +1106,9 @@ impl FairmarkError {
             Self::CompoundedRateOutOfRange { .. } => "FM-E003",
             Self::GuessOutOfRange { .. } => "FM-E003",
             Self::GrowthNotBelowTerminalRate { .. } => "FM-E004",
+            // The condition of `Overflow`, the limits of a decimal, at the rate's pointer
+            // (SPEC-0015 R2, R4).
+            Self::RateNotRepresentable { .. } => "FM-E008",
             // Same meanings as `InvalidInput` and `InvalidDate`, with the JSON pointer of the
             // field that could not be read (issue #174).
             Self::InvalidInputAt { .. } => "FM-E001",
@@ -629,6 +1133,7 @@ impl FairmarkError {
             self.kind(),
             Self::NoConvergence { .. }
                 | Self::Overflow(_)
+                | Self::RateNotRepresentable { .. }
                 | Self::MultipleRates(_)
                 | Self::Internal(_)
                 | Self::TargetNotBracketed(_)
@@ -945,6 +1450,63 @@ impl FairmarkError {
                 fix: Some(format!(
                     "give `{field}` as a decimal fraction greater than -{periods_per_year}"
                 )),
+                ..Details::default()
+            },
+            Self::RateNotRepresentable { field, limit, .. } => Details {
+                pointer: Some(field.clone()),
+                reason: Some(range),
+                expected: vec![match *limit {
+                    RateLimit::Base {
+                        periods_per_year: m,
+                    } => {
+                        format!("a rate whose base 1 + rate / {m} is at least 10^-28")
+                    }
+                    RateLimit::BaseBeyondRange {
+                        periods_per_year: m,
+                    } => format!(
+                        "a rate whose base {} is at most {DECIMAL_RANGE}",
+                        base_formula(m)
+                    ),
+                    RateLimit::GrowthBelowPrecision { .. } => {
+                        "a rate whose growth over one year is at least 10^-28".to_owned()
+                    }
+                    RateLimit::GrowthBeyondRange { largest, .. } => format!(
+                        "a rate of at most {}, whose growth over one year is at most \
+                         {DECIMAL_RANGE}",
+                        text(largest)
+                    ),
+                }],
+                fix: Some(match *limit {
+                    RateLimit::Base {
+                        periods_per_year: m,
+                    } => format!(
+                        "raise the rate `{field}` to at least -{m} + {m} × 10^-28, where \
+                         1 + rate / {m} is 10^-28, the smallest positive decimal"
+                    ),
+                    RateLimit::BaseBeyondRange {
+                        periods_per_year: m,
+                    } => format!(
+                        "lower the rate `{field}`: the base {} must be at most {DECIMAL_RANGE}, \
+                         the largest decimal; check that the rate is a decimal fraction (0.05 \
+                         for 5%)",
+                        base_formula(m)
+                    ),
+                    RateLimit::GrowthBelowPrecision { from, to } => format!(
+                        "raise the rate `{field}` until its growth over one year, {}, is at \
+                         least 10^-28: for this rate no equivalent rate with {} can be \
+                         represented",
+                        growth_over_one_year(from),
+                        to.label()
+                    ),
+                    RateLimit::GrowthBeyondRange { from, largest } => format!(
+                        "lower the rate `{field}` to at most {}: its growth over one year, {}, \
+                         must be at most {DECIMAL_RANGE}, the largest decimal, so the rate at \
+                         most {}",
+                        text(largest),
+                        growth_over_one_year(from),
+                        bound_of_the_growth(from)
+                    ),
+                }),
                 ..Details::default()
             },
             Self::GuessOutOfRange {
@@ -1362,6 +1924,11 @@ pub(crate) mod samples {
                 periods_per_year: 2,
             }
         },
+        FairmarkError::RateNotRepresentable { .. } => FairmarkError::RateNotRepresentable {
+            field: text(),
+            rate: Decimal::ONE,
+            limit: RateLimit::Base { periods_per_year: 2 },
+        },
         FairmarkError::GuessOutOfRange { .. } => FairmarkError::GuessOutOfRange {
             guess: Decimal::ONE,
             periods_per_year: 1,
@@ -1547,6 +2114,7 @@ mod tests {
             match e {
                 FairmarkError::NoConvergence { .. }
                 | FairmarkError::Overflow(_)
+                | FairmarkError::RateNotRepresentable { .. }
                 | FairmarkError::MultipleRates(_)
                 | FairmarkError::Internal(_)
                 | FairmarkError::TargetNotBracketed(_)

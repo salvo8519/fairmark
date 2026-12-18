@@ -1,6 +1,6 @@
 ---
 source: methods/tv-compare.md
-source_hash: e4efb7e1cdad
+source_hash: d56991789ed4
 ---
 # Confronto tra tecniche di valore terminale (`tv.compare`)
 
@@ -39,7 +39,18 @@ comune `rate` è rifiutato (da una tecnica che ne controlla l'intervallo), nessu
 confronta la propria crescita con esso (ADR 0014 G5, decisione del maintainer del
 2026-11-17).
 
-Versione del metodo: 3. La versione 3 modifica il contratto, non i numeri: `null` è letto come
+Una tecnica il cui valore terminale supera l'intervallo di un decimale, circa 7,9 × 10^28, è
+segnalata come all'interno di `dcf.fcff` (`FM-E008`, decisione D27 della SPEC-0015): `reason`
+`range`, il limite in `expected` e un `fix` che nomina ogni campo di `pointers`. I campi sono
+prima il tasso comune `/rate`, quando la tecnica lo usa, poi i campi che la tecnica indica nella
+propria segnalazione, spostati sotto la sua voce (per esempio
+`/techniques/1/tv.limited_horizon/periods`), oppure la voce della tecnica stessa (per esempio
+`/techniques/0/tv.gordon`).
+
+Versione del metodo: 4. La versione 4 esegue `tv.limited_horizon` versione 3, i cui output sono
+ciascuno un'unica espressione degli input calcolata in modo esatto e arrotondata una sola volta,
+il valore residuo diviso per il fattore di capitalizzazione: la riga di `tv.limited_horizon` può
+variare nelle ultime cifre, le righe delle altre tecniche non cambiano. La versione 3 modifica il contratto, non i numeri: `null` è letto come
 non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
 input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione
 dalla 0.1.0-alpha.1](../reference/migration.md).

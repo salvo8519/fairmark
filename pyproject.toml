@@ -106,6 +106,9 @@ select = ["E", "W", "F", "I", "UP", "B", "SIM", "RUF", "PLW1514"]
 # explicit-preview-rules keeps every other preview rule off unless selected by exact code.
 preview = true
 explicit-preview-rules = true
+# The multiplication sign is a typographic symbol of maths that AGENTS.md allows ("7.9 × 10^28");
+# RUF001 to RUF003 would otherwise take it for the letter x.
+allowed-confusables = ["×"]
 
 [tool.mypy]
 strict = true

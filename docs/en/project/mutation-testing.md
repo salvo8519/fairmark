@@ -37,7 +37,7 @@ holds all financial logic. Adapters translate and never compute, so they are not
 | Locally, the whole core | `uv run just mutants` | All of `fairmark-core` (about 3,000 mutants; more than a day on 2 cores) | No |
 | Locally, before a pull request | `uv run just mutants-diff` | Lines of `crates/fairmark-core/src` changed since the merge base with `origin/main` | Exit 1 on a missed mutant not recorded as equivalent |
 | Every pull request | CI job *Mutation testing · changed lines of the core* | Changed lines of `crates/fairmark-core/src` (`--in-diff`), in as many shards as the time budget needs; finishes in seconds when the core is not touched | Reported: the job fails on a missed mutant not recorded as equivalent and on incomplete coverage, but it is not yet a required check. It becomes one once the triage debt is closed (the maintainer changes the ruleset) |
-| Weekly (Sunday) and on demand | Workflow *Mutation testing* (`.github/workflows/mutants.yml`) | One slice of the core per week; the whole core once per cycle of 15 weeks | Report only for missed mutants; a scheduled run that fails (incomplete coverage, failing plan or baseline, tool failure) opens or updates its own issue labelled `maintenance` (*Weekly mutation testing report*), which the next green scheduled run closes. The v1.0 release gate on missed mutants is issue #283 |
+| Weekly (Sunday) and on demand | Workflow *Mutation testing* (`.github/workflows/mutants.yml`) | One slice of the core per week; the whole core once per cycle of 18 weeks | Report only for missed mutants; a scheduled run that fails (incomplete coverage, failing plan or baseline, tool failure) opens or updates its own issue labelled `maintenance` (*Weekly mutation testing report*), which the next green scheduled run closes. The v1.0 release gate on missed mutants is issue #283 |
 
 Local runs write to `target/mutants/`, `target/mutants-slice/` and `target/mutants-diff/`. Both
 CI paths use one reusable workflow, `.github/workflows/mutants-run.yml`: a plan job, the shards,
@@ -93,31 +93,36 @@ run. A run is split into shards so that each fits its budget:
 
 | Run | Run minutes per shard | Mutants per shard | Maximum shards | Job limit |
 | --- | --- | --- | --- | --- |
-| Pull request | 30 | 46 | 8 | 40 minutes |
-| Weekly slice | 45 | 72 | 4 | 55 minutes |
+| Pull request | 30 | 25 | 8 | 40 minutes |
+| Weekly slice | 45 | 39 | 4 | 55 minutes |
 
-With `seconds_per_mutant` = 35 (33 s measured in November 2026), `baseline_minutes` = 3 and
-`setup_minutes` = 10. The summary of every run prints the mean time per mutant it measured:
-when it moves away from `seconds_per_mutant`, update the estimate (and the slices if needed) in
-a pull request. A slice that fitted 3 shards at the earlier estimate of 30 s fits 4 at 35 s.
+With `seconds_per_mutant` = 65, `baseline_minutes` = 2 and `setup_minutes` = 10. The estimate
+was measured on the pull request of SPEC-0015 in December 2026: about 61 s per mutant with every
+outcome, the per-mutant test timeouts included (57 to 64 mutants tested in a shard of 60
+minutes; 47.7 s over 706 mutants of an earlier run whose shards stopped before the slowest
+mutants), and a baseline of 105 s on average (81 s to 144 s); the earlier estimate was 35 s (33 s
+measured in November 2026), when one test run of the core took 25 s instead of 54 s to 98 s. The summary of
+every run prints the mean time per mutant it measured: when it moves away from
+`seconds_per_mutant`, update the estimate (and the slices if needed) in a pull request.
 
 ## Weekly rotation
 
 The weekly workflow tests one slice of the core. The slices are listed in
 `tests/mutants/budget.toml`: groups of source files of the core, each sized to fit the weekly
 budget (at most 4 shards). A large file is split into parts: with `parts = 3`
-(`reading.rs`), part k tests the mutants k, k + 3, k + 6, ... of its list, round-robin. The
+(`reading.rs`; `wide.rs` with the present value function, 566 mutants in December 2026, about
+189 a part), part k tests the mutants k, k + 3, k + 6, ... of its list, round-robin. The
 slice of a week is number w mod n, where w counts the ISO weeks (Monday to Sunday, UTC) since
 Monday 5 January 1970 and n is the number of slices after the parts are expanded.
 
-**Cycle length: 15 weeks.** Every mutant of the core is tested once per cycle. Every source
+**Cycle length: 18 weeks.** Every mutant of the core is tested once per cycle. Every source
 file of the core is in exactly one slice, which `python scripts/mutants.py check-slices` (part
 of `just lint`) verifies, so a new source file is added to a slice in the pull request that
 creates it. `python scripts/mutants.py slice` prints the slice of this week, `--date` or
 `--index` any other; a manual run of the workflow takes the index as input. Stale equivalent
 entries are reported for the files of the slice when it covers whole files.
 
-The weekly runner time is at most 3 shards of 55 minutes, about 2.75 hours, against 16 shards of
+The weekly runner time is at most 4 shards of 55 minutes, about 3.7 hours, against 16 shards of
 90 minutes before (24 hours, and the run of 2026-11-22 still did not finish).
 
 ## Incomplete coverage fails explicitly

@@ -5,7 +5,15 @@ earn-out, to a valuation date. The time of each flow is its year fraction from t
 date under the chosen day count, and the rate is an annual rate with an explicit compounding.
 With the defaults, the result is that of the spreadsheet `XNPV` function.
 
-Method version: 2. Version 2 changes the contract, not the numbers: `null` is read as not given,
+Method version: 3. Version 3 divides each flow by its compounding factor, computed from the
+exact year fraction of the day count and rounded once, instead of multiplying it by a rounded
+discount factor; results can move in their last digits, towards the exact value. With
+continuous compounding a far flow whose present value is below the decimal precision is 0
+instead of an error. A rate just above $-m$ is accepted, a rate whose base $1 + r/m$ a
+decimal cannot hold names `/rate`, and a discount factor beyond the decimal range is `null`.
+The reported `year_fraction` of a flow under Actual/Actual (ISDA) across years is rounded once,
+as one exact rational, instead of as two rounded fractions added.
+Version 2 changes the contract, not the numbers: `null` is read as not given,
 decimal strings follow the number grammar published in the input schema and it marks the amount
 fields with `x-fairmark-unit`. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
 
@@ -76,7 +84,7 @@ Dates are ISO 8601 strings or `datetime.date` objects; the flows may be in any o
 | --- | --- |
 | `xnpv` | Net present value at the valuation date |
 | `valuation_date` | The valuation date used, given or defaulted |
-| `flows` | For each flow: `date`, `year_fraction` (years from the valuation date), `discount_factor`, `present_value` |
+| `flows` | For each flow: `date`, `year_fraction` (years from the valuation date, the exact ratio rounded once to at most 28 decimal places; the discount factor and the present value use the exact ratio of the day count, which `explain` writes, for example `177 / 365`), `discount_factor`, `present_value` |
 
 ## Conventions (explicit, reported in `explain.conventions`)
 
@@ -96,19 +104,46 @@ value whenever the spreadsheet accepts the input.
 | --- | --- |
 | `FM-E001` | A field is missing or unknown, or a convention is not one of the listed options |
 | `FM-E002` | `cash_flows` is empty |
-| `FM-E003` | The rate per compounding period, $r/m$, is −100% or lower; the message names `/rate` and, with more than one compounding period a year, the bound $-m$ |
-| `FM-E008` | Arithmetic overflow (inputs far outside a realistic range) |
+| `FM-E003` | The rate per compounding period, $r/m$, is −100% or lower, that is $r \le -m$, compared on the rate as given; the message names `/rate` and, with more than one compounding period a year, the bound $-m$ |
+| `FM-E008` | At `/rate`, with `reason` `range` and `/compounding` in `pointers` when given: the rate is above $-m$ but its base $1 + r/m$ is below the decimal precision (within about $m \times 10^{-28}$ of $-m$), or above the decimal range; `expected` states the rate accepted. At the flow, `/cash_flows/k/amount`, or at `/cash_flows` for the sum, with `/rate` in `pointers`: a present value beyond the decimal range, about $7.9 \times 10^{28}$ |
 | `FM-E009` | A date is malformed, does not exist or is outside 1900-01-01 to 2199-12-31 |
 | `FM-E010` | A flow is dated before the valuation date |
 
+## Values not computed
+
+A discount factor exceeds the decimal range when the growth it divides 1 by is below about
+$1.26 \times 10^{-29}$ (a rate close to its bound over many years). The present value of the
+flow is computed from the exact factor and returned when it fits. The factor is then `null`,
+listed in `diagnostics.not_computed` at `/value/flows/k/discount_factor` with the reason code
+`out_of_range` and `inputs_to_change_pointers` `["/rate"]`, and one line of
+`explain.conventions` counts the factors left out.
+
+## Explain
+
+Each flow has three steps: its year fraction as the exact ratio of the day count
+(`60 / 365`), its discount factor and its present value, for example
+`2750 / (1 + 0.09)^(60 / 365)`, or `2750 / e^(0.09 × 60 / 365)` with continuous compounding.
+The exponent is the exact ratio, not the rounded `year_fraction`, so recomputing a factor from
+the explain uses the same input as the engine. A present value below the decimal precision is
+0, and its step says so: with continuous compounding at a rate of 10, a flow ten years after
+the valuation date is worth 0.
+
 ## Accuracy
 
-Year fractions are exact ratios, and flows at a whole number of compounding periods use exact
-integer powers; measured against an independent 60-digit computation, these agree to about
-$10^{-24}$ relative or better. Fractional exponents use the decimal power function and
-continuous compounding the decimal exponential; these agree to about $10^{-18}$ relative or
-better on typical inputs. Negative rates are discounted through the reciprocal of $1 + r/m$,
-keeping full relative precision. The full-precision golden cases are checked to $10^{-19}$.
+Every present value and every discount factor is computed from the exact year fraction and
+rounded once ([precision of computed values](../concepts/determinism.md#precision-of-computed-values)):
+
+- a flow at a whole number of compounding periods (a year fraction times $m$ that is a whole
+  number) gets the correctly rounded value, at most half a unit of its last digit from the
+  exact value;
+- a flow at a fraction of a compounding period, or with continuous compounding, gets a value
+  within one unit of its last digit (a fractional power or an exponential, computed at 256
+  bits with a fixed number of terms).
+
+The total is the sum of the present values shown. Measured against an independent 50-digit
+reference on seeded samples: 300 present values at fractional times (1 to 12 compounding
+periods a year, 1 day to 40 years, rates from −0.5 to 1), 250 with continuous compounding and
+400 discount factors between 0.1 and 10 are all within half a unit of their last digit.
 
 ## Verified against
 

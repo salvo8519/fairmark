@@ -37,7 +37,7 @@ A refused call returns `{"error": <report>}` (ADR 0014 G5):
 | --- | --- |
 | `code` | The stable code of the table below. |
 | `message` | What is wrong and, where known, how to fix it, in English. The same text as before the report gained the other fields. |
-| `pointer` | JSON pointer of the field to correct, always from the root of the input you sent (inside an analysis, under `/base_input`); `""` (the empty pointer) for the input as a whole, for example an input that is not an object. It is `null` only for a text that is not JSON (`reason` `syntax`, the message gives the line and column), for an error raised during the computation that no single field causes (for example `FM-E005`, `FM-E008`, `FM-E012`, or an `FM-E026` whose message names only items taken as zero by default), for `FM-E027`, which names its inputs in `missing_any_of`, and for `FM-E007` when the method id is not part of the input (the method argument of the CLI, of `fairmark.run` or of a tool call; inside an analysis it is `/method`). |
+| `pointer` | JSON pointer of the field to correct, always from the root of the input you sent (inside an analysis, under `/base_input`); `""` (the empty pointer) for the input as a whole, for example an input that is not an object. It is `null` only for a text that is not JSON (`reason` `syntax`, the message gives the line and column), for an error raised during the computation that no single field causes (for example `FM-E005`, an `FM-E008` of a value beyond the range in a method that does not locate it (listed under "A value beyond the decimal range" below), `FM-E012`, or an `FM-E026` whose message names only items taken as zero by default), for `FM-E027`, which names its inputs in `missing_any_of`, and for `FM-E007` when the method id is not part of the input (the method argument of the CLI, of `fairmark.run` or of a tool call; inside an analysis it is `/method`). |
 | `pointers` | Every field of a relation: both sides of an `FM-E026` reconciliation, both fields of a conflict, a value and the field its domain depends on (a nominal `/rate` and its `/compounding`, when given, or `/from`, a technique of another basis and `/basis`, `metric_value` and `metric` of an exit multiple), a missing field and the misspelt key that stands for it; empty when the error concerns one field. Every field that `pointer` and `pointers` name is in the input you sent, or is a field to give (`reason` `missing` or `requires`, for example `/inflation` of `FM-E024`), defined by the input schema; a `requires` entry is located at a field you sent. A field left to its default (a `compounding`, `timing`, `terminal` or terms field not given, an item of the statements taken as zero) is never named, though the message may say which default was used, and a conflict names only the fields given. |
 | `reason` | The sub-kind of the error (values below), which tells apart the conditions that share a code, above all `FM-E001`; `null` when the code has one meaning only. |
 | `expected` | A list of strings. When the accepted values form a closed list, the literal values: the values of an enumeration (`reason` `enum`, and the method ids of `FM-E007`), the fields an object accepts (`unknown_field`, the tag of an internally tagged object included), the keys of a choice written as an object with one key (`length`, `unknown_field`). Otherwise short descriptions of the accepted form in plain words, for example `"an amount greater than 0"` or `"a whole number of 0 or more"`, never a Rust type name. Empty when not known. When the message also quotes accepted values, `expected`, not the message, is the complete list. |
@@ -192,15 +192,173 @@ root by `x-fairmark-error`. The cells of an analysis table keep their own compac
 | `requires` | A field is given without the field it needs (cash flows and discount rates in different terms without expected inflation), or is not used by the choice made | `FM-E001`, `FM-E020`, `FM-E022`, `FM-E024`, `FM-E025` |
 | `sign` | An amount with the wrong sign for its field | `FM-E001`, `FM-E006` |
 | `blank` | A text that must say something is empty or blank | `FM-E001` |
-| `range` | A number outside the domain of its field | `FM-E001`, `FM-E003`, `FM-E004`, `FM-E009`, `FM-E010`, `FM-E018`, `FM-E020` to `FM-E023` |
+| `range` | A number outside the domain of its field, or a rate inside its domain that a decimal cannot hold (`FM-E008`) | `FM-E001`, `FM-E003`, `FM-E004`, `FM-E008`, `FM-E009`, `FM-E010`, `FM-E018`, `FM-E020` to `FM-E023` |
 | `length` | A list with the wrong number of entries (empty, too long, not one entry per period or year), or a choice written as an object with no key or with two | `FM-E001`, `FM-E002`, `FM-E025` |
 | `reconcile` | Two sides of a relation that must agree differ | `FM-E026` |
 
 Values are added, never renamed or removed: a client accepts a value it does not know. The
 codes raised during the computation (`FM-E005`, `FM-E008`, `FM-E011` to `FM-E014`) have
-`reason` `null`, as do `FM-E015` and `FM-E016`, which have one meaning each; `FM-E015` still
-names the field that holds the analysis pointer (`/variable`, `/output`, `/outputs/k`, an
-override `pointer`).
+`reason` `null`, except an `FM-E008` located at an input (below), as do `FM-E015` and
+`FM-E016`, which have one meaning each; `FM-E015` still names the field that holds the
+analysis pointer (`/variable`, `/output`, `/outputs/k`, an override `pointer`).
+
+**A rate that a decimal cannot hold (`FM-E008` at the rate).** A rate inside its domain can
+still be too close to its bound for a decimal, which holds 28 decimal places, or so large that
+its growth over one year exceeds the largest decimal. Four conditions give an `FM-E008` with
+`reason` `range`, `pointer` the rate given, and its compounding field (`/from`,
+`/compounding`) in `pointers` when it was given; `expected` and `fix` state the rate that is
+accepted:
+
+- the base of a compounded rate: with m compounding periods a year the rate is greater than
+  -m, as its domain requires, but `1 + rate / m` rounds to 0 (a rate within about
+  m × 10^-28 of -m). `expected` is `a rate whose base 1 + rate / m is at least 10^-28`. It is
+  never the `FM-E003` of a rate out of its domain, which the rate is not;
+- the base of a rate per period so large that `1 + rate / m` exceeds the largest decimal, for
+  example a rate of 79228162514264337593543950335. `expected` is `a rate
+  whose base 1 + rate is at most about 7.9 × 10^28` (`1 + rate / m` with m compounding periods
+  a year), and the fix asks to lower the rate and to check that it is a decimal fraction. Every
+  method that checks a rate per period reports it at its own rate field (`/rate`,
+  `/period_rates/k`, `/finance_rate`, `/debt_schedule/discount_rate`, `/periodic_rate`);
+- the growth over one year of a rate given to a conversion (`rates.convert`, the rate form
+  (a) of the loans) is 0 as a decimal: rounded to 0, for example a continuous rate of -66, or
+  too small for the exponential to be evaluated, for example -100. No equivalent rate can be
+  represented: returning one would reach the bound of its domain only through the finite
+  precision. `expected` is `a rate whose growth over one year is at least 10^-28`; a growth
+  of 10^-28 or more is converted (a continuous rate of -65). The loans never return
+  `FM-E012` for it;
+- the growth over one year of a rate given to a conversion exceeds the decimal range, about
+  7.9 × 10^28: a continuous rate above ln(7.9 × 10^28), about 66.54, or a monthly rate above
+  12 × ((7.9 × 10^28)^(1/12) − 1), about 3060. `expected` states the largest rate with the same
+  compounding that is converted, computed by the engine, for example `a rate of at most
+  66.542129333754749704054283659, whose growth over one year is at most about 7.9 × 10^28`;
+  the fix names the growth, `e^rate` or `(1 + rate / m)^m`, and the bound it sets on the rate.
+
+```json
+{"code": "FM-E008",
+ "message": "`/rate` is -66 with continuous compounding: its growth over one year is smaller than a decimal can hold (28 decimal places), so the equivalent rate with monthly compounding would reach the bound of its domain only through the finite precision",
+ "pointer": "/rate", "pointers": ["/rate", "/from"], "reason": "range",
+ "expected": ["a rate whose growth over one year is at least 10^-28"],
+ "fix": "raise the rate `/rate` until its growth over one year, e^rate, is at least 10^-28: for this rate no equivalent rate with monthly compounding can be represented"}
+```
+
+**A result beyond the decimal range (`FM-E008` at `/periods`).** A result of `tvm.annuity`
+(its present value or its factor), of `tvm.future_value` or of `tv.limited_horizon` whose value
+exceeds the largest decimal, about 7.9 × 10^28, is refused for its own size: each result is one
+expression of the inputs, computed exactly and rounded once, so an intermediate power or
+product never causes the refusal. The error has `reason` `range`, `pointer` `/periods`, the
+other inputs given that set the size in `pointers` (`/rate`, `/growth`, `/payment`,
+`/present_value`, `/flow`, `/residual_value`, as the method has them and as they set the value
+refused; a field left to its default is not named), `expected` `a result of at most about
+7.9 × 10^28 in absolute value`, and a `fix` that names those fields. In `tv.limited_horizon`
+the value of the flows and its annuity factor name `/rate`, `/growth` and `/flow`, the discount
+factor from N + n to N names `/rate`, the residual value brought to N names `/rate` and
+`/residual_value`, and the terminal value names all of them. The future value of
+`tvm.annuity` is not refused: beyond the range it is `null` and listed in
+`diagnostics.not_computed` with the reason code `out_of_range` (concepts, audit trail).
+
+```json
+{"code": "FM-E008",
+ "message": "arithmetic overflow while computing the result: it exceeds the decimal range, about 7.9 × 10^28",
+ "pointer": "/periods", "pointers": ["/periods", "/rate", "/present_value"], "reason": "range",
+ "expected": ["a result of at most about 7.9 × 10^28 in absolute value"],
+ "fix": "change `/periods` or `/rate` or `/present_value`: the result must stay within the decimal range"}
+```
+
+In `tvm.present_value` the error is located at the flow whose present value exceeds the
+largest decimal, `/cash_flows/k`, or at `/cash_flows` when the sum of the present values does,
+with the rate field in `pointers` (`/rate`, or `/period_rates`, every rate up to the flow
+setting its factor), the same `expected` and a `fix` that names them. A discount factor
+beyond the range (a cumulative growth below about 1.26 × 10^-29) is not refused when the
+present value of its flow fits: the factor is `null`, listed in `diagnostics.not_computed`
+with the reason code `out_of_range` and the rate field in `inputs_to_change_pointers`, and the
+present values are returned.
+
+**A value beyond the decimal range (`FM-E008` at the input that drives it).** The methods
+below, with those of the paragraphs above, locate a value beyond the decimal range: an
+amount is refused at the input that drives it, with the other inputs given that set its size
+in `pointers`, `expected` `a result of at most about 7.9 × 10^28 in absolute value` and a `fix`
+that names every field; a discount factor, a ratio or an effective growth that can be left out
+is not refused but returned as `null`, listed in `diagnostics.not_computed` with the reason
+code `out_of_range` and its inputs in `inputs_to_change_pointers`, with one line of
+`explain.conventions` that counts them. A field left to its default is never named.
+
+- `dcf.fcff` and `dcf.fcfe`: the present value of a flow names the discount rate given first
+  (`/wacc`, `/cost_of_equity`, or the list `/wacc_per_period`, `/cost_of_equity_per_period`),
+  then the input of the flow (`/stages/i/flows/j`, `/stages/i/lines/j`, or `/stages/i` for a
+  projected flow); the present value of the explicit flows, the value of operations (or the
+  present value of the FCFE and the terminal value), the enterprise value and the equity value
+  name the discount rate, `/stages`, the terminal value when one is included
+  (`/terminal/<technique>` or `/terminal/given/value`) and the bridge lines given that they
+  add (`/non_operating_assets`, `/net_financial_position`, `/debt_like_items`,
+  `/non_controlling_interests`); the present value of the terminal value names the discount
+  rate and the terminal value. A terminal value of a technique beyond the range names the
+  terminal rate (when the technique uses one), then the fields the technique names, moved to
+  their place in the DCF input (`/terminal/tv.limited_horizon/periods`), or the technique and
+  the last explicit flow it grows. A projected flow names its stage and `/base_flow`; a flow
+  built up from line items names `/stages/i/lines`; a total of the bridge names its lines; a
+  rate converted with the exact Fisher relation names the rate and the inflation. A discount
+  factor of a period (`/value/periods/k/discount_factor`) or of the terminal value
+  (`/value/terminal/discount_factor`) beyond the range while the present value fits is `null`,
+  with the discount rate in `inputs_to_change_pointers`.
+- `loans.instalment` and `loans.amortisation_schedule`: an instalment, a row of the schedule
+  or a total beyond the range is located at `/principal`, with the rate fields,
+  `/number_of_instalments` and `/balloon_amount` (when given) in `pointers`. In a schedule with
+  `rounding`, when the same schedule without rounding fits, the error is located at
+  `/rounding`: a rounded regular amount moves the balance by its rounding error, compounded
+  every period. `loans.number_of_instalments` locates the principal one period before the first
+  instalment at `/principal` (with the rate fields and `/timing`); an exact number of periods
+  beyond the range is the refusal of more than 10000 instalments (`FM-E001` at `/instalment`).
+- `tvm.npv`, `tvm.xnpv` and `tvm.mirr`: the present value or the value at t = n of a flow
+  names the flow (`/cash_flows/k`, `/cash_flows/k/amount`), a sum names `/cash_flows`, each
+  with the rate that moves it; the rate of `tvm.mirr` beyond the range names `/cash_flows` and
+  both rates. A discount factor of `tvm.xnpv` beyond the range while the present value fits is
+  `null` (`/value/flows/k/discount_factor`). `tvm.xirr` locates the sum of the flows of one
+  time at `/cash_flows`, with `/day_count` when given, `expected` `flows of one time whose sum
+  is at most about 7.9 × 10^28 in absolute value`. `tvm.irr` and `tvm.xirr` locate the net
+  present value (the XNPV for `tvm.xirr`) of their bisection and of the check at the rate found
+  at `/cash_flows`, `expected` `flows whose net present value at the rates searched is at most
+  about 7.9 × 10^28 in absolute value` (not observed on seeded inputs: the grid and Newton's
+  method skip a rate they cannot evaluate). `tvm.perpetuity` locates its value at `/payment`, with `/rate` and `/growth` when
+  given.
+- `ratios.debt_service`: a present value of CFADS names its period and the discount rate, their
+  sum `/debt_schedule/periods`, the sum with the reserve `/debt_schedule/reserve_balance`, the
+  net financial position its balance sheet; a ratio beyond the range (a denominator too small)
+  is `null` with its numerator and denominator in `inputs_to_change_pointers`.
+- `series.project`: a value names `/base_value`, the stated growth and `/timeline`; a growth
+  per period of a period longer than a year names the stated growth, `/growth_basis` and
+  `/timeline`; a linear step names `/growth/linear`; an effective annual growth beyond the
+  range is `null` (`/value/periods/k/effective_annual_growth`).
+- `rates.real_nominal` locates the exact Fisher relation at `/rate`, with `/inflation`.
+
+The other methods return an `FM-E008` without a pointer for a value beyond the range, a known
+gap: `coc.*`, `dcf.free_cash_flows`, `ratios.capital_structure`,
+`ratios.liquidity`, `ratios.profitability`, `ratios.working_capital`, `statements.reorganise`,
+`tv.exit_multiple`, `tv.gordon`, `tv.h_model`, `tv.liquidation`, `tv.normalised_income`,
+`tv.value_driver`, and `analysis.goal_seek` with a target at the edge of the range. Inside the
+DCF a terminal technique is located as above.
+
+**A level instalment that cannot be held (`FM-E008` at the rate).** In `loans.instalment` and
+`loans.amortisation_schedule` (French type) the instalment divides the amount financed by the
+annuity factor of the periodic rate. A periodic rate so close to -100% that the annuity factor
+exceeds the largest decimal, for example a continuous rate of -65 in form (a), whose periodic
+rate is -0.9999999999999999999999999999, gives an `FM-E008` with `reason` `range`, `pointer`
+the rate field given (`/rate` in form (a), `/periodic_rate` in form (b)), the fields that set
+the periodic rate (`/compounding` and `/payment_frequency` in form (a)) and
+`/number_of_instalments` in `pointers`, `expected` `a periodic rate whose annuity factor is at
+most about 7.9 × 10^28`, and a `fix` that names every field. The instalment is never returned
+as 0. A balloon amount whose present value, the balloon divided by the growth of the periodic
+rate over the instalments, exceeds the largest decimal gives the same report with
+`/balloon_amount` last in `pointers`, `expected` `a present value of the balloon amount of at
+most about 7.9 × 10^28`, and a `fix` that asks to raise the periodic rate or to reduce
+`/number_of_instalments` or `/balloon_amount`.
+
+```json
+{"code": "FM-E008",
+ "message": "arithmetic overflow while computing the annuity factor of the level instalment: at this periodic rate it exceeds the decimal range, about 7.9 × 10^28",
+ "pointer": "/rate", "pointers": ["/rate", "/compounding", "/payment_frequency", "/number_of_instalments"], "reason": "range",
+ "expected": ["a periodic rate whose annuity factor is at most about 7.9 × 10^28"],
+ "fix": "raise the periodic rate (change `/rate` or `/compounding` or `/payment_frequency`), or reduce `/number_of_instalments`: at this rate the annuity factor of the instalments exceeds the decimal range"}
+```
 
 ## The code catalogue
 
@@ -261,7 +419,7 @@ Codes are never reused or renumbered.
 | `FM-E005` | IRR or XIRR solver did not converge; the message names the solver | `null` | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `tvm.irr`, `tvm.xirr` | The rate may lie outside the decimal range or far from `guess`: give a `guess` near the expected rate | 0.1.0-alpha.1 |
 | `FM-E006` | `cash_flows` has no positive or no negative amount | `sign` | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `tvm.irr`, `tvm.mirr`, `tvm.xirr` | IRR, XIRR and MIRR need both outflows and inflows | 0.1.0-alpha.1 |
 | `FM-E007` | Unknown method or tool | `enum` | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado` | Use one of the method ids in `expected` (`fairmark methods`, `fm.methods()`) | 0.1.0-alpha.1 |
-| `FM-E008` | Arithmetic overflow | `null` | every method | Check the units and magnitudes of the inputs: rates are decimal fractions and amounts are in currency units; a decimal holds at most about 7.9 × 10^28 | 0.1.0-alpha.1 |
+| `FM-E008` | Arithmetic overflow: a value beyond the range of a decimal (about 7.9 × 10^28), or a rate inside its domain that a decimal cannot hold; then the error is located at the rate (`reason` `range`, `pointer` the rate given, its compounding field in `pointers` when given): a compounded rate within m × 10^-28 of -m, whose base 1 + rate / m is below the precision of a decimal (28 decimal places), or a rate given to a conversion whose growth over one year is 0 as a decimal (below 10^-28), for which no equivalent rate can be represented, or exceeds the decimal range, when `expected` states the largest rate that is converted; a result of `tvm.annuity`, `tvm.future_value` or `tv.limited_horizon` beyond the decimal range is located at `/periods` (`reason` `range`), with the other inputs given that set its size in `pointers` and the limit in `expected`; the level instalment of `loans.instalment` or `loans.amortisation_schedule` whose annuity factor exceeds the decimal range is located at the rate given (`reason` `range`), with the fields that set the periodic rate and `/number_of_instalments` in `pointers` and the annuity factor the periodic rate must keep in `expected`, and so is a balloon amount whose present value exceeds the decimal range, with `/balloon_amount` also in `pointers`; a present value of `tvm.present_value` beyond the decimal range is located at its flow (`/cash_flows/k`; `/cash_flows` for their sum), with the rate field in `pointers`; a rate whose base 1 + rate / m exceeds the decimal range is located at the rate; a value of `dcf.fcff` or `dcf.fcfe` beyond the decimal range is located at the discount rate given, with the inputs of the flows, of the terminal value and of the bridge lines it adds in `pointers`; a terminal value of a technique of `tv.compare` beyond the decimal range is located at the shared `/rate` when the technique uses it (`reason` `range`), with the fields the technique names, under `/techniques/k/<id>`, or else the technique itself in `pointers`; an amount of `loans.instalment`, `loans.amortisation_schedule` or `loans.number_of_instalments` is located at `/principal` (at `/rounding` when the same schedule without rounding fits); a value of `tvm.npv`, `tvm.xnpv`, `tvm.irr`, `tvm.xirr`, `tvm.mirr`, `tvm.perpetuity`, `rates.real_nominal`, `ratios.debt_service` or `series.project` beyond the decimal range is located at the input that drives it (`reason` `range`), with the other inputs given that set its size in `pointers`: the report names the field to change; a discount factor (`tvm.present_value`, `tvm.xnpv`, `dcf.fcff`, `dcf.fcfe`), a ratio (`ratios.debt_service`) or an effective annual growth (`series.project`) beyond the range is `null` instead, listed in `diagnostics.not_computed` with the reason code `out_of_range` and the inputs to change in `inputs_to_change_pointers` | `range` | every method | Check the units and magnitudes of the inputs: rates are decimal fractions and amounts are in currency units; a decimal holds at most about 7.9 × 10^28. For an error located at a rate, change that rate as its `expected` and `fix` state | 0.1.0-alpha.1 |
 | `FM-E009` | Invalid date: malformed, impossible (`2023-02-29`) or outside 1900-01-01 to 2199-12-31; a date read from the input is named by its JSON pointer, for example `/cash_flows/1/date`; a schedule (`dates.schedule`, or the `schedule` timeline of `series.project` at `/timeline/schedule/number_of_periods`) whose generated end date falls after 2199-12-31 is named at `/number_of_periods`, with the first date out of range and the last period that fits | `type`, `range` | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `dates.schedule`, `dates.year_fraction`, `ratios.covenants`, `series.project`, `statements.reorganise`, `tvm.xirr`, `tvm.xnpv` | Write dates as ISO 8601 `YYYY-MM-DD` within the supported range; for a schedule, give fewer periods or a shorter period length | 0.1.0-alpha.1 |
 | `FM-E010` | A cash flow is dated before the valuation date | `range` | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `tvm.xnpv` | Move the valuation date to or before the earliest flow, or omit it to use the earliest flow date | 0.1.0-alpha.1 |
 | `FM-E011` | No single rate can be isolated: more than one rate sets the present value to zero, a repeated root is possible, or the sign changes of the flows show that another rate exists; the message lists the intervals | `null` | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `tvm.irr`, `tvm.xirr` | The IRR is ambiguous: use `tvm.npv` at the cost of capital, or `tvm.mirr` with explicit rates | 0.1.0-alpha.1 |
