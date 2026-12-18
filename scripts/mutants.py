@@ -676,6 +676,15 @@ def check_slices(args: argparse.Namespace) -> int:
                 return 1
             print(message)
             return 0
+        if version != CARGO_MUTANTS_VERSION:
+            mismatch = (
+                f"cargo-mutants {version} is installed, but the pinned version is "
+                f"{CARGO_MUTANTS_VERSION}: another version may count mutants differently from CI."
+            )
+            if args.require_cargo_mutants:
+                print(mismatch, file=sys.stderr)
+                return 1
+            print(f"Note: {mismatch}")
         names, source = list_mutants(), f"cargo-mutants {version}"
     budget = load_budget("weekly")
     fits = slice_fits(count_mutants(names))

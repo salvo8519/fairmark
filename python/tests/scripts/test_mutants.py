@@ -495,6 +495,21 @@ def test_without_cargo_mutants_only_the_coverage_is_checked_unless_required(
     assert "d/e.rs is in no slice" in capsys.readouterr().err
 
 
+def test_another_cargo_mutants_version_is_noted_or_refused_when_required(
+    slices_core: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(mt, "cargo_mutants_version", lambda: "0.0.1")
+    monkeypatch.setattr(mt, "list_mutants", lambda: [])
+    assert mt.main(["check-slices", "--require-cargo-mutants"]) == 1
+    err = capsys.readouterr().err
+    assert (
+        f"cargo-mutants 0.0.1 is installed, but the pinned version is {mt.CARGO_MUTANTS_VERSION}"
+        in err
+    )
+    assert mt.main(["check-slices"]) == 0
+    assert capsys.readouterr().out.startswith("Note: cargo-mutants 0.0.1 is installed")
+
+
 def test_the_slice_of_a_week_rotates_through_the_cycle() -> None:
     n = len(mt.load_slices())
     monday = mt.dt.date(2026, 11, 23)
