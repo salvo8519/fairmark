@@ -1,4 +1,4 @@
-<!-- i18n source: README.md source_hash: d370d5e119ee -->
+<!-- i18n source: README.md source_hash: 92d1079e0543 -->
 <div align="center">
 
 <a href="https://salvo8519.github.io/fairmark/it/">
@@ -15,7 +15,7 @@
 Il tuo agente legge i documenti e scrive il report. Fairmark fa i conti:<br/>
 in modo esatto, riproducibile, con ogni passaggio documentato.
 
-<sub><b>Stato:</b> alpha, verso la 0.1.0 (<a href="https://salvo8519.github.io/fairmark/project/roadmap/">avanzamento</a>, in inglese). <!-- generated:summary:start (scripts/gen_reference.py) -->44 metodi, 32 disponibili e 12 in anteprima<!-- generated:summary:end -->. La release alpha attuale su PyPI e crates.io è la 0.1.0-alpha.1; input e risultati possono
+<sub><b>Stato:</b> alpha, verso la 0.1.0 (<a href="https://salvo8519.github.io/fairmark/project/roadmap/">avanzamento</a>, in inglese). <!-- generated:summary:start (scripts/gen_reference.py) -->44 metodi, 32 disponibili e 12 in anteprima<!-- generated:summary:end -->. La release alpha attuale su PyPI e crates.io è la 0.1.0-alpha.2; input e risultati possono
 ancora cambiare prima della 0.1.0, e ogni cambiamento è riportato nelle note di rilascio. Un metodo è marcato <code>preview</code> finché le sue evidenze non sono complete.</sub>
 
 [![CI](https://github.com/salvo8519/fairmark/actions/workflows/ci.yml/badge.svg)](https://github.com/salvo8519/fairmark/actions/workflows/ci.yml)
@@ -74,7 +74,7 @@ flowchart LR
 ```bash
 uv add fairmark              # oppure: pip install fairmark
 uv add "fairmark[mcp]"       # più il server MCP
-cargo install fairmark-cli --version 0.1.0-alpha.1 --locked   # solo riga di comando
+cargo install fairmark-cli --version 0.1.0-alpha.2 --locked   # solo riga di comando
 ```
 
 La riga di comando `fairmark` si installa con Cargo; il pacchetto Python fornisce la libreria e
@@ -171,13 +171,12 @@ fairmark run dcf.fcff --input company.json        # JSON in ingresso, JSON in us
 fairmark verify result.json --input company.json  # riproduce un risultato bit per bit
 ```
 
-**Dalla prossima release**: l'[estensione per Claude Desktop](https://salvo8519.github.io/fairmark/it/guides/claude-desktop/),
+**Disponibili inoltre**: l'[estensione per Claude Desktop](https://salvo8519.github.io/fairmark/it/guides/claude-desktop/),
 il [plugin per Claude Code](https://salvo8519.github.io/fairmark/it/guides/claude-skill-and-plugin/),
 il catalogo dei codici di errore e di avvertenza (`fairmark codes`, `fm.codes()` e il tool MCP
 `fairmark_codes`) e i numeri nel
 [formato italiano](https://salvo8519.github.io/fairmark/it/reference/number-formats/)
-(`"1.000,5"`, con `--number-format it`). Il sito della documentazione segue la versione di
-sviluppo e li indica allo stesso modo.
+(`"1.000,5"`, con `--number-format it`).
 
 > **Nota.** Le definizioni dei tool sono generate dagli JSON Schema del motore, quindi non si
 > discostano mai dall'implementazione. Gli input non validi restituiscono

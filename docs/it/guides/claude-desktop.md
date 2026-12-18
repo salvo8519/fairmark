@@ -1,6 +1,6 @@
 ---
 source: guides/claude-desktop.md
-source_hash: cec9bf51724e
+source_hash: 87c5d46f2654
 ---
 # Estensione per Claude Desktop
 
@@ -15,12 +15,12 @@ Desktop installa con un clic. Avvia lo stesso server locale descritto in
 
 ## Stato
 
-L'estensione è disponibile dalla prossima release, la prima dopo la 0.1.0-alpha.1: quella
-release porta l'opzione `--number-format` del server, che l'estensione gli passa. Un bundle
-costruito dal repository prima di allora installa da PyPI la release 0.1.0-alpha.1, il cui
-server non conosce quell'opzione e si ferma all'avvio. L'estensione è costruita e testata nel
-repository; la sua prima esecuzione in una vera installazione di Claude Desktop è ancora da
-registrare.
+L'estensione è disponibile dalla release 0.1.0-alpha.2, che porta l'opzione
+`--number-format` del server che l'estensione gli passa. Un bundle di una versione precedente
+indica la release 0.1.0-alpha.1, il cui server non conosce quell'opzione e si ferma
+all'avvio. L'estensione è costruita e testata nel repository e non è ancora allegata alle
+release: il file si costruisce dal repository, come descritto sotto. La sua prima esecuzione
+in una vera installazione di Claude Desktop è ancora da registrare.
 
 ## I tuoi dati restano sul tuo computer
 

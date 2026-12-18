@@ -3,7 +3,66 @@
 All notable changes to Fairmark. Generated from Conventional Commits; do not edit by hand.
 Numerical changes (a different result for the same input) are always listed first.
 
-## [0.1.0-alpha.1] - 2026-11-24
+## [0.1.0-alpha.2] - 2026-12-18
+
+### Numerical changes
+
+- **tvm**: Exact decimal precision for tvm, rates and loans (#484). Method versions: dates.schedule v1 -> v2, dates.year_fraction v1 -> v2, dcf.fcfe v2 -> v3, dcf.fcff v4 -> v5, loans.amortisation_schedule v2 -> v3, loans.instalment v2 -> v3, loans.number_of_instalments v2 -> v3, rates.convert v2 -> v3, ratios.debt_service v4 -> v5, series.project v2 -> v3, tv.compare v3 -> v4, tv.limited_horizon v2 -> v3, tvm.annuity v2 -> v3, tvm.future_value v2 -> v3, tvm.irr v4 -> v5, tvm.mirr v2 -> v3, tvm.npv v3 -> v4, tvm.present_value v2 -> v3, tvm.xirr v3 -> v4, tvm.xnpv v2 -> v3
+
+### Added
+
+- **errors**: One code catalogue, exposed on every channel (#439)
+- **schemas**: Null as absent, one number grammar, amount warnings (#440)
+- **schemas**: Declared number format through every channel (#444)
+- **statements**: Statements v3 and the contract window (#450)
+- **mcp**: Add the Claude Desktop extension as an MCP Bundle (#458)
+- **agents**: Ship the Fairmark skill and a Claude Code plugin (#468)
+- **i18n**: Translate the release notes into Italian (#461)
+- **scripts**: Hold public pages to the sources policy (#467)
+- **core**: Write every decimal in one canonical text (#478)
+
+### Fixed
+
+- **loans**: State the precision of unrounded results accurately (#441)
+- **scripts**: Reference oracles keep the global decimal context (#442)
+- **ci**: Move the release image pins where Dependabot may update them (#472)
+- **release**: Publish a readme made for the package indexes (#479)
+
+### Changed
+
+- **core**: Checks return the data they resolved (#459)
+- **scripts**: Shared helpers for the process scripts (#460)
+
+### Documentation
+
+- **docs**: Describe the published 0.1.0-alpha.1 (#432)
+- **specs**: SPEC-0014 contract window (#436)
+- **specs**: Plan and tasks for SPEC-0014 (#437)
+- **docs**: Keep one line of sources on method pages (#464)
+- **i18n**: Translate fingerprints in the Italian README diagram (#466)
+- **docs**: State the real state of the project (#487)
+
+### Build and CI
+
+- **ci**: Run PR hygiene on pull_request and fix serde advisories (#454)
+- **deps**: Bump pyyaml from 6.0.3 to 6.0.4 in /.github/release (#434)
+- **deps**: Bump the actions group across 1 directory with 8 updates (#446)
+- **deps**: Bump filelock from 4.2.9 to 4.3.0 (#448)
+- **deps**: Bump the cargo-minor group across 1 directory with 2 updates (#445)
+- **ci**: Compare the lane check with the merged base (#463)
+- **deps**: Bump the actions group with 4 updates (#470)
+- **deps**: Bump taiki-e/install-action from 2.90.17 to 2.90.18 in the actions group (#474)
+- **ci**: Restore the mutation budget and fit the weekly slices (#486)
+
+### Maintenance
+
+- **scripts**: Inventory and golden baseline for the contract window (#438)
+- **project**: Mark #19 done in the roadmap, closed on GitHub (#443)
+- **agents**: Journal of the contract window session (#455)
+- **project**: Plan sprint S02 and close S01 (#457)
+- **project**: Plan the range reports of the other methods (#483)
+
+## [0.1.0-alpha.1] - 2026-11-28
 
 ### Numerical changes
 
@@ -193,4 +252,5 @@ Numerical changes (a different result for the same input) are always listed firs
 - **core**: Golden cases assert values, schemas assert shape (#394)
 - **ci**: Remove the Claude workflows that never ran (#396)
 - **project**: Plan the maintainability audit and two open items (#411)
+- **scripts**: Stamping test independent of the committed index (#430)
 

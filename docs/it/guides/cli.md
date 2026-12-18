@@ -1,6 +1,6 @@
 ---
 source: guides/cli.md
-source_hash: 41737187164c
+source_hash: 5367b05917e4
 ---
 # Riga di comando
 
@@ -15,7 +15,7 @@ La riga di comando è il crate Rust `fairmark-cli`, che si installa con Cargo (r
 toolchain Rust, vedi [rustup](https://rustup.rs/)):
 
 ```bash
-cargo install fairmark-cli --version 0.1.0-alpha.1 --locked   # installa il binario `fairmark`
+cargo install fairmark-cli --version 0.1.0-alpha.2 --locked   # installa il binario `fairmark`
 ```
 
 Il pacchetto Python installa la libreria e il comando del server MCP, `fairmark-mcp`; non
@@ -55,14 +55,14 @@ fairmark codes --warnings                          # solo le avvertenze (--error
 fairmark codes FM-E004                             # una sola voce
 ```
 
-Dalla prossima release, `fairmark codes` stampa il [catalogo dei codici](../reference/errors.md#il-catalogo-dei-codici):
+`fairmark codes` stampa il [catalogo dei codici](../reference/errors.md#il-catalogo-dei-codici):
 per ogni codice il significato, i valori di `reason` che può avere, la correzione, i metodi che
 possono emetterlo e la versione del motore che lo ha introdotto. Un codice sconosciuto termina
 con `1` e l'errore `FM-E028`, il cui `expected` elenca tutti i codici noti; un codice
 dell'altro tipo, come `fairmark codes --errors FM-W001`, termina con `1` e `FM-E001`
 `conflict`.
 
-Dalla prossima release, `--number-format it` legge le stringhe decimali dell'input nel formato italiano (vedi
+`--number-format it` legge le stringhe decimali dell'input nel formato italiano (vedi
 [formati numerici](../reference/number-formats.md)); senza, sono lette nel formato standard.
 `fairmark verify` non accetta opzioni: rilegge l'input nel formato che il risultato salvato
 registra in `meta.number_format`, quindi un risultato calcolato con `--number-format it` è

@@ -14,7 +14,7 @@
 Your agent reads the documents and writes the report. Fairmark does the math —<br/>
 exactly, reproducibly, with every step on the record.
 
-<sub><b>Status:</b> alpha, on the way to 0.1.0 (<a href="https://salvo8519.github.io/fairmark/project/roadmap/">progress</a>). <!-- generated:summary:start (scripts/gen_reference.py) -->44 methods, 32 available and 12 in preview<!-- generated:summary:end -->. The current alpha release on PyPI and crates.io is 0.1.0-alpha.1; inputs and results may
+<sub><b>Status:</b> alpha, on the way to 0.1.0 (<a href="https://salvo8519.github.io/fairmark/project/roadmap/">progress</a>). <!-- generated:summary:start (scripts/gen_reference.py) -->44 methods, 32 available and 12 in preview<!-- generated:summary:end -->. The current alpha release on PyPI and crates.io is 0.1.0-alpha.2; inputs and results may
 still change before 0.1.0, and every change is recorded in the release notes. A method is marked <code>preview</code> until its evidence is complete.</sub>
 
 [![CI](https://github.com/salvo8519/fairmark/actions/workflows/ci.yml/badge.svg)](https://github.com/salvo8519/fairmark/actions/workflows/ci.yml)
@@ -73,7 +73,7 @@ flowchart LR
 ```bash
 uv add fairmark              # or: pip install fairmark
 uv add "fairmark[mcp]"       # + MCP server
-cargo install fairmark-cli --version 0.1.0-alpha.1 --locked   # command line only
+cargo install fairmark-cli --version 0.1.0-alpha.2 --locked   # command line only
 ```
 
 The `fairmark` command line is installed with Cargo; the Python package provides the library
@@ -168,14 +168,13 @@ fairmark run dcf.fcff --input company.json        # JSON in, JSON out
 fairmark verify result.json --input company.json  # reproduce a result bit for bit
 ```
 
-**From the next release** — the
+**Also available** — the
 [Claude Desktop extension](https://salvo8519.github.io/fairmark/guides/claude-desktop/), the
 [plugin for Claude Code](https://salvo8519.github.io/fairmark/guides/claude-skill-and-plugin/),
 the catalogue of error and warning codes (`fairmark codes`, `fm.codes()` and the MCP tool
 `fairmark_codes`) and numbers in the
 [Italian format](https://salvo8519.github.io/fairmark/reference/number-formats/)
-(`"1.000,5"`, with `--number-format it`). The documentation site follows the development
-version and marks them the same way.
+(`"1.000,5"`, with `--number-format it`).
 
 > **Note.** Tool definitions are generated from the engine's JSON Schemas, so they never drift from the
 > implementation. Invalid inputs come back as `{"error": {"code": "FM-E004", …}}` so the model

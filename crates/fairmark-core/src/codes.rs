@@ -104,9 +104,10 @@ pub struct CodeEntry {
 /// The engine version that introduced the codes published with it.
 const FIRST_ALPHA: &str = "0.1.0-alpha.1";
 
-/// The release of milestone M3, which introduces the codes of SPEC-0014 (decision P6); the
-/// release task corrects it if the release takes another name.
-const MILESTONE_RELEASE: &str = "0.1.0";
+/// The release that ships the codes of SPEC-0014 (decision P6). They were planned for the
+/// release of milestone M3 and ship earlier, in the second alpha, so their `added_in` names it
+/// (`docs/en/project/releases.md`, "Readiness, checked").
+const SECOND_ALPHA: &str = "0.1.0-alpha.2";
 
 /// The reason of a code an analysis reports for the method it evaluates and no case observes.
 const INHERITED: &str = "an analysis reports the codes of the method it evaluates (the check of \
@@ -551,7 +552,7 @@ pub const CATALOGUE: &[CodeEntry] = &[
         fix: "Use one of the codes listed in `expected`, or leave out the code to read the \
             whole catalogue",
         // Raised by the catalogue channels, never by a method: no `methods`.
-        added_in: MILESTONE_RELEASE,
+        added_in: SECOND_ALPHA,
         ..error("FM-E028")
     },
     CodeEntry {
@@ -717,7 +718,7 @@ pub const CATALOGUE: &[CodeEntry] = &[
             "tvm.xirr",
             "tvm.xnpv"
         ),
-        added_in: MILESTONE_RELEASE,
+        added_in: SECOND_ALPHA,
         ..warning(WarningCode::ItalianThousandsGroup)
     },
 ];
@@ -1084,15 +1085,15 @@ mod tests {
         }
     }
 
-    /// Decision P6: `FM-E028` and `FM-W018` are added in the release of the milestone; 46
-    /// codes in all.
+    /// Decision P6: `FM-E028` and `FM-W018` are added in the release that ships them,
+    /// 0.1.0-alpha.2; 46 codes in all.
     #[test]
-    fn the_codes_of_spec_0014_are_added_in_the_milestone_release() {
+    fn the_codes_of_spec_0014_are_added_in_the_second_alpha() {
         let found = entry("FM-E028").unwrap();
-        assert_eq!(found.added_in, "0.1.0");
+        assert_eq!(found.added_in, "0.1.0-alpha.2");
         assert_eq!(found.reasons, [Reason::Enum]);
         assert_eq!(found.methods, Methods::Listed(&[]));
-        assert_eq!(entry("FM-W018").unwrap().added_in, "0.1.0");
+        assert_eq!(entry("FM-W018").unwrap().added_in, "0.1.0-alpha.2");
         assert_eq!(CATALOGUE.len(), 46);
     }
 

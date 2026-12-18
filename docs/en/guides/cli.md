@@ -11,7 +11,7 @@ The command line is the Rust crate `fairmark-cli`, installed with Cargo (it need
 toolchain, see [rustup](https://rustup.rs/)):
 
 ```bash
-cargo install fairmark-cli --version 0.1.0-alpha.1 --locked   # installs the `fairmark` binary
+cargo install fairmark-cli --version 0.1.0-alpha.2 --locked   # installs the `fairmark` binary
 ```
 
 The Python package installs the library and the MCP server command, `fairmark-mcp`; it does
@@ -50,13 +50,13 @@ fairmark codes --warnings                          # warning codes only (--error
 fairmark codes FM-E004                             # one entry
 ```
 
-From the next release, `fairmark codes` prints the [code catalogue](../reference/errors.md#the-code-catalogue): for
+`fairmark codes` prints the [code catalogue](../reference/errors.md#the-code-catalogue): for
 each code its meaning, the `reason` values it can carry, the fix, the methods that can emit it
 and the engine version that introduced it. An unknown code exits with `1` and error `FM-E028`,
 whose `expected` lists every known code; a code of the other kind, such as
 `fairmark codes --errors FM-W001`, exits with `1` and `FM-E001` `conflict`.
 
-From the next release, `--number-format it` reads the decimal strings of the input in the Italian format (see
+`--number-format it` reads the decimal strings of the input in the Italian format (see
 [number formats](../reference/number-formats.md)); without it they are read in the standard
 format. `fairmark verify` takes no option: it reads the input again in the format the saved
 result records in `meta.number_format`, so a result computed with `--number-format it` is

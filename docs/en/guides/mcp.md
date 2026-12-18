@@ -60,7 +60,7 @@ outside the selected areas is not listed, but a call to it is still executed.
 
 ## Numbers in the Italian format
 
-From the next release, `--number-format it`, in stdio and HTTP mode, makes every tool read decimal strings in the
+`--number-format it`, in stdio and HTTP mode, makes every tool read decimal strings in the
 Italian format (`"1.000,5"` is 1000.5): the schemas the model sees declare the Italian pattern
 and state the format, and every call is read in it. The format is fixed when the server
 starts, never chosen by the model; an unknown format stops the server with the engine's
@@ -96,7 +96,7 @@ financial values.
 - Results that may gain new enumeration values within a method version: a value added to an
   output enumeration is not a breaking change, so a client accepts a value it does not know
   (for example by showing it as text) instead of rejecting the result.
-- From the next release, the tool `fairmark_codes` and the resources `fairmark://codes`, `fairmark://codes/errors`,
+- The tool `fairmark_codes` and the resources `fairmark://codes`, `fairmark://codes/errors`,
   `fairmark://codes/warnings` and `fairmark://codes/{code}`: the
   [code catalogue](../reference/errors.md#the-code-catalogue), whole, by kind or one entry.
   An unknown code is refused with `FM-E028`.

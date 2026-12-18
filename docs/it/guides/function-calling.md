@@ -1,6 +1,6 @@
 ---
 source: guides/function-calling.md
-source_hash: 1c6371b5d182
+source_hash: a0de213ed498
 ---
 # Function calling
 
@@ -46,7 +46,7 @@ out = fm.tools.dispatch("fairmark_loans_instalment",
 [e["pointer"] for e in out["error"]["errors"]]   # ['/principal', '/number_of_instalments']
 ```
 
-Dalla prossima release, ogni elenco di definizioni termina con il tool `fairmark_codes`, qualunque cosa selezioni
+Ogni elenco di definizioni termina con il tool `fairmark_codes`, qualunque cosa selezioni
 `areas`. Non è un metodo: restituisce il
 [catalogo dei codici](../reference/errors.md#il-catalogo-dei-codici), lo stesso di
 `fm.codes()`, così il modello può consultare il significato e la correzione di ogni `code` che
@@ -202,7 +202,7 @@ che Fairmark può eseguire.
 
 ## Numeri nel formato italiano
 
-Dalla prossima release, ogni builder accetta `number_format` (`"standard"`, il predefinito, oppure `"it"`). Con `"it"`
+Ogni builder accetta `number_format` (`"standard"`, il predefinito, oppure `"it"`). Con `"it"`
 ogni campo decimale degli schemi dichiara il pattern italiano, e le descrizioni del tool e dei
 campi indicano il formato; il profilo portabile, che non porta pattern, lo indica solo nelle
 descrizioni. Le chiamate devono poi essere lette nello stesso formato: passare lo stesso
