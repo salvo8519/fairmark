@@ -1,8 +1,10 @@
 ---
 source: guides/function-calling.md
-source_hash: 400e5f9342e0
+source_hash: 1c6371b5d182
 ---
 # Function calling
+
+--8<-- "docs/_includes/development-version.it.md"
 
 Fairmark genera le definizioni dei tool per qualsiasi LLM che supporti il function calling. Sono
 costruite dagli JSON Schema del motore, quindi corrispondono sempre all'implementazione.
@@ -44,7 +46,7 @@ out = fm.tools.dispatch("fairmark_loans_instalment",
 [e["pointer"] for e in out["error"]["errors"]]   # ['/principal', '/number_of_instalments']
 ```
 
-Ogni elenco di definizioni termina con il tool `fairmark_codes`, qualunque cosa selezioni
+Dalla prossima release, ogni elenco di definizioni termina con il tool `fairmark_codes`, qualunque cosa selezioni
 `areas`. Non è un metodo: restituisce il
 [catalogo dei codici](../reference/errors.md#il-catalogo-dei-codici), lo stesso di
 `fm.codes()`, così il modello può consultare il significato e la correzione di ogni `code` che
@@ -200,7 +202,7 @@ che Fairmark può eseguire.
 
 ## Numeri nel formato italiano
 
-Ogni builder accetta `number_format` (`"standard"`, il predefinito, oppure `"it"`). Con `"it"`
+Dalla prossima release, ogni builder accetta `number_format` (`"standard"`, il predefinito, oppure `"it"`). Con `"it"`
 ogni campo decimale degli schemi dichiara il pattern italiano, e le descrizioni del tool e dei
 campi indicano il formato; il profilo portabile, che non porta pattern, lo indica solo nelle
 descrizioni. Le chiamate devono poi essere lette nello stesso formato: passare lo stesso

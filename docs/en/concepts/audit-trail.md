@@ -1,5 +1,7 @@
 # The audit trail
 
+--8<-- "docs/_includes/development-version.md"
+
 Every result is an envelope with five parts, in this order (ADR 0014 G4; envelope version 2):
 
 ```json

@@ -1,5 +1,7 @@
 # Skill for Claude and plugin for Claude Code
 
+--8<-- "docs/_includes/development-version.md"
+
 The Fairmark skill tells Claude how to work with Fairmark: find the method, read its input
 schema, extract the inputs from your documents, let the engine compute, and report the result
 with its `explain` steps and `diagnostics`. It also tells Claude never to compute valuation
@@ -17,13 +19,13 @@ For Claude Desktop with the MCP server on your computer, see
 
 ## Status
 
-- No published Fairmark release includes the plugin or the build of the skill file yet. The
-  first one will be the release after 0.1.0-alpha.1.
-- Until then, the plugin starts the server of release 0.1.0-alpha.1 from PyPI, which does not
-  accept the `--number-format` option that the plugin passes to it, so the server stops at
+- The plugin and the build of the skill file are available from the next release, the first
+  after 0.1.0-alpha.1.
+- Before then, the plugin starts the server of release 0.1.0-alpha.1 from PyPI, which does not
+  know the `--number-format` option that the plugin passes to it, so the server stops at
   start; the skill of the plugin loads. In Claude, the skill installs the release of its
-  version, today 0.1.0-alpha.1, which lacks part of what the skill describes, for example the
-  code catalogue (`fm.codes`) and the `diagnostics` of a result.
+  version, today 0.1.0-alpha.1; the code catalogue (`fm.codes`) comes with the next release,
+  and the skill uses it only where it exists.
 - Verified with Claude Code 2.1.340: `claude plugin validate --strict` passes on the
   repository, and the plugin installs with one skill and one MCP server both from a local copy
   of the repository and from GitHub, with `claude plugin marketplace add
@@ -60,8 +62,7 @@ For Claude Desktop with the MCP server on your computer, see
 ### Get the skill file
 
 The skill file is a zip archive whose root is the folder `fairmark/`, as Claude requires. It
-is built from the Fairmark repository; a file attached to each release is not available yet.
-The build needs [git](https://git-scm.com/) and [uv](https://docs.astral.sh/uv/).
+is built from the Fairmark repository. The build needs [git](https://git-scm.com/) and [uv](https://docs.astral.sh/uv/).
 
 ```bash
 git checkout v<version>                       # the tag of a Fairmark release

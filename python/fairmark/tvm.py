@@ -58,9 +58,10 @@ def present_value(
 ) -> Result:
     """Present value of the flows of periods 1..n, with one rate or one rate per period.
 
-    >>> present_value([100, 100, 100], period_rates=["0.05", "0.06", "0.07"],
-    ...               timing="end_of_period").present_value
-    Decimal('269.054756446750804007019...')
+    Examples:
+        >>> present_value([100, 100, 100], period_rates=["0.05", "0.06", "0.07"],
+        ...               timing="end_of_period").present_value
+        Decimal('269.054756446750804007019...')
     """
     payload: dict[str, Any] = {"cash_flows": list(cash_flows), "timing": timing}
     if rate is not None:
@@ -191,8 +192,9 @@ def future_value(
     Amounts of the same sign accumulate; a negative amount is a withdrawal. Give at least one
     of ``present_value`` and ``payment``.
 
-    >>> future_value("0.01", 12, payment=1000, timing="ordinary").future_value
-    Decimal('12682.5030131969720661201')
+    Examples:
+        >>> future_value("0.01", 12, payment=1000, timing="ordinary").future_value
+        Decimal('12682.5030131969720661201')
     """
     payload: dict[str, Any] = {"rate": rate, "periods": periods, "timing": timing}
     if present_value is not None:

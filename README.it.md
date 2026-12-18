@@ -1,4 +1,4 @@
-<!-- i18n source: README.md source_hash: f67423c0de95 -->
+<!-- i18n source: README.md source_hash: d370d5e119ee -->
 <div align="center">
 
 <a href="https://salvo8519.github.io/fairmark/it/">
@@ -15,8 +15,8 @@
 Il tuo agente legge i documenti e scrive il report. Fairmark fa i conti:<br/>
 in modo esatto, riproducibile, con ogni passaggio documentato.
 
-<sub><b>Stato:</b> alpha. La versione 0.1.0-alpha.1 è pubblicata su PyPI e crates.io; input e risultati possono
-ancora cambiare prima della 0.1.0, e ogni cambiamento è riportato nelle note di rilascio. I metodi sono marcati <code>preview</code> finché le loro prove non sono complete.</sub>
+<sub><b>Stato:</b> alpha, verso la 0.1.0 (<a href="https://salvo8519.github.io/fairmark/project/roadmap/">avanzamento</a>, in inglese). <!-- generated:summary:start (scripts/gen_reference.py) -->44 metodi, 32 disponibili e 12 in anteprima<!-- generated:summary:end -->. La release alpha attuale su PyPI e crates.io è la 0.1.0-alpha.1; input e risultati possono
+ancora cambiare prima della 0.1.0, e ogni cambiamento è riportato nelle note di rilascio. Un metodo è marcato <code>preview</code> finché le sue evidenze non sono complete.</sub>
 
 [![CI](https://github.com/salvo8519/fairmark/actions/workflows/ci.yml/badge.svg)](https://github.com/salvo8519/fairmark/actions/workflows/ci.yml)
 [![Docs](https://github.com/salvo8519/fairmark/actions/workflows/docs.yml/badge.svg)](https://salvo8519.github.io/fairmark/it/)
@@ -66,7 +66,7 @@ flowchart LR
 | **Verificabile** | Ogni risultato contiene `explain`: formula, convenzioni e ogni passaggio intermedio, pronti per la relazione di valutazione. |
 | **Riproducibile** | Ogni risultato contiene un'impronta dell'input; `fairmark verify` lo riesegue identico, bit per bit. |
 | **Nativo per gli agenti** | Un solo motore per Python, function calling, MCP, CLI e Agent Skills per Claude Code e Codex. |
-| **Pensato per le non quotate** | Gli input arrivano dal bilancio e dal business plan, non da un ticker. La prassi europea è supportata in modo nativo. |
+| **Pensato per le non quotate** | Gli input arrivano dal bilancio e dal business plan, non da un ticker, anche nello schema civilistico del bilancio italiano. I metodi di valutazione tradizionali della prassi europea sono la prossima milestone della roadmap. |
 | **Privato per progettazione** | Il motore non accede mai alla rete. I tuoi numeri restano sul tuo computer. |
 
 ## Installazione
@@ -76,6 +76,9 @@ uv add fairmark              # oppure: pip install fairmark
 uv add "fairmark[mcp]"       # più il server MCP
 cargo install fairmark-cli --version 0.1.0-alpha.1 --locked   # solo riga di comando
 ```
+
+La riga di comando `fairmark` si installa con Cargo; il pacchetto Python fornisce la libreria e
+il comando del server MCP, `fairmark-mcp`.
 
 Wheel precompilate per Linux (x86_64 e arm64, glibc e musl), macOS (Intel e Apple silicon)
 e Windows (x86_64): non serve un compilatore. Richiede Python 3.12 o successivo.
@@ -104,12 +107,15 @@ for s in r.steps:                # ogni passaggio, con i numeri sostituiti
 
 ```text
 Period 1: discount factor            1 / (1 + 0.1)                 0.9090909090909090909090909091
-Period 1: present value              100 / 1.1                     90.90909090909090909090909091
+Period 1: present value              100 / (1 + 0.1)               90.90909090909090909090909091
 Terminal value: Terminal value at N  122.4 / (0.1 − 0.02)          1530
 Value of operations                  271.9759... + 1149.5116...    1421.4876033057851239669421487
 Equity value                         1421.4876... − 200 − 0 − 0    1221.4876033057851239669421487
 ```
 (estratto)
+
+`dcf.fcff` è un metodo in anteprima: funziona ed è testato, e alcune sue evidenze sono ancora
+da registrare ([stato dei metodi](https://salvo8519.github.io/fairmark/project/releases/#method-status), in inglese).
 
 > **Suggerimento.** Passa importi e tassi come stringhe o `Decimal` per mantenerli esatti. I
 > float sono accettati e convertiti tramite la rappresentazione più breve (`0.1` → `"0.1"`),
@@ -155,7 +161,8 @@ giusto dei tool, `fm.tools.dispatch` esegue la chiamata. Sono inclusi i tool per
 via HTTP (per n8n). Vedi [Provider LLM](https://salvo8519.github.io/fairmark/it/guides/providers/).
 
 **Claude Code, Codex e altri agenti di sviluppo**: copia [`skills/fairmark`](skills/fairmark)
-nella cartella delle skill del tuo agente, oppure lascia che usi la CLI:
+nella cartella delle skill del tuo agente, oppure lascia che usi la CLI (si installa con
+`cargo install`, vedi [Installazione](#installazione)):
 
 ```bash
 fairmark methods                                  # che cosa posso calcolare?
@@ -163,6 +170,14 @@ fairmark schema dcf.fcff                          # quali input, con quali unit�
 fairmark run dcf.fcff --input company.json        # JSON in ingresso, JSON in uscita
 fairmark verify result.json --input company.json  # riproduce un risultato bit per bit
 ```
+
+**Dalla prossima release**: l'[estensione per Claude Desktop](https://salvo8519.github.io/fairmark/it/guides/claude-desktop/),
+il [plugin per Claude Code](https://salvo8519.github.io/fairmark/it/guides/claude-skill-and-plugin/),
+il catalogo dei codici di errore e di avvertenza (`fairmark codes`, `fm.codes()` e il tool MCP
+`fairmark_codes`) e i numeri nel
+[formato italiano](https://salvo8519.github.io/fairmark/it/reference/number-formats/)
+(`"1.000,5"`, con `--number-format it`). Il sito della documentazione segue la versione di
+sviluppo e li indica allo stesso modo.
 
 > **Nota.** Le definizioni dei tool sono generate dagli JSON Schema del motore, quindi non si
 > discostano mai dall'implementazione. Gli input non validi restituiscono
@@ -237,7 +252,7 @@ flowchart TB
     REG --> PY["SDK Python<br/><code>pip install fairmark</code>"]:::adapter
     REG --> CLI["CLI<br/><code>fairmark run</code>"]:::adapter
     PY --> FC["Function calling<br/>Anthropic · OpenAI"]:::agent
-    PY --> MCP["Server MCP<br/>locale · stdio"]:::agent
+    PY --> MCP["Server MCP<br/>locale · stdio e HTTP"]:::agent
     CLI --> SK["Agent Skills<br/>Claude Code · Codex"]:::agent
     REG -.-> N8N["Nodo n8n<br/>nella roadmap"]:::later
     REG -.-> WASM["Playground WASM<br/>nella roadmap"]:::later

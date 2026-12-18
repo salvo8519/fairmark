@@ -1,8 +1,10 @@
 ---
 source: reference/warnings.md
-source_hash: 37e52babb5f5
+source_hash: c91102d1a063
 ---
 # Codici delle avvertenze
+
+--8<-- "docs/_includes/development-version.it.md"
 
 Un'avvertenza segnala al lettore di un risultato qualcosa che potrebbe non notare: un valore
 che il motore ha usato come fornito anche se sembra errato, un valore predefinito che ha

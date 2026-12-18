@@ -150,6 +150,29 @@ def page_list(nav: list[Any]) -> list[str]:
     return pages
 
 
+# A snippet include of pymdownx.snippets on a line by itself, at any indentation: the line is
+# replaced by the file it names (a path from the repository root, as `base_path` sets).
+INCLUDE_LINE = re.compile(r'^([ \t]*)--8<-- "([^"]+)"[ \t]*$', re.M)
+MAX_INCLUDE_DEPTH = 5
+
+
+def expand_includes(text: str, root: Path = ROOT, depth: int = 0) -> str:
+    """The text with every include line replaced by its file, as the site renders it.
+
+    An included file may include others; each line of an included file takes the indentation
+    of its include line, so an include inside an admonition stays inside it.
+    """
+    if depth > MAX_INCLUDE_DEPTH:
+        sys.exit(f"snippet includes nested deeper than {MAX_INCLUDE_DEPTH} levels")
+
+    def included(match: re.Match[str]) -> str:
+        indent, name = match.group(1), match.group(2)
+        body = expand_includes((root / name).read_text(encoding="utf-8"), root, depth + 1)
+        return "\n".join(indent + line if line else line for line in body.rstrip("\n").split("\n"))
+
+    return INCLUDE_LINE.sub(included, text)
+
+
 def llms_txt() -> None:
     """Agent-readable context (llmstxt.org): an index and the full English documentation."""
     base = tomllib.loads((ROOT / "zensical.toml").read_text(encoding="utf-8"))["project"]
@@ -168,9 +191,7 @@ def llms_txt() -> None:
     full = [f"# {base['site_name']} — full documentation", ""]
     for page in pages:
         path = DOCS / "en" / page
-        text = path.read_text(encoding="utf-8")
-        if text.startswith("--8<--"):
-            text = (ROOT / text.split('"')[1]).read_text(encoding="utf-8")
+        text = expand_includes(path.read_text(encoding="utf-8"))
         text = re.sub(r"\A---\n.*?\n---\n", "", text, flags=re.S)
         url = site + ("" if page == "index.md" else page.removesuffix(".md") + "/")
         index.append(f"- [{h1(path)}]({url})")

@@ -1,5 +1,7 @@
 # Error codes
 
+--8<-- "docs/_includes/development-version.md"
+
 Codes are stable: once released, a code never changes meaning. Every adapter (Python, CLI, MCP,
 function calling) reports an error as the same report, described below: the code, the message
 and the fields a client needs to correct the input without reading the message. Messages name
@@ -362,7 +364,7 @@ most about 7.9 × 10^28`, and a `fix` that asks to raise the periodic rate or to
 
 ## The code catalogue
 
-The engine holds one catalogue of every error and warning code: its meaning, the `reason`
+The code catalogue is available from the next release. The engine holds one catalogue of every error and warning code: its meaning, the `reason`
 values it can carry, the fix, the methods that can emit it, the root a warning pointer is
 written from and the engine version that introduced it. Every channel reads the same
 catalogue: `fairmark codes` on the command line, `fm.codes()` in Python, the tool

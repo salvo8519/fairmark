@@ -1,8 +1,10 @@
 ---
 source: reference/errors.md
-source_hash: 342a24b9f2fe
+source_hash: 890d7f1dd817
 ---
 # Codici di errore
+
+--8<-- "docs/_includes/development-version.it.md"
 
 I codici sono stabili: una volta rilasciato, un codice non cambia mai significato. Ogni
 adattatore (Python, CLI, MCP, function calling) riporta un errore con lo stesso report,
@@ -387,7 +389,7 @@ periodico o di ridurre `/number_of_instalments` o `/balloon_amount`.
 
 ## Il catalogo dei codici
 
-Il motore contiene un unico catalogo di tutti i codici di errore e di avvertenza: il
+Il catalogo dei codici è disponibile dalla prossima release. Il motore contiene un unico catalogo di tutti i codici di errore e di avvertenza: il
 significato, i valori di `reason` che il codice può avere, la correzione, i metodi che possono
 emetterlo, la radice da cui è scritto il pointer di un'avvertenza e la versione del motore che
 lo ha introdotto. Ogni canale legge lo stesso catalogo: `fairmark codes` da riga di comando,

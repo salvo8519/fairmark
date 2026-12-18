@@ -13,8 +13,8 @@
 Your agent reads the documents and writes the report. Fairmark does the math —<br/>
 exactly, reproducibly, with every step on the record.
 
-<sub><b>Status:</b> alpha. Version 0.1.0-alpha.1 is published on PyPI and crates.io; inputs and results may
-still change before 0.1.0, and every change is recorded in the release notes. Methods are marked <code>preview</code> until their evidence is complete.</sub>
+<sub><b>Status:</b> alpha, on the way to 0.1.0 (<a href="https://salvo8519.github.io/fairmark/project/roadmap/">progress</a>). <!-- generated:summary:start (scripts/gen_reference.py) -->44 methods, 32 available and 12 in preview<!-- generated:summary:end -->. The current alpha release on PyPI and crates.io is 0.1.0-alpha.1; inputs and results may
+still change before 0.1.0, and every change is recorded in the release notes. A method is marked <code>preview</code> until its evidence is complete.</sub>
 
 [![CI](https://github.com/salvo8519/fairmark/actions/workflows/ci.yml/badge.svg)](https://github.com/salvo8519/fairmark/actions/workflows/ci.yml)
 [![Docs](https://github.com/salvo8519/fairmark/actions/workflows/docs.yml/badge.svg)](https://salvo8519.github.io/fairmark/)
@@ -56,7 +56,7 @@ Fairmark splits the job in two:
 | **Auditable** | Every result carries `explain`: formula, conventions and each intermediate step — ready for a valuation report. |
 | **Reproducible** | Every result carries an input fingerprint; `fairmark verify` re-runs it bit for bit. |
 | **Agent-native** | One engine for Python, function calling, MCP, the CLI and Agent Skills for Claude Code and Codex. |
-| **Built for private companies** | Inputs come from financial statements and business plans, not tickers. European practice is first-class. |
+| **Built for private companies** | Inputs come from financial statements and business plans, not tickers, including the statutory layout of Italian financial statements. The traditional European valuation methods are the next milestone of the roadmap. |
 | **Private by design** | The engine never touches the network. Your numbers stay on your machine. |
 
 ## Install
@@ -66,6 +66,9 @@ uv add fairmark              # or: pip install fairmark
 uv add "fairmark[mcp]"       # + MCP server
 cargo install fairmark-cli --version 0.1.0-alpha.1 --locked   # command line only
 ```
+
+The `fairmark` command line is installed with Cargo; the Python package provides the library
+and the MCP server command, `fairmark-mcp`.
 
 Prebuilt wheels for Linux (x86_64 and arm64, glibc and musl), macOS (Intel and Apple silicon)
 and Windows (x86_64): no compiler needed. Requires Python 3.12 or newer.
@@ -94,12 +97,15 @@ for s in r.steps:                # every step, with the numbers substituted
 
 ```text
 Period 1: discount factor            1 / (1 + 0.1)                 0.9090909090909090909090909091
-Period 1: present value              100 / 1.1                     90.90909090909090909090909091
+Period 1: present value              100 / (1 + 0.1)               90.90909090909090909090909091
 Terminal value: Terminal value at N  122.4 / (0.1 − 0.02)          1530
 Value of operations                  271.9759... + 1149.5116...    1421.4876033057851239669421487
 Equity value                         1421.4876... − 200 − 0 − 0    1221.4876033057851239669421487
 ```
 (excerpt)
+
+`dcf.fcff` is a preview method: it works and is tested, and some of its evidence is still to
+be recorded ([method status](https://salvo8519.github.io/fairmark/project/releases/#method-status)).
 
 > **Tip.** Pass amounts and rates as strings or `Decimal` for exactness. Floats are accepted and
 > converted through their shortest representation (`0.1` → `"0.1"`), each with warning `FM-W017`.
@@ -143,7 +149,8 @@ format, `fm.tools.dispatch` executes the call. LangChain tools and MCP over HTTP
 included. See [LLM providers](https://salvo8519.github.io/fairmark/guides/providers/).
 
 **Claude Code, Codex and other coding agents** — copy [`skills/fairmark`](https://github.com/salvo8519/fairmark/tree/v0.1.0-alpha.1/skills/fairmark)
-into your agent's skills folder, or let it drive the CLI:
+into your agent's skills folder, or let it drive the CLI (installed with `cargo install`, see
+[Install](#install)):
 
 ```bash
 fairmark methods                                  # what can I compute?
@@ -151,6 +158,15 @@ fairmark schema dcf.fcff                          # which inputs, with units?
 fairmark run dcf.fcff --input company.json        # JSON in, JSON out
 fairmark verify result.json --input company.json  # reproduce a result bit for bit
 ```
+
+**From the next release** — the
+[Claude Desktop extension](https://salvo8519.github.io/fairmark/guides/claude-desktop/), the
+[plugin for Claude Code](https://salvo8519.github.io/fairmark/guides/claude-skill-and-plugin/),
+the catalogue of error and warning codes (`fairmark codes`, `fm.codes()` and the MCP tool
+`fairmark_codes`) and numbers in the
+[Italian format](https://salvo8519.github.io/fairmark/reference/number-formats/)
+(`"1.000,5"`, with `--number-format it`). The documentation site follows the development
+version and marks them the same way.
 
 > **Note.** Tool definitions are generated from the engine's JSON Schemas, so they never drift from the
 > implementation. Invalid inputs come back as `{"error": {"code": "FM-E004", …}}` so the model
@@ -215,7 +231,7 @@ What comes next, with its issues and specifications, is in the [roadmap](https:/
 
 ## Architecture
 
-<img alt="Architecture: the Rust core holds the methods, the audit trail and the registry with its JSON Schemas; the Python SDK and the CLI are generated from the registry and serve function calling, the MCP server and Agent Skills; an n8n node and a WASM playground are on the roadmap." src="https://raw.githubusercontent.com/salvo8519/fairmark/v0.1.0-alpha.1/docs/_shared/assets/readme/architecture.png" width="100%">
+<img alt="Architecture: the Rust core holds the methods, the audit trail and the registry with its JSON Schemas; the Python SDK and the CLI are generated from the registry and serve function calling, the MCP server (stdio and HTTP) and Agent Skills; an n8n node and a WASM playground are on the roadmap." src="https://raw.githubusercontent.com/salvo8519/fairmark/v0.1.0-alpha.1/docs/_shared/assets/readme/architecture.png" width="100%">
 
 > **One engine, thin adapters.** Every channel is generated from the same registry and
 > schemas: a method added to the core is immediately available to Python, the CLI, MCP and

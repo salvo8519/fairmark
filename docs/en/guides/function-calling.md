@@ -1,5 +1,7 @@
 # Function calling
 
+--8<-- "docs/_includes/development-version.md"
+
 Fairmark generates tool definitions for any LLM that supports function calling. They are
 built from the engine's JSON Schemas, so they always match the implementation.
 
@@ -38,7 +40,7 @@ out = fm.tools.dispatch("fairmark_loans_instalment",
 [e["pointer"] for e in out["error"]["errors"]]   # ['/principal', '/number_of_instalments']
 ```
 
-Every definition list ends with the tool `fairmark_codes`, whatever `areas` selects. It is
+From the next release, every definition list ends with the tool `fairmark_codes`, whatever `areas` selects. It is
 not a method: it returns the [code catalogue](../reference/errors.md#the-code-catalogue), the
 same as `fm.codes()`, so a model can look up the meaning and the fix of any `code` it receives,
 in an error report or in `diagnostics.warnings`. Both arguments are optional: `kind`
@@ -182,7 +184,7 @@ can run.
 
 ## Numbers in the Italian format
 
-Every builder takes `number_format` (`"standard"`, the default, or `"it"`). With `"it"` each
+From the next release, every builder takes `number_format` (`"standard"`, the default, or `"it"`). With `"it"` each
 decimal field of the schemas declares the Italian pattern, and the tool and field descriptions
 state the format; the portable profile, which carries no pattern, states it in the descriptions
 only. The calls must then be read in the same format: pass the same `number_format` to

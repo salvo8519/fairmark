@@ -4,6 +4,8 @@ hide:
   - toc
 ---
 
+--8<-- "docs/_includes/development-version.md"
+
 <div class="fm-hero" markdown>
 
 ![Fairmark](assets/brand/mark.svg){ width="96" }
@@ -38,6 +40,9 @@ r.equity_value        # Decimal('1221.4876033057851239669421487') — exact, rep
 r.steps               # every step with the numbers substituted, for your valuation report
 ```
 
+`dcf.fcff` is a preview method: it works and is tested, and some of its evidence is still to be
+recorded ([method status](project/releases.md#method-status)).
+
 <div class="grid cards fm-features" markdown>
 
 -   __Deterministic__
@@ -71,8 +76,9 @@ r.steps               # every step with the numbers substituted, for your valuat
 
     ---
 
-    Inputs come from financial statements and business plans, not tickers. European
-    valuation practice is first-class.
+    Inputs come from financial statements and business plans, not tickers, including the
+    statutory layout of Italian financial statements. The traditional European valuation
+    methods are the next milestone of the roadmap.
 
     [Methods](methods/index.md)
 
@@ -87,9 +93,10 @@ flowchart LR
     F --> R[LLM writes the report<br/>citing every step]
 ```
 
-!!! note "Status: pre-alpha"
-    Fairmark is under active development. NPV, IRR and DCF (FCFF) are available today;
-    see the [roadmap](project/roadmap.md) for what comes next.
+!!! note "Status: alpha"
+    Fairmark offers <!-- generated:summary:start (scripts/gen_reference.py) -->44 methods, 32 available and 12 in preview<!-- generated:summary:end -->: dates and rates, time value of money, loans, cost of
+    capital, terminal value, DCF, financial statements, ratios and analysis. See the
+    [methods](methods/index.md), and the [roadmap](project/roadmap.md) for the way to 0.1.0.
 
 !!! warning "A calculation tool, not advice"
     Fairmark computes; the user decides. Every decision taken with its results, and every use

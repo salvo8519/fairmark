@@ -332,19 +332,20 @@ def fcff(
     ``result.conventions``: the equity value then equals the enterprise value (less the
     claims given). A net financial position given as zero carries no default and no warning.
 
-    >>> r = fcff(
-    ...     [given([100, 110, 120])],
-    ...     cash_flow_terms="nominal",
-    ...     discount_rate_terms="nominal",
-    ...     wacc="0.10",
-    ...     timing="end_of_period",
-    ...     terminal=gordon("0.02", first_flow="last_flow_grown"),
-    ...     net_financial_position={"gross_debt": 200, "cash": 0},
-    ... )
-    >>> r.value_of_operations
-    Decimal('1421.4876033057851239669421487')
-    >>> fcff(flows=[120, 135, 150, 160, 170], wacc="0.09").value_of_operations
-    Decimal('563.38243366056148746628356553')
+    Examples:
+        >>> r = fcff(
+        ...     [given([100, 110, 120])],
+        ...     cash_flow_terms="nominal",
+        ...     discount_rate_terms="nominal",
+        ...     wacc="0.10",
+        ...     timing="end_of_period",
+        ...     terminal=gordon("0.02", first_flow="last_flow_grown"),
+        ...     net_financial_position={"gross_debt": 200, "cash": 0},
+        ... )
+        >>> r.value_of_operations
+        Decimal('1421.4876033057851239669421487')
+        >>> fcff(flows=[120, 135, 150, 160, 170], wacc="0.09").value_of_operations
+        Decimal('563.38243366056148746628356553')
     """
     return run(
         "dcf.fcff",
@@ -423,17 +424,18 @@ def fcfe(
     ``net_financial_position`` is refused (``FM-E019``); the parameter exists only so that the
     error names the fix. The result has no value of operations and no enterprise value.
 
-    >>> r = fcfe(
-    ...     [given([100, 110, 120])],
-    ...     cash_flow_terms="nominal",
-    ...     discount_rate_terms="nominal",
-    ...     cost_of_equity="0.11",
-    ...     timing="end_of_period",
-    ...     terminal=gordon("0.02", first_flow="last_flow_grown"),
-    ...     non_operating_assets=[{"label": "Excess cash", "value": 30}],
-    ... )
-    >>> r.equity_value
-    Decimal('1291.5318020723426128831534237')
+    Examples:
+        >>> r = fcfe(
+        ...     [given([100, 110, 120])],
+        ...     cash_flow_terms="nominal",
+        ...     discount_rate_terms="nominal",
+        ...     cost_of_equity="0.11",
+        ...     timing="end_of_period",
+        ...     terminal=gordon("0.02", first_flow="last_flow_grown"),
+        ...     non_operating_assets=[{"label": "Excess cash", "value": 30}],
+        ... )
+        >>> r.equity_value
+        Decimal('1291.5318020723426128831534237')
     """
     return run(
         "dcf.fcfe",
@@ -487,14 +489,15 @@ def free_cash_flows(
     shield is limited to the taxable income available, rate x min(interest, max(EBIT, 0)).
     Amounts are not discounted.
 
-    >>> r = free_cash_flows(
-    ...     [{"ebit": 100, "depreciation_and_amortisation": 10, "capital_expenditure": 12,
-    ...       "change_in_net_working_capital": 3}],
-    ...     notional_tax_rate="0.24",
-    ...     negative_ebit="credit",
-    ... )
-    >>> r.free_cash_flows_to_firm
-    [Decimal('71')]
+    Examples:
+        >>> r = free_cash_flows(
+        ...     [{"ebit": 100, "depreciation_and_amortisation": 10, "capital_expenditure": 12,
+        ...       "change_in_net_working_capital": 3}],
+        ...     notional_tax_rate="0.24",
+        ...     negative_ebit="credit",
+        ... )
+        >>> r.free_cash_flows_to_firm
+        [Decimal('71')]
     """
     payload: dict[str, Any] = {"periods": [dict(p) for p in periods]}
     for key, value in (

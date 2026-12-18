@@ -75,12 +75,12 @@ DIAGRAMS: dict[str, Diagram] = {
         "extracts the inputs, Fairmark computes, explains and fingerprints the result, and an "
         "LLM writes the report, citing every step.",
     ),
-    "eeacfe508081": Diagram(
+    "77c5cd4469c0": Diagram(
         "architecture",
         "Architecture: the Rust core holds the methods, the audit trail and the registry with "
         "its JSON Schemas; the Python SDK and the CLI are generated from the registry and "
-        "serve function calling, the MCP server and Agent Skills; an n8n node and a WASM "
-        "playground are on the roadmap.",
+        "serve function calling, the MCP server (stdio and HTTP) and Agent Skills; an n8n "
+        "node and a WASM playground are on the roadmap.",
     ),
 }
 
