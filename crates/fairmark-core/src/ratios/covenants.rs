@@ -863,7 +863,10 @@ impl Method for Covenants {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
     use std::str::FromStr;
+
+    use crate::diagnostics::ReasonCode;
 
     use super::*;
 
@@ -1384,6 +1387,85 @@ mod tests {
             .conventions
             .iter()
             .any(|c| c.contains("displayed headroom")));
+    }
+
+    #[test]
+    fn not_tested_for_a_missing_amount_reports_missing_input_never_not_defined() {
+        // R11: a covenant without an amount it needs is not tested (missing_input); its
+        // relative headroom is null because an input is missing, not because a given term
+        // makes it undefined, and it lacks exactly the amounts not given.
+        let given = |v: i64| amount("EBITDA", d(v));
+        let absent = |definition: &str| ContractualAmount {
+            definition: definition.into(),
+            amount: None,
+        };
+        for (numerator, denominator, lacks, reason) in [
+            (
+                absent("net debt"),
+                given(100),
+                vec!["/covenants/0/numerator/amount"],
+                "numerator amount not given",
+            ),
+            (
+                amount("net debt", d(300)),
+                absent("EBITDA"),
+                vec!["/covenants/0/denominator/amount"],
+                "denominator amount not given",
+            ),
+            (
+                absent("net debt"),
+                absent("EBITDA"),
+                vec![
+                    "/covenants/0/denominator/amount",
+                    "/covenants/0/numerator/amount",
+                ],
+                "numerator and denominator amounts not given",
+            ),
+        ] {
+            let c = Covenant {
+                numerator,
+                denominator,
+                ..covenant(300, 100, Operator::AtMost, d(3))
+            };
+            // A second covenant, tested, keeps the input above the minimum (R12).
+            let tested = covenant(300, 100, Operator::AtMost, d(4));
+            let (out, ex) = run(vec![c, tested]).unwrap();
+            let r = &out.covenants[0];
+            assert_eq!(r.outcome, Outcome::NotTested, "{reason}");
+            assert_eq!(r.outcome_basis, None, "{reason}");
+            assert_eq!(r.not_tested_code, Some(NotTestedCode::MissingInput));
+            assert_eq!(r.not_tested_reason.as_deref(), Some(reason));
+            assert_eq!((r.value, r.headroom), (None, None));
+            // The relative headroom as the user sees it: a null value, nothing else.
+            assert_eq!(
+                serde_json::to_value(&r.headroom_relative).unwrap(),
+                serde_json::json!({ "value": null })
+            );
+            // Not computed for the missing amounts, never not defined. The ratio itself carries
+            // that state: today `covenants` lists a not-defined reason only when no amount is
+            // missing, so a stale "no tested value" reason left here would not show in the
+            // output, but it would contradict the documented contract of `RatioValue` and
+            // surface as a wrong `not_defined` entry as soon as that guard changes.
+            let lacks: BTreeSet<String> = lacks.into_iter().map(str::to_owned).collect();
+            assert_eq!(r.headroom_relative.not_defined, None, "{reason}");
+            assert_eq!(r.headroom_relative.missing, lacks, "{reason}");
+            assert_eq!(r.headroom_relative.lacking, lacks, "{reason}");
+            let entries = &ex.diagnostics().not_computed;
+            for output in ["value", "headroom", "headroom_relative"] {
+                let e = entries
+                    .iter()
+                    .find(|e| e.pointer.ends_with(&format!("/covenants/0/{output}")))
+                    .unwrap_or_else(|| panic!("{output}: {entries:?}"));
+                assert_eq!(e.reason_code, ReasonCode::MissingInput, "{output}");
+                let any_of: BTreeSet<String> = e.missing_any_of.concat().into_iter().collect();
+                assert_eq!(any_of, lacks, "{output}");
+            }
+            // Three entries, all for the covenant not tested: none says not defined.
+            assert_eq!(entries.len(), 3, "{entries:?}");
+            let line = format!("covenant 1, net leverage (2026-12-31): not tested ({reason})");
+            assert!(ex.conventions.contains(&line), "{:?}", ex.conventions);
+            assert_eq!((out.summary.passed, out.summary.not_tested), (1, 1));
+        }
     }
 
     #[test]
