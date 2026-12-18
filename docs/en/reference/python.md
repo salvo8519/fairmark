@@ -1,5 +1,7 @@
 # Python API
 
+--8<-- "docs/_includes/development-version.md"
+
 ```python
 import fairmark as fm
 ```
@@ -18,12 +20,24 @@ import fairmark as fm
 ::: fairmark.Result
 ::: fairmark.Step
 ::: fairmark.FairmarkError
+
+`fairmark.codes` is available from the next release.
+
 ::: fairmark.codes
 
 ## Methods
 
+::: fairmark.dates
+::: fairmark.series
+::: fairmark.rates
 ::: fairmark.tvm
+::: fairmark.loans
+::: fairmark.coc
+::: fairmark.tv
 ::: fairmark.dcf
+::: fairmark.statements
+::: fairmark.ratios
+::: fairmark.analysis
 
 ## Agent tools
 

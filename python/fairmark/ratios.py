@@ -63,22 +63,23 @@ def profitability(
     ``financial_charges``, ``taxes``, ``pre_tax_income``; D itself is ``debt`` in the balance
     sheets. Without it the leverage form is not defined.
 
-    >>> r = profitability(balances="closing", operating_return_base="invested_capital",
-    ...     ebitda_definition="reported", closing={"equity": 2000, "total_assets": 6000,
-    ...     "invested_capital": 4000}, income_statement={"revenue": 5000, "ebitda": 800,
-    ...     "ebit": 500, "net_income": 260})
-    >>> r.roe["value"]
-    Decimal('0.13')
+    Examples:
+        >>> r = profitability(balances="closing", operating_return_base="invested_capital",
+        ...     ebitda_definition="reported", closing={"equity": 2000, "total_assets": 6000,
+        ...     "invested_capital": 4000}, income_statement={"revenue": 5000, "ebitda": 800,
+        ...     "ebit": 500, "net_income": 260})
+        >>> r.roe["value"]
+        Decimal('0.13')
 
-    With net income and equity only, ROE is computed and the rest is listed as not computed:
+        With net income and equity only, ROE is computed and the rest is listed as not computed:
 
-    >>> r = profitability(balances="closing", operating_return_base="total_assets",
-    ...     income_statement={"net_income": 260}, closing={"equity": 2000})
-    >>> roa = next(e for e in r.not_computed if e["pointer"] == "/value/roa")
-    >>> r.roe["value"], r.roa["value"], roa["reason_code"]
-    (Decimal('0.13'), None, 'missing_input')
-    >>> roa["missing_any_of"]
-    [['/closing/total_assets', '/income_statement/ebit']]
+        >>> r = profitability(balances="closing", operating_return_base="total_assets",
+        ...     income_statement={"net_income": 260}, closing={"equity": 2000})
+        >>> roa = next(e for e in r.not_computed if e["pointer"] == "/value/roa")
+        >>> r.roe["value"], r.roa["value"], roa["reason_code"]
+        (Decimal('0.13'), None, 'missing_input')
+        >>> roa["missing_any_of"]
+        [['/closing/total_assets', '/income_statement/ebit']]
     """
     return run(
         "ratios.profitability",
@@ -224,16 +225,17 @@ def covenants(
     then not tested (``"missing_input"``) and listed in ``result.not_computed``, unless a
     denominator given zero or negative decides it by its rule.
 
-    >>> r = covenants(covenants=[{"name": "net leverage", "test_date": "2026-12-31",
-    ...     "numerator": {"definition": "net debt", "amount": 3504},
-    ...     "denominator": {"definition": "EBITDA, last 12 months", "amount": 1000},
-    ...     "operator": "at_most", "threshold": "3.50",
-    ...     "if_denominator_not_positive": "breached",
-    ...     "rounding": {"decimal_places": 2, "mode": "half_up"}}])
-    >>> from decimal import Decimal
-    >>> c = r.covenants[0]
-    >>> c["outcome"], c["value"] == Decimal("3.50"), c["value_unrounded"] == Decimal("3.504")
-    ('passed', True, True)
+    Examples:
+        >>> r = covenants(covenants=[{"name": "net leverage", "test_date": "2026-12-31",
+        ...     "numerator": {"definition": "net debt", "amount": 3504},
+        ...     "denominator": {"definition": "EBITDA, last 12 months", "amount": 1000},
+        ...     "operator": "at_most", "threshold": "3.50",
+        ...     "if_denominator_not_positive": "breached",
+        ...     "rounding": {"decimal_places": 2, "mode": "half_up"}}])
+        >>> from decimal import Decimal
+        >>> c = r.covenants[0]
+        >>> c["outcome"], c["value"] == Decimal("3.50"), c["value_unrounded"] == Decimal("3.504")
+        ('passed', True, True)
     """
     return run(
         "ratios.covenants", {"covenants": [dict(c) for c in covenants]}, number_format=number_format

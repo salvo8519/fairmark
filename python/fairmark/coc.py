@@ -40,8 +40,9 @@ def cost_of_equity(
     ``debt_to_equity``, ``tax_rate``, ``formula`` and optionally ``debt_beta``). A non-zero
     specific premium requires a written justification.
 
-    >>> cost_of_equity("0.03", "0.05", levered_beta="1.2").cost_of_equity
-    Decimal('0.09')
+    Examples:
+        >>> cost_of_equity("0.03", "0.05", levered_beta="1.2").cost_of_equity
+        Decimal('0.09')
     """
     payload = _put(
         {"risk_free_rate": risk_free_rate, "equity_risk_premium": equity_risk_premium},
@@ -136,8 +137,9 @@ def wacc(
 ) -> Result:
     """WACC = E/V * ke + D/V * kd * (1 - t); give ``debt_to_equity`` or ``debt_weight``.
 
-    >>> wacc("0.10", "0.06", "0.25", debt_weight="0.3").wacc
-    Decimal('0.0835')
+    Examples:
+        >>> wacc("0.10", "0.06", "0.25", debt_weight="0.3").wacc
+        Decimal('0.0835')
     """
     payload = _put(
         {
