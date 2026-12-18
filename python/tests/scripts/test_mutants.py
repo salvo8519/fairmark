@@ -386,15 +386,13 @@ def test_plan_sizes_the_shards_and_refuses_more_than_the_budget(
 # Issue #485: every weekly slice fits its shards, checked in `just lint` from committed counts.
 
 
-def core_sources(tmp_path: Path) -> tuple[Path, Path]:
-    """A source tree of the core (a.rs, b.rs, tv/c.rs) and a cargo-mutants configuration."""
+def core_sources(tmp_path: Path) -> Path:
+    """A source tree of the core: a.rs, b.rs and tv/c.rs."""
     src = tmp_path / "src"
     (src / "tv").mkdir(parents=True)
     for f in ("a.rs", "b.rs", "tv/c.rs"):
         (src / f).write_text(f"// {f}\n", encoding="utf-8")
-    config = tmp_path / "mutants.toml"
-    config.write_text("exclude_re = []\n", encoding="utf-8")
-    return src, config
+    return src
 
 
 def listing(**per_file: int) -> list[str]:
@@ -406,31 +404,14 @@ def listing(**per_file: int) -> list[str]:
     ]
 
 
-def test_counts_record_each_file_and_detect_a_stale_one(tmp_path: Path) -> None:
-    src, config = core_sources(tmp_path)
-    data = {
-        "config_sha256": mt.source_digest(config),
-        "files": mt.count_mutants(listing(a=3, tv_c=2), src),
-    }
-    assert {f.removeprefix(mt.CORE_SRC): e["mutants"] for f, e in data["files"].items()} == {
+def test_counts_come_from_the_listing_with_every_file(tmp_path: Path) -> None:
+    src = core_sources(tmp_path)
+    counts = mt.count_mutants(listing(a=3, tv_c=2), src)
+    assert {f.removeprefix(mt.CORE_SRC): n for f, n in counts.items()} == {
         "a.rs": 3,
         "b.rs": 0,  # a file without mutants still has a count
         "tv/c.rs": 2,
     }
-    assert mt.stale_counts(data, src, config) == []
-    # A Windows checkout (CRLF) has the same digest.
-    (src / "a.rs").write_bytes(b"// a.rs\r\n")
-    assert mt.stale_counts(data, src, config) == []
-    (src / "b.rs").write_text("fn f() -> u8 { 1 }\n", encoding="utf-8")
-    (src / "d.rs").write_text("", encoding="utf-8")
-    config.write_text('exclude_re = ["x"]\n', encoding="utf-8")
-    assert mt.stale_counts(data, src, config) == [
-        str(config),
-        f"{mt.CORE_SRC}b.rs",
-        f"{mt.CORE_SRC}d.rs",
-    ]
-    (src / "tv" / "c.rs").unlink()
-    assert f"{mt.CORE_SRC}tv/c.rs" in mt.stale_counts(data, src, config)
     with pytest.raises(SystemExit, match="outside the source files"):
         mt.count_mutants(listing(z=1), src)
 
@@ -438,7 +419,7 @@ def test_counts_record_each_file_and_detect_a_stale_one(tmp_path: Path) -> None:
 def test_a_slice_or_part_that_does_not_fit_its_weekly_shards_is_named(tmp_path: Path) -> None:
     """Weekly budget of `budget_file`: floor((45 - 3) x 60 / 30) = 84 mutants a shard, 4 shards,
     so at most 336 mutants a slice or a part."""
-    src, _ = core_sources(tmp_path)
+    src = core_sources(tmp_path)
     path = budget_file(
         tmp_path,
         '[[slice]]\nname = "small"\nfiles = ["a.rs"]\n'
@@ -465,41 +446,53 @@ def test_a_slice_or_part_that_does_not_fit_its_weekly_shards_is_named(tmp_path: 
     assert len(mt.fit_problems(fits(a=337, b=0, tv_c=0), budget)) == 1
 
 
-def test_check_slices_fails_in_lint_on_stale_counts_and_on_a_slice_that_does_not_fit(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    src, config = core_sources(tmp_path)
+@pytest.fixture
+def slices_core(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A budget with one slice of the whole core in two parts (336 mutants a part at most)."""
+    src = core_sources(tmp_path)
     path = budget_file(
         tmp_path, '[[slice]]\nname = "core"\nfiles = ["*.rs", "tv/*.rs"]\nparts = 2\n'
     )
-    counts = tmp_path / "counts.json"
-    listed = tmp_path / "list.txt"
-    for attr, value in (("BUDGET", path), ("SRC", src), ("MUTANTS_CONFIG", config)):
-        monkeypatch.setattr(mt, attr, value)
-    monkeypatch.setattr(mt, "COUNTS", counts)
+    monkeypatch.setattr(mt, "BUDGET", path)
+    monkeypatch.setattr(mt, "SRC", src)
+    return tmp_path
 
-    def write(**per_file: int) -> None:
-        listed.write_text("\n".join(listing(**per_file)) + "\n", encoding="utf-8")
-        assert mt.main(["counts", "--list", str(listed)]) == 0
 
-    write(a=300, b=300, tv_c=72)  # 672 mutants: two parts of 336, 4 shards each
-    capsys.readouterr()
-    assert mt.main(["check-slices"]) == 0
-    assert "every slice fits 4 shards of 84 mutants" in capsys.readouterr().out
-    write(a=300, b=300, tv_c=73)  # 673: the first part has 337 mutants
-    capsys.readouterr()
-    assert mt.main(["check-slices"]) == 1
+def test_check_slices_fails_on_a_slice_that_does_not_fit_the_listed_mutants(
+    slices_core: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    listed = slices_core / "list.txt"
+    listed.write_text("\n".join(listing(a=300, b=300, tv_c=72)) + "\n", encoding="utf-8")
+    assert mt.main(["check-slices", "--list", str(listed), "--table"]) == 0
+    out = capsys.readouterr().out
+    assert "| core (part 1 of 2) | 336 | 4 |" in out
+    assert "every slice fits 4 shards of 84 mutants" in out
+    listed.write_text("\n".join(listing(a=300, b=300, tv_c=73)) + "\n", encoding="utf-8")
+    assert mt.main(["check-slices", "--list", str(listed)]) == 1
     err = capsys.readouterr().err
     assert "slice 'core (part 1 of 2)': 337 mutants need 5 shards of 84" in err
-    (src / "a.rs").write_text("fn g() {}\n", encoding="utf-8")
+
+
+def test_without_cargo_mutants_only_the_coverage_is_checked_unless_required(
+    slices_core: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(mt.shutil, "which", lambda _: None)
+
+    def no_listing() -> list[str]:
+        raise AssertionError("cargo-mutants must not run")
+
+    monkeypatch.setattr(mt, "list_mutants", no_listing)
+    assert mt.main(["check-slices"]) == 0
+    out = capsys.readouterr().out.strip()
+    assert out.startswith("cargo-mutants is not installed: the slices cover the core")
+    assert len(out.splitlines()) == 1
+    assert mt.main(["check-slices", "--require-cargo-mutants"]) == 1
+    assert "cargo-mutants is not installed" in capsys.readouterr().err
+    # The coverage of the slices is still checked without cargo-mutants.
+    (slices_core / "src" / "d").mkdir()
+    (slices_core / "src" / "d" / "e.rs").write_text("", encoding="utf-8")
     assert mt.main(["check-slices"]) == 1
-    err = capsys.readouterr().err
-    assert f"counts.json is stale for {mt.CORE_SRC}a.rs" in err
-    assert "uv run just mutants-counts" in err
-
-
-def test_committed_counts_match_the_sources() -> None:
-    assert mt.stale_counts(mt.load_counts()) == []
+    assert "d/e.rs is in no slice" in capsys.readouterr().err
 
 
 def test_the_slice_of_a_week_rotates_through_the_cycle() -> None:

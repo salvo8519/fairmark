@@ -86,8 +86,8 @@ run. A run is split into shards so that each fits its budget:
   down;
 - shards = mutants / mutants per shard, rounded up, at most `max_shards`. A run that needs more
   fails at the plan, before any runner time is spent: a pull request that changes too much is
-  split. A weekly slice that grew is caught earlier, in `just lint` of the pull request that
-  makes it grow (below), and split in `budget.toml`;
+  split. A weekly slice that grew is caught earlier, in the CI of the pull request that makes it
+  grow (below), and split in `budget.toml`;
 - cargo-mutants is stopped after `run_minutes`; the job limit is `run_minutes` +
   `setup_minutes`, so a shard reports what it did not test normally; otherwise (runner lost,
   job time limit) the summary classifies it from the job.
@@ -158,25 +158,28 @@ input.
 
 ### Checked in every pull request
 
-`python scripts/mutants.py check-slices` (part of `just lint`) fails when:
+`python scripts/mutants.py check-slices` fails when:
 
 - a source file of the core is in no slice, or in more than one, so a new source file is added
   to a slice in the pull request that creates it;
 - a slice, or a part, needs more weekly shards than `max_shards`. The message names the slice
   and the numbers, for example `slice 'error codes': 213 mutants need 5 shards of 53 (60
   minutes each at 65 s a mutant), more than the 4 of the weekly budget (212 mutants)`: raise
-  the parts of the slice or move a file to another slice in the same pull request;
-- `tests/mutants/counts.json` is stale.
+  the parts of the slice or move a file to another slice in the same pull request.
 
-The check does not run cargo-mutants, which `just lint` does not require. It reads
-`tests/mutants/counts.json`: the mutants of each source file of the core and the SHA-256 of
-each file and of `.cargo/mutants.toml`, written by `uv run just mutants-counts`
-(`python scripts/mutants.py counts`, which runs `cargo mutants --list`, about one second). A
-pull request that changes a source file of the core, or the configuration of cargo-mutants,
-regenerates the file and commits it: otherwise the check fails and names the files whose count
-is stale. The counts are exactly the ones the weekly plan computes (part k of m holds the
-positions p of the list of the slice with p mod m = k − 1), so a slice that passes the check
-does not fail at the plan.
+It counts the mutants live with `cargo mutants --list` (no build, about one second), the
+listing the weekly plan uses: part k of m holds the positions p of the list of the slice with
+p mod m = k − 1, so a slice that passes the check does not fail at the plan. Nothing is
+committed, so parallel pull requests on the core never conflict on a file of counts.
+
+| Where | cargo-mutants | Result |
+| --- | --- | --- |
+| CI, job *Quality · lint, types, typos, generated files*, every pull request | Installed, 27.1.0, as in the mutation workflows | Both checks; `--require-cargo-mutants` fails the job if the tool is missing |
+| `just lint`, with cargo-mutants installed | The local version (the line reports it) | Both checks |
+| `just lint`, without cargo-mutants | Not installed | One line says the capacity was not checked; the coverage of the slices is checked; exit 0 |
+
+`--table` prints the mutants and shards of every slice, the table above; `--list FILE` reads a
+listing instead of running cargo-mutants.
 
 The weekly runner time is at most 4 shards of 70 minutes, about 4.7 hours, against 16 shards of
 90 minutes before the rotation (24 hours, and the run of 2026-11-22 still did not finish).
@@ -210,9 +213,9 @@ through the GitHub REST API with the `actions: read` permission.
   Locally: `cargo install --locked cargo-mutants@27.1.0`. It is a development tool: it is not a
   dependency of any crate and never ships. Updates follow the
   [dependency policy](dependencies.md); a new version can generate different mutants, so the
-  update pull request regenerates `tests/mutants/counts.json` (`uv run just mutants-counts`),
-  which records the change in the count of mutants of each file, and adjusts the slices if
-  `check-slices` asks for it.
+  update pull request records the count of mutants per slice
+  (`python scripts/mutants.py check-slices --table`) and adjusts the slices if `check-slices`
+  asks for it.
 - **`.cargo/mutants.toml`**: tests are `cargo test --package fairmark-core --lib --tests`
   (unit tests, property tests and every integration test, golden cases included; the single
   doctest, a usage example, is skipped because the golden cases cover the same path with

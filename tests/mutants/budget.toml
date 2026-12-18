@@ -11,11 +11,6 @@
 # cargo-mutants is stopped after run_minutes; the job limit is run_minutes + setup_minutes.
 # A shard stopped before its last mutant fails with "mutation coverage incomplete" and the
 # list of the mutants it did not test.
-#
-# The number of mutants of each source file is committed in tests/mutants/counts.json
-# (`python scripts/mutants.py counts`, which runs `cargo mutants --list`), so that
-# `check-slices` (in `just lint`) can verify that every weekly slice fits its shards without
-# cargo-mutants.
 
 [estimate]
 # Mean time of one mutant (incremental build and test run, mutants test profile) on a
@@ -48,7 +43,9 @@ max_shards = 4
 # exactly one slice. A slice with `parts = m` is tested over m consecutive weeks, part k being
 # the mutants k, k + m, k + 2m, ... of its list (round-robin). Each slice, or each part, must
 # fit max_shards shards of the weekly budget: `python scripts/mutants.py check-slices` (run by
-# `just lint`) fails, naming the slice, when it does not, and so does the plan of the run.
+# `just lint`, and by the Quality job of CI with cargo-mutants installed) counts the mutants
+# with `cargo mutants --list` and fails, naming the slice, when it does not; so does the plan
+# of the run.
 # Parts are kept for the files that alone exceed the weekly budget: a slice of whole files also
 # reports its stale equivalent entries. Counts in the comments: cargo-mutants 27.1.0,
 # December 2026.

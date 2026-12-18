@@ -162,11 +162,6 @@ mutants module="":
     python scripts/mutants.py summary target/mutants $full
     exit "$status"
 
-# The mutants of each source file of the core (tests/mutants/counts.json), read by
-# `mutants.py check-slices` in `just lint`: regenerate after a change to the core.
-mutants-counts:
-    python scripts/mutants.py counts
-
 # Mutation testing of one slice of the weekly rotation (tests/mutants/budget.toml), as the
 # Mutation testing workflow runs it: just mutants-slice (this week) | just mutants-slice 4
 mutants-slice index="":
