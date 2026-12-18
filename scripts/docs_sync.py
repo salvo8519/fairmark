@@ -24,7 +24,7 @@ import re
 import sys
 from pathlib import Path
 
-from _common import ROOT, git
+from _common import ROOT, git, load_script
 
 # (changed path pattern, documentation that must change with it, reason)
 RULES: list[tuple[str, str, str]] = [
@@ -252,15 +252,127 @@ def public_pages() -> list[Path]:
             rel = page.relative_to(ROOT / "docs" / lang).as_posix()
             if not rel.startswith("project/") and rel != "reference/methods.md":
                 pages.append(page)
+    return pages + snippet_files()
+
+
+def snippet_files() -> list[Path]:
+    """The shared snippets that pages include (docs/_includes), without their own README."""
+    return [p for p in sorted((ROOT / "docs" / "_includes").glob("*.md")) if p.name != "README.md"]
+
+
+def every_page() -> list[Path]:
+    """Every page that states plans: the public pages and the project pages of the site."""
+    pages = [ROOT / "README.md", ROOT / "README.it.md", *snippet_files()]
+    for lang in ("en", "it"):
+        pages += sorted((ROOT / "docs" / lang).rglob("*.md"))
     return pages
 
 
+# Status sentences that restate a number the registry or Cargo.toml holds. The count of
+# methods is best written through the generated summary block (scripts/gen_reference.py); a
+# count written by hand must agree with the registry. A sentence that names the current
+# release on an index (a line naming PyPI or crates.io with a pre-release version) must name
+# the version of Cargo.toml, in its Cargo or Python form: after a release, the line is
+# reported until it is rewritten.
+COUNTS = {
+    "total": re.compile(r"\b(\d+) (?:methods|metodi)\b"),
+    "available": re.compile(r"\b(\d+) (?:available|disponibili)\b"),
+    "preview": re.compile(r"\b(\d+) (?:in )?(?:preview|anteprima)\b"),
+}
+INDEX_NAMES = re.compile(r"\bPyPI\b|\bcrates\.io\b")
+PRE_RELEASE = re.compile(
+    r"(?<![\w.])\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+|(?:a|b|rc)\d+)(?!\w|\.\d)"
+)
+
+
+def status_problems(
+    rel: str, lines: list[str], counts: dict[str, int], versions: set[str]
+) -> list[str]:
+    """Counts of methods and the current release, as stated in prose, against their source."""
+    problems = []
+    for number, line in enumerate(lines, 1):
+        for kind, pattern in COUNTS.items():
+            for found in pattern.findall(line):
+                if int(found) != counts[kind]:
+                    problems.append(
+                        f"{rel}:{number}: states {found} {kind} methods, the registry has "
+                        f"{counts[kind]}; write the generated summary block instead"
+                    )
+        if INDEX_NAMES.search(line):
+            for version in PRE_RELEASE.findall(line):
+                if version not in versions:
+                    problems.append(
+                        f"{rel}:{number}: names release {version} on PyPI or crates.io, "
+                        f"Cargo.toml has {' / '.join(sorted(versions))}"
+                    )
+    return problems
+
+
+# Planned work is cited by its issue (`#88` or `.../issues/88`) where a page states it is
+# planned. A task that roadmap/roadmap.yaml marks `dropped` is no longer planned: a sentence
+# that still presents it as planned is reported. The issue number is the marker; a plan
+# stated without its issue cannot be checked and is avoided in public pages by FUTURE.
+PLANNED = re.compile(
+    r"\bplanned\b|\bon the roadmap\b|\bnext milestone\b|\bpianificat[oaie]\b"
+    r"|\bnella roadmap\b|\bprossima milestone\b",
+    re.IGNORECASE,
+)
+ISSUE_REF = re.compile(r"(?:/issues/|(?<![\w&])#)(\d+)\b")
+
+
+def dropped_tasks() -> set[int]:
+    from _common import load_roadmap
+
+    data = load_roadmap()
+    return {
+        int(t["issue"])
+        for m in data["milestones"]
+        for e in m["epics"]
+        for t in e["tasks"]
+        if t.get("status") == "dropped" and t.get("issue")
+    }
+
+
+def dropped_problems(rel: str, lines: list[str], dropped: set[int]) -> list[str]:
+    """Lines that present a dropped roadmap task as planned."""
+    problems = []
+    for number, line in enumerate(lines, 1):
+        if not PLANNED.search(line):
+            continue
+        for issue in dict.fromkeys(ISSUE_REF.findall(line)):
+            if int(issue) in dropped:
+                problems.append(
+                    f"{rel}:{number}: #{issue} is dropped in roadmap/roadmap.yaml, not planned"
+                )
+    return problems
+
+
+def release_versions() -> set[str]:
+    version = load_script("version")
+    current = version.current()
+    return {current, version.pep440(current)}
+
+
 def claims() -> int:
-    """Public pages state only what exists: no plans in prose, no unknown method ids."""
+    """Public pages state only what exists: no plans in prose, no unknown method ids, counts and
+    the current release as the registry and Cargo.toml hold them; no page presents a dropped
+    roadmap task as planned."""
     import fairmark as fm  # needs the project environment
 
     known = {m["id"] for m in fm.methods()}
+    states = [m["status"] for m in fm.methods()]
+    counts = {
+        "total": len(states),
+        "available": states.count("available"),
+        "preview": states.count("preview"),
+    }
+    versions = release_versions()
+    dropped = dropped_tasks()
     problems = []
+    for page in every_page():
+        text = GENERATED.sub("", page.read_text(encoding="utf-8"))
+        rel = page.relative_to(ROOT).as_posix()
+        problems.extend(dropped_problems(rel, text.splitlines(), dropped))
     for page in public_pages():
         text = GENERATED.sub("", page.read_text(encoding="utf-8"))
         rel = page.relative_to(ROOT).as_posix()
@@ -276,6 +388,7 @@ def claims() -> int:
                     f"{rel}:{number}: '{found.group(0)}': claim alignment with practice, "
                     "never compliance with the law (ADR 0018)"
                 )
+        problems.extend(status_problems(rel, lines, counts, versions))
         problems.extend(sources_problems(rel, lines))
         problems.extend(shown_output_problems(rel, lines))
     if problems:
