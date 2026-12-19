@@ -81,11 +81,11 @@ name = "rates, solver and frequency"
 files = ["rates.rs", "solver.rs", "frequency.rs"]
 
 [[slice]]
-# 617 mutants (wide.rs 477, present_value/arithmetic.rs 78, present_value.rs 62): 3 parts of
-# at most 206.
+# 639 mutants (present_value.rs grew with the exact payback cumulative of SPEC-0016): 4 parts
+# of at most 160.
 name = "wide arithmetic and present value"
 files = ["wide.rs", "present_value.rs", "present_value/*.rs"]
-parts = 3
+parts = 4
 
 [[slice]]
 # 222 mutants: 2 parts of 111.
