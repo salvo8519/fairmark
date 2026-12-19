@@ -319,7 +319,7 @@ def test_a_new_method_needs_no_shared_contract_page(
             "crates/fairmark-core/src/registry.rs": "// tvm::Duration\n",
             "crates/fairmark-core/src/tvm.rs": "// x\n",
             "docs/en/methods/tvm-duration.md": "# Duration\n",
-            "schemas/tvm.duration/history.json": "{}\n",
+            "schemas/tvm.duration/v1.json": "{}\n",
         },
     )
     assert impact(monkeypatch, branch) == 0, capsys.readouterr().out
