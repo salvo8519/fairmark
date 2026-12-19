@@ -100,9 +100,9 @@ flowchart LR
     Fairmark offre metodi per date e tassi, valore finanziario del tempo, finanziamenti, costo
     del capitale, valore terminale, DCF, bilancio d'esercizio, indici e analisi:
     --8<-- ".generated/reference/methods-summary.it.md"
-    Vedi i
-    [metodi](methods/index.md) e la [roadmap](https://salvo8519.github.io/fairmark/project/roadmap/)
-    (in inglese) per il percorso verso la 0.1.0.
+    Vedi i [metodi](methods/index.md) e la
+    [roadmap](https://salvo8519.github.io/fairmark/project/roadmap/) (in inglese) per il
+    percorso verso la 0.1.0.
 
 !!! warning "Uno strumento di calcolo, non una consulenza"
     Fairmark calcola; l'utilizzatore decide. Ogni decisione presa con i suoi risultati, e ogni

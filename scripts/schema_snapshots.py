@@ -34,7 +34,8 @@ Rules, the same for inputs and outputs:
     python scripts/schema_snapshots.py                       # write current snapshots and history
     python scripts/schema_snapshots.py --check               # fail if anything is stale
     python scripts/schema_snapshots.py --stamp-release X.Y.Z # used by scripts/version.py bump
-    python scripts/schema_snapshots.py --export-history FILE # the assembled history, published
+    python scripts/schema_snapshots.py --export-history FILE # the assembled history, published;
+        add --released-only for the release: fail if a version is still unreleased
     python scripts/schema_snapshots.py --diff-against <dir>  # compare with the base branch's
         schemas/ directory: exit 3 on a breaking change, 4 if the history was rewritten
         (an earlier version changed or disappeared, a history record was altered, a current
@@ -309,6 +310,11 @@ def schema_history(schemas: Path | None = None) -> dict[str, Any]:
                 f"{', '.join(sorted(MANIFEST_KEYS))})"
             )
         name = path.parent.name
+        if name not in standalone and "." not in name:
+            raise SystemExit(
+                f"{path}: schemas/{name}/ is neither a method (a method id has a dot, ADR 0009) "
+                f"nor one of {', '.join(sorted(standalone))}"
+            )
         entry = {key: value for key, value in manifest.items() if key != "format"}
         if name in standalone:
             history[name] = entry
@@ -765,10 +771,25 @@ def stamp_release(version: str) -> int:
     return stamped
 
 
-def export_history(path: Path) -> int:
+def export_history(path: Path, released_only: bool = False) -> int:
     """Write the assembled history to `path`: the file published as `schema-history.json`
-    with the documentation and with each release (ADR 0020 decision 3)."""
-    path.write_text(dump_index(schema_history(SCHEMAS)), encoding="utf-8", newline="\n")
+    with the documentation (it follows `main`) and with each release (ADR 0020 decision 3).
+
+    An empty history is never written: a directory without any history, or a history without
+    any method, stops with its reason. With `released_only` (the release), a version still
+    `unreleased` stops it too: the release publishes only versions stamped with a release.
+    """
+    if not has_history(SCHEMAS):
+        raise SystemExit(f"{SCHEMAS}: no schema history to export (no schemas/<id>/{HISTORY})")
+    history = schema_history(SCHEMAS)
+    if not history.get("methods"):
+        raise SystemExit(f"{SCHEMAS}: the schema history holds no method; nothing to export")
+    if released_only and (left := unreleased(history)):
+        raise SystemExit(
+            "Schema versions not stamped with a release (run scripts/version.py bump): "
+            + ", ".join(left)
+        )
+    path.write_text(dump_index(history), encoding="utf-8", newline="\n")
     return 0
 
 
@@ -778,6 +799,11 @@ def main() -> None:
     parser.add_argument("--diff-against", type=Path)
     parser.add_argument("--stamp-release", metavar="VERSION")
     parser.add_argument("--export-history", type=Path, metavar="FILE")
+    parser.add_argument(
+        "--released-only",
+        action="store_true",
+        help="with --export-history: fail if a version is still unreleased (the release)",
+    )
     args = parser.parse_args()
     if args.diff_against:
         sys.exit(diff_against(args.diff_against))
@@ -787,7 +813,7 @@ def main() -> None:
         print(f"{stamp_release(args.stamp_release)} schema versions stamped {args.stamp_release}")
         return
     if args.export_history:
-        sys.exit(export_history(args.export_history))
+        sys.exit(export_history(args.export_history, released_only=args.released_only))
     sys.exit(write())
 
 

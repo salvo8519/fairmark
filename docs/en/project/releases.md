@@ -50,6 +50,12 @@ format of the `schemas/index.json` that `main` committed until ADR 0020 (`format
 client that read `schemas/index.json` from `main` reads `schema-history.json` instead; the
 tags `v0.1.0-alpha.1` and `v0.1.0-alpha.2` keep their `schemas/index.json`.
 
+The two copies differ in what they describe. The file of a GitHub Release is the published
+history of that release: every version in it carries the release that introduced it, and the
+release fails if one is still `unreleased`. The copy on the site follows `main`, rebuilt at
+every deployment: it also lists the versions merged since the last release, as `unreleased`.
+A client that needs only what was released reads the file of the release it uses.
+
 The method version is reported everywhere a client can read it: `meta.method_version` of every
 result (`Result.method_version` in Python), the `version` field of `fm.methods()` and
 `fairmark methods`, and `fairmark/method_version` in the `_meta` of each MCP tool, beside

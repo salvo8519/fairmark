@@ -6,12 +6,14 @@ the assembled history is that file byte for byte and every snapshot file is the 
 the history may differ from it only as the rules of `--diff-against` allow.
 
 The test needs the full git history: CI runs it in the job that fetches it (`contracts` in
-`ci.yml`); in a shallow clone it is skipped.
+`ci.yml`) with `FAIRMARK_REQUIRE_FULL_HISTORY=1`, which turns a missing history into a failure;
+elsewhere, in a shallow clone, it is skipped.
 """
 
 from __future__ import annotations
 
 import io
+import os
 import subprocess
 import tarfile
 from pathlib import Path
@@ -31,7 +33,11 @@ def full_history() -> bool:
         return False
 
 
-pytestmark = pytest.mark.skipif(not full_history(), reason="needs the full git history")
+# Set by the CI step that runs this test: there a shallow clone is an error, never a skip.
+REQUIRED = os.environ.get("FAIRMARK_REQUIRE_FULL_HISTORY") == "1"
+pytestmark = pytest.mark.skipif(
+    not REQUIRED and not full_history(), reason="needs the full git history"
+)
 
 
 def migration() -> tuple[str, str]:
@@ -63,6 +69,7 @@ def extract(commit: str, target: Path) -> Path:
 
 
 def test_the_history_and_the_snapshots_are_those_of_the_last_index(tmp_path: Path) -> None:
+    assert full_history(), "FAIRMARK_REQUIRE_FULL_HISTORY=1 but the clone has no full history"
     holder, deleted = migration()
     base = extract(holder, tmp_path)
     old_text = (base / snap.LEGACY_INDEX).read_text(encoding="utf-8")

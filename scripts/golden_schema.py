@@ -82,9 +82,10 @@ def schema_at(root: dict[str, Any], parts: list[str]) -> list[dict[str, Any]]:
 
 
 def schema_history(repo: Path) -> dict[str, Any]:
-    """The schema history of the checkout `repo`, through `schema_history()` of its
-    `scripts/schema_snapshots.py`, the one reader of the history (ADR 0020 decision 2)."""
-    history: dict[str, Any] = load_script("schema_snapshots", repo).schema_history(repo / "schemas")
+    """The schema history of the checkout `repo`, read by `schema_history()` of this
+    checkout's `scripts/schema_snapshots.py`, the one reader of the history (ADR 0020
+    decision 2), as `contract_window.py` reads it."""
+    history: dict[str, Any] = load_script("schema_snapshots").schema_history(repo / "schemas")
     return history
 
 

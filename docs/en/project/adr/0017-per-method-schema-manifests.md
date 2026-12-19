@@ -1,7 +1,8 @@
 # ADR 0017 — Per-method schema manifests and a reference assembled at build time
 
 Status: superseded in part by [ADR 0020](0020-schema-history-per-method.md) · 2026-12-19
-(decisions 1 to 5 and 8 superseded; decisions 6 and 7 stand). Accepted 2026-11-17 (#335;
+(decisions 1 to 5 and 8 superseded; decision 6 stands, decision 7 stands as amended by ADR 0020:
+the choices of the tool examples live in `tests/tool_examples/<method>.yaml`). Accepted 2026-11-17 (#335;
 approved by the maintainer on 2026-11-17; supersedes the merge-order part of #319 for the
 `registry` group)
 

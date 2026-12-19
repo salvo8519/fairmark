@@ -109,8 +109,9 @@ removes it in the same way, once its pull request is pushed.
 ## Generated artifacts and the merge order
 
 `uv run just generate` writes the files of a method in places that belong to that method
-(`schemas/<method>/`, `python/fairmark/tool_examples/<method>.json`): two pull requests that add or change different methods change different
-files and merge in any order, with no regeneration. Hand-edited lists keep one line per method
+(`schemas/<method>/`, `python/fairmark/tool_examples/<method>.json`): two pull requests that
+add or change different methods change different files and merge in any order, with no
+regeneration. Hand-edited lists keep one line per method
 (the registry list in `registry.rs`, `specs/method-evidence.yaml`, the navigation in
 `zensical.toml`, the index rows of the methods pages, `i18n/method_titles/it.yaml`): after a
 rebase, a conflict there is resolved by keeping both lines, and a lane regenerates only when

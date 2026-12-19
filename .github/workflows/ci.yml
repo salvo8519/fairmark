@@ -340,4 +340,6 @@ jobs:
       - name: The migration to one history per method changed no snapshot and no hash
         # ADR 0020 decision 8: needs the full git history, which this job fetches; the Python
         # jobs check out one commit and skip the test.
+        env:
+          FAIRMARK_REQUIRE_FULL_HISTORY: "1"   # a shallow clone fails the step, never skips it
         run: uv run pytest python/tests/test_schema_history_migration.py

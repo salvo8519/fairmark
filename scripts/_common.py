@@ -20,9 +20,11 @@ Not used by these scripts, each for a reason:
 - the reference oracles `scripts/reference_*.py` stay independent of every other file of the
   repository (constitution VI);
 - `scripts/smoke_wheel.py`, and `scripts/version.py` which it loads, run under `python -I`,
-  which keeps the scripts directory out of `sys.path`;
-- `scripts/schema_snapshots.py` is also loaded from other checkouts (`golden_schema.py`), where
-  its root must be its own.
+  which keeps the scripts directory out of `sys.path`.
+
+`scripts/schema_snapshots.py` takes the `schemas/` directory it reads as an argument
+(`schema_history(schemas)`): a worktree of the base branch or a tag is read by the script of
+this checkout, never by its own copy (ADR 0020).
 
 Standard library only: some scripts run with a bare `python3` (pre-commit, CI). A script finds
 this module because Python puts the directory of the script it runs first in `sys.path`; the

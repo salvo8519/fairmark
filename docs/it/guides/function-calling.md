@@ -158,8 +158,8 @@ parole chiave che non conoscono, sono scritti nella descrizione ("Minimal input 
 Quale caso di riferimento (golden case) fornisce ogni esempio è stabilito in un piccolo file per
 metodo, `tests/tool_examples/<metodo>.yaml`; `python scripts/tool_examples.py` copia gli input
 in `python/fairmark/tool_examples/<metodo>.json` (generato, mai modificato a mano, parte di
-`just generate`). I test verificano che ogni esempio sia valido rispetto allo schema del metodo e che
-il motore lo esegua senza errori.
+`just generate`). I test verificano che ogni esempio sia valido rispetto allo schema del metodo
+e che il motore lo esegua senza errori.
 
 ## Profilo compatto
 

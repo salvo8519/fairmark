@@ -368,7 +368,7 @@ def _examples() -> dict[str, Any]:
     file per method, ``tool_examples/<method>.json``."""
     folder = resources.files("fairmark").joinpath("tool_examples")
     loaded: dict[str, Any] = {}
-    for item in folder.iterdir():
+    for item in sorted(folder.iterdir(), key=lambda entry: entry.name):
         if item.name.endswith(".json"):
             loaded[item.name.removesuffix(".json")] = json.loads(item.read_text("utf-8"))
     return loaded

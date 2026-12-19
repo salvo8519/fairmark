@@ -45,9 +45,17 @@ RULES: list[tuple[str, str, str]] = [
         "method area '{area}' changed: update its methodology page(s) in docs/en/methods/",
     ),
     (
-        r"^crates/fairmark-core/src/(explain|registry|types)\.rs$",
+        r"^crates/fairmark-core/src/(explain|types)\.rs$",
         r"^docs/en/(concepts|reference)/",
         "engine contract changed: update docs/en/concepts/ or docs/en/reference/",
+    ),
+    # A method added or changed in the registry list is documented on its methodology page and
+    # in its own schema folder; no page shared by every method is needed (ADR 0020).
+    (
+        r"^crates/fairmark-core/src/registry\.rs$",
+        r"^(docs/en/(concepts|reference|methods)/|schemas/[a-z]+\.[a-z_]+/)",
+        "registry changed: update the methodology page of the method (docs/en/methods/), its "
+        "schemas (uv run just generate) or docs/en/concepts/ or docs/en/reference/",
     ),
     (
         r"^crates/fairmark-core/src/(present_value|wide)(\.rs|/.*\.rs)$",
@@ -71,20 +79,20 @@ RULES: list[tuple[str, str, str]] = [
         "function calling changed: update docs/en/guides/function-calling.md",
     ),
 ]
-# Shared engine modules, not method themes. `solver` (Brent's method) is documented on the
-# pages of the methods that use it, such as docs/en/methods/analysis-goal-seek.md; `frequency`
-# (the named frequencies of SPEC-0010 R20) on the pages of the methods whose inputs use them;
-# `not_computed` (the shared entry of outputs not computed, ADR 0014 G2) on the pages of the
-# methods that list them; `diagnostics` (the diagnostics block and the warning codes, SPEC-0012)
-# in docs/en/reference/warnings.md and docs/en/concepts/audit-trail.md; `reading` (the reading of
-# an input and its number grammar, ADR 0014 G7) in docs/en/reference/errors.md; `codes` (the
-# catalogue of error and warning codes, SPEC-0014) in docs/en/reference/errors.md and warnings.md;
-# `schema` (the one generator of the method schemas, SPEC-0014 R6 and R7) in the generated
-# docs/en/reference/methods.md and the schema snapshots; `decimal_text` (the canonical text of the
+# Shared engine modules, not method themes. `solver` (Brent's method) is documented on the pages of
+# the methods that use it, such as docs/en/methods/analysis-goal-seek.md; `frequency` (the named
+# frequencies of SPEC-0010 R20) on the pages of the methods whose inputs use them; `not_computed`
+# (the shared entry of outputs not computed, ADR 0014 G2) on the pages of the methods that list
+# them; `diagnostics` (the diagnostics block and the warning codes, SPEC-0012) in
+# docs/en/reference/warnings.md and docs/en/concepts/audit-trail.md; `reading` (the reading of an
+# input and its number grammar, ADR 0014 G7) in docs/en/reference/errors.md; `codes` (the catalogue
+# of error and warning codes, SPEC-0014) in docs/en/reference/errors.md and warnings.md; `schema`
+# (the one generator of the method schemas, SPEC-0014 R6 and R7) in the methods reference generated
+# with the site (ADR 0020) and the schema snapshots; `decimal_text` (the canonical text of the
 # decimals of a result, ADR 0019) in docs/en/concepts/audit-trail.md; `present_value` (the one
-# present value function) and `wide` (the exact wide integers it computes with), the building
-# blocks of ADR 0019, in docs/en/concepts/determinism.md ("Precision of computed values"), which
-# the rule of RULES above requires when either changes.
+# present value function) and `wide` (the exact wide integers it computes with), the building blocks
+# of ADR 0019, in docs/en/concepts/determinism.md ("Precision of computed values"), which the rule
+# of RULES above requires when either changes.
 NON_METHOD_FILES = {
     "error", "explain", "registry", "types", "lib", "num", "method", "solver", "frequency",
     "not_computed", "diagnostics", "reading", "codes", "number_format", "schema", "decimal_text",

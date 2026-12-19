@@ -244,9 +244,13 @@ jobs:
       - run: uvx twine@7.0.0 check --strict release/dist/*
       # The schema history of the tagged commit, assembled from schemas/<id>/history.json by
       # the function the documentation build uses (ADR 0020 decision 3). Outside dist/: PyPI
-      # publishes every file of dist/.
+      # publishes every file of dist/. On a tag every version must be stamped with a release
+      # (--released-only); the dry run builds it from main, where versions may be unreleased.
       - name: Schema history
-        run: python3 src/scripts/schema_snapshots.py --export-history release/schema-history.json
+        run: |
+          flags=()
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then flags+=(--released-only); fi
+          python3 src/scripts/schema_snapshots.py --export-history release/schema-history.json "${flags[@]}"
       # The files that every later job publishes, fixed here by their SHA-256.
       - name: SHA256SUMS
         working-directory: release

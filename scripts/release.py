@@ -9,8 +9,8 @@ open work instead of requiring it.
 
 Checks: the version is valid and newer than the last tag; the required milestones are
 complete; there are release notes to publish (fragments in changes/); the roadmap, the
-translations and the generated files are current; the schema history to publish has every
-version stamped with a release; every available method meets the promotion
+translations and the generated files are current; every version of the schema history is
+unreleased or dated with this release or an earlier one; every available method meets the promotion
 rule and none is available on legacy grounds (ADR 0012); online: main is green, no open pull
 request carries `numerical-change`, and the roadmap agrees with GitHub. Exit 1 when any check fails.
 """
@@ -56,15 +56,22 @@ def codes_added_later(version: str, entries: list[dict[str, str]]) -> list[str]:
     return [f"{e['code']} ({e['added_in']})" for e in entries if key(e["added_in"]) > key(version)]
 
 
-def unstamped_schema_versions(version: str, schemas: Path | None = None) -> list[str]:
-    """The schema versions the release would publish still as unreleased: the history of
-    `schemas` (this checkout's by default) stamped with `version` in memory, as
-    `version.py bump` stamps it (ADR 0020 decision 3)."""
+def misdated_schema_versions(version: str, schemas: Path | None = None) -> list[str]:
+    """Schema versions whose `introduced_in` is neither `unreleased` (stamped with `version` by
+    `version.py bump`) nor a release up to `version`, in the history of `schemas` (this
+    checkout's by default): the release would publish them with a wrong date (ADR 0020
+    decision 3)."""
     snap = load_script("schema_snapshots")
-    history = snap.schema_history(schemas)
-    snap.stamp(history, version)
-    left: list[str] = snap.unreleased(history)
-    return left
+    out = []
+    for manifest in snap.manifests(snap.schema_history(schemas)).values():
+        for record in manifest["versions"].values():
+            stamped = record.get("introduced_in")
+            if stamped == snap.UNRELEASED:
+                continue
+            if isinstance(stamped, str) and SEMVER.match(stamped) and key(stamped) <= key(version):
+                continue
+            out.append(f"{record['file']} (introduced_in {stamped})")
+    return sorted(out)
 
 
 def catalogue_entries() -> list[dict[str, str]]:
@@ -128,11 +135,11 @@ def ready(version: str, offline: bool) -> int:
         ok, last_line = run(sys.executable, *cmd[1:])
         record(ok, f"{label}" + ("" if ok else f": {last_line}"))
 
-    unstamped = unstamped_schema_versions(version)
+    misdated = misdated_schema_versions(version)
     record(
-        not unstamped,
-        "every schema version is stamped with a release"
-        + (f": {', '.join(unstamped)} (introduced_in is not a release)" if unstamped else ""),
+        not misdated,
+        "every schema version is unreleased or introduced in this release or earlier"
+        + (f": {', '.join(misdated)}" if misdated else ""),
     )
 
     later = codes_added_later(version, catalogue_entries())

@@ -306,3 +306,28 @@ def test_a_theme_must_belong_to_a_registered_method() -> None:
     assert docs_sync.theme_problems("README.md", lines, {"tvm", "dcf"}) == [
         "README.md:2: `real.*` is not a theme of any method"
     ]
+
+
+def test_a_new_method_needs_no_shared_contract_page(
+    branch: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """ADR 0020: a pull request that adds a method (one line in registry.rs) documents it on its
+    methodology page and in its own schema folder, never in a page shared by every method."""
+    commit(
+        branch,
+        {
+            "crates/fairmark-core/src/registry.rs": "// tvm::Duration\n",
+            "crates/fairmark-core/src/tvm.rs": "// x\n",
+            "docs/en/methods/tvm-duration.md": "# Duration\n",
+            "schemas/tvm.duration/history.json": "{}\n",
+        },
+    )
+    assert impact(monkeypatch, branch) == 0, capsys.readouterr().out
+
+
+def test_a_registry_change_alone_still_needs_its_documentation(
+    branch: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    commit(branch, {"crates/fairmark-core/src/registry.rs": "// x\n"})
+    assert impact(monkeypatch, branch) == 1
+    assert "registry changed" in capsys.readouterr().out

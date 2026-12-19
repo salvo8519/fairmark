@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -614,6 +615,14 @@ def test_a_manifest_of_another_shape_is_refused(tmp_path: Path, change: str) -> 
         snap.schema_history(tmp_path)
 
 
+def test_a_folder_that_is_neither_a_method_nor_standalone_is_refused(tmp_path: Path) -> None:
+    snap.write_history(INDEX, tmp_path)
+    (tmp_path / "envelop").mkdir()
+    (tmp_path / "envelope" / snap.HISTORY).rename(tmp_path / "envelop" / snap.HISTORY)
+    with pytest.raises(SystemExit, match="neither a method"):
+        snap.schema_history(tmp_path)
+
+
 def test_the_legacy_index_of_an_earlier_tag_is_read(repo: tuple[Path, Path]) -> None:
     """Decision 2: a directory without manifests is read from its `index.json`, and the diff
     compares a base in that layout with the manifests of the branch (the migration)."""
@@ -703,3 +712,41 @@ def test_the_exported_history_is_the_assembled_view(tmp_path: Path) -> None:
     assert snap.export_history(target) == 0
     assert target.read_text(encoding="utf-8") == snap.dump_index(INDEX)
     assert json.loads(target.read_text(encoding="utf-8"))["format"] == 1
+
+
+def test_exporting_no_history_fails_with_a_message(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An empty history is never published: no manifest, or no method, stops the export."""
+    target = tmp_path / "out.json"
+    empty = tmp_path / "schemas"
+    empty.mkdir()
+    monkeypatch.setattr(snap, "SCHEMAS", empty)
+    with pytest.raises(SystemExit, match="no schema history"):
+        snap.export_history(target)
+    snap.write_history({"format": 1, "methods": {}, "envelope": INDEX["envelope"]}, empty)
+    with pytest.raises(SystemExit, match="holds no method"):
+        snap.export_history(target)
+    assert not target.exists()
+
+
+def test_a_released_only_export_refuses_an_unreleased_version(
+    repo: tuple[Path, Path], tmp_path: Path
+) -> None:
+    """The release publishes only stamped versions (`--released-only`, release.yml)."""
+    _, head = repo
+    target = tmp_path / "schema-history.json"
+    stamp_all = lambda d: snap.stamp(d, "0.1.0")  # noqa: E731
+    edit_history(head, stamp_all)
+    assert snap.export_history(target, released_only=True) == 0
+    edit_history(
+        head,
+        lambda d: d["methods"]["tvm.irr"]["versions"]["1"].__setitem__(
+            "introduced_in", snap.UNRELEASED
+        ),
+    )
+    target.unlink()
+    with pytest.raises(SystemExit, match=re.escape("tvm.irr/v1.json")):
+        snap.export_history(target, released_only=True)
+    assert not target.exists()
+    assert snap.export_history(target) == 0  # the site copy follows main

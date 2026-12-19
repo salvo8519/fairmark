@@ -72,11 +72,22 @@ def test_the_catalogue_names_only_released_or_planned_versions() -> None:
         assert release.SEMVER.match(entry["added_in"]), entry
 
 
-def test_the_published_schema_history_is_fully_stamped(tmp_path: Path) -> None:
-    """ADR 0020 decision 3: after stamping, no version of the history is left unreleased."""
-    assert release.unstamped_schema_versions("9.9.9") == []
+def test_a_schema_version_dated_after_the_release_blocks_it(tmp_path: Path) -> None:
+    """ADR 0020 decision 3: every `introduced_in` is `unreleased` (stamped by the bump) or a
+    release up to the one being made; anything else would be published as it is."""
     snap = release.load_script("schema_snapshots")
     history = snap.schema_history()
-    del history["methods"]["tvm.npv"]["versions"]["1"]["introduced_in"]
     snap.write_history(history, tmp_path)
-    assert release.unstamped_schema_versions("9.9.9", tmp_path) == ["tvm.npv/v1.json"]
+    assert release.misdated_schema_versions("0.1.0", tmp_path) == []
+    versions = history["methods"]["tvm.npv"]["versions"]
+    versions["1"]["introduced_in"] = "0.2.0"  # a later release than the one being made
+    versions["2"]["introduced_in"] = "soon"  # not a release
+    versions["3"]["introduced_in"] = snap.UNRELEASED  # stamped by version.py bump: allowed
+    snap.write_history(history, tmp_path)
+    assert release.misdated_schema_versions("0.1.0", tmp_path) == [
+        "tvm.npv/v1.json (introduced_in 0.2.0)",
+        "tvm.npv/v2.json (introduced_in soon)",
+    ]
+    assert release.misdated_schema_versions("0.2.0", tmp_path) == [
+        "tvm.npv/v2.json (introduced_in soon)"
+    ]

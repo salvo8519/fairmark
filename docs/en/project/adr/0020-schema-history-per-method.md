@@ -248,6 +248,14 @@ the dependency policy.
   tests, the reference oracles), so the file would be taken for one. `choices()` of
   `scripts/tool_examples.py` is its one reader; the package ships
   `python/fairmark/tool_examples/<method>.json` as decided.
+- 2026-12-19 (orchestrator): the copy of `schema-history.json` on the site is built from `main`
+  at every deployment and may hold versions still `unreleased`; the file attached to a GitHub
+  Release is the published history of that release, exported with `--released-only`, which
+  fails when a version is not stamped. Decision 3 reads with this distinction.
+- 2026-12-19 (orchestrator): the Italian methods reference generated with the site names each
+  method by its Italian title (`i18n/method_titles/it.yaml`), beside its id. Its content
+  changes by design; the English reference, its URL and its anchors are unchanged, and decision
+  5 holds for them.
 
 ## Follow-up work
 

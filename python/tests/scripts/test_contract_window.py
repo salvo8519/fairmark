@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import json
+import subprocess
 from pathlib import Path
 from typing import Any
 
-from conftest import load_script
+import pytest
+from conftest import git, load_script
 
 cw = load_script("contract_window")
 
@@ -371,3 +374,40 @@ def test_restate_case_keeps_values_and_the_other_sections(tmp_path: Path) -> Non
     path = tmp_path / "case.yaml"
     path.write_text(cw.dump_case(out), encoding="utf-8")
     assert cw.load_case(path) == out
+
+
+def test_versions_reads_the_base_in_a_worktree_removed_afterwards(tmp_path: Path) -> None:
+    """ADR 0020 decision 4: `versions` reads the history of the base commit in a temporary
+    worktree, the base still on the single `schemas/index.json` or already on the manifests,
+    and removes the worktree whatever happens."""
+    snap = load_script("schema_snapshots")
+    history = {
+        "format": 1,
+        "methods": {
+            "tvm.npv": {
+                "current": "1",
+                "versions": {"1": {"file": "tvm.npv/v1.json", "introduced_in": "unreleased"}},
+            }
+        },
+    }
+    repo = tmp_path / "repo"
+    (repo / "schemas").mkdir(parents=True)
+    (repo / "schemas" / snap.LEGACY_INDEX).write_text(json.dumps(history), encoding="utf-8")
+    git(repo, "init", "-q", "-b", "main")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "single history file")
+    first = git(repo, "rev-parse", "HEAD").strip()
+    snap.write_history(history, repo / "schemas")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "one history per method")
+
+    def worktrees() -> int:
+        return git(repo, "worktree", "list", "--porcelain").count("worktree ")
+
+    assert cw.base_schema_history(repo, first) == history
+    assert cw.base_schema_history(repo, "HEAD") == history
+    assert cw.schema_history(repo) == history
+    assert worktrees() == 1
+    with pytest.raises(subprocess.CalledProcessError):
+        cw.base_schema_history(repo, "no-such-ref")
+    assert worktrees() == 1
