@@ -381,18 +381,18 @@ itself (ADR 0014 G10.2), because each needs the flows the user gives.
   annuity factor of `tvm.annuity`, the rate solver of `tvm.irr`. No new arithmetic.
 
 ## Terminology and sources
-Terms of the code and their Italian equivalents, to be added to `i18n/glossary.yaml` with the
-documentation task:
+Terms of the code, with the framework that defines them. Their Italian equivalents are in
+`i18n/glossary.yaml` (the only place where Italian names live, AGENTS.md).
 
-| Term (code) | Italian | Framework |
-| --- | --- | --- |
-| payback period (`payback_period`) | periodo di recupero (payback period) | CFA Institute curriculum |
-| discounted payback period | periodo di recupero attualizzato (discounted payback) | CFA Institute curriculum |
-| profitability index | indice di redditività (profitability index) | CFA Institute curriculum |
-| XMIRR | tasso interno di rendimento modificato con date (XMIRR) | ECMA-376 MIRR extended to dated flows |
-| equivalent annual annuity (EAA) | rendita annua equivalente (EAA) | CFA Institute curriculum |
-| entry price (`entry_price`) | prezzo di ingresso | IVS 104: value and price distinct |
-| NPV of the acquisition | VAN dell'acquisizione | practice |
+| Term (code) | Framework |
+| --- | --- |
+| payback period (`payback_period`) | CFA Institute curriculum |
+| discounted payback period | CFA Institute curriculum |
+| profitability index | CFA Institute curriculum |
+| XMIRR | ECMA-376 MIRR extended to dated flows |
+| equivalent annual annuity (EAA) | CFA Institute curriculum |
+| entry price (`entry_price`) | IVS 104: value and price distinct |
+| NPV of the acquisition | practice |
 
 ## Sources
 No source in this table could be opened in the session that wrote this draft: the textbooks are
