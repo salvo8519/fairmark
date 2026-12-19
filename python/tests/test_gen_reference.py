@@ -53,6 +53,11 @@ def test_the_generated_pages_carry_the_status_and_the_count() -> None:
     en, it = gr.pages("en"), gr.pages("it")
     assert en["methods.en.md"].startswith("# Methods reference\n")
     assert "## `coc.wacc`" in en["methods.en.md"]
+    # The Italian reference names each method by its Italian title (i18n/method_titles/it.yaml).
+    assert "**Weighted average cost of capital (WACC)** · method version" in en["methods.en.md"]
+    assert (
+        "**Costo medio ponderato del capitale (WACC)** · versione del metodo" in it["methods.it.md"]
+    )
     assert "| Available | " in en["methods-status.en.md"]
     assert "#method-status" in it["methods-status.it.md"]
     total = len(fm.methods())

@@ -12,8 +12,9 @@ never committed. Committed pages include them with one line each:
 The strict documentation build (`uv run just docs`, part of `uv run just check`) fails when an
 included file is missing, so a stale page cannot be published. Field descriptions come from the
 Rust doc comments (English) in both editions; the status of each method comes from the registry
-(ADR 0012). The run fails when i18n/method_titles/it.yaml misses a registered method or lists an
-unknown id.
+(ADR 0012). The title of each method is the English title of the registry, and in the Italian
+reference its Italian title from i18n/method_titles/it.yaml; the run fails when that file misses
+a registered method or lists an unknown id.
 """
 
 from __future__ import annotations
@@ -91,14 +92,16 @@ def render(lang: str) -> str:
         *t["intro"],
         "",
     ]
+    titles = load_titles(lang)
     for m in fm.methods():
         schema = fm.tools._inline(fm.input_schema(m["id"]))
         required = set(schema.get("required", []))
         lines += [
             f"## `{m['id']}`",
             "",
-            f"**{m['title']}** · {t['version']} {m['version']} · {t['status']} "
-            f"{t['states'][m['status']]} · {t['tool']} `{fm.tools.tool_name(m['id'])}`",
+            f"**{titles.get(m['id'], m['title'])}** · {t['version']} {m['version']} · "
+            f"{t['status']} {t['states'][m['status']]} · "
+            f"{t['tool']} `{fm.tools.tool_name(m['id'])}`",
             "",
             m["description"],
             "",

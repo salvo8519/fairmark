@@ -50,8 +50,8 @@ The English title of each method comes from the engine registry. Its Italian tit
 `i18n/method_titles/it.yaml`, keyed by method id and written with the glossary. Every new
 method adds its entry there in the same pull request: `scripts/gen_reference.py`, run by the
 documentation build, fails when a registered method has no Italian title or the file lists an
-id that is not registered. Since the README lists themes instead of methods (ADR 0017
-decision 6), no published page shows these titles.
+id that is not registered. The Italian methods reference, generated with the site, names each
+method by this title.
 
 ## Issues
 
