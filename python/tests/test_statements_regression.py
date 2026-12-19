@@ -5,7 +5,9 @@ seeded call of `test_reference_statements.py` (which gives none of the new input
 reduced to what an existing input may not change: the value, the checks, the outputs not
 computed, the defaults applied, the warnings, the conventions (less the two lines R34 allows to
 change: the C17-bis convention of R28 and the payables convention of R27) and, for a refusal,
-the error report (code, pointers, reason, fix, missing inputs, for every error). The digest of
+the error report (code, pointers, reason, fix, missing inputs, for every error), and the label
+and value of every step of `explain` (less the one label R34 allows to change: the C17-bis
+part of R28). The digest of
 each is compared with the digest recorded from the engine of `main` before any code of the
 amendment existed (`fixtures/statements_regression_base.json`, written by this file with
 `--write` on 2026-12-19 from commit 553af43, whose engine equals `origin/main`).
@@ -22,6 +24,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -38,6 +42,9 @@ BASE = Path(__file__).with_name("fixtures") / "statements_regression_base.json"
 SEEDS = range(400)
 # R34: the two lines of `explain.conventions` that may change for an existing input.
 CHANGED_CONVENTIONS = ("C17-bis is a net amount", "payables to group companies")
+# R34: the one step label that may change for an existing input, the part of C17-bis moved by a
+# `non_recurring` adjustment (R28 names the gain or the loss), written back as before.
+CHANGED_STEP = re.compile(r"C17-bis part of an exchange (gain|loss) to ")
 REPORT_FIELDS = ("code", "pointer", "pointers", "reason", "fix", "missing_any_of")
 
 
@@ -59,8 +66,13 @@ def outcome(sent: dict[str, Any]) -> dict[str, Any]:
     conventions = [
         c for c in raw["explain"]["conventions"] if not c.startswith(CHANGED_CONVENTIONS)
     ]
+    steps = [
+        {"label": CHANGED_STEP.sub("C17-bis part to ", st["label"]), "value": st["value"]}
+        for st in raw["explain"]["steps"]
+    ]
     return {
         "value": raw["value"],
+        "steps": steps,
         "checks": raw["diagnostics"]["checks"],
         "not_computed": raw["diagnostics"]["not_computed"],
         "warnings": raw["diagnostics"]["warnings"],
@@ -76,8 +88,17 @@ def seeded(seed: int) -> dict[str, Any]:
 
 
 def write() -> None:
-    """Records the base: run once, on the engine of `main`, before the code of amendment H."""
-    golden = {p.name: digest(outcome(load_case(p)["input"])) for p in sorted(GOLDEN.glob("*.yaml"))}
+    """Records the base: run on the engine of `main` (commit 553af43), for the golden cases that
+    exist on `origin/main`."""
+    listed = subprocess.run(
+        ["git", "ls-tree", "--name-only", "origin/main", f"{GOLDEN.relative_to(ROOT)}/"],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.split()
+    names = sorted(Path(p).name for p in listed if p.endswith(".yaml"))
+    golden = {name: digest(outcome(load_case(GOLDEN / name)["input"])) for name in names}
     calls = {}
     for seed in SEEDS:
         sent = seeded(seed)

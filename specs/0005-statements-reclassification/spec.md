@@ -719,7 +719,12 @@ stated by `amounts_unit` and never scaled.
   gives a different value, check, `not_computed` entry or default. The texts that change for
   existing inputs are two lines of `explain.conventions`, the C17-bis convention of R28 and the
   payables convention of R27, which no golden case asserts (verified on 2026-12-19 by a search
-  of `tests/golden/statements.reorganise/`). Every new check (R26, R35, R36) is listed only for a
+  of `tests/golden/statements.reorganise/`), and the label of the `explain` step of a
+  `non_recurring` part of C17-bis, which now names the gain or the loss (R28: "C17-bis part of
+  an exchange gain to ..." where it read "C17-bis part to ..."), with the same value. The
+  regression test compares every other step label and value, and the messages and `expected`
+  of a refusal are not compared because an additive input lists its new field or value among
+  those accepted. Every new check (R26, R35, R36) is listed only for a
   year that uses the new input or adjustment. The snapshots
   `schemas/statements.reorganise/v3.json` and `v3.output.json` change additively in place. The
   implementation pull request SHALL first fix `scripts/schema_snapshots.py`, with a test, so
