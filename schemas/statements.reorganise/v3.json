@@ -592,7 +592,7 @@
               "description": "Source aggregate of Appendix A.2; D18 and D19 are not accepted (R17)."
             },
             "amount": {
-              "description": "The amount moved for the year, in currency units, zero or more.",
+              "description": "The amount moved for the year, in currency units: zero or more, except for C17-bis\n(`exchange_gains_and_losses`), whose part is signed (R28): positive for a part of\nthe exchange gains, negative for a part of the exchange losses, checked against them\nwhen given (R35), otherwise zero or with the sign of what remains of C17-bis and at\nmost its size.",
               "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
               "type": [
                 "string",
@@ -629,6 +629,61 @@
             "label",
             "reason",
             "aggregate",
+            "amount"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Payables to a group company to the gross debt of the net financial position.",
+          "properties": {
+            "amount": {
+              "description": "The amount moved for the year, in currency units, zero or more.",
+              "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+              "type": [
+                "string",
+                "number"
+              ],
+              "x-fairmark-unit": "amount"
+            },
+            "counterparty": {
+              "$ref": "#/$defs/Counterparty",
+              "description": "`subsidiaries`, `associates`, `parents` or `sister_companies`: the line of payables D\n(R25) the amount is part of; required."
+            },
+            "date": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Balance sheet date of the year the entry applies to, ISO 8601 `YYYY-MM-DD`: one\nof the dates of `years` (R22). Omitted only when the call has a single year\nwithout a date."
+            },
+            "kind": {
+              "const": "intercompany_financing",
+              "type": "string"
+            },
+            "label": {
+              "description": "What the adjustment is, for example \"Idle warehouse\"; not blank. Repeated in the\nentry of each year; with `kind` and `date`, it identifies the entry.",
+              "type": "string"
+            },
+            "maturity": {
+              "$ref": "#/$defs/Maturity",
+              "description": "`within_one_year` (current) or `beyond_one_year` (non-current), as for\n`financial_receivable`; required."
+            },
+            "reason": {
+              "description": "Why it is made; not blank (R10). Repeated in the entry of each year.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "label",
+            "reason",
+            "counterparty",
+            "maturity",
             "amount"
           ],
           "type": "object"
@@ -690,6 +745,31 @@
         "measurement_basis"
       ],
       "type": "object"
+    },
+    "Counterparty": {
+      "description": "The group companies an `intercompany_financing` adjustment names: the line of payables D it\ntakes its amount from (R25, R26).",
+      "oneOf": [
+        {
+          "const": "subsidiaries",
+          "description": "Subsidiaries, D.9 (`payables.to_subsidiaries`).",
+          "type": "string"
+        },
+        {
+          "const": "associates",
+          "description": "Associates, D.10 (`payables.to_associates`).",
+          "type": "string"
+        },
+        {
+          "const": "parents",
+          "description": "Parent companies, D.11 (`payables.to_parents`).",
+          "type": "string"
+        },
+        {
+          "const": "sister_companies",
+          "description": "Companies under the control of the parents, D.11-bis (`payables.to_sister_companies`).",
+          "type": "string"
+        }
+      ]
     },
     "Date": {
       "description": "Calendar date, ISO 8601 YYYY-MM-DD, from 1900-01-01 to 2199-12-31.",
@@ -1029,7 +1109,7 @@
       "type": "object"
     },
     "Maturity": {
-      "description": "Maturity of a financial receivable or of tax instalments.",
+      "description": "Maturity of a financial receivable, of tax instalments or of an intercompany financing.",
       "oneOf": [
         {
           "const": "within_one_year",
@@ -1112,6 +1192,16 @@
         "cash"
       ],
       "type": "object"
+    },
+    "NetFinancialPositionView": {
+      "description": "A view of the net financial position returned besides the functional one (SPEC-0005 R29).",
+      "oneOf": [
+        {
+          "const": "esma",
+          "description": "The ESMA table of net financial indebtedness (ESMA32-382-1138, guideline 39, lines A to\nM; Consob, Richiamo di attenzione n. 5/21), with its reconciliation with the functional\nnet financial position.",
+          "type": "string"
+        }
+      ]
     },
     "NetFixedAsset": {
       "additionalProperties": false,
@@ -1423,6 +1513,46 @@
             }
           ],
           "description": "Of which shareholder loans (D.3), with its part beyond one year; needed for the net\nfinancial position, and needs the treatment `shareholder_loans` when not zero. Or its\ntotal as one decimal (R24)."
+        },
+        "to_associates": {
+          "description": "Of which payables to associates (D.10), in currency units, zero or more; as\n`to_subsidiaries`, with `counterparty` `associates` (R25).",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number",
+            "null"
+          ],
+          "x-fairmark-unit": "amount"
+        },
+        "to_parents": {
+          "description": "Of which payables to parent companies (D.11), in currency units, zero or more; as\n`to_subsidiaries`, with `counterparty` `parents` (R25).",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number",
+            "null"
+          ],
+          "x-fairmark-unit": "amount"
+        },
+        "to_sister_companies": {
+          "description": "Of which payables to companies under the control of the parents (D.11-bis), in\ncurrency units, zero or more; as `to_subsidiaries`, with `counterparty`\n`sister_companies` (R25). The numbering D.9 to D.11-bis follows art. 2424 as amended by\nD.Lgs. 139/2015; no number depends on it.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number",
+            "null"
+          ],
+          "x-fairmark-unit": "amount"
+        },
+        "to_subsidiaries": {
+          "description": "Of which payables to subsidiaries (D.9), in currency units, zero or more; within the\ntotal when both are given. They stay in operating working capital unless an\n`intercompany_financing` adjustment with `counterparty` `subsidiaries` moves a part\n(R25). Not given: no default; only that adjustment's check against the line is not\nchecked.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number",
+            "null"
+          ],
+          "x-fairmark-unit": "amount"
         },
         "total": {
           "description": "Payables D, in currency units, including the parts below.",
@@ -2358,6 +2488,16 @@
           ],
           "x-fairmark-unit": "amount"
         },
+        "hedging_derivative_assets_within_current_financial_assets": {
+          "description": "Of which hedging derivative assets presented within C.III (C.III.5), in currency units,\nzero or more and at most `current_financial_assets` (R36). The functional net financial\nposition keeps them as their own current component, with the same total (D3); the ESMA\nview leaves them out of line C, as a reconciling item; a `non_operating_asset` part of\nC.III moves at most C.III less them. Not given: no default; the ESMA view takes none out\nof line C and says so.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number",
+            "null"
+          ],
+          "x-fairmark-unit": "amount"
+        },
         "intangible_assets": {
           "anyOf": [
             {
@@ -2614,8 +2754,28 @@
           ],
           "x-fairmark-unit": "amount"
         },
+        "exchange_gains": {
+          "description": "Of which exchange gains within C17-bis, in currency units, zero or more; C17-bis =\n`exchange_gains` − `exchange_losses`, checked when all three are given (R35). With two of\nthe three given the third is derived and stated; one part alone is not used. Not given:\nno default. With both parts known, a `non_recurring` part of C17-bis is checked against\nthem, so a one-off loss inside a net gain can be moved.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number",
+            "null"
+          ],
+          "x-fairmark-unit": "amount"
+        },
         "exchange_gains_and_losses": {
           "description": "C17-bis exchange gains and losses, in currency units, signed (positive for a net gain).",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number",
+            "null"
+          ],
+          "x-fairmark-unit": "amount"
+        },
+        "exchange_losses": {
+          "description": "Of which exchange losses within C17-bis, in currency units, zero or more (a loss is\ngiven without sign); as `exchange_gains` (R35).",
           "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
@@ -3072,6 +3232,17 @@
         }
       ],
       "description": "Unit of every amount of the input and of the result: `units`, `thousands` or\n`millions` of the currency of the statements (art. 2423 c.c.). Echoed in\n`value.amounts_unit` and in the conventions; no amount is ever scaled (R25). Optional,\nno default: when not given, the result states that no unit was stated."
+    },
+    "net_financial_position_views": {
+      "default": [],
+      "description": "Views of the net financial position returned besides the functional one of R13, each at\nmost once: `esma`, the ESMA table of net financial indebtedness (ESMA32-382-1138,\nguideline 39, lines A to M), in `esma_view` of each year (SPEC-0005 R29). Not given, or\nempty: the functional view only, which is also the only one that feeds `dcf.fcff` and\n`ratios.*`; nothing is listed in `meta.defaults_applied`, because no number depends on it.",
+      "items": {
+        "$ref": "#/$defs/NetFinancialPositionView"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
     },
     "treatments": {
       "anyOf": [

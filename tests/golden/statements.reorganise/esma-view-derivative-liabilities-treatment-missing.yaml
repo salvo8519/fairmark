@@ -41,8 +41,14 @@ expect:
   /years/0/balance_sheet/sources/net_financial_position/esma_view/total_financial_indebtedness: 'null'
 tolerance: '0'
 expect_not_computed:
-  /value/years/0/balance_sheet/sources/net_financial_position/esma_view/non_current_financial_debt_and_debt_instruments: &id001
+  /value/years/0/balance_sheet/sources/net_financial_position/esma_view/non_current_financial_debt_and_debt_instruments:
     /reason_code: choice_required
     /missing_any_of/0/0: /treatments/derivative_liabilities
-  /value/years/0/balance_sheet/sources/net_financial_position/esma_view/non_current_financial_indebtedness: *id001
-  /value/years/0/balance_sheet/sources/net_financial_position/esma_view/total_financial_indebtedness: *id001
+  /value/years/0/balance_sheet/sources/net_financial_position/esma_view/non_current_financial_indebtedness:
+    /reason_code: choice_required
+    /missing_any_of/0/0: /treatments/derivative_liabilities
+  /value/years/0/balance_sheet/sources/net_financial_position/esma_view/total_financial_indebtedness:
+    /reason_code: choice_required
+    /missing_any_of/0/0: /treatments/derivative_liabilities
+expect_counts:
+  not_computed: '43'

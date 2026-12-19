@@ -7,8 +7,8 @@ use crate::num::text;
 use rust_decimal::Decimal;
 
 use super::input::{
-    Adjustment, DebtLikeProvisionAdjustment, Equity, FinancialFixedAssetsOverride, LeaseAdjustment,
-    Maturing, NetFixedAsset, Payables, ProvisionSource, Provisions, Receivables,
+    Adjustment, Counterparty, DebtLikeProvisionAdjustment, Equity, FinancialFixedAssetsOverride,
+    LeaseAdjustment, Maturing, NetFixedAsset, Payables, ProvisionSource, Provisions, Receivables,
     ReclassifiedBalanceSheet, ReclassifiedIncomeStatement, ReorganiseInput,
     ShareholderLoansDestination, ShareholderLoansOverride, StatutoryBalanceSheet,
     StatutoryIncomeStatement,
@@ -130,7 +130,28 @@ pub(crate) fn validate(input: &ReorganiseInput) -> Result<()> {
     for (k, adj) in input.adjustments.iter().enumerate() {
         adjustment(input, k, adj, &mut f);
     }
+    views(input, &mut f);
     f.finish()
+}
+
+/// R29: each view of the net financial position at most once (an unknown view is refused while
+/// the input is read).
+fn views(input: &ReorganiseInput, f: &mut Found) {
+    let views = &input.net_financial_position_views;
+    for (j, view) in views.iter().enumerate() {
+        if let Some(first) = views[..j].iter().position(|v| v == view) {
+            let at = format!("/net_financial_position_views/{j}");
+            f.push(
+                invalid(format!(
+                    "`{at}` repeats `/net_financial_position_views/{first}`: each view of the net \
+                     financial position is requested once (R29); remove the repeated view"
+                ))
+                .at(at.clone(), Reason::Duplicate)
+                .between([at, format!("/net_financial_position_views/{first}")])
+                .fix("request each view once"),
+            );
+        }
+    }
 }
 
 /// The positions of the years in chronological order (R20): by date, ascending, a single
@@ -359,6 +380,11 @@ fn statutory_balance_sheet(bs: &StatutoryBalanceSheet, at: &str, f: &mut Found) 
         bs.current_financial_assets,
         f,
     );
+    unsigned(
+        &p("hedging_derivative_assets_within_current_financial_assets"),
+        bs.hedging_derivative_assets_within_current_financial_assets,
+        f,
+    );
     unsigned(&p("cash"), bs.cash, f);
     unsigned(&p("current_assets"), bs.current_assets, f);
     maturity(
@@ -422,15 +448,21 @@ fn statutory_balance_sheet(bs: &StatutoryBalanceSheet, at: &str, f: &mut Found) 
         &p("employee_severance_indemnity"),
         f,
     );
-    if let Some(Payables {
-        total,
-        beyond_one_year,
-        financial_debt,
-        shareholder_loans,
-        trade,
-        accruals_and_deferred_income,
-    }) = bs.payables.as_deref()
+    if let Some(
+        payables @ Payables {
+            total,
+            beyond_one_year,
+            financial_debt,
+            shareholder_loans,
+            trade,
+            accruals_and_deferred_income,
+            ..
+        },
+    ) = bs.payables.as_deref()
     {
+        for c in Counterparty::ALL {
+            unsigned(&p(&format!("payables/{}", c.key())), c.line(payables), f);
+        }
         unsigned(&p("payables/total"), *total, f);
         unsigned(&p("payables/beyond_one_year"), *beyond_one_year, f);
         maturity(financial_debt.as_deref(), &p("payables/financial_debt"), f);
@@ -488,6 +520,8 @@ fn statutory_income_statement(is: &StatutoryIncomeStatement, at: &str, f: &mut F
             "write_downs_of_financial_assets",
             is.write_downs_of_financial_assets,
         ),
+        ("exchange_gains", is.exchange_gains),
+        ("exchange_losses", is.exchange_losses),
     ] {
         unsigned(&p(k), v, f);
     }
@@ -664,7 +698,10 @@ fn adjustment(input: &ReorganiseInput, k: usize, adj: &Adjustment, f: &mut Found
         Adjustment::DebtLikeProvision(a) => interest_cost(a, &at, f),
         _ => {}
     }
-    unsigned(&format!("{at}/amount"), adj.amount(), f);
+    // R28: the part of C17-bis is signed; every other amount is zero or more.
+    if !adj.signed_amount() {
+        unsigned(&format!("{at}/amount"), adj.amount(), f);
+    }
     for (i, year) in input.years.iter().enumerate() {
         if year.reclassified.is_some() && year.date == adj.date() {
             f.push(

@@ -128,7 +128,7 @@ files = [
 
 [[slice]]
 name = "income statement and balance sheet"
-files = ["statements/income_statement.rs", "statements/balance_sheet.rs"]
+files = ["statements/income_statement.rs", "statements/balance_sheet.rs", "statements/esma.rs"]
 
 [[slice]]
 name = "statement validation and checks"

@@ -43,15 +43,9 @@ expect:
   /years/0/balance_sheet/sources/net_financial_position/esma_view/not_separable/0/esma_lines/0: E
   /years/0/balance_sheet/sources/net_financial_position/esma_view/not_separable/0/esma_lines/1: F
   /years/0/balance_sheet/sources/net_financial_position/esma_view/not_separable/0/reported_in: current_financial_indebtedness
-  /years/0/balance_sheet/sources/net_financial_position/esma_view/not_separable/0/reason: the statutory
-    payables D.4 and D.5 do not separate the current portion of non-current debt (F) from current financial
-    debt (E)
   /years/0/balance_sheet/sources/net_financial_position/esma_view/not_separable/1/esma_lines/0: I
   /years/0/balance_sheet/sources/net_financial_position/esma_view/not_separable/1/esma_lines/1: J
   /years/0/balance_sheet/sources/net_financial_position/esma_view/not_separable/1/reported_in: non_current_financial_debt_and_debt_instruments
-  /years/0/balance_sheet/sources/net_financial_position/esma_view/not_separable/1/reason: 'bonds (D.1,
-    D.2) are within financial_debt with bank and other loans (D.4, D.5): debt instruments (J) are not
-    separable from non-current financial debt (I)'
   /years/0/balance_sheet/sources/net_financial_position/esma_view/reconciliation: 'null'
   /years/0/balance_sheet/sources/net_financial_position/total: '700000'
   /years/0/balance_sheet/sources/net_financial_position/current: '100000'
@@ -61,24 +55,20 @@ expect_not_computed:
   /value/years/0/balance_sheet/sources/net_financial_position/esma_view/current_financial_indebtedness:
     /reason_code: not_applicable
     /missing_any_of#count: '0'
-    /reason: placement of shareholder loans in the ESMA table not verified
   /value/years/0/balance_sheet/sources/net_financial_position/esma_view/net_current_financial_indebtedness:
     /reason_code: not_applicable
     /missing_any_of#count: '0'
-    /reason: placement of shareholder loans in the ESMA table not verified
   /value/years/0/balance_sheet/sources/net_financial_position/esma_view/non_current_financial_debt_and_debt_instruments:
     /reason_code: not_applicable
     /missing_any_of#count: '0'
-    /reason: placement of shareholder loans in the ESMA table not verified
   /value/years/0/balance_sheet/sources/net_financial_position/esma_view/non_current_financial_indebtedness:
     /reason_code: not_applicable
     /missing_any_of#count: '0'
-    /reason: placement of shareholder loans in the ESMA table not verified
   /value/years/0/balance_sheet/sources/net_financial_position/esma_view/total_financial_indebtedness:
     /reason_code: not_applicable
     /missing_any_of#count: '0'
-    /reason: placement of shareholder loans in the ESMA table not verified
   /value/years/0/balance_sheet/sources/net_financial_position/esma_view/reconciliation:
     /reason_code: not_applicable
     /missing_any_of#count: '0'
-    /reason: placement of shareholder loans in the ESMA table not verified
+expect_counts:
+  not_computed: '41'

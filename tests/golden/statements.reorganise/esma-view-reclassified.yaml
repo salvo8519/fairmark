@@ -34,3 +34,5 @@ expect_not_computed:
   /value/years/0/balance_sheet/sources/net_financial_position/composition:
     /reason_code: not_applicable
     /missing_any_of#count: '0'
+expect_counts:
+  not_computed: '44'

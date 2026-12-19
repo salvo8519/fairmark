@@ -212,38 +212,38 @@ own done condition holds and `just lint` and `just check-generated` pass, and th
   parts and their derivation), R29 to R33 and R36 (ESMA lines, `not_separable`, rule of
   unverified placements, reconciliation, hedging component); self-tests with the hand figures
   of AC15, AC18, AC20, AC21, AC25
-- [ ] T47 [P] Golden cases H1 and H2: `adjustment-intercompany-financing.yaml` (AC15), its error
+- [x] T47 [P] Golden cases H1 and H2: `adjustment-intercompany-financing.yaml` (AC15), its error
   and not-checked cases (AC16), `non-recurring-exchange-loss.yaml` and its error cases (AC18,
   AC19), `non-recurring-exchange-loss-within-net-gain.yaml` and its derived and error cases
   (AC25); source: T46
-- [ ] T48 [P] Golden cases H3: `esma-view.yaml` (AC20), `esma-view-reconciling-items.yaml` and
+- [x] T48 [P] Golden cases H3: `esma-view.yaml` (AC20), `esma-view-reconciling-items.yaml` and
   the intercompany and non-current trade payables case (AC21), the best-effort, unverified
   placement, reclassified, not-requested and `FM-E001` cases (AC22), the hedging error cases
   (AC26); source: T46
-- [ ] T49 Rust property tests AC17 and AC23; unit tests: every new convention when it applies,
+- [x] T49 Rust property tests AC17 and AC23; unit tests: every new convention when it applies,
   new checks listed only for a year that uses their input, `esma_view` absent when not
   requested; the regression test of R34 (every golden case on `origin/main` and every seeded
   reference call without the new inputs gives the same value, checks, `not_computed`, defaults
   and warnings) [R34]
 
 ### Implementation
-- [ ] T50 `statements/input.rs` and `statements/validate.rs`: the new input fields and the
+- [x] T50 `statements/input.rs` and `statements/validate.rs`: the new input fields and the
   `intercompany_financing` variant with `Counterparty`, doc comments with units, `deny_unknown_fields`;
   the signed rule in the `amount` doc comment of `non_recurring`; refusals `sign`, `missing`,
   `enum`, `duplicate` [R25, R26, R28, R29, R35, R36]
-- [ ] T51 H1 in `statements/balance_sheet.rs` and `statements/checks.rs`: the move from the
+- [x] T51 H1 in `statements/balance_sheet.rs` and `statements/checks.rs`: the move from the
   remainder of payables D and the named line to gross debt with its maturity, composition
   component, `adjustments_applied`, explain step and conventions, the payables convention, the
   checks of R25 and R26 [R25 to R27]
-- [ ] T52 H2 in `statements/income_statement.rs` and `statements/checks.rs`: signed C17-bis part
+- [x] T52 H2 in `statements/income_statement.rs` and `statements/checks.rs`: signed C17-bis part
   checked by sign and size (R28) or against the parts (R35); derivation of the third of C17-bis,
   its step and convention; check `exchange_gains_and_losses_of_which`; the convention of E7
   replaced [R28, R35]
-- [ ] T53 H3 in new `statements/esma.rs` and `statements/balance_sheet.rs`: the hedging component
+- [x] T53 H3 in new `statements/esma.rs` and `statements/balance_sheet.rs`: the hedging component
   (R36), the ESMA lines from tagged components, `not_separable`, best effort line by line, the
   table of unverified placements, the reconciliation with its internal invariant (`FM-E012`),
   explain steps and conventions; reclassified year `not_applicable` [R29 to R33, R36]
-- [ ] T54 `uv run just generate`: `schemas/statements.reorganise/v3.json` and `v3.output.json`
+- [x] T54 `uv run just generate`: `schemas/statements.reorganise/v3.json` and `v3.output.json`
   regenerated, reported additive by the script of T43; `schemas/index.json` `current` 3;
   `docs/en/reference/methods.md` [R34]
 

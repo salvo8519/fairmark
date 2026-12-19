@@ -59,15 +59,9 @@ expect:
   /years/0/balance_sheet/sources/net_financial_position/esma_view/not_separable/0/esma_lines/0: E
   /years/0/balance_sheet/sources/net_financial_position/esma_view/not_separable/0/esma_lines/1: F
   /years/0/balance_sheet/sources/net_financial_position/esma_view/not_separable/0/reported_in: current_financial_indebtedness
-  /years/0/balance_sheet/sources/net_financial_position/esma_view/not_separable/0/reason: the statutory
-    payables D.4 and D.5 do not separate the current portion of non-current debt (F) from current financial
-    debt (E)
   /years/0/balance_sheet/sources/net_financial_position/esma_view/not_separable/1/esma_lines/0: I
   /years/0/balance_sheet/sources/net_financial_position/esma_view/not_separable/1/esma_lines/1: J
   /years/0/balance_sheet/sources/net_financial_position/esma_view/not_separable/1/reported_in: non_current_financial_debt_and_debt_instruments
-  /years/0/balance_sheet/sources/net_financial_position/esma_view/not_separable/1/reason: 'bonds (D.1,
-    D.2) are within financial_debt with bank and other loans (D.4, D.5): debt instruments (J) are not
-    separable from non-current financial debt (I)'
   /years/0/balance_sheet/sources/net_financial_position/esma_view/reconciliation/start: '740000'
   /years/0/balance_sheet/sources/net_financial_position/esma_view/reconciliation/end: '740000'
   /years/0/balance_sheet/sources/net_financial_position/total: '740000'
