@@ -474,6 +474,12 @@ def new_issue(args: argparse.Namespace) -> int:
         epic = {"title": args.epic, "labels": [], "tasks": []}
         milestone["epics"].append(epic)
     labels = [x for x in (args.labels or "").split(",") if x]
+    # GitHub creates a label it does not know when an issue names it: an undeclared label
+    # would appear on the repository without a colour, a meaning or an entry here.
+    declared = {label["name"] for label in data["labels"]}
+    unknown = sorted(set(labels) - declared)
+    if unknown:
+        sys.exit(f"labels not declared in roadmap/roadmap.yaml: {', '.join(unknown)}")
     numbers = github_milestones()
     if milestone["title"] not in numbers:
         sys.exit(f"milestone '{milestone['title']}' does not exist on GitHub")

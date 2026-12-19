@@ -75,7 +75,10 @@ Labels are declared in `roadmap/roadmap.yaml`, with their colours, like the rest
 label that does not exist, without an error: an issue template, a labeler rule or a workflow
 that names one would silently do nothing, so a test (`python/tests/scripts/test_labels.py`)
 fails when a label named in `.github/` is not declared. A label on GitHub that is not declared
-is deleted by the maintainer.
+is deleted by the maintainer. Two sources would create one silently, and both are closed:
+`scripts/roadmap.py new` refuses a label that is not declared, and every entry of
+`.github/dependabot.yml` names its labels, so Dependabot does not add its own (`rust`,
+`python:uv`, `docker`).
 
 ### Agents and settings
 
