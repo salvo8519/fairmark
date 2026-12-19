@@ -37,7 +37,7 @@ holds all financial logic. Adapters translate and never compute, so they are not
 | Locally, the whole core | `uv run just mutants` | All of `fairmark-core` (4,255 mutants in December 2026; more than a day on 2 cores) | No |
 | Locally, before a pull request | `uv run just mutants-diff` | Lines of `crates/fairmark-core/src` changed since the merge base with `origin/main` | Exit 1 on a missed mutant not recorded as equivalent |
 | Every pull request | CI job *Mutation testing · changed lines of the core* | Changed lines of `crates/fairmark-core/src` (`--in-diff`), in as many shards as the time budget needs; finishes in seconds when the core is not touched | Reported: the job fails on a missed mutant not recorded as equivalent and on incomplete coverage, but it is not yet a required check. It becomes one once the triage debt is closed (the maintainer changes the ruleset) |
-| Weekly (Sunday) and on demand | Workflow *Mutation testing* (`.github/workflows/mutants.yml`) | One slice of the core per week; the whole core once per cycle of 26 weeks | Report only for missed mutants; a scheduled run that fails (incomplete coverage, failing plan or baseline, tool failure) opens or updates its own issue labelled `maintenance` (*Weekly mutation testing report*), which the next green scheduled run closes. The v1.0 release gate on missed mutants is issue #283 |
+| Weekly (Sunday) and on demand | Workflow *Mutation testing* (`.github/workflows/mutants.yml`) | One slice of the core per week; the whole core once per cycle of 28 weeks | Report only for missed mutants; a scheduled run that fails (incomplete coverage, failing plan or baseline, tool failure) opens or updates its own issue labelled `maintenance` (*Weekly mutation testing report*), which the next green scheduled run closes. The v1.0 release gate on missed mutants is issue #283 |
 
 Local runs write to `target/mutants/`, `target/mutants-slice/` and `target/mutants-diff/`. Both
 CI paths use one reusable workflow, `.github/workflows/mutants-run.yml`: a plan job, the shards,
@@ -123,7 +123,7 @@ of its slice, round-robin. The slice of a week is number w mod n, where w counts
 parts are expanded. Stale equivalent entries are reported for the files of the slice when it
 covers whole files, which is why parts are kept for the files that need them.
 
-Measured with cargo-mutants 27.1.0 in December 2026 (4,255 mutants), with the listing the plan
+Measured with cargo-mutants 27.1.0 in December 2026 (4,349 mutants, with amendment H of SPEC-0005), with the listing the plan
 of the weekly run uses (`cargo mutants --list` with the files of the slice and, for a part,
 `--shard k/m`):
 
@@ -141,15 +141,16 @@ of the weekly run uses (`cargo mutants --list` with the files of the slice and, 
 | loans | 170 | 1 | 170 | 4 |
 | covenants and debt service | 95 | 1 | 95 | 2 |
 | ratios and series | 182 | 1 | 182 | 4 |
-| income statement and balance sheet | 187 | 1 | 187 | 4 |
-| statement validation and checks | 188 | 1 | 188 | 4 |
+| income statement and balance sheet | 253 | 2 | 127 | 3 |
+| statement validation and checks | 214 | 2 | 107 | 3 |
 | statements, registry, methods and schemas | 185 | 1 | 185 | 4 |
 | cost of capital and terminal value of the DCF | 190 | 1 | 190 | 4 |
 | DCF methods and free cash flows | 107 | 1 | 107 | 3 |
 | terminal value methods | 152 | 1 | 152 | 3 |
 | analyses | 139 | 1 | 139 | 3 |
 
-**Cycle length: 26 weeks.** Every mutant of the core is tested once per cycle. The rotation had
+**Cycle length: 28 weeks** (26 until amendment H of SPEC-0005 split the two slices of the
+statements into two parts each). Every mutant of the core is tested once per cycle. The rotation had
 18 weeks before, but at 65 s a mutant and 45 minutes a shard (156 mutants a slice) 16 of its
 18 weeks no longer fitted 4 shards; with 60 minutes alone the old slices would still have needed
 up to 11 shards, so they were regrouped. `python scripts/mutants.py slice` prints the slice of
