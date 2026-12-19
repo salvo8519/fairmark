@@ -1,0 +1,73 @@
+{
+  "minimal": {
+    "source": "tests/golden/coc.beta_peers/three-peers-mean-harris-pringle.yaml",
+    "input": {
+      "formula": "harris_pringle",
+      "statistic": "mean",
+      "debt_beta": "0.1",
+      "target_debt_to_equity": "0.25",
+      "target_tax_rate": "0.24",
+      "peers": [
+        {
+          "name": "Peer A",
+          "levered_beta": "1.2",
+          "debt_to_equity": "0.5",
+          "tax_rate": "0.24"
+        },
+        {
+          "name": "Peer B",
+          "levered_beta": "0.9",
+          "debt_to_equity": "0.2",
+          "tax_rate": "0.3"
+        },
+        {
+          "name": "Peer C",
+          "levered_beta": "1.0",
+          "debt_to_equity": "0",
+          "tax_rate": "0.24"
+        }
+      ]
+    }
+  },
+  "maximal": {
+    "source": "tests/golden/coc.beta_peers/five-peers-median.yaml",
+    "input": {
+      "formula": "hamada",
+      "statistic": "median",
+      "target_debt_to_equity": "0.5",
+      "target_tax_rate": "0.24",
+      "peers": [
+        {
+          "name": "Peer A",
+          "levered_beta": "1.15",
+          "debt_to_equity": "0.40",
+          "tax_rate": "0.24"
+        },
+        {
+          "name": "Peer B",
+          "levered_beta": "0.95",
+          "debt_to_equity": "0.20",
+          "tax_rate": "0.25"
+        },
+        {
+          "name": "Peer C",
+          "levered_beta": "1.30",
+          "debt_to_equity": "0.75",
+          "tax_rate": "0.21"
+        },
+        {
+          "name": "Peer D",
+          "levered_beta": "1.05",
+          "debt_to_equity": "0.35",
+          "tax_rate": "0.24"
+        },
+        {
+          "name": "Peer E",
+          "levered_beta": "0.88",
+          "debt_to_equity": "0.10",
+          "tax_rate": "0.28"
+        }
+      ]
+    }
+  }
+}

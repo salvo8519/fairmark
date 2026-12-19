@@ -1,4 +1,4 @@
-"""Version ordering of scripts/release.py."""
+"""Version ordering and release checks of scripts/release.py."""
 
 from __future__ import annotations
 
@@ -70,3 +70,13 @@ def test_a_code_added_in_a_later_version_blocks_the_release() -> None:
 def test_the_catalogue_names_only_released_or_planned_versions() -> None:
     for entry in release.catalogue_entries():
         assert release.SEMVER.match(entry["added_in"]), entry
+
+
+def test_the_published_schema_history_is_fully_stamped(tmp_path: Path) -> None:
+    """ADR 0020 decision 3: after stamping, no version of the history is left unreleased."""
+    assert release.unstamped_schema_versions("9.9.9") == []
+    snap = release.load_script("schema_snapshots")
+    history = snap.schema_history()
+    del history["methods"]["tvm.npv"]["versions"]["1"]["introduced_in"]
+    snap.write_history(history, tmp_path)
+    assert release.unstamped_schema_versions("9.9.9", tmp_path) == ["tvm.npv/v1.json"]

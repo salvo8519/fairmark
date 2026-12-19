@@ -1,0 +1,20 @@
+{
+  "minimal": {
+    "source": "tests/golden/tv.limited_horizon/level-flow-ten-periods.yaml",
+    "input": {
+      "flow": "100",
+      "rate": "0.08",
+      "periods": 10
+    }
+  },
+  "maximal": {
+    "source": "tests/golden/tv.limited_horizon/growing-flow-with-residual.yaml",
+    "input": {
+      "flow": "100",
+      "rate": "0.10",
+      "periods": 5,
+      "growth": "0.02",
+      "residual_value": "500"
+    }
+  }
+}

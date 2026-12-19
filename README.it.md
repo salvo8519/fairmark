@@ -1,4 +1,4 @@
-<!-- i18n source: README.md source_hash: 92d1079e0543 -->
+<!-- i18n source: README.md source_hash: 2cf123fdb1f9 -->
 <div align="center">
 
 <a href="https://salvo8519.github.io/fairmark/it/">
@@ -15,7 +15,7 @@
 Il tuo agente legge i documenti e scrive il report. Fairmark fa i conti:<br/>
 in modo esatto, riproducibile, con ogni passaggio documentato.
 
-<sub><b>Stato:</b> alpha, verso la 0.1.0 (<a href="https://salvo8519.github.io/fairmark/project/roadmap/">avanzamento</a>, in inglese). <!-- generated:summary:start (scripts/gen_reference.py) -->44 metodi, 32 disponibili e 12 in anteprima<!-- generated:summary:end -->. La release alpha attuale su PyPI e crates.io è la 0.1.0-alpha.2; input e risultati possono
+<sub><b>Stato:</b> alpha, verso la 0.1.0 (<a href="https://salvo8519.github.io/fairmark/project/roadmap/">avanzamento</a>, in inglese). La release alpha attuale su PyPI e crates.io è la 0.1.0-alpha.2; input e risultati possono
 ancora cambiare prima della 0.1.0, e ogni cambiamento è riportato nelle note di rilascio. Un metodo è marcato <code>preview</code> finché le sue evidenze non sono complete.</sub>
 
 [![CI](https://github.com/salvo8519/fairmark/actions/workflows/ci.yml/badge.svg)](https://github.com/salvo8519/fairmark/actions/workflows/ci.yml)
@@ -184,60 +184,28 @@ il catalogo dei codici di errore e di avvertenza (`fairmark codes`, `fm.codes()`
 
 ## Metodi
 
-<!-- generated:methods:start (scripts/gen_reference.py) -->
+I metodi sono raggruppati per tema. Ogni metodo ha un identificativo stabile
+`<tema>.<nome>`, una versione, uno stato (disponibile o anteprima), casi di riferimento e una
+pagina di metodologia. La [pagina dei metodi](https://salvo8519.github.io/fairmark/it/methods/) elenca ogni metodo con il
+suo stato, e il [riferimento dei metodi](https://salvo8519.github.io/fairmark/it/reference/methods/) ogni input.
 
-| Metodo | Stato | Descrizione |
-| --- | --- | --- |
-| `dates.year_fraction` | Disponibile | Frazione d'anno (convenzione di calcolo dei giorni) |
-| `dates.schedule` | Anteprima | Schedule dei periodi |
-| `series.project` | Anteprima | Proiezione di una serie di valori su una timeline |
-| `rates.convert` | Disponibile | Conversione di un tasso tra convenzioni di capitalizzazione |
-| `rates.real_nominal` | Disponibile | Tassi reali e nominali (Fisher) |
-| `tvm.npv` | Disponibile | Valore attuale netto (VAN, NPV) |
-| `tvm.present_value` | Disponibile | Valore attuale con un tasso costante o variabile per periodo |
-| `tvm.xnpv` | Disponibile | Valore attuale netto di flussi datati (XNPV) |
-| `tvm.irr` | Disponibile | Tasso interno di rendimento (TIR, IRR) |
-| `tvm.xirr` | Disponibile | Tasso interno di rendimento di flussi datati (XIRR) |
-| `tvm.mirr` | Disponibile | Tasso interno di rendimento modificato (TIRM, MIRR) |
-| `tvm.annuity` | Disponibile | Rendita (costante o crescente, posticipata o anticipata) |
-| `tvm.perpetuity` | Disponibile | Rendita perpetua (costante o crescente) |
-| `tvm.future_value` | Disponibile | Valore futuro (montante) di un importo attuale e di pagamenti costanti |
-| `loans.instalment` | Disponibile | Rata di un finanziamento (rata costante, balloon facoltativo) |
-| `loans.number_of_instalments` | Disponibile | Numero delle rate di un finanziamento |
-| `loans.amortisation_schedule` | Disponibile | Piano di ammortamento (alla francese, all'italiana, bullet) |
-| `coc.cost_of_equity` | Disponibile | Costo del capitale proprio (CAPM con premi espliciti) |
-| `coc.beta_relever` | Disponibile | Unlevering e relevering del beta |
-| `coc.beta_peers` | Disponibile | Beta da società comparabili |
-| `coc.cost_of_debt` | Disponibile | Costo del debito |
-| `coc.wacc` | Disponibile | Costo medio ponderato del capitale (WACC) |
-| `tv.gordon` | Disponibile | Valore terminale, crescita costante (Gordon) |
-| `tv.value_driver` | Disponibile | Valore terminale, value driver (crescita dal reinvestimento) |
-| `tv.h_model` | Disponibile | Valore terminale, H-model (crescita in calo) |
-| `tv.exit_multiple` | Disponibile | Valore terminale, multiplo di uscita (exit multiple) |
-| `tv.limited_horizon` | Disponibile | Valore terminale, orizzonte finito |
-| `tv.normalised_income` | Disponibile | Valore terminale, reddito normalizzato capitalizzato |
-| `tv.liquidation` | Disponibile | Valore terminale, valore di liquidazione |
-| `tv.compare` | Disponibile | Valore terminale, confronto tra tecniche |
-| `dcf.fcff` | Anteprima | DCF, flusso di cassa operativo disponibile (FCFF) |
-| `dcf.fcfe` | Anteprima | DCF, flusso di cassa disponibile per gli azionisti (FCFE) |
-| `dcf.free_cash_flows` | Anteprima | Flussi di cassa disponibili (FCFF e FCFE) da EBIT, imposte, investimenti e capitale circolante |
-| `statements.reorganise` | Anteprima | Bilancio — riclassificazione in area operativa e finanziaria |
-| `ratios.profitability` | Anteprima | Indici di bilancio, redditività |
-| `ratios.capital_structure` | Anteprima | Indici di bilancio, struttura finanziaria |
-| `ratios.liquidity` | Anteprima | Indici di bilancio, liquidità |
-| `ratios.working_capital` | Anteprima | Indici di bilancio, capitale circolante |
-| `ratios.debt_service` | Anteprima | Indici di bilancio, servizio del debito |
-| `ratios.covenants` | Anteprima | Indici di bilancio, verifica dei covenant |
-| `analysis.goal_seek` | Disponibile | Ricerca obiettivo (goal seek) |
-| `analysis.sensitivity` | Disponibile | Tabella di sensitività |
-| `analysis.scenarios` | Disponibile | Analisi di scenario |
-| `analysis.tornado` | Disponibile | Tornado |
+| Tema | Che cosa copre |
+| --- | --- |
+| `dates.*` | Frazioni d'anno secondo le convenzioni ISDA e calendari dei periodi di maturazione |
+| `series.*` | Serie di valori proiettate su una sequenza temporale |
+| `rates.*` | Tassi convertiti tra convenzioni di capitalizzazione, tassi reali e nominali |
+| `tvm.*` | Valore finanziario del tempo: valori attuali e futuri, tassi di rendimento, rendite e rendite perpetue |
+| `loans.*` | Finanziamenti: rate, numero di rate e piani di ammortamento |
+| `coc.*` | Costo del capitale: costo del capitale proprio, beta, costo del debito e WACC |
+| `tv.*` | Valore terminale, con più tecniche e il loro confronto |
+| `dcf.*` | Flussi di cassa attualizzati su FCFF e FCFE, e la costruzione dei flussi di cassa liberi |
+| `statements.*` | Bilancio d'esercizio riclassificato in area operativa e finanziaria |
+| `ratios.*` | Indici: redditività, struttura finanziaria, liquidità, capitale circolante netto, servizio del debito e covenant |
+| `analysis.*` | Analisi su qualunque metodo: ricerca obiettivo (goal seek), tabelle di sensitività, analisi di scenario e grafico a tornado |
 
 Disponibile: verificato in modo indipendente, con evidenze registrate (specifica approvata, casi di riferimento con fonti, verifica numerica, revisione del codice). Anteprima: funziona ed è testato; alcune evidenze sono ancora da registrare. Regola: [stato dei metodi](https://salvo8519.github.io/fairmark/project/releases/#method-status) (in inglese).
 
 Le prossime funzionalità, con le loro issue e specifiche, sono nella [roadmap](https://salvo8519.github.io/fairmark/project/roadmap/), generata dal piano.
-
-<!-- generated:methods:end -->
 
 ## Architettura
 

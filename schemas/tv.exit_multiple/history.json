@@ -1,0 +1,20 @@
+{
+  "current": "2",
+  "format": 1,
+  "versions": {
+    "1": {
+      "file": "tv.exit_multiple/v1.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "output_file": "tv.exit_multiple/v1.output.json",
+      "output_sha256": "469935dd32d479c469393b0d0bcde9087b34ff9df40e772646055139a1dffb07",
+      "sha256": "e4f6aea3edc0a61954c0dfc6367c370a4d7b29dc660bf93c18dca2f09e4ddb30"
+    },
+    "2": {
+      "file": "tv.exit_multiple/v2.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "tv.exit_multiple/v2.output.json",
+      "output_sha256": "778114bede49122cc4881bb8245beb295bffcef6eda40d489247fe4336d9ba40",
+      "sha256": "8627b2ea53ebfcd800eecaf0e80ad1e4f5398ced95fe5d264063dbd4c6b66ece"
+    }
+  }
+}

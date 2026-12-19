@@ -1,0 +1,27 @@
+{
+  "current": "3",
+  "format": 1,
+  "versions": {
+    "1": {
+      "file": "tvm.mirr/v1.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "output_file": "tvm.mirr/v1.output.json",
+      "output_sha256": "fab6068020cd56c08b1e70a72c568881b5fda0cf50b2b72ff29bf227833b31e8",
+      "sha256": "1b5faf47afcc655c7a293ee225e7d567d6a203f2ddbe1b0f38c1a5f9bdb2e213"
+    },
+    "2": {
+      "file": "tvm.mirr/v2.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "tvm.mirr/v2.output.json",
+      "output_sha256": "92d0e8acf065270b0dd95751adc0d06a3f5e083849f43d71689598544f0969da",
+      "sha256": "6d3a6281216952f20b63b04f7ae7891a539821f4d9bfb3df41036a1ec1760c06"
+    },
+    "3": {
+      "file": "tvm.mirr/v3.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "tvm.mirr/v3.output.json",
+      "output_sha256": "1c11ba179ec54dc1f9ad28d81fe8c62d6f2c4f759bfe52bd44e878a78f62424b",
+      "sha256": "8b6cca2bb36cb90bf4e1c9474d12e54b74c022aa001f384423a5f50206528ba0"
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "current": "2",
+  "format": 1,
+  "versions": {
+    "1": {
+      "file": "coc.wacc/v1.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "output_file": "coc.wacc/v1.output.json",
+      "output_sha256": "043513b524f5059bddc6115387bbb57ecf591695f79dc442a35f2e03bb293b54",
+      "sha256": "ce65fc3cbe0a97dc6efbf1067951f7199df6365982bb43a164b62fd3ef8d3434"
+    },
+    "2": {
+      "file": "coc.wacc/v2.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "coc.wacc/v2.output.json",
+      "output_sha256": "a65330fa118fe90496b384163eabe31b04713f1d3cc700b15ac260eacfde4295",
+      "sha256": "4b262c01361dbc646e2f2a99d8840c36faf73b5035d131ed64044580725d8b2f"
+    }
+  }
+}

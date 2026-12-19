@@ -1,0 +1,30 @@
+{
+  "minimal": {
+    "source": "tests/golden/tvm.present_value/flat-rate-end.yaml",
+    "input": {
+      "cash_flows": [
+        "100",
+        "110",
+        "121"
+      ],
+      "rate": "0.10",
+      "timing": "end_of_period"
+    }
+  },
+  "maximal": {
+    "source": "tests/golden/tvm.present_value/curve-mid.yaml",
+    "input": {
+      "cash_flows": [
+        "100",
+        "100",
+        "100"
+      ],
+      "period_rates": [
+        "0.05",
+        "0.06",
+        "0.07"
+      ],
+      "timing": "mid_period"
+    }
+  }
+}

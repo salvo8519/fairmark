@@ -45,6 +45,7 @@ import json
 import re
 import subprocess
 import sys
+import tempfile
 from collections import Counter
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -52,7 +53,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from _common import ROOT, git
+from _common import ROOT, git, load_script
 
 OUT = Path("specs/0014-contract-window")
 SCHEMAS = Path("schemas")
@@ -262,9 +263,28 @@ def unit_of(description: str) -> tuple[str, str]:
     return "uncertain", "no unit stated"
 
 
+def schema_history(root: Path) -> dict[str, Json]:
+    """The schema history of the checkout at `root`, through `schema_history()` of
+    `scripts/schema_snapshots.py` (ADR 0020 decision 2)."""
+    history: dict[str, Json] = load_script("schema_snapshots").schema_history(root / SCHEMAS)
+    return history
+
+
+def base_schema_history(root: Path, base: str) -> dict[str, Json]:
+    """The schema history of the commit `base`, read in a temporary worktree of it, as the CI
+    step on the schema history reads the base branch (ADR 0020 decision 4)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        tree = Path(tmp) / "base"
+        git("worktree", "add", "--detach", str(tree), base, cwd=root)
+        try:
+            return schema_history(tree)
+        finally:
+            git("worktree", "remove", "--force", str(tree), cwd=root)
+
+
 def current_schemas(root: Path) -> dict[str, dict[str, Json]]:
-    """method -> {version, input, output}: the current snapshots of `schemas/index.json`."""
-    index = json.loads((root / SCHEMAS / "index.json").read_text(encoding="utf-8"))
+    """method -> {version, input, output}: the current snapshots of the schema history."""
+    index = schema_history(root)
     out = {}
     for method, entry in sorted(index["methods"].items()):
         version = entry["current"]
@@ -1454,7 +1474,7 @@ def version_findings(
 
 
 def window_findings(table: dict[str, tuple[str, str]], index: dict[str, Json]) -> list[str]:
-    """What the window left in `schemas/index.json` that must hold for good (AC21, gate).
+    """What the window left in the schema history that must hold for good (AC21, gate).
 
     Every method of the table of R30 keeps the snapshots of its version before and after the
     window, and is at its version after the window or a later one; the envelope likewise. Unlike
@@ -1465,7 +1485,7 @@ def window_findings(table: dict[str, tuple[str, str]], index: dict[str, Json]) -
     for name, (now, next_) in sorted(table.items()):
         entry = entries.get(name)
         if not isinstance(entry, dict):
-            found.append(f"{name}: in the table of R30, not in schemas/index.json")
+            found.append(f"{name}: in the table of R30, not in the schema history")
             continue
         known = set(entry["versions"])  # type: ignore[arg-type]
         missing = sorted({now, next_} - known)
@@ -1500,7 +1520,7 @@ def main(argv: list[str] | None = None) -> int:
         write(root, "golden-impact.json", dump(impact))
         write(root, "golden-impact.md", render_golden(impact))
     elif args.command == "window":
-        index = json.loads((root / "schemas" / "index.json").read_text(encoding="utf-8"))
+        index = schema_history(root)
         table = version_table((root / SPEC).read_text(encoding="utf-8"))
         found = window_findings(table, index)
         for line in found:
@@ -1509,8 +1529,8 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         print(f"contract window held: {len(table)} entries of R30 at or above their version")
     elif args.command == "versions":
-        before = json.loads(git("show", f"{args.base}:schemas/index.json", cwd=root))
-        after = json.loads((root / "schemas" / "index.json").read_text(encoding="utf-8"))
+        before = base_schema_history(root, args.base)
+        after = schema_history(root)
         table = version_table((root / SPEC).read_text(encoding="utf-8"))
         found = version_findings(table, before, after)
         for line in found:

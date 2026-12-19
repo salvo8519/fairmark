@@ -1,0 +1,4 @@
+# The golden cases of tests/golden/dcf.fcfe/ whose inputs are the tool examples of the method
+# (scripts/tool_examples.py). maximal is omitted when no larger input shows more fields.
+minimal: flows-only-single-cost-of-equity
+maximal: three-stage-cost-of-equity-per-period-bridge

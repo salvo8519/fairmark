@@ -157,6 +157,8 @@ FUTURE = re.compile(
 METHOD_ID = re.compile(
     r"`((?:dates|rates|tvm|loans|coc|dcf|tv|statements|ratios|analysis|series)\.[a-z_]+)`"
 )
+# A theme of methods written as `<theme>.*` (the README lists themes, ADR 0017 decision 6).
+THEME = re.compile(r"`([a-z]+)\.\*`")
 GENERATED = re.compile(r"<!-- generated:[a-z]+:start.*?<!-- generated:[a-z]+:end -->", re.S)
 # ADR 0018 decision 4: pages claim alignment with practice, never compliance with the law.
 # Fairmark computes, the analyst signs.
@@ -269,8 +271,9 @@ def every_page() -> list[Path]:
 
 
 # Status sentences that restate a number the registry or Cargo.toml holds. The count of
-# methods is best written through the generated summary block (scripts/gen_reference.py); a
-# count written by hand must agree with the registry. A sentence that names the current
+# methods is best written through the include of the generated summary
+# (.generated/reference/methods-summary.<lang>.md, scripts/gen_reference.py); a count written by
+# hand must agree with the registry. A sentence that names the current
 # release on an index (a line naming PyPI or crates.io with a pre-release version) must name
 # the version of Cargo.toml, in its Cargo or Python form: after a release, the line is
 # reported until it is rewritten.
@@ -285,6 +288,16 @@ PRE_RELEASE = re.compile(
 )
 
 
+def theme_problems(rel: str, lines: list[str], themes: set[str]) -> list[str]:
+    """Themes written as `<theme>.*` that no registered method belongs to."""
+    return [
+        f"{rel}:{number}: `{theme}.*` is not a theme of any method"
+        for number, line in enumerate(lines, 1)
+        for theme in THEME.findall(line)
+        if theme not in themes
+    ]
+
+
 def status_problems(
     rel: str, lines: list[str], counts: dict[str, int], versions: set[str]
 ) -> list[str]:
@@ -296,7 +309,7 @@ def status_problems(
                 if int(found) != counts[kind]:
                     problems.append(
                         f"{rel}:{number}: states {found} {kind} methods, the registry has "
-                        f"{counts[kind]}; write the generated summary block instead"
+                        f"{counts[kind]}; include the generated summary instead"
                     )
         if INDEX_NAMES.search(line):
             for version in PRE_RELEASE.findall(line):
@@ -360,6 +373,7 @@ def claims() -> int:
     import fairmark as fm  # needs the project environment
 
     known = {m["id"] for m in fm.methods()}
+    themes = {mid.split(".", 1)[0] for mid in known}
     states = [m["status"] for m in fm.methods()]
     counts = {
         "total": len(states),
@@ -388,6 +402,7 @@ def claims() -> int:
                     f"{rel}:{number}: '{found.group(0)}': claim alignment with practice, "
                     "never compliance with the law (ADR 0018)"
                 )
+        problems.extend(theme_problems(rel, lines, themes))
         problems.extend(status_problems(rel, lines, counts, versions))
         problems.extend(sources_problems(rel, lines))
         problems.extend(shown_output_problems(rel, lines))

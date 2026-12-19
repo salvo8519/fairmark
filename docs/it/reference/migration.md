@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: 75a340fad9fd
+source_hash: 86933224b51a
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -22,8 +22,10 @@ contenere, il modo in cui il risultato descrive sé stesso e la struttura di
 
 Gli snapshot pubblicati della 0.1.0-alpha.1 sono immutabili, quindi ogni metodo il cui schema di
 input o di output cambia riceve esattamente una nuova versione, e quella versione contiene tutte
-le modifiche della finestra. Gli snapshot precedenti restano in `schemas/`, elencati in
-`schemas/index.json`.
+le modifiche della finestra. Gli snapshot precedenti restano in `schemas/`, elencati nello
+storico degli schemi: in `schemas/index.json` del tag `v0.1.0-alpha.2` e, dalla release
+successiva, in `schema-history.json`, pubblicato sul sito della documentazione e con ogni
+release, nello stesso formato (ADR 0020). `schemas/index.json` non è più mantenuto su `main`.
 
 ## Versioni
 

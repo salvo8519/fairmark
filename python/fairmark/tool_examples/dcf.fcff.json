@@ -1,0 +1,91 @@
+{
+  "minimal": {
+    "source": "tests/golden/dcf.fcff/flows-only-single-wacc.yaml",
+    "input": {
+      "stages": [
+        {
+          "flows": [
+            "120",
+            "135",
+            "150",
+            "160",
+            "170"
+          ]
+        }
+      ],
+      "wacc": "0.09"
+    }
+  },
+  "maximal": {
+    "source": "tests/golden/dcf.fcff/bridge-every-line.yaml",
+    "input": {
+      "stages": [
+        {
+          "periods": 4,
+          "projection": "given",
+          "flows": [
+            "250",
+            "270",
+            "285",
+            "300"
+          ]
+        }
+      ],
+      "cash_flow_terms": "nominal",
+      "discount_rate_terms": "nominal",
+      "wacc": "0.09",
+      "timing": "end_of_period",
+      "terminal": {
+        "tv.gordon": {
+          "growth": "0.02",
+          "first_flow": "last_flow_grown"
+        }
+      },
+      "net_financial_position": {
+        "gross_debt": "900",
+        "cash": "150",
+        "other_items": [
+          {
+            "name": "lease liabilities",
+            "amount": "120"
+          },
+          {
+            "name": "derivative assets",
+            "amount": "-20"
+          }
+        ]
+      },
+      "non_operating_assets": [
+        {
+          "label": "Land held for sale",
+          "value": "80"
+        },
+        {
+          "label": "Investment in an associate",
+          "value": "45.5"
+        }
+      ],
+      "debt_like_items": [
+        {
+          "label": "Unfunded pension obligation",
+          "value": "95",
+          "measurement_basis": "present_value",
+          "basis_note": "obligation net of plan assets, after tax"
+        },
+        {
+          "label": "Environmental remediation provision",
+          "value": "32.25",
+          "measurement_basis": "other",
+          "basis_note": "best estimate of the settlement amount, undiscounted"
+        }
+      ],
+      "non_controlling_interests": [
+        {
+          "label": "30% of Subsidiary A",
+          "value": "210",
+          "measurement_basis": "fair_value"
+        }
+      ]
+    }
+  }
+}

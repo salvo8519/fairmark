@@ -1,0 +1,32 @@
+{
+  "current": "4",
+  "format": 1,
+  "versions": {
+    "1": {
+      "file": "tvm.xirr/v1.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "sha256": "f80b3afb66fbf2c2edc21d4943e718edd5b7e43e502d0ebea3449a7fd44c9e2f"
+    },
+    "2": {
+      "file": "tvm.xirr/v2.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "output_file": "tvm.xirr/v2.output.json",
+      "output_sha256": "21551ae88463e8ba669cf4616324be644edf8b65cfc83c89679a2f61c7395634",
+      "sha256": "4e14a92ad6c9df03f57a1449b8e9230d03f3f1435a695cdf9389bbce45f408f4"
+    },
+    "3": {
+      "file": "tvm.xirr/v3.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "tvm.xirr/v3.output.json",
+      "output_sha256": "cd1cc92cbe4c7a4a81f2a26896b610a81accc1ca3c1a3f1f19209fa73d91693a",
+      "sha256": "0648fe322ca005a90926cfe386b1d3be81e1201b0d24e309e0b9c19302dd0f00"
+    },
+    "4": {
+      "file": "tvm.xirr/v4.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "tvm.xirr/v4.output.json",
+      "output_sha256": "125a5f8f1061fbad0cd80618e8c34c45db7eaa893884ef7dd2235fb22e358236",
+      "sha256": "5b18cb324b5c9a810394da2905ee8b7a2b1156313cc6d4ef888f8b1a2f8b9b22"
+    }
+  }
+}

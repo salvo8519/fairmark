@@ -1,0 +1,28 @@
+{
+  "minimal": {
+    "source": "tests/golden/loans.amortisation_schedule/french-annual.yaml",
+    "input": {
+      "principal": "200000",
+      "rate": "0.08",
+      "compounding": "annual",
+      "payment_frequency": "annual",
+      "number_of_instalments": 10,
+      "timing": "ordinary",
+      "amortisation_type": "french"
+    }
+  },
+  "maximal": {
+    "source": "tests/golden/loans.amortisation_schedule/french-grace-balloon.yaml",
+    "input": {
+      "principal": "100000",
+      "rate": "0.048",
+      "compounding": "monthly",
+      "payment_frequency": "monthly",
+      "number_of_instalments": 60,
+      "timing": "ordinary",
+      "amortisation_type": "french",
+      "principal_grace_periods": 2,
+      "balloon_amount": "20000"
+    }
+  }
+}

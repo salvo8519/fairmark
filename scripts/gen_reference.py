@@ -1,19 +1,24 @@
 """Generate the methods reference (English and Italian) from the engine registry.
 
-    python scripts/gen_reference.py           # write the generated pages and blocks
-    python scripts/gen_reference.py --check   # fail if any is stale (CI)
+    python scripts/gen_reference.py   # write the generated pages to .generated/reference/
 
-Writes docs/<lang>/reference/methods.md, the status block of docs/<lang>/methods/index.md,
-the methods table of README.md and README.it.md, and the count of methods by status in the
-READMEs and on the site home of each language. Field descriptions come from the Rust
-doc comments (English) in both editions; the status of each method comes from the registry
-(ADR 0012). The Italian README shows the Italian method titles of i18n/method_titles/it.yaml;
-both modes fail when that file misses a registered method or lists an unknown id.
+Run by `scripts/docs.py` before every documentation build (ADR 0020 decision 5); the files are
+never committed. Committed pages include them with one line each:
+
+- `docs/<lang>/reference/methods.md`: `methods.<lang>.md`, the methods reference;
+- `docs/<lang>/methods/index.md`: `methods-status.<lang>.md`, the methods grouped by status;
+- `docs/<lang>/index.md`: `methods-summary.<lang>.md`, the count of methods by status.
+
+The strict documentation build (`uv run just docs`, part of `uv run just check`) fails when an
+included file is missing, so a stale page cannot be published. Field descriptions come from the
+Rust doc comments (English) in both editions; the status of each method comes from the registry
+(ADR 0012). The title of each method is the English title of the registry, and in the Italian
+reference its Italian title from i18n/method_titles/it.yaml; the run fails when that file misses
+a registered method or lists an unknown id.
 """
 
 from __future__ import annotations
 
-import argparse
 import json
 import sys
 import tomllib
@@ -87,14 +92,16 @@ def render(lang: str) -> str:
         *t["intro"],
         "",
     ]
+    titles = load_titles(lang)
     for m in fm.methods():
         schema = fm.tools._inline(fm.input_schema(m["id"]))
         required = set(schema.get("required", []))
         lines += [
             f"## `{m['id']}`",
             "",
-            f"**{m['title']}** · {t['version']} {m['version']} · {t['status']} "
-            f"{t['states'][m['status']]} · {t['tool']} `{fm.tools.tool_name(m['id'])}`",
+            f"**{titles.get(m['id'], m['title'])}** · {t['version']} {m['version']} · "
+            f"{t['status']} {t['states'][m['status']]} · "
+            f"{t['tool']} `{fm.tools.tool_name(m['id'])}`",
             "",
             m["description"],
             "",
@@ -113,34 +120,7 @@ def render(lang: str) -> str:
 SITE_URL = tomllib.loads((ROOT / "zensical.toml").read_text(encoding="utf-8"))["project"][
     "site_url"
 ]  # English site: project pages are English only
-ROADMAP_URL = f"{SITE_URL}project/roadmap/"
 STATUS_URL = f"{SITE_URL}project/releases/#method-status"
-README = {
-    "en": {
-        "file": "README.md",
-        "head": "| Method | Status | Description |",
-        "status": {"available": "Available", "preview": "Preview"},
-        "legend": "Available: verified independently, with recorded evidence (spec approved,"
-        " golden cases with sources, numerical audit, code review). Preview: works and is"
-        " tested; some evidence is still to be recorded."
-        f" Rule: [method status]({STATUS_URL}).",
-        "next": "What comes next, with its issues and specifications, is in the "
-        f"[roadmap]({ROADMAP_URL}), generated from the plan.",
-    },
-    "it": {
-        "file": "README.it.md",
-        "head": "| Metodo | Stato | Descrizione |",
-        "status": {"available": "Disponibile", "preview": "Anteprima"},
-        "legend": "Disponibile: verificato in modo indipendente, con evidenze registrate"
-        " (specifica approvata, casi di riferimento con fonti, verifica numerica, revisione del"
-        " codice). Anteprima: funziona ed è testato; alcune evidenze sono ancora da registrare."
-        f" Regola: [stato dei metodi]({STATUS_URL}) (in inglese).",
-        "next": "Le prossime funzionalità, con le loro issue e specifiche, sono nella "
-        f"[roadmap]({ROADMAP_URL}), generata dal piano.",
-    },
-}
-README_START = "<!-- generated:methods:start (scripts/gen_reference.py) -->"
-README_END = "<!-- generated:methods:end -->"
 # Method titles in languages other than English; English titles come from the registry.
 TITLES_DIR = ROOT / "i18n" / "method_titles"
 
@@ -168,25 +148,6 @@ def title_problems(ids: list[str], titles: dict[Any, Any], lang: str) -> list[st
     return problems
 
 
-def readme_block(lang: str) -> str:
-    t = README[lang]
-    titles = load_titles(lang)
-    rows = [t["head"], "| --- | --- | --- |"]
-    for m in fm.methods():
-        state = t["status"][m["status"]]
-        title = titles.get(m["id"], m["title"])
-        rows.append(f"| `{m['id']}` | {state} | {title} |")
-    return "\n".join([README_START, "", *rows, "", t["legend"], "", t["next"], "", README_END])
-
-
-def readme_with_block(lang: str) -> tuple[Path, str]:
-    path = ROOT / README[lang]["file"]
-    text = path.read_text(encoding="utf-8")
-    head, rest = text.split(README_START, 1)
-    tail = rest.split(README_END, 1)[1]
-    return path, head + readme_block(lang) + tail
-
-
 INDEX = {
     "en": {
         "intro": "Status of each method, as the engine registry reports it to `fm.methods()`,"
@@ -203,11 +164,9 @@ INDEX = {
         "status": {"available": "Disponibile", "preview": "Anteprima"},
     },
 }
-INDEX_START = "<!-- generated:status:start (scripts/gen_reference.py) -->"
-INDEX_END = "<!-- generated:status:end -->"
 
 
-def index_block(lang: str) -> str:
+def status_block(lang: str) -> str:
     """Methods grouped by status, for the methods index of one language."""
     t = INDEX[lang]
     rows = [t["head"], "| --- | --- |"]
@@ -215,101 +174,50 @@ def index_block(lang: str) -> str:
         ids = [f"`{m['id']}`" for m in fm.methods() if m["status"] == state]
         if ids:
             rows.append(f"| {t['status'][state]} | {', '.join(ids)} |")
-    return "\n".join([INDEX_START, "", t["intro"], "", *rows, "", INDEX_END])
-
-
-def index_with_block(lang: str) -> tuple[Path, str]:
-    path = ROOT / "docs" / lang / "methods" / "index.md"
-    text = path.read_text(encoding="utf-8")
-    head, rest = text.split(INDEX_START, 1)
-    tail = rest.split(INDEX_END, 1)[1]
-    return path, head + index_block(lang) + tail
+    return "\n".join([t["intro"], "", *rows]) + "\n"
 
 
 SUMMARY = {
-    "en": "{total} methods, {available} available and {preview} in preview",
-    "it": "{total} metodi, {available} disponibili e {preview} in anteprima",
-}
-SUMMARY_START = "<!-- generated:summary:start (scripts/gen_reference.py) -->"
-SUMMARY_END = "<!-- generated:summary:end -->"
-# Pages that state the size of the catalogue, by language: the count is read from the registry,
-# never written by hand, so a promotion or a new method cannot leave it stale.
-SUMMARY_PAGES = {
-    "en": ["README.md", "docs/en/index.md"],
-    "it": ["README.it.md", "docs/it/index.md"],
+    "en": "{total} methods, {available} available and {preview} in preview.",
+    "it": "{total} metodi, {available} disponibili e {preview} in anteprima.",
 }
 
 
 def summary_text(lang: str) -> str:
-    """The count of methods by status, in one line of the given language."""
+    """The count of methods by status, in one sentence of the given language: read from the
+    registry, never written by hand, so a promotion or a new method cannot leave it stale."""
     states = [m["status"] for m in fm.methods()]
-    return SUMMARY[lang].format(
-        total=len(states), available=states.count("available"), preview=states.count("preview")
+    return (
+        SUMMARY[lang].format(
+            total=len(states), available=states.count("available"), preview=states.count("preview")
+        )
+        + "\n"
     )
 
 
-def with_summary(text: str, lang: str) -> str:
-    """Every summary block of a page, rewritten with the current count."""
-    out, rest = "", text
-    while SUMMARY_START in rest:
-        head, tail = rest.split(SUMMARY_START, 1)
-        if SUMMARY_END not in tail:
-            sys.exit(f"summary block without its end marker: {SUMMARY_END}")
-        tail = tail.split(SUMMARY_END, 1)[1]
-        out += head + SUMMARY_START + summary_text(lang) + SUMMARY_END
-        rest = tail
-    return out + rest
+OUT = ROOT / ".generated" / "reference"
 
 
-def summary_blocks() -> list[tuple[Path, str]]:
-    blocks = []
-    for lang, pages in SUMMARY_PAGES.items():
-        for rel in pages:
-            path = ROOT / rel
-            text = path.read_text(encoding="utf-8")
-            if SUMMARY_START not in text:
-                sys.exit(f"{rel}: no summary block ({SUMMARY_START})")
-            blocks.append((path, with_summary(text, lang)))
-    return blocks
+def pages(lang: str) -> dict[str, str]:
+    """File name below `.generated/reference/` -> content, for one language."""
+    return {
+        f"methods.{lang}.md": render(lang),
+        f"methods-status.{lang}.md": status_block(lang),
+        f"methods-summary.{lang}.md": summary_text(lang),
+    }
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--check", action="store_true")
-    args = parser.parse_args()
+def main(out: Path = OUT) -> None:
     ids = [m["id"] for m in fm.methods()]
     problems = [
-        p for lang in README if lang != "en" for p in title_problems(ids, load_titles(lang), lang)
+        p for lang in TEXT if lang != "en" for p in title_problems(ids, load_titles(lang), lang)
     ]
     if problems:
         sys.exit("Method titles out of step with the registry:\n  " + "\n  ".join(problems))
-    stale = []
+    out.mkdir(parents=True, exist_ok=True)
     for lang in TEXT:
-        out = ROOT / "docs" / lang / "reference" / "methods.md"
-        content = render(lang)
-        if args.check:
-            if not out.exists() or out.read_text(encoding="utf-8") != content:
-                stale.append(str(out.relative_to(ROOT)))
-        else:
-            out.parent.mkdir(parents=True, exist_ok=True)
-            out.write_text(content, encoding="utf-8")
-    blocks = [readme_with_block(lang) for lang in README]
-    blocks += [index_with_block(lang) for lang in INDEX]
-    for path, content in blocks:
-        if args.check:
-            if path.read_text(encoding="utf-8") != content:
-                stale.append(str(path.relative_to(ROOT)))
-        else:
-            path.write_text(content, encoding="utf-8", newline="\n")
-    # After the methods tables: the README carries both, so the summary reads the file written.
-    for path, content in summary_blocks():
-        if args.check:
-            if path.read_text(encoding="utf-8") != content:
-                stale.append(str(path.relative_to(ROOT)))
-        else:
-            path.write_text(content, encoding="utf-8", newline="\n")
-    if stale:
-        sys.exit(f"Stale generated reference: {stale}. Run: uv run just generate")
+        for name, content in pages(lang).items():
+            (out / name).write_text(content, encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":

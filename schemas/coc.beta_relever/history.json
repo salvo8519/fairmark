@@ -1,0 +1,20 @@
+{
+  "current": "2",
+  "format": 1,
+  "versions": {
+    "1": {
+      "file": "coc.beta_relever/v1.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "output_file": "coc.beta_relever/v1.output.json",
+      "output_sha256": "e8df6716e8663f4590b3fbacad5a759ddd1e23c0ff6d9c8ab967cd567e166e3d",
+      "sha256": "f650a8cfc9d2d8783df954e4d2fd59ef6d3b3ecb1d4b3acc2211929fac83038c"
+    },
+    "2": {
+      "file": "coc.beta_relever/v2.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "coc.beta_relever/v2.output.json",
+      "output_sha256": "5c64a08237321dfe228218e8f4cb8b513b9f665cbd54b8f7585eedc72285c162",
+      "sha256": "a50c238794a9240b228921b699197cc2681433363081660003f4066588ad3205"
+    }
+  }
+}

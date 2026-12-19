@@ -1,0 +1,23 @@
+{
+  "minimal": {
+    "source": "tests/golden/tv.h_model/declining-growth.yaml",
+    "input": {
+      "last_flow": "100",
+      "short_term_growth": "0.10",
+      "long_term_growth": "0.03",
+      "half_life": "5",
+      "rate": "0.09"
+    }
+  },
+  "maximal": {
+    "source": "tests/golden/tv.h_model/fractional-half-life.yaml",
+    "input": {
+      "last_flow": "100",
+      "short_term_growth": "0.08",
+      "long_term_growth": "0.02",
+      "half_life": "2.5",
+      "rate": "0.075",
+      "growth_cap": "0.025"
+    }
+  }
+}

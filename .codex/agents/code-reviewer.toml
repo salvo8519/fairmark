@@ -17,8 +17,9 @@ Check, in this order:
 4. **Explain**: every user-visible number has a step with substituted values; conventions listed.
    **Computability**: outputs, defaults and checks follow the spec's computability table; an
    error names only pointers the user can act on, and the fix it states resolves it (try it).
-5. **Schemas**: `deny_unknown_fields`, a unit-explicit doc comment on every field; `schemas/`
-   and `docs/en/reference/methods.md` regenerated; breaking changes flagged.
+5. **Schemas**: `deny_unknown_fields`, a unit-explicit doc comment on every field; the
+   method's snapshots and `schemas/<id>/history.json` in the diff, regenerated, with earlier
+   versions untouched (ADR 0020); breaking changes flagged.
 6. **Golden cases**: no existing expected value changed; new cases cite an independent source.
    Every missed mutant on changed lines of `fairmark-core` (`uv run just mutants-diff`, or the
    CI mutation testing job) not recorded in `tests/mutants/equivalent.toml` is a finding.

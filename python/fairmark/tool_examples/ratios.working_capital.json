@@ -1,0 +1,37 @@
+{
+  "minimal": {
+    "source": "tests/golden/ratios.working_capital/dso-only.yaml",
+    "input": {
+      "balances": "closing",
+      "day_basis": "365",
+      "income_statement": {
+        "revenue": "5000"
+      },
+      "closing": {
+        "trade_receivables": "1200"
+      }
+    }
+  },
+  "maximal": {
+    "source": "tests/golden/ratios.working_capital/average-360.yaml",
+    "input": {
+      "balances": "average",
+      "day_basis": "360",
+      "income_statement": {
+        "revenue": "5000",
+        "cost_of_sales": "3000",
+        "purchases": "2800"
+      },
+      "closing": {
+        "trade_receivables": "1200",
+        "inventories": "600",
+        "trade_payables": "700"
+      },
+      "opening": {
+        "trade_receivables": "1000",
+        "inventories": "500",
+        "trade_payables": "650"
+      }
+    }
+  }
+}

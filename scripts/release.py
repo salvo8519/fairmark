@@ -9,7 +9,8 @@ open work instead of requiring it.
 
 Checks: the version is valid and newer than the last tag; the required milestones are
 complete; there are release notes to publish (fragments in changes/); the roadmap, the
-translations and the generated files are current; every available method meets the promotion
+translations and the generated files are current; the schema history to publish has every
+version stamped with a release; every available method meets the promotion
 rule and none is available on legacy grounds (ADR 0012); online: main is green, no open pull
 request carries `numerical-change`, and the roadmap agrees with GitHub. Exit 1 when any check fails.
 """
@@ -23,7 +24,7 @@ import sys
 from pathlib import Path
 
 import yaml
-from _common import REPO, ROOT, GhApiError, gh_api, git, load_roadmap
+from _common import REPO, ROOT, GhApiError, gh_api, git, load_roadmap, load_script
 
 SEMVER = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:-((?:alpha|beta|rc)\.\d+))?\Z")
 
@@ -53,6 +54,17 @@ def codes_added_later(version: str, entries: list[dict[str, str]]) -> list[str]:
     """The codes of the catalogue whose ``added_in`` is a later version than ``version``: a
     release must name the version that ships each code (SPEC-0014 decision P6)."""
     return [f"{e['code']} ({e['added_in']})" for e in entries if key(e["added_in"]) > key(version)]
+
+
+def unstamped_schema_versions(version: str, schemas: Path | None = None) -> list[str]:
+    """The schema versions the release would publish still as unreleased: the history of
+    `schemas` (this checkout's by default) stamped with `version` in memory, as
+    `version.py bump` stamps it (ADR 0020 decision 3)."""
+    snap = load_script("schema_snapshots")
+    history = snap.schema_history(schemas)
+    snap.stamp(history, version)
+    left: list[str] = snap.unreleased(history)
+    return left
 
 
 def catalogue_entries() -> list[dict[str, str]]:
@@ -115,6 +127,13 @@ def ready(version: str, offline: bool) -> int:
     ]:
         ok, last_line = run(sys.executable, *cmd[1:])
         record(ok, f"{label}" + ("" if ok else f": {last_line}"))
+
+    unstamped = unstamped_schema_versions(version)
+    record(
+        not unstamped,
+        "every schema version is stamped with a release"
+        + (f": {', '.join(unstamped)} (introduced_in is not a release)" if unstamped else ""),
+    )
 
     later = codes_added_later(version, catalogue_entries())
     record(

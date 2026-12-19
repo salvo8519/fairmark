@@ -221,7 +221,7 @@ def test_the_window_holds_after_later_bumps() -> None:
     index["envelope"] = {"current": "1", "versions": {"1": {}}}
     del index["methods"]["dates.schedule"]
     found = cw.window_findings(table, index)
-    assert "dates.schedule: in the table of R30, not in schemas/index.json" in found
+    assert "dates.schedule: in the table of R30, not in the schema history" in found
     assert "envelope: version 1, below 2 of the window" in found
 
 
