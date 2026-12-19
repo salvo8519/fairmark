@@ -1,0 +1,124 @@
+"""SPEC-0005 R34, AC17, AC24: amendment H changes no existing result of `statements.reorganise`.
+
+Every golden case of the method that exists on `origin/main` before amendment H, and every
+seeded call of `test_reference_statements.py` (which gives none of the new inputs), is run and
+reduced to what an existing input may not change: the value, the checks, the outputs not
+computed, the defaults applied, the warnings, the conventions (less the two lines R34 allows to
+change: the C17-bis convention of R28 and the payables convention of R27) and, for a refusal,
+the error report (code, pointers, reason, fix, missing inputs, for every error). The digest of
+each is compared with the digest recorded from the engine of `main` before any code of the
+amendment existed (`fixtures/statements_regression_base.json`, written by this file with
+`--write` on 2026-12-19 from commit 553af43, whose engine equals `origin/main`).
+
+A difference here is a numerical or contract change: work stops and the change goes through the
+numerical-change path (plan.md, "Review tier and audit"). The fixture is never rewritten to make
+this test pass.
+
+The message and the accepted values (`expected`) of a refusal are not compared: an additive
+input lists its new field or value among those accepted, by construction (R34).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+from golden_yaml import load_case
+from test_reference_statements import RNG, call, version_3
+
+import fairmark as fm
+
+ROOT = Path(__file__).resolve().parents[2]
+GOLDEN = ROOT / "tests" / "golden" / "statements.reorganise"
+BASE = Path(__file__).with_name("fixtures") / "statements_regression_base.json"
+SEEDS = range(400)
+# R34: the two lines of `explain.conventions` that may change for an existing input.
+CHANGED_CONVENTIONS = ("C17-bis is a net amount", "payables to group companies")
+REPORT_FIELDS = ("code", "pointer", "pointers", "reason", "fix", "missing_any_of")
+
+
+def canonical(data: Any) -> str:
+    return json.dumps(data, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+
+
+def digest(data: Any) -> str:
+    return hashlib.sha256(canonical(data).encode()).hexdigest()
+
+
+def outcome(sent: dict[str, Any]) -> dict[str, Any]:
+    """What an existing input may not change, for one call."""
+    try:
+        raw = fm.run_json("statements.reorganise", sent)
+    except fm.FairmarkError as e:
+        errors = [{k: err.get(k) for k in REPORT_FIELDS} for err in e.report["errors"]]
+        return {"error": {k: e.report.get(k) for k in REPORT_FIELDS}, "errors": errors}
+    conventions = [
+        c for c in raw["explain"]["conventions"] if not c.startswith(CHANGED_CONVENTIONS)
+    ]
+    return {
+        "value": raw["value"],
+        "checks": raw["diagnostics"]["checks"],
+        "not_computed": raw["diagnostics"]["not_computed"],
+        "warnings": raw["diagnostics"]["warnings"],
+        "defaults_applied": raw["meta"]["defaults_applied"],
+        "conventions": conventions,
+    }
+
+
+def seeded(seed: int) -> dict[str, Any]:
+    RNG.seed(20261108 + seed)
+    sent, _ = version_3(call())
+    return sent
+
+
+def write() -> None:
+    """Records the base: run once, on the engine of `main`, before the code of amendment H."""
+    golden = {p.name: digest(outcome(load_case(p)["input"])) for p in sorted(GOLDEN.glob("*.yaml"))}
+    calls = {}
+    for seed in SEEDS:
+        sent = seeded(seed)
+        calls[str(seed)] = {"input": digest(sent), "outcome": digest(outcome(sent))}
+    BASE.parent.mkdir(exist_ok=True)
+    BASE.write_text(
+        json.dumps({"golden": golden, "seeded": calls}, indent=1, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+
+
+@pytest.fixture(scope="module")
+def recorded() -> dict[str, Any]:
+    return json.loads(BASE.read_text(encoding="utf-8"))
+
+
+def test_every_golden_case_of_main_is_recorded(recorded: dict[str, Any]) -> None:
+    assert len(recorded["golden"]) >= 172
+    for name in recorded["golden"]:
+        assert (GOLDEN / name).is_file(), f"{name}: a golden case of main is gone"
+
+
+def test_no_golden_case_of_main_changes(recorded: dict[str, Any]) -> None:
+    changed = [
+        name
+        for name, expected in recorded["golden"].items()
+        if digest(outcome(load_case(GOLDEN / name)["input"])) != expected
+    ]
+    assert changed == [], f"R34: results of existing golden inputs changed: {changed}"
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_no_seeded_reference_call_changes(seed: int, recorded: dict[str, Any]) -> None:
+    sent = seeded(seed)
+    entry = recorded["seeded"][str(seed)]
+    # The generator itself must not drift, or the comparison would prove nothing.
+    assert digest(sent) == entry["input"], (
+        "the seeded generator changed: the base no longer applies"
+    )
+    assert digest(outcome(sent)) == entry["outcome"], f"R34: seed {seed} gives another result"
+
+
+if __name__ == "__main__" and sys.argv[1:] == ["--write"]:
+    write()

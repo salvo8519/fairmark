@@ -24,6 +24,11 @@ The outputs feed other methods unchanged: ``sources.net_financial_position.posit
 ``fm.dcf.free_cash_flows``; ``revenue``, ``ebitda`` (with ``ebitda_definition``) and
 ``net_income`` to ``fm.ratios.profitability``; ``profit_before_financing_and_taxes`` and
 ``interest_and_other_financial_charges`` to ``fm.ratios.debt_service``.
+
+On request (``net_financial_position_views=["esma"]``), each statutory year also gives
+``sources.net_financial_position.esma_view``: the ESMA table of net financial indebtedness
+(lines A to M) with its reconciliation with the functional net financial position. It is a
+disclosure view only: the functional net financial position stays the one other methods take.
 """
 
 from __future__ import annotations
@@ -40,6 +45,7 @@ def reorganise(
     adjustments: Sequence[Mapping[str, Any]] | None = None,
     *,
     amounts_unit: str | None = None,
+    net_financial_position_views: Sequence[str] | None = None,
     number_format: str | None = None,
 ) -> Result:
     """Reorganise one or more financial years (``statements.reorganise``).
@@ -59,8 +65,10 @@ def reorganise(
     ``kind``, ``date`` (the year's), ``label``, ``reason``, the fields of the kind and
     ``amount`` (a ``lease`` gives its seven amounts instead); a year with no entry has no such
     adjustment. ``amounts_unit``: ``units``, ``thousands`` or ``millions``, echoed in the
-    result and never applied to a number. No value is defaulted here beyond the engine's own
-    defaults, listed in ``result.meta["defaults_applied"]``.
+    result and never applied to a number. ``net_financial_position_views``: ``["esma"]`` adds
+    the ESMA view of each year beside the functional net financial position (not given: the
+    functional view only). No value is defaulted here beyond the engine's own defaults, listed
+    in ``result.meta["defaults_applied"]``.
 
     Examples:
         >>> r = reorganise(
@@ -91,6 +99,16 @@ def reorganise(
         ...     "personnel_costs": "250"}}}])
         >>> r.years[0]["income_statement"]["ebitda"]
         Decimal('150')
+        >>> r = reorganise(
+        ...     [{"label": "2024", "statutory": {"balance_sheet": {
+        ...         "financial_fixed_assets": "0", "current_financial_assets": "60000",
+        ...         "cash": "240000", "payables": {
+        ...             "financial_debt": {"total": "900000", "beyond_one_year": "550000"},
+        ...             "shareholder_loans": "0"}}}}],
+        ...     net_financial_position_views=["esma"])
+        >>> esma = r.years[0]["balance_sheet"]["sources"]["net_financial_position"]["esma_view"]
+        >>> esma["liquidity"], esma["total_financial_indebtedness"]
+        (Decimal('300000'), Decimal('600000'))
     """
     payload: dict[str, Any] = {"years": [dict(y) for y in years]}
     if treatments is not None:
@@ -99,4 +117,6 @@ def reorganise(
         payload["adjustments"] = [dict(a) for a in adjustments]
     if amounts_unit is not None:
         payload["amounts_unit"] = amounts_unit
+    if net_financial_position_views is not None:
+        payload["net_financial_position_views"] = list(net_financial_position_views)
     return run("statements.reorganise", payload, number_format=number_format)

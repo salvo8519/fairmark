@@ -6,7 +6,9 @@ use std::collections::BTreeMap;
 
 use rust_decimal::Decimal;
 
-use super::input::{Maturing, StatutoryBalanceSheet, StatutoryIncomeStatement};
+use super::input::{
+    Counterparty, Maturing, Payables, StatutoryBalanceSheet, StatutoryIncomeStatement,
+};
 use super::partial::Partial;
 use crate::error::{FairmarkError, Reconciliation, Result};
 use crate::num;
@@ -553,6 +555,23 @@ pub(crate) fn balance_sheet(
         item("provisions/total", prov.total).side("provisions B"),
         FIX_PART,
     )?;
+    group_payables(c, &payables, &p)?;
+    if bs
+        .hedging_derivative_assets_within_current_financial_assets
+        .is_some()
+    {
+        c.at_most(
+            HEDGING,
+            item(
+                HEDGING,
+                bs.hedging_derivative_assets_within_current_financial_assets,
+            )
+            .side("hedging derivative assets within C.III"),
+            item("current_financial_assets", bs.current_financial_assets)
+                .side("current financial assets C.III"),
+            FIX_PART,
+        )?;
+    }
     c.equal(
         "profit_for_the_year",
         item(
@@ -568,6 +587,44 @@ pub(crate) fn balance_sheet(
         "the profit of equity A.IX and item 21 of the income statement are the same amount: \
          correct the one that differs from the filing",
     )
+}
+
+/// The id of the relation of R36 and the field it checks, listed only for a year that gives it.
+pub(crate) const HEDGING: &str = "hedging_derivative_assets_within_current_financial_assets";
+
+/// R25: each line of payables to group companies given is within payables D, recorded as
+/// `payables_to_group_companies_within_payables` only for a year that gives a line (R34).
+fn group_payables(c: &mut Checks, payables: &Payables, p: &dyn Fn(&str) -> String) -> Result<()> {
+    const RELATION: &str = "payables_to_group_companies_within_payables";
+    let lines: Vec<(Counterparty, Decimal)> = Counterparty::ALL
+        .iter()
+        .filter_map(|k| k.line(payables).map(|v| (*k, v)))
+        .collect();
+    if lines.is_empty() {
+        return Ok(());
+    }
+    let total = Side::new("payables D", vec![p("payables/total")], payables.total);
+    let mut status = CheckStatus::NotChecked;
+    for (k, v) in &lines {
+        let line = Side::new(
+            format!("payables to group companies {}", k.reference()),
+            vec![p(&format!("payables/{}", k.key()))],
+            Some(*v),
+        );
+        if let Some(t) = payables.total {
+            if *v > t {
+                return Err(c.error(&line, *v, &total, t, FIX_PART)?);
+            }
+            status = CheckStatus::Reconciled;
+        }
+    }
+    let mut pointers: Vec<String> = lines
+        .iter()
+        .map(|(k, _)| p(&format!("payables/{}", k.key())))
+        .collect();
+    pointers.push(p("payables/total"));
+    c.map.insert(RELATION, Check { status, pointers });
+    Ok(())
 }
 
 /// The keys of the Roman numerals of equity, in the order of art. 2424.
@@ -824,5 +881,107 @@ pub(crate) fn income_statement(
         .side("item 21"),
         net.side("profit before tax − item 20"),
         FIX_TOTAL,
-    )
+    )?;
+    exchange_parts(c, is, base).map(|_| ())
+}
+
+/// The id of the relation of R35, listed only for a year that gives a part.
+pub(crate) const EXCHANGE_PARTS: &str = "exchange_gains_and_losses_of_which";
+
+/// The exchange gains and losses of C17-bis (R35), as known for the year.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum ExchangeParts {
+    /// No part given.
+    None,
+    /// One part given without C17-bis or the other part: not used; its pointer.
+    Alone(String),
+    /// Both parts known: given, or one derived from C17-bis and the other (its field and value).
+    Known {
+        gains: Decimal,
+        losses: Decimal,
+        derived: Option<(&'static str, Decimal)>,
+    },
+}
+
+/// R35: C17-bis = exchange gains − exchange losses, checked when all three are given
+/// (`FM-E026` on a difference) and recorded as `exchange_gains_and_losses_of_which` for a year
+/// that gives a part; with two given the third is derived, and a derived part below zero is
+/// `FM-E026`. Every caller reads the parts through this function, so the check and the
+/// computation agree.
+pub(crate) fn exchange_parts(
+    c: &mut Checks,
+    is: &StatutoryIncomeStatement,
+    base: &str,
+) -> Result<ExchangeParts> {
+    let p = |k: &str| format!("{base}/{k}");
+    let (gains, losses, net) = (
+        is.exchange_gains,
+        is.exchange_losses,
+        is.exchange_gains_and_losses,
+    );
+    if gains.is_none() && losses.is_none() {
+        return Ok(ExchangeParts::None);
+    }
+    let parts = Read::sum(&[
+        (1, &Read::item(p("exchange_gains"), gains)),
+        (-1, &Read::item(p("exchange_losses"), losses)),
+    ])?;
+    c.equal(
+        EXCHANGE_PARTS,
+        Read::item(p("exchange_gains_and_losses"), net).side("C17-bis"),
+        parts.side("exchange gains − exchange losses"),
+        "C17-bis is the exchange gains less the exchange losses (R35): correct the amount that \
+         differs from the notes, or leave out a part",
+    )?;
+    let derived = match (gains, losses, net) {
+        (Some(g), Some(l), _) => {
+            return Ok(ExchangeParts::Known {
+                gains: g,
+                losses: l,
+                derived: None,
+            })
+        }
+        (Some(g), None, Some(n)) => (
+            "exchange_losses",
+            num::sub(g, n)?,
+            [p("exchange_gains"), p("exchange_gains_and_losses")],
+        ),
+        (None, Some(l), Some(n)) => (
+            "exchange_gains",
+            num::add(n, l)?,
+            [p("exchange_gains_and_losses"), p("exchange_losses")],
+        ),
+        (Some(_), None, None) => return Ok(ExchangeParts::Alone(p("exchange_gains"))),
+        (None, Some(_), None) | (None, None, _) => {
+            return Ok(ExchangeParts::Alone(p("exchange_losses")))
+        }
+    };
+    let (field, value, read) = derived;
+    if value.is_sign_negative() && !value.is_zero() {
+        return Err(c.error(
+            &Side::new(
+                format!(
+                    "{} derived from the two amounts given",
+                    field.replace('_', " ")
+                ),
+                read.to_vec(),
+                Some(value),
+            ),
+            value,
+            &Side::new("zero", Vec::new(), Some(Decimal::ZERO)),
+            Decimal::ZERO,
+            "exchange gains and exchange losses are zero or more (R35): correct C17-bis or the \
+             part given",
+        )?);
+    }
+    let (g, l) = if field == "exchange_losses" {
+        (gains.unwrap_or_default(), value)
+    } else {
+        (value, losses.unwrap_or_default())
+    };
+    Ok(ExchangeParts::Known {
+        gains: g,
+        losses: l,
+        derived: Some((field, value)),
+    })
 }

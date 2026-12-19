@@ -390,6 +390,176 @@
         }
       ]
     },
+    "EsmaReconciliation": {
+      "description": "From the functional net financial position to line M of the ESMA table (R32):\n`start` + Σ `lines` = `end`, exactly.",
+      "properties": {
+        "end": {
+          "description": "Line M, in currency units, signed.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "lines": {
+          "description": "Every item that one view counts and the other does not, each only when not zero, in the\norder: operating cash, financial fixed assets, financial receivables beyond one year,\nhedging derivative assets within C.III.",
+          "items": {
+            "$ref": "#/$defs/EsmaReconciliationLine"
+          },
+          "type": "array"
+        },
+        "start": {
+          "description": "The functional net financial position (`total`), in currency units, signed.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "start",
+        "lines",
+        "end"
+      ],
+      "type": "object"
+    },
+    "EsmaReconciliationLine": {
+      "description": "One reconciling item (R32).",
+      "properties": {
+        "amount": {
+          "description": "Amount added to the functional total, in currency units, signed.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "label": {
+          "description": "What the item is and why it differs.",
+          "type": "string"
+        },
+        "source_pointer": {
+          "description": "JSON pointer of the input it comes from: an aggregate, or the amount of an adjustment\n(`/adjustments/<k>/amount`).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "source_pointer",
+        "amount"
+      ],
+      "type": "object"
+    },
+    "EsmaView": {
+      "description": "The ESMA table of net financial indebtedness of a statutory year (SPEC-0005 R30 to R33,\nAppendix D): each line in currency units, signed as in the table (assets and debts positive\nwithin their lines; indebtedness positive for net debt); null when not computed, with the\nline listed in `diagnostics.not_computed`.",
+      "properties": {
+        "cash": {
+          "description": "A, cash: C.IV in full, operating cash included, in currency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cash_equivalents": {
+          "description": "B, cash equivalents: zero, the statutory layout presents them within C.IV and C.III, in\ncurrency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "current_financial_indebtedness": {
+          "description": "G = E + F, current financial indebtedness: the current parts of financial debt,\nintercompany financing and lease liabilities, in currency units; E and F are not\nseparable (`not_separable`).",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "liquidity": {
+          "description": "D, liquidity: A + B + C, in currency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "net_current_financial_indebtedness": {
+          "description": "H, net current financial indebtedness: G − D, in currency units, signed.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "non_current_financial_debt_and_debt_instruments": {
+          "description": "I + J, non-current financial debt and debt instruments: the non-current parts of the\nitems of G, in currency units; I and J are not separable (`not_separable`).",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "non_current_financial_indebtedness": {
+          "description": "L, non-current financial indebtedness: I + J + K, in currency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "non_current_trade_and_other_payables": {
+          "description": "K, non-current trade and other payables: the `non_current_trade_payables` entries, in\ncurrency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "not_separable": {
+          "description": "The lines the statutory aggregates cannot separate, reported as their sums.",
+          "items": {
+            "$ref": "#/$defs/NotSeparable"
+          },
+          "type": "array"
+        },
+        "other_current_financial_assets": {
+          "description": "C, other current financial assets: C.III less its non-operating parts and less the\nhedging derivative assets given, plus financial receivables within one year, in\ncurrency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reconciliation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EsmaReconciliation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "From the functional total to M (R32); null when a side is not computed."
+        },
+        "total_financial_indebtedness": {
+          "description": "M, total financial indebtedness: H + L (or, with a maturity split missing, every item of\nG and L whole less D), in currency units, signed, positive for net debt.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "cash",
+        "cash_equivalents",
+        "other_current_financial_assets",
+        "liquidity",
+        "current_financial_indebtedness",
+        "net_current_financial_indebtedness",
+        "non_current_financial_debt_and_debt_instruments",
+        "non_current_trade_and_other_payables",
+        "non_current_financial_indebtedness",
+        "total_financial_indebtedness",
+        "not_separable",
+        "reconciliation"
+      ],
+      "type": "object"
+    },
     "Form": {
       "description": "The form a year was given in (R6: every output states its form).",
       "oneOf": [
@@ -724,6 +894,17 @@
             "null"
           ]
         },
+        "esma_view": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EsmaView"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The ESMA table of net financial indebtedness (ESMA32-382-1138, guideline 39, lines A to\nM), present only when `net_financial_position_views` asks for `esma` (R29, R30); null for\na reclassified year, which has no composition (R31). Never fed to another method."
+        },
         "non_current": {
           "description": "Part due beyond one year, in currency units, signed.",
           "pattern": "^-?\\d+(\\.\\d+)?$",
@@ -820,6 +1001,34 @@
       "required": [
         "name",
         "amount"
+      ],
+      "type": "object"
+    },
+    "NotSeparable": {
+      "description": "Lines of the ESMA table reported as their sum (R30, Open question 5).",
+      "properties": {
+        "esma_lines": {
+          "description": "The lines, for example `[\"E\", \"F\"]`.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "reason": {
+          "description": "Why the statutory aggregates cannot separate them.",
+          "type": "string"
+        },
+        "reported_in": {
+          "description": "The field of `esma_view` that holds their sum.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "esma_lines",
+        "reported_in",
+        "reason"
       ],
       "type": "object"
     },

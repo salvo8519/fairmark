@@ -175,6 +175,28 @@ pub(crate) fn total(
     Ok(result)
 }
 
+/// A reconciliation (R19, R32): `terms` (the start first, then its lines) against `end`.
+/// `None` when a side is missing; the internal defect `FM-E012` (`defect`) when both are known
+/// and differ, which the computation rules out; otherwise the step with every term
+/// substituted, and the end.
+pub(crate) fn reconcile(
+    ex: &mut Explain,
+    label: &str,
+    terms: &[(Sign, &str, &Partial)],
+    end: &Partial,
+    defect: &'static str,
+) -> Result<Option<Decimal>> {
+    let signed: Vec<(Sign, &Partial)> = terms.iter().map(|(s, _, p)| (*s, *p)).collect();
+    let (Some(sum), Some(e)) = (Partial::sum(&signed)?.value(), end.value()) else {
+        return Ok(None);
+    };
+    if sum != e {
+        return Err(crate::error::FairmarkError::Internal(defect));
+    }
+    total(ex, label, terms)?;
+    Ok(Some(e))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

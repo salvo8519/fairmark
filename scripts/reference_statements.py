@@ -19,7 +19,13 @@ Independence from the engine, by construction:
 - current and non-current amounts are built from the statutory maturity splits item by item;
 - the income statement keeps one counter per aggregate for what remains after the adjustments
   and builds each layer of Appendix B.2 from those counters; its reconciliations with A - B are
-  built from the statutory items, and checked against the layers.
+  built from the statutory items, and checked against the layers;
+- amendment H (R25 to R36, Appendix D) is written from the spec only, before the engine code:
+  the intercompany financing is one more entry of the list of moved amounts, checked against
+  a counter per line of payables D; the signed C17-bis part is checked against counters of the
+  exchange gains and losses, or of C17-bis by sign and size; the ESMA view is summed line by
+  line from the statutory items again, and its reconciliation with the functional total is
+  built from the adjustments and treatments, then checked against line M.
 
 The reference returns the outputs as a nested dictionary with the same JSON pointers as the
 engine, so a golden case can be written from `pointers(result)`.
@@ -320,6 +326,23 @@ FFA_PERMITTED = ["operating", "non_operating", "financial_asset"]
 SL_PERMITTED = ["financial_debt", "quasi_equity"]
 DERIV_PERMITTED = ["financial_liability", "operating_provision"]
 
+# ---------------------------------------------------------------- amendment H (R25 to R36)
+# R25, R26: the "of which" lines of payables D to group companies, by counterparty.
+GROUP_LINES = {
+    "subsidiaries": "to_subsidiaries",
+    "associates": "to_associates",
+    "parents": "to_parents",
+    "sister_companies": "to_sister_companies",
+}
+MATURITIES = ("within_one_year", "beyond_one_year")
+# R36: hedging derivative assets presented within C.III.
+HEDGING = "hedging_derivative_assets_within_current_financial_assets"
+# R29: the views of the net financial position besides the functional one.
+VIEWS = ("esma",)
+C17_BIS = "exchange_gains_and_losses"
+GROUP_CHECK = "payables_to_group_companies_within_payables"
+INTERCOMPANY_CHECK = "intercompany_financing_within_group_payables"
+
 
 @dataclass
 class Share:
@@ -605,8 +628,21 @@ def validate(inp: dict[str, Any]) -> None:
                     ):
                         # A quasi-equity part is outside the net financial position: no maturity.
                         raise RefError("FM-E001", "beyond_one_year on a quasi_equity part")
+    views = inp.get("net_financial_position_views") or []
+    for j, view in enumerate(views):
+        # R29: one known view, at most once.
+        if view not in VIEWS:
+            raise RefError("FM-E001", f"/net_financial_position_views/{j} enum")
+        if view in views[:j]:
+            raise RefError("FM-E001", f"/net_financial_position_views/{j} duplicate")
     for k, adj in enumerate(inp.get("adjustments") or []):
         kind = adj["kind"]
+        if kind == "intercompany_financing":
+            # R26: the counterparty names a line of R25; the maturity is required.
+            if adj.get("counterparty") not in GROUP_LINES:
+                raise RefError("FM-E001", f"/adjustments/{k}/counterparty")
+            if adj.get("maturity") not in MATURITIES:
+                raise RefError("FM-E001", f"/adjustments/{k}/maturity")
         # R17: D18 and D19 are fixed in the investing result; no adjustment moves them.
         if kind == "non_recurring" and adj["aggregate"] not in NON_RECURRING_SOURCES:
             raise RefError("FM-E001", f"/adjustments/{k}/aggregate")
@@ -625,7 +661,9 @@ def validate(inp: dict[str, Any]) -> None:
             if a is None:
                 continue
             values = list(a.values()) if kind == "lease" else [a]
-            if any(dec(v) < 0 for v in values):
+            # R28: the part of C17-bis moved by a non-recurring adjustment is signed.
+            signed = kind == "non_recurring" and adj["aggregate"] == C17_BIS
+            if not signed and any(dec(v) < 0 for v in values):
                 raise RefError("FM-E001", f"/adjustments/{k}/amounts/{i} negative")
             if "reclassified" in years[i]:
                 raise RefError("FM-E001", f"/adjustments/{k}/amounts/{i} on reclassified")
@@ -796,6 +834,18 @@ def balance_sheet_checks(bs: dict[str, Any], inc: dict[str, Any], base: str) -> 
         opt(eq, "profit_or_loss_for_the_year"),
         opt(inc, "profit_or_loss_for_the_year"),
     )
+    # R25: each line of payables to group companies given is within payables D; listed only for
+    # a year that gives one (R34).
+    lines = [key for key in GROUP_LINES.values() if key in pay]
+    if lines:
+        status = "reconciled"
+        for key in lines:
+            check_at_most(c, GROUP_CHECK, opt(pay, key), opt(pay, "total"))
+            status = "not_checked" if c[GROUP_CHECK] == "not_checked" else status
+        c[GROUP_CHECK] = status
+    # R36: hedging derivative assets within C.III; listed only for a year that gives them.
+    if HEDGING in bs:
+        check_at_most(c, HEDGING, opt(bs, HEDGING), opt(bs, "current_financial_assets"))
     return c
 
 
@@ -878,6 +928,33 @@ def income_statement_checks(inc: dict[str, Any], c: dict[str, str]) -> None:
         opt(inc, "profit_or_loss_for_the_year"),
         total((1, pbt), (-1, opt(inc, "income_taxes"))),
     )
+    # R35: C17-bis = exchange gains - exchange losses, listed only for a year that gives a part;
+    # with two of the three given, the third is derived and cannot be negative.
+    if "exchange_gains" in inc or "exchange_losses" in inc:
+        gains, losses, net = (
+            opt(inc, "exchange_gains"),
+            opt(inc, "exchange_losses"),
+            opt(inc, C17_BIS),
+        )
+        check(c, "exchange_gains_and_losses_of_which", net, total((1, gains), (-1, losses)))
+        exchange_parts(inc)
+
+
+def exchange_parts(inc: dict[str, Any]) -> tuple[D, D] | None:
+    """R35: the exchange gains and losses of C17-bis, given or derived from the two others;
+    None when fewer than two of the three are given. A derived part below zero is FM-E026."""
+    gains, losses, net = (
+        dec(inc[k]) if k in inc else None for k in ("exchange_gains", "exchange_losses", C17_BIS)
+    )
+    if gains is None and losses is not None and net is not None:
+        gains = net + losses
+    elif losses is None and gains is not None and net is not None:
+        losses = gains - net
+    if gains is None or losses is None:
+        return None
+    if gains < 0 or losses < 0:
+        raise e026("exchange_gains_and_losses_of_which")
+    return gains, losses
 
 
 # ---------------------------------------------------------------- statutory balance sheet
@@ -907,6 +984,7 @@ SOURCE_OF = {
     "tax_instalments": "payables_remainder",
     "non_current_trade_payables": "payables_remainder",
     "dividends_declared": "equity",
+    "intercompany_financing": "payables_remainder",
 }
 
 
@@ -1014,12 +1092,17 @@ def statutory_balance_sheet(inp: dict[str, Any], i: int) -> dict[str, Any]:
     )
     permits.update(p)
 
+    # R36: the hedging derivative assets within C.III are their own component of the net
+    # financial position; what remains of C.III for the adjustments excludes them.
+    hedging = known(dec(bs[HEDGING])) if HEDGING in bs else None
+    c3_rest = c3 if hedging is None else total((1, c3), (-1, hedging))
+
     # Adjustments of Appendix C, in the order given.
     remaining: dict[str, Amt] = {
         "intangible_assets": b1,
         "tangible_assets": b2,
         "receivables": total((1, c2), (-1, known(a_within))),
-        "current_financial_assets": c3,
+        "current_financial_assets": c3_rest,
         "cash": c4,
         "accruals": plus(e_sep, known(e_within)),
         "payables_remainder": total((1, pay), (-1, fd), (-1, sl), (-1, known(e_within))),
@@ -1043,6 +1126,10 @@ def statutory_balance_sheet(inp: dict[str, Any], i: int) -> dict[str, Any]:
 
     moved: list[Moved] = []
     leases: list[tuple[int, str, dict[str, D], Amt]] = []
+    # R26: what remains of each line of payables to group companies, and whether every entry of
+    # the year was checked against its line.
+    group_left: dict[str, D] = {}
+    group_checked: list[bool] = []
     for k, adj in enumerate(inp.get("adjustments") or []):
         amount = adj["amounts"][i]
         if amount is None:
@@ -1097,6 +1184,17 @@ def statutory_balance_sheet(inp: dict[str, Any], i: int) -> dict[str, Any]:
                 adj.get("aggregate"),
             )
         )
+        if kind == "intercompany_financing":
+            line = GROUP_LINES[adj["counterparty"]]
+            given = get(bs, "payables", line)
+            group_checked.append(given is not None)
+            if given is not None:
+                left = group_left.setdefault(line, dec(given))
+                if a > left and a != 0:
+                    raise e026(INTERCOMPANY_CHECK)
+                group_left[line] = left - a
+    if group_checked:
+        checks[INTERCOMPANY_CHECK] = "reconciled" if all(group_checked) else "not_checked"
 
     def moved_of(kind: str) -> list[Moved]:
         return [m for m in moved if m.kind == kind]
@@ -1202,6 +1300,18 @@ def statutory_balance_sheet(inp: dict[str, Any], i: int) -> dict[str, Any]:
             known(ZERO),
         )
     )
+    if hedging is not None:
+        neg_h = total((-1, hedging))
+        other.append(("Hedging derivative assets within C.III", neg_h))
+        comps.append(
+            (
+                "Hedging derivative assets within C.III",
+                f"{base}/{HEDGING}",
+                neg_h,
+                neg_h,
+                known(ZERO),
+            )
+        )
     for m in moved_of("financial_receivable"):
         neg = total((-1, m.amount))
         other.append((m.label, neg))
@@ -1253,7 +1363,24 @@ def statutory_balance_sheet(inp: dict[str, Any], i: int) -> dict[str, Any]:
         elif e.kind == "non_current_trade_payables":
             other.append((e.label, e.amount))
             comps.append((e.label, f"/adjustments/{index}", e.amount, known(ZERO), e.amount))
-    gross = plus(fd, dest_sum(sls, "financial_debt"), *(known(lz[2]["liability"]) for lz in leases))
+        elif e.kind == "intercompany_financing":
+            # R26, R27: gross debt with its maturity, sourced at the amount of the entry.
+            within = e.maturity == "within_one_year"
+            comps.append(
+                (
+                    e.label,
+                    f"/adjustments/{index}/amounts/{i}",
+                    e.amount,
+                    e.amount if within else known(ZERO),
+                    known(ZERO) if within else e.amount,
+                )
+            )
+    gross = plus(
+        fd,
+        dest_sum(sls, "financial_debt"),
+        *(known(lz[2]["liability"]) for lz in leases),
+        *(m.amount for m in moved_of("intercompany_financing")),
+    )
     nfp_total = plus(*(c[2] for c in comps))
     nfp_cur = plus(*(c[3] for c in comps))
     nfp_ncur = plus(*(c[4] for c in comps))
@@ -1366,7 +1493,192 @@ def statutory_balance_sheet(inp: dict[str, Any], i: int) -> dict[str, Any]:
         },
         "excess_cash": cash_nfp,
     }
+    if "esma" in (inp.get("net_financial_position_views") or []):
+        balance_sheet["sources"]["net_financial_position"]["esma_view"] = esma_view(
+            inp,
+            i,
+            Statutory(c4, c3_rest, moved, leases, fd, fd_b, sl, sls, dshares, ffa, hedging),
+            nfp_total,
+            base,
+        )
     return finish(balance_sheet, cnc, checks, permits, i)
+
+
+# ---------------------------------------------------------------- ESMA view (R29 to R33, R36)
+# Lines of ESMA32-382-1138, guideline 39 (Appendix D), by output field.
+A, B, C, D_LINE = "cash", "cash_equivalents", "other_current_financial_assets", "liquidity"
+G, H_LINE = "current_financial_indebtedness", "net_current_financial_indebtedness"
+IJ = "non_current_financial_debt_and_debt_instruments"
+K, L, M = (
+    "non_current_trade_and_other_payables",
+    "non_current_financial_indebtedness",
+    "total_financial_indebtedness",
+)
+RECONCILIATION = "reconciliation"
+# R30, Open question 6: an item whose placement is not verified is never placed; the lines it
+# could enter, and the reconciliation, are not applicable for a year where it is not zero.
+UNVERIFIED_REACH = {
+    "derivative liabilities": {IJ, L, M, RECONCILIATION},
+    "accrued interest": {G, H_LINE, M, RECONCILIATION},
+    "shareholder loans": {G, H_LINE, IJ, L, M, RECONCILIATION},
+    "tax instalments": {K, L, M, RECONCILIATION},
+}
+NOT_APPLICABLE = Amt(None, frozenset())
+NOT_SEPARABLE = [
+    {
+        "esma_lines": ["E", "F"],
+        "reported_in": G,
+        "reason": "the statutory payables D.4 and D.5 do not separate the current portion of "
+        "non-current debt (F) from current financial debt (E)",
+    },
+    {
+        "esma_lines": ["I", "J"],
+        "reported_in": IJ,
+        "reason": "bonds (D.1, D.2) are within financial_debt with bank and other loans (D.4, "
+        "D.5): debt instruments (J) are not separable from non-current financial debt (I)",
+    },
+]
+
+
+@dataclass
+class Statutory:
+    """What the functional view of a statutory year computed, read again by the ESMA view."""
+
+    cash: Amt
+    current_financial_assets: Amt
+    moved: list[Moved]
+    leases: list[tuple[int, str, dict[str, D], Amt]]
+    financial_debt: Amt
+    financial_debt_beyond: Amt
+    shareholder_loans: Amt
+    loan_shares: list[Share]
+    derivative_shares: list[Share]
+    financial_fixed_asset_shares: list[Share]
+    hedging: Amt | None
+
+
+def esma_view(
+    inp: dict[str, Any], i: int, f: Statutory, functional: Amt, base: str
+) -> dict[str, Any]:
+    """Appendix D: the lines A to M from the statutory items, and the reconciliation of R32."""
+
+    def of(kind: str, maturity: str | None = None) -> list[Moved]:
+        return [m for m in f.moved if m.kind == kind and maturity in (None, m.maturity)]
+
+    def given_not_zero(kind: str) -> bool:
+        return any(
+            adj["kind"] == kind and adj["amounts"][i] is not None and dec(adj["amounts"][i]) != 0
+            for adj in inp.get("adjustments") or []
+        )
+
+    derivatives = [s.amount for s in f.derivative_shares if s.dest == "financial_liability"]
+    unverified = {
+        "derivative liabilities": any(a.known and a.value != 0 for a in derivatives),
+        "accrued interest": given_not_zero("accrued_interest"),
+        "shareholder loans": f.shareholder_loans.known and f.shareholder_loans.value != 0,
+        "tax instalments": given_not_zero("tax_instalments"),
+    }
+    # A treatment still missing keeps the derivative liabilities missing: the lines wait (R31).
+    waiting = [a for a in derivatives if not a.known]
+
+    def line(name: str, amount: Amt) -> Amt:
+        hit = [u for u, given in unverified.items() if given and name in UNVERIFIED_REACH[u]]
+        return NOT_APPLICABLE if hit else amount
+
+    ic_within = [m.amount for m in of("intercompany_financing", "within_one_year")]
+    ic_beyond = [m.amount for m in of("intercompany_financing", "beyond_one_year")]
+    lease_current = [known(la["liability_current"]) for _, _, la, _ in f.leases]
+    lease_beyond = [known(la["liability"] - la["liability_current"]) for _, _, la, _ in f.leases]
+    trade = [m.amount for m in of("non_current_trade_payables")]
+    a = f.cash
+    c = plus(
+        f.current_financial_assets,
+        *(m.amount for m in of("financial_receivable", "within_one_year")),
+    )
+    d = plus(a, known(ZERO), c)
+    g = plus(
+        total((1, f.financial_debt), (-1, f.financial_debt_beyond)), *ic_within, *lease_current
+    )
+    ij = plus(f.financial_debt_beyond, *ic_beyond, *lease_beyond, *waiting)
+    k = plus(*trade)
+    h = total((1, g), (-1, d))
+    l_ = plus(ij, k)
+    if h.known and l_.known:
+        m_ = plus(h, l_)
+    else:
+        # R30: with a maturity split missing, M is every item of G and L whole, less D.
+        whole = [m.amount for m in of("intercompany_financing")]
+        whole += [known(la["liability"]) for _, _, la, _ in f.leases]
+        m_ = total((1, plus(f.financial_debt, *whole, *trade, *waiting)), (-1, d))
+    lines = {
+        A: a,
+        B: known(ZERO),
+        C: c,
+        D_LINE: d,
+        G: line(G, g),
+        H_LINE: line(H_LINE, h),
+        IJ: line(IJ, ij),
+        K: line(K, k),
+        L: line(L, l_),
+        M: line(M, m_),
+    }
+    # R32: from the functional total to M, each reconciling item when not zero.
+    items: list[tuple[str, str, Amt]] = []
+    for mv in of("operating_cash"):
+        items.append(
+            (
+                f"{mv.label}: operating cash, in ESMA line A",
+                f"/adjustments/{mv.index}/amounts/{i}",
+                total((-1, mv.amount)),
+            )
+        )
+    for s in f.financial_fixed_asset_shares:
+        if s.dest == "financial_asset":
+            items.append(
+                (
+                    f"{s.label}, outside the ESMA table",
+                    f"{base}/financial_fixed_assets",
+                    s.amount,
+                )
+            )
+    for mv in of("financial_receivable", "beyond_one_year"):
+        items.append(
+            (
+                f"{mv.label}: non-current financial receivable, outside the ESMA table",
+                f"/adjustments/{mv.index}/amounts/{i}",
+                mv.amount,
+            )
+        )
+    if f.hedging is not None:
+        items.append(
+            (
+                "Hedging derivative assets within C.III, outside ESMA line C",
+                f"{base}/{HEDGING}",
+                f.hedging,
+            )
+        )
+    items = [it for it in items if not (it[2].known and it[2].value == 0)]
+    recon: Any
+    if line(RECONCILIATION, known(ZERO)) is NOT_APPLICABLE:
+        recon = NOT_APPLICABLE
+    else:
+        summed = plus(functional, *(amt for *_, amt in items))
+        if summed.known and lines[M].known:
+            if summed.value != lines[M].value:
+                raise RefError("FM-E012", "ESMA reconciliation")
+            recon = obj(
+                {
+                    "start": functional.value,
+                    "lines": [
+                        {"label": lb, "source": src, "amount": amt.value} for lb, src, amt in items
+                    ],
+                    "end": lines[M].value,
+                },
+                lines[M],
+            )
+        else:
+            recon = obj(None, plus(summed, lines[M]))
+    return {**lines, "not_separable": NOT_SEPARABLE, RECONCILIATION: recon}
 
 
 def loan_split_maturities(checks: dict[str, str], override: Any, node_beyond: Any) -> None:
@@ -1662,6 +1974,29 @@ def statutory_income_statement(inp: dict[str, Any], i: int) -> tuple[dict[str, A
         remaining[key] = known(rem.value - a)
         return known(a)
 
+    # R28, R35: what remains of the exchange gains and losses, when both are known.
+    parts = exchange_parts(inc)
+    exchange_left = None if parts is None else {"gains": parts[0], "losses": parts[1]}
+
+    def take_exchange(a: D) -> Amt:
+        """A signed part of C17-bis: within what remains of the exchange gains (positive) or
+        losses (negative) when they are known (R35), otherwise zero or with the sign of what
+        remains of C17-bis and at most its size (R28); FM-E026 otherwise."""
+        rem = remaining[C17_BIS]
+        if exchange_left is not None:
+            side = "gains" if a > 0 else "losses"
+            if abs(a) > exchange_left[side]:
+                raise e026("adjustment_within_exchange_part")
+            exchange_left[side] -= abs(a)
+        elif rem.known and a != 0:
+            r = rem.value
+            if r == 0 or (a > 0) != (r > 0) or abs(a) > abs(r):
+                raise e026("adjustment_within_source")
+        if not rem.known:
+            return rem
+        remaining[C17_BIS] = known(rem.value - a)
+        return known(a)
+
     investing: list[tuple[int, str, str, Amt]] = []
     non_recurring: list[tuple[int, str, str, Amt]] = []
     leases: list[tuple[int, str, Amt, D, D]] = []
@@ -1676,6 +2011,8 @@ def statutory_income_statement(inp: dict[str, Any], i: int) -> tuple[dict[str, A
             investing.append(
                 (k, adj["label"], adj["aggregate"], take(adj["aggregate"], dec(amount)))
             )
+        elif kind == "non_recurring" and adj["aggregate"] == C17_BIS:
+            non_recurring.append((k, adj["label"], C17_BIS, take_exchange(dec(amount))))
         elif kind == "non_recurring":
             non_recurring.append(
                 (k, adj["label"], adj["aggregate"], take(adj["aggregate"], dec(amount)))
@@ -2178,6 +2515,12 @@ def reclassified_balance_sheet(inp: dict[str, Any], i: int) -> dict[str, Any]:
                 "current": cur,
                 "non_current": ncur,
                 "composition": Lst(None, statutory),
+                # R31: the ESMA view needs the composition, which a reclassified year lacks.
+                **(
+                    {"esma_view": NOT_APPLICABLE}
+                    if "esma" in (inp.get("net_financial_position_views") or [])
+                    else {}
+                ),
             },
             "debt_like_items": dl,
             "debt_like_items_total": dl.amount,
@@ -2271,8 +2614,249 @@ def _self_test() -> None:
         raise AssertionError("a float must be refused")
 
 
+def example_company() -> dict[str, Any]:
+    """The company of the methodology page (spec.md, "Acceptance criteria of amendment H"): one
+    statutory year, B.III non-operating, shareholder loans financial debt, derivative liabilities
+    financial; functional net financial position 710000, invested capital 1460000."""
+    return {
+        "years": [
+            {
+                "label": "2024",
+                "statutory": {
+                    "balance_sheet": {
+                        "subscribed_capital_unpaid": "0",
+                        "intangible_assets": {"total": "120000"},
+                        "tangible_assets": {"total": "900000"},
+                        "financial_fixed_assets": "150000",
+                        "inventories": "400000",
+                        "receivables": {"total": "950000", "beyond_one_year": "50000"},
+                        "current_financial_assets": "60000",
+                        "cash": "240000",
+                        "prepayments_and_accrued_income": {"total": "30000"},
+                        "equity": {"total": "900000"},
+                        "provisions": {
+                            "total": "70000",
+                            "of_which_derivative_liabilities": "10000",
+                        },
+                        "employee_severance_indemnity": {"total": "180000"},
+                        "payables": {
+                            "total": "1650000",
+                            "beyond_one_year": "600000",
+                            "financial_debt": {"total": "900000", "beyond_one_year": "550000"},
+                            "shareholder_loans": {"total": "100000", "beyond_one_year": "50000"},
+                            "trade": "500000",
+                        },
+                        "accruals_and_deferred_income": {"total": "50000"},
+                    },
+                    "income_statement": {
+                        "revenue": "5000000",
+                        "change_in_product_inventories": "40000",
+                        "own_work_capitalised": "10000",
+                        "other_revenue_and_income": "50000",
+                        "purchases": "2200000",
+                        "services": "1244000",
+                        "use_of_third_party_assets": "150000",
+                        "personnel_costs": "1000000",
+                        "depreciation_and_write_downs": {
+                            "depreciation_and_amortisation": "180000",
+                            "write_downs_of_fixed_assets": "20000",
+                            "write_downs_of_receivables": "15000",
+                        },
+                        "change_in_raw_material_inventories": "-30000",
+                        "provisions_for_risks": "10000",
+                        "other_provisions": "5000",
+                        "other_operating_expenses": "40000",
+                        "income_from_equity_investments": "12000",
+                        "other_financial_income": "3000",
+                        "interest_and_other_financial_charges": "60000",
+                        "exchange_gains_and_losses": "-1000",
+                        "revaluations_of_financial_assets": "2000",
+                        "write_downs_of_financial_assets": "8000",
+                        "income_taxes": "64000",
+                        "profit_or_loss_for_the_year": "150000",
+                    },
+                },
+            }
+        ],
+        "treatments": {
+            "financial_fixed_assets": "non_operating",
+            "shareholder_loans": "financial_debt",
+            "derivative_liabilities": "financial_liability",
+        },
+        "adjustments": [],
+    }
+
+
+def esma_year() -> dict[str, Any]:
+    """The reduced year of AC20: only what the net financial position needs, no item whose
+    ESMA placement is unverified."""
+    return {
+        "years": [
+            {
+                "label": "2024",
+                "statutory": {
+                    "balance_sheet": {
+                        "financial_fixed_assets": "0",
+                        "current_financial_assets": "60000",
+                        "cash": "240000",
+                        "payables": {
+                            "financial_debt": {"total": "900000", "beyond_one_year": "550000"},
+                            "shareholder_loans": {"total": "0"},
+                        },
+                    }
+                },
+            }
+        ],
+        "net_financial_position_views": ["esma"],
+        "adjustments": [],
+    }
+
+
+def entry(kind: str, amount: Any, **fields: Any) -> dict[str, Any]:
+    """An adjustment of the single year of a self-test (version 2 of the input)."""
+    return {
+        "kind": kind,
+        "label": f"{kind} {amount}",
+        "reason": "self-test",
+        **fields,
+        "amounts": [amount],
+    }
+
+
+def _amendment_h_self_test() -> None:
+    """The hand figures of AC15, AC18, AC20, AC21 and AC25 (spec.md, amendment H)."""
+
+    def run(inp: dict[str, Any]) -> dict[str, str]:
+        return pointers(reorganise(inp))
+
+    def refused(inp: dict[str, Any], code: str) -> None:
+        try:
+            reorganise(inp)
+        except RefError as e:
+            assert e.code == code, (e.code, code)
+        else:
+            raise AssertionError(f"{code} expected")
+
+    base = run(example_company())
+    bs0 = "/years/0/balance_sheet"
+    nfp = f"{bs0}/sources/net_financial_position"
+    assert (
+        base[f"{nfp}/total"] == "710000" and base[f"{bs0}/operating/invested_capital"] == "1460000"
+    )
+    # AC15: 80000 of payables to parents moved to gross debt beyond one year.
+    case = example_company()
+    case["years"][0]["statutory"]["balance_sheet"]["payables"]["to_parents"] = "120000"
+    case["adjustments"] = [
+        entry("intercompany_financing", "80000", counterparty="parents", maturity="beyond_one_year")
+    ]
+    r = run(case)
+    assert r[f"{bs0}/operating/operating_working_capital"] == "760000"
+    assert r[f"{bs0}/operating/invested_capital"] == "1540000"
+    assert (r[f"{nfp}/total"], r[f"{nfp}/current"], r[f"{nfp}/non_current"]) == (
+        "790000",
+        "100000",
+        "690000",
+    )
+    assert r[f"{nfp}/position/gross_debt"] == "1080000"
+    assert r[f"{bs0}/total_funds_invested"] == r[f"{bs0}/sources/total_sources"] == "1690000"
+    assert r["/years/0/checks/" + INTERCOMPANY_CHECK] == "reconciled"
+    # AC16: above what remains of the line, and above the remainder of payables D.
+    case["adjustments"] = [
+        entry(
+            "intercompany_financing", "80000", counterparty="parents", maturity="beyond_one_year"
+        ),
+        entry(
+            "intercompany_financing", "50000", counterparty="parents", maturity="within_one_year"
+        ),
+    ]
+    refused(case, "FM-E026")
+    case["adjustments"] = [
+        entry("tax_instalments", "600000", maturity="beyond_one_year"),
+        entry(
+            "intercompany_financing", "80000", counterparty="parents", maturity="beyond_one_year"
+        ),
+    ]
+    refused(case, "FM-E026")
+    # AC18: a non-recurring exchange loss of 600 within C17-bis -1000.
+    case = example_company()
+    case["adjustments"] = [entry("non_recurring", "-600", aggregate="exchange_gains_and_losses")]
+    r, is0 = run(case), "/years/0/income_statement"
+    assert (r[f"{is0}/non_recurring_result"], r[f"{is0}/financing_result"]) == ("-600", "-60400")
+    assert r[f"{is0}/profit_before_financing_and_taxes"] == "275000"
+    assert (r[f"{is0}/profit_before_tax"], r[f"{is0}/net_income"]) == ("214000", "150000")
+    # AC19: opposite sign, larger than its size, larger than what remains.
+    for amounts in (["600"], ["-1500"], ["-600", "-700"]):
+        case["adjustments"] = [
+            {**entry("non_recurring", a, aggregate="exchange_gains_and_losses"), "label": f"x{j}"}
+            for j, a in enumerate(amounts)
+        ]
+        refused(case, "FM-E026")
+    case["adjustments"] = [entry("non_recurring", "-600", aggregate="services")]
+    refused(case, "FM-E001")
+    # AC25: a one-off loss of 3000 inside a net gain of 1000 (gains 5000, losses 4000).
+    case = example_company()
+    inc = case["years"][0]["statutory"]["income_statement"]
+    inc |= {
+        "exchange_gains_and_losses": "1000",
+        "exchange_gains": "5000",
+        "exchange_losses": "4000",
+    }
+    inc["profit_or_loss_for_the_year"] = "152000"
+    case["years"][0]["statutory"]["balance_sheet"]["equity"] = {"total": "902000"}
+    case["years"][0]["statutory"]["balance_sheet"]["payables"]["total"] = "1648000"
+    case["adjustments"] = [entry("non_recurring", "-3000", aggregate="exchange_gains_and_losses")]
+    r = run(case)
+    assert (r[f"{is0}/non_recurring_result"], r[f"{is0}/financing_result"]) == ("-3000", "-56000")
+    assert (r[f"{is0}/profit_before_tax"], r[f"{is0}/net_income"]) == ("216000", "152000")
+    assert r["/years/0/checks/exchange_gains_and_losses_of_which"] == "reconciled"
+    del inc["exchange_losses"]
+    assert run(case)[f"{is0}/financing_result"] == "-56000"
+    for amount in ("-4500", "6000"):
+        case["adjustments"] = [
+            entry("non_recurring", amount, aggregate="exchange_gains_and_losses")
+        ]
+        refused(case, "FM-E026")
+    inc["exchange_gains"] = "500"
+    case["adjustments"] = []
+    refused(case, "FM-E026")
+    # AC20: the reduced year with the ESMA view.
+    r = run(esma_year())
+    esma = f"{nfp}/esma_view"
+    expected = {
+        "cash": "240000",
+        "cash_equivalents": "0",
+        "other_current_financial_assets": "60000",
+        "liquidity": "300000",
+        "current_financial_indebtedness": "350000",
+        "net_current_financial_indebtedness": "50000",
+        "non_current_financial_debt_and_debt_instruments": "550000",
+        "non_current_trade_and_other_payables": "0",
+        "non_current_financial_indebtedness": "550000",
+        "total_financial_indebtedness": "600000",
+    }
+    assert {key: r[f"{esma}/{key}"] for key in expected} == expected
+    assert r[f"{nfp}/total"] == r[f"{esma}/reconciliation/start"] == "600000"
+    assert r[f"{esma}/reconciliation/end"] == "600000"
+    assert r[f"{esma}/not_separable/0/reported_in"] == "current_financial_indebtedness"
+    # AC21: B.III financial, operating cash 40000, hedging derivative assets 5000.
+    case = esma_year()
+    bs = case["years"][0]["statutory"]["balance_sheet"]
+    bs |= {"financial_fixed_assets": "150000", HEDGING: "5000"}
+    case["treatments"] = {"financial_fixed_assets": "financial_asset"}
+    case["adjustments"] = [entry("operating_cash", "40000")]
+    r = run(case)
+    assert r[f"{nfp}/total"] == "490000"
+    got = [r[f"{esma}/{key}"] for key in ("cash", "other_current_financial_assets", "liquidity")]
+    assert got == ["240000", "55000", "295000"]
+    got = [r[f"{esma}/{key}"] for key in (G, H_LINE, L, M)]
+    assert got == ["350000", "55000", "550000", "605000"]
+    got = [r[f"{esma}/reconciliation/lines/{j}/amount"] for j in range(3)]
+    assert got == ["-40000", "150000", "5000"] and r[f"{esma}/reconciliation/end"] == "605000"
+
+
 if __name__ == "__main__":
     _self_test()
+    _amendment_h_self_test()
     if len(sys.argv) > 1:
         with open(sys.argv[1], encoding="utf-8") as f:
             case = json.load(f)

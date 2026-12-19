@@ -712,8 +712,8 @@
           "file": "statements.reorganise/v3.json",
           "introduced_in": "0.1.0-alpha.2",
           "output_file": "statements.reorganise/v3.output.json",
-          "output_sha256": "8a37fe423ac5ce2bcebd7c6fcbecd08e3338c2e6e948797f213a9e377d0ba7c3",
-          "sha256": "f52464d3906ea70e53468a408c1158c9e2ecfb42fb1bfe1af37163478700fa0c"
+          "output_sha256": "8f8dc68ddc36816f1b904c6d4bbbd209a5bbc3b31d4efe969c6ab4294503c439",
+          "sha256": "400b295f8c4f4667df33a98e40b0131904e157c9b21c7e1ca7e0e641e49480c2"
         }
       }
     },

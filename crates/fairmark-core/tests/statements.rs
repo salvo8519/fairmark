@@ -2204,3 +2204,327 @@ fn c15_not_given_names_the_treatment_it_would_need() {
         "{nc}"
     );
 }
+
+// ---------------------------------------------------------------- amendment H (R25 to R36)
+
+/// The base company of AC15 with `amount` of the payables to parents (D.11) moved by an
+/// `intercompany_financing` entry with `maturity`.
+fn with_intercompany(amount: i64, maturity: &str) -> Value {
+    let mut input = golden_input("balance-sheet-ordinary");
+    input["years"][0]["statutory"]["balance_sheet"]["payables"]["to_parents"] = json!("300000");
+    input["adjustments"] = json!([{"kind": "intercompany_financing",
+        "label": "Loan from the parent company", "reason": "Interest-bearing, stated in the notes",
+        "counterparty": "parents", "maturity": maturity, "amount": amount.to_string()}]);
+    input
+}
+
+/// A statutory year with what the ESMA view needs, from random amounts: B.III treated as a
+/// financial asset, hedging derivative assets within C.III, operating cash, financial
+/// receivables of both maturities, intercompany financing, non-current trade payables and a
+/// lease, each within its source (AC23).
+fn esma_input(a: &[i64], esma: bool, hedging: bool) -> Value {
+    let s = |x: i64| x.to_string();
+    let (c3, c4, fd, b3, rec, rest) = (a[0], a[1], a[2], a[3], a[4], a[5]);
+    let part = |x: i64, k: usize| x * (a[6 + k] % 50) / 100;
+    let (h, op_cash, fd_beyond) = (part(c3, 0), part(c4, 1), part(fd, 2));
+    let (fr_within, fr_beyond) = (part(rec, 3), part(rec, 4));
+    let (parents, liability) = (part(rest, 5), a[12]);
+    let (ic, trade) = (part(parents, 6), part(rest - parents, 7));
+    let ic_maturity = ["within_one_year", "beyond_one_year"][(a[13] % 2) as usize];
+    let mut bs = json!({
+        "financial_fixed_assets": s(b3), "current_financial_assets": s(c3), "cash": s(c4),
+        "receivables": {"total": s(rec)},
+        "payables": {"total": s(fd + rest), "to_parents": s(parents),
+            "financial_debt": {"total": s(fd), "beyond_one_year": s(fd_beyond)},
+            "shareholder_loans": {"total": "0"}}});
+    if hedging {
+        bs["hedging_derivative_assets_within_current_financial_assets"] = json!(s(h));
+    }
+    let entry = |kind: &str, label: &str, amount: i64, extra: Value| {
+        let mut e = json!({"kind": kind, "label": label, "reason": "Stated in the notes",
+            "date": "2024-12-31", "amount": s(amount)});
+        e.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        e
+    };
+    let mut input = json!({
+    "years": [{"label": "2024", "date": "2024-12-31", "statutory": {"balance_sheet": bs}}],
+    "treatments": {"financial_fixed_assets": "financial_asset"},
+    "adjustments": [
+        entry("operating_cash", "Cash for operations", op_cash, json!({})),
+        entry("financial_receivable", "Loan to a customer", fr_within,
+            json!({"maturity": "within_one_year"})),
+        entry("financial_receivable", "Loan to an affiliate", fr_beyond,
+            json!({"maturity": "beyond_one_year"})),
+        entry("intercompany_financing", "Loan from the parent company", ic,
+            json!({"counterparty": "parents", "maturity": ic_maturity})),
+        entry("non_current_trade_payables", "Extended supplier payment", trade, json!({})),
+        {"kind": "lease", "label": "Warehouse lease", "reason": "Restated (R21)",
+         "date": "2024-12-31", "asset": s(liability), "liability": s(liability),
+         "liability_current": s(liability / 3), "prepayment": "0", "payments": "0",
+         "depreciation": "0", "interest": "0"},
+    ]});
+    if esma {
+        input["net_financial_position_views"] = json!(["esma"]);
+    }
+    input
+}
+
+/// The functional block of the net financial position, without the ESMA view.
+fn functional(out: &Value) -> Value {
+    let mut nfp =
+        out["value"]["years"][0]["balance_sheet"]["sources"]["net_financial_position"].clone();
+    nfp.as_object_mut().unwrap().remove("esma_view");
+    nfp
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(64))]
+
+    /// AC17, R26: an intercompany financing of amount x raises the net financial position and
+    /// gross debt by x, in its maturity, and operating working capital by x (Appendix B.1: the
+    /// remainder of payables D deducted from it falls by x), and total funds invested equal the
+    /// sources.
+    #[test]
+    fn intercompany_financing_moves_its_amount_to_gross_debt(
+        x in 0i64..=300_000, within in proptest::bool::ANY,
+    ) {
+        let maturity = if within { "within_one_year" } else { "beyond_one_year" };
+        let base = run(&golden_input("balance-sheet-ordinary"));
+        let out = run(&with_intercompany(x, maturity));
+        check_identities(&out);
+        let (b, o) = (&base["value"]["years"][0]["balance_sheet"], &out["value"]["years"][0]["balance_sheet"]);
+        let (bn, on) = (&b["sources"]["net_financial_position"], &o["sources"]["net_financial_position"]);
+        let x = Decimal::from(x);
+        prop_assert_eq!(dec(&on["total"]), dec(&bn["total"]) + x);
+        prop_assert_eq!(dec(&on["position"]["gross_debt"]), dec(&bn["position"]["gross_debt"]) + x);
+        let (part, other) = if within { ("current", "non_current") } else { ("non_current", "current") };
+        prop_assert_eq!(dec(&on[part]), dec(&bn[part]) + x);
+        prop_assert_eq!(dec(&on[other]), dec(&bn[other]));
+        prop_assert_eq!(
+            dec(&o["operating"]["operating_working_capital"]),
+            dec(&b["operating"]["operating_working_capital"]) + x
+        );
+        prop_assert_eq!(dec(&o["total_funds_invested"]), dec(&o["sources"]["total_sources"]));
+        prop_assert_eq!(&o["sources"]["equity"], &b["sources"]["equity"]);
+    }
+
+    /// AC23, R30, R32: the identities of the ESMA table, the reconciliation with the functional
+    /// total, and the functional view unchanged by the ESMA view and by the hedging input.
+    #[test]
+    fn the_esma_view_adds_up_and_leaves_the_functional_view_unchanged(
+        a in proptest::collection::vec(0i64..3_000_000, 14),
+    ) {
+        let out = run(&esma_input(&a, true, true));
+        let e = &out["value"]["years"][0]["balance_sheet"]["sources"]["net_financial_position"]["esma_view"];
+        let v = |k: &str| dec(&e[k]);
+        prop_assert_eq!(v("cash_equivalents"), Decimal::ZERO);
+        prop_assert_eq!(v("liquidity"), v("cash") + v("cash_equivalents") + v("other_current_financial_assets"));
+        prop_assert_eq!(v("net_current_financial_indebtedness"), v("current_financial_indebtedness") - v("liquidity"));
+        prop_assert_eq!(v("non_current_financial_indebtedness"),
+            v("non_current_financial_debt_and_debt_instruments") + v("non_current_trade_and_other_payables"));
+        prop_assert_eq!(v("total_financial_indebtedness"),
+            v("net_current_financial_indebtedness") + v("non_current_financial_indebtedness"));
+        let r = &e["reconciliation"];
+        let lines: Decimal = r["lines"].as_array().unwrap().iter().map(|l| dec(&l["amount"])).sum();
+        prop_assert_eq!(dec(&r["start"]) + lines, dec(&r["end"]));
+        prop_assert_eq!(dec(&r["end"]), v("total_financial_indebtedness"));
+        let nfp = functional(&out);
+        prop_assert_eq!(&r["start"], &nfp["total"]);
+        prop_assert_eq!(&nfp, &functional(&run(&esma_input(&a, false, true))));
+        let without = functional(&run(&esma_input(&a, true, false)));
+        prop_assert_eq!(&nfp["total"], &without["total"]);
+        prop_assert_eq!(&nfp["current"], &without["current"]);
+        prop_assert_eq!(&nfp["position"]["gross_debt"], &without["position"]["gross_debt"]);
+    }
+}
+
+/// R29: without `net_financial_position_views` the field is absent, not null, and nothing about
+/// it is listed; with `[]` as well.
+#[test]
+fn the_esma_view_is_absent_when_not_requested() {
+    for views in [None, Some(json!([]))] {
+        let mut input = golden_input("esma-view");
+        let root = input.as_object_mut().unwrap();
+        root.remove("net_financial_position_views");
+        if let Some(v) = &views {
+            root.insert("net_financial_position_views".into(), v.clone());
+        }
+        let out = run(&input);
+        let nfp = &out["value"]["years"][0]["balance_sheet"]["sources"]["net_financial_position"];
+        assert!(nfp.get("esma_view").is_none(), "{views:?}: {nfp}");
+        assert!(!out["diagnostics"].to_string().contains("esma_view"));
+        assert!(!conventions(&out).contains("ESMA view requested"));
+    }
+}
+
+/// R33, AC23, AC26: every convention of the ESMA view, each when it applies.
+#[test]
+fn every_convention_of_the_esma_view_appears_when_it_applies() {
+    let out = run(&golden_input("esma-view"));
+    let conv = conventions(&out);
+    for text in [
+        "ESMA view requested: lines A to M of ESMA32-382-1138; the functional net financial \
+         position stays the one used by dcf.fcff and ratios",
+        "C.IV is line A and line B is zero: the statutory layout presents cash equivalents within \
+         C.IV and C.III",
+        "C.III, less the parts moved to non-operating assets and less the hedging derivative \
+         assets given (R36), is line C",
+        "hedging derivative assets within C.III not given: none taken out of line C",
+        "lines E and F, and I and J, are not separable from the statutory aggregates and are \
+         reported as their sums",
+        "ESMA placements (Appendix D):",
+    ] {
+        assert!(conv.contains(text), "{text}: {conv}");
+    }
+    let with_hedging = run(&golden_input("esma-view-reconciling-items"));
+    assert!(!conventions(&with_hedging).contains("none taken out of line C"));
+    let loans = run(&golden_input("esma-view-shareholder-loans-unverified"));
+    assert!(
+        conventions(&loans).contains("shareholder loans not placed in the ESMA table"),
+        "{}",
+        conventions(&loans)
+    );
+}
+
+/// R27, R28: the two lines of the conventions that change for every input (R34): the payables
+/// to group companies stay in operating working capital unless moved, and C17-bis is moved
+/// with its sign.
+#[test]
+fn the_conventions_of_h1_and_h2_are_stated() {
+    let out = run(&golden_input("balance-sheet-ordinary"));
+    let conv = conventions(&out);
+    assert!(
+        conv.contains(
+            "payables to group companies (D.9 to D.11-bis) stay in operating working capital \
+             unless an `intercompany_financing` adjustment moves their financial part"
+        ),
+        "{conv}"
+    );
+    let out = run(&golden_input("ordinary-aggregates"));
+    let conv = conventions(&out);
+    assert!(
+        conv.contains(
+            "C17-bis is a net amount: a `non_recurring` adjustment of C17-bis moves a part with \
+             its sign, positive for a gain, negative for a loss; it is checked against the \
+             exchange gains or losses when they are given, otherwise against the sign and size \
+             of C17-bis (H2)"
+        ),
+        "{conv}"
+    );
+    assert!(!conv.contains("cannot be expressed"), "{conv}");
+}
+
+/// R26, R27: without its line, the entry is checked against the remainder of payables D only,
+/// and the conventions say so; its step names the line, the maturity and what remains.
+#[test]
+fn intercompany_financing_is_explained() {
+    let out = run(&with_intercompany(80000, "beyond_one_year"));
+    let s = step(
+        &out,
+        "Adjustment 0 intercompany_financing 'Loan from the parent company' (2024): D.11 part to \
+         net financial position, gross debt, beyond_one_year",
+    );
+    let formula = s["formula"].as_str().unwrap();
+    assert!(
+        formula.contains("Interest-bearing, stated in the notes"),
+        "{formula}"
+    );
+    assert!(formula.contains("D.11 220000"), "{formula}");
+    let mut input = with_intercompany(80000, "beyond_one_year");
+    input["years"][0]["statutory"]["balance_sheet"]["payables"]
+        .as_object_mut()
+        .unwrap()
+        .remove("to_parents");
+    let out = run(&input);
+    assert!(
+        conventions(&out).contains("checked against the remainder of payables D only"),
+        "{}",
+        conventions(&out)
+    );
+    assert_eq!(
+        year_checks(&out, 0)["intercompany_financing_within_group_payables"]["status"],
+        "not_checked"
+    );
+}
+
+/// R34: a check of the amendment is listed only for a year that uses its input; the other year
+/// of the same call gains none.
+#[test]
+fn the_new_checks_are_listed_only_where_their_input_is_used() {
+    let mut input = golden_input("adjustment-intercompany-financing");
+    let ids = [
+        "intercompany_financing_within_group_payables",
+        "payables_to_group_companies_within_payables",
+        "exchange_gains_and_losses_of_which",
+        "hedging_derivative_assets_within_current_financial_assets",
+    ];
+    // Year 2025 loses its entry and its line; year 2024 keeps both.
+    input["adjustments"].as_array_mut().unwrap().truncate(1);
+    input["years"][1]["statutory"]["balance_sheet"]["payables"]
+        .as_object_mut()
+        .unwrap()
+        .remove("to_parents");
+    let out = run(&input);
+    let (first, second) = (year_checks(&out, 0), year_checks(&out, 1));
+    assert_eq!(first[ids[0]]["status"], "reconciled");
+    assert_eq!(first[ids[1]]["status"], "reconciled");
+    for id in ids {
+        assert!(second.get(id).is_none(), "{id}: {second}");
+    }
+    assert!(first.get(ids[2]).is_none() && first.get(ids[3]).is_none());
+}
+
+/// R35: with two of the three amounts of C17-bis the third is derived, with a step and a
+/// convention; one part alone is not used, and the conventions say so.
+#[test]
+fn a_part_of_c17_bis_is_derived_or_stated_unused() {
+    let out = run(&golden_input(
+        "non-recurring-exchange-loss-within-net-gain-derived",
+    ));
+    let s = step(&out, "Exchange losses, derived (2024)");
+    assert_eq!(
+        dec(&json!(s["value"].as_str().unwrap())),
+        Decimal::from(4000)
+    );
+    assert!(
+        conventions(&out).contains("exchange losses derived as 4000"),
+        "{}",
+        conventions(&out)
+    );
+    let mut input = golden_input("non-recurring-exchange-loss-within-net-gain-derived");
+    input["adjustments"] = json!([]);
+    let is = input["years"][0]["statutory"]["income_statement"]
+        .as_object_mut()
+        .unwrap();
+    is.remove("exchange_gains_and_losses");
+    is.remove("financial_income_and_charges");
+    let out = run(&input);
+    assert!(
+        conventions(&out).contains("nothing is derived and it is not used"),
+        "{}",
+        conventions(&out)
+    );
+    assert_eq!(
+        year_checks(&out, 0)["exchange_gains_and_losses_of_which"]["status"],
+        "not_checked"
+    );
+}
+
+/// R28: the step of a signed part of C17-bis says whether it is part of a gain or of a loss.
+#[test]
+fn a_part_of_c17_bis_says_gain_or_loss() {
+    let out = run(&golden_input("non-recurring-exchange-loss"));
+    step(
+        &out,
+        "Adjustment 0 non_recurring 'Exchange loss on a one-off contract' (2024): C17-bis part of \
+         an exchange loss to non_recurring_result",
+    );
+    let out = run(&golden_input("non-recurring-exchange-gain"));
+    step(
+        &out,
+        "Adjustment 0 non_recurring 'Exchange gain on a one-off contract' (2024): C17-bis part of \
+         an exchange gain to non_recurring_result",
+    );
+}

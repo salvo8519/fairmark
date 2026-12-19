@@ -34,7 +34,10 @@ Breaking for an input: a field removed, a new required field, a changed constrai
 CONSTRAINT_KEYS), a value removed from an enumeration, all of these also inside `$defs`,
 `items`, `anyOf` and `oneOf`; a method removed (methods are deprecated, never removed).
 Additive for an input: a new optional field, a value added to an enumeration (`enum`, or
-`oneOf` of `const` as schemars generates documented enums), a new method or version,
+`oneOf` of `const` as schemars generates documented enums), a new member of a `oneOf` whose
+members are objects tagged by the same `const` property (an input choice such as the adjustment
+`kind`: compared as an enumeration of its tags; a member removed or retagged is breaking, a
+member kept is compared field by field; SPEC-0005 R34), a new method or version,
 documentation.
 
 Breaking for an output: a field removed or renamed, a field retyped (any change of a
@@ -314,6 +317,30 @@ def const_members(members: Any) -> dict[str, dict[str, Any]] | None:
     return {json.dumps(m["const"]): m for m in members}
 
 
+def tagged_members(members: Any) -> tuple[str, dict[str, dict[str, Any]]] | None:
+    """`oneOf`/`anyOf` of objects tagged by one `const` property: (tag property, tag -> member).
+
+    Each member has `properties.<tag>.const`, the same `<tag>` for every member, and the tags
+    are distinct (an input choice such as the adjustment `kind`, SPEC-0005 R34). The first
+    property carrying a `const` in every member is the tag; None when there is no such
+    property or two members share a tag.
+    """
+    if not isinstance(members, list) or not members:
+        return None
+    if not all(isinstance(m, dict) and isinstance(m.get("properties"), dict) for m in members):
+        return None
+    first = members[0]["properties"]
+    for name in sorted(first):
+        if not all(
+            isinstance(m["properties"].get(name), dict) and "const" in m["properties"][name]
+            for m in members
+        ):
+            continue
+        tags = {json.dumps(m["properties"][name]["const"]): m for m in members}
+        return (name, tags) if len(tags) == len(members) else None
+    return None
+
+
 def classify(where: str, old: Any, new: Any, output: bool = False) -> list[str]:
     """Breaking differences between two (sub)schemas, recursively.
 
@@ -354,6 +381,17 @@ def classify(where: str, old: Any, new: Any, output: bool = False) -> list[str]:
             for value in old_values.keys() & new_values.keys():
                 if old_values[value].get("type") != new_values[value].get("type"):
                     breaking.append(f"{where}: type of value {value!r} changed")
+            continue
+        old_tagged, new_tagged = tagged_members(a), tagged_members(b)
+        if old_tagged is not None and new_tagged is not None and old_tagged[0] == new_tagged[0]:
+            # An enumeration of tags: a member added is additive (releases.md), a member removed
+            # or retagged is breaking, a member kept is compared field by field.
+            old_tags, new_tags = old_tagged[1], new_tagged[1]
+            for tag in sorted(old_tags.keys() - new_tags.keys()):
+                breaking.append(f"{where}: member {json.loads(tag)!r} of '{key}' removed")
+            for tag in sorted(old_tags.keys() & new_tags.keys()):
+                label = f"{where}.{key}[{json.loads(tag)!r}]"
+                breaking += classify(label, old_tags[tag], new_tags[tag], output)
             continue
         if not isinstance(a, list) or not isinstance(b, list) or len(a) != len(b):
             breaking.append(f"{where}: '{key}' changed")

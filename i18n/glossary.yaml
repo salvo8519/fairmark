@@ -156,6 +156,13 @@ terms:
   gross debt: debiti finanziari lordi
   cash: disponibilità liquide
   net financial position (NFP): posizione finanziaria netta (PFN)
+  # SPEC-0005 amendment H: the ESMA measure (ESMA32-382-1138, guideline 39; Consob, Richiamo di
+  # attenzione n. 5/21), distinct from the functional PFN of Fairmark.
+  net financial indebtedness (ESMA): indebitamento finanziario netto (ESMA)
+  intercompany financing: finanziamento infragruppo
+  payables to group companies: debiti verso imprese del gruppo
+  exchange gains and losses: utili e perdite su cambi
+  hedging derivative assets: strumenti finanziari derivati attivi di copertura
   return on equity (ROE): ROE (redditività del capitale proprio)
   return on investment (ROI): ROI (redditività del capitale investito)
   return on sales (ROS): ROS (redditività delle vendite)
@@ -352,6 +359,11 @@ keep_in_english:
   - total funds invested
   - quasi-equity items
   - excess cash
+  # SPEC-0005 amendment H: the Italian wording of the lines of the ESMA table is "to verify"
+  # against the published Italian text of ESMA32-382-1138 (not reachable from the environment of
+  # 2026-12-19); the lines are named by letter and by the field of `esma_view`, in English.
+  - ESMA view
+  - not separable
   # IFRS 13 term, kept in English in Italian practice (SPEC-0001 Decision 21)
   - fair value
   - explain
