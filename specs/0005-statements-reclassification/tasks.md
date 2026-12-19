@@ -207,7 +207,7 @@ own done condition holds and `just lint` and `just check-generated` pass, and th
   verified
 
 ### Tests (write first, they must fail)
-- [ ] T46 Reference `scripts/reference_statements.py`, by `test-engineer` without reading the
+- [x] T46 Reference `scripts/reference_statements.py`, by `test-engineer` without reading the
   Rust code: R25 to R27 (lines, intercompany move, checks), R28 and R35 (signed C17-bis part,
   parts and their derivation), R29 to R33 and R36 (ESMA lines, `not_separable`, rule of
   unverified placements, reconciliation, hedging component); self-tests with the hand figures
