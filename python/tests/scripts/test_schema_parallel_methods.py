@@ -123,3 +123,29 @@ def test_the_same_methods_conflict_in_a_single_history_file(
     git(repo, "switch", "-q", "main")
     assert merge(repo, METHODS[0]).returncode == 0
     assert merge(repo, METHODS[1]).returncode != 0
+
+
+def test_generation_leaves_unchanged_snapshots_alone_on_a_crlf_checkout(
+    tmp_path: Path, engine: dict[str, tuple[str, str, str]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A checkout with CRLF line endings (Git for Windows) is not rewritten by generation.
+
+    Only the files of a method whose contract changed are written; the snapshots of every
+    other method keep their bytes, whatever their line endings.
+    """
+    schemas = tmp_path / "schemas"
+    shutil.copytree(ROOT / "schemas", schemas)
+    before = {}
+    for path in schemas.rglob("*.json"):
+        crlf = path.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+        path.write_bytes(crlf)
+        before[path] = crlf
+    monkeypatch.setattr(snap, "SCHEMAS", schemas)
+    monkeypatch.setattr(snap, "current", lambda: {**engine, "zz.alpha": synthetic("zz.alpha")})
+    assert snap.write() == 0
+    rewritten = sorted(
+        str(p.relative_to(schemas)) for p, data in before.items() if p.read_bytes() != data
+    )
+    assert rewritten == []
+    added = sorted(str(p.relative_to(schemas)) for p in schemas.rglob("*.json") if p not in before)
+    assert added == [f"zz.alpha/{snap.HISTORY}", "zz.alpha/v1.json", "zz.alpha/v1.output.json"]

@@ -343,10 +343,7 @@ def write_history(history: Mapping[str, Any], schemas: Path | None = None) -> No
     schemas = SCHEMAS if schemas is None else schemas
     for name, manifest in manifests(history).items():
         path = schemas / name / HISTORY
-        text = dump_index(manifest)
-        if not path.exists() or path.read_text(encoding="utf-8") != text:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(text, encoding="utf-8", newline="\n")
+        write_if_changed(path, dump_index(manifest))
     (schemas / LEGACY_INDEX).unlink(missing_ok=True)
 
 
@@ -689,6 +686,19 @@ def check() -> int:
     return 0
 
 
+def write_if_changed(path: Path, text: str) -> None:
+    """Write `text` with LF line endings unless the file already holds it.
+
+    The comparison reads the file with universal newlines, so a checkout with CRLF line endings
+    (Git for Windows with `core.autocrlf`) is not rewritten when nothing changed: generating
+    the schemas touches only the files of the methods whose contract changed.
+    """
+    if path.exists() and path.read_text(encoding="utf-8") == text:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8", newline="\n")
+
+
 def write() -> int:
     schemas = current()
     history = schema_history(SCHEMAS)
@@ -734,16 +744,11 @@ def write() -> int:
         )
         return 4
     for method, (version, text, output_text) in schemas.items():
-        path = SCHEMAS / method / f"v{version}.json"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8", newline="\n")
-        out = SCHEMAS / output_file(method, version)
-        out.write_text(output_text, encoding="utf-8", newline="\n")
+        write_if_changed(SCHEMAS / method / f"v{version}.json", text)
+        write_if_changed(SCHEMAS / output_file(method, version), output_text)
     for item in STANDALONE:
         version, text = standalone[item.name]
-        path = SCHEMAS / item.file(version)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8", newline="\n")
+        write_if_changed(SCHEMAS / item.file(version), text)
     write_history(build_history(schemas, history, standalone), SCHEMAS)
     return 0
 
