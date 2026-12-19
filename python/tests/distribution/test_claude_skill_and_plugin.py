@@ -205,14 +205,16 @@ def test_every_pinned_value_follows_the_project_version() -> None:
     assert pins.main([]) == 0
 
 
-def test_cutoff_of_a_tagged_release_is_the_commit_date_of_its_tag() -> None:
-    """The cutoff recorded for 0.1.0-alpha.1 is the commit date of v0.1.0-alpha.1, which
-    precedes the upload of the release to PyPI (exempted with exclude-newer-package)."""
+def test_cutoff_of_a_tagged_release_precedes_its_tag() -> None:
+    """The cutoff recorded for a release is the commit date of its tag or, when `--write` ran
+    in the release pull request before the tag existed, the moment of that write
+    (docs/en/guides/claude-skill-and-plugin.md). Either precedes the tag and the upload of the
+    release to PyPI (exempted with exclude-newer-package)."""
     release = json.loads((ROOT / "packaging" / "release.json").read_text(encoding="utf-8"))
     date = pins.release_common.tag_date(release["version"])
     if date is None:
         pytest.skip(f"the tag v{release['version']} is not in this clone")
-    assert release["exclude_newer"] == date
+    assert release["exclude_newer"] <= date
     assert pins.release_common.new_cutoff(release["version"]) == date
     assert pins.release_common.tag_date("0.0.0-never.1") is None
 
