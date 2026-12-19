@@ -25,9 +25,10 @@ use crate::wide::{Exact, Rounded};
 mod capital_budgeting;
 
 pub use capital_budgeting::{
-    EquivalentAnnualAnnuity, EquivalentAnnualAnnuityInput, EquivalentAnnualAnnuityOutput, Payback,
-    PaybackInput, PaybackInterpolation, PaybackOutput, ProfitabilityIndex, ProfitabilityIndexInput,
-    ProfitabilityIndexOutput,
+    equivalent_annual_annuity, payback, profitability_index, xmirr, EquivalentAnnualAnnuity,
+    EquivalentAnnualAnnuityInput, EquivalentAnnualAnnuityOutput, Payback, PaybackInput,
+    PaybackInterpolation, PaybackOutput, ProfitabilityIndex, ProfitabilityIndexInput,
+    ProfitabilityIndexOutput, Xmirr, XmirrFlow, XmirrInput, XmirrOutput, XmirrRateApplied,
 };
 
 /// Absolute tolerance on the rate for the IRR solver.

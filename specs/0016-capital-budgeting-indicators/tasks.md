@@ -40,7 +40,7 @@ full `just check` is the condition of T13. Commits cite the requirement ids, for
       `tvm::annuity_factor` and `num::div` (plan, numerical approach 1 to 3); explain steps and
       conventions (R21, AC22 unit tests); `not_computed` entries of R3, R5 and the missing rate;
       three registry lines; `uv run just generate`. Done: T2 and the matching parts of T5 pass.
-- [ ] T7 `tvm.xmirr`: generalise `rates::rate_from_growth` to an exact exponent, the
+- [x] T7 `tvm.xmirr`: generalise `rates::rate_from_growth` to an exact exponent, the
       whole-period path unchanged (its proof comment extended); run the golden cases of
       `tvm.mirr`, `loans.number_of_instalments` and `series.project` first (any moved digit
       stops the task and goes to the maintainer); then the method in `capital_budgeting.rs`

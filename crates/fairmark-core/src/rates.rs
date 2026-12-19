@@ -198,12 +198,60 @@ pub(crate) fn pow(base: Decimal, exp: Decimal) -> Result<Decimal> {
 }
 
 /// The rate with `per_year` periods a year whose growth over `periods` periods is `growth`:
-/// `per_year × (growth^(1 / periods) − 1)`, for a growth above zero. The root, the
-/// subtraction and the product are carried at the working width of `wide.rs` and rounded
-/// once (class 3). A growth of exactly 1 is the rate 0.
+/// `per_year × (growth^(1 / periods) − 1)`, for a growth above zero: [`root_rate`] with the
+/// exponent `1 / periods`, exact.
+pub(crate) fn rate_from_growth(growth: &Exact, periods: u32, per_year: u32) -> Result<Decimal> {
+    let exponent = Exact::one()
+        .div(&Exact::of(Decimal::from(periods)))
+        .ok_or(FairmarkError::Overflow("rate from a growth"))?;
+    root_rate(growth, &exponent, per_year)
+}
+
+/// Φ(q, T) of SPEC-0016 R8: the rate of `compounding` that grows 1 into `growth` over `years`,
+/// an exact time in years above zero (a ratio of a day count). `m (q^(1 / (m T)) − 1)` with
+/// `m` periods a year, by [`root_rate`] with the exact exponent `1 / (m T)`; `ln(q) / T` under
+/// continuous compounding, a series of `wide.rs` rounded once. A whole `m T` gives the digits
+/// of [`rate_from_growth`] over `m T` periods: the exponent is the same rational, and the
+/// series reads only its value.
+///
+/// Guarantee: within one unit of the last representable digit, for every growth above zero
+/// and every time above zero. With `m` periods a year, see [`root_rate`]. Under continuous
+/// compounding `ln q` is held within `2^-242` of itself in relative terms, `T` and the
+/// quotient within `u = 2^-254` each, so the value before the rounding is within `2^-240` of
+/// `ln(q) / T` in relative terms, far below a quarter unit of the last representable digit.
+pub(crate) fn rate_from_growth_over(
+    growth: &Exact,
+    years: &Exact,
+    compounding: Compounding,
+) -> Result<Decimal> {
+    let overflow = FairmarkError::Overflow("rate from a growth");
+    match compounding.per_year() {
+        Some(m) => {
+            let exponent = Exact::one()
+                .div(&years.mul(&Exact::of(Decimal::from(m))))
+                .ok_or(overflow)?;
+            root_rate(growth, &exponent, m)
+        }
+        None => {
+            if growth.compare(&Exact::one()).is_eq() {
+                return Ok(Decimal::ZERO);
+            }
+            wide::ln(growth)
+                .and_then(|ln| ln.div(&Series::of(years)))
+                .and_then(|rate| rate.round().value())
+                .ok_or(overflow)
+        }
+    }
+}
+
+/// `per_year × (growth^exponent − 1)` for a growth above zero and an exact exponent above
+/// zero: the one implementation of the root of a growth (ADR 0019 P2, SPEC-0015 decision D13).
+/// The root, the subtraction and the product are carried at the working width of `wide.rs` and
+/// rounded once (class 3). A growth of exactly 1 is the rate 0.
 ///
 /// Guarantee: within one unit of the last representable digit of the exact value, for every
-/// growth above zero, `periods` from 1 and `per_year` from 1 to 12. Proof. Write `R` for the
+/// growth above zero, an exponent `1 / (per_year × T)` with `T` at least one day of a day count
+/// (1/366 of a year) or one period, and `per_year` from 1 to 12. Proof. Write `R` for the
 /// exact root and `x = per_year × (R − 1)` for the exact result. `wide::pow` holds `R` within
 /// `2^-200` of itself; the subtraction and the product are truncations of `u = 2^-254` each.
 /// - If `|x| < 7.9`, the last representable digit of `x` is the 28th decimal place and
@@ -216,16 +264,16 @@ pub(crate) fn pow(base: Decimal, exp: Decimal) -> Result<Decimal> {
 /// In both cases the value before the rounding is within a quarter unit of `x`, and the one
 /// rounding adds at most half a unit: the result is one of the two decimals next to `x`. The
 /// callers pass a decimal or the quotient of two decimals, whose logarithm is below 140 in
-/// absolute value: far within the `2^32` that `wide::pow` requires.
-pub(crate) fn rate_from_growth(growth: &Exact, periods: u32, per_year: u32) -> Result<Decimal> {
+/// absolute value, and an exponent of at most 366 (one day under Actual/365 or Actual/360 at
+/// annual compounding is 1/365 or 1/360; `per_year × T` is never smaller): the argument of
+/// the exponential stays below `140 × 366 < 2^16`, far within the `2^32` that `wide::pow`
+/// requires.
+fn root_rate(growth: &Exact, exponent: &Exact, per_year: u32) -> Result<Decimal> {
     let overflow = FairmarkError::Overflow("rate from a growth");
     if growth.compare(&Exact::one()).is_eq() {
         return Ok(Decimal::ZERO);
     }
-    let exponent = Exact::one()
-        .div(&Exact::of(Decimal::from(periods)))
-        .ok_or(overflow.clone())?;
-    let root = wide::pow(growth, &exponent).ok_or(overflow.clone())?;
+    let root = wide::pow(growth, exponent).ok_or(overflow.clone())?;
     let one = Series::of(&Exact::one());
     let times = Series::of(&Exact::of(Decimal::from(per_year)));
     root.sub(&one).mul(&times).round().value().ok_or(overflow)

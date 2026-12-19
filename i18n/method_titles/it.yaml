@@ -20,6 +20,7 @@ tvm.future_value: Valore futuro (montante) di un importo attuale e di pagamenti 
 tvm.payback: Periodo di recupero (payback) e periodo di recupero attualizzato
 tvm.profitability_index: Indice di redditività (profitability index)
 tvm.equivalent_annual_annuity: Rendita annua equivalente (EAA)
+tvm.xmirr: Tasso interno di rendimento modificato di flussi datati (XMIRR)
 loans.instalment: Rata di un finanziamento (rata costante, balloon facoltativo)
 loans.number_of_instalments: Numero delle rate di un finanziamento
 loans.amortisation_schedule: Piano di ammortamento (alla francese, all'italiana, bullet)

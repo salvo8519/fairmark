@@ -258,6 +258,7 @@ registry! {
     tvm::Payback,
     tvm::ProfitabilityIndex,
     tvm::EquivalentAnnualAnnuity,
+    tvm::Xmirr,
     loans::Instalment,
     loans::NumberOfInstalments,
     loans::AmortisationSchedule,

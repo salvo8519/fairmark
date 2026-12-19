@@ -1,24 +1,31 @@
 //! Capital budgeting indicators (SPEC-0016): payback and discounted payback, profitability
-//! index and equivalent annual annuity of a periodic series, the first flow at t = 0.
+//! index and equivalent annual annuity of a periodic series, the first flow at t = 0, and the
+//! XMIRR of dated flows.
 //!
 //! Every present value is that of `tvm.npv` ([`super::discount_series`], the shared present
-//! value function), the annuity factor that of `tvm.annuity` ([`super::annuity_factor`]); this
-//! module adds only cumulative sums, differences and quotients of the values it shows, each
-//! rounded once (R20).
+//! value function), the annuity factor that of `tvm.annuity` ([`super::annuity_factor`]), the
+//! discounted and compounded dated flows those of the shared function at the exact year
+//! fraction of the day count, the root of the XMIRR that of `rates` ([`rates::rate_from_growth_over`]);
+//! this module adds only cumulative sums, differences and quotients of the values it shows,
+//! each rounded once (R20).
 
 use rust_decimal::Decimal;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    annuity_factor, at_least_two_flows, check_rate, discount_series, level_factor_steps,
-    AnnuityTiming, MAX_PERIODS,
+    annuity_factor, at_least_two_flows, check_rate, dated_divisor, discount_series,
+    level_factor_steps, require_sign_change, with_compounding, AnnuityTiming, DatedCashFlow,
+    MAX_PERIODS,
 };
+use crate::dates::{Date, DayCount};
 use crate::diagnostics::NotComputed;
-use crate::error::{self, FairmarkError, Found, Reason, Result};
-use crate::explain::Explain;
+use crate::error::{self, rate_field, FairmarkError, Found, Reason, Result};
+use crate::explain::{DefaultApplied, Explain};
 use crate::method::Method;
 use crate::num::{self, text};
+use crate::present_value::{self as shared, Basis, Time, YearRatio};
+use crate::rates::{self, BuildingBlocks, Compounding};
 use crate::wide::{Exact, Rounded};
 
 /// The line of `explain.conventions` that every method of this module shares.
@@ -630,6 +637,367 @@ pub fn equivalent_annual_annuity(
     ))
 }
 
+// ---------------------------------------------------------------- XMIRR
+
+/// The JSON pointers of the two fields with a documented default.
+const DAY_COUNT: &str = "/day_count";
+const COMPOUNDING: &str = "/compounding";
+
+/// `act_365_fixed`, the default day count of `tvm.xmirr` (ECMA-376, as `tvm.xnpv`).
+fn default_day_count() -> Option<DayCount> {
+    Some(DayCount::Act365Fixed)
+}
+
+/// `annual`, the default compounding of `tvm.xmirr` (ECMA-376, as `tvm.xnpv`).
+fn default_compounding() -> Option<Compounding> {
+    Some(Compounding::Annual)
+}
+
+/// Input of `tvm.xmirr`.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct XmirrInput {
+    /// Dated cash flows, in any order; the flows of one date are netted first. After netting,
+    /// at least one positive and one negative amount.
+    pub cash_flows: Vec<DatedCashFlow>,
+    /// Rate paid on the money invested, applied to the negative flows: annual decimal fraction
+    /// (0.10 = 10%) quoted with `compounding`, greater than -m with m the compounding periods a
+    /// year (no bound for continuous).
+    pub finance_rate: Decimal,
+    /// Rate earned on the positive flows reinvested to the latest date: annual decimal fraction
+    /// quoted with `compounding`, greater than -m (no bound for continuous).
+    pub reinvest_rate: Decimal,
+    /// Day count for the time between dates. Default: `act_365_fixed` (ECMA-376, as
+    /// `tvm.xnpv`), reported.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "DayCount", default = "default_day_count")]
+    pub day_count: Option<DayCount>,
+    /// Compounding of both rates and of the result. Default: `annual` (ECMA-376, as
+    /// `tvm.xnpv`), reported.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Compounding", default = "default_compounding")]
+    pub compounding: Option<Compounding>,
+}
+
+/// Which rate a netted flow takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum XmirrRateApplied {
+    /// A negative net amount, discounted to the earliest date at the finance rate.
+    FinanceRate,
+    /// A positive net amount, compounded to the latest date at the reinvestment rate.
+    ReinvestRate,
+    /// A net amount of zero: no rate applies and its value is 0.
+    None,
+}
+
+/// One date of `tvm.xmirr`, with the flows of that date netted.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct XmirrFlow {
+    /// Date of the flows (ISO 8601).
+    pub date: Date,
+    /// Net amount of the flows of the date, in currency units.
+    pub amount: Decimal,
+    /// Time from the earliest date, τ(D_0, D_j), in years of the day count, the exact ratio
+    /// rounded once to 28 decimal places.
+    pub year_fraction: Decimal,
+    /// Time from the date to the latest date, τ(D_j, D_N), in years of the day count, measured
+    /// between the two dates, rounded once to 28 decimal places.
+    pub years_to_horizon: Decimal,
+    /// The rate applied to the net amount.
+    pub rate_applied: XmirrRateApplied,
+    /// Present value at the earliest date of a negative net amount, or value at the latest date
+    /// of a positive one, in currency units; 0 for a net amount of zero.
+    pub value: Decimal,
+}
+
+/// Output of `tvm.xmirr`.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct XmirrOutput {
+    /// Modified internal rate of return, annual decimal fraction quoted with the compounding.
+    pub xmirr: Decimal,
+    /// Present value at the earliest date of the negative net amounts, at the finance rate, in
+    /// currency units.
+    pub pv_negative_flows: Decimal,
+    /// Value at the latest date of the positive net amounts, at the reinvestment rate, in
+    /// currency units.
+    pub fv_positive_flows: Decimal,
+    /// Time from the earliest to the latest date, τ(D_0, D_N), in years of the day count,
+    /// rounded once to 28 decimal places; the root takes the exact ratio.
+    pub horizon_year_fraction: Decimal,
+    /// One entry per date, in date order, with the net amount.
+    pub flows: Vec<XmirrFlow>,
+}
+
+/// The flows of one date, netted (R8a).
+struct NettedDate {
+    date: Date,
+    amount: Decimal,
+    /// The amounts given on the date, in input order.
+    parts: Vec<Decimal>,
+}
+
+/// The flows netted by date, in date order; a net amount beyond the decimal range is
+/// `FM-E008` at `/cash_flows`.
+fn net_by_date(flows: &[DatedCashFlow]) -> Result<Vec<NettedDate>> {
+    let mut by_date: std::collections::BTreeMap<Date, Vec<Decimal>> = Default::default();
+    for f in flows {
+        by_date.entry(f.date).or_default().push(f.amount);
+    }
+    by_date
+        .into_iter()
+        .map(|(date, parts)| {
+            let amount = parts
+                .iter()
+                .try_fold(Decimal::ZERO, |acc, a| num::add(acc, *a))
+                .map_err(|_| error::net_amount_beyond_range("/cash_flows", &[]))?;
+            Ok(NettedDate {
+                date,
+                amount,
+                parts,
+            })
+        })
+        .collect()
+}
+
+/// What [`check_xmirr`] resolved, so that the calculation does not resolve it again.
+struct XmirrChecked {
+    dates: Vec<NettedDate>,
+    day_count: DayCount,
+    compounding: Compounding,
+    /// The exact horizon τ(D_0, D_N), its decimal and its formula.
+    horizon: (Decimal, String, YearRatio),
+}
+
+/// Every input error of `xmirr`, without computing (ADR 0014 G5): the flows and their signs
+/// after netting, the horizon, then both rates. `defaults` tells whether the compounding was
+/// given, for the pointers of a rate out of its domain.
+fn check_xmirr(input: &XmirrInput, defaults: &[DefaultApplied]) -> Result<XmirrChecked> {
+    let flows = &input.cash_flows;
+    if flows.is_empty() {
+        return Err(FairmarkError::EmptyCashFlows);
+    }
+    let day_count = input.day_count.unwrap_or(DayCount::Act365Fixed);
+    let compounding = input.compounding.unwrap_or(Compounding::Annual);
+    let given = (!defaults.iter().any(|d| d.pointer == COMPOUNDING)).then_some(compounding);
+    let mut found = Found::new();
+    let dates = net_by_date(flows)?;
+    let nets: Vec<Decimal> = dates.iter().map(|d| d.amount).collect();
+    let mut signs = true;
+    if require_sign_change(nets.iter(), true).is_err() {
+        signs = false;
+        // Say whether the flows lacked a sign as given or only after netting (R11).
+        if found.check(require_sign_change(flows.iter().map(|f| &f.amount), false)) {
+            found.check(require_sign_change(nets.iter(), true));
+        }
+    }
+    let (first, last) = (dates[0].date, dates[dates.len() - 1].date);
+    let horizon = day_count.year_fraction_exact(first, last)?;
+    if signs && horizon.0.is_zero() {
+        let error = FairmarkError::InvalidInput(format!(
+            "the flows span no time under the day count: τ({first}, {last}) is 0, so no rate \
+             grows the investment over the horizon"
+        ))
+        .at("/cash_flows", Reason::Range)
+        .expected([
+            "dates whose earliest and latest are at least one day apart under the day count",
+        ]);
+        // The day count decides the horizon: named when given, read when it is the default.
+        found.push(if defaults.iter().any(|d| d.pointer == DAY_COUNT) {
+            error.reads([DAY_COUNT])
+        } else {
+            error.between(["/cash_flows", DAY_COUNT])
+        });
+    }
+    for (field, rate) in [
+        ("/finance_rate", input.finance_rate),
+        ("/reinvest_rate", input.reinvest_rate),
+    ] {
+        found.check(rates::check_rate(rate, compounding).map_err(|e| {
+            with_compounding(rate_field(field, compounding.per_year())(e), field, given)
+        }));
+    }
+    found.finish().map(|()| XmirrChecked {
+        dates,
+        day_count,
+        compounding,
+        horizon,
+    })
+}
+
+/// The divisor of the root of R8 with the numbers substituted.
+fn root_formula(fv: Decimal, pv: Decimal, years: &Time, c: Compounding) -> String {
+    let (fv, pv) = (text(fv), text(-pv));
+    let t = shared::time_text(years, false);
+    match c.per_year() {
+        Some(1) => format!("({fv} / {pv})^(1 / ({t})) − 1"),
+        Some(m) => format!("{m} × [({fv} / {pv})^(1 / ({m} × ({t}))) − 1]"),
+        None => format!("ln({fv} / {pv}) / ({t})"),
+    }
+}
+
+fn xmirr_with_defaults(
+    input: &XmirrInput,
+    defaults: &[DefaultApplied],
+) -> Result<(XmirrOutput, Explain)> {
+    let XmirrChecked {
+        dates,
+        day_count,
+        compounding: c,
+        horizon: (horizon, horizon_formula, horizon_ratio),
+    } = check_xmirr(input, defaults)?;
+    let mark = |pointer: &str| {
+        if defaults.iter().any(|d| d.pointer == pointer) {
+            "default, ECMA-376"
+        } else {
+            "given"
+        }
+    };
+    let mut ex = Explain::new(
+        "XMIRR = Φ(FV+ / −PV−, T), PV− = Σ_(CF_j < 0) CF_j / G_fin(τ(D_0, D_j)), FV+ = \
+         Σ_(CF_j > 0) CF_j × G_re(τ(D_j, D_N)), T = τ(D_0, D_N); Φ(q, T) = q^(1/T) − 1 annual, \
+         m (q^(1/(m T)) − 1) with m periods a year, ln(q) / T continuous",
+    );
+    ex.convention(format!(
+        "day count: {} ({})",
+        day_count.label(),
+        mark(DAY_COUNT)
+    ));
+    ex.convention(format!(
+        "finance rate, reinvestment rate and result quoted with {} ({})",
+        c.label(),
+        mark(COMPOUNDING)
+    ));
+    let netted = dates.iter().filter(|d| d.parts.len() > 1).count();
+    ex.convention(format!(
+        "flows of the same date are netted ({netted} {} netted) before their signs are read, as \
+         tvm.xirr does",
+        if netted == 1 { "date" } else { "dates" }
+    ));
+    let (first, last) = (dates[0].date, dates[dates.len() - 1].date);
+    ex.convention(format!(
+        "time origin: the earliest date D_0 = {first}; horizon: the latest date D_N = {last}"
+    ));
+    ex.convention("negative net amounts discounted to D_0 at the finance rate");
+    ex.convention(
+        "positive net amounts compounded to D_N at the reinvestment rate over τ(D_j, D_N), the \
+         year fraction between the two dates, never as the difference τ(D_0, D_N) − τ(D_0, D_j)",
+    );
+    for d in dates.iter().filter(|d| d.parts.len() > 1) {
+        let parts: Vec<String> = d.parts.iter().map(|p| text(p).to_string()).collect();
+        ex.step(
+            format!("Netted flows, {}", d.date),
+            parts.join(" + "),
+            d.amount,
+        );
+    }
+    let finance = Basis::new(input.finance_rate, c.per_year())?;
+    let reinvest = Basis::new(input.reinvest_rate, c.per_year())?;
+    let (mut pv_negative, mut fv_positive) = (Decimal::ZERO, Decimal::ZERO);
+    let mut blocks = BuildingBlocks {
+        exact: false,
+        series: true,
+    };
+    let mut flows = Vec::with_capacity(dates.len());
+    for d in &dates {
+        let (t, formula, ratio) = day_count.year_fraction_exact(first, d.date)?;
+        ex.step(format!("Year fraction, {}", d.date), formula, t);
+        let (to_horizon, formula, ratio_to_horizon) =
+            day_count.year_fraction_exact(d.date, last)?;
+        ex.step(
+            format!("Years to the horizon, {}", d.date),
+            formula,
+            to_horizon,
+        );
+        let (rate_applied, value) = if d.amount.is_sign_negative() && !d.amount.is_zero() {
+            let factor = finance.factor_of_ratio(&ratio)?;
+            blocks = blocks.and(shared::blocks(&factor));
+            let pv = shared::present_value_over(
+                d.amount,
+                &factor,
+                dated_divisor(input.finance_rate, c, &Time::Ratio(ratio)),
+            )
+            .map_err(error::locate_overflow("/cash_flows", &["/finance_rate"]))?;
+            shared::step(
+                &mut ex,
+                format!("PV at {first} of the flow of {} (finance rate)", d.date),
+                &pv,
+            );
+            pv_negative = num::add(pv_negative, pv.value)
+                .map_err(|_| error::beyond_range("/cash_flows", &["/finance_rate"]))?;
+            (XmirrRateApplied::FinanceRate, pv.value)
+        } else if !d.amount.is_zero() {
+            let factor = reinvest.factor_of_ratio(&ratio_to_horizon)?;
+            blocks = blocks.and(shared::blocks(&factor));
+            let fv = shared::compounded(d.amount, &factor)
+                .map_err(error::locate_overflow("/cash_flows", &["/reinvest_rate"]))?;
+            shared::step(
+                &mut ex,
+                format!("FV at {last} of the flow of {} (reinvestment rate)", d.date),
+                &fv,
+            );
+            fv_positive = num::add(fv_positive, fv.value)
+                .map_err(|_| error::beyond_range("/cash_flows", &["/reinvest_rate"]))?;
+            (XmirrRateApplied::ReinvestRate, fv.value)
+        } else {
+            (XmirrRateApplied::None, Decimal::ZERO)
+        };
+        flows.push(XmirrFlow {
+            date: d.date,
+            amount: d.amount,
+            year_fraction: t,
+            years_to_horizon: to_horizon,
+            rate_applied,
+            value,
+        });
+    }
+    ex.step(
+        "PV of negative flows at the finance rate",
+        "Σ present values of the negative net amounts",
+        pv_negative,
+    );
+    ex.step(
+        "FV of positive flows at the reinvestment rate",
+        "Σ values at D_N of the positive net amounts",
+        fv_positive,
+    );
+    ex.step("Horizon in years", horizon_formula, horizon);
+    // Φ(FV+ / −PV−, T) from the exact quotient of the two sums shown and the exact horizon,
+    // rounded once (class 3): the root of `rates`, never a rounded quotient (R8, R20).
+    let both = ["/finance_rate", "/reinvest_rate"];
+    let beyond = || error::beyond_range("/cash_flows", &both);
+    let growth = Exact::of(fv_positive)
+        .div(&Exact::of(-pv_negative))
+        .ok_or_else(beyond)?;
+    let years = horizon_ratio
+        .exact()
+        .ok_or(FairmarkError::Internal("a year fraction over zero days"))?;
+    let xmirr = rates::rate_from_growth_over(&growth, &years, c).map_err(|_| beyond())?;
+    ex.step(
+        "Modified internal rate of return (dated flows)",
+        root_formula(fv_positive, pv_negative, &Time::Ratio(horizon_ratio), c),
+        xmirr,
+    );
+    blocks.report(&mut ex);
+    Ok((
+        XmirrOutput {
+            xmirr,
+            pv_negative_flows: pv_negative,
+            fv_positive_flows: fv_positive,
+            horizon_year_fraction: horizon,
+            flows,
+        },
+        ex,
+    ))
+}
+
+/// `tvm.xmirr` through a typed call: the documented defaults are filled in and reported, as
+/// through the registry.
+pub fn xmirr(input: &XmirrInput) -> Result<(XmirrOutput, Explain)> {
+    let mut input = input.clone();
+    Xmirr::run_typed(&mut input).map(|(output, explain, _)| (output, explain))
+}
+
 // ---------------------------------------------------------------- method registrations
 
 /// `tvm.payback`: see the methodology page.
@@ -696,5 +1064,56 @@ impl Method for EquivalentAnnualAnnuity {
 
     fn compute(input: &Self::Input) -> Result<(Self::Output, Explain)> {
         equivalent_annual_annuity(input)
+    }
+}
+
+/// `tvm.xmirr`: see the methodology page.
+pub struct Xmirr;
+
+impl Method for Xmirr {
+    const ID: &'static str = "tvm.xmirr";
+    const TITLE: &'static str = "Modified internal rate of return of dated cash flows (XMIRR)";
+    const DESCRIPTION: &'static str =
+        "MIRR of dated flows: negative flows discounted to the earliest date at a finance rate, \
+        positive flows compounded to the latest date at a reinvestment rate, with the day count \
+        and compounding of tvm.xnpv; the flows of one date are netted first.";
+    const VERSION: &'static str = "1";
+    type Input = XmirrInput;
+    type Output = XmirrOutput;
+
+    fn compute(input: &Self::Input) -> Result<(Self::Output, Explain)> {
+        xmirr(input)
+    }
+
+    fn apply_defaults(input: &mut Self::Input) -> Vec<DefaultApplied> {
+        let mut defaults = Vec::new();
+        if input.day_count.is_none() {
+            input.day_count = default_day_count();
+            defaults.push(DefaultApplied::new(
+                DAY_COUNT,
+                serde_json::json!("act_365_fixed"),
+                "the day count of ECMA-376 XNPV and XIRR, as tvm.xnpv and tvm.xirr",
+            ));
+        }
+        if input.compounding.is_none() {
+            input.compounding = default_compounding();
+            defaults.push(DefaultApplied::new(
+                COMPOUNDING,
+                serde_json::json!("annual"),
+                "effective annual rates, as ECMA-376 XNPV and XIRR, tvm.xnpv and tvm.xirr",
+            ));
+        }
+        defaults
+    }
+
+    fn compute_with_defaults(
+        input: &Self::Input,
+        defaults: &[DefaultApplied],
+    ) -> Result<(Self::Output, Explain)> {
+        xmirr_with_defaults(input, defaults)
+    }
+
+    fn validate(input: &Self::Input, defaults: &[DefaultApplied]) -> Result<()> {
+        check_xmirr(input, defaults).map(|_| ())
     }
 }

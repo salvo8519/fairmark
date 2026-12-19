@@ -1145,6 +1145,18 @@
         }
       }
     },
+    "tvm.xmirr": {
+      "current": "1",
+      "versions": {
+        "1": {
+          "file": "tvm.xmirr/v1.json",
+          "introduced_in": "unreleased",
+          "output_file": "tvm.xmirr/v1.output.json",
+          "output_sha256": "3f627fccfc33affd3a6078ac1b2a1d1c62ca42406d4342b50941ca0ef53f0cbd",
+          "sha256": "edbde01f47c5924a4de495951104653643de677dc3c0d23c85f105281fcb0b7a"
+        }
+      }
+    },
     "tvm.xnpv": {
       "current": "3",
       "versions": {

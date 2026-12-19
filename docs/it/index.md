@@ -97,7 +97,7 @@ flowchart LR
 ```
 
 !!! note "Stato: alpha"
-    Fairmark offre <!-- generated:summary:start (scripts/gen_reference.py) -->47 metodi, 32 disponibili e 15 in anteprima<!-- generated:summary:end -->: date e tassi, valore finanziario del tempo, finanziamenti,
+    Fairmark offre <!-- generated:summary:start (scripts/gen_reference.py) -->48 metodi, 32 disponibili e 16 in anteprima<!-- generated:summary:end -->: date e tassi, valore finanziario del tempo, finanziamenti,
     costo del capitale, valore terminale, DCF, bilancio d'esercizio, indici e analisi. Vedi i
     [metodi](methods/index.md) e la [roadmap](https://salvo8519.github.io/fairmark/project/roadmap/)
     (in inglese) per il percorso verso la 0.1.0.

@@ -221,6 +221,20 @@ Level payment per period, over the life of a series, whose present value equals 
 | `rate` | decimal | yes |  | Discount rate per period as a decimal fraction (0.10 = 10%), greater than -1. |
 | `cash_flows` | list of decimal | yes |  | Cash flows of periods 0, 1, ..., n in currency units, from 2 to 10001 of them; the first one occurs at t = 0. The life n is the number of flows after t = 0. |
 
+## `tvm.xmirr`
+
+**Modified internal rate of return of dated cash flows (XMIRR)** · method version 1 · status preview · tool `fairmark_tvm_xmirr`
+
+MIRR of dated flows: negative flows discounted to the earliest date at a finance rate, positive flows compounded to the latest date at a reinvestment rate, with the day count and compounding of tvm.xnpv; the flows of one date are netted first.
+
+| Input | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `cash_flows` | list of object | yes |  | Dated cash flows, in any order; the flows of one date are netted first. After netting, at least one positive and one negative amount. |
+| `finance_rate` | decimal | yes |  | Rate paid on the money invested, applied to the negative flows: annual decimal fraction (0.10 = 10%) quoted with `compounding`, greater than -m with m the compounding periods a year (no bound for continuous). |
+| `reinvest_rate` | decimal | yes |  | Rate earned on the positive flows reinvested to the latest date: annual decimal fraction quoted with `compounding`, greater than -m (no bound for continuous). |
+| `day_count` |  | no | `"act_365_fixed"` | Day count for the time between dates. Default: `act_365_fixed` (ECMA-376, as `tvm.xnpv`), reported. |
+| `compounding` |  | no | `"annual"` | Compounding of both rates and of the result. Default: `annual` (ECMA-376, as `tvm.xnpv`), reported. |
+
 ## `loans.instalment`
 
 **Loan instalment (constant instalment, optional balloon)** · method version 3 · status available · tool `fairmark_loans_instalment`

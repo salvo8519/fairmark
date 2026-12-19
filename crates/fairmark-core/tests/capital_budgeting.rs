@@ -657,7 +657,7 @@ fn ac12_xmirr_errors() {
     entry(&r, "FM-E003", "/finance_rate");
     let r = report(
         "tvm.xmirr",
-        &json!({"cash_flows": flows, "finance_rate": "-1", "reinvest_rate": "-13",
+        &json!({"cash_flows": flows, "finance_rate": "-12", "reinvest_rate": "-13",
                 "compounding": "monthly"}),
     );
     assert_eq!(r["errors"].as_array().unwrap().len(), 2, "{r:#}");
@@ -684,6 +684,34 @@ fn ac12_xmirr_errors() {
     assert_eq!(r["code"], "FM-E002");
 }
 
+/// Orchestrator decision of 2026-12-19 on an open case of R8: flows whose earliest and latest
+/// dates are zero years apart under the day count (30 and 31 January under 30/360) have no
+/// horizon to grow over: `FM-E001` `range` at `/cash_flows`, with `/day_count` read.
+#[test]
+fn xmirr_zero_horizon_is_refused_at_the_flows() {
+    let r = report(
+        "tvm.xmirr",
+        &json!({"cash_flows": dated(&[("2024-01-30", "-100"), ("2024-01-31", "110")]),
+                "finance_rate": "0.1", "reinvest_rate": "0.1", "day_count": "thirty_360"}),
+    );
+    let e = entry(&r, "FM-E001", "/cash_flows");
+    assert_eq!(e["reason"], "range", "{r:#}");
+    assert!(
+        e["pointers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p == "/day_count"),
+        "{e:#}"
+    );
+    // The same dates under Actual/365 Fixed are one day apart.
+    ok(
+        "tvm.xmirr",
+        &json!({"cash_flows": dated(&[("2024-01-30", "-100"), ("2024-01-31", "110")]),
+                "finance_rate": "0.1", "reinvest_rate": "0.1"}),
+    );
+}
+
 /// AC24, computability of `tvm.xmirr`: the three inputs are required; the day count and the
 /// compounding are documented defaults listed in `meta.defaults_applied`.
 #[test]
@@ -700,8 +728,8 @@ fn ac24_xmirr_requires_three_inputs_and_reports_its_defaults() {
         );
     }
     let out = ok("tvm.xmirr", &full);
-    assert_eq!(defaults(&out), ["/compounding", "/day_count"]);
-    assert!(has_convention(&out, "day count: Actual/365 Fixed"));
+    assert_eq!(defaults(&out), ["/day_count", "/compounding"]);
+    assert!(has_convention(&out, "day count: Actual/365 (Fixed)"));
 }
 
 /// AC22 (R21): the explain of `tvm.xmirr` shows each discounted and compounded flow and the
