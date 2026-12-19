@@ -1,12 +1,7 @@
-# Questions and ideas go to Discussions, so that issues stay planned work and defects (#17).
-blank_issues_enabled: false
+# GitHub Discussions are off (maintainer decision of 2026-12-19): a question is an issue with
+# the label `question`, opened from a blank issue. The documentation answers most of them.
+blank_issues_enabled: true
 contact_links:
-  - name: Question about using Fairmark
-    url: https://github.com/salvo8519/fairmark/discussions/categories/q-a
-    about: Ask how to model a valuation, read a result or use an adapter.
-  - name: Methodology discussion
-    url: https://github.com/salvo8519/fairmark/discussions/categories/methodology
-    about: Discuss a valuation method, a convention or a source before a method request.
-  - name: Idea
-    url: https://github.com/salvo8519/fairmark/discussions/categories/ideas
-    about: Propose a feature or an improvement for discussion.
+  - name: Documentation
+    url: https://salvo8519.github.io/fairmark/
+    about: Methods, conventions, examples and the reference of every adapter.
