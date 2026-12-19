@@ -21,8 +21,6 @@ import fairmark as fm
 ::: fairmark.Step
 ::: fairmark.FairmarkError
 
-`fairmark.codes` is available from the next release.
-
 ::: fairmark.codes
 
 ## Methods

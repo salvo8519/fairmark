@@ -11,11 +11,12 @@ Desktop installs with one click. It starts the same local server described in
 
 ## Status
 
-The extension is available from the next release, the first after 0.1.0-alpha.1: that
-release brings the `--number-format` option of the server, which the extension passes to it.
-A bundle built from the repository before then installs release 0.1.0-alpha.1 from PyPI, whose
-server does not know that option and stops at start. The extension is built and tested in the
-repository; its first run in a real Claude Desktop installation is still to be recorded.
+The extension is available from release 0.1.0-alpha.2, which brings the `--number-format`
+option of the server that the extension passes to it. A bundle of an earlier version names
+release 0.1.0-alpha.1, whose server does not know that option and stops at start. The
+extension is built and tested in the repository and is not yet attached to the releases: you
+build the file from the repository, as described below. Its first run in a real Claude Desktop
+installation is still to be recorded.
 
 ## Your data stays on your computer
 

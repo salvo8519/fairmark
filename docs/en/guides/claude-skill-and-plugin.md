@@ -19,19 +19,20 @@ For Claude Desktop with the MCP server on your computer, see
 
 ## Status
 
-- The plugin and the build of the skill file are available from the next release, the first
-  after 0.1.0-alpha.1.
-- Before then, the plugin starts the server of release 0.1.0-alpha.1 from PyPI, which does not
-  know the `--number-format` option that the plugin passes to it, so the server stops at
-  start; the skill of the plugin loads. In Claude, the skill installs the release of its
-  version, today 0.1.0-alpha.1; the code catalogue (`fm.codes`) comes with the next release,
-  and the skill uses it only where it exists.
+- The plugin and the build of the skill file are available from release 0.1.0-alpha.2. Its
+  server knows the `--number-format` option that the plugin passes to it, and its Python
+  package carries the code catalogue (`fm.codes`). In Claude, the skill installs the release
+  of its version.
+- A plugin or a skill file of an earlier version names release 0.1.0-alpha.1, whose server
+  does not know `--number-format` and stops at start, and which has no code catalogue: install
+  the plugin at the tag of a later release.
 - Verified with Claude Code 2.1.340: `claude plugin validate --strict` passes on the
   repository, and the plugin installs with one skill and one MCP server both from a local copy
   of the repository and from GitHub, with `claude plugin marketplace add
-  salvo8519/fairmark@<branch>`. Verified with uv 0.11.32: the server command of the plugin
-  installs release 0.1.0-alpha.1 from PyPI with the dependency cutoff. Not yet verified: the
-  start of the server by Claude Code and the upload of the skill file to Claude.
+  salvo8519/fairmark@<branch>`. Verified with uv 0.11.32, at release 0.1.0-alpha.1: the server
+  command of the plugin installs the release it names with the dependency cutoff; the same
+  check on 0.1.0-alpha.2 follows its publication. Not yet verified: the start of the server by
+  Claude Code and the upload of the skill file to Claude.
 
 ## Your data
 
@@ -124,7 +125,7 @@ Add the marketplace at the tag of a Fairmark release: the skill and the server t
 the same release. Without `@v<version>`, Claude Code reads the default branch, whose skill may
 describe features that the release named by its server does not have yet.
 
-The plugin version is the Fairmark release, for example `0.1.0-alpha.1`. Claude Code keeps the
+The plugin version is the Fairmark release, for example `0.1.0-alpha.2`. Claude Code keeps the
 installed copy until that version changes.
 
 ### Use
