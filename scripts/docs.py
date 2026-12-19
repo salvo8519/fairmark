@@ -3,7 +3,8 @@
 Zensical builds one language per site, so each language is a separate site sharing the same
 assets: English at the site root, Italian under /it/, linked by the language selector.
 
-    python scripts/docs.py build           # both sites into site/ and site/it/ (strict)
+    python scripts/docs.py build           # both sites into site/ and site/it/ (strict), with
+                                           # llms.txt and schema-history.json
     python scripts/docs.py serve --lang it # live preview of one language
     python scripts/docs.py prepare         # copy shared assets, generate zensical.it.toml
 """
@@ -24,7 +25,7 @@ from typing import Any
 
 import tomli_w
 import yaml
-from _common import ROOT
+from _common import ROOT, load_script
 
 DOCS = ROOT / "docs"
 SHARED = DOCS / "_shared"
@@ -202,6 +203,18 @@ def llms_txt() -> None:
     (ROOT / "site" / "llms-full.txt").write_text("\n".join(full), encoding="utf-8")
 
 
+# The assembled schema history, published beside llms.txt (ADR 0020 decision 3). The release
+# attaches the same file, written by the same function from the same commit.
+SCHEMA_HISTORY = "schema-history.json"
+
+
+def schema_history_file(site: Path) -> Path:
+    """Write the schema history of this checkout to `site`, as `schema-history.json`."""
+    path = site / SCHEMA_HISTORY
+    load_script("schema_snapshots").export_history(path)
+    return path
+
+
 GENERATED = ROOT / ".generated"
 
 
@@ -313,6 +326,7 @@ def main() -> None:
                 ["zensical", "build", "--strict", "-f", configs[lang]], cwd=ROOT, check=True
             )
         llms_txt()
+        schema_history_file(ROOT / "site")
     elif args.command == "serve":
         subprocess.run(["zensical", "serve", "-f", configs[args.lang]], cwd=ROOT, check=True)
 

@@ -242,17 +242,23 @@ jobs:
           fi
           exit "$problems"
       - run: uvx twine@7.0.0 check --strict release/dist/*
+      # The schema history of the tagged commit, assembled from schemas/<id>/history.json by
+      # the function the documentation build uses (ADR 0020 decision 3). Outside dist/: PyPI
+      # publishes every file of dist/.
+      - name: Schema history
+        run: python3 src/scripts/schema_snapshots.py --export-history release/schema-history.json
       # The files that every later job publishes, fixed here by their SHA-256.
       - name: SHA256SUMS
         working-directory: release
         run: |
-          sha256sum dist/* > SHA256SUMS
+          sha256sum dist/* schema-history.json > SHA256SUMS
           cat SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release-dist
           path: |
             release/dist
+            release/schema-history.json
             release/SHA256SUMS
           if-no-files-found: error
 
@@ -391,4 +397,4 @@ jobs:
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then flags+=(--prerelease); fi
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/body.md" "${flags[@]}" \
-            release/dist/* release/SHA256SUMS
+            release/dist/* release/schema-history.json release/SHA256SUMS
