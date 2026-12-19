@@ -200,7 +200,10 @@ own done condition holds and `just lint` and `just check-generated` pass, and th
   paragraph, and on approval recorded in Appendix D and moved from the table of unverified
   placements to the table of Appendix D in `statements/esma.rs` (one row each). Until then no
   value depends on it. Also checked: the wording of lines A to M, the date of Consob Richiamo
-  5/21, the numbering D.9 to D.11-bis of art. 2424 [Open questions 1, 6]
+  5/21, the numbering D.9 to D.11-bis of art. 2424 [Open questions 1, 6]. 2026-12-19: not
+  verified, the published texts (esma.europa.eu) cannot be reached from the implementation
+  environment; every placement stays in the table of unverified placements of
+  `statements/esma.rs`, and no value depends on it
 - [ ] T45 Published ESMA example (Open question 9): the maintainer names an Italian issuer's
   prospectus or annual report with the ESMA table and its OIC accounts; the case is re-derived
   as a golden file with edition and page. Waits for the maintainer; not cited before it is
@@ -251,14 +254,14 @@ own done condition holds and `just lint` and `just check-generated` pass, and th
 - [x] T55 [P] Python helper `python/fairmark/statements.py`: keyword `net_financial_position_views`
   passed through, docstring example; `python/tests/test_reference_statements.py` extended to the
   new inputs, kinds and the ESMA view on seeded calls
-- [ ] T56 [P] Methodology page `docs/en/methods/statements-reorganise.md`: limitations "Payables to
+- [x] T56 [P] Methodology page `docs/en/methods/statements-reorganise.md`: limitations "Payables to
   group companies" (D6) and "Exchange differences" (E7) removed and replaced by the new rules;
   "Against the ESMA table" rewritten with the ESMA view, Appendix D, the reconciliation and the
   limits that remain (line B zero, E and F, I and J as sums, unverified placements); rows of
   inputs, adjustments, outputs, conventions, checks and errors; one example per issue;
   "Verified against"; `docs/en/reference/errors.md` situations under `FM-E001` and `FM-E026`;
   glossary entries (indebitamento finanziario netto and the line names) in `i18n/glossary.yaml`
-- [ ] T57 [P] Release note fragments `changes/245.feature.md`, `changes/251.feature.md`,
+- [x] T57 [P] Release note fragments `changes/245.feature.md`, `changes/251.feature.md`,
   `changes/267.feature.md`, written for analysts, each with its Italian translation in
   `changes/it/`; Italian edition of the pages of T56 by `translator`; `uv run just i18n` clean
 
