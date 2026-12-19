@@ -257,3 +257,23 @@ def test_a_token_that_cannot_read_issues_stops_the_sync(monkeypatch) -> None:  #
     with pytest.raises(SystemExit) as stop:
         roadmap.github_issues()
     assert "issues: read" in str(stop.value.code)
+
+
+def test_new_issue_refuses_a_label_not_declared(monkeypatch: pytest.MonkeyPatch) -> None:
+    # GitHub would create the unknown label on the spot, with no colour and no meaning.
+    def no_github(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("GitHub must not be called")
+
+    monkeypatch.setattr(roadmap, "github_milestones", no_github)
+    monkeypatch.setattr(roadmap, "gh_api", no_github)
+    first = data()["milestones"][0]
+    args = roadmap.argparse.Namespace(
+        milestone=first["title"][:2],
+        epic=first["epics"][0]["title"],
+        title="A task",
+        labels="area:infra,ci",
+        body=None,
+        spec=None,
+    )
+    with pytest.raises(SystemExit, match=r"labels not declared in roadmap/roadmap\.yaml: ci"):
+        roadmap.new_issue(args)

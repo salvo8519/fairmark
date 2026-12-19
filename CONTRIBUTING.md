@@ -9,6 +9,10 @@ professionals are equally welcome.
   most valuable contributions. Use the *Numerical discrepancy* or *Method request* issue forms.
 - **Methods.** Implement a method from the roadmap (see `docs/en/concepts/architecture.md#adding-a-method`).
 - **Docs and translations.** Methodology pages, examples, translations.
+- **Questions, ideas and methodology.** Ask and propose in
+  [GitHub Discussions](https://github.com/salvo8519/fairmark/discussions): Q&A for using
+  Fairmark, Methodology for methods and conventions, Ideas for features. Issues are kept for
+  planned work and defects, so the issue forms link there.
 
 ## Development setup
 
