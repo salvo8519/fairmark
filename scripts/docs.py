@@ -71,9 +71,13 @@ def translate_nav(nav: list[Any], cfg: dict[str, Any], en_site: str) -> list[Any
 
 
 def h1(path: Path) -> str:
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if line.startswith("# "):
-            return line[2:].strip()
+    """The title of a page; a page that is one include line (a generated page) is read with its
+    includes expanded, so generate them first (`prepare`)."""
+    text = path.read_text(encoding="utf-8")
+    for candidate in (text, expand_includes(text)):
+        for line in candidate.splitlines():
+            if line.startswith("# "):
+                return line[2:].strip()
     return path.stem.replace("-", " ").capitalize()
 
 
@@ -305,11 +309,19 @@ def roadmap_page() -> None:
     subprocess.run([sys.executable, "scripts/roadmap.py", "page"], cwd=ROOT, check=True)
 
 
+def reference_pages() -> None:
+    """The methods reference, the status block and the count of methods, generated from the
+    registry into .generated/reference/ (never committed, ADR 0020 decision 5)."""
+    subprocess.run([sys.executable, "scripts/gen_reference.py"], cwd=ROOT, check=True)
+
+
 def prepare() -> None:
     copy_shared()
-    italian_config()
     current_notes()
     roadmap_page()
+    reference_pages()
+    # After the generated pages: the Italian navigation reads the title of each page.
+    italian_config()
 
 
 def main() -> None:

@@ -298,3 +298,11 @@ def test_every_method_page_states_the_current_version(tmp_path: Path) -> None:
         "tvm.irr: docs/en/methods/tvm-irr.md states version none, the registry has 4",
         "rates.convert: docs/en/methods/rates-convert.md states version 1, 1, the registry has 1",
     ]
+
+
+def test_a_theme_must_belong_to_a_registered_method() -> None:
+    """ADR 0017 decision 6: the README lists themes, each the theme of an existing method."""
+    lines = ["| `tvm.*` | Time value of money |", "| `real.*` | Real assets |"]
+    assert docs_sync.theme_problems("README.md", lines, {"tvm", "dcf"}) == [
+        "README.md:2: `real.*` is not a theme of any method"
+    ]

@@ -1,8 +1,9 @@
-"""Italian method titles of scripts/gen_reference.py (README methods table, issue #185)."""
+"""scripts/gen_reference.py: the pages it generates for the site and the Italian method titles."""
 
 from __future__ import annotations
 
 import importlib.util
+import re
 from pathlib import Path
 
 import fairmark as fm
@@ -34,11 +35,33 @@ def test_empty_title_is_reported() -> None:
     assert problems == ["ex.one: empty or non-text title in i18n/method_titles/it.yaml"]
 
 
-def test_readme_tables_carry_the_legend_and_italian_titles() -> None:
-    it = gr.readme_block("it")
-    en = gr.readme_block("en")
-    assert "Disponibile: " in it and "Anteprima: " in it
-    assert "Available: verified independently" in en
-    assert "#method-status" in it and "#method-status" in en
-    assert "| `coc.wacc` | " in it and "Costo medio ponderato del capitale (WACC)" in it
-    assert "Weighted average cost of capital (WACC)" not in it
+def test_every_include_of_a_generated_reference_page_names_a_generated_file() -> None:
+    """ADR 0020 decision 5: committed pages include `.generated/reference/` files, written by
+    the generator before every documentation build; the methods reference is one line."""
+    names = {name for lang in gr.TEXT for name in gr.pages(lang)}
+    included = set()
+    for page in sorted((ROOT / "docs").rglob("*.md")):
+        for match in re.finditer(r'--8<-- "\.generated/reference/([a-z.-]+)"', page.read_text()):
+            included.add(match.group(1))
+    assert included == names
+    for lang in gr.TEXT:
+        page = ROOT / "docs" / lang / "reference" / "methods.md"
+        assert page.read_text() == f'--8<-- ".generated/reference/methods.{lang}.md"\n'
+
+
+def test_the_generated_pages_carry_the_status_and_the_count() -> None:
+    en, it = gr.pages("en"), gr.pages("it")
+    assert en["methods.en.md"].startswith("# Methods reference\n")
+    assert "## `coc.wacc`" in en["methods.en.md"]
+    assert "| Available | " in en["methods-status.en.md"]
+    assert "#method-status" in it["methods-status.it.md"]
+    total = len(fm.methods())
+    assert en["methods-summary.en.md"].startswith(f"{total} methods, ")
+    assert it["methods-summary.it.md"].startswith(f"{total} metodi, ")
+
+
+def test_the_generator_writes_only_below_its_output_folder(tmp_path: Path) -> None:
+    gr.main(tmp_path)
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted(
+        name for lang in gr.TEXT for name in gr.pages(lang)
+    )
