@@ -159,6 +159,7 @@ milestones:
           - { issue: 217, title: "Rate domain checks without rounding in rates and the rate solver", spec: "0015", status: done }
           - { issue: 222, title: "Capital budgeting indicators: payback, profitability index, XMIRR, EAA", tags: [needs-methodology, parallel], status: open }
           - { issue: 243, title: "Precision wording of the loans rounding convention", status: done }
+          - { issue: 498, title: "Loan schedules rounded to the cent like a bank schedule", status: open }
       - title: "Explain and audit trail"
         issue: 25
         labels: ["area:core"]
@@ -313,6 +314,7 @@ milestones:
           - { issue: 229, title: "Claude Desktop extension with the local MCP server", status: done }
           - { issue: 230, title: "Fairmark skill and plugin for Claude and Claude Code", status: done }
           - { issue: 231, title: "Quickstart for analysts without code", status: open }
+          - { issue: 499, title: "Claude Desktop extension attached to every release", status: open }
       - title: "Contract hardening for v0.1"
         labels: []
         tasks:
