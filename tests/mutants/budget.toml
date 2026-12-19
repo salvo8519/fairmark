@@ -70,7 +70,7 @@ parts = 2
 
 [[slice]]
 name = "capital budgeting indicators"
-files = ["tvm/capital_budgeting.rs"]
+files = ["tvm/capital_budgeting.rs", "dcf/acquisition.rs"]
 
 [[slice]]
 name = "dates"

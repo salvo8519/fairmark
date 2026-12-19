@@ -6,6 +6,7 @@ use rust_decimal::Decimal;
 use schemars::JsonSchema;
 use serde::Serialize;
 
+use super::acquisition::{self, Acquisition, EntryPriceBasis};
 use super::bridge::{self, BridgeClaim};
 use super::engine::{self, dcf_input, DiscountedValue, EngineOutput};
 use crate::diagnostics::WarningCode;
@@ -79,6 +80,18 @@ dcf_input! {
             /// `book_value` or `fair_value`), subtracted from enterprise value. Default: none, reported.
             #[serde(default, skip_serializing_if = "Vec::is_empty")]
             pub non_controlling_interests: Vec<BridgeClaim>,
+            /// Price of the acquisition at the valuation date, in currency units, greater than 0:
+            /// the price of the enterprise or of the equity, as `entry_price_basis` states. With
+            /// it the result adds `acquisition`, the NPV and the IRR of buying at that price,
+            /// beside the value and never in place of it. Default: none, no `acquisition`.
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            #[schemars(extend("x-fairmark-unit" = "amount"))]
+            pub entry_price: Option<Decimal>,
+            /// What `entry_price` buys: `enterprise` (compared with `enterprise_value`) or
+            /// `equity` (compared with `equity_value`). Requires `entry_price`. No default: without
+            /// it the NPV and the IRR of the acquisition are not computed and the choice is asked.
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            pub entry_price_basis: Option<EntryPriceBasis>,
         }
     }
 }
@@ -128,6 +141,8 @@ pub struct DcfFcffOutput {
     pub discounted: DiscountedValue,
     /// Every line from value of operations to equity value.
     pub bridge: FcffBridge,
+    /// The NPV and the IRR of an acquisition at `entry_price`; `null` without an entry price.
+    pub acquisition: Option<Acquisition>,
 }
 
 /// JSON pointer of the net financial position, the field of its default (Decision 25).
@@ -161,6 +176,12 @@ fn bridge_lines(input: &DcfFcffInput) -> Found {
          position)",
         &mut found,
     );
+    acquisition::check(
+        &mut found,
+        input.entry_price,
+        input.entry_price_basis,
+        TerminalBasis::Enterprise,
+    );
     found
 }
 
@@ -191,6 +212,24 @@ fn fcff_with_defaults(
         value_of_operations,
         "the value of operations is zero",
     )?;
+    let acquisition = match input.entry_price {
+        Some(price) => Some(acquisition::evaluate(
+            &mut ex,
+            price,
+            input.entry_price_basis,
+            defaults,
+            &acquisition::Dcf {
+                rate_field: "/wacc",
+                enterprise_value: Some(bridge.enterprise_value),
+                equity_value: bridge.equity_value,
+                discounted: value_of_operations,
+                periods: &out.periods,
+                terminal: &out.terminal,
+                timing: engine_input.timing,
+            },
+        )?),
+        None => None,
+    };
     Ok((
         DcfFcffOutput {
             basis: TerminalBasis::Enterprise,
@@ -199,6 +238,7 @@ fn fcff_with_defaults(
             equity_value: bridge.equity_value,
             discounted: out.discounted(weight),
             bridge,
+            acquisition,
         },
         ex,
     ))

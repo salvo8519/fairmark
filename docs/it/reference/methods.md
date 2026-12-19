@@ -506,6 +506,8 @@ Value of operations, enterprise value and equity value from FCFF discounted at t
 | `non_operating_assets` | array \| null | no |  | Non-operating assets at the valuation date, each a label and a value in currency units (zero or more), added to the value of operations. Default: none, reported. |
 | `debt_like_items` | array \| null | no |  | Debt-like items (debt equivalents) at the valuation date, for example unfunded pension obligations or provisions, each a label, a value in currency units (zero or more) and its measurement basis, subtracted from enterprise value. Do not repeat an item already among the `other_items` of the net financial position. Default: none, reported. |
 | `non_controlling_interests` | array \| null | no |  | Non-controlling interests (minority interests) at the valuation date, each a label, a value in currency units (zero or more) and its measurement basis (for example `book_value` or `fair_value`), subtracted from enterprise value. Default: none, reported. |
+| `entry_price` | decimale | no |  | Price of the acquisition at the valuation date, in currency units, greater than 0: the price of the enterprise or of the equity, as `entry_price_basis` states. With it the result adds `acquisition`, the NPV and the IRR of buying at that price, beside the value and never in place of it. Default: none, no `acquisition`. |
+| `entry_price_basis` |  | no |  | What `entry_price` buys: `enterprise` (compared with `enterprise_value`) or `equity` (compared with `equity_value`). Requires `entry_price`. No default: without it the NPV and the IRR of the acquisition are not computed and the choice is asked. |
 
 ## `dcf.fcfe`
 
@@ -535,6 +537,8 @@ Equity value from FCFE discounted at the cost of equity over one to three explic
 | `non_operating_assets` | array \| null | no |  | Non-operating assets at the valuation date, each a label and a value in currency units (zero or more), added to the present value of the FCFE and of the terminal value: for example cash not needed for operations whose interest income is not in the FCFE, or an investment property. Default: none, reported. |
 | `debt_like_items` | array \| null | no |  | Debt-like items (debt equivalents) at the valuation date whose cash flows are not in the FCFE, for example unfunded pension obligations, each a label, a value in currency units (zero or more) and its measurement basis; subtracted. Default: none, reported. |
 | `non_controlling_interests` | array \| null | no |  | Non-controlling interests (minority interests) at the valuation date, when the FCFE are those of the consolidated group, each a label, a value in currency units (zero or more) and its measurement basis; subtracted. Default: none, reported. |
+| `entry_price` | decimale | no |  | Price of the equity at the valuation date, in currency units, greater than 0. With it the result adds `acquisition`, the NPV and the IRR of buying the equity at that price, beside the value and never in place of it. Default: none, no `acquisition`. |
+| `entry_price_basis` |  | no | `"equity"` | What `entry_price` buys: `equity`, compared with `equity_value`, the only basis of this method (`enterprise` is refused). Requires `entry_price`. Default: `equity` when `entry_price` is given, reported. |
 
 ## `dcf.free_cash_flows`
 

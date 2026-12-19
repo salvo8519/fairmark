@@ -394,7 +394,21 @@ impl NotComputed {
         Self::without_inputs(pointer, ReasonCode::NotApplicable, reason)
     }
 
-    /// An entry that names no input: `not_defined`, `not_applicable`.
+    /// The entry of an output that waits for a choice: `permitted` lists the inputs to give
+    /// and their values.
+    pub(crate) fn choice_required(
+        pointer: impl Into<String>,
+        reason: impl Into<String>,
+        permitted: Vec<Permitted>,
+    ) -> Self {
+        Self {
+            permitted,
+            ..Self::without_inputs(pointer, ReasonCode::ChoiceRequired, reason)
+        }
+    }
+
+    /// An entry that names no input: `not_defined`, `not_applicable` and the base of
+    /// `choice_required`.
     fn without_inputs(
         pointer: impl Into<String>,
         reason_code: ReasonCode,

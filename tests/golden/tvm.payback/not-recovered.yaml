@@ -27,4 +27,5 @@ expect_not_computed:
   /value/cumulative_negative_again_period:
     /reason_code: not_applicable
 expect_counts:
+  not_computed: '9'
   warnings: '0'

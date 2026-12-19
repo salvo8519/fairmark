@@ -284,8 +284,8 @@
           "file": "dcf.fcfe/v3.json",
           "introduced_in": "0.1.0-alpha.2",
           "output_file": "dcf.fcfe/v3.output.json",
-          "output_sha256": "e03b1e143e04f48240bd5752a01cac54d36485af71f10b93a9a1f986fc604b49",
-          "sha256": "be694f38cd5a8e002095062b31c47241197a64ed1cf5bca9b6c4576636f540bf"
+          "output_sha256": "ac27cc5a90b53d1aaf90e9b72983e54d0a7c2cf0a3652466db02bf5ac4cda434",
+          "sha256": "82c3b163021444acbdf24b5fe492e6ef745de5ad08402d87b689b7ec1a49aecc"
         }
       }
     },
@@ -320,8 +320,8 @@
           "file": "dcf.fcff/v5.json",
           "introduced_in": "0.1.0-alpha.2",
           "output_file": "dcf.fcff/v5.output.json",
-          "output_sha256": "5d472c4fd18abd267d9dd32ecc984ae2359d13def01999c513d975203550f01f",
-          "sha256": "4499e4e7940fc0ed67bed549c49e5a14bca84483032d6b90423f5faf67153596"
+          "output_sha256": "b6f8e6bfbf8f7f9688e0c4c242e8668b1db0686e1f453ba02a588deb5d28207a",
+          "sha256": "76913fc6965b74a41b6804fa3c5f64475a15681e3d372c0caae9f1eccc8173d7"
         }
       }
     },

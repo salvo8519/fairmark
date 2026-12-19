@@ -79,14 +79,20 @@ fn for_each_period(
 /// slope of the solver, `Σ t · pv_t`. The sum is the one `tvm.npv` and `tvm.xnpv` report:
 /// the same values added in the same order (SPEC-0015 R10).
 #[derive(Debug, Clone, Copy, Default)]
-struct PresentValueSum {
-    total: Decimal,
+pub(crate) struct PresentValueSum {
+    pub(crate) total: Decimal,
     weighted: Decimal,
 }
 
 impl PresentValueSum {
     /// Adds `pv` at time `t`; `weighted` is kept only when the slope is asked for.
-    fn add(&mut self, pv: Decimal, t: Decimal, slope: bool, what: &'static str) -> Result<()> {
+    pub(crate) fn add(
+        &mut self,
+        pv: Decimal,
+        t: Decimal,
+        slope: bool,
+        what: &'static str,
+    ) -> Result<()> {
         self.total = self
             .total
             .checked_add(pv)
@@ -103,7 +109,7 @@ impl PresentValueSum {
     /// Newton's method and is not a result: it is taken from the present values already
     /// computed, so the solver never computes a second, exact discount factor (SPEC-0015
     /// task T10; `golden-impact.md`, gate G6).
-    fn slope(&self, base: Decimal) -> Result<Decimal> {
+    pub(crate) fn slope(&self, base: Decimal) -> Result<Decimal> {
         num::div(-self.weighted, base)
     }
 }
@@ -319,18 +325,8 @@ pub fn irr(input: &IrrInput) -> Result<(IrrOutput, Explain)> {
     // The guess was checked with the inputs (issue #190: Newton cannot start outside the
     // domain of the rate); the convention reports it.
     guess_convention(&mut ex, input.guess);
-    let guess = checked_guess;
-    let sol = solve_rate(
-        "IRR",
-        |r| irr_npv(r, cfs),
-        |r| npv_and_slope(r, cfs),
-        guess,
-        Compounding::Annual,
-        sign_changes(cfs.iter()),
-        &solver_grid(),
-    )?;
+    let (sol, npv_at) = solve_irr(cfs, checked_guess)?;
     ex.convention(sol.uniqueness.clone());
-    let npv_at = irr_npv(sol.rate, cfs)?;
     sol.location_steps(&mut ex, "NPV");
     ex.step(
         "Internal rate of return",
@@ -354,6 +350,23 @@ pub fn irr(input: &IrrInput) -> Result<(IrrOutput, Explain)> {
         },
         ex,
     ))
+}
+
+/// The IRR of periodic flows, the first at t = 0, from `guess`, and the NPV at the rate found:
+/// the one solution of `tvm.irr`, which the IRR of an acquisition in `dcf.fcff` and `dcf.fcfe`
+/// takes at end-of-period timing (SPEC-0016 R15), so that both give the same digits.
+pub(crate) fn solve_irr(cfs: &[Decimal], guess: Decimal) -> Result<(Solution, Decimal)> {
+    let sol = solve_rate(
+        "IRR",
+        |r| irr_npv(r, cfs),
+        |r| npv_and_slope(r, cfs),
+        guess,
+        Compounding::Annual,
+        sign_changes(cfs.iter()),
+        &solver_grid(),
+    )?;
+    let npv_at = irr_npv(sol.rate, cfs)?;
+    Ok((sol, npv_at))
 }
 
 // ---------------------------------------------------------------- rate solver

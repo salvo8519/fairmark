@@ -10,6 +10,7 @@ use rust_decimal::Decimal;
 use schemars::JsonSchema;
 use serde::Serialize;
 
+use super::acquisition::{self, Acquisition, EntryPriceBasis};
 use super::bridge::{self, BridgeClaim};
 use super::engine::{self, dcf_input, DiscountedValue, EngineOutput};
 use crate::error::{FairmarkError, Found, Reason, Result};
@@ -98,6 +99,21 @@ dcf_input! {
             /// or more) and its measurement basis; subtracted. Default: none, reported.
             #[serde(default, skip_serializing_if = "Vec::is_empty")]
             pub non_controlling_interests: Vec<BridgeClaim>,
+            /// Price of the equity at the valuation date, in currency units, greater than 0. With
+            /// it the result adds `acquisition`, the NPV and the IRR of buying the equity at that
+            /// price, beside the value and never in place of it. Default: none, no `acquisition`.
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            #[schemars(extend("x-fairmark-unit" = "amount"))]
+            pub entry_price: Option<Decimal>,
+            /// What `entry_price` buys: `equity`, compared with `equity_value`, the only basis of
+            /// this method (`enterprise` is refused). Requires `entry_price`. Default: `equity`
+            /// when `entry_price` is given, reported.
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            #[schemars(
+                with = "EntryPriceBasis",
+                default = "crate::dcf::acquisition::equity_basis"
+            )]
+            pub entry_price_basis: Option<EntryPriceBasis>,
         }
     }
 }
@@ -140,6 +156,9 @@ pub struct DcfFcfeOutput {
     pub discounted: DiscountedValue,
     /// Every line from the present value of the FCFE to equity value.
     pub bridge: FcfeBridge,
+    /// The NPV and the IRR of an acquisition of the equity at `entry_price`; `null` without an
+    /// entry price.
+    pub acquisition: Option<Acquisition>,
 }
 
 const FORMULA: &str = "Equity value = Σ FCFE_k × DF_k + TV_N × DF_TV + Σ non-operating assets − \
@@ -188,6 +207,12 @@ fn bridge_lines(input: &DcfFcfeInput) -> Found {
          FCFE belong in `debt_like_items`)",
         &mut found,
     );
+    acquisition::check(
+        &mut found,
+        input.entry_price,
+        input.entry_price_basis,
+        TerminalBasis::Equity,
+    );
     found
 }
 
@@ -225,12 +250,31 @@ fn fcfe_with_defaults(
         start,
         "the present value of the explicit FCFE and the terminal value is zero",
     )?;
+    let acquisition = match input.entry_price {
+        Some(price) => Some(acquisition::evaluate(
+            &mut ex,
+            price,
+            input.entry_price_basis,
+            defaults,
+            &acquisition::Dcf {
+                rate_field: "/cost_of_equity",
+                enterprise_value: None,
+                equity_value: bridge.equity_value,
+                discounted: start,
+                periods: &out.periods,
+                terminal: &out.terminal,
+                timing: engine_input.timing,
+            },
+        )?),
+        None => None,
+    };
     Ok((
         DcfFcfeOutput {
             basis: TerminalBasis::Equity,
             equity_value: bridge.equity_value,
             discounted: out.discounted(weight),
             bridge,
+            acquisition,
         },
         ex,
     ))
@@ -337,7 +381,17 @@ impl Method for Fcfe {
     }
 
     fn apply_defaults(input: &mut Self::Input) -> Vec<DefaultApplied> {
-        input.apply_defaults()
+        let mut defaults = input.apply_defaults();
+        // SPEC-0016 R17: the price of an equity DCF is the price of the equity.
+        if input.entry_price.is_some() && input.entry_price_basis.is_none() {
+            input.entry_price_basis = acquisition::equity_basis();
+            defaults.push(DefaultApplied::new(
+                acquisition::ENTRY_PRICE_BASIS,
+                serde_json::json!("equity"),
+                "dcf.fcfe values the equity only, so its entry price is the price of the equity",
+            ));
+        }
+        defaults
     }
 
     fn compute_with_defaults(

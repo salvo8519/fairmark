@@ -1,5 +1,102 @@
 {
   "$defs": {
+    "Acquisition": {
+      "description": "The NPV and the IRR of an acquisition at the entry price (R14, R15). Every field but\n`entry_price` is `null` when it is not computed, listed in `diagnostics.not_computed` with\nits reason.",
+      "properties": {
+        "basis": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EntryPriceBasis"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The basis of the price, `enterprise` or `equity`; `null` when not given to `dcf.fcff`."
+        },
+        "entry_price": {
+          "description": "The entry price, in currency units, as given.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "irr": {
+          "description": "IRR of the acquisition, decimal fraction per period: the rate at which the flows of the\nDCF, the price included and the terminal value a fixed inflow, have a value of zero.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "iterations": {
+          "description": "Iterations of the solver that produced the rate (0 for an exact grid root).",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "npv": {
+          "description": "NPV of the acquisition, in currency units: the value compared minus the entry price.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "npv_at_irr": {
+          "description": "Value of the flows of the acquisition at the IRR, in currency units (about zero).",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "solver": {
+          "description": "\"newton\", \"bisection\" or \"grid (exact root)\".",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tolerance": {
+          "description": "Stopping tolerance on the rate step, decimal fraction (1e-18).",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "uniqueness_verified": {
+          "description": "True when no other rate can solve the equation (see `explain.conventions`).",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "value_compared": {
+          "description": "The value the price is compared with, in currency units: the `enterprise_value` or the\n`equity_value` of the same result.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "entry_price",
+        "basis",
+        "value_compared",
+        "npv",
+        "irr",
+        "uniqueness_verified",
+        "npv_at_irr",
+        "solver",
+        "iterations",
+        "tolerance"
+      ],
+      "type": "object"
+    },
     "BridgeClaim": {
       "additionalProperties": false,
       "description": "A claim on the value of the company other than the net financial position, subtracted from\nenterprise value to reach equity value: a debt-like item or a non-controlling interest\n(R25). Fairmark subtracts the amount as given and does not choose how it is measured.",
@@ -43,6 +140,21 @@
         {
           "const": "exceeded",
           "description": "The growth is above the cap: reported, not refused.",
+          "type": "string"
+        }
+      ]
+    },
+    "EntryPriceBasis": {
+      "description": "The value an entry price is compared with.",
+      "oneOf": [
+        {
+          "const": "enterprise",
+          "description": "The price of the enterprise, compared with the enterprise value.",
+          "type": "string"
+        },
+        {
+          "const": "equity",
+          "description": "The price of the equity, compared with the equity value.",
           "type": "string"
         }
       ]
@@ -820,6 +932,17 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "Output of `dcf.fcfe` (version 1). No value of operations and no enterprise value: the\nequity basis values the equity directly (R24).",
   "properties": {
+    "acquisition": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Acquisition"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The NPV and the IRR of an acquisition of the equity at `entry_price`; `null` without an\nentry price."
+    },
     "basis": {
       "$ref": "#/$defs/TerminalBasis",
       "description": "`equity`: FCFE discounted at the cost of equity."
@@ -870,7 +993,8 @@
     "periods",
     "terms",
     "terminal",
-    "bridge"
+    "bridge",
+    "acquisition"
   ],
   "title": "DcfFcfeOutput",
   "type": "object",

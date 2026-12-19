@@ -894,7 +894,7 @@ fn ac15_acquisition_irr_is_that_of_irr_on_the_flows() {
         format!(
             "-1400 + ({} − {})",
             v["enterprise_value"].as_str().unwrap(),
-            discounted
+            discounted.normalize()
         )
     );
 }
@@ -959,7 +959,7 @@ fn ac17_irr_not_isolated_is_null() {
     assert!(out["value"]["acquisition"]["irr"].is_null());
     let e = not_computed(&out, "/value/acquisition/irr");
     assert!(
-        e["reason"].as_str().unwrap().contains("[0.1, 0.15]"),
+        e["reason"].as_str().unwrap().contains("{0.1}, {0.2}"),
         "{e:#}"
     );
 }
