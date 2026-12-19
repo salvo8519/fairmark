@@ -1,7 +1,7 @@
 # ADR 0020 — Schema history per method, assembled where it is read
 
-Status: proposed · 2026-12-19 (#335, acceptance criterion 1; if accepted, it supersedes
-decisions 1 to 5 and 8 of ADR 0017 and keeps its decisions 6 and 7)
+Status: accepted · 2026-12-19 (#335, acceptance criterion 1; approved by the maintainer on
+2026-12-19; supersedes decisions 1 to 5 and 8 of ADR 0017 and keeps its decisions 6 and 7)
 
 ## Context
 
