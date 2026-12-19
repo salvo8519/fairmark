@@ -531,17 +531,18 @@ stated by `amounts_unit` and never scaled.
   lines of payables D, each in currency units, zero or more (`FM-E001` `sign` otherwise), each
   part of `/years/<i>/statutory/balance_sheet/payables/total` and checked within it when both
   are given; their sum, when two or more are given, SHALL also be at most that total (the lines
-  are distinct items of D; orchestrator decision of 2026-12-19), with the same check id and
-  `FM-E026` naming the lines given and the total (R7):
+  are distinct items of D; orchestrator decision of 2026-12-19), with the same check id,
+  `payables_to_group_companies_within_payables`, and `FM-E026` naming the lines given and the
+  total (R7):
   `payables.to_subsidiaries` (D.9), `payables.to_associates` (D.10), `payables.to_parents`
   (D.11) and `payables.to_sister_companies` (D.11-bis, companies under the control of the
   parents). D.8 (bills payable) is not one of them and stays in the remainder of payables D
   (Open question 1, decided on 2026-12-19). The numbering follows art. 2424 as amended by
   D.Lgs. 139/2015 and stays "to verify" until checked against the published text; no number
   depends on the numbering, only labels. A line not given SHALL have no default: no number
-  depends on it, and nothing is listed in `meta.defaults_applied`. The lines SHALL NOT change where any amount goes: they stay
-  in the remainder of payables D, in operating working capital, unless an adjustment of R26
-  moves a part of them.
+  depends on it, and nothing is listed in `meta.defaults_applied`. The lines SHALL NOT change
+  where any amount goes: they stay in the remainder of payables D, in operating working capital,
+  unless an adjustment of R26 moves a part of them.
 - **R26** — THE ENGINE SHALL accept the adjustment kind `intercompany_financing`, with `date`,
   `label`, `reason` (R10), `counterparty` (`subsidiaries`, `associates`, `parents` or
   `sister_companies`, naming the line of R25), `maturity` (`within_one_year` or
@@ -550,7 +551,9 @@ stated by `amounts_unit` and never scaled.
   WHEN it applies to a statutory year, THE ENGINE SHALL move `amount` out of the remainder of
   payables D into the gross debt of the net financial position (`position.gross_debt`, the
   place of shareholder loans treated as `financial_debt`; Open question 3, decided on
-  2026-12-19), current with `within_one_year` and non-current with `beyond_one_year`.
+  2026-12-19), current with `within_one_year` and non-current with `beyond_one_year`. In the
+  ESMA view the entries are placed as the analyst declares, as shareholder loans are (R30;
+  second review of 2026-12-19).
   Operating working capital SHALL rise (the remainder of payables D it deducts falls; corrected
   by the orchestrator on 2026-12-19) and the net financial position SHALL rise by the same
   amount, so that `total_funds_invested` = sources still holds (R12). THE ENGINE SHALL check
@@ -628,8 +631,8 @@ stated by `amounts_unit` and never scaled.
   (`FM-E001` `enum` for another value, `duplicate` for a repeated one). Not given, or `[]`: the
   functional net financial position of R13 only, as in version 3; no default is listed, because
   no number depends on it (Open question 4, proposal still to be confirmed). The functional
-  view SHALL stay the one in `position`, `total`, `current`, `non_current` and `composition`, and the only one that feeds
-  `dcf.fcff` and `ratios.*` (R20 unchanged).
+  view SHALL stay the one in `position`, `total`, `current`, `non_current` and `composition`,
+  and the only one that feeds `dcf.fcff` and `ratios.*` (R20 unchanged).
 - **R30** — WHEN `esma` is requested, THE ENGINE SHALL return for each year
   `/value/years/<j>/balance_sheet/sources/net_financial_position/esma_view`, an object with the
   lines of the ESMA table (ESMA32-382-1138, guideline 39, paragraphs 175 to 180), each in
@@ -658,30 +661,47 @@ stated by `amounts_unit` and never scaled.
   K holds non-current non-interest-bearing debt with a significant financing component and
   non-interest-bearing loans (paragraphs 183, 184), and that hedging derivatives are outside
   line C (paragraph 179); it does not address derivative liabilities, accrued interest or tax
-  payables. THE ENGINE SHALL accept the optional input `esma_placements`, stated once for the
-  call and refused (`FM-E001` `requires`) without the ESMA view, with one field per item:
-  `shareholder_loans` (whatever their functional treatment), `derivative_liabilities` (treated
-  `financial_liability`), `accrued_interest` (the `accrued_interest` entries) and
-  `tax_instalments` (the `tax_instalments` entries), each `financial_debt` (the current part in
-  G, the non-current part in I + J), `non_current_trade_and_other_payables` (K) or `excluded`;
-  accrued interest is current and does not accept K (`FM-E001` `enum`), and tax instalments
-  due within one year in K are `FM-E001` `conflict` (K is non-current, paragraph 183). A
-  shareholder loan placed in K enters K whole (paragraph 183). For a year where an item is
-  given and not zero and its placement is not given, every line it could enter (accrued
-  interest: G; the others: G, I + J, K) and the lines and reconciliation that follow SHALL be
-  null and listed with `choice_required`, `permitted` naming `/esma_placements/<item>` and its
-  values, each of which computes them; shareholder loans not given hold back G, I + J and K with
-  their pointer. The conventions SHALL name each declared placement and its basis: paragraph
-  180 or 183 for shareholder loans placed as financial debt or in K, otherwise "not addressed
+  payables, and whether a loan bears interest is not in the statutory layout. THE ENGINE SHALL
+  accept the optional input `esma_placements`, stated once for the call and refused (`FM-E001`
+  `requires`) without the ESMA view, with one field per item: `shareholder_loans` (whatever
+  their functional treatment), `intercompany_financing` (the `intercompany_financing` entries;
+  second review of 2026-12-19, closing Open question 3 for the ESMA view),
+  `derivative_liabilities` (treated `financial_liability`), `accrued_interest` (the
+  `accrued_interest` entries) and `tax_instalments` (the `tax_instalments` entries).
+  1. Loans (`shareholder_loans`, `intercompany_financing`; maintainer decision of 2026-12-19)
+     take `financial_debt` when interest-bearing (paragraph 180: the part within one year in G,
+     the part beyond one year in I + J) or `non_current_trade_and_other_payables` when not
+     (paragraph 183: line K holds non-current amounts, so only the part beyond one year enters
+     K and the part within one year stays outside the table, as a reconciling line of R32);
+     `excluded` is not a value for loans (`FM-E001` `enum`): the text places every loan. A loan
+     placed in K without its part beyond one year leaves K and the lines that follow not
+     computed, `missing_input` with the pointer of that part (the maturity split).
+  2. The other items take `financial_debt` (the current part in G, the non-current part in
+     I + J), `non_current_trade_and_other_payables` (K) or `excluded`; accrued interest is
+     current and does not accept K (`FM-E001` `enum`), and tax instalments due within one year
+     in K are `FM-E001` `conflict` (K is non-current, paragraph 183).
+  3. For a year where an item is given and not zero and its placement is not given, every line
+     it could enter (accrued interest: G; derivative liabilities: I + J and K; the others: G,
+     I + J and K) and the lines and reconciliation that follow SHALL be null and listed with
+     `choice_required`, `permitted` naming `/esma_placements/<item>` and the values the input
+     accepts (for tax instalments, K is not offered while an entry due within one year is not
+     zero), each of which computes them. An amount still missing (shareholder loans not given,
+     derivative liabilities whose treatment is missing) holds back, without a placement, every
+     line its item could enter, and with a placement only the lines that placement fills
+     (review finding S1 of 2026-12-19).
+  4. The conventions SHALL name each declared placement and its basis: paragraph 180 for a
+     loan placed as financial debt, paragraph 183 for a loan placed in K (with its part within
+     one year outside the table), otherwise "not addressed
   by Guideline 39; placement declared by the analyst". Sources: ESMA32-382-1138 of 4 March
   2021, section V.9, Guideline 39, paragraphs 175 to 189 (read on the ESMA site); Consob,
   Richiamo di attenzione n. 5/21 of 29 April 2021, applicable from 5 May 2021.
 - **R31** — Best effort (R6) SHALL apply line by line. A line whose inputs are missing SHALL be
   null and listed in `diagnostics.not_computed` with `missing_input` and the pointers of its
-  missing inputs (for example `/years/<i>/statutory/balance_sheet/payables/financial_debt/beyond_one_year`
-  for G and L); a line that needs a treatment still missing SHALL be listed with
-  `choice_required` (R8). Lines E, F, I and J are not outputs (R30): they are declared in
-  `not_separable`, not listed in `not_computed`. In a reclassified year the whole `esma_view`
+  missing inputs (for example
+  `/years/<i>/statutory/balance_sheet/payables/financial_debt/beyond_one_year` for G and L); a
+  line that needs a treatment still missing SHALL be listed with `choice_required` (R8). Lines
+  E, F, I and J are not outputs (R30): they are declared in `not_separable`, not listed in
+  `not_computed`. In a reclassified year the whole `esma_view`
   SHALL be null and listed with `not_applicable`, as the composition is.
 - **R32** — WHEN M and the functional total are both computed, THE ENGINE SHALL return
   `esma_view.reconciliation`, in the shape of the income statement reconciliations (R19):
@@ -694,10 +714,12 @@ stated by `amounts_unit` and never scaled.
   within C.III given by R36 (positive: deducted by the functional view under D3, left out of
   line C by ESMA, P4); for the items whose placement the analyst declares (R30), the amount in
   the ESMA view less the amount in the functional view: shareholder loans placed in the table
-  less those treated `financial_debt`, tax instalments placed in the table (positive), and
-  derivative liabilities or accrued interest placed `excluded` (negative). Other debt-like
-  items are in neither view and are not reconciling items. `start` + Σ `lines` = `end` SHALL
-  hold exactly; a difference is a defect (`FM-E012`), not a check listed in
+  (whole as financial debt, their part beyond one year in K) less those treated
+  `financial_debt`; intercompany financing placed in K, less its part within one year
+  (negative); tax instalments placed in the table (positive, the functional view does not count
+  them); and derivative liabilities or accrued interest placed `excluded` (negative). Other
+  debt-like items are in neither view and are not reconciling items. `start` + Σ `lines` =
+  `end` SHALL hold exactly; a difference is a defect (`FM-E012`), not a check listed in
   `diagnostics.checks`.
 - **R33** — THE ENGINE SHALL report in `explain` one step per line of the ESMA table that is
   computed, with its components and their pointers substituted (a line not computed has no
@@ -740,7 +762,12 @@ stated by `amounts_unit` and never scaled.
   value of the input choice `kind` (R26), a new output field (`esma_view`) and new values of
   output enumerations (the target of `adjustments_applied`) are additive; the domain of the
   existing `amount` widens for one aggregate (R28) and no input valid in version 3 is refused or
-  gives a different value, check, `not_computed` entry or default. The texts that change for
+  gives a different value, check, `not_computed` entry or default, with one exception decided
+  by the orchestrator on 2026-12-19 (audit O3): `payables.financial_debt` or
+  `payables.shareholder_loans` of zero without `beyond_one_year` needs no maturity split, so
+  its parts are zero, stated as a convention when the part is read, and the `current` and
+  `non_current` of the functional net financial position, null before, are computed (no golden
+  case on `origin/main` has such an input, verified on 2026-12-19). The texts that change for
   existing inputs are two lines of `explain.conventions`, the C17-bis convention of R28 and the
   payables convention of R27, which no golden case asserts (verified on 2026-12-19 by a search
   of `tests/golden/statements.reorganise/`), and the label of the `explain` step of a
@@ -831,10 +858,10 @@ inputs below `/years/<i>/statutory/balance_sheet`.
 | `esma_view.cash` (A), `liquidity` (D) | `cash` (C.IV); for D also `current_financial_assets` and the `financial_receivable` entries `within_one_year` | not computed, `missing_input` | none |
 | `esma_view.cash_equivalents` (B) | none | zero by fixed mapping, stated (Open question 7, part a, proposal to confirm) | none |
 | `esma_view.other_current_financial_assets` (C) | `current_financial_assets` (C.III); `financial_receivable` entries `within_one_year`; `hedging_derivative_assets_within_current_financial_assets` when given (R36) | not computed, `missing_input` (C.III); hedging input not given: none taken out, stated | `hedging_derivative_assets_within_current_financial_assets`, only when given |
-| `esma_view.current_financial_indebtedness` (G = E + F) | the current parts of `financial_debt`, of `intercompany_financing` entries and of `lease` liabilities; the current parts of the items placed `financial_debt` (R30) | not computed, `missing_input` with the `beyond_one_year` pointers; `choice_required` while an item not zero has no placement (R30) | none |
-| `esma_view.non_current_financial_debt_and_debt_instruments` (I + J) | the non-current parts of the same items; derivative liabilities placed `financial_debt` | as G; also `choice_required` for the treatment `derivative_liabilities` | none |
+| `esma_view.current_financial_indebtedness` (G = E + F) | the current parts of `financial_debt` and of `lease` liabilities; the current parts of the items placed `financial_debt` (R30) | not computed, `missing_input` with the `beyond_one_year` pointers; `choice_required` while an item not zero that could enter G has no placement (R30) | none |
+| `esma_view.non_current_financial_debt_and_debt_instruments` (I + J) | the non-current parts of the same items; derivative liabilities placed `financial_debt` | as G; also `choice_required` for the treatment `derivative_liabilities` when they are not placed or placed `financial_debt` | none |
 | `esma_view.not_separable` | none | always the two entries (E, F in G; I, J in the I + J field) when `esma_view` is returned | none |
-| `esma_view.non_current_trade_and_other_payables` (K) | `non_current_trade_payables` entries; the items placed `non_current_trade_and_other_payables` | not computed, `missing_input` with the pointer of the balance sheet when the year gives none; zero when it gives one and nothing is placed in K, stated; `choice_required` as G | none |
+| `esma_view.non_current_trade_and_other_payables` (K) | `non_current_trade_payables` entries; the items placed `non_current_trade_and_other_payables`, for loans their part beyond one year | not computed, `missing_input` with the pointer of the balance sheet when the year gives none, or with the `beyond_one_year` pointer of shareholder loans placed in K; zero when the year gives a balance sheet and nothing is placed in K, stated; `choice_required` as G | none |
 | `esma_view.non_current_financial_indebtedness` (L), `net_current_financial_indebtedness` (H), `total_financial_indebtedness` (M) | the lines above; for L and M also the treatment `derivative_liabilities` when derivative liabilities are given and not zero | not computed, `missing_input` (union of the lines' pointers); `choice_required` for that treatment (R8); `not_applicable` under the rule of R30 | none |
 | `esma_view.reconciliation` | M and the functional `total` | not computed, `missing_input` or `choice_required` as M | internal invariant `start` + Σ `lines` = `end` (`FM-E012`) |
 | `esma_view` in a reclassified year | the composition, which a reclassified year does not give | null, `not_applicable` | none |
@@ -964,7 +991,18 @@ from this amendment before the engine code (test first).
   placement gives A to D and the functional total 700,000, while G, H, I + J, K, L, M and the
   reconciliation are null, `choice_required` with `/esma_placements/shareholder_loans`; placed
   `financial_debt` it gives G 400,000, I + J 600,000 and M 700,000; treated `quasi_equity` and
-  placed in K it gives K 100,000, M 700,000 and one reconciling line of +100,000; derivative
+  placed in K it gives K 50,000 (the part beyond one year), M 650,000 and one reconciling line
+  of +50,000, the 50,000 within one year staying outside the table (audit O1 of 2026-12-19);
+  placed in K without its part beyond one year, K, L, M and the reconciliation are
+  `missing_input` with that pointer. Audit O2: the AC21 year with two `intercompany_financing`
+  entries on `parents` (80,000 beyond and 30,000 within one year) and no placement leaves G to M
+  `choice_required` with `/esma_placements/intercompany_financing` (values `financial_debt` and
+  `non_current_trade_and_other_payables`); placed in K it gives K 80,000, M 680,000 and a line
+  of −30,000 against the functional 710,000. Review B1: tax instalments due within one year
+  without a placement are offered `financial_debt` and `excluded` only. Review S1: derivative
+  liabilities placed `financial_debt` with their treatment missing hold back I + J, L and M,
+  not K. Audit O3: shareholder loans of 0 treated `financial_debt` without their part beyond
+  one year give the functional `current` 50,000 and `non_current` 550,000. Derivative
   liabilities of 10,000 placed `excluded` give M 600,000 against the functional 610,000; tax
   instalments of 20,000 beyond one year placed in K give K 20,000 and a line of +20,000;
   accrued interest of 3,000 placed `financial_debt` gives G 353,000. A statutory year without a
@@ -972,7 +1010,8 @@ from this amendment before the engine code (test first).
   `esma_view` null, `not_applicable`; `esma` not requested gives no field and no
   `not_computed` entry (the two reclassified golden files that count `not_computed` are
   unchanged). `FM-E001`: a placement without the ESMA view (`requires`), accrued interest in K
-  (`enum`), tax instalments due within one year in K (`conflict`).
+  (`enum`), shareholder loans `excluded` (`enum`), tax instalments due within one year in K
+  (`conflict`).
   `FM-E001`: an unknown view (`enum`), a repeated view (`duplicate`).
 - **AC23** (R32, R33) — Properties: M = H + L; D = A + B + C; H = G − D; L = (I + J) + K;
   `start` + Σ `lines` = `end`; the functional block is identical with and without `esma`
@@ -1230,8 +1269,12 @@ keep their proposal.
    2026-12-19.** `scripts/schema_snapshots.py`, which reports a new member of a tagged `oneOf` as
    breaking, contradicts `releases.md` (a value added to an input enumeration is additive). The
    implementation pull request fixes the script, with a test (AC24); no version bump.
-3. **Target of intercompany financing (H1). Decided by the maintainer on 2026-12-19.** Gross
-   financial debt (`position.gross_debt`), with its maturity (R26).
+3. **Target of intercompany financing (H1). Decided by the maintainer on 2026-12-19; closed.**
+   Gross financial debt (`position.gross_debt`), with its maturity (R26), in the functional
+   view. In the ESMA view the analyst declares its placement as for shareholder loans (R30,
+   second review of 2026-12-19): `financial_debt`, the part within one year in G and the part
+   beyond one year in I + J; or `non_current_trade_and_other_payables`, the part beyond one year
+   in K and the part within one year outside the table.
 4. **How the ESMA view is requested (H3). Decided by the orchestrator on 2026-12-19, following the
    maintainer's decision that the functional view stays the default.** On request only, through
    `net_financial_position_views`, so that existing results, and the `not_computed` counts of the
@@ -1389,8 +1432,8 @@ entry per year (null where it does not apply; for `lease`, its amount fields).
 Lines of ESMA32-382-1138 of 4 March 2021, section V.9, Guideline 39 (paragraphs 175 to 189,
 read on the ESMA site on 2026-12-19), and the inputs of a statutory year that fill them.
 "Current" and "non-current" are the parts of R13 (within or beyond the next financial year).
-Each item is placed by the same treatments and adjustments as the functional view; the four
-items that the text does not place by itself are placed as the analyst declares in
+Each item is placed by the same treatments and adjustments as the functional view; the five
+items whose line the statements do not give are placed as the analyst declares in
 `esma_placements` (R30, maintainer decision of 2026-12-19); the last column says how each
 differs from the functional view. Status: ESMA consultation paper ESMA32-753890202-3085 of 9
 September 2026 proposes to delete these guidelines (final report expected in the first quarter
@@ -1403,10 +1446,10 @@ of 2027); the table remains the market reference until then.
 | C | `other_current_financial_assets` | C.III less the parts moved by `non_operating_asset` and less the hedging derivative assets given (R36; paragraph 179); `financial_receivable` entries `within_one_year` | hedging derivative assets: deducted by the functional view only, reconciling item |
 | D | `liquidity` | A + B + C | |
 | E, F | none | not separable from the statutory aggregates; reported together as G, declared in `not_separable` (decided 2026-12-19) | |
-| G | `current_financial_indebtedness` | current parts of `financial_debt`, of `intercompany_financing` entries and of `lease` liabilities (`liability_current`, paragraph 180); current parts of the declared items placed `financial_debt` | shareholder loans treated `quasi_equity`, tax instalments: reconciling items when placed |
+| G | `current_financial_indebtedness` | current parts of `financial_debt` and of `lease` liabilities (`liability_current`, paragraph 180); current parts of the declared items placed `financial_debt` (shareholder loans, `intercompany_financing` entries `within_one_year`, accrued interest, tax instalments `within_one_year`) | shareholder loans treated `quasi_equity`, tax instalments: reconciling items when placed |
 | H | `net_current_financial_indebtedness` | G − D | |
-| I + J | `non_current_financial_debt_and_debt_instruments` | non-current parts of `financial_debt`, of `intercompany_financing` entries and of `lease` liabilities; non-current parts of the declared items placed `financial_debt`; I and J declared in `not_separable` | as G |
-| K | `non_current_trade_and_other_payables` | `non_current_trade_payables` entries (paragraph 183); the declared items placed `non_current_trade_and_other_payables`, a shareholder loan whole; not computed without a balance sheet | as G |
+| I + J | `non_current_financial_debt_and_debt_instruments` | non-current parts of `financial_debt` and of `lease` liabilities; non-current parts of the declared items placed `financial_debt`; I and J declared in `not_separable` | as G |
+| K | `non_current_trade_and_other_payables` | `non_current_trade_payables` entries (paragraph 183); the non-current parts of the declared items placed `non_current_trade_and_other_payables` (for a loan, its part beyond one year; its part within one year stays outside the table); not computed without a balance sheet | as G; the part within one year of a loan placed in K is a reconciling item |
 | L | `non_current_financial_indebtedness` | (I + J) + K | |
 | M | `total_financial_indebtedness` | H + L | equals the functional total + the reconciliation lines of R32 |
-| outside | none | B.III treated `financial_asset` (and its derivative assets, B.III.4); `financial_receivable` entries `beyond_one_year`; the declared items placed `excluded`; debt-like items not placed | the first two are deducted by the functional view only, and so are the excluded items it counts: reconciling items; debt-like items are in neither view unless placed |
+| outside | none | B.III treated `financial_asset` (and its derivative assets, B.III.4); `financial_receivable` entries `beyond_one_year`; the declared items placed `excluded`; the part within one year of a loan placed in K; debt-like items not placed | the first two are deducted by the functional view only, and so are the excluded items it counts: reconciling items; debt-like items are in neither view unless placed |

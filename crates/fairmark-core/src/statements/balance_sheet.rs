@@ -1264,13 +1264,13 @@ pub(crate) fn statutory(
 
     // Net financial position (R13): signed components with their maturities.
     let mut comps: Vec<Component> = Vec::new();
-    let fd_beyond = if fd.is_known() {
-        Partial::of(fd_node.and_then(|n| n.beyond_one_year), || {
-            r.p("payables/financial_debt/beyond_one_year")
-        })
-    } else {
-        fd.clone()
-    };
+    let fd_beyond = loan_beyond(
+        (&fd, "Financial debt (D)", true),
+        fd_node.and_then(|n| n.beyond_one_year),
+        r.p("payables/financial_debt/beyond_one_year"),
+        year,
+        ex,
+    );
     comps.push(Component::split(
         "Financial debt (D)",
         r.p("payables/financial_debt"),
@@ -1278,13 +1278,19 @@ pub(crate) fn statutory(
         &fd_beyond,
         EsmaLine::FinancialDebt,
     )?);
-    let sl_beyond = if sl.is_known() {
-        Partial::of(sl_node.and_then(|n| n.beyond_one_year), || {
-            r.p("payables/shareholder_loans/beyond_one_year")
-        })
-    } else {
-        sl.clone()
-    };
+    // The part beyond one year of shareholder loans is read by a share treated
+    // `financial_debt` without its own, and by the ESMA view.
+    let sl_beyond_read = esma::requested(input)
+        || sls.iter().any(|s| {
+            s.destination == Destination::NetFinancialPositionGrossDebt && s.beyond.is_none()
+        });
+    let sl_beyond = loan_beyond(
+        (&sl, "Shareholder loans (D)", sl_beyond_read),
+        sl_node.and_then(|n| n.beyond_one_year),
+        r.p("payables/shareholder_loans/beyond_one_year"),
+        year,
+        ex,
+    );
     for s in sls
         .iter()
         .filter(|s| s.destination == Destination::NetFinancialPositionGrossDebt)
@@ -1392,11 +1398,12 @@ pub(crate) fn statutory(
             "intercompany_financing" => {
                 // R26, R27: gross debt with its maturity, sourced at the amount of the entry.
                 let at = format!("{at}/amount");
+                let line = EsmaLine::Declared(Item::IntercompanyFinancing);
                 comps.push(match m.maturity {
                     Some(Maturity::WithinOneYear) => {
-                        Component::current(&m.label, at, &m.amount, EsmaLine::FinancialDebt)
+                        Component::current(&m.label, at, &m.amount, line)
                     }
-                    _ => Component::non_current(&m.label, at, &m.amount, EsmaLine::FinancialDebt),
+                    _ => Component::non_current(&m.label, at, &m.amount, line),
                 });
             }
             "lease" => {
@@ -1827,6 +1834,32 @@ fn identity_error(
     )))
 }
 
+/// The part beyond one year of a loan (`whole`, its label, and whether the call reads the part):
+/// missing with the loan while the loan is missing; zero for a loan of zero, which needs no
+/// maturity split (audit O3), stated as a convention when read and not given; otherwise as
+/// given, or missing with its pointer `at`.
+fn loan_beyond(
+    (whole, what, read): (&Partial, &str, bool),
+    given: Option<Decimal>,
+    at: String,
+    year: &str,
+    ex: &mut Explain,
+) -> Partial {
+    if !whole.is_known() {
+        return whole.clone();
+    }
+    if whole.value().is_some_and(|v| v.is_zero()) {
+        if given.is_none() && read {
+            ex.convention(format!(
+                "year {year}: {what} are zero: their parts within and beyond one year are zero; \
+                 no maturity split is needed"
+            ));
+        }
+        return Partial::ZERO;
+    }
+    Partial::of(given, || at)
+}
+
 /// A component of the net financial position: its signed amount and maturities, and the line
 /// of the ESMA table it enters (Appendix D), set here so that both views read one amount.
 pub(crate) struct Component {
@@ -1871,6 +1904,12 @@ impl Component {
         beyond: &Partial,
         esma: EsmaLine,
     ) -> Result<Self> {
+        // A part of zero has parts of zero, whatever the loan's maturity (audit O3).
+        let beyond = if amount.value().is_some_and(|v| v.is_zero()) {
+            &Partial::ZERO
+        } else {
+            beyond
+        };
         let non_current = if amount.is_known() {
             beyond.clone()
         } else {

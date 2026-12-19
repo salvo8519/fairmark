@@ -1003,7 +1003,7 @@
     },
     "EsmaPlacements": {
       "additionalProperties": false,
-      "description": "The ESMA placements declared by the analyst (SPEC-0005 R30 as amended on 2026-12-19).",
+      "description": "The ESMA placements declared by the analyst (SPEC-0005 R30 as amended on 2026-12-19). A\nplacement not given is omitted from the canonical input, so the default of the object holds\nno `null`.",
       "properties": {
         "accrued_interest": {
           "anyOf": [
@@ -1027,16 +1027,27 @@
           ],
           "description": "Derivative liabilities treated `financial_liability` (non-current, D3), not addressed by\nGuideline 39: `financial_debt` (I + J), `non_current_trade_and_other_payables` (K) or\n`excluded`. Not given: none."
         },
-        "shareholder_loans": {
+        "intercompany_financing": {
           "anyOf": [
             {
-              "$ref": "#/$defs/EsmaPlacement"
+              "$ref": "#/$defs/LoanPlacement"
             },
             {
               "type": "null"
             }
           ],
-          "description": "Shareholder loans (D.3), whatever their functional treatment: `financial_debt` when\ninterest-bearing (paragraph 180), with their current and non-current parts;\n`non_current_trade_and_other_payables` when not interest-bearing (paragraph 183: such\nloans belong in K), the whole amount; or `excluded`. Not given: none."
+          "description": "The `intercompany_financing` entries (D.9 to D.11-bis moved to gross debt), placed as\nshareholder loans are. Not given: none."
+        },
+        "shareholder_loans": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LoanPlacement"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Shareholder loans (D.3), whatever their functional treatment: `financial_debt` when\ninterest-bearing (paragraph 180), or `non_current_trade_and_other_payables` when not\n(paragraph 183: the part beyond one year in K, the part within one year outside the\ntable). Not given: none."
         },
         "tax_instalments": {
           "anyOf": [
@@ -1047,7 +1058,7 @@
               "type": "null"
             }
           ],
-          "description": "Tax payables moved by `tax_instalments` adjustments, not addressed by Guideline 39:\n`financial_debt` (G or I + J by the entry's maturity),\n`non_current_trade_and_other_payables` (K; only entries `beyond_one_year`) or `excluded`.\nNot given: none."
+          "description": "Tax payables moved by `tax_instalments` adjustments, not addressed by Guideline 39:\n`financial_debt` (G or I + J by the entry's maturity),\n`non_current_trade_and_other_payables` (K; only when no entry due within one year is\ngiven) or `excluded`. Not given: none."
         }
       },
       "type": "object"
@@ -1193,6 +1204,21 @@
         "value"
       ],
       "type": "object"
+    },
+    "LoanPlacement": {
+      "description": "The ESMA line of a loan (shareholder loans, intercompany financing): Guideline 39 places\nevery loan, so it cannot be excluded (maintainer decision of 2026-12-19).",
+      "oneOf": [
+        {
+          "const": "financial_debt",
+          "description": "Interest-bearing: financial debt, the current part in G (E + F), the non-current part in\nI + J (paragraph 180).",
+          "type": "string"
+        },
+        {
+          "const": "non_current_trade_and_other_payables",
+          "description": "Not interest-bearing: the part beyond one year in line K; the part within one year stays\noutside the table, as a reconciling item (paragraph 183).",
+          "type": "string"
+        }
+      ]
     },
     "Maturity": {
       "description": "Maturity of a financial receivable, of tax instalments or of an intercompany financing.",
@@ -3328,7 +3354,8 @@
           "type": "null"
         }
       ],
-      "description": "Where the analyst places in the ESMA table four items that ESMA32-382-1138, Guideline\n39, does not place by itself (maintainer decision of 2026-12-19 on T44), stated once for\nthe call and used only by the ESMA view. An item not zero in a year without its placement\nleaves the lines it could enter not computed (`choice_required`). Default: none; requires\n`net_financial_position_views` with `esma`."
+      "default": {},
+      "description": "Where the analyst places in the ESMA table five items whose line depends on facts the\nstatutory layout does not give (whether a loan bears interest) or that ESMA32-382-1138,\nGuideline 39, does not address (maintainer decision of 2026-12-19 on T44), stated once for\nthe call and used only by the ESMA view. An item not zero in a year without its placement\nleaves the lines it could enter not computed (`choice_required`). Default: none; requires\n`net_financial_position_views` with `esma`."
     },
     "net_financial_position_views": {
       "default": [],

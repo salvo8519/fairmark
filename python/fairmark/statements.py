@@ -69,10 +69,12 @@ def reorganise(
     result and never applied to a number. ``net_financial_position_views``: ``["esma"]`` adds
     the ESMA view of each year beside the functional net financial position (not given: the
     functional view only). ``esma_placements``: the ESMA line the analyst gives to
-    ``shareholder_loans``, ``derivative_liabilities``, ``accrued_interest`` and
-    ``tax_instalments`` (``financial_debt``, ``non_current_trade_and_other_payables`` or
-    ``excluded``), which Guideline 39 does not place by itself; an item not zero without its
-    placement leaves the lines it could enter not computed. No value is defaulted here beyond the
+    ``shareholder_loans`` and ``intercompany_financing`` (``financial_debt`` when
+    interest-bearing, or ``non_current_trade_and_other_payables``: the part beyond one year in
+    K), and to ``derivative_liabilities``, ``accrued_interest`` and ``tax_instalments``
+    (``financial_debt``, ``non_current_trade_and_other_payables`` or ``excluded``), whose line
+    the statements do not give; an item not zero without its placement leaves the lines it
+    could enter not computed. No value is defaulted here beyond the
     engine's own defaults, listed in ``result.meta["defaults_applied"]``.
 
     Examples:

@@ -6,17 +6,20 @@
 //! of R32 goes from the functional total to line M through the amounts that only one view
 //! counts.
 //!
-//! Four items are not placed by the text of Guideline 39 alone (maintainer decision of
-//! 2026-12-19 on T44): shareholder loans, derivative liabilities, accrued interest payable and
-//! tax payables by instalment. The analyst declares their line in `esma_placements`; an item
-//! that is not zero without its placement leaves the lines it could enter not computed, waiting
-//! for the choice (`choice_required`), and each permitted value computes them.
+//! Five items are not placed by the statements alone (maintainer decisions of 2026-12-19 on T44
+//! and of the second review): shareholder loans and intercompany financing, whose line depends
+//! on whether they bear interest (paragraphs 180 and 183), derivative liabilities, accrued
+//! interest payable and tax payables by instalment. The analyst declares their line in
+//! `esma_placements`; an item that is not zero without its placement leaves the lines it could
+//! enter not computed, waiting for the choice (`choice_required`), and each permitted value
+//! computes them.
 
 use std::collections::BTreeMap;
 
 use super::balance_sheet::{Component, Outputs};
 use super::input::{EsmaPlacement, Maturity, NetFinancialPositionView, ReorganiseInput};
 use super::partial::{reconcile, total, Partial, Sign};
+use super::validate;
 use super::{EsmaReconciliation, EsmaReconciliationLine, EsmaView, NotSeparable};
 use crate::error::Result;
 use crate::explain::Explain;
@@ -31,8 +34,8 @@ pub(crate) enum Line {
     /// Line C: C.III less the parts moved to non-operating assets and less the hedging
     /// derivative assets given; financial receivables within one year.
     OtherCurrentFinancialAssets,
-    /// G for the current part, I + J for the non-current part: financial debt, intercompany
-    /// financing, lease liabilities (paragraph 180).
+    /// G for the current part, I + J for the non-current part: financial debt and lease
+    /// liabilities (paragraph 180).
     FinancialDebt,
     /// Line K: non-current trade payables (paragraph 183).
     NonCurrentTradePayables,
@@ -69,14 +72,16 @@ impl Reconciling {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Item {
     ShareholderLoans,
+    IntercompanyFinancing,
     DerivativeLiabilities,
     AccruedInterest,
     TaxInstalments,
 }
 
 impl Item {
-    const ALL: [Item; 4] = [
+    const ALL: [Item; 5] = [
         Self::ShareholderLoans,
+        Self::IntercompanyFinancing,
         Self::DerivativeLiabilities,
         Self::AccruedInterest,
         Self::TaxInstalments,
@@ -85,6 +90,7 @@ impl Item {
     fn key(self) -> &'static str {
         match self {
             Self::ShareholderLoans => "shareholder_loans",
+            Self::IntercompanyFinancing => "intercompany_financing",
             Self::DerivativeLiabilities => "derivative_liabilities",
             Self::AccruedInterest => "accrued_interest",
             Self::TaxInstalments => "tax_instalments",
@@ -94,6 +100,7 @@ impl Item {
     fn name(self) -> &'static str {
         match self {
             Self::ShareholderLoans => "shareholder loans",
+            Self::IntercompanyFinancing => "intercompany financing",
             Self::DerivativeLiabilities => "derivative liabilities treated `financial_liability`",
             Self::AccruedInterest => "accrued interest",
             Self::TaxInstalments => "tax instalments",
@@ -104,27 +111,46 @@ impl Item {
         format!("/esma_placements/{}", self.key())
     }
 
-    /// The values the analyst may give: line K is non-current, so a current item cannot go
-    /// there (paragraph 183).
-    fn permitted(self) -> Vec<&'static str> {
-        let all = [
+    /// The lines an item could enter, so the lines that wait for its placement.
+    fn reach(self) -> &'static [Field] {
+        match self {
+            Self::DerivativeLiabilities => &[Field::IJ, Field::K],
+            Self::AccruedInterest => &[Field::G],
+            _ => &[Field::G, Field::IJ, Field::K],
+        }
+    }
+
+    /// The values the analyst may give (R30): loans are placed by the text (paragraphs 180 and
+    /// 183), so they cannot be excluded; line K is non-current, so it is not offered for accrued
+    /// interest, nor for tax instalments while an entry within one year is not zero (paragraph
+    /// 183; validated by `validate::placements`).
+    fn permitted(self, input: &ReorganiseInput) -> Vec<&'static str> {
+        let k_offered = match self {
+            Self::AccruedInterest => false,
+            Self::TaxInstalments => validate::current_tax_instalments(input).next().is_none(),
+            _ => true,
+        };
+        let loan = matches!(self, Self::ShareholderLoans | Self::IntercompanyFinancing);
+        [
             EsmaPlacement::FinancialDebt,
             EsmaPlacement::NonCurrentTradeAndOtherPayables,
             EsmaPlacement::Excluded,
-        ];
-        all.iter()
-            .filter(|p| {
-                self != Self::AccruedInterest
-                    || **p != EsmaPlacement::NonCurrentTradeAndOtherPayables
-            })
-            .map(|p| p.id())
-            .collect()
+        ]
+        .into_iter()
+        .filter(|p| match p {
+            EsmaPlacement::FinancialDebt => true,
+            EsmaPlacement::NonCurrentTradeAndOtherPayables => k_offered,
+            EsmaPlacement::Excluded => !loan,
+        })
+        .map(EsmaPlacement::id)
+        .collect()
     }
 
     fn placement(self, input: &ReorganiseInput) -> Option<EsmaPlacement> {
         let p = &input.esma_placements;
         match self {
-            Self::ShareholderLoans => p.shareholder_loans,
+            Self::ShareholderLoans => p.shareholder_loans.map(EsmaPlacement::from),
+            Self::IntercompanyFinancing => p.intercompany_financing.map(EsmaPlacement::from),
             Self::DerivativeLiabilities => p.derivative_liabilities,
             Self::AccruedInterest => p.accrued_interest.map(EsmaPlacement::from),
             Self::TaxInstalments => p.tax_instalments,
@@ -133,20 +159,41 @@ impl Item {
 
     /// The source of the placement, stated in the conventions (R33).
     fn basis(self, placement: EsmaPlacement) -> &'static str {
-        match (self, placement) {
-            (Self::ShareholderLoans, EsmaPlacement::FinancialDebt) => {
-                "interest-bearing debt is financial debt (Guideline 39, paragraph 180)"
+        let loan = matches!(self, Self::ShareholderLoans | Self::IntercompanyFinancing);
+        match placement {
+            EsmaPlacement::FinancialDebt if loan => {
+                "interest-bearing debt is financial debt (Guideline 39, paragraph 180): the part \
+                 within one year in G, the part beyond one year in I + J"
             }
-            (Self::ShareholderLoans, EsmaPlacement::NonCurrentTradeAndOtherPayables) => {
-                "non-interest-bearing loans belong in K (Guideline 39, paragraph 183)"
+            EsmaPlacement::NonCurrentTradeAndOtherPayables if loan => {
+                "non-interest-bearing loans belong in K (Guideline 39, paragraph 183), which holds \
+                 non-current amounts: the part beyond one year in K, the part within one year \
+                 outside the table, as a reconciling line"
             }
             _ => "not addressed by Guideline 39; placement declared by the analyst",
         }
     }
 }
 
+/// One amount of a declared item, as the ESMA view reads it: label, source, whole amount, its
+/// parts within and beyond one year, and the amount the functional view counts.
+struct Piece {
+    label: String,
+    source: String,
+    amount: Partial,
+    current: Partial,
+    non_current: Partial,
+    in_functional: Partial,
+}
+
+impl Piece {
+    fn named(&self, what: &str) -> String {
+        format!("{}{what} `{}`", self.label, self.source)
+    }
+}
+
 /// A line of the table, by output field.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Field {
     A,
     B,
@@ -209,9 +256,9 @@ impl Field {
 const PLACEMENTS: &str = "ESMA placements (Appendix D; ESMA32-382-1138, Guideline 39): C.IV in \
     line A, operating cash included; line B zero; C.III less its non-operating parts and less the \
     hedging derivative assets given (paragraph 179), and financial receivables within one year, \
-    in line C; financial debt (D), intercompany financing and lease liabilities (interest-bearing \
-    debt, paragraph 180) in G for their current part and in I + J for their non-current part; \
-    non-current trade payables in K (paragraph 183); financial fixed assets (B.III) treated \
+    in line C; financial debt (D) and lease liabilities (interest-bearing debt, paragraph 180) in \
+    G for their current part and in I + J for their non-current part; non-current trade payables \
+    in K (paragraph 183); financial fixed assets (B.III) treated \
     `financial_asset`, financial receivables beyond one year and hedging derivative assets \
     within C.III outside the table, as reconciling items; debt-like items in neither view";
 
@@ -322,143 +369,86 @@ pub(crate) fn statutory(
     }
     let of = |line: Line| f.components.iter().filter(move |c| c.esma == line);
     let named = |c: &Component, what: &str| format!("{}{what} `{}`", c.label, c.source);
-    let not_zero = |p: &Partial| p.value().is_some_and(|v| !v.is_zero());
     let entry_not_zero = |kind: &str| {
         input
             .adjustments_of(i)
             .any(|(_, a)| a.kind() == kind && a.amount().is_some_and(|v| !v.is_zero()))
     };
-    // The derivative liabilities still waiting for their treatment wait in every line that
-    // could hold them (R31).
-    let derivatives: Vec<&Component> = of(Line::Declared(Item::DerivativeLiabilities)).collect();
-    let waiting: Vec<&Component> = derivatives
-        .iter()
-        .copied()
-        .filter(|c| !c.amount.is_known())
-        .collect();
-    let needs = |item: Item| match item {
-        Item::ShareholderLoans => not_zero(f.shareholder_loans),
-        Item::DerivativeLiabilities => derivatives.iter().any(|c| not_zero(&c.amount)),
-        Item::AccruedInterest => entry_not_zero("accrued_interest"),
-        Item::TaxInstalments => entry_not_zero("tax_instalments"),
-    };
-    // R30: each item placed as declared; not zero without a placement, its choice is missing
-    // in every line it could enter.
-    let (mut g, mut ij, mut k): (Terms, Terms, Terms) = (Vec::new(), Vec::new(), Vec::new());
+    // R30: each item placed as declared. Without a placement, an item not zero leaves the lines
+    // it could enter waiting for the choice (R8), and an amount still missing waits in each of
+    // them; with a placement, a missing amount waits only in the line it goes to (finding S1).
+    let mut placed: BTreeMap<Field, Terms> = BTreeMap::new();
+    // What enters G, I + J and K, whole, for M without a maturity split.
+    let mut whole_terms: Terms = Vec::new();
     let mut recon: Vec<(String, String, Partial)> = Vec::new();
     for item in Item::ALL {
-        let placement = item.placement(input);
-        if item == Item::ShareholderLoans && !f.shareholder_loans.is_known() {
-            // Shareholder loans not given: whether they need a placement is not known either;
-            // the lines they could enter wait for them (R6).
-            let sl = f.shareholder_loans.clone();
-            g.push((Plus, "Shareholder loans (D)".into(), sl.clone()));
-            ij.push((Plus, "Shareholder loans (D)".into(), sl.clone()));
-            k.push((Plus, "Shareholder loans (D)".into(), sl));
-            continue;
-        }
-        if placement.is_none() {
-            if needs(item) {
-                let choice = Partial::lacking(item.pointer());
-                permits.insert(item.pointer(), item.permitted());
+        let pieces = pieces(item, f)?;
+        let Some(place) = item.placement(input) else {
+            let needs = match item {
+                Item::ShareholderLoans | Item::DerivativeLiabilities => pieces
+                    .iter()
+                    .any(|p| p.amount.value().is_some_and(|v| !v.is_zero())),
+                _ => entry_not_zero(item.key()),
+            };
+            let waiting: Vec<(String, Partial)> = if needs {
+                permits.insert(item.pointer(), item.permitted(input));
                 let what = format!("{}, ESMA placement not given", item.name());
-                g.push((Plus, what.clone(), choice.clone()));
-                if item != Item::AccruedInterest {
-                    ij.push((Plus, what.clone(), choice.clone()));
-                    k.push((Plus, what, choice));
+                vec![(what, Partial::lacking(item.pointer()))]
+            } else {
+                pieces
+                    .iter()
+                    .filter(|p| !p.amount.is_known())
+                    .map(|p| (p.named(""), p.amount.clone()))
+                    .collect()
+            };
+            for (what, amount) in waiting {
+                for field in item.reach() {
+                    placed
+                        .entry(*field)
+                        .or_default()
+                        .push((Plus, what.clone(), amount.clone()));
                 }
+                whole_terms.push((Plus, what, amount));
             }
             continue;
-        }
-        let place = placement.unwrap_or(EsmaPlacement::Excluded);
-        let declared = |what: &str| {
-            format!(
-                "{what}: ESMA placement `{}` declared by the analyst",
-                place.id()
-            )
         };
-        match item {
-            Item::ShareholderLoans => {
-                let sl = f.shareholder_loans;
-                if sl.value().is_some_and(|v| v.is_zero()) {
-                    continue;
+        for p in &pieces {
+            let mut put = |field: Field, what: &str, amount: &Partial| {
+                // A part that is zero by its maturity is not a term of the line.
+                if amount.value().is_none_or(|v| !v.is_zero()) {
+                    placed
+                        .entry(field)
+                        .or_default()
+                        .push((Plus, p.named(what), amount.clone()));
                 }
-                let at = "Shareholder loans (D)";
-                let esma_in = match place {
-                    EsmaPlacement::FinancialDebt => {
-                        let current =
-                            Partial::sum(&[(Plus, sl), (Minus, f.shareholder_loans_beyond)])?;
-                        g.push((Plus, format!("{at}, current part"), current));
-                        ij.push((
-                            Plus,
-                            format!("{at}, non-current part"),
-                            f.shareholder_loans_beyond.clone(),
-                        ));
-                        sl.clone()
-                    }
-                    EsmaPlacement::NonCurrentTradeAndOtherPayables => {
-                        k.push((Plus, at.into(), sl.clone()));
-                        sl.clone()
-                    }
-                    EsmaPlacement::Excluded => Partial::ZERO,
-                };
-                let functional_part = Partial::plus_all(
-                    of(Line::Declared(Item::ShareholderLoans)).map(|c| &c.amount),
-                )?;
-                let source = of(Line::Declared(Item::ShareholderLoans))
-                    .map(|c| c.source.clone())
-                    .next()
-                    .unwrap_or_else(|| format!("{}/payables/shareholder_loans", f.balance_sheet.0));
-                recon.push((
-                    declared(at),
-                    source,
-                    Partial::sum(&[(Plus, &esma_in), (Minus, &functional_part)])?,
-                ));
-            }
-            Item::DerivativeLiabilities | Item::AccruedInterest => {
-                for c in of(Line::Declared(item)) {
-                    match place {
-                        EsmaPlacement::FinancialDebt if item == Item::AccruedInterest => {
-                            g.push((Plus, named(c, ""), c.amount.clone()));
-                        }
-                        EsmaPlacement::FinancialDebt => {
-                            ij.push((Plus, named(c, ""), c.amount.clone()));
-                        }
-                        EsmaPlacement::NonCurrentTradeAndOtherPayables => {
-                            k.push((Plus, named(c, ""), c.amount.clone()));
-                        }
-                        EsmaPlacement::Excluded => recon.push((
-                            declared(&c.label),
-                            adjustment_amount(&c.source),
-                            c.amount.negated()?,
-                        )),
-                    }
+            };
+            let esma_in = match place {
+                EsmaPlacement::FinancialDebt => {
+                    put(Field::G, ", current part", &p.current);
+                    put(Field::IJ, ", non-current part", &p.non_current);
+                    p.amount.clone()
                 }
-            }
-            Item::TaxInstalments => {
-                for (index, label, amount, maturity) in &f.tax_instalments {
-                    let what = format!("{label} `/adjustments/{index}/amount`");
-                    match (place, maturity) {
-                        (EsmaPlacement::Excluded, _) => continue,
-                        (EsmaPlacement::FinancialDebt, Some(Maturity::WithinOneYear)) => {
-                            g.push((Plus, what, (*amount).clone()));
-                        }
-                        (EsmaPlacement::FinancialDebt, _) => {
-                            ij.push((Plus, what, (*amount).clone()));
-                        }
-                        (EsmaPlacement::NonCurrentTradeAndOtherPayables, _) => {
-                            k.push((Plus, what, (*amount).clone()));
-                        }
-                    }
-                    recon.push((
-                        declared(label),
-                        format!("/adjustments/{index}/amount"),
-                        (*amount).clone(),
-                    ));
+                EsmaPlacement::NonCurrentTradeAndOtherPayables => {
+                    // K holds non-current amounts only (paragraph 183, audit O1): the current
+                    // part stays outside the table, a reconciling line.
+                    put(Field::K, ", non-current part", &p.non_current);
+                    p.non_current.clone()
                 }
-            }
+                EsmaPlacement::Excluded => Partial::ZERO,
+            };
+            whole_terms.push((Plus, p.named(""), esma_in.clone()));
+            recon.push((
+                format!(
+                    "{}: ESMA placement `{}` declared by the analyst",
+                    p.label,
+                    place.id()
+                ),
+                p.source.clone(),
+                Partial::sum(&[(Plus, &esma_in), (Minus, &p.in_functional)])?,
+            ));
         }
     }
+    let mut placed_in = |field: Field| placed.remove(&field).unwrap_or_default();
 
     let step = |ex: &mut Explain, field: Field, terms: &[(Sign, String, Partial)]| {
         let borrowed: Vec<(Sign, &str, &Partial)> =
@@ -510,38 +500,28 @@ pub(crate) fn statutory(
         .iter()
         .map(|c| (Plus, named(c, ", current part"), c.current.clone()))
         .collect();
-    terms.extend(g.iter().cloned());
+    terms.extend(placed_in(Field::G));
     let g_line = step(ex, Field::G, &terms)?;
     let mut terms: Terms = debt
         .iter()
         .map(|c| (Plus, named(c, ", non-current part"), c.non_current.clone()))
         .collect();
-    terms.extend(ij.iter().cloned());
-    terms.extend(
-        waiting
-            .iter()
-            .map(|c| (Plus, named(c, ""), c.amount.clone())),
-    );
+    terms.extend(placed_in(Field::IJ));
     let ij_line = step(ex, Field::IJ, &terms)?;
     // Finding S6: without a balance sheet line K is not computed; with one and nothing in K, it
     // is zero and the conventions say so.
     let mut terms: Terms = of(Line::NonCurrentTradePayables)
         .map(|c| (Plus, named(c, ""), c.amount.clone()))
         .collect();
-    terms.extend(k.iter().cloned());
-    terms.extend(
-        waiting
-            .iter()
-            .map(|c| (Plus, named(c, ""), c.amount.clone())),
-    );
+    terms.extend(placed_in(Field::K));
     let k_line = if !f.balance_sheet.1 {
         Partial::lacking(f.balance_sheet.0.clone())
     } else {
         if terms.is_empty() {
             ex.convention(format!(
                 "year {year}: no amount is placed in line K (no `non_current_trade_payables` \
-                 entry and no placement in K): line K is zero; the remainder of payables D stays \
-                 operating (R30)"
+                 entry and no amount placed in K): line K is zero; the remainder of payables D \
+                 stays operating (R30)"
             ));
         }
         step(ex, Field::K, &terms)?
@@ -569,8 +549,9 @@ pub(crate) fn statutory(
             &[(Plus, "H".into(), h.clone()), (Plus, "L".into(), l.clone())],
         )?
     } else {
-        // R30: with a maturity split missing, every item of G and L whole, less D. The steps of
-        // a line not computed are never written (finding B1).
+        // R30: with a maturity split missing, every item of G and L whole, less D; an item placed
+        // as financial debt counts whole, one placed in K by its non-current part. The steps of a
+        // line not computed are never written (finding B1).
         let mut terms: Terms = debt
             .iter()
             .map(|c| {
@@ -584,12 +565,7 @@ pub(crate) fn statutory(
         terms.extend(
             of(Line::NonCurrentTradePayables).map(|c| (Plus, named(c, ""), c.amount.clone())),
         );
-        terms.extend(whole(f, &g, &ij, &k)?);
-        terms.extend(
-            waiting
-                .iter()
-                .map(|c| (Plus, named(c, ""), c.amount.clone())),
-        );
+        terms.extend(whole_terms);
         if !f.balance_sheet.1 {
             terms.push((Plus, "K".into(), k_line.clone()));
         }
@@ -605,27 +581,67 @@ pub(crate) fn statutory(
     }))
 }
 
-/// The declared items of G, I + J and K taken whole for the fallback of M: a shareholder loan
-/// placed as financial debt is its whole amount, not its two parts, so a missing maturity does
-/// not hold M back.
-fn whole(f: &Statutory, g: &Terms, ij: &Terms, k: &Terms) -> Result<Terms> {
-    let mut out: Terms = Vec::new();
-    let sl_parts = |t: &&(Sign, String, Partial)| t.1.starts_with("Shareholder loans (D), ");
-    if g.iter().any(|t| sl_parts(&t)) {
-        out.push((
-            Plus,
-            "Shareholder loans (D), whole".into(),
-            f.shareholder_loans.clone(),
-        ));
-    }
-    out.extend(
-        g.iter()
-            .chain(ij)
-            .chain(k)
-            .filter(|t| !sl_parts(t))
-            .cloned(),
-    );
-    Ok(out)
+/// The amounts of a declared item in a statutory year (R30). Shareholder loans are read whole,
+/// whatever their treatment, since the ESMA view places them by the analyst's choice; the
+/// functional view counts the shares treated `financial_debt`. A loan of zero has no piece.
+fn pieces(item: Item, f: &Statutory) -> Result<Vec<Piece>> {
+    Ok(match item {
+        Item::ShareholderLoans => {
+            let sl = f.shareholder_loans;
+            if sl.value().is_some_and(|v| v.is_zero()) {
+                Vec::new()
+            } else {
+                vec![Piece {
+                    label: "Shareholder loans (D)".into(),
+                    source: format!("{}/payables/shareholder_loans", f.balance_sheet.0),
+                    amount: sl.clone(),
+                    current: Partial::sum(&[(Plus, sl), (Minus, f.shareholder_loans_beyond)])?,
+                    non_current: f.shareholder_loans_beyond.clone(),
+                    in_functional: Partial::plus_all(
+                        f.components
+                            .iter()
+                            .filter(|c| c.esma == Line::Declared(item))
+                            .map(|c| &c.amount),
+                    )?,
+                }]
+            }
+        }
+        Item::TaxInstalments => f
+            .tax_instalments
+            .iter()
+            .map(|(index, label, amount, maturity)| {
+                let part = |m: Maturity| {
+                    if *maturity == Some(m) {
+                        (*amount).clone()
+                    } else {
+                        Partial::ZERO
+                    }
+                };
+                Piece {
+                    label: (*label).to_owned(),
+                    source: format!("/adjustments/{index}/amount"),
+                    amount: (*amount).clone(),
+                    current: part(Maturity::WithinOneYear),
+                    non_current: part(Maturity::BeyondOneYear),
+                    // Debt-like in the functional view: not in its net financial position.
+                    in_functional: Partial::ZERO,
+                }
+            })
+            .collect(),
+        _ => f
+            .components
+            .iter()
+            .filter(|c| c.esma == Line::Declared(item))
+            .map(|c| Piece {
+                label: c.label.clone(),
+                source: adjustment_amount(&c.source),
+                amount: c.amount.clone(),
+                current: c.current.clone(),
+                non_current: c.non_current.clone(),
+                in_functional: c.amount.clone(),
+            })
+            .collect(),
+    })
 }
 
 /// The pointer of the amount of an adjustment component (`/adjustments/<k>/amount`), or the

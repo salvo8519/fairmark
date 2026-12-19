@@ -61,8 +61,9 @@ pub struct ReorganiseInput {
     /// `ratios.*`; nothing is listed in `meta.defaults_applied`, because no number depends on it.
     #[serde(default)]
     pub net_financial_position_views: Vec<NetFinancialPositionView>,
-    /// Where the analyst places in the ESMA table four items that ESMA32-382-1138, Guideline
-    /// 39, does not place by itself (maintainer decision of 2026-12-19 on T44), stated once for
+    /// Where the analyst places in the ESMA table five items whose line depends on facts the
+    /// statutory layout does not give (whether a loan bears interest) or that ESMA32-382-1138,
+    /// Guideline 39, does not address (maintainer decision of 2026-12-19 on T44), stated once for
     /// the call and used only by the ESMA view. An item not zero in a year without its placement
     /// leaves the lines it could enter not computed (`choice_required`). Default: none; requires
     /// `net_financial_position_views` with `esma`.
@@ -94,26 +95,49 @@ pub enum CurrentEsmaPlacement {
     Excluded,
 }
 
-/// The ESMA placements declared by the analyst (SPEC-0005 R30 as amended on 2026-12-19).
+/// The ESMA line of a loan (shareholder loans, intercompany financing): Guideline 39 places
+/// every loan, so it cannot be excluded (maintainer decision of 2026-12-19).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum LoanPlacement {
+    /// Interest-bearing: financial debt, the current part in G (E + F), the non-current part in
+    /// I + J (paragraph 180).
+    FinancialDebt,
+    /// Not interest-bearing: the part beyond one year in line K; the part within one year stays
+    /// outside the table, as a reconciling item (paragraph 183).
+    NonCurrentTradeAndOtherPayables,
+}
+
+/// The ESMA placements declared by the analyst (SPEC-0005 R30 as amended on 2026-12-19). A
+/// placement not given is omitted from the canonical input, so the default of the object holds
+/// no `null`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct EsmaPlacements {
     /// Shareholder loans (D.3), whatever their functional treatment: `financial_debt` when
-    /// interest-bearing (paragraph 180), with their current and non-current parts;
-    /// `non_current_trade_and_other_payables` when not interest-bearing (paragraph 183: such
-    /// loans belong in K), the whole amount; or `excluded`. Not given: none.
-    pub shareholder_loans: Option<EsmaPlacement>,
+    /// interest-bearing (paragraph 180), or `non_current_trade_and_other_payables` when not
+    /// (paragraph 183: the part beyond one year in K, the part within one year outside the
+    /// table). Not given: none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shareholder_loans: Option<LoanPlacement>,
+    /// The `intercompany_financing` entries (D.9 to D.11-bis moved to gross debt), placed as
+    /// shareholder loans are. Not given: none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub intercompany_financing: Option<LoanPlacement>,
     /// Derivative liabilities treated `financial_liability` (non-current, D3), not addressed by
     /// Guideline 39: `financial_debt` (I + J), `non_current_trade_and_other_payables` (K) or
     /// `excluded`. Not given: none.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub derivative_liabilities: Option<EsmaPlacement>,
     /// Accrued interest moved by `accrued_interest` adjustments (current), not addressed by
     /// Guideline 39: `financial_debt` (G) or `excluded`. Not given: none.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub accrued_interest: Option<CurrentEsmaPlacement>,
     /// Tax payables moved by `tax_instalments` adjustments, not addressed by Guideline 39:
     /// `financial_debt` (G or I + J by the entry's maturity),
-    /// `non_current_trade_and_other_payables` (K; only entries `beyond_one_year`) or `excluded`.
-    /// Not given: none.
+    /// `non_current_trade_and_other_payables` (K; only when no entry due within one year is
+    /// given) or `excluded`. Not given: none.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub tax_instalments: Option<EsmaPlacement>,
 }
 
@@ -123,6 +147,15 @@ impl EsmaPlacement {
             Self::FinancialDebt => "financial_debt",
             Self::NonCurrentTradeAndOtherPayables => "non_current_trade_and_other_payables",
             Self::Excluded => "excluded",
+        }
+    }
+}
+
+impl From<LoanPlacement> for EsmaPlacement {
+    fn from(p: LoanPlacement) -> Self {
+        match p {
+            LoanPlacement::FinancialDebt => Self::FinancialDebt,
+            LoanPlacement::NonCurrentTradeAndOtherPayables => Self::NonCurrentTradeAndOtherPayables,
         }
     }
 }

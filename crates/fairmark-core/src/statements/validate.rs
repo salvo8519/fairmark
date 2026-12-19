@@ -142,6 +142,7 @@ fn placements(input: &ReorganiseInput, f: &mut Found) {
     let p = &input.esma_placements;
     let given = [
         ("shareholder_loans", p.shareholder_loans.is_some()),
+        ("intercompany_financing", p.intercompany_financing.is_some()),
         ("derivative_liabilities", p.derivative_liabilities.is_some()),
         ("accrued_interest", p.accrued_interest.is_some()),
         ("tax_instalments", p.tax_instalments.is_some()),
@@ -164,25 +165,33 @@ fn placements(input: &ReorganiseInput, f: &mut Found) {
         }
     }
     if p.tax_instalments == Some(EsmaPlacement::NonCurrentTradeAndOtherPayables) {
-        for (k, adj) in input.adjustments.iter().enumerate() {
-            if let Adjustment::TaxInstalments(t) = adj {
-                if t.maturity == Maturity::WithinOneYear && !t.amount.is_zero() {
-                    let at = "/esma_placements/tax_instalments".to_owned();
-                    f.push(
-                        invalid(format!(
-                            "`{at}` is `non_current_trade_and_other_payables`, but \
-                             `/adjustments/{k}` is due within one year: line K of the ESMA table \
-                             holds non-current amounts only (ESMA32-382-1138, paragraph 183); \
-                             place tax instalments in `financial_debt` or `excluded`"
-                        ))
-                        .at(at.clone(), Reason::Conflict)
-                        .between([at, format!("/adjustments/{k}/maturity")])
-                        .fix("place tax instalments in `financial_debt` or `excluded`"),
-                    );
-                }
-            }
+        for (k, _) in current_tax_instalments(input) {
+            let at = "/esma_placements/tax_instalments".to_owned();
+            f.push(
+                invalid(format!(
+                    "`{at}` is `non_current_trade_and_other_payables`, but `/adjustments/{k}` is \
+                     due within one year: line K of the ESMA table holds non-current amounts \
+                     only (ESMA32-382-1138, paragraph 183); place tax instalments in \
+                     `financial_debt` or `excluded`"
+                ))
+                .at(at.clone(), Reason::Conflict)
+                .between([at, format!("/adjustments/{k}/maturity")])
+                .fix("place tax instalments in `financial_debt` or `excluded`"),
+            );
         }
     }
+}
+
+/// The `tax_instalments` entries due within one year with an amount not zero: line K cannot
+/// hold them (paragraph 183), so K is neither accepted nor offered for tax instalments while one
+/// is given (review finding B1 of the second review).
+pub(crate) fn current_tax_instalments(
+    input: &ReorganiseInput,
+) -> impl Iterator<Item = (usize, &Adjustment)> {
+    input.adjustments.iter().enumerate().filter(|(_, adj)| {
+        matches!(adj, Adjustment::TaxInstalments(t)
+            if t.maturity == Maturity::WithinOneYear && !t.amount.is_zero())
+    })
 }
 
 /// R29: each view of the net financial position at most once (an unknown view is refused while
