@@ -530,7 +530,9 @@ stated by `amounts_unit` and never scaled.
 - **R25** — THE ENGINE SHALL accept, in the statutory balance sheet, four optional "of which"
   lines of payables D, each in currency units, zero or more (`FM-E001` `sign` otherwise), each
   part of `/years/<i>/statutory/balance_sheet/payables/total` and checked within it when both
-  are given (R7, `FM-E026`):
+  are given; their sum, when two or more are given, SHALL also be at most that total (the lines
+  are distinct items of D; orchestrator decision of 2026-12-19), with the same check id and
+  `FM-E026` naming the lines given and the total (R7):
   `payables.to_subsidiaries` (D.9), `payables.to_associates` (D.10), `payables.to_parents`
   (D.11) and `payables.to_sister_companies` (D.11-bis, companies under the control of the
   parents). D.8 (bills payable) is not one of them and stays in the remainder of payables D
@@ -548,7 +550,7 @@ stated by `amounts_unit` and never scaled.
   WHEN it applies to a statutory year, THE ENGINE SHALL move `amount` out of the remainder of
   payables D into the gross debt of the net financial position (`position.gross_debt`, the
   place of shareholder loans treated as `financial_debt`; Open question 3, decided on
-  2026-12-19), current with `within_one_year` and non-current with `beyond_one_year`. Operating working capital SHALL fall and the net financial
+  2026-12-19), current with `within_one_year` and non-current with `beyond_one_year`. Operating working capital SHALL rise (the remainder of payables D it deducts falls; corrected by the orchestrator on 2026-12-19) and the net financial
   position SHALL rise by the same amount, so that `total_funds_invested` = sources still holds
   (R12). THE ENGINE SHALL check `amount` exactly against:
   1. what remains of the remainder of payables D after the adjustments listed before it, as for
@@ -892,7 +894,7 @@ from this amendment before the engine code (test first).
   kind on a reclassified year; `FM-E026`: `payables.to_parents` above `payables.total`.
 - **AC17** (R26, R34) — Property (random valid inputs of the reference test): an
   `intercompany_financing` entry of amount x raises the functional total and gross debt by x,
-  lowers operating working capital by x, and leaves `total_funds_invested` − sources at zero;
+  raises operating working capital by x (Appendix B.1: the remainder of payables D it deducts falls by x; corrected on 2026-12-19), and leaves `total_funds_invested` − sources at zero;
   every golden case of the method on `origin/main` gives the same value, checks, `not_computed`
   entries and defaults (they have no such entry and no new line).
 - **AC18** (R28) — Golden `non-recurring-exchange-loss.yaml`: the income statement of the

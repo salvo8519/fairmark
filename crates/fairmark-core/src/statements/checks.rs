@@ -592,8 +592,9 @@ pub(crate) fn balance_sheet(
 /// The id of the relation of R36 and the field it checks, listed only for a year that gives it.
 pub(crate) const HEDGING: &str = "hedging_derivative_assets_within_current_financial_assets";
 
-/// R25: each line of payables to group companies given is within payables D, recorded as
-/// `payables_to_group_companies_within_payables` only for a year that gives a line (R34).
+/// R25: each line of payables to group companies given, and their sum, are within payables D,
+/// recorded as `payables_to_group_companies_within_payables` only for a year that gives a line
+/// (R34).
 fn group_payables(c: &mut Checks, payables: &Payables, p: &dyn Fn(&str) -> String) -> Result<()> {
     const RELATION: &str = "payables_to_group_companies_within_payables";
     let lines: Vec<(Counterparty, Decimal)> = Counterparty::ALL
@@ -622,6 +623,22 @@ fn group_payables(c: &mut Checks, payables: &Payables, p: &dyn Fn(&str) -> Strin
         .iter()
         .map(|(k, _)| p(&format!("payables/{}", k.key())))
         .collect();
+    // The lines are distinct items of D (art. 2424), so their sum is within the total too
+    // (R25 as amended on 2026-12-19).
+    if let (Some(t), [_, _, ..]) = (payables.total, lines.as_slice()) {
+        let mut sum = Decimal::ZERO;
+        for (_, v) in &lines {
+            sum = num::add(sum, *v)?;
+        }
+        if sum > t {
+            let side = Side::new(
+                "the payables to group companies D.9 to D.11-bis",
+                pointers.clone(),
+                Some(sum),
+            );
+            return Err(c.error(&side, sum, &total, t, FIX_PART)?);
+        }
+    }
     pointers.push(p("payables/total"));
     c.map.insert(RELATION, Check { status, pointers });
     Ok(())
@@ -934,12 +951,18 @@ pub(crate) fn exchange_parts(
          differs from the notes, or leave out a part",
     )?;
     let derived = match (gains, losses, net) {
-        (Some(g), Some(l), _) => {
+        (Some(g), Some(l), net) => {
+            // With C17-bis missing it is derived for the explain only (R28, R35.3): it does not
+            // enter the layers, which treat C17-bis as missing (orchestrator, 2026-12-19).
+            let derived = match net {
+                Some(_) => None,
+                None => Some(("exchange_gains_and_losses", num::sub(g, l)?)),
+            };
             return Ok(ExchangeParts::Known {
                 gains: g,
                 losses: l,
-                derived: None,
-            })
+                derived,
+            });
         }
         (Some(g), None, Some(n)) => (
             "exchange_losses",

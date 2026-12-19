@@ -1028,7 +1028,16 @@ fn adjustments(
             derived,
         } => {
             if let Some((field, value)) = derived {
-                let (name, formula) = if field == "exchange_losses" {
+                let (name, formula) = if field == "exchange_gains_and_losses" {
+                    (
+                        "C17-bis",
+                        format!(
+                            "exchange gains {} − exchange losses {}",
+                            text(gains),
+                            text(losses)
+                        ),
+                    )
+                } else if field == "exchange_losses" {
                     (
                         "Exchange losses",
                         format!(
@@ -1048,13 +1057,23 @@ fn adjustments(
                     )
                 };
                 ex.step(format!("{name}, derived ({})", y.name), formula, value);
-                ex.convention(format!(
-                    "year {}: {} derived as {} from C17-bis = exchange gains − exchange losses \
-                     (R35)",
-                    y.name,
-                    name.to_lowercase(),
-                    text(value)
-                ));
+                ex.convention(if field == "exchange_gains_and_losses" {
+                    format!(
+                        "year {}: C17-bis derived as {} from the exchange gains less the \
+                         exchange losses, for the explain only: it does not enter the layers of \
+                         the income statement, which treat C17-bis as not given (R28, R35)",
+                        y.name,
+                        text(value)
+                    )
+                } else {
+                    format!(
+                        "year {}: {} derived as {} from C17-bis = exchange gains − exchange \
+                         losses (R35)",
+                        y.name,
+                        name.to_lowercase(),
+                        text(value)
+                    )
+                });
             }
             Some((gains, losses))
         }

@@ -815,7 +815,7 @@ shareholder loans (see [Treatments](#treatments)); the totals of the income stat
 B10 a to c, B10, A − B, C, D, profit before tax, item 21); B10 c, or without it B10 a and b,
 within B10 a to c; the current part of a lease liability within the liability; the interest
 cost of the employee severance indemnity within what remains of B9; each line of payables to
-group companies within payables D (`payables_to_group_companies_within_payables`) and each
+group companies, and their sum, within payables D (`payables_to_group_companies_within_payables`) and each
 `intercompany_financing` entry within what remains of its line
 (`intercompany_financing_within_group_payables`); C17-bis = exchange gains − exchange losses
 (`exchange_gains_and_losses_of_which`); the hedging derivative assets within C.III
@@ -852,7 +852,7 @@ that the totals reconcile exactly.
 | `FM-E008` | Arithmetic overflow (inputs far outside a realistic range) |
 | `FM-E009` | A date that does not exist or is outside 1900 to 2199 |
 | `FM-E012` | Defect: total funds invested differ from the sources of a statutory year with every item given; a reconciliation with A − B, or of the ESMA view, does not add up; the reorganised profit differs from the statutory one other than by the lease restatements |
-| `FM-E026` | A relation of the statements does not reconcile, the total assets and the inventories of a reclassified current and non-current block included; the funds invested of a statutory year differ from its sources once the separate lines taken as zero are counted (named in the message); an adjustment, or the interest cost of the employee severance indemnity, exceeds what remains in its source; B10 c, or without it B10 a and b, exceeds the B10 a to c group it belongs to; the current part of a lease liability exceeds the liability; an `intercompany_financing` entry exceeds what remains of its line, or a line of payables to group companies exceeds payables D; a `non_recurring` part of C17-bis has the opposite sign or a larger size than what remains of C17-bis, or exceeds what remains of the exchange gains or losses; exchange gains − exchange losses differ from C17-bis, or a derived part is negative; the hedging derivative assets exceed C.III, or a non-operating part of C.III exceeds C.III less them |
+| `FM-E026` | A relation of the statements does not reconcile, the total assets and the inventories of a reclassified current and non-current block included; the funds invested of a statutory year differ from its sources once the separate lines taken as zero are counted (named in the message); an adjustment, or the interest cost of the employee severance indemnity, exceeds what remains in its source; B10 c, or without it B10 a and b, exceeds the B10 a to c group it belongs to; the current part of a lease liability exceeds the liability; an `intercompany_financing` entry exceeds what remains of its line, or a line of payables to group companies, or their sum, exceeds payables D; a `non_recurring` part of C17-bis has the opposite sign or a larger size than what remains of C17-bis, or exceeds what remains of the exchange gains or losses; exchange gains − exchange losses differ from C17-bis, or a derived part is negative; the hedging derivative assets exceed C.III, or a non-operating part of C.III exceeds C.III less them |
 
 ## Limitations and practice notes
 
@@ -881,7 +881,10 @@ that the totals reconcile exactly.
   D.11-bis follows art. 2424 as amended by D.Lgs. 139/2015 and is still to be checked against
   the published text; no number depends on it.
 - **Exchange differences.** C17-bis is a net amount. A non-recurring part of it is signed; to
-  move a one-off loss inside a net gain, give `exchange_gains` and `exchange_losses`.
+  move a one-off loss inside a net gain, give `exchange_gains` and `exchange_losses`. When the
+  year does not give C17-bis but gives both parts, C17-bis derived from them is shown in the
+  explain only: it does not enter the layers of the income statement, which stay not computed
+  as for a missing C17-bis (R28, R35).
 - **Leases** are restated without deferred taxes (Decision 9): the tax effect of the
   restatement stays in item 20 as reported.
 

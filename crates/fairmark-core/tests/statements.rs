@@ -2528,3 +2528,28 @@ fn a_part_of_c17_bis_says_gain_or_loss() {
          an exchange gain to non_recurring_result",
     );
 }
+
+/// R28, R35.3 (orchestrator decision of 2026-12-19): with both parts given and C17-bis not
+/// given, C17-bis is derived for the explain only; the financing result stays not computed.
+#[test]
+fn c17_bis_derived_from_its_parts_is_for_the_explain_only() {
+    let mut input = golden_input("non-recurring-exchange-loss-within-net-gain");
+    input["adjustments"] = json!([]);
+    let is = input["years"][0]["statutory"]["income_statement"]
+        .as_object_mut()
+        .unwrap();
+    is.remove("exchange_gains_and_losses");
+    is.remove("financial_income_and_charges");
+    let out = run(&input);
+    let s = step(&out, "C17-bis, derived (2024)");
+    assert_eq!(
+        dec(&json!(s["value"].as_str().unwrap())),
+        Decimal::from(1000)
+    );
+    assert!(
+        conventions(&out).contains("for the explain only"),
+        "{}",
+        conventions(&out)
+    );
+    assert!(out["value"]["years"][0]["income_statement"]["financing_result"].is_null());
+}

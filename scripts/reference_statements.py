@@ -842,6 +842,8 @@ def balance_sheet_checks(bs: dict[str, Any], inc: dict[str, Any], base: str) -> 
         for key in lines:
             check_at_most(c, GROUP_CHECK, opt(pay, key), opt(pay, "total"))
             status = "not_checked" if c[GROUP_CHECK] == "not_checked" else status
+        # R25 as amended on 2026-12-19: the lines are distinct items of D, so their sum too.
+        check_at_most(c, GROUP_CHECK, plus(*(opt(pay, k) for k in lines)), opt(pay, "total"))
         c[GROUP_CHECK] = status
     # R36: hedging derivative assets within C.III; listed only for a year that gives them.
     if HEDGING in bs:

@@ -1,6 +1,6 @@
 ---
 source: methods/statements-reorganise.md
-source_hash: e8a3c9160ebf
+source_hash: b5a8e400b550
 ---
 # Bilancio riclassificato (`statements.reorganise`)
 
@@ -857,7 +857,7 @@ le scadenze di una ripartizione dei debiti verso soci per finanziamenti (si veda
 [Classificazioni](#classificazioni)); i totali del conto economico (A, B, B10 a-c, B10, A − B,
 C, D, risultato prima delle imposte, voce 21); B10 c, o in sua assenza B10 a e b, entro
 B10 a-c; la parte corrente di una passività per leasing entro la passività; la rivalutazione del
-TFR entro quanto resta di B9; ogni voce di debiti verso imprese del gruppo entro i debiti D
+TFR entro quanto resta di B9; ogni voce di debiti verso imprese del gruppo, e la loro somma, entro i debiti D
 (`payables_to_group_companies_within_payables`) e ogni voce `intercompany_financing` entro quanto
 resta della sua voce (`intercompany_financing_within_group_payables`); C17-bis = utili su cambi −
 perdite su cambi (`exchange_gains_and_losses_of_which`); gli strumenti finanziari derivati attivi
@@ -898,7 +898,7 @@ riserve (A.VI), in modo che i totali quadrino esattamente.
 | `FM-E008` | Overflow aritmetico (input molto al di fuori di un intervallo realistico) |
 | `FM-E009` | Una data inesistente o fuori dall'intervallo 1900-2199 |
 | `FM-E012` | Difetto: total funds invested diverso dalle fonti di un esercizio civilistico con tutte le voci fornite; una riconciliazione con A − B, o della vista ESMA, che non quadra; il risultato riclassificato diverso da quello civilistico per una causa diversa dai leasing |
-| `FM-E026` | Una relazione del bilancio non quadra, compresi il totale attivo e le rimanenze di un blocco riclassificato degli importi correnti e non correnti; total funds invested di un esercizio civilistico diverso dalle fonti una volta contate le voci separate considerate pari a zero (indicate nel messaggio); una rettifica, o la rivalutazione del TFR, supera quanto resta nella sua voce di origine; B10 c, o in sua assenza B10 a e b, supera il gruppo B10 a-c a cui appartiene; la parte corrente di una passività per leasing supera la passività; una rettifica `intercompany_financing` supera quanto resta della sua voce, o una voce di debiti verso imprese del gruppo supera i debiti D; una parte non ricorrente di C17-bis ha segno opposto o dimensione maggiore di quanto resta di C17-bis, o supera quanto resta degli utili o delle perdite su cambi; utili su cambi − perdite su cambi diversi da C17-bis, o una parte derivata negativa; gli strumenti finanziari derivati attivi di copertura superano C.III, o una parte non operativa di C.III supera C.III al netto di essi |
+| `FM-E026` | Una relazione del bilancio non quadra, compresi il totale attivo e le rimanenze di un blocco riclassificato degli importi correnti e non correnti; total funds invested di un esercizio civilistico diverso dalle fonti una volta contate le voci separate considerate pari a zero (indicate nel messaggio); una rettifica, o la rivalutazione del TFR, supera quanto resta nella sua voce di origine; B10 c, o in sua assenza B10 a e b, supera il gruppo B10 a-c a cui appartiene; la parte corrente di una passività per leasing supera la passività; una rettifica `intercompany_financing` supera quanto resta della sua voce, o una voce di debiti verso imprese del gruppo, o la loro somma, supera i debiti D; una parte non ricorrente di C17-bis ha segno opposto o dimensione maggiore di quanto resta di C17-bis, o supera quanto resta degli utili o delle perdite su cambi; utili su cambi − perdite su cambi diversi da C17-bis, o una parte derivata negativa; gli strumenti finanziari derivati attivi di copertura superano C.III, o una parte non operativa di C.III supera C.III al netto di essi |
 
 ## Limiti e note di prassi
 
@@ -933,7 +933,9 @@ riserve (A.VI), in modo che i totali quadrino esattamente.
   dipende.
 - **Differenze di cambio.** C17-bis è un importo netto. Una sua parte non ricorrente ha segno;
   per spostare una perdita una tantum dentro un utile netto, fornire `exchange_gains` ed
-  `exchange_losses`.
+  `exchange_losses`. Quando l'esercizio non fornisce C17-bis ma ne fornisce entrambe le parti,
+  il C17-bis derivato da esse compare solo nell'explain: non entra nei livelli del conto
+  economico, che restano non calcolati come per un C17-bis mancante (R28, R35).
 - **Leasing** sono rappresentati senza imposte differite (Decision 9): l'effetto fiscale della
   rappresentazione resta nella voce 20 come esposta.
 
