@@ -1,0 +1,30 @@
+method: dcf.fcff
+description: 'Flows with two rates (10% and 20%): the IRR of the acquisition is null with the intervals
+  found, the value is returned (AC17, R16)'
+source: 'Independent 50-digit reference, scripts/reference_capital_budgeting.py (Python decimal, written
+  from SPEC-0016, sharing no code with the engine). The DCF of scripts/reference_dcf.py; the flows of
+  R15 written from its outputs: at t = 0 -price + (value compared - value of the discounted flows), each
+  FCFF at its discounting time, the terminal value at its discounting time as a fixed inflow; the IRR
+  by bisection at 50 digits. Flows -100, 230, -132: -100 x^2 + 230 x - 132 = 0 with x = 1 + r has the
+  roots 1.1 and 1.2.'
+input:
+  stages:
+  - flows:
+    - '230'
+    - '-132'
+  wacc: '0.15'
+  terminal:
+    none: {}
+  net_financial_position:
+    gross_debt: '0'
+    cash: '0'
+  entry_price: '100'
+  entry_price_basis: enterprise
+expect:
+  /enterprise_value: '100.1890359168241965973534972'
+  /acquisition/npv: '0.1890359168241965973534971645'
+  /acquisition/irr: 'null'
+tolerance: '0.00000000000000001'
+expect_not_computed:
+  /value/acquisition/irr:
+    /reason_code: not_defined
