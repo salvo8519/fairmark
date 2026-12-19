@@ -205,7 +205,7 @@ pub const CATALOGUE: &[CodeEntry] = &[
         meaning: "Empty cash flow series",
         reasons: &[Reason::Length],
         fix: "Provide at least one cash flow",
-        methods: methods!(analyses, "ratios.debt_service", "tvm.irr", "tvm.npv", "tvm.present_value", "tvm.xirr", "tvm.xnpv"),
+        methods: methods!(analyses, "ratios.debt_service", "tvm.equivalent_annual_annuity", "tvm.irr", "tvm.npv", "tvm.payback", "tvm.present_value", "tvm.profitability_index", "tvm.xirr", "tvm.xmirr", "tvm.xnpv"),
         unobserved: &[("analysis.*", INHERITED)],
         ..error("FM-E002")
     },
@@ -216,14 +216,14 @@ pub const CATALOGUE: &[CodeEntry] = &[
             the DCF a rate converted with expected inflation that reaches −100% (possible only \
             at the edge of the decimal range) keeps the pointer of the rate as given and adds \
             the inflation it was converted with; for a nominal rate with $m$ compounding periods \
-            a year (`rates.convert`, `tvm.xnpv`, `loans.*`) the message names the rate, for \
+            a year (`rates.convert`, `tvm.xnpv`, `tvm.xmirr`, `loans.*`) the message names the rate, for \
             example `/rate`, and states the rule that applies: the rate per compounding period \
             $r/m$ must be greater than −1, so the rate must be greater than $-m$; `tvm.irr` and \
             `tvm.xirr` apply the same rule to `guess`, before any iteration, and name `/guess`",
         reasons: &[Reason::Range],
         fix: "Rates are decimal fractions: 10% is `0.1`; a nominal rate with compounding is \
             checked per compounding period ($r/m$)",
-        methods: methods!(analyses, "dcf.fcfe", "dcf.fcff", "loans.amortisation_schedule", "loans.instalment", "loans.number_of_instalments", "rates.convert", "rates.real_nominal", "ratios.debt_service", "tv.compare", "tv.limited_horizon", "tvm.annuity", "tvm.future_value", "tvm.irr", "tvm.mirr", "tvm.npv", "tvm.perpetuity", "tvm.present_value", "tvm.xirr", "tvm.xnpv"),
+        methods: methods!(analyses, "dcf.fcfe", "dcf.fcff", "loans.amortisation_schedule", "loans.instalment", "loans.number_of_instalments", "rates.convert", "rates.real_nominal", "ratios.debt_service", "tv.compare", "tv.limited_horizon", "tvm.annuity", "tvm.equivalent_annual_annuity", "tvm.future_value", "tvm.irr", "tvm.mirr", "tvm.npv", "tvm.payback", "tvm.perpetuity", "tvm.present_value", "tvm.profitability_index", "tvm.xirr", "tvm.xmirr", "tvm.xnpv"),
         ..error("FM-E003")
     },
     CodeEntry {
@@ -247,10 +247,14 @@ pub const CATALOGUE: &[CodeEntry] = &[
         ..error("FM-E005")
     },
     CodeEntry {
-        meaning: "`cash_flows` has no positive or no negative amount",
+        meaning: "`cash_flows` lacks the signs the method needs: no positive or no negative \
+            amount for `tvm.irr`, `tvm.xirr`, `tvm.mirr` and `tvm.xmirr` (after the flows of one \
+            date are netted, for `tvm.xirr` and `tvm.xmirr`, and the message says so); no \
+            negative amount for `tvm.payback`, which has nothing to recover",
         reasons: &[Reason::Sign],
-        fix: "IRR, XIRR and MIRR need both outflows and inflows",
-        methods: methods!(analyses, "tvm.irr", "tvm.mirr", "tvm.xirr"),
+        fix: "IRR, XIRR, MIRR and XMIRR need both outflows and inflows; a payback needs an \
+            investment, a negative amount",
+        methods: methods!(analyses, "tvm.irr", "tvm.mirr", "tvm.payback", "tvm.xirr", "tvm.xmirr"),
         unobserved: &[("analysis.*", INHERITED)],
         ..error("FM-E006")
     },
@@ -292,8 +296,10 @@ pub const CATALOGUE: &[CodeEntry] = &[
             `loans.instalment`, \
             `loans.amortisation_schedule` or `loans.number_of_instalments` is located at \
             `/principal` (at `/rounding` when the same schedule without rounding fits); a value \
-            of `tvm.npv`, `tvm.xnpv`, `tvm.irr`, `tvm.xirr`, `tvm.mirr`, `tvm.perpetuity`, \
-            `rates.real_nominal`, `ratios.debt_service` or `series.project` beyond the decimal \
+            of `tvm.npv`, `tvm.xnpv`, `tvm.irr`, `tvm.xirr`, `tvm.mirr`, `tvm.xmirr`, \
+            `tvm.payback`, `tvm.profitability_index`, `tvm.equivalent_annual_annuity`, \
+            `tvm.perpetuity`, `rates.real_nominal`, `ratios.debt_service` or `series.project` \
+            beyond the decimal \
             range is located at the input that drives it (`reason` `range`), with the other \
             inputs given that set its size in `pointers`: the report names the field to change; \
             a discount factor (`tvm.present_value`, `tvm.xnpv`, `dcf.fcff`, `dcf.fcfe`), a ratio \
@@ -338,7 +344,7 @@ pub const CATALOGUE: &[CodeEntry] = &[
         reasons: &[Reason::Type, Reason::Range],
         fix: "Write dates as ISO 8601 `YYYY-MM-DD` within the supported range; for a schedule, \
             give fewer periods or a shorter period length",
-        methods: methods!(analyses, "dates.schedule", "dates.year_fraction", "ratios.covenants", "series.project", "statements.reorganise", "tvm.xirr", "tvm.xnpv"),
+        methods: methods!(analyses, "dates.schedule", "dates.year_fraction", "ratios.covenants", "series.project", "statements.reorganise", "tvm.xirr", "tvm.xmirr", "tvm.xnpv"),
         unobserved: &[("analysis.*", INHERITED)],
         ..error("FM-E009")
     },
@@ -424,13 +430,15 @@ pub const CATALOGUE: &[CodeEntry] = &[
             equity; EV/EBITDA, EV/EBIT, EV/Sales are enterprise; `dcf.fcff` is enterprise, \
             `dcf.fcfe` is equity); `tv.value_driver` inside `dcf.fcfe` (its terms, NOPAT and \
             RONIC, are firm-level quantities, SPEC-0001 Decision 23); a net financial position \
-            given to `dcf.fcfe`, whose FCFE already include the debt",
+            given to `dcf.fcfe`, whose FCFE already include the debt; an `entry_price_basis` \
+            of `enterprise` given to `dcf.fcfe`, which values the equity only",
         reasons: &[Reason::Conflict],
         fix: "Use one basis throughout: an enterprise multiple with an enterprise comparison or \
             `dcf.fcff`, P/E or P/BV with an equity comparison or `dcf.fcfe`, and declare a \
             normalised income or a liquidation on the basis of the comparison or of the DCF; \
             with `dcf.fcfe`, remove the net financial position and give cash that the FCFE do \
-            not reflect in `non_operating_assets`, or value the enterprise with `dcf.fcff`",
+            not reflect in `non_operating_assets`, or value the enterprise with `dcf.fcff`; with \
+            `dcf.fcfe`, give the price of the equity",
         methods: methods!(analyses, "dcf.fcfe", "dcf.fcff", "tv.compare"),
         unobserved: &[("analysis.*", INHERITED)],
         ..error("FM-E019")
@@ -709,13 +717,17 @@ pub const CATALOGUE: &[CodeEntry] = &[
             "tv.normalised_income",
             "tv.value_driver",
             "tvm.annuity",
+            "tvm.equivalent_annual_annuity",
             "tvm.future_value",
             "tvm.irr",
             "tvm.mirr",
             "tvm.npv",
+            "tvm.payback",
             "tvm.perpetuity",
             "tvm.present_value",
+            "tvm.profitability_index",
             "tvm.xirr",
+            "tvm.xmirr",
             "tvm.xnpv"
         ),
         added_in: SECOND_ALPHA,

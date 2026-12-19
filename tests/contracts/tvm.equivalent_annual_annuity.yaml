@@ -14,4 +14,4 @@ conventions:
   expect:
   - cash_flows[0] occurs at t = 0
   - payments at the end of each period
-  - '"annual" names the period of the flows'
+  - names the period of the flows

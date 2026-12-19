@@ -307,6 +307,9 @@ fn check_payback(input: &PaybackInput) -> Result<()> {
                     text(cfs[i])
                 ))
                 .at(format!("/cash_flows/{i}"), Reason::Sign)
+                // Which flow is the first non-zero one, and whether a negative amount follows,
+                // is read from every flow.
+                .reads(["/cash_flows"])
                 .expected(["an outflow (a negative amount): the investment precedes its returns"]),
             );
         }

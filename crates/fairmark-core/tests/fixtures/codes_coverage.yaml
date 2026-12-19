@@ -57,7 +57,7 @@
 - {method: tv.compare, code: FM-E008, why: a flow near the decimal limit over a spread near zero, input: {rate: '0.0300000001', basis: enterprise, techniques: [{tv.gordon: {growth: '0.03', next_flow: '79000000000000000000000000000'}}]}}
 - {method: tvm.payback, code: FM-E002, why: an empty cash flow series, input: {cash_flows: [], interpolation: linear}}
 - {method: tvm.payback, code: FM-E003, why: a rate of -100%, input: {cash_flows: ['-100', '60'], rate: '-1', interpolation: linear}}
-- {method: tvm.payback, code: FM-E006, why: no negative flow, nothing to recover, input: {cash_flows: ['100', '60'], interpolation: linear}}
+- {method: tvm.payback, code: FM-E006, why: a series without a negative flow has nothing to recover, input: {cash_flows: ['100', '60'], interpolation: linear}}
 - {method: tvm.payback, code: FM-E008, why: a cumulative cash flow beyond the decimal range, input: {cash_flows: ['-1', '79000000000000000000000000000', '79000000000000000000000000000'], interpolation: linear}}
 - {method: tvm.profitability_index, code: FM-E002, why: an empty cash flow series, input: {rate: '0.1', cash_flows: []}}
 - {method: tvm.profitability_index, code: FM-E003, why: a rate of -100%, input: {rate: '-1', cash_flows: ['-100', '60']}}
