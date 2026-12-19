@@ -38,7 +38,7 @@ use crate::error::{base_below_precision, base_beyond_range, FairmarkError, Reaso
 use crate::explain::Explain;
 use crate::num::text;
 use crate::rates::{BuildingBlocks, Compounding};
-use crate::wide::Rounded;
+use crate::wide::{Exact, Rounded};
 
 pub(crate) use arithmetic::{
     Annuity, Basis, CompoundingFactor, Description, HalfPeriod, Outcome, PowerOfBase, Refused,
@@ -225,6 +225,53 @@ pub(crate) fn step(ex: &mut Explain, label: impl Into<String>, pv: &Reported) {
         label
     };
     ex.step(label, pv.formula.clone(), pv.value);
+}
+
+/// The cumulative values of a periodic series at one rate per period, the first flow at t = 0,
+/// each carried to its own period and held exactly: `N_k = Σ_(t ≤ k) CF_t (1 + r)^(k − t)`,
+/// so `N_k = N_(k−1) (1 + r) + CF_k` (SPEC-0016 R20, audit D1). `N_k` is the cumulative present
+/// value `C_k` times `(1 + r)^k`, a positive factor: it has the sign of `C_k`, and a
+/// cumulative present value that is exactly zero is zero here, whatever the rounding of the
+/// present values shown. With a rate of zero it is the exact cumulative cash flow. The values
+/// are exact rationals, never rounded: a caller takes their sign, or a quotient of them that it
+/// rounds once.
+pub(crate) struct CarriedCumulative {
+    /// `1 + r`, exact.
+    pub base: Exact,
+    /// `N_k` of each period.
+    pub values: Vec<Exact>,
+}
+
+impl CarriedCumulative {
+    /// The carried cumulative values of `flows` at `rate`, a rate above −1 (checked by the
+    /// caller).
+    pub(crate) fn new(rate: Decimal, flows: &[Decimal]) -> Self {
+        let base = Exact::one().add(&Exact::of(rate));
+        let mut values: Vec<Exact> = Vec::with_capacity(flows.len());
+        for cf in flows {
+            let carried = match values.last() {
+                Some(previous) => previous.mul(&base).add(&Exact::of(*cf)),
+                None => Exact::of(*cf),
+            };
+            values.push(carried);
+        }
+        Self { base, values }
+    }
+
+    /// Whether the cumulative value of period `k` is below zero.
+    pub(crate) fn is_negative(&self, k: usize) -> bool {
+        self.values[k].is_negative()
+    }
+
+    /// `−C_(k−1) / PV_k`, the share of the period of recovery `k` (at least 1) that the
+    /// cumulative value of the period before needs: `−N_(k−1) (1 + r) / CF_k`, exact. `None`
+    /// when the flow of period `k` is zero.
+    pub(crate) fn share_of_period(&self, k: usize, flow: Decimal) -> Option<Exact> {
+        self.values[k - 1]
+            .neg()
+            .mul(&self.base)
+            .div(&Exact::of(flow))
+    }
 }
 
 /// Where the flow of a period of a curve falls (SPEC-0002 R5).

@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-profitability-index.md
-source_hash: b9b1529b7d93
+source_hash: 0b951584766b
 ---
 # Indice di redditività (`tvm.profitability_index`)
 
@@ -65,7 +65,7 @@ assert r.npv == fm.tvm.npv("0.10", [-1000, 300, 400, 500, 200]).npv
 | --- | --- | --- |
 | Origine dei tempi | `cash_flows[0]` a $t = 0$, non attualizzato | fissa |
 | Indice | valore attuale dei flussi successivi a $t = 0$ sull'investimento iniziale; le uscite successive nel numeratore con il loro segno | fissa |
-| VAN | la somma di tutti i valori attuali nell'ordine dei flussi, come li somma `tvm.npv`; $PV_{1..n}$ è sommato a parte, quindi $VAN$ e $PV_{1..n} - I_0$ possono differire di un'unità sull'ultima cifra | fissa |
+| VAN | la somma di tutti i valori attuali nell'ordine dei flussi, come li somma `tvm.npv`; $PV_{1..n}$ è sommato a parte, quindi il VAN può differire da $PV_{1..n} - I_0$ al più di un'unità sull'ultima cifra di $PV_{1..n}$ | fissa |
 
 ## Errori
 

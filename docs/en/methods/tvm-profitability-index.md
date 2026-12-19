@@ -60,7 +60,7 @@ assert r.npv == fm.tvm.npv("0.10", [-1000, 300, 400, 500, 200]).npv
 | --- | --- | --- |
 | Time origin | `cash_flows[0]` at $t = 0$, not discounted | fixed |
 | Index | present value of the flows after $t = 0$ over the initial investment; later outflows in the numerator with their sign | fixed |
-| NPV | the sum of every present value in the order of the flows, as `tvm.npv` adds them; $PV_{1..n}$ is summed apart, so $NPV$ and $PV_{1..n} - I_0$ may differ by one unit of the last digit | fixed |
+| NPV | the sum of every present value in the order of the flows, as `tvm.npv` adds them; $PV_{1..n}$ is summed apart, so the NPV may differ from $PV_{1..n} - I_0$ by at most one unit in the last digit of $PV_{1..n}$ | fixed |
 
 ## Errors
 

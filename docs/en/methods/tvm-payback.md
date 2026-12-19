@@ -24,7 +24,11 @@ $$
 
 A cumulative value of exactly zero at $k$ gives $k$ under both options. With a rate $r$ per
 period the discounted payback applies the same rule to $PV_t = CF_t / (1 + r)^t$ and their
-cumulative sums. `explain` shows every cumulative value as a sum, every present value as a
+cumulative sums. The recovery, and a cumulative value negative again, are decided on the exact
+cumulative value, never on the sum of the rounded values shown: present values of exactly 1/3
+each that sum to exactly the investment recover it at their period, as the definition says,
+although their rounded sum is short of it by $10^{-28}$. The linear period is computed from the
+same exact values and rounded once. `explain` shows every cumulative value as a sum, every present value as a
 division and the interpolation with its numbers.
 
 ## Example
@@ -78,7 +82,9 @@ assert never.payback_period is None and never.recovered is False
 Every output that is `null` because it is not computed is listed in `diagnostics.not_computed`:
 `not_defined` for a payback not recovered (the reason states the cumulative value at the last
 period), `not_applicable` for the fields that follow a recovery when there is none, and
-`missing_input` with `[["/rate"]]` for the discounted outputs without a rate.
+`missing_input` with `[["/rate"]]` for the discounted outputs without a rate, and
+`out_of_range` for a linear period recovered but below the decimal precision ($10^{-28}$),
+with the two flows that set it (and `/rate`) in `inputs_to_change_pointers`: never a silent 0.
 
 ## Conventions (explicit, reported in `explain.conventions`)
 
@@ -89,6 +95,7 @@ period), `not_applicable` for the fields that follow a recovery when there is no
 | Payback | the first period, after the first negative cumulative value, at which the cumulative value is at least zero; a later negative cumulative value is reported, not used | fixed |
 | Not recovered | `null`, `recovered` false, the reason in `diagnostics.not_computed` | fixed |
 | Discounted payback | the same rule on the present values, each flow at the end of its period | with `rate` |
+| Recovery | decided on the exact cumulative value, not on the sum of the rounded values shown | fixed |
 
 ## Errors
 
@@ -102,9 +109,11 @@ period), `not_applicable` for the fields that follow a recovery when there is no
 
 ## Accuracy
 
-Cumulative sums are exact while they fit a decimal. Each present value is the correctly
-rounded value of $CF_t / (1 + r)^t$, the one of [`tvm.npv`](tvm-npv.md). The linear payback is
-$(k - 1) + (-C_{k-1}) / CF_k$ computed exactly and rounded once
+Each cumulative value and each present value shown is rounded once; a present value is the
+correctly rounded value of $CF_t / (1 + r)^t$, the one of [`tvm.npv`](tvm-npv.md). The signs
+that decide the recovery are those of the exact cumulative values, held as rationals by the
+shared present value function. The linear payback is $(k - 1) + (-C_{k-1}) / V_k$ computed
+exactly from them and rounded once
 ([precision of computed values](../concepts/determinism.md#precision-of-computed-values)). The
 golden cases are checked to $10^{-20}$.
 

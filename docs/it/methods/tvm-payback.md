@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-payback.md
-source_hash: cf9067fdee37
+source_hash: 60117d9897a7
 ---
 # Periodo di recupero e periodo di recupero attualizzato (`tvm.payback`)
 
@@ -29,7 +29,12 @@ $$
 
 Un valore cumulato esattamente pari a zero in $k$ dà $k$ con entrambe le opzioni. Con un tasso
 $r$ per periodo, il periodo di recupero attualizzato applica la stessa regola a
-$PV_t = CF_t / (1 + r)^t$ e alle loro somme cumulate. `explain` mostra ogni valore cumulato come
+$PV_t = CF_t / (1 + r)^t$ e alle loro somme cumulate. Il recupero, e un valore cumulato che
+torna negativo, sono decisi sul valore cumulato esatto, mai sulla somma dei valori arrotondati
+mostrati: valori attuali di esattamente 1/3 ciascuno che sommano esattamente l'investimento lo
+recuperano nel loro periodo, come dice la definizione, anche se la loro somma arrotondata è
+inferiore di $10^{-28}$. Il periodo lineare è calcolato dagli stessi valori esatti e arrotondato
+una sola volta. `explain` mostra ogni valore cumulato come
 somma, ogni valore attuale come divisione e l'interpolazione con i suoi numeri.
 
 ## Esempio
@@ -82,7 +87,9 @@ assert never.payback_period is None and never.recovered is False
 Ogni output `null` perché non calcolato è elencato in `diagnostics.not_computed`: `not_defined`
 per un recupero non raggiunto (la ragione indica il valore cumulato all'ultimo periodo),
 `not_applicable` per i campi che seguono un recupero quando non c'è, e `missing_input` con
-`[["/rate"]]` per gli output attualizzati senza un tasso.
+`[["/rate"]]` per gli output attualizzati senza un tasso, e `out_of_range` per un periodo
+lineare recuperato ma sotto la precisione dei decimali ($10^{-28}$), con i due flussi che lo
+determinano (e `/rate`) in `inputs_to_change_pointers`: mai uno zero silenzioso.
 
 ## Convenzioni (esplicite, riportate in `explain.conventions`)
 
@@ -93,6 +100,7 @@ per un recupero non raggiunto (la ragione indica il valore cumulato all'ultimo p
 | Periodo di recupero | il primo periodo, dopo il primo valore cumulato negativo, in cui il valore cumulato è almeno zero; un valore cumulato che torna negativo è riportato, non usato | fissa |
 | Recupero non raggiunto | `null`, `recovered` falso, la ragione in `diagnostics.not_computed` | fissa |
 | Periodo di recupero attualizzato | la stessa regola sui valori attuali, ogni flusso alla fine del suo periodo | con `rate` |
+| Recupero | deciso sul valore cumulato esatto, non sulla somma dei valori arrotondati mostrati | fissa |
 
 ## Errori
 
@@ -106,10 +114,12 @@ per un recupero non raggiunto (la ragione indica il valore cumulato all'ultimo p
 
 ## Precisione
 
-Le somme cumulate sono esatte finché rientrano in un decimale. Ogni valore attuale è il valore
-arrotondato correttamente di $CF_t / (1 + r)^t$, quello di [`tvm.npv`](tvm-npv.md). Il periodo
-di recupero lineare è $(k - 1) + (-C_{k-1}) / CF_k$ calcolato in modo esatto e arrotondato una
-sola volta ([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)).
+Ogni valore cumulato e ogni valore attuale mostrato è arrotondato una sola volta; un valore
+attuale è il valore arrotondato correttamente di $CF_t / (1 + r)^t$, quello di
+[`tvm.npv`](tvm-npv.md). I segni che decidono il recupero sono quelli dei valori cumulati
+esatti, tenuti come numeri razionali dalla funzione condivisa del valore attuale. Il periodo di
+recupero lineare è $(k - 1) + (-C_{k-1}) / V_k$ calcolato in modo esatto da essi e arrotondato
+una sola volta ([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)).
 I casi golden sono verificati a $10^{-20}$.
 
 ## Verificato con

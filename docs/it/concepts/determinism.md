@@ -1,6 +1,6 @@
 ---
 source: concepts/determinism.md
-source_hash: 4837b346af71
+source_hash: c33fbd6b94d1
 ---
 # Il contratto di determinismo
 
@@ -92,6 +92,11 @@ sola volta a un decimale (ADR 0019). La garanzia dipende dall'operazione:
   28 a 29 cifre significative, ogni addizione arrotondata una sola volta) nell'ordine dei
   flussi; in un DCF, i valori attuali dei periodi in ordine, poi il valore attuale del valore
   terminale. Una somma esatta, o un altro ordine, può differire nell'ultima cifra.
+- **Segni decisi in modo esatto.** Dove un risultato dipende dal segno di un totale, non dal suo
+  valore, il segno è quello del totale esatto, che la funzione del valore attuale tiene come
+  numero razionale: il recupero di `tvm.payback` è deciso sul valore attuale cumulato esatto,
+  quindi valori attuali di 1/3 ciascuno che sommano esattamente l'investimento lo recuperano,
+  anche se la loro somma arrotondata è inferiore di un'unità dell'ultima cifra.
 - **Sotto la precisione.** Un valore attuale o un fattore il cui valore esatto non è zero ma si
   arrotonda a 0 (al massimo la metà di $10^{-28}$) è restituito come 0, il suo limite, e il
   relativo passaggio dell'explain lo dichiara.

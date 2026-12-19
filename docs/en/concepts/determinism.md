@@ -79,6 +79,11 @@ is guaranteed depends on the operation:
   arithmetic (28 to 29 significant digits, each addition rounded once) in the order of the
   flows; in a DCF, the present values of the periods in order, then the present value of the
   terminal value. An exact sum, or another order, can differ in the last digit.
+- **Signs decided exactly.** Where a result depends on the sign of a total, not on its value,
+  the sign is that of the exact total, which the present value function holds as a rational:
+  the recovery of `tvm.payback` is decided on the exact cumulative present value, so present
+  values of 1/3 each that sum to exactly the investment recover it, although their rounded sum
+  is short of it by one unit of the last digit.
 - **Below the precision.** A present value or a factor whose exact value is not zero but
   rounds to 0 (at most half of $10^{-28}$) is returned as 0, its limit, and its explain step
   says so.
