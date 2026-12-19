@@ -31,6 +31,7 @@ use crate::error::{FairmarkError, Found, Reason, Result};
 use crate::explain::Explain;
 use crate::method::Method;
 use crate::num;
+use crate::wide::{Exact, Tie};
 
 /// Most decimal places a contractual rounding may state.
 pub const MAX_DECIMAL_PLACES: u32 = 6;
@@ -299,214 +300,31 @@ pub struct CovenantsOutput {
 
 // ------------------------------------------------------------------ exact arithmetic
 
-/// Unsigned integer of any size, little-endian 64-bit limbs, without leading zero limbs.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Wide(Vec<u64>);
-
-impl Wide {
-    fn from_u128(v: u128) -> Self {
-        // Truncation is intended: the two halves of the 128-bit value.
-        Self(vec![v as u64, (v >> 64) as u64]).trimmed()
-    }
-
-    fn trimmed(mut self) -> Self {
-        while self.0.last() == Some(&0) {
-            self.0.pop();
-        }
-        self
-    }
-
-    fn mul(&self, other: &Self) -> Self {
-        let mut out = vec![0u64; self.0.len() + other.0.len()];
-        for (i, &a) in self.0.iter().enumerate() {
-            let mut carry = 0u128;
-            for (j, &b) in other.0.iter().enumerate() {
-                let cur = u128::from(out[i + j]) + u128::from(a) * u128::from(b) + carry;
-                out[i + j] = cur as u64;
-                carry = cur >> 64;
-            }
-            out[i + other.0.len()] = carry as u64;
-        }
-        Self(out).trimmed()
-    }
-
-    /// self × 10^exp.
-    fn times_pow10(&self, exp: u32) -> Self {
-        let ten = Self::from_u128(10);
-        (0..exp).fold(self.clone(), |acc, _| acc.mul(&ten))
-    }
-
-    fn add(&self, other: &Self) -> Self {
-        let len = self.0.len().max(other.0.len());
-        let mut out = Vec::with_capacity(len + 1);
-        let mut carry = 0u128;
-        for i in 0..len {
-            let a = u128::from(self.0.get(i).copied().unwrap_or(0));
-            let b = u128::from(other.0.get(i).copied().unwrap_or(0));
-            let cur = a + b + carry;
-            out.push(cur as u64);
-            carry = cur >> 64;
-        }
-        out.push(carry as u64);
-        Self(out).trimmed()
-    }
-
-    /// self − other, with self ≥ other.
-    fn sub(&self, other: &Self) -> Self {
-        let mut out = Vec::with_capacity(self.0.len());
-        let mut borrow = 0u64;
-        for (i, &a) in self.0.iter().enumerate() {
-            let b = other.0.get(i).copied().unwrap_or(0);
-            let (d1, o1) = a.overflowing_sub(b);
-            let (d2, o2) = d1.overflowing_sub(borrow);
-            out.push(d2);
-            borrow = u64::from(o1 || o2);
-        }
-        Self(out).trimmed()
-    }
-
-    fn bits(&self) -> usize {
-        self.0
-            .last()
-            .map_or(0, |top| self.0.len() * 64 - top.leading_zeros() as usize)
-    }
-
-    fn bit(&self, i: usize) -> bool {
-        self.0
-            .get(i / 64)
-            .is_some_and(|limb| limb >> (i % 64) & 1 == 1)
-    }
-
-    /// (self / other, self mod other), other not zero; binary long division.
-    fn div_rem(&self, other: &Self) -> (Self, Self) {
-        let mut quotient = vec![0u64; self.0.len()];
-        let mut rem = Self(Vec::new());
-        for i in (0..self.bits()).rev() {
-            rem = rem.add(&rem);
-            if self.bit(i) {
-                rem = rem.add(&Self::from_u128(1));
-            }
-            if rem.cmp(other) != Ordering::Less {
-                rem = rem.sub(other);
-                quotient[i / 64] |= 1 << (i % 64);
-            }
-        }
-        (Self(quotient).trimmed(), rem)
-    }
-
-    fn to_u128(&self) -> Option<u128> {
-        match self.0.as_slice() {
-            [] => Some(0),
-            [lo] => Some(u128::from(*lo)),
-            [lo, hi] => Some(u128::from(*lo) | (u128::from(*hi) << 64)),
-            _ => None,
-        }
-    }
-
-    fn cmp(&self, other: &Self) -> Ordering {
-        self.0
-            .len()
-            .cmp(&other.0.len())
-            .then_with(|| self.0.iter().rev().cmp(other.0.iter().rev()))
-    }
-}
-
-fn sign(d: Decimal) -> Ordering {
-    if d.is_zero() {
-        Ordering::Equal
-    } else if d.is_sign_negative() {
-        Ordering::Less
-    } else {
-        Ordering::Greater
-    }
-}
-
-fn magnitude(d: Decimal) -> Wide {
-    Wide::from_u128(d.mantissa().unsigned_abs())
-}
-
 /// How `numerator` compares with `threshold × denominator`, exactly. With a positive
 /// denominator this is how numerator / denominator compares with the threshold, with no
-/// rounding of the quotient. Every decimal is mantissa / 10^scale (mantissa below 2^96, scale
-/// at most 28), so both sides are brought to a common power of ten and compared as integers.
+/// rounding of the quotient: both sides are exact rationals of the wide arithmetic of the
+/// core (`wide::Exact`, ADR 0019 P1), compared on integers.
 pub(crate) fn exact_cmp(numerator: Decimal, threshold: Decimal, denominator: Decimal) -> Ordering {
-    let sign_n = sign(numerator);
-    let sign_td = match (sign(threshold), sign(denominator)) {
-        (Ordering::Equal, _) | (_, Ordering::Equal) => Ordering::Equal,
-        (a, b) if a == b => Ordering::Greater,
-        _ => Ordering::Less,
-    };
-    if sign_n != sign_td || sign_n == Ordering::Equal {
-        return sign_n.cmp(&sign_td);
-    }
-    let td = magnitude(threshold).mul(&magnitude(denominator));
-    let (scale_n, scale_td) = (numerator.scale(), threshold.scale() + denominator.scale());
-    let common = scale_n.max(scale_td);
-    let order = magnitude(numerator)
-        .times_pow10(common - scale_n)
-        .cmp(&td.times_pow10(common - scale_td));
-    if sign_n == Ordering::Less {
-        order.reverse()
-    } else {
-        order
-    }
+    Exact::of(numerator).compare(&Exact::of(threshold).mul(&Exact::of(denominator)))
 }
 
 /// numerator / denominator rounded to `rounding.decimal_places` with its mode, computed from the
-/// exact rational value (no intermediate 28-digit quotient, so no double rounding). The
-/// denominator is positive. `None` when the rounded value exceeds the decimal type.
+/// exact rational value (no intermediate 28-digit quotient, so no double rounding) by the one
+/// rounding of the wide arithmetic with the tie rule of the agreement (`wide::Exact::round_to`).
+/// The denominator is positive. `None` when the rounded value exceeds the decimal type.
 pub(crate) fn round_exact(
     numerator: Decimal,
     denominator: Decimal,
     rounding: Rounding,
 ) -> Option<Decimal> {
-    let places = rounding.decimal_places;
-    // |n| / d = (Mn / 10^sn) / (Md / 10^sd); scaled by 10^places:
-    // |n| × 10^places / d = Mn × 10^(sd + places) / (Md × 10^sn).
-    let top = magnitude(numerator).times_pow10(denominator.scale() + places);
-    let bottom = magnitude(denominator).times_pow10(numerator.scale());
-    let (quotient, rem) = top.div_rem(&bottom);
-    let twice = rem.add(&rem);
-    let round_up = match twice.cmp(&bottom) {
-        Ordering::Greater => true,
-        Ordering::Less => false,
-        Ordering::Equal => match rounding.mode {
-            RoundingMode::HalfUp => true,
-            RoundingMode::HalfEven => quotient.bit(0),
-        },
+    let tie = match rounding.mode {
+        RoundingMode::HalfUp => Tie::HalfUp,
+        RoundingMode::HalfEven => Tie::HalfEven,
     };
-    let quotient = if round_up {
-        quotient.add(&Wide::from_u128(1))
-    } else {
-        quotient
-    };
-    // The rounded value is quotient / 10^places. Trailing zeros carry no value: drop them,
-    // lowering the scale, until the mantissa fits the 96 bits of the decimal type. Only a
-    // rounded value that still does not fit exceeds the decimal range.
-    let ten = Wide::from_u128(10);
-    let (mut quotient, mut scale) = (quotient, places);
-    while quotient.cmp(&Wide::from_u128(MAX_MANTISSA)) == Ordering::Greater && scale > 0 {
-        let (q, r) = quotient.div_rem(&ten);
-        if !r.0.is_empty() {
-            return None;
-        }
-        quotient = q;
-        scale -= 1;
-    }
-    let mantissa = i128::try_from(quotient.to_u128()?).ok()?;
-    if mantissa > MAX_MANTISSA as i128 {
-        return None;
-    }
-    let signed = if numerator.is_sign_negative() {
-        -mantissa
-    } else {
-        mantissa
-    };
-    Decimal::try_from_i128_with_scale(signed, scale).ok()
+    Exact::of(numerator)
+        .div(&Exact::of(denominator))?
+        .round_to(rounding.decimal_places, tie)
 }
-
-/// Largest mantissa of the decimal type, 2^96 − 1.
-const MAX_MANTISSA: u128 = (1 << 96) - 1;
 
 // ------------------------------------------------------------------ method
 
@@ -877,7 +695,7 @@ fn test(i: usize, c: &Covenant, ex: &mut Explain) -> (CovenantResult, Missing) {
     } else {
         order
     };
-    let shown_side = sign(headroom);
+    let shown_side = headroom.cmp(&Decimal::ZERO);
     if shown_side != exact_side {
         let shown = if shown_side == Ordering::Equal {
             "rounds to 0".to_owned()
@@ -1045,7 +863,10 @@ impl Method for Covenants {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
     use std::str::FromStr;
+
+    use crate::diagnostics::ReasonCode;
 
     use super::*;
 
@@ -1566,6 +1387,85 @@ mod tests {
             .conventions
             .iter()
             .any(|c| c.contains("displayed headroom")));
+    }
+
+    #[test]
+    fn not_tested_for_a_missing_amount_reports_missing_input_never_not_defined() {
+        // R11: a covenant without an amount it needs is not tested (missing_input); its
+        // relative headroom is null because an input is missing, not because a given term
+        // makes it undefined, and it lacks exactly the amounts not given.
+        let given = |v: i64| amount("EBITDA", d(v));
+        let absent = |definition: &str| ContractualAmount {
+            definition: definition.into(),
+            amount: None,
+        };
+        for (numerator, denominator, lacks, reason) in [
+            (
+                absent("net debt"),
+                given(100),
+                vec!["/covenants/0/numerator/amount"],
+                "numerator amount not given",
+            ),
+            (
+                amount("net debt", d(300)),
+                absent("EBITDA"),
+                vec!["/covenants/0/denominator/amount"],
+                "denominator amount not given",
+            ),
+            (
+                absent("net debt"),
+                absent("EBITDA"),
+                vec![
+                    "/covenants/0/denominator/amount",
+                    "/covenants/0/numerator/amount",
+                ],
+                "numerator and denominator amounts not given",
+            ),
+        ] {
+            let c = Covenant {
+                numerator,
+                denominator,
+                ..covenant(300, 100, Operator::AtMost, d(3))
+            };
+            // A second covenant, tested, keeps the input above the minimum (R12).
+            let tested = covenant(300, 100, Operator::AtMost, d(4));
+            let (out, ex) = run(vec![c, tested]).unwrap();
+            let r = &out.covenants[0];
+            assert_eq!(r.outcome, Outcome::NotTested, "{reason}");
+            assert_eq!(r.outcome_basis, None, "{reason}");
+            assert_eq!(r.not_tested_code, Some(NotTestedCode::MissingInput));
+            assert_eq!(r.not_tested_reason.as_deref(), Some(reason));
+            assert_eq!((r.value, r.headroom), (None, None));
+            // The relative headroom as the user sees it: a null value, nothing else.
+            assert_eq!(
+                serde_json::to_value(&r.headroom_relative).unwrap(),
+                serde_json::json!({ "value": null })
+            );
+            // Not computed for the missing amounts, never not defined. The ratio itself carries
+            // that state: today `covenants` lists a not-defined reason only when no amount is
+            // missing, so a stale "no tested value" reason left here would not show in the
+            // output, but it would contradict the documented contract of `RatioValue` and
+            // surface as a wrong `not_defined` entry as soon as that guard changes.
+            let lacks: BTreeSet<String> = lacks.into_iter().map(str::to_owned).collect();
+            assert_eq!(r.headroom_relative.not_defined, None, "{reason}");
+            assert_eq!(r.headroom_relative.missing, lacks, "{reason}");
+            assert_eq!(r.headroom_relative.lacking, lacks, "{reason}");
+            let entries = &ex.diagnostics().not_computed;
+            for output in ["value", "headroom", "headroom_relative"] {
+                let e = entries
+                    .iter()
+                    .find(|e| e.pointer.ends_with(&format!("/covenants/0/{output}")))
+                    .unwrap_or_else(|| panic!("{output}: {entries:?}"));
+                assert_eq!(e.reason_code, ReasonCode::MissingInput, "{output}");
+                let any_of: BTreeSet<String> = e.missing_any_of.concat().into_iter().collect();
+                assert_eq!(any_of, lacks, "{output}");
+            }
+            // Three entries, all for the covenant not tested: none says not defined.
+            assert_eq!(entries.len(), 3, "{entries:?}");
+            let line = format!("covenant 1, net leverage (2026-12-31): not tested ({reason})");
+            assert!(ex.conventions.contains(&line), "{:?}", ex.conventions);
+            assert_eq!((out.summary.passed, out.summary.not_tested), (1, 1));
+        }
     }
 
     #[test]

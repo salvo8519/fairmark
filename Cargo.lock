@@ -239,7 +239,7 @@ checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
 
 [[package]]
 name = "fairmark-cli"
-version = "0.1.0-alpha.1"
+version = "0.1.0-alpha.2"
 dependencies = [
  "clap",
  "fairmark-core",
@@ -248,7 +248,7 @@ dependencies = [
 
 [[package]]
 name = "fairmark-core"
-version = "0.1.0-alpha.1"
+version = "0.1.0-alpha.2"
 dependencies = [
  "proptest",
  "rust_decimal",
@@ -263,7 +263,7 @@ dependencies = [
 
 [[package]]
 name = "fairmark-py"
-version = "0.1.0-alpha.1"
+version = "0.1.0-alpha.2"
 dependencies = [
  "fairmark-core",
  "pyo3",

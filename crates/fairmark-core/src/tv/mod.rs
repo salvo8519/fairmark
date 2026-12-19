@@ -171,6 +171,51 @@ pub(crate) fn on(field: impl Into<String>) -> impl FnOnce(FairmarkError) -> Fiel
     move |error| FieldError { field, error }
 }
 
+/// The report of SPEC-0015 R13 for a terminal value beyond the decimal range, at the fields of
+/// the method that runs the technique (decision D27 (1)): `dcf.fcff` and `dcf.fcfe` under
+/// `/terminal/<id>`, `tv.compare` under `/techniques/k/<id>`. The fields named are `rate`
+/// first, the pointer of the shared rate when the technique uses it; then the fields the
+/// technique names in its own report, each moved by `place` to its pointer in that input; or,
+/// when the technique names none, `fallback` (the technique, and the last explicit flow when
+/// it reads one). Every field is named once. Every other error is returned unchanged.
+pub(crate) fn technique_beyond_range(
+    e: FairmarkError,
+    rate: Option<&str>,
+    fallback: &[String],
+    place: impl Fn(&str) -> String,
+) -> FairmarkError {
+    if !matches!(e.kind(), FairmarkError::Overflow(_)) {
+        return e;
+    }
+    let details = e.details();
+    let theirs: Vec<String> = if details.pointers.is_empty() {
+        details.pointer.into_iter().collect()
+    } else {
+        details.pointers
+    };
+    let named: Vec<String> = if theirs.is_empty() {
+        fallback.to_vec()
+    } else {
+        theirs.iter().map(|p| place(p)).collect()
+    };
+    range_report(rate.map(str::to_owned).into_iter().chain(named))
+}
+
+/// [`crate::error::beyond_range`] at the first of `fields`, each named once, in order.
+pub(crate) fn range_report(fields: impl IntoIterator<Item = String>) -> FairmarkError {
+    let mut unique: Vec<String> = Vec::new();
+    for f in fields {
+        if !unique.contains(&f) {
+            unique.push(f);
+        }
+    }
+    let Some((first, rest)) = unique.split_first() else {
+        return FairmarkError::Internal("a value beyond the range names no field");
+    };
+    let others: Vec<&str> = rest.iter().map(String::as_str).collect();
+    crate::error::beyond_range(first, &others)
+}
+
 pub(crate) fn invalid(msg: impl Into<String>) -> FairmarkError {
     FairmarkError::InvalidInput(msg.into())
 }

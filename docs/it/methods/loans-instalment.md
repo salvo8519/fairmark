@@ -1,6 +1,6 @@
 ---
 source: methods/loans-instalment.md
-source_hash: 865e5da26874
+source_hash: 0a76d96bf980
 ---
 # Rata di un finanziamento (`loans.instalment`)
 
@@ -9,7 +9,13 @@ delle rate e dal momento di pagamento, con un balloon facoltativo rimborsato ins
 rata e un arrotondamento facoltativo della rata. Si usa per inserire un nuovo debito bancario
 in un business plan o per verificare la rata indicata da un finanziatore.
 
-Versione del metodo: 2. La versione 2 modifica il contratto, non i numeri: `null` è letto come
+Versione del metodo: 3. La versione 3 calcola il fattore di rendita, il valore attuale del balloon
+e, nella forma (a), la conversione del tasso ciascuno in modo esatto e arrotondato una sola
+volta: la rata può variare nelle ultime cifre, verso il valore esatto, in particolare con tassi
+negativi. Un tasso periodico così vicino a −100% che il fattore di rendita o il valore attuale del
+balloon non possono essere rappresentati è rifiutato con `FM-E008` sul campo del tasso (vedi
+[Errori](#errori)); la versione 2 restituiva un `FM-E008` senza campo, oppure un errore interno.
+La versione 2 modifica il contratto, non i numeri: `null` è letto come
 non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
 input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione
 dalla 0.1.0-alpha.1](../reference/migration.md).
@@ -29,7 +35,9 @@ A = \frac{P - B}{n} \text{ quando } i = 0
 $$
 
 Il motore calcola $A$ come $(P - B\,(1 + i)^{-n})$ diviso il fattore di rendita di
-[`tvm.annuity`](tvm-annuity.md): i due metodi condividono un'unica implementazione.
+[`tvm.annuity`](tvm-annuity.md): i due metodi condividono un'unica implementazione. L'explain
+mostra ogni valore con i suoi numeri: il valore attuale del balloon `B / (1 + i)^n`, l'importo
+finanziato, il fattore di rendita e la rata come divisione dei due valori mostrati.
 
 ### Il tasso periodico
 
@@ -40,7 +48,14 @@ Il tasso si indica in una sola di due forme:
   periodico è il tasso equivalente con capitalizzazione pari alla periodicità della rata (come
   lo calcola [`rates.convert`](rates-convert.md)), diviso $p$. Quando la capitalizzazione
   coincide con la periodicità della rata è semplicemente `rate` / $p$: il 6% con
-  capitalizzazione mensile e rate mensili dà lo 0,5% al mese.
+  capitalizzazione mensile e rate mensili dà lo 0,5% al mese. Quando la frequenza di
+  capitalizzazione $m$ è un multiplo intero della periodicità della rata ($k = m / p$ periodi di
+  capitalizzazione in un periodo di pagamento), il tasso periodico è $(1 + r/m)^{k} - 1$,
+  calcolato in questa forma: il 5% con capitalizzazione trimestrale e rate semestrali dà
+  $(1 + 0.05/4)^2 - 1 = 0.02515625$. Un tasso periodico sotto la precisione dei decimali, per
+  un tasso entro circa $p \times 10^{-28} / 2$ da zero, vale 0, il suo limite, e il suo
+  passaggio lo dichiara: `Periodic rate (below the decimal precision (10^-28), taken as 0, its limit)`. Il
+  finanziamento si calcola allora con la forma limite del tasso zero.
 - **Forma (b)**: un `periodic_rate`, il tasso per periodo di pagamento, come lo accetta
   [`tvm.annuity`](tvm-annuity.md).
 
@@ -112,6 +127,7 @@ assert same.instalment == again.instalment
 | Balloon | pagato con l'ultima rata, alla fine del periodo $n$ per entrambi i momenti di pagamento | 0, riportato come default |
 | Arrotondamento | nessuno, oppure da 0 a 6 decimali con `half_up` (la metà si arrotonda per eccesso in valore assoluto) o `half_even` (la metà si arrotonda alla cifra pari) | nessuno |
 | Tasso zero | forma limite $(P - B) / n$, mostrata come passaggio separato | applicata quando $i = 0$ |
+| Aritmetica | con un tasso diverso da zero, il fattore di rendita e il valore attuale del balloon (e nella forma (a) la conversione del tasso) sono ciascuno calcolati in modo esatto e arrotondati una sola volta a un decimale, con le metà alla cifra pari | fissa, riportata |
 
 Con l'arrotondamento, l'ultima rata di un piano effettivo differisce dalle altre per
 l'arrotondamento accumulato: [`loans.amortisation_schedule`](loans-amortisation-schedule.md)
@@ -123,19 +139,40 @@ periodo.
 | Codice | Quando |
 | --- | --- |
 | `FM-E001` | Capitale pari a 0 o negativo, `number_of_instalments` pari a 0 o superiore a 10000, entrambe le forme di tasso, nessuna, forma (a) incompleta, `decimal_places` superiore a 6, arrotondamento senza modalità, oppure un campo mancante o sconosciuto |
-| `FM-E003` | `periodic_rate` è pari o inferiore a −100%, oppure `rate` è pari o inferiore a −100% per periodo di capitalizzazione ($r/m$); il messaggio indica il campo, `/periodic_rate` o `/rate` |
+| `FM-E003` | `periodic_rate` è pari o inferiore a −100%, oppure `rate` è pari o inferiore a −100% per periodo di capitalizzazione ($r \le -m$, confrontato sul tasso così come fornito); il messaggio indica il campo, `/periodic_rate` o `/rate` |
 | `FM-E020` | Il balloon è negativo o non inferiore al capitale |
-| `FM-E008` | Overflow aritmetico (input molto al di fuori di un intervallo realistico) |
+| `FM-E008` | Con `reason` `range`, un campo da modificare e un `fix` che indica ogni campo, in quattro casi. (1) La rata costante non può essere rappresentata: il tasso periodico è così vicino a −100% che il fattore di rendita supera l'intervallo dei decimali, circa $7{,}9 \times 10^{28}$ (per esempio un tasso continuo di −65 nella forma (a), il cui tasso periodico è −0.9999999999999999999999999999). L'errore è sul campo del tasso fornito (`/rate` o `/periodic_rate`), con `/compounding` e `/payment_frequency` nella forma (a) e `/number_of_instalments` in `pointers`, ed `expected` "a periodic rate whose annuity factor is at most about 7.9 × 10^28". (2) Il valore attuale del balloon supera l'intervallo dei decimali: la stessa segnalazione con `/balloon_amount` per ultimo in `pointers`. (3) Nella forma (a), il tasso fornito non può essere convertito: la sua base $1 + r/m$ o la sua crescita su un anno è sotto la precisione dei decimali o oltre l'intervallo, come in [`rates.convert`](rates-convert.md#errori) (un tasso continuo di −66 o −100). (4) Una rata o un totale oltre l'intervallo, su `/principal`, con i campi del tasso, `/number_of_instalments` e `/balloon_amount` quando forniti. La rata non è mai restituita pari a 0 |
+
+```python
+import fairmark as fm
+
+try:
+    fm.loans.instalment(1000, 5, rate="-65", compounding="continuous",
+                        payment_frequency="annual", timing="ordinary")
+except fm.FairmarkError as error:
+    print(error.code, error.pointer)  # FM-E008 /rate
+    print(error.pointers)  # ['/rate', '/compounding', '/payment_frequency', '/number_of_instalments']
+```
+
+Un agente legge `pointer` e `pointers` per sapere quale input modificare, e `fix` per spiegare la
+modifica all'analista: aumentare il tasso periodico o ridurre il numero delle rate.
 
 ## Precisione
 
-La rata usa potenze intere, moltiplicazioni e divisioni, ed è esatta fino all'ultima delle 28
-cifre significative del motore. Quando la capitalizzazione è diversa dalla periodicità della
-rata, la conversione usa le funzioni in serie della libreria decimale (errore relativo vicino a
-$10^{-27}$). I casi di riferimento sono verificati a $10^{-20}$ rispetto a un riferimento
-indipendente a 50 cifre. Quando $(1 + i)^{-n}$ nel fattore di rendita scende sotto la precisione
-dei decimali (circa $10^{-28}$), è considerato pari a 0, il suo limite, e un passaggio di
-explain lo dichiara.
+Il fattore di rendita e il valore attuale del balloon sono i valori correttamente arrotondati
+delle loro espressioni, al massimo mezza unità dell'ultima cifra dal valore esatto
+([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)). La
+rata è l'importo finanziato diviso per il fattore di rendita, entrambi come mostrati, in
+aritmetica decimale: ricalcolarla dall'explain dà le stesse cifre. Nella forma (a), quando la
+frequenza di capitalizzazione è un multiplo intero della periodicità della rata, il tasso
+periodico $(1 + r/m)^{k} - 1$ è calcolato in modo esatto dal tasso fornito e arrotondato una sola
+volta: il valore correttamente arrotondato. Quando altrimenti la capitalizzazione è diversa
+dalla periodicità della rata, il tasso equivalente è una radice calcolata a 256 bit e
+arrotondata una sola volta, entro un'unità della sua ultima cifra, e il tasso periodico è quel
+tasso diviso per il numero di rate all'anno. I casi di riferimento sono
+verificati a $10^{-20}$ rispetto a un riferimento indipendente a 50 cifre. Quando
+$(1 + i)^{-n}$ nel fattore di rendita scende sotto la precisione dei decimali, il suo passaggio
+mostra 0 e lo dichiara, e il fattore è calcolato dalla potenza esatta.
 
 ## Verificato con
 

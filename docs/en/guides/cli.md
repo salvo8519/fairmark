@@ -1,7 +1,25 @@
 # Command line
 
+--8<-- "docs/_includes/development-version.md"
+
 The `fairmark` binary reads JSON and writes JSON. Errors go to stderr as JSON with a
 non-zero exit code.
+
+## Install the command line
+
+The command line is the Rust crate `fairmark-cli`, installed with Cargo (it needs a Rust
+toolchain, see [rustup](https://rustup.rs/)):
+
+```bash
+cargo install fairmark-cli --version 0.1.0-alpha.2 --locked   # installs the `fairmark` binary
+```
+
+The Python package installs the library and the MCP server command, `fairmark-mcp`; it does
+not install the `fairmark` command. Releases attach no prebuilt binaries of the command line,
+so Cargo is the way to install it. To install the development version described on this site,
+use `cargo install --git https://github.com/salvo8519/fairmark fairmark-cli --locked`.
+
+## Commands
 
 Exit codes:
 

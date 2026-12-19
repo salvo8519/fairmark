@@ -7,7 +7,14 @@ instead of computing the row yourself, so that the base period, the conversion o
 rate to the period length and the dating of each value are stated, not assumed. With a dated
 timeline the result feeds [`tvm.xnpv`](tvm-xnpv.md) and [`tvm.xirr`](tvm-xirr.md) directly.
 
-Method version: 2. Version 2 changes the contract, not the numbers: `null` is read as not given
+Method version: 3. Version 3 computes the powers and roots of the growth basis
+`annual_compound` and the effective annual growth with the engine's one implementation of a
+power, exactly or at 256 bits, rounded once: values can move in their last digits, towards the
+exact value. An effective annual growth beyond the decimal range is `null` with the reason code
+`out_of_range`, and a value beyond the range names the inputs to change. The `year_fraction` of
+a period under Actual/Actual (ISDA) across a year end is rounded once, as one exact rational,
+as in [`dates.schedule`](dates-schedule.md) version 2. Version 2 changes the
+contract, not the numbers: `null` is read as not given
 and decimal strings follow the number grammar published in the input schema. See the
 [migration from 0.1.0-alpha.1](../reference/migration.md).
 
@@ -149,7 +156,7 @@ print([p["stated_growth"] for p in fade.periods])  # 0.11464, 0.09848, 0.08232, 
 
 | Field | Meaning |
 | --- | --- |
-| `periods` | One row per period: `period`, `start_date`, `end_date` and `year_fraction` (with a schedule), `stated_growth` (the rate of the rule), `growth_per_period` (after conversion), `effective_annual_growth` (when the months per period divide 12), `value` |
+| `periods` | One row per period: `period`, `start_date`, `end_date` and `year_fraction` (with a schedule), `stated_growth` (the rate of the rule), `growth_per_period` (after conversion), `effective_annual_growth` (when the months per period divide 12; `null` when it exceeds the decimal range, listed in `diagnostics.not_computed` with the reason code `out_of_range` and its inputs in `inputs_to_change_pointers`), `value` |
 | `values` | The values of periods 1 to $n$, the shape of `cash_flows` in [`tvm.present_value`](tvm-present-value.md) |
 | `dated_values` | With a schedule: one `{date, amount}` per period, the shape of `cash_flows` in [`tvm.xnpv`](tvm-xnpv.md) and [`tvm.xirr`](tvm-xirr.md) |
 | `months_per_period` | Months per period, when the timeline has a period length |
@@ -181,17 +188,28 @@ the rows, so the number of steps does not grow with the number of periods.
 | Code | When |
 | --- | --- |
 | `FM-E001` | A growth rate of −1 or lower, as given or after conversion, named by its pointer (`/growth/constant/growth`, `/growth/per_period/growth_rates/1`); a `per_period` list without exactly $s$ rates, with the expected and actual count and the base period; `growth_basis` missing with periods other than 12 months, an annual basis without a period length or with a length that neither divides 12 nor is a multiple of 12; `timing` with a `periods` timeline or missing with a `schedule`; both `frequency` and `period_months`; `number_of_periods` outside 1 to 10000 |
-| `FM-E008` | A value beyond the decimal range |
+| `FM-E008` | A value beyond the decimal range, about $7.9 \times 10^{28}$, with `reason` `range`: at `/base_value`, with the stated growth and `/timeline` in `pointers`; a growth per period of a period longer than a year at the stated growth, with `/growth_basis` and `/timeline`; a linear step at `/growth/linear` |
 | `FM-E009` | A date of the `schedule` timeline out of range, named at `/timeline/schedule/...` as in [`dates.schedule`](dates-schedule.md) |
 
 ## Accuracy
 
 The recurrence uses exact decimal multiplication: with decimal inputs the values are exact until
 the 28 significant digits of the decimal type are used up. The linear rule divides once per
-step. `annual_simple` is one division or multiplication; `annual_compound` with periods of whole
-years is an exact integer power; with $m$ periods a year it goes through the logarithm and
-exponential of [`rates.convert`](rates-convert.md), with a relative error near $10^{-27}$, so
-twelve monthly periods at 12% reach 1,120 within $10^{-20}$ relative.
+step. `annual_simple` is one division or multiplication. `annual_compound` with periods of whole
+years is $(1 + g)^k - 1$, the power computed exactly and rounded once; with $m$ periods a year
+it is the equivalent rate of [`rates.convert`](rates-convert.md), $m ((1 + g)^{1/m} - 1)$, a root
+computed at 256 bits and rounded once, within one unit of its last digit, divided by $m$. The
+effective annual growth $(1 + g)^m - 1$ is the power computed exactly and rounded once
+([precision of computed values](../concepts/determinism.md#precision-of-computed-values)).
+Twelve monthly periods at 12% reach 1,120 within $10^{-20}$ relative.
+
+A nonzero annual growth within about $m \times 10^{-28} / 2$ of zero has a growth per period
+below the decimal precision with $m$ periods a year, for both annual bases: $10^{-28}$ with
+bimonthly periods, for example. The growth per period is then 0, its limit, and the explain
+says so with the one wording of that condition, "below the decimal precision (10^-28), taken
+as 0, its limit": in the label of the step "Growth per period, first step" when the first
+growth step is affected, and in a convention that gives the number of growth steps affected and
+the first period they grow into. A growth of exactly zero carries no note.
 
 ## Verified against
 

@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-xnpv.md
-source_hash: bc989f82dc18
+source_hash: 4d9ff8a25db4
 ---
 # Valore attuale netto di flussi datati (`tvm.xnpv`)
 
@@ -10,7 +10,16 @@ dalla data di valutazione secondo la convenzione di calcolo dei giorni scelta, e
 tasso annuo con capitalizzazione esplicita. Con i valori di default il risultato coincide con
 quello della funzione `XNPV` dei fogli di calcolo.
 
-Versione del metodo: 2. La versione 2 modifica il contratto, non i numeri: `null` è letto come
+Versione del metodo: 3. La versione 3 divide ogni flusso per il suo fattore di capitalizzazione,
+calcolato dalla frazione d'anno esatta della convenzione di calcolo dei giorni e arrotondato una
+sola volta, invece di moltiplicarlo per un fattore di sconto arrotondato; i risultati possono
+variare nelle ultime cifre, verso il valore esatto. Con capitalizzazione continua un flusso
+lontano il cui valore attuale è sotto la precisione dei decimali vale 0 invece di generare un
+errore. Un tasso appena superiore a $-m$ è accettato, un tasso la cui base $1 + r/m$ un decimale
+non può contenere indica `/rate`, e un fattore di sconto oltre l'intervallo dei decimali è
+`null`. La `year_fraction` riportata di un flusso con Actual/Actual (ISDA) a cavallo di più anni
+è arrotondata una sola volta, come un unico razionale esatto, invece che come somma di due
+frazioni arrotondate. La versione 2 modifica il contratto, non i numeri: `null` è letto come
 non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
 input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione
 dalla 0.1.0-alpha.1](../reference/migration.md).
@@ -84,7 +93,7 @@ qualsiasi ordine.
 | --- | --- |
 | `xnpv` | Valore attuale netto alla data di valutazione |
 | `valuation_date` | La data di valutazione usata, fornita o di default |
-| `flows` | Per ciascun flusso: `date`, `year_fraction` (anni dalla data di valutazione), `discount_factor`, `present_value` |
+| `flows` | Per ciascun flusso: `date`, `year_fraction` (anni dalla data di valutazione, il rapporto esatto arrotondato una sola volta ad al massimo 28 cifre decimali; il fattore di sconto e il valore attuale usano il rapporto esatto della convenzione di calcolo dei giorni, che `explain` riporta, per esempio `177 / 365`), `discount_factor`, `present_value` |
 
 ## Convenzioni (esplicite, riportate in `explain.conventions`)
 
@@ -104,21 +113,48 @@ primo flusso dà lo stesso valore ogni volta che il foglio di calcolo accetta l'
 | --- | --- |
 | `FM-E001` | Un campo è mancante o sconosciuto, oppure una convenzione non è tra le opzioni elencate |
 | `FM-E002` | `cash_flows` è vuoto |
-| `FM-E003` | Il tasso per periodo di capitalizzazione, $r/m$, è pari o inferiore a −100%; il messaggio indica `/rate` e, con più di un periodo di capitalizzazione all'anno, il limite $-m$ |
-| `FM-E008` | Overflow aritmetico (input molto al di fuori di un intervallo realistico) |
+| `FM-E003` | Il tasso per periodo di capitalizzazione, $r/m$, è pari o inferiore a −100%, cioè $r \le -m$, confrontato sul tasso così come fornito; il messaggio indica `/rate` e, con più di un periodo di capitalizzazione all'anno, il limite $-m$ |
+| `FM-E008` | Su `/rate`, con `reason` `range` e `/compounding` in `pointers` quando fornito: il tasso è superiore a $-m$ ma la sua base $1 + r/m$ è sotto la precisione dei decimali (entro circa $m \times 10^{-28}$ da $-m$), oppure oltre l'intervallo dei decimali; `expected` indica il tasso accettato. Sul flusso, `/cash_flows/k/amount`, o su `/cash_flows` per la somma, con `/rate` in `pointers`: un valore attuale oltre l'intervallo dei decimali, circa $7{,}9 \times 10^{28}$ |
 | `FM-E009` | Una data è malformata, non esiste o è fuori dall'intervallo 1900-01-01 - 2199-12-31 |
 | `FM-E010` | Un flusso ha una data anteriore alla data di valutazione |
 
+## Valori non calcolati
+
+Un fattore di sconto supera l'intervallo dei decimali quando la crescita per cui divide 1 è
+inferiore a circa $1{,}26 \times 10^{-29}$ (un tasso vicino al suo limite su molti anni). Il
+valore attuale del flusso è calcolato dal fattore esatto e restituito quando rientra
+nell'intervallo. Il fattore è allora `null`, elencato in `diagnostics.not_computed` su
+`/value/flows/k/discount_factor` con il codice di motivo `out_of_range` e
+`inputs_to_change_pointers` `["/rate"]`, e una riga di `explain.conventions` conta i fattori
+omessi.
+
+## Explain
+
+Ogni flusso ha tre passaggi: la sua frazione d'anno come rapporto esatto della convenzione di
+calcolo dei giorni (`60 / 365`), il suo fattore di sconto e il suo valore attuale, per esempio
+`2750 / (1 + 0.09)^(60 / 365)`, oppure `2750 / e^(0.09 × 60 / 365)` con capitalizzazione
+continua. L'esponente è il rapporto esatto, non `year_fraction` arrotondato, quindi ricalcolare
+un fattore dall'explain usa lo stesso input del motore. Un valore attuale sotto la precisione dei
+decimali è 0, e il suo passaggio lo dichiara: con capitalizzazione continua a un tasso di 10, un
+flusso dieci anni dopo la data di valutazione vale 0.
+
 ## Precisione
 
-Le frazioni d'anno sono rapporti esatti, e i flussi che cadono a un numero intero di periodi
-di capitalizzazione usano potenze intere esatte; rispetto a un calcolo indipendente a 60
-cifre, concordano entro circa $10^{-24}$ in termini relativi o meglio. Gli esponenti
-frazionari usano la funzione potenza decimale e la capitalizzazione continua l'esponenziale
-decimale; questi concordano entro circa $10^{-18}$ in termini relativi o meglio su input
-tipici. I tassi negativi sono attualizzati tramite il reciproco di $1 + r/m$, mantenendo la
-piena precisione relativa. I casi di riferimento a piena precisione sono verificati entro
-$10^{-19}$.
+Ogni valore attuale e ogni fattore di sconto è calcolato dalla frazione d'anno esatta e
+arrotondato una sola volta ([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)):
+
+- un flusso a un numero intero di periodi di capitalizzazione (una frazione d'anno per $m$ che è
+  un numero intero) ottiene il valore correttamente arrotondato, al massimo mezza unità della sua
+  ultima cifra dal valore esatto;
+- un flusso a una frazione di periodo di capitalizzazione, o con capitalizzazione continua,
+  ottiene un valore entro un'unità della sua ultima cifra (una potenza frazionaria o un
+  esponenziale, calcolati a 256 bit con un numero fisso di termini).
+
+Il totale è la somma dei valori attuali mostrati. Misure contro un riferimento indipendente a 50
+cifre su campioni con seme fisso: 300 valori attuali a tempi frazionari (da 1 a 12 periodi di
+capitalizzazione all'anno, da 1 giorno a 40 anni, tassi da −0,5 a 1), 250 con capitalizzazione
+continua e 400 fattori di sconto tra 0,1 e 10 sono tutti entro mezza unità della loro ultima
+cifra.
 
 ## Verificato con
 

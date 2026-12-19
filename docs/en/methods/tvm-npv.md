@@ -4,7 +4,11 @@ Discounts a periodic cash flow series to $t = 0$ at one rate per period. For flo
 dates use [`tvm.xnpv`](tvm-xnpv.md); for a different rate in each period or mid-period timing
 use [`tvm.present_value`](tvm-present-value.md).
 
-Method version: 3. Version 3 changes the contract, not the numbers: `null` is read as not given,
+Method version: 4. Version 4 divides each flow by its compounding factor $(1 + r)^t$, computed
+exactly and rounded once, instead of multiplying it by a rounded discount factor: results can
+move in their last digits, towards the exact value, at long horizons and at negative rates. A
+value beyond the decimal range is refused at the flow that drives it. Version 3 changes the
+contract, not the numbers: `null` is read as not given,
 decimal strings follow the number grammar published in the input schema and it marks the amount
 fields with `x-fairmark-unit`. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
 Version 2 computes discount factors for negative rates from the reciprocal
@@ -55,14 +59,20 @@ print(r.npv)   # 503.0695432159...
 | `FM-E001` | A field is missing or unknown |
 | `FM-E002` | `cash_flows` is empty |
 | `FM-E003` | The rate is −100% or lower |
-| `FM-E008` | Arithmetic overflow (inputs far outside a realistic range) |
+| `FM-E008` | A rate so large that $1 + r$ exceeds the decimal range (at `/rate`), or a present value or the sum beyond the decimal range, about $7.9 \times 10^{28}$ (at `/cash_flows/k` or `/cash_flows`, with `/rate` in `pointers`) |
 
 ## Accuracy
 
-Integer powers are computed by exact multiplication. Measured against an independent 60-digit
-computation, results agree to about $10^{-24}$ relative or better. Negative rates are
-discounted through the reciprocal of $1 + r$, keeping full relative precision, and very long
-horizons underflow to zero instead of overflowing. The golden case is checked to $10^{-9}$.
+Each present value is the correctly rounded value of $CF_t / (1 + r)^t$: at most half a unit of
+its last digit from the exact value, at every horizon and at negative rates, with no error that
+grows with $t$ ([precision of computed values](../concepts/determinism.md#precision-of-computed-values)).
+The explain shows each division with the numbers substituted, for example
+`1200 / (1 + 0.07)^1`. The net present value is the sum of the present values shown. A present value below the
+decimal precision is 0, and its step says so. Measured against an independent 50-digit
+reference: every present value of a seeded sample of horizons from 1 to 10,000 periods and
+rates from −0.9 to 1 is the correctly rounded value, and so are the flows 0, 120, 135, 150,
+160, 170 at 15% and five flows at −2%. The flows at 15% give the same digits as the value of
+operations of [`dcf.fcff`](dcf-fcff.md) with the same flows.
 
 ## Verified against
 

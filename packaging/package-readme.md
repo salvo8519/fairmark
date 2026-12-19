@@ -3,37 +3,37 @@
 <div align="center">
 
 <a href="https://salvo8519.github.io/fairmark/">
-  <img alt="Fairmark — Fair value, hallmarked." src="https://raw.githubusercontent.com/salvo8519/fairmark/v0.1.0-alpha.1/docs/_shared/assets/brand/banner-light.png" width="100%">
+  <img alt="Fairmark — Fair value, hallmarked." src="https://raw.githubusercontent.com/salvo8519/fairmark/v0.1.0-alpha.2/docs/_shared/assets/brand/banner-light.png" width="100%">
 </a>
 
-**English** · [Italiano](https://github.com/salvo8519/fairmark/blob/v0.1.0-alpha.1/README.it.md)
+**English** · [Italiano](https://github.com/salvo8519/fairmark/blob/v0.1.0-alpha.2/README.it.md)
 
 <h3>The deterministic valuation engine for analysts and AI agents.</h3>
 
 Your agent reads the documents and writes the report. Fairmark does the math —<br/>
 exactly, reproducibly, with every step on the record.
 
-<sub><b>Status:</b> alpha. Version 0.1.0-alpha.1 is published on PyPI and crates.io; inputs and results may
-still change before 0.1.0, and every change is recorded in the release notes. Methods are marked <code>preview</code> until their evidence is complete.</sub>
+<sub><b>Status:</b> alpha, on the way to 0.1.0 (<a href="https://salvo8519.github.io/fairmark/project/roadmap/">progress</a>). <!-- generated:summary:start (scripts/gen_reference.py) -->44 methods, 32 available and 12 in preview<!-- generated:summary:end -->. The current alpha release on PyPI and crates.io is 0.1.0-alpha.2; inputs and results may
+still change before 0.1.0, and every change is recorded in the release notes. A method is marked <code>preview</code> until its evidence is complete.</sub>
 
 [![CI](https://github.com/salvo8519/fairmark/actions/workflows/ci.yml/badge.svg)](https://github.com/salvo8519/fairmark/actions/workflows/ci.yml)
 [![Docs](https://github.com/salvo8519/fairmark/actions/workflows/docs.yml/badge.svg)](https://salvo8519.github.io/fairmark/)
 [![PyPI](https://img.shields.io/pypi/v/fairmark?color=0B1F3A&label=PyPI)](https://pypi.org/project/fairmark/)
 [![Python](https://img.shields.io/pypi/pyversions/fairmark?color=12325C)](https://pypi.org/project/fairmark/)
 [![Crates.io](https://img.shields.io/crates/v/fairmark-core?color=0B1F3A)](https://crates.io/crates/fairmark-core)
-[![License](https://img.shields.io/badge/license-Apache--2.0-C8A24A)](https://github.com/salvo8519/fairmark/blob/v0.1.0-alpha.1/LICENSE)
+[![License](https://img.shields.io/badge/license-Apache--2.0-C8A24A)](https://github.com/salvo8519/fairmark/blob/v0.1.0-alpha.2/LICENSE)
 
 [![MCP ready](https://img.shields.io/badge/MCP-ready-0B1F3A)](https://salvo8519.github.io/fairmark/guides/mcp/)
 [![Function calling](https://img.shields.io/badge/function%20calling-Anthropic%20%C2%B7%20OpenAI-0B1F3A)](https://salvo8519.github.io/fairmark/guides/function-calling/)
-[![Rust core](https://img.shields.io/badge/core-Rust-12325C?logo=rust)](https://github.com/salvo8519/fairmark/tree/v0.1.0-alpha.1/crates/fairmark-core)
+[![Rust core](https://img.shields.io/badge/core-Rust-12325C?logo=rust)](https://github.com/salvo8519/fairmark/tree/v0.1.0-alpha.2/crates/fairmark-core)
 [![uv](https://img.shields.io/badge/built%20with-uv-12325C)](https://docs.astral.sh/uv/)
-[![Spec-driven](https://img.shields.io/badge/development-spec--driven-0F7B5F)](https://github.com/salvo8519/fairmark/blob/v0.1.0-alpha.1/specs/README.md)
+[![Spec-driven](https://img.shields.io/badge/development-spec--driven-0F7B5F)](https://github.com/salvo8519/fairmark/blob/v0.1.0-alpha.2/specs/README.md)
 
 **[Documentation](https://salvo8519.github.io/fairmark/)** ·
 **[Quickstart](https://salvo8519.github.io/fairmark/getting-started/quickstart/)** ·
 **[Methods](https://salvo8519.github.io/fairmark/methods/)** ·
 **[Roadmap](https://salvo8519.github.io/fairmark/project/roadmap/)** ·
-**[Contributing](https://github.com/salvo8519/fairmark/blob/v0.1.0-alpha.1/CONTRIBUTING.md)**
+**[Contributing](https://github.com/salvo8519/fairmark/blob/v0.1.0-alpha.2/CONTRIBUTING.md)**
 
 </div>
 
@@ -48,7 +48,7 @@ mistakes change the answer — and nobody can tell.
 
 Fairmark splits the job in two:
 
-<img alt="Flow in four steps: the financial statements and the business plan go to an LLM that extracts the inputs, Fairmark computes, explains and fingerprints the result, and an LLM writes the report, citing every step." src="https://raw.githubusercontent.com/salvo8519/fairmark/v0.1.0-alpha.1/docs/_shared/assets/readme/why-fairmark.png" width="100%">
+<img alt="Flow in four steps: the financial statements and the business plan go to an LLM that extracts the inputs, Fairmark computes, explains and fingerprints the result, and an LLM writes the report, citing every step." src="https://raw.githubusercontent.com/salvo8519/fairmark/v0.1.0-alpha.2/docs/_shared/assets/readme/why-fairmark.png" width="100%">
 
 | | |
 | --- | --- |
@@ -56,7 +56,7 @@ Fairmark splits the job in two:
 | **Auditable** | Every result carries `explain`: formula, conventions and each intermediate step — ready for a valuation report. |
 | **Reproducible** | Every result carries an input fingerprint; `fairmark verify` re-runs it bit for bit. |
 | **Agent-native** | One engine for Python, function calling, MCP, the CLI and Agent Skills for Claude Code and Codex. |
-| **Built for private companies** | Inputs come from financial statements and business plans, not tickers. European practice is first-class. |
+| **Built for private companies** | Inputs come from financial statements and business plans, not tickers, including the statutory layout of Italian financial statements. The traditional European valuation methods are the next milestone of the roadmap. |
 | **Private by design** | The engine never touches the network. Your numbers stay on your machine. |
 
 ## Install
@@ -64,8 +64,11 @@ Fairmark splits the job in two:
 ```bash
 uv add fairmark              # or: pip install fairmark
 uv add "fairmark[mcp]"       # + MCP server
-cargo install fairmark-cli --version 0.1.0-alpha.1 --locked   # command line only
+cargo install fairmark-cli --version 0.1.0-alpha.2 --locked   # command line only
 ```
+
+The `fairmark` command line is installed with Cargo; the Python package provides the library
+and the MCP server command, `fairmark-mcp`.
 
 Prebuilt wheels for Linux (x86_64 and arm64, glibc and musl), macOS (Intel and Apple silicon)
 and Windows (x86_64): no compiler needed. Requires Python 3.12 or newer.
@@ -94,12 +97,15 @@ for s in r.steps:                # every step, with the numbers substituted
 
 ```text
 Period 1: discount factor            1 / (1 + 0.1)                 0.9090909090909090909090909091
-Period 1: present value              100 / 1.1                     90.90909090909090909090909091
+Period 1: present value              100 / (1 + 0.1)               90.90909090909090909090909091
 Terminal value: Terminal value at N  122.4 / (0.1 − 0.02)          1530
 Value of operations                  271.9759... + 1149.5116...    1421.4876033057851239669421487
 Equity value                         1421.4876... − 200 − 0 − 0    1221.4876033057851239669421487
 ```
 (excerpt)
+
+`dcf.fcff` is a preview method: it works and is tested, and some of its evidence is still to
+be recorded ([method status](https://salvo8519.github.io/fairmark/project/releases/#method-status)).
 
 > **Tip.** Pass amounts and rates as strings or `Decimal` for exactness. Floats are accepted and
 > converted through their shortest representation (`0.1` → `"0.1"`), each with warning `FM-W017`.
@@ -142,8 +148,9 @@ models on Ollama, vLLM or LM Studio: `fm.tools.for_provider("ollama")` returns t
 format, `fm.tools.dispatch` executes the call. LangChain tools and MCP over HTTP (for n8n) are
 included. See [LLM providers](https://salvo8519.github.io/fairmark/guides/providers/).
 
-**Claude Code, Codex and other coding agents** — copy [`skills/fairmark`](https://github.com/salvo8519/fairmark/tree/v0.1.0-alpha.1/skills/fairmark)
-into your agent's skills folder, or let it drive the CLI:
+**Claude Code, Codex and other coding agents** — copy [`skills/fairmark`](https://github.com/salvo8519/fairmark/tree/v0.1.0-alpha.2/skills/fairmark)
+into your agent's skills folder, or let it drive the CLI (installed with `cargo install`, see
+[Install](#install)):
 
 ```bash
 fairmark methods                                  # what can I compute?
@@ -151,6 +158,14 @@ fairmark schema dcf.fcff                          # which inputs, with units?
 fairmark run dcf.fcff --input company.json        # JSON in, JSON out
 fairmark verify result.json --input company.json  # reproduce a result bit for bit
 ```
+
+**Also available** — the
+[Claude Desktop extension](https://salvo8519.github.io/fairmark/guides/claude-desktop/), the
+[plugin for Claude Code](https://salvo8519.github.io/fairmark/guides/claude-skill-and-plugin/),
+the catalogue of error and warning codes (`fairmark codes`, `fm.codes()` and the MCP tool
+`fairmark_codes`) and numbers in the
+[Italian format](https://salvo8519.github.io/fairmark/reference/number-formats/)
+(`"1.000,5"`, with `--number-format it`).
 
 > **Note.** Tool definitions are generated from the engine's JSON Schemas, so they never drift from the
 > implementation. Invalid inputs come back as `{"error": {"code": "FM-E004", …}}` so the model
@@ -215,7 +230,7 @@ What comes next, with its issues and specifications, is in the [roadmap](https:/
 
 ## Architecture
 
-<img alt="Architecture: the Rust core holds the methods, the audit trail and the registry with its JSON Schemas; the Python SDK and the CLI are generated from the registry and serve function calling, the MCP server and Agent Skills; an n8n node and a WASM playground are on the roadmap." src="https://raw.githubusercontent.com/salvo8519/fairmark/v0.1.0-alpha.1/docs/_shared/assets/readme/architecture.png" width="100%">
+<img alt="Architecture: the Rust core holds the methods, the audit trail and the registry with its JSON Schemas; the Python SDK and the CLI are generated from the registry and serve function calling, the MCP server (stdio and HTTP) and Agent Skills; an n8n node and a WASM playground are on the roadmap." src="https://raw.githubusercontent.com/salvo8519/fairmark/v0.1.0-alpha.2/docs/_shared/assets/readme/architecture.png" width="100%">
 
 > **One engine, thin adapters.** Every channel is generated from the same registry and
 > schemas: a method added to the core is immediately available to Python, the CLI, MCP and
@@ -230,37 +245,37 @@ What comes next, with its issues and specifications, is in the [roadmap](https:/
    reports are deterministic too: the same input gives the same report, in any key order.
 5. Any change to a golden result is a reviewed, versioned `numerical-change`.
 
-Golden cases in [`tests/golden`](https://github.com/salvo8519/fairmark/tree/v0.1.0-alpha.1/tests/golden) run against both Rust and Python on every
+Golden cases in [`tests/golden`](https://github.com/salvo8519/fairmark/tree/v0.1.0-alpha.2/tests/golden) run against both Rust and Python on every
 commit. Read the full [contract](https://salvo8519.github.io/fairmark/concepts/determinism/) and the project's
-[constitution](https://github.com/salvo8519/fairmark/blob/v0.1.0-alpha.1/specs/constitution.md).
+[constitution](https://github.com/salvo8519/fairmark/blob/v0.1.0-alpha.2/specs/constitution.md).
 
 ## Built in the open, spec-first
 
 Fairmark is developed with **spec-driven development** and is ready for **agentic
 contributors**: every feature starts as a spec with numbered requirements and acceptance
-criteria ([`specs/`](https://github.com/salvo8519/fairmark/blob/v0.1.0-alpha.1/specs/README.md)); every acceptance criterion becomes a test; every PR is
+criteria ([`specs/`](https://github.com/salvo8519/fairmark/blob/v0.1.0-alpha.2/specs/README.md)); every acceptance criterion becomes a test; every PR is
 checked by CI for determinism, schema contracts and golden cases, and reviewed by humans and
-by AI reviewers with the project's own standards ([`AGENTS.md`](https://github.com/salvo8519/fairmark/blob/v0.1.0-alpha.1/AGENTS.md)).
+by AI reviewers with the project's own standards ([`AGENTS.md`](https://github.com/salvo8519/fairmark/blob/v0.1.0-alpha.2/AGENTS.md)).
 
 How the project keeps itself honest:
 
 - **One contract for every method.** Each result is the same envelope: `value`, `explain`,
   `diagnostics` and `meta`; errors and warnings carry stable codes and JSON pointers, so an
-  agent can correct its input without guessing ([ADR 0014](https://github.com/salvo8519/fairmark/tree/v0.1.0-alpha.1/docs/en/project/adr)).
+  agent can correct its input without guessing ([ADR 0014](https://github.com/salvo8519/fairmark/tree/v0.1.0-alpha.2/docs/en/project/adr)).
 - **Checked by machines, not by memory.** Golden cases from independent sources, schema
   conformance of every result, property tests and mutation testing run in CI.
 - **Decisions are written down.** Architecture decisions are recorded as ADRs in
-  [`docs/en/project/adr`](https://github.com/salvo8519/fairmark/tree/v0.1.0-alpha.1/docs/en/project/adr); the [constitution](https://github.com/salvo8519/fairmark/blob/v0.1.0-alpha.1/specs/constitution.md)
+  [`docs/en/project/adr`](https://github.com/salvo8519/fairmark/tree/v0.1.0-alpha.2/docs/en/project/adr); the [constitution](https://github.com/salvo8519/fairmark/blob/v0.1.0-alpha.2/specs/constitution.md)
   states the nine principles every change is checked against.
 
-- Start with [CONTRIBUTING.md](https://github.com/salvo8519/fairmark/blob/v0.1.0-alpha.1/CONTRIBUTING.md) and issues labelled
+- Start with [CONTRIBUTING.md](https://github.com/salvo8519/fairmark/blob/v0.1.0-alpha.2/CONTRIBUTING.md) and issues labelled
   [`good first issue`](https://github.com/salvo8519/fairmark/labels/good%20first%20issue).
 - Valuation professionals are as welcome as developers: a well-sourced test case is a
   first-class contribution.
 
 ## License
 
-[Apache-2.0](https://github.com/salvo8519/fairmark/blob/v0.1.0-alpha.1/LICENSE). The license covers the code; it grants no rights to use the Fairmark
+[Apache-2.0](https://github.com/salvo8519/fairmark/blob/v0.1.0-alpha.2/LICENSE). The license covers the code; it grants no rights to use the Fairmark
 name or logo (Apache-2.0, section 6).
 
 ## Disclaimer
@@ -270,4 +285,4 @@ taken with the help of Fairmark, and every use of its results, belongs exclusive
 who chooses the method and the inputs, directly or through an AI agent, and verifies the
 results before relying on them. Fairmark provides no investment, financial, accounting, tax or
 legal advice, and is provided without warranty of any kind under the Apache License 2.0.
-Read the full [disclaimer](https://github.com/salvo8519/fairmark/blob/v0.1.0-alpha.1/DISCLAIMER.md).
+Read the full [disclaimer](https://github.com/salvo8519/fairmark/blob/v0.1.0-alpha.2/DISCLAIMER.md).

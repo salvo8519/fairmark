@@ -19,7 +19,7 @@
 ```
 crates/
   fairmark-core/    methods, decimal math, explain, registry, errors (no I/O)
-  fairmark-cli/     `fairmark` binary: methods | schema | run | verify
+  fairmark-cli/     `fairmark` binary: methods | schema | codes | run | verify
   fairmark-py/      PyO3 bridge (9 functions), built by maturin as fairmark._engine
 python/fairmark/    Pythonic API, function-calling tools, MCP server
 skills/fairmark/    Agent Skill for Claude Code, Codex and compatible agents
@@ -51,5 +51,7 @@ Function-calling tools, MCP tools and CLI support come for free.
 The engine is native code with no allocation-heavy abstractions; a full DCF with explain runs in
 microseconds. Decimal arithmetic is slower than floating point, by design: in valuation,
 exactness matters more than nanoseconds, and the engine remains orders of magnitude faster than
-any LLM round trip. Batch APIs (sensitivity grids, Monte Carlo with explicit seeds) will run in
-Rust in a single call to avoid per-call overhead.
+any LLM round trip. The analysis methods (`analysis.sensitivity`, `analysis.scenarios`,
+`analysis.tornado`, `analysis.goal_seek`) run every evaluation of the inner method in Rust,
+in a single call, without per-call overhead. Seeded Monte Carlo simulation is on the
+[roadmap](https://github.com/salvo8519/fairmark/issues/88).

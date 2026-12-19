@@ -1,11 +1,29 @@
 ---
 source: guides/cli.md
-source_hash: 2593ff5f48d7
+source_hash: 5367b05917e4
 ---
 # Riga di comando
 
+--8<-- "docs/_includes/development-version.it.md"
+
 Il binario `fairmark` legge JSON e scrive JSON. Gli errori vanno su stderr come JSON, con un
 codice di uscita diverso da zero.
+
+## Installare la riga di comando
+
+La riga di comando è il crate Rust `fairmark-cli`, che si installa con Cargo (richiede una
+toolchain Rust, vedi [rustup](https://rustup.rs/)):
+
+```bash
+cargo install fairmark-cli --version 0.1.0-alpha.2 --locked   # installa il binario `fairmark`
+```
+
+Il pacchetto Python installa la libreria e il comando del server MCP, `fairmark-mcp`; non
+installa il comando `fairmark`. Le release non allegano binari precompilati della riga di
+comando, quindi Cargo è il modo di installarla. Per installare la versione di sviluppo descritta
+in questo sito, usa `cargo install --git https://github.com/salvo8519/fairmark fairmark-cli --locked`.
+
+## Comandi
 
 Codici di uscita:
 

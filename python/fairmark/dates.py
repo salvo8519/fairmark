@@ -23,8 +23,9 @@ def year_fraction(
 
     Dates are ``datetime.date`` objects or ISO 8601 strings (``"2024-06-30"``).
 
-    >>> year_fraction("2003-11-01", "2004-05-01", "act_act_isda").year_fraction
-    Decimal('0.4977243805674077401003069...')
+    Examples:
+        >>> year_fraction("2003-11-01", "2004-05-01", "act_act_isda").year_fraction
+        Decimal('0.4977243805674077401003069...')
     """
     return run(
         "dates.year_fraction",
@@ -71,9 +72,10 @@ def schedule(
     months, such as 18). Dates are unadjusted; a start on the last day of a month keeps month
     ends. With ``day_count`` the year fraction of each period is returned.
 
-    >>> r = schedule("2025-12-31", 4, frequency="quarterly")
-    >>> r.end_dates
-    ['2026-03-31', '2026-06-30', '2026-09-30', '2026-12-31']
+    Examples:
+        >>> r = schedule("2025-12-31", 4, frequency="quarterly")
+        >>> r.end_dates
+        ['2026-03-31', '2026-06-30', '2026-09-30', '2026-12-31']
     """
     return run(
         "dates.schedule",

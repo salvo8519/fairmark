@@ -71,8 +71,9 @@ fn with_stages(stages: Value) -> Value {
 // ------------------------------------------------------------- periods and explain (R10)
 
 /// SPEC-0001 R10, SPEC-0002 R5: every period is returned with its number, 1 to N, and recorded
-/// in `explain`; the discount factor of period k is DF_(k−1) / (1 + r_k), with the factor of
-/// the previous period substituted.
+/// in `explain`; the discount factor of period k is 1 divided by its compounding factor
+/// Π_(i ≤ k) (1 + r_i), the division the shared function performs (SPEC-0015 R8, R9; until
+/// task T11 it was DF_(k−1) / (1 + r_k), the factor of the previous period rounded first).
 #[test]
 fn periods_are_numbered_from_one_and_discount_factors_chain() {
     let out = ok(
@@ -86,18 +87,22 @@ fn periods_are_numbered_from_one_and_discount_factors_chain() {
         .map(|p| p["period"].as_u64().unwrap())
         .collect();
     assert_eq!(numbers, [1, 2, 3]);
-    let df = |k: usize| periods[k]["discount_factor"].as_str().unwrap().to_owned();
     assert_eq!(
         step_formula(&out, "Period 1: discount factor"),
         "1 / (1 + 0.1)"
     );
     assert_eq!(
         step_formula(&out, "Period 2: discount factor"),
-        format!("{} / (1 + 0.1)", df(0))
+        "1 / (1 + 0.1)^2"
     );
     assert_eq!(
         step_formula(&out, "Period 3: discount factor"),
-        format!("{} / (1 + 0.1)", df(1))
+        "1 / (1 + 0.1)^3"
+    );
+    // 1 / 1.1^3 = 0.7513148009015777610818933133..., rounded once.
+    assert_eq!(
+        periods[2]["discount_factor"],
+        "0.7513148009015777610818933133"
     );
     for k in 1..=3 {
         assert!(has_step(&out, &format!("Period {k}: discount rate")));
@@ -383,4 +388,137 @@ fn real_decline_warning_only_below_inflation() {
     };
     assert!(!warns(&ok("dcf.fcff", &input("0.02"))));
     assert!(warns(&ok("dcf.fcff", &input("0.019"))));
+}
+
+// ---------------------------------------------------------------- mutation testing of #484
+
+/// SPEC-0015 R8 and R9: the step of the discount factor of the terminal value names it,
+/// `DF_N = `, followed by the division actually performed: for five periods at a WACC of
+/// 0.09, `DF_5 = 1 / (1 + 0.09)^5`, whose value 0.6499313862983454840528818807 is
+/// 1 / 1.09^5 correctly rounded (Python `decimal` at 60 digits).
+#[test]
+fn r9_the_terminal_discount_factor_step_names_df_n_and_the_division() {
+    let out = ok(
+        "dcf.fcff",
+        &json!({"stages": [{"flows": ["120", "135", "150", "160", "170"]}], "wacc": "0.09",
+                "terminal": {"tv.gordon": {"growth": "0.02", "first_flow": "last_flow_grown"}}}),
+    );
+    let label = "Terminal value: discount factor at t = N = 5, end of period 5";
+    assert_eq!(step_formula(&out, label), "DF_5 = 1 / (1 + 0.09)^5");
+    let step = out["explain"]["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["label"] == label)
+        .unwrap();
+    assert_eq!(step["value"], "0.6499313862983454840528818807");
+}
+
+/// SPEC-0015 decision D27: a terminal value beyond the decimal range names the terminal rate,
+/// the technique and, only when the technique reads it, the last explicit flow. An H-model
+/// grown from the last flow names `/stages/0/flows/1`; one on a normalised base flow does
+/// not, since it never reads that flow.
+#[test]
+fn d27_an_h_model_names_the_last_flow_only_when_it_grows_it() {
+    let huge = "70000000000000000000000000000";
+    for (first_flow, names_flow) in [("last_flow_grown", true), ("normalised_base_flow", false)] {
+        let mut h_model = json!({"short_term_growth": "0.06", "long_term_growth": "0.02",
+                                 "half_life": "3", "first_flow": first_flow});
+        if !names_flow {
+            h_model["normalised_base_flow"] = json!(huge);
+        }
+        let input = json!({"stages": [{"flows": ["120", huge]}], "wacc": "0.09",
+                           "terminal": {"tv.h_model": h_model}});
+        let e = fairmark_core::run("dcf.fcff", &input.to_string()).unwrap_err();
+        assert_eq!(e.code(), "FM-E008", "{first_flow}");
+        let report = serde_json::to_value(e.to_report()).unwrap();
+        let mut expected = vec!["/wacc", "/terminal/tv.h_model"];
+        if names_flow {
+            expected.push("/stages/0/flows/1");
+        }
+        assert_eq!(
+            report["pointers"],
+            json!(expected),
+            "{first_flow}: {report}"
+        );
+    }
+}
+
+/// SPEC-0015 decision D27: a terminal value whose present value exceeds the decimal range
+/// names the discount rate of the explicit periods, then the terminal value, and the terminal
+/// rate only when the half-period shift uses it. At a WACC of −50% per period the factor of
+/// two periods is 1 / 4, so a terminal value of about 5.1 × 10^28 is worth about 2 × 10^29.
+/// Discounted at N − 0.5 with `/terminal_wacc` the three fields are named; at the horizon the
+/// terminal rate is not.
+#[test]
+fn d27_the_terminal_rate_is_named_only_when_the_half_period_shift_uses_it() {
+    for (time, expected) in [
+        (
+            "mid_period",
+            json!(["/wacc_per_period", "/terminal/tv.gordon", "/terminal_wacc"]),
+        ),
+        (
+            "horizon",
+            json!(["/wacc_per_period", "/terminal/tv.gordon"]),
+        ),
+    ] {
+        let input = json!({"stages": [{"flows": ["100", "3000000000000000000000000000"]}],
+                           "wacc_per_period": ["-0.5", "-0.5"], "terminal_wacc": "0.08",
+                           "terminal": {"tv.gordon": {"growth": "0.02",
+                                                      "first_flow": "last_flow_grown"}},
+                           "timing": "mid_period", "terminal_discount_time": time});
+        let e = fairmark_core::run("dcf.fcff", &input.to_string()).unwrap_err();
+        assert_eq!(e.code(), "FM-E008", "{time}");
+        let report = serde_json::to_value(e.to_report()).unwrap();
+        assert_eq!(report["pointers"], expected, "{time}: {report}");
+    }
+}
+
+/// SPEC-0015 decision D27: a terminal value beyond the decimal range names the terminal rate
+/// first only when the technique uses it. A liquidation adds up its assets without any rate,
+/// so two assets of 5 × 10^28 name the technique alone, not `/terminal_wacc`.
+#[test]
+fn d27_a_liquidation_beyond_the_range_names_no_terminal_rate() {
+    let asset = |label: &str| json!({"label": label, "value": "50000000000000000000000000000"});
+    let input = json!({"stages": [{"flows": ["100", "110"]}],
+                       "wacc_per_period": ["0.1", "0.1"], "terminal_wacc": "0.08",
+                       "terminal": {"tv.liquidation": {
+                           "assets": [asset("Plant"), asset("Land")], "liabilities": [],
+                           "liquidation_costs": [], "tax_on_gains": "0",
+                           "basis": "enterprise"}}});
+    let e = fairmark_core::run("dcf.fcff", &input.to_string()).unwrap_err();
+    assert_eq!(e.code(), "FM-E008");
+    let report = serde_json::to_value(e.to_report()).unwrap();
+    assert_eq!(
+        report["pointers"],
+        json!(["/terminal/tv.liquidation"]),
+        "{report}"
+    );
+}
+
+/// SPEC-0015 R8 and R9: under mid-period timing a terminal value discounted at N − 0.5 shows
+/// its discount factor as `DF_N × (1 + r_T)^0.5 = ` followed by the division performed. At a
+/// WACC of 0.09 over five periods: `1 / [(1 + 0.09)^5 × (1 + 0.09)^(-0.5)]`, whose value
+/// 0.6785482882715873527413877665 is 1.09^0.5 / 1.09^5 correctly rounded (Python `decimal`
+/// at 60 digits).
+#[test]
+fn r9_the_half_period_discount_factor_step_names_df_n_and_the_division() {
+    let out = ok(
+        "dcf.fcff",
+        &json!({"stages": [{"flows": ["120", "135", "150", "160", "170"]}], "wacc": "0.09",
+                "timing": "mid_period", "terminal_discount_time": "mid_period",
+                "terminal": {"tv.gordon": {"growth": "0.02", "first_flow": "last_flow_grown"}}}),
+    );
+    let label = "Terminal value: discount factor at t = N − 0.5 = 4.5";
+    assert_eq!(
+        step_formula(&out, label),
+        "DF_5 × (1 + r_T)^0.5 = 1 / [(1 + 0.09)^5 × (1 + 0.09)^(-0.5)]"
+    );
+    let step = out["explain"]["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["label"] == label)
+        .unwrap();
+    assert_eq!(step["value"], "0.6785482882715873527413877665");
 }

@@ -1,8 +1,10 @@
 ---
 source: guides/mcp.md
-source_hash: af31ae74a40a
+source_hash: 891c7727da32
 ---
 # Server MCP
+
+--8<-- "docs/_includes/development-version.it.md"
 
 `fairmark-mcp` espone ogni metodo come tool MCP. Per impostazione predefinita gira in locale
 via stdio: non c'è un server da ospitare e nessun dato lascia il tuo computer. Con `--http`

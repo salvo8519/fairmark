@@ -1,8 +1,10 @@
 ---
 source: reference/python.md
-source_hash: 5fc8bd0fa159
+source_hash: a6d2f85dafc6
 ---
 # API Python
+
+--8<-- "docs/_includes/development-version.it.md"
 
 ```python
 import fairmark as fm
@@ -24,12 +26,22 @@ La documentazione delle singole funzioni è generata dal codice sorgente ed è i
 ::: fairmark.Result
 ::: fairmark.Step
 ::: fairmark.FairmarkError
+
 ::: fairmark.codes
 
 ## Metodi
 
+::: fairmark.dates
+::: fairmark.series
+::: fairmark.rates
 ::: fairmark.tvm
+::: fairmark.loans
+::: fairmark.coc
+::: fairmark.tv
 ::: fairmark.dcf
+::: fairmark.statements
+::: fairmark.ratios
+::: fairmark.analysis
 
 ## Tool per gli agenti
 

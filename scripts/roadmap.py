@@ -111,10 +111,40 @@ def dump(data: dict[str, Any]) -> str:
 # ---- generated page
 
 
+def progress_line(data: dict[str, Any]) -> str:
+    """Progress towards the next release: the first release whose milestones have open tasks.
+
+    Dropped tasks are not counted, as in the tables. Empty when every task is done.
+    """
+    releases: dict[str, list[dict[str, Any]]] = {}
+    for m in data["milestones"]:
+        releases.setdefault(m["release"], []).append(m)
+    for release, milestones in releases.items():
+        items = [
+            t
+            for m in milestones
+            for e in m["epics"]
+            for t in e["tasks"]
+            if t.get("status") != "dropped"
+        ]
+        done = sum(t.get("status") == "done" for t in items)
+        if done == len(items):
+            continue
+        names = [m["title"].split(" · ")[0] for m in milestones]
+        span = names[0] if len(names) == 1 else f"{names[0]} to {names[-1]}"
+        return (
+            f"Progress towards release {release} (milestones {span}): "
+            f"{done} of {len(items)} tasks done."
+        )
+    return ""
+
+
 def page_block(data: dict[str, Any]) -> str:
+    progress = progress_line(data)
     lines = [
         START,
         "",
+        *([progress, ""] if progress else []),
         "| Milestone | Gate | Release | Done | Open |",
         "| --- | --- | --- | --- | --- |",
     ]

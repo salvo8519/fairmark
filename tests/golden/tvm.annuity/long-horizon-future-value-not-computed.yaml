@@ -1,0 +1,37 @@
+# SPEC-0015 R14, AC16, decisions D1, D2 and D6 (issue #189).
+# Source, independent of the engine, Python decimal at 50 digits:
+#   present value 100 × (1 − 1.05^-1300) / 0.05 = 1999.9999999999999999999999994312240758669191162916
+#   factor              (1 − 1.05^-1300) / 0.05 =   19.999999999999999999999999994312240758669191162916
+#   future value  100 × (1.05^1300 − 1) / 0.05  = 7032646478658068501175570610697.5045671975940903334
+#   largest decimal, 2^96 − 1                   =   79228162514264337593543950335
+# The future value is about 7.03 × 10^30, beyond the decimal range (about 7.9 × 10^28), while the
+# present value and the factor fit. They are returned; `future_value` is null and listed in
+# `not_computed` with the reason code `out_of_range` and the inputs to change, in the order of
+# R14. No input is missing and no choice is asked: `missing_any_of` and `permitted` are empty.
+# Before SPEC-0015: FM-E008 for every number of periods above 1,208, which hid the present
+# value. The reason text and the convention line are asserted by
+# crates/fairmark-core/tests/diagnostics.rs (a golden case asserts no wording).
+# Tolerance: 10^-19, inside the bound of R12 for the present value (10^-22 of 2,000).
+method: tvm.annuity
+description: "100 a period at 5% over 1,300 periods, ordinary: present value and factor are returned, the future value exceeds the decimal range and is reported as not computed with the inputs to change"
+source: >
+  Closed form 100 × (1 − 1.05^-1300) / 0.05 at 50 digits (Python decimal), written out above;
+  the future value at 50 digits compared with 2^96 − 1 in this file. The diagnostics entry from
+  SPEC-0015 R14 and decisions D1, D2 and D6.
+input: { payment: "100", rate: "0.05", periods: 1300, timing: ordinary }
+expect:
+  present_value: "1999.9999999999999999999999994312240758669191162916"
+  factor: "19.999999999999999999999999994312240758669191162916"
+  future_value: "null"
+expect_not_computed:
+  /value/future_value:
+    /reason_code: out_of_range
+    /inputs_to_change_pointers/0: /periods
+    /inputs_to_change_pointers/1: /rate
+    /inputs_to_change_pointers/2: /payment
+    /inputs_to_change_pointers#count: '3'
+    /missing_any_of#count: '0'
+    /permitted#count: '0'
+expect_counts:
+  not_computed: '1'
+tolerance: "0.0000000000000000001"

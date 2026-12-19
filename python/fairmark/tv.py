@@ -38,8 +38,9 @@ def gordon(
 
     Give exactly one of ``next_flow`` (CF_{N+1}) and ``last_flow`` (CF_N, grown by g).
 
-    >>> gordon("0.08", "0.04", next_flow=50).terminal_value
-    Decimal('1250')
+    Examples:
+        >>> gordon("0.08", "0.04", next_flow=50).terminal_value
+        Decimal('1250')
     """
     payload = _put(
         {"rate": rate, "growth": growth},
@@ -64,8 +65,9 @@ def value_driver(
     Reports ``reinvestment_rate`` (g / RONIC) and ``value_of_growth`` (``creates``, ``none``,
     ``destroys``). With RONIC equal to the rate, growth creates no value.
 
-    >>> value_driver(100, "0.03", "0.10", "0.10").terminal_value
-    Decimal('1000')
+    Examples:
+        >>> value_driver(100, "0.03", "0.10", "0.10").terminal_value
+        Decimal('1000')
     """
     payload = _put(
         {"nopat_next": nopat_next, "growth": growth, "ronic": ronic, "rate": rate},
@@ -86,8 +88,9 @@ def h_model(
 ) -> Result:
     """Growth declining linearly over 2H periods: CF_N x [(1 + g_l) + H (g_s - g_l)] / (r - g_l).
 
-    >>> h_model(100, "0.10", "0.03", 5, "0.09").terminal_value == 2300
-    True
+    Examples:
+        >>> h_model(100, "0.10", "0.03", 5, "0.09").terminal_value == 2300
+        True
     """
     payload = _put(
         {
@@ -116,8 +119,9 @@ def exit_multiple(
     values, the others enterprise values. With ``rate`` and ``next_flow``, reports the
     implied growth.
 
-    >>> exit_multiple(8, "ebitda", 125, rate="0.10", next_flow=60).implied_growth
-    Decimal('0.04')
+    Examples:
+        >>> exit_multiple(8, "ebitda", 125, rate="0.10", next_flow=60).implied_growth
+        Decimal('0.04')
     """
     payload = _put(
         {"multiple": multiple, "metric": metric, "metric_value": metric_value},
@@ -141,8 +145,9 @@ def limited_horizon(
     """A flow lasting ``periods`` more periods (constant, or growing), plus a residual value
     at N + n, valued at N.
 
-    >>> limited_horizon(100, "0.10", 2, residual_value=121).residual_value_discounted == 100
-    True
+    Examples:
+        >>> limited_horizon(100, "0.10", 2, residual_value=121).residual_value_discounted == 100
+        True
     """
     payload = _put(
         {"flow": flow, "rate": rate, "periods": periods},
@@ -167,8 +172,9 @@ def normalised_income(
     ``basis`` is required: ``"enterprise"`` for an operating income, ``"equity"`` for a net
     income.
 
-    >>> normalised_income(120, "0.08", "equity").terminal_value
-    Decimal('1500')
+    Examples:
+        >>> normalised_income(120, "0.08", "equity").terminal_value
+        Decimal('1500')
     """
     payload = _put(
         {"income": income, "capitalisation_rate": capitalisation_rate, "basis": basis},
@@ -197,11 +203,12 @@ def liquidation(
     required; a negative net value is returned as is. ``basis`` is required: ``"equity"`` when
     the liabilities include financial debt, ``"enterprise"`` when they exclude it.
 
-    >>> r = liquidation({"Land": 800}, {"Bank loan": 600}, {"Legal fees": 40}, 30, "equity")
-    >>> r.terminal_value
-    Decimal('130')
-    >>> liquidation([("Lot", 500), ("Lot", 300)], [], [], 0, "enterprise").terminal_value
-    Decimal('800')
+    Examples:
+        >>> r = liquidation({"Land": 800}, {"Bank loan": 600}, {"Legal fees": 40}, 30, "equity")
+        >>> r.terminal_value
+        Decimal('130')
+        >>> liquidation([("Lot", 500), ("Lot", 300)], [], [], 0, "enterprise").terminal_value
+        Decimal('800')
     """
 
     def lines(items: Lines) -> list[dict[str, Any]]:
@@ -231,12 +238,13 @@ def compare(
     Each technique is ``{"tv.<name>": {terms}}``, the terms being the method's own inputs
     without ``rate`` and ``growth_cap``. ``result.results`` holds one row per technique.
 
-    >>> r = compare("0.10", "enterprise", [
-    ...     {"tv.gordon": {"growth": "0.02", "last_flow": 100}},
-    ...     {"tv.exit_multiple": {"multiple": 8, "metric": "ebitda", "metric_value": 160}},
-    ... ])
-    >>> [row["terminal_value"] for row in r.results]
-    [Decimal('1275'), Decimal('1280')]
+    Examples:
+        >>> r = compare("0.10", "enterprise", [
+        ...     {"tv.gordon": {"growth": "0.02", "last_flow": 100}},
+        ...     {"tv.exit_multiple": {"multiple": 8, "metric": "ebitda", "metric_value": 160}},
+        ... ])
+        >>> [row["terminal_value"] for row in r.results]
+        [Decimal('1275'), Decimal('1280')]
     """
     payload = _put(
         {

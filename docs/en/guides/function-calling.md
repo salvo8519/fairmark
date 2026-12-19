@@ -1,5 +1,7 @@
 # Function calling
 
+--8<-- "docs/_includes/development-version.md"
+
 Fairmark generates tool definitions for any LLM that supports function calling. They are
 built from the engine's JSON Schemas, so they always match the implementation.
 

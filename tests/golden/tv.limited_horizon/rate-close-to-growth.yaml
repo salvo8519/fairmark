@@ -1,0 +1,18 @@
+# SPEC-0015 R12, AC14 (issue #302 item 3): |r − g| = 2 × 10^-9, just above the 10^-9 below
+# which the method summed the flows directly before SPEC-0015. Above it the closed form
+# [1 − ((1 + g)/(1 + r))^n] / (r − g) subtracted two nearly equal numbers and divided by
+# 2 × 10^-9: 1.3 × 10^-16 off, a relative 2.9 × 10^-20, against the 10^-22 of the methodology
+# page. Tolerance: 10^-19, inside the bound of R12 for these values (10^-22 of 4,629.63, about
+# 4.6 × 10^-19).
+method: tv.limited_horizon
+description: "Flow 100 growing 7.9999998% for 50 periods at 8%: the rate is 2 × 10^-9 above the growth and the value keeps its digits"
+source: >
+  Independent 50-digit reference, scripts/reference_tv.py (limited_horizon, term-by-term sum
+  Σ F (1 + g)^(k − 1) / (1 + r)^k in Python decimal, no closed form; printed by
+  `python scripts/reference_tv.py`).
+input: { flow: "100", rate: "0.08", periods: 50, growth: "0.079999998" }
+expect:
+  terminal_value: "4629.6294195816248793373639430364351531820646449327"
+  flows_value: "4629.6294195816248793373639430364351531820646449327"
+  annuity_factor: "46.296294195816248793373639430364351531820646449327"
+tolerance: "0.0000000000000000001"

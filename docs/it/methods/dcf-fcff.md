@@ -1,6 +1,6 @@
 ---
 source: methods/dcf-fcff.md
-source_hash: bd5b8c7e1378
+source_hash: 1af201d031e6
 ---
 # DCF, flussi di cassa operativi (`dcf.fcff`)
 
@@ -13,7 +13,13 @@ dei tassi, la collocazione temporale dei flussi, il valore terminale e il moment
 viene attualizzato. Una scelta non fornita assume un valore predefinito documentato, riportato
 nel risultato.
 
-Versione del metodo: 4. La versione 4 modifica il contratto, non i numeri: `null` è letto come
+Versione del metodo: 5. La versione 5 calcola ogni valore attuale e ogni fattore di sconto
+riportato dal fattore di capitalizzazione esatto, arrotondato una sola volta: il valore
+correttamente arrotondato a ogni orizzonte, anche dove la divisione precedente perdeva cifre
+(orizzonti lunghi, tassi negativi, convenzione di metà periodo). I risultati possono variare
+nelle ultime cifre, verso il valore esatto. Con un tasso per periodo l'explain è una catena di
+crescite cumulate. Un fattore di sconto oltre l'intervallo dei decimali è `null` invece di un
+errore, e un valore oltre l'intervallo indica gli input da modificare. La versione 4 modifica il contratto, non i numeri: `null` è letto come
 non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
 input, lo schema di input pubblica i valori predefiniti e contrassegna i campi di importo con
 `x-fairmark-unit`. Vedi la [migrazione dalla 0.1.0-alpha.1](../reference/migration.md).
@@ -142,9 +148,14 @@ tasso terminale $r_{TV}$, che con un unico tasso di attualizzazione è il tasso 
 
 I valori attuali si calcolano dividendo ogni importo per il suo fattore di capitalizzazione
 $\prod_{i \le k} (1 + r_i)$ (con la convenzione di metà periodo, $\prod_{i < k} (1 + r_i) \,
-(1 + r_k)^{0.5}$): è la stessa grandezza che si ottiene moltiplicando per $DF_k$, ma conserva
-tutte le cifre significative anche su orizzonti lunghi; i fattori di sconto sono riportati come
-calcolati da [`tvm.present_value`](tvm-present-value.md).
+(1 + r_k)^{0.5}$), mantenuto esatto e arrotondato una sola volta: è la stessa grandezza che si
+ottiene moltiplicando per $DF_k$, senza l'arrotondamento di $DF_k$; ogni fattore di sconto è il
+valore attuale di 1 con lo stesso fattore, calcolato dalla stessa funzione di
+[`tvm.present_value`](tvm-present-value.md). Il valore terminale attualizzato in N − 0,5 è
+diviso per il fattore in N diviso per $\sqrt{1 + r_{TV}}$, anch'esso arrotondato una sola volta.
+Con un solo tasso l'explain mostra ogni divisione, `120 / (1 + 0.1)^2`; con un tasso per periodo
+è una catena di crescite cumulate, `G_2 = G_1 × (1 + 0.11)` e `135 / G_2`
+([l'explain di una curva](../concepts/audit-trail.md#lexplain-di-una-curva)).
 
 ## Tecniche del valore terminale
 
@@ -451,7 +462,7 @@ print(r.terminal["output"]["implied_growth"])  # 0.1 − 260 / 3075 = 0.01544...
 | `equity_value` | Enterprise value meno la posizione finanziaria netta, i debt-like items e le partecipazioni di minoranza |
 | `pv_explicit_period` | Valore attuale dei FCFF espliciti |
 | `terminal_value_weight` | Valore attuale del valore terminale diviso per il value of operations |
-| `periods` | Per periodo: stage, proiezione, crescita applicata, flusso, tasso di attualizzazione fornito, tasso usato (nei termini dei flussi di cassa), inflazione usata per convertirlo (`null` senza conversione), fattore di sconto, valore attuale |
+| `periods` | Per periodo: stage, proiezione, crescita applicata, flusso, tasso di attualizzazione fornito, tasso usato (nei termini dei flussi di cassa), inflazione usata per convertirlo (`null` senza conversione), fattore di sconto (`null` quando supera l'intervallo dei decimali, vedi Errori), valore attuale |
 | `terms` | Termini dei flussi e dei tassi, conversione (`none`, `to_real`, `to_nominal`), tasso terminale fornito e usato, inflazione della fase terminale, crescita perpetua nei termini dei flussi e negli altri termini |
 | `terminal` | Tecnica (`given` o `none` per le altre opzioni; con `none` momento e fattore di attualizzazione sono `null`) e versione del suo metodo, tasso terminale, valore in N, momento di attualizzazione, fattore, valore attuale, output proprio della tecnica (per esempio la crescita implicita di un multiplo di uscita); versione, tasso e output sono `null` quando non si applicano |
 | `bridge` | Ogni voce dal value of operations all'equity value, con le descrizioni e i criteri di valutazione, e il totale di ciascuna lista |
@@ -504,7 +515,7 @@ valutazione dipende soprattutto dalle ipotesi di lungo periodo.
 | `FM-E001` | Un campo è mancante (o indicato come `null` quando è obbligatorio), sconosciuto o non usato dall'opzione scelta; sia `inflation` sia `inflation_per_period`, `inflation_per_period` senza `terminal_inflation`, `terminal_inflation` senza `inflation_per_period`, `terminal_inflation` insieme a `inflation`; nessuno stage o più di tre; stage che sommano più di 10.000 periodi; una crescita pari o inferiore a −100%; un tasso terminale insieme a un unico tasso, oppure nessuno con tassi per periodo quando il valore terminale lo usa; un tasso terminale o un'inflazione terminale quando il valore terminale non usa alcun tasso terminale; un momento di attualizzazione del valore terminale mancante con la convenzione di metà periodo e un valore terminale, oppure fornito con quella di fine periodo o senza valore terminale; nessuna opzione del valore terminale o più di una (per esempio `given` insieme a una tecnica); uno stage senza proiezione e senza `flows` o `lines`; uno stage generato senza `periods`; un `normalised_base_flow` di `tv.h_model` mancante con `first_flow` = `normalised_base_flow` o fornito negli altri casi; un limite alla crescita di un multiplo di uscita senza `next_flow`; una liquidazione senza attività o con una voce senza descrizione; un'attività non operativa negativa o con descrizione vuota; un debt-like item o una partecipazione di minoranza negativi, o con descrizione vuota; un criterio di valutazione mancante o diverso dalle opzioni previste; `other` senza `basis_note`, o un `basis_note` vuoto (per esempio `/non_controlling_interests/0/basis_note`); uno stage `given` con entrambi o nessuno tra `flows` e `lines`, `lines` in uno stage generato, campi fiscali senza `lines`, oneri finanziari o net borrowing in `lines` (il messaggio indica solo i campi forniti, ciascuno con il suo puntatore), e ogni rifiuto di [`dcf.free_cash_flows`](dcf-free-cash-flows.md) sulle voci, indicato con il suo pointer (ad esempio `/stages/0/lines/2/capital_expenditure`) |
 | `FM-E003` | Un tasso di attualizzazione, fornito o convertito, oppure un'inflazione attesa è pari o inferiore a −100%; il messaggio indica il campo e il periodo (lo stesso codice di [`rates.real_nominal`](rates-real-nominal.md) per lo stesso valore) |
 | `FM-E004` | La crescita perpetua (`growth`, oppure `long_term_growth` per `tv.h_model`) è pari o superiore al tasso terminale nei termini dei flussi di cassa (dopo la conversione, se i termini sono diversi) |
-| `FM-E008` | Overflow aritmetico (input molto al di fuori di un intervallo realistico) |
+| `FM-E008` | Un valore oltre l'intervallo dei decimali, circa $7{,}9 \times 10^{28}$, con `reason` `range` e gli input da modificare in `pointers`: un valore attuale di un flusso sul tasso di attualizzazione fornito (`/wacc` o `/wacc_per_period`), poi l'input del flusso; il valore attuale dei flussi espliciti, il value of operations, l'enterprise value e l'equity value sul tasso di attualizzazione, con `/stages`, il valore terminale e le voci del bridge fornite; un valore terminale di una tecnica sul tasso terminale, poi i campi della tecnica; un tasso la cui base $1 + r$ supera l'intervallo dei decimali, sul tasso |
 | `FM-E018` | Un parametro della tecnica del valore terminale è fuori dal suo dominio: rendimento del nuovo capitale investito, multiplo o grandezza di riferimento pari a zero o negativi, un tasso terminale pari a zero o negativo con `tv.normalised_income`, orizzonte finito fuori dall'intervallo da 1 a 10.000 periodi, H negativo, voce di liquidazione o imposte sulle plusvalenze negative |
 | `FM-E019` | La tecnica del valore terminale segue l'approccio equity side: un multiplo di uscita su `earnings` (P/E) o `book_value` (P/BV), oppure un reddito normalizzato o una liquidazione con `basis` equity |
 | `FM-E024` | `cash_flow_terms` e `discount_rate_terms` sono diversi e non è fornita l'inflazione attesa; il messaggio indica entrambe le correzioni e, quando uno dei due termini non è stato fornito, che ha assunto il valore predefinito (`nominal`) e come indicarlo |
@@ -515,15 +526,24 @@ correzione da apportare, compresi gli errori rilevati durante la lettura dell'in
 mancante o sconosciuto (`/terminal/tv.gordon/first_flow`), un tipo errato o una scelta
 sconosciuta (`/stages/0/projection`, con i valori ammessi).
 
+Un fattore di sconto di un periodo, o del valore terminale, che supera l'intervallo dei decimali
+(una crescita cumulata inferiore a circa $1{,}26 \times 10^{-29}$) mentre il valore attuale vi
+rientra non è un errore: è `null` (`/value/periods/k/discount_factor`,
+`/value/terminal/discount_factor`), elencato in `diagnostics.not_computed` con il codice di
+motivo `out_of_range` e il tasso di attualizzazione fornito in `inputs_to_change_pointers`, e una
+riga di `explain.conventions` conta i fattori omessi.
+
 ## Precisione
 
-I fattori di sconto sono calcolati da `tvm.present_value` (`tvm::period_discount_factors`): a
-fine periodo con divisioni esatte, a metà periodo con una radice quadrata decimale. I valori attuali
-dividono per il fattore di capitalizzazione e conservano quindi le cifre significative anche su
-orizzonti lunghi: rispetto a un calcolo indipendente a 50 cifre, il value of operations concorda
-entro circa $10^{-24}$ in termini relativi o meglio, a fine e a metà periodo, anche su 300-1.000
-periodi. I casi di riferimento derivati dal calcolo indipendente sono verificati entro
-$10^{-20}$.
+Ogni valore attuale e ogni fattore di sconto riportato è il valore correttamente arrotondato
+della sua formula, al massimo mezza unità della sua ultima cifra dal valore esatto, a fine
+periodo e a metà periodo (il mezzo periodo è una radice quadrata, anch'essa correttamente
+arrotondata), a ogni orizzonte e con tassi negativi
+([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)).
+Il valore del periodo esplicito e il value of operations sono le somme dei valori mostrati.
+Misure contro un calcolo indipendente a 50 cifre: i valori attuali a metà periodo su curve con
+seme fisso da 1 a 60 periodi sono entro mezza unità della loro ultima cifra, e i casi di
+riferimento su 300 e 400 periodi, a fine e a metà periodo, sono verificati entro $10^{-20}$.
 
 ## Verificato con
 
@@ -566,8 +586,8 @@ $10^{-20}$.
   (`flows-only-*.yaml`, `defaults-override-*.yaml`, `terminal-given-*.yaml`). L'input minimo
   coincide con [`tvm.npv`](tvm-npv.md) degli stessi flussi con un primo flusso pari a zero,
   fino all'ultima cifra al 9% (`tests/golden/tvm.npv/dcf-flows-only-cross-check.yaml`, da
-  `scripts/reference_npv_irr.py`) ed entro $10^{-25}$ in termini relativi agli altri tassi,
-  dove ciascun metodo arrotonda le proprie operazioni.
+  `scripts/reference_npv_irr.py`) e al 15% (`flows-only-rounded-once-15-percent.yaml`):
+  entrambi i metodi calcolano ogni valore attuale con la stessa funzione.
 - Posizione finanziaria netta non fornita (Decision 25): l'equity value coincide con
   l'enterprise value dell'input minimo e del suo equivalente esplicito, con il valore
   predefinito elencato in `meta.defaults_applied`; una posizione finanziaria netta fornita pari

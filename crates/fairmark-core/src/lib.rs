@@ -38,6 +38,10 @@ mod num;
 pub mod number_format;
 pub mod rates;
 pub mod ratios;
+// The shared present value function of SPEC-0015 R5. No method calls it before tasks T8g to
+// T13 switch the call sites.
+#[allow(dead_code)]
+pub(crate) mod present_value;
 mod reading;
 pub mod registry;
 mod schema;
@@ -49,6 +53,11 @@ mod test_profile;
 pub mod tv;
 pub mod tvm;
 pub mod types;
+// The building blocks of ADR 0019. No method calls them before tasks T8g to T13 of SPEC-0015
+// switch the call sites. `meta.arithmetic` reports them from the task that moves the first
+// call site, not before: a result states only what the engine did (constitution IX).
+#[allow(dead_code)]
+pub(crate) mod wide;
 
 pub use codes::{
     codes, codes_json, codes_request_schema, codes_schema, CodeEntry, CodeKind, CodesRequest,

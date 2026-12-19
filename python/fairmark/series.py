@@ -71,9 +71,10 @@ def project(
     are not 12 months long); ``timing`` dates the values of a schedule timeline, and the result
     then carries ``dated_values`` in the shape of ``fairmark.tvm.xnpv`` cash flows.
 
-    >>> r = project(100, base_period="period_0", growth=constant("0.05"), timeline=periods(3))
-    >>> r.values
-    [Decimal('105'), Decimal('110.25'), Decimal('115.7625')]
+    Examples:
+        >>> r = project(100, base_period="period_0", growth=constant("0.05"), timeline=periods(3))
+        >>> r.values
+        [Decimal('105'), Decimal('110.25'), Decimal('115.7625')]
     """
     payload: dict[str, Any] = {
         "base_value": base_value,

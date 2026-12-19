@@ -11,7 +11,7 @@
       "source": "./skills/fairmark",
       "displayName": "Fairmark",
       "description": "Deterministic valuation engine: NPV, IRR, DCF and more, computed on your computer with exact decimal arithmetic and a full audit trail. Adds the Fairmark skill and the local Fairmark MCP server.",
-      "version": "0.1.0-alpha.1",
+      "version": "0.1.0-alpha.2",
       "author": {
         "name": "The Fairmark Authors",
         "url": "https://github.com/salvo8519/fairmark"
@@ -41,11 +41,11 @@
           "command": "uvx",
           "args": [
             "--exclude-newer",
-            "2026-11-28T10:06:54Z",
+            "2026-12-18T10:45:01Z",
             "--exclude-newer-package",
             "fairmark=false",
             "--from",
-            "fairmark[mcp]==0.1.0a1",
+            "fairmark[mcp]==0.1.0a2",
             "fairmark-mcp",
             "--number-format",
             "${user_config.number_format}"

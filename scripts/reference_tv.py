@@ -151,6 +151,16 @@ if __name__ == "__main__":
         show(f"  {args}: value", total)
         show("    flows", flows)
         show("    residual", residual)
+    # SPEC-0015 AC10, AC14 (issue #302 items 3 and 4), at the full 50 digits.
+    with localcontext(CONTEXT):
+        for args in [
+            (D(100), D("0.01"), 6600, D(0), D("1e20")),
+            (D(100), D("0.08"), 50, D("0.079999998"), D(0)),
+        ]:
+            total, flows, residual = limited_horizon(*args)
+            print(f"  SPEC-0015 {args}: value {total}")
+            print(f"    flows {flows}, annuity factor {flows / args[0]}")
+            print(f"    residual {residual}, discount factor {1 / (1 + args[1]) ** args[2]}")
     print("tv.normalised_income")
     show("  R 120, i 8%", normalised_income(D(120), D("0.08")))
     show("  R 120, i 9%, g 1%", normalised_income(D(120), D("0.09"), D("0.01")))

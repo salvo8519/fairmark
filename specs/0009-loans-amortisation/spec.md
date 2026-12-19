@@ -234,10 +234,14 @@ able to state which one applies and see it in the audit trail.
   the schedule explain has a bounded number of steps independent of n (unit test per method).
 - **AC14** (property) — For every schedule: the row identities (instalment = interest portion +
   principal portion; closing balance = opening balance − principal portion) and the sum of
-  principal portions equal to the principal hold to the last of the engine's 28 significant
-  digits; the sum of instalments equals the sum of interest and principal portions; balances
-  are non-increasing after the grace period; with no rounding, the present value of the
-  instalments at the periodic rate equals the principal within 1e-18 relative.
+  principal portions equal to the principal hold within 10^-26 of the principal (each row is
+  rounded once at the engine's 28 significant digits; restated on 2026-12-17, SPEC-0015 D28);
+  the closing balance of the last row is exactly 0; the sum of instalments equals the sum of interest and principal portions; balances
+  are non-increasing after the grace period; with no rounding and a periodic rate of zero or
+  above, the present value of the instalments at the periodic rate equals the principal within
+  1e-18 relative. At a negative periodic rate each discount factor is above 1 and amplifies the
+  last stored digit of every row, so no bound is promised: the methodology page states the
+  measured deviation (restated on 2026-12-17, SPEC-0015 D28).
 - **AC15** (R6, R13, R14) — At least one golden case reproduces a worked example from a
   published financial mathematics textbook or a regulatory example (French or fixed
   amortisation schedule), with the source, edition and page cited in the golden file.
@@ -357,6 +361,19 @@ bancaditalia.it, and the citations SHALL point to those files, not to copies.
 
 Amendment approved by the maintainer on 2026-11-08: AC9 and AC14 restated to the engine's
 28-digit precision, after the independent numerical audit.
+
+Amendment approved by the maintainer on 2026-12-17: AC14 restated with one reading, the margin
+its tests have applied since this spec (10^-26 of the principal), in place of "to the last of
+the engine's 28 significant digits", which could also be read as one unit of that digit. The
+measured deviation of the sum of the principal portions is at most 2.2 × 10^-27 of the
+principal on 512 seeded schedules (SPEC-0015 D28). In the same restatement the present-value
+clause is limited to periodic rates of zero or above, where the seeded test of the methodology
+page measures it within 5 × 10^-26 of the principal; at a negative rate it does not hold in
+general (1.3 × 10^13 times the principal for an Italian-type schedule of 150,000 at −4.83% over
+2,017 periods) and the page states the measured deviation instead. No change to the engine or to
+any golden case. Correction of the same day: the first text of this amendment cited 4.7 × 10^-26
+and about 10^15, figures from a measurement outside the repository; the seeded tests of
+SPEC-0015 review finding S4 replaced them.
 
 Further instructions recorded with the approval: error codes renumbered from `FM-E020`
 (provisional, because SPEC-0006 takes `FM-E018` and `FM-E019`); at least one textbook or

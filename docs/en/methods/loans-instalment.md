@@ -5,7 +5,13 @@ instalments and the payment timing, with an optional balloon amount repaid with 
 instalment and an optional rounding of the instalment. Use it to put new bank debt into a
 business plan or to check the instalment quoted by a lender.
 
-Method version: 2. Version 2 changes the contract, not the numbers: `null` is read as not given,
+Method version: 3. Version 3 computes the annuity factor, the present value of the balloon
+amount and, in form (a), the conversion of the rate each exactly and rounded once: the
+instalment can move in its last digits, towards the exact value, in particular at negative
+rates. A periodic rate so close to −100% that the annuity factor or the present value of the
+balloon cannot be held is refused with `FM-E008` at the rate field (see
+[Errors](#errors)); version 2 returned an `FM-E008` without a field, or an internal error.
+Version 2 changes the contract, not the numbers: `null` is read as not given,
 decimal strings follow the number grammar published in the input schema and it marks the amount
 fields with `x-fairmark-unit`. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
 
@@ -24,7 +30,9 @@ A = \frac{P - B}{n} \text{ when } i = 0
 $$
 
 The engine computes $A$ as $(P - B\,(1 + i)^{-n})$ divided by the annuity factor of
-[`tvm.annuity`](tvm-annuity.md), so both methods share one implementation.
+[`tvm.annuity`](tvm-annuity.md), so both methods share one implementation. The explain shows
+each value with its numbers: the present value of the balloon `B / (1 + i)^n`, the amount
+financed, the annuity factor and the instalment as the division of the two values shown.
 
 ### The periodic rate
 
@@ -34,7 +42,13 @@ The rate is given in exactly one of two forms:
   `payment_frequency` of the instalments ($p$ a year). The periodic rate is the equivalent rate
   with compounding equal to the payment frequency (as [`rates.convert`](rates-convert.md)
   computes it), divided by $p$. When the compounding equals the payment frequency this is
-  simply `rate` / $p$: 6% compounded monthly with monthly instalments gives 0.5% a month.
+  simply `rate` / $p$: 6% compounded monthly with monthly instalments gives 0.5% a month. When
+  the compounding frequency $m$ is a whole multiple of the payment frequency ($k = m / p$
+  compounding periods in one payment period), the periodic rate is $(1 + r/m)^{k} - 1$,
+  computed in that form: 5% compounded quarterly with semi-annual instalments gives
+  $(1 + 0.05/4)^2 - 1 = 0.02515625$. A periodic rate below the decimal precision, for a
+  rate within about $p \times 10^{-28} / 2$ of zero, is 0, its limit, and its step says so:
+  `Periodic rate (below the decimal precision (10^-28), taken as 0, its limit)`. The loan is then computed with the limit form of a zero rate.
 - **Form (b)**: a `periodic_rate`, the rate per payment period, as
   [`tvm.annuity`](tvm-annuity.md) takes it.
 
@@ -104,6 +118,7 @@ assert same.instalment == again.instalment
 | Balloon amount | paid with the last instalment, at the end of period $n$ for both timings | 0, reported as default |
 | Rounding | none, or 0 to 6 decimal places with `half_up` (halves away from zero) or `half_even` (halves to the even digit) | none |
 | Rate zero | limit form $(P - B) / n$, shown as a separate step | applied when $i = 0$ |
+| Arithmetic | at a rate other than zero, the annuity factor and the present value of the balloon amount (and in form (a) the conversion of the rate) are each computed exactly and rounded once to a decimal, a tie to the even last digit | fixed, reported |
 
 With rounding, the last instalment of a real schedule differs from the others by the
 accumulated rounding: [`loans.amortisation_schedule`](loans-amortisation-schedule.md) computes
@@ -114,18 +129,39 @@ that final-period adjustment. `total_paid` here uses the rounded instalment for 
 | Code | When |
 | --- | --- |
 | `FM-E001` | Principal 0 or negative, `number_of_instalments` 0 or above 10000, both rate forms, neither, form (a) incomplete, `decimal_places` above 6, rounding without a mode, or a field missing or unknown |
-| `FM-E003` | `periodic_rate` is −100% or lower, or `rate` is at or below −100% per compounding period ($r/m$); the message names the field, `/periodic_rate` or `/rate` |
+| `FM-E003` | `periodic_rate` is −100% or lower, or `rate` is at or below −100% per compounding period ($r \le -m$, compared on the rate as given); the message names the field, `/periodic_rate` or `/rate` |
 | `FM-E020` | The balloon amount is negative or not lower than the principal |
-| `FM-E008` | Arithmetic overflow (inputs far outside a realistic range) |
+| `FM-E008` | With `reason` `range`, a field to change and a `fix` that names every field, in four cases. (1) The level instalment cannot be held: the periodic rate is so close to −100% that the annuity factor exceeds the decimal range, about $7.9 \times 10^{28}$ (for example a continuous rate of −65 in form (a), whose periodic rate is −0.9999999999999999999999999999). The error is at the rate field given (`/rate` or `/periodic_rate`), with `/compounding` and `/payment_frequency` in form (a) and `/number_of_instalments` in `pointers`, and `expected` "a periodic rate whose annuity factor is at most about 7.9 × 10^28". (2) The present value of the balloon amount exceeds the decimal range: the same report with `/balloon_amount` last in `pointers`. (3) In form (a), the rate given cannot be converted: its base $1 + r/m$ or its growth over one year is below the decimal precision or beyond the range, as in [`rates.convert`](rates-convert.md#errors) (a continuous rate of −66 or −100). (4) An instalment or a total beyond the range, at `/principal`, with the rate fields, `/number_of_instalments` and `/balloon_amount` when given. The instalment is never returned as 0 |
+
+```python
+import fairmark as fm
+
+try:
+    fm.loans.instalment(1000, 5, rate="-65", compounding="continuous",
+                        payment_frequency="annual", timing="ordinary")
+except fm.FairmarkError as error:
+    print(error.code, error.pointer)  # FM-E008 /rate
+    print(error.pointers)  # ['/rate', '/compounding', '/payment_frequency', '/number_of_instalments']
+```
+
+An agent reads `pointer` and `pointers` to know which input to change, and `fix` to explain the
+change to the analyst: raise the periodic rate or reduce the number of instalments.
 
 ## Accuracy
 
-The instalment uses integer powers, multiplication and division, and holds to the last of the
-engine's 28 significant digits. When the compounding differs from the payment frequency, the
-conversion uses the series functions of the decimal library (relative error near $10^{-27}$).
-The golden cases are checked to $10^{-20}$ against an independent 50-digit reference. When
-$(1 + i)^{-n}$ in the annuity factor falls below the decimal precision (about $10^{-28}$), it is
-taken as 0, its limit, and an explain step says so.
+The annuity factor and the present value of the balloon amount are the correctly rounded
+values of their expressions, at most half a unit of the last digit from the exact value
+([precision of computed values](../concepts/determinism.md#precision-of-computed-values)). The
+instalment is the amount financed divided by the annuity factor, both as shown, in decimal
+arithmetic: recomputing it from the explain gives the same digits. In form (a), when the
+compounding frequency is a whole multiple of the payment frequency, the periodic rate
+$(1 + r/m)^{k} - 1$ is computed exactly from the given rate and rounded once: the correctly
+rounded value. When the compounding differs from the payment frequency otherwise, the
+equivalent rate is a root computed at 256 bits and rounded once, within one unit of its last
+digit, and the periodic rate is that rate divided by the payments per year. The golden cases are checked to $10^{-20}$ against an
+independent 50-digit reference. When $(1 + i)^{-n}$ in the annuity factor falls below the
+decimal precision, its step shows 0 and says so, and the factor is computed from the exact
+power.
 
 ## Verified against
 

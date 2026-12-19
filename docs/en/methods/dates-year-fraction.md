@@ -6,8 +6,11 @@ with this function, so the choice of day count is visible and auditable. The res
 reports the actual calendar days between the two dates, and `explain` shows the day numerator
 and denominator.
 
-Method version: 1. The contract window of 0.1.0 leaves this method unchanged; see the
-[migration from 0.1.0-alpha.1](../reference/migration.md).
+Method version: 2. Version 2 rounds a year fraction under Actual/Actual (ISDA) across years
+once, as one exact rational, instead of rounding the two partial-year fractions and adding them:
+a value can move by one unit in its last digit, to the correctly rounded value. The other day
+counts are unchanged. The contract window of 0.1.0 leaves the input and the output unchanged;
+see the [migration from 0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 
@@ -95,9 +98,19 @@ business-day adjustments are out of scope.
 
 ## Accuracy
 
-Year fractions are ratios of integers, rounded once in the final division. Measured against an
-independent 60-digit computation, they agree to about $10^{-24}$ relative or better. The
-golden cases are checked to $10^{-19}$.
+Every year fraction is one exact rational, rounded once, half to even, to the nearest decimal
+of at most 28 decimal places (as many as a 96-bit mantissa holds). Under Actual/Actual (ISDA)
+across years the two fractions and the whole years between them are added exactly before that
+one rounding. The result is the correctly rounded value, within half a unit of its last digit:
+a seeded test compares 3,000 pairs of dates over the whole supported range, every day count,
+digit for digit with an independent exact computation. The golden cases are checked to
+$10^{-19}$.
+
+`tvm.xnpv` and `tvm.xirr` compound with the exact ratio behind this year fraction, not with the
+rounded decimal: the days over the year basis, or under Actual/Actual (ISDA) across years the
+two fractions and the whole years between them. They report the rounded decimal, the value of
+this method, as the year fraction of each flow (SPEC-0015 decision D23). The output of
+`dates.year_fraction` is the same.
 
 ## Verified against
 

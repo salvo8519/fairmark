@@ -1,8 +1,10 @@
 ---
 source: guides/function-calling.md
-source_hash: 400e5f9342e0
+source_hash: a0de213ed498
 ---
 # Function calling
+
+--8<-- "docs/_includes/development-version.it.md"
 
 Fairmark genera le definizioni dei tool per qualsiasi LLM che supporti il function calling. Sono
 costruite dagli JSON Schema del motore, quindi corrispondono sempre all'implementazione.

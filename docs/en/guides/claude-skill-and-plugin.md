@@ -1,5 +1,7 @@
 # Skill for Claude and plugin for Claude Code
 
+--8<-- "docs/_includes/development-version.md"
+
 The Fairmark skill tells Claude how to work with Fairmark: find the method, read its input
 schema, extract the inputs from your documents, let the engine compute, and report the result
 with its `explain` steps and `diagnostics`. It also tells Claude never to compute valuation
@@ -17,19 +19,20 @@ For Claude Desktop with the MCP server on your computer, see
 
 ## Status
 
-- No published Fairmark release includes the plugin or the build of the skill file yet. The
-  first one will be the release after 0.1.0-alpha.1.
-- Until then, the plugin starts the server of release 0.1.0-alpha.1 from PyPI, which does not
-  accept the `--number-format` option that the plugin passes to it, so the server stops at
-  start; the skill of the plugin loads. In Claude, the skill installs the release of its
-  version, today 0.1.0-alpha.1, which lacks part of what the skill describes, for example the
-  code catalogue (`fm.codes`) and the `diagnostics` of a result.
+- The plugin and the build of the skill file are available from release 0.1.0-alpha.2. Its
+  server knows the `--number-format` option that the plugin passes to it, and its Python
+  package carries the code catalogue (`fm.codes`). In Claude, the skill installs the release
+  of its version.
+- A plugin or a skill file of an earlier version names release 0.1.0-alpha.1, whose server
+  does not know `--number-format` and stops at start, and which has no code catalogue: install
+  the plugin at the tag of a later release.
 - Verified with Claude Code 2.1.340: `claude plugin validate --strict` passes on the
   repository, and the plugin installs with one skill and one MCP server both from a local copy
   of the repository and from GitHub, with `claude plugin marketplace add
-  salvo8519/fairmark@<branch>`. Verified with uv 0.11.32: the server command of the plugin
-  installs release 0.1.0-alpha.1 from PyPI with the dependency cutoff. Not yet verified: the
-  start of the server by Claude Code and the upload of the skill file to Claude.
+  salvo8519/fairmark@<branch>`. Verified with uv 0.11.32, at release 0.1.0-alpha.1: the server
+  command of the plugin installs the release it names with the dependency cutoff; the same
+  check on 0.1.0-alpha.2 follows its publication. Not yet verified: the start of the server by
+  Claude Code and the upload of the skill file to Claude.
 
 ## Your data
 
@@ -60,8 +63,7 @@ For Claude Desktop with the MCP server on your computer, see
 ### Get the skill file
 
 The skill file is a zip archive whose root is the folder `fairmark/`, as Claude requires. It
-is built from the Fairmark repository; a file attached to each release is not available yet.
-The build needs [git](https://git-scm.com/) and [uv](https://docs.astral.sh/uv/).
+is built from the Fairmark repository. The build needs [git](https://git-scm.com/) and [uv](https://docs.astral.sh/uv/).
 
 ```bash
 git checkout v<version>                       # the tag of a Fairmark release
@@ -123,7 +125,7 @@ Add the marketplace at the tag of a Fairmark release: the skill and the server t
 the same release. Without `@v<version>`, Claude Code reads the default branch, whose skill may
 describe features that the release named by its server does not have yet.
 
-The plugin version is the Fairmark release, for example `0.1.0-alpha.1`. Claude Code keeps the
+The plugin version is the Fairmark release, for example `0.1.0-alpha.2`. Claude Code keeps the
 installed copy until that version changes.
 
 ### Use

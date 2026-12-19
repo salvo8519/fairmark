@@ -50,6 +50,28 @@ def test_a_method_area_needs_its_methodology_page(
     assert impact(monkeypatch, branch) == 0
 
 
+@pytest.mark.parametrize(
+    "source",
+    [
+        "crates/fairmark-core/src/present_value.rs",
+        "crates/fairmark-core/src/present_value/arithmetic.rs",
+        "crates/fairmark-core/src/wide.rs",
+    ],
+)
+def test_a_building_block_needs_the_determinism_page(
+    branch: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], source: str
+) -> None:
+    """Code review T19 (N3): `present_value` and `wide` are exempt from the method-area rule
+    and documented in docs/en/concepts/determinism.md, which a change to either requires."""
+    commit(branch, {source: "// x\n"})
+    assert impact(monkeypatch, branch) == 1
+    out = capsys.readouterr().out
+    assert "update docs/en/concepts/determinism.md" in out
+    assert "method area" not in out
+    commit(branch, {"docs/en/concepts/determinism.md": "# Determinism\n"})
+    assert impact(monkeypatch, branch) == 0
+
+
 def test_the_trailer_waives_the_check(branch: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     commit(
         branch,
@@ -85,6 +107,75 @@ def test_claims_reject_plans_and_unknown_methods(
     assert "docs/en/guides/a.md:1: plans belong to the roadmap" in out
     assert "`tvm.nope` is not a registered method" in out
     assert "vision.md" not in out
+
+
+def registry_counts() -> dict[str, int]:
+    import fairmark as fm
+
+    states = [m["status"] for m in fm.methods()]
+    return {
+        "total": len(states),
+        "available": states.count("available"),
+        "preview": states.count("preview"),
+    }
+
+
+def test_claims_hold_counts_of_methods_to_the_registry() -> None:
+    counts = registry_counts()
+    right = (
+        f"{counts['total']} methods, {counts['available']} available and "
+        f"{counts['preview']} in preview."
+    )
+    assert docs_sync.status_problems("a.md", [right], counts, set()) == []
+    italian = f"{counts['total']} metodi, {counts['available']} disponibili."
+    assert docs_sync.status_problems("a.md", [italian], counts, set()) == []
+    wrong = f"{counts['total'] + 1} methods, {counts['preview'] + 1} in anteprima."
+    problems = docs_sync.status_problems("a.md", [wrong], counts, set())
+    assert len(problems) == 2
+    assert "the registry has" in problems[0]
+
+
+def test_claims_hold_the_current_release_to_cargo_toml() -> None:
+    versions = {"0.2.0-alpha.1", "0.2.0a1"}
+    ok = [
+        "The current alpha release on PyPI and crates.io is 0.2.0-alpha.1.",
+        'pip install "fairmark==0.2.0a1" from PyPI',
+        "On the way to 0.3.0; PyPI has the alpha.",  # a target, not a pre-release
+        "Version 0.1.0-alpha.1 published the first contracts.",  # history, no index named
+    ]
+    assert docs_sync.status_problems("a.md", ok, {}, versions) == []
+    stale = ["The current alpha release on PyPI is 0.1.0-alpha.1."]
+    (problem,) = docs_sync.status_problems("a.md", stale, {}, versions)
+    assert "names release 0.1.0-alpha.1" in problem
+
+
+def test_claims_reject_a_dropped_task_described_as_planned(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    lines = [
+        "Excel export is planned ([#27](https://github.com/o/r/issues/27)).",
+        "Monte Carlo is on the roadmap (#88).",
+        "Excel export (#27) was dropped.",
+        "Il nodo n8n è nella roadmap (#27).",
+    ]
+    problems = docs_sync.dropped_problems("a.md", lines, {27})
+    assert problems == [
+        "a.md:1: #27 is dropped in roadmap/roadmap.yaml, not planned",
+        "a.md:4: #27 is dropped in roadmap/roadmap.yaml, not planned",
+    ]
+    # Project pages are checked too, not only the public pages.
+    write(
+        tmp_path,
+        {
+            "README.md": "x\n",
+            "README.it.md": "x\n",
+            "docs/en/project/vision.md": "Excel export is planned (#27).\n",
+        },
+    )
+    monkeypatch.setattr(docs_sync, "ROOT", tmp_path)
+    monkeypatch.setattr(docs_sync, "dropped_tasks", lambda: {27})
+    assert docs_sync.claims() == 1
+    assert "docs/en/project/vision.md:1: #27 is dropped" in capsys.readouterr().out
 
 
 SPEC = "[SPEC-0010](https://example.org/specs/0010-timeline-and-series/spec.md#sources)"

@@ -1,6 +1,6 @@
 ---
 source: methods/tv-limited-horizon.md
-source_hash: eb87b6a8f38a
+source_hash: e1221309210f
 ---
 # Valore terminale con orizzonte finito (`tv.limited_horizon`)
 
@@ -13,7 +13,14 @@ degli n flussi è il flusso moltiplicato per il fattore di rendita di
 [`tvm.annuity`](tvm-annuity.md); si riutilizza solo il fattore, quindi non si calcola alcun
 valore in N + n.
 
-Versione del metodo: 2. La versione 2 modifica il contratto, non i numeri: `null` è letto come
+Versione del metodo: 3. La versione 3 calcola il valore dei flussi, il fattore di rendita, il
+fattore di sconto e il valore residuo in N ciascuno come un'unica espressione degli input, in
+modo esatto, arrotondata una sola volta; il valore residuo è diviso per il suo fattore di
+capitalizzazione $(1 + r)^n$. La somma diretta usata in prossimità di $r = g$ è eliminata, la
+potenza all'interno del fattore di rendita e il passaggio "Discount factor from N + n to N"
+mostrano ora lo stesso valore, e i risultati possono variare nelle ultime cifre, verso il valore
+esatto. Un valore oltre l'intervallo dei decimali indica gli input da modificare. La versione 2
+modifica il contratto, non i numeri: `null` è letto come
 non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
 input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione
 dalla 0.1.0-alpha.1](../reference/migration.md).
@@ -89,18 +96,28 @@ assert long.terminal_value == Decimal("1000")
 | `FM-E001` | La crescita è pari o inferiore a −100%, oppure un campo manca o è sconosciuto |
 | `FM-E003` | Il tasso è pari o inferiore a −100%; il messaggio indica `/rate` |
 | `FM-E018` | `periods` è fuori dall'intervallo da 1 a 10.000 (lo stesso codice per entrambi gli estremi) |
-| `FM-E008` | Overflow aritmetico (input molto lontani da un intervallo realistico) |
+| `FM-E008` | Un valore oltre l'intervallo dei decimali, circa $7{,}9 \times 10^{28}$: su `/periods`, con `reason` `range`, il limite in `expected` e un `fix` che indica i campi; `pointers` indica gli input forniti che determinano il valore rifiutato (`/rate`, `/growth`, `/flow` per il valore dei flussi e il fattore di rendita; `/rate` per il fattore di sconto; `/rate`, `/residual_value` per il valore residuo in N; tutti per il valore terminale). Un tasso così grande che $1 + r$ supera l'intervallo dei decimali è segnalato su `/rate` |
 
 ## Precisione
 
-Il valore dei flussi usa il fattore di rendita di [`tvm.annuity`](tvm-annuity.md) moltiplicato
-per il flusso; il valore residuo usa un fattore di sconto. Rispetto a una somma termine per
-termine a 50 cifre, i casi di riferimento coincidono a $10^{-22}$, compreso un flusso di $10^9$
-su 600 periodi. È accettato ogni n da 1 a 10.000: non si calcola alcun valore in N + n, quindi
-gli orizzonti lunghi restano entro l'intervallo del tipo decimale. Quando
-$((1 + g)/(1 + r))^n$ scende sotto la precisione del tipo decimale (circa $10^{-28}$), è
-considerato pari a 0, il suo limite, e un passaggio di explain lo dichiara; il valore coincide
-allora con la rendita perpetua entro quella precisione.
+Il valore dei flussi è il flusso moltiplicato per il fattore di rendita esatto di
+[`tvm.annuity`](tvm-annuity.md), arrotondato una sola volta; il fattore di rendita, il fattore di
+sconto $(1 + r)^{-n}$ e il valore residuo in N, $RV / (1 + r)^n$, sono ciascuno il valore
+correttamente arrotondato della propria espressione, al massimo mezza unità dell'ultima cifra dal
+valore esatto, a ogni distanza tra $r$ e $g$
+([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)). Il
+valore terminale è la somma dei due valori mostrati. Rispetto a una somma termine per termine a 50
+cifre su 1.080 output con seme fisso, con tassi negativi e con $\lvert r - g \rvert$ da $10^{-9}$
+in su, la differenza relativa massima è $1{,}0 \times 10^{-28}$; i casi di riferimento coincidono
+a $10^{-22}$, compreso un flusso di $10^9$ su 600 periodi.
+
+È accettato ogni n da 1 a 10.000: non si calcola alcun valore in N + n, quindi gli orizzonti
+lunghi restano entro l'intervallo del tipo decimale. Quando $((1 + g)/(1 + r))^n$ scende sotto
+la precisione del tipo decimale, il suo passaggio mostra 0 e lo dichiara, e il fattore è
+calcolato dalla potenza esatta. Una grandezza usata in due punti ha un solo valore: con $g = 0$,
+la potenza $(1 + r)^{-n}$ all'interno del fattore di rendita e il passaggio "Discount factor
+from N + n to N" coincidono; all'1% su 6.600 periodi entrambi valgono 0, il valore correttamente
+arrotondato di circa $3{,}0 \times 10^{-29}$.
 
 ## Verificato con
 

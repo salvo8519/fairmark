@@ -16,8 +16,9 @@ def convert(
 ) -> Result:
     """Equivalent annual rate under another compounding convention.
 
-    >>> convert("0.12", "monthly", "annual").rate   # (1 + 0.12/12)^12 - 1
-    Decimal('0.1268250301319697...')
+    Examples:
+        >>> convert("0.12", "monthly", "annual").rate   # (1 + 0.12/12)^12 - 1
+        Decimal('0.1268250301319697...')
     """
     return run(
         "rates.convert", {"rate": rate, "from": from_, "to": to}, number_format=number_format

@@ -328,6 +328,22 @@ terms:
   not given (input field): non fornito
   # ADR 0011: the analyst document of each release (RELEASE_NOTES.md, RELEASE_NOTES.it.md)
   release notes: note di rilascio
+  # SPEC-0015 (ADR 0019): precision of computed values (docs/en/concepts/determinism.md).
+  # "Correctly rounded" is the term of numerical analysis (IEEE 754, "arrotondamento corretto");
+  # "fattore di capitalizzazione" and "fattore di rendita" are the terms of Italian financial
+  # mathematics for (1 + i)^n and for the annuity factor.
+  building block (ADR 0019): blocco di calcolo condiviso (building block)
+  correctly rounded value: valore correttamente arrotondato
+  compounding factor: fattore di capitalizzazione
+  annuity factor: fattore di rendita
+  cumulative growth (explain of a curve): crescita cumulata
+  last digit: ultima cifra
+  decimal range: intervallo dei decimali
+  decimal precision: precisione dei decimali
+  reason code (not_computed): codice di motivo
+  seeded sample: campione con seme fisso
+  working width (series): ampiezza di lavoro
+  iterate (solver): iterata
 keep_in_english:
   - Fairmark
   # SPEC-0001: Italian equivalent "to verify" (no verified source); kept in English

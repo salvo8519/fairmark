@@ -1,0 +1,16 @@
+# SPEC-0015 R11, AC13 (issue #302 item 2): the result fits the decimal range, about
+# 3.3 × 10^24 against a largest decimal of about 7.9 × 10^28, while an intermediate product
+# does not. Before SPEC-0015: FM-E008, "arithmetic overflow while computing multiplication",
+# for every number of periods from 6,544 to 6,686.
+# Tolerance: the bound of R12, 10^-22 of the value, is about 332 here. One unit is asserted:
+# the value has 25 integer digits, so a decimal holds it with 3 to 4 decimal places.
+method: tvm.future_value
+description: "Payments of 0.000001 at 1% over 6,600 periods, ordinary: the value, about 3.3 × 10^24, is returned although an intermediate product exceeds the decimal range"
+source: >
+  Independent 50-digit reference, scripts/reference_loans.py (future_value, closed form
+  PMT × ((1 + r)^n − 1) / r in Python decimal; printed by `python scripts/reference_loans.py`),
+  confirmed by the payment-by-payment sum of growing_annuity in the same script.
+input: { payment: "0.000001", rate: "0.01", periods: 6600, timing: "ordinary" }
+expect:
+  future_value: "3319456375082361652450114.6327105306255768065948966"
+tolerance: "1"

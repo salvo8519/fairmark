@@ -8,12 +8,13 @@ use serde::{Deserialize, Serialize};
 use super::{
     check_growth_cap, checked, domain, on, rate_convention, Checked, GrowthCapCheck, NOT_DISCOUNTED,
 };
-use crate::error::{FairmarkError, Result};
+use crate::error::{self, FairmarkError, Result};
 use crate::explain::Explain;
 use crate::method::Method;
-use crate::num::{add, mul, one_plus, text};
-use crate::rates;
-use crate::tvm::{annuity_factor, AnnuityTiming, MAX_PERIODS};
+use crate::num::{add, text};
+use crate::present_value::{self as shared, CompoundingFactor};
+use crate::rates::BuildingBlocks;
+use crate::tvm::{annuity_factor, annuity_present_value, AnnuityTiming, MAX_PERIODS};
 
 /// Input of `tv.limited_horizon`.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -84,7 +85,8 @@ pub struct LimitedHorizonOutput {
     pub flows_value: Decimal,
     /// Value at N of a first flow of 1 (the annuity factor shared with `tvm.annuity`).
     pub annuity_factor: Decimal,
-    /// (1 + r)^−n, the factor that brings the residual value from N + n to N.
+    /// (1 + r)^−n, the factor that brings the residual value from N + n to N: the present
+    /// value of 1, rounded once from the exact power.
     pub discount_factor: Decimal,
     /// Residual value brought to N, in currency units.
     pub residual_value_discounted: Decimal,
@@ -119,27 +121,56 @@ pub(crate) fn check(input: &LimitedHorizonInput) -> Checked {
     checked(errors)
 }
 
-/// TV_N = flow × annuity factor(r, g, n) + RV × (1 + r)^−n.
+/// The inputs given that set the size of an output of `tv.limited_horizon`, for the report
+/// of a value beyond the decimal range (SPEC-0015 R13): the rate, the growth when given (a
+/// default is never named, ADR 0014 G5), the flow for the value of the flows, the residual
+/// value when given for the residual value brought to N; the terminal value depends on all of
+/// them.
+fn size_inputs(input: &LimitedHorizonInput, flows: bool, residual: bool) -> Vec<&'static str> {
+    let mut inputs = vec!["/rate"];
+    if flows {
+        if input.growth.is_some() {
+            inputs.push("/growth");
+        }
+        inputs.push("/flow");
+    }
+    if residual && input.residual_value.is_some() {
+        inputs.push("/residual_value");
+    }
+    inputs
+}
+
+/// TV_N = flow × annuity factor(r, g, n) + RV / (1 + r)^n.
+///
+/// Every output is one expression of the inputs, computed exactly and rounded once by the
+/// shared function (SPEC-0015 R5, R11, R12): the value of the flows is the flow times the
+/// exact annuity factor, the residual value is divided by its compounding factor, and the
+/// discount factor is the present value of 1 of that factor, the same number as the power
+/// inside the annuity factor at growth 0 (R8). An output beyond the decimal range is
+/// `FM-E008` at `/periods` naming the inputs that set its size (R13).
 pub fn limited_horizon(input: &LimitedHorizonInput) -> Result<(LimitedHorizonOutput, Explain)> {
     check(input).map_err(super::into_error)?;
     let (cf, r, n) = (input.flow, input.rate, input.periods);
+    let g = input.growth.unwrap_or_default();
+    let beyond = |flows: bool, residual: bool| {
+        move |e: FairmarkError| match e {
+            FairmarkError::Overflow(_) => {
+                error::beyond_range("/periods", &size_inputs(input, flows, residual))
+            }
+            other => other,
+        }
+    };
     // Rate and growth are validated by the annuity factor shared with `tvm.annuity` (R5:
-    // reused). Only the factor is used: no value at N + n is computed, so long horizons do not
-    // leave the decimal range.
-    let (factor, factor_steps) = annuity_factor(
-        r,
-        input.growth.unwrap_or_default(),
-        n,
-        AnnuityTiming::Ordinary,
-    )?;
+    // reused). No value at N + n is computed, so long horizons do not leave the range.
+    let (factor, factor_steps) =
+        annuity_factor(r, g, n, AnnuityTiming::Ordinary).map_err(beyond(true, false))?;
     let mut ex =
-        Explain::new("TV_N = CF_{N+1} × [1 − ((1 + g)/(1 + r))^n] / (r − g) + RV × (1 + r)^−n");
+        Explain::new("TV_N = CF_{N+1} × [1 − ((1 + g)/(1 + r))^n] / (r − g) + RV / (1 + r)^n");
     ex.convention(NOT_DISCOUNTED);
     ex.convention(format!(
         "flows at the end of periods N + 1 to N + {n} ({n} periods, explicit), then the \
         residual value"
     ));
-    let g = input.growth.unwrap_or_default();
     ex.convention(match input.growth {
         Some(g) => format!("flow grows by {g} per period (given)", g = text(g)),
         None => "flow grows by 0 per period (default: constant flow)".to_owned(),
@@ -151,38 +182,37 @@ pub fn limited_horizon(input: &LimitedHorizonInput) -> Result<(LimitedHorizonOut
     });
     rate_convention(&mut ex, r);
     ex.steps.extend(factor_steps);
-    let flows = mul(cf, factor)?;
-    ex.step(
-        "Value at N of the flows N + 1 to N + n",
-        format!("{cf} × {factor}", cf = text(cf), factor = text(factor)),
-        flows,
-    );
-    let df = rates::inverse_pow(one_plus(r)?, Decimal::from(n))?;
-    ex.step(
-        "Discount factor from N + n to N",
-        format!("(1 + {r})^−{n}", r = text(r)),
-        df,
-    );
-    let rv_n = mul(rv, df)?;
-    ex.step(
-        "Residual value at N",
-        format!("{rv} × {df}", rv = text(rv), df = text(df)),
-        rv_n,
-    );
-    let tv = add(flows, rv_n)?;
+    let flows = annuity_present_value(cf, r, g, n, AnnuityTiming::Ordinary)?
+        .ok_or_else(|| error::beyond_range("/periods", &size_inputs(input, true, false)))?;
+    shared::step(&mut ex, "Value at N of the flows N + 1 to N + n", &flows);
+    let horizon = CompoundingFactor::periodic(r, Decimal::from(n))?;
+    let df = shared::discount_factor(&horizon).map_err(beyond(false, false))?;
+    shared::step(&mut ex, "Discount factor from N + n to N", &df);
+    let rv_n = shared::present_value(rv, &horizon).map_err(beyond(false, true))?;
+    shared::step(&mut ex, "Residual value at N", &rv_n);
+    let tv = add(flows.value, rv_n.value).map_err(beyond(true, true))?;
     ex.step(
         "Terminal value at N",
-        format!("{flows} + {rv_n}", flows = text(flows), rv_n = text(rv_n)),
+        format!(
+            "{flows} + {rv_n}",
+            flows = text(flows.value),
+            rv_n = text(rv_n.value)
+        ),
         tv,
     );
+    BuildingBlocks {
+        exact: true,
+        series: false,
+    }
+    .report(&mut ex);
     let cap = check_growth_cap(&mut ex, "growth", g, input.growth_cap);
     Ok((
         LimitedHorizonOutput {
             terminal_value: tv,
-            flows_value: flows,
+            flows_value: flows.value,
             annuity_factor: factor,
-            discount_factor: df,
-            residual_value_discounted: rv_n,
+            discount_factor: df.value,
+            residual_value_discounted: rv_n.value,
             growth_cap: cap,
         },
         ex,
@@ -199,7 +229,9 @@ impl Method for LimitedHorizon {
         "Terminal value at the horizon N of a flow lasting n more periods, constant or growing, \
         plus a residual value at N + n (Italian practice); reuses the annuity factor of \
         tvm.annuity.";
-    const VERSION: &'static str = "2";
+    // Version 3 (SPEC-0015 R5, R8, R11 to R13): every output is one expression rounded once
+    // by the shared function; the residual value is divided by its compounding factor.
+    const VERSION: &'static str = "3";
     type Input = LimitedHorizonInput;
     type Output = LimitedHorizonOutput;
 

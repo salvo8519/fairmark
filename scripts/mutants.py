@@ -13,9 +13,12 @@ run or shard. This script reads their `outcomes.json` files and:
         mutant (stale entries: the mutant is now caught, unviable or gone; only meaningful on a run
         of the whole core); with --stale-in FILE ... the same, limited to entries of those files
         (a run that tested every mutant of them)
-    python scripts/mutants.py check-slices
-        validate tests/mutants/budget.toml: the budgets, and the weekly slices cover every source
-        file of the core exactly once
+    python scripts/mutants.py check-slices [--list FILE] [--require-cargo-mutants] [--table]
+        validate tests/mutants/budget.toml: the budgets, the weekly slices cover every source
+        file of the core exactly once, and every slice (or part) fits the shards of the weekly
+        budget, counted from `cargo mutants --list` (run here, or read from FILE); without
+        cargo-mutants the capacity is skipped with a message, or fails with
+        --require-cargo-mutants (CI)
     python scripts/mutants.py slice [--date YYYY-MM-DD | --index N]
         the slice of the weekly rotation for a date (default today, UTC) or by index
     python scripts/mutants.py plan --kind pr|weekly --list FILE [--part K/M]
@@ -43,6 +46,8 @@ import datetime as dt
 import json
 import math
 import re
+import shutil
+import subprocess
 import sys
 import tomllib
 from collections import Counter
@@ -54,7 +59,19 @@ from _common import ROOT
 
 EXCLUSIONS = ROOT / "tests" / "mutants" / "equivalent.toml"
 BUDGET = ROOT / "tests" / "mutants" / "budget.toml"
+# The pinned cargo-mutants (CI installs this version; docs/en/project/mutation-testing.md).
+CARGO_MUTANTS_VERSION = "27.1.0"
+CARGO_MUTANTS = (
+    "cargo",
+    "mutants",
+    "--package",
+    "fairmark-core",
+    "--no-shuffle",
+    "--colors",
+    "never",
+)
 CORE_SRC = "crates/fairmark-core/src/"
+SRC = ROOT / CORE_SRC
 # The weeks of the rotation are counted from this Monday (ISO weeks, Monday to Sunday, UTC).
 EPOCH_MONDAY = dt.date(1970, 1, 5)
 # Exit status of `timeout` when it stopped cargo-mutants at the end of the time budget (SIGINT),
@@ -427,7 +444,7 @@ class Slice:
 
     def paths(self, src: Path | None = None) -> list[str]:
         """The source files of the slice, relative to the repository root, sorted."""
-        src = src or ROOT / CORE_SRC
+        src = src or SRC
         found = {p for glob in self.files for p in src.glob(glob) if p.suffix == ".rs"}
         return sorted(CORE_SRC + p.relative_to(src).as_posix() for p in found)
 
@@ -481,7 +498,7 @@ def load_slices(path: Path | None = None) -> list[Slice]:
 def budget_problems(path: Path | None = None, src: Path | None = None) -> list[str]:
     """Problems of the budget file: missing or invalid values, and files of the core that are
     in no slice or in more than one."""
-    src = src or ROOT / CORE_SRC
+    src = src or SRC
     data = read_budget_file(path)
     problems: list[str] = []
     unknown = set(data) - {"estimate", "pr", "weekly", "slice"}
@@ -569,13 +586,122 @@ def github_output(path: str | None, values: dict[str, Any]) -> None:
         f.writelines(lines)
 
 
-def check_slices(_: argparse.Namespace) -> int:
+def count_mutants(names: list[str], src: Path | None = None) -> dict[str, int]:
+    """Mutants per source file of the core, from the names of `cargo mutants --list`; a file
+    without mutants counts 0."""
+    src = src or SRC
+    per_file = Counter(name.split(":", 1)[0] for name in names)
+    files = sorted(CORE_SRC + p.relative_to(src).as_posix() for p in src.rglob("*.rs"))
+    unknown = sorted(set(per_file) - set(files))
+    if unknown:
+        raise SystemExit(f"Mutants listed outside the source files of the core: {unknown}")
+    return {f: per_file[f] for f in files}
+
+
+def cargo_mutants_version() -> str | None:
+    """The version of the installed cargo-mutants, or None when it is not installed."""
+    if shutil.which("cargo-mutants") is None:
+        return None
+    out = subprocess.run(
+        ["cargo", "mutants", "--version"], cwd=ROOT, check=True, capture_output=True, text=True
+    ).stdout
+    return out.split()[-1] if out.split() else "unknown"
+
+
+def list_mutants() -> list[str]:
+    """The mutants of the whole core, as the plan of the weekly run lists them."""
+    out = subprocess.run(
+        [*CARGO_MUTANTS, "--list"], cwd=ROOT, check=True, capture_output=True, text=True
+    ).stdout
+    return [line for line in ANSI.sub("", out).splitlines() if line.strip()]
+
+
+@dataclass(frozen=True)
+class SliceFit:
+    """The size of one slice (or part) of the rotation against the weekly budget."""
+
+    slice: Slice
+    mutants: int
+    shards: int
+
+
+def slice_fits(
+    counts: dict[str, int], path: Path | None = None, src: Path | None = None
+) -> list[SliceFit]:
+    """Mutants and weekly shards of each slice of the rotation, parts expanded, as the plan of
+    the weekly run computes them: part k of m (from 1) holds the positions p of the list of
+    the slice with p mod m = k - 1."""
+    budget = load_budget("weekly", path)
+    out = []
+    for s in load_slices(path):
+        n = sum(counts.get(f, 0) for f in s.paths(src))
+        mutants = (n - s.part + s.parts) // s.parts
+        out.append(SliceFit(s, mutants, math.ceil(mutants / budget.per_shard)))
+    return out
+
+
+def fit_problems(fits: list[SliceFit], budget: Budget) -> list[str]:
+    """One problem per slice or part that needs more weekly shards than the budget allows."""
+    problems = []
+    for f in fits:
+        if f.shards > budget.max_shards:
+            capacity = budget.per_shard * budget.max_shards
+            problems.append(
+                f"slice {f.slice.label!r}: {f.mutants} mutants need {f.shards} shards of "
+                f"{budget.per_shard} ({budget.run_minutes} minutes each at "
+                f"{budget.seconds_per_mutant} s a mutant), more than the {budget.max_shards} of "
+                f"the weekly budget ({capacity} mutants): raise its parts or move files to "
+                "another slice"
+            )
+    return problems
+
+
+def check_slices(args: argparse.Namespace) -> int:
     problems = budget_problems()
     if problems:
         print("\n".join(f"Budget file: {p}" for p in problems), file=sys.stderr)
         return 1
-    slices = load_slices()
-    print(f"Budget file valid: weekly rotation of {len(slices)} slices ({len(slices)} weeks).")
+    if args.list:
+        names, source = listed_names(Path(args.list)), args.list
+    else:
+        version = cargo_mutants_version()
+        if version is None:
+            message = (
+                "cargo-mutants is not installed: the slices cover the core, but whether each fits "
+                "its weekly shards was not checked (install cargo-mutants "
+                f"{CARGO_MUTANTS_VERSION}; CI checks it on every pull request)."
+            )
+            if args.require_cargo_mutants:
+                print(message, file=sys.stderr)
+                return 1
+            print(message)
+            return 0
+        if version != CARGO_MUTANTS_VERSION:
+            mismatch = (
+                f"cargo-mutants {version} is installed, but the pinned version is "
+                f"{CARGO_MUTANTS_VERSION}: another version may count mutants differently from CI."
+            )
+            if args.require_cargo_mutants:
+                print(mismatch, file=sys.stderr)
+                return 1
+            print(f"Note: {mismatch}")
+        names, source = list_mutants(), f"cargo-mutants {version}"
+    budget = load_budget("weekly")
+    fits = slice_fits(count_mutants(names))
+    if args.table:
+        print("| Slice | Mutants | Shards |\n| --- | --- | --- |")
+        print("\n".join(f"| {f.slice.label} | {f.mutants} | {f.shards} |" for f in fits))
+    problems = fit_problems(fits, budget)
+    if problems:
+        print("\n".join(f"Budget file: {p}" for p in problems), file=sys.stderr)
+        return 1
+    widest = max(fits, key=lambda f: f.mutants)
+    print(
+        f"Budget file valid: weekly rotation of {len(fits)} slices ({len(fits)} weeks); "
+        f"{len(names)} mutants ({source}); every slice fits {budget.max_shards} shards of "
+        f"{budget.per_shard} mutants, the widest is {widest.slice.label!r} with "
+        f"{widest.mutants} mutants in {widest.shards} shards."
+    )
     return 0
 
 
@@ -847,9 +973,15 @@ def main(argv: list[str] | None = None) -> int:
     )
     s.add_argument("--title", default="Mutation testing of fairmark-core")
     s.set_defaults(func=summary)
-    sub.add_parser("check-slices", help="validate the budget and the weekly slices").set_defaults(
-        func=check_slices
+    cs = sub.add_parser("check-slices", help="validate the budget and the weekly slices")
+    cs.add_argument("--list", help="output of `cargo mutants --list` (default: run it)")
+    cs.add_argument(
+        "--require-cargo-mutants",
+        action="store_true",
+        help="fail when cargo-mutants is not installed (CI), instead of skipping the capacity",
     )
+    cs.add_argument("--table", action="store_true", help="print the mutants and shards per slice")
+    cs.set_defaults(func=check_slices)
     sl = sub.add_parser("slice", help="the slice of the weekly rotation for a date or an index")
     sl.add_argument("--date", help="YYYY-MM-DD (default: today, UTC)")
     sl.add_argument("--index", type=int, help="the slice by its position in the rotation")

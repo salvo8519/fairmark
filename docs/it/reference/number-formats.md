@@ -1,8 +1,10 @@
 ---
 source: reference/number-formats.md
-source_hash: 8435b425e7ef
+source_hash: c0b62b9a5bd9
 ---
 # Formati numerici
+
+--8<-- "docs/_includes/development-version.it.md"
 
 Fairmark legge ogni decimale di un input come stringa in un solo formato numerico, così un
 valore non è mai interpretato per supposizione. Il formato è un'opzione di esecuzione,

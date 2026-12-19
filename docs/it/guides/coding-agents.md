@@ -1,10 +1,15 @@
 ---
 source: guides/coding-agents.md
-source_hash: 2b6c4a01f671
+source_hash: e86d31410e88
 ---
 # Claude Code, Codex e altri agenti di sviluppo
 
 Gli agenti di sviluppo lavorano al meglio con una CLI e una skill che spiega come usarla.
+
+La riga di comando `fairmark` si installa con Cargo, `cargo install fairmark-cli --locked` con
+la versione della release (vedi [Riga di comando](cli.md#installare-la-riga-di-comando)); il
+pacchetto Python non la include. Senza Cargo, l'agente può usare il pacchetto Python o il
+[server MCP](mcp.md), che eseguono lo stesso motore.
 
 ## Installa la skill
 
