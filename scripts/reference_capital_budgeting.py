@@ -34,8 +34,9 @@ from collections.abc import Callable, Mapping
 from datetime import date
 from decimal import Context, localcontext
 from decimal import Decimal as D
+from fractions import Fraction
 from functools import wraps
-from itertools import pairwise
+from itertools import accumulate, pairwise
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -99,15 +100,33 @@ def cumulative(values: list[D]) -> list[D]:
 @at_50_digits
 def recovery(values: list[D], interpolation: str) -> tuple[D | None, int | None]:
     """The payback period of R1 on `values` (flows or present values) and the first later
-    period whose cumulative value is below zero (R5); `(None, None)` when not recovered (R3)."""
-    cum = cumulative(values)
+    period whose cumulative value is below zero (R5); `(None, None)` when not recovered (R3).
+    The signs and the interpolation are taken on exact fractions, so a cumulative value of
+    exactly zero is zero (R1, R20); the period is written at 50 digits."""
+    return recovery_exact([Fraction(v) for v in values], interpolation)
+
+
+@at_50_digits
+def recovery_exact(exact: list[Fraction], interpolation: str) -> tuple[D | None, int | None]:
+    """[`recovery`] on exact values."""
+    cum = list(accumulate(exact))
     first_negative = next(i for i, c in enumerate(cum) if c < 0)
     k = next((i for i in range(first_negative + 1, len(cum)) if cum[i] >= 0), None)
     if k is None:
         return None, None
-    period = D(k) if interpolation == "whole_period" else (k - 1) + (-cum[k - 1]) / values[k]
+    if interpolation == "whole_period":
+        period = D(k)
+    else:
+        fraction = (k - 1) + (-cum[k - 1]) / exact[k]
+        period = D(fraction.numerator) / D(fraction.denominator)
     again = next((j for j in range(k + 1, len(cum)) if cum[j] < 0), None)
     return period, again
+
+
+def exact_present_values(rate: D, flows: list[D]) -> list[Fraction]:
+    """CF_t / (1 + r)^t as exact fractions."""
+    base = 1 + Fraction(rate)
+    return [Fraction(cf) / base**t for t, cf in enumerate(flows)]
 
 
 @at_50_digits
@@ -131,7 +150,8 @@ def payback(inp: Mapping[str, Any]) -> dict[str, D]:
         for i, (pv, c) in enumerate(zip(pvs, cumulative(pvs), strict=True)):
             out[f"/present_values/{i}"] = pv
             out[f"/cumulative_present_values/{i}"] = c
-        period, again = recovery(pvs, inp["interpolation"])
+        exact = exact_present_values(_d(inp["rate"]), flows)
+        period, again = recovery_exact(exact, inp["interpolation"])
         if period is not None:
             out["/discounted_payback_period"] = period
         if again is not None:

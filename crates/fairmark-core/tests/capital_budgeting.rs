@@ -1345,3 +1345,64 @@ fn n11_netting_writes_a_subtraction() {
         "-100 − 40"
     );
 }
+
+/// Audit D1 (R1, R20): the recovery is decided on the exact cumulative present value, so an
+/// exact break-even is recovered at its period, never null or one period late; the values shown
+/// stay rounded once each.
+#[test]
+fn d1_an_exact_break_even_is_recovered_at_its_period() {
+    for (flows, rate, interpolation, period) in [
+        (json!(["-1", "0.5", "0.75", "1.125"]), "0.5", "linear", 3),
+        (
+            json!(["-1", "0.5", "0.75", "1.125", "1"]),
+            "0.5",
+            "whole_period",
+            3,
+        ),
+        (json!(["-1000", "141.3", "1054.57"]), "0.10", "linear", 2),
+    ] {
+        let out = ok(
+            "tvm.payback",
+            &json!({"cash_flows": flows, "rate": rate, "interpolation": interpolation}),
+        );
+        let v = &out["value"];
+        assert_eq!(v["discounted_recovered"], true, "{flows}");
+        assert_eq!(
+            d(&v["discounted_payback_period"]),
+            Decimal::from(period),
+            "{flows}"
+        );
+        assert_eq!(v["discounted_cumulative_negative_again"], false, "{flows}");
+        assert!(
+            has_convention(&out, "exact cumulative present value"),
+            "{flows}"
+        );
+    }
+}
+
+/// Audit D2: the one-unit difference between the NPV and PV(1..n) − I_0 names its digit.
+#[test]
+fn d2_the_pi_convention_names_the_digit() {
+    let out = ok(
+        "tvm.profitability_index",
+        &json!({"rate": "0.1", "cash_flows": ["-1000", "300", "400"]}),
+    );
+    assert!(has_convention(
+        &out,
+        "by at most one unit in the last digit of PV_(1..n)"
+    ));
+}
+
+/// Audit D3: the starting point of the acquisition IRR is fixed, not a default.
+#[test]
+fn d3_the_starting_point_of_the_acquisition_irr_is_fixed() {
+    let out = ok(
+        "dcf.fcff",
+        &with_price(dcf_base(), "1400", Some("enterprise")),
+    );
+    assert!(has_convention(&out, "Newton starting point: 0.1 (fixed)"));
+    assert!(!has_convention(
+        &out,
+        "Newton starting point: 0.1 (default)"
+    ));
+}
