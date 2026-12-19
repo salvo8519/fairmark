@@ -1,0 +1,25 @@
+{
+  "current": "3",
+  "format": 1,
+  "versions": {
+    "1": {
+      "file": "dcf.free_cash_flows/v1.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "sha256": "0617268786f8a6f1bcffbf2f2952fa02c4fa666a7f907f1ca397a254431b1a06"
+    },
+    "2": {
+      "file": "dcf.free_cash_flows/v2.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "output_file": "dcf.free_cash_flows/v2.output.json",
+      "output_sha256": "26816bbbb1d0b1cea4635e29ccde7addd165d95c7b7bdd5ede3c3934a26265fe",
+      "sha256": "98b068de36ea309471af0e4cdb8dce28deb5b952ccdd71a9d81688b428a1341b"
+    },
+    "3": {
+      "file": "dcf.free_cash_flows/v3.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "dcf.free_cash_flows/v3.output.json",
+      "output_sha256": "a2f40f492ec7f573be7b78f6aca27a2d15a77df893911e31274245872316b90d",
+      "sha256": "3231ba0db8b2d4a15b4f9cb17aeb6519c77ef86ed5313cd080aa372736676ca1"
+    }
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "current": "4",
+  "format": 1,
+  "versions": {
+    "1": {
+      "file": "ratios.covenants/v1.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "sha256": "28e7e3eda8073f3b693143ad3c6da07629c054560a61736ba3e2a886a4b7adf4"
+    },
+    "2": {
+      "file": "ratios.covenants/v2.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "output_file": "ratios.covenants/v2.output.json",
+      "output_sha256": "abe33e5a824481de662548ccb9842ae8e31e5c5cf4416d1b59df3a9c24fe69b0",
+      "sha256": "ca0d866e9d9958b0b64aea16713512b29cb7a2eb97d16b8bb0bc9668f2629602"
+    },
+    "3": {
+      "file": "ratios.covenants/v3.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "output_file": "ratios.covenants/v3.output.json",
+      "output_sha256": "259e093a10a49ff7ff814fcb985d3e942eacc5a0538c8d0030c8ed810f3c1357",
+      "sha256": "fdc79bb2e62d580a22245f1f9ccdb7e3b94c89d175eb1e8bba1644420c67d08f"
+    },
+    "4": {
+      "file": "ratios.covenants/v4.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "ratios.covenants/v4.output.json",
+      "output_sha256": "de5d6c0ce75faa02b7a201e4339af519ab138265fe2ba525fb870a99b1c6fa95",
+      "sha256": "74e59270f74e87c5ff2a3d5bd9c0ec2df5266acdc07a9aa8b7dfafc36afce0d9"
+    }
+  }
+}

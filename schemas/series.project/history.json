@@ -1,0 +1,27 @@
+{
+  "current": "3",
+  "format": 1,
+  "versions": {
+    "1": {
+      "file": "series.project/v1.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "output_file": "series.project/v1.output.json",
+      "output_sha256": "2731a79d77ae840070d99c6ad8b9f84a6ae9718c09df26ed5812ba4527afbbb2",
+      "sha256": "4be04f388b60ed097fb5c5aff7f4be909f24b27e6ec00d63b3418d5a8e1e2b09"
+    },
+    "2": {
+      "file": "series.project/v2.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "series.project/v2.output.json",
+      "output_sha256": "f30f555ad89d4a6ba659ccb724d4adc13afe1bf5b793caf867de784de9f9dea9",
+      "sha256": "9640660f44fa18a6e1cafdfb8e6556644881252bd254f5d528580dd9493065b0"
+    },
+    "3": {
+      "file": "series.project/v3.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "series.project/v3.output.json",
+      "output_sha256": "a4859e3c75229282095751491c2ddc814b9f4fb2b41f848f484d0f62b5deaa07",
+      "sha256": "8149eaafeb632957abc7628de8ed3bd4652d809b7af2c07bb7d2be71356bd03f"
+    }
+  }
+}

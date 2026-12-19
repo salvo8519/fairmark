@@ -1,4 +1,4 @@
-"""Rules of the versioned schema snapshots (scripts/schema_snapshots.py, ADR 0009)."""
+"""Rules of the versioned schema snapshots (scripts/schema_snapshots.py, ADR 0009, ADR 0020)."""
 
 from __future__ import annotations
 
@@ -22,11 +22,11 @@ sys.modules[_spec.name] = snap
 _spec.loader.exec_module(snap)
 
 
-INDEX = json.loads((ROOT / "schemas/index.json").read_text(encoding="utf-8"))
+INDEX = snap.schema_history()
 
 
 def current_file(method: str, *, output: bool = False) -> str:
-    """The snapshot of the current version of a method, as the committed index names it.
+    """The snapshot of the current version of a method, as the committed history names it.
 
     Tests that edit "the current version" read it here, so a version bump does not move them
     onto an earlier, frozen version.
@@ -47,7 +47,6 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path]:
     shutil.copytree(ROOT / "schemas", base)
     shutil.copytree(ROOT / "schemas", head)
     monkeypatch.setattr(snap, "SCHEMAS", head)
-    monkeypatch.setattr(snap, "INDEX", head / "index.json")
     return base, head
 
 
@@ -55,6 +54,17 @@ def edit(path: Path, change: Any) -> None:
     data = json.loads(path.read_text(encoding="utf-8"))
     change(data)
     path.write_text(snap.dump(data), encoding="utf-8", newline="\n")
+
+
+def edit_history(root: Path, change: Any) -> None:
+    """Change the assembled history of `root` and write it back as its manifests."""
+    history = snap.schema_history(root)
+    change(history)
+    snap.write_history(history, root)
+
+
+def copy_history(source: Path, target: Path) -> None:
+    snap.write_history(snap.schema_history(source), target)
 
 
 def test_committed_snapshots_are_current() -> None:
@@ -98,8 +108,7 @@ def test_a_new_optional_field_in_the_current_version_is_additive(
 
 
 def test_every_snapshot_names_its_method_and_version() -> None:
-    index = json.loads((ROOT / "schemas/index.json").read_text(encoding="utf-8"))
-    for method, entry in index["methods"].items():
+    for method, entry in INDEX["methods"].items():
         for version, record in entry["versions"].items():
             data = json.loads((ROOT / "schemas" / record["file"]).read_text(encoding="utf-8"))
             assert data["$id"] == f"urn:fairmark:schema:{method}:v{version}"
@@ -153,8 +162,8 @@ def test_new_constraints_are_breaking(key: str, value: Any) -> None:
 
 def test_introduced_in_is_stamped_only_with_a_release(repo: tuple[Path, Path]) -> None:
     base, head = repo
-    edit(
-        head / "index.json",
+    edit_history(
+        head,
         lambda d: d["methods"]["tvm.irr"]["versions"]["1"].__setitem__("introduced_in", "soon"),
     )
     assert snap.diff_against(base) == 4
@@ -183,24 +192,25 @@ def test_a_current_version_cannot_go_back(
     engine = snap.current()
     engine["tvm.npv"] = ("1", (head / "tvm.npv/v1.json").read_text(encoding="utf-8"), "{}\n")
     monkeypatch.setattr(snap, "current", lambda: engine)
-    edit(head / "index.json", lambda d: d["methods"]["tvm.npv"].__setitem__("current", "1"))
+    edit_history(head, lambda d: d["methods"]["tvm.npv"].__setitem__("current", "1"))
     assert snap.diff_against(base) == 4
     # Generating snapshots from such an engine is refused too, before anything is written.
-    shutil.copy(base / "index.json", head / "index.json")
+    copy_history(base, head)
     assert snap.write() == 4
-    assert (head / "index.json").read_text(encoding="utf-8") == (base / "index.json").read_text(
+    manifest = "tvm.npv/history.json"
+    assert (head / manifest).read_text(encoding="utf-8") == (base / manifest).read_text(
         encoding="utf-8"
     )
 
 
-def test_a_released_entry_of_the_index_is_immutable(repo: tuple[Path, Path]) -> None:
+def test_a_released_record_of_the_history_is_immutable(repo: tuple[Path, Path]) -> None:
     base, head = repo
     released = lambda d: d["methods"]["tvm.irr"]["versions"]["1"].__setitem__(  # noqa: E731
         "introduced_in", "0.1.0"
     )
-    edit(base / "index.json", released)
-    assert snap.diff_against(base) == 4  # head says "unreleased": the history was altered
-    edit(head / "index.json", released)
+    edit_history(base, released)
+    assert snap.diff_against(base) == 4  # head names another release: the history was altered
+    edit_history(head, released)
     assert snap.diff_against(base) == 0
 
 
@@ -212,11 +222,11 @@ def unreleased(index: dict[str, Any]) -> None:
 
 
 def test_stamping_a_release_is_allowed(repo: tuple[Path, Path]) -> None:
-    # Independent of the committed index: on a release branch it is already stamped.
+    # Independent of the committed history: on a release branch it is already stamped.
     base, head = repo
-    edit(base / "index.json", unreleased)
-    edit(head / "index.json", unreleased)
-    index = json.loads((base / "index.json").read_text(encoding="utf-8"))
+    edit_history(base, unreleased)
+    edit_history(head, unreleased)
+    index = snap.schema_history(base)
     # Every method version, the envelope version (SPEC-0012 R17) and the catalogue version
     # (SPEC-0014 R18).
     assert snap.stamp_release("0.1.0") == sum(
@@ -225,16 +235,16 @@ def test_stamping_a_release_is_allowed(repo: tuple[Path, Path]) -> None:
     assert snap.diff_against(base) == 0
 
 
-def test_a_hash_rewritten_in_the_index_is_refused(repo: tuple[Path, Path]) -> None:
+def test_a_hash_rewritten_in_the_history_is_refused(repo: tuple[Path, Path]) -> None:
     base, head = repo
-    edit(
-        head / "index.json",
+    edit_history(
+        head,
         lambda d: d["methods"]["tvm.irr"]["versions"]["1"].__setitem__("sha256", "0" * 64),
     )
     assert snap.diff_against(base) == 4
 
 
-def test_stray_and_unindexed_files_fail_the_check(repo: tuple[Path, Path]) -> None:
+def test_stray_and_unrecorded_files_fail_the_check(repo: tuple[Path, Path]) -> None:
     _, head = repo
     assert snap.check() == 0
     (head / "tvm.npv/v9.json").write_text("{}\n", encoding="utf-8", newline="\n")
@@ -343,7 +353,7 @@ def test_a_stale_or_unindexed_output_snapshot_fails_the_check(repo: tuple[Path, 
 def test_versions_without_an_output_snapshot_stay_valid(repo: tuple[Path, Path]) -> None:
     base, _ = repo
     # tvm.npv v1 was published before output snapshots existed: it has none, and needs none.
-    index = json.loads((base / "index.json").read_text(encoding="utf-8"))
+    index = snap.schema_history(base)
     assert "output_file" not in index["methods"]["tvm.npv"]["versions"]["1"]
     assert snap.check() == 0
     # A base without any output snapshot (main before #265) compares cleanly.
@@ -353,7 +363,7 @@ def test_versions_without_an_output_snapshot_stay_valid(repo: tuple[Path, Path])
         for record in entry["versions"].values():
             record.pop("output_file", None)
             record.pop("output_sha256", None)
-    (base / "index.json").write_text(snap.dump_index(index), encoding="utf-8", newline="\n")
+    snap.write_history(index, base)
     assert snap.diff_against(base) == 0
 
 
@@ -382,18 +392,18 @@ def test_a_renamed_output_file_is_reported_and_the_input_still_checked(
         record["output_file"] = "tvm.npv/v2.out.json"
         record["sha256"] = "0" * 64  # the input record of the same version, also rewritten
 
-    edit(head / "index.json", rewrite)
+    edit_history(head, rewrite)
     assert snap.diff_against(base) == 4
     out = capsys.readouterr().out
-    assert "tvm.npv/v2.output.json: file name changed in the index" in out
-    assert "tvm.npv/v2.json: hash changed in the index" in out
+    assert "tvm.npv/v2.output.json: file name changed in the history" in out
+    assert "tvm.npv/v2.json: hash changed in the history" in out
 
 
 # ---- SPEC-0012: the envelope snapshot (R17, AC15)
 
 
 def test_the_envelope_has_its_snapshot() -> None:
-    index = snap.load_index(snap.INDEX)
+    index = snap.schema_history()
     entry = index["envelope"]
     assert entry["current"] == ENVELOPE_VERSION == "2"  # SPEC-0014 R30
     record = entry["versions"][ENVELOPE_VERSION]
@@ -437,7 +447,7 @@ def test_an_earlier_envelope_version_is_frozen(repo: tuple[Path, Path]) -> None:
             "sha256": snap.sha256((root / "envelope/v0.json").read_text(encoding="utf-8")),
             "introduced_in": "0.0.1",
         }
-        edit(root / "index.json", lambda d, r=record: d["envelope"]["versions"].__setitem__("0", r))
+        edit_history(root, lambda d, r=record: d["envelope"]["versions"].__setitem__("0", r))
     edit(head / "envelope/v0.json", lambda d: d.__setitem__("description", "rewritten"))
     assert snap.diff_against(base) == 4
 
@@ -463,7 +473,7 @@ def fields(schema: Any) -> set[str]:
 
 def test_no_current_output_schema_holds_a_diagnostic() -> None:
     """AC15: `not_computed`, `checks` and `not_defined` live in the diagnostics only."""
-    index = snap.load_index(snap.INDEX)
+    index = snap.schema_history()
     for method, entry in index["methods"].items():
         record = entry["versions"][entry["current"]]
         schema = json.loads((snap.SCHEMAS / record["output_file"]).read_text(encoding="utf-8"))
@@ -474,7 +484,7 @@ def test_no_current_output_schema_holds_a_diagnostic() -> None:
 
 
 def codes_snapshot(head: Path) -> tuple[str, dict[str, Any]]:
-    index = snap.load_index(head / "index.json")
+    index = snap.schema_history(head)
     version = index["codes"]["current"]
     return version, json.loads((head / f"codes/v{version}.json").read_text(encoding="utf-8"))
 
@@ -513,11 +523,11 @@ def test_a_code_added_to_an_unreleased_catalogue_version_is_additive(
     repo: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     base, head = repo
-    edit(
-        base / "index.json",
+    edit_history(
+        base,
         lambda d: d["codes"]["versions"]["1"].__setitem__("introduced_in", snap.UNRELEASED),
     )
-    shutil.copy(base / "index.json", head / "index.json")
+    copy_history(base, head)
     engine_with_codes(monkeypatch, "1", add_code)
     assert snap.check() == 1
     assert snap.write() == 0
@@ -528,14 +538,14 @@ def test_a_code_added_to_an_unreleased_catalogue_version_is_additive(
 def test_a_code_removed_from_the_catalogue_is_breaking(
     repo: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # The version is unreleased in both copies, whatever the committed index says: once a
+    # The version is unreleased in both copies, whatever the committed history says: once a
     # release stamps it, writing over it is refused before the diff runs.
     base, head = repo
-    edit(
-        base / "index.json",
+    edit_history(
+        base,
         lambda d: d["codes"]["versions"]["1"].__setitem__("introduced_in", snap.UNRELEASED),
     )
-    shutil.copy(base / "index.json", head / "index.json")
+    copy_history(base, head)
     engine_with_codes(monkeypatch, "1", lambda d: d["$defs"]["ErrorCode"]["enum"].remove("FM-E002"))
     assert snap.write() == 0
     assert snap.diff_against(base) == 3
@@ -546,8 +556,8 @@ def test_a_released_catalogue_version_never_changes(
 ) -> None:
     """Decision 3: a new code after a release needs the next catalogue version."""
     base, head = repo
-    edit(base / "index.json", release_codes)
-    edit(head / "index.json", release_codes)
+    edit_history(base, release_codes)
+    edit_history(head, release_codes)
     engine_with_codes(monkeypatch, "1", add_code)
     assert snap.check() == 1
     before = (head / "codes/v1.json").read_text(encoding="utf-8")
@@ -562,5 +572,134 @@ def test_a_released_catalogue_version_never_changes(
     assert snap.write() == 0
     assert snap.check() == 0
     assert (head / "codes/v1.json").read_text(encoding="utf-8") == before
-    assert snap.load_index(head / "index.json")["codes"]["current"] == "2"
+    assert snap.schema_history(head)["codes"]["current"] == "2"
     assert snap.diff_against(base) == 0
+
+
+# ---- the history per method (ADR 0020)
+
+
+def legacy_layout(root: Path) -> None:
+    """`root` turned into the layout before ADR 0020: one `index.json`, no manifest."""
+    text = snap.dump_index(snap.schema_history(root))
+    for manifest in root.glob(f"*/{snap.HISTORY}"):
+        manifest.unlink()
+    (root / snap.LEGACY_INDEX).write_text(text, encoding="utf-8", newline="\n")
+
+
+def test_each_method_and_standalone_snapshot_has_its_manifest() -> None:
+    """Decision 1: one `history.json` per method, envelope and catalogue, each holding the
+    entry of the history and its format; the folder names it."""
+    folders = {p.parent.name for p in (ROOT / "schemas").glob(f"*/{snap.HISTORY}")}
+    assert folders == {*INDEX["methods"], "envelope", "codes"}
+    manifest = json.loads((ROOT / "schemas/tvm.npv/history.json").read_text(encoding="utf-8"))
+    assert manifest == {"format": 1, **INDEX["methods"]["tvm.npv"]}
+    assert not (ROOT / "schemas" / snap.LEGACY_INDEX).exists()
+
+
+def test_the_history_round_trips_through_its_manifests(tmp_path: Path) -> None:
+    snap.write_history(INDEX, tmp_path)
+    assert snap.schema_history(tmp_path) == INDEX
+    assert snap.dump_index(snap.schema_history(tmp_path)) == snap.dump_index(INDEX)
+
+
+@pytest.mark.parametrize("change", ["format", "key"])
+def test_a_manifest_of_another_shape_is_refused(tmp_path: Path, change: str) -> None:
+    snap.write_history(INDEX, tmp_path)
+    path = tmp_path / "tvm.npv" / snap.HISTORY
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data.update({"format": 2} if change == "format" else {"method": "tvm.npv"})
+    path.write_text(snap.dump_index(data), encoding="utf-8")
+    with pytest.raises(SystemExit, match="not a schema history manifest"):
+        snap.schema_history(tmp_path)
+
+
+def test_the_legacy_index_of_an_earlier_tag_is_read(repo: tuple[Path, Path]) -> None:
+    """Decision 2: a directory without manifests is read from its `index.json`, and the diff
+    compares a base in that layout with the manifests of the branch (the migration)."""
+    base, _ = repo
+    legacy_layout(base)
+    assert snap.schema_history(base) == INDEX
+    assert snap.diff_against(base) == 0
+    edit(base / snap.LEGACY_INDEX, lambda d: d["methods"]["tvm.irr"].__setitem__("current", "9"))
+    assert snap.diff_against(base) == 4
+
+
+def test_writing_migrates_the_legacy_index(repo: tuple[Path, Path]) -> None:
+    _, head = repo
+    legacy_layout(head)
+    assert snap.check() == 1
+    assert snap.write() == 0
+    assert not (head / snap.LEGACY_INDEX).exists()
+    assert snap.schema_history(head) == INDEX
+    assert snap.check() == 0
+
+
+def test_a_stray_legacy_index_fails_the_check(
+    repo: tuple[Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    _, head = repo
+    (head / snap.LEGACY_INDEX).write_text(snap.dump_index(INDEX), encoding="utf-8")
+    assert snap.check() == 1
+    assert "index.json: stray history file" in capsys.readouterr().out
+
+
+def test_a_stale_or_missing_manifest_fails_the_check(repo: tuple[Path, Path]) -> None:
+    _, head = repo
+    manifest = head / "tv.gordon" / snap.HISTORY
+    text = manifest.read_text(encoding="utf-8")
+    data = json.loads(text)
+    data["versions"][data["current"]]["sha256"] = "0" * 64
+    manifest.write_text(snap.dump_index(data), encoding="utf-8", newline="\n")
+    assert snap.check() == 1
+    assert snap.write() == 0
+    assert manifest.read_text(encoding="utf-8") == text
+    # A lost manifest cannot be rebuilt from the engine: its earlier versions are reported.
+    manifest.unlink()
+    assert snap.check() == 1
+    manifest.write_text(text, encoding="utf-8", newline="\n")
+    assert snap.check() == 0
+
+
+def test_a_method_missing_from_the_history_is_a_removal(repo: tuple[Path, Path]) -> None:
+    """Decision 4: a method of the base whose manifest is gone from the branch rewrites the
+    history, whether the manifest or the whole folder disappeared."""
+    base, head = repo
+    (head / "tvm.irr" / snap.HISTORY).unlink()
+    assert snap.diff_against(base) == 4
+    shutil.rmtree(head / "tvm.irr")
+    assert snap.diff_against(base) == 4
+
+
+def test_stamping_rewrites_only_the_manifests_with_an_unreleased_version(
+    repo: tuple[Path, Path],
+) -> None:
+    _, head = repo
+    edit_history(
+        head,
+        lambda d: d["methods"]["tvm.irr"]["versions"]["1"].__setitem__(
+            "introduced_in", snap.UNRELEASED
+        ),
+    )
+    before = {p: p.stat().st_mtime_ns for p in head.glob(f"*/{snap.HISTORY}")}
+    before_text = {p: p.read_text(encoding="utf-8") for p in before}
+    assert snap.unreleased(snap.schema_history(head)) == ["tvm.irr/v1.json"] + [
+        f for f in snap.unreleased(INDEX)
+    ]
+    assert snap.stamp_release("9.9.9") == len(snap.unreleased(INDEX)) + 1
+    changed = {p.parent.name for p in before if p.read_text(encoding="utf-8") != before_text[p]}
+    holding = {
+        name
+        for name, manifest in snap.manifests(INDEX).items()
+        if any(not snap.released(r) for r in manifest["versions"].values())
+    }
+    assert changed == {"tvm.irr", *holding}
+    assert snap.unreleased(snap.schema_history(head)) == []
+
+
+def test_the_exported_history_is_the_assembled_view(tmp_path: Path) -> None:
+    """Decision 3: `schema-history.json` is the text of the assembled history."""
+    target = tmp_path / "schema-history.json"
+    assert snap.export_history(target) == 0
+    assert target.read_text(encoding="utf-8") == snap.dump_index(INDEX)
+    assert json.loads(target.read_text(encoding="utf-8"))["format"] == 1

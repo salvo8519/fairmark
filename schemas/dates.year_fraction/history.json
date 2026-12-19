@@ -1,0 +1,20 @@
+{
+  "current": "2",
+  "format": 1,
+  "versions": {
+    "1": {
+      "file": "dates.year_fraction/v1.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "output_file": "dates.year_fraction/v1.output.json",
+      "output_sha256": "9c23630159f6276946850bc0058b02ceeeda795df850c12bb66ac47575437562",
+      "sha256": "51ab5b308f51a54753187d0da3472cea8078439a0f7b79fe93f2b2a8ac3c88e5"
+    },
+    "2": {
+      "file": "dates.year_fraction/v2.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "dates.year_fraction/v2.output.json",
+      "output_sha256": "d87d9467730a2637b964fd93be66ca655d9726c329e2c1f130189ef1bdb4226c",
+      "sha256": "89b1b2be0ece64be77a495533d5f9b6bf7a1cfa410000e6b1ab5c04e3b65b2c5"
+    }
+  }
+}
