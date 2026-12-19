@@ -248,7 +248,7 @@ own done condition holds and `just lint` and `just check-generated` pass, and th
   `docs/en/reference/methods.md` [R34]
 
 ### Adapters and docs
-- [ ] T55 [P] Python helper `python/fairmark/statements.py`: keyword `net_financial_position_views`
+- [x] T55 [P] Python helper `python/fairmark/statements.py`: keyword `net_financial_position_views`
   passed through, docstring example; `python/tests/test_reference_statements.py` extended to the
   new inputs, kinds and the ESMA view on seeded calls
 - [ ] T56 [P] Methodology page `docs/en/methods/statements-reorganise.md`: limitations "Payables to
