@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-xmirr.md
-source_hash: 109f6071117b
+source_hash: 6ff5a7d5e1c2
 ---
 # Tasso interno di rendimento modificato con date (`tvm.xmirr`)
 
@@ -100,7 +100,7 @@ assert x.xmirr == fm.tvm.mirr(amounts, "0.10", "0.12").mirr
 
 | Codice | Quando |
 | --- | --- |
-| `FM-W019` | I flussi della prima o dell'ultima data si compensano a zero: la data fissa comunque l'origine o l'orizzonte, e allunga il tempo su cui il tasso è misurato; l'avvertenza indica la data (pointer del suo primo flusso) e come misurare dal primo o fino all'ultimo flusso diverso da zero |
+| `FM-W019` | I flussi della prima o dell'ultima data si compensano a zero: la data fissa comunque l'origine o l'orizzonte, e allunga il tempo su cui il tasso è misurato, spostando lo XMIRR verso il tasso di finanziamento (un'origine anticipata) o verso il tasso di reinvestimento (un orizzonte posticipato); l'avvertenza indica la data (pointer del suo primo flusso) e come misurare dal primo o fino all'ultimo flusso diverso da zero |
 
 Ogni errore dell'input è riportato in un'unica segnalazione: una serie vuota o di un solo segno e
 entrambi i tassi fuori intervallo danno una voce ciascuno.

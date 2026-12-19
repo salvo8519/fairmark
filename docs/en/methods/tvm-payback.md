@@ -62,7 +62,7 @@ assert never.payback_period is None and never.recovered is False
 
 | Field | Meaning | Default |
 | --- | --- | --- |
-| `cash_flows` | Cash flows of periods 0 to n, the first at $t = 0$; the first non-zero flow is the investment, a negative amount | required |
+| `cash_flows` | Cash flows of periods 0 to n, from 1 to 10,001 of them, the first at $t = 0$; the first non-zero flow is the investment, a negative amount | required |
 | `interpolation` | `linear` (the flow of the period of recovery spread evenly over the period) or `whole_period` (the recovery counted at the end of the period) | required, no default |
 | `rate` | Discount rate per period, decimal fraction, greater than −1, for the discounted payback | none: the discounted outputs are not computed |
 
@@ -101,7 +101,7 @@ with the two flows that set it (and `/rate`) in `inputs_to_change_pointers`: nev
 
 | Code | When |
 | --- | --- |
-| `FM-E001` | `interpolation` missing (`expected` lists `linear` and `whole_period`) or unknown; the first non-zero flow is positive (`reason` `sign`, at that flow); a field missing or unknown |
+| `FM-E001` | More than 10,001 flows (`reason` `length`); `interpolation` missing (`expected` lists `linear` and `whole_period`) or unknown; the first non-zero flow is positive (`reason` `sign`, at that flow); a field missing or unknown |
 | `FM-E002` | `cash_flows` is empty |
 | `FM-E003` | `rate` is −100% or lower |
 | `FM-E006` | `cash_flows` holds no negative amount: nothing to recover |
@@ -112,7 +112,9 @@ with the two flows that set it (and `/rate`) in `inputs_to_change_pointers`: nev
 Each cumulative value and each present value shown is rounded once; a present value is the
 correctly rounded value of $CF_t / (1 + r)^t$, the one of [`tvm.npv`](tvm-npv.md). The signs
 that decide the recovery are those of the exact cumulative values, held as rationals by the
-shared present value function. The linear payback is $(k - 1) + (-C_{k-1}) / V_k$ computed
+shared present value function; a sign is read on the value shown when its error bound
+decides it, and the exact value is computed only where it decides, so the memory is linear in
+the horizon. The linear payback is $(k - 1) + (-C_{k-1}) / V_k$ computed
 exactly from them and rounded once
 ([precision of computed values](../concepts/determinism.md#precision-of-computed-values)). The
 golden cases are checked to $10^{-20}$.

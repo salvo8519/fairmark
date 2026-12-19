@@ -236,7 +236,8 @@ warning_codes! {
     ItalianThousandsGroup = "FM-W018",
     /// The flows of the first or the last date of `tvm.xmirr` net to zero: the date still sets
     /// the time origin or the horizon, as a leading or trailing zero period does in `tvm.mirr`,
-    /// and lengthens the time over which the rate is measured
+    /// and lengthens the time over which the rate is measured, which moves the XMIRR towards the
+    /// finance rate (an earlier origin) or the reinvestment rate (a later horizon)
     ZeroNetFlowAtEndDate = "FM-W019",
 }
 

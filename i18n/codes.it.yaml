@@ -356,8 +356,9 @@ FM-W018:
 FM-W019:
   meaning: 'I flussi della prima o dell''ultima data di `tvm.xmirr` si compensano a zero: la data fissa
     comunque l''origine dei tempi o l''orizzonte, come un periodo iniziale o finale a zero in `tvm.mirr`,
-    e allunga il tempo su cui il tasso è misurato'
+    e allunga il tempo su cui il tasso è misurato, spostando lo XMIRR verso il tasso di finanziamento
+    (un''origine anticipata) o verso il tasso di reinvestimento (un orizzonte posticipato)'
   fix: Elimina la data i cui flussi si compensano a zero per misurare dal primo e fino all'ultimo flusso
     diverso da zero, oppure mantienila quando il periodo dell'investimento inizia o finisce davvero in
     quella data
-  source: a43d3dfd13b1
+  source: 026a208866ac

@@ -22,7 +22,7 @@
   "description": "Input of `tvm.payback`.",
   "properties": {
     "cash_flows": {
-      "description": "Cash flows of periods 0, 1, ..., n in currency units; the first one occurs at t = 0. The\nfirst non-zero flow is the investment, a negative amount.",
+      "description": "Cash flows of periods 0, 1, ..., n in currency units, from 1 to 10001 of them; the first\none occurs at t = 0. The first non-zero flow is the investment, a negative amount.",
       "items": {
         "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
         "type": [

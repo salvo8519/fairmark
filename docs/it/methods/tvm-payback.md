@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-payback.md
-source_hash: 60117d9897a7
+source_hash: 1bd9f10c32f7
 ---
 # Periodo di recupero e periodo di recupero attualizzato (`tvm.payback`)
 
@@ -67,7 +67,7 @@ assert never.payback_period is None and never.recovered is False
 
 | Campo | Significato | Default |
 | --- | --- | --- |
-| `cash_flows` | Flussi dei periodi da 0 a n, il primo a $t = 0$; il primo flusso diverso da zero è l'investimento, un importo negativo | obbligatorio |
+| `cash_flows` | Flussi dei periodi da 0 a n, da 1 a 10.001, il primo a $t = 0$; il primo flusso diverso da zero è l'investimento, un importo negativo | obbligatorio |
 | `interpolation` | `linear` (il flusso del periodo del recupero distribuito in modo uniforme nel periodo) o `whole_period` (il recupero contato alla fine del periodo) | obbligatorio, senza default |
 | `rate` | Tasso di attualizzazione per periodo, frazione decimale, maggiore di −1, per il periodo di recupero attualizzato | nessuno: gli output attualizzati non sono calcolati |
 
@@ -106,7 +106,7 @@ determinano (e `/rate`) in `inputs_to_change_pointers`: mai uno zero silenzioso.
 
 | Codice | Quando |
 | --- | --- |
-| `FM-E001` | `interpolation` mancante (`expected` elenca `linear` e `whole_period`) o sconosciuto; il primo flusso diverso da zero è positivo (`reason` `sign`, su quel flusso); un campo mancante o sconosciuto |
+| `FM-E001` | Più di 10.001 flussi (`reason` `length`); `interpolation` mancante (`expected` elenca `linear` e `whole_period`) o sconosciuto; il primo flusso diverso da zero è positivo (`reason` `sign`, su quel flusso); un campo mancante o sconosciuto |
 | `FM-E002` | `cash_flows` è vuoto |
 | `FM-E003` | `rate` è −100% o meno |
 | `FM-E006` | `cash_flows` non contiene importi negativi: non c'è nulla da recuperare |
@@ -117,7 +117,9 @@ determinano (e `/rate`) in `inputs_to_change_pointers`: mai uno zero silenzioso.
 Ogni valore cumulato e ogni valore attuale mostrato è arrotondato una sola volta; un valore
 attuale è il valore arrotondato correttamente di $CF_t / (1 + r)^t$, quello di
 [`tvm.npv`](tvm-npv.md). I segni che decidono il recupero sono quelli dei valori cumulati
-esatti, tenuti come numeri razionali dalla funzione condivisa del valore attuale. Il periodo di
+esatti, tenuti come numeri razionali dalla funzione condivisa del valore attuale; un segno è letto sul valore mostrato quando il suo
+limite d'errore lo decide, e il valore esatto è calcolato solo dove decide, quindi la memoria è
+lineare nell'orizzonte. Il periodo di
 recupero lineare è $(k - 1) + (-C_{k-1}) / V_k$ calcolato in modo esatto da essi e arrotondato
 una sola volta ([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)).
 I casi golden sono verificati a $10^{-20}$.

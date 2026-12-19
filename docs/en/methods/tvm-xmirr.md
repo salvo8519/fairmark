@@ -95,7 +95,7 @@ assert x.xmirr == fm.tvm.mirr(amounts, "0.10", "0.12").mirr
 
 | Code | When |
 | --- | --- |
-| `FM-W019` | The flows of the first or the last date net to zero: the date still sets the origin or the horizon, which lengthens the time over which the rate is measured; the warning names the date (pointer of its first flow) and how to measure from the first or to the last non-zero flow |
+| `FM-W019` | The flows of the first or the last date net to zero: the date still sets the origin or the horizon, which lengthens the time over which the rate is measured and moves the XMIRR towards the finance rate (an earlier origin) or the reinvestment rate (a later horizon); the warning names the date (pointer of its first flow) and how to measure from the first or to the last non-zero flow |
 
 Every input error is reported in one report: an empty or one-signed series and both rates out
 of range give one entry each.

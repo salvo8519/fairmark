@@ -24,7 +24,7 @@ use crate::error::{self, rate_field, FairmarkError, Found, Reason, Result};
 use crate::explain::{DefaultApplied, Explain};
 use crate::method::Method;
 use crate::num::{self, text};
-use crate::present_value::{self as shared, Basis, CarriedCumulative, Time, YearRatio};
+use crate::present_value::{self as shared, Basis, ExactCumulative, Time, YearRatio};
 use crate::rates::{self, BuildingBlocks, Compounding};
 use crate::wide::{Exact, Rounded};
 
@@ -63,8 +63,8 @@ impl PaybackInterpolation {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PaybackInput {
-    /// Cash flows of periods 0, 1, ..., n in currency units; the first one occurs at t = 0. The
-    /// first non-zero flow is the investment, a negative amount.
+    /// Cash flows of periods 0, 1, ..., n in currency units, from 1 to 10001 of them; the first
+    /// one occurs at t = 0. The first non-zero flow is the investment, a negative amount.
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub cash_flows: Vec<Decimal>,
     /// How the period of recovery is counted: `linear` (the flow of the period spread evenly)
@@ -178,7 +178,7 @@ fn cumulative(ex: &mut Explain, values: &[Decimal], m: Measure) -> Result<Vec<De
 /// period with a cumulative value below zero (R5). Writes its steps.
 ///
 /// The signs are read on the exact cumulative values of the shared function
-/// ([`CarriedCumulative`] at `rate`, 0 for the flows), never on the sums of the values shown,
+/// ([`ExactCumulative`] at `rate`, 0 for the flows), never on the sums of the values shown,
 /// so an exact break-even is recovered at its period (R20, audit D1). The linear period is
 /// `(k − 1) + (−C_(k−1)) / V_k` from the same exact values, rounded once; its step writes the
 /// values shown.
@@ -191,10 +191,14 @@ fn recovery(
     m: Measure,
 ) -> Result<Recovery> {
     let cumulative = cumulative(ex, values, m)?;
-    let exact = CarriedCumulative::new(rate, flows);
-    let first_negative = (0..cumulative.len()).find(|&k| exact.is_negative(k));
-    let k = first_negative
-        .and_then(|first| (first + 1..cumulative.len()).find(|&k| !exact.is_negative(k)));
+    let exact = ExactCumulative::new(
+        rate,
+        flows,
+        values,
+        &cumulative,
+        interpolation == PaybackInterpolation::Linear,
+    );
+    let k = exact.recovery;
     let Some(k) = k else {
         return Ok(Recovery {
             cumulative,
@@ -221,11 +225,9 @@ fn recovery(
         }
         PaybackInterpolation::Linear => {
             // (k − 1) + (−C_(k−1)) / V_k: one exact rational, rounded once (R20).
-            let share = exact
-                .share_of_period(k, flows[k])
-                .ok_or(FairmarkError::Internal(
-                    "the flow of the period of recovery is zero",
-                ))?;
+            let share = exact.share.clone().ok_or(FairmarkError::Internal(
+                "the flow of the period of recovery is zero",
+            ))?;
             let period = match Exact::of(Decimal::from(k as u64 - 1)).add(&share).round() {
                 Rounded::Value(p) => Some(p),
                 // Below the precision: reported, never a silent 0 (code review of #496, nit
@@ -249,7 +251,7 @@ fn recovery(
         }
     };
     let negative_again = (k + 1..cumulative.len())
-        .find(|&j| exact.is_negative(j))
+        .find(|&j| exact.negative[j])
         .map(|j| j as u32);
     Ok(Recovery {
         cumulative,
@@ -323,6 +325,25 @@ fn report_recovery(ex: &mut Explain, r: &Recovery, m: Measure) {
     }
 }
 
+/// `FM-E001` `length` at `/cash_flows` for more than `MAX_PERIODS` periods after t = 0, the
+/// longest horizon of the engine (`what` names the calculation that stops there): the one limit
+/// of `tvm.payback` and `tvm.equivalent_annual_annuity` (second review of #496, N1).
+fn check_horizon(found: &mut Found, cash_flows: &[Decimal], what: &str) {
+    let longest = MAX_PERIODS as usize + 1;
+    if cash_flows.len() > longest {
+        found.push(
+            FairmarkError::InvalidInput(format!(
+                "`/cash_flows` has {} flows: {what} at most {MAX_PERIODS} periods after t = 0",
+                cash_flows.len()
+            ))
+            .at("/cash_flows", Reason::Length)
+            .expected([format!(
+                "at most {longest} cash flows (at most {MAX_PERIODS} periods after t = 0)"
+            )]),
+        );
+    }
+}
+
 /// Every input error of `payback`, without computing (ADR 0014 G5).
 fn check_payback(input: &PaybackInput) -> Result<()> {
     let cfs = &input.cash_flows;
@@ -347,6 +368,7 @@ fn check_payback(input: &PaybackInput) -> Result<()> {
             );
         }
     }
+    check_horizon(&mut found, cfs, "the payback covers");
     if let Some(rate) = input.rate {
         found.check(check_rate("/rate", rate));
     }
@@ -599,20 +621,7 @@ fn check_equivalent_annual_annuity(input: &EquivalentAnnualAnnuityInput) -> Resu
         &input.cash_flows,
         "an equivalent annual annuity",
     );
-    let longest = MAX_PERIODS as usize + 1;
-    if input.cash_flows.len() > longest {
-        found.push(
-            FairmarkError::InvalidInput(format!(
-                "`/cash_flows` has {} flows: the annuity factor covers a life of at most \
-                 {MAX_PERIODS} periods",
-                input.cash_flows.len()
-            ))
-            .at("/cash_flows", Reason::Length)
-            .expected([format!(
-                "at most {longest} cash flows (a life of at most {MAX_PERIODS} periods)"
-            )]),
-        );
-    }
+    check_horizon(&mut found, &input.cash_flows, "the annuity factor covers");
     found.finish()
 }
 
@@ -960,11 +969,26 @@ fn xmirr_with_defaults(
     ));
     // A zero net flow at an end date still sets the origin or the horizon (decision of
     // 2026-12-19, code review of #496 S5): it changes the rate, so it is warned.
+    // An earlier origin discounts every negative amount for longer at the finance rate, a
+    // later horizon compounds every positive amount for longer at the reinvestment rate: the
+    // XMIRR becomes a time-weighted mean of its value without the date and of that rate.
     let ends = [
-        (&dates[0], "the time origin D_0", "from", "first"),
-        (&dates[dates.len() - 1], "the horizon D_N", "to", "last"),
+        (
+            &dates[0],
+            "the time origin D_0",
+            "from",
+            "first",
+            "finance rate",
+        ),
+        (
+            &dates[dates.len() - 1],
+            "the horizon D_N",
+            "to",
+            "last",
+            "reinvestment rate",
+        ),
     ];
-    for (d, role, direction, which) in ends {
+    for (d, role, direction, which, rate) in ends {
         if d.amount.is_zero() {
             ex.warn(
                 WarningCode::ZeroNetFlowAtEndDate,
@@ -972,8 +996,8 @@ fn xmirr_with_defaults(
                 format!(
                     "the flows of {} net to zero, but the date is {role}: the rate is measured \
                      {direction} it, over a longer time than the non-zero flows span, which \
-                     moves the XMIRR towards zero; remove the date to measure {direction} the \
-                     {which} non-zero flow",
+                     moves the XMIRR towards the {rate}; remove the date to measure \
+                     {direction} the {which} non-zero flow",
                     d.date
                 ),
             );
