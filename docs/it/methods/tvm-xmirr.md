@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-xmirr.md
-source_hash: c0c5526485da
+source_hash: 109f6071117b
 ---
 # Tasso interno di rendimento modificato con date (`tvm.xmirr`)
 
@@ -15,7 +15,9 @@ Versione del metodo: 1. Il metodo è in anteprima (stato `preview`).
 
 ## Formula
 
-I flussi di ogni data sono prima compensati. Con $D_0$ la prima e $D_N$ l'ultima data, $\tau$
+I flussi di ogni data sono prima compensati. Ogni data fornita conta: con $D_0$ la prima e $D_N$
+l'ultima data, compresa una data i cui flussi si compensano a zero, come conta un periodo
+iniziale o finale a zero in `tvm.mirr`; $\tau$
 la frazione d'anno della convenzione di calcolo dei giorni e $G(t) = (1 + r/m)^{m t}$, o
 $e^{r t}$ con capitalizzazione continua:
 
@@ -91,14 +93,23 @@ assert x.xmirr == fm.tvm.mirr(amounts, "0.10", "0.12").mirr
 | Convenzione di calcolo dei giorni | come `tvm.xnpv` | `act_365_fixed` |
 | Capitalizzazione | di entrambi i tassi e del risultato | `annual` |
 | Flussi della stessa data | compensati prima di leggerne il segno, come [`tvm.xirr`](tvm-xirr.md); `explain` mostra ogni compensazione | fissa |
-| Origine dei tempi e orizzonte | la prima e l'ultima data | fissa |
+| Origine dei tempi e orizzonte | la prima e l'ultima data fornita, compresa una data i cui flussi si compensano a zero; un flusso netto pari a zero in una delle due è segnalato (`FM-W019`) | fissa |
 | Tempo di un'entrata fino all'orizzonte | $\tau(D_j, D_N)$ | fissa |
+
+## Avvertenze
+
+| Codice | Quando |
+| --- | --- |
+| `FM-W019` | I flussi della prima o dell'ultima data si compensano a zero: la data fissa comunque l'origine o l'orizzonte, e allunga il tempo su cui il tasso è misurato; l'avvertenza indica la data (pointer del suo primo flusso) e come misurare dal primo o fino all'ultimo flusso diverso da zero |
+
+Ogni errore dell'input è riportato in un'unica segnalazione: una serie vuota o di un solo segno e
+entrambi i tassi fuori intervallo danno una voce ciascuno.
 
 ## Errori
 
 | Codice | Quando |
 | --- | --- |
-| `FM-E001` | Un campo mancante o sconosciuto; flussi la cui prima e ultima data distano zero anni con la convenzione di calcolo dei giorni (`reason` `range` su `/cash_flows`, la convenzione letta) |
+| `FM-E001` | Un campo mancante o sconosciuto; date che non coprono alcun periodo con la convenzione di calcolo dei giorni (30 e 31 gennaio in 30/360): `reason` `range` su `/cash_flows`, con `/day_count` in `pointers` e una correzione che chiede date distanti almeno un giorno o un'altra convenzione |
 | `FM-E002` | `cash_flows` è vuoto |
 | `FM-E003` | `finance_rate` o `reinvest_rate` pari o inferiore a $-m$; sono controllati entrambi, con `/compounding` in `pointers` quando è dato |
 | `FM-E006` | Nessun importo positivo o nessun importo negativo, dopo la compensazione dei flussi di una stessa data; il messaggio dice quando è stata la compensazione a eliminare il segno |

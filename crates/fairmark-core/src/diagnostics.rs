@@ -234,6 +234,10 @@ warning_codes! {
     /// standard number format reads it, and the warning gives the value an Italian reading would
     /// give (12500); rates, betas, multiples, factors and counts never raise it
     ItalianThousandsGroup = "FM-W018",
+    /// The flows of the first or the last date of `tvm.xmirr` net to zero: the date still sets
+    /// the time origin or the horizon, as a leading or trailing zero period does in `tvm.mirr`,
+    /// and lengthens the time over which the rate is measured
+    ZeroNetFlowAtEndDate = "FM-W019",
 }
 
 impl WarningCode {

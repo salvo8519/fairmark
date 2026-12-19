@@ -19,12 +19,12 @@ use super::{
     MAX_PERIODS,
 };
 use crate::dates::{Date, DayCount};
-use crate::diagnostics::NotComputed;
+use crate::diagnostics::{NotComputed, WarningCode};
 use crate::error::{self, rate_field, FairmarkError, Found, Reason, Result};
 use crate::explain::{DefaultApplied, Explain};
 use crate::method::Method;
 use crate::num::{self, text};
-use crate::present_value::{self as shared, Basis, Time, YearRatio};
+use crate::present_value::{self as shared, Basis, CarriedCumulative, Time, YearRatio};
 use crate::rates::{self, BuildingBlocks, Compounding};
 use crate::wide::{Exact, Rounded};
 
@@ -141,16 +141,16 @@ const DISCOUNTED: Measure = Measure {
 /// The payback of one series (R1, R3, R5).
 struct Recovery {
     cumulative: Vec<Decimal>,
+    /// The cumulative value reaches zero within the horizon.
+    recovered: bool,
+    /// The payback period; `None` when not recovered, or when the interpolated period is out of
+    /// the decimal range (`out_of_range`).
     period: Option<Decimal>,
     /// The first period after the recovery with a cumulative value below zero; `None` when not
     /// recovered or when there is none.
     negative_again: Option<u32>,
-}
-
-impl Recovery {
-    fn recovered(&self) -> bool {
-        self.period.is_some()
-    }
+    /// The period of recovery, for the report of a period out of the range.
+    at: usize,
 }
 
 /// The cumulative sums of `values`, with their steps; a sum beyond the decimal range is
@@ -176,25 +176,32 @@ fn cumulative(ex: &mut Explain, values: &[Decimal], m: Measure) -> Result<Vec<De
 /// The payback of `values` (R1): the first period `k` after the first negative cumulative value
 /// at which the cumulative value is at least zero, interpolated as chosen; then the first later
 /// period with a cumulative value below zero (R5). Writes its steps.
+///
+/// The signs are read on the exact cumulative values of the shared function
+/// ([`CarriedCumulative`] at `rate`, 0 for the flows), never on the sums of the values shown,
+/// so an exact break-even is recovered at its period (R20, audit D1). The linear period is
+/// `(k − 1) + (−C_(k−1)) / V_k` from the same exact values, rounded once; its step writes the
+/// values shown.
 fn recovery(
     ex: &mut Explain,
+    flows: &[Decimal],
     values: &[Decimal],
+    rate: Decimal,
     interpolation: PaybackInterpolation,
     m: Measure,
 ) -> Result<Recovery> {
     let cumulative = cumulative(ex, values, m)?;
-    let first_negative = cumulative
-        .iter()
-        .position(|c| c.is_sign_negative() && !c.is_zero());
-    let k = first_negative.and_then(|first| {
-        (first + 1..cumulative.len())
-            .find(|&k| !cumulative[k].is_sign_negative() || cumulative[k].is_zero())
-    });
+    let exact = CarriedCumulative::new(rate, flows);
+    let first_negative = (0..cumulative.len()).find(|&k| exact.is_negative(k));
+    let k = first_negative
+        .and_then(|first| (first + 1..cumulative.len()).find(|&k| !exact.is_negative(k)));
     let Some(k) = k else {
         return Ok(Recovery {
             cumulative,
+            recovered: false,
             period: None,
             negative_again: None,
+            at: 0,
         });
     };
     let label = format!("{}{} period", m.name[..1].to_uppercase(), &m.name[1..]);
@@ -210,83 +217,109 @@ fn recovery(
                 ),
                 period,
             );
-            period
+            Some(period)
         }
         PaybackInterpolation::Linear => {
             // (k − 1) + (−C_(k−1)) / V_k: one exact rational, rounded once (R20).
-            let (before, value) = (cumulative[k - 1], values[k]);
-            let exact = Exact::of(Decimal::from(k as u64 - 1)).add(
-                &Exact::of(-before)
-                    .div(&Exact::of(value))
-                    .ok_or(FairmarkError::Internal(
-                        "the flow of the period of recovery is zero",
-                    ))?,
-            );
-            let period = match exact.round() {
-                Rounded::Value(p) => p,
-                Rounded::BelowPrecision => Decimal::ZERO,
-                Rounded::BeyondRange => {
-                    return Err(error::beyond_range("/cash_flows", m.size));
-                }
+            let share = exact
+                .share_of_period(k, flows[k])
+                .ok_or(FairmarkError::Internal(
+                    "the flow of the period of recovery is zero",
+                ))?;
+            let period = match Exact::of(Decimal::from(k as u64 - 1)).add(&share).round() {
+                Rounded::Value(p) => Some(p),
+                // Below the precision: reported, never a silent 0 (code review of #496, nit
+                // 9). The share of the period is at most 1, so the period is never beyond the
+                // range; that outcome is reported the same way.
+                Rounded::BelowPrecision | Rounded::BeyondRange => None,
             };
-            ex.step(
-                label,
-                format!("{} + {} / {}", k - 1, text(-before), text(value)),
-                period,
-            );
+            if let Some(p) = period {
+                ex.step(
+                    label,
+                    format!(
+                        "{} + {} / {}",
+                        k - 1,
+                        text(-cumulative[k - 1]),
+                        text(values[k])
+                    ),
+                    p,
+                );
+            }
             period
         }
     };
     let negative_again = (k + 1..cumulative.len())
-        .find(|&j| cumulative[j].is_sign_negative() && !cumulative[j].is_zero())
+        .find(|&j| exact.is_negative(j))
         .map(|j| j as u32);
     Ok(Recovery {
         cumulative,
-        period: Some(period),
+        recovered: true,
+        period,
         negative_again,
+        at: k,
     })
 }
 
 /// The conventions and the entries of `diagnostics.not_computed` of a recovery (R3, R5).
 fn report_recovery(ex: &mut Explain, r: &Recovery, m: Measure) {
-    match (r.period, r.negative_again) {
-        (None, _) => {
-            let n = r.cumulative.len() - 1;
-            let last = text(r.cumulative[n]);
-            ex.convention(format!(
-                "{} not recovered within the horizon: the cumulative {} is {last} at period {n}; \
-                 the {} is null, never the horizon or zero",
-                m.name, m.what, m.name
-            ));
-            ex.not_computed([NotComputed::not_defined(
-                format!("/value/{}payback_period", m.prefix),
+    if !r.recovered {
+        let n = r.cumulative.len() - 1;
+        let last = text(r.cumulative[n]);
+        ex.convention(format!(
+            "{} not recovered within the horizon: the cumulative {} is {last} at period {n}; \
+             the {} is null, never the horizon or zero",
+            m.name, m.what, m.name
+        ));
+        ex.not_computed([NotComputed::not_defined(
+            format!("/value/{}payback_period", m.prefix),
+            format!(
+                "the cumulative {} never reaches zero within the horizon: it is {last} at \
+                 period {n}",
+                m.what
+            ),
+        )]);
+        for field in [
+            "cumulative_negative_again",
+            "cumulative_negative_again_period",
+        ] {
+            ex.not_computed([NotComputed::not_applicable(
+                format!("/value/{}{field}", m.prefix),
                 format!(
-                    "the cumulative {} never reaches zero within the horizon: it is {last} at \
-                     period {n}",
-                    m.what
+                    "the {} is not recovered, so no period follows a recovery",
+                    m.name
                 ),
             )]);
-            for field in [
-                "cumulative_negative_again",
-                "cumulative_negative_again_period",
-            ] {
-                ex.not_computed([NotComputed::not_applicable(
-                    format!("/value/{}{field}", m.prefix),
-                    format!(
-                        "the {} is not recovered, so no period follows a recovery",
-                        m.name
-                    ),
-                )]);
-            }
         }
-        (Some(_), Some(j)) => ex.convention(format!(
+        return;
+    }
+    if r.period.is_none() {
+        let k = r.at;
+        let mut inputs = vec![format!("/cash_flows/{}", k - 1), format!("/cash_flows/{k}")];
+        inputs.extend(m.size.iter().map(|p| (*p).to_owned()));
+        let inputs: Vec<&str> = inputs.iter().map(String::as_str).collect();
+        ex.convention(format!(
+            "{} recovered in period {k}, but its interpolated value is below the decimal precision \
+             (10^-28): null, never 0",
+            m.name
+        ));
+        ex.not_computed([NotComputed::out_of_range(
+            format!("/value/{}payback_period", m.prefix),
+            format!(
+                "the {} is recovered in period {k}, and (k − 1) + (−C_(k−1)) / V_k is below the \
+                 decimal precision (10^-28)",
+                m.name
+            ),
+            &inputs,
+        )]);
+    }
+    if let Some(j) = r.negative_again {
+        ex.convention(format!(
             "cumulative {} negative again in period {j} ({}) after the first recovery; the {} \
              is the first recovery",
             m.what,
             text(r.cumulative[j as usize]),
             m.name
-        )),
-        (Some(_), None) => {}
+        ));
     }
 }
 
@@ -336,6 +369,8 @@ pub fn payback(input: &PaybackInput) -> Result<(PaybackOutput, Explain)> {
     let plain = recovery(
         &mut ex,
         &input.cash_flows,
+        &input.cash_flows,
+        Decimal::ZERO,
         input.interpolation,
         UNDISCOUNTED,
     )?;
@@ -343,8 +378,8 @@ pub fn payback(input: &PaybackInput) -> Result<(PaybackOutput, Explain)> {
     let mut output = PaybackOutput {
         cumulative_cash_flows: plain.cumulative.clone(),
         payback_period: plain.period,
-        recovered: plain.recovered(),
-        cumulative_negative_again: plain.recovered().then_some(plain.negative_again.is_some()),
+        recovered: plain.recovered,
+        cumulative_negative_again: plain.recovered.then_some(plain.negative_again.is_some()),
         cumulative_negative_again_period: plain.negative_again,
         present_values: None,
         cumulative_present_values: None,
@@ -357,21 +392,25 @@ pub fn payback(input: &PaybackInput) -> Result<(PaybackOutput, Explain)> {
         Some(rate) => {
             ex.convention(format!(
                 "discounted payback: the same rule on the present values at {} per period, each \
-                 flow at the end of its period",
+                 flow at the end of its period; the recovery and a cumulative value negative again \
+                 are decided on the exact cumulative present value, not on the sum of the present \
+                 values shown, each rounded once",
                 text(rate)
             ));
             let series = discount_series(&mut ex, rate, &input.cash_flows)?;
             let discounted = recovery(
                 &mut ex,
+                &input.cash_flows,
                 &series.present_values,
+                rate,
                 input.interpolation,
                 DISCOUNTED,
             )?;
             report_recovery(&mut ex, &discounted, DISCOUNTED);
             series.blocks.report(&mut ex);
-            output.discounted_recovered = Some(discounted.recovered());
+            output.discounted_recovered = Some(discounted.recovered);
             output.discounted_cumulative_negative_again = discounted
-                .recovered()
+                .recovered
                 .then_some(discounted.negative_again.is_some());
             output.discounted_cumulative_negative_again_period = discounted.negative_again;
             output.discounted_payback_period = discounted.period;
@@ -481,8 +520,8 @@ pub fn profitability_index(
     );
     ex.convention(
         "the NPV is the sum of every present value in the order of the flows, as tvm.npv adds \
-         them; the present value of the future flows is summed apart, so NPV and PV_(1..n) − I_0 \
-         may differ by one unit of the last digit",
+         them; the present value of the future flows PV_(1..n) is summed apart, so the NPV may differ \
+         from PV_(1..n) − I_0 by at most one unit in the last digit of PV_(1..n)",
     );
     let series = discount_series(&mut ex, input.rate, &input.cash_flows)?;
     let pvs = &series.present_values;
@@ -738,18 +777,24 @@ struct NettedDate {
     amount: Decimal,
     /// The amounts given on the date, in input order.
     parts: Vec<Decimal>,
+    /// The index in `/cash_flows` of the first flow of the date.
+    first: usize,
 }
 
 /// The flows netted by date, in date order; a net amount beyond the decimal range is
 /// `FM-E008` at `/cash_flows`.
 fn net_by_date(flows: &[DatedCashFlow]) -> Result<Vec<NettedDate>> {
-    let mut by_date: std::collections::BTreeMap<Date, Vec<Decimal>> = Default::default();
-    for f in flows {
-        by_date.entry(f.date).or_default().push(f.amount);
+    let mut by_date: std::collections::BTreeMap<Date, (usize, Vec<Decimal>)> = Default::default();
+    for (i, f) in flows.iter().enumerate() {
+        by_date
+            .entry(f.date)
+            .or_insert((i, Vec::new()))
+            .1
+            .push(f.amount);
     }
     by_date
         .into_iter()
-        .map(|(date, parts)| {
+        .map(|(date, (first, parts))| {
             let amount = parts
                 .iter()
                 .try_fold(Decimal::ZERO, |acc, a| num::add(acc, *a))
@@ -758,9 +803,26 @@ fn net_by_date(flows: &[DatedCashFlow]) -> Result<Vec<NettedDate>> {
                 date,
                 amount,
                 parts,
+                first,
             })
         })
         .collect()
+}
+
+/// The netting of the amounts of one date written as a sum: a later negative amount is a
+/// subtraction, `-100 − 40`, never `-100 + -40`.
+fn netting_formula(parts: &[Decimal]) -> String {
+    let mut formula = String::new();
+    for (i, p) in parts.iter().enumerate() {
+        match i {
+            0 => formula.push_str(&text(p).to_string()),
+            _ if p.is_sign_negative() && !p.is_zero() => {
+                formula.push_str(&format!(" − {}", text(-*p)));
+            }
+            _ => formula.push_str(&format!(" + {}", text(p))),
+        }
+    }
+    formula
 }
 
 /// What [`check_xmirr`] resolved, so that the calculation does not resolve it again.
@@ -777,40 +839,49 @@ struct XmirrChecked {
 /// given, for the pointers of a rate out of its domain.
 fn check_xmirr(input: &XmirrInput, defaults: &[DefaultApplied]) -> Result<XmirrChecked> {
     let flows = &input.cash_flows;
-    if flows.is_empty() {
-        return Err(FairmarkError::EmptyCashFlows);
-    }
     let day_count = input.day_count.unwrap_or(DayCount::Act365Fixed);
     let compounding = input.compounding.unwrap_or(Compounding::Annual);
     let given = (!defaults.iter().any(|d| d.pointer == COMPOUNDING)).then_some(compounding);
+    // Every input error is reported (ADR 0014 G5): the flows, then both rates.
     let mut found = Found::new();
-    let dates = net_by_date(flows)?;
-    let nets: Vec<Decimal> = dates.iter().map(|d| d.amount).collect();
-    let mut signs = true;
-    if require_sign_change(nets.iter(), true).is_err() {
-        signs = false;
-        // Say whether the flows lacked a sign as given or only after netting (R11).
-        if found.check(require_sign_change(flows.iter().map(|f| &f.amount), false)) {
-            found.check(require_sign_change(nets.iter(), true));
+    let mut resolved = None;
+    if flows.is_empty() {
+        found.push(FairmarkError::EmptyCashFlows);
+    } else if let Some(dates) = found.take(net_by_date(flows)) {
+        let nets: Vec<Decimal> = dates.iter().map(|d| d.amount).collect();
+        let mut signs = true;
+        if require_sign_change(nets.iter(), true).is_err() {
+            signs = false;
+            // Say whether the flows lacked a sign as given or only after netting (R11).
+            if found.check(require_sign_change(flows.iter().map(|f| &f.amount), false)) {
+                found.check(require_sign_change(nets.iter(), true));
+            }
         }
-    }
-    let (first, last) = (dates[0].date, dates[dates.len() - 1].date);
-    let horizon = day_count.year_fraction_exact(first, last)?;
-    if signs && horizon.0.is_zero() {
-        let error = FairmarkError::InvalidInput(format!(
-            "the flows span no time under the day count: τ({first}, {last}) is 0, so no rate \
-             grows the investment over the horizon"
-        ))
-        .at("/cash_flows", Reason::Range)
-        .expected([
-            "dates whose earliest and latest are at least one day apart under the day count",
-        ]);
-        // The day count decides the horizon: named when given, read when it is the default.
-        found.push(if defaults.iter().any(|d| d.pointer == DAY_COUNT) {
-            error.reads([DAY_COUNT])
-        } else {
-            error.between(["/cash_flows", DAY_COUNT])
-        });
+        let (first, last) = (dates[0].date, dates[dates.len() - 1].date);
+        if let Some(horizon) = found.take(day_count.year_fraction_exact(first, last)) {
+            if signs && horizon.0.is_zero() {
+                // Only a day count given can put two dates at one time (30/360 on the 30th and
+                // the 31st of a month): Actual/365 (Fixed), the default, never does.
+                found.push(
+                    FairmarkError::InvalidInput(format!(
+                        "the dates of `/cash_flows` span no period under the day count: from \
+                         {first} to {last} is 0 years, so no rate grows the investment over the \
+                         horizon"
+                    ))
+                    .at("/cash_flows", Reason::Range)
+                    .between(["/cash_flows", DAY_COUNT])
+                    .expected([
+                        "dates whose earliest and latest are at least one day apart under the \
+                         day count",
+                    ])
+                    .fix(
+                        "give dates at least one day apart under the day count, or a day count \
+                         (`/day_count`) that counts the days between them",
+                    ),
+                );
+            }
+            resolved = Some((dates, horizon));
+        }
     }
     for (field, rate) in [
         ("/finance_rate", input.finance_rate),
@@ -820,7 +891,11 @@ fn check_xmirr(input: &XmirrInput, defaults: &[DefaultApplied]) -> Result<XmirrC
             with_compounding(rate_field(field, compounding.per_year())(e), field, given)
         }));
     }
-    found.finish().map(|()| XmirrChecked {
+    found.finish()?;
+    let (dates, horizon) = resolved.ok_or(FairmarkError::Internal(
+        "the flows of XMIRR were not resolved",
+    ))?;
+    Ok(XmirrChecked {
         dates,
         day_count,
         compounding,
@@ -879,18 +954,40 @@ fn xmirr_with_defaults(
     ));
     let (first, last) = (dates[0].date, dates[dates.len() - 1].date);
     ex.convention(format!(
-        "time origin: the earliest date D_0 = {first}; horizon: the latest date D_N = {last}"
+        "time origin: the earliest date D_0 = {first}; horizon: the latest date D_N = {last}; \
+         every date given counts, a date whose flows net to zero included, as a leading or \
+         trailing zero period counts in tvm.mirr"
     ));
+    // A zero net flow at an end date still sets the origin or the horizon (decision of
+    // 2026-12-19, code review of #496 S5): it changes the rate, so it is warned.
+    let ends = [
+        (&dates[0], "the time origin D_0", "from", "first"),
+        (&dates[dates.len() - 1], "the horizon D_N", "to", "last"),
+    ];
+    for (d, role, direction, which) in ends {
+        if d.amount.is_zero() {
+            ex.warn(
+                WarningCode::ZeroNetFlowAtEndDate,
+                Some(format!("/cash_flows/{}", d.first)),
+                format!(
+                    "the flows of {} net to zero, but the date is {role}: the rate is measured \
+                     {direction} it, over a longer time than the non-zero flows span, which \
+                     moves the XMIRR towards zero; remove the date to measure {direction} the \
+                     {which} non-zero flow",
+                    d.date
+                ),
+            );
+        }
+    }
     ex.convention("negative net amounts discounted to D_0 at the finance rate");
     ex.convention(
         "positive net amounts compounded to D_N at the reinvestment rate over τ(D_j, D_N), the \
          year fraction between the two dates, never as the difference τ(D_0, D_N) − τ(D_0, D_j)",
     );
     for d in dates.iter().filter(|d| d.parts.len() > 1) {
-        let parts: Vec<String> = d.parts.iter().map(|p| text(p).to_string()).collect();
         ex.step(
             format!("Netted flows, {}", d.date),
-            parts.join(" + "),
+            netting_formula(&d.parts),
             d.amount,
         );
     }

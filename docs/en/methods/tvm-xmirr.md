@@ -10,7 +10,9 @@ Method version: 1. The method is in preview (status `preview`).
 
 ## Formula
 
-The flows of each date are netted first. With $D_0$ the earliest and $D_N$ the latest date,
+The flows of each date are netted first. Every date given counts: with $D_0$ the earliest and
+$D_N$ the latest date, a date whose flows net to zero included, as a leading or trailing zero
+period counts in `tvm.mirr`;
 $\tau$ the year fraction of the day count and $G(t) = (1 + r/m)^{m t}$, or $e^{r t}$ under
 continuous compounding:
 
@@ -86,14 +88,23 @@ assert x.xmirr == fm.tvm.mirr(amounts, "0.10", "0.12").mirr
 | Day count | as `tvm.xnpv` | `act_365_fixed` |
 | Compounding | of both rates and of the result | `annual` |
 | Flows of the same date | netted before their signs are read, as [`tvm.xirr`](tvm-xirr.md); `explain` shows each netting | fixed |
-| Time origin and horizon | the earliest and the latest date | fixed |
+| Time origin and horizon | the earliest and the latest date given, a date whose flows net to zero included; a zero net flow at either is warned (`FM-W019`) | fixed |
 | Time of an inflow to the horizon | $\tau(D_j, D_N)$ | fixed |
+
+## Warnings
+
+| Code | When |
+| --- | --- |
+| `FM-W019` | The flows of the first or the last date net to zero: the date still sets the origin or the horizon, which lengthens the time over which the rate is measured; the warning names the date (pointer of its first flow) and how to measure from the first or to the last non-zero flow |
+
+Every input error is reported in one report: an empty or one-signed series and both rates out
+of range give one entry each.
 
 ## Errors
 
 | Code | When |
 | --- | --- |
-| `FM-E001` | A field missing or unknown; flows whose earliest and latest dates are zero years apart under the day count (`reason` `range` at `/cash_flows`, the day count read) |
+| `FM-E001` | A field missing or unknown; dates that span no period under the day count (30 and 31 January under 30/360): `reason` `range` at `/cash_flows`, with `/day_count` in `pointers` and a fix that asks for dates at least one day apart or another day count |
 | `FM-E002` | `cash_flows` is empty |
 | `FM-E003` | `finance_rate` or `reinvest_rate` at or below $-m$; both are checked, with `/compounding` in `pointers` when given |
 | `FM-E006` | No positive or no negative amount, after the flows of one date are netted; the message says when the netting removed the sign |
