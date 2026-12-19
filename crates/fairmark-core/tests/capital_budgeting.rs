@@ -1082,8 +1082,8 @@ fn b1_an_acquisition_beyond_the_range_never_fails_the_dcf() {
     ] {
         assert!(a[f].is_null(), "{f}: {a:#}");
         let e = not_computed(&priced, &format!("/value/acquisition/{f}"));
-        let pointers = e["inputs_to_change_pointers"].as_array().unwrap();
         if f == "npv" || f == "irr" {
+            let pointers = e["inputs_to_change_pointers"].as_array().unwrap();
             assert_eq!(e["reason_code"], "out_of_range", "{e:#}");
             assert!(pointers.iter().any(|p| p == "/entry_price"), "{e:#}");
             assert!(
@@ -1283,8 +1283,9 @@ fn s8_steps_of_profitability_index_and_eaa() {
     );
 }
 
-/// Nit 9: a linear payback below the decimal precision, or beyond the decimal range, is never a
-/// silent 0 or an error: it is null, listed as `out_of_range` with the flows that set it.
+/// Nit 9: a linear payback below the decimal precision is never a silent 0: it is null, listed
+/// as `out_of_range` with the flows that set it. (The share of the period of recovery is at most
+/// 1, so the period is never beyond the range.)
 #[test]
 fn n9_a_payback_period_out_of_the_range_is_reported() {
     for flows in [
@@ -1293,8 +1294,9 @@ fn n9_a_payback_period_out_of_the_range_is_reported() {
             "79000000000000000000000000000"
         ]),
         json!([
-            "-70000000000000000000000000000",
-            "0.0000000000000000000000000001"
+            "-0.0000000000000000000000000001",
+            "70000000000000000000000000000",
+            "1"
         ]),
     ] {
         let out = ok(

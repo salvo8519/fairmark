@@ -109,6 +109,10 @@ const FIRST_ALPHA: &str = "0.1.0-alpha.1";
 /// (`docs/en/project/releases.md`, "Readiness, checked").
 const SECOND_ALPHA: &str = "0.1.0-alpha.2";
 
+/// The release that ships milestone M1 (`roadmap/roadmap.yaml`), and with it the codes added
+/// by SPEC-0016.
+const MILESTONE_ONE: &str = "0.1.0";
+
 /// The reason of a code an analysis reports for the method it evaluates and no case observes.
 const INHERITED: &str = "an analysis reports the codes of the method it evaluates (the check of \
     `base_input`, a cell, a scenario, a bar or the solved evaluation); no golden, contract or \
@@ -185,8 +189,10 @@ pub const CATALOGUE: &[CodeEntry] = &[
             pointer and keeps the values expected, for example ``invalid input at \
             `/terminal/tv.gordon/first_flow`: missing required field `first_flow`; add it`` or \
             ``invalid input at `/stages/0/projection`: unknown variant `constant`, expected one \
-            of `given`, `constant_growth`, `linear_decline` ``; only a malformed JSON text (a \
-            syntax error, a truncated input) gives the line and column instead. Also: in \
+            of `given`, `constant_growth`, `linear_decline` ``; a missing field whose value is one \
+            of a closed list (for example `/day_count`, `/interpolation`) names those values in \
+            `expected`; only a malformed JSON text (a syntax error, a truncated input) gives the \
+            line and column instead. Also: in \
             `dates.schedule` and the timelines of `series.project`, both of `frequency` and \
             `period_months` (in `dates.schedule` also neither; the message names both pointers), \
             a `period_months` of 0, or a `number_of_periods` outside 1 to 10000; in \
@@ -733,12 +739,20 @@ pub const CATALOGUE: &[CodeEntry] = &[
         added_in: SECOND_ALPHA,
         ..warning(WarningCode::ItalianThousandsGroup)
     },
+    CodeEntry {
+        fix: "Remove the date whose flows net to zero to measure from the first and to the last \
+            non-zero flow, or keep it when the investment period really starts or ends on it",
+        methods: methods!(analyses, "tvm.xmirr"),
+        unobserved: &[("analysis.*", INHERITED)],
+        added_in: MILESTONE_ONE,
+        ..warning(WarningCode::ZeroNetFlowAtEndDate)
+    },
 ];
 
 /// The version of the catalogue schema, snapshotted as `schemas/codes/v<N>.json` (R18, decision
 /// 3). A code added to the catalogue after this version is released needs the next version: the
 /// snapshot of a released version never changes.
-pub const CODES_SCHEMA_VERSION: u32 = 1;
+pub const CODES_SCHEMA_VERSION: u32 = 2;
 
 /// The catalogue schema (R18): `$defs/ErrorCode` and `$defs/WarningCode`, each the enum of the
 /// codes of that kind in the order of the table, and nothing else. The root states its version,
@@ -1098,7 +1112,7 @@ mod tests {
     }
 
     /// Decision P6: `FM-E028` and `FM-W018` are added in the release that ships them,
-    /// 0.1.0-alpha.2; 46 codes in all.
+    /// 0.1.0-alpha.2.
     #[test]
     fn the_codes_of_spec_0014_are_added_in_the_second_alpha() {
         let found = entry("FM-E028").unwrap();
@@ -1106,7 +1120,15 @@ mod tests {
         assert_eq!(found.reasons, [Reason::Enum]);
         assert_eq!(found.methods, Methods::Listed(&[]));
         assert_eq!(entry("FM-W018").unwrap().added_in, "0.1.0-alpha.2");
-        assert_eq!(CATALOGUE.len(), 46);
+    }
+
+    /// SPEC-0016 (code review of #496, S5): `FM-W019` ships with milestone M1, in 0.1.0; 47
+    /// codes in all, in version 2 of the catalogue schema (version 1 is released).
+    #[test]
+    fn the_code_of_spec_0016_is_added_in_the_first_milestone() {
+        assert_eq!(entry("FM-W019").unwrap().added_in, "0.1.0");
+        assert_eq!(CATALOGUE.len(), 47);
+        assert_eq!(CODES_SCHEMA_VERSION, 2);
     }
 
     /// True when `schema` marks a field as an amount anywhere ([`crate::reading::UNIT_ANNOTATION`]

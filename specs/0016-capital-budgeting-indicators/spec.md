@@ -129,7 +129,10 @@ deterministic methods whose every choice is an input or a reported convention.
 - **R8** — WHEN given dated `cash_flows` `{date, amount}` in any order, a `finance_rate`, a
   `reinvest_rate`, a `day_count` and a `compounding`, THE ENGINE SHALL net the flows of each
   date, take the earliest date $D_0$ as the time origin and the latest date $D_N$ as the
-  horizon, and return
+  horizon, every date given counting, a date whose flows net to zero included, as a leading or
+  trailing zero period counts in `tvm.mirr` (maintainer decision of 2026-12-19, Q8); WHEN the
+  flows of $D_0$ or $D_N$ net to zero, THE ENGINE SHALL add the warning `FM-W019`, at the
+  first flow of that date, naming the date and its effect on the rate; and return
   $PV^{-} = \sum_{CF_j < 0} CF_j \, / \, G_{\text{fin}}(\tau(D_0, D_j))$,
   $FV^{+} = \sum_{CF_j > 0} CF_j \, G_{\text{re}}(\tau(D_j, D_N))$ and
   $XMIRR = \Phi\big(FV^{+} / (-PV^{-}),\ \tau(D_0, D_N)\big)$, where $\tau$ is the year fraction
@@ -155,7 +158,12 @@ deterministic methods whose every choice is an input or a reported convention.
   digit for digit.
 - **R11** — IF, after the flows of each date are netted, `cash_flows` has no positive or no
   negative amount, THEN THE ENGINE SHALL return `FM-E006`, with the message saying whether the
-  netting removed the missing sign (as `tvm.xirr`). IF `finance_rate` or `reinvest_rate` is at
+  netting removed the missing sign (as `tvm.xirr`). IF the dates span no period under the day
+  count ($\tau(D_0, D_N) = 0$, possible only under the 30/360 day counts, for example on the
+  30th and the 31st of a month), THEN THE ENGINE SHALL return `FM-E001` with `reason` `range`
+  at `/cash_flows`, `/day_count` in `pointers`, a message saying that the dates span no period
+  under the day count and a fix naming the dates and the day count to change (maintainer
+  decision of 2026-12-19, Q7). Every input error is reported in one report (ADR 0014 G5). IF `finance_rate` or `reinvest_rate` is at
   or below $-m$, THEN THE ENGINE SHALL return `FM-E003` at the rate, with `/compounding` in
   `pointers` when given; both rates are checked before any calculation.
 
@@ -197,7 +205,12 @@ deterministic methods whose every choice is an input or a reported convention.
   as `null` with an entry of `diagnostics.not_computed` with the reason code `not_defined`, a
   reason that names the condition (and the intervals found, as the message of `FM-E011` does),
   and SHALL still return the value, the NPV of the acquisition and every other output. It SHALL
-  NOT refuse the DCF for it.
+  NOT refuse the DCF for it. IF the NPV of the acquisition or a flow of its IRR exceeds the decimal range,
+  THEN THE ENGINE SHALL return that field `null` with the reason code `out_of_range`,
+  `/entry_price` and the bridge lines given that set its size in `inputs_to_change_pointers`,
+  and every other output of the DCF as without the price (code review of #496, B1). The IRR is
+  a rate per period in the terms of the cash flows, as `cash_flow_terms`; the starting point of
+  its solver is fixed at 0.1.
 - **R17** — IN `dcf.fcff`, IF `entry_price` is given without `entry_price_basis`, THEN THE
   ENGINE SHALL compute every other output and return the NPV and the IRR of the acquisition as
   `null`, with a `not_computed` entry with the reason code `choice_required` and `permitted`
@@ -217,9 +230,14 @@ deterministic methods whose every choice is an input or a reported convention.
   without `entry_price` changes (R14).
 - **R20** — THE ENGINE SHALL compute every present value and every compounded value of this
   spec in the shared present value function, and every power, root and logarithm in the powers
-  of rates (ADR 0019 P1); it SHALL add no arithmetic of its own for them. Cumulative sums,
-  differences and the quotients of R1, R6 and R12 are decimal operations on the values shown,
-  each rounded once.
+  of rates (ADR 0019 P1); it SHALL add no arithmetic of its own for them. Every value shown
+  (a present value, a cumulative value, a sum, a quotient of R1, R6 and R12) is rounded once.
+  In `tvm.payback` the recovery of R1 and the cumulative value negative again of R5 SHALL be
+  decided on the sign of the exact cumulative value, held as a rational by the shared present
+  value function, never on the sum of the rounded values shown; the linear period of R1 SHALL
+  be computed from the same exact values and rounded once; a linear period below the decimal
+  precision SHALL be `null` with the reason code `out_of_range`, never 0 (audit D1 and code
+  review of #496, orchestrator decision of 2026-12-19).
 - **R21** — Every result SHALL list in `explain.conventions` the time origin, the interpolation
   or the timing, the day count and the compounding where they apply, every default applied,
   and every output not computed with its reason; and `explain.steps` SHALL show every number the
@@ -241,7 +259,8 @@ deterministic methods whose every choice is an input or a reported convention.
 | Profitability index | $PV_{1..n} / (-CF_0)$; later outflows inside the numerator | fixed | maintainer decision on #222 |
 | XMIRR day count | `act_365_fixed`, `act_360`, `act_act_isda`, `thirty_360`, `thirty_e_360` | `act_365_fixed` | `tvm.xnpv`, `tvm.xirr` (ECMA-376 spreadsheet default); ISDA 2006 §4.16 |
 | XMIRR compounding (both rates and the result) | `annual`, `semi_annual`, `four_monthly`, `quarterly`, `bimonthly`, `monthly`, `continuous` | `annual` | `tvm.xnpv`, `tvm.xirr` |
-| XMIRR time origin and horizon | earliest and latest date of the netted flows | fixed | ECMA-376 MIRR re-dated |
+| XMIRR time origin and horizon | earliest and latest date given, a date whose flows net to zero included; a zero net flow at either is warned (`FM-W019`) | fixed (decision Q8) | ECMA-376 MIRR re-dated; `tvm.mirr` (a leading zero period counts) |
+| Payback recovery | decided on the exact cumulative value; the values shown rounded once each | fixed (R20) | definition of R1 |
 | XMIRR time of a positive flow to the horizon | $\tau(D_j, D_N)$ | fixed (R9) | definition of a compounded value over the time between two dates |
 | XMIRR flows of the same date | netted before the signs are read, the netting shown in `explain` | fixed (decision Q4) | `tvm.xirr` |
 | Equivalent annual annuity | ordinary annuity (end of period) over the life of the series; limit $NPV / n$ at $r = 0$ | fixed | Brealey, Myers, Allen (to verify); CFA Institute curriculum (to verify) |
@@ -261,7 +280,7 @@ No convention above is implicit: every default is in the schema and in
 | `tvm.payback` `/value/cumulative_negative_again`, `/value/cumulative_negative_again_period` (and the `discounted_` pair) | as the payback period it follows (with `/rate` for the discounted pair) | payback not recovered: `null`, `not_applicable` (R5); `rate` not given: the discounted pair `null` with `missing_input`, as the row below | none |
 | `tvm.payback` `/value/present_values`, `/value/cumulative_present_values`, `/value/discounted_payback_period`, `/value/discounted_recovered` | `/cash_flows`, `/rate` | `rate` not given: `null`, listed in `not_computed` with `missing_input`, `missing_any_of` `[["/rate"]]`; the undiscounted payback is still returned. Not recovered: `null` with `not_defined` (R3) | none |
 | `tvm.profitability_index` `/value/profitability_index`, `/value/pv_future_flows`, `/value/initial_investment`, `/value/npv`, `/value/present_values` | `/rate`, `/cash_flows` (at least two, the first negative) | either missing: `FM-E001` `missing` (no output without both: minimum input) | `npv` equals `tvm.npv` (AC) |
-| `tvm.xmirr` `/value/xmirr`, `/value/pv_negative_flows`, `/value/fv_positive_flows`, `/value/horizon_year_fraction`, `/value/flows` | `/cash_flows`, `/finance_rate`, `/reinvest_rate` | any of them missing: `FM-E001` `missing` (no output without all three); `day_count`, `compounding` not given: documented defaults `act_365_fixed`, `annual` (ECMA-376, as `tvm.xnpv`), in `meta.defaults_applied` | equals `tvm.mirr` on whole year fractions (R10) |
+| `tvm.xmirr` `/value/xmirr`, `/value/pv_negative_flows`, `/value/fv_positive_flows`, `/value/horizon_year_fraction`, `/value/flows` | `/cash_flows`, `/finance_rate`, `/reinvest_rate` | any of them missing: `FM-E001` `missing` (no output without all three); `day_count`, `compounding` not given: documented defaults `act_365_fixed`, `annual` (ECMA-376, as `tvm.xnpv`), in `meta.defaults_applied`; dates that span no period under the day count: `FM-E001` `range` at `/cash_flows` (R11) | equals `tvm.mirr` on whole year fractions (R10) |
 | `tvm.equivalent_annual_annuity` `/value/equivalent_annual_annuity`, `/value/npv`, `/value/annuity_factor`, `/value/life_periods` | `/rate`, `/cash_flows` (at least two) | either missing: `FM-E001` `missing` | `npv` equals `tvm.npv`; `annuity_factor` equals `tvm.annuity` ordinary `factor` (AC) |
 | `dcf.fcff`, `dcf.fcfe` `/value/acquisition` | `/entry_price` | not given: `acquisition` is `null`, no `not_computed` entry (nothing was asked) | none |
 | `dcf.fcff` `/value/acquisition/npv`, `/value/acquisition/irr` | `/entry_price`, `/entry_price_basis`, the inputs of the DCF | basis not given: `null`, `choice_required` with `permitted` (R17); IRR not isolated: `null`, `not_defined` (R16) | `npv` equals value compared minus price; the IRR equals `tvm.irr` on the flows of R15 at end-of-period timing (AC) |
@@ -406,8 +425,9 @@ itself (ADR 0014 G10.2), because each needs the flows the user gives.
   - `tvm.profitability_index`: `profitability_index`, `pv_future_flows`,
     `initial_investment` (positive), `npv`, `present_values`.
   - `tvm.xmirr`: `xmirr`, `pv_negative_flows`, `fv_positive_flows`,
-    `horizon_year_fraction`, `flows` (per netted date: amount, year fraction, discounted or
-    compounded value).
+    `horizon_year_fraction`, `flows` (per netted date: `date`, `amount`, `year_fraction`,
+    `years_to_horizon` $\tau(D_j, D_N)$, `rate_applied` (`finance_rate`, `reinvest_rate` or
+    `none`), `value`, the discounted or compounded value).
   - `tvm.equivalent_annual_annuity`: `equivalent_annual_annuity`, `npv`, `annuity_factor`,
     `life_periods`.
   - `dcf.fcff`, `dcf.fcfe`: `acquisition` (nullable; `null` without `entry_price`) with
@@ -420,7 +440,9 @@ itself (ADR 0014 G10.2), because each needs the flows the user gives.
   `FM-E002`, `FM-E003`, `FM-E006`, `FM-E008`, `FM-E009`, `FM-E019`; the catalogue entries list
   them. The meaning of `FM-E006` is restated so that it reads for `tvm.payback` (no negative
   amount) as for the others (no positive or no negative amount).
-- Warning codes: none (decision Q2); the code catalogue snapshot stays at version 1.
+- Warning codes: `FM-W019` (a zero net flow at the first or the last date of `tvm.xmirr`,
+  decision Q8), added in 0.1.0; the code catalogue snapshot moves to version 2, version 1 being
+  released. No warning for a cumulative value negative again (decision Q2).
 - Diagnostics: existing reason codes only (`missing_input`, `choice_required`,
   `not_defined`, `not_applicable`); no envelope change.
 - Adapters: Python helpers in `python/fairmark/tvm.py` and the `entry_price` arguments of the
@@ -484,5 +506,11 @@ None open. The six questions of the first draft were decided by the maintainer o
       does, and the netting is reported in `explain` (R8a, AC11a).
 - [x] **Q5 — Area of the methods (decided 2026-12-19, orchestrator).** `tvm.*`; no new commit
       scope.
+- [x] **Q7 — XMIRR with a zero horizon (decided 2026-12-19).** Refused with `FM-E001` `range`
+      at `/cash_flows`, the message saying that the dates span no period under the day count and
+      the fix what to change (R11).
+- [x] **Q8 — XMIRR dates whose flows net to zero (decided 2026-12-19).** Every date given counts
+      for the origin and the horizon, as a leading zero period in `tvm.mirr`: one meaning across
+      the two methods. A zero net flow at the first or the last date is warned (R8).
 - [x] **Q6 — Issue text (decided 2026-12-19).** The orchestrator read the comments of #222: they
       match the decisions this spec implements.

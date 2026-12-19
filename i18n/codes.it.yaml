@@ -11,19 +11,21 @@ FM-E001:
     due volte, valore sconosciuto di una scelta; il messaggio indica il campo con il suo JSON Pointer
     e riporta i valori ammessi, per esempio ``invalid input at `/terminal/tv.gordon/first_flow`: missing
     required field `first_flow`; add it`` o ``invalid input at `/stages/0/projection`: unknown variant
-    `constant`, expected one of `given`, `constant_growth`, `linear_decline` ``; solo un testo JSON malformato
-    (un errore di sintassi, un input troncato) indica invece la riga e la colonna. Inoltre: in `dates.schedule`
-    e nella `timeline` di `series.project`, entrambi `frequency` e `period_months` (in `dates.schedule`
-    anche nessuno dei due; il messaggio indica entrambi i pointer), un `period_months` pari a 0, oppure
-    un `number_of_periods` fuori dall''intervallo da 1 a 10000; in `series.project`, un tasso di crescita
-    pari a −1 o inferiore, come indicato o dopo la conversione (indicato con il suo pointer, per esempio
-    `/growth/per_period/growth_rates/1`), una lista `per_period` senza un tasso per ogni passo di crescita,
-    un `growth_basis` mancante o non applicabile, e un `timing` mancante con una `timeline` di tipo `schedule`
-    o indicato con una `timeline` di tipo `periods`'
+    `constant`, expected one of `given`, `constant_growth`, `linear_decline` ``; un campo mancante il
+    cui valore appartiene a un elenco chiuso (per esempio `/day_count`, `/interpolation`) riporta quei
+    valori in `expected`; solo un testo JSON malformato (un errore di sintassi, un input troncato) indica
+    invece la riga e la colonna. Inoltre: in `dates.schedule` e nella `timeline` di `series.project`,
+    entrambi `frequency` e `period_months` (in `dates.schedule` anche nessuno dei due; il messaggio indica
+    entrambi i pointer), un `period_months` pari a 0, oppure un `number_of_periods` fuori dall''intervallo
+    da 1 a 10000; in `series.project`, un tasso di crescita pari a −1 o inferiore, come indicato o dopo
+    la conversione (indicato con il suo pointer, per esempio `/growth/per_period/growth_rates/1`), una
+    lista `per_period` senza un tasso per ogni passo di crescita, un `growth_basis` mancante o non applicabile,
+    e un `timing` mancante con una `timeline` di tipo `schedule` o indicato con una `timeline` di tipo
+    `periods`'
   fix: 'Correggi il campo indicato dal pointer: aggiungi un campo mancante, elimina o rinomina un campo
     sconosciuto, usa uno dei valori elencati; indica esattamente uno tra `frequency` e `period_months`;
     `fairmark schema <method>` fornisce l''input completo'
-  source: f3c7545c18b9
+  source: 25e17f8f12d0
 FM-E002:
   meaning: Serie di flussi di cassa vuota
   fix: Fornisci almeno un flusso di cassa
@@ -351,3 +353,11 @@ FM-W018:
     con i decimali che ha (12.5); oppure dichiara il formato numerico `number_format` `it` per leggere
     i numeri scritti in formato italiano
   source: 986ec1901bf7
+FM-W019:
+  meaning: 'I flussi della prima o dell''ultima data di `tvm.xmirr` si compensano a zero: la data fissa
+    comunque l''origine dei tempi o l''orizzonte, come un periodo iniziale o finale a zero in `tvm.mirr`,
+    e allunga il tempo su cui il tasso è misurato'
+  fix: Elimina la data i cui flussi si compensano a zero per misurare dal primo e fino all'ultimo flusso
+    diverso da zero, oppure mantienila quando il periodo dell'investimento inizia o finisce davvero in
+    quella data
+  source: a43d3dfd13b1
