@@ -71,13 +71,17 @@ TABLE: dict[str, tuple[str, str | None]] = {
     "tv.normalised_income": ("no-growth", "with-growth"),
     "tv.value_driver": ("damodaran-g-002-ronic-006", "ronic-equals-rate"),
     "tvm.annuity": ("ordinary", "growing"),
+    "tvm.equivalent_annual_annuity": ("ten-percent-four-periods", None),
     "tvm.future_value": ("present-value-only", "ecma-376-present-and-payments-due"),
     "tvm.irr": ("conventional", None),
     "tvm.mirr": ("ecma-376-three-years", None),
     "tvm.npv": ("five-flows", None),
+    "tvm.payback": ("conventional-linear", "discounted-10-percent"),
     "tvm.perpetuity": ("growing", None),
     "tvm.present_value": ("flat-rate-end", "curve-mid"),
+    "tvm.profitability_index": ("ten-percent", None),
     "tvm.xirr": ("ecma-376-example", "thirty-360-same-time"),
+    "tvm.xmirr": ("irregular-dates-act-365", "same-date-flows-netted"),
     "tvm.xnpv": ("ecma-376-example", "explicit-valuation-date"),
 }
 

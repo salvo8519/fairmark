@@ -1,7 +1,9 @@
-"""Time value of money: present values, NPV and XNPV, IRR and XIRR, MIRR, annuities, perpetuities
-and future value.
+"""Time value of money: present values, NPV and XNPV, IRR and XIRR, MIRR and XMIRR, annuities,
+perpetuities, future value and the capital budgeting indicators (payback, profitability index,
+equivalent annual annuity).
 
-In ``npv``, ``irr`` and ``mirr`` the first cash flow occurs at t = 0. In ``present_value``
+In ``npv``, ``irr``, ``mirr``, ``payback``, ``profitability_index`` and
+``equivalent_annual_annuity`` the first cash flow occurs at t = 0. In ``present_value``
 the flows are those of periods 1..n. Dated methods take ``datetime.date`` objects or ISO
 8601 strings.
 """
@@ -21,6 +23,7 @@ DateLike = date | str
 DayCount = Literal["act_365_fixed", "act_360", "act_act_isda", "thirty_360", "thirty_e_360"]
 PeriodTiming = Literal["end_of_period", "mid_period", "beginning_of_period"]
 AnnuityTiming = Literal["ordinary", "due"]
+Interpolation = Literal["linear", "whole_period"]
 DatedFlows = Iterable[tuple[DateLike, Number]]
 
 
@@ -202,3 +205,92 @@ def future_value(
     if payment is not None:
         payload["payment"] = payment
     return run("tvm.future_value", payload, number_format=number_format)
+
+
+def payback(
+    cash_flows: Sequence[Number],
+    *,
+    interpolation: Interpolation,
+    rate: Number | None = None,
+    number_format: str | None = None,
+) -> Result:
+    """Payback period and, with ``rate``, discounted payback period. The first flow is at t = 0
+    and the first non-zero flow is the investment, a negative amount.
+
+    ``interpolation`` is required: ``"linear"`` spreads the flow of the period of recovery
+    evenly, ``"whole_period"`` counts the recovery at the end of the period. A series not
+    recovered within the horizon returns ``payback_period`` ``None`` and ``recovered`` False,
+    with the reason in ``diagnostics.not_computed``; ``cumulative_negative_again`` says whether
+    the cumulative value falls below zero again after the recovery.
+
+    Examples:
+        >>> payback([-1000, 300, 400, 500, 200], interpolation="linear").payback_period
+        Decimal('2.6')
+    """
+    payload: dict[str, Any] = {"cash_flows": list(cash_flows), "interpolation": interpolation}
+    if rate is not None:
+        payload["rate"] = rate
+    return run("tvm.payback", payload, number_format=number_format)
+
+
+def profitability_index(
+    rate: Number, cash_flows: Sequence[Number], *, number_format: str | None = None
+) -> Result:
+    """Profitability index: present value of the flows after t = 0 divided by the initial
+    investment, the negative first flow at t = 0; the NPV is that of :func:`npv`.
+
+    Examples:
+        >>> profitability_index("0.10", [-1000, 300, 400, 500, 200]).profitability_index
+        Decimal('1.11556587664776996106823304...')
+    """
+    return run(
+        "tvm.profitability_index",
+        {"rate": rate, "cash_flows": list(cash_flows)},
+        number_format=number_format,
+    )
+
+
+def equivalent_annual_annuity(
+    rate: Number, cash_flows: Sequence[Number], *, number_format: str | None = None
+) -> Result:
+    """Equivalent annual annuity: the level payment at the end of each period, over the life
+    of the series, whose present value is its NPV (NPV divided by the ordinary annuity
+    factor). "Annual" names the period of the flows.
+
+    Examples:
+        >>> equivalent_annual_annuity("0", [-1000, 300, 400, 500, 200]).equivalent_annual_annuity
+        Decimal('100')
+    """
+    return run(
+        "tvm.equivalent_annual_annuity",
+        {"rate": rate, "cash_flows": list(cash_flows)},
+        number_format=number_format,
+    )
+
+
+def xmirr(
+    cash_flows: DatedFlows,
+    finance_rate: Number,
+    reinvest_rate: Number,
+    *,
+    day_count: DayCount | None = None,
+    compounding: Compounding | None = None,
+    number_format: str | None = None,
+) -> Result:
+    """Modified internal rate of return of dated flows ``[(date, amount), ...]``.
+
+    The flows of one date are netted; negative ones are discounted to the earliest date at
+    ``finance_rate``, positive ones compounded to the latest date at ``reinvest_rate``, with the
+    day count and compounding of :func:`xnpv`. Omitted options take the ECMA-376 defaults,
+    listed in ``result.meta["defaults_applied"]``.
+    """
+    payload: dict[str, Any] = {
+        "cash_flows": _dated(cash_flows),
+        "finance_rate": finance_rate,
+        "reinvest_rate": reinvest_rate,
+    }
+    if day_count is not None:
+        payload["day_count"] = day_count
+    if compounding is not None:
+        payload["compounding"] = compounding
+    return run("tvm.xmirr", payload, number_format=number_format)

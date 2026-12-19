@@ -32,6 +32,7 @@ NegativeEbit = Literal["credit", "zero"]
 Metric = Literal["ebitda", "ebit", "revenue", "earnings", "book_value"]
 Basis = Literal["enterprise", "equity"]
 MeasurementBasis = Literal["book_value", "market_value", "fair_value", "present_value", "other"]
+EntryPriceBasis = Basis  # what an entry price buys: the same two values
 
 
 def given(flows: Sequence[Number]) -> dict[str, Any]:
@@ -299,6 +300,8 @@ def fcff(
     non_controlling_interests: Iterable[Mapping[str, Any]] | None = None,
     notional_tax_rate: Number | None = None,
     negative_ebit: NegativeEbit | None = None,
+    entry_price: Number | None = None,
+    entry_price_basis: EntryPriceBasis | None = None,
     number_format: str | None = None,
 ) -> Result:
     """Enterprise DCF (``dcf.fcff`` version 3): value of operations, enterprise value and
@@ -331,6 +334,12 @@ def fcff(
     ``net_financial_position`` zero is subtracted as a documented default, with a warning in
     ``result.conventions``: the equity value then equals the enterprise value (less the
     claims given). A net financial position given as zero carries no default and no warning.
+
+    With ``entry_price`` (the price of the enterprise or of the equity, greater than 0) and
+    ``entry_price_basis`` (``"enterprise"`` or ``"equity"``), ``result.value["acquisition"]``
+    adds the NPV of the acquisition (the value compared minus the price) and its IRR on the
+    flows of the DCF, the terminal value a fixed inflow; the value is never replaced. Without
+    the basis the NPV and the IRR are ``None`` and ``diagnostics.not_computed`` asks for it.
 
     Examples:
         >>> r = fcff(
@@ -371,6 +380,8 @@ def fcff(
                 "non_controlling_interests": non_controlling_interests,
                 "notional_tax_rate": notional_tax_rate,
                 "negative_ebit": negative_ebit,
+                "entry_price": entry_price,
+                "entry_price_basis": entry_price_basis,
             },
         ),
         number_format=number_format,
@@ -400,6 +411,8 @@ def fcfe(
     notional_tax_rate: Number | None = None,
     negative_ebit: NegativeEbit | None = None,
     interest_tax_rate: Number | None = None,
+    entry_price: Number | None = None,
+    entry_price_basis: EntryPriceBasis | None = None,
     number_format: str | None = None,
 ) -> Result:
     """Equity DCF (``dcf.fcfe`` version 1): equity value from FCFE discounted at the cost of
@@ -423,6 +436,10 @@ def fcfe(
     ``debt_like_items`` - ``non_controlling_interests``. Debt is already in the FCFE, so a
     ``net_financial_position`` is refused (``FM-E019``); the parameter exists only so that the
     error names the fix. The result has no value of operations and no enterprise value.
+
+    ``entry_price`` is the price of the equity: ``result.value["acquisition"]`` adds the NPV
+    and the IRR of buying it, as in :func:`fcff`. Its basis is ``"equity"``, the default
+    reported in ``result.meta["defaults_applied"]``; ``"enterprise"`` is refused (``FM-E019``).
 
     Examples:
         >>> r = fcfe(
@@ -462,6 +479,8 @@ def fcfe(
                 "notional_tax_rate": notional_tax_rate,
                 "negative_ebit": negative_ebit,
                 "interest_tax_rate": interest_tax_rate,
+                "entry_price": entry_price,
+                "entry_price_basis": entry_price_basis,
             },
         ),
         number_format=number_format,
