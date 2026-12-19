@@ -313,14 +313,17 @@ practice, verified on the sources below. Spreadsheet function names are not used
 | bullet | bullet (rimborso integrale del capitale con l'ultima rata) | Regulation (EU) 2016/867 Annex IV: "the full principal amount is repaid in the last instalment"; CFA Institute, refresher reading "Fixed-Income Cash Flows and Types": https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/fixed-income-cash-flows-and-types |
 | principal grace period | preammortamento | Delegated Regulation (EU) 2020/1224 RREL36 "Principal Grace Period End Date" (link above); World Bank: grace period "in which the borrower pays interest on the loan, but makes no principal repayment" (link above); Corte di Cassazione abstract 2023, "interessi di ammortamento e preammortamento" (link above) |
 | balloon amount | balloon (capitale rimborsato alla scadenza oltre la rata) | Delegated Regulation (EU) 2020/1224 RREL41 "Balloon Amount": "principal repayment to be paid at the maturity date" (link above) |
-| borrowing rate | tasso annuo nominale (TAN) | Directive (EU) 2023/2225 Art. 3(8), "the interest rate expressed as a fixed or variable percentage applied on an annual basis" (text consulted at https://lawplayer.com/eu/article/32023L2225/art_3); Banca d'Italia, "I tassi di interesse bancari. Guida ai dati pubblicati dalla Banca d'Italia" (Metodi e fonti, 3 March 2023), TAN: "il tasso effettivamente concordato tra creditore e debitore, al netto degli oneri aggiuntivi" |
-| annual percentage rate of charge (APRC), not computed here | tasso annuo effettivo globale (TAEG) | Directive (EU) 2023/2225 Art. 3(7); Testo unico bancario art. 121(1)(m), text consulted at https://brocardi.it/testo-unico-bancario/titolo-vi/capo-ii/art121.html |
+| borrowing rate | tasso annuo nominale (TAN) | Directive (EU) 2023/2225 Art. 3(8), "the interest rate expressed as a fixed or variable percentage applied on an annual basis" (official text: https://eur-lex.europa.eu/eli/dir/2023/2225/oj); Banca d'Italia, "I tassi di interesse bancari. Guida ai dati pubblicati dalla Banca d'Italia" (Metodi e fonti, 3 March 2023), TAN: "il tasso effettivamente concordato tra creditore e debitore, al netto degli oneri aggiuntivi" |
+| annual percentage rate of charge (APRC), not computed here | tasso annuo effettivo globale (TAEG) | Directive (EU) 2023/2225 Art. 3(7); Testo unico bancario (Legislative Decree No. 385 of 1 September 1993) art. 121(1)(m), official text: https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:1993-09-01;385~art121 |
 | payment frequency | periodicità della rata | Regulation (EU) 2016/867 Annex IV, "Payment frequency"; Banca d'Italia guide: "la periodicità delle singole rate (mese, trimestre, semestre)" |
 | payment in arrears / in advance | rata posticipata / anticipata | SPEC-0002 annuity timing (`ordinary` / `due`) and `i18n/glossary.yaml` (rendita posticipata / anticipata) |
 | number of instalments | numero delle rate | Directive 2008/48/EC Art. 5(1)(h), "the amount, number and frequency of payments": https://www.legislation.gov.uk/eudr/2008/48/chapter/II/data.pdf |
 | future value | valore futuro (montante) | CFA Institute curriculum, time value of money (term in common use; accepted by the maintainer, decision 6) |
 
-Notes on the sources: the Banca d'Italia mortgage guide was read in a copy of its text
+Notes on the sources: the quotations from Directive (EU) 2023/2225 and from the Testo unico
+bancario were read on 2026-11-08 in third-party copies of the two texts; the citations point to
+the official publications (EUR-Lex and Normattiva), which are the texts that count. The Banca
+d'Italia mortgage guide was read in a copy of its text
 (https://www.fpcgil.it/wp-content/uploads/2021/06/COMPRARE-UNA-CASA-IL-MUTUO-IPOTECARIO-IN-PAROLE-SEMPLICI.pdf)
 because the official PDF could not be retrieved in this session; the Banca d'Italia rate guide
 was read in a copy at

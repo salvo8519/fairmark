@@ -94,23 +94,23 @@ jobs:
   environments:
     name: The App environment keeps its protection
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
-      actions: read
+      actions: read  # the settings of the environment
+      contents: read
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       # The setting that keeps the App key away from branches (#372): the environment
-      # fairmark-app is usable from main only. Repository secrets cannot be listed with this
-      # token; the maintainer checks them (docs/en/project/maintainers.md).
-      - env:
+      # fairmark-app is usable from main only, and administrators cannot bypass that rule.
+      # Every difference is one error line, and so is a setting that cannot be read (#425).
+      # Repository secrets cannot be listed with this token; the maintainer checks them
+      # (docs/en/project/maintainers.md). The standard library only.
+      - name: Protection of the environment fairmark-app
+        env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          api() { gh api -H "Accept: application/vnd.github+json" "repos/$GITHUB_REPOSITORY/$1"; }
-          fail=0
-          app=$(api environments/fairmark-app)
-          echo "$app" | jq -e '.can_admins_bypass == false and .deployment_branch_policy.custom_branch_policies == true' >/dev/null || { echo "::error::fairmark-app: not limited to selected branches, or administrators can bypass"; fail=1; }
-          branches=$(api environments/fairmark-app/deployment-branch-policies | jq -c '[.branch_policies[] | {name, type}]')
-          [ "$branches" = '[{"name":"main","type":"branch"}]' ] || { echo "::error::fairmark-app: deployment rules are $branches, expected the branch main only"; fail=1; }
-          exit "$fail"
+        run: python3 scripts/environment_protection.py check --repo "$GITHUB_REPOSITORY"
 
   dependabot:
     name: Dependabot update runs succeed

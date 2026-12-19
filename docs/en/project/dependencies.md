@@ -124,8 +124,12 @@ Fairmark supports Python from 3.12 to the newest stable release. The floor is
   the test matrix and to the classifiers.
 - **What is tested.** The CI matrix and the release smoke test run the floor and the newest
   stable version on Linux, macOS and Windows (`ci.yml`, `SMOKE_PYTHONS` in `release.yml`, and
-  the Alpine images in `packaging/release-images/`). Versions in between are covered by the
-  `abi3` build and are not tested separately.
+  the Alpine images in `packaging/release-images/`). macOS is not tested on ordinary pull
+  requests: GitHub often has no macOS runner free, and a job that waits too long is cancelled
+  and fails the run. It is tested, with both versions, after every merge on `main` (a failure
+  opens the failure issue and keeps `release.py ready` red), on the release pull request, and
+  by the smoke test of the Release workflow. Versions in between are covered by the `abi3`
+  build and are not tested separately.
 
 When the matrix changes, the names of the required checks change with it: update
 `.github/required-checks.txt` and the ruleset in the same pull request.
