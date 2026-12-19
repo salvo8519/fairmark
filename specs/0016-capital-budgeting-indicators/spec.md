@@ -5,7 +5,7 @@
 | Status | Draft |
 | Milestone | M1 · Numerical core (roadmap epic "Time value of money", #20) |
 | Owner | @salvo8519 |
-| Formula basis | Commonly adopted capital budgeting formulations: payback and discounted payback on cumulative flows with linear interpolation inside the period of recovery; profitability index as the present value of the future flows over the initial investment; XMIRR as the MIRR of ECMA-376 with dated flows and the day counts of `tvm.xnpv`; equivalent annual annuity as the NPV divided by the ordinary annuity factor; the NPV and IRR of an acquisition at a stated price on the flows of the DCF. Verified against an independent 50-digit reference, closed forms written out in each golden file, the ECMA-376 MIRR examples re-dated, `numpy-financial` (`npv`, `irr`, `pmt`) and chained golden cases with `tvm.npv`, `tvm.irr`, `tvm.mirr` and `tvm.annuity` |
+| Formula basis | Commonly adopted capital budgeting formulations: payback and discounted payback on cumulative flows, with linear interpolation inside the period of recovery or whole periods as the analyst chooses; profitability index as the present value of the future flows over the initial investment; XMIRR as the MIRR of ECMA-376 with dated flows and the day counts of `tvm.xnpv`; equivalent annual annuity as the NPV divided by the ordinary annuity factor; the NPV and IRR of an acquisition at a stated price on the flows of the DCF. Verified against an independent 50-digit reference, closed forms written out in each golden file, the ECMA-376 MIRR examples re-dated, `numpy-financial` (`npv`, `irr`, `pmt`) and chained golden cases with `tvm.npv`, `tvm.irr`, `tvm.mirr` and `tvm.annuity` |
 | Related | Issue #222 and its maintainer decisions of 2026-11-08 and 2026-12-19; ADR 0008 (time axis, rates, solver), ADR 0012 (method status), ADR 0014 (contract, G1 to G10), ADR 0018 (sources), ADR 0019 (precision, building blocks); SPEC-0001 (`dcf.fcff`, `dcf.fcfe`), SPEC-0002 (`tvm.npv`, `tvm.irr`, `tvm.mirr`, `tvm.xnpv`, `tvm.xirr`, `tvm.annuity`), SPEC-0012 (envelope, diagnostics), SPEC-0015 (shared present value function, powers, annuity factor) |
 | Commit scope | Existing scopes: `tvm` for the four new methods, `dcf` for the entry price, `specs` for this file. No new scope. |
 
@@ -27,7 +27,8 @@ deterministic methods whose every choice is an input or a reported convention.
 **In scope:**
 - `tvm.payback`: payback period and, when a rate is given, discounted payback period, on
   periodic flows (first at t = 0), with linear interpolation inside the period of recovery or
-  whole periods; a series never recovered is a result, not an error.
+  whole periods, a choice the analyst always states; a series never recovered is a result, not
+  an error; a cumulative value that turns negative again after recovery is reported.
 - `tvm.profitability_index`: present value of the flows after t = 0 divided by the initial
   investment at t = 0, at one rate per period.
 - `tvm.xmirr`: modified internal rate of return of dated flows, with an explicit finance rate
@@ -49,8 +50,8 @@ deterministic methods whose every choice is an input or a reported convention.
 - An entry price for `tv.*`, `coc.*` or the ratios, and exit proceeds other than the terminal
   value of the DCF.
 - The implied discount rate of a DCF (the rate at which the DCF value equals a price, with the
-  terminal value recomputed at that rate): `analysis.goal_seek` on `/wacc` already computes it
-  (see open question Q1).
+  terminal value recomputed at that rate): the other reading of an acquisition return, which
+  `analysis.goal_seek` on `/wacc` already computes (decision Q1).
 
 ## User stories
 - As an analyst, I want the payback and the discounted payback of a plan with the fraction of
@@ -73,12 +74,17 @@ deterministic methods whose every choice is an input or a reported convention.
 ## Requirements (EARS)
 
 ### A. Payback and discounted payback (`tvm.payback`)
-- **R1** — WHEN given periodic `cash_flows` $CF_0, \ldots, CF_n$, the first at $t = 0$, THE
-  ENGINE SHALL return the cumulative cash flow $C_k = \sum_{t \le k} CF_t$ of every period and
-  the payback period: the first period $k$ after the first negative cumulative cash flow at
-  which $C_k \ge 0$. With `interpolation` `linear` the payback period is
-  $(k - 1) + (-C_{k-1}) / CF_k$; with `whole_periods` it is $k$. A cumulative cash flow that
-  reaches exactly zero at $k$ gives $k$ under both options.
+- **R1** — WHEN given periodic `cash_flows` $CF_0, \ldots, CF_n$, the first at $t = 0$, and
+  `interpolation`, THE ENGINE SHALL return the cumulative cash flow
+  $C_k = \sum_{t \le k} CF_t$ of every period and the payback period: the first period $k$
+  after the first negative cumulative cash flow at which $C_k \ge 0$. With `interpolation`
+  `linear` the payback period is $(k - 1) + (-C_{k-1}) / CF_k$; with `whole_period` it is $k$.
+  A cumulative cash flow that reaches exactly zero at $k$ gives $k$ under both options.
+- **R1a** — `interpolation` SHALL be a required input with the values `linear` and
+  `whole_period` and no default (maintainer decision of 2026-12-19, which supersedes the
+  earlier "linear by default"). IF it is missing, THEN THE ENGINE SHALL return `FM-E001` with
+  `reason` `missing` at `/interpolation` and both values in `expected`; an unknown value is
+  `FM-E001` `enum`. The choice is reported in `explain.conventions` as given.
 - **R2** — WHEN `rate` is given, THE ENGINE SHALL also return the present value of every flow,
   $PV_t = CF_t / (1 + r)^t$, computed by the shared present value function (SPEC-0015 R5) so
   that each equals the present value of `tvm.npv` at the same rate, the cumulative present value
@@ -95,9 +101,17 @@ deterministic methods whose every choice is an input or a reported convention.
   positive, THEN THE ENGINE SHALL return `FM-E001` with `reason` `sign` at the pointer of that
   flow, `expected` `an outflow (a negative amount): the investment precedes its returns`: the
   payback is defined for an investment followed by its returns.
-- **R5** — WHEN the cumulative cash flow, after the period of recovery, falls below zero again
-  within the horizon, THE ENGINE SHALL keep the payback period of R1 and report the first later
-  period at which the cumulative value is negative, as decided by open question Q2.
+- **R5** — WHEN the payback is recovered, THE ENGINE SHALL keep the payback period of R1 (the
+  first recovery) and SHALL return `cumulative_negative_again`, `true` when the cumulative
+  cash flow falls below zero in a later period of the horizon and `false` otherwise, and
+  `cumulative_negative_again_period`, the first such later period, or `null` when there is none;
+  with a `rate`, the same two fields on the cumulative present values
+  (`discounted_cumulative_negative_again`, `discounted_cumulative_negative_again_period`). WHEN
+  the cumulative value turns negative again, THE ENGINE SHALL add one line to
+  `explain.conventions` naming the period and the cumulative value there. WHEN the payback is
+  not recovered (R3), both fields SHALL be `null` and listed in `diagnostics.not_computed` with
+  the reason code `not_applicable`. No warning code is added (maintainer decision of
+  2026-12-19).
 
 ### B. Profitability index (`tvm.profitability_index`)
 - **R6** — WHEN given `rate` and `cash_flows` with at least two flows, THE ENGINE SHALL return
@@ -125,6 +139,12 @@ deterministic methods whose every choice is an input or a reported convention.
   $\ln(q) / T$ continuous. Every discounted and compounded flow goes through the shared present
   value function, and the root or the logarithm through the powers of rates (ADR 0019 P1), as
   `tvm.mirr` version 3 does.
+- **R8a** — THE ENGINE SHALL net the flows of each date before it reads their signs, as
+  `tvm.xirr` does (maintainer decision of 2026-12-19), and SHALL report the netting in
+  `explain`: one step for every date that holds more than one flow, with the amounts given and
+  their net written out (for example `-100 + 40 = -60`), and one line of `explain.conventions`
+  stating that flows of the same date are netted and how many dates were netted. The output
+  `flows` lists one entry per date, with the net amount.
 - **R9** — THE ENGINE SHALL compute the time of a positive flow to the horizon as the year
   fraction from its date to $D_N$, $\tau(D_j, D_N)$, never as $\tau(D_0, D_N) - \tau(D_0, D_j)$,
   and SHALL report this in `explain.conventions` (the two differ under the 30/360 day counts at
@@ -160,8 +180,14 @@ deterministic methods whose every choice is an input or a reported convention.
   computed: at $t = 0$ the amount $-\text{entry price} + (\text{value compared} -
   \text{value of the discounted flows})$, which carries the bridge lines at the valuation date;
   the flow of each period at its discounting time (end of period, or $k - 0.5$ under mid-period
-  timing); and the terminal value at its discounting time, as an amount held at the value
-  computed at the discount rate of the DCF (reading (a) of open question Q1). The solver, its
+  timing); and the terminal value at its discounting time, as a fixed inflow: the terminal value
+  computed at the WACC (at the cost of equity in `dcf.fcfe`) by the DCF, never recomputed at a
+  trial rate. The IRR is the rate at which the present value of these flows, the price
+  included, is zero: the value of the flows minus the price (maintainer decision of
+  2026-12-19). THE ENGINE SHALL state in `explain.conventions` that the terminal value enters
+  as a fixed inflow and that the other reading, the discount rate at which the DCF value with
+  its terminal value recomputed equals the price, is `analysis.goal_seek` on `/wacc` (on
+  `/cost_of_equity` in `dcf.fcfe`). The solver, its
   grid, its tolerance, its iteration cap and its uniqueness rule SHALL be those of `tvm.irr`
   (SPEC-0002 R9, SPEC-0015 R3), with every evaluation through the shared present value function,
   and the result SHALL report `uniqueness_verified`, `solver`, `iterations`, `tolerance` and the
@@ -208,8 +234,8 @@ deterministic methods whose every choice is an input or a reported convention.
 | Convention | Options | Default | Source |
 | --- | --- | --- | --- |
 | Time origin (`tvm.payback`, `tvm.profitability_index`, `tvm.equivalent_annual_annuity`) | `cash_flows[0]` at $t = 0$, not discounted | fixed | `tvm.npv` (SPEC-0002); `numpy_financial.npv` |
-| Payback within the period of recovery | `linear` (flows spread evenly in the period), `whole_periods` (recovery counted at the end of the period) | `linear`, listed in `meta.defaults_applied` (see Q3) | maintainer decision on #222; CFA Institute curriculum, capital budgeting reading (to verify) |
-| Payback definition | first period, after the first negative cumulative value, at which the cumulative value is at least zero | fixed; later fall below zero reported (Q2) | Brealey, Myers, Allen (to verify); CFA Institute curriculum (to verify) |
+| Payback within the period of recovery (`interpolation`) | `linear` (flows spread evenly in the period), `whole_period` (recovery counted at the end of the period) | none: required input (decision Q3) | maintainer decisions on #222 of 2026-11-08 and 2026-12-19; CFA Institute curriculum, capital budgeting reading (to verify) |
+| Payback definition | first period, after the first negative cumulative value, at which the cumulative value is at least zero | fixed; a later negative cumulative value reported in `cumulative_negative_again` and its period (decision Q2) | Brealey, Myers, Allen (to verify); CFA Institute curriculum (to verify) |
 | Payback not reached in the horizon | `null`, `recovered: false`, `not_computed` `not_defined` | fixed | maintainer decision on #222 |
 | Discounted payback | R1 applied to the present values at `rate`, end of period | computed only when `rate` is given | as above |
 | Profitability index | $PV_{1..n} / (-CF_0)$; later outflows inside the numerator | fixed | maintainer decision on #222 |
@@ -217,11 +243,11 @@ deterministic methods whose every choice is an input or a reported convention.
 | XMIRR compounding (both rates and the result) | `annual`, `semi_annual`, `four_monthly`, `quarterly`, `bimonthly`, `monthly`, `continuous` | `annual` | `tvm.xnpv`, `tvm.xirr` |
 | XMIRR time origin and horizon | earliest and latest date of the netted flows | fixed | ECMA-376 MIRR re-dated |
 | XMIRR time of a positive flow to the horizon | $\tau(D_j, D_N)$ | fixed (R9) | definition of a compounded value over the time between two dates |
-| XMIRR flows of the same date | netted before the signs are read | fixed (Q4) | `tvm.xirr` |
+| XMIRR flows of the same date | netted before the signs are read, the netting shown in `explain` | fixed (decision Q4) | `tvm.xirr` |
 | Equivalent annual annuity | ordinary annuity (end of period) over the life of the series; limit $NPV / n$ at $r = 0$ | fixed | Brealey, Myers, Allen (to verify); CFA Institute curriculum (to verify) |
 | Basis of the entry price (`dcf.fcff`) | `enterprise` (compared with `enterprise_value`), `equity` (compared with `equity_value`) | none: a choice (R17) | IVS 104 (value is not price, to verify) |
 | Basis of the entry price (`dcf.fcfe`) | `equity` | `equity`, listed in `meta.defaults_applied` | the method values equity only (SPEC-0001) |
-| Terminal value in the IRR of the acquisition | held at its amount at the DCF rate (a) | fixed, if Q1 confirms (a) | Q1 |
+| Terminal value in the IRR of the acquisition | a fixed inflow at its discounting time, computed at the WACC (cost of equity in `dcf.fcfe`); the recomputed reading is `analysis.goal_seek` | fixed | decision Q1 (2026-12-19) |
 | Bridge lines in the IRR of the acquisition | at $t = 0$, as stated at the valuation date | fixed | SPEC-0001 bridge |
 | Rate solver (acquisition IRR) | grid, Newton, bisection, tolerance $10^{-18}$, 200 iterations | fixed | ADR 0008; `tvm.irr` |
 
@@ -231,7 +257,8 @@ No convention above is implicit: every default is in the schema and in
 ## Computability, defaults and checks
 | Output | Inputs it needs | When an input is missing | Checks it takes part in |
 | --- | --- | --- | --- |
-| `tvm.payback` `/value/cumulative_cash_flows`, `/value/payback_period`, `/value/recovered` | `/cash_flows` | `cash_flows` missing: `FM-E001` `missing`; empty: `FM-E002`. `interpolation` not given: documented default `linear` (CFA curriculum, to verify; maintainer decision), in `meta.defaults_applied`. Not recovered: `null` with `not_defined` (R3) | none |
+| `tvm.payback` `/value/cumulative_cash_flows`, `/value/payback_period`, `/value/recovered` | `/cash_flows`, `/interpolation` | `cash_flows` missing: `FM-E001` `missing`; empty: `FM-E002`. `interpolation` missing: `FM-E001` `missing` at `/interpolation` (required, no default: decision Q3). Not recovered: `null` with `not_defined` (R3) | none |
+| `tvm.payback` `/value/cumulative_negative_again`, `/value/cumulative_negative_again_period` (and the `discounted_` pair) | as the payback period it follows (with `/rate` for the discounted pair) | payback not recovered: `null`, `not_applicable` (R5); `rate` not given: the discounted pair `null` with `missing_input`, as the row below | none |
 | `tvm.payback` `/value/present_values`, `/value/cumulative_present_values`, `/value/discounted_payback_period`, `/value/discounted_recovered` | `/cash_flows`, `/rate` | `rate` not given: `null`, listed in `not_computed` with `missing_input`, `missing_any_of` `[["/rate"]]`; the undiscounted payback is still returned. Not recovered: `null` with `not_defined` (R3) | none |
 | `tvm.profitability_index` `/value/profitability_index`, `/value/pv_future_flows`, `/value/initial_investment`, `/value/npv`, `/value/present_values` | `/rate`, `/cash_flows` (at least two, the first negative) | either missing: `FM-E001` `missing` (no output without both: minimum input) | `npv` equals `tvm.npv` (AC) |
 | `tvm.xmirr` `/value/xmirr`, `/value/pv_negative_flows`, `/value/fv_positive_flows`, `/value/horizon_year_fraction`, `/value/flows` | `/cash_flows`, `/finance_rate`, `/reinvest_rate` | any of them missing: `FM-E001` `missing` (no output without all three); `day_count`, `compounding` not given: documented defaults `act_365_fixed`, `annual` (ECMA-376, as `tvm.xnpv`), in `meta.defaults_applied` | equals `tvm.mirr` on whole year fractions (R10) |
@@ -246,14 +273,18 @@ itself (ADR 0014 G10.2), because each needs the flows the user gives.
 
 ## Acceptance criteria
 - **AC1** (R1) — Golden case `tests/golden/tvm.payback/conventional-linear.yaml`: flows
-  −1000, 300, 400, 500, 200; cumulative −1000, −700, −300, 200, 400; payback 2.6 (exact,
-  $2 + 300/500$); with `whole_periods`, 3 (`conventional-whole-periods.yaml`). Source: the
-  arithmetic written out in the file; cross-check with the 50-digit reference.
+  −1000, 300, 400, 500, 200 with `interpolation` `linear`; cumulative −1000, −700, −300, 200,
+  400; payback 2.6 (exact, $2 + 300/500$); with `whole_period`, 3
+  (`conventional-whole-period.yaml`). Source: the arithmetic written out in the file;
+  cross-check with the 50-digit reference.
+- **AC1a** (R1a) — The flows of AC1 without `interpolation` return `FM-E001` `missing` at
+  `/interpolation` with `linear` and `whole_period` in `expected`, and nothing in
+  `meta.defaults_applied`; `interpolation` `whole_periods` returns `FM-E001` `enum`.
 - **AC2** (R1) — A cumulative value of exactly zero at period 3 gives 3 under both options;
   an investment spread over two periods (−600, −400, 300, 400, 500) measures the payback from
   $t = 0$.
 - **AC3** (R2) — Golden case `tvm.payback/discounted-10-percent.yaml`: the flows of AC1 at
-  0.10: every present value equals the present value of `tvm.npv` at 0.10, digit for digit;
+  0.10, `interpolation` `linear`: every present value equals the present value of `tvm.npv` at 0.10, digit for digit;
   discounted payback about 3.154, the exact value from the 50-digit reference
   (`scripts/reference_npv_irr.py` or a new `scripts/reference_capital_budgeting.py`) written in
   the file, tolerance $10^{-20}$.
@@ -263,8 +294,11 @@ itself (ADR 0014 G10.2), because each needs the flows the user gives.
   discounted payback, while the undiscounted one is recovered (−1000, 600, 500 at 0.20).
 - **AC5** (R4) — Flows 0, 0 and flows 100, 200 return `FM-E006` at `/cash_flows`; flows 100,
   −300, 400 return `FM-E001` `sign` at `/cash_flows/0`.
-- **AC6** (R5) — Flows −1000, 600, 600, −500, 100: payback 1 + 400/600, and the later negative
-  cumulative value at period 3 reported as Q2 decides.
+- **AC6** (R5) — Flows −1000, 600, 600, −500, 100 with `linear`: cumulative −1000, −400, 200,
+  −300, −200; payback $1 + 400/600$, `recovered` `true`, `cumulative_negative_again` `true`,
+  `cumulative_negative_again_period` 3, and the convention line naming period 3 and −300. The
+  flows of AC1: `cumulative_negative_again` `false` and its period `null`. The flows of AC4:
+  both `null`, each with a `not_applicable` entry. No warning in `diagnostics.warnings`.
 - **AC7** (R6) — Golden case `tvm.profitability_index/ten-percent.yaml`: the flows of AC1 at
   0.10: $PV_{1..4}$ about 1115.5659, PI about 1.1155659, NPV equal to `tvm.npv` at 0.10, digit
   for digit; cross-check `numpy_financial.npv(0.1, [0, 300, 400, 500, 200]) / 1000` within
@@ -285,6 +319,11 @@ itself (ADR 0014 G10.2), because each needs the flows the user gives.
 - **AC11** (R8) — With `monthly` and `continuous` compounding, the result is the rate of that
   compounding of R8, from the reference; converting it with `rates.convert` to annual gives the
   annual-compounding result within one unit of its last digit.
+- **AC11a** (R8a) — Golden case `tvm.xmirr/same-date-flows-netted.yaml`: the flows of AC10
+  with a second flow of +40 on the date of the first outflow: the result equals that of AC10
+  with the outflow reduced by 40, digit for digit; `flows` has one entry for that date with the
+  net amount; the explain shows the step `-10000 + 40 = -9960` and the convention line counts
+  one netted date.
 - **AC12** (R11) — Flows of one sign after netting (−100 and +100 on the same date, +50 later)
   return `FM-E006` naming the netting; a `finance_rate` of −1 (annual) returns `FM-E003` at
   `/finance_rate`, and both rates out of range give two entries in `errors`.
@@ -302,7 +341,13 @@ itself (ADR 0014 G10.2), because each needs the flows the user gives.
   enterprise basis. Every output except `acquisition` equals the case without the price, digit
   for digit; `acquisition.npv` equals `enterprise_value` minus the price; `acquisition.irr`
   equals the `irr` of `tvm.irr` on the flows of R15, digit for digit, and
-  `numpy_financial.irr` on the same flows within $10^{-9}$.
+  `numpy_financial.irr` on the same flows within $10^{-9}$. The terminal value in those flows
+  is the `terminal` value at N of the same result; the convention line names
+  `analysis.goal_seek` on `/wacc` as the other reading.
+- **AC15a** (R15) — For the same DCF, `analysis.goal_seek` on `/wacc` with the target
+  `enterprise_value` equal to the price returns a rate that differs from `acquisition.irr`
+  whenever the terminal value depends on the rate: the two readings are distinct and both are
+  reachable.
 - **AC16** (R15) — The same DCF on the `equity` basis: the flow at $t = 0$ carries the net
   financial position; and under `mid_period` timing the IRR is from the 50-digit reference with
   the times $k - 0.5$, tolerance $10^{-17}$.
@@ -333,14 +378,15 @@ itself (ADR 0014 G10.2), because each needs the flows the user gives.
 - Contract: follows ADR 0014 G1 to G10 as amended by ADR 0019. No departure.
 - Method ids (version 1, `preview`): `tvm.payback`, `tvm.profitability_index`, `tvm.xmirr`,
   `tvm.equivalent_annual_annuity`.
-- Minimum input (G10.1): `tvm.payback`, `cash_flows`; `tvm.profitability_index` and
+- Minimum input (G10.1): `tvm.payback`, `cash_flows` and `interpolation` (the headline, the
+  payback period, cannot be computed without the choice; G1 is met); `tvm.profitability_index` and
   `tvm.equivalent_annual_annuity`, `rate` and `cash_flows` (two flows or more);
   `tvm.xmirr`, `cash_flows` (two dates or more), `finance_rate`, `reinvest_rate`. Each is the
   set of required fields, so a missing one is `FM-E001` `missing`; no new floor code is needed.
 - Inputs (types reused, G9; every field with its unit in its doc comment):
   - `tvm.payback`: `cash_flows` (amounts per period, the first at $t = 0$), `rate` (optional,
-    decimal fraction per period, greater than −1), `interpolation` (`linear` |
-    `whole_periods`, default `linear`).
+    decimal fraction per period, greater than −1), `interpolation` (required, `linear` |
+    `whole_period`, no default).
   - `tvm.profitability_index`: `rate`, `cash_flows`, as `tvm.npv`.
   - `tvm.xmirr`: `cash_flows` (`{date, amount}`, the type of `tvm.xirr`), `finance_rate`,
     `reinvest_rate` (annual decimal fractions in the chosen compounding), `day_count`,
@@ -353,7 +399,10 @@ itself (ADR 0014 G10.2), because each needs the flows the user gives.
   period, periods in periods of the flows):
   - `tvm.payback`: `cumulative_cash_flows`, `payback_period` (nullable), `recovered`,
     `present_values`, `cumulative_present_values`, `discounted_payback_period`,
-    `discounted_recovered` (the last four nullable), plus the field decided by Q2.
+    `discounted_recovered` (the last four nullable), `cumulative_negative_again` (nullable
+    boolean), `cumulative_negative_again_period` (nullable, a period index),
+    `discounted_cumulative_negative_again`, `discounted_cumulative_negative_again_period`
+    (nullable).
   - `tvm.profitability_index`: `profitability_index`, `pv_future_flows`,
     `initial_investment` (positive), `npv`, `present_values`.
   - `tvm.xmirr`: `xmirr`, `pv_negative_flows`, `fv_positive_flows`,
@@ -371,10 +420,9 @@ itself (ADR 0014 G10.2), because each needs the flows the user gives.
   `FM-E002`, `FM-E003`, `FM-E006`, `FM-E008`, `FM-E009`, `FM-E019`; the catalogue entries list
   them. The meaning of `FM-E006` is restated so that it reads for `tvm.payback` (no negative
   amount) as for the others (no positive or no negative amount).
-- Warning codes: none, unless Q2 chooses a warning (then `FM-W019`, which moves the code
-  catalogue snapshot to version 2, because version 1 was released in 0.1.0-alpha.2).
+- Warning codes: none (decision Q2); the code catalogue snapshot stays at version 1.
 - Diagnostics: existing reason codes only (`missing_input`, `choice_required`,
-  `not_defined`); no envelope change.
+  `not_defined`, `not_applicable`); no envelope change.
 - Adapters: Python helpers in `python/fairmark/tvm.py` and the `entry_price` arguments of the
   DCF helpers; the CLI, MCP and function calling take the methods from the registry.
 - Building blocks: the shared present value function (SPEC-0015 R5), the powers of rates, the
@@ -415,31 +463,26 @@ verified for `tvm.mirr` and `tvm.xirr`, and chained cases: none needs an unverif
 | `numpy-financial` (`npv`, `irr`, `pmt`) | version pinned in `uv.lock` (at least 1.0) | cross-check, not a source | oracle |
 
 ## Open questions
-- [ ] **Q1 — Terminal value in the IRR of the acquisition.** (a) The terminal value is an
-      amount at its discounting time, held at its value at the DCF rate, as exit proceeds; the IRR
-      is that of the cash flows a buyer would receive, computed by the solver of `tvm.irr`
-      (proposed: one reading, a chained golden case with `tvm.irr`, and the other reading is
-      already `analysis.goal_seek` on `/wacc`). (b) The terminal value is recomputed at each trial
-      rate (an implied discount rate): it moves with the rate, and with `tv.gordon` it is not
-      defined at or below the growth. Which one does "IRR of the acquisition" mean for the
-      maintainer?
-- [ ] **Q2 — Cumulative value falling below zero after recovery (R5).** Proposed: keep the
-      first recovery as the payback (the textbook definition), add the output
-      `falls_below_zero_after_recovery_period` (nullable) and a convention line. Alternative: a
-      warning `FM-W019`, which also needs code catalogue version 2. Or a third reading, the last
-      recovery (the period after which the cumulative never falls below zero again).
-- [ ] **Q3 — Default of `interpolation`.** `linear` is a documented default listed in
-      `meta.defaults_applied`. ADR 0014 G3 test 4 asks for a warning when a default determines a
-      headline result; the payback is one. Proposed: no warning, because the whole-period result
-      is the integer above the linear one and the convention line states the choice; the
-      alternative is to make `interpolation` required.
-- [ ] **Q4 — XMIRR flows of the same date.** Proposed: netted, as `tvm.xirr`, so that an inflow
-      and an outflow of one date do not create financing and reinvestment that do not exist.
-      Without netting the result can differ; confirm.
-- [ ] **Q5 — Area of the four methods.** Proposed `tvm.*`: they are functions of a cash flow series
-      and a rate, reuse its building blocks and sit next to `tvm.npv`, `tvm.irr` and `tvm.mirr`.
-      The alternative is a new area (for example `capital_budgeting.*`), which needs a new
-      commit scope and a new theme module.
-- [ ] **Q6 — Issue text.** The decisions of 2026-11-08 and 2026-12-19 are taken from the brief of
-      the session, which summarised them; the session could not read issue #222. The maintainer
-      checks that R1 to R18 match the comments on the issue before approval.
+None open. The six questions of the first draft were decided by the maintainer on 2026-12-19
+(Q5 by the orchestrator, within the conventions); the decisions are recorded below.
+
+## Decisions (maintainer, 2026-12-19)
+- [x] **Q1 — Terminal value in the IRR of the acquisition (decided 2026-12-19).** The terminal
+      value is computed at the WACC by the DCF and enters as a fixed inflow at its discounting
+      time; the IRR solves the value of the flows minus the price (R15). The other reading, the
+      discount rate at which the DCF value with its terminal value recomputed equals the price,
+      remains `analysis.goal_seek` on `/wacc`, and the result says so (R15, AC15a).
+- [x] **Q2 — Cumulative value negative again after recovery (decided 2026-12-19).** The payback is
+      the first recovery; the output says whether and when the cumulative value turns negative
+      again (`cumulative_negative_again` and its period, and the discounted pair), with a
+      convention line. No new warning code (R5, AC6).
+- [x] **Q3 — Interpolation (decided 2026-12-19).** `interpolation` is a required input, `linear`
+      or `whole_period`, with no default. This supersedes the "linear by default" wording of the
+      decision of 2026-11-08; every requirement, criterion and example states the choice (R1,
+      R1a, AC1, AC1a).
+- [x] **Q4 — XMIRR flows of the same date (decided 2026-12-19).** Netted first, as `tvm.xirr`
+      does, and the netting is reported in `explain` (R8a, AC11a).
+- [x] **Q5 — Area of the methods (decided 2026-12-19, orchestrator).** `tvm.*`; no new commit
+      scope.
+- [x] **Q6 — Issue text (decided 2026-12-19).** The orchestrator read the comments of #222: they
+      match the decisions this spec implements.
