@@ -41,7 +41,11 @@ changing anything: its principles override convenience.
    spec.** Tooling, docs and refactors don't need one.
 2. Read `plan.md` and `tasks.md`. Work one task at a time, **test first**.
 3. Cite requirement ids in commits and PRs: `feat(dcf): FCFF build-up [SPEC-0001 R2]`.
-4. Tick tasks in `tasks.md` only when `just check` passes.
+4. Tick tasks in `tasks.md` only when `just check` passes. One exception: in a spec whose tests
+   are written before the code and fail by design until a later task (test first across tasks),
+   a task is ticked when its own done condition holds and `just lint` and `just check-generated`
+   pass; the full `just check` is then the condition of the last task, before the pull request
+   (maintainer decision of 2026-12-16).
 
 ## Hard rules
 - `rust_decimal::Decimal` for every value that enters or leaves a building block (ADR 0019: the
@@ -49,6 +53,12 @@ changing anything: its principles override convenience.
   one. **Never** `f32`/`f64` in a calculation path; in Python never `float` for money or rates
   (use `Decimal` or strings).
 - Financial logic only in `fairmark-core`. Adapters translate, they never compute.
+- **Public surface is never removed silently.** A method id, a method version, an input or
+  output field, a function of the Python SDK, a CLI command or an MCP tool is removed only by a
+  decision of the maintainer, with a version bump and a release note. Internal code that one
+  shared implementation replaces (for example arithmetic moved to a building block) is
+  removed, not kept beside it, provided the methods, their inputs and outputs stay the same
+  (maintainer decision of 2026-12-16).
 - One agent session works in one git worktree, never in a checkout shared with another
   session: one working tree has one HEAD and one index, and two sessions in it commit each
   other's files. Create it from an up-to-date `main`, work there for the whole issue, remove

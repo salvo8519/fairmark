@@ -3,8 +3,10 @@ hide:
 - navigation
 - toc
 source: index.md
-source_hash: f8846ff69ddb
+source_hash: 81bf1d091007
 ---
+--8<-- "docs/_includes/development-version.it.md"
+
 <div class="fm-hero" markdown>
 
 ![Fairmark](assets/brand/mark.svg){ width="96" }
@@ -40,6 +42,10 @@ r.equity_value        # Decimal('1221.4876033057851239669421487') — esatto, ri
 r.steps               # ogni passaggio con i numeri sostituiti, per la relazione di valutazione
 ```
 
+`dcf.fcff` è un metodo in anteprima: funziona ed è testato, e alcune sue evidenze sono ancora da
+registrare ([stato dei metodi](https://salvo8519.github.io/fairmark/project/releases/#method-status),
+in inglese).
+
 <div class="grid cards fm-features" markdown>
 
 -   __Deterministico__
@@ -73,8 +79,9 @@ r.steps               # ogni passaggio con i numeri sostituiti, per la relazione
 
     ---
 
-    Gli input arrivano dal bilancio d'esercizio e dal business plan, non da un ticker. La
-    prassi valutativa europea è supportata in modo nativo.
+    Gli input arrivano dal bilancio d'esercizio e dal business plan, non da un ticker, anche
+    nello schema civilistico del bilancio italiano. I metodi di valutazione tradizionali della
+    prassi europea sono la prossima milestone della roadmap.
 
     [Metodi](methods/index.md)
 
@@ -89,9 +96,11 @@ flowchart LR
     F --> R[L'LLM scrive il report<br/>citando ogni passaggio]
 ```
 
-!!! note "Stato: pre-alpha"
-    Fairmark è in sviluppo attivo. Oggi sono disponibili VAN, TIR e DCF (FCFF); la
-    [roadmap](https://salvo8519.github.io/fairmark/project/roadmap/) (in inglese) descrive i prossimi passi.
+!!! note "Stato: alpha"
+    Fairmark offre <!-- generated:summary:start (scripts/gen_reference.py) -->44 metodi, 32 disponibili e 12 in anteprima<!-- generated:summary:end -->: date e tassi, valore finanziario del tempo, finanziamenti,
+    costo del capitale, valore terminale, DCF, bilancio d'esercizio, indici e analisi. Vedi i
+    [metodi](methods/index.md) e la [roadmap](https://salvo8519.github.io/fairmark/project/roadmap/)
+    (in inglese) per il percorso verso la 0.1.0.
 
 !!! warning "Uno strumento di calcolo, non una consulenza"
     Fairmark calcola; l'utilizzatore decide. Ogni decisione presa con i suoi risultati, e ogni

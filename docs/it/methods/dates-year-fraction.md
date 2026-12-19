@@ -1,6 +1,6 @@
 ---
 source: methods/dates-year-fraction.md
-source_hash: 4e0a94d33927
+source_hash: 97d487c601b0
 ---
 # Frazione d'anno (`dates.year_fraction`)
 
@@ -10,8 +10,12 @@ misura il tempo in anni con questa funzione, quindi la scelta della convenzione 
 giorni è visibile e verificabile. Il risultato riporta anche i giorni di calendario effettivi
 tra le due date, e `explain` mostra numeratore e denominatore in giorni.
 
-Versione del metodo: 1. La finestra di modifiche del contratto della 0.1.0 lascia invariato
-questo metodo; vedi la [migrazione dalla 0.1.0-alpha.1](../reference/migration.md).
+Versione del metodo: 2. La versione 2 arrotonda una sola volta, come un unico razionale esatto,
+una frazione d'anno con Actual/Actual (ISDA) a cavallo di più anni, invece di arrotondare le due
+frazioni degli anni parziali e sommarle: un valore può variare di un'unità nell'ultima cifra,
+verso il valore arrotondato correttamente. Le altre convenzioni di calcolo dei giorni sono
+invariate. La finestra di modifiche del contratto della 0.1.0 lascia invariati input e output;
+vedi la [migrazione dalla 0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 
@@ -99,9 +103,20 @@ cedole, e le rettifiche per giorni lavorativi sono fuori ambito.
 
 ## Precisione
 
-Le frazioni d'anno sono rapporti tra interi, arrotondati una sola volta nella divisione
-finale. Rispetto a un calcolo indipendente a 60 cifre, concordano entro circa $10^{-24}$ in
-termini relativi o meglio. I casi di riferimento sono verificati entro $10^{-19}$.
+Ogni frazione d'anno è un unico razionale esatto, arrotondato una sola volta, con le metà alla
+cifra pari, al decimale più vicino con al massimo 28 cifre decimali (quante ne contiene una
+mantissa di 96 bit). Con Actual/Actual (ISDA) a cavallo di più anni le due frazioni e gli anni interi tra
+di esse sono sommati in modo esatto prima di quell'unico arrotondamento. Il risultato è il
+valore arrotondato correttamente, entro mezza unità della sua ultima cifra: un test con seme
+fisso confronta 3.000 coppie di date su tutto l'intervallo supportato, con ogni convenzione,
+cifra per cifra con un calcolo esatto indipendente. I casi di riferimento sono verificati entro
+$10^{-19}$.
+
+`tvm.xnpv` e `tvm.xirr` capitalizzano con il rapporto esatto che sta dietro questa frazione
+d'anno, non con il decimale arrotondato: i giorni sulla base annua oppure, con Actual/Actual
+(ISDA) a cavallo di più anni, le due frazioni e gli anni interi tra di esse. Come frazione d'anno
+di ogni flusso riportano il decimale arrotondato, cioè il valore di questo metodo (decisione D23
+della SPEC-0015). L'output di `dates.year_fraction` non cambia.
 
 ## Verificato con
 

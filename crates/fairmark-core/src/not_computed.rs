@@ -75,6 +75,7 @@ impl NotComputedEntry {
                     values: p.destinations.into_iter().map(str::to_owned).collect(),
                 })
                 .collect(),
+            inputs_to_change_pointers: Vec::new(),
         }
     }
 }

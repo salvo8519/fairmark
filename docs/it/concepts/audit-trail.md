@@ -1,8 +1,10 @@
 ---
 source: concepts/audit-trail.md
-source_hash: 4d2fff194802
+source_hash: 52fc10f4942c
 ---
 # La tracciabilità del calcolo (audit trail)
+
+--8<-- "docs/_includes/development-version.it.md"
 
 Ogni risultato è una busta (envelope) in cinque parti, in questo ordine (ADR 0014 G4; versione
 dell'envelope 2):
@@ -14,11 +16,11 @@ dell'envelope 2):
   "explain": {
     "formula": "Value of operations = Σ FCFF_k × DF_k + TV_N × DF_TV; ...",
     "conventions": ["timing: end of period (flow k discounted at t = k)", "..."],
-    "steps": [ { "label": "Period 1: discount factor", "formula": "1 / (1 + 0.1)", "value": "0.909…" } ]
+    "steps": [ { "label": "Period 1: present value", "formula": "120 / (1 + 0.1)", "value": "109.09…" } ]
   },
   "diagnostics": { "not_computed": [], "warnings": [], "checks": [] },
-  "meta": { "engine_version": "…", "envelope_version": 2, "method_version": "4", "method_status": "preview",
-            "input_hash": "b963…", "number_format": "standard", "arithmetic": "decimal…",
+  "meta": { "engine_version": "…", "envelope_version": 2, "method_version": "5", "method_status": "preview",
+            "input_hash": "b963…", "number_format": "standard", "arithmetic": "decimal, 96-bit mantissa…",
             "defaults_applied": [] }
 }
 ```
@@ -30,7 +32,9 @@ dell'envelope 2):
   decimale diventa un `Decimal`, mentre etichette, id, versioni, puntatori e messaggi restano
   testo anche quando sembrano numeri.
 - **`explain.steps`** elenca ogni calcolo intermedio con i numeri effettivi sostituiti. Un
-  analista può rifare a mano qualsiasi passaggio; un agente li cita invece di ricalcolarli.
+  analista può rifare a mano qualsiasi passaggio; un agente li cita invece di ricalcolarli. Un
+  valore attuale è mostrato come la divisione eseguita, `120 / (1 + 0.1)`; l'explain di una
+  curva di tassi per periodo è una catena (vedi [sotto](#lexplain-di-una-curva)).
 - **`explain.conventions`** dichiara ogni scelta che cambia il numero (tempistica dei flussi,
   attualizzazione del valore terminale). Le convenzioni non sono mai implicite.
 - **`diagnostics`** dice che cosa il risultato non contiene, che cosa il lettore potrebbe non
@@ -42,7 +46,11 @@ dell'envelope 2):
     sono in `missing_any_of`, insiemi alternativi di pointer dell'input), `choice_required`
     (una classificazione da fornire, con i valori ammessi in `permitted`), `not_defined` (un
     termine fornito rende l'indice non definito, per esempio un capitale proprio negativo) o
-    `not_applicable` (nessun input potrebbe fornirlo nella forma data). In ordine di pointer.
+    `not_applicable` (nessun input potrebbe fornirlo nella forma data) o `out_of_range` (il suo
+    valore supera l'intervallo dei decimali, circa 7,9 × 10^28, mentre gli altri output vi
+    rientrano). Una voce `out_of_range`, e solo una voce di questo tipo, riporta
+    `inputs_to_change_pointers`: gli input forniti, dalla radice dell'input inviato, la cui
+    modifica può riportare il valore nell'intervallo. In ordine di pointer.
   - `warnings`: `{code, pointer, message}`, con un codice stabile `FM-Wnnn` documentato nei
     [codici delle avvertenze](../reference/warnings.md); ciascuna è riportata in
     `explain.conventions` come `warning FM-Wnnn: <message>`. Lo schema vincola `code` a
@@ -62,6 +70,11 @@ dell'envelope 2):
   `meta.number_format` e il pattern di ogni codice di errore e di avvertenza; la versione 1,
   pubblicata con la 0.1.0-alpha.1, è conservata in `schemas/envelope/v1.json` (vedi
   [migrazione](../reference/migration.md)).
+- **`meta.arithmetic`** dichiara l'aritmetica del risultato: decimali con mantissa a 96 bit, i
+  blocchi di calcolo (building block) calcolati in modo esatto e arrotondati una sola volta con
+  le metà arrotondate alla cifra pari, e l'ampiezza di lavoro e il numero di termini del
+  logaritmo e dell'esponenziale (il testo completo e la garanzia di ogni operazione sono in
+  [precisione dei valori calcolati](determinism.md#precisione-dei-valori-calcolati)).
 - **`meta.number_format`** è il formato in cui sono state lette le stringhe decimali
   dell'input, `standard` o `it`, sempre presente, `standard` quando l'opzione di esecuzione non è
   indicata (vedi [formati numerici](../reference/number-formats.md)). Non è un campo dell'input:
@@ -134,3 +147,34 @@ variabile risolta ha la scala prodotta dalla ricerca, quindi può leggersi `"0.1
 `fairmark verify` confronta il `value` salvato nel suo testo canonico: un risultato salvato da
 0.1.0-alpha.1, i cui decimali avevano zeri finali, risulta verificato quando i suoi numeri sono
 gli stessi.
+
+## L'explain di una curva
+
+Con un tasso diverso per ogni periodo (`tvm.present_value` con `period_rates`, `dcf.fcff` e
+`dcf.fcfe` con un tasso per periodo) l'explain è una catena, un passaggio per periodo, quindi la
+sua lunghezza cresce con l'orizzonte e non con il suo quadrato:
+
+| Passaggio | Formula | Valore |
+| --- | --- | --- |
+| Period 1: cumulative growth G_1 | `1 + 0.1` | `1.1` |
+| Period 2: cumulative growth G_2 | `G_1 × (1 + 0.11)` | `1.221` |
+| Period 2: discount factor | `1 / G_2` | `0.819000819000819000819000819` |
+| Period 2: present value | `135 / G_2` | `110.56511056511056511056511057` |
+
+`G_k` è la crescita cumulata fino alla fine del periodo k. Un flusso a fine periodo k si divide
+per `G_k`, a inizio periodo per `G_(k−1)`, a metà periodo per `G_(k−1) × (1 + r_k)^0.5`. Ogni
+valore mostrato, `G_k` compreso, è calcolato dalla crescita esatta e arrotondato una sola volta;
+il `G` arrotondato mostrato non entra mai in un altro valore. Due conseguenze, dichiarate in
+`explain.conventions`:
+
+- ricalcolare le formule in modo esatto restituisce ogni valore mostrato;
+- ricalcolare un passaggio dai valori arrotondati dei passaggi a cui fa riferimento restituisce
+  il suo valore entro 0,5 + max(5, 4 / G) unità della sua ultima cifra, dove G è il valore
+  mostrato per cui il passaggio divide o moltiplica: 5,5 unità quando quel G è almeno 0,8. Una
+  crescita arrotondata alla griglia dei decimali ha un errore relativo fino a circa
+  $6{,}3 \times 10^{-29}$, che un valore di 29 cifre significative trasforma in qualche unità.
+
+Un `G` oltre l'intervallo dei decimali o sotto la loro precisione è mantenuto esatto: il suo
+passaggio lo dichiara e mostra il decimale più grande (un limite inferiore) o 0 (il suo limite),
+e un passaggio che divide per esso dichiara di dividere per il `G` esatto. Con un unico tasso
+per tutti i periodi l'explain mantiene la potenza, `100 / (1 + 0.1)^3`.

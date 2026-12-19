@@ -17,14 +17,15 @@ Use the first interface that is available to you; all three run the same engine.
   client): one tool per method, named `fairmark_<area>_<method>` (for example
   `fairmark_tvm_npv`; your client may add a prefix to the name). Each tool carries the input
   schema of its method, and the description of a preview method says "(preview)".
-- **Python** (`pip install "fairmark==0.1.0a1"`, the release this skill describes):
-  `import fairmark as fm`, then `fm.methods()`, `fm.input_schema(method)`,
-  `fm.run(method, inputs)` (its `to_json()` gives the whole result) and `fm.codes(code=...)`.
-- **Command line** (the `fairmark` binary): `fairmark methods`, `fairmark schema <method>`,
-  `fairmark run <method> --input inputs.json` and `fairmark codes <code>`.
+- **Python** (`pip install "fairmark==0.1.0a2"`, the release this skill installs):
+  `import fairmark as fm`, then `fm.methods()`, `fm.input_schema(method)` and
+  `fm.run(method, inputs)` (its `to_json()` gives the whole result).
+- **Command line** (the `fairmark` binary, installed with `cargo install fairmark-cli`; the
+  Python package does not provide it): `fairmark methods`, `fairmark schema <method>` and
+  `fairmark run <method> --input inputs.json`.
 
 If none is available and you can run Python, install the package with
-`pip install "fairmark==0.1.0a1"`. Install without asking only in a sandboxed code execution
+`pip install "fairmark==0.1.0a2"`. Install without asking only in a sandboxed code execution
 environment; on the user's own computer, ask before installing anything. If you cannot install
 it, tell the user how to install Fairmark (see
 https://salvo8519.github.io/fairmark/getting-started/installation/) instead of computing the
@@ -89,8 +90,12 @@ In Python the same report is raised as `fairmark.FairmarkError`, in its `report`
 says how to correct it. `errors` lists every input error found: correct every entry before you
 retry, not only the first. For `FM-E027`, give every input of one of the sets in
 `missing_any_of`. Do not work around an error by computing manually. To learn what a code means, error or
-warning, call `fairmark_codes` with the code (or read `fairmark://codes/<code>` over MCP,
-`fm.codes(code=...)` in Python, `fairmark codes <code>` on the command line).
+warning, read https://salvo8519.github.io/fairmark/reference/errors/ or
+https://salvo8519.github.io/fairmark/reference/warnings/. Releases from 0.1.0a2 on also carry
+the code catalogue: when your client lists the tool `fairmark_codes`, call it with the code;
+otherwise use `fairmark://codes/<code>` over MCP, `fm.codes(code=...)` in Python (check
+`hasattr(fm, "codes")` first) or `fairmark codes <code>` on the command line, where they
+exist.
 
 ## Checks before you answer
 

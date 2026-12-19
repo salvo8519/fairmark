@@ -1,6 +1,6 @@
 ---
 source: methods/dates-schedule.md
-source_hash: b66097f2659e
+source_hash: 883492d41e12
 ---
 # Schedule dei periodi (`dates.schedule`)
 
@@ -12,8 +12,13 @@ mese, febbraio e anni bisestili siano trattati una volta sola, con una regola di
 date alimentino [`tvm.xnpv`](tvm-xnpv.md), [`tvm.xirr`](tvm-xirr.md) e
 [`series.project`](series-project.md) senza essere ribattute.
 
-Versione del metodo: 1. La finestra di modifiche del contratto della 0.1.0 lascia invariato
-questo metodo; vedi la [migrazione dalla 0.1.0-alpha.1](../reference/migration.md).
+Versione del metodo: 2. La versione 2 arrotonda una sola volta, come un unico razionale esatto,
+ogni frazione d'anno con Actual/Actual (ISDA) di un periodo a cavallo di una fine d'anno, e la
+frazione d'anno totale in `explain`, invece di arrotondare le frazioni e sommarle: un valore può
+variare di un'unità nell'ultima cifra, verso il valore arrotondato correttamente. Le date e le
+altre convenzioni di calcolo dei giorni sono invariate. La finestra di modifiche del contratto
+della 0.1.0 lascia invariati input e output; vedi la
+[migrazione dalla 0.1.0-alpha.1](../reference/migration.md).
 
 ## Che cos'è un periodo: [inizio, fine)
 
@@ -150,11 +155,11 @@ assert (
 | Definizione del periodo | [inizio, fine): dalla data di inizio inclusa alla data di fine esclusa | fissa |
 | Generazione delle date | dalla data di inizio, $k \times p$ mesi (in avanti, senza deriva) | fissa |
 | End-of-month rule | un inizio a fine mese mantiene i fine mese; altrimenti il giorno di inizio, ridotto alla lunghezza del mese; `explain` indica se l'inizio è un fine mese e quante date di fine cadono in un altro giorno | fissa |
-| Giorni lavorativi | nessuno: unadjusted dates (date non spostate al giorno lavorativo) | fissa nella versione 1 |
+| Giorni lavorativi | nessuno: unadjusted dates (date non spostate al giorno lavorativo) | fissa |
 | Convenzione di calcolo dei giorni | le cinque convenzioni di [`dates.year_fraction`](dates-year-fraction.md) | nessuna: senza di essa non viene calcolata alcuna frazione d'anno |
 
 Una data di fine dello schedule, una data di termine, un calendario, una convenzione di giorno
-lavorativo o un periodo irregolare (stub) non fanno parte della versione 1 e sono rifiutati come
+lavorativo o un periodo irregolare (stub) non fanno parte del metodo e sono rifiutati come
 campi sconosciuti.
 
 `explain` riporta il numero di periodi, i mesi per periodo, i periodi all'anno quando definiti,
@@ -175,12 +180,12 @@ periodi.
 ## Precisione
 
 Le date sono aritmetica intera su mesi e giorni: esatte. Le frazioni d'anno sono quelle di
-[`dates.year_fraction`](dates-year-fraction.md), rapporti tra interi arrotondati una sola volta.
-La frazione d'anno totale dello schedule in `explain` addiziona i numeratori interi prima di
-dividere, quindi con Actual/365 (Fixed) è uguale esattamente ai giorni totali dello schedule / 365.
-Poiché ogni valore restituito in `year_fractions` è arrotondato una volta a 28 cifre
-significative, il totale può differire dalla somma dei valori restituiti fino a $n$ mezze unità
-della loro ultima cifra.
+[`dates.year_fraction`](dates-year-fraction.md): ciascuna è un unico razionale esatto arrotondato
+una sola volta, con le metà alla cifra pari. La frazione d'anno totale dello schedule in
+`explain` somma in modo esatto i numeratori interi di ogni denominatore e gli anni interi, poi arrotonda una sola
+volta, quindi con Actual/365 (Fixed) è uguale esattamente ai giorni totali dello schedule / 365.
+Poiché ogni valore restituito in `year_fractions` è arrotondato una sola volta, il totale può
+differire dalla somma dei valori restituiti fino a $n$ mezze unità della loro ultima cifra.
 
 ## Verificato con
 

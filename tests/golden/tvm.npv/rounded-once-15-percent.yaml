@@ -1,0 +1,25 @@
+# SPEC-0015 R5, R6, AC7 (issue #175, comment from the audit of #197).
+# Each present value is the flow divided by its compounding factor, rounded once: at 15% the
+# factors 1.15^t are exact, so every present value is the correctly rounded quotient at 26
+# decimal places, and their sum is the correctly rounded total (the sum of the five rounded
+# quotients is 2.4 × 10^-27 from the exact total). The tolerance is half a unit of the 26th
+# decimal place. Before SPEC-0015 the method multiplied each flow by a rounded discount factor
+# and the total was 1.23 units of the 26th decimal place off.
+method: tvm.npv
+description: "Flows 0, 120, 135, 150, 160, 170 at 15%: every present value and the total are correctly rounded, the same values as dcf.fcff/flows-only-rounded-once-15-percent"
+source: >
+  Independent 50-digit reference, scripts/reference_npv_irr.py (npv and present_values,
+  CF_t / (1 + r)^t in Python decimal; `python scripts/reference_npv_irr.py --check` recomputes
+  this file): NPV = 481.05522033241547257503212616232540745575554317102.
+input:
+  rate: "0.15"
+  cash_flows: ["0", "120", "135", "150", "160", "170"]
+expect:
+  npv: "481.05522033241547257503212616232540745575554317102"
+  /present_values/0: "0"
+  /present_values/1: "104.34782608695652173913043478260869565217391304348"
+  /present_values/2: "102.07939508506616257088846880907372400756143667297"
+  /present_values/3: "98.627434864798224706172433631955288896194624804800"
+  /present_values/4: "91.480519294885309872391822499204905642847188224742"
+  /present_values/5: "84.520045000709253686448966439482793256978380425033"
+tolerance: "0.000000000000000000000000005"

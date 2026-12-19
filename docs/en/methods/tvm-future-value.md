@@ -5,7 +5,12 @@ periodic payments, at a rate per period, with payments at the end of each period
 at the beginning (due). Use it for savings plans, sinking funds or the balance of a deposit
 with regular withdrawals.
 
-Method version: 2. Version 2 changes the contract, not the numbers: `null` is read as not given,
+Method version: 3. Version 3 computes the future value as one expression of the inputs,
+exactly, rounded once: a result that fits the decimal range is returned even when an
+intermediate power or product does not, a value that is a terminating decimal comes out
+exactly, and results can move in their last digits, towards the exact value, in particular at
+negative rates. A result beyond the decimal range names the inputs to change. Version 2
+changes the contract, not the numbers: `null` is read as not given,
 decimal strings follow the number grammar published in the input schema and it marks the amount
 fields with `x-fairmark-unit`. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
 
@@ -22,8 +27,10 @@ FV = PV + n\,A \text{ when } r = 0
 $$
 
 where $PV$ is the present amount and $A$ the level payment of every period.
-The engine accumulates the annuity factor of [`tvm.annuity`](tvm-annuity.md) to $t = n$, so the
-two methods share one implementation.
+The engine evaluates the whole expression exactly, with the accumulation of
+[`tvm.annuity`](tvm-annuity.md), so the two methods share one implementation. The explain shows
+it as one step with the numbers substituted, one term for each amount given, for example
+`1000 × (1 + 0.05)^3 + 50 × [(1 + 0.05)^3 − 1] / 0.05 × (1 + 0.05)`.
 
 **Sign convention.** Amounts of the same sign accumulate in the same direction; a negative
 amount is a withdrawal. This differs from the cash-flow sign convention of spreadsheets, where
@@ -85,15 +92,19 @@ print(overdrawn.conventions[1])  # sign convention: amounts of the same sign acc
 | --- | --- |
 | `FM-E001` | Both `present_value` and `payment` omitted, `periods` 0 or above 10000, or a field missing or unknown |
 | `FM-E003` | The rate is −100% or lower |
-| `FM-E008` | Arithmetic overflow (inputs far outside a realistic range) |
+| `FM-E008` | The future value exceeds the decimal range, about $7.9 \times 10^{28}$: at `/periods`, with `reason` `range`, the other inputs given (`/rate`, `/present_value`, `/payment`) in `pointers`, the limit in `expected` and a `fix` that names them; or a rate so large that $1 + r$ exceeds the decimal range, at `/rate` |
 
 ## Accuracy
 
-Integer powers, multiplication and division only; the annuity factor divides by $1 + r$, so
-values that are terminating decimals come out to the last of the engine's 28 significant
-digits rather than exactly. The golden cases are checked to $10^{-20}$ against an independent
-50-digit reference. When $(1 + r)^{-n}$ in the annuity factor falls below the decimal precision
-(about $10^{-28}$), it is taken as 0, its limit, and an explain step says so.
+The future value is the correctly rounded value of its expression, at most half a unit of the
+last digit from the exact value
+([precision of computed values](../concepts/determinism.md#precision-of-computed-values)).
+Only the size of the result limits it: a payment of $10^{-6}$ at 1% over 6,600 periods returns
+about $3.3 \times 10^{24}$, and a present value of 1 at 93% over 100 periods about
+$3.6 \times 10^{28}$. Measured against an independent 50-digit reference on 300 seeded outputs
+at negative rates from −0.95 to −0.0001, the largest relative error is $5.99 \times 10^{-29}$
+of the value, the size of half a unit of the last digit. The golden cases are checked to
+$10^{-20}$.
 
 ## Verified against
 

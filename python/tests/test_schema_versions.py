@@ -528,7 +528,14 @@ def test_a_code_added_to_an_unreleased_catalogue_version_is_additive(
 def test_a_code_removed_from_the_catalogue_is_breaking(
     repo: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    base, _ = repo
+    # The version is unreleased in both copies, whatever the committed index says: once a
+    # release stamps it, writing over it is refused before the diff runs.
+    base, head = repo
+    edit(
+        base / "index.json",
+        lambda d: d["codes"]["versions"]["1"].__setitem__("introduced_in", snap.UNRELEASED),
+    )
+    shutil.copy(base / "index.json", head / "index.json")
     engine_with_codes(monkeypatch, "1", lambda d: d["$defs"]["ErrorCode"]["enum"].remove("FM-E002"))
     assert snap.write() == 0
     assert snap.diff_against(base) == 3

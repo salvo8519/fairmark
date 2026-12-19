@@ -7,7 +7,12 @@ available, with an optional initial interest-only period and an optional balloon
 it to feed the interest of each year and the outstanding debt into a business plan and the net
 financial position, or to reconcile a schedule with the bank's.
 
-Method version: 2. Version 2 changes the contract, not the numbers: `null` is read as not given,
+Method version: 3. Version 3 takes the instalment of [`loans.instalment`](loans-instalment.md)
+version 3: the annuity factor, the present value of the balloon amount and, in form (a), the
+conversion of the rate are each computed exactly and rounded once, so the rows can move in their
+last digits. A periodic rate so close to −100% that the level instalment cannot be held is
+refused with `FM-E008` at the rate field, and an amount beyond the decimal range names the
+inputs to change. Version 2 changes the contract, not the numbers: `null` is read as not given,
 decimal strings follow the number grammar published in the input schema and it marks the amount
 fields with `x-fairmark-unit`. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
 
@@ -67,8 +72,8 @@ payments in arrears only.
 
 The worked example of a business loan in Watts, *Business and Financial Mathematics*,
 section 6.1: 50,000 at 5% compounded quarterly, repaid by six semi-annual instalments rounded to
-the cent. The periodic rate is $1.0125^2 - 1 = 0.02515625$, computed through the series functions
-of the rate conversion, so it is exact to about $10^{-27}$:
+the cent. The periodic rate is $1.0125^2 - 1 = 0.02515625$: four is a whole multiple of two,
+so the engine computes this expression exactly and rounds it once, and the rate is exact:
 
 ```python
 from decimal import Decimal
@@ -79,7 +84,7 @@ loan = fm.loans.amortisation_schedule(
     50000, 6, rate="0.05", compounding="quarterly", payment_frequency="semi_annual",
     amortisation_type="french", timing="ordinary", decimal_places=2, rounding_mode="half_up",
 )
-assert round(loan.periodic_rate, 20) == Decimal("0.02515625")  # series functions: 1e-27
+assert loan.periodic_rate == Decimal("0.02515625")  # (1 + 0.05 / 4)^2 − 1, exact
 first, last = loan.rows[0], loan.rows[-1]
 assert first["instalment"] == Decimal("9082.24")
 assert round(first["interest_portion"], 20) == Decimal("1257.8125")  # not rounded
@@ -129,7 +134,7 @@ The rate forms are described in [`loans.instalment`](loans-instalment.md).
 | --- | --- |
 | `periodic_rate` | Rate per payment period used |
 | `rows` | One row per period: `period`, `time`, `instalment`, `interest_portion`, `principal_portion`, `outstanding_balance`, and `balloon_amount` in the last row |
-| `totals` | `instalments`, `interest` and `principal` (the principal portions add up to the principal) |
+| `totals` | `instalments`, `interest` and `principal` (the principal portions add up to the principal within $10^{-26}$ of the principal, not exactly: see [Accuracy](#accuracy)) |
 | `final_adjustment` | Last instalment less the balloon amount less the regular instalment of the last period |
 
 ## Conventions (explicit, reported in `explain.conventions`)
@@ -144,6 +149,7 @@ The rate forms are described in [`loans.instalment`](loans-instalment.md).
 | Rounding | none, or 0 to 6 decimal places with `half_up` or `half_even`, on the instalment (`french`) or the principal portion (`fixed_amortisation_schedule`) | none |
 | Interest of a period | periodic rate × opening balance (compound interest), never rounded | fixed |
 | Final-period adjustment | last principal portion = opening balance of the last period | always applied, reported |
+| Arithmetic | at a rate other than zero, the level annuity factor of `french` and the present value of the balloon amount (and in form (a) the conversion of the rate) are each computed exactly and rounded once to a decimal, a tie to the even last digit | fixed, reported |
 
 The audit trail has a fixed number of steps whatever the term: the periodic rate, the regular
 amount and its rounding, the recurrence stated once, the first period (and the first period
@@ -155,30 +161,57 @@ adjustment, and the totals. The rows carry the numbers of every period.
 | Code | When |
 | --- | --- |
 | `FM-E001` | Timing `due`, principal 0 or negative, `number_of_instalments` 0 or above 10000, an incomplete or double rate form, rounding without a mode or with more than 6 decimal places, or a field missing or unknown |
-| `FM-E003` | `periodic_rate` is −100% or lower, or `rate` is at or below −100% per compounding period ($r/m$); the message names the field, `/periodic_rate` or `/rate` |
+| `FM-E003` | `periodic_rate` is −100% or lower, or `rate` is at or below −100% per compounding period ($r \le -m$, compared on the rate as given); the message names the field, `/periodic_rate` or `/rate` |
 | `FM-E020` | The balloon amount is negative, not lower than the principal, or given with `bullet` |
 | `FM-E022` | The grace period is not lower than the number of instalments, or is given with `bullet` |
 | `FM-E023` | With rounding, the balance would become negative before the last period, or the last principal portion or instalment would be negative (rounding too coarse for the loan) |
-| `FM-E008` | Arithmetic overflow (inputs far outside a realistic range) |
+| `FM-E008` | With `reason` `range`, a field to change and a `fix` that names every field. A French schedule whose level instalment cannot be held, because the periodic rate is so close to −100% that the annuity factor exceeds the decimal range, about $7.9 \times 10^{28}$ (for example a continuous rate of −65 in form (a)), or whose balloon amount has a present value beyond the range: at the rate field given (`/rate` or `/periodic_rate`), with `/compounding` and `/payment_frequency` in form (a), `/number_of_instalments` and, for the balloon, `/balloon_amount` in `pointers`, as in [`loans.instalment`](loans-instalment.md#errors). A rate of form (a) that cannot be converted, as in [`rates.convert`](rates-convert.md#errors). An instalment, a row or a total beyond the range: at `/principal`, with the rate fields, `/number_of_instalments` and `/balloon_amount` when given; with `rounding`, when the same schedule without rounding fits, at `/rounding`, since a rounded amount moves the balance by its rounding error, compounded every period. The instalment is never returned as 0 |
 
 ## Accuracy
 
-Each period uses one multiplication and two subtractions, so every row holds to the last of
-the engine's 28 significant digits: instalment = interest portion + principal portion, closing
-balance = opening balance − principal portion, and the principal portions add up to the
-principal. The final outstanding balance is always exactly zero, by construction.
+The level instalment of a French schedule is the one of `loans.instalment`: its annuity factor
+and the present value of the balloon are correctly rounded values of their expressions
+([precision of computed values](../concepts/determinism.md#precision-of-computed-values)), and
+the instalment is their quotient in decimal arithmetic.
 
-The instalment itself is stored with 28 significant digits. The last period pays the balance
-actually left, so the final adjustment absorbs that storage error, amplified by $(1 + i)$ per
-period. Measured without rounding: about $10^{-21}$ on 360 monthly periods; $1.3 \times 10^{-17}$
-at 10000 periods at 0.1%; $2.9 \times 10^{-13}$ at 25% over 100 periods. It stays below
-$10^{-18}$ of the principal while $(1 + i)^n \le 10^{10}$ (for example 1200 periods at 1.9%, or
-470 periods at 5%); beyond that it grows with $(1 + i)^n$, to about 400 on a principal of
-150,000 at 5% over 1200 periods, which is the consequence of the 28th digit of the instalment,
-not of the recurrence. In practice: a 30-year monthly loan at 15% a year has $(1 + i)^n$ of
-about 88, far inside the range. The present value of the instalments equals the principal within
-$10^{-18}$ relative in every case. With rounding, the adjustment is dominated by the rounding
-itself. The golden cases are checked to $10^{-20}$, or exactly where every value is a
+Each period uses one multiplication and two subtractions, each rounded at most once at the
+engine's 28 significant digits, so every row holds within $10^{-26}$ of the principal: instalment = interest portion + principal portion and
+closing balance = opening balance − principal portion. These identities are not exact: a
+principal portion or a closing balance whose exact value needs more digits than a decimal holds
+is rounded once, and no row repays the residual of a closing balance (345 of the 360 rows of
+150,000 at 0.5% over 360 periods carry one). The
+principal portions therefore add up to the principal within $10^{-26}$ of the principal, and
+not exactly: on 512 seeded schedules (the three types,
+grace periods, balloon amounts and rounding, up to 120 periods) the exact sum of the reported
+principal portions differs from the principal in 246, by at most $2.2 \times 10^{-27}$ of the
+principal (asserted by `crates/fairmark-core/tests/properties.rs`); in the 360-period case, by
+$5.6 \times 10^{-23}$ in currency units, $3.7 \times 10^{-28}$ of the principal.
+`totals.principal` holds to the same bound. The closing balance of the
+last row is always exactly zero, by construction: the last period repays the opening balance.
+
+The instalment itself is stored with 28 to 29 significant digits. The last period pays the
+balance actually left, so the final adjustment absorbs that storage error, amplified by
+$(1 + i)$ per period. Measured without rounding on a principal of 150,000: about
+$3 \times 10^{-22}$ on 360 monthly periods at 0.5%; $8 \times 10^{-19}$ at 10000 periods at
+0.1%; $1.3 \times 10^{-14}$ at 25% over 100 periods. It stays below $10^{-18}$ of the principal
+while $(1 + i)^n \le 10^{10}$ (for example 1200 periods at 1.9%, or 470 periods at 5%); beyond
+that it grows with $(1 + i)^n$, to about 397 at 5% over 1200 periods, which is the consequence
+of the last digit of the instalment, not of the recurrence. In practice: a 30-year monthly loan at 15% a year has $(1 + i)^n$ of
+about 88, far inside the range. With rounding, the adjustment is dominated by the rounding
+itself.
+
+The present value of the instalments at the periodic rate, recomputed at 80 digits from the
+rows as returned, was measured against the principal on 200 seeded schedules without rounding
+(seed 20261219: the three types, grace periods and balloon amounts, 1 to 3,000 periods,
+periodic rates from −4.99% to 4.99% and of ±$10^{-9}$ to ±$10^{-7}$). At a rate of zero or
+above it equals the principal within $5 \times 10^{-26}$ of the principal. At a negative rate
+each discount factor $(1 + i)^{-k}$ is above 1 and amplifies the last stored digit of the
+rows: within $10^{-19}$ of the principal while $(1 + i)^{-n} \le 10^{10}$, and without a
+useful bound beyond: a fixed amortisation schedule of 150,000 at $-4.83\%$ over 2,017
+periods, where $(1 + i)^{-n}$ is about $2.3 \times 10^{43}$, gives about
+$1.3 \times 10^{13}$ times the principal. `python/tests/test_reference_loans.py` asserts
+these bounds and this example, the 360-period case and the final adjustments above.
+The golden cases are checked to $10^{-20}$, or exactly where every value is a
 terminating decimal.
 
 ## Verified against

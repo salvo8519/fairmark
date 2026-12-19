@@ -151,6 +151,17 @@ impl RatioValue {
         }
     }
 
+    /// Beyond the decimal range (SPEC-0015 decision D27): `null`, with every input it needs
+    /// given and no reason of "not defined"; the caller lists it as `out_of_range`.
+    pub(crate) fn beyond_range() -> Self {
+        Self {
+            value: None,
+            not_defined: None,
+            missing: BTreeSet::new(),
+            lacking: BTreeSet::new(),
+        }
+    }
+
     fn is_not_defined(&self) -> bool {
         self.value.is_none() && self.missing.is_empty()
     }
@@ -481,6 +492,7 @@ impl NotComputedList {
             reason: crate::diagnostics::MISSING_INPUT_REASON.to_owned(),
             missing_any_of: vec![ordered(missing)],
             permitted: Vec::new(),
+            inputs_to_change_pointers: Vec::new(),
         });
     }
 
@@ -492,6 +504,7 @@ impl NotComputedList {
             reason: reason.to_owned(),
             missing_any_of: Vec::new(),
             permitted: Vec::new(),
+            inputs_to_change_pointers: Vec::new(),
         });
     }
 

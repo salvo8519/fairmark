@@ -1,0 +1,39 @@
+# SPEC-0015 R7, AC9 (issue #302 item 1): continuous compounding with a large r × t.
+# The present value of a flow is amount / e^(r t), t in years under Actual/365 (Fixed) from
+# 1900-01-01. With r = 10 the flows of 1950 and 2199 are 5.1 × 10^-215 and 3.9 × 10^-1297:
+# below the decimal precision, so they are 0, their limit, as with annual compounding on the
+# same dates. Before SPEC-0015 the exponential of -65 and beyond failed with FM-E008.
+# The flow of 1906-07-01 (r t = 65.04) is 5.98 × 10^-26: two digits at 28 decimal places.
+# The explain step that states a value below the precision (R7) is asserted by
+# crates/fairmark-core/tests/properties.rs; a golden case reads `value` only.
+# Tolerance: 10^-24, the constant of R6; the bound of continuous compounding is measured by
+# python/tests/test_reference_present_value.py (decision D8).
+method: tvm.xnpv
+description: "Continuous rate of 10, flows from 1900 to 2199: the far flows are worth 0, their limit, and no FM-E008 is raised"
+source: >
+  Independent 50-digit reference, scripts/reference_time.py (xnpv and dated_present_values,
+  amount / e^(r t) in Python decimal; printed by `python scripts/reference_time.py` as
+  "xnpv continuous rate 10, 1900 to 2199"); closed form of each term written above.
+input:
+  rate: "10"
+  compounding: continuous
+  cash_flows:
+    - {date: "1900-01-01", amount: "-1000"}
+    - {date: "1900-07-01", amount: "1000"}
+    - {date: "1901-01-01", amount: "1000"}
+    - {date: "1905-01-01", amount: "1000"}
+    - {date: "1906-07-01", amount: "1000"}
+    - {date: "1950-01-01", amount: "1000"}
+    - {date: "2199-01-01", amount: "1000"}
+expect:
+  xnpv: "-992.93398262457058057122666062831357171397938460354"
+  /flows/0/present_value: "-1000"
+  /flows/1/present_value: "7.0206174456669345770500853273046333169851723190389"
+  /flows/2/present_value: "0.045399929762484851535591515560550610237918088866565"
+  /flows/3/present_value: "0.00000000000000000018766246900654616445882654113949697192267791613532"
+  /flows/4/present_value: "0.000000000000000000000000059814698194338698447407729773489610076227868132676"
+  /flows/5/present_value: "0"
+  /flows/6/present_value: "0"
+  /flows/5/discount_factor: "0"
+  /flows/6/discount_factor: "0"
+tolerance: "0.000000000000000000000001"

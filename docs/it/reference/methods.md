@@ -10,7 +10,7 @@ sorgente e sono in inglese.
 
 ## `dates.year_fraction`
 
-**Year fraction (day count)** · versione del metodo 1 · stato disponibile · tool `fairmark_dates_year_fraction`
+**Year fraction (day count)** · versione del metodo 2 · stato disponibile · tool `fairmark_dates_year_fraction`
 
 Fraction of a year between two dates under an ISDA 2006 day-count convention: Actual/365 Fixed, Actual/360, Actual/Actual ISDA, 30/360, 30E/360.
 
@@ -22,7 +22,7 @@ Fraction of a year between two dates under an ISDA 2006 day-count convention: Ac
 
 ## `dates.schedule`
 
-**Schedule of accrual periods** · versione del metodo 1 · stato anteprima · tool `fairmark_dates_schedule`
+**Schedule of accrual periods** · versione del metodo 2 · stato anteprima · tool `fairmark_dates_schedule`
 
 Start and end dates of n contiguous accrual periods from a start date, each from and including its start date to but excluding its end date (2006 ISDA Definitions): the end date is the first day of the next period. Period length as a frequency (`monthly` 1 month, `bimonthly` 2, `quarterly` 3, `four_monthly` 4, `semi_annual` 6, `annual` 12) or as `period_months`; unadjusted dates with the end-of-month rule; optional year fractions under a day count.
 
@@ -36,7 +36,7 @@ Start and end dates of n contiguous accrual periods from a start date, each from
 
 ## `series.project`
 
-**Value series projected on a timeline** · versione del metodo 2 · stato anteprima · tool `fairmark_series_project`
+**Value series projected on a timeline** · versione del metodo 3 · stato anteprima · tool `fairmark_series_project`
 
 Values of periods 1 to n grown from a base value period by period, V_k = V_(k−1) × (1 + g_k), with a constant, linear or per-period growth rule; annual rates converted to the period length by a stated basis (compound or proportional). The timeline is a number of periods or a `dates.schedule` definition, whose periods run from and including the start date to but excluding the end date; dated values feed `tvm.xnpv`.
 
@@ -51,7 +51,7 @@ Values of periods 1 to n grown from a base value period by period, V_k = V_(k−
 
 ## `rates.convert`
 
-**Rate conversion between compounding conventions** · versione del metodo 2 · stato disponibile · tool `fairmark_rates_convert`
+**Rate conversion between compounding conventions** · versione del metodo 3 · stato disponibile · tool `fairmark_rates_convert`
 
 Equivalent annual rate under another compounding (annual, semi-annual, four-monthly, quarterly, bimonthly, monthly, continuous).
 
@@ -75,7 +75,7 @@ Converts a nominal rate to a real rate, or the reverse, with the exact Fisher re
 
 ## `tvm.npv`
 
-**Net present value** · versione del metodo 3 · stato disponibile · tool `fairmark_tvm_npv`
+**Net present value** · versione del metodo 4 · stato disponibile · tool `fairmark_tvm_npv`
 
 Net present value of a cash flow series; the first flow is at t = 0.
 
@@ -86,7 +86,7 @@ Net present value of a cash flow series; the first flow is at t = 0.
 
 ## `tvm.present_value`
 
-**Present value with a constant or time-varying rate** · versione del metodo 2 · stato disponibile · tool `fairmark_tvm_present_value`
+**Present value with a constant or time-varying rate** · versione del metodo 3 · stato disponibile · tool `fairmark_tvm_present_value`
 
 Present value of periodic flows for periods 1..n with one rate or one rate per period, at end, mid or beginning of period. Returns every discount factor.
 
@@ -99,7 +99,7 @@ Present value of periodic flows for periods 1..n with one rate or one rate per p
 
 ## `tvm.xnpv`
 
-**Net present value of dated cash flows (XNPV)** · versione del metodo 2 · stato disponibile · tool `fairmark_tvm_xnpv`
+**Net present value of dated cash flows (XNPV)** · versione del metodo 3 · stato disponibile · tool `fairmark_tvm_xnpv`
 
 Present value of dated flows at a valuation date, with explicit day count and compounding (defaults as in ECMA-376 XNPV).
 
@@ -113,7 +113,7 @@ Present value of dated flows at a valuation date, with explicit day count and co
 
 ## `tvm.irr`
 
-**Internal rate of return** · versione del metodo 4 · stato disponibile · tool `fairmark_tvm_irr`
+**Internal rate of return** · versione del metodo 5 · stato disponibile · tool `fairmark_tvm_irr`
 
 Rate at which the NPV of a periodic cash flow series is zero, solved deterministically; refuses inputs with more than one IRR.
 
@@ -124,7 +124,7 @@ Rate at which the NPV of a periodic cash flow series is zero, solved determinist
 
 ## `tvm.xirr`
 
-**Internal rate of return of dated cash flows (XIRR)** · versione del metodo 3 · stato disponibile · tool `fairmark_tvm_xirr`
+**Internal rate of return of dated cash flows (XIRR)** · versione del metodo 4 · stato disponibile · tool `fairmark_tvm_xirr`
 
 Annual rate at which the XNPV of dated flows is zero, solved deterministically; refuses inputs with more than one rate.
 
@@ -137,7 +137,7 @@ Annual rate at which the XNPV of dated flows is zero, solved deterministically; 
 
 ## `tvm.mirr`
 
-**Modified internal rate of return (MIRR)** · versione del metodo 2 · stato disponibile · tool `fairmark_tvm_mirr`
+**Modified internal rate of return (MIRR)** · versione del metodo 3 · stato disponibile · tool `fairmark_tvm_mirr`
 
 Rate of return with negative flows financed at a finance rate and positive flows reinvested at a reinvestment rate (ECMA-376 MIRR).
 
@@ -149,7 +149,7 @@ Rate of return with negative flows financed at a finance rate and positive flows
 
 ## `tvm.annuity`
 
-**Annuity (level or growing, ordinary or due)** · versione del metodo 2 · stato disponibile · tool `fairmark_tvm_annuity`
+**Annuity (level or growing, ordinary or due)** · versione del metodo 3 · stato disponibile · tool `fairmark_tvm_annuity`
 
 Present and future value of a finite series of level or growing payments.
 
@@ -176,7 +176,7 @@ Present value of a level or growing perpetuity (Gordon), ordinary or due.
 
 ## `tvm.future_value`
 
-**Future value of a present amount and level payments** · versione del metodo 2 · stato disponibile · tool `fairmark_tvm_future_value`
+**Future value of a present amount and level payments** · versione del metodo 3 · stato disponibile · tool `fairmark_tvm_future_value`
 
 Value at the end of n periods of a present amount and a level series of payments, ordinary or due, at a rate per period.
 
@@ -190,7 +190,7 @@ Value at the end of n periods of a present amount and a level series of payments
 
 ## `loans.instalment`
 
-**Loan instalment (constant instalment, optional balloon)** · versione del metodo 2 · stato disponibile · tool `fairmark_loans_instalment`
+**Loan instalment (constant instalment, optional balloon)** · versione del metodo 3 · stato disponibile · tool `fairmark_loans_instalment`
 
 Constant instalment of a loan from its principal, rate, number of instalments and timing, with an optional balloon amount and an explicit rounding.
 
@@ -208,7 +208,7 @@ Constant instalment of a loan from its principal, rate, number of instalments an
 
 ## `loans.number_of_instalments`
 
-**Number of instalments of a loan** · versione del metodo 2 · stato disponibile · tool `fairmark_loans_number_of_instalments`
+**Number of instalments of a loan** · versione del metodo 3 · stato disponibile · tool `fairmark_loans_number_of_instalments`
 
 Number of instalments needed to repay a loan with a given instalment, the exact number of periods and the final instalment.
 
@@ -224,7 +224,7 @@ Number of instalments needed to repay a loan with a given instalment, the exact 
 
 ## `loans.amortisation_schedule`
 
-**Amortisation schedule (French, constant principal, bullet)** · versione del metodo 2 · stato disponibile · tool `fairmark_loans_amortisation_schedule`
+**Amortisation schedule (French, constant principal, bullet)** · versione del metodo 3 · stato disponibile · tool `fairmark_loans_amortisation_schedule`
 
 Period-by-period schedule of a loan with instalment, interest portion, principal portion and outstanding balance; French, fixed amortisation schedule or bullet, with an optional grace period, balloon amount and rounding.
 
@@ -377,7 +377,7 @@ Terminal value at the horizon N as a multiple of EBITDA, EBIT, revenue (enterpri
 
 ## `tv.limited_horizon`
 
-**Terminal value, finite horizon** · versione del metodo 2 · stato disponibile · tool `fairmark_tv_limited_horizon`
+**Terminal value, finite horizon** · versione del metodo 3 · stato disponibile · tool `fairmark_tv_limited_horizon`
 
 Terminal value at the horizon N of a flow lasting n more periods, constant or growing, plus a residual value at N + n (Italian practice); reuses the annuity factor of tvm.annuity.
 
@@ -420,7 +420,7 @@ Net liquidation value at the horizon N: realisable values of labelled assets les
 
 ## `tv.compare`
 
-**Terminal value, comparison of techniques** · versione del metodo 3 · stato disponibile · tool `fairmark_tv_compare`
+**Terminal value, comparison of techniques** · versione del metodo 4 · stato disponibile · tool `fairmark_tv_compare`
 
 Runs several terminal value techniques on one rate, growth cap and basis and returns each terminal value at the horizon N with its implied assumptions, side by side.
 
@@ -433,7 +433,7 @@ Runs several terminal value techniques on one rate, growth cap and basis and ret
 
 ## `dcf.fcff`
 
-**DCF — unlevered free cash flow** · versione del metodo 4 · stato anteprima · tool `fairmark_dcf_fcff`
+**DCF — unlevered free cash flow** · versione del metodo 5 · stato anteprima · tool `fairmark_dcf_fcff`
 
 Value of operations, enterprise value and equity value from FCFF discounted at the WACC over one to three explicit stages (given flows, constant growth, linear decline of growth) and a terminal value by a tv.* technique on the enterprise basis (stable growth, H-model, value driver, exit multiple, finite horizon, normalised income, liquidation), given as an amount, or none. The minimal input is a list of FCFF and one WACC; the defaults applied are reported. Returns every period and step for audit.
 
@@ -461,7 +461,7 @@ Value of operations, enterprise value and equity value from FCFF discounted at t
 
 ## `dcf.fcfe`
 
-**DCF — free cash flow to equity** · versione del metodo 2 · stato anteprima · tool `fairmark_dcf_fcfe`
+**DCF — free cash flow to equity** · versione del metodo 3 · stato anteprima · tool `fairmark_dcf_fcfe`
 
 Equity value from FCFE discounted at the cost of equity over one to three explicit stages (given flows or flows built up from line items with interest and net borrowing, constant growth, linear decline of growth) and a terminal value by a tv.* technique on the equity basis, plus non-operating assets, minus debt-like items and non-controlling interests; no net financial position, debt is in the flows. The terminal value may also be given as an amount, or none. The minimal input is a list of FCFE and one cost of equity; the defaults applied are reported. Returns every period and step for audit.
 
@@ -570,7 +570,7 @@ Days sales outstanding, days inventory outstanding, days payable outstanding and
 
 ## `ratios.debt_service`
 
-**Ratios — debt service** · versione del metodo 4 · stato anteprima · tool `fairmark_ratios_debt_service`
+**Ratios — debt service** · versione del metodo 5 · stato anteprima · tool `fairmark_ratios_debt_service`
 
 Interest cover on EBIT and EBITDA, net financial position to EBITDA, DSCR per period and LLCR on a loan schedule with an explicit discount rate. Every amount is optional: a ratio whose amounts are not all given is null and listed in diagnostics.not_computed with the inputs it lacks; a ratio that is not meaningful is null, with the reason in diagnostics.not_computed (not_defined).
 

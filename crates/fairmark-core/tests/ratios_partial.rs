@@ -86,7 +86,12 @@ fn check(table: &Table, rows: &[Row<'_>]) {
         "{}",
         table.method
     );
-    assert_eq!(full["meta"]["method_version"], "4", "{}", table.method);
+    assert_eq!(
+        full["meta"]["method_version"],
+        version_of(table.method),
+        "{}",
+        table.method
+    );
     for (removed, missing, affected) in rows {
         let out = run(table.method, &remove(&table.input, removed));
         let mut want: Vec<&str> = affected.to_vec();
@@ -722,8 +727,18 @@ fn covenant_rows() {
     assert!(missing_outputs(&out).is_empty());
 }
 
+/// The version of each `ratios.*` method: 4 since SPEC-0012, and 5 for `ratios.debt_service`,
+/// whose present value of CFADS is the division of the shared function since SPEC-0015 (task
+/// T11).
+fn version_of(id: &str) -> &'static str {
+    match id {
+        "ratios.debt_service" => "5",
+        _ => "4",
+    }
+}
+
 #[test]
-fn every_ratios_method_is_version_4() {
+fn every_ratios_method_has_its_version() {
     for id in [
         "ratios.profitability",
         "ratios.capital_structure",
@@ -732,7 +747,11 @@ fn every_ratios_method_is_version_4() {
         "ratios.debt_service",
         "ratios.covenants",
     ] {
-        assert_eq!(fairmark_core::method(id).unwrap().version, "4", "{id}");
+        assert_eq!(
+            fairmark_core::method(id).unwrap().version,
+            version_of(id),
+            "{id}"
+        );
     }
 }
 

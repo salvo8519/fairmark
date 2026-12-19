@@ -1,0 +1,28 @@
+# SPEC-0015 R13, AC15 (issues #189 and #302). Source, independent of the engine: the power at
+# 50 digits (Python decimal), compared with the largest decimal:
+#   1.9458^100 = 81249351942017372929633366973.089370600197615518718   (about 8.12 × 10^28)
+#   2^96 − 1   = 79228162514264337593543950335                         (about 7.92 × 10^28)
+# The future value of a present value of 1 is that power: it exceeds the decimal range, so the
+# refusal is true and names the inputs that set the size. The report is that of R13 and plan
+# section D: `/periods` first, the other size inputs given (`/rate`, `/present_value`), the
+# limit in `expected`. `/payment` is left to its default and is not named (ADR 0014 G5).
+# Before SPEC-0015 the code was the same and the report had no pointer.
+method: tvm.future_value
+description: "Present value 1 at 94.58% over 100 periods: 1.9458^100, about 8.12 × 10^28, exceeds the decimal range and the refusal names the periods, the rate and the present value"
+source: >
+  Closed form 1.9458^100 at 50 digits (Python decimal), compared with 2^96 − 1 in this file;
+  the report from SPEC-0015 R13 and specs/0015-tvm-rates-precision/plan.md section D. The
+  error code and the fields of the report are part of the specification.
+input: { present_value: "1", rate: "0.9458", periods: 100, timing: "ordinary" }
+expect_error: FM-E008
+expect_error_report:
+  /pointer: /periods
+  /reason: range
+  /expected/0: "a result of at most about 7.9 × 10^28 in absolute value"
+expect_counts:
+  errors: '1'
+expect_errors:
+  FM-E008 /periods:
+    /reason: range
+    /pointers/0: /periods
+    /pointers#count: '3'

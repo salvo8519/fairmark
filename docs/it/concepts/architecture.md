@@ -1,6 +1,6 @@
 ---
 source: concepts/architecture.md
-source_hash: 1dc681c5a204
+source_hash: 0f975c6ac2b2
 ---
 # Architettura
 
@@ -24,7 +24,7 @@ source_hash: 1dc681c5a204
 ```
 crates/
   fairmark-core/    metodi, matematica decimale, explain, registro, errori (nessun I/O)
-  fairmark-cli/     binario `fairmark`: methods | schema | run | verify
+  fairmark-cli/     binario `fairmark`: methods | schema | codes | run | verify
   fairmark-py/      ponte PyO3 (9 funzioni), compilato da maturin come fairmark._engine
 python/fairmark/    API Python, tool per il function calling, server MCP
 skills/fairmark/    Agent Skill per Claude Code, Codex e agenti compatibili
@@ -57,5 +57,7 @@ Tool per il function calling, tool MCP e supporto CLI arrivano senza lavoro aggi
 Il motore è codice nativo senza astrazioni costose; un DCF completo con explain richiede
 microsecondi. L'aritmetica decimale è più lenta della virgola mobile, per scelta: nella
 valutazione l'esattezza conta più dei nanosecondi, e il motore resta di ordini di grandezza più
-veloce di qualsiasi chiamata a un LLM. Le API batch (griglie di sensitività, Monte Carlo con
-seme esplicito) gireranno in Rust in una sola chiamata per evitare costi per chiamata.
+veloce di qualsiasi chiamata a un LLM. I metodi di analisi (`analysis.sensitivity`,
+`analysis.scenarios`, `analysis.tornado`, `analysis.goal_seek`) eseguono ogni valutazione del
+metodo interno in Rust, in una sola chiamata, senza costi per chiamata. La simulazione Monte
+Carlo con seme esplicito è nella [roadmap](https://github.com/salvo8519/fairmark/issues/88).

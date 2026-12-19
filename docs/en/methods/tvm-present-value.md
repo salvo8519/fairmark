@@ -6,7 +6,12 @@ beginning of their period. It returns the discount factor and the present value 
 and their sum. Use it when the cost of capital changes over the plan, or when the timing of the
 flows within each period must be explicit.
 
-Method version: 2. Version 2 changes the contract, not the numbers: `null` is read as not given,
+Method version: 3. Version 3 divides each flow by its exact compounding factor, rounded once,
+instead of multiplying it by a rounded discount factor; every reported discount factor is the
+correctly rounded value. Results can move in their last digits, towards the exact value. The
+explain of a curve of different rates is a chain of cumulative growths, and a discount factor
+beyond the decimal range is `null` instead of an error. Version 2 changes the contract, not
+the numbers: `null` is read as not given,
 decimal strings follow the number grammar published in the input schema and it marks the amount
 fields with `x-fairmark-unit`. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
 
@@ -31,6 +36,12 @@ $$
 $$
 PV = \sum_{k=1}^{n} CF_k \cdot DF_k
 $$
+
+The engine computes each present value as the flow divided by its compounding factor,
+$CF_k / \prod_{i \le k} (1 + r_i)$ (times $\sqrt{1 + r_k}$ at mid period, without the last
+factor at the beginning of the period), held exactly and rounded once. Each discount factor is
+the present value of 1 with the same compounding factor, so the present value of a flow is not
+the product of the flow and a rounded discount factor.
 
 | Timing | `timing` | Flow $k$ occurs at |
 | --- | --- | --- |
@@ -77,7 +88,7 @@ print(end.discount_factors[1])  # 1 / (1.05 × 1.06) = 0.89847259658580413297394
 | Field | Meaning |
 | --- | --- |
 | `present_value` | Sum of the present values |
-| `discount_factors` | Discount factor applied to each flow |
+| `discount_factors` | Discount factor of each flow; `null` when it exceeds the decimal range (see below) |
 | `present_values` | Present value of each flow |
 
 ## Conventions (explicit, reported in `explain.conventions`)
@@ -100,15 +111,42 @@ $(1 + r)^{-(k - 0.5)}$.
 | `FM-E001` | Both or neither of `rate` and `period_rates` are given, `period_rates` does not have exactly one rate per cash flow, or a field is missing or unknown |
 | `FM-E002` | `cash_flows` is empty |
 | `FM-E003` | `rate`, or a rate in `period_rates`, is −100% or lower; all rates are checked before any calculation, and the message names the field by its JSON pointer, for example `/period_rates/2` |
-| `FM-E008` | Arithmetic overflow (inputs far outside a realistic range) |
+| `FM-E008` | A rate so large that $1 + r$ exceeds the decimal range (at the rate field), or a present value beyond the decimal range, about $7.9 \times 10^{28}$: at its flow, `/cash_flows/k`, or at `/cash_flows` for their sum, with the rate field (`/rate` or `/period_rates`) in `pointers` |
+
+## Values not computed
+
+A discount factor exceeds the decimal range when the cumulative growth it divides 1 by is below
+about $1.26 \times 10^{-29}$ (rates close to −100% over many periods). The present value of
+that flow is computed from the exact factor and returned when it fits, for example for a flow
+of 0. The factor is then `null`, listed in `diagnostics.not_computed` at
+`/value/discount_factors/k` with the reason code `out_of_range`, a reason that names the
+period and the limit, and `inputs_to_change_pointers` holding the rate field (`/rate`, or
+`/period_rates`, since every rate up to the flow sets its factor). One line of
+`explain.conventions` counts the factors left out, and no step shows them. An agent reads the
+entry, reports the factor as not available, and names the rates as the input to change.
+
+## Explain
+
+With one rate for every period each step shows the division performed, for example
+`100 / (1 + 0.1)^3`. With different rates the explain is a chain: one step per period for the
+cumulative growth, `G_2 = G_1 × (1 + 0.06)`, and the discount factor and the present value of
+the flow divide by a `G` (`100 / G_2`, or `100 / [G_1 × (1 + 0.06)^0.5]` at mid period).
+Recomputing the formulas exactly gives every value shown; recomputing a step from the rounded
+values it refers to gives its value within 0.5 + max(5, 4 / G) units of its last digit, where G
+is the value shown that the step divides or multiplies by: 5.5 units when G is at least 0.8
+([the explain of a curve](../concepts/audit-trail.md#the-explain-of-a-curve)).
 
 ## Accuracy
 
-End-of-period and beginning-of-period factors use only division; measured against an
-independent 60-digit computation, they agree to about $10^{-24}$ relative or better.
-Mid-period factors use the decimal square root, which agrees to about $10^{-18}$ relative or
-better on typical inputs. The golden cases are checked to $10^{-18}$ for end and beginning
-timing and $10^{-19}$ for mid-period timing.
+Every present value and every reported discount factor is the correctly rounded value of its
+formula, at most half a unit of its last digit from the exact value, at the end, the beginning
+and the middle of the period: the half period is a square root, also correctly rounded
+([precision of computed values](../concepts/determinism.md#precision-of-computed-values)).
+The total is the sum of the present values shown. Measured against an independent 50-digit
+reference: each of 26,172 discount factors of seeded curves of 1 to 60 periods, under the three
+timings, is the correctly rounded value, and so is every present value of the golden case of
+300 periods at 10%; 6,084 present values at mid period, of this method and of `dcf.fcff`, are
+within half a unit.
 
 ## Verified against
 

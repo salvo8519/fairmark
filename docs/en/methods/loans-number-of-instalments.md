@@ -5,7 +5,12 @@ whole number of instalments and the amount of the last instalment that brings th
 outstanding balance exactly to zero. Use it when the borrower can afford a given instalment
 and the question is how long the loan lasts.
 
-Method version: 2. Version 2 changes the contract, not the numbers: `null` is read as not given,
+Method version: 3. Version 3 computes each ratio $\ln(1 + x)/x$ with the logarithm of the
+engine's one implementation, at 256 bits and rounded once, instead of a series on decimals,
+and in advance divides the principal by $1 + i$ exactly, rounded once: the exact number of
+periods can move in its last digits, towards the exact value. A rate of form (a) that cannot be
+converted names the rate, and the principal one period before the first instalment beyond the
+decimal range names the inputs to change. Version 2 changes the contract, not the numbers: `null` is read as not given,
 decimal strings follow the number grammar published in the input schema and it marks the amount
 fields with `x-fairmark-unit`. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
 
@@ -99,19 +104,38 @@ instead of one more instalment of a fraction of a cent.
 | Code | When |
 | --- | --- |
 | `FM-E001` | Principal 0 or negative, more than 10000 instalments needed, an incomplete or double rate form, a `balloon_amount` field, or a field missing or unknown |
-| `FM-E003` | `periodic_rate` is −100% or lower, or `rate` is at or below −100% per compounding period ($r/m$); the message names the field, `/periodic_rate` or `/rate` |
+| `FM-E003` | `periodic_rate` is −100% or lower, or `rate` is at or below −100% per compounding period ($r \le -m$, compared on the rate as given); the message names the field, `/periodic_rate` or `/rate` |
 | `FM-E021` | The instalment is 0 or below, or does not exceed $i\,P'$, the interest of the first period, whatever the sign of the rate: the balance never reaches zero |
-| `FM-E008` | Arithmetic overflow (inputs far outside a realistic range) |
+| `FM-E008` | With `reason` `range`: a rate of form (a) that cannot be converted, at `/rate`, as in [`rates.convert`](rates-convert.md#errors); the principal one period before the first instalment, $P / (1 + i)$, beyond the decimal range, at `/principal`, with the rate fields and `/timing` in `pointers`. An exact number of periods beyond the range is the refusal of more than 10000 instalments, `FM-E001` |
 
 ## Accuracy
 
-$n^*$ is computed as $q \times \dfrac{\ln(1 - i q)/(-i q)}{\ln(1 + i)/i}$ with $q = P'/A$: the
-ratios $\ln(1 + x)/x$ are summed from their series when $|x| < 0.01$, so small rates of either
-sign keep every digit; $n^*$ agrees with an independent 50-digit reference to about
-$10^{-24}$, including rates of $\pm 10^{-9}$ and $-10^{-11}$ per period. The number of instalments
-and the final instalment do not depend on that accuracy: $N$ is confirmed by the balance
-recurrence, which uses only multiplication and subtraction and holds to the last of the
-engine's 28 significant digits. The golden cases are checked to $10^{-20}$.
+$n^*$ is computed as $q \times \dfrac{\ln(1 - i q)/(-i q)}{\ln(1 + i)/i}$ with $q = P'/A$. Each
+ratio $\ln(1 + x)/x$ is the logarithm of the exact value $1 + x$, computed at 256 bits with a
+fixed number of terms and divided by $x$ at that width, then rounded once: within one unit of
+its last digit, also for small rates of either sign
+([precision of computed values](../concepts/determinism.md#precision-of-computed-values)). In
+advance, $P' = P / (1 + i)$ is the correctly rounded value. Measured against the closed form
+at 80 digits on 440 seeded loans (seed 20261217: horizons up to 9,000 periods with
+$(1 + i)^{n^*}$ from 1/100 to 100, periodic rates from −2.99% to 2.99%, zero, and
+$\pm 10^{-9}$ and $\pm 10^{-11}$, both timings), $n^*$ differs by at most
+$5 \times 10^{-24}$, at most $2 \times 10^{-27}$ of its value. Closer to the interest the
+error grows: $1 - i P'/A$ is small and the last digit of $P'/A$ weighs in proportion to
+$(1 + i)^{n^*}$. For 829,357.22 at 0.69% in advance with an instalment of 5,683.35,
+$(1 + i)^{n^*}$ is about $1.9 \times 10^{7}$ and $n^*$ differs by about
+$3.3 \times 10^{-19}$. `python/tests/test_reference_loans.py` asserts these figures. The
+number of instalments and the final instalment do not depend on that accuracy: $N$ is
+confirmed by the balance recurrence, which uses only multiplication and subtraction. Each step
+of the recurrence is rounded to the 28 to 29 significant digits of a decimal, so the final
+instalment carries the rounding of every period, not of its last step only. On 400 seeded
+loans (seed 20261218: up to 10,000 instalments with $(1 + i)^N$ at most 100, periodic rates
+from −2.99% to 2.99%, zero, and $\pm 10^{-9}$ and $\pm 10^{-11}$, both timings) it differs
+from the recurrence at 50 digits by at most $8.7 \times 10^{-25}$ of the principal, and by at
+most $7.5 \times 10^{-28}$ of the principal per instalment. For 100,000 at $-10^{-11}$ a
+period in advance over 10,000 instalments, the final instalment
+`9.999999500050008328335237976` differs by $1.5 \times 10^{-21}$, about $1.5 \times 10^{6}$
+units of its last digit. The same test file asserts these figures. The golden cases are
+checked to $10^{-20}$.
 
 ## Verified against
 

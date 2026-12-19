@@ -62,33 +62,35 @@ def reorganise(
     result and never applied to a number. No value is defaulted here beyond the engine's own
     defaults, listed in ``result.meta["defaults_applied"]``.
 
-    >>> r = reorganise(
-    ...     [{"label": "2024", "statutory": {"balance_sheet": {
-    ...         "subscribed_capital_unpaid": "0",
-    ...         "intangible_assets": {"total": "100"}, "tangible_assets": {"total": "900"},
-    ...         "financial_fixed_assets": "0", "inventories": "300",
-    ...         "receivables": {"total": "500", "beyond_one_year": "0"},
-    ...         "current_financial_assets": "0", "cash": "200",
-    ...         "prepayments_and_accrued_income": {"total": "0"},
-    ...         "equity": {"total": "800"}, "provisions": {"total": "0"},
-    ...         "employee_severance_indemnity": {"total": "100"},
-    ...         "payables": {"total": "1100", "beyond_one_year": "400",
-    ...             "financial_debt": {"total": "600", "beyond_one_year": "400"},
-    ...             "shareholder_loans": {"total": "0", "beyond_one_year": "0"}},
-    ...         "accruals_and_deferred_income": {"total": "0"}}}}])
-    >>> bs = r.years[0]["balance_sheet"]
-    >>> bs["operating"]["invested_capital"], bs["sources"]["net_financial_position"]["total"]
-    (Decimal('1200'), Decimal('400'))
-    >>> bs["total_funds_invested"] == bs["sources"]["total_sources"]
-    True
-    >>> r = reorganise([{"statutory": {"income_statement": {
-    ...     "revenue": "1000", "change_in_product_inventories": "0", "own_work_capitalised": "0",
-    ...     "other_revenue_and_income": "0", "purchases": "400",
-    ...     "change_in_raw_material_inventories": "0", "services": "200",
-    ...     "use_of_third_party_assets": "0", "other_operating_expenses": "0",
-    ...     "personnel_costs": "250"}}}])
-    >>> r.years[0]["income_statement"]["ebitda"]
-    Decimal('150')
+    Examples:
+        >>> r = reorganise(
+        ...     [{"label": "2024", "statutory": {"balance_sheet": {
+        ...         "subscribed_capital_unpaid": "0",
+        ...         "intangible_assets": {"total": "100"}, "tangible_assets": {"total": "900"},
+        ...         "financial_fixed_assets": "0", "inventories": "300",
+        ...         "receivables": {"total": "500", "beyond_one_year": "0"},
+        ...         "current_financial_assets": "0", "cash": "200",
+        ...         "prepayments_and_accrued_income": {"total": "0"},
+        ...         "equity": {"total": "800"}, "provisions": {"total": "0"},
+        ...         "employee_severance_indemnity": {"total": "100"},
+        ...         "payables": {"total": "1100", "beyond_one_year": "400",
+        ...             "financial_debt": {"total": "600", "beyond_one_year": "400"},
+        ...             "shareholder_loans": {"total": "0", "beyond_one_year": "0"}},
+        ...         "accruals_and_deferred_income": {"total": "0"}}}}])
+        >>> bs = r.years[0]["balance_sheet"]
+        >>> bs["operating"]["invested_capital"], bs["sources"]["net_financial_position"]["total"]
+        (Decimal('1200'), Decimal('400'))
+        >>> bs["total_funds_invested"] == bs["sources"]["total_sources"]
+        True
+        >>> r = reorganise([{"statutory": {"income_statement": {
+        ...     "revenue": "1000", "change_in_product_inventories": "0",
+        ...     "own_work_capitalised": "0",
+        ...     "other_revenue_and_income": "0", "purchases": "400",
+        ...     "change_in_raw_material_inventories": "0", "services": "200",
+        ...     "use_of_third_party_assets": "0", "other_operating_expenses": "0",
+        ...     "personnel_costs": "250"}}}])
+        >>> r.years[0]["income_statement"]["ebitda"]
+        Decimal('150')
     """
     payload: dict[str, Any] = {"years": [dict(y) for y in years]}
     if treatments is not None:

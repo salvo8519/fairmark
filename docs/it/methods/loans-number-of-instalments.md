@@ -1,6 +1,6 @@
 ---
 source: methods/loans-number-of-instalments.md
-source_hash: f3be67a4d2da
+source_hash: f1a8f7085e16
 ---
 # Numero delle rate (`loans.number_of_instalments`)
 
@@ -9,7 +9,13 @@ periodi, il numero intero delle rate e l'importo dell'ultima rata, che porta il 
 residuo esattamente a zero. Si usa quando il debitore può sostenere una certa rata e la
 domanda è quanto dura il finanziamento.
 
-Versione del metodo: 2. La versione 2 modifica il contratto, non i numeri: `null` è letto come
+Versione del metodo: 3. La versione 3 calcola ogni rapporto $\ln(1 + x)/x$ con il logaritmo
+dell'unica implementazione del motore, a 256 bit e arrotondato una sola volta, invece di una serie
+sui decimali, e con rata anticipata divide il capitale per $1 + i$ in modo esatto, arrotondato una
+sola volta: il numero esatto di periodi può variare nelle ultime cifre, verso il valore esatto. Un
+tasso della forma (a) che non può essere convertito indica il tasso, e il capitale un periodo
+prima della prima rata oltre l'intervallo dei decimali indica gli input da modificare. La
+versione 2 modifica il contratto, non i numeri: `null` è letto come
 non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
 input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione
 dalla 0.1.0-alpha.1](../reference/migration.md).
@@ -104,20 +110,37 @@ invece di una rata in più pari a una frazione di centesimo.
 | Codice | Quando |
 | --- | --- |
 | `FM-E001` | Capitale pari a 0 o negativo, più di 10000 rate necessarie, forma di tasso incompleta o doppia, un campo `balloon_amount`, oppure un campo mancante o sconosciuto |
-| `FM-E003` | `periodic_rate` è pari o inferiore a −100%, oppure `rate` è pari o inferiore a −100% per periodo di capitalizzazione ($r/m$); il messaggio indica il campo, `/periodic_rate` o `/rate` |
+| `FM-E003` | `periodic_rate` è pari o inferiore a −100%, oppure `rate` è pari o inferiore a −100% per periodo di capitalizzazione ($r \le -m$, confrontato sul tasso così come fornito); il messaggio indica il campo, `/periodic_rate` o `/rate` |
 | `FM-E021` | La rata è pari a 0 o negativa, oppure non supera $i\,P'$, la quota interessi del primo periodo, qualunque sia il segno del tasso: il debito residuo non arriva mai a zero |
-| `FM-E008` | Overflow aritmetico (input molto al di fuori di un intervallo realistico) |
+| `FM-E008` | Con `reason` `range`: un tasso della forma (a) che non può essere convertito, su `/rate`, come in [`rates.convert`](rates-convert.md#errori); il capitale un periodo prima della prima rata, $P / (1 + i)$, oltre l'intervallo dei decimali, su `/principal`, con i campi del tasso e `/timing` in `pointers`. Un numero esatto di periodi oltre l'intervallo corrisponde al rifiuto di più di 10000 rate, `FM-E001` |
 
 ## Precisione
 
-$n^*$ si calcola come $q \times \dfrac{\ln(1 - i q)/(-i q)}{\ln(1 + i)/i}$ con $q = P'/A$: i
-rapporti $\ln(1 + x)/x$ si sommano dalla loro serie quando $|x| < 0.01$, quindi anche i tassi
-piccoli, positivi o negativi, conservano tutte le cifre; $n^*$ coincide con un riferimento
-indipendente a 50 cifre entro circa $10^{-24}$, anche con tassi di $\pm 10^{-9}$ e $-10^{-11}$
-per periodo. Il numero delle rate e l'ultima rata non dipendono da questa precisione: $N$ è
-confermato dalla ricorrenza del debito residuo, che usa solo moltiplicazioni e sottrazioni ed è
-esatta fino all'ultima delle 28 cifre significative del motore. I casi di riferimento sono
-verificati a $10^{-20}$.
+$n^*$ si calcola come $q \times \dfrac{\ln(1 - i q)/(-i q)}{\ln(1 + i)/i}$ con $q = P'/A$. Ogni
+rapporto $\ln(1 + x)/x$ è il logaritmo del valore esatto $1 + x$, calcolato a 256 bit con un
+numero fisso di termini e diviso per $x$ con la stessa ampiezza, poi arrotondato una sola volta:
+entro un'unità della sua ultima cifra, anche per tassi piccoli, positivi o negativi
+([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)). Con
+rata anticipata, $P' = P / (1 + i)$ è il valore correttamente arrotondato. Misure contro la
+formula chiusa a 80 cifre su 440 finanziamenti con seme fisso (seme 20261217: orizzonti fino a
+9.000 periodi con $(1 + i)^{n^*}$ da 1/100 a 100, tassi periodici da −2,99% a 2,99%, zero, e
+$\pm 10^{-9}$ e $\pm 10^{-11}$, rata posticipata e anticipata): $n^*$ differisce al massimo di
+$5 \times 10^{-24}$, al massimo $2 \times 10^{-27}$ del suo valore. Più la rata si avvicina
+all'interesse, più l'errore cresce: $1 - i P'/A$ è piccolo e l'ultima cifra di $P'/A$ pesa in
+proporzione a $(1 + i)^{n^*}$. Per 829.357,22 allo 0,69% con rata anticipata di 5.683,35,
+$(1 + i)^{n^*}$ è circa $1{,}9 \times 10^{7}$ e $n^*$ differisce di circa $3{,}3 \times 10^{-19}$.
+`python/tests/test_reference_loans.py` verifica questi valori. Il numero delle rate e l'ultima
+rata non dipendono da questa precisione: $N$ è confermato dalla ricorrenza del debito residuo,
+che usa solo moltiplicazioni e sottrazioni. Ogni passo della ricorrenza è arrotondato alle 28-29
+cifre significative di un decimale, quindi l'ultima rata porta con sé l'arrotondamento di ogni
+periodo, non solo del suo ultimo passo. Su 400 finanziamenti con seme fisso (seme 20261218:
+fino a 10.000 rate con $(1 + i)^N$ al massimo 100, tassi periodali da −2,99% a 2,99%, zero, e
+$\pm 10^{-9}$ e $\pm 10^{-11}$, entrambe le scadenze) differisce dalla ricorrenza a 50 cifre al
+massimo di $8{,}7 \times 10^{-25}$ del capitale, e al massimo di $7{,}5 \times 10^{-28}$ del
+capitale per rata. Per 100.000 a $-10^{-11}$ per periodo con rate anticipate su 10.000 rate,
+l'ultima rata `9.999999500050008328335237976` differisce di $1{,}5 \times 10^{-21}$, circa
+$1{,}5 \times 10^{6}$ unità della sua ultima cifra. Lo stesso file di test verifica questi
+valori. I casi di riferimento sono verificati a $10^{-20}$.
 
 ## Verificato con
 

@@ -32,7 +32,17 @@ entry or a key repeated within one entry is refused too. When the shared rate is
 technique that checks its range), no technique compares its growth with it (ADR 0014 G5,
 maintainer decision of 2026-11-17).
 
-Method version: 3. Version 3 changes the contract, not the numbers: `null` is read as not given,
+A technique whose terminal value exceeds the decimal range, about 7.9 × 10^28, is reported as
+inside `dcf.fcff` (`FM-E008`, SPEC-0015 decision D27): `reason` `range`, the limit in
+`expected` and a `fix` that names every field in `pointers`. The fields are the shared `/rate`
+first when the technique uses it, then the fields the technique names in its own report, moved
+under its entry (for example `/techniques/1/tv.limited_horizon/periods`), or else the entry of
+the technique itself (for example `/techniques/0/tv.gordon`).
+
+Method version: 4. Version 4 runs `tv.limited_horizon` version 3, whose outputs are each one
+expression of the inputs computed exactly and rounded once, its residual value divided by its
+compounding factor: the row of `tv.limited_horizon` can move in its last digits, the rows of the
+other techniques are unchanged. Version 3 changes the contract, not the numbers: `null` is read as not given,
 decimal strings follow the number grammar published in the input schema and it marks the amount
 fields with `x-fairmark-unit`. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
 Version 2 refuses a key repeated within one technique entry

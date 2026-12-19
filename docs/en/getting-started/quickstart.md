@@ -22,6 +22,10 @@ print(r.equity_value)                 # 1221.4876033057851239669421487
 print(r.terminal["terminal_value"])   # 1530
 ```
 
+`dcf.fcff` is a preview method: it works and is tested, and some of its evidence is still to be
+recorded ([method status](../project/releases.md#method-status)). `fm.methods()` reports the
+status of every method.
+
 Values are Python `Decimal`s. Pass numbers as strings or `Decimal` to keep them exact;
 floats are accepted and converted through their shortest representation (`0.1` → `"0.1"`), each
 with warning `FM-W017` in `diagnostics.warnings`.

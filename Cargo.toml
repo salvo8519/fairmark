@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/fairmark-core", "crates/fairmark-cli", "crates/fairmark-py"]
 
 [workspace.package]
-version = "0.1.0-alpha.1"
+version = "0.1.0-alpha.2"
 edition = "2021"
 rust-version = "1.88"
 license = "Apache-2.0"
@@ -14,7 +14,7 @@ keywords = ["valuation", "finance", "dcf", "decimal", "ai-agents"]
 categories = ["finance", "mathematics"]
 
 [workspace.dependencies]
-fairmark-core = { path = "crates/fairmark-core", version = "0.1.0-alpha.1" }
+fairmark-core = { path = "crates/fairmark-core", version = "0.1.0-alpha.2" }
 rust_decimal = { version = "1.43", default-features = false, features = ["std", "maths", "serde-with-arbitrary-precision"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["arbitrary_precision", "preserve_order"] }

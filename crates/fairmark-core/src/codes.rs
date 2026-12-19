@@ -104,9 +104,10 @@ pub struct CodeEntry {
 /// The engine version that introduced the codes published with it.
 const FIRST_ALPHA: &str = "0.1.0-alpha.1";
 
-/// The release of milestone M3, which introduces the codes of SPEC-0014 (decision P6); the
-/// release task corrects it if the release takes another name.
-const MILESTONE_RELEASE: &str = "0.1.0";
+/// The release that ships the codes of SPEC-0014 (decision P6). They were planned for the
+/// release of milestone M3 and ship earlier, in the second alpha, so their `added_in` names it
+/// (`docs/en/project/releases.md`, "Readiness, checked").
+const SECOND_ALPHA: &str = "0.1.0-alpha.2";
 
 /// The reason of a code an analysis reports for the method it evaluates and no case observes.
 const INHERITED: &str = "an analysis reports the codes of the method it evaluates (the check of \
@@ -261,9 +262,53 @@ pub const CATALOGUE: &[CodeEntry] = &[
         ..error("FM-E007")
     },
     CodeEntry {
-        meaning: "Arithmetic overflow",
-        fix: "Check the units and magnitudes of the inputs: rates are decimal fractions and \
-            amounts are in currency units; a decimal holds at most about 7.9 × 10^28",
+        meaning: concat!(
+            "Arithmetic overflow: a value beyond the range of a decimal (",
+            crate::error::decimal_range!(),
+            "), or a rate inside its domain that a decimal cannot hold; then the error \
+            is located at the rate (`reason` `range`, `pointer` the rate given, its compounding \
+            field in `pointers` when given): a compounded rate within m × 10^-28 of -m, whose \
+            base 1 + rate / m is below the precision of a decimal (28 decimal places), or a \
+            rate given to a conversion whose growth over one year is 0 as a decimal (below \
+            10^-28), for which no equivalent rate can be represented, or exceeds the decimal \
+            range, when `expected` states the largest rate that is converted; a result of \
+            `tvm.annuity`, `tvm.future_value` or `tv.limited_horizon` beyond the decimal range \
+            is located at `/periods` (`reason` `range`), with the other inputs given that set \
+            its size in `pointers` and the limit in `expected`; the level instalment of \
+            `loans.instalment` or `loans.amortisation_schedule` whose annuity factor exceeds the \
+            decimal range is located at the rate given (`reason` `range`), with the fields that \
+            set the periodic rate and `/number_of_instalments` in `pointers` and the annuity \
+            factor the periodic rate must keep in `expected`, and so is a balloon amount whose \
+            present value exceeds the decimal range, with `/balloon_amount` also in `pointers`; \
+            a present value of `tvm.present_value` beyond the decimal range is located at its \
+            flow (`/cash_flows/k`; `/cash_flows` for their sum), with the rate field in \
+            `pointers`; a rate whose base 1 + rate / m exceeds the decimal range is located at \
+            the rate; a value of `dcf.fcff` or `dcf.fcfe` beyond the decimal range is located at \
+            the discount rate given, with the inputs of the flows, of the terminal value and of \
+            the bridge lines it adds in `pointers`; a terminal value of a technique of \
+            `tv.compare` beyond the decimal range is located at the shared `/rate` when the \
+            technique uses it (`reason` `range`), with the fields the technique names, under \
+            `/techniques/k/<id>`, or else the technique itself in `pointers`; an amount of \
+            `loans.instalment`, \
+            `loans.amortisation_schedule` or `loans.number_of_instalments` is located at \
+            `/principal` (at `/rounding` when the same schedule without rounding fits); a value \
+            of `tvm.npv`, `tvm.xnpv`, `tvm.irr`, `tvm.xirr`, `tvm.mirr`, `tvm.perpetuity`, \
+            `rates.real_nominal`, `ratios.debt_service` or `series.project` beyond the decimal \
+            range is located at the input that drives it (`reason` `range`), with the other \
+            inputs given that set its size in `pointers`: the report names the field to change; \
+            a discount factor (`tvm.present_value`, `tvm.xnpv`, `dcf.fcff`, `dcf.fcfe`), a ratio \
+            (`ratios.debt_service`) or an effective annual growth (`series.project`) beyond the \
+            range is `null` instead, listed in `diagnostics.not_computed` with the reason code \
+            `out_of_range` and the inputs to change in `inputs_to_change_pointers`"
+        ),
+        reasons: &[Reason::Range],
+        fix: concat!(
+            "Check the units and magnitudes of the inputs: rates are decimal fractions and \
+             amounts are in currency units; a decimal holds at most ",
+            crate::error::decimal_range!(),
+            ". For an error located at a rate, change that rate as its `expected` and `fix` \
+             state"
+        ),
         methods: methods!(every),
         unobserved: &[
             ("dates.schedule", DATE_ARITHMETIC),
@@ -507,7 +552,7 @@ pub const CATALOGUE: &[CodeEntry] = &[
         fix: "Use one of the codes listed in `expected`, or leave out the code to read the \
             whole catalogue",
         // Raised by the catalogue channels, never by a method: no `methods`.
-        added_in: MILESTONE_RELEASE,
+        added_in: SECOND_ALPHA,
         ..error("FM-E028")
     },
     CodeEntry {
@@ -673,7 +718,7 @@ pub const CATALOGUE: &[CodeEntry] = &[
             "tvm.xirr",
             "tvm.xnpv"
         ),
-        added_in: MILESTONE_RELEASE,
+        added_in: SECOND_ALPHA,
         ..warning(WarningCode::ItalianThousandsGroup)
     },
 ];
@@ -1040,15 +1085,15 @@ mod tests {
         }
     }
 
-    /// Decision P6: `FM-E028` and `FM-W018` are added in the release of the milestone; 46
-    /// codes in all.
+    /// Decision P6: `FM-E028` and `FM-W018` are added in the release that ships them,
+    /// 0.1.0-alpha.2; 46 codes in all.
     #[test]
-    fn the_codes_of_spec_0014_are_added_in_the_milestone_release() {
+    fn the_codes_of_spec_0014_are_added_in_the_second_alpha() {
         let found = entry("FM-E028").unwrap();
-        assert_eq!(found.added_in, "0.1.0");
+        assert_eq!(found.added_in, "0.1.0-alpha.2");
         assert_eq!(found.reasons, [Reason::Enum]);
         assert_eq!(found.methods, Methods::Listed(&[]));
-        assert_eq!(entry("FM-W018").unwrap().added_in, "0.1.0");
+        assert_eq!(entry("FM-W018").unwrap().added_in, "0.1.0-alpha.2");
         assert_eq!(CATALOGUE.len(), 46);
     }
 

@@ -1,5 +1,7 @@
 # The audit trail
 
+--8<-- "docs/_includes/development-version.md"
+
 Every result is an envelope with five parts, in this order (ADR 0014 G4; envelope version 2):
 
 ```json
@@ -9,11 +11,11 @@ Every result is an envelope with five parts, in this order (ADR 0014 G4; envelop
   "explain": {
     "formula": "Value of operations = Σ FCFF_k × DF_k + TV_N × DF_TV; ...",
     "conventions": ["timing: end of period (flow k discounted at t = k)", "..."],
-    "steps": [ { "label": "Period 1: discount factor", "formula": "1 / (1 + 0.1)", "value": "0.909…" } ]
+    "steps": [ { "label": "Period 1: present value", "formula": "120 / (1 + 0.1)", "value": "109.09…" } ]
   },
   "diagnostics": { "not_computed": [], "warnings": [], "checks": [] },
-  "meta": { "engine_version": "…", "envelope_version": 2, "method_version": "4", "method_status": "preview",
-            "input_hash": "b963…", "number_format": "standard", "arithmetic": "decimal…",
+  "meta": { "engine_version": "…", "envelope_version": 2, "method_version": "5", "method_status": "preview",
+            "input_hash": "b963…", "number_format": "standard", "arithmetic": "decimal, 96-bit mantissa…",
             "defaults_applied": [] }
 }
 ```
@@ -24,7 +26,9 @@ Every result is an envelope with five parts, in this order (ADR 0014 G4; envelop
   Python, `result.value` is decoded by it: each decimal becomes a `Decimal`, and labels, ids,
   versions, pointers and messages stay text even when they look like numbers.
 - **`explain.steps`** lists each intermediate calculation with the actual numbers substituted.
-  An analyst can recompute any step by hand; an agent cites them instead of recomputing.
+  An analyst can recompute any step by hand; an agent cites them instead of recomputing. A
+  present value is shown as the division performed, `120 / (1 + 0.1)`; the explain of a curve
+  of period rates is a chain (see [below](#the-explain-of-a-curve)).
 - **`explain.conventions`** states every choice that changes the number (timing, terminal
   value discounting). Conventions are never implicit.
 - **`diagnostics`** says what the result does not contain, what the reader could miss and what
@@ -34,8 +38,11 @@ Every result is an envelope with five parts, in this order (ADR 0014 G4; envelop
     (`/value/...`); `reason_code` is `missing_input` (the inputs that would make it computable
     are in `missing_any_of`, alternative sets of input pointers), `choice_required` (a
     treatment to give, with its permitted values in `permitted`), `not_defined` (a given term
-    makes a ratio not defined, for example a negative equity) or `not_applicable` (no input
-    could supply it in the form given). Ordered by pointer.
+    makes a ratio not defined, for example a negative equity), `not_applicable` (no input
+    could supply it in the form given) or `out_of_range` (its value exceeds the decimal range,
+    about 7.9 × 10^28, while the other outputs fit). An `out_of_range` entry, and only such an
+    entry, carries `inputs_to_change_pointers`: the inputs given, from the root of the input
+    sent, whose change can bring the value into the range. Ordered by pointer.
   - `warnings`: `{code, pointer, message}`, with a stable code `FM-Wnnn` documented in the
     [warning codes](../reference/warnings.md); each is echoed in `explain.conventions` as
     `warning FM-Wnnn: <message>`. The schema constrains `code` to `^FM-W[0-9]{3}$` and names
@@ -53,6 +60,11 @@ Every result is an envelope with five parts, in this order (ADR 0014 G4; envelop
   version (snapshot `schemas/envelope/v2.json`). Version 2 added `meta.number_format` and the
   pattern of every error and warning code; version 1, published with 0.1.0-alpha.1, is kept in
   `schemas/envelope/v1.json` (see [migration](../reference/migration.md)).
+- **`meta.arithmetic`** states the arithmetic of the result: decimals with a 96-bit mantissa,
+  the building blocks computed exactly and rounded once with ties to the even last digit, and
+  the working width and the number of terms of the logarithm and the exponential (the full
+  text and the guarantee of each operation are in
+  [precision of computed values](determinism.md#precision-of-computed-values)).
 - **`meta.number_format`** is the format the decimal strings of the input were read in,
   `standard` or `it`, always present, `standard` when the run option is not given (see
   [number formats](../reference/number-formats.md)). It is not an input field: it is not in
@@ -123,3 +135,33 @@ the same number in canonical text, reads `"0.1"`.
 
 `fairmark verify` compares the stored `value` in its canonical text: a result stored by
 0.1.0-alpha.1, whose decimals had trailing zeros, verifies when its numbers are the same.
+
+## The explain of a curve
+
+With a different rate for each period (`tvm.present_value` with `period_rates`, `dcf.fcff` and
+`dcf.fcfe` with a rate per period) the explain is a chain, one step per period, so its length
+grows with the horizon and not with its square:
+
+| Step | Formula | Value |
+| --- | --- | --- |
+| Period 1: cumulative growth G_1 | `1 + 0.1` | `1.1` |
+| Period 2: cumulative growth G_2 | `G_1 × (1 + 0.11)` | `1.221` |
+| Period 2: discount factor | `1 / G_2` | `0.819000819000819000819000819` |
+| Period 2: present value | `135 / G_2` | `110.56511056511056511056511057` |
+
+`G_k` is the cumulative growth to the end of period k. A flow at the end of period k divides by
+`G_k`, at the beginning by `G_(k−1)`, at mid period by `G_(k−1) × (1 + r_k)^0.5`. Every value
+shown, `G_k` included, is computed from the exact growth and rounded once; the rounded `G`
+shown never enters another value. Two consequences, stated in `explain.conventions`:
+
+- recomputing the formulas exactly gives every value shown;
+- recomputing a step from the rounded values of the steps it refers to gives its value within
+  0.5 + max(5, 4 / G) units of its last digit, where G is the value shown that the step
+  divides or multiplies by: 5.5 units when that G is at least 0.8. A growth rounded to the
+  decimal grid has a relative error of up to about $6.3 \times 10^{-29}$, which a value of 29
+  significant digits turns into a few units.
+
+A `G` beyond the decimal range or below its precision is kept exact: its step says so and shows
+the largest decimal (a lower bound) or 0 (its limit), and a step that divides by it says that it
+divides by the exact `G`. With one rate for every period the explain keeps the power,
+`100 / (1 + 0.1)^3`.

@@ -35,34 +35,59 @@ def load(name: str, file: str | None = None) -> ModuleType:
     return module
 
 
-def test_no_oracle_changes_the_global_decimal_context() -> None:
-    """Issue #410: importing every reference oracle and calling one of its functions leaves the
-    precision, rounding and traps of the global decimal context as they were."""
+ORACLES = sorted(path.stem for path in (ROOT / "scripts").glob("reference_*.py"))
+# Libraries of the `oracles` dependency group (pyproject.toml) that an oracle imports. Without
+# the group, an oracle that needs one of them is skipped by name; with FAIRMARK_REQUIRE_ORACLES=1
+# (set in CI, which installs the group) the missing library is an error, so no oracle goes
+# unchecked there. Any other import error always fails.
+ORACLE_LIBRARIES = {"QuantLib", "dateutil"}
 
-    def state() -> tuple[object, ...]:
-        ctx = getcontext()
-        return (
-            ctx.prec,
-            ctx.rounding,
-            ctx.Emin,
-            ctx.Emax,
-            sorted(str(t) for t, on in ctx.traps.items() if on),
-        )
 
+def context_state() -> tuple[object, ...]:
+    """What an oracle must leave alone in the global decimal context."""
+    ctx = getcontext()
+    return (
+        ctx.prec,
+        ctx.rounding,
+        ctx.Emin,
+        ctx.Emax,
+        sorted(str(t) for t, on in ctx.traps.items() if on),
+    )
+
+
+def test_every_reference_oracle_is_found() -> None:
+    assert len(ORACLES) >= 15
+
+
+@pytest.mark.parametrize("oracle", ORACLES)
+def test_no_oracle_changes_the_global_decimal_context(oracle: str) -> None:
+    """Issue #410: importing a reference oracle leaves the precision, rounding and traps of the
+    global decimal context as they were."""
     # A precision no oracle uses, so that an oracle setting its own would show.
     with localcontext() as ctx:
         ctx.prec = 17
-        before = state()
-        oracles = sorted((ROOT / "scripts").glob("reference_*.py"))
-        assert len(oracles) >= 15
-        for path in oracles:
-            load(f"isolation_{path.stem}", path.stem)
-        after_import = state()
+        before = context_state()
+        name = f"isolation_{oracle}"
+        try:
+            load(name, oracle)
+        except ModuleNotFoundError as error:
+            sys.modules.pop(name, None)
+            required = os.environ.get("FAIRMARK_REQUIRE_ORACLES") == "1"
+            if required or error.name not in ORACLE_LIBRARIES:
+                raise
+            pytest.skip(f"{oracle} needs {error.name} (dependency group `oracles`)")
+        assert context_state() == before
+
+
+def test_no_oracle_function_changes_the_global_decimal_context() -> None:
+    """Issue #410: calling a function of an oracle leaves the global decimal context alone."""
+    with localcontext() as ctx:
+        ctx.prec = 17
+        before = context_state()
         ref_time.growth(D("0.1"), "annual", D("3"))
         values.npv(D("0.1"), [D("-100"), D("60"), D("60")])
         coc.unlever_hamada(D("1.2"), D("0.5"), D("0.25"))
-        assert after_import == before
-        assert state() == before
+        assert context_state() == before
 
 
 @pytest.fixture(autouse=True)

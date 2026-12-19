@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-irr.md
-source_hash: 6d4123856f34
+source_hash: e911c42a6b5f
 ---
 # Tasso interno di rendimento (`tvm.irr`)
 
@@ -11,7 +11,13 @@ restituito è dimostrata. Per flussi in date di calendario usa [`tvm.xirr`](tvm-
 dichiarare in modo esplicito i tassi di finanziamento e di reinvestimento usa
 [`tvm.mirr`](tvm-mirr.md).
 
-Versione del metodo: 4. La versione 4 modifica il contratto, non i numeri: `null` è letto come
+Versione del metodo: 5. La versione 5 valuta il valore attuale netto con la funzione di
+[`tvm.npv`](tvm-npv.md) versione 4, ogni flusso diviso per il suo fattore di capitalizzazione e
+arrotondato una sola volta, quindi `npv_at_irr` è esattamente l'`npv` di `tvm.npv` al tasso
+restituito; la pendenza del metodo di Newton deriva dagli stessi valori attuali. `npv_at_irr` e le
+ultime cifre di `irr` possono cambiare, e un input la cui radice il metodo di Newton prima non
+riusciva a raggiungere, perché la pendenza si arrotondava a zero, può ora restituire un tasso. La
+versione 4 modifica il contratto, non i numeri: `null` è letto come
 non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
 input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione
 dalla 0.1.0-alpha.1](../reference/migration.md).
@@ -92,6 +98,9 @@ print(flagged.conventions[-1])  # uniqueness not verified: the flows change sign
    solo se converge; altrimenti `FM-E005`.
 4. **Criterio di arresto.** Le iterazioni si fermano quando il passo sul tasso è al massimo
    $10^{-18}$, al massimo 200 iterazioni per fase.
+5. **Dominio.** Un'iterata è accettata solo se è superiore a −1 (−100%), confrontata sul tasso
+   stesso. Ogni valutazione è il valore attuale netto di `tvm.npv`, e il passo del metodo di
+   Newton usa la pendenza $-\sum_t t \cdot PV_t / (1 + r)$ calcolata dagli stessi valori attuali.
 
 Il limite residuo è lo scarto pari: quando viene trovato un tasso e $s - 1$ è pari e positivo,
 possono esistere ulteriori tassi a coppie (due radici nello stesso intervallo della griglia,
@@ -137,13 +146,27 @@ preferisci il VAN al costo del capitale, oppure [`tvm.mirr`](tvm-mirr.md).
 | `FM-E003` | `guess` è pari o inferiore a −100%: il metodo di Newton non può partire da lì; il messaggio indica `/guess` e suggerisce un guess vicino al tasso atteso oppure di omettere `guess` per usare il default 0.1. Verificato prima di ogni iterazione |
 | `FM-E005` | Nessuna radice è stata isolata sulla griglia e il metodo di Newton a partire da `guess` non converge; il tasso può trovarsi fuori dall'intervallo dei decimali o lontano da `guess`: indica un `guess` vicino al tasso atteso |
 | `FM-E006` | `cash_flows` non contiene alcun importo positivo o alcun importo negativo |
-| `FM-E008` | Overflow aritmetico durante il raffinamento della radice |
+| `FM-E008` | Il valore attuale netto a un tasso della bisezione, o al tasso trovato quando viene verificato, supera l'intervallo dei decimali (circa $7{,}9 \times 10^{28}$): `reason` `range` su `/cash_flows`, `expected` `flows whose net present value at the rates searched is at most about 7.9 × 10^28 in absolute value` e un `fix` che indica `/cash_flows`. Non osservato nelle scansioni con seme fisso descritte sotto |
 | `FM-E011` | Nessun tasso unico può essere isolato: più tassi annullano il VAN, è possibile una radice multipla, oppure è noto che esiste un altro tasso oltre a quello trovato; il messaggio elenca gli intervalli e suggerisce `tvm.npv` al costo del capitale o `tvm.mirr` con tassi espliciti |
+
+La ricerca del tasso tratta un tasso di prova il cui valore attuale supera l'intervallo dei
+decimali come un tasso che non può valutare e ne prova altri, quindi gli input al limite
+dell'intervallo terminano con `FM-E005` o `FM-E011`. `FM-E008` non è stato osservato su
+input con seme fisso composti da 2 a 121 flussi di entrambi i segni, ciascuno di 1-29 cifre e
+fino a $7{,}9 \times 10^{28}$, metà dei quali con un `guess` da −0,99 a 9,99
+(`crates/fairmark-core/tests/irr_scan.rs`, seme `0x00150019`): ogni esecuzione dei test verifica
+i primi 500 e un'esecuzione in modalità release dello stesso test ne verifica 50.000; ciascuno
+termina con un tasso, `FM-E005`, `FM-E006` o `FM-E011`. Due passaggi non possono saltare un tasso: la bisezione all'interno
+dell'intervallo della griglia che contiene la radice e la verifica del valore attuale netto al tasso trovato. Se
+uno dei due incontrasse un valore oltre l'intervallo, l'errore sarebbe il `FM-E008` localizzato
+della tabella, su `/cash_flows`: i flussi determinano sia il tasso sia la dimensione del valore,
+e `guess` non modifica né l'uno né l'altra.
 
 ## Precisione
 
-Ogni valutazione del VAN usa solo potenze intere; rispetto a un calcolo indipendente a 60
-cifre, queste operazioni concordano entro circa $10^{-24}$ in termini relativi o meglio. La
+Ogni valutazione del VAN è quella di `tvm.npv`: ogni valore attuale è il valore correttamente
+arrotondato di $CF_t / (1 + r)^t$ ([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)),
+quindi `npv_at_irr` coincide con l'`npv` di `tvm.npv` al tasso restituito, cifra per cifra. La
 tolleranza di $10^{-18}$ è un criterio di arresto sul passo del tasso, non un limite
 all'errore: per una radice semplice il tasso restituito è preciso all'incirca entro quel passo,
 mentre vicino a una radice doppia (due tassi molto vicini tra loro) la precisione è minore. I

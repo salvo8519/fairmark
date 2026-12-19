@@ -28,7 +28,7 @@ use fairmark_core::rates::{self, Compounding, ConvertInput, FisherDirection, Rea
 use fairmark_core::series;
 use fairmark_core::tvm::{
     self, AnnuityInput, AnnuityTiming, DatedCashFlow, FutureValueInput, IrrInput, MirrInput,
-    NpvInput, XirrInput, XnpvInput,
+    NpvInput, PeriodTiming, PresentValueInput, XirrInput, XnpvInput,
 };
 use fairmark_core::FairmarkError;
 use proptest::prelude::*;
@@ -1101,10 +1101,14 @@ fn future_and_present_value_match_explicit_sums() {
             .unwrap()
             .0;
             let (fv_payments, size) = accumulate(Decimal::ZERO, pmt, r, n, timing);
+            // The sample stays within the decimal range: the future value is computed.
+            let ann_fv = ann
+                .future_value
+                .expect("the future value fits the decimal range");
             prop_assert!(
-                close_scaled(ann.future_value, fv_payments, tol, size),
+                close_scaled(ann_fv, fv_payments, tol, size),
                 "annuity future value {} vs explicit {}",
-                ann.future_value,
+                ann_fv,
                 fv_payments
             );
             let pv_payments = discount_payments(pmt, r, n, timing);
@@ -1493,5 +1497,489 @@ fn series_rules_agree_with_each_other_and_with_dcf_stages() {
             }
             Ok(())
         },
+    );
+}
+
+// ---------------------------------------------------------------- SPEC-0015: present values
+
+/// The explain step labelled `label`, which must exist once.
+fn step<'a>(
+    ex: &'a fairmark_core::explain::Explain,
+    label: &str,
+) -> Result<&'a fairmark_core::explain::Step, TestCaseError> {
+    let mut found = ex.steps.iter().filter(|s| s.label == label);
+    match (found.next(), found.next()) {
+        (Some(step), None) => Ok(step),
+        _ => Err(TestCaseError::fail(format!(
+            "not exactly one step {label:?}"
+        ))),
+    }
+}
+
+/// The canonical text of a decimal (ADR 0019 C1), written here by hand from the text of the
+/// `Decimal` and not with the formatter of the core, so that a defect of the one definition
+/// cannot hide itself: no trailing zero in the fraction, no point for a whole number, and
+/// zero without a sign.
+fn canonical(value: Decimal) -> String {
+    let text = value.to_string();
+    let text = if text.contains('.') {
+        text.trim_end_matches('0').trim_end_matches('.').to_owned()
+    } else {
+        text
+    };
+    if text == "-0" {
+        "0".to_owned()
+    } else {
+        text
+    }
+}
+
+/// The canonical text drops the trailing zeros of a value read with places, and the sign of
+/// a zero.
+#[test]
+fn canonical_text_of_the_tests_follows_adr_0019() {
+    for (value, text) in [
+        ("1000.00", "1000"),
+        ("0.0000", "0"),
+        ("-0.0000", "0"),
+        ("0.0500", "0.05"),
+        ("-12.30", "-12.3"),
+        ("100", "100"),
+        ("0.000000000001", "0.000000000001"),
+    ] {
+        assert_eq!(
+            canonical(Decimal::from_str(value).unwrap()),
+            text,
+            "{value}"
+        );
+    }
+}
+
+/// SPEC-0015 R9: the step shows `amount` divided by its compounding factor, and its value is
+/// the present value the method returns. Every decimal of the formula is in canonical text
+/// (ADR 0019 C6).
+fn division_step(
+    ex: &fairmark_core::explain::Explain,
+    label: &str,
+    amount: Decimal,
+    present_value: Decimal,
+) -> TestCaseResult {
+    let step = step(ex, label)?;
+    prop_assert!(
+        step.formula
+            .starts_with(&format!("{} / ", canonical(amount))),
+        "{}: {:?} does not divide the amount {}",
+        label,
+        step.formula,
+        canonical(amount)
+    );
+    prop_assert_eq!(step.value, present_value, "{}", label);
+    Ok(())
+}
+
+/// SPEC-0015 R9, AC11: the explain of `tvm.npv` shows each present value as the division
+/// performed, `CF / (1 + r)^t` with the numbers substituted in canonical text (ADR 0019 C6):
+/// a rate drawn as `0.0000` reads `0`, a flow of `12.30` reads `12.3`.
+#[test]
+fn ac11_npv_steps_show_the_division() {
+    check(
+        "ac11_npv_steps_show_the_division",
+        64,
+        0x0015_1101,
+        (rate(), conventional_flows()),
+        |(r, flows)| {
+            let (out, ex) = tvm::npv(&NpvInput {
+                rate: r,
+                cash_flows: flows.clone(),
+            })
+            .map_err(|e| TestCaseError::fail(format!("npv failed: {e}")))?;
+            for (t, cf) in flows.iter().enumerate() {
+                let label = format!("Present value, t = {t}");
+                division_step(&ex, &label, *cf, out.present_values[t])?;
+                let formula = &step(&ex, &label)?.formula;
+                prop_assert_eq!(
+                    formula,
+                    &format!("{} / (1 + {})^{t}", canonical(*cf), canonical(r))
+                );
+            }
+            Ok(())
+        },
+    );
+}
+
+fn period_timing() -> impl Strategy<Value = PeriodTiming> {
+    prop_oneof![
+        Just(PeriodTiming::EndOfPeriod),
+        Just(PeriodTiming::MidPeriod),
+        Just(PeriodTiming::BeginningOfPeriod),
+    ]
+}
+
+/// SPEC-0015 R9, AC11: the explain of `tvm.present_value` shows each present value as the
+/// flow divided by its compounding factor, for one rate and for a rate per period, at every
+/// timing.
+#[test]
+fn ac11_present_value_steps_show_the_division() {
+    let rates_and_flows = prop::collection::vec((1i64..=2_500, -1_000_000i64..=1_000_000), 1..=12);
+    check(
+        "ac11_present_value_steps_show_the_division",
+        64,
+        0x0015_1102,
+        (rates_and_flows, period_timing(), any::<bool>()),
+        |(pairs, timing, flat)| {
+            let flows: Vec<Decimal> = pairs.iter().map(|(_, cf)| dec(*cf, 2)).collect();
+            let rates: Vec<Decimal> = pairs
+                .iter()
+                .map(|(r, _)| dec(if flat { pairs[0].0 } else { *r }, 4))
+                .collect();
+            let (out, ex) = tvm::present_value(&PresentValueInput {
+                cash_flows: flows.clone(),
+                rate: flat.then_some(rates[0]),
+                period_rates: (!flat).then(|| rates.clone()),
+                timing,
+            })
+            .map_err(|e| TestCaseError::fail(format!("present value failed: {e}")))?;
+            for (k, cf) in flows.iter().enumerate() {
+                let label = format!("Period {}: present value", k + 1);
+                division_step(&ex, &label, *cf, out.present_values[k])?;
+            }
+            Ok(())
+        },
+    );
+}
+
+/// SPEC-0015 R9, AC11: the explain of `tvm.xnpv` shows each present value as the amount
+/// divided by its compounding factor, for every compounding and day count.
+#[test]
+fn ac11_xnpv_steps_show_the_division() {
+    check(
+        "ac11_xnpv_steps_show_the_division",
+        64,
+        0x0015_1103,
+        (dated_case(), 1i64..=3_000),
+        |(case, r)| {
+            let r = dec(r, 4);
+            let (out, ex) = tvm::xnpv(&XnpvInput {
+                rate: r,
+                cash_flows: case.flows.clone(),
+                valuation_date: None,
+                day_count: Some(case.day_count),
+                compounding: Some(case.compounding),
+            })
+            .map_err(|e| TestCaseError::fail(format!("xnpv failed: {e}")))?;
+            let mut seen = std::collections::BTreeSet::new();
+            for (flow, value) in case.flows.iter().zip(&out.flows) {
+                // Two flows on one date share a label: the first is checked.
+                if !seen.insert(flow.date.to_string()) {
+                    continue;
+                }
+                let label = format!("Present value, {}", flow.date);
+                let first = ex.steps.iter().find(|s| s.label == label);
+                let first = first.ok_or_else(|| TestCaseError::fail(format!("no step {label}")))?;
+                prop_assert!(
+                    first
+                        .formula
+                        .starts_with(&format!("{} / ", canonical(flow.amount))),
+                    "{}: {:?} does not divide the amount",
+                    label,
+                    first.formula
+                );
+                prop_assert!(first.formula.contains(&canonical(r)), "{:?}", first.formula);
+                prop_assert_eq!(first.value, value.present_value);
+            }
+            Ok(())
+        },
+    );
+}
+
+/// The value cases of a golden folder: (file name, input).
+fn golden_inputs(method: &str) -> Vec<(String, Value)> {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/golden")
+        .join(method);
+    let mut paths: Vec<_> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    paths.sort();
+    paths
+        .into_iter()
+        .filter_map(|path| {
+            let case: Value =
+                serde_norway::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            case.get("expect_error")
+                .is_none()
+                .then(|| (name, case["input"].clone()))
+        })
+        .collect()
+}
+
+/// The decimal at `pointer` of a result: compared as a number, never as text.
+fn decimal_at(result: &Value, pointer: &str) -> Decimal {
+    let text = result
+        .pointer(pointer)
+        .and_then(Value::as_str)
+        .unwrap_or_else(|| panic!("{pointer} missing in {result}"));
+    Decimal::from_str(text)
+        .or_else(|_| Decimal::from_scientific(text))
+        .unwrap_or_else(|_| panic!("{pointer}: {text} is not a decimal"))
+}
+
+/// SPEC-0015 R10, AC12: over the golden inputs of `tvm.irr`, `npv_at_irr` equals the `npv`
+/// of `tvm.npv` at the returned rate, exactly: the solver and the method evaluate one
+/// function.
+#[test]
+fn ac12_npv_at_irr_equals_npv_at_the_returned_rate_on_the_golden_inputs() {
+    let cases = golden_inputs("tvm.irr");
+    assert!(
+        cases.len() >= 2,
+        "the golden cases of tvm.irr were not found"
+    );
+    for (name, input) in cases {
+        let solved = fairmark_core::run("tvm.irr", &input.to_string()).unwrap();
+        let again = fairmark_core::run(
+            "tvm.npv",
+            &serde_json::json!({
+                "rate": solved["value"]["irr"], "cash_flows": input["cash_flows"]
+            })
+            .to_string(),
+        )
+        .unwrap();
+        assert_eq!(
+            decimal_at(&solved, "/value/npv_at_irr"),
+            decimal_at(&again, "/value/npv"),
+            "{name}"
+        );
+    }
+}
+
+/// SPEC-0015 R10, AC12: over the golden inputs of `tvm.xirr`, `xnpv_at_xirr` equals the
+/// `xnpv` of `tvm.xnpv` at the returned rate with the same flows, day count and compounding,
+/// exactly.
+#[test]
+fn ac12_xnpv_at_xirr_equals_xnpv_at_the_returned_rate_on_the_golden_inputs() {
+    let cases = golden_inputs("tvm.xirr");
+    assert!(
+        cases.len() >= 3,
+        "the golden cases of tvm.xirr were not found"
+    );
+    for (name, input) in cases {
+        let solved = fairmark_core::run("tvm.xirr", &input.to_string()).unwrap();
+        let mut dated = Map::new();
+        dated.insert("rate".to_owned(), solved["value"]["xirr"].clone());
+        for field in ["cash_flows", "day_count", "compounding"] {
+            if let Some(given) = input.get(field) {
+                dated.insert(field.to_owned(), given.clone());
+            }
+        }
+        let again = fairmark_core::run("tvm.xnpv", &Value::Object(dated).to_string()).unwrap();
+        assert_eq!(
+            decimal_at(&solved, "/value/xnpv_at_xirr"),
+            decimal_at(&again, "/value/xnpv"),
+            "{name}"
+        );
+    }
+}
+
+/// SPEC-0015 R7, AC9 (issue #302 item 1): a present value below the decimal precision is 0,
+/// its limit, with an explain step that says so, for continuous compounding as for annual
+/// compounding on the same dates; never `FM-E008`. With a rate of 10, the flow of 2199 is
+/// worth 1000 / e^2992 (continuous) or 1000 / 11^299.2 (annual) at 1900-01-01: both are far
+/// below 10^-28.
+#[test]
+fn ac9_a_present_value_below_the_precision_is_zero_with_an_explain_step() {
+    for compounding in ["continuous", "annual"] {
+        let input = serde_json::json!({
+            "rate": "10", "compounding": compounding,
+            "cash_flows": [
+                {"date": "1900-01-01", "amount": "-1000"},
+                {"date": "1901-01-01", "amount": "1000"},
+                {"date": "2199-01-01", "amount": "1000"}
+            ]
+        });
+        let out = fairmark_core::run("tvm.xnpv", &input.to_string())
+            .unwrap_or_else(|e| panic!("{compounding}: {} {e}", e.code()));
+        assert_eq!(
+            decimal_at(&out, "/value/flows/2/present_value"),
+            Decimal::ZERO,
+            "{compounding}"
+        );
+        let steps = out["explain"]["steps"].as_array().unwrap();
+        let said = steps.iter().any(|s| {
+            let label = s["label"].as_str().unwrap();
+            let formula = s["formula"].as_str().unwrap();
+            label.contains("2199-01-01")
+                && (label.contains("below the decimal precision")
+                    || formula.contains("below the decimal precision"))
+        });
+        assert!(
+            said,
+            "{compounding}: no step of the flow of 2199-01-01 says that its present value is \
+             below the decimal precision: {steps:#?}"
+        );
+        // The flow of 1901 is not below the precision: no such step for it.
+        assert!(
+            !steps.iter().any(|s| {
+                s["label"].as_str().unwrap().contains("1901-01-01")
+                    && (s["label"]
+                        .as_str()
+                        .unwrap()
+                        .contains("below the decimal precision")
+                        || s["formula"]
+                            .as_str()
+                            .unwrap()
+                            .contains("below the decimal precision"))
+            }),
+            "{compounding}: the flow of 1901-01-01 is reported below the precision"
+        );
+    }
+}
+
+// ---------------------------------------------------------------- closure of a schedule
+
+/// A value as an exact integer of units of 10^-28, so that the reported principal portions are
+/// summed without any rounding. The generated principals are at most 10^9 and no principal
+/// portion exceeds the principal, so every value and every partial sum stays below 10^37 units,
+/// within an `i128`.
+fn units_of_1e_28(x: Decimal) -> i128 {
+    i128::from_str(&x.mantissa().to_string()).unwrap() * 10i128.pow(28 - x.scale())
+}
+
+/// True when `value` is within 10^-26 of `principal` in relative terms, both in units of
+/// 10^-28: `|value − principal| × 10^26 ≤ principal`, in exact integers.
+fn within_ac14(value: i128, principal: i128) -> bool {
+    (value - principal)
+        .abs()
+        .checked_mul(10i128.pow(26))
+        .is_some_and(|scaled| scaled <= principal)
+}
+
+/// SPEC-0009 AC14, the closure of a schedule (decision D28 of SPEC-0015). For French, fixed
+/// amortisation and bullet schedules, with and without grace periods, balloon amount and
+/// rounding, on 512 seeded loans:
+/// - the closing balance of the last row is exactly 0: the last period repays the opening
+///   balance, by construction;
+/// - the reported principal portions, summed exactly (as integers of 10^-28, no rounding), and
+///   `totals.principal` equal the principal to the last of the engine's 28 significant
+///   digits, read as in `schedule_properties_hold_on_a_grid` (`loans.rs`): within 10^-26 of
+///   the principal.
+///
+/// The sum is not exact in general: a closing balance `opening − principal portion` whose exact
+/// value needs more digits than a decimal holds is rounded, and no row repays that residual
+/// (345 rows of 360 for 150,000 at 0.5% over 360 periods). Measured on this sample and
+/// asserted (code review T19, S4: the figures of `loans-amortisation-schedule.md`): at most
+/// 2.2 × 10^-27 of the principal, in 246 of the 512 loans a difference other than zero.
+#[test]
+fn schedule_principal_portions_sum_to_the_principal() {
+    use fairmark_core::loans::{
+        AmortisationScheduleInput, AmortisationType, Rounding, RoundingMode,
+    };
+    let kind = prop_oneof![
+        Just(AmortisationType::French),
+        Just(AmortisationType::FixedAmortisationSchedule),
+        Just(AmortisationType::Bullet),
+    ];
+    let rounding = prop_oneof![
+        2 => Just(None),
+        1 => (0u32..=6, prop_oneof![Just(RoundingMode::HalfUp), Just(RoundingMode::HalfEven)])
+            .prop_map(|(decimal_places, mode)| Some(Rounding { decimal_places, mode: Some(mode) })),
+    ];
+    let strategy = (
+        kind,
+        (100i64..=1_000_000_000, 0u32..=2).prop_map(|(m, s)| dec(m, s)),
+        prop_oneof![
+            4 => (0i64..=300).prop_map(|m| dec(m, 4)),
+            1 => (-200i64..=-1).prop_map(|m| dec(m, 4)),
+            1 => (1i64..=99_999_999).prop_map(|m| dec(m, 9)),
+        ],
+        1u32..=120,
+        0u32..=100,
+        prop_oneof![Just(None), (1i64..=99).prop_map(Some)],
+        rounding,
+    );
+    // Loans whose sum differs from the principal, and loans whose difference exceeds
+    // 2.2 × 10^-27 of the principal.
+    let (differing, above_measured) = (AtomicU32::new(0), AtomicU32::new(0));
+    let stats = check(
+        "schedule_principal_portions_sum_to_the_principal",
+        512,
+        0x0d28,
+        strategy,
+        |(kind, principal, i, n, grace_draw, balloon_percent, rounding)| {
+            let bullet = kind == AmortisationType::Bullet;
+            let grace = (!bullet && grace_draw % 3 == 0).then_some(grace_draw % n);
+            let balloon = if bullet {
+                None
+            } else {
+                balloon_percent.map(|p| (principal * Decimal::new(p, 2)).round_dp(2))
+            };
+            let input = AmortisationScheduleInput {
+                principal,
+                rate: None,
+                compounding: None,
+                payment_frequency: None,
+                periodic_rate: Some(i),
+                number_of_instalments: n,
+                timing: AnnuityTiming::Ordinary,
+                amortisation_type: kind,
+                principal_grace_periods: grace,
+                balloon_amount: balloon,
+                rounding,
+            };
+            let output = match loans::amortisation_schedule(&input) {
+                Ok((output, _)) => output,
+                // A rounding too coarse for the loan is refused, never closed by a guess.
+                Err(e) if matches!(e.kind(), FairmarkError::RoundingTooCoarse(_)) => {
+                    return Err(TestCaseError::reject("rounding too coarse"))
+                }
+                Err(e) => panic!("{input:?}: {e}"),
+            };
+            let last = output.rows.last().unwrap();
+            prop_assert_eq!(last.outstanding_balance, Decimal::ZERO, "{:?}", input);
+            let exact = output
+                .rows
+                .iter()
+                .try_fold(0i128, |s, r| {
+                    s.checked_add(units_of_1e_28(r.principal_portion))
+                })
+                .unwrap();
+            let p = units_of_1e_28(principal);
+            if exact != p {
+                differing.fetch_add(1, Ordering::Relaxed);
+            }
+            // |exact − p| × 10^28 ≤ 22 p, in exact unsigned integers: 22 p < 2.3 × 10^38 fits a
+            // `u128`, and a product that does not fit exceeds it.
+            let within_measured = (exact - p)
+                .unsigned_abs()
+                .checked_mul(10u128.pow(28))
+                .is_some_and(|scaled| scaled <= 22 * p.unsigned_abs());
+            if !within_measured {
+                above_measured.fetch_add(1, Ordering::Relaxed);
+            }
+            prop_assert!(
+                within_ac14(exact, p),
+                "exact sum of the principal portions {} units of 10^-28 from the principal: {:?}",
+                exact - p,
+                input
+            );
+            prop_assert!(
+                within_ac14(units_of_1e_28(output.totals.principal), p),
+                "totals.principal {}: {:?}",
+                output.totals.principal,
+                input
+            );
+            Ok(())
+        },
+    );
+    let (differing, above_measured) = (differing.into_inner(), above_measured.into_inner());
+    assert_eq!(stats.passed, 512, "{stats:?}");
+    assert_eq!(
+        differing, 246,
+        "loans whose principal portions do not sum to the principal"
+    );
+    assert_eq!(
+        above_measured, 0,
+        "loans beyond 2.2 × 10^-27 of the principal"
     );
 }

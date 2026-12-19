@@ -113,10 +113,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # macOS runs in the job below: GitHub often has no macOS runner free, and a job that
+        # waits too long is cancelled and fails the run (decision of the maintainer, 2026-12-15).
+        os: [ubuntu-latest, windows-latest]
         # The supported floor and the newest stable Python (docs/en/project/dependencies.md).
         python: ["3.12", "3.15"]
-    steps:
+    steps: &python-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -141,6 +143,20 @@ jobs:
           path: junit/pytest.xml
           retention-days: 30
           if-no-files-found: ignore
+
+  python-macos:
+    name: Python ${{ matrix.python }} · ${{ matrix.os }}
+    # After every merge on main, and on the release pull request: never required on ordinary
+    # pull requests. A failure on main opens the failure issue and keeps `release.py ready` red,
+    # so no version is released without macOS tests (docs/en/project/releases.md).
+    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'release/')
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest]
+        python: ["3.12", "3.15"]
+    steps: *python-steps
 
   workflows:
     name: Quality · workflows, YAML, unused dependencies
@@ -193,6 +209,23 @@ jobs:
       - run: uv run python scripts/check_style.py
       - run: uv run python scripts/check_task_ids.py
       - run: uv run python scripts/test_failures.py quarantine-check
+      # cargo-mutants 27.1.0, as in mutants-run.yml: install-action downloads it with retries and
+      # checks its SHA-256; if that fails, the next step builds the same version from crates.io
+      # with its lockfile. check-slices lists the mutants of the core (`cargo mutants --list`,
+      # no build) and fails when a weekly slice no longer fits its shards (issue #485).
+      - uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f # v2.90.18
+        id: mutants-install
+        continue-on-error: true
+        timeout-minutes: 5
+        with:
+          tool: cargo-mutants@27.1.0
+          fallback: none
+      - name: Build cargo-mutants from crates.io (download failed)
+        if: steps.mutants-install.outcome == 'failure'
+        run: cargo install --locked cargo-mutants@27.1.0
+      - run: uv run python scripts/mutants.py check-exclusions
+      - name: Weekly mutation slices fit their shards (tests/mutants/budget.toml)
+        run: uv run python scripts/mutants.py check-slices --require-cargo-mutants
       - run: uv run just check-generated
       - run: uv run python scripts/docs_sync.py coverage
       - run: uv run python scripts/docs_sync.py claims

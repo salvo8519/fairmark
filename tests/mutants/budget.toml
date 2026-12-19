@@ -15,9 +15,12 @@
 [estimate]
 # Mean time of one mutant (incremental build and test run, mutants test profile) on a
 # GitHub-hosted ubuntu-latest runner, rounded up. Unviable mutants (build only) are faster.
-seconds_per_mutant = 35
-# Unmutated baseline in the scratch directory: full build and one test run.
-baseline_minutes = 3
+# Measured on the pull request of SPEC-0015 (December 2026): about 61 s a mutant with the
+# per-mutant test timeouts included (57 to 64 mutants tested in a shard of 60 minutes).
+seconds_per_mutant = 65
+# Unmutated baseline in the scratch directory: full build and one test run (105 s on average,
+# measured with the estimate above).
+baseline_minutes = 2
 # Checkout, toolchain, cargo-mutants and the upload of the results.
 setup_minutes = 10
 
@@ -28,46 +31,76 @@ run_minutes = 30
 max_shards = 8
 
 [weekly]
-# Workflow "Mutation testing" (mutants.yml): one slice of the core per week.
-run_minutes = 45
+# Workflow "Mutation testing" (mutants.yml): one slice of the core per week, on main only.
+# 60 minutes a shard (53 mutants at 65 s), within the job limit of GitHub-hosted runners.
+run_minutes = 60
 max_shards = 4
 
 # Weekly rotation. The slice of a week is slices[w mod n], where w counts the ISO weeks
 # (Monday to Sunday, UTC) since Monday 5 January 1970 and n is the number of slices after
 # the parts are expanded: every mutant of the core is tested once per cycle of n weeks.
 # `files` are globs relative to crates/fairmark-core/src; every source file of the core is in
-# exactly one slice (`python scripts/mutants.py check-slices`, run by `just lint`). A slice
-# with `parts = m` is tested over m consecutive weeks, part k being the mutants k, k + m,
-# k + 2m, ... of its list (round-robin). Each slice must fit max_shards shards of the weekly
-# budget; the plan of the run fails, naming the slice, when it no longer does.
+# exactly one slice. A slice with `parts = m` is tested over m consecutive weeks, part k being
+# the mutants k, k + m, k + 2m, ... of its list (round-robin). Each slice, or each part, must
+# fit max_shards shards of the weekly budget: `python scripts/mutants.py check-slices` (run by
+# `just lint`, and by the Quality job of CI with cargo-mutants installed) counts the mutants
+# with `cargo mutants --list` and fails, naming the slice, when it does not; so does the plan
+# of the run.
+# Parts are kept for the files that alone exceed the weekly budget: a slice of whole files also
+# reports its stale equivalent entries. Counts in the comments: cargo-mutants 27.1.0,
+# December 2026.
 
 [[slice]]
+# reading.rs 603: 3 parts of at most 201 mutants, 4 shards each.
 name = "reading"
-files = ["reading.rs", "number_format.rs", "schema.rs"]
+files = ["reading.rs"]
 parts = 3
 
 [[slice]]
+# 228 mutants: 2 parts of 114.
 name = "dcf engine"
 files = ["dcf/engine.rs"]
+parts = 2
 
 [[slice]]
+# 239 mutants: 2 parts of at most 120.
 name = "tvm"
 files = ["tvm.rs"]
+parts = 2
 
 [[slice]]
-name = "dates and rates"
-files = ["dates.rs", "rates.rs"]
+name = "dates"
+files = ["dates.rs"]
 
 [[slice]]
-name = "errors, codes, diagnostics and shared types"
+name = "rates, solver and frequency"
+files = ["rates.rs", "solver.rs", "frequency.rs"]
+
+[[slice]]
+# 617 mutants (wide.rs 477, present_value/arithmetic.rs 78, present_value.rs 62): 3 parts of
+# at most 206.
+name = "wide arithmetic and present value"
+files = ["wide.rs", "present_value.rs", "present_value/*.rs"]
+parts = 3
+
+[[slice]]
+# 222 mutants: 2 parts of 111.
+name = "errors"
+files = ["error.rs"]
+parts = 2
+
+[[slice]]
+name = "error codes"
+files = ["codes.rs"]
+
+[[slice]]
+name = "diagnostics, explain, numbers and shared types"
 files = [
-  "codes.rs",
-  "error.rs",
   "decimal_text.rs",
   "diagnostics.rs",
   "explain.rs",
-  "method.rs",
   "num.rs",
+  "number_format.rs",
   "not_computed.rs",
   "types.rs",
   "lib.rs",
@@ -75,17 +108,16 @@ files = [
 ]
 
 [[slice]]
-name = "loans and solver"
-files = ["loans.rs", "solver.rs"]
+name = "loans"
+files = ["loans.rs"]
 
 [[slice]]
 name = "covenants and debt service"
 files = ["ratios/covenants.rs", "ratios/debt_service.rs"]
 
 [[slice]]
-name = "ratios, series and frequency"
+name = "ratios and series"
 files = [
-  "frequency.rs",
   "ratios/mod.rs",
   "ratios/profitability.rs",
   "ratios/capital_structure.rs",
@@ -99,24 +131,30 @@ name = "income statement and balance sheet"
 files = ["statements/income_statement.rs", "statements/balance_sheet.rs"]
 
 [[slice]]
-name = "statements and registry"
+name = "statement validation and checks"
 files = [
   "statements/validate.rs",
-  "statements/mod.rs",
   "statements/checks.rs",
   "statements/input.rs",
   "statements/partial.rs",
   "statements/reclassified.rs",
-  "registry.rs",
 ]
 
 [[slice]]
-name = "cost of capital and DCF building blocks"
-files = ["coc.rs", "dcf/terminal.rs", "dcf/free_cash_flows.rs"]
+name = "statements, registry, methods and schemas"
+files = ["statements/mod.rs", "registry.rs", "method.rs", "schema.rs"]
 
 [[slice]]
-name = "terminal value and DCF methods"
-files = ["tv/*.rs", "dcf.rs", "dcf/bridge.rs", "dcf/fcfe.rs", "dcf/fcff.rs"]
+name = "cost of capital and terminal value of the DCF"
+files = ["coc.rs", "dcf/terminal.rs"]
+
+[[slice]]
+name = "DCF methods and free cash flows"
+files = ["dcf.rs", "dcf/free_cash_flows.rs", "dcf/bridge.rs", "dcf/fcfe.rs", "dcf/fcff.rs"]
+
+[[slice]]
+name = "terminal value methods"
+files = ["tv/*.rs"]
 
 [[slice]]
 name = "analyses"

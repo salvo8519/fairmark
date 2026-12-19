@@ -50,7 +50,7 @@ decides. Every tool used is free for public open-source repositories.
 | Workflow syntax, runner labels that no longer exist, shell mistakes | actionlint with shellcheck | Every pull request | Free |
 | A YAML file that does not parse | `scripts/check_yaml.py` | Every pull request | Free |
 | Rust dependencies declared but not used | cargo-machete | Every pull request | Free |
-| Tests of the core that would not notice a wrong result | cargo-mutants 27.1.0 ([mutation testing](mutation-testing.md)) | Changed lines on every pull request; one slice of the core weekly, the whole core every 15 weeks | Free |
+| Tests of the core that would not notice a wrong result | cargo-mutants 27.1.0 ([mutation testing](mutation-testing.md)) | Changed lines on every pull request; one slice of the core weekly, the whole core every 26 weeks | Free |
 
 Locally: `uv run just deps-outdated` lists what can be updated, `uv run just deps-audit`
 lists known advisories.
@@ -124,8 +124,12 @@ Fairmark supports Python from 3.12 to the newest stable release. The floor is
   the test matrix and to the classifiers.
 - **What is tested.** The CI matrix and the release smoke test run the floor and the newest
   stable version on Linux, macOS and Windows (`ci.yml`, `SMOKE_PYTHONS` in `release.yml`, and
-  the Alpine images in `packaging/release-images/`). Versions in between are covered by the
-  `abi3` build and are not tested separately.
+  the Alpine images in `packaging/release-images/`). macOS is not tested on ordinary pull
+  requests: GitHub often has no macOS runner free, and a job that waits too long is cancelled
+  and fails the run. It is tested, with both versions, after every merge on `main` (a failure
+  opens the failure issue and keeps `release.py ready` red), on the release pull request, and
+  by the smoke test of the Release workflow. Versions in between are covered by the `abi3`
+  build and are not tested separately.
 
 When the matrix changes, the names of the required checks change with it: update
 `.github/required-checks.txt` and the ruleset in the same pull request.

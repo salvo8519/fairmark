@@ -323,3 +323,288 @@ fn defaults_name_their_field_pointer() {
     assert!(seen > 100, "{seen}");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+// ------------------------------------------- SPEC-0015 R14: an output beyond the decimal range
+
+/// The two golden cases of AC16: the future value exceeds the decimal range while the present
+/// value and the factor fit.
+const BEYOND_THE_RANGE: [&str; 2] = [
+    "tvm.annuity/long-horizon-future-value-not-computed.yaml",
+    "tvm.annuity/future-value-beyond-the-range.yaml",
+];
+
+/// AC16 (R14, decisions D1, D2, D6): the annuity returns what it can compute, and reports the
+/// future value as an event an agent can explain and an analyst can act on: `null`, one
+/// `not_computed` entry with the reason code `out_of_range`, the limit in the reason, the
+/// inputs to change in their own field, and one convention line. No error.
+#[test]
+fn ac16_a_future_value_beyond_the_range_is_not_computed_and_says_what_to_change() {
+    for case in BEYOND_THE_RANGE {
+        let (method, input) = golden(case);
+        let out = fairmark_core::run(&method, &input.to_string())
+            .unwrap_or_else(|e| panic!("{case}: {} {e}", e.code()));
+        let value = out["value"].as_object().unwrap();
+        assert_eq!(value.get("future_value"), Some(&Value::Null), "{case}");
+        for computed in ["present_value", "factor"] {
+            assert!(value[computed].is_string(), "{case}: {computed}");
+        }
+        let listed = out["diagnostics"]["not_computed"].as_array().unwrap();
+        assert_eq!(listed.len(), 1, "{case}: {listed:?}");
+        let e = entry(&out, "/value/future_value");
+        let mut names = keys(e);
+        names.sort_unstable();
+        assert_eq!(
+            names,
+            [
+                "inputs_to_change_pointers",
+                "missing_any_of",
+                "permitted",
+                "pointer",
+                "reason",
+                "reason_code"
+            ],
+            "{case}"
+        );
+        assert_eq!(e["reason_code"], "out_of_range", "{case}");
+        assert_eq!(
+            e["inputs_to_change_pointers"],
+            json!(["/periods", "/rate", "/payment"]),
+            "{case}"
+        );
+        assert_eq!(e["missing_any_of"], json!([]), "{case}");
+        assert_eq!(e["permitted"], json!([]), "{case}");
+        let reason = e["reason"].as_str().unwrap();
+        assert!(reason.contains("7.9 × 10^28"), "{case}: {reason}");
+        // Every pointer of the entry names an input given.
+        for pointer in e["inputs_to_change_pointers"].as_array().unwrap() {
+            assert!(
+                input.pointer(pointer.as_str().unwrap()).is_some(),
+                "{case}: {pointer} is not an input given"
+            );
+        }
+        // One convention line says which output was left out and why.
+        let lines: Vec<&str> = out["explain"]["conventions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c.as_str().unwrap())
+            .filter(|c| c.contains("not computed"))
+            .collect();
+        assert_eq!(lines.len(), 1, "{case}: {lines:?}");
+        assert!(lines[0].contains("future value"), "{case}: {}", lines[0]);
+        assert!(lines[0].contains("7.9 × 10^28"), "{case}: {}", lines[0]);
+        // No step shows a future value that was not computed.
+        assert!(
+            !out["explain"]["steps"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|s| s["label"].as_str().unwrap().starts_with("Future value")),
+            "{case}"
+        );
+    }
+}
+
+/// AC16 (R14; SPEC-0012 R14): the entry nested by an analysis. Goal seek on the payment of
+/// the annuity of 1,300 periods reports the entry of the solved evaluation under the inner
+/// value, and the inputs to change under `/base_input`, as it does for `missing_any_of`.
+#[test]
+fn ac16_an_analysis_nests_the_inputs_to_change_under_the_base_input() {
+    let (_, base) = golden(BEYOND_THE_RANGE[0]);
+    let request = json!({
+        "method": "tvm.annuity", "base_input": base,
+        "variable_pointer": "/payment", "output_pointer": "/present_value",
+        "target": "3000", "bracket": ["100", "200"]
+    });
+    let out = fairmark_core::run("analysis.goal_seek", &request.to_string())
+        .unwrap_or_else(|e| panic!("{} {e}", e.code()));
+    let e = entry(&out, "/value/inner_value/future_value");
+    assert_eq!(e["reason_code"], "out_of_range");
+    assert_eq!(
+        e["inputs_to_change_pointers"],
+        json!([
+            "/base_input/periods",
+            "/base_input/rate",
+            "/base_input/payment"
+        ])
+    );
+    assert_eq!(e["missing_any_of"], json!([]));
+    assert_eq!(e["permitted"], json!([]));
+    assert_eq!(out["value"]["inner_value"]["future_value"], Value::Null);
+    for pointer in e["inputs_to_change_pointers"].as_array().unwrap() {
+        assert!(
+            request.pointer(pointer.as_str().unwrap()).is_some(),
+            "{pointer} does not resolve in the analysis input"
+        );
+    }
+}
+
+/// AC16 (R14, decision D6): the key `inputs_to_change_pointers` is written only on an entry
+/// whose reason code is `out_of_range`, where it is never empty. Checked on every entry of
+/// every golden value case; the four other reason codes are all met.
+#[test]
+fn ac16_only_an_out_of_range_entry_carries_the_inputs_to_change() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/golden");
+    let mut seen = std::collections::BTreeSet::new();
+    let mut folders: Vec<_> = std::fs::read_dir(&root)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    folders.sort();
+    for folder in folders.iter().filter(|f| f.is_dir()) {
+        let mut files: Vec<_> = std::fs::read_dir(folder)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .collect();
+        files.sort();
+        for file in files {
+            let case: Value =
+                serde_norway::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+            if case.get("expect_error").is_some() {
+                continue;
+            }
+            let method = case["method"].as_str().unwrap();
+            let Ok(out) = fairmark_core::run(method, &case["input"].to_string()) else {
+                continue;
+            };
+            for e in out["diagnostics"]["not_computed"].as_array().unwrap() {
+                let code = e["reason_code"].as_str().unwrap().to_owned();
+                match (code.as_str(), e.get("inputs_to_change_pointers")) {
+                    ("out_of_range", Some(Value::Array(inputs))) if !inputs.is_empty() => {}
+                    ("out_of_range", other) => {
+                        panic!("{}: an out_of_range entry with {other:?}", file.display())
+                    }
+                    (_, None) => {}
+                    (_, Some(_)) => panic!(
+                        "{}: a {code} entry carries inputs_to_change_pointers: {e}",
+                        file.display()
+                    ),
+                }
+                seen.insert(code);
+            }
+        }
+    }
+    for code in [
+        "missing_input",
+        "choice_required",
+        "not_defined",
+        "not_applicable",
+    ] {
+        assert!(seen.contains(code), "no golden case has a {code} entry");
+    }
+}
+
+/// The largest rates whose growth over one year a decimal can hold (decision D19), from the
+/// 80-digit reference recorded in `tests/rate_errors.rs`, independent of the engine.
+const LARGEST_CONTINUOUS: &str = "66.542129333754749704054283659";
+const LARGEST_MONTHLY: &str = "3059.9999999999999999999999999";
+
+/// SPEC-0015 decision D22 (question Q7): with the same compounding on both sides,
+/// `rates.convert` returns the rate exactly as given (decision D20). Its growth over one year
+/// is still computed for `annual_growth_factor`; when the growth exceeds the decimal range,
+/// the field is `null` and one `not_computed` entry with `out_of_range` names the rate, the
+/// largest rate whose growth a decimal holds and the inputs to change, as decision D1 does for
+/// the annuity. The rate itself is not an error.
+#[test]
+fn d22_same_compounding_returns_the_rate_and_leaves_a_growth_beyond_the_range_not_computed() {
+    for (rate, compounding, largest) in [
+        ("1000000", "continuous", LARGEST_CONTINUOUS),
+        (
+            "66.54212933375474970405428366",
+            "continuous",
+            LARGEST_CONTINUOUS,
+        ),
+        ("10000", "monthly", LARGEST_MONTHLY),
+        ("3060", "monthly", LARGEST_MONTHLY),
+    ] {
+        let input = json!({"rate": rate, "from": compounding, "to": compounding});
+        let case = format!("{rate} {compounding}");
+        let out = fairmark_core::run("rates.convert", &input.to_string())
+            .unwrap_or_else(|e| panic!("{case}: {} {e}", e.code()));
+        assert_eq!(out["value"]["rate"], json!(rate), "{case}");
+        assert_eq!(
+            out["value"].get("annual_growth_factor"),
+            Some(&Value::Null),
+            "{case}"
+        );
+        let listed = out["diagnostics"]["not_computed"].as_array().unwrap();
+        assert_eq!(listed.len(), 1, "{case}: {listed:?}");
+        let e = entry(&out, "/value/annual_growth_factor");
+        assert_eq!(e["reason_code"], "out_of_range", "{case}");
+        assert_eq!(
+            e["inputs_to_change_pointers"],
+            json!(["/rate", "/from"]),
+            "{case}"
+        );
+        assert_eq!(e["missing_any_of"], json!([]), "{case}");
+        assert_eq!(e["permitted"], json!([]), "{case}");
+        let reason = e["reason"].as_str().unwrap();
+        for part in [
+            format!("`/rate` is {rate}"),
+            "7.9 × 10^28".to_owned(),
+            format!("at most {largest}"),
+        ] {
+            assert!(reason.contains(&part), "{case}: {part:?} in {reason}");
+        }
+        // One convention line says which output was left out and why; no step shows it.
+        let lines: Vec<&str> = out["explain"]["conventions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c.as_str().unwrap())
+            .filter(|c| c.contains("not computed"))
+            .collect();
+        assert_eq!(lines.len(), 1, "{case}: {lines:?}");
+        assert!(
+            lines[0].contains("annual growth factor"),
+            "{case}: {}",
+            lines[0]
+        );
+        assert!(
+            !out["explain"]["steps"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|s| s["label"]
+                    .as_str()
+                    .unwrap()
+                    .starts_with("Growth over one year")),
+            "{case}"
+        );
+    }
+}
+
+/// Decision D22: at the largest rate the growth is held, so it is reported and nothing is
+/// listed; a change of compounding beyond the range stays the report of decision D19.
+#[test]
+fn d22_a_growth_in_range_is_reported_and_a_conversion_beyond_it_stays_an_error() {
+    for (rate, compounding) in [
+        (LARGEST_CONTINUOUS, "continuous"),
+        (LARGEST_MONTHLY, "monthly"),
+    ] {
+        let input = json!({"rate": rate, "from": compounding, "to": compounding});
+        let out = run("rates.convert", &input);
+        assert_eq!(out["value"]["rate"], json!(rate));
+        assert!(out["value"]["annual_growth_factor"].is_string(), "{out}");
+        assert_eq!(out["diagnostics"]["not_computed"], json!([]));
+    }
+    let err = fairmark_core::run(
+        "rates.convert",
+        &json!({"rate": "1000000", "from": "continuous", "to": "annual"}).to_string(),
+    )
+    .expect_err("a conversion whose growth exceeds the range is refused (decision D19)");
+    assert_eq!(err.code(), "FM-E008");
+}
+
+/// Decision D22: `annual_growth_factor` is nullable in the output schema of `rates.convert`
+/// version 3, and stays required (always present).
+#[test]
+fn d22_the_annual_growth_factor_is_nullable_and_always_present() {
+    let schema = fairmark_core::output_schema("rates.convert").unwrap();
+    let text = schema["properties"]["annual_growth_factor"].to_string();
+    assert!(text.contains("null"), "{text}");
+    assert!(schema["required"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("annual_growth_factor")));
+}

@@ -219,6 +219,34 @@ fn technique_id(t: &Technique) -> &'static str {
     }
 }
 
+/// Whether the technique uses the shared rate: `tv.normalised_income` has its own
+/// capitalisation rate, `tv.liquidation` none, and `tv.exit_multiple` uses it only to imply a
+/// growth from `next_flow`.
+fn uses_rate(t: &Technique) -> bool {
+    match t {
+        Technique::NormalisedIncome(_) | Technique::Liquidation(_) => false,
+        Technique::ExitMultiple(terms) => terms.next_flow.is_some(),
+        _ => true,
+    }
+}
+
+/// The report of R13 for technique `k` beyond the decimal range (SPEC-0015 decision D27 (1),
+/// as in the DCF): the shared `/rate` first when the technique uses it, then the fields the
+/// technique names, under `/techniques/k/<id>`, or else the technique. Every other error is
+/// returned unchanged.
+fn beyond_range(e: FairmarkError, k: usize, t: &Technique) -> FairmarkError {
+    let at = format!("/techniques/{k}/{}", technique_id(t));
+    super::technique_beyond_range(
+        e,
+        uses_rate(t).then_some("/rate"),
+        std::slice::from_ref(&at),
+        |p| match p {
+            "/rate" | "/growth_cap" => p.to_owned(),
+            p => format!("{at}{p}"),
+        },
+    )
+}
+
 /// An error of technique `k`, located in the input of the comparison: a field of the
 /// technique under `/techniques/k/<id>`; the shared `rate` and `growth_cap` stay at the root;
 /// an error without a field is located at the technique.
@@ -503,7 +531,9 @@ pub fn compare(input: &CompareInput) -> Result<(CompareOutput, Explain)> {
     let mut errors = Vec::new();
     let mut runs = Vec::with_capacity(input.techniques.len());
     for (k, t) in input.techniques.iter().enumerate() {
-        match run_one(&t.0, r, cap, basis, k + 1).map_err(|e| in_technique(e, k, &t.0)) {
+        let run = run_one(&t.0, r, cap, basis, k + 1)
+            .map_err(|e| in_technique(beyond_range(e, k, &t.0), k, &t.0));
+        match run {
             Ok(run) => runs.push(run),
             Err(e) => errors.extend(e.into_errors()),
         }
@@ -544,8 +574,9 @@ impl Method for Compare {
         "Runs several terminal value techniques on one rate, growth cap and basis and returns \
         each terminal value at the horizon N with its implied assumptions, side by side.";
     // Version 2 (SPEC-0006 Decision of 2026-11-08, issue #199): a key repeated within one
-    // technique entry is refused instead of keeping its last value.
-    const VERSION: &'static str = "3";
+    // technique entry is refused instead of keeping its last value. Version 4 (SPEC-0015
+    // decision D5): it runs `tv.limited_horizon`, which moves to version 3.
+    const VERSION: &'static str = "4";
     type Input = CompareInput;
     type Output = CompareOutput;
 
@@ -611,10 +642,10 @@ mod tests {
                 ("tv.value_driver", "2"),
                 ("tv.h_model", "2"),
                 ("tv.exit_multiple", "2"),
-                ("tv.limited_horizon", "2"),
+                ("tv.limited_horizon", "3"),
                 ("tv.normalised_income", "2"),
                 ("tv.liquidation", "2"),
-                ("tv.compare", "3"),
+                ("tv.compare", "4"),
             ]
         );
     }

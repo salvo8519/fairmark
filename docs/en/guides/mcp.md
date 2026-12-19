@@ -1,5 +1,7 @@
 # MCP server
 
+--8<-- "docs/_includes/development-version.md"
+
 `fairmark-mcp` exposes every method as an MCP tool. By default it runs locally over stdio, so
 there is no server to host and no data leaves your machine. With `--http` it serves the
 Streamable HTTP transport, for n8n and other clients that connect over HTTP.

@@ -1,0 +1,33 @@
+# SPEC-0015 R14, AC16, decisions D1, D2 and D6 (issues #189 and #302; added after task T1).
+# Source, independent of the engine, Python decimal at 50 digits:
+#   present value and factor (1 − 1.9458^-100) / 0.9458 = 1.0573059843518714315923028124209052754537551751910
+#   future value             (1.9458^100 − 1) / 0.9458  = 85905426033006315214245471528.958945443220147513975
+#   largest decimal, 2^96 − 1                           = 79228162514264337593543950335
+# The future value is about 8.59 × 10^28, just beyond the decimal range (about 7.92 × 10^28),
+# while the present value and the factor fit: they are returned, `future_value` is null and
+# listed in `not_computed` with the reason code `out_of_range` and the inputs to change.
+# Before SPEC-0015: FM-E008, "arithmetic overflow while computing power".
+# Tolerance: 10^-22, the bound of R12 for a present value of about 1.
+method: tvm.annuity
+description: "1 a period at 94.58% over 100 periods, ordinary: present value and factor are returned, the future value, about 8.59 × 10^28, exceeds the decimal range and is reported as not computed"
+source: >
+  Closed form (1 − 1.9458^-100) / 0.9458 at 50 digits (Python decimal), written out above; the
+  future value at 50 digits compared with 2^96 − 1 in this file. The diagnostics entry from
+  SPEC-0015 R14 and decisions D1, D2 and D6.
+input: { payment: "1", rate: "0.9458", periods: 100, timing: ordinary }
+expect:
+  present_value: "1.0573059843518714315923028124209052754537551751910"
+  factor: "1.0573059843518714315923028124209052754537551751910"
+  future_value: "null"
+expect_not_computed:
+  /value/future_value:
+    /reason_code: out_of_range
+    /inputs_to_change_pointers/0: /periods
+    /inputs_to_change_pointers/1: /rate
+    /inputs_to_change_pointers/2: /payment
+    /inputs_to_change_pointers#count: '3'
+    /missing_any_of#count: '0'
+    /permitted#count: '0'
+expect_counts:
+  not_computed: '1'
+tolerance: "0.0000000000000000000001"

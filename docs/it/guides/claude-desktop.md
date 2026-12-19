@@ -1,8 +1,10 @@
 ---
 source: guides/claude-desktop.md
-source_hash: f17b7fd23f05
+source_hash: 87c5d46f2654
 ---
 # Estensione per Claude Desktop
+
+--8<-- "docs/_includes/development-version.it.md"
 
 L'estensione Fairmark per Claude Desktop è pensata per mettere ogni metodo di Fairmark a
 disposizione di Claude senza un IDE o un file di configurazione: installi un solo file e
@@ -13,11 +15,12 @@ Desktop installa con un clic. Avvia lo stesso server locale descritto in
 
 ## Stato
 
-Nessuna release pubblicata di Fairmark include ancora l'estensione. La prima sarà la release
-successiva alla 0.1.0-alpha.1. Fino ad allora, un bundle costruito dal repository si ferma
-all'avvio: installa da PyPI la release 0.1.0-alpha.1, il cui server non accetta l'opzione
-`--number-format` che l'estensione gli passa. L'estensione non è ancora stata verificata in
-una vera installazione di Claude Desktop.
+L'estensione è disponibile dalla release 0.1.0-alpha.2, che porta l'opzione
+`--number-format` del server che l'estensione gli passa. Un bundle di una versione precedente
+indica la release 0.1.0-alpha.1, il cui server non conosce quell'opzione e si ferma
+all'avvio. L'estensione è costruita e testata nel repository e non è ancora allegata alle
+release: il file si costruisce dal repository, come descritto sotto. La sua prima esecuzione
+in una vera installazione di Claude Desktop è ancora da registrare.
 
 ## I tuoi dati restano sul tuo computer
 
@@ -46,8 +49,7 @@ una vera installazione di Claude Desktop.
 
 ## Ottieni il file dell'estensione
 
-Il file dell'estensione si costruisce dal repository di Fairmark. Un file allegato a ogni
-release di Fairmark non è ancora disponibile. La build richiede [git](https://git-scm.com/) e
+Il file dell'estensione si costruisce dal repository di Fairmark. La build richiede [git](https://git-scm.com/) e
 [uv](https://docs.astral.sh/uv/); non compila il motore Rust.
 
 ```bash

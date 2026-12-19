@@ -152,11 +152,11 @@ milestones:
           - { issue: 135, title: "Draft spec for loans: payment, number of periods, future value and amortisation schedules", spec: "0009", status: done }
           - { issue: 136, title: "Loan instalment, number of instalments and future value", spec: "0009", status: done }
           - { issue: 137, title: "Amortisation schedules: French, fixed amortisation schedule, bullet, principal grace period", spec: "0009", status: done }
-          - { issue: 175, title: "Full precision of present values at long horizons in tvm", status: open }
+          - { issue: 175, title: "Full precision of present values at long horizons in tvm", spec: "0015", status: done }
           - { issue: 176, title: "Code review of the time value foundations for promotion to available", spec: "0002", status: done }
-          - { issue: 189, title: "Overflow of tvm.annuity growth factors at extreme inputs", status: open }
+          - { issue: 189, title: "Overflow of tvm.annuity growth factors at extreme inputs", spec: "0015", status: done }
           - { issue: 190, title: "IRR and XIRR refuse a guess at or below -1", spec: "0002", status: done }
-          - { issue: 217, title: "Rate domain checks without rounding in rates and the rate solver", status: open }
+          - { issue: 217, title: "Rate domain checks without rounding in rates and the rate solver", spec: "0015", status: done }
           - { issue: 222, title: "Capital budgeting indicators: payback, profitability index, XMIRR, EAA", tags: [needs-methodology, parallel], status: open }
           - { issue: 243, title: "Precision wording of the loans rounding convention", status: done }
       - title: "Explain and audit trail"
@@ -339,16 +339,17 @@ milestones:
           - { issue: 404, title: "Statement helpers and checks that return resolved data", status: done }
           - { issue: 405, title: "Error report shape owned by the core, not rebuilt by adapters", status: open }
           - { issue: 475, title: "One canonical text for every decimal the engine writes", status: done }
+          - { issue: 482, title: "Every value beyond the decimal range names the field to change", status: open }
       - title: "Release readiness for v0.1"
         labels: []
         tasks:
           - { issue: 285, title: "Conformity audit of every method against ADR 0014", status: open }
           - { issue: 286, title: "Cross-adapter consistency tests", status: open }
           - { issue: 287, title: "Performance budgets and scalability benchmarks", status: open }
-          - { issue: 288, title: "Documentation accuracy review", status: open }
+          - { issue: 288, title: "Documentation accuracy review", status: done }
           - { issue: 292, title: "Close the open Dependabot alerts in the dev tools", status: done }
           - { issue: 295, title: "Python 3.12 floor and tests on 3.12 and 3.15", status: done }
-          - { issue: 302, title: "Numerical edge cases in the time value of money found by the #298 audit", status: open }
+          - { issue: 302, title: "Numerical edge cases in the time value of money found by the #298 audit", spec: "0015", status: done }
           - { issue: 304, title: "Proportional review and audit policy", status: done }
           - { issue: 368, title: "Mutation testing completes in CI or fails explicitly", status: done }
           - { issue: 387, title: "Method pages and spec template follow the sources policy", status: done }
@@ -357,8 +358,9 @@ milestones:
           - { issue: 451, title: "Update serde and serde_json for three security advisories", status: done }
           - { issue: 453, title: "PR hygiene runs on pull_request, now that pull_request_target is blocked", status: done }
           - { issue: 462, title: "Lane check of sprint pull requests compares with the merged base", status: done }
-          - { issue: 471, title: "Weekly update of the release container images fails in Dependabot", status: open }
+          - { issue: 471, title: "Weekly update of the release container images fails in Dependabot", status: done }
           - { issue: 476, title: "Package pages on PyPI and crates.io show a broken banner and raw diagrams", status: done }
+          - { issue: 485, title: "Mutation budget restored and weekly rotation that fits its budget", status: done }
 
   - title: "M4 · Traditional European methods"
     gate: "Golden cases green for every method."

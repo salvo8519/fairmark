@@ -1,6 +1,6 @@
 ---
 source: methods/dcf-fcfe.md
-source_hash: 35a089f3a081
+source_hash: f6cdc7237043
 ---
 # DCF, flussi di cassa disponibili per gli azionisti (`dcf.fcfe`)
 
@@ -13,7 +13,12 @@ finanziamenti al netto dei rimborsi), quindi non si sottrae alcuna posizione fin
 Ogni scelta che modifica il valore è un input esplicito, come in [`dcf.fcff`](dcf-fcff.md), che
 usa lo stesso motore.
 
-Versione del metodo: 2. La versione 2 modifica il contratto, non i numeri: `null` è letto come
+Versione del metodo: 3. La versione 3 recepisce le modifiche del motore di [`dcf.fcff`](dcf-fcff.md)
+versione 5: ogni valore attuale e ogni fattore di sconto riportato è calcolato dal fattore di
+capitalizzazione esatto e arrotondato una sola volta, quindi i risultati possono variare nelle
+ultime cifre, verso il valore esatto; con un tasso per periodo l'explain è una catena di crescite
+cumulate; un fattore di sconto oltre l'intervallo dei decimali è `null` invece di un errore, e un
+valore oltre l'intervallo indica gli input da modificare. La versione 2 modifica il contratto, non i numeri: `null` è letto come
 non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
 input, lo schema di input pubblica i valori predefiniti e contrassegna i campi di importo con
 `x-fairmark-unit`. Vedi la [migrazione dalla 0.1.0-alpha.1](../reference/migration.md). Stato:
@@ -262,7 +267,7 @@ cifra.
 | `equity_value` | Valore attuale dei FCFE espliciti e del valore terminale, più le attività non operative, meno i debt-like items e le partecipazioni di minoranza |
 | `pv_explicit_period` | Valore attuale dei FCFE espliciti |
 | `terminal_value_weight` | Valore attuale del valore terminale diviso per la somma del valore attuale dei FCFE espliciti e del valore attuale del valore terminale; `null` quando la somma è zero |
-| `periods` | Per periodo, come in `dcf.fcff`: stage, proiezione, crescita applicata, flusso, tasso di attualizzazione fornito, tasso usato, inflazione usata, fattore di sconto, valore attuale |
+| `periods` | Per periodo, come in `dcf.fcff`: stage, proiezione, crescita applicata, flusso, tasso di attualizzazione fornito, tasso usato, inflazione usata, fattore di sconto (`null` quando supera l'intervallo dei decimali), valore attuale |
 | `terms` | Termini dei flussi e dei tassi, conversione, tasso terminale fornito e usato, crescita perpetua in entrambi i termini |
 | `terminal` | Tecnica e versione del suo metodo, tasso terminale, valore in N, momento di attualizzazione, fattore, valore attuale, output proprio della tecnica |
 | `bridge` | `pv_explicit_and_terminal`, ogni attività non operativa, debt-like item e partecipazione di minoranza con la sua descrizione e il suo criterio di valutazione, il totale di ciascuna lista ed `equity_value` |
@@ -293,7 +298,7 @@ riportato a zero.
 | `FM-E001` | Come in [`dcf.fcff`](dcf-fcff.md#errori), con i campi del costo del capitale proprio al posto di quelli del WACC (per esempio `/terminal_cost_of_equity` insieme a `cost_of_equity`); un campo di `dcf.fcff` che questo metodo non ha, come `wacc`; `lines` senza `interest_expense` e `net_borrowing`; `interest_tax_rate` senza `lines` |
 | `FM-E003` | Un costo del capitale proprio, fornito o convertito, oppure un'inflazione attesa è pari o inferiore a −100% (per esempio `/cost_of_equity_per_period/2`) |
 | `FM-E004` | La crescita perpetua è pari o superiore al costo del capitale proprio della fase terminale nei termini dei flussi di cassa |
-| `FM-E008` | Overflow aritmetico (input molto al di fuori di un intervallo realistico) |
+| `FM-E008` | Un valore oltre l'intervallo dei decimali, circa $7{,}9 \times 10^{28}$, localizzato come in [`dcf.fcff`](dcf-fcff.md#errori), con il costo del capitale proprio fornito (`/cost_of_equity` o `/cost_of_equity_per_period`) come tasso di attualizzazione. Un fattore di sconto oltre l'intervallo mentre il valore attuale vi rientra è `null`, elencato in `diagnostics.not_computed` con il codice di motivo `out_of_range` |
 | `FM-E018` | Un parametro della tecnica del valore terminale è fuori dal suo dominio, come in `dcf.fcff` |
 | `FM-E019` | È fornita una `net_financial_position`; oppure la tecnica del valore terminale segue l'approccio asset side: un multiplo di uscita su `ebitda`, `ebit` o `revenue`, un reddito normalizzato o una liquidazione con `basis` enterprise, oppure `tv.value_driver`, il cui NOPAT e il cui RONIC sono grandezze a livello d'impresa (Decision 23) |
 | `FM-E024` | `cash_flow_terms` e `discount_rate_terms` sono diversi e non è fornita l'inflazione attesa; il messaggio indica quando uno dei due ha assunto il valore predefinito |
@@ -307,9 +312,10 @@ durante la lettura dell'input: un campo mancante o sconosciuto
 
 ## Precisione
 
-Il motore è quello di `dcf.fcff`: fattori di sconto con divisioni esatte (fine periodo) o con
-una radice quadrata decimale (metà periodo), valori attuali per divisione per il fattore di
-capitalizzazione. I casi di riferimento derivati dal calcolo indipendente sono verificati entro
+Il motore è quello di `dcf.fcff`: ogni valore attuale e ogni fattore di sconto riportato è il
+valore correttamente arrotondato della sua formula, al massimo mezza unità della sua ultima cifra
+dal valore esatto, a fine periodo e a metà periodo
+([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)). I casi di riferimento derivati dal calcolo indipendente sono verificati entro
 $10^{-20}$.
 
 ## Verificato con

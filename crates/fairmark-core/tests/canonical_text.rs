@@ -132,6 +132,57 @@ fn decimals_not_canonical(text: &str) -> Vec<String> {
     found
 }
 
+/// The numbers of `text` written in exponent notation, such as `1e-20` or `2.5E+3`, outside
+/// the quotations of the caller's text ([`QUOTES_THE_CALLER`]): ADR 0019 C1 writes a decimal
+/// with its digits, never with an exponent. A token counts when its mantissa is digits with at
+/// most one point, its exponent an optional sign and digits, and it is attached neither to a
+/// letter, a digit, an underscore or a point before it nor to a letter, a digit or an
+/// underscore after it (an identifier or a hash such as `a1e5` or `1e5f` is not a number).
+fn exponents_in(text: &str) -> Vec<String> {
+    let chars: Vec<char> = text.chars().collect();
+    let attached = |c: Option<&char>| c.is_some_and(|c| c.is_alphanumeric() || *c == '_');
+    let mut found = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '"' {
+            let before: String = chars[..i].iter().collect();
+            match chars[i + 1..].iter().position(|c| *c == '"') {
+                Some(length) if QUOTES_THE_CALLER.iter().any(|w| before.ends_with(w)) => {
+                    i += length + 2;
+                }
+                _ => i += 1,
+            }
+            continue;
+        }
+        let before = i.checked_sub(1).and_then(|at| chars.get(at));
+        if !chars[i].is_ascii_digit() || attached(before) || before == Some(&'.') {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < chars.len() && (chars[i].is_ascii_digit() || chars[i] == '.') {
+            i += 1;
+        }
+        let mut end = i;
+        if matches!(chars.get(end), Some('e' | 'E')) {
+            end += 1;
+            if matches!(chars.get(end), Some('-' | '+')) {
+                end += 1;
+            }
+            let digits = end;
+            while chars.get(end).is_some_and(char::is_ascii_digit) {
+                end += 1;
+            }
+            let mantissa: String = chars[start..i].iter().collect();
+            if end > digits && mantissa.matches('.').count() <= 1 && !attached(chars.get(end)) {
+                found.push(chars[start..end].iter().collect());
+                i = end;
+            }
+        }
+    }
+    found
+}
+
 /// The one field of a result that is not a result: the input of the inner method at the
 /// solution of `analysis.goal_seek`, an input to run again (`x-fairmark-input-of` in the output
 /// schema). Its decimals keep the digits of `base_input`, and the solved variable has the scale
@@ -153,6 +204,11 @@ fn findings(document: &Value, pointer: &str, out: &mut Vec<String>) {
             for decimal in decimals_not_canonical(text) {
                 out.push(format!(
                     "{pointer}: the decimal {decimal} is not canonical in {text:?}"
+                ));
+            }
+            for number in exponents_in(text) {
+                out.push(format!(
+                    "{pointer}: the number {number} is in exponent notation in {text:?}"
                 ));
             }
         }
@@ -368,4 +424,10 @@ fn the_checks_recognise_the_grammar() {
     assert!(decimals_not_canonical("write 1.000,5 or 0,10; 1.000.000,50").is_empty());
     assert_eq!(decimals_not_canonical("rates 0.10, 0.20"), ["0.10", "0.20"]);
     assert!(decimals_not_canonical("version 0.1.0, rule R4.10, 12.5%, v1.50").is_empty());
+    // Exponent notation (SPEC-0015 T20, finding S1): a number, not an identifier or a hash.
+    assert_eq!(
+        exponents_in("within 1e-20 of n; 2.5E+3 × P, 7e5."),
+        ["1e-20", "2.5E+3", "7e5"]
+    );
+    assert!(exponents_in("hash a1e5 and 1e5f, FM-E008, 10^-20, 2e, given \"1e-3\"").is_empty());
 }

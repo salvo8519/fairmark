@@ -234,10 +234,14 @@ able to state which one applies and see it in the audit trail.
   the schedule explain has a bounded number of steps independent of n (unit test per method).
 - **AC14** (property) — For every schedule: the row identities (instalment = interest portion +
   principal portion; closing balance = opening balance − principal portion) and the sum of
-  principal portions equal to the principal hold to the last of the engine's 28 significant
-  digits; the sum of instalments equals the sum of interest and principal portions; balances
-  are non-increasing after the grace period; with no rounding, the present value of the
-  instalments at the periodic rate equals the principal within 1e-18 relative.
+  principal portions equal to the principal hold within 10^-26 of the principal (each row is
+  rounded once at the engine's 28 significant digits; restated on 2026-12-17, SPEC-0015 D28);
+  the closing balance of the last row is exactly 0; the sum of instalments equals the sum of interest and principal portions; balances
+  are non-increasing after the grace period; with no rounding and a periodic rate of zero or
+  above, the present value of the instalments at the periodic rate equals the principal within
+  1e-18 relative. At a negative periodic rate each discount factor is above 1 and amplifies the
+  last stored digit of every row, so no bound is promised: the methodology page states the
+  measured deviation (restated on 2026-12-17, SPEC-0015 D28).
 - **AC15** (R6, R13, R14) — At least one golden case reproduces a worked example from a
   published financial mathematics textbook or a regulatory example (French or fixed
   amortisation schedule), with the source, edition and page cited in the golden file.
@@ -309,14 +313,17 @@ practice, verified on the sources below. Spreadsheet function names are not used
 | bullet | bullet (rimborso integrale del capitale con l'ultima rata) | Regulation (EU) 2016/867 Annex IV: "the full principal amount is repaid in the last instalment"; CFA Institute, refresher reading "Fixed-Income Cash Flows and Types": https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/fixed-income-cash-flows-and-types |
 | principal grace period | preammortamento | Delegated Regulation (EU) 2020/1224 RREL36 "Principal Grace Period End Date" (link above); World Bank: grace period "in which the borrower pays interest on the loan, but makes no principal repayment" (link above); Corte di Cassazione abstract 2023, "interessi di ammortamento e preammortamento" (link above) |
 | balloon amount | balloon (capitale rimborsato alla scadenza oltre la rata) | Delegated Regulation (EU) 2020/1224 RREL41 "Balloon Amount": "principal repayment to be paid at the maturity date" (link above) |
-| borrowing rate | tasso annuo nominale (TAN) | Directive (EU) 2023/2225 Art. 3(8), "the interest rate expressed as a fixed or variable percentage applied on an annual basis" (text consulted at https://lawplayer.com/eu/article/32023L2225/art_3); Banca d'Italia, "I tassi di interesse bancari. Guida ai dati pubblicati dalla Banca d'Italia" (Metodi e fonti, 3 March 2023), TAN: "il tasso effettivamente concordato tra creditore e debitore, al netto degli oneri aggiuntivi" |
-| annual percentage rate of charge (APRC), not computed here | tasso annuo effettivo globale (TAEG) | Directive (EU) 2023/2225 Art. 3(7); Testo unico bancario art. 121(1)(m), text consulted at https://brocardi.it/testo-unico-bancario/titolo-vi/capo-ii/art121.html |
+| borrowing rate | tasso annuo nominale (TAN) | Directive (EU) 2023/2225 Art. 3(8), "the interest rate expressed as a fixed or variable percentage applied on an annual basis" (official text: https://eur-lex.europa.eu/eli/dir/2023/2225/oj); Banca d'Italia, "I tassi di interesse bancari. Guida ai dati pubblicati dalla Banca d'Italia" (Metodi e fonti, 3 March 2023), TAN: "il tasso effettivamente concordato tra creditore e debitore, al netto degli oneri aggiuntivi" |
+| annual percentage rate of charge (APRC), not computed here | tasso annuo effettivo globale (TAEG) | Directive (EU) 2023/2225 Art. 3(7); Testo unico bancario (Legislative Decree No. 385 of 1 September 1993) art. 121(1)(m), official text: https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:1993-09-01;385~art121 |
 | payment frequency | periodicità della rata | Regulation (EU) 2016/867 Annex IV, "Payment frequency"; Banca d'Italia guide: "la periodicità delle singole rate (mese, trimestre, semestre)" |
 | payment in arrears / in advance | rata posticipata / anticipata | SPEC-0002 annuity timing (`ordinary` / `due`) and `i18n/glossary.yaml` (rendita posticipata / anticipata) |
 | number of instalments | numero delle rate | Directive 2008/48/EC Art. 5(1)(h), "the amount, number and frequency of payments": https://www.legislation.gov.uk/eudr/2008/48/chapter/II/data.pdf |
 | future value | valore futuro (montante) | CFA Institute curriculum, time value of money (term in common use; accepted by the maintainer, decision 6) |
 
-Notes on the sources: the Banca d'Italia mortgage guide was read in a copy of its text
+Notes on the sources: the quotations from Directive (EU) 2023/2225 and from the Testo unico
+bancario were read on 2026-11-08 in third-party copies of the two texts; the citations point to
+the official publications (EUR-Lex and Normattiva), which are the texts that count. The Banca
+d'Italia mortgage guide was read in a copy of its text
 (https://www.fpcgil.it/wp-content/uploads/2021/06/COMPRARE-UNA-CASA-IL-MUTUO-IPOTECARIO-IN-PAROLE-SEMPLICI.pdf)
 because the official PDF could not be retrieved in this session; the Banca d'Italia rate guide
 was read in a copy at
@@ -354,6 +361,19 @@ bancaditalia.it, and the citations SHALL point to those files, not to copies.
 
 Amendment approved by the maintainer on 2026-11-08: AC9 and AC14 restated to the engine's
 28-digit precision, after the independent numerical audit.
+
+Amendment approved by the maintainer on 2026-12-17: AC14 restated with one reading, the margin
+its tests have applied since this spec (10^-26 of the principal), in place of "to the last of
+the engine's 28 significant digits", which could also be read as one unit of that digit. The
+measured deviation of the sum of the principal portions is at most 2.2 × 10^-27 of the
+principal on 512 seeded schedules (SPEC-0015 D28). In the same restatement the present-value
+clause is limited to periodic rates of zero or above, where the seeded test of the methodology
+page measures it within 5 × 10^-26 of the principal; at a negative rate it does not hold in
+general (1.3 × 10^13 times the principal for an Italian-type schedule of 150,000 at −4.83% over
+2,017 periods) and the page states the measured deviation instead. No change to the engine or to
+any golden case. Correction of the same day: the first text of this amendment cited 4.7 × 10^-26
+and about 10^15, figures from a measurement outside the repository; the seeded tests of
+SPEC-0015 review finding S4 replaced them.
 
 Further instructions recorded with the approval: error codes renumbered from `FM-E020`
 (provisional, because SPEC-0006 takes `FM-E018` and `FM-E019`); at least one textbook or

@@ -1,0 +1,17 @@
+# SPEC-0015 R12, AC14 (issue #302 item 3): an annuity due at a negative rate with a small
+# (1 + r)^n. Here 0.1471^20 is about 2.3 × 10^-17. Before SPEC-0015 the future value was the
+# product of a present value of about 7.7 × 10^17 and that power: 1.9 × 10^-11 off.
+# Only the future value is asserted, at the bound of R12 for it (10^-22 of the value, about
+# 1.7 × 10^-21). The present value, 766409895972427014.1013870579, has 18 integer digits: a
+# decimal holds it with 11 decimal places, so it cannot be asserted at this tolerance;
+# python/tests/test_reference_loans.py checks it against its own bound.
+method: tvm.annuity
+description: "Annuity due of 100 at -85.29% over 20 periods: the future value keeps its digits although (1 + r)^n is about 2 × 10^-17"
+source: >
+  Independent 50-digit reference, scripts/reference_loans.py (growing_annuity, the sum
+  Σ (1 + r)^(n − k) × (1 + r) payment by payment in Python decimal; printed by
+  `python scripts/reference_loans.py`); closed form P × (1 + r) × ((1 + r)^n − 1) / r.
+input: { payment: "100", rate: "-0.8529", periods: 20, timing: due }
+expect:
+  future_value: "17.247039512252315240908588414896576846123057762434"
+tolerance: "0.000000000000000000001"

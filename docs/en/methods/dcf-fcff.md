@@ -7,7 +7,13 @@ changes the value is an input: the stages and how their flows are obtained, the 
 flows and of the rates, the timing, the terminal value and when it is discounted. A choice not
 given takes a documented default, reported in the result.
 
-Method version: 4. Version 4 changes the contract, not the numbers: `null` is read as not given,
+Method version: 5. Version 5 computes every present value and every reported discount factor
+from the exact compounding factor, rounded once: the correctly rounded value at every horizon,
+also where the earlier division lost digits (long horizons, negative rates, mid-period timing).
+Results can move in their last digits, towards the exact value. With a rate per period the
+explain is a chain of cumulative growths. A discount factor beyond the decimal range is `null`
+instead of an error, and a value beyond the range names the inputs to change. Version 4
+changes the contract, not the numbers: `null` is read as not given,
 decimal strings follow the number grammar published in the input schema, the input schema
 publishes the defaults and it marks the amount fields with `x-fairmark-unit`. See the
 [migration from 0.1.0-alpha.1](../reference/migration.md).
@@ -134,9 +140,14 @@ which with one discount rate is the rate of every period.
 
 Present values are computed by dividing each amount by its compounding factor
 $\prod_{i \le k} (1 + r_i)$ (under mid-period timing, $\prod_{i < k} (1 + r_i) \,
-(1 + r_k)^{0.5}$), which is the same quantity as multiplying by $DF_k$ but keeps every
-significant digit at long horizons; the discount factors are reported as computed by
-[`tvm.present_value`](tvm-present-value.md).
+(1 + r_k)^{0.5}$), held exactly and rounded once, which is the same quantity as multiplying by
+$DF_k$ without the rounding of $DF_k$; each discount factor is the present value of 1 with the
+same factor, computed by the same function as [`tvm.present_value`](tvm-present-value.md). The
+terminal value discounted at N − 0.5 is divided by the factor at N divided by
+$\sqrt{1 + r_{TV}}$, also rounded once. With one rate the explain shows each division,
+`120 / (1 + 0.1)^2`; with a rate per period it is a chain of cumulative growths,
+`G_2 = G_1 × (1 + 0.11)` and `135 / G_2`
+([the explain of a curve](../concepts/audit-trail.md#the-explain-of-a-curve)).
 
 ## Terminal techniques
 
@@ -433,7 +444,7 @@ print(r.terminal["output"]["implied_growth"])  # 0.1 − 260 / 3075 = 0.01544...
 | `equity_value` | Enterprise value minus the net financial position, the debt-like items and the non-controlling interests |
 | `pv_explicit_period` | Present value of the explicit FCFF |
 | `terminal_value_weight` | Present value of the terminal value divided by the value of operations |
-| `periods` | Per period: stage, projection, growth applied, flow, discount rate given, rate used (in the terms of the cash flows), inflation used to convert it (`null` without conversion), discount factor, present value |
+| `periods` | Per period: stage, projection, growth applied, flow, discount rate given, rate used (in the terms of the cash flows), inflation used to convert it (`null` without conversion), discount factor (`null` when it exceeds the decimal range, see Errors), present value |
 | `terms` | Terms of the flows and of the rates, the conversion (`none`, `to_real`, `to_nominal`), terminal rate given and used, inflation of the terminal phase, perpetual growth in the terms of the flows and in the other terms |
 | `terminal` | Technique (`given` or `none` for the other options; with `none` the discounting time and factor are `null`) and its method version, terminal rate, value at N, discounting time, factor, present value, the technique's own output (for example the implied growth of an exit multiple); the version, the rate and the output are `null` when they do not apply |
 | `bridge` | Every line from value of operations to equity value, with labels and measurement bases, and the total of each list |
@@ -483,7 +494,7 @@ negative terminal value given by the analyst, discounted as given. A high
 | `FM-E001` | A field is missing (or given as `null` when it is required), unknown or not used by the chosen option; both `inflation` and `inflation_per_period`, `inflation_per_period` without `terminal_inflation`, `terminal_inflation` without `inflation_per_period`, `terminal_inflation` with `inflation`; no stage or more than three; stages adding up to more than 10,000 periods; a growth of −100% or lower; a terminal rate with one rate, or none with rates per period when the terminal value uses one; a terminal rate or a terminal inflation when the terminal value uses none; a terminal discounting time missing under mid-period timing with a terminal value, or given at end of period or with no terminal value; no terminal option or more than one (for example `given` with a technique); a stage with neither a projection nor `flows` or `lines`; a generated stage without `periods`; a `normalised_base_flow` of `tv.h_model` missing with `first_flow` = `normalised_base_flow` or given otherwise; a growth cap of an exit multiple without `next_flow`; a liquidation without assets or with an unlabelled line; a negative non-operating asset, or one with an empty label; a negative debt-like item or non-controlling interest, or one with an empty label; a measurement basis missing or not one of the options; `other` without a `basis_note`, or an empty `basis_note` (for example `/non_controlling_interests/0/basis_note`); a `given` stage with both or neither of `flows` and `lines`, `lines` on a generated stage, tax fields without `lines`, interest expense or net borrowing in `lines` (the message names only the fields given, each by pointer), and every refusal of [`dcf.free_cash_flows`](dcf-free-cash-flows.md) for the lines, named by pointer (for example `/stages/0/lines/2/capital_expenditure`) |
 | `FM-E003` | A discount rate, given or converted, or an expected inflation is −100% or lower; the message names the field and the period (the same code as [`rates.real_nominal`](rates-real-nominal.md) for the same value) |
 | `FM-E004` | The perpetual growth (`growth`, or `long_term_growth` for `tv.h_model`) is equal to or greater than the terminal rate in the terms of the cash flows (after conversion, when the terms differ) |
-| `FM-E008` | Arithmetic overflow (inputs far outside a realistic range) |
+| `FM-E008` | A value beyond the decimal range, about $7.9 \times 10^{28}$, with `reason` `range` and the inputs to change in `pointers`: a present value of a flow at the discount rate given (`/wacc` or `/wacc_per_period`), then the input of the flow; the present value of the explicit flows, the value of operations, the enterprise value and the equity value at the discount rate, with `/stages`, the terminal value and the bridge lines given; a terminal value of a technique at the terminal rate, then the fields of the technique; a rate whose base $1 + r$ exceeds the decimal range at the rate |
 | `FM-E018` | A term of the terminal technique outside its domain: a return on new invested capital, multiple or metric of zero or below, a terminal rate of zero or below with `tv.normalised_income`, a finite horizon outside 1 to 10,000 periods, a negative half-life, a negative liquidation line or tax on gains |
 | `FM-E019` | The terminal technique is on the equity basis: an exit multiple on `earnings` (P/E) or `book_value` (P/BV), or a normalised income or a liquidation with `basis` equity |
 | `FM-E024` | `cash_flow_terms` and `discount_rate_terms` differ and no expected inflation is given; the message states both fixes and, when one of the terms was not given, that it took its default (`nominal`) and how to state it |
@@ -494,14 +505,24 @@ the fix, including errors raised while reading the input: a missing or unknown f
 (`/terminal/tv.gordon/first_flow`), a wrong type or an unknown choice (`/stages/0/projection`,
 with the values expected).
 
+A discount factor of a period, or of the terminal value, that exceeds the decimal range (a
+cumulative growth below about $1.26 \times 10^{-29}$) while the present value fits is not an
+error: it is `null` (`/value/periods/k/discount_factor`, `/value/terminal/discount_factor`),
+listed in `diagnostics.not_computed` with the reason code `out_of_range` and the discount rate
+given in `inputs_to_change_pointers`, and one line of `explain.conventions` counts the factors
+left out.
+
 ## Accuracy
 
-Discount factors are computed by `tvm.present_value` (`tvm::period_discount_factors`): at end
-of period by exact divisions, at mid period with a decimal square root. Present values divide by
-the compounding factor, so they keep their significant digits at long horizons: measured
-against an independent 50-digit computation, the value of operations agrees to about
-$10^{-24}$ relative or better, at end and at mid period, also over 300 to 1,000 periods. The
-golden cases from the reference are checked to $10^{-20}$.
+Every present value and every reported discount factor is the correctly rounded value of its
+formula, at most half a unit of its last digit from the exact value, at the end of the period
+and at mid period (the half period is a square root, also correctly rounded), at every horizon
+and at negative rates
+([precision of computed values](../concepts/determinism.md#precision-of-computed-values)).
+The value of the explicit period and the value of operations are the sums of the values shown.
+Measured against an independent 50-digit computation: present values at mid period on seeded
+curves of 1 to 60 periods are within half a unit of their last digit, and the golden cases
+over 300 and 400 periods, at the end and at mid period, are checked to $10^{-20}$.
 
 ## Verified against
 
@@ -539,8 +560,8 @@ golden cases from the reference are checked to $10^{-20}$.
   spec (`flows-only-*.yaml`, `defaults-override-*.yaml`, `terminal-given-*.yaml`). The minimal
   input equals [`tvm.npv`](tvm-npv.md) of the same flows with a first flow of zero, to the last
   digit at 9% (`tests/golden/tvm.npv/dcf-flows-only-cross-check.yaml`, from
-  `scripts/reference_npv_irr.py`) and within $10^{-25}$ relative at other rates, where each
-  method rounds its own operations.
+  `scripts/reference_npv_irr.py`) and at 15% (`flows-only-rounded-once-15-percent.yaml`):
+  both methods compute each present value with the same function.
 - Net financial position not given (Decision 25): the equity value equals the enterprise value
   of the minimal input and of its explicit equivalent, with the default listed in
   `meta.defaults_applied`; a net financial position given as zero gives the same value with no

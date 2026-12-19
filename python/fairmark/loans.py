@@ -66,9 +66,10 @@ def instalment(
     Rounding needs both ``decimal_places`` and ``rounding_mode``; without them the instalment
     is not rounded.
 
-    >>> instalment(10000, 10, rate="0.08", compounding="monthly",
-    ...            payment_frequency="monthly", timing="ordinary").instalment
-    Decimal('1037.032089359152175652094834')
+    Examples:
+        >>> instalment(10000, 10, rate="0.08", compounding="monthly",
+        ...            payment_frequency="monthly", timing="ordinary").instalment
+        Decimal('1037.0320893591521756520948295')
     """
     payload: dict[str, Any] = {
         "principal": principal,
@@ -96,9 +97,10 @@ def number_of_instalments(
     """Number of instalments that repays a loan, the exact number of periods and the final
     instalment.
 
-    >>> r = number_of_instalments(3000, 800, periodic_rate="0.02", timing="ordinary")
-    >>> r.number_of_instalments, r.final_instalment
-    (4, Decimal('750.01008'))
+    Examples:
+        >>> r = number_of_instalments(3000, 800, periodic_rate="0.02", timing="ordinary")
+        >>> r.number_of_instalments, r.final_instalment
+        (4, Decimal('750.01008'))
     """
     payload: dict[str, Any] = {
         "principal": principal,
@@ -133,10 +135,11 @@ def amortisation_schedule(
     Version 1 supports payments in arrears only: ``timing="ordinary"`` (``"due"`` is refused
     with ``FM-E001``).
 
-    >>> s = amortisation_schedule(120000, 8, periodic_rate="0.015", timing="ordinary",
-    ...                           amortisation_type="fixed_amortisation_schedule")
-    >>> s.rows[0]["instalment"], s.totals["interest"]
-    (Decimal('16800'), Decimal('8100'))
+    Examples:
+        >>> s = amortisation_schedule(120000, 8, periodic_rate="0.015", timing="ordinary",
+        ...                           amortisation_type="fixed_amortisation_schedule")
+        >>> s.rows[0]["instalment"], s.totals["interest"]
+        (Decimal('16800'), Decimal('8100'))
     """
     payload: dict[str, Any] = {
         "principal": principal,

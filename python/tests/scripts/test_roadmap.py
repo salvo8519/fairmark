@@ -77,6 +77,30 @@ def test_dropped_work_stays_visible_and_is_not_counted() -> None:
     assert not [p for p in roadmap.problems_of(d) if "status" in p]
 
 
+def test_the_page_states_the_progress_towards_the_next_release() -> None:
+    """One sentence, generated from the plan: done tasks of the first release with open work."""
+    d = data()
+    for m in d["milestones"]:
+        for e in m["epics"]:
+            for t in e["tasks"]:
+                t["status"] = "done"
+    assert roadmap.progress_line(d) == ""
+    first = d["milestones"][0]
+    same = [m for m in d["milestones"] if m["release"] == first["release"]]
+    tasks = [t for m in same for e in m["epics"] for t in e["tasks"]]
+    tasks[0]["status"] = "open"
+    tasks[1]["status"] = "dropped"
+    first_name = first["title"].split(" · ")[0]
+    last_name = same[-1]["title"].split(" · ")[0]
+    span = first_name if len(same) == 1 else f"{first_name} to {last_name}"
+    expected = (
+        f"Progress towards release {first['release']} (milestones {span}): "
+        f"{len(tasks) - 2} of {len(tasks) - 1} tasks done."
+    )
+    assert roadmap.progress_line(d) == expected
+    assert expected in roadmap.page_block(d)
+
+
 def test_the_page_includes_the_generated_tables() -> None:
     """The tables are generated at build time; a change to the plan needs no page change."""
     d = data()
