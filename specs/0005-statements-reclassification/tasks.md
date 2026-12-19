@@ -187,7 +187,7 @@ own done condition holds and `just lint` and `just check-generated` pass, and th
 - [x] T42 Roadmap: #245, #251 and #267 carry `spec: "0005"` (already true on 2026-12-19); spec
   status line names the amendment as implementing when the pull request opens;
   `python scripts/roadmap.py check`
-- [ ] T43 `scripts/schema_snapshots.py`: a `oneOf` whose members are objects tagged by the same
+- [x] T43 `scripts/schema_snapshots.py`: a `oneOf` whose members are objects tagged by the same
   `const` property is compared as an enumeration of the tags (member added: additive; removed or
   retagged: breaking); every other comparison unchanged. Test first in
   `python/tests/scripts/`: untagged `oneOf` unchanged, tagged member added, removed and
