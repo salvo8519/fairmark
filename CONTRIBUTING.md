@@ -9,10 +9,9 @@ professionals are equally welcome.
   most valuable contributions. Use the *Numerical discrepancy* or *Method request* issue forms.
 - **Methods.** Implement a method from the roadmap (see `docs/en/concepts/architecture.md#adding-a-method`).
 - **Docs and translations.** Methodology pages, examples, translations.
-- **Questions, ideas and methodology.** Ask and propose in
-  [GitHub Discussions](https://github.com/salvo8519/fairmark/discussions): Q&A for using
-  Fairmark, Methodology for methods and conventions, Ideas for features. Issues are kept for
-  planned work and defects, so the issue forms link there.
+- **Questions and ideas.** Open an issue with the label `question`; for a method, the
+  *Method request* form. The [documentation](https://salvo8519.github.io/fairmark/) answers
+  most questions on methods and conventions.
 
 ## Development setup
 
@@ -98,7 +97,7 @@ Code, commits, issues, pull requests, specs and the source documentation are in 
 The documentation also has an **Italian** edition (`docs/it/`, `README.it.md`): when you change
 an English page, update its translation or label the PR `translation-pending`, and a
 maintainer or the `translator` agent will do it. Use the terms in `i18n/glossary.yaml`.
-Proposals for new documentation languages are welcome as a Discussion first.
+Proposals for new documentation languages are welcome as an issue first.
 
 ## Release notes
 

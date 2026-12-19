@@ -32,4 +32,4 @@ IP addresses are dropped at ingestion and never stored.
 - Legal basis and notice under GDPR for the installation id (to be reviewed by counsel).
 - Retention period of raw events before aggregation.
 
-Comment in GitHub Discussions before any implementation starts.
+Comment on the telemetry issue (#79) before any implementation starts.

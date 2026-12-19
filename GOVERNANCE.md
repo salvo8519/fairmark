@@ -7,4 +7,4 @@ while the project is young. As the community grows, maintainers are added for ar
 - Methodology decisions are discussed publicly (Discussions / `needs-methodology` issues) and
   recorded as ADRs in `docs/en/project/adr/`.
 - Numerical changes require approval from a maintainer of `crates/fairmark-core`.
-- Contact: open a Discussion or use the maintainers' contact on the GitHub organization profile.
+- Contact: open an issue or use the maintainers' contact on the GitHub organization profile.
