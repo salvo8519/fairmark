@@ -1,0 +1,19 @@
+{
+  "minimal": {
+    "source": "tests/golden/tv.normalised_income/no-growth.yaml",
+    "input": {
+      "income": "120",
+      "capitalisation_rate": "0.08",
+      "basis": "equity"
+    }
+  },
+  "maximal": {
+    "source": "tests/golden/tv.normalised_income/with-growth.yaml",
+    "input": {
+      "income": "120",
+      "capitalisation_rate": "0.09",
+      "basis": "equity",
+      "growth": "0.01"
+    }
+  }
+}

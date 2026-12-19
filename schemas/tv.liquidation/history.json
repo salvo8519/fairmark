@@ -1,0 +1,20 @@
+{
+  "current": "2",
+  "format": 1,
+  "versions": {
+    "1": {
+      "file": "tv.liquidation/v1.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "output_file": "tv.liquidation/v1.output.json",
+      "output_sha256": "864287a03d6deb3c47b2be5e8f4619c20635247514cde632f948ab5fadb46154",
+      "sha256": "82c7f1ae95a4544a90b1884fec1f4cbe86b10eeb96b9634c074ac568dd9191bc"
+    },
+    "2": {
+      "file": "tv.liquidation/v2.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "tv.liquidation/v2.output.json",
+      "output_sha256": "c9d83b9fc0058bc750d32adbac3601dbcd331cd5b543fbc0e80f08bdfa15018c",
+      "sha256": "9fd1a25ed64f927923f94fcbded63756ed211ba9544160a53656bf9a87adfb68"
+    }
+  }
+}

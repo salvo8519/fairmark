@@ -1,0 +1,32 @@
+{
+  "current": "4",
+  "format": 1,
+  "versions": {
+    "1": {
+      "file": "tv.compare/v1.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "sha256": "a8d27100fa29978862c8236d9b6d26acc9aa9775846ea5e8c53298576e0f2b81"
+    },
+    "2": {
+      "file": "tv.compare/v2.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "output_file": "tv.compare/v2.output.json",
+      "output_sha256": "af370169feafeebb4e788226e9a3c43bac9163f8c3dd6edd473f9bc2ff322c90",
+      "sha256": "a91a1b5e14382cfaba58912f766e9dcd04f140f2fbed33611dd79cd3f54f2fb6"
+    },
+    "3": {
+      "file": "tv.compare/v3.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "tv.compare/v3.output.json",
+      "output_sha256": "2d57fa73b9fb764feea6dcb2f18a8796b7eefb9429ae3503d20898e3ffb67eeb",
+      "sha256": "efc24e9f3bd709fac889b597c80f52531fc4a851a64440aed3885ac131510efa"
+    },
+    "4": {
+      "file": "tv.compare/v4.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "tv.compare/v4.output.json",
+      "output_sha256": "5222843ed3c8e37c67a7f6a3ed10bac3a57c625302e5d760c021d447ac3d655b",
+      "sha256": "6605c832a4f82bf9670093c4a64cda658a42bbb0f964fd8bdb8d311063ec463c"
+    }
+  }
+}

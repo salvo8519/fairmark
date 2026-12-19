@@ -1,4 +1,4 @@
-"""Version ordering of scripts/release.py."""
+"""Version ordering and release checks of scripts/release.py."""
 
 from __future__ import annotations
 
@@ -70,3 +70,31 @@ def test_a_code_added_in_a_later_version_blocks_the_release() -> None:
 def test_the_catalogue_names_only_released_or_planned_versions() -> None:
     for entry in release.catalogue_entries():
         assert release.SEMVER.match(entry["added_in"]), entry
+
+
+def test_a_schema_version_dated_after_the_release_blocks_it(tmp_path: Path) -> None:
+    """ADR 0020 decision 3: every `introduced_in` is `unreleased` (stamped by the bump) or a
+    release up to the one being made; anything else would be published as it is."""
+    snap = release.load_script("schema_snapshots")
+    history = snap.schema_history()
+    snap.write_history(history, tmp_path)
+    assert release.misdated_schema_versions("0.1.0", tmp_path) == []
+    versions = history["methods"]["tvm.npv"]["versions"]
+    versions["1"]["introduced_in"] = "0.2.0"  # a later release than the one being made
+    versions["2"]["introduced_in"] = "soon"  # not a release
+    versions["3"]["introduced_in"] = snap.UNRELEASED  # stamped by version.py bump: allowed
+    snap.write_history(history, tmp_path)
+    assert release.misdated_schema_versions("0.1.0", tmp_path) == [
+        "tvm.npv/v1.json (introduced_in 0.2.0)",
+        "tvm.npv/v2.json (introduced_in soon)",
+    ]
+    assert release.misdated_schema_versions("0.2.0", tmp_path) == [
+        "tvm.npv/v2.json (introduced_in soon)"
+    ]
+
+
+def test_one_pattern_of_release_versions() -> None:
+    """release.py and schema_snapshots.py share the pattern of `_common.py`."""
+    snap = release.load_script("schema_snapshots")
+    assert release.SEMVER is snap.SEMVER
+    assert not release.SEMVER.match("1.2.0-dev.1")

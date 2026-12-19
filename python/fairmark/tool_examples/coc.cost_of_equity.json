@@ -1,0 +1,23 @@
+{
+  "minimal": {
+    "source": "tests/golden/coc.cost_of_equity/capm-basic.yaml",
+    "input": {
+      "risk_free_rate": "0.03",
+      "levered_beta": "1.2",
+      "equity_risk_premium": "0.05"
+    }
+  },
+  "maximal": {
+    "source": "tests/golden/coc.cost_of_equity/capm-with-premia.yaml",
+    "input": {
+      "risk_free_rate": "0.035",
+      "levered_beta": "1.1",
+      "equity_risk_premium": "0.055",
+      "country_risk_premium": "0.02",
+      "country_exposure": "0.5",
+      "size_premium": "0.02",
+      "specific_risk_premium": "0.01",
+      "specific_risk_justification": "Dependence on two customers for 60% of revenue"
+    }
+  }
+}

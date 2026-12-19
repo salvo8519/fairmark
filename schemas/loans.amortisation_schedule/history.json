@@ -1,0 +1,27 @@
+{
+  "current": "3",
+  "format": 1,
+  "versions": {
+    "1": {
+      "file": "loans.amortisation_schedule/v1.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "output_file": "loans.amortisation_schedule/v1.output.json",
+      "output_sha256": "17e298a56d9e1d47dd2ef5c8636212126a8b98be6d57589df8c698451f15acc9",
+      "sha256": "93b627fa0bfbc40cbb1521425a2ca4bceb17645aaa3582bac263ea3107d8f003"
+    },
+    "2": {
+      "file": "loans.amortisation_schedule/v2.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "loans.amortisation_schedule/v2.output.json",
+      "output_sha256": "08f2ebc47aeeb063086112e84ae7b8b754b670696fb20e7e67db7e8cb18b96e5",
+      "sha256": "523b5e8107ed3ee9af680b631fa39b895743e330867c6390d579fb0b33012dc7"
+    },
+    "3": {
+      "file": "loans.amortisation_schedule/v3.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "loans.amortisation_schedule/v3.output.json",
+      "output_sha256": "b0e056fc81d37de77f7af616b4bd356bba52e00a2eb534232cbef048855938c7",
+      "sha256": "d1db773e98203e398e729d5dc6da05e741b5339e141ec2e4599cca2dc9c65050"
+    }
+  }
+}

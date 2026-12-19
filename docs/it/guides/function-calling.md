@@ -1,6 +1,6 @@
 ---
 source: guides/function-calling.md
-source_hash: a0de213ed498
+source_hash: e05230dd62aa
 ---
 # Function calling
 
@@ -155,11 +155,11 @@ parole chiave che non conoscono, sono scritti nella descrizione ("Minimal input 
 {...}"), con ogni decimale scritto come stringa, come richiede lo schema portabile.
 `fm.tools.examples("dcf.fcff")` li restituisce come dati.
 
-Quale caso di riferimento (golden case) fornisce ogni esempio è stabilito in un'unica tabella,
-`TABLE` in `scripts/tool_examples.py`; `python scripts/tool_examples.py` copia gli input in
-`python/fairmark/tool_examples.json` (generato, mai modificato a mano, parte di `just
-generate`). I test verificano che ogni esempio sia valido rispetto allo schema del metodo e che
-il motore lo esegua senza errori.
+Quale caso di riferimento (golden case) fornisce ogni esempio è stabilito in un piccolo file per
+metodo, `tests/tool_examples/<metodo>.yaml`; `python scripts/tool_examples.py` copia gli input
+in `python/fairmark/tool_examples/<metodo>.json` (generato, mai modificato a mano, parte di
+`just generate`). I test verificano che ogni esempio sia valido rispetto allo schema del metodo
+e che il motore lo esegua senza errori.
 
 ## Profilo compatto
 

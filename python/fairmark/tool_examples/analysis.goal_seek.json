@@ -1,0 +1,65 @@
+{
+  "minimal": {
+    "source": "tests/golden/analysis.goal_seek/irr-via-npv.yaml",
+    "input": {
+      "method": "tvm.npv",
+      "base_input": {
+        "rate": "0.05",
+        "cash_flows": [
+          -1000,
+          300,
+          400,
+          500
+        ]
+      },
+      "variable_pointer": "/rate",
+      "output_pointer": "/npv",
+      "target": "0",
+      "bracket": [
+        "0",
+        "1"
+      ],
+      "tolerance": "0.000000000000000001"
+    }
+  },
+  "maximal": {
+    "source": "tests/golden/analysis.goal_seek/dcf-implied-discount-rate.yaml",
+    "input": {
+      "method": "dcf.fcff",
+      "base_input": {
+        "stages": [
+          {
+            "periods": 3,
+            "projection": "given",
+            "flows": [
+              100,
+              110,
+              120
+            ]
+          }
+        ],
+        "cash_flow_terms": "nominal",
+        "discount_rate_terms": "nominal",
+        "wacc": "0.10",
+        "timing": "end_of_period",
+        "terminal": {
+          "tv.gordon": {
+            "growth": "0.02",
+            "first_flow": "last_flow_grown"
+          }
+        },
+        "net_financial_position": {
+          "gross_debt": 200,
+          "cash": 0
+        }
+      },
+      "variable_pointer": "/wacc",
+      "output_pointer": "/enterprise_value",
+      "target": "1300",
+      "bracket": [
+        "0.05",
+        "0.5"
+      ]
+    }
+  }
+}

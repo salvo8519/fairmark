@@ -1,0 +1,59 @@
+{
+  "minimal": {
+    "source": "tests/golden/ratios.debt_service/interest-cover-only.yaml",
+    "input": {
+      "balances": "closing",
+      "interest_definition": "gross interest expense",
+      "income_statement": {
+        "ebit": "500",
+        "interest": "100"
+      }
+    }
+  },
+  "maximal": {
+    "source": "tests/golden/ratios.debt_service/level-cfads.yaml",
+    "input": {
+      "balances": "closing",
+      "ebitda_definition": "reported EBITDA, no adjustments",
+      "interest_definition": "gross interest expense",
+      "income_statement": {
+        "ebitda": "800",
+        "ebit": "500",
+        "interest": "100"
+      },
+      "closing": {
+        "net_financial_position": {
+          "gross_debt": "2200",
+          "cash": "300",
+          "other_items": []
+        }
+      },
+      "debt_schedule": {
+        "discount_rate": "0.06",
+        "debt_outstanding": "1000",
+        "periods": [
+          {
+            "cfads": "250",
+            "debt_service": "200"
+          },
+          {
+            "cfads": "250",
+            "debt_service": "200"
+          },
+          {
+            "cfads": "250",
+            "debt_service": "200"
+          },
+          {
+            "cfads": "250",
+            "debt_service": "200"
+          },
+          {
+            "cfads": "250",
+            "debt_service": "200"
+          }
+        ]
+      }
+    }
+  }
+}

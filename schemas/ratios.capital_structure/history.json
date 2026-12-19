@@ -1,0 +1,32 @@
+{
+  "current": "4",
+  "format": 1,
+  "versions": {
+    "1": {
+      "file": "ratios.capital_structure/v1.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "sha256": "86a9ef31d167a047893507837e85780e56deac3e662d61faab00d02076dae7ec"
+    },
+    "2": {
+      "file": "ratios.capital_structure/v2.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "output_file": "ratios.capital_structure/v2.output.json",
+      "output_sha256": "b1fe8c67ae50c6f7993e2caf118cd4617a77820987e041796f4c378a92273ed7",
+      "sha256": "273135992a21cbdd2604917e9c4b6739bc7f92b849718025ba672cad9bab447b"
+    },
+    "3": {
+      "file": "ratios.capital_structure/v3.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "output_file": "ratios.capital_structure/v3.output.json",
+      "output_sha256": "2aa556cca55dbfb88d807e5670889f0d8cc9294885f44eef53b71f796ec72513",
+      "sha256": "0a7db2bf4c23439f3722b363724dedf1edfd22d1e4f79e77e63abeb0d4be1382"
+    },
+    "4": {
+      "file": "ratios.capital_structure/v4.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "ratios.capital_structure/v4.output.json",
+      "output_sha256": "d5275c078d0ad87ab39aa463f27c168a456af60154a3f26ddf1b4ec57244ad28",
+      "sha256": "0be3ae3d6ab430dc252c264fce13c55a0ca36762f2c0250280c91cad1a5bdd14"
+    }
+  }
+}

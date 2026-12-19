@@ -1,0 +1,47 @@
+{
+  "minimal": {
+    "source": "tests/golden/ratios.profitability/roe-only.yaml",
+    "input": {
+      "balances": "closing",
+      "operating_return_base": "total_assets",
+      "income_statement": {
+        "net_income": "260"
+      },
+      "closing": {
+        "equity": "2000"
+      }
+    }
+  },
+  "maximal": {
+    "source": "tests/golden/ratios.profitability/leverage-gross-debt-average.yaml",
+    "input": {
+      "balances": "average",
+      "operating_return_base": "invested_capital",
+      "ebitda_definition": "reported EBITDA, no adjustments",
+      "income_statement": {
+        "revenue": "5000",
+        "ebitda": "800",
+        "ebit": "500",
+        "net_income": "260"
+      },
+      "closing": {
+        "equity": "2000",
+        "total_assets": "6000",
+        "invested_capital": "4000",
+        "debt": "2200"
+      },
+      "opening": {
+        "equity": "1800",
+        "total_assets": "5600",
+        "invested_capital": "3800",
+        "debt": "2000"
+      },
+      "leverage": {
+        "debt_basis": "gross_financial_debt",
+        "financial_charges": "100",
+        "taxes": "140",
+        "pre_tax_income": "400"
+      }
+    }
+  }
+}

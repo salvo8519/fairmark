@@ -1,0 +1,20 @@
+{
+  "current": "2",
+  "format": 1,
+  "versions": {
+    "1": {
+      "file": "coc.cost_of_debt/v1.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "output_file": "coc.cost_of_debt/v1.output.json",
+      "output_sha256": "b4f5cc78eb08564001b2cacdf8223dbaf631fac650c2d62e246dde4a7315b385",
+      "sha256": "346cf71636cc053d3f4ad61320d40e4b47ce3b0b8b503fe10aa2c01d9d0e6af3"
+    },
+    "2": {
+      "file": "coc.cost_of_debt/v2.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "coc.cost_of_debt/v2.output.json",
+      "output_sha256": "e17bc7d13c374416c1c717689f198f161d414d6db86a3b0b582ae7eef70baaae",
+      "sha256": "d037cb08ec545e1cae1d575292d4a86c61a92e3b8123ab2de4c47ab147e60c9d"
+    }
+  }
+}

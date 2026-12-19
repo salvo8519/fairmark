@@ -3888,8 +3888,9 @@ mod tests {
     /// methods of decision D13 (`tvm.mirr`, `loans.number_of_instalments`, `series.project`,
     /// whose digits task T8f saw move) and the two of decision D31 (`dates.year_fraction`,
     /// `dates.schedule`: the Actual/Actual (ISDA) year fraction rounded once); the methods the
-    /// spec names as unchanged and the analyses keep theirs. The registry and `schemas/index.json` agree, and the index keeps
-    /// the earlier version of each.
+    /// spec names as unchanged and the analyses keep theirs. The registry and the history of
+    /// each method (`schemas/<id>/history.json`, ADR 0020) agree, and the history keeps the
+    /// earlier version of each.
     #[test]
     fn spec_0015_moves_twenty_methods_one_version_each() {
         let moved = [
@@ -3925,7 +3926,6 @@ mod tests {
             ("analysis.tornado", "3"),
         ];
         assert_eq!(moved.len(), 20);
-        let index = snapshot("index.json");
         let mut failures = Vec::new();
         let mut check = |id: &str, earlier: Option<&str>, expected: &str| {
             let registered = method(id).unwrap().version;
@@ -3934,22 +3934,26 @@ mod tests {
                     "{id}: registry version {registered}, want {expected}"
                 ));
             }
-            let entry = &index["methods"][id];
+            let entry = snapshot(&format!("{id}/history.json"));
             if entry["current"] != expected {
                 failures.push(format!(
-                    "{id}: schemas/index.json current {}, want {expected}",
+                    "{id}: schemas/{id}/history.json current {}, want {expected}",
                     entry["current"]
                 ));
             }
             for version in earlier.into_iter().chain([expected]) {
                 if entry["versions"].get(version).is_none() {
-                    failures.push(format!("{id}: schemas/index.json has no version {version}"));
+                    failures.push(format!(
+                        "{id}: schemas/{id}/history.json has no version {version}"
+                    ));
                 }
             }
             // One version only: nothing above the expected one.
             let next = (expected.parse::<u32>().unwrap() + 1).to_string();
             if entry["versions"].get(&next).is_some() {
-                failures.push(format!("{id}: schemas/index.json has a version {next}"));
+                failures.push(format!(
+                    "{id}: schemas/{id}/history.json has a version {next}"
+                ));
             }
         };
         for (id, earlier, expected) in moved {
@@ -3973,9 +3977,10 @@ mod tests {
     #[test]
     fn spec_0015_envelope_stays_at_version_two_with_additive_changes() {
         assert_eq!(ENVELOPE_VERSION, 2);
-        let index = snapshot("index.json");
-        // `schemas/index.json` writes the current version as text, as for every method.
-        assert_eq!(index["envelope"]["current"], "2", "{}", index["envelope"]);
+        let history = snapshot("envelope/history.json");
+        // `schemas/envelope/history.json` writes the current version as text, as for every
+        // method.
+        assert_eq!(history["current"], "2", "{history}");
         let mut failures = Vec::new();
         let mut check = |at: &str, schema: &Value| {
             let codes: Vec<&str> = schema["$defs"]["ReasonCode"]["oneOf"]

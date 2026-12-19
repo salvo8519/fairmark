@@ -1,0 +1,27 @@
+{
+  "current": "3",
+  "format": 1,
+  "versions": {
+    "1": {
+      "file": "tv.limited_horizon/v1.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "output_file": "tv.limited_horizon/v1.output.json",
+      "output_sha256": "7b6dde73b56a68ea33442f5e6a1464cc87534a270b657612ace404bf5228099e",
+      "sha256": "aef1079641300a077852330709bc760e4db59fe4f7d22759768303a8612ed416"
+    },
+    "2": {
+      "file": "tv.limited_horizon/v2.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "tv.limited_horizon/v2.output.json",
+      "output_sha256": "3034efd5a44d5ce4d588ad882060b441115e94f96c3765c19f90d52193afbce5",
+      "sha256": "e4368875e0ae2bddcf8b3daec15a6677ab6d8db0e670a2bcd094bfe7d3377c91"
+    },
+    "3": {
+      "file": "tv.limited_horizon/v3.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "tv.limited_horizon/v3.output.json",
+      "output_sha256": "ace8c71f98cf3481ee5ef5067dceb03c475aa2a0b3d7b6b2d63fffe9d8f3eb99",
+      "sha256": "c4162d8f016b12fdc8370f586e3b852977429326c56c4c400b1fd36d2531667f"
+    }
+  }
+}

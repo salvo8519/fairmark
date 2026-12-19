@@ -1,0 +1,23 @@
+{
+  "minimal": {
+    "source": "tests/golden/coc.beta_relever/hamada-relever.yaml",
+    "input": {
+      "beta": "0.8",
+      "direction": "relever",
+      "debt_to_equity": "0.5",
+      "tax_rate": "0.24",
+      "formula": "hamada"
+    }
+  },
+  "maximal": {
+    "source": "tests/golden/coc.beta_relever/harris-pringle-debt-beta.yaml",
+    "input": {
+      "beta": "0.8",
+      "direction": "relever",
+      "debt_to_equity": "0.5",
+      "tax_rate": "0.24",
+      "formula": "harris_pringle",
+      "debt_beta": "0.2"
+    }
+  }
+}

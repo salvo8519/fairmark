@@ -1,0 +1,15 @@
+{
+  "minimal": {
+    "source": "tests/golden/tvm.npv/five-flows.yaml",
+    "input": {
+      "rate": "0.07",
+      "cash_flows": [
+        -5000,
+        1200,
+        1500,
+        1800,
+        2100
+      ]
+    }
+  }
+}

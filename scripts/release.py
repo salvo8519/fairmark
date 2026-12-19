@@ -9,7 +9,8 @@ open work instead of requiring it.
 
 Checks: the version is valid and newer than the last tag; the required milestones are
 complete; there are release notes to publish (fragments in changes/); the roadmap, the
-translations and the generated files are current; every available method meets the promotion
+translations and the generated files are current; every version of the schema history is
+unreleased or dated with this release or an earlier one; every available method meets the promotion
 rule and none is available on legacy grounds (ADR 0012); online: main is green, no open pull
 request carries `numerical-change`, and the roadmap agrees with GitHub. Exit 1 when any check fails.
 """
@@ -17,24 +18,13 @@ request carries `numerical-change`, and the roadmap agrees with GitHub. Exit 1 w
 from __future__ import annotations
 
 import argparse
-import re
 import subprocess
 import sys
 from pathlib import Path
 
 import yaml
-from _common import REPO, ROOT, GhApiError, gh_api, git, load_roadmap
-
-SEMVER = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:-((?:alpha|beta|rc)\.\d+))?\Z")
-
-
-def key(version: str) -> tuple[int, int, int, int, str]:
-    """Order of versions: a pre-release comes before its release."""
-    m = SEMVER.match(version)
-    if not m:
-        raise ValueError(version)
-    major, minor, patch, pre = m.groups()
-    return (int(major), int(minor), int(patch), 0 if pre else 1, pre or "")
+from _common import REPO, ROOT, SEMVER, GhApiError, gh_api, git, load_roadmap, load_script
+from _common import release_key as key
 
 
 def run(*cmd: str) -> tuple[bool, str]:
@@ -53,6 +43,16 @@ def codes_added_later(version: str, entries: list[dict[str, str]]) -> list[str]:
     """The codes of the catalogue whose ``added_in`` is a later version than ``version``: a
     release must name the version that ships each code (SPEC-0014 decision P6)."""
     return [f"{e['code']} ({e['added_in']})" for e in entries if key(e["added_in"]) > key(version)]
+
+
+def misdated_schema_versions(version: str, schemas: Path | None = None) -> list[str]:
+    """Schema versions whose `introduced_in` is neither `unreleased` (stamped with `version` by
+    `version.py bump`) nor a release up to `version`, in the history of `schemas` (this
+    checkout's by default): the release would publish them with a wrong date (ADR 0020
+    decision 3). `misdated()` of `scripts/schema_snapshots.py` decides."""
+    snap = load_script("schema_snapshots")
+    found: list[str] = snap.misdated(snap.schema_history(schemas), version)
+    return found
 
 
 def catalogue_entries() -> list[dict[str, str]]:
@@ -115,6 +115,13 @@ def ready(version: str, offline: bool) -> int:
     ]:
         ok, last_line = run(sys.executable, *cmd[1:])
         record(ok, f"{label}" + ("" if ok else f": {last_line}"))
+
+    misdated = misdated_schema_versions(version)
+    record(
+        not misdated,
+        "every schema version is unreleased or introduced in this release or earlier"
+        + (f": {', '.join(misdated)}" if misdated else ""),
+    )
 
     later = codes_added_later(version, catalogue_entries())
     record(

@@ -1,0 +1,21 @@
+{
+  "minimal": {
+    "source": "tests/golden/tvm.future_value/present-value-only.yaml",
+    "input": {
+      "present_value": "1000",
+      "rate": "0.05",
+      "periods": 3,
+      "timing": "ordinary"
+    }
+  },
+  "maximal": {
+    "source": "tests/golden/tvm.future_value/ecma-376-present-and-payments-due.yaml",
+    "input": {
+      "present_value": "500",
+      "payment": "200",
+      "rate": "0.005",
+      "periods": 10,
+      "timing": "due"
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "current": "2",
+  "format": 1,
+  "versions": {
+    "1": {
+      "file": "envelope/v1.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "sha256": "92432e64b38e3057c3d5fe81bdbbf30b5bdbf450b69357f2ba18c118561ed47b"
+    },
+    "2": {
+      "file": "envelope/v2.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "sha256": "12252c28774a2fb00365e4fd79d122192b4070bb30df0beb006ed89da4cc429b"
+    }
+  }
+}

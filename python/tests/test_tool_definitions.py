@@ -119,7 +119,7 @@ def test_documented_enums_exist_and_collapse_to_enum() -> None:
 
 # 2. Examples ------------------------------------------------------------------------------
 
-EXAMPLES = json.loads((ROOT / "python" / "fairmark" / "tool_examples.json").read_text())
+EXAMPLES = fm.tools._examples()
 
 
 def test_examples_file_is_current() -> None:
@@ -128,14 +128,12 @@ def test_examples_file_is_current() -> None:
 
 def test_every_method_has_a_minimal_example_from_a_golden_case() -> None:
     assert sorted(EXAMPLES) == METHODS
-    table = _spec("tool_examples").TABLE
+    chosen = _spec("tool_examples").choices()
+    assert sorted(chosen) == METHODS
     for method in METHODS:
-        minimal, maximal = table[method]
-        assert EXAMPLES[method]["minimal"]["source"] == f"tests/golden/{method}/{minimal}.yaml"
-        if maximal is None:
-            assert "maximal" not in EXAMPLES[method]
-        else:
-            assert EXAMPLES[method]["maximal"]["source"].endswith(f"/{maximal}.yaml")
+        assert set(EXAMPLES[method]) == set(chosen[method])
+        for kind, case in chosen[method].items():
+            assert EXAMPLES[method][kind]["source"] == f"tests/golden/{method}/{case}.yaml"
 
 
 @pytest.mark.parametrize("method", METHODS)

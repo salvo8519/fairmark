@@ -1,0 +1,20 @@
+{
+  "current": "2",
+  "format": 1,
+  "versions": {
+    "1": {
+      "file": "coc.cost_of_equity/v1.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "output_file": "coc.cost_of_equity/v1.output.json",
+      "output_sha256": "1de2d59eba60f79cf9d74347613ba9631f349f1191943e99cff9c4ac534249aa",
+      "sha256": "a1abaddf05c473dc58f3ad15871881e355273002b678fac129ef6f32815a32be"
+    },
+    "2": {
+      "file": "coc.cost_of_equity/v2.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "coc.cost_of_equity/v2.output.json",
+      "output_sha256": "573e3d4cc600f9ca85effc32ddda5497d9279f0c41536c0f7adf03d7e65e9661",
+      "sha256": "30440ef3b164adfa7f28c53c7d7463ba537e6d06da4abd5f33fc6c647f1cd042"
+    }
+  }
+}

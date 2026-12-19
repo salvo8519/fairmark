@@ -1,0 +1,20 @@
+{
+  "current": "2",
+  "format": 1,
+  "versions": {
+    "1": {
+      "file": "coc.beta_peers/v1.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "output_file": "coc.beta_peers/v1.output.json",
+      "output_sha256": "e0f70c654f9668b52a97c55e34ed7e2b9d1ba473a1828cc39327b276b9733511",
+      "sha256": "5813875b423ff1918da9dd02fe57ae7c02a18b59fcc0c5f668d98fd78ff465c4"
+    },
+    "2": {
+      "file": "coc.beta_peers/v2.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "coc.beta_peers/v2.output.json",
+      "output_sha256": "986f32677ab96d40a6293593d49129a73ce9af1b64b2dc92f28683df0ca711e6",
+      "sha256": "cf447696eb01fb7ffef24ea12509f63807329cf241c714b580cad70a2e1cfca3"
+    }
+  }
+}
