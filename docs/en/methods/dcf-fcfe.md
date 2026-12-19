@@ -157,6 +157,44 @@ How each item is treated on the equity basis:
 
 A negative equity value is reported as computed, with a warning, and never floored at zero.
 
+## Entry price and the return of an acquisition
+
+With `entry_price`, the price of the acquisition at the valuation date (greater than 0), the
+result adds `acquisition`, beside the value and never in place of it: the value compared, the
+NPV of the acquisition (the value compared minus the price) and its IRR. The price is the price of the equity, compared with `equity_value`: `entry_price_basis` defaults to `equity`, reported in `meta.defaults_applied`, and `enterprise` is refused (`FM-E019`).
+Without `entry_price`, `acquisition` is `null` and nothing else changes: every other output is
+identical, digit for digit, to the result of the same input without the price.
+
+The IRR is the rate at which the flows of the DCF as computed, the price included, have a value
+of zero:
+
+- at $t = 0$, the price paid plus the bridge lines, as stated at the valuation date: the value
+  compared less the value of the discounted flows;
+- each flow of the explicit periods at its discounting time ($k$, or $k - 0.5$ under mid-period
+  timing);
+- the terminal value at its discounting time ($N$, or $N - 0.5$), as a fixed inflow: the value
+  the DCF computed at its own rate, never recomputed at a trial rate.
+
+The other reading of the return, the discount rate at which the DCF value with its terminal
+value recomputed equals the price, is [`analysis.goal_seek`](analysis-goal-seek.md) on
+`/cost_of_equity`; the conventions say so. The solver is that of [`tvm.irr`](tvm-irr.md) (fixed grid,
+Newton's method, bisection, tolerance $10^{-18}$, 200 iterations, uniqueness rule); at end of
+period the IRR equals that of `tvm.irr` on the same flows, digit for digit. Under mid-period
+timing every factor uses the trial rate, the half periods included. When the IRR cannot be
+isolated (flows of one sign, several rates, a repeated root, no convergence) it is `null` with
+an entry of reason code `not_defined` naming the condition, the solver fields are `null` too,
+and the value and the NPV are still returned.
+
+```python
+import fairmark as fm
+
+r = fm.dcf.fcfe(flows=[80, 85, 92, 96, 101], cost_of_equity="0.11", entry_price=300)
+a = r.value["acquisition"]
+assert a["basis"] == "equity"
+print(a["npv"], a["irr"])  # NPV about 31.5; IRR about 0.149
+```
+
+
 ## Example
 
 A plan with three given years of FCFE, then three years in which growth declines in linear
@@ -241,6 +279,8 @@ the equity value of `dcf.fcff` without a net financial position, to the last dig
 | `non_operating_assets` | List of `{"label", "value"}`, values zero or more, added | none, reported |
 | `debt_like_items` | List of `{"label", "value", "measurement_basis", "basis_note"}`, values zero or more, subtracted | none, reported |
 | `non_controlling_interests` | List of `{"label", "value", "measurement_basis", "basis_note"}`, values zero or more, subtracted | none, reported |
+| `entry_price` | Price of the equity at the valuation date, in currency units, greater than 0 | none: no `acquisition` |
+| `entry_price_basis` | `equity`; `enterprise` is refused; requires `entry_price` | `equity` with a price, reported |
 
 ## Outputs
 
@@ -254,6 +294,7 @@ the equity value of `dcf.fcff` without a net financial position, to the last dig
 | `terms` | Terms of the flows and of the rates, the conversion, terminal rate given and used, perpetual growth in both terms |
 | `terminal` | Technique and its method version, terminal rate, value at N, discounting time, factor, present value, the technique's own output |
 | `bridge` | `pv_explicit_and_terminal`, every non-operating asset, debt-like item and non-controlling interest with its label and basis, the total of each list, and `equity_value` |
+| `acquisition` | With `entry_price`: the price, its basis, the value compared, the NPV and the IRR of the acquisition and the solver fields (`uniqueness_verified`, `npv_at_irr`, `solver`, `iterations`, `tolerance`); `null` without a price; a field not computed is `null` and listed in `diagnostics.not_computed` |
 
 ## Conventions (explicit, reported in `explain.conventions`)
 
@@ -267,6 +308,8 @@ the equity value of `dcf.fcff` without a net financial position, to the last dig
 | Bridge items | measured at the valuation date as given; none given means none | none |
 | Bridge signs | non-operating assets added; debt-like items and non-controlling interests subtracted | fixed |
 | Measurement basis of debt-like items and non-controlling interests | `book_value`, `market_value`, `fair_value`, `present_value`, `other` (with `basis_note`); reported, not used in the calculation | required per item |
+| Entry price | the price of the equity, compared with the equity value | `equity`, listed in `meta.defaults_applied` |
+| IRR of the acquisition | the price and the bridge lines at $t = 0$, each flow at its discounting time, the terminal value a fixed inflow; the other reading is `analysis.goal_seek` | fixed |
 
 The warnings of `dcf.fcff` apply unchanged (growth on a negative flow, growth discontinuity,
 terminal discounting time under mid-period timing, perpetual growth below inflation, no
@@ -285,6 +328,8 @@ warning, never floored at zero.
 | `FM-E019` | A `net_financial_position` is given; or the terminal technique is on the enterprise basis: an exit multiple on `ebitda`, `ebit` or `revenue`, a normalised income or a liquidation with `basis` enterprise, or `tv.value_driver`, whose NOPAT and RONIC are firm-level quantities (Decision 23) |
 | `FM-E024` | `cash_flow_terms` and `discount_rate_terms` differ and no expected inflation is given; the message says when one of them took its default |
 | `FM-E025` | A count does not match the stages: flows or lines, costs of equity or inflation per period, or a misplaced base flow |
+| `FM-E001` | `entry_price` zero or negative (`reason` `range`), or `entry_price_basis` without `entry_price` (`reason` `requires`) |
+| `FM-E019` | `entry_price_basis` is `enterprise`: `dcf.fcfe` values the equity only |
 
 Every error names the field by its JSON pointer, for example `/cost_of_equity_per_period/2`,
 and states the fix, including errors raised while reading the input: a missing or unknown field

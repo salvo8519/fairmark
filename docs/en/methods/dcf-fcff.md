@@ -345,6 +345,54 @@ print(r.bridge["debt_like_items_total"], r.bridge["non_controlling_interests_tot
 assert r.enterprise_value - r.equity_value == 750 + 95 + 210
 ```
 
+## Entry price and the return of an acquisition
+
+With `entry_price`, the price of the acquisition at the valuation date (greater than 0), the
+result adds `acquisition`, beside the value and never in place of it: the value compared, the
+NPV of the acquisition (the value compared minus the price) and its IRR. `entry_price_basis` states what the price buys: `enterprise` (compared with `enterprise_value`) or `equity` (compared with `equity_value`). It has no default: a price given without its basis computes every other output and returns the NPV and the IRR of the acquisition as `null`, with an entry of `diagnostics.not_computed` of reason code `choice_required` that lists both values.
+Without `entry_price`, `acquisition` is `null` and nothing else changes: every other output is
+identical, digit for digit, to the result of the same input without the price.
+
+The IRR is the rate at which the flows of the DCF as computed, the price included, have a value
+of zero:
+
+- at $t = 0$, the price paid plus the bridge lines, as stated at the valuation date: the value
+  compared less the value of the discounted flows;
+- each flow of the explicit periods at its discounting time ($k$, or $k - 0.5$ under mid-period
+  timing);
+- the terminal value at its discounting time ($N$, or $N - 0.5$), as a fixed inflow: the value
+  the DCF computed at its own rate, never recomputed at a trial rate.
+
+The other reading of the return, the discount rate at which the DCF value with its terminal
+value recomputed equals the price, is [`analysis.goal_seek`](analysis-goal-seek.md) on
+`/wacc`; the conventions say so. The solver is that of [`tvm.irr`](tvm-irr.md) (fixed grid,
+Newton's method, bisection, tolerance $10^{-18}$, 200 iterations, uniqueness rule); at end of
+period the IRR equals that of `tvm.irr` on the same flows, digit for digit. Under mid-period
+timing every factor uses the trial rate, the half periods included. When the IRR cannot be
+isolated (flows of one sign, several rates, a repeated root, no convergence) it is `null` with
+an entry of reason code `not_defined` naming the condition, the solver fields are `null` too,
+and the value and the NPV are still returned.
+
+```python
+from decimal import Decimal
+
+import fairmark as fm
+
+r = fm.dcf.fcff(
+    [fm.dcf.given([100, 110, 120])],
+    wacc="0.10",
+    terminal=fm.dcf.gordon("0.02", first_flow="last_flow_grown"),
+    net_financial_position={"gross_debt": 500, "cash": 120},
+    non_operating_assets=[{"label": "Land held for sale", "value": 100}],
+    entry_price=1400,
+    entry_price_basis="enterprise",
+)
+a = r.value["acquisition"]
+assert Decimal(a["npv"]) == r.enterprise_value - 1400
+print(a["irr"])  # about 0.1356, the return of paying 1400 for the flows of the DCF
+```
+
+
 ## Example
 
 A plan with three given years, then four years in which growth declines in linear increments
@@ -434,6 +482,8 @@ print(r.terminal["output"]["implied_growth"])  # 0.1 − 260 / 3075 = 0.01544...
 | `non_operating_assets` | List of `{"label", "value"}`, values zero or more | none, reported |
 | `debt_like_items` | List of `{"label", "value", "measurement_basis", "basis_note"}`, values zero or more, subtracted from enterprise value; `measurement_basis` required, `basis_note` required with `other` | none, reported |
 | `non_controlling_interests` | List of `{"label", "value", "measurement_basis", "basis_note"}`, values zero or more, subtracted from enterprise value; `measurement_basis` required, `basis_note` required with `other` | none, reported |
+| `entry_price` | Price of the acquisition at the valuation date, in currency units, greater than 0 | none: no `acquisition` |
+| `entry_price_basis` | `enterprise` or `equity`: what the price buys; requires `entry_price` | none: the NPV and the IRR of the acquisition wait for it |
 
 ## Outputs
 
@@ -448,6 +498,7 @@ print(r.terminal["output"]["implied_growth"])  # 0.1 − 260 / 3075 = 0.01544...
 | `terms` | Terms of the flows and of the rates, the conversion (`none`, `to_real`, `to_nominal`), terminal rate given and used, inflation of the terminal phase, perpetual growth in the terms of the flows and in the other terms |
 | `terminal` | Technique (`given` or `none` for the other options; with `none` the discounting time and factor are `null`) and its method version, terminal rate, value at N, discounting time, factor, present value, the technique's own output (for example the implied growth of an exit multiple); the version, the rate and the output are `null` when they do not apply |
 | `bridge` | Every line from value of operations to equity value, with labels and measurement bases, and the total of each list |
+| `acquisition` | With `entry_price`: the price, its basis, the value compared, the NPV and the IRR of the acquisition and the solver fields (`uniqueness_verified`, `npv_at_irr`, `solver`, `iterations`, `tolerance`); `null` without a price; a field not computed is `null` and listed in `diagnostics.not_computed` |
 
 ## Conventions (explicit, reported in `explain.conventions`)
 
@@ -470,6 +521,8 @@ print(r.terminal["output"]["implied_growth"])  # 0.1 − 260 / 3075 = 0.01544...
 | Net financial position | as given, positive for net debt | zero, listed in `meta.defaults_applied`, with a warning |
 | Bridge signs | non-operating assets added; net financial position (positive for net debt), debt-like items and non-controlling interests subtracted | fixed |
 | Measurement basis of debt-like items and non-controlling interests | `book_value`, `market_value`, `fair_value`, `present_value`, `other` (with `basis_note`); stated by the analyst, reported, not used in the calculation | required per item |
+| Entry price | compared with the enterprise value or the equity value, as `entry_price_basis` states | none: a choice |
+| IRR of the acquisition | the price and the bridge lines at $t = 0$, each flow at its discounting time, the terminal value a fixed inflow; the other reading is `analysis.goal_seek` | fixed |
 
 Warnings are reported in `explain.conventions` and never refuse the input: a growth applied to
 a negative flow; a growth of the last explicit period that differs from the perpetual growth
@@ -499,6 +552,7 @@ negative terminal value given by the analyst, discounted as given. A high
 | `FM-E019` | The terminal technique is on the equity basis: an exit multiple on `earnings` (P/E) or `book_value` (P/BV), or a normalised income or a liquidation with `basis` equity |
 | `FM-E024` | `cash_flow_terms` and `discount_rate_terms` differ and no expected inflation is given; the message states both fixes and, when one of the terms was not given, that it took its default (`nominal`) and how to state it |
 | `FM-E025` | A `given` stage with more or fewer flows or lines than its periods, rates or expected inflation per period not one per period, a base flow missing for a generated first stage or given for a `given` one |
+| `FM-E001` | `entry_price` zero or negative (`reason` `range`), or `entry_price_basis` without `entry_price` (`reason` `requires`) |
 
 Every error names the field by its JSON pointer, for example `/stages/1/flows`, and states
 the fix, including errors raised while reading the input: a missing or unknown field
