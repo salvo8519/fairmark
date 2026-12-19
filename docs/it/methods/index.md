@@ -1,6 +1,6 @@
 ---
 source: methods/index.md
-source_hash: 5d6a6264c027
+source_hash: b00ebc1d3bb3
 ---
 # Metodi
 

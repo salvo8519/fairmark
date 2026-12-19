@@ -163,7 +163,10 @@ pair of compoundings
 
 The same rule gives the rate per payment period of the rate form (a) of the `loans.*` methods:
 $(1 + r/m)^{k} - 1$ rounded once for a whole ratio, the equivalent rate divided by the number of
-payments a year otherwise.
+payments a year otherwise. The root $m' (G^{1/m'} - 1)$ is the one root of the engine: the same
+function gives the rate of [`tvm.mirr`](tvm-mirr.md) over whole periods and of
+[`tvm.xmirr`](tvm-xmirr.md) over the exact year fraction of a day count, with the same
+guarantee.
 A conversion followed by its inverse returns the original rate to within $10^{-20}$. The golden
 cases are checked to $10^{-19}$.
 

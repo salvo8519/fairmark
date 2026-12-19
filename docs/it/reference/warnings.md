@@ -1,6 +1,6 @@
 ---
 source: reference/warnings.md
-source_hash: c91102d1a063
+source_hash: 241f3d1fc457
 ---
 # Codici delle avvertenze
 
@@ -101,6 +101,7 @@ La tabella indica la radice di ogni pointer; il campo che nomina è:
 | `FM-W016` | input: `/method` |
 | `FM-W017` | input: il campo |
 | `FM-W018` | input: il campo |
+| `FM-W019` | input: il primo flusso della data i cui flussi si compensano a zero, `/cash_flows/k` |
 
 ## I float su ogni canale Python (FM-W017)
 

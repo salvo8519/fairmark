@@ -95,6 +95,7 @@ The table gives the root of each pointer; the field it names is:
 | `FM-W016` | input: `/method` |
 | `FM-W017` | input: the field |
 | `FM-W018` | input: the field |
+| `FM-W019` | input: the first flow of the date whose flows net to zero, `/cash_flows/k` |
 
 ## Floats on every Python channel (FM-W017)
 

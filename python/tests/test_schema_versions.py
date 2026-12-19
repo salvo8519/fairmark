@@ -499,6 +499,11 @@ def engine_with_codes(monkeypatch: pytest.MonkeyPatch, version: str, change: Any
     monkeypatch.setattr(snap, "current_codes", lambda: (version, snap.dump(data)))
 
 
+def current_codes_version() -> str:
+    """The catalogue version of the engine, the one the committed history records as current."""
+    return snap.current_codes()[0]
+
+
 def add_code(data: dict[str, Any]) -> None:
     data["$defs"]["WarningCode"]["enum"].append("FM-W999")
 
@@ -526,10 +531,12 @@ def test_a_code_added_to_an_unreleased_catalogue_version_is_additive(
     base, head = repo
     edit_history(
         base,
-        lambda d: d["codes"]["versions"]["1"].__setitem__("introduced_in", snap.UNRELEASED),
+        lambda d: d["codes"]["versions"][current_codes_version()].__setitem__(
+            "introduced_in", snap.UNRELEASED
+        ),
     )
     copy_history(base, head)
-    engine_with_codes(monkeypatch, "1", add_code)
+    engine_with_codes(monkeypatch, current_codes_version(), add_code)
     assert snap.check() == 1
     assert snap.write() == 0
     assert snap.check() == 0
@@ -544,10 +551,16 @@ def test_a_code_removed_from_the_catalogue_is_breaking(
     base, head = repo
     edit_history(
         base,
-        lambda d: d["codes"]["versions"]["1"].__setitem__("introduced_in", snap.UNRELEASED),
+        lambda d: d["codes"]["versions"][current_codes_version()].__setitem__(
+            "introduced_in", snap.UNRELEASED
+        ),
     )
     copy_history(base, head)
-    engine_with_codes(monkeypatch, "1", lambda d: d["$defs"]["ErrorCode"]["enum"].remove("FM-E002"))
+    engine_with_codes(
+        monkeypatch,
+        current_codes_version(),
+        lambda d: d["$defs"]["ErrorCode"]["enum"].remove("FM-E002"),
+    )
     assert snap.write() == 0
     assert snap.diff_against(base) == 3
 
@@ -559,21 +572,23 @@ def test_a_released_catalogue_version_never_changes(
     base, head = repo
     edit_history(base, release_codes)
     edit_history(head, release_codes)
-    engine_with_codes(monkeypatch, "1", add_code)
+    current = current_codes_version()
+    released = head / f"codes/v{current}.json"
+    engine_with_codes(monkeypatch, current, add_code)
     assert snap.check() == 1
-    before = (head / "codes/v1.json").read_text(encoding="utf-8")
+    before = released.read_text(encoding="utf-8")
     assert snap.write() == 4
-    assert (head / "codes/v1.json").read_text(encoding="utf-8") == before
+    assert released.read_text(encoding="utf-8") == before
     # Written by hand anyway, the history is rewritten.
-    edit(head / "codes/v1.json", add_code)
+    edit(released, add_code)
     assert snap.diff_against(base) == 4
     # The next version is a new snapshot; the released one stays as it was.
-    (head / "codes/v1.json").write_text(before, encoding="utf-8", newline="\n")
-    engine_with_codes(monkeypatch, "2", add_code)
+    released.write_text(before, encoding="utf-8", newline="\n")
+    engine_with_codes(monkeypatch, str(int(current) + 1), add_code)
     assert snap.write() == 0
     assert snap.check() == 0
-    assert (head / "codes/v1.json").read_text(encoding="utf-8") == before
-    assert snap.schema_history(head)["codes"]["current"] == "2"
+    assert released.read_text(encoding="utf-8") == before
+    assert snap.schema_history(head)["codes"]["current"] == str(int(current) + 1)
     assert snap.diff_against(base) == 0
 
 
@@ -692,9 +707,9 @@ def test_stamping_rewrites_only_the_manifests_with_an_unreleased_version(
     )
     before = {p: p.stat().st_mtime_ns for p in head.glob(f"*/{snap.HISTORY}")}
     before_text = {p: p.read_text(encoding="utf-8") for p in before}
-    assert snap.unreleased(snap.schema_history(head)) == ["tvm.irr/v1.json"] + [
-        f for f in snap.unreleased(INDEX)
-    ]
+    assert sorted(snap.unreleased(snap.schema_history(head))) == sorted(
+        ["tvm.irr/v1.json", *snap.unreleased(INDEX)]
+    )
     assert snap.stamp_release("9.9.9") == len(snap.unreleased(INDEX)) + 1
     changed = {p.parent.name for p in before if p.read_text(encoding="utf-8") != before_text[p]}
     holding = {
@@ -783,7 +798,10 @@ def test_misdated_versions_are_neither_unreleased_nor_up_to_the_release() -> Non
         "tvm.npv/v1.json (introduced_in 0.2.0)",
         "tvm.npv/v2.json (introduced_in soon)",
     ]
-    assert snap.misdated(history, "0.1.0", allow_unreleased=False) == [
+    # Versions of other manifests that a branch leaves unreleased are listed too.
+    assert [
+        m for m in snap.misdated(history, "0.1.0", allow_unreleased=False) if "tvm.npv/" in m
+    ] == [
         "tvm.npv/v1.json (introduced_in 0.2.0)",
         "tvm.npv/v2.json (introduced_in soon)",
         "tvm.npv/v3.json (introduced_in unreleased)",
