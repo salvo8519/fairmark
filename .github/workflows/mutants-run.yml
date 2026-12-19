@@ -83,7 +83,7 @@ jobs:
       # cargo-mutants 27.1.0: install-action downloads it with retries and checks its SHA-256;
       # if that fails, the next step builds the same version from crates.io with its lockfile.
       - if: steps.select.outputs.list == 'true'
-        uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f # v2.90.18
+        uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
         id: mutants-install
         continue-on-error: true
         timeout-minutes: 5
@@ -151,7 +151,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
           toolchain: stable
-      - uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f # v2.90.18
+      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
         id: mutants-install
         continue-on-error: true
         timeout-minutes: 5
