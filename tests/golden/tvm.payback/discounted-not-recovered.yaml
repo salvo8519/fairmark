@@ -1,0 +1,32 @@
+method: tvm.payback
+description: The undiscounted payback is recovered while the discounted one at 20% is not (AC4, R3)
+source: 'Independent 50-digit reference, scripts/reference_capital_budgeting.py (Python decimal, written
+  from SPEC-0016, sharing no code with the engine). Arithmetic written out: cumulative -1000, -400, 100,
+  payback 1 + 400 / 500 = 1.8; present values -1000, 500, 347.2222...; cumulative -1000, -500, -152.7777...,
+  never at least zero.'
+input:
+  cash_flows:
+  - '-1000'
+  - '600'
+  - '500'
+  rate: '0.20'
+  interpolation: linear
+expect:
+  /cumulative_cash_flows/0: '-1000'
+  /cumulative_cash_flows/1: '-400'
+  /cumulative_cash_flows/2: '100'
+  /payback_period: '1.8'
+  /discounted_payback_period: 'null'
+  /present_values/2: '347.2222222222222222222222222'
+  /cumulative_present_values/2: '-152.7777777777777777777777778'
+tolerance: '0.00000000000000000001'
+expect_not_computed:
+  /value/discounted_payback_period:
+    /reason_code: not_defined
+  /value/discounted_cumulative_negative_again:
+    /reason_code: not_applicable
+  /value/discounted_cumulative_negative_again_period:
+    /reason_code: not_applicable
+expect_counts:
+  not_computed: '3'
+  warnings: '0'

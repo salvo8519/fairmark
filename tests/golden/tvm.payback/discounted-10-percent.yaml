@@ -1,0 +1,34 @@
+method: tvm.payback
+description: Discounted payback of the series of AC1 at 10% per period, linear interpolation (AC3, R2)
+source: 'Independent 50-digit reference, scripts/reference_capital_budgeting.py (Python decimal, written
+  from SPEC-0016, sharing no code with the engine). Each present value CF_t / 1.1^t at 50 digits, their
+  cumulative sums, recovery in period 4: 3 + (-C_3) / PV_4. The present values equal those of tvm.npv
+  at 0.10 (chained in crates/fairmark-core/tests/capital_budgeting.rs).'
+input:
+  cash_flows:
+  - '-1000'
+  - '300'
+  - '400'
+  - '500'
+  - '200'
+  rate: '0.10'
+  interpolation: linear
+expect:
+  /cumulative_cash_flows/0: '-1000'
+  /cumulative_cash_flows/1: '-700'
+  /cumulative_cash_flows/2: '-300'
+  /cumulative_cash_flows/3: '200'
+  /cumulative_cash_flows/4: '400'
+  /payback_period: '2.6'
+  /present_values/0: '-1000'
+  /present_values/1: '272.7272727272727272727272727'
+  /present_values/2: '330.5785123966942148760330579'
+  /present_values/3: '375.6574004507888805409466566'
+  /present_values/4: '136.602691073014138378526057'
+  /cumulative_present_values/0: '-1000'
+  /cumulative_present_values/1: '-727.2727272727272727272727273'
+  /cumulative_present_values/2: '-396.6942148760330578512396694'
+  /cumulative_present_values/3: '-21.03681442524417731029301277'
+  /cumulative_present_values/4: '115.5658766477699610682330442'
+  /discounted_payback_period: '3.154'
+tolerance: '0.00000000000000000001'

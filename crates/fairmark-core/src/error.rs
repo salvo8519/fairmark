@@ -54,6 +54,15 @@ pub enum FairmarkError {
         netted: bool,
     },
 
+    /// The condition of `FM-E006` for `tvm.payback`, which needs an investment only: no
+    /// negative amount (SPEC-0016 R4). Same code as [`FairmarkError::NoSignChange`], its own
+    /// message.
+    #[error(
+        "nothing to recover: `cash_flows` holds no negative amount, so there is no investment \
+         for the payback to recover"
+    )]
+    NothingToRecover,
+
     #[error("unknown method '{0}'")]
     UnknownMethod(String),
 
@@ -1082,7 +1091,7 @@ impl FairmarkError {
             Self::RateOutOfRange(_) => "FM-E003",
             Self::GrowthNotBelowRate { .. } => "FM-E004",
             Self::NoConvergence { .. } => "FM-E005",
-            Self::NoSignChange { .. } => "FM-E006",
+            Self::NoSignChange { .. } | Self::NothingToRecover => "FM-E006",
             Self::UnknownMethod(_) => "FM-E007",
             Self::Overflow(_) => "FM-E008",
             Self::InvalidDate(_) => "FM-E009",
@@ -1572,6 +1581,15 @@ impl FairmarkError {
                 fix: Some("give at least one positive and one negative cash flow".to_owned()),
                 ..Details::default()
             },
+            Self::NothingToRecover => Details {
+                pointer: Some("/cash_flows".to_owned()),
+                reason: Some(Reason::Sign),
+                fix: Some(
+                    "give the investment as a negative amount, before the returns it earns"
+                        .to_owned(),
+                ),
+                ..Details::default()
+            },
             Self::InvalidInputAt { pointer, .. } => Details {
                 pointer: Some(pointer.clone()),
                 ..Details::default()
@@ -1883,6 +1901,7 @@ pub(crate) mod samples {
             iterations: 1,
         },
         FairmarkError::NoSignChange { .. } => FairmarkError::NoSignChange { netted: false },
+        FairmarkError::NothingToRecover => FairmarkError::NothingToRecover,
         FairmarkError::UnknownMethod(_) => FairmarkError::UnknownMethod(text()),
         FairmarkError::Overflow(_) => FairmarkError::Overflow("x"),
         FairmarkError::InvalidDate(_) => FairmarkError::InvalidDate(text()),
@@ -2124,6 +2143,7 @@ mod tests {
                 | FairmarkError::RateOutOfRange(_)
                 | FairmarkError::GrowthNotBelowRate { .. }
                 | FairmarkError::NoSignChange { .. }
+                | FairmarkError::NothingToRecover
                 | FairmarkError::UnknownMethod(_)
                 | FairmarkError::InvalidDate(_)
                 | FairmarkError::FlowBeforeValuationDate { .. }

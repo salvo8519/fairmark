@@ -1,0 +1,24 @@
+method: tvm.payback
+description: The cumulative cash flow turns negative again after the first recovery (AC6, R5)
+source: 'Independent 50-digit reference, scripts/reference_capital_budgeting.py (Python decimal, written
+  from SPEC-0016, sharing no code with the engine). Arithmetic written out: cumulative -1000, -400, 200,
+  -300, -200; first recovery in period 2, payback 1 + 400 / 600; negative again from period 3.'
+input:
+  cash_flows:
+  - '-1000'
+  - '600'
+  - '600'
+  - '-500'
+  - '100'
+  interpolation: linear
+expect:
+  /cumulative_cash_flows/0: '-1000'
+  /cumulative_cash_flows/1: '-400'
+  /cumulative_cash_flows/2: '200'
+  /cumulative_cash_flows/3: '-300'
+  /cumulative_cash_flows/4: '-200'
+  /payback_period: '1.666666666666666666666666667'
+  /cumulative_negative_again_period: '3'
+tolerance: '0.00000000000000000001'
+expect_counts:
+  warnings: '0'

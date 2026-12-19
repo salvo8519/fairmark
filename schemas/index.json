@@ -914,6 +914,18 @@
         }
       }
     },
+    "tvm.equivalent_annual_annuity": {
+      "current": "1",
+      "versions": {
+        "1": {
+          "file": "tvm.equivalent_annual_annuity/v1.json",
+          "introduced_in": "unreleased",
+          "output_file": "tvm.equivalent_annual_annuity/v1.output.json",
+          "output_sha256": "dc667e2a200c1b421b6fa8dc4c096606aa15e064549a535da7e0d1040199d126",
+          "sha256": "0d28398d142ca7021101f8997ee95b3658b7af6a8ca4929aa9ca424c48e47d76"
+        }
+      }
+    },
     "tvm.future_value": {
       "current": "3",
       "versions": {
@@ -1033,6 +1045,18 @@
         }
       }
     },
+    "tvm.payback": {
+      "current": "1",
+      "versions": {
+        "1": {
+          "file": "tvm.payback/v1.json",
+          "introduced_in": "unreleased",
+          "output_file": "tvm.payback/v1.output.json",
+          "output_sha256": "abf86df4031f245317a24ee4014a2309ddc791916083a1dfda64da7cb72584c6",
+          "sha256": "08c25079fab0172126adbed8f120c424e7386ebcf5a15bb60b2d9ae514114c36"
+        }
+      }
+    },
     "tvm.perpetuity": {
       "current": "2",
       "versions": {
@@ -1078,6 +1102,18 @@
         }
       }
     },
+    "tvm.profitability_index": {
+      "current": "1",
+      "versions": {
+        "1": {
+          "file": "tvm.profitability_index/v1.json",
+          "introduced_in": "unreleased",
+          "output_file": "tvm.profitability_index/v1.output.json",
+          "output_sha256": "258c23de428a7ac3bd75cb48ea231e48e7769761251fc099d1647877af2ee538",
+          "sha256": "46bdd0756cdd548a37c6ad7c0e5321ad6ec155f63d9a42d53c07f57e14d5061e"
+        }
+      }
+    },
     "tvm.xirr": {
       "current": "4",
       "versions": {
@@ -1106,6 +1142,18 @@
           "output_file": "tvm.xirr/v4.output.json",
           "output_sha256": "125a5f8f1061fbad0cd80618e8c34c45db7eaa893884ef7dd2235fb22e358236",
           "sha256": "5b18cb324b5c9a810394da2905ee8b7a2b1156313cc6d4ef888f8b1a2f8b9b22"
+        }
+      }
+    },
+    "tvm.xmirr": {
+      "current": "1",
+      "versions": {
+        "1": {
+          "file": "tvm.xmirr/v1.json",
+          "introduced_in": "unreleased",
+          "output_file": "tvm.xmirr/v1.output.json",
+          "output_sha256": "3f627fccfc33affd3a6078ac1b2a1d1c62ca42406d4342b50941ca0ef53f0cbd",
+          "sha256": "edbde01f47c5924a4de495951104653643de677dc3c0d23c85f105281fcb0b7a"
         }
       }
     },

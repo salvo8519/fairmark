@@ -1,0 +1,21 @@
+method: tvm.equivalent_annual_annuity
+description: 'Project of life 5 of the pair of AC14: its EAA equals that of its replacement chain over
+  15 periods (AC14, R12)'
+source: Independent 50-digit reference, scripts/reference_capital_budgeting.py (Python decimal, written
+  from SPEC-0016, sharing no code with the engine). EAA = NPV / AF at 50 digits; the script also prints
+  NPV(chain over 15 periods) / AF(15), equal to it (main, AC14).
+input:
+  rate: '0.10'
+  cash_flows:
+  - '-1500'
+  - '450'
+  - '450'
+  - '450'
+  - '450'
+  - '450'
+expect:
+  /npv: '205.8540462338017149846942894'
+  /annuity_factor: '3.790786769408448255521542865'
+  /life_periods: '5'
+  /equivalent_annual_annuity: '54.30377880788193477584314753'
+tolerance: '0.00000000000000000001'

@@ -1,0 +1,115 @@
+{
+  "$defs": {
+    "Date": {
+      "description": "Calendar date, ISO 8601 YYYY-MM-DD, from 1900-01-01 to 2199-12-31.",
+      "format": "date",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+      "type": "string"
+    },
+    "XmirrFlow": {
+      "description": "One date of `tvm.xmirr`, with the flows of that date netted.",
+      "properties": {
+        "amount": {
+          "description": "Net amount of the flows of the date, in currency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "date": {
+          "$ref": "#/$defs/Date",
+          "description": "Date of the flows (ISO 8601)."
+        },
+        "rate_applied": {
+          "$ref": "#/$defs/XmirrRateApplied",
+          "description": "The rate applied to the net amount."
+        },
+        "value": {
+          "description": "Present value at the earliest date of a negative net amount, or value at the latest date\nof a positive one, in currency units; 0 for a net amount of zero.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "year_fraction": {
+          "description": "Time from the earliest date, τ(D_0, D_j), in years of the day count, the exact ratio\nrounded once to 28 decimal places.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "years_to_horizon": {
+          "description": "Time from the date to the latest date, τ(D_j, D_N), in years of the day count, measured\nbetween the two dates, rounded once to 28 decimal places.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "date",
+        "amount",
+        "year_fraction",
+        "years_to_horizon",
+        "rate_applied",
+        "value"
+      ],
+      "type": "object"
+    },
+    "XmirrRateApplied": {
+      "description": "Which rate a netted flow takes.",
+      "oneOf": [
+        {
+          "const": "finance_rate",
+          "description": "A negative net amount, discounted to the earliest date at the finance rate.",
+          "type": "string"
+        },
+        {
+          "const": "reinvest_rate",
+          "description": "A positive net amount, compounded to the latest date at the reinvestment rate.",
+          "type": "string"
+        },
+        {
+          "const": "none",
+          "description": "A net amount of zero: no rate applies and its value is 0.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$id": "urn:fairmark:schema:tvm.xmirr:v1:output",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Output of `tvm.xmirr`.",
+  "properties": {
+    "flows": {
+      "description": "One entry per date, in date order, with the net amount.",
+      "items": {
+        "$ref": "#/$defs/XmirrFlow"
+      },
+      "type": "array"
+    },
+    "fv_positive_flows": {
+      "description": "Value at the latest date of the positive net amounts, at the reinvestment rate, in\ncurrency units.",
+      "pattern": "^-?\\d+(\\.\\d+)?$",
+      "type": "string"
+    },
+    "horizon_year_fraction": {
+      "description": "Time from the earliest to the latest date, τ(D_0, D_N), in years of the day count,\nrounded once to 28 decimal places; the root takes the exact ratio.",
+      "pattern": "^-?\\d+(\\.\\d+)?$",
+      "type": "string"
+    },
+    "pv_negative_flows": {
+      "description": "Present value at the earliest date of the negative net amounts, at the finance rate, in\ncurrency units.",
+      "pattern": "^-?\\d+(\\.\\d+)?$",
+      "type": "string"
+    },
+    "xmirr": {
+      "description": "Modified internal rate of return, annual decimal fraction quoted with the compounding.",
+      "pattern": "^-?\\d+(\\.\\d+)?$",
+      "type": "string"
+    }
+  },
+  "required": [
+    "xmirr",
+    "pv_negative_flows",
+    "fv_positive_flows",
+    "horizon_year_fraction",
+    "flows"
+  ],
+  "title": "XmirrOutput",
+  "type": "object",
+  "x-fairmark-method": "tvm.xmirr",
+  "x-fairmark-method-version": "1"
+}

@@ -188,6 +188,54 @@ Value at the end of n periods of a present amount and a level series of payments
 | `periods` | integer | sì |  | Number of periods, from 1 to 10000. |
 | `timing` | `ordinary` \| `due` | sì |  | `ordinary` (payments at the end of each period) or `due` (at the beginning). |
 
+## `tvm.payback`
+
+**Payback and discounted payback period** · versione del metodo 1 · stato anteprima · tool `fairmark_tvm_payback`
+
+Periods until the cumulative cash flow, or with a rate the cumulative present value, recovers the investment; linear or whole-period counting is a required choice. A series not recovered within the horizon is a result, not an error.
+
+| Input | Tipo | Obbligatorio | Default | Descrizione |
+| --- | --- | --- | --- | --- |
+| `cash_flows` | lista di decimale | sì |  | Cash flows of periods 0, 1, ..., n in currency units; the first one occurs at t = 0. The first non-zero flow is the investment, a negative amount. |
+| `interpolation` | `linear` \| `whole_period` | sì |  | How the period of recovery is counted: `linear` (the flow of the period spread evenly) or `whole_period` (the recovery at the end of the period). Required, no default. |
+| `rate` | decimale | no |  | Discount rate per period as a decimal fraction (0.10 = 10%), greater than -1, for the discounted payback. Optional: without it the discounted outputs are not computed. |
+
+## `tvm.profitability_index`
+
+**Profitability index** · versione del metodo 1 · stato anteprima · tool `fairmark_tvm_profitability_index`
+
+Present value of the flows after t = 0 divided by the initial investment at t = 0, at one rate per period, with the NPV of tvm.npv.
+
+| Input | Tipo | Obbligatorio | Default | Descrizione |
+| --- | --- | --- | --- | --- |
+| `rate` | decimale | sì |  | Discount rate per period as a decimal fraction (0.10 = 10%), greater than -1. |
+| `cash_flows` | lista di decimale | sì |  | Cash flows of periods 0, 1, ..., n in currency units, at least two; the first one, at t = 0, is the initial investment, a negative amount. Later flows of either sign. |
+
+## `tvm.equivalent_annual_annuity`
+
+**Equivalent annual annuity** · versione del metodo 1 · stato anteprima · tool `fairmark_tvm_equivalent_annual_annuity`
+
+Level payment per period, over the life of a series, whose present value equals its NPV: NPV divided by the ordinary annuity factor, to compare projects of different lives.
+
+| Input | Tipo | Obbligatorio | Default | Descrizione |
+| --- | --- | --- | --- | --- |
+| `rate` | decimale | sì |  | Discount rate per period as a decimal fraction (0.10 = 10%), greater than -1. |
+| `cash_flows` | lista di decimale | sì |  | Cash flows of periods 0, 1, ..., n in currency units, from 2 to 10001 of them; the first one occurs at t = 0. The life n is the number of flows after t = 0. |
+
+## `tvm.xmirr`
+
+**Modified internal rate of return of dated cash flows (XMIRR)** · versione del metodo 1 · stato anteprima · tool `fairmark_tvm_xmirr`
+
+MIRR of dated flows: negative flows discounted to the earliest date at a finance rate, positive flows compounded to the latest date at a reinvestment rate, with the day count and compounding of tvm.xnpv; the flows of one date are netted first.
+
+| Input | Tipo | Obbligatorio | Default | Descrizione |
+| --- | --- | --- | --- | --- |
+| `cash_flows` | lista di object | sì |  | Dated cash flows, in any order; the flows of one date are netted first. After netting, at least one positive and one negative amount. |
+| `finance_rate` | decimale | sì |  | Rate paid on the money invested, applied to the negative flows: annual decimal fraction (0.10 = 10%) quoted with `compounding`, greater than -m with m the compounding periods a year (no bound for continuous). |
+| `reinvest_rate` | decimale | sì |  | Rate earned on the positive flows reinvested to the latest date: annual decimal fraction quoted with `compounding`, greater than -m (no bound for continuous). |
+| `day_count` |  | no | `"act_365_fixed"` | Day count for the time between dates. Default: `act_365_fixed` (ECMA-376, as `tvm.xnpv`), reported. |
+| `compounding` |  | no | `"annual"` | Compounding of both rates and of the result. Default: `annual` (ECMA-376, as `tvm.xnpv`), reported. |
+
 ## `loans.instalment`
 
 **Loan instalment (constant instalment, optional balloon)** · versione del metodo 3 · stato disponibile · tool `fairmark_loans_instalment`

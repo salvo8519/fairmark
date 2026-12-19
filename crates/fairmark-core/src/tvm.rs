@@ -22,6 +22,15 @@ use crate::present_value::{self as shared, Basis, CompoundingFactor, FlowTime, T
 use crate::rates::{self, BuildingBlocks, Compounding};
 use crate::wide::{Exact, Rounded};
 
+mod capital_budgeting;
+
+pub use capital_budgeting::{
+    equivalent_annual_annuity, payback, profitability_index, xmirr, EquivalentAnnualAnnuity,
+    EquivalentAnnualAnnuityInput, EquivalentAnnualAnnuityOutput, Payback, PaybackInput,
+    PaybackInterpolation, PaybackOutput, ProfitabilityIndex, ProfitabilityIndexInput,
+    ProfitabilityIndexOutput, Xmirr, XmirrFlow, XmirrInput, XmirrOutput, XmirrRateApplied,
+};
+
 /// Absolute tolerance on the rate for the IRR solver.
 pub const IRR_TOLERANCE: Decimal = Decimal::from_parts(1, 0, 0, false, 18); // 1e-18
 /// Maximum iterations for each solver stage.
@@ -173,42 +182,76 @@ pub fn npv(input: &NpvInput) -> Result<(NpvOutput, Explain)> {
     check_npv(input)?;
     let mut ex = Explain::new("NPV = Σ CF_t / (1 + r)^t");
     ex.convention("cash_flows[0] occurs at t = 0 and is not discounted");
+    let series = discount_series(&mut ex, input.rate, &input.cash_flows)?;
+    ex.step("Net present value", "Σ present values", series.total);
+    series.blocks.report(&mut ex);
+    Ok((
+        NpvOutput {
+            npv: series.total,
+            present_values: series.present_values,
+        },
+        ex,
+    ))
+}
 
-    let mut pvs = Vec::with_capacity(input.cash_flows.len());
+/// The present values of a periodic series at one rate per period, the first flow at t = 0,
+/// and their sum in the order given: the one calculation of `tvm.npv`, which `tvm.payback`,
+/// `tvm.profitability_index` and `tvm.equivalent_annual_annuity` reuse so that their present
+/// values and their NPV are those of `tvm.npv`, digit for digit (SPEC-0016 R2, R6, R12).
+pub(crate) struct DiscountedSeries {
+    /// `CF_t / (1 + r)^t` of each flow, rounded once by the shared function.
+    pub present_values: Vec<Decimal>,
+    /// The sum of the present values, added in the order of the flows.
+    pub total: Decimal,
+    /// The building blocks used, for `explain.conventions`.
+    pub blocks: BuildingBlocks,
+}
+
+/// [`DiscountedSeries`] of `cash_flows` at `rate`, with one explain step per present value
+/// (`Present value, t = k`, the division written out, SPEC-0015 R9). A present value or the sum
+/// beyond the decimal range names the flows, then the rate (SPEC-0015 decision D27); a rate out
+/// of its domain is `FM-E003` at `/rate`.
+pub(crate) fn discount_series(
+    ex: &mut Explain,
+    rate: Decimal,
+    cash_flows: &[Decimal],
+) -> Result<DiscountedSeries> {
+    let mut present_values = Vec::with_capacity(cash_flows.len());
     let mut sum = PresentValueSum::default();
-    let mut used = BuildingBlocks::default();
-    for_each_period(input.rate, &input.cash_flows, |t, cf, factor| {
+    let mut blocks = BuildingBlocks::default();
+    for_each_period(rate, cash_flows, |t, cf, factor| {
         let time = Decimal::from(t);
-        used = used.and(shared::blocks(factor));
+        blocks = blocks.and(shared::blocks(factor));
         // The division performed, written as the formula of the method writes it.
-        // A present value or the sum beyond the decimal range names the flows, then the rate
-        // (SPEC-0015 decision D27).
         let pv = shared::present_value_over(
             cf,
             factor,
-            dated_divisor(input.rate, Compounding::Annual, &Time::Decimal(time)),
+            dated_divisor(rate, Compounding::Annual, &Time::Decimal(time)),
         )
         .map_err(error::locate_overflow(
             &format!("/cash_flows/{t}"),
             &["/rate"],
         ))?;
-        shared::step(&mut ex, format!("Present value, t = {t}"), &pv);
+        shared::step(ex, format!("Present value, t = {t}"), &pv);
         sum.add(pv.value, time, false, "npv")
             .map_err(error::locate_overflow("/cash_flows", &["/rate"]))?;
-        pvs.push(pv.value);
+        present_values.push(pv.value);
         Ok(())
     })
     .map_err(rate_field("/rate", None))?;
-    let total = sum.total;
-    ex.step("Net present value", "Σ present values", total);
-    used.report(&mut ex);
-    Ok((
-        NpvOutput {
-            npv: total,
-            present_values: pvs,
-        },
-        ex,
-    ))
+    Ok(DiscountedSeries {
+        present_values,
+        total: sum.total,
+        blocks,
+    })
+}
+
+/// `FM-E001` `length` at `/cash_flows` for a series of fewer than two flows, which `name`
+/// (`MIRR`, a profitability index, an equivalent annual annuity) needs.
+pub(crate) fn at_least_two_flows(name: &str) -> FairmarkError {
+    FairmarkError::InvalidInput(format!("{name} needs at least two cash flows"))
+        .at("/cash_flows", Reason::Length)
+        .expected(["at least two cash flows"])
 }
 
 // ---------------------------------------------------------------- IRR
@@ -1441,11 +1484,7 @@ fn check_mirr(input: &MirrInput) -> Result<()> {
     // Every input error is reported (ADR 0014 G5); the signs are checked on two flows or more.
     let mut found = Found::new();
     if cfs.len() < 2 {
-        found.push(
-            FairmarkError::InvalidInput("MIRR needs at least two cash flows".to_owned())
-                .at("/cash_flows", Reason::Length)
-                .expected(["at least two cash flows"]),
-        );
+        found.push(at_least_two_flows("MIRR"));
     } else {
         found.check(require_sign_change(cfs.iter(), false));
     }

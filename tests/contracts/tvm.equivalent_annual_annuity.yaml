@@ -1,0 +1,17 @@
+# Contract cases for tvm.equivalent_annual_annuity: extreme inputs must return a result or a
+# typed error, never a panic (MAX and MIN stand for the largest and smallest decimals);
+# conventions must appear in explain.conventions.
+method: tvm.equivalent_annual_annuity
+extreme_inputs:
+- rate: MAX
+  cash_flows: [MIN, MAX, MAX]
+- rate: '-0.9999999999999999999999999999'
+  cash_flows: [MIN, MAX, MAX, MAX]
+conventions:
+- input:
+    rate: '0.1'
+    cash_flows: ['-1000', '300', '400', '500', '200']
+  expect:
+  - cash_flows[0] occurs at t = 0
+  - payments at the end of each period
+  - '"annual" names the period of the flows'

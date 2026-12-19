@@ -1,0 +1,31 @@
+# Contract cases for tvm.xmirr: extreme inputs must return a result or a typed error,
+# never a panic (MAX and MIN stand for the largest and smallest decimals);
+# conventions must appear in explain.conventions.
+method: tvm.xmirr
+extreme_inputs:
+- cash_flows:
+  - {date: '1900-01-01', amount: MIN}
+  - {date: '1900-01-01', amount: MIN}
+  - {date: '2199-12-31', amount: MAX}
+  finance_rate: MAX
+  reinvest_rate: MAX
+  compounding: continuous
+- cash_flows:
+  - {date: '2024-01-01', amount: MIN}
+  - {date: '2024-01-02', amount: MAX}
+  finance_rate: '0.1'
+  reinvest_rate: '0.1'
+conventions:
+- input:
+    cash_flows:
+    - {date: '2024-01-01', amount: '-100'}
+    - {date: '2024-07-01', amount: '30'}
+    - {date: '2025-01-01', amount: '90'}
+    finance_rate: '0.1'
+    reinvest_rate: '0.12'
+  expect:
+  - (default, ECMA-376)
+  - flows of the same date are netted (0 dates netted)
+  - never as the difference
+  - finance rate
+  - reinvestment rate

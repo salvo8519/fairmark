@@ -1,0 +1,19 @@
+method: tvm.equivalent_annual_annuity
+description: Equivalent annual annuity of the series of AC1 at 10% per period (AC13, R12)
+source: Independent 50-digit reference, scripts/reference_capital_budgeting.py (Python decimal, written
+  from SPEC-0016, sharing no code with the engine). NPV at 50 digits; AF = sum of 1.1^-k for k = 1 to
+  4; EAA = NPV / AF. Cross-check -numpy_financial.pmt(0.1, 4, npv) within 1e-9 (python/tests/test_reference_capital_budgeting.py).
+input:
+  rate: '0.10'
+  cash_flows:
+  - '-1000'
+  - '300'
+  - '400'
+  - '500'
+  - '200'
+expect:
+  /npv: '115.5658766477699610682330442'
+  /annuity_factor: '3.169865446349293081073697152'
+  /life_periods: '4'
+  /equivalent_annual_annuity: '36.45765998707175177763413058'
+tolerance: '0.00000000000000000001'

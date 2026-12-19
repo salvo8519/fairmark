@@ -367,6 +367,49 @@ impl Warning {
 }
 
 impl NotComputed {
+    /// The entry of an output whose inputs are not all given (SPEC-0012 R5): `pointer` from
+    /// the root of the result envelope, `missing_any_of` the alternative sets of input
+    /// pointers, any one of which makes it computable.
+    pub(crate) fn missing_input(
+        pointer: impl Into<String>,
+        missing_any_of: Vec<Vec<String>>,
+    ) -> Self {
+        Self {
+            pointer: pointer.into(),
+            reason_code: ReasonCode::MissingInput,
+            reason: MISSING_INPUT_REASON.to_owned(),
+            missing_any_of,
+            permitted: Vec::new(),
+            inputs_to_change_pointers: Vec::new(),
+        }
+    }
+
+    /// The entry of an output that a given term makes not defined, for `reason`.
+    pub(crate) fn not_defined(pointer: impl Into<String>, reason: impl Into<String>) -> Self {
+        Self::without_inputs(pointer, ReasonCode::NotDefined, reason)
+    }
+
+    /// The entry of an output that no input supplies in the case given, for `reason`.
+    pub(crate) fn not_applicable(pointer: impl Into<String>, reason: impl Into<String>) -> Self {
+        Self::without_inputs(pointer, ReasonCode::NotApplicable, reason)
+    }
+
+    /// An entry that names no input: `not_defined`, `not_applicable`.
+    fn without_inputs(
+        pointer: impl Into<String>,
+        reason_code: ReasonCode,
+        reason: impl Into<String>,
+    ) -> Self {
+        Self {
+            pointer: pointer.into(),
+            reason_code,
+            reason: reason.into(),
+            missing_any_of: Vec::new(),
+            permitted: Vec::new(),
+            inputs_to_change_pointers: Vec::new(),
+        }
+    }
+
     /// The entry of an output whose value exceeds the decimal range (SPEC-0015 R14, decisions
     /// D1, D2, D6 and D22): `pointer` from the root of the result envelope, `reason` naming
     /// the limit, and the inputs given whose change can bring the value into the range, from

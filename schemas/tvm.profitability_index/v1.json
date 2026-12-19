@@ -1,0 +1,36 @@
+{
+  "$id": "urn:fairmark:schema:tvm.profitability_index:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Input of `tvm.profitability_index`.",
+  "properties": {
+    "cash_flows": {
+      "description": "Cash flows of periods 0, 1, ..., n in currency units, at least two; the first one, at\nt = 0, is the initial investment, a negative amount. Later flows of either sign.",
+      "items": {
+        "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+        "type": [
+          "string",
+          "number"
+        ]
+      },
+      "type": "array",
+      "x-fairmark-unit": "amount"
+    },
+    "rate": {
+      "description": "Discount rate per period as a decimal fraction (0.10 = 10%), greater than -1.",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+      "type": [
+        "string",
+        "number"
+      ]
+    }
+  },
+  "required": [
+    "rate",
+    "cash_flows"
+  ],
+  "title": "ProfitabilityIndexInput",
+  "type": "object",
+  "x-fairmark-method": "tvm.profitability_index",
+  "x-fairmark-method-version": "1"
+}

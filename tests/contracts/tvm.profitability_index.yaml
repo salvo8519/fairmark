@@ -1,0 +1,16 @@
+# Contract cases for tvm.profitability_index: extreme inputs must return a result or a typed
+# error, never a panic (MAX and MIN stand for the largest and smallest decimals);
+# conventions must appear in explain.conventions.
+method: tvm.profitability_index
+extreme_inputs:
+- rate: MAX
+  cash_flows: [MIN, MAX, MAX]
+- rate: '-0.9999999999999999999999999999'
+  cash_flows: ['-0.0000000000000000000000000001', MAX, MAX]
+conventions:
+- input:
+    rate: '0.1'
+    cash_flows: ['-1000', '800', '-200', '700']
+  expect:
+  - cash_flows[0] occurs at t = 0
+  - later outflows enter the numerator with their sign

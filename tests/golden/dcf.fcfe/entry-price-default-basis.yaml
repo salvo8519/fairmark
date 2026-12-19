@@ -1,0 +1,30 @@
+method: dcf.fcfe
+description: 'dcf.fcfe with an entry price and no basis: the basis is equity, a documented default (AC18,
+  R17)'
+source: 'Independent 50-digit reference, scripts/reference_capital_budgeting.py (Python decimal, written
+  from SPEC-0016, sharing no code with the engine). The DCF of scripts/reference_dcf.py; the flows of
+  R15 written from its outputs: at t = 0 -price + (value compared - value of the discounted flows), each
+  FCFF at its discounting time, the terminal value at its discounting time as a fixed inflow; the IRR
+  by bisection at 50 digits. Flows -300 + 0, 80, 85, 92, 96, 101 (no terminal value), discounted at the
+  cost of equity.'
+input:
+  stages:
+  - flows:
+    - '80'
+    - '85'
+    - '92'
+    - '96'
+    - '101'
+  cost_of_equity: '0.11'
+  entry_price: '300'
+expect:
+  /equity_value: '331.5063436293386358745975366'
+  /acquisition/entry_price: '300'
+  /acquisition/value_compared: '331.5063436293386358745975366'
+  /acquisition/npv: '31.50634362933863587459753661'
+  /acquisition/irr: '0.149232995994424103878374658'
+  /acquisition/basis: equity
+tolerance: '0.00000000000000001'
+expect_defaults:
+  /entry_price_basis:
+    /value: equity

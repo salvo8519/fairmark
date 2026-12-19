@@ -1,0 +1,22 @@
+method: tvm.payback
+description: A cumulative cash flow of exactly zero at period 3 gives 3 under linear interpolation (AC2,
+  R1)
+source: 'Independent 50-digit reference, scripts/reference_capital_budgeting.py (Python decimal, written
+  from SPEC-0016, sharing no code with the engine). Arithmetic written out: cumulative -1000, -700, -400,
+  0, 100; C_3 = 0, so (3 - 1) + 400 / 400 = 3.'
+input:
+  cash_flows:
+  - '-1000'
+  - '300'
+  - '300'
+  - '400'
+  - '100'
+  interpolation: linear
+expect:
+  /cumulative_cash_flows/0: '-1000'
+  /cumulative_cash_flows/1: '-700'
+  /cumulative_cash_flows/2: '-400'
+  /cumulative_cash_flows/3: '0'
+  /cumulative_cash_flows/4: '100'
+  /payback_period: '3'
+tolerance: '0'

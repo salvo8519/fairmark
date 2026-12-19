@@ -1,0 +1,19 @@
+method: tvm.equivalent_annual_annuity
+description: At a rate of zero the annuity factor is the life and the EAA is NPV / n (AC13, R12)
+source: 'Independent 50-digit reference, scripts/reference_capital_budgeting.py (Python decimal, written
+  from SPEC-0016, sharing no code with the engine). Arithmetic written out: NPV = -1000 + 300 + 400 +
+  500 + 200 = 400; AF = 4; EAA = 100.'
+input:
+  rate: '0'
+  cash_flows:
+  - '-1000'
+  - '300'
+  - '400'
+  - '500'
+  - '200'
+expect:
+  /npv: '400'
+  /annuity_factor: '4'
+  /life_periods: '4'
+  /equivalent_annual_annuity: '100'
+tolerance: '0'

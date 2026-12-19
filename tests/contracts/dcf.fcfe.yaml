@@ -109,3 +109,12 @@ conventions:
   expect:
   - 'terminal technique: tv.exit_multiple version 2 on the equity basis'
   - 'warning FM-W009: tv.exit_multiple is a price at the horizon N'
+- input:
+    stages: [{periods: 3, projection: given, flows: ['100', '110', '120']}]
+    cost_of_equity: '0.11'
+    terminal: {tv.gordon: {growth: '0.02', first_flow: last_flow_grown}}
+    entry_price: '1000'
+  expect:
+  - 'entry price: 1000, compared with the equity value (basis equity, default)'
+  - the terminal value enters as a fixed inflow
+  - analysis.goal_seek on /cost_of_equity
