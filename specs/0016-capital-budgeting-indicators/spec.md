@@ -385,9 +385,9 @@ itself (ADR 0014 G10.2), because each needs the flows the user gives.
   `meta.defaults_applied`; `dcf.fcfe` with `enterprise`: `FM-E019` at `/entry_price_basis`.
 - **AC19** (R18) — `entry_price` 0 and −5 return `FM-E001` `range`; `entry_price_basis` alone
   returns `FM-E001` `requires`.
-- **AC20** (R19) — `schemas/index.json` shows version 1 of the four new methods and no new
-  version of `dcf.fcff` or `dcf.fcfe`; `scripts/schema_snapshots.py --diff-against` the base
-  branch reports the DCF changes as additive; every existing golden case of `dcf.fcff` and
+- **AC20** (R19) — `schemas/<method>/history.json` (ADR 0020) shows version 1 of each of the
+  four new methods, and those of `dcf.fcff` and `dcf.fcfe` show no new version;
+  `scripts/schema_snapshots.py --diff-against` the base branch reports the DCF changes as additive; every existing golden case of `dcf.fcff` and
   `dcf.fcfe` passes unchanged.
 - **AC21** (R20) — The review checklist and a unit test per method show that every present
   value, compounded value, power, root and logarithm of this spec is a call to the shared
