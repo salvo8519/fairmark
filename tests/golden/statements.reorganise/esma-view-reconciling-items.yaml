@@ -1,0 +1,106 @@
+method: statements.reorganise
+description: 'AC21, R30, R32, R36: B.III of 150000 treated financial_asset, operating cash of 40000 and
+  hedging derivative assets of 5000 within C.III: functional total 490000 with the hedging derivative
+  assets as their own component; ESMA C 55000, M 605000; reconciliation -40000, +150000, +5000'
+source: scripts/reference_statements.py (Python decimal, 50 digits, local context), extended for amendment
+  H from R25 to R36 and Appendix D of specs/0005-statements-reclassification/spec.md before the engine
+  code of the amendment existed, and agreeing with the figures re-derived by hand in its acceptance criteria
+  AC20 to AC23 and AC26; reference and engine change by the same author (2026-12-19), so the independent
+  check of these values is the next numerical audit of main.
+input:
+  years:
+  - label: '2024'
+    statutory:
+      balance_sheet:
+        financial_fixed_assets: '150000'
+        current_financial_assets: '60000'
+        cash: '240000'
+        payables:
+          financial_debt:
+            total: '900000'
+            beyond_one_year: '550000'
+          shareholder_loans:
+            total: '0'
+        hedging_derivative_assets_within_current_financial_assets: '5000'
+    date: '2024-12-31'
+  net_financial_position_views:
+  - esma
+  adjustments:
+  - kind: operating_cash
+    label: Cash for operations
+    reason: Stated in the notes to the accounts
+    date: '2024-12-31'
+    amount: '40000'
+  treatments:
+    financial_fixed_assets: financial_asset
+expect:
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/cash: '240000'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/cash_equivalents: '0'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/other_current_financial_assets: '55000'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/liquidity: '295000'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/current_financial_indebtedness: '350000'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/net_current_financial_indebtedness: '55000'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/non_current_financial_debt_and_debt_instruments: '550000'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/non_current_trade_and_other_payables: '0'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/non_current_financial_indebtedness: '550000'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/total_financial_indebtedness: '605000'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/not_separable/0/esma_lines/0: E
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/not_separable/0/esma_lines/1: F
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/not_separable/0/reported_in: current_financial_indebtedness
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/not_separable/0/reason: the statutory
+    payables D.4 and D.5 do not separate the current portion of non-current debt (F) from current financial
+    debt (E)
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/not_separable/1/esma_lines/0: I
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/not_separable/1/esma_lines/1: J
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/not_separable/1/reported_in: non_current_financial_debt_and_debt_instruments
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/not_separable/1/reason: 'bonds (D.1,
+    D.2) are within financial_debt with bank and other loans (D.4, D.5): debt instruments (J) are not
+    separable from non-current financial debt (I)'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/reconciliation/start: '490000'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/reconciliation/lines/0/label: 'Cash
+    for operations: operating cash, in ESMA line A'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/reconciliation/lines/0/source_pointer: /adjustments/0/amount
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/reconciliation/lines/0/amount: '-40000'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/reconciliation/lines/1/label: Financial
+    fixed assets (B.III), outside the ESMA table
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/reconciliation/lines/1/source_pointer: /years/0/statutory/balance_sheet/financial_fixed_assets
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/reconciliation/lines/1/amount: '150000'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/reconciliation/lines/2/label: Hedging
+    derivative assets within C.III, outside ESMA line C
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/reconciliation/lines/2/source_pointer: /years/0/statutory/balance_sheet/hedging_derivative_assets_within_current_financial_assets
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/reconciliation/lines/2/amount: '5000'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/reconciliation/end: '605000'
+  /years/0/balance_sheet/sources/net_financial_position/total: '490000'
+  /years/0/balance_sheet/sources/net_financial_position/current: '90000'
+  /years/0/balance_sheet/sources/net_financial_position/non_current: '400000'
+  /years/0/balance_sheet/sources/net_financial_position/composition/0/label: Financial debt (D)
+  /years/0/balance_sheet/sources/net_financial_position/composition/0/source_pointer: /years/0/statutory/balance_sheet/payables/financial_debt
+  /years/0/balance_sheet/sources/net_financial_position/composition/0/amount: '900000'
+  /years/0/balance_sheet/sources/net_financial_position/composition/0/current: '350000'
+  /years/0/balance_sheet/sources/net_financial_position/composition/0/non_current: '550000'
+  /years/0/balance_sheet/sources/net_financial_position/composition/1/label: Cash (C.IV)
+  /years/0/balance_sheet/sources/net_financial_position/composition/1/source_pointer: /years/0/statutory/balance_sheet/cash
+  /years/0/balance_sheet/sources/net_financial_position/composition/1/amount: '-200000'
+  /years/0/balance_sheet/sources/net_financial_position/composition/1/current: '-200000'
+  /years/0/balance_sheet/sources/net_financial_position/composition/1/non_current: '0'
+  /years/0/balance_sheet/sources/net_financial_position/composition/2/label: Current financial assets
+    (C.III)
+  /years/0/balance_sheet/sources/net_financial_position/composition/2/source_pointer: /years/0/statutory/balance_sheet/current_financial_assets
+  /years/0/balance_sheet/sources/net_financial_position/composition/2/amount: '-55000'
+  /years/0/balance_sheet/sources/net_financial_position/composition/2/current: '-55000'
+  /years/0/balance_sheet/sources/net_financial_position/composition/2/non_current: '0'
+  /years/0/balance_sheet/sources/net_financial_position/composition/3/label: Hedging derivative assets
+    within C.III
+  /years/0/balance_sheet/sources/net_financial_position/composition/3/source_pointer: /years/0/statutory/balance_sheet/hedging_derivative_assets_within_current_financial_assets
+  /years/0/balance_sheet/sources/net_financial_position/composition/3/amount: '-5000'
+  /years/0/balance_sheet/sources/net_financial_position/composition/3/current: '-5000'
+  /years/0/balance_sheet/sources/net_financial_position/composition/3/non_current: '0'
+  /years/0/balance_sheet/sources/net_financial_position/composition/4/label: Financial fixed assets (B.III)
+  /years/0/balance_sheet/sources/net_financial_position/composition/4/source_pointer: /years/0/statutory/balance_sheet/financial_fixed_assets
+  /years/0/balance_sheet/sources/net_financial_position/composition/4/amount: '-150000'
+  /years/0/balance_sheet/sources/net_financial_position/composition/4/current: '0'
+  /years/0/balance_sheet/sources/net_financial_position/composition/4/non_current: '-150000'
+tolerance: '0'
+expect_checks:
+  /value/years/0 hedging_derivative_assets_within_current_financial_assets:
+    /status: reconciled

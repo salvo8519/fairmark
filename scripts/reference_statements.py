@@ -1627,7 +1627,7 @@ def esma_view(
     for mv in of("operating_cash"):
         items.append(
             (
-                f"{mv.label} (operating cash, in ESMA line A)",
+                f"{mv.label}: operating cash, in ESMA line A",
                 f"/adjustments/{mv.index}/amounts/{i}",
                 total((-1, mv.amount)),
             )
@@ -1636,7 +1636,7 @@ def esma_view(
         if s.dest == "financial_asset":
             items.append(
                 (
-                    f"{s.label} (financial fixed assets, outside the ESMA table)",
+                    f"{s.label}, outside the ESMA table",
                     f"{base}/financial_fixed_assets",
                     s.amount,
                 )
@@ -1644,7 +1644,7 @@ def esma_view(
     for mv in of("financial_receivable", "beyond_one_year"):
         items.append(
             (
-                f"{mv.label} (non-current financial receivable, outside the ESMA table)",
+                f"{mv.label}: non-current financial receivable, outside the ESMA table",
                 f"/adjustments/{mv.index}/amounts/{i}",
                 mv.amount,
             )
@@ -1652,7 +1652,7 @@ def esma_view(
     if f.hedging is not None:
         items.append(
             (
-                "Hedging derivative assets within C.III (outside ESMA line C)",
+                "Hedging derivative assets within C.III, outside ESMA line C",
                 f"{base}/{HEDGING}",
                 f.hedging,
             )

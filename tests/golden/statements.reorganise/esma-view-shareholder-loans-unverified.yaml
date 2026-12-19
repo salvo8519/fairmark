@@ -1,0 +1,84 @@
+method: statements.reorganise
+description: 'AC22, R30: shareholder loans of 100000 treated financial_debt, whose ESMA placement is not
+  verified: A to D and the functional total 700000 are computed; G, H, I + J, L, M and the reconciliation
+  are not applicable, with the reason naming shareholder loans'
+source: scripts/reference_statements.py (Python decimal, 50 digits, local context), extended for amendment
+  H from R25 to R36 and Appendix D of specs/0005-statements-reclassification/spec.md before the engine
+  code of the amendment existed, and agreeing with the figures re-derived by hand in its acceptance criteria
+  AC20 to AC23 and AC26; the reasons and pointers of the outputs not computed are those named by R30 and
+  R31; reference and engine change by the same author (2026-12-19), so the independent check of these
+  values is the next numerical audit of main.
+input:
+  years:
+  - label: '2024'
+    statutory:
+      balance_sheet:
+        financial_fixed_assets: '0'
+        current_financial_assets: '60000'
+        cash: '240000'
+        payables:
+          financial_debt:
+            total: '900000'
+            beyond_one_year: '550000'
+          shareholder_loans:
+            total: '100000'
+            beyond_one_year: '50000'
+    date: '2024-12-31'
+  net_financial_position_views:
+  - esma
+  adjustments: []
+  treatments:
+    shareholder_loans: financial_debt
+expect:
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/cash: '240000'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/cash_equivalents: '0'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/other_current_financial_assets: '60000'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/liquidity: '300000'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/current_financial_indebtedness: 'null'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/net_current_financial_indebtedness: 'null'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/non_current_financial_debt_and_debt_instruments: 'null'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/non_current_trade_and_other_payables: '0'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/non_current_financial_indebtedness: 'null'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/total_financial_indebtedness: 'null'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/not_separable/0/esma_lines/0: E
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/not_separable/0/esma_lines/1: F
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/not_separable/0/reported_in: current_financial_indebtedness
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/not_separable/0/reason: the statutory
+    payables D.4 and D.5 do not separate the current portion of non-current debt (F) from current financial
+    debt (E)
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/not_separable/1/esma_lines/0: I
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/not_separable/1/esma_lines/1: J
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/not_separable/1/reported_in: non_current_financial_debt_and_debt_instruments
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/not_separable/1/reason: 'bonds (D.1,
+    D.2) are within financial_debt with bank and other loans (D.4, D.5): debt instruments (J) are not
+    separable from non-current financial debt (I)'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/reconciliation: 'null'
+  /years/0/balance_sheet/sources/net_financial_position/total: '700000'
+  /years/0/balance_sheet/sources/net_financial_position/current: '100000'
+  /years/0/balance_sheet/sources/net_financial_position/non_current: '600000'
+tolerance: '0'
+expect_not_computed:
+  /value/years/0/balance_sheet/sources/net_financial_position/esma_view/current_financial_indebtedness:
+    /reason_code: not_applicable
+    /missing_any_of#count: '0'
+    /reason: placement of shareholder loans in the ESMA table not verified
+  /value/years/0/balance_sheet/sources/net_financial_position/esma_view/net_current_financial_indebtedness:
+    /reason_code: not_applicable
+    /missing_any_of#count: '0'
+    /reason: placement of shareholder loans in the ESMA table not verified
+  /value/years/0/balance_sheet/sources/net_financial_position/esma_view/non_current_financial_debt_and_debt_instruments:
+    /reason_code: not_applicable
+    /missing_any_of#count: '0'
+    /reason: placement of shareholder loans in the ESMA table not verified
+  /value/years/0/balance_sheet/sources/net_financial_position/esma_view/non_current_financial_indebtedness:
+    /reason_code: not_applicable
+    /missing_any_of#count: '0'
+    /reason: placement of shareholder loans in the ESMA table not verified
+  /value/years/0/balance_sheet/sources/net_financial_position/esma_view/total_financial_indebtedness:
+    /reason_code: not_applicable
+    /missing_any_of#count: '0'
+    /reason: placement of shareholder loans in the ESMA table not verified
+  /value/years/0/balance_sheet/sources/net_financial_position/esma_view/reconciliation:
+    /reason_code: not_applicable
+    /missing_any_of#count: '0'
+    /reason: placement of shareholder loans in the ESMA table not verified

@@ -1,0 +1,36 @@
+method: statements.reorganise
+description: 'AC22, R31: a reclassified year with the ESMA view requested: esma_view is null and not applicable,
+  as the composition is'
+source: scripts/reference_statements.py (Python decimal, 50 digits, local context), extended for amendment
+  H from R25 to R36 and Appendix D of specs/0005-statements-reclassification/spec.md before the engine
+  code of the amendment existed, and agreeing with the figures re-derived by hand in its acceptance criteria
+  AC20 to AC23 and AC26; the reasons and pointers of the outputs not computed are those named by R30 and
+  R31; reference and engine change by the same author (2026-12-19), so the independent check of these
+  values is the next numerical audit of main.
+input:
+  years:
+  - label: '2024'
+    reclassified:
+      balance_sheet:
+        operating_fixed_assets: '1000'
+        operating_working_capital:
+          total: '200'
+        operating_provisions: '0'
+        net_financial_position:
+          total: '400'
+        equity: '800'
+    date: '2024-12-31'
+  net_financial_position_views:
+  - esma
+  adjustments: []
+expect:
+  /years/0/balance_sheet/sources/net_financial_position/esma_view: 'null'
+  /years/0/balance_sheet/sources/net_financial_position/total: '400'
+tolerance: '0'
+expect_not_computed:
+  /value/years/0/balance_sheet/sources/net_financial_position/esma_view:
+    /reason_code: not_applicable
+    /missing_any_of#count: '0'
+  /value/years/0/balance_sheet/sources/net_financial_position/composition:
+    /reason_code: not_applicable
+    /missing_any_of#count: '0'
