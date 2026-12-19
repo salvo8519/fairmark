@@ -46,7 +46,7 @@ full `just check` is the condition of T13. Commits cite the requirement ids, for
       stops the task and goes to the maintainer); then the method in `capital_budgeting.rs`
       with `tvm::time_axis`, the netting steps of R8a, `τ(D_j, D_N)` of R9, the registry line,
       `uv run just generate`. Done: T3 and its part of T5 pass.
-- [ ] T8 Entry price: `crates/fairmark-core/src/dcf/acquisition.rs` (input fields, output type,
+- [x] T8 Entry price: `crates/fairmark-core/src/dcf/acquisition.rs` (input fields, output type,
       checks of R17 and R18, flows of R15, IRR through `tvm::solve_rate`, `not_defined` and
       `choice_required` entries, the convention line naming `analysis.goal_seek`), the two
       optional fields and the `acquisition` output in `fcff.rs` and `fcfe.rs`, the times and
@@ -54,25 +54,25 @@ full `just check` is the condition of T13. Commits cite the requirement ids, for
       `scripts/schema_snapshots.py --diff-against` the base reports additive changes only and
       no version moves (AC20). Done: T4 and its part of T5 pass; every existing DCF golden case
       passes unchanged.
-- [ ] T9 Code catalogue and error reference: method lists of `FM-E001`, `FM-E002`, `FM-E003`,
+- [x] T9 Code catalogue and error reference: method lists of `FM-E001`, `FM-E002`, `FM-E003`,
       `FM-E006`, `FM-E008`, `FM-E009`, `FM-E019` in `codes.rs`; the meaning of `FM-E006`
       restated for `tvm.payback`; `docs/en/reference/errors.md` regenerated
       (`scripts/codes_reference.py`) and its prose updated for the located `FM-E008` of the new
       methods. Done: `codes_coverage.rs` and `scripts/codes_reference.py --check` pass.
 
 ## Adapters and docs
-- [ ] T10 [P] Python helpers `payback`, `profitability_index`, `xmirr`,
+- [x] T10 [P] Python helpers `payback`, `profitability_index`, `xmirr`,
       `equivalent_annual_annuity` in `python/fairmark/tvm.py`, `entry_price` and
       `entry_price_basis` in `python/fairmark/dcf.py`, with docstrings and `Decimal` or strings
       for every amount and rate; Python tests.
-- [ ] T11 [P] English documentation (`docs-writer`): the four methodology pages, the section
+- [x] T11 [P] English documentation (`docs-writer`): the four methodology pages, the section
       "Entry price and the return of an acquisition" in `dcf-fcff.md` and `dcf-fcfe.md`, the
       navigation in `zensical.toml` and `docs/en/methods/index.md`, `skills/fairmark/SKILL.md`
       if it lists methods, the terms of the spec in `i18n/glossary.yaml`, the entry `"0016"` in
       `specs/method-evidence.yaml` (four methods, `numerical_audit: T15`, `code_review: T14`),
       the release note fragment `changes/222.feature.md`. Done: `scripts/docs_sync.py coverage`
       and `impact` pass, `uv run just docs` builds.
-- [ ] T12 Italian edition (`translator`): the four pages, the DCF sections, the index, the
+- [x] T12 Italian edition (`translator`): the four pages, the DCF sections, the index, the
       fragment `changes/it/222.feature.md`, with `i18n/glossary.yaml`. Done:
       `uv run just i18n` reports nothing stale or missing.
 
