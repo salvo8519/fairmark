@@ -62,4 +62,5 @@ lanes:
       - "scripts/reference_*.py"
       - "Cargo.toml"
       - "Cargo.lock"
-    generates: [registry]
+    # Was `generates: [registry]`: that group no longer exists since ADR 0020 (#335).
+    generates: []

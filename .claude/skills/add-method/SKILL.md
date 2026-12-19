@@ -20,9 +20,13 @@ description: End-to-end checklist for adding a valuation method to the Fairmark 
 4. Registry (`registry.rs`): add one line, `<theme>::<Name>`, to the `registry!` list, in its
    theme group. Contract cases: `tests/contracts/<id>.yaml` with at least one extreme input and
    one conventions case (`crates/fairmark-core/tests/contracts.rs` fails without them).
-5. `uv run just generate`: writes `schemas/<id>/v<N>.json`, `v<N>.output.json` and
-   `schemas/<id>/history.json` (`introduced_in: unreleased` until the next release), and
-   nothing else that another method shares (ADR 0020). The methods reference is built with the
+5. Tool examples: `tests/tool_examples/<id>.yaml` names the golden case of the minimal input
+   example (`minimal: <case>`) and, when a larger input shows more fields, of the maximal one
+   (`maximal: <case>`).
+   `uv run just generate`: writes `schemas/<id>/v<N>.json`, `v<N>.output.json`,
+   `schemas/<id>/history.json` (`introduced_in: unreleased` until the next release) and
+   `python/fairmark/tool_examples/<id>.json`, and nothing else that another method shares
+   (ADR 0020). The methods reference is built with the
    site: check it with `uv run just docs` (`uv run just docs-serve` to read it), not in the
    diff. Read the history from code only through `schema_history()` of
    `scripts/schema_snapshots.py`; by hand, read `schemas/<id>/history.json`. Never edit an

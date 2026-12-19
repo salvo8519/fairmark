@@ -239,6 +239,16 @@ the dependency policy.
   records of their time and are not rewritten. The name means the schema history.
 - No constitution principle changes. No dependency is added.
 
+## Amendment
+
+- 2026-12-19 (orchestrator, under the maintainer's criteria): the choice of the tool examples
+  of each method lives in `tests/tool_examples/<method>.yaml`, not in
+  `tests/golden/<method>/tool_examples.yaml` as decision 6 and ADR 0017 decision 7 have it.
+  Every `*.yaml` below `tests/golden/` is read as a golden case (the Rust runner, the Python
+  tests, the reference oracles), so the file would be taken for one. `choices()` of
+  `scripts/tool_examples.py` is its one reader; the package ships
+  `python/fairmark/tool_examples/<method>.json` as decided.
+
 ## Follow-up work
 
 Tasks for `roadmap/roadmap.yaml`, all under #335 unless the maintainer splits them:

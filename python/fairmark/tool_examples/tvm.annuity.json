@@ -1,0 +1,21 @@
+{
+  "minimal": {
+    "source": "tests/golden/tvm.annuity/ordinary.yaml",
+    "input": {
+      "payment": "1000",
+      "rate": "0.05",
+      "periods": 10,
+      "timing": "ordinary"
+    }
+  },
+  "maximal": {
+    "source": "tests/golden/tvm.annuity/growing.yaml",
+    "input": {
+      "payment": "1000",
+      "rate": "0.08",
+      "growth": "0.03",
+      "periods": 20,
+      "timing": "ordinary"
+    }
+  }
+}

@@ -4,7 +4,7 @@ description: Come Fairmark viene costruito da agenti AI e da un maintainer — r
   memoria, corsie degli sprint e i controlli deterministici che fanno rispettare ogni
   regola.
 source: project/agentic-development.md
-source_hash: 53842121ae6a
+source_hash: 6e1dde71c7c3
 ---
 # Sviluppo agentico
 
@@ -120,12 +120,12 @@ worktree git ([sprints/README.md](https://github.com/salvo8519/fairmark/blob/mai
 Le corsie non devono toccare gli stessi file, e questo viene verificato, non dato per scontato:
 
 - ogni corsia dichiara `paths`, i pattern glob dei file che può modificare;
-- gli snapshot degli schemi e il loro storico sono per metodo (`schemas/<metodo>/`, ADR 0020) e
-  il riferimento dei metodi è generato con il sito, quindi corsie che aggiungono metodi diversi
-  lavorano in parallelo, ciascuna con le proprie cartelle di schemi in `paths`;
-- ogni gruppo di file generati ancora condiviso da tutti i metodi (`registry`: gli esempi dei
-  tool; `agents`: la copia `.claude/`) appartiene al massimo a una corsia, che lo indica in
-  `generates`;
+- gli snapshot degli schemi, il loro storico e gli esempi dei tool sono per metodo
+  (`schemas/<metodo>/`, `tests/tool_examples/<metodo>.yaml`, ADR 0020) e il riferimento dei
+  metodi è generato con il sito, quindi corsie che aggiungono metodi diversi lavorano in
+  parallelo, ciascuna con i propri file in `paths`;
+- l'unico gruppo di file generati ancora condiviso (`agents`: la copia `.claude/`) appartiene
+  al massimo a una corsia, che lo indica in `generates`;
 - `scripts/sprint.py validate` rifiuta le corsie sovrapposte, indicando le corsie e un percorso
   di esempio;
 - su una pull request di sprint, la CI esegue `scripts/sprint.py check-diff` e fallisce se un

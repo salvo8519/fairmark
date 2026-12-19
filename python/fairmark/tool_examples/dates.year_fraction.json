@@ -1,0 +1,10 @@
+{
+  "minimal": {
+    "source": "tests/golden/dates.year_fraction/act-360.yaml",
+    "input": {
+      "start": "2024-01-15",
+      "end": "2024-07-15",
+      "day_count": "act_360"
+    }
+  }
+}

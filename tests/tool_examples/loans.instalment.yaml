@@ -1,0 +1,4 @@
+# The golden cases of tests/golden/loans.instalment/ whose inputs are the tool examples of the method
+# (scripts/tool_examples.py). maximal is omitted when no larger input shows more fields.
+minimal: periodic-rate-form
+maximal: balloon-arrears

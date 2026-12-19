@@ -197,8 +197,10 @@ Install [`uv`](https://docs.astral.sh/uv/) and Rust stable. `just` is installed 
 2. `crates/fairmark-core/src/<theme>.rs`: input/output types and a unit type implementing the
    `Method` trait (ADR 0009).
 3. Add one line to the registry list in `registry.rs`.
-4. `uv run just generate` → writes `schemas/<method>/v<N>.json`, `v<N>.output.json` and
-   `schemas/<method>/history.json`, and nothing else that another method shares (ADR 0020).
+4. `tests/tool_examples/<method>.yaml` names the golden cases of its tool examples;
+   `uv run just generate` → writes `schemas/<method>/v<N>.json`, `v<N>.output.json`,
+   `schemas/<method>/history.json` and `python/fairmark/tool_examples/<method>.json`, and
+   nothing else that another method shares (ADR 0020).
    The methods reference is built with the site: check it with `uv run just docs`. A breaking
    input or output change needs a new method version.
 5. Python helper in `python/fairmark/<area>.py`; methodology page in `docs/en/methods/`.

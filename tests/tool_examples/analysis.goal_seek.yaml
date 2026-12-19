@@ -1,0 +1,4 @@
+# The golden cases of tests/golden/analysis.goal_seek/ whose inputs are the tool examples of the method
+# (scripts/tool_examples.py). maximal is omitted when no larger input shows more fields.
+minimal: irr-via-npv
+maximal: dcf-implied-discount-rate

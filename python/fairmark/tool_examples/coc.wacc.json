@@ -1,0 +1,20 @@
+{
+  "minimal": {
+    "source": "tests/golden/coc.wacc/target-debt-weight.yaml",
+    "input": {
+      "cost_of_equity": "0.10",
+      "pre_tax_cost_of_debt": "0.06",
+      "tax_rate": "0.25",
+      "debt_weight": "0.3"
+    }
+  },
+  "maximal": {
+    "source": "tests/golden/coc.wacc/target-debt-to-equity.yaml",
+    "input": {
+      "cost_of_equity": "0.0852",
+      "pre_tax_cost_of_debt": "0.055",
+      "tax_rate": "0.24",
+      "debt_to_equity": "0.5"
+    }
+  }
+}

@@ -41,10 +41,11 @@ lanes:
       - "tests/contracts/"
       - "tests/mutants/"
       - "sprints/S02.yaml"
-      # Schema snapshots and their history are per method since ADR 0020 (#335), no longer
-      # artifacts of the registry group.
+      # Schema snapshots, their history and the tool examples are per method since ADR 0020
+      # (#335); the registry group of generated artifacts no longer exists.
       - "schemas/"
-    generates: [registry]
+      - "tests/tool_examples/"
+    generates: []
   # Distribution lane: Fairmark for analysts without an IDE, both approved on 2026-11-08.
   # Verify the current packaging formats on the official documentation before starting.
   - name: distribution

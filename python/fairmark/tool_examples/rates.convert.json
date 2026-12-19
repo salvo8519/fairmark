@@ -1,0 +1,10 @@
+{
+  "minimal": {
+    "source": "tests/golden/rates.convert/monthly-to-annual.yaml",
+    "input": {
+      "rate": "0.12",
+      "from": "monthly",
+      "to": "annual"
+    }
+  }
+}

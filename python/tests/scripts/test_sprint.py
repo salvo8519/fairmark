@@ -30,8 +30,8 @@ status: active
 lanes:
   - name: core
     issues: [12, 13]
-    paths: ["crates/", "python/tests/test_core_*.py"]
-    generates: [registry]
+    paths: ["crates/", "python/tests/test_core_*.py", ".agents/"]
+    generates: [agents]
   - name: docs
     issues: [40]
     paths: ["docs/en/guides/", "docs/it/guides/"]
@@ -315,7 +315,7 @@ def test_disjoint_patterns_have_no_overlap(a: str, b: str) -> None:
 
 def test_disjoint_lanes_are_valid() -> None:
     plan = lanes(
-        ("process", ["scripts/sprint.py", "sprints/"], []), ("core", ["crates/"], ["registry"])
+        ("process", ["scripts/sprint.py", "sprints/"], []), ("core", ["crates/"], ["agents"])
     )
     assert sp.validate_paths(plan) == []
 
@@ -333,16 +333,11 @@ def test_overlapping_lanes_are_rejected_with_an_example() -> None:
     assert error.startswith("lanes a and b overlap: 'scripts/' and 'scripts/*.py' both cover")
 
 
-def test_two_generating_lanes_are_rejected() -> None:
-    plan = lanes(("a", ["crates/"], ["registry"]), ("b", ["python/fairmark/"], ["registry"]))
-    assert "only one lane may generate the registry artifacts" in sp.validate_paths(plan)[0]
-
-
 def test_a_lane_that_does_not_generate_cannot_cover_generated_artifacts() -> None:
-    plan = lanes(("adapters", ["python/"], []))
+    plan = lanes(("process", [".claude/"], []))
     errors = sp.validate_paths(plan)
-    assert any("generated artifact 'python/fairmark/tool_examples.json'" in e for e in errors)
-    assert sp.validate_paths(lanes(("adapters", ["python/"], ["registry"]))) == []
+    assert any("generated artifact '.claude/" in e for e in errors)
+    assert sp.validate_paths(lanes(("process", [".claude/"], ["agents"]))) == []
 
 
 def test_schemas_and_the_methods_pages_belong_to_the_lanes_of_their_methods() -> None:
@@ -351,9 +346,15 @@ def test_schemas_and_the_methods_pages_belong_to_the_lanes_of_their_methods() ->
     plan = lanes(
         ("rates", ["crates/fairmark-core/src/rates.rs", "schemas/rates.*/"], []),
         ("loans", ["crates/fairmark-core/src/loans.rs", "schemas/loans.*/"], []),
-        ("docs", ["docs/", "README.md", "README.it.md"], []),
+        (
+            "adapters",
+            ["python/", "tests/tool_examples/", "docs/", "README.md", "README.it.md"],
+            [],
+        ),
+        ("process", [".agents/", ".claude/"], ["agents"]),
     )
     assert sp.validate_paths(plan) == []
+    assert set(sp.GENERATED_GROUPS) == {"agents"}
 
 
 def test_the_sprint_template_is_valid() -> None:
@@ -408,14 +409,14 @@ def test_check_diff_rejects_files_outside_the_lane(sprint_repo: Path) -> None:
 def test_check_diff_rejects_generated_files_in_a_lane_that_does_not_generate(
     sprint_repo: Path,
 ) -> None:
-    commit_files(sprint_repo, "python/fairmark/tool_examples.json")
-    with pytest.raises(SystemExit, match=re.escape("python/fairmark/tool_examples.json")):
+    commit_files(sprint_repo, ".claude/skills/x/SKILL.md")
+    with pytest.raises(SystemExit, match=re.escape(".claude/skills/x/SKILL.md")):
         check_diff(sprint_repo)
 
 
 def test_check_diff_allows_generated_files_in_the_generating_lane(sprint_repo: Path) -> None:
     _git(sprint_repo, "switch", "-q", "-c", "sprint/S01/12-core")
-    commit_files(sprint_repo, "crates/fairmark-core/src/x.rs", "python/fairmark/tool_examples.json")
+    commit_files(sprint_repo, "crates/fairmark-core/src/x.rs", ".claude/skills/x/SKILL.md")
     assert check_diff(sprint_repo, "sprint/S01/12-core") == 0
 
 
@@ -430,14 +431,6 @@ def test_check_diff_ignores_branches_outside_a_sprint(
 # Generator groups (issue #347)
 
 
-def test_two_lanes_may_generate_different_groups() -> None:
-    plan = lanes(
-        ("product", ["crates/", "python/fairmark/"], ["registry"]),
-        ("process", [".agents/", ".claude/"], ["agents"]),
-    )
-    assert sp.validate_paths(plan) == []
-
-
 def test_two_lanes_may_not_generate_the_same_group() -> None:
     plan = lanes(("a", [".agents/skills/"], ["agents"]), ("b", [".agents/agents/"], ["agents"]))
     assert sp.validate_paths(plan) == [
@@ -445,23 +438,10 @@ def test_two_lanes_may_not_generate_the_same_group() -> None:
     ]
 
 
-def test_a_lane_covering_the_artifacts_of_another_group_is_rejected() -> None:
-    plan = lanes(("process", [".claude/", "python/fairmark/"], ["agents"]))
-    [error] = sp.validate_paths(plan)
-    assert "'python/fairmark/tool_examples.json' of the registry group" in error
-
-
 @pytest.mark.parametrize("value", [True, "registry", ["registry", "docs"], [1]])
 def test_generates_must_name_known_groups(value: object) -> None:
     plan = [{"name": "a", "issues": [1], "paths": ["crates/"], "generates": value}]
     assert sp.validate_paths(plan)[0].startswith("lane a: 'generates' must be a list of groups")
-
-
-def test_check_diff_allows_only_the_artifacts_of_the_lane_groups(sprint_repo: Path) -> None:
-    _git(sprint_repo, "switch", "-q", "-c", "sprint/S01/12-core")
-    commit_files(sprint_repo, "python/fairmark/tool_examples.json", ".claude/skills/x/SKILL.md")
-    with pytest.raises(SystemExit, match=re.escape(".claude/skills/x/SKILL.md")):
-        check_diff(sprint_repo, "sprint/S01/12-core")
 
 
 # ------------------------------------------------------------------------------------------

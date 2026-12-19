@@ -41,16 +41,16 @@ checkpoint written from a lane worktree is the same file the orchestrator reads.
 Keep a running table: issue, branch, PR, status, blockers. Each lane works in its own
 worktree (one worktree per session, AGENTS.md):
 
-- every lane may run `uv run just generate`: the schemas it writes are those of its own
-  methods (`schemas/<method>/`, ADR 0020);
-- only the lane that generates a group (`registry`: the tool examples; `agents`: the
-  `.claude/` mirror) commits changes to that group's artifacts; a lane that needs them
-  becomes the generating lane of that group, the only one (sprints/README.md).
+- every lane may run `uv run just generate`: the schemas and tool examples it writes are those
+  of its own methods (`schemas/<method>/`, `python/fairmark/tool_examples/<method>.json`,
+  ADR 0020);
+- only the lane that generates `agents` commits changes to the `.claude/` mirror; a lane that
+  needs them becomes the generating lane, the only one (sprints/README.md).
 
 ## End of run
 Propose the merge order to the maintainer (sprints/README.md, Generated artifacts and the merge
-order): pull requests carrying regenerated artifacts of the same group (`registry` or `agents`)
-merge strictly one at a time; after each of them merges, rebase the next on `main` and run
+order): pull requests carrying a regenerated `.claude/` mirror (the `agents` group) merge
+strictly one at a time; after each of them merges, rebase the next on `main` and run
 `uv run just generate` in it again. Pull requests that only add or change methods merge in any
 order. Report
 per lane: PRs opened, issues blocked and why, what the maintainer must review or decide.
