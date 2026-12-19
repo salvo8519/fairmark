@@ -62,8 +62,8 @@ worktree or a cache is a manual step. See
 Documentation (Zensical):
 
 ```bash
-uv run python scripts/gen_reference.py   # regenerate the methods reference after changing a method
-uv run zensical serve                    # live preview at http://localhost:8000
+uv run just docs        # build both sites strictly; generates the methods reference first
+uv run just docs-serve  # live preview at http://localhost:8000
 ```
 
 Before opening a PR: `cargo fmt --all`, `cargo clippy --workspace -- -D warnings`,

@@ -36,20 +36,16 @@ STATE_FILE_GITIGNORE = "/sprints/*/state/"
 SHARED_STATE = Path("fairmark") / "sprints"
 
 # Files written by `uv run just generate` (sprints/README.md, Generated artifacts and the merge
-# order), grouped by the generator that writes them (#347). They belong to no single lane: only
-# the lane that names the group in `generates` may change them, one lane per group.
-# README.md, README.it.md and the methods indexes are listed whole because their generated
-# block cannot be separated from the rest of the file in a diff.
+# order) that two lanes would both rewrite, grouped by the generator that writes them (#347).
+# They belong to no single lane: only the lane that names the group in `generates` may change
+# them, one lane per group. Schema snapshots and their history are per method
+# (`schemas/<method>/`, ADR 0020) and the methods reference is built with the site, so a lane
+# declares the folders of its own methods in `paths` instead. The tool examples are still one
+# file for every method until they move beside the golden cases of each method (ADR 0017
+# decision 7).
 GENERATED_GROUPS: dict[str, tuple[str, ...]] = {
-    # scripts/schema_snapshots.py, gen_reference.py, tool_examples.py: from the method registry
-    "registry": (
-        "schemas/**",
-        "docs/*/reference/methods.md",
-        "docs/*/methods/index.md",
-        "README.md",
-        "README.it.md",
-        "python/fairmark/tool_examples.json",
-    ),
+    # scripts/tool_examples.py: from the golden cases named in its table
+    "registry": ("python/fairmark/tool_examples.json",),
     # scripts/sync_agents.py: the mirrors of .agents/, one per agent system (#328)
     "agents": (".claude/**", ".codex/agents/**", ".cursor/agents/**", ".github/agents/**"),
 }

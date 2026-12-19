@@ -339,10 +339,21 @@ def test_two_generating_lanes_are_rejected() -> None:
 
 
 def test_a_lane_that_does_not_generate_cannot_cover_generated_artifacts() -> None:
-    plan = lanes(("docs", ["docs/"], []))
+    plan = lanes(("adapters", ["python/"], []))
     errors = sp.validate_paths(plan)
-    assert any("generated artifact 'docs/x/reference/methods.md'" in e for e in errors)
-    assert sp.validate_paths(lanes(("docs", ["docs/"], ["registry"]))) == []
+    assert any("generated artifact 'python/fairmark/tool_examples.json'" in e for e in errors)
+    assert sp.validate_paths(lanes(("adapters", ["python/"], ["registry"]))) == []
+
+
+def test_schemas_and_the_methods_pages_belong_to_the_lanes_of_their_methods() -> None:
+    """ADR 0020 decision 7: no generated file is shared between methods any more, so two
+    lanes that add different methods run in parallel, each naming its own folders."""
+    plan = lanes(
+        ("rates", ["crates/fairmark-core/src/rates.rs", "schemas/rates.*/"], []),
+        ("loans", ["crates/fairmark-core/src/loans.rs", "schemas/loans.*/"], []),
+        ("docs", ["docs/", "README.md", "README.it.md"], []),
+    )
+    assert sp.validate_paths(plan) == []
 
 
 def test_the_sprint_template_is_valid() -> None:
@@ -397,14 +408,14 @@ def test_check_diff_rejects_files_outside_the_lane(sprint_repo: Path) -> None:
 def test_check_diff_rejects_generated_files_in_a_lane_that_does_not_generate(
     sprint_repo: Path,
 ) -> None:
-    commit_files(sprint_repo, "schemas/tvm.npv/v1.json")
-    with pytest.raises(SystemExit, match=re.escape("schemas/tvm.npv/v1.json")):
+    commit_files(sprint_repo, "python/fairmark/tool_examples.json")
+    with pytest.raises(SystemExit, match=re.escape("python/fairmark/tool_examples.json")):
         check_diff(sprint_repo)
 
 
 def test_check_diff_allows_generated_files_in_the_generating_lane(sprint_repo: Path) -> None:
     _git(sprint_repo, "switch", "-q", "-c", "sprint/S01/12-core")
-    commit_files(sprint_repo, "crates/fairmark-core/src/x.rs", "schemas/tvm.npv/v1.json")
+    commit_files(sprint_repo, "crates/fairmark-core/src/x.rs", "python/fairmark/tool_examples.json")
     assert check_diff(sprint_repo, "sprint/S01/12-core") == 0
 
 
@@ -421,7 +432,7 @@ def test_check_diff_ignores_branches_outside_a_sprint(
 
 def test_two_lanes_may_generate_different_groups() -> None:
     plan = lanes(
-        ("product", ["crates/", "schemas/"], ["registry"]),
+        ("product", ["crates/", "python/fairmark/"], ["registry"]),
         ("process", [".agents/", ".claude/"], ["agents"]),
     )
     assert sp.validate_paths(plan) == []
@@ -435,9 +446,9 @@ def test_two_lanes_may_not_generate_the_same_group() -> None:
 
 
 def test_a_lane_covering_the_artifacts_of_another_group_is_rejected() -> None:
-    plan = lanes(("process", [".claude/", "schemas/"], ["agents"]))
+    plan = lanes(("process", [".claude/", "python/fairmark/"], ["agents"]))
     [error] = sp.validate_paths(plan)
-    assert "'schemas/x' of the registry group" in error
+    assert "'python/fairmark/tool_examples.json' of the registry group" in error
 
 
 @pytest.mark.parametrize("value", [True, "registry", ["registry", "docs"], [1]])
@@ -448,7 +459,7 @@ def test_generates_must_name_known_groups(value: object) -> None:
 
 def test_check_diff_allows_only_the_artifacts_of_the_lane_groups(sprint_repo: Path) -> None:
     _git(sprint_repo, "switch", "-q", "-c", "sprint/S01/12-core")
-    commit_files(sprint_repo, "schemas/tvm.npv/v1.json", ".claude/skills/x/SKILL.md")
+    commit_files(sprint_repo, "python/fairmark/tool_examples.json", ".claude/skills/x/SKILL.md")
     with pytest.raises(SystemExit, match=re.escape(".claude/skills/x/SKILL.md")):
         check_diff(sprint_repo, "sprint/S01/12-core")
 

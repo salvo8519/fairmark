@@ -7,10 +7,11 @@ status: planned
 lanes:
   # paths: glob patterns of the files the lane may change (sprints/README.md, Lane paths).
   # generates: the generator groups the lane regenerates, one lane per group:
-  # registry (schemas, methods reference, README blocks, tool examples), agents (.claude/).
+  # registry (the tool examples), agents (.claude/). Schemas are per method: name
+  # schemas/<method>/ in paths (ADR 0020).
   - name: core
     issues: []
-    paths: ["crates/", "python/fairmark/", "python/tests/", "tests/golden/"]
+    paths: ["crates/", "python/fairmark/", "python/tests/", "tests/golden/", "schemas/"]
     generates: [registry]
   - name: docs
     issues: []

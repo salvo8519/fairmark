@@ -20,9 +20,13 @@ description: End-to-end checklist for adding a valuation method to the Fairmark 
 4. Registry (`registry.rs`): add one line, `<theme>::<Name>`, to the `registry!` list, in its
    theme group. Contract cases: `tests/contracts/<id>.yaml` with at least one extreme input and
    one conventions case (`crates/fairmark-core/tests/contracts.rs` fails without them).
-5. `uv run just generate`: writes `schemas/<id>/v<N>.json`, updates `schemas/index.json`
-   (`introduced_in: unreleased` until the next release) and the methods reference. Never edit
-   an earlier version file. Version rule: if the method already exists on `main` at version N,
+5. `uv run just generate`: writes `schemas/<id>/v<N>.json`, `v<N>.output.json` and
+   `schemas/<id>/history.json` (`introduced_in: unreleased` until the next release), and
+   nothing else that another method shares (ADR 0020). The methods reference is built with the
+   site: check it with `uv run just docs` (`uv run just docs-serve` to read it), not in the
+   diff. Read the history from code only through `schema_history()` of
+   `scripts/schema_snapshots.py`; by hand, read `schemas/<id>/history.json`. Never edit an
+   earlier version file. Version rule: if the method already exists on `main` at version N,
    any numerical change or breaking input change makes it N+1 in this PR, once (several
    changes in one PR share the bump); CI refuses a breaking change to version N.
 6. Python: thin helper in `python/fairmark/<area>.py`, exported in `__init__.py`.
@@ -30,7 +34,9 @@ description: End-to-end checklist for adding a valuation method to the Fairmark 
    row in `docs/en/methods/index.md` (method and what it computes; the status block is
    generated); `python scripts/docs_sync.py coverage` must pass. Add the Italian title of the
    method to `i18n/method_titles/it.yaml` (short like the English title, terms from
-   `i18n/glossary.yaml`); `scripts/gen_reference.py` fails without it.
+   `i18n/glossary.yaml`); `scripts/gen_reference.py`, run by the documentation build, fails
+   without it. After a rebase, a conflict in one of these hand-edited lists is resolved by
+   keeping both lines; regenerate only when the sources of your own method changed.
 8. `uv run just check`, then `code-reviewer` and `numerical-auditor` once on the branch (a new
    method is in the numerical-change tier).
 9. Status: a new method is `preview` (ADR 0012). Add its id to the spec's entry in

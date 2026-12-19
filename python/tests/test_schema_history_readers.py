@@ -8,6 +8,7 @@ and its own tests. Docstrings may name the files; string literals in code may no
 from __future__ import annotations
 
 import ast
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -18,7 +19,9 @@ ALLOWED = {
     "python/tests/test_schema_history_migration.py",
     "python/tests/test_schema_history_readers.py",
 }
-FORBIDDEN = ("history.json", "schemas/index.json")
+# A manifest (`history.json` as a path segment, not `schema-history.json`, the published
+# file) or the former single history file.
+FORBIDDEN = re.compile(r"(?:^|/)history\.json\b|schemas/index\.json|^index\.json$")
 
 
 def literals(source: str) -> list[tuple[int, str]]:
@@ -48,7 +51,7 @@ def offending(paths: list[Path], root: Path = ROOT) -> list[str]:
         if rel in ALLOWED:
             continue
         for line, text in literals(path.read_text(encoding="utf-8")):
-            if any(name in text for name in FORBIDDEN) or text == "index.json":
+            if FORBIDDEN.search(text):
                 found.append(f"{rel}:{line}: {text!r}")
     return sorted(found, key=lambda f: (f.rsplit(":", 2)[0], int(f.split(":")[1])))
 
@@ -64,7 +67,8 @@ def test_a_direct_read_is_found(tmp_path: Path) -> None:
     module.write_text(
         '"""Docstrings may name schemas/index.json."""\n'
         'TEXT = open("schemas/tvm.npv/history.json").read()\n'
-        'LEGACY = root / "index.json"\n',
+        'LEGACY = root / "index.json"\n'
+        'PUBLISHED = "schema-history.json"\n',
         encoding="utf-8",
     )
     assert offending([module], tmp_path) == [

@@ -1,6 +1,6 @@
 ---
 source: concepts/architecture.md
-source_hash: 0f975c6ac2b2
+source_hash: 5856da4455ae
 ---
 # Architettura
 
@@ -44,7 +44,9 @@ roadmap/            roadmap.yaml → milestone, epic e task su GitHub
    (ADR 0009, ADR 0014 G5).
 2. Aggiungere una riga all'elenco in `registry.rs`; `uv run just generate` scrive i suoi schemi
    di input e di output in `schemas/<metodo>/v1.json` e `schemas/<metodo>/v1.output.json` e
-   aggiorna `schemas/index.json`.
+   li registra nello storico del metodo, `schemas/<metodo>/history.json`. Non scrive nulla che
+   un altro metodo condivida, quindi due metodi aggiunti in parallelo non vanno in conflitto
+   (ADR 0020); il riferimento dei metodi è generato dalla build della documentazione.
 3. Aggiungere casi di riferimento in `tests/golden/<metodo>/` da una fonte indipendente.
 4. Aggiungere un helper Python sottile in `python/fairmark/<area>.py`.
 5. Scrivere la pagina metodologica in `docs/en/methods/` e la sua traduzione in

@@ -41,14 +41,18 @@ checkpoint written from a lane worktree is the same file the orchestrator reads.
 Keep a running table: issue, branch, PR, status, blockers. Each lane works in its own
 worktree (one worktree per session, AGENTS.md):
 
-- a lane other than the generate lane never runs `uv run just generate`;
-- when a lane needs generated artifacts, it becomes the generate lane of the sprint, the
-  only one (sprints/README.md).
+- every lane may run `uv run just generate`: the schemas it writes are those of its own
+  methods (`schemas/<method>/`, ADR 0020);
+- only the lane that generates a group (`registry`: the tool examples; `agents`: the
+  `.claude/` mirror) commits changes to that group's artifacts; a lane that needs them
+  becomes the generating lane of that group, the only one (sprints/README.md).
 
 ## End of run
 Propose the merge order to the maintainer (sprints/README.md, Generated artifacts and the merge
-order): pull requests carrying regenerated artifacts merge strictly one at a time; after each
-of them merges, rebase the next on `main` and run `uv run just generate` in it again. Report
+order): pull requests carrying regenerated artifacts of the same group (`registry` or `agents`)
+merge strictly one at a time; after each of them merges, rebase the next on `main` and run
+`uv run just generate` in it again. Pull requests that only add or change methods merge in any
+order. Report
 per lane: PRs opened, issues blocked and why, what the maintainer must review or decide.
 Do not change `status` to `done`: that is the maintainer's call. Propose the removal of the
 worktree of every merged pull request: the Retirement candidates of
