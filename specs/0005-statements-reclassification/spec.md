@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Implementing — approved 2026-11-08, revision 5 (best-effort input, optional dates, reclassified input form, IFRS 18 subtotals); maintainer decisions 1 to 18 recorded below. Amendment H of 2026-12-19 (H1 to H3, R25 to R36, AC15 to AC26; issues #245, #251, #267): approved by the maintainer on 2026-12-19; open points 6 and 9 left to the implementation phase |
+| Status | Implementing — approved 2026-11-08, revision 5 (best-effort input, optional dates, reclassified input form, IFRS 18 subtotals); maintainer decisions 1 to 18 recorded below. Amendment H of 2026-12-19 (H1 to H3, R25 to R36, AC15 to AC26; issues #245, #251, #267): approved by the maintainer on 2026-12-19, implementing since 2026-12-19 (draft pull request #497); open points 6 and 9 left to the implementation phase |
 | Milestone | M2 (release 0.1.0); epic #34; issues #35 and #36; amendment H: issues #245, #251 and #267 |
 | Owner | @salvo8519 |
 | Formula basis | The corporate-finance reorganisation of the financial statements into operating, investing and financing items (Koller, Goedhart, Wessels, *Valuation*, "Reorganizing the financial statements"; CFA Institute curriculum), with the subtotals of IFRS 18 (operating profit; profit before financing and income taxes) and of Italian credit analysis (MOL, reddito operativo, EBIT; OIC 12; art. 2427 n. 13; Banca d'Italia; EBA/GL/2020/06), applied to the aggregates of the statutory layouts (art. 2424, 2425, abridged art. 2435-bis) or to totals already reclassified; net financial position in the SPEC-0007 structure with ESMA32-382-1138 as reference; verified against an exact decimal reference script, published worked examples and practitioner cases (Decision 16). Amendment H: the ESMA table of net financial indebtedness (ESMA32-382-1138, guideline 39, lines A to M; Consob, Richiamo di attenzione n. 5/21) and the lines D and C17-bis of art. 2424 and 2425, checked against the same reference script extended before the code and the worked figures of AC15 to AC21; a filed ESMA table from a published prospectus or annual report, to be named by the maintainer, as the published example |
@@ -216,7 +216,7 @@ Approved by the maintainer on 2026-11-08.
     and the reference to art. 2423-ter of the Civil Code for the same rule. The maintainer's
     explicit acceptance of this practice basis is requested in the pull request.
 
-- **Amendment H of 2026-12-19 (Draft, proposed for the maintainer's approval; issues #245, #251
+- **Amendment H of 2026-12-19 (approved by the maintainer on 2026-12-19; issues #245, #251
   and #267).** From the maintainer's decisions of 2026-12-19, which bind its scope:
   - **H1, intercompany financing (#245).** An additive adjustment kind `intercompany_financing`
     moves a stated amount of the payables to group companies into the gross debt of the net
@@ -519,7 +519,7 @@ IRAP (SPEC-0003); ratios and margins (SPEC-0007).
   reconcile". Choices SHALL be enumerations or labelled objects, never booleans. The arithmetic
   SHALL be additions and subtractions of decimals, with no rounding.
 
-### Amendment H of 2026-12-19 (Draft)
+### Amendment H of 2026-12-19
 Written against version 3 of the method: adjustments are flat entries, one per adjustment and
 year, keyed by the year's `date`, with `amount` (SPEC-0014 R22 to R24). Pointers into the input
 are `/years/<i>/...` and `/adjustments/<k>/...` as given; pointers into the result are
@@ -753,13 +753,13 @@ stated by `amounts_unit` and never scaled.
 | Leases | as reported; financial method by adjustment | as reported | Decision 9; art. 2427 n. 22 |
 | Taxes | item 20 as given | no IRES, IRAP or NOPAT | SPEC-0003; SPEC-0001 |
 | Bridge items | carrying amount | fixed | Decision 15; SPEC-0001 Decision 21 |
-| Payables to group companies (D.9 to D.11-bis) (H1, proposed) | operating working capital; financial part to gross debt of the net financial position by `intercompany_financing`, with its maturity | operating working capital, stated | D6; art. 2424 D (V3, numbering to verify) |
-| C17-bis in a `non_recurring` adjustment (H2, proposed) | signed part; within exchange gains or losses when given (R35), otherwise with the sign of C17-bis, at most its size | fixed | E7; art. 2425 C17-bis (V5) |
-| Hedging derivative assets within C.III (H3, R36, proposed) | functional: in the net financial position, own component (D3); ESMA: out of line C, reconciling item | none taken out when not given, stated | D3; P4 |
-| Views of the net financial position (H3, proposed) | functional (R13); `esma` added on request | functional only | P4; ESMA32-382-1138 guideline 39 (V15) |
-| ESMA lines B; C; E and F; I and J (H3, proposed) | B zero, C.IV in A; C.III less non-operating parts and hedging derivative assets in C; E and F reported as G, I and J as their sum, declared in `not_separable` | fixed, stated | Appendix D; Open questions 5 (decided), 7 |
-| ESMA placement not verified (H3, proposed) | the item is not placed; the lines it could enter and the reconciliation are not computed for that year | fixed, stated | R30; Open question 6 |
-| Functional to ESMA reconciliation (H3, proposed) | operating cash, non-current financial assets, hedging derivative assets within C.III, shareholder loans treated as quasi-equity (once verified) | fixed, stated | R32; P4 |
+| Payables to group companies (D.9 to D.11-bis) (H1) | operating working capital; financial part to gross debt of the net financial position by `intercompany_financing`, with its maturity | operating working capital, stated | D6; art. 2424 D (V3, numbering to verify) |
+| C17-bis in a `non_recurring` adjustment (H2) | signed part; within exchange gains or losses when given (R35), otherwise with the sign of C17-bis, at most its size | fixed | E7; art. 2425 C17-bis (V5) |
+| Hedging derivative assets within C.III (H3, R36) | functional: in the net financial position, own component (D3); ESMA: out of line C, reconciling item | none taken out when not given, stated | D3; P4 |
+| Views of the net financial position (H3) | functional (R13); `esma` added on request | functional only | P4; ESMA32-382-1138 guideline 39 (V15) |
+| ESMA lines B; C; E and F; I and J (H3) | B zero, C.IV in A; C.III less non-operating parts and hedging derivative assets in C; E and F reported as G, I and J as their sum, declared in `not_separable` | fixed, stated | Appendix D; Open questions 5 (decided), 7 |
+| ESMA placement not verified (H3) | the item is not placed; the lines it could enter and the reconciliation are not computed for that year | fixed, stated | R30; Open question 6 |
+| Functional to ESMA reconciliation (H3) | operating cash, non-current financial assets, hedging derivative assets within C.III, shareholder loans treated as quasi-equity (once verified) | fixed, stated | R32; P4 |
 
 ## Computability, defaults and checks (income statement)
 Added on 2026-11-09 from the template of #250 as documentation of the rules already decided
@@ -786,10 +786,10 @@ round 2; it adds no other rule. Pointers are below
 | `reconciliations` | A − B (given, or totals A and B, or their items) and the subtotal | not computed; in the reclassified form, not computed with no pointer to give | internal invariant (`FM-E012`) |
 | Treatments `write_downs_of_receivables`, `write_downs_of_fixed_assets` | none | documented default `operating`, filled in and listed whenever a statutory year gives an income statement (E3, P1, A4) | none |
 | Destinations of A5, B14, B10 c, B10 d | the aggregate given | documented default destination, listed while the treatment is not stated (R8) | none |
-| `non_recurring_result`, `financing_result` with a signed C17-bis part (H2, proposed) | C17-bis and the signed `amount` | as R10 for a missing source (unchanged) | the part within what remains of the exchange gains or losses (R35), or of C17-bis by sign and size (R28) (`FM-E026`) |
+| `non_recurring_result`, `financing_result` with a signed C17-bis part (H2) | C17-bis and the signed `amount` | as R10 for a missing source (unchanged) | the part within what remains of the exchange gains or losses (R35), or of C17-bis by sign and size (R28) (`FM-E026`) |
 | `exchange_gains`, `exchange_losses` (R35, inputs) | none | no default; with two of the three of C17-bis, the third derived and stated; with one alone, not used, stated | `exchange_gains_and_losses_of_which`, only for a year that gives a part |
 
-### Computability, defaults and checks (amendment H, balance sheet, proposed)
+### Computability, defaults and checks (amendment H, balance sheet)
 Pointers of outputs are below `/value/years/<j>/balance_sheet/sources/net_financial_position`;
 inputs below `/years/<i>/statutory/balance_sheet`.
 
@@ -865,7 +865,7 @@ Every golden case compares exactly (tolerance 0).
   income statement, re-derived from printed aggregates, match at their published precision
   (Decision 16).
 
-### Acceptance criteria of amendment H (Draft)
+### Acceptance criteria of amendment H
 Every new golden case compares exactly (tolerance 0). The worked figures of AC15 to AC19 and
 AC25 use the company of the methodology page example (AC20 to AC22 use a reduced year, stated
 there, so that no value depends on an unverified ESMA placement) (payables D 1,650,000, of which financial debt 900,000 with
@@ -986,7 +986,7 @@ from this amendment before the engine code (test first).
 - **Errors:** `FM-E001`, `FM-E008`, `FM-E009`, `FM-E012` reused; new `FM-E026`, documented in
   `docs/en/reference/errors.md`.
 - **Theme:** new commit scope `statements` in `docs/en/project/conventions.md`.
-- **Amendment H (Draft).** Commit scope `statements` (existing; the spec itself uses `specs`).
+- **Amendment H.** Commit scope `statements` (existing; the spec itself uses `specs`).
   - Input, additive: `payables.to_subsidiaries`, `to_associates`, `to_parents`,
     `to_sister_companies` (R25); adjustment kind `intercompany_financing` with `counterparty`
     and `maturity` (R26); root `net_financial_position_views` (R29); income statement
@@ -1022,7 +1022,7 @@ from this amendment before the engine code (test first).
 - `docs/en/reference/errors.md` (`FM-E026`); regenerated reference and schema; Italian editions;
   glossary entries; Python helper `python/fairmark/statements.py`; release note fragments for
   #35 and #36.
-- Amendment H (Draft), on approval: on the methodology page, the limitation "Payables to group
+- Amendment H: on the methodology page, the limitation "Payables to group
   companies" (D6) is replaced by the `intercompany_financing` adjustment and its new lines; the
   limitation "Exchange differences" (E7, issue #251) is replaced by the signed C17-bis rule; the
   sentence "For an ESMA view (rows A to M) see the roadmap" of "Against the ESMA table" (P4) is
@@ -1342,10 +1342,10 @@ entry per year (null where it does not apply; for `lease`, its amount fields).
 | `dividends_declared` | equity | debt-like items | none |
 | `lease` | double entry (R21) | operating fixed assets, NFP, equity; B8, B10, C17 | asset, liability with current part, prepayment, payments, depreciation, interest |
 | `investing` | A5, B14 | investing result | aggregate; optional related non-operating asset |
-| `non_recurring` | any income statement aggregate except D18, D19 | non-recurring result | aggregate; signed amount for C17-bis (H2, proposed) |
-| `intercompany_financing` (H1, proposed) | payables D (remainder), within the named line D.9, D.10, D.11 or D.11-bis | NFP gross debt | counterparty, maturity |
+| `non_recurring` | any income statement aggregate except D18, D19 | non-recurring result | aggregate; signed amount for C17-bis (H2) |
+| `intercompany_financing` (H1) | payables D (remainder), within the named line D.9, D.10, D.11 or D.11-bis | NFP gross debt | counterparty, maturity |
 
-## Appendix D — ESMA view of the net financial position (amendment H3, Draft)
+## Appendix D — ESMA view of the net financial position (amendment H3)
 Lines of ESMA32-382-1138, guideline 39 (wording to verify, see Sources), and the inputs of a
 statutory year that fill them. "Current" and "non-current" are the parts of R13 (within or
 beyond the next financial year). Each item is placed by the same treatments and adjustments
