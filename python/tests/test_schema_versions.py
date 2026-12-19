@@ -730,23 +730,61 @@ def test_exporting_no_history_fails_with_a_message(
     assert not target.exists()
 
 
-def test_a_released_only_export_refuses_an_unreleased_version(
+def test_a_release_export_refuses_a_version_not_released_by_that_release(
     repo: tuple[Path, Path], tmp_path: Path
 ) -> None:
-    """The release publishes only stamped versions (`--released-only`, release.yml)."""
+    """The release publishes only versions introduced by a release up to its own tag
+    (`--released-only <version>`, release.yml); the site copy follows main."""
     _, head = repo
     target = tmp_path / "schema-history.json"
-    stamp_all = lambda d: snap.stamp(d, "0.1.0")  # noqa: E731
-    edit_history(head, stamp_all)
-    assert snap.export_history(target, released_only=True) == 0
+    edit_history(head, lambda d: snap.stamp(d, "0.1.0"))
+    assert snap.export_history(target, release="0.1.0") == 0
+    target.unlink()
+    for value in (snap.UNRELEASED, "", "0.9.0x", "1.2.0-dev.1", "0.2.0"):
+        edit_history(
+            head,
+            lambda d, v=value: d["methods"]["tvm.irr"]["versions"]["1"].__setitem__(
+                "introduced_in", v
+            ),
+        )
+        with pytest.raises(SystemExit, match=re.escape("tvm.irr/v1.json")):
+            snap.export_history(target, release="0.1.0")
+        assert not target.exists(), value
+    assert snap.export_history(target) == 0  # the site copy follows main
+
+
+@pytest.mark.parametrize("value", ["", "0.9.0x", "1.2.0-dev.1", "soon"])
+def test_an_introduced_in_that_is_not_a_release_fails_the_check(
+    repo: tuple[Path, Path], value: str
+) -> None:
+    """One pattern of release versions (alpha, beta, rc pre-releases), in --check and in the
+    diff of CI: anything else is neither `unreleased` nor a release."""
+    base, head = repo
+    edit_history(base, unreleased)
+    copy_history(base, head)
+    assert snap.check() == 0
+    assert snap.diff_against(base) == 0
     edit_history(
         head,
-        lambda d: d["methods"]["tvm.irr"]["versions"]["1"].__setitem__(
-            "introduced_in", snap.UNRELEASED
-        ),
+        lambda d: d["methods"]["tvm.irr"]["versions"]["1"].__setitem__("introduced_in", value),
     )
-    target.unlink()
-    with pytest.raises(SystemExit, match=re.escape("tvm.irr/v1.json")):
-        snap.export_history(target, released_only=True)
-    assert not target.exists()
-    assert snap.export_history(target) == 0  # the site copy follows main
+    assert snap.check() == 1
+    assert snap.diff_against(base) == 4
+    assert not snap.released({"introduced_in": value})
+
+
+def test_misdated_versions_are_neither_unreleased_nor_up_to_the_release() -> None:
+    history = json.loads(json.dumps(INDEX))
+    versions = history["methods"]["tvm.npv"]["versions"]
+    versions["1"]["introduced_in"] = "0.2.0"
+    versions["2"]["introduced_in"] = "soon"
+    versions["3"]["introduced_in"] = snap.UNRELEASED
+    assert snap.misdated(history, "0.1.0") == [
+        "tvm.npv/v1.json (introduced_in 0.2.0)",
+        "tvm.npv/v2.json (introduced_in soon)",
+    ]
+    assert snap.misdated(history, "0.1.0", allow_unreleased=False) == [
+        "tvm.npv/v1.json (introduced_in 0.2.0)",
+        "tvm.npv/v2.json (introduced_in soon)",
+        "tvm.npv/v3.json (introduced_in unreleased)",
+    ]

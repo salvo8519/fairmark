@@ -35,7 +35,8 @@ Rules, the same for inputs and outputs:
     python scripts/schema_snapshots.py --check               # fail if anything is stale
     python scripts/schema_snapshots.py --stamp-release X.Y.Z # used by scripts/version.py bump
     python scripts/schema_snapshots.py --export-history FILE # the assembled history, published;
-        add --released-only for the release: fail if a version is still unreleased
+        add --released-only X.Y.Z for the release: fail unless every version was introduced
+        by a release up to X.Y.Z
     python scripts/schema_snapshots.py --diff-against <dir>  # compare with the base branch's
         schemas/ directory: exit 3 on a breaking change, 4 if the history was rewritten
         (an earlier version changed or disappeared, a history record was altered, a current
@@ -74,14 +75,14 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import re
 import sys
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[1]
+from _common import ROOT, SEMVER, release_key
+
 SCHEMAS = ROOT / "schemas"
 # The manifest of one method or standalone snapshot: schemas/<id>/history.json (ADR 0020).
 HISTORY = "history.json"
@@ -90,7 +91,6 @@ LEGACY_INDEX = "index.json"
 FORMAT = 1
 MANIFEST_KEYS = {"format", "current", "versions"}
 UNRELEASED = "unreleased"
-RELEASE = re.compile(r"^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$")
 
 # Keywords whose change alters what a consumer may send. Documentation keywords (title,
 # description, examples) are deliberately absent. Any change to one of these is treated as
@@ -240,7 +240,10 @@ def current_standalone() -> dict[str, tuple[str, str]]:
 
 
 def released(record: Mapping[str, Any] | None) -> bool:
-    return record is not None and record.get("introduced_in", UNRELEASED) != UNRELEASED
+    """Whether a version record names the release that introduced it: a release version
+    (`SEMVER`), never `unreleased`, an empty or a malformed value."""
+    stamped = None if record is None else record.get("introduced_in")
+    return isinstance(stamped, str) and SEMVER.match(stamped) is not None
 
 
 def output_file(method: str, version: str) -> str:
@@ -499,7 +502,7 @@ def diff_against(base: Path) -> int:
             if head_record["file"] != record["file"]:
                 rewritten.append(f"{label}: file name changed in the history")
             released, stamped = record["introduced_in"], head_record["introduced_in"]
-            if stamped != released and (released != UNRELEASED or not RELEASE.match(stamped)):
+            if stamped != released and (released != UNRELEASED or not SEMVER.match(stamped)):
                 rewritten.append(f"{label}: introduced_in changed from {released} to {stamped}")
             is_current = method in schemas and schemas[method][0] == version
             files = [("file", "sha256", False)]
@@ -579,7 +582,7 @@ def diff_standalone(
             rewritten.append(f"{file}: removed from the history or renamed")
             continue
         was, stamped = record["introduced_in"], head_record["introduced_in"]
-        if stamped != was and (was != UNRELEASED or not RELEASE.match(stamped)):
+        if stamped != was and (was != UNRELEASED or not SEMVER.match(stamped)):
             rewritten.append(f"{file}: introduced_in changed from {was} to {stamped}")
         old_file, new_file = base / file, SCHEMAS / file
         if not new_file.exists():
@@ -652,6 +655,11 @@ def check() -> int:
     recorded = set()
     for manifest in manifests(history).values():
         for record in manifest.get("versions", {}).values():
+            if record.get("introduced_in") != UNRELEASED and not released(record):
+                problems.append(
+                    f"{record['file']}: introduced_in {record.get('introduced_in')!r} is neither "
+                    f"{UNRELEASED!r} nor a release version (X.Y.Z[-alpha|beta|rc.N])"
+                )
             for file_key, hash_key in (("file", "sha256"), ("output_file", "output_sha256")):
                 if file_key not in record:
                     continue
@@ -771,24 +779,46 @@ def stamp_release(version: str) -> int:
     return stamped
 
 
-def export_history(path: Path, released_only: bool = False) -> int:
+def misdated(history: Mapping[str, Any], version: str, allow_unreleased: bool = True) -> list[str]:
+    """`<file> (introduced_in <value>)` of every version of `history` whose `introduced_in` is
+    not a release up to `version`; `unreleased` is accepted when `allow_unreleased` (before
+    `version.py bump` stamps it). The one check of release dates, for `release.py ready` and
+    for the export of a release."""
+    limit = release_key(version)
+    out = []
+    for manifest in manifests(history).values():
+        for record in manifest.get("versions", {}).values():
+            stamped = record.get("introduced_in")
+            if allow_unreleased and stamped == UNRELEASED:
+                continue
+            if released(record) and release_key(stamped) <= limit:
+                continue
+            out.append(f"{record['file']} (introduced_in {stamped})")
+    return sorted(out)
+
+
+def export_history(path: Path, release: str | None = None) -> int:
     """Write the assembled history to `path`: the file published as `schema-history.json`
     with the documentation (it follows `main`) and with each release (ADR 0020 decision 3).
 
     An empty history is never written: a directory without any history, or a history without
-    any method, stops with its reason. With `released_only` (the release), a version still
-    `unreleased` stops it too: the release publishes only versions stamped with a release.
+    any method, stops with its reason. With `release` (the version of the tag, release.yml),
+    every version must have been introduced by a release up to it: one still `unreleased`, with
+    a malformed date or dated after the tag stops the export.
     """
     if not has_history(SCHEMAS):
         raise SystemExit(f"{SCHEMAS}: no schema history to export (no schemas/<id>/{HISTORY})")
     history = schema_history(SCHEMAS)
     if not history.get("methods"):
         raise SystemExit(f"{SCHEMAS}: the schema history holds no method; nothing to export")
-    if released_only and (left := unreleased(history)):
-        raise SystemExit(
-            "Schema versions not stamped with a release (run scripts/version.py bump): "
-            + ", ".join(left)
-        )
+    if release is not None:
+        if not SEMVER.match(release):
+            raise SystemExit(f"{release!r} is not a release version (X.Y.Z[-alpha|beta|rc.N])")
+        if found := misdated(history, release, allow_unreleased=False):
+            raise SystemExit(
+                f"Schema versions not introduced by release {release} or an earlier one "
+                "(scripts/version.py bump stamps them): " + ", ".join(found)
+            )
     path.write_text(dump_index(history), encoding="utf-8", newline="\n")
     return 0
 
@@ -801,8 +831,9 @@ def main() -> None:
     parser.add_argument("--export-history", type=Path, metavar="FILE")
     parser.add_argument(
         "--released-only",
-        action="store_true",
-        help="with --export-history: fail if a version is still unreleased (the release)",
+        metavar="VERSION",
+        help="with --export-history: fail unless every version was introduced by a release up "
+        "to VERSION (the release)",
     )
     args = parser.parse_args()
     if args.diff_against:
@@ -813,7 +844,7 @@ def main() -> None:
         print(f"{stamp_release(args.stamp_release)} schema versions stamped {args.stamp_release}")
         return
     if args.export_history:
-        sys.exit(export_history(args.export_history, released_only=args.released_only))
+        sys.exit(export_history(args.export_history, release=args.released_only))
     sys.exit(write())
 
 

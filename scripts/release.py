@@ -18,24 +18,13 @@ request carries `numerical-change`, and the roadmap agrees with GitHub. Exit 1 w
 from __future__ import annotations
 
 import argparse
-import re
 import subprocess
 import sys
 from pathlib import Path
 
 import yaml
-from _common import REPO, ROOT, GhApiError, gh_api, git, load_roadmap, load_script
-
-SEMVER = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:-((?:alpha|beta|rc)\.\d+))?\Z")
-
-
-def key(version: str) -> tuple[int, int, int, int, str]:
-    """Order of versions: a pre-release comes before its release."""
-    m = SEMVER.match(version)
-    if not m:
-        raise ValueError(version)
-    major, minor, patch, pre = m.groups()
-    return (int(major), int(minor), int(patch), 0 if pre else 1, pre or "")
+from _common import REPO, ROOT, SEMVER, GhApiError, gh_api, git, load_roadmap, load_script
+from _common import release_key as key
 
 
 def run(*cmd: str) -> tuple[bool, str]:
@@ -60,18 +49,10 @@ def misdated_schema_versions(version: str, schemas: Path | None = None) -> list[
     """Schema versions whose `introduced_in` is neither `unreleased` (stamped with `version` by
     `version.py bump`) nor a release up to `version`, in the history of `schemas` (this
     checkout's by default): the release would publish them with a wrong date (ADR 0020
-    decision 3)."""
+    decision 3). `misdated()` of `scripts/schema_snapshots.py` decides."""
     snap = load_script("schema_snapshots")
-    out = []
-    for manifest in snap.manifests(snap.schema_history(schemas)).values():
-        for record in manifest["versions"].values():
-            stamped = record.get("introduced_in")
-            if stamped == snap.UNRELEASED:
-                continue
-            if isinstance(stamped, str) and SEMVER.match(stamped) and key(stamped) <= key(version):
-                continue
-            out.append(f"{record['file']} (introduced_in {stamped})")
-    return sorted(out)
+    found: list[str] = snap.misdated(snap.schema_history(schemas), version)
+    return found
 
 
 def catalogue_entries() -> list[dict[str, str]]:

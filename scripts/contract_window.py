@@ -43,6 +43,7 @@ import copy
 import hashlib
 import json
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -272,14 +273,27 @@ def schema_history(root: Path) -> dict[str, Json]:
 
 def base_schema_history(root: Path, base: str) -> dict[str, Json]:
     """The schema history of the commit `base`, read in a temporary worktree of it, as the CI
-    step on the schema history reads the base branch (ADR 0020 decision 4)."""
+    step on the schema history reads the base branch (ADR 0020 decision 4). `base` is resolved
+    to a commit first; the worktree is removed, or pruned when removing it fails."""
+    # Resolved first: a value that starts with `-` is never read by git as an option.
+    commit = git("rev-parse", "--verify", "--end-of-options", f"{base}^{{commit}}", cwd=root)
+    commit = commit.strip()
     with tempfile.TemporaryDirectory() as tmp:
         tree = Path(tmp) / "base"
-        git("worktree", "add", "--detach", str(tree), base, cwd=root)
+        git("worktree", "add", "--detach", str(tree), commit, cwd=root)
         try:
             return schema_history(tree)
         finally:
-            git("worktree", "remove", "--force", str(tree), cwd=root)
+            try:
+                git("worktree", "remove", "--force", str(tree), cwd=root)
+            except subprocess.CalledProcessError:
+                # Delete the directory, then prune its registration. An error raised by the
+                # read above stays the one the caller sees.
+                shutil.rmtree(tree, ignore_errors=True)
+                try:
+                    git("worktree", "prune", cwd=root)
+                except subprocess.CalledProcessError as err:
+                    print(f"warning: git worktree prune failed: {err.stderr}", file=sys.stderr)
 
 
 def current_schemas(root: Path) -> dict[str, dict[str, Json]]:

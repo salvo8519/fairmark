@@ -411,3 +411,50 @@ def test_versions_reads_the_base_in_a_worktree_removed_afterwards(tmp_path: Path
     with pytest.raises(subprocess.CalledProcessError):
         cw.base_schema_history(repo, "no-such-ref")
     assert worktrees() == 1
+
+
+def test_a_base_that_looks_like_an_option_is_refused(tmp_path: Path) -> None:
+    """The base is resolved to a commit before git sees it as an argument of `worktree add`."""
+    repo = tmp_path / "repo"
+    (repo / "schemas").mkdir(parents=True)
+    load_script("schema_snapshots").write_history({"format": 1, "methods": {}}, repo / "schemas")
+    (repo / "README.md").write_text("x\n", encoding="utf-8")
+    git(repo, "init", "-q", "-b", "main")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "base")
+    for base in ("--orphan=x", "-b", "--detach"):
+        with pytest.raises(subprocess.CalledProcessError):
+            cw.base_schema_history(repo, base)
+    assert git(repo, "worktree", "list", "--porcelain").count("worktree ") == 1
+    assert git(repo, "branch", "--list").split() == ["*", "main"]
+
+
+def test_a_failed_removal_prunes_the_worktree_and_keeps_the_first_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`git worktree remove` failing after a failed read: the worktree is pruned and the
+    error of the read is the one raised."""
+    repo = tmp_path / "repo"
+    (repo / "schemas").mkdir(parents=True)
+    (repo / "README.md").write_text("x\n", encoding="utf-8")
+    git(repo, "init", "-q", "-b", "main")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "base")
+    real_git = cw.git
+    calls: list[tuple[str, ...]] = []
+
+    def flaky_git(*args: str, cwd: Path | None = None) -> str:
+        calls.append(args)
+        if args[:2] == ("worktree", "remove"):
+            raise subprocess.CalledProcessError(1, ["git", *args], stderr="locked")
+        return str(real_git(*args, cwd=cwd))
+
+    def broken_read(root: Path) -> dict[str, object]:
+        raise RuntimeError("read failed")
+
+    monkeypatch.setattr(cw, "git", flaky_git)
+    monkeypatch.setattr(cw, "schema_history", broken_read)
+    with pytest.raises(RuntimeError, match="read failed"):
+        cw.base_schema_history(repo, "main")
+    assert ("worktree", "prune") in calls
+    assert git(repo, "worktree", "list", "--porcelain").count("worktree ") == 1

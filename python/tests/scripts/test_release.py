@@ -91,3 +91,10 @@ def test_a_schema_version_dated_after_the_release_blocks_it(tmp_path: Path) -> N
     assert release.misdated_schema_versions("0.2.0", tmp_path) == [
         "tvm.npv/v2.json (introduced_in soon)"
     ]
+
+
+def test_one_pattern_of_release_versions() -> None:
+    """release.py and schema_snapshots.py share the pattern of `_common.py`."""
+    snap = release.load_script("schema_snapshots")
+    assert release.SEMVER is snap.SEMVER
+    assert not release.SEMVER.match("1.2.0-dev.1")

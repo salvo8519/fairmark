@@ -10,7 +10,10 @@ One definition of each thing the process scripts used to repeat, each with one b
   `GhApiError`, whatever the call;
 - `repo_slug` and `origin_repo`: `owner/name` of a GitHub remote;
 - `load_script`: import another script of `scripts/` by name, without running its main;
-- `load_roadmap`: read `roadmap/roadmap.yaml`.
+- `load_roadmap`: read `roadmap/roadmap.yaml`;
+- `SEMVER` and `release_key`: the versions this project releases (X.Y.Z, or a pre-release
+  X.Y.Z-alpha.N, -beta.N, -rc.N) and their order, for the release checks and the schema
+  history.
 
 A script that tolerates a failure (a best-effort briefing, a retried call) catches the exception
 itself, where the reader of that script can see the choice.
@@ -49,6 +52,23 @@ ROADMAP = ROOT / "roadmap" / "roadmap.yaml"
 # The repository a workflow runs in, or the upstream repository on a workstation. Commands that
 # act on the checkout's own remote use `origin_repo()` instead.
 REPO = os.environ.get("GITHUB_REPOSITORY", "salvo8519/fairmark")
+
+
+# ---- release versions
+
+# X.Y.Z or X.Y.Z-(alpha|beta|rc).N. `scripts/version.py` keeps its own pattern: it runs under
+# `python -I` (see above) and reads any pre-release Cargo accepts.
+SEMVER = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:-((?:alpha|beta|rc)\.\d+))?\Z")
+
+
+def release_key(version: str) -> tuple[int, int, int, int, str]:
+    """Order of release versions: a pre-release comes before its release. A version that does
+    not match `SEMVER` raises `ValueError`."""
+    m = SEMVER.match(version)
+    if not m:
+        raise ValueError(version)
+    major, minor, patch, pre = m.groups()
+    return (int(major), int(minor), int(patch), 0 if pre else 1, pre or "")
 
 
 # ---- git
