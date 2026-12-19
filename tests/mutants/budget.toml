@@ -69,6 +69,10 @@ files = ["tvm.rs"]
 parts = 2
 
 [[slice]]
+name = "capital budgeting indicators"
+files = ["tvm/capital_budgeting.rs"]
+
+[[slice]]
 name = "dates"
 files = ["dates.rs"]
 

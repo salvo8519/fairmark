@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Approved — by the maintainer on 2026-12-19 |
+| Status | Implementing — approved by the maintainer on 2026-12-19 |
 | Milestone | M1 · Numerical core (roadmap epic "Time value of money", #20) |
 | Owner | @salvo8519 |
 | Formula basis | Commonly adopted capital budgeting formulations: payback and discounted payback on cumulative flows, with linear interpolation inside the period of recovery or whole periods as the analyst chooses; profitability index as the present value of the future flows over the initial investment; XMIRR as the MIRR of ECMA-376 with dated flows and the day counts of `tvm.xnpv`; equivalent annual annuity as the NPV divided by the ordinary annuity factor; the NPV and IRR of an acquisition at a stated price on the flows of the DCF. Verified against an independent 50-digit reference, closed forms written out in each golden file, the ECMA-376 MIRR examples re-dated, `numpy-financial` (`npv`, `irr`, `pmt`) and chained golden cases with `tvm.npv`, `tvm.irr`, `tvm.mirr` and `tvm.annuity` |

@@ -1,0 +1,38 @@
+{
+  "$id": "urn:fairmark:schema:tvm.equivalent_annual_annuity:v1:output",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Output of `tvm.equivalent_annual_annuity`.",
+  "properties": {
+    "annuity_factor": {
+      "description": "Ordinary annuity factor over the life, `[1 − (1 + r)^−n] / r` (n at r = 0), a multiple\nof the payment: the `factor` of `tvm.annuity`.",
+      "pattern": "^-?\\d+(\\.\\d+)?$",
+      "type": "string"
+    },
+    "equivalent_annual_annuity": {
+      "description": "Level payment at the end of each period whose present value is the NPV, in currency\nunits per period of the flows.",
+      "pattern": "^-?\\d+(\\.\\d+)?$",
+      "type": "string"
+    },
+    "life_periods": {
+      "description": "Life n of the series, in periods: the number of flows after t = 0.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "npv": {
+      "description": "Net present value at t = 0, in currency units: the `npv` of `tvm.npv`.",
+      "pattern": "^-?\\d+(\\.\\d+)?$",
+      "type": "string"
+    }
+  },
+  "required": [
+    "equivalent_annual_annuity",
+    "npv",
+    "annuity_factor",
+    "life_periods"
+  ],
+  "title": "EquivalentAnnualAnnuityOutput",
+  "type": "object",
+  "x-fairmark-method": "tvm.equivalent_annual_annuity",
+  "x-fairmark-method-version": "1"
+}

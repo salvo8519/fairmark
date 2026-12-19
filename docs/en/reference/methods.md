@@ -187,6 +187,40 @@ Value at the end of n periods of a present amount and a level series of payments
 | `periods` | integer | yes |  | Number of periods, from 1 to 10000. |
 | `timing` | `ordinary` \| `due` | yes |  | `ordinary` (payments at the end of each period) or `due` (at the beginning). |
 
+## `tvm.payback`
+
+**Payback and discounted payback period** · method version 1 · status preview · tool `fairmark_tvm_payback`
+
+Periods until the cumulative cash flow, or with a rate the cumulative present value, recovers the investment; linear or whole-period counting is a required choice. A series not recovered within the horizon is a result, not an error.
+
+| Input | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `cash_flows` | list of decimal | yes |  | Cash flows of periods 0, 1, ..., n in currency units; the first one occurs at t = 0. The first non-zero flow is the investment, a negative amount. |
+| `interpolation` | `linear` \| `whole_period` | yes |  | How the period of recovery is counted: `linear` (the flow of the period spread evenly) or `whole_period` (the recovery at the end of the period). Required, no default. |
+| `rate` | decimal | no |  | Discount rate per period as a decimal fraction (0.10 = 10%), greater than -1, for the discounted payback. Optional: without it the discounted outputs are not computed. |
+
+## `tvm.profitability_index`
+
+**Profitability index** · method version 1 · status preview · tool `fairmark_tvm_profitability_index`
+
+Present value of the flows after t = 0 divided by the initial investment at t = 0, at one rate per period, with the NPV of tvm.npv.
+
+| Input | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `rate` | decimal | yes |  | Discount rate per period as a decimal fraction (0.10 = 10%), greater than -1. |
+| `cash_flows` | list of decimal | yes |  | Cash flows of periods 0, 1, ..., n in currency units, at least two; the first one, at t = 0, is the initial investment, a negative amount. Later flows of either sign. |
+
+## `tvm.equivalent_annual_annuity`
+
+**Equivalent annual annuity** · method version 1 · status preview · tool `fairmark_tvm_equivalent_annual_annuity`
+
+Level payment per period, over the life of a series, whose present value equals its NPV: NPV divided by the ordinary annuity factor, to compare projects of different lives.
+
+| Input | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `rate` | decimal | yes |  | Discount rate per period as a decimal fraction (0.10 = 10%), greater than -1. |
+| `cash_flows` | list of decimal | yes |  | Cash flows of periods 0, 1, ..., n in currency units, from 2 to 10001 of them; the first one occurs at t = 0. The life n is the number of flows after t = 0. |
+
 ## `loans.instalment`
 
 **Loan instalment (constant instalment, optional balloon)** · method version 3 · status available · tool `fairmark_loans_instalment`

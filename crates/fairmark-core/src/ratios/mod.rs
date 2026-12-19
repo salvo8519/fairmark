@@ -33,8 +33,8 @@ use rust_decimal::Decimal;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::diagnostics::NotComputed;
 use crate::diagnostics::WarningCode;
-use crate::diagnostics::{NotComputed, ReasonCode};
 use crate::error::{FairmarkError, MinimumInput, Result};
 use crate::explain::{DefaultApplied, Explain};
 use crate::num;
@@ -486,26 +486,18 @@ pub(crate) const MISSING_CONVENTION: &str =
 impl NotComputedList {
     /// The output at `output` (a pointer into `value`) lacks the inputs `missing`.
     pub(crate) fn push(&mut self, output: impl AsRef<str>, missing: &Missing) {
-        self.entries.push(NotComputed {
-            pointer: format!("/value{}", output.as_ref()),
-            reason_code: ReasonCode::MissingInput,
-            reason: crate::diagnostics::MISSING_INPUT_REASON.to_owned(),
-            missing_any_of: vec![ordered(missing)],
-            permitted: Vec::new(),
-            inputs_to_change_pointers: Vec::new(),
-        });
+        self.entries.push(NotComputed::missing_input(
+            format!("/value{}", output.as_ref()),
+            vec![ordered(missing)],
+        ));
     }
 
     /// The ratio at `output` (a pointer into `value`) is not defined, for `reason`.
     pub(crate) fn not_defined(&mut self, output: impl AsRef<str>, reason: &str) {
-        self.entries.push(NotComputed {
-            pointer: format!("/value{}", output.as_ref()),
-            reason_code: ReasonCode::NotDefined,
-            reason: reason.to_owned(),
-            missing_any_of: Vec::new(),
-            permitted: Vec::new(),
-            inputs_to_change_pointers: Vec::new(),
-        });
+        self.entries.push(NotComputed::not_defined(
+            format!("/value{}", output.as_ref()),
+            reason,
+        ));
     }
 
     /// Records what one output lacks for the floor; empty when it has every input it needs.

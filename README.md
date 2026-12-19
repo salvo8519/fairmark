@@ -14,7 +14,7 @@
 Your agent reads the documents and writes the report. Fairmark does the math —<br/>
 exactly, reproducibly, with every step on the record.
 
-<sub><b>Status:</b> alpha, on the way to 0.1.0 (<a href="https://salvo8519.github.io/fairmark/project/roadmap/">progress</a>). <!-- generated:summary:start (scripts/gen_reference.py) -->44 methods, 32 available and 12 in preview<!-- generated:summary:end -->. The current alpha release on PyPI and crates.io is 0.1.0-alpha.2; inputs and results may
+<sub><b>Status:</b> alpha, on the way to 0.1.0 (<a href="https://salvo8519.github.io/fairmark/project/roadmap/">progress</a>). <!-- generated:summary:start (scripts/gen_reference.py) -->47 methods, 32 available and 15 in preview<!-- generated:summary:end -->. The current alpha release on PyPI and crates.io is 0.1.0-alpha.2; inputs and results may
 still change before 0.1.0, and every change is recorded in the release notes. A method is marked <code>preview</code> until its evidence is complete.</sub>
 
 [![CI](https://github.com/salvo8519/fairmark/actions/workflows/ci.yml/badge.svg)](https://github.com/salvo8519/fairmark/actions/workflows/ci.yml)
@@ -200,6 +200,9 @@ the catalogue of error and warning codes (`fairmark codes`, `fm.codes()` and the
 | `tvm.annuity` | Available | Annuity (level or growing, ordinary or due) |
 | `tvm.perpetuity` | Available | Perpetuity (level or growing) |
 | `tvm.future_value` | Available | Future value of a present amount and level payments |
+| `tvm.payback` | Preview | Payback and discounted payback period |
+| `tvm.profitability_index` | Preview | Profitability index |
+| `tvm.equivalent_annual_annuity` | Preview | Equivalent annual annuity |
 | `loans.instalment` | Available | Loan instalment (constant instalment, optional balloon) |
 | `loans.number_of_instalments` | Available | Number of instalments of a loan |
 | `loans.amortisation_schedule` | Available | Amortisation schedule (French, constant principal, bullet) |

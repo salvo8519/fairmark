@@ -94,7 +94,7 @@ flowchart LR
 ```
 
 !!! note "Status: alpha"
-    Fairmark offers <!-- generated:summary:start (scripts/gen_reference.py) -->44 methods, 32 available and 12 in preview<!-- generated:summary:end -->: dates and rates, time value of money, loans, cost of
+    Fairmark offers <!-- generated:summary:start (scripts/gen_reference.py) -->47 methods, 32 available and 15 in preview<!-- generated:summary:end -->: dates and rates, time value of money, loans, cost of
     capital, terminal value, DCF, financial statements, ratios and analysis. See the
     [methods](methods/index.md), and the [roadmap](project/roadmap.md) for the way to 0.1.0.
 

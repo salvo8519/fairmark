@@ -1,0 +1,46 @@
+{
+  "$id": "urn:fairmark:schema:tvm.profitability_index:v1:output",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Output of `tvm.profitability_index`.",
+  "properties": {
+    "initial_investment": {
+      "description": "The initial investment `−CF_0`, a positive amount in currency units.",
+      "pattern": "^-?\\d+(\\.\\d+)?$",
+      "type": "string"
+    },
+    "npv": {
+      "description": "Net present value at t = 0, in currency units: the `npv` of `tvm.npv`.",
+      "pattern": "^-?\\d+(\\.\\d+)?$",
+      "type": "string"
+    },
+    "present_values": {
+      "description": "Present value of each flow at t = 0, in currency units, as `tvm.npv` returns them.",
+      "items": {
+        "pattern": "^-?\\d+(\\.\\d+)?$",
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "profitability_index": {
+      "description": "Present value of the flows after t = 0 divided by the initial investment, a multiple.",
+      "pattern": "^-?\\d+(\\.\\d+)?$",
+      "type": "string"
+    },
+    "pv_future_flows": {
+      "description": "Present value at t = 0 of the flows of periods 1 to n, in currency units.",
+      "pattern": "^-?\\d+(\\.\\d+)?$",
+      "type": "string"
+    }
+  },
+  "required": [
+    "profitability_index",
+    "pv_future_flows",
+    "initial_investment",
+    "npv",
+    "present_values"
+  ],
+  "title": "ProfitabilityIndexOutput",
+  "type": "object",
+  "x-fairmark-method": "tvm.profitability_index",
+  "x-fairmark-method-version": "1"
+}

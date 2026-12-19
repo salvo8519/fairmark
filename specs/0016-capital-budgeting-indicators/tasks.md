@@ -33,7 +33,7 @@ full `just check` is the condition of T13. Commits cite the requirement ids, for
       and `wide_single_source.rs` extended to the new files (AC21).
 
 ## Implementation
-- [ ] T6 `tvm.payback`, `tvm.profitability_index`, `tvm.equivalent_annual_annuity` in
+- [x] T6 `tvm.payback`, `tvm.profitability_index`, `tvm.equivalent_annual_annuity` in
       `crates/fairmark-core/src/tvm/capital_budgeting.rs` (declared from `tvm.rs`): types with
       `JsonSchema`, unit doc comments and G1 examples; checks reporting every error (G5);
       computation through the shared present value function, the NPV loop of `tvm.npv`,
