@@ -35,6 +35,7 @@ from datetime import date
 from decimal import Context, localcontext
 from decimal import Decimal as D
 from functools import wraps
+from itertools import pairwise
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -277,7 +278,9 @@ def timed_value(rate: D, timed: list[tuple[D, D]]) -> D:
 
 
 @at_50_digits
-def acquisition_flows(inp: Mapping[str, Any], dcf: Mapping[str, D], compared: D) -> list[tuple[D, D]]:
+def acquisition_flows(
+    inp: Mapping[str, Any], dcf: Mapping[str, D], compared: D
+) -> list[tuple[D, D]]:
     """The flows of R15: at t = 0 the price paid plus the bridge lines (the value compared less
     the value of the discounted flows), each period at its discounting time, the terminal value
     as a fixed inflow at its discounting time."""
@@ -299,12 +302,8 @@ def solve(timed: list[tuple[D, D]]) -> D:
     """The one rate of the flows, located on a scan from -0.99 to 10 and refined by bisection
     to 1e-45 (the golden cases of this script have one sign change)."""
     grid = [D("-0.99")] + [D(k) / 100 for k in range(-95, 1001)]
-    values = [timed_value(r, timed) for r in grid]
-    brackets = [
-        (lo, hi)
-        for (lo, f_lo), (hi, f_hi) in zip(zip(grid, values), zip(grid[1:], values[1:]))
-        if (f_lo < 0) != (f_hi < 0)
-    ]
+    points = [(r, timed_value(r, timed)) for r in grid]
+    brackets = [(lo, hi) for (lo, f_lo), (hi, f_hi) in pairwise(points) if (f_lo < 0) != (f_hi < 0)]
     assert len(brackets) == 1, brackets
     lo, hi = brackets[0]
     f_lo = timed_value(lo, timed)
@@ -341,7 +340,7 @@ def acquisition(method: str, inp: Mapping[str, Any]) -> dict[str, D]:
     negative = any(a < 0 for _, a in timed)
     positive = any(a > 0 for _, a in timed)
     signs = [a for _, a in timed if a != 0]
-    changes = sum(1 for x, y in zip(signs, signs[1:]) if (x < 0) != (y < 0))
+    changes = sum(1 for x, y in pairwise(signs) if (x < 0) != (y < 0))
     if negative and positive and changes == 1:
         rate = solve(timed)
         out["/acquisition/irr"] = rate

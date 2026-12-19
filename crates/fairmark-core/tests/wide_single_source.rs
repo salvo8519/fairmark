@@ -201,3 +201,17 @@ fn d13_only_the_callers_not_yet_migrated_use_the_series_of_rust_decimal() {
         stale.join("\n")
     );
 }
+
+/// SPEC-0016 AC21: the files of the capital budgeting methods and of the entry price are read
+/// by the search above and exempted from nothing: every power, root and logarithm they need is
+/// a call of the shared present value function or of `rates`.
+#[test]
+fn ac21_the_capital_budgeting_files_are_read() {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    for file in ["tvm/capital_budgeting.rs", "dcf/acquisition.rs"] {
+        let text = std::fs::read_to_string(src.join(file))
+            .unwrap_or_else(|e| panic!("{file} is not a source of the core: {e}"));
+        assert!(!EXEMPT_FILES.iter().any(|(f, _)| *f == file), "{file}");
+        assert!(calls_in(file, &text).is_empty(), "{file}");
+    }
+}

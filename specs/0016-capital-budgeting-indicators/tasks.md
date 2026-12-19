@@ -8,23 +8,23 @@ full `just check` is the condition of T13. Commits cite the requirement ids, for
 `feat(tvm): payback and discounted payback [SPEC-0016 R1-R5]`.
 
 ## Tests (write first, they must fail)
-- [ ] T1 Independent reference `scripts/reference_capital_budgeting.py`: Python `decimal` at 50
+- [x] T1 Independent reference `scripts/reference_capital_budgeting.py`: Python `decimal` at 50
       digits, written from the formulas of the spec (R1 to R15), never from the engine; prints
       the expected value of every golden case of the plan's table, the DCF values through
       `scripts/reference_dcf.py`. Done: the script runs and its output is recorded in the PR.
-- [ ] T2 [P] Golden cases of `tvm.payback`, `tvm.profitability_index` and
+- [x] T2 [P] Golden cases of `tvm.payback`, `tvm.profitability_index` and
       `tvm.equivalent_annual_annuity` (AC1 to AC4, AC6, AC7, AC8, AC13, AC14), each with its
       `source:` line (arithmetic written out, the reference of T1, the chained method, the
       `numpy-financial` cross-check); `interpolation` given in every payback case. Python tests
       that compare AC7 and AC13 with `numpy_financial.npv` and `numpy_financial.pmt`.
-- [ ] T3 [P] Golden cases of `tvm.xmirr` (AC9 to AC11a): the three ECMA-376 MIRR examples
+- [x] T3 [P] Golden cases of `tvm.xmirr` (AC9 to AC11a): the three ECMA-376 MIRR examples
       re-dated under `thirty_360`, irregular dates under `act_365_fixed`, the end-of-month case
       of R9, monthly and continuous compounding, the netted date.
-- [ ] T4 [P] Golden cases of the entry price (AC15 to AC18) in `tests/golden/dcf.fcff/` and
+- [x] T4 [P] Golden cases of the entry price (AC15 to AC18) in `tests/golden/dcf.fcff/` and
       `tests/golden/dcf.fcfe/`: enterprise and equity basis, mid period, an IRR not defined, the
       default basis of `dcf.fcfe`; `numpy_financial.irr` cross-check of AC15. New files only:
       no existing golden file is edited.
-- [ ] T5 Rust tests `crates/fairmark-core/tests/capital_budgeting.rs`: every error case (AC1a,
+- [x] T5 Rust tests `crates/fairmark-core/tests/capital_budgeting.rs`: every error case (AC1a,
       AC5, AC8, AC12, AC18, AC19), one case per row of the computability table (AC24), the
       identity property of R14 over every existing golden input of `dcf.fcff` and `dcf.fcfe`
       with a price added, the chain equalities with `tvm.npv`, `tvm.mirr`, `tvm.annuity` and
