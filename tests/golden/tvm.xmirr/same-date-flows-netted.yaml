@@ -1,0 +1,31 @@
+method: tvm.xmirr
+description: 'A second flow of +40 on the date of the first outflow is netted first: -10000 + 40 = -9960
+  (AC11a, R8a)'
+source: 'Independent 50-digit reference, scripts/reference_capital_budgeting.py (Python decimal, written
+  from SPEC-0016, sharing no code with the engine). The flows of AC10 with the outflow reduced by 40 by
+  hand: PV- = -9960; FV+ and T as in AC10.'
+input:
+  cash_flows:
+  - date: '2008-01-01'
+    amount: '-10000'
+  - date: '2008-03-01'
+    amount: '2750'
+  - date: '2008-10-30'
+    amount: '4250'
+  - date: '2009-02-15'
+    amount: '3250'
+  - date: '2009-04-01'
+    amount: '2750'
+  - date: '2008-01-01'
+    amount: '40'
+  finance_rate: '0.10'
+  reinvest_rate: '0.12'
+  day_count: act_365_fixed
+expect:
+  /xmirr: '0.2840941067648876899905094364'
+  /pv_negative_flows: '-9960'
+  /fv_positive_flows: '13612.28467767312559364485981'
+  /flows/0/amount: '-9960'
+tolerance: '0.0000000000000000001'
+expect_counts:
+  /flows: '5'
