@@ -1,0 +1,40 @@
+{
+  "minimal": {
+    "source": "tests/golden/series.project/constant-period-1.yaml",
+    "input": {
+      "base_value": "100",
+      "base_period": "period_1",
+      "growth": {
+        "constant": {
+          "growth": "0.05"
+        }
+      },
+      "timeline": {
+        "periods": {
+          "number_of_periods": 3
+        }
+      }
+    }
+  },
+  "maximal": {
+    "source": "tests/golden/series.project/schedule-quarterly-end-of-period.yaml",
+    "input": {
+      "base_value": "300",
+      "base_period": "period_0",
+      "growth": {
+        "constant": {
+          "growth": "0.02"
+        }
+      },
+      "growth_basis": "per_period",
+      "timeline": {
+        "schedule": {
+          "start_date": "2026-01-01",
+          "frequency": "quarterly",
+          "number_of_periods": 4
+        }
+      },
+      "timing": "end_of_period"
+    }
+  }
+}

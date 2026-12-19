@@ -1,0 +1,27 @@
+{
+  "current": "3",
+  "format": 1,
+  "versions": {
+    "1": {
+      "file": "tvm.present_value/v1.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "output_file": "tvm.present_value/v1.output.json",
+      "output_sha256": "54bdb7519802649d473d018e76147ee7f853edbabc9afa3e63372674370afabb",
+      "sha256": "5747a80082a6157d6b925bd5a3ebf008b6d931323cde40835e783eb44a993697"
+    },
+    "2": {
+      "file": "tvm.present_value/v2.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "tvm.present_value/v2.output.json",
+      "output_sha256": "bd1ecc5da6692914790cc12a0bfdfaea86cccc48fa8215e4d6211a20d72586fa",
+      "sha256": "f34cf1e09838d9801adb91f27a3f72f0d79011b30417be06bbc24f15df231751"
+    },
+    "3": {
+      "file": "tvm.present_value/v3.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "tvm.present_value/v3.output.json",
+      "output_sha256": "83d74ddc83fa77e7e496245d194245088b813c0e2428e6c351e4e750576f01c7",
+      "sha256": "59e297b247c59f6b0dbaba9404cf453899654cd8f5a504942091764fb5964bea"
+    }
+  }
+}

@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from _common import load_script
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts/envelope_inventory.py"
@@ -95,7 +96,7 @@ def make_tree(tmp: Path, rust: str = RUST) -> Path:
             },
         },
     }
-    (schemas / "index.json").write_text(json.dumps(index), encoding="utf-8")
+    load_script("schema_snapshots").write_history(index, schemas)
     return tmp
 
 

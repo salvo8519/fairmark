@@ -16,7 +16,10 @@ contain, how the result describes itself and the shape of `statements.reorganise
 
 The published snapshots of 0.1.0-alpha.1 are immutable, so every method whose input or output
 schema changes takes exactly one new version, and that version carries every change of the
-window. The earlier snapshots stay in `schemas/`, listed in `schemas/index.json`.
+window. The earlier snapshots stay in `schemas/`, listed in the schema history: in
+`schemas/index.json` of the tag `v0.1.0-alpha.2`, and from the next release in
+`schema-history.json`, published on the documentation site and with each release, in the same
+format (ADR 0020). `schemas/index.json` is no longer kept on `main`.
 
 ## Versions
 

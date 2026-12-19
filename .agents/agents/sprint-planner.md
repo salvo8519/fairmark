@@ -17,9 +17,12 @@ You plan sprints for Fairmark. You do not implement anything.
 4. Group them into lanes that touch disjoint areas (labels `area:*`), at most three lanes,
    ordered inside each lane by dependency. Prefer `parallel` issues for separate lanes.
    Lanes are also disjoint in what they generate: each generator group has at most one lane
-   per sprint. Method and error-documentation changes regenerate the `registry` group;
-   `.agents/` changes regenerate the `agents` group (the `.claude/` mirror)
-   (sprints/README.md, Lane paths and Generated artifacts and the merge order).
+   per sprint. Schemas are per method (ADR 0020): several lanes may add or change methods in
+   one sprint, each naming the `schemas/<method>/` folders of its own methods in `paths`, and
+   `schemas/envelope/` or `schemas/codes/` in at most one lane; the tool examples of a method
+   (`tests/tool_examples/<method>.yaml`) belong to its lane too. `.agents/` changes regenerate
+   the `agents` group (the `.claude/` mirror), the only group left (sprints/README.md, Lane
+   paths and Generated artifacts and the merge order).
    Give every lane `paths`, the glob patterns of the files its issues will change (read the
    issues and their specs to list them; prefer whole directories), and in `generates` the
    groups each lane regenerates. Validation rejects overlapping lanes, two lanes generating

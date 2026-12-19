@@ -1,0 +1,37 @@
+{
+  "current": "5",
+  "format": 1,
+  "versions": {
+    "1": {
+      "file": "tvm.irr/v1.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "sha256": "69d85c58c684edc7c97cde28833768e28d6641c449a930026afcf7a83cf9bf67"
+    },
+    "2": {
+      "file": "tvm.irr/v2.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "sha256": "1adc3769c92a77986fee1aa9b91e07a148ddff5c515f42d794574a70a5f22e6a"
+    },
+    "3": {
+      "file": "tvm.irr/v3.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "output_file": "tvm.irr/v3.output.json",
+      "output_sha256": "063c90dc267a0d9181d197500a68b064b01934e3b75785f39c1f5b9154f524d7",
+      "sha256": "006ec8c556e4ede1bd91f32acfa5b8138571bff5f94a547c024da827b0107572"
+    },
+    "4": {
+      "file": "tvm.irr/v4.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "tvm.irr/v4.output.json",
+      "output_sha256": "46f4fd0762638a6f0f7d7b67cee81c43243068c93c5b26bb6ef654b3552a4a46",
+      "sha256": "24d0b5cdfaccafbece51f4bd34b9ce419f3506ba6dc8711fc241f6611a27ccab"
+    },
+    "5": {
+      "file": "tvm.irr/v5.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "tvm.irr/v5.output.json",
+      "output_sha256": "daf8d56fc58a49cba2cc80ee3abf0c45c4f863dc7adcae0cd3c60e3619ecb4d4",
+      "sha256": "fc5a5582a243b5987d33a7e81f54216a7d918e084db3d1ff0c7d0775b0f2a9ec"
+    }
+  }
+}

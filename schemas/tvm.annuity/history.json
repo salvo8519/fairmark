@@ -1,0 +1,27 @@
+{
+  "current": "3",
+  "format": 1,
+  "versions": {
+    "1": {
+      "file": "tvm.annuity/v1.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "output_file": "tvm.annuity/v1.output.json",
+      "output_sha256": "2f1ed88166b5d631291ebb79c704e146c9c5c4c34dc78caae604dd3ac8b9a11c",
+      "sha256": "c9f3fd7e0088eb84911526e0b6f75c5513c8e783b7f9f349074e877bb5817272"
+    },
+    "2": {
+      "file": "tvm.annuity/v2.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "tvm.annuity/v2.output.json",
+      "output_sha256": "020fe69f6091666bb045296b90b26c86b020d32525cbc3cbfa4885f3f3172cc9",
+      "sha256": "bea89196226660562278116ec21eaf1284351270e87650e168122b8e1546276e"
+    },
+    "3": {
+      "file": "tvm.annuity/v3.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "tvm.annuity/v3.output.json",
+      "output_sha256": "13b51015e5edf2d53347f9302dc9e7e07364eafb0480fc3235ee66b528184be9",
+      "sha256": "231d52e0176d4b663568913778167927dc4cc4251b450d26711f40f4d5d9a511"
+    }
+  }
+}

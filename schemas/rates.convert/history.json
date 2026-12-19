@@ -1,0 +1,27 @@
+{
+  "current": "3",
+  "format": 1,
+  "versions": {
+    "1": {
+      "file": "rates.convert/v1.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "output_file": "rates.convert/v1.output.json",
+      "output_sha256": "a29ba57eb7f39b05c2a44db1efea664bf2b458fc805730985004a2281f5d7de2",
+      "sha256": "74a6e1a949d00b453a1cdfa382d23f123424f069c492c32d057a389fcad1ce31"
+    },
+    "2": {
+      "file": "rates.convert/v2.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "rates.convert/v2.output.json",
+      "output_sha256": "c202ba1b91035fe66891ad9b1ed5d98154e63867c408ae3118ad52f307544d5a",
+      "sha256": "64588f8e5915f9e95eddcd24b0e7ef9d31d49f545640637ede9f22008e27aa9c"
+    },
+    "3": {
+      "file": "rates.convert/v3.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "rates.convert/v3.output.json",
+      "output_sha256": "3bb7cdb7f53cb34d7a8f9a54378fa3d7af9b4645df18b0a13bb5381bdf809902",
+      "sha256": "7bc4643e4c3ede18b3290f3ad8cd9927a8776522f468215b8c898a49ecdfc2f4"
+    }
+  }
+}

@@ -112,9 +112,12 @@ A sprint groups issues into lanes that run in parallel, each agent in its own gi
 must not touch the same files, and this is checked, not assumed:
 
 - each lane declares `paths`, the glob patterns of the files it may change;
-- each group of generated artifacts (`registry`: schemas, methods reference, README blocks,
-  tool examples; `agents`: the `.claude/` mirror) belongs to at most one lane, named in its
-  `generates`;
+- schema snapshots, their history and the tool examples are per method (`schemas/<method>/`,
+  `tests/tool_examples/<method>.yaml`, ADR 0020) and the methods reference is built with the
+  site, so lanes that add different methods run in parallel, each naming its own files in
+  `paths`;
+- the one group of generated artifacts still shared (`agents`: the `.claude/` mirror) belongs
+  to at most one lane, named in its `generates`;
 - `scripts/sprint.py validate` rejects overlapping lanes, with the lanes and an example path;
 - on a sprint pull request, CI runs `scripts/sprint.py check-diff` and fails when a changed
   file is outside the lane of the issue.

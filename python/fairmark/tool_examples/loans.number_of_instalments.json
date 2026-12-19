@@ -1,0 +1,22 @@
+{
+  "minimal": {
+    "source": "tests/golden/loans.number_of_instalments/non-integer-arrears.yaml",
+    "input": {
+      "principal": "3000",
+      "periodic_rate": "0.02",
+      "instalment": "800",
+      "timing": "ordinary"
+    }
+  },
+  "maximal": {
+    "source": "tests/golden/loans.number_of_instalments/non-integer-advance.yaml",
+    "input": {
+      "principal": "15000",
+      "rate": "0.07",
+      "compounding": "annual",
+      "payment_frequency": "monthly",
+      "instalment": "500",
+      "timing": "due"
+    }
+  }
+}

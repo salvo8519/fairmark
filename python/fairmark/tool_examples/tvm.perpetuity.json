@@ -1,0 +1,11 @@
+{
+  "minimal": {
+    "source": "tests/golden/tvm.perpetuity/growing.yaml",
+    "input": {
+      "payment": "100",
+      "rate": "0.08",
+      "growth": "0.02",
+      "timing": "ordinary"
+    }
+  }
+}

@@ -32,7 +32,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from _common import ROOT
+from _common import ROOT, load_script
 
 CORE = Path("crates/fairmark-core/src")
 
@@ -280,8 +280,8 @@ def calls(root: Path, pattern: str) -> list[dict[str, Any]]:
 
 def current_schemas(root: Path) -> dict[str, tuple[str, dict[str, Any], dict[str, Any]]]:
     """Current version, output schema and input schema (`{}` when absent) of every method in
-    `schemas/index.json`."""
-    index = json.loads((root / "schemas/index.json").read_text(encoding="utf-8"))
+    the schema history (`schema_history()` of `scripts/schema_snapshots.py`)."""
+    index = load_script("schema_snapshots").schema_history(root / "schemas")
     out = {}
     for method, entry in sorted(index["methods"].items()):
         version = entry["current"]

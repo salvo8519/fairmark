@@ -1,0 +1,20 @@
+{
+  "current": "2",
+  "format": 1,
+  "versions": {
+    "1": {
+      "file": "tv.gordon/v1.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "output_file": "tv.gordon/v1.output.json",
+      "output_sha256": "68b0cbc4e93ab8ae8d86875de88c3d1077864e3991e11de97e4e36401850a12c",
+      "sha256": "4f1fb45a04b513cfd482286c5641de6c3beb7733cee878affa42bc4b40d72b5c"
+    },
+    "2": {
+      "file": "tv.gordon/v2.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "tv.gordon/v2.output.json",
+      "output_sha256": "ec94821262e22950d3ae48431c9fca516195871f2eb091880ffea4eeb6a1d83a",
+      "sha256": "eafed3f980ee231ff204c63da3cfbaf0873da16c26d141de3285d72c9c1143c8"
+    }
+  }
+}

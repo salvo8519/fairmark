@@ -1,0 +1,104 @@
+{
+  "minimal": {
+    "source": "tests/golden/analysis.sensitivity/wacc-one-way.yaml",
+    "input": {
+      "method": "dcf.fcff",
+      "base_input": {
+        "stages": [
+          {
+            "periods": 5,
+            "projection": "given",
+            "flows": [
+              100,
+              110,
+              120,
+              130,
+              140
+            ]
+          }
+        ],
+        "cash_flow_terms": "nominal",
+        "discount_rate_terms": "nominal",
+        "wacc": "0.09",
+        "timing": "end_of_period",
+        "terminal": {
+          "tv.gordon": {
+            "growth": "0.02",
+            "first_flow": "last_flow_grown"
+          }
+        },
+        "net_financial_position": {
+          "gross_debt": 300,
+          "cash": 0
+        }
+      },
+      "output_pointer": "/enterprise_value",
+      "rows": {
+        "variable_pointer": "/wacc",
+        "values": [
+          "0.07",
+          "0.08",
+          "0.09",
+          "0.10",
+          "0.11"
+        ]
+      }
+    }
+  },
+  "maximal": {
+    "source": "tests/golden/analysis.sensitivity/wacc-g-5x5.yaml",
+    "input": {
+      "method": "dcf.fcff",
+      "base_input": {
+        "stages": [
+          {
+            "periods": 5,
+            "projection": "given",
+            "flows": [
+              100,
+              110,
+              120,
+              130,
+              140
+            ]
+          }
+        ],
+        "cash_flow_terms": "nominal",
+        "discount_rate_terms": "nominal",
+        "wacc": "0.09",
+        "timing": "end_of_period",
+        "terminal": {
+          "tv.gordon": {
+            "growth": "0.02",
+            "first_flow": "last_flow_grown"
+          }
+        },
+        "net_financial_position": {
+          "gross_debt": 300,
+          "cash": 0
+        }
+      },
+      "output_pointer": "/enterprise_value",
+      "rows": {
+        "variable_pointer": "/wacc",
+        "values": [
+          "0.07",
+          "0.08",
+          "0.09",
+          "0.10",
+          "0.11"
+        ]
+      },
+      "columns": {
+        "variable_pointer": "/terminal/tv.gordon/growth",
+        "values": [
+          "0",
+          "0.01",
+          "0.02",
+          "0.03",
+          "0.08"
+        ]
+      }
+    }
+  }
+}

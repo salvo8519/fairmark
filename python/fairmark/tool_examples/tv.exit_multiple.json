@@ -1,0 +1,21 @@
+{
+  "minimal": {
+    "source": "tests/golden/tv.exit_multiple/pe-equity-basis.yaml",
+    "input": {
+      "multiple": "12",
+      "metric": "earnings",
+      "metric_value": "50"
+    }
+  },
+  "maximal": {
+    "source": "tests/golden/tv.exit_multiple/ev-ebitda-implied-growth.yaml",
+    "input": {
+      "multiple": "8",
+      "metric": "ebitda",
+      "metric_value": "125",
+      "rate": "0.10",
+      "next_flow": "60",
+      "growth_cap": "0.03"
+    }
+  }
+}

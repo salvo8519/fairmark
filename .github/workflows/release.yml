@@ -242,17 +242,30 @@ jobs:
           fi
           exit "$problems"
       - run: uvx twine@7.0.0 check --strict release/dist/*
+      # The schema history of the tagged commit, assembled from schemas/<id>/history.json by
+      # the function the documentation build uses (ADR 0020 decision 3). Outside dist/: PyPI
+      # publishes every file of dist/. On a tag every version must have been introduced by a
+      # release up to the tag (--released-only <version>); the dry run builds it from main, where
+      # versions may be unreleased.
+      # The tag comes from the environment GitHub sets (GITHUB_REF_TYPE, GITHUB_REF_NAME), never
+      # from an expression written into the script.
+      - name: Schema history
+        run: |
+          flags=()
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then flags+=(--released-only "${GITHUB_REF_NAME#v}"); fi
+          python3 src/scripts/schema_snapshots.py --export-history release/schema-history.json "${flags[@]}"
       # The files that every later job publishes, fixed here by their SHA-256.
       - name: SHA256SUMS
         working-directory: release
         run: |
-          sha256sum dist/* > SHA256SUMS
+          sha256sum dist/* schema-history.json > SHA256SUMS
           cat SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release-dist
           path: |
             release/dist
+            release/schema-history.json
             release/SHA256SUMS
           if-no-files-found: error
 
@@ -295,7 +308,10 @@ jobs:
         run: sha256sum -c SHA256SUMS
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-path: release/dist/*
+          subject-path: |
+            release/dist/*
+            release/schema-history.json
+            release/SHA256SUMS
       # Also uploads PEP 740 attestations of every file (the default with trusted publishing).
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
@@ -391,4 +407,4 @@ jobs:
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then flags+=(--prerelease); fi
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/body.md" "${flags[@]}" \
-            release/dist/* release/SHA256SUMS
+            release/dist/* release/schema-history.json release/SHA256SUMS

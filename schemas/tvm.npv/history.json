@@ -1,0 +1,32 @@
+{
+  "current": "4",
+  "format": 1,
+  "versions": {
+    "1": {
+      "file": "tvm.npv/v1.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "sha256": "1ccdfaa943813d821df9cfc26c71dab15bb7c9e0bfaedfa839b97fcf1c762459"
+    },
+    "2": {
+      "file": "tvm.npv/v2.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "output_file": "tvm.npv/v2.output.json",
+      "output_sha256": "cd9a5bcfc46049a762aca11977a40765e7116521dcc9dc7014e7deae21451931",
+      "sha256": "9add4abd9272012a0e8ccb3f0f115e1bc7d49581a1a3d17852e530ea6e12d241"
+    },
+    "3": {
+      "file": "tvm.npv/v3.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "tvm.npv/v3.output.json",
+      "output_sha256": "629a203ae00b96e24ef58385ca50c7d027b91d89064a3276db3c81c87737c91f",
+      "sha256": "5547c6b113fca6697911d1c225abb0f75ab04998ae3927419a447d2a1dcf337f"
+    },
+    "4": {
+      "file": "tvm.npv/v4.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "tvm.npv/v4.output.json",
+      "output_sha256": "0a92f87511e88d0c664bb0061367b56f3d4be17a2bbbc3772a456fcf46f65e38",
+      "sha256": "c7ea0bf5ec406443d4fb7b1c0f7c5d2b56210c543bc0d12d9e9e31d073d5754f"
+    }
+  }
+}

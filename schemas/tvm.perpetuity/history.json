@@ -1,0 +1,20 @@
+{
+  "current": "2",
+  "format": 1,
+  "versions": {
+    "1": {
+      "file": "tvm.perpetuity/v1.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "output_file": "tvm.perpetuity/v1.output.json",
+      "output_sha256": "c5bd06b7cb4f8e19d2fe988e4c08dd2263505c74317314afa7786477111b68f0",
+      "sha256": "849fdfc1217df9ba2664e2eb6837c10e98077c04f2c0e84cf4dcc36f9c66bb5e"
+    },
+    "2": {
+      "file": "tvm.perpetuity/v2.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "tvm.perpetuity/v2.output.json",
+      "output_sha256": "6b045a3caa4864f0f97ea45355b5759abb1d93271ec8aad01d428ecaf18315ad",
+      "sha256": "a3e00ebaa8a235c58b291455dee581ac963e74e59b6c819a8cfbc1695aa7db77"
+    }
+  }
+}

@@ -1,0 +1,109 @@
+{
+  "minimal": {
+    "source": "tests/golden/analysis.scenarios/zero-base.yaml",
+    "input": {
+      "method": "tvm.npv",
+      "base_input": {
+        "rate": "0.10",
+        "cash_flows": [
+          -100,
+          110
+        ]
+      },
+      "output_pointers": [
+        "/npv"
+      ],
+      "scenarios": [
+        {
+          "name": "lower rate",
+          "overrides": [
+            {
+              "pointer": "/rate",
+              "value": "0.05"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "maximal": {
+    "source": "tests/golden/analysis.scenarios/dcf-three-cases.yaml",
+    "input": {
+      "method": "dcf.fcff",
+      "base_input": {
+        "stages": [
+          {
+            "periods": 5,
+            "projection": "given",
+            "flows": [
+              100,
+              110,
+              120,
+              130,
+              140
+            ]
+          }
+        ],
+        "cash_flow_terms": "nominal",
+        "discount_rate_terms": "nominal",
+        "wacc": "0.09",
+        "timing": "end_of_period",
+        "terminal": {
+          "tv.gordon": {
+            "growth": "0.02",
+            "first_flow": "last_flow_grown"
+          }
+        },
+        "net_financial_position": {
+          "gross_debt": 300,
+          "cash": 0
+        }
+      },
+      "output_pointers": [
+        "/enterprise_value",
+        "/equity_value"
+      ],
+      "scenarios": [
+        {
+          "name": "downside",
+          "overrides": [
+            {
+              "pointer": "/wacc",
+              "value": "0.10"
+            },
+            {
+              "pointer": "/terminal/tv.gordon/growth",
+              "value": "0.01"
+            },
+            {
+              "pointer": "/stages/0/flows/0",
+              "value": "90"
+            }
+          ]
+        },
+        {
+          "name": "upside",
+          "overrides": [
+            {
+              "pointer": "/wacc",
+              "value": "0.08"
+            },
+            {
+              "pointer": "/terminal/tv.gordon/growth",
+              "value": "0.025"
+            }
+          ]
+        },
+        {
+          "name": "impossible",
+          "overrides": [
+            {
+              "pointer": "/terminal/tv.gordon/growth",
+              "value": "0.12"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

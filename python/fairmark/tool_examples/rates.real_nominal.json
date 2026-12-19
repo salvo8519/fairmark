@@ -1,0 +1,10 @@
+{
+  "minimal": {
+    "source": "tests/golden/rates.real_nominal/to-real.yaml",
+    "input": {
+      "rate": "0.08",
+      "inflation": "0.03",
+      "direction": "to_real"
+    }
+  }
+}

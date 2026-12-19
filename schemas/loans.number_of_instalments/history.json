@@ -1,0 +1,27 @@
+{
+  "current": "3",
+  "format": 1,
+  "versions": {
+    "1": {
+      "file": "loans.number_of_instalments/v1.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "output_file": "loans.number_of_instalments/v1.output.json",
+      "output_sha256": "4d99b8881d0e6b673d89044a1ec5662ed50b3b793bfd6359666b2859f11e1518",
+      "sha256": "86b89dce9439ab9bacb79bceec52b6f7df5a79fad811607563af2585841a9b9b"
+    },
+    "2": {
+      "file": "loans.number_of_instalments/v2.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "loans.number_of_instalments/v2.output.json",
+      "output_sha256": "9b7f50d6db34d6066606bcc019c156be22e028d2157fcbac35998bcd9fa6dbcd",
+      "sha256": "f7e4d152d631f617fb7f881d4f3c749c1ab39e3e7615f0334e4cb7ae6bf39011"
+    },
+    "3": {
+      "file": "loans.number_of_instalments/v3.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "loans.number_of_instalments/v3.output.json",
+      "output_sha256": "66df43e144a96cf1a30f2f120355b4ed56654720389e05dc85e8986ca8291d61",
+      "sha256": "62d51f836ff880a6057585aa69493324fbc236d2be86d57df7bf3a6e326c27b2"
+    }
+  }
+}
