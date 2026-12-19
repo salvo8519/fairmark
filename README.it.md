@@ -202,10 +202,10 @@ il catalogo dei codici di errore e di avvertenza (`fairmark codes`, `fm.codes()`
 | `tvm.annuity` | Disponibile | Rendita (costante o crescente, posticipata o anticipata) |
 | `tvm.perpetuity` | Disponibile | Rendita perpetua (costante o crescente) |
 | `tvm.future_value` | Disponibile | Valore futuro (montante) di un importo attuale e di pagamenti costanti |
-| `tvm.payback` | Anteprima | Periodo di recupero (payback) e periodo di recupero attualizzato |
+| `tvm.payback` | Anteprima | Periodo di recupero (payback period) e periodo di recupero attualizzato |
 | `tvm.profitability_index` | Anteprima | Indice di redditività (profitability index) |
 | `tvm.equivalent_annual_annuity` | Anteprima | Rendita annua equivalente (EAA) |
-| `tvm.xmirr` | Anteprima | Tasso interno di rendimento modificato di flussi datati (XMIRR) |
+| `tvm.xmirr` | Anteprima | Tasso interno di rendimento modificato con date (XMIRR) |
 | `loans.instalment` | Disponibile | Rata di un finanziamento (rata costante, balloon facoltativo) |
 | `loans.number_of_instalments` | Disponibile | Numero delle rate di un finanziamento |
 | `loans.amortisation_schedule` | Disponibile | Piano di ammortamento (alla francese, all'italiana, bullet) |

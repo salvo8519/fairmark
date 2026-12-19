@@ -1,0 +1,123 @@
+---
+source: methods/tvm-payback.md
+source_hash: cf9067fdee37
+---
+# Periodo di recupero e periodo di recupero attualizzato (`tvm.payback`)
+
+Restituisce il periodo di recupero (payback period) di un investimento: il numero di periodi,
+da $t = 0$, necessario perché il flusso di cassa cumulato recuperi l'investimento. Con un tasso
+restituisce anche il periodo di recupero attualizzato (discounted payback), la stessa regola
+applicata ai valori attuali. Il modo in cui si conta il periodo del recupero è una scelta che
+l'analista dichiara sempre. Una serie che non recupera l'investimento entro l'orizzonte è un
+risultato, non un errore, e non si legge mai come zero né come l'orizzonte.
+
+Versione del metodo: 1. Il metodo è in anteprima (stato `preview`).
+
+## Formula
+
+Per i flussi $CF_0, \ldots, CF_n$, il primo a $t = 0$, il flusso cumulato è
+$C_k = \sum_{t \le k} CF_t$. Sia $k$ il primo periodo, dopo il primo valore cumulato negativo,
+in cui $C_k \ge 0$. Il periodo di recupero è
+
+$$
+\text{payback} =
+\begin{cases}
+(k - 1) + \dfrac{-C_{k-1}}{CF_k} & \text{lineare} \\[1ex]
+k & \text{a periodi interi}
+\end{cases}
+$$
+
+Un valore cumulato esattamente pari a zero in $k$ dà $k$ con entrambe le opzioni. Con un tasso
+$r$ per periodo, il periodo di recupero attualizzato applica la stessa regola a
+$PV_t = CF_t / (1 + r)^t$ e alle loro somme cumulate. `explain` mostra ogni valore cumulato come
+somma, ogni valore attuale come divisione e l'interpolazione con i suoi numeri.
+
+## Esempio
+
+Un investimento di 1.000 seguito da 300, 400, 500 e 200. Il flusso cumulato è −1.000, −700,
+−300, 200 e 400: viene recuperato nel periodo 3, dopo 300 dei 500 di quel periodo.
+
+```python
+from decimal import Decimal
+
+import fairmark as fm
+
+flows = [-1000, 300, 400, 500, 200]
+
+r = fm.tvm.payback(flows, interpolation="linear")
+assert r.payback_period == Decimal("2.6")
+assert r.recovered is True
+assert r.cumulative_negative_again is False
+
+assert fm.tvm.payback(flows, interpolation="whole_period").payback_period == 3
+
+d = fm.tvm.payback(flows, interpolation="linear", rate="0.10")
+assert d.discounted_payback_period == Decimal("3.154")
+
+never = fm.tvm.payback([-1000, 300, 300], interpolation="linear")
+assert never.payback_period is None and never.recovered is False
+```
+
+## Input
+
+| Campo | Significato | Default |
+| --- | --- | --- |
+| `cash_flows` | Flussi dei periodi da 0 a n, il primo a $t = 0$; il primo flusso diverso da zero è l'investimento, un importo negativo | obbligatorio |
+| `interpolation` | `linear` (il flusso del periodo del recupero distribuito in modo uniforme nel periodo) o `whole_period` (il recupero contato alla fine del periodo) | obbligatorio, senza default |
+| `rate` | Tasso di attualizzazione per periodo, frazione decimale, maggiore di −1, per il periodo di recupero attualizzato | nessuno: gli output attualizzati non sono calcolati |
+
+## Output
+
+| Campo | Significato |
+| --- | --- |
+| `cumulative_cash_flows` | $C_k$ di ogni periodo |
+| `payback_period` | Periodo di recupero, in periodi da $t = 0$; `null` se non recuperato |
+| `recovered` | Vero se il flusso cumulato raggiunge zero entro l'orizzonte |
+| `cumulative_negative_again` | Vero se il flusso cumulato torna sotto zero dopo il recupero; `null` se non recuperato |
+| `cumulative_negative_again_period` | Il primo di questi periodi; `null` se non ce n'è |
+| `present_values`, `cumulative_present_values` | Con `rate`: ogni $PV_t$, come lo restituisce [`tvm.npv`](tvm-npv.md), e le somme cumulate |
+| `discounted_payback_period`, `discounted_recovered` | Con `rate`: la regola del recupero sui valori attuali |
+| `discounted_cumulative_negative_again`, `discounted_cumulative_negative_again_period` | Con `rate`: come sopra, sui valori attuali cumulati |
+
+Ogni output `null` perché non calcolato è elencato in `diagnostics.not_computed`: `not_defined`
+per un recupero non raggiunto (la ragione indica il valore cumulato all'ultimo periodo),
+`not_applicable` per i campi che seguono un recupero quando non c'è, e `missing_input` con
+`[["/rate"]]` per gli output attualizzati senza un tasso.
+
+## Convenzioni (esplicite, riportate in `explain.conventions`)
+
+| Convenzione | Valore | Default |
+| --- | --- | --- |
+| Origine dei tempi | `cash_flows[0]` a $t = 0$, non attualizzato | fissa |
+| Periodo del recupero | `linear` o `whole_period` | nessuno: obbligatorio |
+| Periodo di recupero | il primo periodo, dopo il primo valore cumulato negativo, in cui il valore cumulato è almeno zero; un valore cumulato che torna negativo è riportato, non usato | fissa |
+| Recupero non raggiunto | `null`, `recovered` falso, la ragione in `diagnostics.not_computed` | fissa |
+| Periodo di recupero attualizzato | la stessa regola sui valori attuali, ogni flusso alla fine del suo periodo | con `rate` |
+
+## Errori
+
+| Codice | Quando |
+| --- | --- |
+| `FM-E001` | `interpolation` mancante (`expected` elenca `linear` e `whole_period`) o sconosciuto; il primo flusso diverso da zero è positivo (`reason` `sign`, su quel flusso); un campo mancante o sconosciuto |
+| `FM-E002` | `cash_flows` è vuoto |
+| `FM-E003` | `rate` è −100% o meno |
+| `FM-E006` | `cash_flows` non contiene importi negativi: non c'è nulla da recuperare |
+| `FM-E008` | Un valore cumulato oltre l'intervallo dei decimali, circa $7,9 \times 10^{28}$, sul flusso che lo fa uscire |
+
+## Precisione
+
+Le somme cumulate sono esatte finché rientrano in un decimale. Ogni valore attuale è il valore
+arrotondato correttamente di $CF_t / (1 + r)^t$, quello di [`tvm.npv`](tvm-npv.md). Il periodo
+di recupero lineare è $(k - 1) + (-C_{k-1}) / CF_k$ calcolato in modo esatto e arrotondato una
+sola volta ([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)).
+I casi golden sono verificati a $10^{-20}$.
+
+## Verificato con
+
+- Un riferimento indipendente a 50 cifre, `scripts/reference_capital_budgeting.py`, e
+  l'aritmetica scritta per esteso in ogni caso golden di `tests/golden/tvm.payback/`.
+- I valori attuali concatenati con `tvm.npv`, cifra per cifra.
+
+## Fonti
+
+Le formule della SPEC-0016, un riferimento indipendente a 50 cifre e l'aritmetica scritta in ogni caso golden. L'elenco completo, con edizioni, sezioni e stato, è nella [SPEC-0016](https://github.com/salvo8519/fairmark/blob/main/specs/0016-capital-budgeting-indicators/spec.md#sources); la fonte di ogni caso golden è in [`tests/golden/tvm.payback/`](https://github.com/salvo8519/fairmark/tree/main/tests/golden/tvm.payback).

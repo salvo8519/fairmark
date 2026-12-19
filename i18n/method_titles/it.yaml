@@ -17,10 +17,10 @@ tvm.mirr: Tasso interno di rendimento modificato (TIRM, MIRR)
 tvm.annuity: Rendita (costante o crescente, posticipata o anticipata)
 tvm.perpetuity: Rendita perpetua (costante o crescente)
 tvm.future_value: Valore futuro (montante) di un importo attuale e di pagamenti costanti
-tvm.payback: Periodo di recupero (payback) e periodo di recupero attualizzato
+tvm.payback: Periodo di recupero (payback period) e periodo di recupero attualizzato
 tvm.profitability_index: Indice di redditività (profitability index)
 tvm.equivalent_annual_annuity: Rendita annua equivalente (EAA)
-tvm.xmirr: Tasso interno di rendimento modificato di flussi datati (XMIRR)
+tvm.xmirr: Tasso interno di rendimento modificato con date (XMIRR)
 loans.instalment: Rata di un finanziamento (rata costante, balloon facoltativo)
 loans.number_of_instalments: Numero delle rate di un finanziamento
 loans.amortisation_schedule: Piano di ammortamento (alla francese, all'italiana, bullet)
