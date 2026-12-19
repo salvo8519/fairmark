@@ -1,0 +1,19 @@
+{
+  "minimal": {
+    "source": "tests/golden/dates.schedule/quarterly-from-1-january.yaml",
+    "input": {
+      "start_date": "2026-01-01",
+      "frequency": "quarterly",
+      "number_of_periods": 4
+    }
+  },
+  "maximal": {
+    "source": "tests/golden/dates.schedule/day-count-act-360.yaml",
+    "input": {
+      "start_date": "2024-01-31",
+      "frequency": "monthly",
+      "number_of_periods": 4,
+      "day_count": "act_360"
+    }
+  }
+}

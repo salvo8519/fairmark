@@ -37,10 +37,24 @@ enumeration is breaking. Clients therefore accept output enumeration values they
 reads the fields it needs and passes over the rest, in `value`, `explain`, `diagnostics` and
 `meta` alike, so a release that adds a field does not break it. Every version keeps two schema snapshots,
 `schemas/<method>/v<N>.json` (input) and `schemas/<method>/v<N>.output.json` (output, the
-`value` of the result), recorded with their hashes in `schemas/index.json`. Snapshots of
-earlier versions are never rewritten; `scripts/schema_snapshots.py` enforces both rules in CI,
-for inputs and outputs alike. Versions released before output snapshots existed have only the
-input snapshot.
+`value` of the result), recorded with their hashes in the history of the method,
+`schemas/<method>/history.json` (ADR 0020). Snapshots of earlier versions are never rewritten;
+`scripts/schema_snapshots.py` enforces both rules in CI, for inputs and outputs alike. Versions
+released before output snapshots existed have only the input snapshot.
+
+The schema history of every method, the envelope and the catalogue of codes, assembled in one
+file, is published as `schema-history.json`: on the documentation site, at
+`https://salvo8519.github.io/fairmark/schema-history.json`, and as a file of each GitHub
+Release from the release after 0.1.0-alpha.2, covered by its `SHA256SUMS`. Its format is the
+format of the `schemas/index.json` that `main` committed until ADR 0020 (`format: 1`). A
+client that read `schemas/index.json` from `main` reads `schema-history.json` instead; the
+tags `v0.1.0-alpha.1` and `v0.1.0-alpha.2` keep their `schemas/index.json`.
+
+The two copies differ in what they describe. The file of a GitHub Release is the published
+history of that release: every version in it carries the release that introduced it, and the
+release fails if one is still `unreleased`. The copy on the site follows `main`, rebuilt at
+every deployment: it also lists the versions merged since the last release, as `unreleased`.
+A client that needs only what was released reads the file of the release it uses.
 
 The method version is reported everywhere a client can read it: `meta.method_version` of every
 result (`Result.method_version` in Python), the `version` field of `fm.methods()` and

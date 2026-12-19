@@ -1,0 +1,29 @@
+{
+  "minimal": {
+    "source": "tests/golden/tvm.payback/conventional-linear.yaml",
+    "input": {
+      "cash_flows": [
+        "-1000",
+        "300",
+        "400",
+        "500",
+        "200"
+      ],
+      "interpolation": "linear"
+    }
+  },
+  "maximal": {
+    "source": "tests/golden/tvm.payback/discounted-10-percent.yaml",
+    "input": {
+      "cash_flows": [
+        "-1000",
+        "300",
+        "400",
+        "500",
+        "200"
+      ],
+      "rate": "0.10",
+      "interpolation": "linear"
+    }
+  }
+}

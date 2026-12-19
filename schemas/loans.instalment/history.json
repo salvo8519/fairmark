@@ -1,0 +1,27 @@
+{
+  "current": "3",
+  "format": 1,
+  "versions": {
+    "1": {
+      "file": "loans.instalment/v1.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "output_file": "loans.instalment/v1.output.json",
+      "output_sha256": "4a6d946d48ad3acdab352b68ef3b1a2af764d02cfdae11c936097f0ad231c5dd",
+      "sha256": "8be985160ba37e52181ee286c7f97b794209cfdbbcc8fcaedaa371f056ecb536"
+    },
+    "2": {
+      "file": "loans.instalment/v2.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "loans.instalment/v2.output.json",
+      "output_sha256": "07328d61f6f70b2844ba6d6698f20e1a3b1d6d749834bf1c3317cd6f471d55f2",
+      "sha256": "9e62239d793270c46f6077769e4ca544cacd0878cedbd7b641120ec0c9f12a53"
+    },
+    "3": {
+      "file": "loans.instalment/v3.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "loans.instalment/v3.output.json",
+      "output_sha256": "845bba99a20a620e580a8a986be33e52190ac020d778f38d96fd64db6bef5af2",
+      "sha256": "b5aa30375dd8aa213997ad413ce8a001639a5ede53c6ba50d2fa075d34b9c1cd"
+    }
+  }
+}

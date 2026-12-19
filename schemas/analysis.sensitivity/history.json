@@ -1,0 +1,27 @@
+{
+  "current": "3",
+  "format": 1,
+  "versions": {
+    "1": {
+      "file": "analysis.sensitivity/v1.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "output_file": "analysis.sensitivity/v1.output.json",
+      "output_sha256": "33dd92f99de389e9c6570b3597bcda6d7378a2162e4cb135ed9444b243b6aa4f",
+      "sha256": "0a0656e61b1bcd20262ea836996e8d965761f2116796f6e22b371ee0bc0eb1b4"
+    },
+    "2": {
+      "file": "analysis.sensitivity/v2.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "output_file": "analysis.sensitivity/v2.output.json",
+      "output_sha256": "b8f2a4bb5384d22d373b697e841dcbffdd3dd41570b7f3de1d4bde61ae4a34be",
+      "sha256": "cbecc1e1125cff1579ec8e9b4f5a677994d56505a878d12a1ff02132e8d6b291"
+    },
+    "3": {
+      "file": "analysis.sensitivity/v3.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "analysis.sensitivity/v3.output.json",
+      "output_sha256": "a3cf18fcc46fe02b5f99bede805cc0e0cb420e72ab4c58f57e15ee4c21bc837c",
+      "sha256": "607119fda1c165b295a87717b0b3d61a190c3ee7336eb92df2b83fff889c78df"
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "current": "2",
+  "format": 1,
+  "versions": {
+    "1": {
+      "file": "rates.real_nominal/v1.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "output_file": "rates.real_nominal/v1.output.json",
+      "output_sha256": "283a3b245a49b9a99f676e826686fd9f6be14304bb6680c0d76f08600e3221f5",
+      "sha256": "5d70756fff0ebea5011e1d4689d5963e23c0d4bb2ef25a46246febcf1944de33"
+    },
+    "2": {
+      "file": "rates.real_nominal/v2.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "rates.real_nominal/v2.output.json",
+      "output_sha256": "15594c58a869f357e55c283d57845a154a0ac511e1686f38ed5f714e0c4c9989",
+      "sha256": "3bfd51590894cf3bf376d828c20948fb3a84a75d691e7aca9a7b35883c7ca8c1"
+    }
+  }
+}

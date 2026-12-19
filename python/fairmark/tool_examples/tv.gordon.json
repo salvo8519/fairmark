@@ -1,0 +1,19 @@
+{
+  "minimal": {
+    "source": "tests/golden/tv.gordon/damodaran-fcff-from-roc-table.yaml",
+    "input": {
+      "rate": "0.10",
+      "growth": "0.03",
+      "next_flow": "75"
+    }
+  },
+  "maximal": {
+    "source": "tests/golden/tv.gordon/last-flow-grown.yaml",
+    "input": {
+      "rate": "0.09",
+      "growth": "0.025",
+      "last_flow": "100",
+      "growth_cap": "0.03"
+    }
+  }
+}

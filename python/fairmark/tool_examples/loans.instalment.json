@@ -1,0 +1,23 @@
+{
+  "minimal": {
+    "source": "tests/golden/loans.instalment/periodic-rate-form.yaml",
+    "input": {
+      "principal": "20000",
+      "periodic_rate": "0.005",
+      "number_of_instalments": 36,
+      "timing": "ordinary"
+    }
+  },
+  "maximal": {
+    "source": "tests/golden/loans.instalment/balloon-arrears.yaml",
+    "input": {
+      "principal": "250000",
+      "rate": "0.054",
+      "compounding": "monthly",
+      "payment_frequency": "monthly",
+      "number_of_instalments": 120,
+      "timing": "ordinary",
+      "balloon_amount": "50000"
+    }
+  }
+}

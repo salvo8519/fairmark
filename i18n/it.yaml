@@ -30,8 +30,8 @@ english_only:
   - project/*.md
   - project/adr/*.md
 # Generated in both languages, not tracked as translations: the methods reference by
-# scripts/gen_reference.py, the release notes by towncrier from the translated fragments in
-# changes/it/ (ADR 0011). A generated page is published in Italian even inside an English-only
+# scripts/gen_reference.py at build time (a one-line include of .generated/), the release notes
+# by towncrier from the translated fragments in changes/it/ (ADR 0011). A generated page is published in Italian even inside an English-only
 # section.
 generated:
   - reference/methods.md

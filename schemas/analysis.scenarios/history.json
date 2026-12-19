@@ -1,0 +1,27 @@
+{
+  "current": "3",
+  "format": 1,
+  "versions": {
+    "1": {
+      "file": "analysis.scenarios/v1.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "output_file": "analysis.scenarios/v1.output.json",
+      "output_sha256": "7c0af51c1357823d330dddb9f47a6577ff29befb38618b8a3e8ec843e08b4d26",
+      "sha256": "cb66bb4298bdf2fd2b4584737190182141122b969d6be7175c1bda231905cabc"
+    },
+    "2": {
+      "file": "analysis.scenarios/v2.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "output_file": "analysis.scenarios/v2.output.json",
+      "output_sha256": "d95b27867764452a31e3d84c403efcb974f74986adcb0bf3b95be24ee071e5bf",
+      "sha256": "4d68b33c3954094efd83d524128254b652f9b0409633cbea3105a8eadde04ce4"
+    },
+    "3": {
+      "file": "analysis.scenarios/v3.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "analysis.scenarios/v3.output.json",
+      "output_sha256": "1567da702de3d934a2af786a1090e4fa751eedc1bcb65bf970f04db2f88d2a4e",
+      "sha256": "89434d7ab410697a49fd673c88eaf2bf3331f7e65b531c6840c82199fa1d583c"
+    }
+  }
+}

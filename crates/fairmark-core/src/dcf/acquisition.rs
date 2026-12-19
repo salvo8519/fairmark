@@ -436,10 +436,7 @@ pub(crate) fn evaluate(
             )
         }));
     };
-    let solved = flows(ex, price, compared, dcf).and_then(|flows| {
-        let at_zero = flows.at_zero;
-        Ok((solve(&flows), at_zero))
-    });
+    let solved = flows(ex, price, compared, dcf).map(|flows| (solve(&flows), flows.at_zero));
     match solved {
         Ok((Ok((sol, npv_at)), _)) => {
             solver_conventions(

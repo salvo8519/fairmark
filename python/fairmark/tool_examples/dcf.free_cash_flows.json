@@ -1,0 +1,58 @@
+{
+  "minimal": {
+    "source": "tests/golden/dcf.free_cash_flows/damodaran-boeing-illustration-15-7.yaml",
+    "input": {
+      "periods": [
+        {
+          "ebit": "1753",
+          "operating_taxes": "615",
+          "depreciation_and_amortisation": "1517",
+          "capital_expenditure": "1584",
+          "change_in_net_working_capital": "-105"
+        }
+      ]
+    }
+  },
+  "maximal": {
+    "source": "tests/golden/dcf.free_cash_flows/amounts-form-with-adjustments.yaml",
+    "input": {
+      "interest_tax_rate": "0.279",
+      "periods": [
+        {
+          "ebit": "845.7",
+          "operating_taxes": "236.0",
+          "depreciation_and_amortisation": "120.4",
+          "capital_expenditure": "180",
+          "change_in_net_working_capital": "22.15",
+          "other_adjustments": [
+            {
+              "label": "Disposal of a warehouse",
+              "value": "60"
+            },
+            {
+              "label": "Provision utilisation",
+              "value": "-14.3"
+            }
+          ],
+          "interest_expense": "41.2",
+          "net_borrowing": "25"
+        },
+        {
+          "ebit": "910.25",
+          "operating_taxes": "253.96",
+          "depreciation_and_amortisation": "128.1",
+          "capital_expenditure": "205.5",
+          "change_in_net_working_capital": "18.4",
+          "other_adjustments": [
+            {
+              "label": "Provision utilisation",
+              "value": "-9.85"
+            }
+          ],
+          "interest_expense": "38.75",
+          "net_borrowing": "-30"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "minimal": {
+    "source": "tests/golden/tv.value_driver/damodaran-g-002-ronic-006.yaml",
+    "input": {
+      "nopat_next": "100",
+      "growth": "0.02",
+      "ronic": "0.06",
+      "rate": "0.10"
+    }
+  },
+  "maximal": {
+    "source": "tests/golden/tv.value_driver/ronic-equals-rate.yaml",
+    "input": {
+      "nopat_next": "100",
+      "growth": "0.03",
+      "ronic": "0.10",
+      "rate": "0.10",
+      "growth_cap": "0.03"
+    }
+  }
+}

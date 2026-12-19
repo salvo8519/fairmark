@@ -1,0 +1,20 @@
+{
+  "current": "2",
+  "format": 1,
+  "versions": {
+    "1": {
+      "file": "tv.normalised_income/v1.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "output_file": "tv.normalised_income/v1.output.json",
+      "output_sha256": "991132ee868a8b3eba482bc366274946e7937ff6c44e6b07d67710ae336bbda8",
+      "sha256": "2da01c06674fad70b9c18a757b08da92d1070c61d7809b745d94200beb79200f"
+    },
+    "2": {
+      "file": "tv.normalised_income/v2.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "tv.normalised_income/v2.output.json",
+      "output_sha256": "9c3056f3ff4cd721bd2af1afdfc942aee21b6b45b58b7264cee5eba3fddbdb47",
+      "sha256": "2f59b4a8c4a9d770cd5fd23d624f2480f4f1a46d7149e52c8c2e052c74bbd800"
+    }
+  }
+}

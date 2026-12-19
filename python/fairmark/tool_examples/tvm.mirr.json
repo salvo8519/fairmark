@@ -1,0 +1,15 @@
+{
+  "minimal": {
+    "source": "tests/golden/tvm.mirr/ecma-376-three-years.yaml",
+    "input": {
+      "cash_flows": [
+        "-120000",
+        "39000",
+        "30000",
+        "21000"
+      ],
+      "finance_rate": "0.10",
+      "reinvest_rate": "0.12"
+    }
+  }
+}

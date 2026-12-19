@@ -1,4 +1,5 @@
-"""scripts/docs.py: snippet includes are expanded in llms-full.txt as the site renders them."""
+"""scripts/docs.py: snippet includes are expanded in llms-full.txt as the site renders them, and
+the build publishes the schema history."""
 
 from __future__ import annotations
 
@@ -54,3 +55,11 @@ def test_every_page_of_the_site_expands_without_a_raw_include() -> None:
         if ".generated/" in text:
             continue  # built at site time (towncrier, git-cliff, roadmap.py)
         assert not docs_site.INCLUDE_LINE.search(docs_site.expand_includes(text)), page
+
+
+def test_the_site_publishes_the_schema_history(tmp_path: Path) -> None:
+    """ADR 0020 decision 3: `schema-history.json` beside `llms.txt`, the assembled history."""
+    snap = load_script("schema_snapshots")
+    path = docs_site.schema_history_file(tmp_path)
+    assert path == tmp_path / "schema-history.json"
+    assert path.read_text(encoding="utf-8") == snap.dump_index(snap.schema_history())

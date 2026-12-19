@@ -46,8 +46,8 @@ ROOT_DOCUMENTS = ("README.md", "DISCLAIMER.md")
 COMMENT = re.compile(r"\A<!-- i18n source: (\S+) source_hash: (\S+) -->\n")
 
 
-# Generated blocks (README methods table) are produced in every language by the generator,
-# so they do not make a translation stale.
+# Generated blocks (the code tables of the errors and warnings references) are produced in every
+# language by their generator, so they do not make a translation stale.
 GENERATED = re.compile(rb"<!-- generated:[a-z]+:start.*?<!-- generated:[a-z]+:end -->", re.S)
 
 

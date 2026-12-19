@@ -1,0 +1,87 @@
+{
+  "minimal": {
+    "source": "tests/golden/analysis.tornado/npv-tie.yaml",
+    "input": {
+      "method": "tvm.npv",
+      "base_input": {
+        "rate": "0",
+        "cash_flows": [
+          -100,
+          50,
+          60
+        ]
+      },
+      "output_pointer": "/npv",
+      "variables": [
+        {
+          "variable_pointer": "/cash_flows/2",
+          "low": "59",
+          "high": "61"
+        },
+        {
+          "variable_pointer": "/cash_flows/1",
+          "low": "49",
+          "high": "51"
+        }
+      ]
+    }
+  },
+  "maximal": {
+    "source": "tests/golden/analysis.tornado/dcf-four-drivers.yaml",
+    "input": {
+      "method": "dcf.fcff",
+      "base_input": {
+        "stages": [
+          {
+            "periods": 5,
+            "projection": "given",
+            "flows": [
+              100,
+              110,
+              120,
+              130,
+              140
+            ]
+          }
+        ],
+        "cash_flow_terms": "nominal",
+        "discount_rate_terms": "nominal",
+        "wacc": "0.09",
+        "timing": "end_of_period",
+        "terminal": {
+          "tv.gordon": {
+            "growth": "0.02",
+            "first_flow": "last_flow_grown"
+          }
+        },
+        "net_financial_position": {
+          "gross_debt": 300,
+          "cash": 0
+        }
+      },
+      "output_pointer": "/equity_value",
+      "variables": [
+        {
+          "variable_pointer": "/net_financial_position/gross_debt",
+          "low": "250",
+          "high": "350"
+        },
+        {
+          "variable_pointer": "/stages/0/flows/0",
+          "low": "90",
+          "high": "110"
+        },
+        {
+          "variable_pointer": "/terminal/tv.gordon/growth",
+          "low": "0.01",
+          "high": "0.03"
+        },
+        {
+          "variable_pointer": "/wacc",
+          "low": "0.08",
+          "high": "0.10"
+        }
+      ]
+    }
+  }
+}

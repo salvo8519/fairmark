@@ -1,0 +1,76 @@
+{
+  "minimal": {
+    "source": "tests/golden/ratios.covenants/display-at-threshold.yaml",
+    "input": {
+      "covenants": [
+        {
+          "name": "net leverage, half above the threshold",
+          "test_date": "2026-12-31",
+          "numerator": {
+            "definition": "consolidated net financial debt at the test date",
+            "amount": "79228162514264337593543950333"
+          },
+          "denominator": {
+            "definition": "consolidated EBITDA for the 12 months ending on the test date",
+            "amount": "2"
+          },
+          "operator": "at_most",
+          "threshold": "39614081257132168796771975166",
+          "if_denominator_not_positive": "not_tested"
+        }
+      ]
+    }
+  },
+  "maximal": {
+    "source": "tests/golden/ratios.covenants/one-breach.yaml",
+    "input": {
+      "covenants": [
+        {
+          "name": "net leverage",
+          "test_date": "2026-12-31",
+          "numerator": {
+            "definition": "consolidated net financial debt at the test date",
+            "amount": "1900"
+          },
+          "denominator": {
+            "definition": "consolidated EBITDA for the 12 months ending on the test date",
+            "amount": "600"
+          },
+          "operator": "at_most",
+          "threshold": "3.5",
+          "if_denominator_not_positive": "not_tested"
+        },
+        {
+          "name": "interest cover",
+          "test_date": "2026-12-31",
+          "numerator": {
+            "definition": "consolidated EBITDA for the 12 months ending on the test date",
+            "amount": "600"
+          },
+          "denominator": {
+            "definition": "net finance charges for the 12 months ending on the test date",
+            "amount": "175"
+          },
+          "operator": "at_least",
+          "threshold": "4",
+          "if_denominator_not_positive": "not_tested"
+        },
+        {
+          "name": "debt service cover",
+          "test_date": "2026-12-31",
+          "numerator": {
+            "definition": "cash flow available for debt service for the 12 months ending on the test date",
+            "amount": "700"
+          },
+          "denominator": {
+            "definition": "debt service for the 12 months ending on the test date",
+            "amount": "530"
+          },
+          "operator": "at_least",
+          "threshold": "1.2",
+          "if_denominator_not_positive": "not_tested"
+        }
+      ]
+    }
+  }
+}

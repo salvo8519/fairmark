@@ -1,0 +1,49 @@
+{
+  "minimal": {
+    "source": "tests/golden/tvm.xirr/ecma-376-example.yaml",
+    "input": {
+      "cash_flows": [
+        {
+          "date": "2008-01-01",
+          "amount": "-10000"
+        },
+        {
+          "date": "2008-03-01",
+          "amount": "2750"
+        },
+        {
+          "date": "2008-10-30",
+          "amount": "4250"
+        },
+        {
+          "date": "2009-02-15",
+          "amount": "3250"
+        },
+        {
+          "date": "2009-04-01",
+          "amount": "2750"
+        }
+      ]
+    }
+  },
+  "maximal": {
+    "source": "tests/golden/tvm.xirr/thirty-360-same-time.yaml",
+    "input": {
+      "day_count": "thirty_360",
+      "cash_flows": [
+        {
+          "date": "2024-01-01",
+          "amount": "-100"
+        },
+        {
+          "date": "2024-01-31",
+          "amount": "200"
+        },
+        {
+          "date": "2024-02-01",
+          "amount": "-95"
+        }
+      ]
+    }
+  }
+}

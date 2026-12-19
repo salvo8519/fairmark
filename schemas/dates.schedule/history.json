@@ -1,0 +1,20 @@
+{
+  "current": "2",
+  "format": 1,
+  "versions": {
+    "1": {
+      "file": "dates.schedule/v1.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "output_file": "dates.schedule/v1.output.json",
+      "output_sha256": "cc9b6479b1ec8cd28a0d2eed1ab3a1b4f1025c7c90f4533d7df595f7d0d0b861",
+      "sha256": "cd8ee332d77b29e6d23765be465dc010b79a51dc231e7d3356591d42c57e76d2"
+    },
+    "2": {
+      "file": "dates.schedule/v2.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "dates.schedule/v2.output.json",
+      "output_sha256": "06cc8aa5b772f561746543c09185129f565cedc0cfc4400f27083e88076f7c22",
+      "sha256": "7ecc157db73162c0c1afcb696ae75bce7ce8e71aebd3dc559f9d584a8d526d9d"
+    }
+  }
+}

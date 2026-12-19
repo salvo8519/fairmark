@@ -94,9 +94,11 @@ flowchart LR
 ```
 
 !!! note "Status: alpha"
-    Fairmark offers <!-- generated:summary:start (scripts/gen_reference.py) -->48 methods, 32 available and 16 in preview<!-- generated:summary:end -->: dates and rates, time value of money, loans, cost of
-    capital, terminal value, DCF, financial statements, ratios and analysis. See the
-    [methods](methods/index.md), and the [roadmap](project/roadmap.md) for the way to 0.1.0.
+    Fairmark offers methods for dates and rates, time value of money, loans, cost of capital,
+    terminal value, DCF, financial statements, ratios and analysis:
+    --8<-- ".generated/reference/methods-summary.en.md"
+    See the [methods](methods/index.md), and the [roadmap](project/roadmap.md) for the way to
+    0.1.0.
 
 !!! warning "A calculation tool, not advice"
     Fairmark computes; the user decides. Every decision taken with its results, and every use

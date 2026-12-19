@@ -1,0 +1,27 @@
+{
+  "current": "3",
+  "format": 1,
+  "versions": {
+    "1": {
+      "file": "dcf.fcfe/v1.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "output_file": "dcf.fcfe/v1.output.json",
+      "output_sha256": "061cd6fea5bfe14841d3be98a39835e5a2a810d337b6e53386837bb27d796d64",
+      "sha256": "5db119671e175bce927b3cd7ba4cb0494f8aa56095487bba48c07894ddad613d"
+    },
+    "2": {
+      "file": "dcf.fcfe/v2.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "dcf.fcfe/v2.output.json",
+      "output_sha256": "4abe78ff22017e8ddc42f61b735b4c8560059d7fea730d89cd3c30d3a6ca3740",
+      "sha256": "518ce5a152fc442f1ee01e1c71a94c955f31de828ec15cd13cbe4ca7a826180a"
+    },
+    "3": {
+      "file": "dcf.fcfe/v3.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "dcf.fcfe/v3.output.json",
+      "output_sha256": "01a471eb0ffd41078aa024e95ececfea914ad9dcd410da79ede2f2bed3514b10",
+      "sha256": "23e257d0edaebb27a47e8b0cd89b11c64cfd91ae090f6496c1a49ad2789e80ed"
+    }
+  }
+}

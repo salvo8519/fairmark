@@ -1,0 +1,27 @@
+{
+  "current": "3",
+  "format": 1,
+  "versions": {
+    "1": {
+      "file": "analysis.tornado/v1.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "output_file": "analysis.tornado/v1.output.json",
+      "output_sha256": "7f2214e5fe8064d64af2403aba9738104715bd5f2f5555031d605710192833c6",
+      "sha256": "2727a053838eb8761e489b543b981c36eb65dc2f8863df8b05edbd59d3df9504"
+    },
+    "2": {
+      "file": "analysis.tornado/v2.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "output_file": "analysis.tornado/v2.output.json",
+      "output_sha256": "978f4eb1bdfcf4e5bbd1491e8031a3e7040bf80e79d21ae756fe2d8a0e226c06",
+      "sha256": "bb6d63f2bb3773c8e153885e6ab8b73f9f336d89ce79d3e29cc7e5c8ad26d9c1"
+    },
+    "3": {
+      "file": "analysis.tornado/v3.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "analysis.tornado/v3.output.json",
+      "output_sha256": "7c005b98c8572b8d059218c00e26499445586232bdf4c617339364b51e911255",
+      "sha256": "7d76395f8ce8781f182922c66dc22230257162e57dd41ad4e6d031f206df84fd"
+    }
+  }
+}

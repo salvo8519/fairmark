@@ -138,9 +138,9 @@ not know, they are written in the description instead ("Minimal input example: {
 every decimal written as a string, as the portable schema requires.
 `fm.tools.examples("dcf.fcff")` returns them as data.
 
-Which golden case provides each example is set in one table, `TABLE` in
-`scripts/tool_examples.py`; `python scripts/tool_examples.py` copies the inputs into
-`python/fairmark/tool_examples.json` (generated, never edited by hand, part of
+Which golden case provides each example is set in one small file per method,
+`tests/tool_examples/<method>.yaml`; `python scripts/tool_examples.py` copies the inputs into
+`python/fairmark/tool_examples/<method>.json` (generated, never edited by hand, part of
 `just generate`). The test suite checks that every example validates against the method's
 schema and runs through the engine without error.
 

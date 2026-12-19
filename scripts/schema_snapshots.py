@@ -1,15 +1,25 @@
 """Versioned JSON Schema snapshots of every method input and output: Fairmark's migrations.
 
-Layout (ADR 0009, ADR 0014 G8):
+Layout (ADR 0009, ADR 0014 G8, ADR 0020):
 
-    schemas/index.json                 history: current version, files, hashes, release
+    schemas/<method>/history.json      the method's history: current version, files, hashes,
+                                       release of every version
     schemas/<method>/v<N>.json         the input schema of version N of <method>
     schemas/<method>/v<N>.output.json  the output schema (the result `value`) of version N
+    schemas/envelope/history.json      the history of the result envelope
     schemas/envelope/v<N>.json         the result envelope of envelope version N (SPEC-0012):
                                        `{method, value, explain, diagnostics, meta}`, `value`
                                        described by the output snapshot of each method
+    schemas/codes/history.json         the history of the catalogue of codes
     schemas/codes/v<N>.json            the catalogue of error and warning codes, version N
                                        (SPEC-0014 R18): the enum of every code of each kind
+
+The schema history is the assembled view of every `history.json` (ADR 0020 decision 2):
+`schema_history()` returns it in the format `schemas/index.json` had (`format: 1`, the
+standalone snapshots at the top level, the methods under `methods`), and it is the only reader
+of the manifests. `schemas/index.json` is no longer committed; it is read only from a tag
+published before ADR 0020. The history is published as `schema-history.json` with the
+documentation and with each release (`--export-history`).
 
 Rules, the same for inputs and outputs:
 - the schemas of the current version are regenerated from the engine; files of earlier
@@ -21,12 +31,15 @@ Rules, the same for inputs and outputs:
 - a new version is recorded as `introduced_in: "unreleased"`; `scripts/version.py bump`
   stamps it with the release that publishes it.
 
-    python scripts/schema_snapshots.py                       # write current snapshots and index
+    python scripts/schema_snapshots.py                       # write current snapshots and history
     python scripts/schema_snapshots.py --check               # fail if anything is stale
     python scripts/schema_snapshots.py --stamp-release X.Y.Z # used by scripts/version.py bump
+    python scripts/schema_snapshots.py --export-history FILE # the assembled history, published;
+        add --released-only X.Y.Z for the release: fail unless every version was introduced
+        by a release up to X.Y.Z
     python scripts/schema_snapshots.py --diff-against <dir>  # compare with the base branch's
         schemas/ directory: exit 3 on a breaking change, 4 if the history was rewritten
-        (an earlier version changed or disappeared, an index entry was altered, a current
+        (an earlier version changed or disappeared, a history record was altered, a current
         version went backwards), 0 otherwise
 
 Breaking for an input: a field removed, a new required field, a changed constraint keyword
@@ -42,9 +55,9 @@ constraint keyword, which includes becoming nullable: `null` added to `type` or 
 with `null`), a field that was always present and may now be absent (no longer `required`), a
 value removed from an enumeration; also inside `$defs`, `items`, `anyOf` and `oneOf`.
 The envelope snapshot follows the rules of an output, against the envelope version; it is
-recorded in the index under `envelope`.
+recorded in the history under `envelope`.
 
-The catalogue snapshot (`codes`, recorded in the index under `codes`) has its own version,
+The catalogue snapshot (`codes`, recorded in the history under `codes`) has its own version,
 `codes::CODES_SCHEMA_VERSION` of the core (SPEC-0014 decision 3). While a version is
 unreleased it follows the rules of an output (a code may be added, never removed); once
 released it never changes: a new code needs the next version, and `--check`, the write and
@@ -52,8 +65,9 @@ released it never changes: a new code needs the next version, and `--check`, the
 
 Additive for an output: a new field (required or not), a value added to an enumeration
 (maintainer decision of 2026-11-09, ADR 0014 G8: clients accept enumeration values they do
-not know), documentation. The output snapshot of a version is recorded in the index as `output_file`
-and `output_sha256`; versions published before output snapshots existed have none.
+not know), documentation. The output snapshot of a version is recorded in the history as
+`output_file` and `output_sha256`; versions published before output snapshots existed have
+none.
 """
 
 from __future__ import annotations
@@ -61,18 +75,22 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import re
 import sys
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[1]
+from _common import ROOT, SEMVER, release_key
+
 SCHEMAS = ROOT / "schemas"
-INDEX = SCHEMAS / "index.json"
+# The manifest of one method or standalone snapshot: schemas/<id>/history.json (ADR 0020).
+HISTORY = "history.json"
+# The single history file of the layout before ADR 0020, still read from earlier tags.
+LEGACY_INDEX = "index.json"
+FORMAT = 1
+MANIFEST_KEYS = {"format", "current", "versions"}
 UNRELEASED = "unreleased"
-RELEASE = re.compile(r"^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$")
 
 # Keywords whose change alters what a consumer may send. Documentation keywords (title,
 # description, examples) are deliberately absent. Any change to one of these is treated as
@@ -222,7 +240,10 @@ def current_standalone() -> dict[str, tuple[str, str]]:
 
 
 def released(record: Mapping[str, Any] | None) -> bool:
-    return record is not None and record.get("introduced_in", UNRELEASED) != UNRELEASED
+    """Whether a version record names the release that introduced it: a release version
+    (`SEMVER`), never `unreleased`, an empty or a malformed value."""
+    stamped = None if record is None else record.get("introduced_in")
+    return isinstance(stamped, str) and SEMVER.match(stamped) is not None
 
 
 def output_file(method: str, version: str) -> str:
@@ -252,16 +273,87 @@ def current() -> dict[str, tuple[str, str, str]]:
     return out
 
 
-def load_index(path: Path) -> dict[str, Any]:
-    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"methods": {}}
+def empty_history() -> dict[str, Any]:
+    return {"format": FORMAT, "methods": {}}
 
 
-def build_index(
+def has_history(schemas: Path) -> bool:
+    """Whether `schemas` holds a schema history: manifests, or the single file of a tag
+    published before ADR 0020."""
+    return any(schemas.glob(f"*/{HISTORY}")) or (schemas / LEGACY_INDEX).exists()
+
+
+def schema_history(schemas: Path | None = None) -> dict[str, Any]:
+    """The schema history of the `schemas/` directory given (this checkout's by default).
+
+    Assembled from every `<id>/history.json` (ADR 0020 decision 2) in the format of the
+    single history file it replaces: `format: 1`, the standalone snapshots (`envelope`,
+    `codes`) at the top level, the methods under `methods`. The folder names the method; a
+    method id always has a dot (ADR 0009), so it is never taken for a standalone snapshot.
+
+    A directory without any manifest is a tag published before ADR 0020: its
+    `index.json` is read instead, the only reader of that layout. With neither, the history is
+    empty. Every Python reader of the history calls this function.
+    """
+    schemas = SCHEMAS if schemas is None else schemas
+    manifests = sorted(schemas.glob(f"*/{HISTORY}"))
+    if not manifests:
+        legacy = schemas / LEGACY_INDEX
+        if legacy.exists():
+            data: dict[str, Any] = json.loads(legacy.read_text(encoding="utf-8"))
+            return data
+        return empty_history()
+    standalone = {item.name for item in STANDALONE}
+    history = empty_history()
+    for path in manifests:
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        if manifest.get("format") != FORMAT or set(manifest) != MANIFEST_KEYS:
+            raise SystemExit(
+                f"{path}: not a schema history manifest (format {FORMAT}, keys "
+                f"{', '.join(sorted(MANIFEST_KEYS))})"
+            )
+        name = path.parent.name
+        if name not in standalone and "." not in name:
+            raise SystemExit(
+                f"{path}: schemas/{name}/ is neither a method (a method id has a dot, ADR 0009) "
+                f"nor one of {', '.join(sorted(standalone))}"
+            )
+        entry = {key: value for key, value in manifest.items() if key != "format"}
+        if name in standalone:
+            history[name] = entry
+        else:
+            history["methods"][name] = entry
+    return history
+
+
+def manifests(history: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    """id -> manifest (`schemas/<id>/history.json`): the history split per method and per
+    standalone snapshot, each entry as the history holds it, with its format."""
+    entries = {item.name: history[item.name] for item in STANDALONE if item.name in history}
+    entries.update(history.get("methods", {}))
+    return {name: {"format": FORMAT, **entry} for name, entry in entries.items()}
+
+
+def write_history(history: Mapping[str, Any], schemas: Path | None = None) -> None:
+    """Write the manifests of `history` whose text changes, and nothing else.
+
+    The single history file of the layout before ADR 0020 is deleted once the manifests hold
+    the history: this is the migration, and the merge of a branch that still has the file.
+    """
+    schemas = SCHEMAS if schemas is None else schemas
+    for name, manifest in manifests(history).items():
+        path = schemas / name / HISTORY
+        write_if_changed(path, dump_index(manifest))
+    (schemas / LEGACY_INDEX).unlink(missing_ok=True)
+
+
+def build_history(
     schemas: dict[str, tuple[str, str, str]],
-    index_path: Path,
+    history: Mapping[str, Any],
     standalone: Mapping[str, tuple[str, str]] | None = None,
 ) -> dict[str, Any]:
-    index = load_index(index_path)
+    """The history `history` updated with the current snapshots of the engine (a copy)."""
+    index: dict[str, Any] = json.loads(json.dumps(history))
     for item in STANDALONE:
         if standalone is None or item.name not in standalone:
             continue
@@ -282,13 +374,14 @@ def build_index(
         record["output_file"] = output_file(method, version)
         record["output_sha256"] = sha256(output_text)
         entry["versions"][version] = record
-    index["format"] = 1
+    index["format"] = FORMAT
     index["methods"] = dict(sorted(methods.items()))
     return index
 
 
-def dump_index(index: dict[str, Any]) -> str:
-    """Index text, keys sorted, version keys in numeric order (v10 after v9, not after v1).
+def dump_index(index: Mapping[str, Any]) -> str:
+    """Text of the history or of a manifest: keys sorted, version keys in numeric order (v10
+    after v9, not after v1).
 
     `sort_keys` would put "10" before "9", so the ordering is built explicitly.
     """
@@ -299,7 +392,7 @@ def dump_index(index: dict[str, Any]) -> str:
         key = (lambda kv: int(kv[0])) if numeric else (lambda kv: kv[0])
         return {k: ordered(v, numeric=(k == "versions")) for k, v in sorted(value.items(), key=key)}
 
-    return json.dumps(ordered(index), indent=2, ensure_ascii=False) + "\n"
+    return json.dumps(ordered(dict(index)), indent=2, ensure_ascii=False) + "\n"
 
 
 # ---- classification of changes
@@ -374,20 +467,23 @@ def report(title: str, lines: list[str]) -> None:
 
 
 def diff_against(base: Path) -> int:
+    """Compare the branch with the base branch's `schemas/` directory, on the assembled
+    history of each side (ADR 0020 decision 4)."""
     schemas = current()
-    base_index_path = base / "index.json"
-    if not base_index_path.exists():
+    if not has_history(base):
         return diff_against_flat(base, schemas)
 
-    base_methods = load_index(base_index_path).get("methods", {})
-    head_methods = load_index(INDEX).get("methods", {})
+    base_history = schema_history(base)
+    head_history = schema_history(SCHEMAS)
+    base_methods = base_history.get("methods", {})
+    head_methods = head_history.get("methods", {})
     rewritten, breaking, removed = [], [], []
     for method, base_entry in base_methods.items():
         if method not in schemas:
             removed.append(method)
         head_entry = head_methods.get(method)
         if head_entry is None:
-            rewritten.append(f"{method}: entry removed from the index")
+            rewritten.append(f"{method}: missing from the history (schemas/{method}/{HISTORY})")
             continue
         if int(head_entry["current"]) < int(base_entry["current"]):
             rewritten.append(
@@ -398,19 +494,19 @@ def diff_against(base: Path) -> int:
             label = record["file"]
             head_record = head_entry.get("versions", {}).get(version)
             if head_record is None:
-                rewritten.append(f"{label}: removed from the index")
+                rewritten.append(f"{label}: removed from the history")
                 continue
             if head_record["file"] != record["file"]:
-                rewritten.append(f"{label}: file name changed in the index")
+                rewritten.append(f"{label}: file name changed in the history")
             released, stamped = record["introduced_in"], head_record["introduced_in"]
-            if stamped != released and (released != UNRELEASED or not RELEASE.match(stamped)):
+            if stamped != released and (released != UNRELEASED or not SEMVER.match(stamped)):
                 rewritten.append(f"{label}: introduced_in changed from {released} to {stamped}")
             is_current = method in schemas and schemas[method][0] == version
             files = [("file", "sha256", False)]
             if "output_file" in record:  # versions published before #265 have no output snapshot
                 if head_record.get("output_file") != record["output_file"]:
                     # Reported; the input snapshot of the version is still checked below.
-                    rewritten.append(f"{record['output_file']}: file name changed in the index")
+                    rewritten.append(f"{record['output_file']}: file name changed in the history")
                 else:
                     files.append(("output_file", "output_sha256", True))
             for file_key, hash_key, is_output in files:
@@ -421,7 +517,7 @@ def diff_against(base: Path) -> int:
                     continue
                 if old_file.read_text(encoding="utf-8") == new_file.read_text(encoding="utf-8"):
                     if head_record.get(hash_key) != record[hash_key]:
-                        rewritten.append(f"{name}: hash changed in the index")
+                        rewritten.append(f"{name}: hash changed in the history")
                     continue
                 if not is_current:
                     rewritten.append(f"{name}: an earlier version changed")
@@ -434,7 +530,7 @@ def diff_against(base: Path) -> int:
                 )
                 breaking += [f"v{version} {p}" for p in problems]
     for item in STANDALONE:
-        item_rewritten, item_breaking = diff_standalone(base, item)
+        item_rewritten, item_breaking = diff_standalone(base, item, base_history, head_history)
         rewritten += item_rewritten
         breaking += item_breaking
     if rewritten:
@@ -458,15 +554,20 @@ def diff_against(base: Path) -> int:
     return 0
 
 
-def diff_standalone(base: Path, item: Standalone) -> tuple[list[str], list[str]]:
+def diff_standalone(
+    base: Path,
+    item: Standalone,
+    base_history: Mapping[str, Any],
+    head_history: Mapping[str, Any],
+) -> tuple[list[str], list[str]]:
     """(history rewritten, breaking changes) of a standalone snapshot against the base."""
     name = item.name
-    base_entry = load_index(base / "index.json").get(name)
+    base_entry = base_history.get(name)
     if base_entry is None:
         return [], []
-    head_entry = load_index(INDEX).get(name)
+    head_entry = head_history.get(name)
     if head_entry is None:
-        return [f"{name}: entry removed from the index"], []
+        return [f"{name}: missing from the history (schemas/{name}/{HISTORY})"], []
     rewritten, breaking = [], []
     if int(head_entry["current"]) < int(base_entry["current"]):
         rewritten.append(f"{name}: current version went back")
@@ -475,10 +576,10 @@ def diff_standalone(base: Path, item: Standalone) -> tuple[list[str], list[str]]
         file = record["file"]
         head_record = head_entry.get("versions", {}).get(version)
         if head_record is None or head_record["file"] != file:
-            rewritten.append(f"{file}: removed from the index or renamed")
+            rewritten.append(f"{file}: removed from the history or renamed")
             continue
         was, stamped = record["introduced_in"], head_record["introduced_in"]
-        if stamped != was and (was != UNRELEASED or not RELEASE.match(stamped)):
+        if stamped != was and (was != UNRELEASED or not SEMVER.match(stamped)):
             rewritten.append(f"{file}: introduced_in changed from {was} to {stamped}")
         old_file, new_file = base / file, SCHEMAS / file
         if not new_file.exists():
@@ -487,7 +588,7 @@ def diff_standalone(base: Path, item: Standalone) -> tuple[list[str], list[str]]
         old_text, new_text = (f.read_text(encoding="utf-8") for f in (old_file, new_file))
         if old_text == new_text:
             if head_record.get("sha256") != record["sha256"]:
-                rewritten.append(f"{file}: hash changed in the index")
+                rewritten.append(f"{file}: hash changed in the history")
             continue
         if version != current_version:
             rewritten.append(f"{file}: an earlier version changed")
@@ -532,49 +633,51 @@ def check() -> int:
         if not path.exists() or path.read_text(encoding="utf-8") != output_text:
             problems.append(f"{method} v{version}: output snapshot missing or stale")
     standalone = current_standalone()
-    index = load_index(INDEX)
+    history = schema_history(SCHEMAS)
     for item in STANDALONE:
         version, text = standalone[item.name]
         path = SCHEMAS / item.file(version)
         if not path.exists() or path.read_text(encoding="utf-8") != text:
-            record = index.get(item.name, {}).get("versions", {}).get(version)
+            record = history.get(item.name, {}).get("versions", {}).get(version)
             if item.frozen_when_released and released(record):
                 problems.append(
                     f"{item.name} v{version}: released and no longer current; give it a new version"
                 )
             else:
                 problems.append(f"{item.name} v{version}: snapshot missing or stale")
-    if not INDEX.exists() or INDEX.read_text(encoding="utf-8") != dump_index(
-        build_index(schemas, INDEX, standalone)
-    ):
-        problems.append("schemas/index.json is stale")
-    indexed = set()
-    for item in STANDALONE:
-        for record in index.get(item.name, {}).get("versions", {}).values():
-            indexed.add(record["file"])
-            path = SCHEMAS / record["file"]
-            if not path.exists():
-                problems.append(f"{record['file']}: listed in the index but missing")
-            elif sha256(path.read_text(encoding="utf-8")) != record.get("sha256"):
-                problems.append(f"{record['file']}: content does not match its recorded hash")
-    for entry in index.get("methods", {}).values():
-        for record in entry.get("versions", {}).values():
-            pairs = [("file", "sha256"), ("output_file", "output_sha256")]
-            for file_key, hash_key in pairs:
+    for name, manifest in manifests(build_history(schemas, history, standalone)).items():
+        path = SCHEMAS / name / HISTORY
+        if not path.exists() or path.read_text(encoding="utf-8") != dump_index(manifest):
+            problems.append(f"schemas/{name}/{HISTORY} is missing or stale")
+    recorded = set()
+    for manifest in manifests(history).values():
+        for record in manifest.get("versions", {}).values():
+            if record.get("introduced_in") != UNRELEASED and not released(record):
+                problems.append(
+                    f"{record['file']}: introduced_in {record.get('introduced_in')!r} is neither "
+                    f"{UNRELEASED!r} nor a release version (X.Y.Z[-alpha|beta|rc.N])"
+                )
+            for file_key, hash_key in (("file", "sha256"), ("output_file", "output_sha256")):
                 if file_key not in record:
                     continue
-                indexed.add(record[file_key])
+                recorded.add(record[file_key])
                 path = SCHEMAS / record[file_key]
                 if not path.exists():
-                    problems.append(f"{record[file_key]}: listed in the index but missing")
+                    problems.append(f"{record[file_key]}: recorded in the history but missing")
                 elif sha256(path.read_text(encoding="utf-8")) != record.get(hash_key):
                     problems.append(f"{record[file_key]}: content does not match its recorded hash")
     for path in sorted(SCHEMAS.glob("*/v*.json")):
         rel = path.relative_to(SCHEMAS).as_posix()
-        if rel not in indexed:
-            problems.append(f"{rel}: not recorded in schemas/index.json")
-    stray = [p for p in SCHEMAS.glob("*.json") if p.name != "index.json"]
-    problems += [f"{p.name}: stray flat snapshot (use schemas/<method>/v<N>.json)" for p in stray]
+        if rel not in recorded:
+            problems.append(f"{rel}: not recorded in schemas/{path.parent.name}/{HISTORY}")
+    for path in sorted(SCHEMAS.glob("*.json")):
+        if path.name == LEGACY_INDEX:
+            problems.append(
+                f"{LEGACY_INDEX}: stray history file (the history is kept in "
+                f"schemas/<id>/{HISTORY}, ADR 0020)"
+            )
+        else:
+            problems.append(f"{path.name}: stray flat snapshot (use schemas/<method>/v<N>.json)")
     if problems:
         report("Schema snapshots are out of date", problems)
         print("Run: uv run just generate")
@@ -583,9 +686,23 @@ def check() -> int:
     return 0
 
 
+def write_if_changed(path: Path, text: str) -> None:
+    """Write `text` with LF line endings unless the file already holds it.
+
+    The comparison reads the file with universal newlines, so a checkout with CRLF line endings
+    (Git for Windows with `core.autocrlf`) is not rewritten when nothing changed: generating
+    the schemas touches only the files of the methods whose contract changed.
+    """
+    if path.exists() and path.read_text(encoding="utf-8") == text:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8", newline="\n")
+
+
 def write() -> int:
     schemas = current()
-    old_methods = load_index(INDEX).get("methods", {})
+    history = schema_history(SCHEMAS)
+    old_methods = history.get("methods", {})
     refused = []
     for method, (version, text, output_text) in schemas.items():
         entry = old_methods.get(method)
@@ -605,7 +722,7 @@ def write() -> int:
     standalone = current_standalone()
     for item in STANDALONE:
         version, text = standalone[item.name]
-        entry = load_index(INDEX).get(item.name)
+        entry = history.get(item.name)
         if not entry:
             continue
         record = entry.get("versions", {}).get(version)
@@ -627,35 +744,88 @@ def write() -> int:
         )
         return 4
     for method, (version, text, output_text) in schemas.items():
-        path = SCHEMAS / method / f"v{version}.json"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8", newline="\n")
-        out = SCHEMAS / output_file(method, version)
-        out.write_text(output_text, encoding="utf-8", newline="\n")
+        write_if_changed(SCHEMAS / method / f"v{version}.json", text)
+        write_if_changed(SCHEMAS / output_file(method, version), output_text)
     for item in STANDALONE:
         version, text = standalone[item.name]
-        path = SCHEMAS / item.file(version)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8", newline="\n")
-    INDEX.write_text(
-        dump_index(build_index(schemas, INDEX, standalone)), encoding="utf-8", newline="\n"
-    )
+        write_if_changed(SCHEMAS / item.file(version), text)
+    write_history(build_history(schemas, history, standalone), SCHEMAS)
     return 0
 
 
-def stamp_release(version: str) -> int:
-    """Record the release that publishes every version still marked as unreleased."""
-    index = load_index(INDEX)
+def stamp(history: Mapping[str, Any], version: str) -> int:
+    """Record `version` as the release of every version of `history` still unreleased, in
+    place; the number of versions stamped."""
     stamped = 0
-    entries = [*index.get("methods", {}).values()]
-    entries += [index[item.name] for item in STANDALONE if item.name in index]
-    for entry in entries:
-        for record in entry.get("versions", {}).values():
+    for manifest in manifests(history).values():
+        for record in manifest.get("versions", {}).values():
             if record.get("introduced_in") == UNRELEASED:
                 record["introduced_in"] = version
                 stamped += 1
-    INDEX.write_text(dump_index(index), encoding="utf-8", newline="\n")
     return stamped
+
+
+def unreleased(history: Mapping[str, Any]) -> list[str]:
+    """The files of every version of `history` not yet stamped with a release."""
+    return sorted(
+        record["file"]
+        for manifest in manifests(history).values()
+        for record in manifest.get("versions", {}).values()
+        if not released(record)
+    )
+
+
+def stamp_release(version: str) -> int:
+    """Record the release that publishes every version still marked as unreleased; only the
+    manifests that held such a version are rewritten."""
+    history = schema_history(SCHEMAS)
+    stamped = stamp(history, version)
+    write_history(history, SCHEMAS)
+    return stamped
+
+
+def misdated(history: Mapping[str, Any], version: str, allow_unreleased: bool = True) -> list[str]:
+    """`<file> (introduced_in <value>)` of every version of `history` whose `introduced_in` is
+    not a release up to `version`; `unreleased` is accepted when `allow_unreleased` (before
+    `version.py bump` stamps it). The one check of release dates, for `release.py ready` and
+    for the export of a release."""
+    limit = release_key(version)
+    out = []
+    for manifest in manifests(history).values():
+        for record in manifest.get("versions", {}).values():
+            stamped = record.get("introduced_in")
+            if allow_unreleased and stamped == UNRELEASED:
+                continue
+            if released(record) and release_key(stamped) <= limit:
+                continue
+            out.append(f"{record['file']} (introduced_in {stamped})")
+    return sorted(out)
+
+
+def export_history(path: Path, release: str | None = None) -> int:
+    """Write the assembled history to `path`: the file published as `schema-history.json`
+    with the documentation (it follows `main`) and with each release (ADR 0020 decision 3).
+
+    An empty history is never written: a directory without any history, or a history without
+    any method, stops with its reason. With `release` (the version of the tag, release.yml),
+    every version must have been introduced by a release up to it: one still `unreleased`, with
+    a malformed date or dated after the tag stops the export.
+    """
+    if not has_history(SCHEMAS):
+        raise SystemExit(f"{SCHEMAS}: no schema history to export (no schemas/<id>/{HISTORY})")
+    history = schema_history(SCHEMAS)
+    if not history.get("methods"):
+        raise SystemExit(f"{SCHEMAS}: the schema history holds no method; nothing to export")
+    if release is not None:
+        if not SEMVER.match(release):
+            raise SystemExit(f"{release!r} is not a release version (X.Y.Z[-alpha|beta|rc.N])")
+        if found := misdated(history, release, allow_unreleased=False):
+            raise SystemExit(
+                f"Schema versions not introduced by release {release} or an earlier one "
+                "(scripts/version.py bump stamps them): " + ", ".join(found)
+            )
+    path.write_text(dump_index(history), encoding="utf-8", newline="\n")
+    return 0
 
 
 def main() -> None:
@@ -663,6 +833,13 @@ def main() -> None:
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--diff-against", type=Path)
     parser.add_argument("--stamp-release", metavar="VERSION")
+    parser.add_argument("--export-history", type=Path, metavar="FILE")
+    parser.add_argument(
+        "--released-only",
+        metavar="VERSION",
+        help="with --export-history: fail unless every version was introduced by a release up "
+        "to VERSION (the release)",
+    )
     args = parser.parse_args()
     if args.diff_against:
         sys.exit(diff_against(args.diff_against))
@@ -671,6 +848,8 @@ def main() -> None:
     if args.stamp_release:
         print(f"{stamp_release(args.stamp_release)} schema versions stamped {args.stamp_release}")
         return
+    if args.export_history:
+        sys.exit(export_history(args.export_history, release=args.released_only))
     sys.exit(write())
 
 

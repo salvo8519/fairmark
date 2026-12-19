@@ -14,7 +14,7 @@
 Your agent reads the documents and writes the report. Fairmark does the math —<br/>
 exactly, reproducibly, with every step on the record.
 
-<sub><b>Status:</b> alpha, on the way to 0.1.0 (<a href="https://salvo8519.github.io/fairmark/project/roadmap/">progress</a>). <!-- generated:summary:start (scripts/gen_reference.py) -->48 methods, 32 available and 16 in preview<!-- generated:summary:end -->. The current alpha release on PyPI and crates.io is 0.1.0-alpha.2; inputs and results may
+<sub><b>Status:</b> alpha, on the way to 0.1.0 (<a href="https://salvo8519.github.io/fairmark/project/roadmap/">progress</a>). The current alpha release on PyPI and crates.io is 0.1.0-alpha.2; inputs and results may
 still change before 0.1.0, and every change is recorded in the release notes. A method is marked <code>preview</code> until its evidence is complete.</sub>
 
 [![CI](https://github.com/salvo8519/fairmark/actions/workflows/ci.yml/badge.svg)](https://github.com/salvo8519/fairmark/actions/workflows/ci.yml)
@@ -182,64 +182,28 @@ the catalogue of error and warning codes (`fairmark codes`, `fm.codes()` and the
 
 ## Methods
 
-<!-- generated:methods:start (scripts/gen_reference.py) -->
+Methods are grouped by theme. Each method has a stable id `<theme>.<name>`, a version, a
+status (available or preview), golden cases and a methodology page. The
+[methods page](https://salvo8519.github.io/fairmark/methods/) lists every method with its status, and the
+[methods reference](https://salvo8519.github.io/fairmark/reference/methods/) every input.
 
-| Method | Status | Description |
-| --- | --- | --- |
-| `dates.year_fraction` | Available | Year fraction (day count) |
-| `dates.schedule` | Preview | Schedule of accrual periods |
-| `series.project` | Preview | Value series projected on a timeline |
-| `rates.convert` | Available | Rate conversion between compounding conventions |
-| `rates.real_nominal` | Available | Real and nominal rates (Fisher) |
-| `tvm.npv` | Available | Net present value |
-| `tvm.present_value` | Available | Present value with a constant or time-varying rate |
-| `tvm.xnpv` | Available | Net present value of dated cash flows (XNPV) |
-| `tvm.irr` | Available | Internal rate of return |
-| `tvm.xirr` | Available | Internal rate of return of dated cash flows (XIRR) |
-| `tvm.mirr` | Available | Modified internal rate of return (MIRR) |
-| `tvm.annuity` | Available | Annuity (level or growing, ordinary or due) |
-| `tvm.perpetuity` | Available | Perpetuity (level or growing) |
-| `tvm.future_value` | Available | Future value of a present amount and level payments |
-| `tvm.payback` | Preview | Payback and discounted payback period |
-| `tvm.profitability_index` | Preview | Profitability index |
-| `tvm.equivalent_annual_annuity` | Preview | Equivalent annual annuity |
-| `tvm.xmirr` | Preview | Modified internal rate of return of dated cash flows (XMIRR) |
-| `loans.instalment` | Available | Loan instalment (constant instalment, optional balloon) |
-| `loans.number_of_instalments` | Available | Number of instalments of a loan |
-| `loans.amortisation_schedule` | Available | Amortisation schedule (French, constant principal, bullet) |
-| `coc.cost_of_equity` | Available | Cost of equity (CAPM with explicit premia) |
-| `coc.beta_relever` | Available | Beta unlevering and relevering |
-| `coc.beta_peers` | Available | Beta from comparable companies |
-| `coc.cost_of_debt` | Available | Cost of debt |
-| `coc.wacc` | Available | Weighted average cost of capital (WACC) |
-| `tv.gordon` | Available | Terminal value, stable growth (Gordon) |
-| `tv.value_driver` | Available | Terminal value, value driver (growth from reinvestment) |
-| `tv.h_model` | Available | Terminal value, H-model (declining growth) |
-| `tv.exit_multiple` | Available | Terminal value, exit multiple |
-| `tv.limited_horizon` | Available | Terminal value, finite horizon |
-| `tv.normalised_income` | Available | Terminal value, capitalised normalised income |
-| `tv.liquidation` | Available | Terminal value, liquidation |
-| `tv.compare` | Available | Terminal value, comparison of techniques |
-| `dcf.fcff` | Preview | DCF — unlevered free cash flow |
-| `dcf.fcfe` | Preview | DCF — free cash flow to equity |
-| `dcf.free_cash_flows` | Preview | Free cash flow build-up (FCFF and FCFE) |
-| `statements.reorganise` | Preview | Financial statements — operating and financing reorganisation |
-| `ratios.profitability` | Preview | Ratios — profitability |
-| `ratios.capital_structure` | Preview | Ratios — capital structure |
-| `ratios.liquidity` | Preview | Ratios — liquidity |
-| `ratios.working_capital` | Preview | Ratios — working capital |
-| `ratios.debt_service` | Preview | Ratios — debt service |
-| `ratios.covenants` | Preview | Ratios — covenants |
-| `analysis.goal_seek` | Available | Goal seek |
-| `analysis.sensitivity` | Available | Sensitivity table |
-| `analysis.scenarios` | Available | Scenario analysis |
-| `analysis.tornado` | Available | Tornado |
+| Theme | What it covers |
+| --- | --- |
+| `dates.*` | Year fractions under ISDA day counts and schedules of accrual periods |
+| `series.*` | Value series projected on a timeline |
+| `rates.*` | Rates converted between compounding conventions, real and nominal rates |
+| `tvm.*` | Time value of money: present and future values, rates of return, annuities and perpetuities |
+| `loans.*` | Loans: instalments, number of instalments and amortisation schedules |
+| `coc.*` | Cost of capital: cost of equity, beta, cost of debt and WACC |
+| `tv.*` | Terminal value, by several techniques and compared |
+| `dcf.*` | Discounted cash flow on FCFF and FCFE, and the build-up of free cash flows |
+| `statements.*` | Financial statements reorganised into operating and financing items |
+| `ratios.*` | Ratios: profitability, capital structure, liquidity, working capital, debt service and covenants |
+| `analysis.*` | Analyses run on any method: goal seek, sensitivity tables, scenario analysis and tornado charts |
 
 Available: verified independently, with recorded evidence (spec approved, golden cases with sources, numerical audit, code review). Preview: works and is tested; some evidence is still to be recorded. Rule: [method status](https://salvo8519.github.io/fairmark/project/releases/#method-status).
 
 What comes next, with its issues and specifications, is in the [roadmap](https://salvo8519.github.io/fairmark/project/roadmap/), generated from the plan.
-
-<!-- generated:methods:end -->
 
 ## Architecture
 

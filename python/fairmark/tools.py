@@ -25,7 +25,7 @@ Besides one tool per method, every list holds ``fairmark_codes`` (``CODES_TOOL``
 catalogue of error and warning codes, whatever ``areas`` selects.
 
 Every definition keeps the meaning of each enum value in the description, and carries input
-examples taken from golden cases (``tool_examples.json``).
+examples taken from golden cases (``tool_examples/<method>.json``).
 
 Every builder takes ``number_format`` (``"standard"``, the default, or ``"it"``), fixed when the
 tools are built: the schemas declare the pattern of that format and the descriptions state it,
@@ -364,16 +364,20 @@ def _compact(schema: dict[str, Any], hint: str) -> dict[str, Any]:
 
 @cache
 def _examples() -> dict[str, Any]:
-    """Input examples per method, copied from golden cases by scripts/tool_examples.py."""
-    data = resources.files("fairmark").joinpath("tool_examples.json").read_text("utf-8")
-    loaded: dict[str, Any] = json.loads(data)
+    """Input examples per method, copied from golden cases by scripts/tool_examples.py: one
+    file per method, ``tool_examples/<method>.json``."""
+    folder = resources.files("fairmark").joinpath("tool_examples")
+    loaded: dict[str, Any] = {}
+    for item in sorted(folder.iterdir(), key=lambda entry: entry.name):
+        if item.name.endswith(".json"):
+            loaded[item.name.removesuffix(".json")] = json.loads(item.read_text("utf-8"))
     return loaded
 
 
 def examples(method: str) -> list[dict[str, Any]]:
     """Input examples of a method: the minimal one first, then the maximal one if any.
 
-    Each is the input of a golden case (its path is in ``tool_examples.json``), validated
+    Each is the input of a golden case (its path is in ``tool_examples/<method>.json``), validated
     against the method's schema and run through the engine by the test suite.
     """
     if method not in {m["id"] for m in methods()}:

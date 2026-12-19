@@ -298,3 +298,36 @@ def test_every_method_page_states_the_current_version(tmp_path: Path) -> None:
         "tvm.irr: docs/en/methods/tvm-irr.md states version none, the registry has 4",
         "rates.convert: docs/en/methods/rates-convert.md states version 1, 1, the registry has 1",
     ]
+
+
+def test_a_theme_must_belong_to_a_registered_method() -> None:
+    """ADR 0017 decision 6: the README lists themes, each the theme of an existing method."""
+    lines = ["| `tvm.*` | Time value of money |", "| `real.*` | Real assets |"]
+    assert docs_sync.theme_problems("README.md", lines, {"tvm", "dcf"}) == [
+        "README.md:2: `real.*` is not a theme of any method"
+    ]
+
+
+def test_a_new_method_needs_no_shared_contract_page(
+    branch: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """ADR 0020: a pull request that adds a method (one line in registry.rs) documents it on its
+    methodology page and in its own schema folder, never in a page shared by every method."""
+    commit(
+        branch,
+        {
+            "crates/fairmark-core/src/registry.rs": "// tvm::Duration\n",
+            "crates/fairmark-core/src/tvm.rs": "// x\n",
+            "docs/en/methods/tvm-duration.md": "# Duration\n",
+            "schemas/tvm.duration/v1.json": "{}\n",
+        },
+    )
+    assert impact(monkeypatch, branch) == 0, capsys.readouterr().out
+
+
+def test_a_registry_change_alone_still_needs_its_documentation(
+    branch: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    commit(branch, {"crates/fairmark-core/src/registry.rs": "// x\n"})
+    assert impact(monkeypatch, branch) == 1
+    assert "registry changed" in capsys.readouterr().out

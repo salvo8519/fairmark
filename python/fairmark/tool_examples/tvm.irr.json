@@ -1,0 +1,13 @@
+{
+  "minimal": {
+    "source": "tests/golden/tvm.irr/conventional.yaml",
+    "input": {
+      "cash_flows": [
+        -1000,
+        300,
+        400,
+        500
+      ]
+    }
+  }
+}

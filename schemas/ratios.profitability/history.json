@@ -1,0 +1,32 @@
+{
+  "current": "4",
+  "format": 1,
+  "versions": {
+    "1": {
+      "file": "ratios.profitability/v1.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "sha256": "e97765b6c61b13fe3ba243810d40cb32e22c8a9a977766c770145c6aaf8f8c19"
+    },
+    "2": {
+      "file": "ratios.profitability/v2.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "output_file": "ratios.profitability/v2.output.json",
+      "output_sha256": "76d5309605c4227664bf09fb394fe917c5afad66a68524c589d9d017d4484f22",
+      "sha256": "9bd8e3d81a7160fc19a021624633b6a9edb1e8fb4b072250d2a86da3daab1fe4"
+    },
+    "3": {
+      "file": "ratios.profitability/v3.json",
+      "introduced_in": "0.1.0-alpha.1",
+      "output_file": "ratios.profitability/v3.output.json",
+      "output_sha256": "c5531984c62529a9b07243518ba4eb3e59ebc407ba2ff099bf7928739a7644d0",
+      "sha256": "4ce95a869fe47c090f6026dfcef41a4c6c12946197e846b65b8e841dd5749325"
+    },
+    "4": {
+      "file": "ratios.profitability/v4.json",
+      "introduced_in": "0.1.0-alpha.2",
+      "output_file": "ratios.profitability/v4.output.json",
+      "output_sha256": "c46e9298e92d0db4fdd2109b5f3328accab8d15f000e243390e80f5ff75d4f3a",
+      "sha256": "c9c42c68f6ac12bd3adf8917d2db9f7802e41ee356cfb52e4f51718b94c11157"
+    }
+  }
+}

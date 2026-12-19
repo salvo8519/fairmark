@@ -1,0 +1,66 @@
+{
+  "minimal": {
+    "source": "tests/golden/tvm.xmirr/irregular-dates-act-365.yaml",
+    "input": {
+      "cash_flows": [
+        {
+          "date": "2008-01-01",
+          "amount": "-10000"
+        },
+        {
+          "date": "2008-03-01",
+          "amount": "2750"
+        },
+        {
+          "date": "2008-10-30",
+          "amount": "4250"
+        },
+        {
+          "date": "2009-02-15",
+          "amount": "3250"
+        },
+        {
+          "date": "2009-04-01",
+          "amount": "2750"
+        }
+      ],
+      "finance_rate": "0.10",
+      "reinvest_rate": "0.12",
+      "day_count": "act_365_fixed"
+    }
+  },
+  "maximal": {
+    "source": "tests/golden/tvm.xmirr/same-date-flows-netted.yaml",
+    "input": {
+      "cash_flows": [
+        {
+          "date": "2008-01-01",
+          "amount": "-10000"
+        },
+        {
+          "date": "2008-03-01",
+          "amount": "2750"
+        },
+        {
+          "date": "2008-10-30",
+          "amount": "4250"
+        },
+        {
+          "date": "2009-02-15",
+          "amount": "3250"
+        },
+        {
+          "date": "2009-04-01",
+          "amount": "2750"
+        },
+        {
+          "date": "2008-01-01",
+          "amount": "40"
+        }
+      ],
+      "finance_rate": "0.10",
+      "reinvest_rate": "0.12",
+      "day_count": "act_365_fixed"
+    }
+  }
+}
