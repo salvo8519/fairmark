@@ -22,7 +22,7 @@ input:
     date: '2024-12-31'
   adjustments: []
   esma_placements:
-    shareholder_loans: excluded
+    shareholder_loans: financial_debt
 expect_error: FM-E001
 expect_error_report:
   /reason: requires

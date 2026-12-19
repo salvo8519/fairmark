@@ -2220,8 +2220,8 @@ fn with_intercompany(amount: i64, maturity: &str) -> Value {
 
 /// A statutory year with what the ESMA view needs, from random amounts: B.III treated as a
 /// financial asset, hedging derivative assets within C.III, operating cash, financial
-/// receivables of both maturities, intercompany financing, non-current trade payables and a
-/// lease, each within its source (AC23).
+/// receivables of both maturities, intercompany financing placed in either permitted line,
+/// non-current trade payables and a lease, each within its source (AC23).
 fn esma_input(a: &[i64], esma: bool, hedging: bool) -> Value {
     let s = |x: i64| x.to_string();
     let (c3, c4, fd, b3, rec, rest) = (a[0], a[1], a[2], a[3], a[4], a[5]);
@@ -2267,6 +2267,9 @@ fn esma_input(a: &[i64], esma: bool, hedging: bool) -> Value {
     ]});
     if esma {
         input["net_financial_position_views"] = json!(["esma"]);
+        // Intercompany financing needs its placement (R30); both values, by the amount of B.III.
+        let place = ["financial_debt", "non_current_trade_and_other_payables"][(b3 % 2) as usize];
+        input["esma_placements"] = json!({"intercompany_financing": place});
     }
     input
 }
@@ -2388,7 +2391,25 @@ fn every_convention_of_the_esma_view_appears_when_it_applies() {
         ),
         (
             "esma-view-shareholder-loans-quasi-equity-in-k",
-            "non-interest-bearing loans belong in K (Guideline 39, paragraph 183)",
+            "ESMA placement of shareholder loans declared by the analyst: \
+             `non_current_trade_and_other_payables`; non-interest-bearing loans belong in K \
+             (Guideline 39, paragraph 183), which holds non-current amounts: the part beyond one \
+             year in K, the part within one year outside the table, as a reconciling line",
+        ),
+        (
+            "esma-view-intercompany-financing-in-k",
+            "ESMA placement of intercompany financing declared by the analyst: \
+             `non_current_trade_and_other_payables`; non-interest-bearing loans belong in K",
+        ),
+        (
+            "esma-view-intercompany-and-trade-payables",
+            "ESMA placement of intercompany financing declared by the analyst: `financial_debt`; \
+             interest-bearing debt is financial debt (Guideline 39, paragraph 180)",
+        ),
+        (
+            "shareholder-loans-zero-without-split",
+            "year 2024: Shareholder loans (D) are zero: their parts within and beyond one year \
+             are zero; no maturity split is needed",
         ),
         (
             "esma-view-derivative-liabilities-excluded",

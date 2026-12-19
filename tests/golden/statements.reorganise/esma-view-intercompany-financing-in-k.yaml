@@ -1,0 +1,74 @@
+method: statements.reorganise
+description: 'Audit O2: intercompany financing not interest-bearing, placed in K: the 80000 beyond one
+  year enter K; the 30000 within one year stay outside the table (paragraph 183), a reconciling line of
+  -30000; functional total 710000, M 680000'
+source: scripts/reference_statements.py (Python decimal, 50 digits, local context), extended for amendment
+  H from R25 to R36 and Appendix D of specs/0005-statements-reclassification/spec.md before the engine
+  code of the amendment existed, and agreeing with the figures re-derived by hand in its acceptance criteria
+  AC20 to AC23 and AC26; the placements are those declared, applied by R30 as amended on 2026-12-19; reference
+  and engine change by the same author (2026-12-19), so the independent check of these values is the next
+  numerical audit of main.
+input:
+  years:
+  - label: '2024'
+    statutory:
+      balance_sheet:
+        financial_fixed_assets: '0'
+        current_financial_assets: '60000'
+        cash: '240000'
+        payables:
+          financial_debt:
+            total: '900000'
+            beyond_one_year: '550000'
+          shareholder_loans:
+            total: '0'
+          total: '1050000'
+          to_parents: '120000'
+    date: '2024-12-31'
+  net_financial_position_views:
+  - esma
+  adjustments:
+  - kind: intercompany_financing
+    label: Loan from the parent company
+    reason: Stated in the notes to the accounts
+    counterparty: parents
+    maturity: beyond_one_year
+    date: '2024-12-31'
+    amount: '80000'
+  - kind: intercompany_financing
+    label: Short-term loan from the parent company
+    reason: Stated in the notes to the accounts
+    counterparty: parents
+    maturity: within_one_year
+    date: '2024-12-31'
+    amount: '30000'
+  esma_placements:
+    intercompany_financing: non_current_trade_and_other_payables
+expect:
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/cash: '240000'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/cash_equivalents: '0'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/other_current_financial_assets: '60000'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/liquidity: '300000'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/current_financial_indebtedness: '350000'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/net_current_financial_indebtedness: '50000'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/non_current_financial_debt_and_debt_instruments: '550000'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/non_current_trade_and_other_payables: '80000'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/non_current_financial_indebtedness: '630000'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/total_financial_indebtedness: '680000'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/not_separable/0/esma_lines/0: E
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/not_separable/0/esma_lines/1: F
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/not_separable/0/reported_in: current_financial_indebtedness
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/not_separable/1/esma_lines/0: I
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/not_separable/1/esma_lines/1: J
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/not_separable/1/reported_in: non_current_financial_debt_and_debt_instruments
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/reconciliation/start: '710000'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/reconciliation/lines/0/label: 'Short-term
+    loan from the parent company: ESMA placement `non_current_trade_and_other_payables` declared by the
+    analyst'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/reconciliation/lines/0/source_pointer: /adjustments/1/amount
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/reconciliation/lines/0/amount: '-30000'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/reconciliation/end: '680000'
+  /years/0/balance_sheet/sources/net_financial_position/total: '710000'
+  /years/0/balance_sheet/sources/net_financial_position/current: '80000'
+  /years/0/balance_sheet/sources/net_financial_position/non_current: '630000'
+tolerance: '0'

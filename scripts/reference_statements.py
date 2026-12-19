@@ -1291,6 +1291,8 @@ def statutory_balance_sheet(inp: dict[str, Any], i: int) -> dict[str, Any]:
         if s.dest != "financial_debt":
             continue
         beyond = s.beyond if s.beyond is not None else sl_b
+        if s.amount.known and s.amount.value == 0:
+            beyond = known(ZERO)  # a part of zero needs no split (audit O3)
         # A maturity part never exists without its loan (R6): while the loan waits for its
         # treatment, the part beyond one year waits too.
         non_current = beyond if s.amount.known else plus(s.amount, beyond)
@@ -1551,7 +1553,10 @@ RECONCILIATION = "reconciliation"
 # R30 as amended on 2026-12-19 (T44): the analyst declares the line of four items that the text
 # of Guideline 39 does not place; accrued interest is current, so line K is not offered for it.
 PLACEMENTS = {
-    "shareholder_loans": ["financial_debt", "non_current_trade_and_other_payables", "excluded"],
+    # Loans: interest-bearing debt is financial debt (paragraph 180), non-interest-bearing loans
+    # belong in K (paragraph 183); the text decides, so they cannot be excluded.
+    "shareholder_loans": ["financial_debt", "non_current_trade_and_other_payables"],
+    "intercompany_financing": ["financial_debt", "non_current_trade_and_other_payables"],
     "derivative_liabilities": [
         "financial_debt",
         "non_current_trade_and_other_payables",
@@ -1595,6 +1600,20 @@ class Statutory:
     balance_sheet_given: bool
 
 
+def permitted_values(inp: dict[str, Any], item: str) -> list[str]:
+    """The placements offered for `item`: K holds non-current amounts only, so tax instalments
+    are not offered K when any year has a non-zero entry due within one year (review B1)."""
+    values = list(PLACEMENTS[item])
+    if item == "tax_instalments" and any(
+        adj["kind"] == "tax_instalments"
+        and adj["maturity"] == "within_one_year"
+        and any(a is not None and dec(a) != 0 for a in adj["amounts"])
+        for adj in inp.get("adjustments") or []
+    ):
+        values.remove("non_current_trade_and_other_payables")
+    return values
+
+
 def esma_view(
     inp: dict[str, Any],
     i: int,
@@ -1615,99 +1634,122 @@ def esma_view(
             for adj in inp.get("adjustments") or []
         )
 
-    derivatives = [s.amount for s in f.derivative_shares if s.dest == "financial_liability"]
-    waiting = [a for a in derivatives if not a.known]
-    # Each item placed where the analyst says; without a placement, an item not zero leaves its
-    # lines waiting for the choice (choice_required, R8).
-    extra: dict[str, list[Amt]] = {G: [], IJ: [], K: []}
-    sl_parts: list[Amt] = []  # a loan placed as financial debt, by its two parts
-    declared: list[tuple[str, str, Amt]] = []
+    # Each item as pieces: (label, source, whole, current part, non-current part, amount in the
+    # functional net financial position).
     sl = f.shareholder_loans
+    pieces: dict[str, list[tuple[str, str, Amt, Amt, Amt, Amt]]] = {
+        "shareholder_loans": [
+            (
+                "Shareholder loans (D)",
+                f"{base}/payables/shareholder_loans",
+                sl,
+                total((1, sl), (-1, f.shareholder_loans_beyond)),
+                f.shareholder_loans_beyond,
+                plus(*(s.amount for s in f.loan_shares if s.dest == "financial_debt")),
+            )
+        ]
+        if not (sl.known and sl.value == 0)
+        else [],
+        "intercompany_financing": [
+            (
+                mv.label,
+                f"/adjustments/{mv.index}/amounts/{i}",
+                mv.amount,
+                mv.amount if mv.maturity == "within_one_year" else known(ZERO),
+                mv.amount if mv.maturity == "beyond_one_year" else known(ZERO),
+                mv.amount,
+            )
+            for mv in of("intercompany_financing")
+        ],
+        "derivative_liabilities": [
+            (
+                s_.label,
+                f"{base}/provisions/of_which_derivative_liabilities",
+                s_.amount,
+                known(ZERO),
+                s_.amount,
+                s_.amount,
+            )
+            for s_ in f.derivative_shares
+            if s_.dest == "financial_liability"
+        ],
+        "accrued_interest": [
+            (
+                mv.label,
+                f"/adjustments/{mv.index}/amounts/{i}",
+                mv.amount,
+                mv.amount,
+                known(ZERO),
+                mv.amount,
+            )
+            for mv in of("accrued_interest")
+        ],
+        "tax_instalments": [
+            (
+                mv.label,
+                f"/adjustments/{mv.index}/amounts/{i}",
+                mv.amount,
+                mv.amount if mv.maturity == "within_one_year" else known(ZERO),
+                mv.amount if mv.maturity == "beyond_one_year" else known(ZERO),
+                known(ZERO),
+            )
+            for mv in of("tax_instalments")
+        ],
+    }
+    reach = {
+        "shareholder_loans": (G, IJ, K),
+        "intercompany_financing": (G, IJ, K),
+        "derivative_liabilities": (IJ, K),
+        "accrued_interest": (G,),
+        "tax_instalments": (G, IJ, K),
+    }
     needs = {
         "shareholder_loans": sl.known and sl.value != 0,
-        "derivative_liabilities": any(a.known and a.value != 0 for a in derivatives),
+        "intercompany_financing": given_not_zero("intercompany_financing"),
+        "derivative_liabilities": any(
+            p[2].known and p[2].value != 0 for p in pieces["derivative_liabilities"]
+        ),
         "accrued_interest": given_not_zero("accrued_interest"),
         "tax_instalments": given_not_zero("tax_instalments"),
     }
-    for item, permitted in PLACEMENTS.items():
+    # Each item placed where the analyst says; without a placement, an item not zero leaves its
+    # lines waiting for the choice (choice_required, R8), and an amount still missing waits in
+    # every line it could enter. With a placement, a missing amount waits only in its line.
+    extra: dict[str, list[Amt]] = {G: [], IJ: [], K: []}
+    whole: list[Amt] = []  # what enters G, I + J and K, for M without a maturity split
+    declared: list[tuple[str, str, Amt]] = []
+    for item, items in pieces.items():
         place = placements.get(item)
-        if item == "shareholder_loans" and not sl.known:
-            for line in (G, IJ, K):
-                extra[line].append(sl)
-            continue
         if place is None:
             if needs[item]:
                 pointer = f"/esma_placements/{item}"
-                permits[pointer] = permitted
-                for line in (G,) if item == "accrued_interest" else (G, IJ, K):
+                permits[pointer] = permitted_values(inp, item)
+                for line in reach[item]:
                     extra[line].append(lacking(pointer))
+                whole.append(lacking(pointer))
+            else:
+                for _, _, amount, *_ in items:
+                    if not amount.known:
+                        for line in reach[item]:
+                            extra[line].append(amount)
+                        whole.append(amount)
             continue
         suffix = f": ESMA placement `{place}` declared by the analyst"
-        if item == "shareholder_loans":
-            if sl.value == 0:
-                continue
+        for label, source, amount, current, non_current, in_functional in items:
             if place == "financial_debt":
-                sl_parts = [
-                    total((1, sl), (-1, f.shareholder_loans_beyond)),
-                    f.shareholder_loans_beyond,
-                ]
-                extra[G].append(sl_parts[0])
-                extra[IJ].append(sl_parts[1])
+                extra[G].append(current)
+                extra[IJ].append(non_current)
+                esma_in = amount
             elif place == "non_current_trade_and_other_payables":
-                extra[K].append(sl)
-            esma_in = known(ZERO) if place == "excluded" else sl
-            in_functional = plus(*(s.amount for s in f.loan_shares if s.dest == "financial_debt"))
-            declared.append(
-                (
-                    "Shareholder loans (D)" + suffix,
-                    f"{base}/payables/shareholder_loans",
-                    total((1, esma_in), (-1, in_functional)),
-                )
-            )
-        elif item == "derivative_liabilities":
-            for s_ in f.derivative_shares:
-                if s_.dest != "financial_liability":
-                    continue
-                if place == "financial_debt":
-                    extra[IJ].append(s_.amount)
-                elif place == "non_current_trade_and_other_payables":
-                    extra[K].append(s_.amount)
-                else:
-                    declared.append(
-                        (
-                            s_.label + suffix,
-                            f"{base}/provisions/of_which_derivative_liabilities",
-                            total((-1, s_.amount)),
-                        )
-                    )
-        elif item == "accrued_interest":
-            for mv in of("accrued_interest"):
-                if place == "financial_debt":
-                    extra[G].append(mv.amount)
-                else:
-                    declared.append(
-                        (
-                            mv.label + suffix,
-                            f"/adjustments/{mv.index}/amounts/{i}",
-                            total((-1, mv.amount)),
-                        )
-                    )
-        else:
-            for mv in of("tax_instalments"):
-                if place == "excluded":
-                    continue
-                if place == "non_current_trade_and_other_payables":
-                    extra[K].append(mv.amount)
-                elif mv.maturity == "within_one_year":
-                    extra[G].append(mv.amount)
-                else:
-                    extra[IJ].append(mv.amount)
-                declared.append(
-                    (mv.label + suffix, f"/adjustments/{mv.index}/amounts/{i}", mv.amount)
-                )
+                # K holds non-current amounts only (paragraph 183): the current part stays
+                # outside the table.
+                extra[K].append(non_current)
+                esma_in = non_current
+            else:
+                esma_in = known(ZERO)
+            whole.append(esma_in)
+            declared.append((label + suffix, source, total((1, esma_in), (-1, in_functional))))
 
-    ic_within = [m.amount for m in of("intercompany_financing", "within_one_year")]
-    ic_beyond = [m.amount for m in of("intercompany_financing", "beyond_one_year")]
     lease_current = [known(la["liability_current"]) for _, _, la, _ in f.leases]
     lease_beyond = [known(la["liability"] - la["liability_current"]) for _, _, la, _ in f.leases]
     trade = [m.amount for m in of("non_current_trade_payables")]
@@ -1719,27 +1761,22 @@ def esma_view(
     d = plus(a, known(ZERO), c)
     g = plus(
         total((1, f.financial_debt), (-1, f.financial_debt_beyond)),
-        *ic_within,
         *lease_current,
         *extra[G],
     )
-    ij = plus(f.financial_debt_beyond, *ic_beyond, *lease_beyond, *extra[IJ], *waiting)
+    ij = plus(f.financial_debt_beyond, *lease_beyond, *extra[IJ])
     # Finding S6: line K needs a balance sheet; with one and nothing placed in K, it is zero.
-    k = plus(*trade, *extra[K], *waiting) if f.balance_sheet_given else lacking(base)
+    k = plus(*trade, *extra[K]) if f.balance_sheet_given else lacking(base)
     h = total((1, g), (-1, d))
     l_ = plus(ij, k)
     if h.known and l_.known:
         m_ = plus(h, l_)
     else:
-        # R30: with a maturity split missing, M is every item of G and L whole, less D; a
-        # shareholder loan placed as financial debt counts whole, not by its parts.
-        whole = [m.amount for m in of("intercompany_financing")]
-        whole += [known(la["liability"]) for _, _, la, _ in f.leases]
-        items = [x for x in extra[G] + extra[IJ] + extra[K] if not any(x is p for p in sl_parts)]
-        if sl_parts:
-            items.append(sl)
+        # R30: with a maturity split missing, M is every item of G and L whole, less D; an item
+        # placed as financial debt counts whole, one placed in K by its non-current part.
+        leases_whole = [known(la["liability"]) for _, _, la, _ in f.leases]
         whole_k = k if not f.balance_sheet_given else known(ZERO)
-        m_ = total((1, plus(f.financial_debt, *whole, *trade, *items, *waiting, whole_k)), (-1, d))
+        m_ = total((1, plus(f.financial_debt, *leases_whole, *trade, *whole, whole_k)), (-1, d))
     lines = {A: a, B: known(ZERO), C: c, D_LINE: d, G: g, H_LINE: h, IJ: ij, K: k, L: l_, M: m_}
     # R32: from the functional total to M, each reconciling item when not zero.
     items_r: list[tuple[str, str, Amt]] = []
@@ -1828,9 +1865,12 @@ def loan_split_maturities(checks: dict[str, str], override: Any, node_beyond: An
 
 
 def node_part(node: dict[str, Any] | None, base: str, key: str, whole: Amt) -> Amt:
-    """The beyond-one-year part of a loan node: missing with the loan, or with its own pointer."""
+    """The beyond-one-year part of a loan node: missing with the loan, or with its own pointer;
+    a loan of zero needs no split (audit O3 of 2026-12-19): its parts are zero."""
     if not whole.known:
         return whole
+    if whole.value == 0:
+        return known(ZERO)
     return part(node, base, key, "beyond_one_year")
 
 
