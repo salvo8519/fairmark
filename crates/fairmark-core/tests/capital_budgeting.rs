@@ -1408,3 +1408,91 @@ fn d3_the_starting_point_of_the_acquisition_irr_is_fixed() {
         "Newton starting point: 0.1 (default)"
     ));
 }
+
+// ---------------------------------------------------------------- second review of #496
+
+/// Second review N1: the exact signs of the payback take linear memory and bounded time at the
+/// longest series accepted, 10,001 flows at a rate of 28 decimals; one flow more is refused as
+/// for `tvm.equivalent_annual_annuity` (`FM-E001` `length`).
+#[test]
+fn n1_payback_at_the_longest_series_is_linear() {
+    let rate = "0.0123456789012345678901234567";
+    let mut flows: Vec<String> = vec!["-100".to_owned()];
+    flows.extend((1..10_001).map(|k| format!("{}.{:04}", k % 7, k % 10_000)));
+    let input = json!({"cash_flows": flows, "rate": rate, "interpolation": "linear"});
+    let started = std::time::Instant::now();
+    let out = ok("tvm.payback", &input);
+    let elapsed = started.elapsed();
+    assert_eq!(out["value"]["discounted_recovered"], true);
+    let npv = std::time::Instant::now();
+    ok("tvm.npv", &json!({"cash_flows": flows, "rate": rate}));
+    let npv = npv.elapsed();
+    // A bound of the order of tvm.npv on the same series, not of the square of the horizon.
+    assert!(
+        elapsed <= npv * 20 + std::time::Duration::from_secs(2),
+        "tvm.payback {elapsed:?}, tvm.npv {npv:?}"
+    );
+    let mut longer = flows.clone();
+    longer.push("1".to_owned());
+    let r = report(
+        "tvm.payback",
+        &json!({"cash_flows": longer, "rate": rate, "interpolation": "linear"}),
+    );
+    assert_eq!(entry(&r, "FM-E001", "/cash_flows")["reason"], "length");
+}
+
+/// Second review N2: the warning of a zero net flow at an end date says which way the XMIRR
+/// moves: towards the reinvestment rate for a later horizon, as in this case where it rises.
+#[test]
+fn n2_the_zero_end_date_warning_says_which_way_the_rate_moves() {
+    let base = [("2024-01-01", "-1000"), ("2025-01-01", "1010")];
+    let mut later = base.to_vec();
+    later.push(("2026-01-01", "0"));
+    let input = |flows: &[(&str, &str)]| json!({"cash_flows": dated(flows), "finance_rate": "0.10", "reinvest_rate": "0.12"});
+    let without = ok("tvm.xmirr", &input(&base));
+    let with = ok("tvm.xmirr", &input(&later));
+    assert!(d(&with["value"]["xmirr"]) > d(&without["value"]["xmirr"]));
+    let message = with["diagnostics"]["warnings"][0]["message"]
+        .as_str()
+        .unwrap();
+    assert!(
+        message.contains("towards the reinvestment rate"),
+        "{message}"
+    );
+    assert!(!message.contains("towards zero"), "{message}");
+    let earlier = ok(
+        "tvm.xmirr",
+        &input(&[
+            ("2023-01-01", "0"),
+            ("2024-01-01", "-1000"),
+            ("2025-01-01", "1500"),
+        ]),
+    );
+    let message = earlier["diagnostics"]["warnings"][0]["message"]
+        .as_str()
+        .unwrap();
+    assert!(message.contains("towards the finance rate"), "{message}");
+}
+
+/// Re-audit N1: an IRR not computed because the flow at t = 0 (the price plus the bridge lines)
+/// exceeds the decimal range says so, not that the IRR exceeds it.
+#[test]
+fn a1_the_out_of_range_reason_names_the_flow_at_t_zero() {
+    let mut base = dcf_base();
+    base["net_financial_position"] =
+        json!({"gross_debt": "70000000000000000000000000000", "cash": "0"});
+    base.as_object_mut().unwrap().remove("non_operating_assets");
+    let out = ok(
+        "dcf.fcff",
+        &with_price(base, "70000000000000000000000000000", Some("equity")),
+    );
+    let reason = not_computed(&out, "/value/acquisition/irr")["reason"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(reason.contains("flow at t = 0"), "{reason}");
+    assert!(
+        !reason.contains("IRR of the acquisition exceeds"),
+        "{reason}"
+    );
+}
