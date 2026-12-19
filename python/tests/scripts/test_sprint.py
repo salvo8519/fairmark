@@ -397,14 +397,14 @@ def test_check_diff_rejects_files_outside_the_lane(sprint_repo: Path) -> None:
 def test_check_diff_rejects_generated_files_in_a_lane_that_does_not_generate(
     sprint_repo: Path,
 ) -> None:
-    commit_files(sprint_repo, "schemas/index.json")
-    with pytest.raises(SystemExit, match=re.escape("schemas/index.json")):
+    commit_files(sprint_repo, "schemas/tvm.npv/v1.json")
+    with pytest.raises(SystemExit, match=re.escape("schemas/tvm.npv/v1.json")):
         check_diff(sprint_repo)
 
 
 def test_check_diff_allows_generated_files_in_the_generating_lane(sprint_repo: Path) -> None:
     _git(sprint_repo, "switch", "-q", "-c", "sprint/S01/12-core")
-    commit_files(sprint_repo, "crates/fairmark-core/src/x.rs", "schemas/index.json")
+    commit_files(sprint_repo, "crates/fairmark-core/src/x.rs", "schemas/tvm.npv/v1.json")
     assert check_diff(sprint_repo, "sprint/S01/12-core") == 0
 
 
@@ -448,7 +448,7 @@ def test_generates_must_name_known_groups(value: object) -> None:
 
 def test_check_diff_allows_only_the_artifacts_of_the_lane_groups(sprint_repo: Path) -> None:
     _git(sprint_repo, "switch", "-q", "-c", "sprint/S01/12-core")
-    commit_files(sprint_repo, "schemas/index.json", ".claude/skills/x/SKILL.md")
+    commit_files(sprint_repo, "schemas/tvm.npv/v1.json", ".claude/skills/x/SKILL.md")
     with pytest.raises(SystemExit, match=re.escape(".claude/skills/x/SKILL.md")):
         check_diff(sprint_repo, "sprint/S01/12-core")
 

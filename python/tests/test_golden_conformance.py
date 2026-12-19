@@ -57,7 +57,7 @@ PART_DEFS = {"expect_error_report": "FairmarkErrorReport"}
 
 @functools.cache
 def history() -> dict[str, Any]:
-    """The schema history, read the way ADR 0017 requires (`schema_history()` once present)."""
+    """The schema history, read through `schema_history()` (ADR 0020 decision 2)."""
     return gs.schema_history(ROOT)
 
 

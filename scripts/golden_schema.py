@@ -8,7 +8,6 @@ schemas one way.
 
 from __future__ import annotations
 
-import json
 import re
 import sys
 from pathlib import Path
@@ -83,14 +82,10 @@ def schema_at(root: dict[str, Any], parts: list[str]) -> list[dict[str, Any]]:
 
 
 def schema_history(repo: Path) -> dict[str, Any]:
-    """The schema history: through `schema_history()` of `scripts/schema_snapshots.py` once
-    ADR 0017 provides it (the only reader allowed then), else the committed index."""
-    module = load_script("schema_snapshots", repo)
-    if hasattr(module, "schema_history"):
-        history: dict[str, Any] = module.schema_history()
-        return history
-    index: dict[str, Any] = json.loads((repo / "schemas/index.json").read_text(encoding="utf-8"))
-    return index
+    """The schema history of the checkout `repo`, through `schema_history()` of its
+    `scripts/schema_snapshots.py`, the one reader of the history (ADR 0020 decision 2)."""
+    history: dict[str, Any] = load_script("schema_snapshots", repo).schema_history(repo / "schemas")
+    return history
 
 
 INDEX = re.compile(r"0|[1-9][0-9]*")
