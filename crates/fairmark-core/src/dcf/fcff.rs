@@ -226,6 +226,10 @@ fn fcff_with_defaults(
                 periods: &out.periods,
                 terminal: &out.terminal,
                 timing: engine_input.timing,
+                cash_flow_terms: engine_input.cash_flow_terms,
+                discount_rate_terms: engine_input.discount_rate_terms,
+                enterprise_lines: given_lines(input, false),
+                equity_lines: given_lines(input, true),
             },
         )?),
         None => None,
@@ -418,6 +422,33 @@ impl Method for Fcff {
     fn validate(input: &Self::Input, defaults: &[DefaultApplied]) -> Result<()> {
         validate_fcff(input, defaults)
     }
+}
+
+/// The bridge lines given that move the enterprise value (`equity` false) or the equity value
+/// from the value of operations, by JSON pointer: the inputs to change of a value of the
+/// acquisition beyond the range (SPEC-0016, code review B1).
+fn given_lines(input: &DcfFcffInput, equity: bool) -> Vec<&'static str> {
+    [
+        (
+            bridge::NON_OPERATING_ASSETS,
+            !input.non_operating_assets.is_empty(),
+        ),
+        (
+            NFP_POINTER,
+            equity && input.net_financial_position.is_some(),
+        ),
+        (
+            bridge::DEBT_LIKE_ITEMS,
+            equity && !input.debt_like_items.is_empty(),
+        ),
+        (
+            bridge::NON_CONTROLLING_INTERESTS,
+            equity && !input.non_controlling_interests.is_empty(),
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(field, given)| given.then_some(field))
+    .collect()
 }
 
 #[cfg(test)]

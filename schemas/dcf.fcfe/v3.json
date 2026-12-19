@@ -1087,7 +1087,6 @@
           "type": "null"
         }
       ],
-      "default": "equity",
       "description": "What `entry_price` buys: `equity`, compared with `equity_value`, the only basis of\nthis method (`enterprise` is refused). Requires `entry_price`. Default: `equity`\nwhen `entry_price` is given, reported."
     },
     "inflation": {

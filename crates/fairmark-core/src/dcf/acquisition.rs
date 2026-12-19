@@ -12,7 +12,7 @@ use rust_decimal::Decimal;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::engine::PeriodRow;
+use super::engine::{PeriodRow, Terms};
 use super::terminal::TerminalOutput;
 use crate::diagnostics::{NotComputed, Permitted};
 use crate::error::{FairmarkError, Found, Reason, Result};
@@ -21,8 +21,8 @@ use crate::num::{self, text};
 use crate::present_value::{self as shared, Curve, FlowTime};
 use crate::rates::Compounding;
 use crate::tvm::{
-    guess_convention, require_sign_change, sign_changes, solve_irr, solve_rate, solver_conventions,
-    solver_grid, PresentValueSum, Solution, DEFAULT_GUESS, IRR_TOLERANCE,
+    fixed_guess_convention, require_sign_change, sign_changes, solve_irr, solve_rate,
+    solver_conventions, solver_grid, PresentValueSum, Solution, DEFAULT_GUESS, IRR_TOLERANCE,
 };
 use crate::types::Timing;
 
@@ -55,9 +55,8 @@ pub(crate) fn equity_basis() -> Option<EntryPriceBasis> {
     Some(EntryPriceBasis::Equity)
 }
 
-/// The NPV and the IRR of an acquisition at the entry price (R14, R15). Every field but
-/// `entry_price` is `null` when it is not computed, listed in `diagnostics.not_computed` with
-/// its reason.
+/// The NPV and the IRR of an acquisition at the entry price. Every field but `entry_price` is
+/// `null` when it is not computed, listed in `diagnostics.not_computed` with its reason.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct Acquisition {
     /// The entry price, in currency units, as given.
@@ -69,8 +68,9 @@ pub struct Acquisition {
     pub value_compared: Option<Decimal>,
     /// NPV of the acquisition, in currency units: the value compared minus the entry price.
     pub npv: Option<Decimal>,
-    /// IRR of the acquisition, decimal fraction per period: the rate at which the flows of the
-    /// DCF, the price included and the terminal value a fixed inflow, have a value of zero.
+    /// IRR of the acquisition, decimal fraction per period in the terms of the cash flows (real or
+    /// nominal, as `cash_flow_terms`): the rate at which the flows of the DCF, the price
+    /// included and the terminal value a fixed inflow, have a value of zero.
     pub irr: Option<Decimal>,
     /// True when no other rate can solve the equation (see `explain.conventions`).
     pub uniqueness_verified: Option<bool>,
@@ -149,6 +149,13 @@ pub(crate) struct Dcf<'a> {
     pub periods: &'a [PeriodRow],
     pub terminal: &'a TerminalOutput,
     pub timing: Timing,
+    /// The terms of the cash flows and of the discount rates (R15, code review S6).
+    pub cash_flow_terms: Terms,
+    pub discount_rate_terms: Terms,
+    /// The bridge lines given, by JSON pointer, that move the value compared on each basis
+    /// from the value of the discounted flows: the lines of the flow at t = 0 (B1).
+    pub enterprise_lines: Vec<&'static str>,
+    pub equity_lines: Vec<&'static str>,
 }
 
 /// The flows of R15, in time order: at t = 0, each period, and the terminal value; a terminal
@@ -363,20 +370,57 @@ pub(crate) fn evaluate(
         "NPV of the acquisition: the value compared minus the entry price; the price never \
          replaces the value",
     );
-    let npv = num::sub(compared, price)?;
-    ex.step(
-        "Acquisition: NPV",
-        format!("{} − {}", text(compared), text(price)),
-        npv,
-    );
-    out.npv = Some(npv);
+    // The inputs that set the size of a value of the acquisition: the price, and the bridge
+    // lines that move the value compared from the value of the discounted flows (B1).
+    let mut size = vec![ENTRY_PRICE];
+    size.extend(match basis {
+        EntryPriceBasis::Enterprise => &dcf.enterprise_lines,
+        EntryPriceBasis::Equity => &dcf.equity_lines,
+    });
+    let beyond = |field: &str| {
+        NotComputed::out_of_range(
+            format!("/value/acquisition/{field}"),
+            format!(
+                "the {} of the acquisition exceeds the decimal range, {}; the value of the DCF \
+                 is returned",
+                if field == "npv" { "NPV" } else { "IRR" },
+                crate::error::decimal_range!()
+            ),
+            &size,
+        )
+    };
+    // An acquisition beyond the decimal range never refuses the DCF (R14, code review B1).
+    match num::sub(compared, price) {
+        Ok(npv) => {
+            ex.step(
+                "Acquisition: NPV",
+                format!("{} − {}", text(compared), text(price)),
+                npv,
+            );
+            out.npv = Some(npv);
+        }
+        Err(_) => {
+            ex.convention("NPV of the acquisition beyond the decimal range: null");
+            ex.not_computed([beyond("npv")]);
+        }
+    }
+    let terms = dcf.cash_flow_terms.label();
+    let other_terms = if dcf.cash_flow_terms == dcf.discount_rate_terms {
+        String::new()
+    } else {
+        format!(
+            "; that analysis gives a rate in {} terms, the terms of discount_rate_terms",
+            dcf.discount_rate_terms.label()
+        )
+    };
     ex.convention(format!(
-        "IRR of the acquisition: the price paid and the bridge lines at t = 0, as stated at the \
+        "IRR of the acquisition: a rate per period in the terms of the cash flows ({terms}, as \
+         cash_flow_terms); the price paid and the bridge lines at t = 0, as stated at the \
          valuation date; each flow at its discounting time; the terminal value enters as a fixed \
          inflow at its discounting time, computed by the DCF at its own rate and never \
          recomputed at a trial rate; the other reading, the discount rate at which the DCF value \
-         with its terminal value recomputed equals the price, is analysis.goal_seek on {}",
-        dcf.rate_field
+         with its terminal value recomputed equals the price, is analysis.goal_seek on {}{}",
+        dcf.rate_field, other_terms
     ));
     if dcf.timing == Timing::MidPeriod {
         ex.convention(
@@ -384,15 +428,26 @@ pub(crate) fn evaluate(
              the half periods included",
         );
     }
-    let flows = flows(ex, price, compared, dcf)?;
-    match solve(&flows) {
-        Ok((sol, npv_at)) => {
+    let not_applicable = |ex: &mut Explain| {
+        ex.not_computed(SOLVER_FIELDS.map(|f| {
+            NotComputed::not_applicable(
+                format!("/value/acquisition/{f}"),
+                "the IRR of the acquisition is not computed, so the solver has no rate to report",
+            )
+        }));
+    };
+    let solved = flows(ex, price, compared, dcf).and_then(|flows| {
+        let at_zero = flows.at_zero;
+        Ok((solve(&flows), at_zero))
+    });
+    match solved {
+        Ok((Ok((sol, npv_at)), _)) => {
             solver_conventions(
                 ex,
                 "rates per period (the period of the cash flows)",
                 Compounding::Annual,
             );
-            guess_convention(ex, None);
+            fixed_guess_convention(ex);
             ex.convention(sol.uniqueness.clone());
             sol.location_steps(ex, "NPV of the acquisition");
             ex.step(
@@ -412,21 +467,28 @@ pub(crate) fn evaluate(
             out.iterations = Some(sol.iterations);
             out.tolerance = Some(IRR_TOLERANCE);
         }
-        Err(e) => {
-            let reason = not_defined_reason(&e, flows.at_zero).ok_or(e)?;
-            ex.convention(format!(
-                "IRR of the acquisition not defined: {reason}; the value and the NPV of the \
-                 acquisition are returned"
-            ));
-            ex.not_computed([NotComputed::not_defined("/value/acquisition/irr", reason)]);
-            ex.not_computed(SOLVER_FIELDS.map(|f| {
-                NotComputed::not_applicable(
-                    format!("/value/acquisition/{f}"),
-                    "the IRR of the acquisition is not defined, so the solver has no rate to \
-                     report",
-                )
-            }));
+        Ok((Err(e), at_zero)) => match not_defined_reason(&e, at_zero) {
+            Some(reason) => {
+                ex.convention(format!(
+                    "IRR of the acquisition not defined: {reason}; the value and the NPV of the \
+                     acquisition are returned"
+                ));
+                ex.not_computed([NotComputed::not_defined("/value/acquisition/irr", reason)]);
+                not_applicable(ex);
+            }
+            None if e.code() == "FM-E008" => {
+                ex.convention("IRR of the acquisition beyond the decimal range: null");
+                ex.not_computed([beyond("irr")]);
+                not_applicable(ex);
+            }
+            None => return Err(e),
+        },
+        Err(e) if e.code() == "FM-E008" => {
+            ex.convention("IRR of the acquisition beyond the decimal range: null");
+            ex.not_computed([beyond("irr")]);
+            not_applicable(ex);
         }
+        Err(e) => return Err(e),
     }
     Ok(out)
 }

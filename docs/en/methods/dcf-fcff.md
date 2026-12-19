@@ -353,8 +353,9 @@ NPV of the acquisition (the value compared minus the price) and its IRR. `entry_
 Without `entry_price`, `acquisition` is `null` and nothing else changes: every other output is
 identical, digit for digit, to the result of the same input without the price.
 
-The IRR is the rate at which the flows of the DCF as computed, the price included, have a value
-of zero:
+The IRR is a rate per period in the terms of the cash flows (real or nominal, as
+`cash_flow_terms`): the rate at which the flows of the DCF as computed, the price included, have
+a value of zero:
 
 - at $t = 0$, the price paid plus the bridge lines, as stated at the valuation date: the value
   compared less the value of the discounted flows;
@@ -365,13 +366,17 @@ of zero:
 
 The other reading of the return, the discount rate at which the DCF value with its terminal
 value recomputed equals the price, is [`analysis.goal_seek`](analysis-goal-seek.md) on
-`/wacc`; the conventions say so. The solver is that of [`tvm.irr`](tvm-irr.md) (fixed grid,
+`/wacc`; the conventions say so, and, when `cash_flow_terms` and `discount_rate_terms`
+differ, that it gives a rate in the terms of `discount_rate_terms`. The solver is that of [`tvm.irr`](tvm-irr.md) (fixed grid,
 Newton's method, bisection, tolerance $10^{-18}$, 200 iterations, uniqueness rule); at end of
-period the IRR equals that of `tvm.irr` on the same flows, digit for digit. Under mid-period
+period the IRR equals that of `tvm.irr` on the same flows, digit for digit; its starting point,
+0.1, is fixed. Under mid-period
 timing every factor uses the trial rate, the half periods included. When the IRR cannot be
 isolated (flows of one sign, several rates, a repeated root, no convergence) it is `null` with
 an entry of reason code `not_defined` naming the condition, the solver fields are `null` too,
-and the value and the NPV are still returned.
+and the value and the NPV are still returned. The price never makes the DCF fail: an NPV or a
+flow of the IRR beyond the decimal range is `null`, listed with the reason code `out_of_range`
+and `/entry_price` (with the bridge lines that set its size) among the inputs to change.
 
 ```python
 from decimal import Decimal

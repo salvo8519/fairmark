@@ -304,7 +304,7 @@ def fcff(
     entry_price_basis: EntryPriceBasis | None = None,
     number_format: str | None = None,
 ) -> Result:
-    """Enterprise DCF (``dcf.fcff`` version 3): value of operations, enterprise value and
+    """Enterprise DCF (``dcf.fcff`` version 5): value of operations, enterprise value and
     equity value from FCFF discounted at the WACC.
 
     Minimal call: ``fcff(flows=[...], wacc="0.09")``, one stage of given flows; the engine
@@ -415,7 +415,7 @@ def fcfe(
     entry_price_basis: EntryPriceBasis | None = None,
     number_format: str | None = None,
 ) -> Result:
-    """Equity DCF (``dcf.fcfe`` version 1): equity value from FCFE discounted at the cost of
+    """Equity DCF (``dcf.fcfe`` version 3): equity value from FCFE discounted at the cost of
     equity.
 
     Minimal call: ``fcfe(flows=[...], cost_of_equity="0.11")``, with the defaults of

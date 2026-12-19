@@ -537,7 +537,7 @@ Equity value from FCFE discounted at the cost of equity over one to three explic
 | `debt_like_items` | array \| null | no |  | Debt-like items (debt equivalents) at the valuation date whose cash flows are not in the FCFE, for example unfunded pension obligations, each a label, a value in currency units (zero or more) and its measurement basis; subtracted. Default: none, reported. |
 | `non_controlling_interests` | array \| null | no |  | Non-controlling interests (minority interests) at the valuation date, when the FCFE are those of the consolidated group, each a label, a value in currency units (zero or more) and its measurement basis; subtracted. Default: none, reported. |
 | `entry_price` | decimal | no |  | Price of the equity at the valuation date, in currency units, greater than 0. With it the result adds `acquisition`, the NPV and the IRR of buying the equity at that price, beside the value and never in place of it. Default: none, no `acquisition`. |
-| `entry_price_basis` |  | no | `"equity"` | What `entry_price` buys: `equity`, compared with `equity_value`, the only basis of this method (`enterprise` is refused). Requires `entry_price`. Default: `equity` when `entry_price` is given, reported. |
+| `entry_price_basis` |  | no |  | What `entry_price` buys: `equity`, compared with `equity_value`, the only basis of this method (`enterprise` is refused). Requires `entry_price`. Default: `equity` when `entry_price` is given, reported. |
 
 ## `dcf.free_cash_flows`
 

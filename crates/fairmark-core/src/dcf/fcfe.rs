@@ -109,10 +109,6 @@ dcf_input! {
             /// this method (`enterprise` is refused). Requires `entry_price`. Default: `equity`
             /// when `entry_price` is given, reported.
             #[serde(default, skip_serializing_if = "Option::is_none")]
-            #[schemars(
-                with = "EntryPriceBasis",
-                default = "crate::dcf::acquisition::equity_basis"
-            )]
             pub entry_price_basis: Option<EntryPriceBasis>,
         }
     }
@@ -264,6 +260,10 @@ fn fcfe_with_defaults(
                 periods: &out.periods,
                 terminal: &out.terminal,
                 timing: engine_input.timing,
+                cash_flow_terms: engine_input.cash_flow_terms,
+                discount_rate_terms: engine_input.discount_rate_terms,
+                enterprise_lines: Vec::new(),
+                equity_lines: given_lines(input),
             },
         )?),
         None => None,
@@ -404,6 +404,26 @@ impl Method for Fcfe {
     fn validate(input: &Self::Input, defaults: &[DefaultApplied]) -> Result<()> {
         validate_fcfe(input, defaults)
     }
+}
+
+/// The bridge lines given that move the equity value from the present value of the FCFE and
+/// the terminal value, by JSON pointer: the inputs to change of a value of the acquisition
+/// beyond the range (SPEC-0016, code review B1).
+fn given_lines(input: &DcfFcfeInput) -> Vec<&'static str> {
+    [
+        (
+            bridge::NON_OPERATING_ASSETS,
+            !input.non_operating_assets.is_empty(),
+        ),
+        (bridge::DEBT_LIKE_ITEMS, !input.debt_like_items.is_empty()),
+        (
+            bridge::NON_CONTROLLING_INTERESTS,
+            !input.non_controlling_interests.is_empty(),
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(field, given)| given.then_some(field))
+    .collect()
 }
 
 #[cfg(test)]

@@ -3608,7 +3608,13 @@ mod tests {
 
     /// The defaults applied without a `default` keyword, each with its reason. ADR 0014 G3: the
     /// keyword is the real default or is absent.
-    const DEFAULTS_WITHOUT_KEYWORD: [(&str, &str, &str); 3] = [
+    const DEFAULTS_WITHOUT_KEYWORD: [(&str, &str, &str); 4] = [
+        (
+            "dcf.fcfe",
+            "/entry_price_basis",
+            "the default applies only with an entry price (SPEC-0016 R17), while a basis given \
+             without a price is refused: a schema default would state it unconditionally",
+        ),
         (
             "dcf.fcfe",
             "/stages/*/periods",

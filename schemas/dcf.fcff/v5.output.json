@@ -1,7 +1,7 @@
 {
   "$defs": {
     "Acquisition": {
-      "description": "The NPV and the IRR of an acquisition at the entry price (R14, R15). Every field but\n`entry_price` is `null` when it is not computed, listed in `diagnostics.not_computed` with\nits reason.",
+      "description": "The NPV and the IRR of an acquisition at the entry price. Every field but `entry_price` is\n`null` when it is not computed, listed in `diagnostics.not_computed` with its reason.",
       "properties": {
         "basis": {
           "anyOf": [
@@ -20,7 +20,7 @@
           "type": "string"
         },
         "irr": {
-          "description": "IRR of the acquisition, decimal fraction per period: the rate at which the flows of the\nDCF, the price included and the terminal value a fixed inflow, have a value of zero.",
+          "description": "IRR of the acquisition, decimal fraction per period in the terms of the cash flows (real or\nnominal, as `cash_flow_terms`): the rate at which the flows of the DCF, the price\nincluded and the terminal value a fixed inflow, have a value of zero.",
           "pattern": "^-?\\d+(\\.\\d+)?$",
           "type": [
             "string",

@@ -429,6 +429,15 @@ pub(crate) fn guess_convention(ex: &mut Explain, guess: Option<Decimal>) {
     }
 }
 
+/// The starting point of Newton's method of a solver that takes no guess (the IRR of an
+/// acquisition, SPEC-0016 R15): fixed, not a default (audit D3).
+pub(crate) fn fixed_guess_convention(ex: &mut Explain) {
+    ex.convention(format!(
+        "Newton starting point: {DEFAULT_GUESS} (fixed)",
+        DEFAULT_GUESS = text(DEFAULT_GUESS)
+    ));
+}
+
 /// [`solver_grid`] of effective annual rates expressed in the given compounding (audit D4),
 /// so that the scanned range of economic rates does not depend on the quotation.
 pub(crate) fn solver_grid_for(c: Compounding) -> Result<Vec<Decimal>> {

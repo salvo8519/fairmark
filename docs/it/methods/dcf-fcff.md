@@ -1,6 +1,6 @@
 ---
 source: methods/dcf-fcff.md
-source_hash: 755ece186559
+source_hash: b054277c124e
 ---
 # DCF, flussi di cassa operativi (`dcf.fcff`)
 
@@ -371,8 +371,9 @@ confrontato, il VAN dell'acquisizione (il valore confrontato meno il prezzo) e i
 `entry_price_basis` indica che cosa compra il prezzo: `enterprise` (confrontato con `enterprise_value`) o `equity` (confrontato con `equity_value`). Non ha default: un prezzo dato senza la sua base calcola tutti gli altri output e restituisce il VAN e il TIR dell'acquisizione come `null`, con una voce di `diagnostics.not_computed` con codice di ragione `choice_required` che elenca entrambi i valori. Senza `entry_price`, `acquisition` è `null` e nient'altro cambia: ogni altro output è
 identico, cifra per cifra, al risultato dello stesso input senza il prezzo.
 
-Il TIR è il tasso al quale i flussi del DCF così come calcolati, prezzo compreso, hanno valore
-zero:
+Il TIR è un tasso per periodo nei termini dei flussi di cassa (reali o nominali, come
+`cash_flow_terms`): il tasso al quale i flussi del DCF così come calcolati, prezzo compreso,
+hanno valore zero:
 
 - a $t = 0$, il prezzo pagato più le voci del bridge, come indicate alla data di valutazione: il
   valore confrontato meno il valore dei flussi attualizzati;
@@ -383,14 +384,17 @@ zero:
 
 L'altra lettura del rendimento, il tasso di attualizzazione al quale il valore del DCF con il
 valore terminale ricalcolato è pari al prezzo, è [`analysis.goal_seek`](analysis-goal-seek.md)
-su `/wacc`; le convenzioni lo dicono. Il risolutore è quello di [`tvm.irr`](tvm-irr.md)
+su `/wacc`; le convenzioni lo dicono e, quando `cash_flow_terms` e `discount_rate_terms`
+differiscono, dicono che dà un tasso nei termini di `discount_rate_terms`. Il risolutore è quello di [`tvm.irr`](tvm-irr.md)
 (griglia fissa, metodo di Newton, bisezione, tolleranza $10^{-18}$, 200 iterazioni, regola di
 unicità); a fine periodo il TIR è uguale a quello di `tvm.irr` sugli stessi flussi, cifra per
-cifra. Con la convenzione di metà periodo ogni fattore usa il tasso di prova, mezzi periodi
+cifra; il suo punto di partenza, 0,1, è fisso. Con la convenzione di metà periodo ogni fattore usa il tasso di prova, mezzi periodi
 compresi. Quando il TIR non si può isolare (flussi di un solo segno, più tassi, una radice
 ripetuta, nessuna convergenza) è `null` con una voce con codice di ragione `not_defined` che
 nomina la condizione, anche i campi del risolutore sono `null`, e il valore e il VAN sono
-comunque restituiti.
+comunque restituiti. Il prezzo non fa mai rifiutare il DCF: un VAN o un flusso del TIR oltre
+l'intervallo dei decimali è `null`, elencato con il codice di ragione `out_of_range` e, tra gli
+input da modificare, `/entry_price` con le voci del bridge che ne determinano la grandezza.
 
 ```python
 from decimal import Decimal
