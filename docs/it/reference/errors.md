@@ -1,6 +1,6 @@
 ---
 source: reference/errors.md
-source_hash: 9bf7d385a9e5
+source_hash: ad54155164d5
 ---
 # Codici di errore
 
@@ -412,7 +412,8 @@ lo ha introdotto. Ogni canale legge lo stesso catalogo: `fairmark codes` da riga
 `fm.codes()` in Python, il tool `fairmark_codes` nel function calling e via MCP, e le risorse
 MCP `fairmark://codes`, `fairmark://codes/errors`, `fairmark://codes/warnings` e
 `fairmark://codes/{code}`. Gli elenchi dei suoi codici sono pubblicati in
-`schemas/codes/v1.json`.
+`schemas/codes/v<N>.json`, un file per ogni versione del catalogo; `schemas/codes/history.json`
+indica la versione corrente e la release di ciascuna.
 Negli schemi del risultato (versione 2 dell'envelope), ogni `code` di errore ha il pattern
 `^FM-E[0-9]{3}$` e ogni `code` di avvertenza il pattern `^FM-W[0-9]{3}$`, ciascuno con
 l'annotazione `x-fairmark-codes: "urn:fairmark:schema:codes"`, che indica il catalogo; così

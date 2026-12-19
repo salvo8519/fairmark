@@ -100,7 +100,10 @@ deterministic methods whose every choice is an input or a reported convention.
   return `FM-E006` at `/cash_flows` (nothing to recover). IF the first non-zero flow is
   positive, THEN THE ENGINE SHALL return `FM-E001` with `reason` `sign` at the pointer of that
   flow, `expected` `an outflow (a negative amount): the investment precedes its returns`: the
-  payback is defined for an investment followed by its returns.
+  payback is defined for an investment followed by its returns. IF `cash_flows` holds more
+  than 10,001 flows (more than 10,000 periods after t = 0, the limit of
+  `tvm.equivalent_annual_annuity`), THEN THE ENGINE SHALL return `FM-E001` with `reason`
+  `length` at `/cash_flows` (second review of #496, N1).
 - **R5** — WHEN the payback is recovered, THE ENGINE SHALL keep the payback period of R1 (the
   first recovery) and SHALL return `cumulative_negative_again`, `true` when the cumulative
   cash flow falls below zero in a later period of the horizon and `false` otherwise, and
@@ -132,7 +135,9 @@ deterministic methods whose every choice is an input or a reported convention.
   horizon, every date given counting, a date whose flows net to zero included, as a leading or
   trailing zero period counts in `tvm.mirr` (maintainer decision of 2026-12-19, Q8); WHEN the
   flows of $D_0$ or $D_N$ net to zero, THE ENGINE SHALL add the warning `FM-W019`, at the
-  first flow of that date, naming the date and its effect on the rate; and return
+  first flow of that date, naming the date and its effect on the rate (an earlier origin moves
+  the XMIRR towards the finance rate, a later horizon towards the reinvestment rate); and
+  return
   $PV^{-} = \sum_{CF_j < 0} CF_j \, / \, G_{\text{fin}}(\tau(D_0, D_j))$,
   $FV^{+} = \sum_{CF_j > 0} CF_j \, G_{\text{re}}(\tau(D_j, D_N))$ and
   $XMIRR = \Phi\big(FV^{+} / (-PV^{-}),\ \tau(D_0, D_N)\big)$, where $\tau$ is the year fraction
@@ -237,7 +242,9 @@ deterministic methods whose every choice is an input or a reported convention.
   value function, never on the sum of the rounded values shown; the linear period of R1 SHALL
   be computed from the same exact values and rounded once; a linear period below the decimal
   precision SHALL be `null` with the reason code `out_of_range`, never 0 (audit D1 and code
-  review of #496, orchestrator decision of 2026-12-19).
+  review of #496, orchestrator decision of 2026-12-19). The exact values SHALL take memory
+  linear in the horizon: a sign is read on the value shown when its error bound decides it,
+  and the exact value is computed only where it decides (second review of #496, N1).
 - **R21** — Every result SHALL list in `explain.conventions` the time origin, the interpolation
   or the timing, the day count and the compounding where they apply, every default applied,
   and every output not computed with its reason; and `explain.steps` SHALL show every number the
@@ -444,7 +451,7 @@ itself (ADR 0014 G10.2), because each needs the flows the user gives.
   decision Q8), added in 0.1.0; the code catalogue snapshot moves to version 2, version 1 being
   released. No warning for a cumulative value negative again (decision Q2).
 - Diagnostics: existing reason codes only (`missing_input`, `choice_required`,
-  `not_defined`, `not_applicable`); no envelope change.
+  `not_defined`, `not_applicable`, `out_of_range`); no envelope change.
 - Adapters: Python helpers in `python/fairmark/tvm.py` and the `entry_price` arguments of the
   DCF helpers; the CLI, MCP and function calling take the methods from the registry.
 - Building blocks: the shared present value function (SPEC-0015 R5), the powers of rates, the

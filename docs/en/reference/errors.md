@@ -385,7 +385,8 @@ written from and the engine version that introduced it. Every channel reads the 
 catalogue: `fairmark codes` on the command line, `fm.codes()` in Python, the tool
 `fairmark_codes` in function calling and over MCP, and the MCP resources
 `fairmark://codes`, `fairmark://codes/errors`, `fairmark://codes/warnings` and
-`fairmark://codes/{code}`. The lists of its codes are published in `schemas/codes/v1.json`.
+`fairmark://codes/{code}`. The lists of its codes are published in `schemas/codes/v<N>.json`, one file per version of
+the catalogue; `schemas/codes/history.json` names the current version and the release of each.
 In the result schemas (envelope version 2), every error `code` has the pattern
 `^FM-E[0-9]{3}$` and every warning `code` the pattern `^FM-W[0-9]{3}$`, each with the
 annotation `x-fairmark-codes: "urn:fairmark:schema:codes"`, which names the catalogue; so do

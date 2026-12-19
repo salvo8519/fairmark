@@ -262,8 +262,7 @@ fn fcfe_with_defaults(
                 timing: engine_input.timing,
                 cash_flow_terms: engine_input.cash_flow_terms,
                 discount_rate_terms: engine_input.discount_rate_terms,
-                enterprise_lines: Vec::new(),
-                equity_lines: given_lines(input),
+                lines: given_lines(input),
             },
         )?),
         None => None,
@@ -311,20 +310,7 @@ fn equity_bridge(
         "Non-controlling interest",
         "Non-controlling interests",
     )?;
-    let lines: Vec<&str> = [
-        (
-            bridge::NON_OPERATING_ASSETS,
-            !input.non_operating_assets.is_empty(),
-        ),
-        (bridge::DEBT_LIKE_ITEMS, !input.debt_like_items.is_empty()),
-        (
-            bridge::NON_CONTROLLING_INTERESTS,
-            !input.non_controlling_interests.is_empty(),
-        ),
-    ]
-    .into_iter()
-    .filter_map(|(field, given)| given.then_some(field))
-    .collect();
+    let lines = given_lines(input).equity();
     let equity_value = add(start, assets)
         .and_then(|v| sub(v, debt_like))
         .and_then(|v| sub(v, non_controlling))
@@ -406,24 +392,14 @@ impl Method for Fcfe {
     }
 }
 
-/// The bridge lines given that move the equity value from the present value of the FCFE and
-/// the terminal value, by JSON pointer: the inputs to change of a value of the acquisition
-/// beyond the range (SPEC-0016, code review B1).
-fn given_lines(input: &DcfFcfeInput) -> Vec<&'static str> {
-    [
-        (
-            bridge::NON_OPERATING_ASSETS,
-            !input.non_operating_assets.is_empty(),
-        ),
-        (bridge::DEBT_LIKE_ITEMS, !input.debt_like_items.is_empty()),
-        (
-            bridge::NON_CONTROLLING_INTERESTS,
-            !input.non_controlling_interests.is_empty(),
-        ),
-    ]
-    .into_iter()
-    .filter_map(|(field, given)| given.then_some(field))
-    .collect()
+/// The bridge lines `input` gives; the equity basis has no net financial position.
+fn given_lines(input: &DcfFcfeInput) -> bridge::GivenLines {
+    bridge::GivenLines {
+        non_operating_assets: !input.non_operating_assets.is_empty(),
+        net_financial_position: false,
+        debt_like_items: !input.debt_like_items.is_empty(),
+        non_controlling_interests: !input.non_controlling_interests.is_empty(),
+    }
 }
 
 #[cfg(test)]

@@ -12,6 +12,7 @@ use rust_decimal::Decimal;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use super::bridge::GivenLines;
 use super::engine::{PeriodRow, Terms};
 use super::terminal::TerminalOutput;
 use crate::diagnostics::{NotComputed, Permitted};
@@ -152,10 +153,9 @@ pub(crate) struct Dcf<'a> {
     /// The terms of the cash flows and of the discount rates (R15, code review S6).
     pub cash_flow_terms: Terms,
     pub discount_rate_terms: Terms,
-    /// The bridge lines given, by JSON pointer, that move the value compared on each basis
-    /// from the value of the discounted flows: the lines of the flow at t = 0 (B1).
-    pub enterprise_lines: Vec<&'static str>,
-    pub equity_lines: Vec<&'static str>,
+    /// The bridge lines given, which move the value compared on each basis from the value of
+    /// the discounted flows: the lines of the flow at t = 0 (B1).
+    pub lines: GivenLines,
 }
 
 /// The flows of R15, in time order: at t = 0, each period, and the terminal value; a terminal
@@ -218,8 +218,11 @@ impl Flows {
 /// The flows of R15 from the result of the DCF, with the explain steps of the flow at t = 0
 /// and of a terminal value added to a flow.
 fn flows(ex: &mut Explain, price: Decimal, compared: Decimal, dcf: &Dcf<'_>) -> Result<Flows> {
-    let lines = num::sub(compared, dcf.discounted)?;
-    let at_zero = num::add(-price, lines)?;
+    const AT_ZERO: &str = "the flow at t = 0 of the acquisition (the price paid plus the bridge \
+        lines)";
+    let at_zero = num::sub(compared, dcf.discounted)
+        .and_then(|lines| num::add(-price, lines))
+        .map_err(|_| FairmarkError::Overflow(AT_ZERO))?;
     ex.step(
         "Acquisition: flow at t = 0",
         format!(
@@ -239,7 +242,12 @@ fn flows(ex: &mut Explain, price: Decimal, compared: Decimal, dcf: &Dcf<'_>) -> 
         // The terminal value shares the time of the last flow at end of period, and under
         // mid-period timing when it is discounted at N − 0.5.
         if !mid_period || time != n {
-            let combined = num::add(*last, tv)?;
+            let combined = num::add(*last, tv).map_err(|_| {
+                FairmarkError::Overflow(
+                    "the last flow of the acquisition (the last explicit flow plus the terminal \
+                     value)",
+                )
+            })?;
             ex.step(
                 format!("Acquisition: flow at t = {}", text(time)),
                 format!("{} + {}", text(*last), text(tv)),
@@ -374,20 +382,25 @@ pub(crate) fn evaluate(
     // lines that move the value compared from the value of the discounted flows (B1).
     let mut size = vec![ENTRY_PRICE];
     size.extend(match basis {
-        EntryPriceBasis::Enterprise => &dcf.enterprise_lines,
-        EntryPriceBasis::Equity => &dcf.equity_lines,
+        EntryPriceBasis::Enterprise => dcf.lines.enterprise(),
+        EntryPriceBasis::Equity => dcf.lines.equity(),
     });
-    let beyond = |field: &str| {
+    // `what` names the value beyond the range: the NPV, or the flow whose size stops the IRR.
+    let beyond = |field: &str, what: &str| {
         NotComputed::out_of_range(
             format!("/value/acquisition/{field}"),
             format!(
-                "the {} of the acquisition exceeds the decimal range, {}; the value of the DCF \
-                 is returned",
-                if field == "npv" { "NPV" } else { "IRR" },
+                "{what} exceeds the decimal range, {}; the value of the DCF is returned",
                 crate::error::decimal_range!()
             ),
             &size,
         )
+    };
+    let irr_beyond = |ex: &mut Explain, what: &str| {
+        ex.convention(format!(
+            "IRR of the acquisition not computed: {what} exceeds the decimal range"
+        ));
+        ex.not_computed([beyond("irr", what)]);
     };
     // An acquisition beyond the decimal range never refuses the DCF (R14, code review B1).
     match num::sub(compared, price) {
@@ -401,7 +414,10 @@ pub(crate) fn evaluate(
         }
         Err(_) => {
             ex.convention("NPV of the acquisition beyond the decimal range: null");
-            ex.not_computed([beyond("npv")]);
+            ex.not_computed([beyond(
+                "npv",
+                "the NPV of the acquisition (the value compared minus the entry price)",
+            )]);
         }
     }
     let terms = dcf.cash_flow_terms.label();
@@ -474,15 +490,16 @@ pub(crate) fn evaluate(
                 not_applicable(ex);
             }
             None if e.code() == "FM-E008" => {
-                ex.convention("IRR of the acquisition beyond the decimal range: null");
-                ex.not_computed([beyond("irr")]);
+                irr_beyond(
+                    ex,
+                    "the value of the flows of the acquisition at a rate of the search",
+                );
                 not_applicable(ex);
             }
             None => return Err(e),
         },
-        Err(e) if e.code() == "FM-E008" => {
-            ex.convention("IRR of the acquisition beyond the decimal range: null");
-            ex.not_computed([beyond("irr")]);
+        Err(FairmarkError::Overflow(what)) => {
+            irr_beyond(ex, what);
             not_applicable(ex);
         }
         Err(e) => return Err(e),

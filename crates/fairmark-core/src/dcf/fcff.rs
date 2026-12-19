@@ -146,7 +146,7 @@ pub struct DcfFcffOutput {
 }
 
 /// JSON pointer of the net financial position, the field of its default (Decision 25).
-const NFP_POINTER: &str = "/net_financial_position";
+const NFP_POINTER: &str = bridge::NET_FINANCIAL_POSITION;
 
 const FORMULA: &str = "Value of operations = Σ FCFF_k × DF_k + TV_N × DF_TV; Enterprise value = \
     value of operations + Σ non-operating assets; Equity value = enterprise value − net \
@@ -228,8 +228,7 @@ fn fcff_with_defaults(
                 timing: engine_input.timing,
                 cash_flow_terms: engine_input.cash_flow_terms,
                 discount_rate_terms: engine_input.discount_rate_terms,
-                enterprise_lines: given_lines(input, false),
-                equity_lines: given_lines(input, true),
+                lines: given_lines(input),
             },
         )?),
         None => None,
@@ -328,21 +327,7 @@ fn bridge(
         );
     }
     let nfp_subtracted = nfp.unwrap_or(Decimal::ZERO);
-    let lines: Vec<&str> = [
-        (
-            bridge::NON_OPERATING_ASSETS,
-            !input.non_operating_assets.is_empty(),
-        ),
-        (NFP_POINTER, nfp.is_some()),
-        (bridge::DEBT_LIKE_ITEMS, !input.debt_like_items.is_empty()),
-        (
-            bridge::NON_CONTROLLING_INTERESTS,
-            !input.non_controlling_interests.is_empty(),
-        ),
-    ]
-    .into_iter()
-    .filter_map(|(field, given)| given.then_some(field))
-    .collect();
+    let lines = given_lines(input).equity();
     let equity_value = sub(enterprise_value, nfp_subtracted)
         .and_then(|v| sub(v, debt_like))
         .and_then(|v| sub(v, non_controlling))
@@ -424,31 +409,14 @@ impl Method for Fcff {
     }
 }
 
-/// The bridge lines given that move the enterprise value (`equity` false) or the equity value
-/// from the value of operations, by JSON pointer: the inputs to change of a value of the
-/// acquisition beyond the range (SPEC-0016, code review B1).
-fn given_lines(input: &DcfFcffInput, equity: bool) -> Vec<&'static str> {
-    [
-        (
-            bridge::NON_OPERATING_ASSETS,
-            !input.non_operating_assets.is_empty(),
-        ),
-        (
-            NFP_POINTER,
-            equity && input.net_financial_position.is_some(),
-        ),
-        (
-            bridge::DEBT_LIKE_ITEMS,
-            equity && !input.debt_like_items.is_empty(),
-        ),
-        (
-            bridge::NON_CONTROLLING_INTERESTS,
-            equity && !input.non_controlling_interests.is_empty(),
-        ),
-    ]
-    .into_iter()
-    .filter_map(|(field, given)| given.then_some(field))
-    .collect()
+/// The bridge lines `input` gives.
+fn given_lines(input: &DcfFcffInput) -> bridge::GivenLines {
+    bridge::GivenLines {
+        non_operating_assets: !input.non_operating_assets.is_empty(),
+        net_financial_position: input.net_financial_position.is_some(),
+        debt_like_items: !input.debt_like_items.is_empty(),
+        non_controlling_interests: !input.non_controlling_interests.is_empty(),
+    }
 }
 
 #[cfg(test)]
