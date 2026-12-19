@@ -1,0 +1,40 @@
+method: statements.reorganise
+description: 'R30 as amended: tax instalments due within one year placed in K, which holds non-current
+  amounts only (paragraph 183): FM-E001 conflict'
+source: scripts/reference_statements.py (Python decimal, 50 digits, local context), extended for amendment
+  H from R25 to R36 and Appendix D of specs/0005-statements-reclassification/spec.md before the engine
+  code of the amendment existed, and agreeing with the figures re-derived by hand in its acceptance criteria
+  AC20 to AC23 and AC26; reference and engine change by the same author (2026-12-19), so the independent
+  check of these values is the next numerical audit of main.
+input:
+  years:
+  - label: '2024'
+    statutory:
+      balance_sheet:
+        financial_fixed_assets: '0'
+        current_financial_assets: '60000'
+        cash: '240000'
+        payables:
+          financial_debt:
+            total: '900000'
+            beyond_one_year: '550000'
+          shareholder_loans:
+            total: '0'
+          total: '1000000'
+    date: '2024-12-31'
+  net_financial_position_views:
+  - esma
+  adjustments:
+  - kind: tax_instalments
+    label: VAT by instalments
+    reason: Stated in the notes to the accounts
+    maturity: within_one_year
+    date: '2024-12-31'
+    amount: '20000'
+  esma_placements:
+    tax_instalments: non_current_trade_and_other_payables
+expect_error: FM-E001
+expect_error_report:
+  /reason: conflict
+  /pointer: /esma_placements/tax_instalments
+  /pointers/1: /adjustments/0/maturity

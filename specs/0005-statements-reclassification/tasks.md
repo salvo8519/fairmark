@@ -194,16 +194,15 @@ own done condition holds and `just lint` and `just check-generated` pass, and th
   retagged (AC24) [R34]
 
 ### Verification of sources (do not block the merge; rule of R30)
-- [ ] T44 ESMA placements of Open question 6 (derivative liabilities, accrued interest,
-  shareholder loans, tax instalments) checked against the published text of ESMA32-382-1138,
-  guideline 39, and its notes; each verified placement proposed to the maintainer with the
-  paragraph, and on approval recorded in Appendix D and moved from the table of unverified
-  placements to the table of Appendix D in `statements/esma.rs` (one row each). Until then no
-  value depends on it. Also checked: the wording of lines A to M, the date of Consob Richiamo
-  5/21, the numbering D.9 to D.11-bis of art. 2424 [Open questions 1, 6]. 2026-12-19: not
-  verified, the published texts (esma.europa.eu) cannot be reached from the implementation
-  environment; every placement stays in the table of unverified placements of
-  `statements/esma.rs`, and no value depends on it
+- [x] T44 ESMA placements of Open question 6 (derivative liabilities, accrued interest,
+  shareholder loans, tax instalments): closed on 2026-12-19 by the maintainer's decision, from
+  ESMA32-382-1138 of 4 March 2021, section V.9, Guideline 39, paragraphs 175 to 189 (read on
+  the ESMA site) and Consob, Richiamo di attenzione n. 5/21 of 29 April 2021: the text places
+  interest-bearing debt in financial debt (180) and non-interest-bearing loans in K (183) and
+  does not address the other three items, so the analyst declares the four placements in
+  `esma_placements` (R30 as amended, Appendix D). The Italian row labels stay in English until
+  the official Italian edition is verified (Open question 10); the numbering D.9 to D.11-bis
+  stays to verify
 - [ ] T45 Published ESMA example (Open question 9): the maintainer names an Italian issuer's
   prospectus or annual report with the ESMA table and its OIC accounts; the case is re-derived
   as a golden file with edition and page. Waits for the maintainer; not cited before it is

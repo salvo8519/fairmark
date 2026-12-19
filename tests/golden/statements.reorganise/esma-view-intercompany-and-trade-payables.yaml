@@ -68,3 +68,5 @@ expect:
   /years/0/balance_sheet/sources/net_financial_position/current: '80000'
   /years/0/balance_sheet/sources/net_financial_position/non_current: '660000'
 tolerance: '0'
+expect_counts:
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/reconciliation/lines: '0'

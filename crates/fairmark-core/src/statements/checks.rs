@@ -936,20 +936,19 @@ pub(crate) fn exchange_parts(
         is.exchange_losses,
         is.exchange_gains_and_losses,
     );
-    if gains.is_none() && losses.is_none() {
-        return Ok(ExchangeParts::None);
-    }
     let parts = Read::sum(&[
         (1, &Read::item(p("exchange_gains"), gains)),
         (-1, &Read::item(p("exchange_losses"), losses)),
     ])?;
-    c.equal(
+    if gains.is_some() || losses.is_some() {
+        c.equal(
         EXCHANGE_PARTS,
         Read::item(p("exchange_gains_and_losses"), net).side("C17-bis"),
         parts.side("exchange gains − exchange losses"),
         "C17-bis is the exchange gains less the exchange losses (R35): correct the amount that \
          differs from the notes, or leave out a part",
     )?;
+    }
     let derived = match (gains, losses, net) {
         (Some(g), Some(l), net) => {
             // With C17-bis missing it is derived for the explain only (R28, R35.3): it does not
@@ -975,9 +974,8 @@ pub(crate) fn exchange_parts(
             [p("exchange_gains_and_losses"), p("exchange_losses")],
         ),
         (Some(_), None, None) => return Ok(ExchangeParts::Alone(p("exchange_gains"))),
-        (None, Some(_), None) | (None, None, _) => {
-            return Ok(ExchangeParts::Alone(p("exchange_losses")))
-        }
+        (None, Some(_), None) => return Ok(ExchangeParts::Alone(p("exchange_losses"))),
+        (None, None, _) => return Ok(ExchangeParts::None),
     };
     let (field, value, read) = derived;
     if value.is_sign_negative() && !value.is_zero() {

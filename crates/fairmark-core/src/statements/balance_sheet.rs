@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use rust_decimal::Decimal;
 
 use super::checks::{self, Checks, Side};
-use super::esma::{self, Line as EsmaLine, Reconciling, Unverified};
+use super::esma::{self, Item, Line as EsmaLine, Reconciling};
 use super::input::{
     Adjustment, Counterparty, DerivativeLiabilitiesDestination as Deriv, Equity,
     FinancialFixedAssetsDestination as Ffa, FinancialFixedAssetsOverride,
@@ -271,6 +271,9 @@ struct LeaseMove {
 /// Reads the statutory amounts with the pointers that name them when they are missing (R6).
 struct Reader {
     base: String,
+    /// Hedging derivative assets within C.III are given (R36): what remains of C.III for the
+    /// adjustments is C.III less them, and an error says so.
+    hedging: bool,
 }
 
 impl Reader {
@@ -411,7 +414,12 @@ pub(crate) fn statutory(
     let is = st.income_statement.clone().unwrap_or_default();
     let base = format!("/years/{i}/statutory/balance_sheet");
     let is_base = format!("/years/{i}/statutory/income_statement");
-    let r = Reader { base: base.clone() };
+    let r = Reader {
+        base: base.clone(),
+        hedging: bs
+            .hedging_derivative_assets_within_current_financial_assets
+            .is_some(),
+    };
     let mut checks = Checks::new(year);
     checks::balance_sheet(&mut checks, &bs, &is, &base, &is_base)?;
     checks::income_statement(&mut checks, &is, &is_base)?;
@@ -1287,7 +1295,7 @@ pub(crate) fn statutory(
             r.p("payables/shareholder_loans"),
             &s.amount,
             &beyond,
-            EsmaLine::Unverified(Unverified::ShareholderLoans),
+            EsmaLine::Declared(Item::ShareholderLoans),
         )?);
     }
     let cash_terms = [(Plus, "C.IV", &c4), (Minus, "operating cash", &op_cash)];
@@ -1357,7 +1365,7 @@ pub(crate) fn statutory(
             &s.label,
             r.p("provisions/of_which_derivative_liabilities"),
             &s.amount,
-            EsmaLine::Unverified(Unverified::DerivativeLiabilities),
+            EsmaLine::Declared(Item::DerivativeLiabilities),
         ));
     }
     for m in &moved {
@@ -1369,7 +1377,7 @@ pub(crate) fn statutory(
                     &m.label,
                     at,
                     &m.amount,
-                    EsmaLine::Unverified(Unverified::AccruedInterest),
+                    EsmaLine::Declared(Item::AccruedInterest),
                 ));
             }
             "non_current_trade_payables" => {
@@ -1696,11 +1704,18 @@ pub(crate) fn statutory(
                 .into_iter()
                 .map(|m| (m.index, m.label.as_str(), &m.amount))
                 .collect(),
+            tax_instalments: of_kind("tax_instalments")
+                .into_iter()
+                .map(|m| (m.index, m.label.as_str(), &m.amount, m.maturity))
+                .collect(),
             shareholder_loans: &sl,
+            shareholder_loans_beyond: &sl_beyond,
+            balance_sheet: (base.clone(), st.balance_sheet.is_some()),
             current_financial_assets_given: bs.current_financial_assets.is_some(),
             hedging_given: hedging.is_some(),
         },
         &nfp_total,
+        &mut permits,
         ex,
     )?;
     let mut out = Outputs::new(permits);
@@ -1945,6 +1960,16 @@ fn take(
         return Ok(rem);
     };
     if amount > left && !amount.is_zero() {
+        // R36: C.III holding hedging derivative assets moves at most C.III less them, and the
+        // error names both (review finding S4).
+        let (name, pointers) = if source == Source::CurrentFinancialAssets && r.hedging {
+            (
+                "what remains of C.III less the hedging derivative assets within it",
+                vec![r.p(source.key()), r.p(checks::HEDGING)],
+            )
+        } else {
+            ("what remains in its source", vec![r.p(source.key())])
+        };
         return Err(checks.error(
             &Side::new(
                 format!("adjustment {} '{}'", who.0, who.1),
@@ -1952,11 +1977,7 @@ fn take(
                 Some(amount),
             ),
             amount,
-            &Side::new(
-                "what remains in its source".to_owned(),
-                vec![r.p(source.key())],
-                Some(left),
-            ),
+            &Side::new(name.to_owned(), pointers, Some(left)),
             left,
             "an adjustment moves at most what remains in its source after the adjustments \
              listed before it (R10): lower the amount or check the source",
@@ -2032,7 +2053,7 @@ fn intercompany(
     let line_left = match payables.and_then(|p| line.line(p)) {
         Some(given) => {
             let left = *group.left.entry(line).or_insert(given);
-            if a.amount > left && !a.amount.is_zero() {
+            if a.amount > left {
                 return Err(checks.error(
                     &Side::new(
                         format!("adjustment {k} '{}'", adj.label()),
@@ -2059,11 +2080,6 @@ fn intercompany(
         }
         None => {
             group.unchecked = true;
-            notes.convention(format!(
-                "adjustment {k} '{}' ({year}): `{line_at}` is not given: the amount was checked \
-                 against the remainder of payables D only (R26)",
-                adj.label()
-            ));
             None
         }
     };
@@ -2076,9 +2092,21 @@ fn intercompany(
         ));
         return Ok(took);
     };
-    let line_text = match line_left {
-        Some(v) => format!("{} {}", line.reference(), text(v)),
-        None => format!("{} not given", line.reference()),
+    let (line_text, source) = match line_left {
+        Some(v) => (format!("{} {}", line.reference(), text(v)), line_at),
+        None => {
+            // R26: stated only once the amount was checked against the remainder (finding S3);
+            // the entry is then sourced at the remainder of payables D (R27).
+            notes.convention(format!(
+                "adjustment {k} '{}' ({year}): `{line_at}` is not given: the amount was checked \
+                 against the remainder of payables D only (R26)",
+                adj.label()
+            ));
+            (
+                format!("{} not given", line.reference()),
+                r.p(Source::PayablesRemainder.key()),
+            )
+        }
     };
     ex.step(
         format!(
@@ -2099,7 +2127,7 @@ fn intercompany(
         k,
         adj,
         a.amount,
-        line_at,
+        source,
         Destination::NetFinancialPositionGrossDebt,
         None,
     ));
@@ -2219,18 +2247,6 @@ impl Outputs {
             "income_statement" => self.income_statement.push(entry),
             _ => self.balance_sheet.push(entry),
         }
-    }
-
-    /// An output not computed because an item it needs is not placed (R30): no input can
-    /// supply it, so `not_applicable`, with the reason.
-    pub(crate) fn not_placed(&mut self, block: &str, at: &str, reason: String) {
-        self.balance_sheet.push(super::NotComputedEntry {
-            output: format!("/{block}/{at}"),
-            missing: Vec::new(),
-            alternatives: Vec::new(),
-            permitted: Vec::new(),
-            reason: Some(reason),
-        });
     }
 
     pub(crate) fn amount(&mut self, block: &str, at: &str, p: &Partial) -> Option<Decimal> {

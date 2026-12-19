@@ -2374,17 +2374,44 @@ fn every_convention_of_the_esma_view_appears_when_it_applies() {
         "hedging derivative assets within C.III not given: none taken out of line C",
         "lines E and F, and I and J, are not separable from the statutory aggregates and are \
          reported as their sums",
-        "ESMA placements (Appendix D):",
+        "ESMA placements (Appendix D; ESMA32-382-1138, Guideline 39):",
     ] {
         assert!(conv.contains(text), "{text}: {conv}");
     }
     let with_hedging = run(&golden_input("esma-view-reconciling-items"));
     assert!(!conventions(&with_hedging).contains("none taken out of line C"));
-    let loans = run(&golden_input("esma-view-shareholder-loans-unverified"));
+    for (case, text) in [
+        (
+            "esma-view-shareholder-loans-financial-debt",
+            "ESMA placement of shareholder loans declared by the analyst: `financial_debt`; \
+             interest-bearing debt is financial debt (Guideline 39, paragraph 180)",
+        ),
+        (
+            "esma-view-shareholder-loans-quasi-equity-in-k",
+            "non-interest-bearing loans belong in K (Guideline 39, paragraph 183)",
+        ),
+        (
+            "esma-view-derivative-liabilities-excluded",
+            "`excluded`; not addressed by Guideline 39; placement declared by the analyst",
+        ),
+    ] {
+        let conv = conventions(&run(&golden_input(case)));
+        assert!(conv.contains(text), "{case}: {conv}");
+    }
+    // Nit 5: a call whose years are all reclassified builds no table and states none of these.
+    let conv = conventions(&run(&golden_input("esma-view-reclassified")));
+    assert!(!conv.contains("ESMA placements (Appendix D"), "{conv}");
+    // Nit 4 and S6: line A names operating cash only when there is some; K zero is stated.
+    let plain = run(&golden_input("esma-view"));
+    assert!(step(&plain, "ESMA line A, cash (2024)")["formula"]
+        .as_str()
+        .unwrap()
+        .starts_with("Cash (C.IV) `"));
+    step(&plain, "ESMA line B, cash_equivalents (2024)");
     assert!(
-        conventions(&loans).contains("shareholder loans not placed in the ESMA table"),
+        conventions(&plain).contains("line K is zero"),
         "{}",
-        conventions(&loans)
+        conventions(&plain)
     );
 }
 
@@ -2552,4 +2579,133 @@ fn c17_bis_derived_from_its_parts_is_for_the_explain_only() {
         conventions(&out)
     );
     assert!(out["value"]["years"][0]["income_statement"]["financing_result"].is_null());
+}
+
+/// Review finding S5 of PR #497: a null element of the list of views is a `type` error at the
+/// element, with the values of the choice in `expected` and a fix; a null in an array of
+/// another kind keeps the report it had (`tvm.npv`).
+#[test]
+fn a_null_view_is_a_type_error_with_the_values_expected() {
+    for (views, at) in [
+        (json!([null]), "/net_financial_position_views/0"),
+        (json!(["esma", null]), "/net_financial_position_views/1"),
+    ] {
+        let mut input = golden_input("esma-view");
+        input["net_financial_position_views"] = views;
+        let e = serde_json::to_value(err(&input).to_report()).unwrap();
+        assert_eq!(e["code"], "FM-E001");
+        assert_eq!(e["pointer"], at);
+        assert_eq!(e["reason"], "type");
+        assert_eq!(e["expected"], json!(["esma"]));
+        assert!(
+            e["fix"]
+                .as_str()
+                .unwrap()
+                .contains("remove the null element"),
+            "{e}"
+        );
+    }
+    let npv = json!({"rate": "0.1", "cash_flows": ["-100", null]}).to_string();
+    let e = serde_json::to_value(
+        fairmark_core::run("tvm.npv", &npv)
+            .expect_err("a null cash flow")
+            .to_report(),
+    )
+    .unwrap();
+    assert_eq!(
+        (e["pointer"].as_str(), e["reason"].as_str()),
+        (Some("/cash_flows/1"), Some("type"))
+    );
+    assert_eq!(
+        e["expected"],
+        json!(["a decimal number (a JSON number or a string such as \"0.1\")"])
+    );
+}
+
+/// Review finding B1 of PR #497: an ESMA line that the result does not compute has no step with
+/// a value, in every golden case of the ESMA view.
+#[test]
+fn an_esma_line_not_computed_has_no_step() {
+    let dir =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/golden/statements.reorganise");
+    let mut seen = 0;
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        let case: Value = serde_norway::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        if case.get("expect_error").is_some()
+            || case["input"].get("net_financial_position_views").is_none()
+        {
+            continue;
+        }
+        let out = run(&case["input"]);
+        for e in out["diagnostics"]["not_computed"].as_array().unwrap() {
+            let pointer = e["pointer"].as_str().unwrap();
+            let Some(field) = pointer.split("/esma_view/").nth(1) else {
+                continue;
+            };
+            seen += 1;
+            for st in out["explain"]["steps"].as_array().unwrap() {
+                let label = st["label"].as_str().unwrap();
+                assert!(
+                    !(label.starts_with("ESMA line") && label.contains(&format!(", {field} ("))),
+                    "{}: {label} has a value while {pointer} is not computed",
+                    path.display()
+                );
+                assert!(
+                    !(field == "reconciliation" && label.starts_with("ESMA reconciliation")),
+                    "{}: {label}",
+                    path.display()
+                );
+            }
+        }
+    }
+    assert!(seen > 10, "{seen}");
+}
+
+/// Review finding S3: without the remainder of payables D the entry is not applied, and the
+/// conventions do not say it was checked against that remainder.
+#[test]
+fn the_remainder_convention_needs_the_remainder() {
+    let mut input = with_intercompany(80000, "beyond_one_year");
+    let pay = input["years"][0]["statutory"]["balance_sheet"]["payables"]
+        .as_object_mut()
+        .unwrap();
+    pay.remove("to_parents");
+    pay.remove("total");
+    let conv = conventions(&run(&input));
+    assert!(
+        !conv.contains("checked against the remainder of payables D only"),
+        "{conv}"
+    );
+    assert!(conv.contains("not applied to 2024"), "{conv}");
+}
+
+/// Review finding S4: a non-operating part of C.III larger than C.III less the hedging
+/// derivative assets names both and says so.
+#[test]
+fn the_c_iii_error_names_the_hedging_derivative_assets() {
+    let e = err(&golden_input(
+        "error-non-operating-asset-above-current-financial-assets-less-hedging",
+    ));
+    let text = e.to_string();
+    assert!(
+        text.contains("C.III less the hedging derivative assets within it"),
+        "{text}"
+    );
+}
+
+/// Nit 2: an intercompany financing without its line is sourced at the remainder of payables D.
+#[test]
+fn an_entry_without_its_line_is_sourced_at_the_remainder() {
+    let mut input = with_intercompany(80000, "beyond_one_year");
+    input["years"][0]["statutory"]["balance_sheet"]["payables"]
+        .as_object_mut()
+        .unwrap()
+        .remove("to_parents");
+    let out = run(&input);
+    let applied = &out["value"]["years"][0]["adjustments_applied"][0];
+    assert_eq!(
+        applied["source_pointer"],
+        "/years/0/statutory/balance_sheet/payables"
+    );
 }

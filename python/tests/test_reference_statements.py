@@ -740,6 +740,13 @@ def with_amendment_h(inp: dict[str, Any]) -> dict[str, Any]:
         )
     if H_RNG.random() < 0.8:
         out["net_financial_position_views"] = ["esma"]
+        # R30 as amended on 2026-12-19: placements declared by the analyst, some left out.
+        placements = {}
+        for item, values in ref.PLACEMENTS.items():
+            if H_RNG.random() < 0.7:
+                placements[item] = H_RNG.choice(values)
+        if placements:
+            out["esma_placements"] = placements
     return out
 
 
@@ -786,14 +793,16 @@ def test_the_amendment_h_calls_reach_every_outcome() -> None:
             if esma is not None and esma["reconciliation"] is not None:
                 outcomes.add("esma reconciled")
             for e in y["not_computed"]["balance_sheet"]:
-                if "esma_view" in e["output"] and not e["missing"]:
-                    outcomes.add("esma not applicable")
+                if "esma_view" in e["output"] and any(
+                    p.startswith("/esma_placements/") for p in e["missing"]
+                ):
+                    outcomes.add("esma placement required")
     expected = {
         "FM-E026",
         "intercompany_financing_within_group_payables reconciled",
         "exchange_gains_and_losses_of_which reconciled",
         "exchange_gains_and_losses_of_which not_checked",
         "esma reconciled",
-        "esma not applicable",
+        "esma placement required",
     }
     assert expected <= outcomes, outcomes

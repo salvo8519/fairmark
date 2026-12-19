@@ -46,6 +46,7 @@ def reorganise(
     *,
     amounts_unit: str | None = None,
     net_financial_position_views: Sequence[str] | None = None,
+    esma_placements: Mapping[str, str] | None = None,
     number_format: str | None = None,
 ) -> Result:
     """Reorganise one or more financial years (``statements.reorganise``).
@@ -67,8 +68,12 @@ def reorganise(
     adjustment. ``amounts_unit``: ``units``, ``thousands`` or ``millions``, echoed in the
     result and never applied to a number. ``net_financial_position_views``: ``["esma"]`` adds
     the ESMA view of each year beside the functional net financial position (not given: the
-    functional view only). No value is defaulted here beyond the engine's own defaults, listed
-    in ``result.meta["defaults_applied"]``.
+    functional view only). ``esma_placements``: the ESMA line the analyst gives to
+    ``shareholder_loans``, ``derivative_liabilities``, ``accrued_interest`` and
+    ``tax_instalments`` (``financial_debt``, ``non_current_trade_and_other_payables`` or
+    ``excluded``), which Guideline 39 does not place by itself; an item not zero without its
+    placement leaves the lines it could enter not computed. No value is defaulted here beyond the
+    engine's own defaults, listed in ``result.meta["defaults_applied"]``.
 
     Examples:
         >>> r = reorganise(
@@ -119,4 +124,6 @@ def reorganise(
         payload["amounts_unit"] = amounts_unit
     if net_financial_position_views is not None:
         payload["net_financial_position_views"] = list(net_financial_position_views)
+    if esma_placements is not None:
+        payload["esma_placements"] = dict(esma_placements)
     return run("statements.reorganise", payload, number_format=number_format)

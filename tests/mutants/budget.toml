@@ -126,13 +126,13 @@ files = [
   "series.rs",
 ]
 
-# 253 mutants with the ESMA view of amendment H (SPEC-0005): 2 parts of at most 127.
+# 286 mutants with the ESMA view of amendment H (SPEC-0005): 2 parts of 143.
 [[slice]]
 name = "income statement and balance sheet"
 files = ["statements/income_statement.rs", "statements/balance_sheet.rs", "statements/esma.rs"]
 parts = 2
 
-# 214 mutants with the checks of amendment H (SPEC-0005): 2 parts of 107.
+# 226 mutants with the checks of amendment H (SPEC-0005): 2 parts of 113.
 [[slice]]
 name = "statement validation and checks"
 parts = 2

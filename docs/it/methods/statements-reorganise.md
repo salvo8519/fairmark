@@ -1,6 +1,6 @@
 ---
 source: methods/statements-reorganise.md
-source_hash: b5a8e400b550
+source_hash: bf3147999728
 ---
 # Bilancio riclassificato (`statements.reorganise`)
 
@@ -133,10 +133,10 @@ testo pubblicato:
 | B | `cash_equivalents` | zero: lo schema civilistico espone i mezzi equivalenti in C.IV e C.III |
 | C | `other_current_financial_assets` | C.III al netto delle parti non operative e di `hedging_derivative_assets_within_current_financial_assets`; crediti finanziari entro l'esercizio successivo |
 | D | `liquidity` | A + B + C |
-| G (E + F) | `current_financial_indebtedness` | le parti correnti di debiti finanziari, finanziamenti infragruppo e debiti per leasing (paragrafo 180) |
+| G (E + F) | `current_financial_indebtedness` | le parti correnti di debiti finanziari, finanziamenti infragruppo e debiti per leasing (paragrafo 180), e delle voci collocate `financial_debt` |
 | H | `net_current_financial_indebtedness` | G − D |
 | I + J | `non_current_financial_debt_and_debt_instruments` | le parti non correnti delle stesse voci |
-| K | `non_current_trade_and_other_payables` | le voci `non_current_trade_payables` |
+| K | `non_current_trade_and_other_payables` | le voci `non_current_trade_payables` e le voci collocate in K (paragrafo 183); zero quando nulla vi è collocato, indicato; non calcolata per un esercizio senza stato patrimoniale |
 | L | `non_current_financial_indebtedness` | (I + J) + K |
 | M | `total_financial_indebtedness` | H + L; con una scadenza mancante, tutte le voci di G e L per intero meno D |
 
@@ -144,19 +144,37 @@ testo pubblicato:
 voci che una sola delle due viste considera, ciascuna solo se diversa da zero: la liquidità
 operativa (negativa), B.III classificate `financial_asset`, i crediti finanziari oltre
 l'esercizio successivo e gli strumenti finanziari derivati attivi di copertura compresi in C.III
-(positivi). `start` + Σ `lines` = `end` esattamente; una differenza è un difetto (`FM-E012`). I
-debt-like items non sono in nessuna delle due viste.
+(positivi), e la differenza prodotta da ciascuna collocazione dichiarata più sotto. `start` + Σ
+`lines` = `end` esattamente; una differenza è un difetto (`FM-E012`). I debt-like items non sono
+in nessuna delle due viste salvo che siano collocati.
+
+**Collocazioni dichiarate dall'analista** (decisione del maintainer del 2026-12-19). Il
+Guideline 39 colloca il debito fruttifero di interessi nel debito finanziario (paragrafo 180) e i
+finanziamenti infruttiferi in K (paragrafo 183), ed esclude i derivati di copertura dalla riga C
+(paragrafo 179); non tratta i derivati passivi, i ratei per interessi né i debiti tributari.
+L'analista indica quindi in `esma_placements` dove vanno quattro voci: `shareholder_loans`
+(qualunque sia la loro classificazione funzionale), `derivative_liabilities` (classificati
+`financial_liability`), `accrued_interest` e `tax_instalments`, ciascuna `financial_debt` (parte
+corrente in G, parte non corrente in I + J), `non_current_trade_and_other_payables` (K; non per i
+ratei per interessi, che sono correnti; per le imposte rateizzate solo oltre l'esercizio
+successivo) oppure `excluded`. Una voce diversa da zero senza collocazione lascia `null` le
+righe in cui potrebbe entrare, elencate come `choice_required` con i valori ammessi; le
+convenzioni indicano ogni collocazione e il suo fondamento ("not addressed by Guideline 39;
+placement declared by the analyst" dove il testo tace).
 
 I limiti che restano: la riga B è zero; E ed F, e I e J, non sono separabili dagli aggregati
 civilistici (D.4 e D.5 non separano la parte corrente del debito non corrente; le obbligazioni
 D.1 e D.2 sono in `financial_debt`), quindi G e I + J sono le loro somme, dichiarate in
-`esma_view.not_separable`; la collocazione nella tabella dei derivati passivi classificati
-`financial_liability`, dei ratei per interessi, dei debiti verso soci per finanziamenti e delle
-imposte rateizzate non è ancora verificata sul testo ESMA, quindi per un esercizio in cui una di
-esse è diversa da zero le righe in cui potrebbe entrare e la riconciliazione sono `null`,
-elencate come `not_applicable` con il motivo (nessun valore dipende da una collocazione non
-verificata). Un esercizio riclassificato non ha la composizione: la sua `esma_view` è `null`,
-`not_applicable`. Senza richiesta il campo è assente e nulla viene elencato.
+`esma_view.not_separable`. Un esercizio riclassificato non ha la composizione: la sua
+`esma_view` è `null`, `not_applicable`. Senza richiesta il campo è assente e nulla viene
+elencato.
+
+Fonte: ESMA32-382-1138 del 4 marzo 2021, Guideline 39 (paragrafi 175-189), applicabile in Italia
+dal 5 maggio 2021 (Consob, Richiamo di attenzione n. 5/21 del 29 aprile 2021). Il documento di
+consultazione ESMA ESMA32-753890202-3085 del 9 settembre 2026 propone di abrogare questi
+orientamenti (relazione finale attesa nel primo trimestre 2027); la tabella resta un riferimento
+di mercato riconosciuto. La posizione finanziaria netta funzionale resta quella usata dal DCF e
+dagli indici.
 
 Derivati (decisione D3): i derivati passivi compresi nei fondi per rischi e oneri B classificati
 come `financial_liability` sono non correnti nella posizione finanziaria netta. I derivati attivi
@@ -528,6 +546,7 @@ assert esma["reconciliation"]["lines"] == []
 | `adjustments` | Rettifiche etichettate dell'Appendice C, una voce per rettifica ed esercizio, identificata dalla `date` dell'esercizio | nessuna |
 | `amounts_unit` | Unità di ogni importo: `units`, `thousands` o `millions` della valuta del bilancio; riportata, mai applicata | nessuna; il risultato indica che nessuna unità è stata dichiarata |
 | `net_financial_position_views` | Viste restituite oltre alla posizione finanziaria netta funzionale: `esma` (la tabella ESMA, righe da A a M), ciascuna al più una volta | nessuna: solo la vista funzionale |
+| `esma_placements` | La riga ESMA di `shareholder_loans`, `derivative_liabilities`, `accrued_interest` e `tax_instalments`: `financial_debt`, `non_current_trade_and_other_payables` (non per i ratei per interessi) o `excluded`; solo con la vista ESMA | nessuna: una voce diversa da zero senza collocazione lascia le sue righe `choice_required` |
 
 Gli importi sono nelle unità di valuta del bilancio, mai scalati, come esposti negli schemi
 civilistici; `amounts_unit` indica di quale unità si tratta, e nessun importo ne dipende. Un nodo
@@ -821,7 +840,7 @@ Le destinazioni fisse non sono valori predefiniti e non sono elencate.
 | Strumenti finanziari derivati attivi di copertura compresi in C.III | funzionale: componente corrente propria; ESMA: fuori dalla riga C, voce di riconciliazione | nessuno escluso se non forniti, indicato con la vista ESMA |
 | Viste della posizione finanziaria netta | funzionale; `esma` aggiunta su richiesta | solo funzionale |
 | Righe ESMA B; E ed F; I e J | B zero; E ed F esposte come G, I e J come loro somma, dichiarate in `not_separable` | fisso, indicato |
-| Collocazione ESMA non verificata | la voce non è collocata; le righe in cui potrebbe entrare e la riconciliazione non sono calcolate per quell'esercizio | fisso, indicato |
+| Collocazione ESMA di debiti verso soci per finanziamenti, derivati passivi, ratei per interessi e imposte rateizzate | dichiarata dall'analista in `esma_placements`, indicata con il suo fondamento | nessuna: le righe attendono (`choice_required`) |
 | Voci del bridge | valore contabile, `book_value` | fisso |
 | Correnti e non correnti | importi esigibili oltre l'esercizio successivo di C.II e D, letti come dodici mesi; fondi e trattamento di fine rapporto non correnti, ratei e risconti correnti, salvo che sia fornita la loro parte oltre l'esercizio; non modificati dalle rettifiche | predefinito, ciascuno riportato |
 | Voce A non fornita | zero, lo stesso importo per patrimonio netto e totale attivo | predefinito, elencato (D1) |
@@ -894,7 +913,7 @@ riserve (A.VI), in modo che i totali quadrino esattamente.
 
 | Codice | Quando |
 | --- | --- |
-| `FM-E001` | Entrambe le forme in una voce; un esercizio senza data quando ce n'è più di uno (`missing`); due esercizi con la stessa data (`conflict`); esercizi consecutivi, in ordine di data, non distanti un esercizio; una voce di rettifica la cui `date` non corrisponde a nessun esercizio (`enum`), senza `date` quando gli esercizi sono datati (`missing`), con una `date` quando l'unico esercizio non ne ha (`conflict`), o che ripete `kind`, `label` e `date` di un'altra (`duplicate`); un importo negativo dove lo schema non lo prevede (compresi un importo di un leasing e ogni importo del blocco degli importi correnti e non correnti); un override di un altro aggregato; `beyond_one_year` su una parte `quasi_equity` di una ripartizione; un'etichetta, un motivo o un `related_non_operating_asset` vuoti; una rettifica su un esercizio riclassificato; una rettifica `non_recurring` di D18 o D19; una rettifica `investing` di un aggregato diverso da A5 o B14; un `interest_cost` su un fondo debt-like diverso dal TFR; una rettifica `intercompany_financing` senza `counterparty` o `maturity` (`missing`); un importo negativo di una rettifica `non_recurring` di un aggregato diverso da C17-bis; una vista di `net_financial_position_views` sconosciuta (`enum`) o ripetuta (`duplicate`); un elemento `null` di una lista; un campo o un valore sconosciuti |
+| `FM-E001` | Entrambe le forme in una voce; un esercizio senza data quando ce n'è più di uno (`missing`); due esercizi con la stessa data (`conflict`); esercizi consecutivi, in ordine di data, non distanti un esercizio; una voce di rettifica la cui `date` non corrisponde a nessun esercizio (`enum`), senza `date` quando gli esercizi sono datati (`missing`), con una `date` quando l'unico esercizio non ne ha (`conflict`), o che ripete `kind`, `label` e `date` di un'altra (`duplicate`); un importo negativo dove lo schema non lo prevede (compresi un importo di un leasing e ogni importo del blocco degli importi correnti e non correnti); un override di un altro aggregato; `beyond_one_year` su una parte `quasi_equity` di una ripartizione; un'etichetta, un motivo o un `related_non_operating_asset` vuoti; una rettifica su un esercizio riclassificato; una rettifica `non_recurring` di D18 o D19; una rettifica `investing` di un aggregato diverso da A5 o B14; un `interest_cost` su un fondo debt-like diverso dal TFR; una rettifica `intercompany_financing` senza `counterparty` o `maturity` (`missing`); un importo negativo di una rettifica `non_recurring` di un aggregato diverso da C17-bis; una vista di `net_financial_position_views` sconosciuta (`enum`) o ripetuta (`duplicate`); una voce di `esma_placements` senza la vista ESMA (`requires`), i ratei per interessi collocati in K (`enum`), o imposte rateizzate entro l'esercizio successivo collocate in K (`conflict`); un elemento `null` di una lista; un campo o un valore sconosciuti |
 | `FM-E008` | Overflow aritmetico (input molto al di fuori di un intervallo realistico) |
 | `FM-E009` | Una data inesistente o fuori dall'intervallo 1900-2199 |
 | `FM-E012` | Difetto: total funds invested diverso dalle fonti di un esercizio civilistico con tutte le voci fornite; una riconciliazione con A − B, o della vista ESMA, che non quadra; il risultato riclassificato diverso da quello civilistico per una causa diversa dai leasing |
@@ -970,11 +989,11 @@ arrotondamento.
   correnti e non correnti, con ogni parte, con una parte mancante e senza il blocco.
 - Emendamento H: golden case del finanziamento infragruppo, della parte con segno di C17-bis e
   dei suoi utili e perdite su cambi, della vista ESMA con le voci di riconciliazione, il calcolo
-  sui dati disponibili, le collocazioni non verificate e i casi riclassificato e non richiesto,
+  sui dati disponibili, le collocazioni dichiarate dall'analista o mancanti e i casi riclassificato e non richiesto,
   con i loro errori; altre 400 chiamate con seme fisso con questi input rispetto al riferimento;
   un test di regressione che esegue ogni golden case del metodo esistente prima
   dell'emendamento, e le 400 chiamate con seme fisso precedenti, e trova gli stessi valori,
-  verifiche, output non calcolati, valori predefiniti, avvisi e report di errore. Il riferimento
+  verifiche, output non calcolati, valori predefiniti, avvisi, report di errore e passi dell'explain (salvo l'etichetta di una parte di C17-bis). Il riferimento
   e il motore dell'emendamento sono stati scritti dallo stesso autore; la prossima verifica
   numerica di `main` li controlla in modo indipendente. Nessuna tabella ESMA pubblicata è stata
   ancora ricostruita.

@@ -1,13 +1,14 @@
 method: statements.reorganise
-description: 'AC22, R30: shareholder loans of 100000 treated financial_debt, whose ESMA placement is not
-  verified: A to D and the functional total 700000 are computed; G, H, I + J, L, M and the reconciliation
-  are not applicable, with the reason naming shareholder loans'
+description: 'AC22, R30 as amended: shareholder loans of 100000 without an ESMA placement: A to D and
+  the functional total 700000 are computed; G, H, I + J, K, L and M wait for `esma_placements.shareholder_loans`
+  (choice_required), as does the reconciliation'
 source: scripts/reference_statements.py (Python decimal, 50 digits, local context), extended for amendment
   H from R25 to R36 and Appendix D of specs/0005-statements-reclassification/spec.md before the engine
   code of the amendment existed, and agreeing with the figures re-derived by hand in its acceptance criteria
   AC20 to AC23 and AC26; the reasons and pointers of the outputs not computed are those named by R30 and
-  R31; reference and engine change by the same author (2026-12-19), so the independent check of these
-  values is the next numerical audit of main.
+  R31; the placements are those declared, applied by R30 as amended on 2026-12-19; reference and engine
+  change by the same author (2026-12-19), so the independent check of these values is the next numerical
+  audit of main.
 input:
   years:
   - label: '2024'
@@ -37,7 +38,7 @@ expect:
   /years/0/balance_sheet/sources/net_financial_position/esma_view/current_financial_indebtedness: 'null'
   /years/0/balance_sheet/sources/net_financial_position/esma_view/net_current_financial_indebtedness: 'null'
   /years/0/balance_sheet/sources/net_financial_position/esma_view/non_current_financial_debt_and_debt_instruments: 'null'
-  /years/0/balance_sheet/sources/net_financial_position/esma_view/non_current_trade_and_other_payables: '0'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/non_current_trade_and_other_payables: 'null'
   /years/0/balance_sheet/sources/net_financial_position/esma_view/non_current_financial_indebtedness: 'null'
   /years/0/balance_sheet/sources/net_financial_position/esma_view/total_financial_indebtedness: 'null'
   /years/0/balance_sheet/sources/net_financial_position/esma_view/not_separable/0/esma_lines/0: E
@@ -53,22 +54,28 @@ expect:
 tolerance: '0'
 expect_not_computed:
   /value/years/0/balance_sheet/sources/net_financial_position/esma_view/current_financial_indebtedness:
-    /reason_code: not_applicable
-    /missing_any_of#count: '0'
+    /reason_code: choice_required
+    /missing_any_of/0/0: /esma_placements/shareholder_loans
+    /permitted/0/pointer: /esma_placements/shareholder_loans
   /value/years/0/balance_sheet/sources/net_financial_position/esma_view/net_current_financial_indebtedness:
-    /reason_code: not_applicable
-    /missing_any_of#count: '0'
+    /reason_code: choice_required
+    /missing_any_of/0/0: /esma_placements/shareholder_loans
+    /permitted/0/pointer: /esma_placements/shareholder_loans
   /value/years/0/balance_sheet/sources/net_financial_position/esma_view/non_current_financial_debt_and_debt_instruments:
-    /reason_code: not_applicable
-    /missing_any_of#count: '0'
+    /reason_code: choice_required
+    /missing_any_of/0/0: /esma_placements/shareholder_loans
+    /permitted/0/pointer: /esma_placements/shareholder_loans
+  /value/years/0/balance_sheet/sources/net_financial_position/esma_view/non_current_trade_and_other_payables:
+    /reason_code: choice_required
+    /missing_any_of/0/0: /esma_placements/shareholder_loans
+    /permitted/0/pointer: /esma_placements/shareholder_loans
   /value/years/0/balance_sheet/sources/net_financial_position/esma_view/non_current_financial_indebtedness:
-    /reason_code: not_applicable
-    /missing_any_of#count: '0'
+    /reason_code: choice_required
+    /missing_any_of/0/0: /esma_placements/shareholder_loans
+    /permitted/0/pointer: /esma_placements/shareholder_loans
   /value/years/0/balance_sheet/sources/net_financial_position/esma_view/total_financial_indebtedness:
-    /reason_code: not_applicable
-    /missing_any_of#count: '0'
-  /value/years/0/balance_sheet/sources/net_financial_position/esma_view/reconciliation:
-    /reason_code: not_applicable
-    /missing_any_of#count: '0'
+    /reason_code: choice_required
+    /missing_any_of/0/0: /esma_placements/shareholder_loans
+    /permitted/0/pointer: /esma_placements/shareholder_loans
 expect_counts:
-  not_computed: '41'
+  not_computed: '42'

@@ -1,6 +1,6 @@
 method: statements.reorganise
-description: 'AC22, R31: derivative liabilities of 10000 with their treatment missing: I + J, L, M and
-  the reconciliation wait for it (choice_required), as the functional total does; A to H are computed'
+description: 'AC22, R31: derivative liabilities of 10000 with their treatment missing: I + J, K, L, M
+  and the reconciliation wait for it (choice_required), as the functional total does; A to H are computed'
 source: scripts/reference_statements.py (Python decimal, 50 digits, local context), extended for amendment
   H from R25 to R36 and Appendix D of specs/0005-statements-reclassification/spec.md before the engine
   code of the amendment existed, and agreeing with the figures re-derived by hand in its acceptance criteria
@@ -36,12 +36,15 @@ expect:
   /years/0/balance_sheet/sources/net_financial_position/esma_view/current_financial_indebtedness: '350000'
   /years/0/balance_sheet/sources/net_financial_position/esma_view/net_current_financial_indebtedness: '50000'
   /years/0/balance_sheet/sources/net_financial_position/esma_view/non_current_financial_debt_and_debt_instruments: 'null'
-  /years/0/balance_sheet/sources/net_financial_position/esma_view/non_current_trade_and_other_payables: '0'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/non_current_trade_and_other_payables: 'null'
   /years/0/balance_sheet/sources/net_financial_position/esma_view/non_current_financial_indebtedness: 'null'
   /years/0/balance_sheet/sources/net_financial_position/esma_view/total_financial_indebtedness: 'null'
 tolerance: '0'
 expect_not_computed:
   /value/years/0/balance_sheet/sources/net_financial_position/esma_view/non_current_financial_debt_and_debt_instruments:
+    /reason_code: choice_required
+    /missing_any_of/0/0: /treatments/derivative_liabilities
+  /value/years/0/balance_sheet/sources/net_financial_position/esma_view/non_current_trade_and_other_payables:
     /reason_code: choice_required
     /missing_any_of/0/0: /treatments/derivative_liabilities
   /value/years/0/balance_sheet/sources/net_financial_position/esma_view/non_current_financial_indebtedness:
@@ -51,4 +54,4 @@ expect_not_computed:
     /reason_code: choice_required
     /missing_any_of/0/0: /treatments/derivative_liabilities
 expect_counts:
-  not_computed: '43'
+  not_computed: '44'

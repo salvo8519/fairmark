@@ -112,28 +112,46 @@ same components as the functional view (each component carries the line it enter
 | B | `cash_equivalents` | zero: the statutory layout presents cash equivalents within C.IV and C.III |
 | C | `other_current_financial_assets` | C.III less its non-operating parts and less `hedging_derivative_assets_within_current_financial_assets`; financial receivables within one year |
 | D | `liquidity` | A + B + C |
-| G (E + F) | `current_financial_indebtedness` | the current parts of financial debt, intercompany financing and lease liabilities (paragraph 180) |
+| G (E + F) | `current_financial_indebtedness` | the current parts of financial debt, intercompany financing and lease liabilities (paragraph 180), and of the items placed `financial_debt` |
 | H | `net_current_financial_indebtedness` | G − D |
 | I + J | `non_current_financial_debt_and_debt_instruments` | the non-current parts of the same items |
-| K | `non_current_trade_and_other_payables` | `non_current_trade_payables` entries |
+| K | `non_current_trade_and_other_payables` | `non_current_trade_payables` entries and the items placed in K (paragraph 183); zero when nothing is placed there, stated; not computed for a year without a balance sheet |
 | L | `non_current_financial_indebtedness` | (I + J) + K |
 | M | `total_financial_indebtedness` | H + L; with a maturity split missing, every item of G and L whole less D |
 
 `esma_view.reconciliation` goes from the functional `total` (`start`) to M (`end`) through the
 items that one view counts and the other does not, each only when not zero: operating cash
 (negative), B.III treated `financial_asset`, financial receivables beyond one year and the
-hedging derivative assets within C.III (positive). `start` + Σ `lines` = `end` exactly; a
-difference is a defect (`FM-E012`). Debt-like items are in neither view.
+hedging derivative assets within C.III (positive), and the difference made by each placement
+declared below. `start` + Σ `lines` = `end` exactly; a difference is a defect (`FM-E012`).
+Debt-like items are in neither view unless placed.
+
+**Placements declared by the analyst** (maintainer decision of 2026-12-19). Guideline 39
+places interest-bearing debt in financial debt (paragraph 180) and non-interest-bearing loans
+in K (paragraph 183), and leaves hedging derivatives out of line C (paragraph 179); it does not
+address derivative liabilities, accrued interest or tax payables. The analyst therefore states
+in `esma_placements` where four items go: `shareholder_loans` (whatever their functional
+treatment), `derivative_liabilities` (treated `financial_liability`), `accrued_interest` and
+`tax_instalments`, each `financial_debt` (current part in G, non-current part in I + J),
+`non_current_trade_and_other_payables` (K; not for accrued interest, which is current; for tax
+instalments only beyond one year) or `excluded`. An item that is not zero without its
+placement leaves the lines it could enter `null`, listed as `choice_required` with the
+permitted values; the conventions name each placement and its basis ("not addressed by
+Guideline 39; placement declared by the analyst" where the text is silent).
 
 The limits that remain: line B is zero; E and F, and I and J, cannot be separated from the
 statutory aggregates (D.4 and D.5 do not separate the current portion of non-current debt;
 bonds D.1 and D.2 are within `financial_debt`), so G and I + J are their sums, declared in
-`esma_view.not_separable`; the placement in the table of derivative liabilities treated
-`financial_liability`, accrued interest, shareholder loans and tax instalments is not yet
-verified against the ESMA text, so for a year where one of them is not zero the lines it could
-enter and the reconciliation are `null`, listed as `not_applicable` with the reason (no value
-depends on an unverified placement). A reclassified year has no composition: its `esma_view`
-is `null`, `not_applicable`. Without the request the field is absent and nothing is listed.
+`esma_view.not_separable`; the Italian names of the lines are kept in English until the
+official Italian text is verified. A reclassified year has no composition: its `esma_view` is
+`null`, `not_applicable`. Without the request the field is absent and nothing is listed.
+
+Source: ESMA32-382-1138 of 4 March 2021, Guideline 39 (paragraphs 175 to 189), applied in Italy
+from 5 May 2021 (Consob, Richiamo di attenzione n. 5/21 of 29 April 2021). ESMA consultation
+paper ESMA32-753890202-3085 of 9 September 2026 proposes to delete these guidelines (final
+report expected in the first quarter of 2027); the table remains a recognised market
+reference. The functional net financial position stays the one used by the DCF and the
+ratios.
 
 Derivatives (decision D3): derivative liabilities within provisions B treated as
 `financial_liability` are non-current in the net financial position. Derivative assets are not
@@ -496,6 +514,7 @@ assert esma["reconciliation"]["lines"] == []
 | `adjustments` | Labelled moves of Appendix C, one entry per adjustment and year, keyed by the year's `date` | none |
 | `amounts_unit` | Unit of every amount: `units`, `thousands` or `millions` of the currency of the statements; echoed, never applied | none; the result states that no unit was stated |
 | `net_financial_position_views` | Views returned besides the functional net financial position: `esma` (the ESMA table, lines A to M), each at most once | none: the functional view only |
+| `esma_placements` | The ESMA line of `shareholder_loans`, `derivative_liabilities`, `accrued_interest` and `tax_instalments`: `financial_debt`, `non_current_trade_and_other_payables` (not for accrued interest) or `excluded`; only with the ESMA view | none: an item not zero without its placement leaves its lines `choice_required` |
 
 Amounts are in the currency units of the statements, never scaled, as presented in the
 statutory layouts; `amounts_unit` states which unit that is, and no amount depends on it. A
@@ -780,7 +799,7 @@ Fixed destinations are not defaults and are not listed.
 | Hedging derivative assets within C.III | functional: own current component; ESMA: outside line C, reconciling item | none taken out when not given, stated with the ESMA view |
 | Views of the net financial position | functional; `esma` added on request | functional only |
 | ESMA lines B; E and F; I and J | B zero; E and F reported as G, I and J as their sum, declared in `not_separable` | fixed, stated |
-| ESMA placement not verified | the item is not placed; the lines it could enter and the reconciliation are not computed for that year | fixed, stated |
+| ESMA placement of shareholder loans, derivative liabilities, accrued interest and tax instalments | declared by the analyst in `esma_placements`, stated with its basis | none: the lines wait (`choice_required`) |
 | Bridge items | carrying amount, `book_value` | fixed |
 | Current and non-current | statutory amounts beyond one year of C.II and D, read as twelve months; provisions and the employee severance indemnity non-current, prepayments and accruals current, unless their part beyond one year is given; not changed by the adjustments | default, each reported |
 | Item A not given | zero, the same amount for equity and total assets | default, listed (D1) |
@@ -848,7 +867,7 @@ that the totals reconcile exactly.
 
 | Code | When |
 | --- | --- |
-| `FM-E001` | Both forms in one entry; a year without a date when there is more than one (`missing`); two years with the same date (`conflict`); consecutive years, in date order, not one year apart; an adjustment entry whose `date` matches no year (`enum`), without a `date` when the years are dated (`missing`), with a `date` when the single year has none (`conflict`), or repeating the `kind`, `label` and `date` of another (`duplicate`); a negative amount where the layout has none (a lease amount and every amount of the current and non-current block included); an override of another aggregate; `beyond_one_year` on a `quasi_equity` part of a split; a blank label, reason or `related_non_operating_asset`; an adjustment on a reclassified entry; a `non_recurring` adjustment of D18 or D19; an `investing` adjustment of an aggregate other than A5 or B14; an `interest_cost` on a debt-like provision other than the employee severance indemnity; an `intercompany_financing` without `counterparty` or `maturity` (`missing`); a negative amount of a `non_recurring` adjustment of an aggregate other than C17-bis; a view of `net_financial_position_views` that is unknown (`enum`) or repeated (`duplicate`); a `null` element of a list; an unknown field or value |
+| `FM-E001` | Both forms in one entry; a year without a date when there is more than one (`missing`); two years with the same date (`conflict`); consecutive years, in date order, not one year apart; an adjustment entry whose `date` matches no year (`enum`), without a `date` when the years are dated (`missing`), with a `date` when the single year has none (`conflict`), or repeating the `kind`, `label` and `date` of another (`duplicate`); a negative amount where the layout has none (a lease amount and every amount of the current and non-current block included); an override of another aggregate; `beyond_one_year` on a `quasi_equity` part of a split; a blank label, reason or `related_non_operating_asset`; an adjustment on a reclassified entry; a `non_recurring` adjustment of D18 or D19; an `investing` adjustment of an aggregate other than A5 or B14; an `interest_cost` on a debt-like provision other than the employee severance indemnity; an `intercompany_financing` without `counterparty` or `maturity` (`missing`); a negative amount of a `non_recurring` adjustment of an aggregate other than C17-bis; a view of `net_financial_position_views` that is unknown (`enum`) or repeated (`duplicate`); an `esma_placements` entry without the ESMA view (`requires`), accrued interest placed in K (`enum`), or tax instalments due within one year placed in K (`conflict`); a `null` element of a list; an unknown field or value |
 | `FM-E008` | Arithmetic overflow (inputs far outside a realistic range) |
 | `FM-E009` | A date that does not exist or is outside 1900 to 2199 |
 | `FM-E012` | Defect: total funds invested differ from the sources of a statutory year with every item given; a reconciliation with A − B, or of the ESMA view, does not add up; the reorganised profit differs from the statutory one other than by the lease restatements |
@@ -916,11 +935,11 @@ Additions and subtractions of decimals only, exact; no multiplication, division 
   the same numbers; the reclassified current and non-current block, with every part, with a
   part missing and without the block.
 - Amendment H: golden cases of the intercompany financing, the signed part of C17-bis and its
-  exchange gains and losses, the ESMA view with its reconciling items, best effort, unverified
-  placements and the reclassified and not-requested cases, with their errors; 400 more seeded
+  exchange gains and losses, the ESMA view with its reconciling items, best effort, the
+  placements declared by the analyst or missing and the reclassified and not-requested cases, with their errors; 400 more seeded
   calls with these inputs against the reference; a regression test that runs every golden case
   of the method that existed before the amendment, and the 400 earlier seeded calls, and finds
-  the same value, checks, outputs not computed, defaults, warnings and error reports. The
+  the same value, checks, outputs not computed, defaults, warnings, error reports and explain steps (the label of a C17-bis part excepted). The
   reference and the engine of the amendment were written by the same author; the next
   numerical audit of `main` checks them independently. No published ESMA table has been
   re-derived yet.

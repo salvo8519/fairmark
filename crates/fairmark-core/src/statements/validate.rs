@@ -7,11 +7,11 @@ use crate::num::text;
 use rust_decimal::Decimal;
 
 use super::input::{
-    Adjustment, Counterparty, DebtLikeProvisionAdjustment, Equity, FinancialFixedAssetsOverride,
-    LeaseAdjustment, Maturing, NetFixedAsset, Payables, ProvisionSource, Provisions, Receivables,
-    ReclassifiedBalanceSheet, ReclassifiedIncomeStatement, ReorganiseInput,
-    ShareholderLoansDestination, ShareholderLoansOverride, StatutoryBalanceSheet,
-    StatutoryIncomeStatement,
+    Adjustment, Counterparty, DebtLikeProvisionAdjustment, Equity, EsmaPlacement,
+    FinancialFixedAssetsOverride, LeaseAdjustment, Maturing, Maturity, NetFinancialPositionView,
+    NetFixedAsset, Payables, ProvisionSource, Provisions, Receivables, ReclassifiedBalanceSheet,
+    ReclassifiedIncomeStatement, ReorganiseInput, ShareholderLoansDestination,
+    ShareholderLoansOverride, StatutoryBalanceSheet, StatutoryIncomeStatement,
 };
 use crate::dates::{days_in_month, Date};
 use crate::error::{FairmarkError, Found, Reason, Reconciliation, Result};
@@ -131,7 +131,58 @@ pub(crate) fn validate(input: &ReorganiseInput) -> Result<()> {
         adjustment(input, k, adj, &mut f);
     }
     views(input, &mut f);
+    placements(input, &mut f);
     f.finish()
+}
+
+/// R30 as amended on 2026-12-19: the ESMA placements serve the ESMA view only, and line K holds
+/// non-current amounts only (paragraph 183), so tax instalments due within one year cannot be
+/// placed there.
+fn placements(input: &ReorganiseInput, f: &mut Found) {
+    let p = &input.esma_placements;
+    let given = [
+        ("shareholder_loans", p.shareholder_loans.is_some()),
+        ("derivative_liabilities", p.derivative_liabilities.is_some()),
+        ("accrued_interest", p.accrued_interest.is_some()),
+        ("tax_instalments", p.tax_instalments.is_some()),
+    ];
+    if !input
+        .net_financial_position_views
+        .contains(&NetFinancialPositionView::Esma)
+    {
+        for (key, _) in given.iter().filter(|(_, g)| *g) {
+            let at = format!("/esma_placements/{key}");
+            f.push(
+                invalid(format!(
+                    "`{at}` is given without the ESMA view: a placement in the ESMA table is used \
+                     only by that view (R30); add `esma` to `net_financial_position_views`, or \
+                     remove the placement"
+                ))
+                .at(at, Reason::Requires)
+                .fix("add `esma` to `net_financial_position_views`, or remove the placement"),
+            );
+        }
+    }
+    if p.tax_instalments == Some(EsmaPlacement::NonCurrentTradeAndOtherPayables) {
+        for (k, adj) in input.adjustments.iter().enumerate() {
+            if let Adjustment::TaxInstalments(t) = adj {
+                if t.maturity == Maturity::WithinOneYear && !t.amount.is_zero() {
+                    let at = "/esma_placements/tax_instalments".to_owned();
+                    f.push(
+                        invalid(format!(
+                            "`{at}` is `non_current_trade_and_other_payables`, but \
+                             `/adjustments/{k}` is due within one year: line K of the ESMA table \
+                             holds non-current amounts only (ESMA32-382-1138, paragraph 183); \
+                             place tax instalments in `financial_debt` or `excluded`"
+                        ))
+                        .at(at.clone(), Reason::Conflict)
+                        .between([at, format!("/adjustments/{k}/maturity")])
+                        .fix("place tax instalments in `financial_debt` or `excluded`"),
+                    );
+                }
+            }
+        }
+    }
 }
 
 /// R29: each view of the net financial position at most once (an unknown view is refused while

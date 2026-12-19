@@ -61,6 +61,79 @@ pub struct ReorganiseInput {
     /// `ratios.*`; nothing is listed in `meta.defaults_applied`, because no number depends on it.
     #[serde(default)]
     pub net_financial_position_views: Vec<NetFinancialPositionView>,
+    /// Where the analyst places in the ESMA table four items that ESMA32-382-1138, Guideline
+    /// 39, does not place by itself (maintainer decision of 2026-12-19 on T44), stated once for
+    /// the call and used only by the ESMA view. An item not zero in a year without its placement
+    /// leaves the lines it could enter not computed (`choice_required`). Default: none; requires
+    /// `net_financial_position_views` with `esma`.
+    #[serde(default)]
+    pub esma_placements: EsmaPlacements,
+}
+
+/// The ESMA line of an item that may be interest-bearing financial debt (paragraph 180) or a
+/// non-current non-interest-bearing debt with a significant financing component (paragraphs
+/// 183, 184), or neither.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum EsmaPlacement {
+    /// Financial debt: the current part in G (E + F), the non-current part in I + J.
+    FinancialDebt,
+    /// Line K, non-current trade and other payables.
+    NonCurrentTradeAndOtherPayables,
+    /// Left out of the table.
+    Excluded,
+}
+
+/// The ESMA line of a current item (accrued interest payable): line K is non-current.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CurrentEsmaPlacement {
+    /// Current financial debt, in G (E + F).
+    FinancialDebt,
+    /// Left out of the table.
+    Excluded,
+}
+
+/// The ESMA placements declared by the analyst (SPEC-0005 R30 as amended on 2026-12-19).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct EsmaPlacements {
+    /// Shareholder loans (D.3), whatever their functional treatment: `financial_debt` when
+    /// interest-bearing (paragraph 180), with their current and non-current parts;
+    /// `non_current_trade_and_other_payables` when not interest-bearing (paragraph 183: such
+    /// loans belong in K), the whole amount; or `excluded`. Not given: none.
+    pub shareholder_loans: Option<EsmaPlacement>,
+    /// Derivative liabilities treated `financial_liability` (non-current, D3), not addressed by
+    /// Guideline 39: `financial_debt` (I + J), `non_current_trade_and_other_payables` (K) or
+    /// `excluded`. Not given: none.
+    pub derivative_liabilities: Option<EsmaPlacement>,
+    /// Accrued interest moved by `accrued_interest` adjustments (current), not addressed by
+    /// Guideline 39: `financial_debt` (G) or `excluded`. Not given: none.
+    pub accrued_interest: Option<CurrentEsmaPlacement>,
+    /// Tax payables moved by `tax_instalments` adjustments, not addressed by Guideline 39:
+    /// `financial_debt` (G or I + J by the entry's maturity),
+    /// `non_current_trade_and_other_payables` (K; only entries `beyond_one_year`) or `excluded`.
+    /// Not given: none.
+    pub tax_instalments: Option<EsmaPlacement>,
+}
+
+impl EsmaPlacement {
+    pub(crate) fn id(self) -> &'static str {
+        match self {
+            Self::FinancialDebt => "financial_debt",
+            Self::NonCurrentTradeAndOtherPayables => "non_current_trade_and_other_payables",
+            Self::Excluded => "excluded",
+        }
+    }
+}
+
+impl From<CurrentEsmaPlacement> for EsmaPlacement {
+    fn from(p: CurrentEsmaPlacement) -> Self {
+        match p {
+            CurrentEsmaPlacement::FinancialDebt => Self::FinancialDebt,
+            CurrentEsmaPlacement::Excluded => Self::Excluded,
+        }
+    }
 }
 
 /// A view of the net financial position returned besides the functional one (SPEC-0005 R29).
@@ -464,7 +537,7 @@ pub struct Payables {
     /// Of which payables to companies under the control of the parents (D.11-bis), in
     /// currency units, zero or more; as `to_subsidiaries`, with `counterparty`
     /// `sister_companies` (R25). The numbering D.9 to D.11-bis follows art. 2424 as amended by
-    /// D.Lgs. 139/2015; no number depends on it.
+    /// D.Lgs. 139/2015, to verify against the published text; no number depends on it.
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub to_sister_companies: Option<Decimal>,
     /// Of which accruals and deferred income (liabilities E presented within D,

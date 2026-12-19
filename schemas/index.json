@@ -713,7 +713,7 @@
           "introduced_in": "0.1.0-alpha.2",
           "output_file": "statements.reorganise/v3.output.json",
           "output_sha256": "8f8dc68ddc36816f1b904c6d4bbbd209a5bbc3b31d4efe969c6ab4294503c439",
-          "sha256": "400b295f8c4f4667df33a98e40b0131904e157c9b21c7e1ca7e0e641e49480c2"
+          "sha256": "5606f03983ad28543c8e670bb33af26d9ddd2e24255b403872f0bec285be8374"
         }
       }
     },

@@ -635,6 +635,22 @@ def validate(inp: dict[str, Any]) -> None:
             raise RefError("FM-E001", f"/net_financial_position_views/{j} enum")
         if view in views[:j]:
             raise RefError("FM-E001", f"/net_financial_position_views/{j} duplicate")
+    placements = inp.get("esma_placements") or {}
+    for item, place in placements.items():
+        # R30 as amended on 2026-12-19: one of the permitted values, only with the ESMA view.
+        if item not in PLACEMENTS or place not in PLACEMENTS[item]:
+            raise RefError("FM-E001", f"/esma_placements/{item}")
+        if "esma" not in views:
+            raise RefError("FM-E001", f"/esma_placements/{item} requires the ESMA view")
+    if placements.get("tax_instalments") == "non_current_trade_and_other_payables":
+        for k, adj in enumerate(inp.get("adjustments") or []):
+            # Line K holds non-current amounts only (paragraph 183).
+            if (
+                adj["kind"] == "tax_instalments"
+                and adj["maturity"] == "within_one_year"
+                and any(a is not None and dec(a) != 0 for a in adj["amounts"])
+            ):
+                raise RefError("FM-E001", f"/adjustments/{k}/maturity in line K")
     for k, adj in enumerate(inp.get("adjustments") or []):
         kind = adj["kind"]
         if kind == "intercompany_financing":
@@ -1499,15 +1515,30 @@ def statutory_balance_sheet(inp: dict[str, Any], i: int) -> dict[str, Any]:
         balance_sheet["sources"]["net_financial_position"]["esma_view"] = esma_view(
             inp,
             i,
-            Statutory(c4, c3_rest, moved, leases, fd, fd_b, sl, sls, dshares, ffa, hedging),
+            Statutory(
+                c4,
+                c3_rest,
+                moved,
+                leases,
+                fd,
+                fd_b,
+                sl,
+                sl_b,
+                sls,
+                dshares,
+                ffa,
+                hedging,
+                "balance_sheet" in st,
+            ),
             nfp_total,
             base,
+            permits,
         )
     return finish(balance_sheet, cnc, checks, permits, i)
 
 
 # ---------------------------------------------------------------- ESMA view (R29 to R33, R36)
-# Lines of ESMA32-382-1138, guideline 39 (Appendix D), by output field.
+# Lines of ESMA32-382-1138, Guideline 39 (Appendix D), by output field.
 A, B, C, D_LINE = "cash", "cash_equivalents", "other_current_financial_assets", "liquidity"
 G, H_LINE = "current_financial_indebtedness", "net_current_financial_indebtedness"
 IJ = "non_current_financial_debt_and_debt_instruments"
@@ -1517,15 +1548,18 @@ K, L, M = (
     "total_financial_indebtedness",
 )
 RECONCILIATION = "reconciliation"
-# R30, Open question 6: an item whose placement is not verified is never placed; the lines it
-# could enter, and the reconciliation, are not applicable for a year where it is not zero.
-UNVERIFIED_REACH = {
-    "derivative liabilities": {IJ, L, M, RECONCILIATION},
-    "accrued interest": {G, H_LINE, M, RECONCILIATION},
-    "shareholder loans": {G, H_LINE, IJ, L, M, RECONCILIATION},
-    "tax instalments": {K, L, M, RECONCILIATION},
+# R30 as amended on 2026-12-19 (T44): the analyst declares the line of four items that the text
+# of Guideline 39 does not place; accrued interest is current, so line K is not offered for it.
+PLACEMENTS = {
+    "shareholder_loans": ["financial_debt", "non_current_trade_and_other_payables", "excluded"],
+    "derivative_liabilities": [
+        "financial_debt",
+        "non_current_trade_and_other_payables",
+        "excluded",
+    ],
+    "accrued_interest": ["financial_debt", "excluded"],
+    "tax_instalments": ["financial_debt", "non_current_trade_and_other_payables", "excluded"],
 }
-NOT_APPLICABLE = Amt(None, frozenset())
 NOT_SEPARABLE = [
     {
         "esma_lines": ["E", "F"],
@@ -1553,16 +1587,24 @@ class Statutory:
     financial_debt: Amt
     financial_debt_beyond: Amt
     shareholder_loans: Amt
+    shareholder_loans_beyond: Amt
     loan_shares: list[Share]
     derivative_shares: list[Share]
     financial_fixed_asset_shares: list[Share]
     hedging: Amt | None
+    balance_sheet_given: bool
 
 
 def esma_view(
-    inp: dict[str, Any], i: int, f: Statutory, functional: Amt, base: str
+    inp: dict[str, Any],
+    i: int,
+    f: Statutory,
+    functional: Amt,
+    base: str,
+    permits: dict[str, list[str]],
 ) -> dict[str, Any]:
     """Appendix D: the lines A to M from the statutory items, and the reconciliation of R32."""
+    placements = inp.get("esma_placements") or {}
 
     def of(kind: str, maturity: str | None = None) -> list[Moved]:
         return [m for m in f.moved if m.kind == kind and maturity in (None, m.maturity)]
@@ -1574,18 +1616,95 @@ def esma_view(
         )
 
     derivatives = [s.amount for s in f.derivative_shares if s.dest == "financial_liability"]
-    unverified = {
-        "derivative liabilities": any(a.known and a.value != 0 for a in derivatives),
-        "accrued interest": given_not_zero("accrued_interest"),
-        "shareholder loans": f.shareholder_loans.known and f.shareholder_loans.value != 0,
-        "tax instalments": given_not_zero("tax_instalments"),
-    }
-    # A treatment still missing keeps the derivative liabilities missing: the lines wait (R31).
     waiting = [a for a in derivatives if not a.known]
-
-    def line(name: str, amount: Amt) -> Amt:
-        hit = [u for u, given in unverified.items() if given and name in UNVERIFIED_REACH[u]]
-        return NOT_APPLICABLE if hit else amount
+    # Each item placed where the analyst says; without a placement, an item not zero leaves its
+    # lines waiting for the choice (choice_required, R8).
+    extra: dict[str, list[Amt]] = {G: [], IJ: [], K: []}
+    sl_parts: list[Amt] = []  # a loan placed as financial debt, by its two parts
+    declared: list[tuple[str, str, Amt]] = []
+    sl = f.shareholder_loans
+    needs = {
+        "shareholder_loans": sl.known and sl.value != 0,
+        "derivative_liabilities": any(a.known and a.value != 0 for a in derivatives),
+        "accrued_interest": given_not_zero("accrued_interest"),
+        "tax_instalments": given_not_zero("tax_instalments"),
+    }
+    for item, permitted in PLACEMENTS.items():
+        place = placements.get(item)
+        if item == "shareholder_loans" and not sl.known:
+            for line in (G, IJ, K):
+                extra[line].append(sl)
+            continue
+        if place is None:
+            if needs[item]:
+                pointer = f"/esma_placements/{item}"
+                permits[pointer] = permitted
+                for line in (G,) if item == "accrued_interest" else (G, IJ, K):
+                    extra[line].append(lacking(pointer))
+            continue
+        suffix = f": ESMA placement `{place}` declared by the analyst"
+        if item == "shareholder_loans":
+            if sl.value == 0:
+                continue
+            if place == "financial_debt":
+                sl_parts = [
+                    total((1, sl), (-1, f.shareholder_loans_beyond)),
+                    f.shareholder_loans_beyond,
+                ]
+                extra[G].append(sl_parts[0])
+                extra[IJ].append(sl_parts[1])
+            elif place == "non_current_trade_and_other_payables":
+                extra[K].append(sl)
+            esma_in = known(ZERO) if place == "excluded" else sl
+            in_functional = plus(*(s.amount for s in f.loan_shares if s.dest == "financial_debt"))
+            declared.append(
+                (
+                    "Shareholder loans (D)" + suffix,
+                    f"{base}/payables/shareholder_loans",
+                    total((1, esma_in), (-1, in_functional)),
+                )
+            )
+        elif item == "derivative_liabilities":
+            for s_ in f.derivative_shares:
+                if s_.dest != "financial_liability":
+                    continue
+                if place == "financial_debt":
+                    extra[IJ].append(s_.amount)
+                elif place == "non_current_trade_and_other_payables":
+                    extra[K].append(s_.amount)
+                else:
+                    declared.append(
+                        (
+                            s_.label + suffix,
+                            f"{base}/provisions/of_which_derivative_liabilities",
+                            total((-1, s_.amount)),
+                        )
+                    )
+        elif item == "accrued_interest":
+            for mv in of("accrued_interest"):
+                if place == "financial_debt":
+                    extra[G].append(mv.amount)
+                else:
+                    declared.append(
+                        (
+                            mv.label + suffix,
+                            f"/adjustments/{mv.index}/amounts/{i}",
+                            total((-1, mv.amount)),
+                        )
+                    )
+        else:
+            for mv in of("tax_instalments"):
+                if place == "excluded":
+                    continue
+                if place == "non_current_trade_and_other_payables":
+                    extra[K].append(mv.amount)
+                elif mv.maturity == "within_one_year":
+                    extra[G].append(mv.amount)
+                else:
+                    extra[IJ].append(mv.amount)
+                declared.append(
+                    (mv.label + suffix, f"/adjustments/{mv.index}/amounts/{i}", mv.amount)
+                )
 
     ic_within = [m.amount for m in of("intercompany_financing", "within_one_year")]
     ic_beyond = [m.amount for m in of("intercompany_financing", "beyond_one_year")]
@@ -1599,52 +1718,46 @@ def esma_view(
     )
     d = plus(a, known(ZERO), c)
     g = plus(
-        total((1, f.financial_debt), (-1, f.financial_debt_beyond)), *ic_within, *lease_current
+        total((1, f.financial_debt), (-1, f.financial_debt_beyond)),
+        *ic_within,
+        *lease_current,
+        *extra[G],
     )
-    ij = plus(f.financial_debt_beyond, *ic_beyond, *lease_beyond, *waiting)
-    k = plus(*trade)
+    ij = plus(f.financial_debt_beyond, *ic_beyond, *lease_beyond, *extra[IJ], *waiting)
+    # Finding S6: line K needs a balance sheet; with one and nothing placed in K, it is zero.
+    k = plus(*trade, *extra[K], *waiting) if f.balance_sheet_given else lacking(base)
     h = total((1, g), (-1, d))
     l_ = plus(ij, k)
     if h.known and l_.known:
         m_ = plus(h, l_)
     else:
-        # R30: with a maturity split missing, M is every item of G and L whole, less D.
+        # R30: with a maturity split missing, M is every item of G and L whole, less D; a
+        # shareholder loan placed as financial debt counts whole, not by its parts.
         whole = [m.amount for m in of("intercompany_financing")]
         whole += [known(la["liability"]) for _, _, la, _ in f.leases]
-        m_ = total((1, plus(f.financial_debt, *whole, *trade, *waiting)), (-1, d))
-    lines = {
-        A: a,
-        B: known(ZERO),
-        C: c,
-        D_LINE: d,
-        G: line(G, g),
-        H_LINE: line(H_LINE, h),
-        IJ: line(IJ, ij),
-        K: line(K, k),
-        L: line(L, l_),
-        M: line(M, m_),
-    }
+        items = [x for x in extra[G] + extra[IJ] + extra[K] if not any(x is p for p in sl_parts)]
+        if sl_parts:
+            items.append(sl)
+        whole_k = k if not f.balance_sheet_given else known(ZERO)
+        m_ = total((1, plus(f.financial_debt, *whole, *trade, *items, *waiting, whole_k)), (-1, d))
+    lines = {A: a, B: known(ZERO), C: c, D_LINE: d, G: g, H_LINE: h, IJ: ij, K: k, L: l_, M: m_}
     # R32: from the functional total to M, each reconciling item when not zero.
-    items: list[tuple[str, str, Amt]] = []
+    items_r: list[tuple[str, str, Amt]] = []
     for mv in of("operating_cash"):
-        items.append(
+        items_r.append(
             (
                 f"{mv.label}: operating cash, in ESMA line A",
                 f"/adjustments/{mv.index}/amounts/{i}",
                 total((-1, mv.amount)),
             )
         )
-    for s in f.financial_fixed_asset_shares:
-        if s.dest == "financial_asset":
-            items.append(
-                (
-                    f"{s.label}, outside the ESMA table",
-                    f"{base}/financial_fixed_assets",
-                    s.amount,
-                )
+    for s_ in f.financial_fixed_asset_shares:
+        if s_.dest == "financial_asset":
+            items_r.append(
+                (f"{s_.label}, outside the ESMA table", f"{base}/financial_fixed_assets", s_.amount)
             )
     for mv in of("financial_receivable", "beyond_one_year"):
-        items.append(
+        items_r.append(
             (
                 f"{mv.label}: non-current financial receivable, outside the ESMA table",
                 f"/adjustments/{mv.index}/amounts/{i}",
@@ -1652,34 +1765,31 @@ def esma_view(
             )
         )
     if f.hedging is not None:
-        items.append(
+        items_r.append(
             (
                 "Hedging derivative assets within C.III, outside ESMA line C",
                 f"{base}/{HEDGING}",
                 f.hedging,
             )
         )
-    items = [it for it in items if not (it[2].known and it[2].value == 0)]
-    recon: Any
-    if line(RECONCILIATION, known(ZERO)) is NOT_APPLICABLE:
-        recon = NOT_APPLICABLE
+    items_r += declared
+    items_r = [it for it in items_r if not (it[2].known and it[2].value == 0)]
+    summed = plus(functional, *(amt for *_, amt in items_r))
+    if summed.known and m_.known:
+        if summed.value != m_.value:
+            raise RefError("FM-E012", "ESMA reconciliation")
+        recon = obj(
+            {
+                "start": functional.value,
+                "lines": [
+                    {"label": lb, "source": src, "amount": amt.value} for lb, src, amt in items_r
+                ],
+                "end": m_.value,
+            },
+            m_,
+        )
     else:
-        summed = plus(functional, *(amt for *_, amt in items))
-        if summed.known and lines[M].known:
-            if summed.value != lines[M].value:
-                raise RefError("FM-E012", "ESMA reconciliation")
-            recon = obj(
-                {
-                    "start": functional.value,
-                    "lines": [
-                        {"label": lb, "source": src, "amount": amt.value} for lb, src, amt in items
-                    ],
-                    "end": lines[M].value,
-                },
-                lines[M],
-            )
-        else:
-            recon = obj(None, plus(summed, lines[M]))
+        recon = obj(None, plus(summed, m_))
     return {**lines, "not_separable": NOT_SEPARABLE, RECONCILIATION: recon}
 
 
@@ -2519,7 +2629,7 @@ def reclassified_balance_sheet(inp: dict[str, Any], i: int) -> dict[str, Any]:
                 "composition": Lst(None, statutory),
                 # R31: the ESMA view needs the composition, which a reclassified year lacks.
                 **(
-                    {"esma_view": NOT_APPLICABLE}
+                    {"esma_view": Amt(None, frozenset())}
                     if "esma" in (inp.get("net_financial_position_views") or [])
                     else {}
                 ),
