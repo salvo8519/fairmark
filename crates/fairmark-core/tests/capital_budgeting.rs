@@ -1042,3 +1042,306 @@ fn r19_versions_and_status() {
     assert_eq!(fairmark_core::method("dcf.fcff").unwrap().version, "5");
     assert_eq!(fairmark_core::method("dcf.fcfe").unwrap().version, "3");
 }
+
+// ---------------------------------------------------------------- code review of #496
+
+/// B1 (R14): an entry price whose acquisition values exceed the decimal range never makes the
+/// DCF fail: the fields it drives are null, listed as `out_of_range` with `/entry_price` and the
+/// bridge line that sets their size among the inputs to change; every other output is that of
+/// the input without the price.
+#[test]
+fn b1_an_acquisition_beyond_the_range_never_fails_the_dcf() {
+    let mut base = dcf_base();
+    base["net_financial_position"] =
+        json!({"gross_debt": "70000000000000000000000000000", "cash": "0"});
+    base.as_object_mut().unwrap().remove("non_operating_assets");
+    let plain = ok("dcf.fcff", &base);
+    let priced = ok(
+        "dcf.fcff",
+        &with_price(
+            base.clone(),
+            "70000000000000000000000000000",
+            Some("equity"),
+        ),
+    );
+    assert_eq!(
+        outside_acquisition(&priced).0,
+        outside_acquisition(&plain).0
+    );
+    let a = &priced["value"]["acquisition"];
+    assert_eq!(a["entry_price"], "70000000000000000000000000000");
+    assert!(!a["value_compared"].is_null());
+    for f in [
+        "npv",
+        "irr",
+        "uniqueness_verified",
+        "npv_at_irr",
+        "solver",
+        "iterations",
+        "tolerance",
+    ] {
+        assert!(a[f].is_null(), "{f}: {a:#}");
+        let e = not_computed(&priced, &format!("/value/acquisition/{f}"));
+        let pointers = e["inputs_to_change_pointers"].as_array().unwrap();
+        if f == "npv" || f == "irr" {
+            assert_eq!(e["reason_code"], "out_of_range", "{e:#}");
+            assert!(pointers.iter().any(|p| p == "/entry_price"), "{e:#}");
+            assert!(
+                pointers.iter().any(|p| p == "/net_financial_position"),
+                "{e:#}"
+            );
+        }
+    }
+}
+
+/// S2: the basis of the entry price has no `default` keyword in either schema: its default
+/// applies only with a price (`dcf.fcfe`), and the schema would state it unconditionally.
+#[test]
+fn s2_the_entry_price_basis_declares_no_default() {
+    for method in ["dcf.fcff", "dcf.fcfe"] {
+        let schema = fairmark_core::input_schema(method).unwrap();
+        let field = &schema["properties"]["entry_price_basis"];
+        assert!(!field.is_null(), "{method}");
+        assert!(field.get("default").is_none(), "{method}: {field:#}");
+    }
+}
+
+/// S4 (R11): flows whose dates span no time under the day count are refused at the flows,
+/// with the day count given among the pointers and a fix that says what to change.
+#[test]
+fn s4_zero_horizon_says_what_to_change() {
+    let r = report(
+        "tvm.xmirr",
+        &json!({"cash_flows": dated(&[("2024-01-30", "-100"), ("2024-01-31", "110")]),
+                "finance_rate": "0.1", "reinvest_rate": "0.1", "day_count": "thirty_360"}),
+    );
+    let e = entry(&r, "FM-E001", "/cash_flows");
+    assert!(
+        e["message"].as_str().unwrap().contains("span no period"),
+        "{e:#}"
+    );
+    let fix = e["fix"].as_str().unwrap_or_default();
+    assert!(fix.contains("/day_count") && fix.contains("dates"), "{e:#}");
+}
+
+/// S5 (R8): every date given counts for the origin and the horizon, a date whose flows net to
+/// zero included, as leading zero periods count in `tvm.mirr`; a zero net flow at the first or
+/// the last date is warned, naming the date and its effect.
+#[test]
+fn s5_a_zero_flow_at_an_end_date_counts_and_is_warned() {
+    let with_zero = ok(
+        "tvm.xmirr",
+        &json!({"cash_flows": dated(&[("2023-01-01", "0"), ("2024-01-01", "-1000"),
+                                       ("2025-01-01", "1500")]),
+                "finance_rate": "0.1", "reinvest_rate": "0.12"}),
+    );
+    assert_eq!(
+        d(&with_zero["value"]["horizon_year_fraction"]),
+        Decimal::from(731) / Decimal::from(365)
+    );
+    let w = &with_zero["diagnostics"]["warnings"][0];
+    assert_eq!(w["code"], "FM-W019", "{:#}", with_zero["diagnostics"]);
+    assert_eq!(w["pointer"], "/cash_flows/0");
+    assert!(
+        w["message"].as_str().unwrap().contains("2023-01-01"),
+        "{w:#}"
+    );
+    assert!(has_convention(&with_zero, "every date given counts"));
+    let without = ok(
+        "tvm.xmirr",
+        &json!({"cash_flows": dated(&[("2024-01-01", "-1000"), ("2025-01-01", "1500")]),
+                "finance_rate": "0.1", "reinvest_rate": "0.12"}),
+    );
+    assert!(without["diagnostics"]["warnings"]
+        .as_array()
+        .unwrap()
+        .is_empty());
+    assert!(d(&with_zero["value"]["xmirr"]) < d(&without["value"]["xmirr"]));
+    // The same meaning as tvm.mirr: a leading zero period lengthens the horizon.
+    let mirr = ok(
+        "tvm.mirr",
+        &json!({"cash_flows": ["0", "-1000", "1500"], "finance_rate": "0.1",
+                "reinvest_rate": "0.12"}),
+    );
+    let yearly = ok(
+        "tvm.xmirr",
+        &json!({"cash_flows": dated(&[("2023-01-01", "0"), ("2024-01-01", "-1000"),
+                                       ("2025-01-01", "1500")]),
+                "finance_rate": "0.1", "reinvest_rate": "0.12", "day_count": "thirty_360"}),
+    );
+    assert_eq!(yearly["value"]["xmirr"], mirr["value"]["mirr"]);
+}
+
+/// S6: the IRR of the acquisition is stated in the terms of the cash flows; with terms that
+/// differ, the convention says that goal seek on the rate gives a rate in the terms of the
+/// discount rates.
+#[test]
+fn s6_the_acquisition_irr_names_its_terms() {
+    let out = ok(
+        "dcf.fcff",
+        &with_price(dcf_base(), "1400", Some("enterprise")),
+    );
+    assert!(has_convention(
+        &out,
+        "in the terms of the cash flows (nominal, as cash_flow_terms)"
+    ));
+    let mut real = dcf_base();
+    real["cash_flow_terms"] = json!("real");
+    real["inflation"] = json!("0.02");
+    let out = ok("dcf.fcff", &with_price(real, "1400", Some("enterprise")));
+    assert!(has_convention(
+        &out,
+        "in the terms of the cash flows (real, as cash_flow_terms)"
+    ));
+    assert!(
+        has_convention(
+            &out,
+            "a rate in nominal terms, the terms of discount_rate_terms"
+        ),
+        "{:#?}",
+        conventions(&out)
+    );
+}
+
+/// S7: a price equal to the value compared has an NPV of zero and an IRR equal to the one
+/// discount rate of the DCF, at end of period and at mid period, the terminal value at N or at
+/// N − 0.5: the flows of R15 at that rate are the value of the DCF.
+#[test]
+fn s7_a_price_equal_to_the_value_returns_the_discount_rate() {
+    let mid = |at: &str| {
+        let mut v = dcf_base();
+        v["timing"] = json!("mid_period");
+        v["terminal_discount_time"] = json!(at);
+        v
+    };
+    for base in [dcf_base(), mid("horizon"), mid("mid_period")] {
+        let plain = ok("dcf.fcff", &base);
+        let ev = plain["value"]["enterprise_value"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let out = ok(
+            "dcf.fcff",
+            &with_price(base.clone(), &ev, Some("enterprise")),
+        );
+        let a = &out["value"]["acquisition"];
+        assert_eq!(d(&a["npv"]), Decimal::ZERO);
+        let irr = d(&a["irr"]);
+        assert!(
+            (irr - Decimal::new(10, 2)).abs() <= Decimal::new(1, 17),
+            "{}: {irr}",
+            base["timing"]
+        );
+    }
+}
+
+/// S8 (AC22): every step of `tvm.profitability_index` and `tvm.equivalent_annual_annuity` at a
+/// rate other than zero, with the numbers substituted.
+#[test]
+fn s8_steps_of_profitability_index_and_eaa() {
+    let input = json!({"rate": "0.1", "cash_flows": ["-1000", "300", "400", "500", "200"]});
+    let pi = ok("tvm.profitability_index", &input);
+    let future = pi["value"]["pv_future_flows"].as_str().unwrap();
+    for (label, formula) in [
+        ("Present value, t = 0", "-1000 / (1 + 0.1)^0"),
+        ("Present value, t = 1", "300 / (1 + 0.1)^1"),
+        ("Present value, t = 4", "200 / (1 + 0.1)^4"),
+        ("Initial investment", "−(-1000)"),
+        (
+            "Present value of the future flows",
+            "Σ present values, t = 1 to n",
+        ),
+        ("Net present value", "Σ present values"),
+    ] {
+        assert_eq!(step(&pi, label)["formula"], formula, "{label}");
+    }
+    assert_eq!(
+        step(&pi, "Profitability index")["formula"],
+        format!("{future} / 1000")
+    );
+    assert_eq!(
+        step(&pi, "Present value of the future flows")["value"],
+        future
+    );
+    let eaa = ok("tvm.equivalent_annual_annuity", &input);
+    let v = &eaa["value"];
+    assert_eq!(
+        step(&eaa, "Present value, t = 3")["formula"],
+        "500 / (1 + 0.1)^3"
+    );
+    assert_eq!(step(&eaa, "Net present value")["value"], v["npv"]);
+    let factor = step(&eaa, "Annuity factor (level payments)");
+    assert_eq!(factor["formula"], "[1 − (1 + 0.1)^−4] / 0.1");
+    assert_eq!(factor["value"], v["annuity_factor"]);
+    assert_eq!(
+        step(&eaa, "Equivalent annual annuity")["formula"],
+        format!(
+            "{} / {}",
+            v["npv"].as_str().unwrap(),
+            v["annuity_factor"].as_str().unwrap()
+        )
+    );
+}
+
+/// Nit 9: a linear payback below the decimal precision, or beyond the decimal range, is never a
+/// silent 0 or an error: it is null, listed as `out_of_range` with the flows that set it.
+#[test]
+fn n9_a_payback_period_out_of_the_range_is_reported() {
+    for flows in [
+        json!([
+            "-0.0000000000000000000000000001",
+            "79000000000000000000000000000"
+        ]),
+        json!([
+            "-70000000000000000000000000000",
+            "0.0000000000000000000000000001"
+        ]),
+    ] {
+        let out = ok(
+            "tvm.payback",
+            &json!({"cash_flows": flows, "interpolation": "linear"}),
+        );
+        assert!(out["value"]["payback_period"].is_null(), "{flows}");
+        assert_eq!(out["value"]["recovered"], true);
+        let e = not_computed(&out, "/value/payback_period");
+        assert_eq!(e["reason_code"], "out_of_range", "{e:#}");
+        assert_eq!(
+            e["inputs_to_change_pointers"],
+            json!(["/cash_flows/0", "/cash_flows/1"])
+        );
+    }
+}
+
+/// Nit 10 (ADR 0014 G5): `tvm.xmirr` reports every input error in one report.
+#[test]
+fn n10_xmirr_reports_every_error() {
+    let r = report(
+        "tvm.xmirr",
+        &json!({"cash_flows": [], "finance_rate": "-1", "reinvest_rate": "-2"}),
+    );
+    entry(&r, "FM-E002", "/cash_flows");
+    entry(&r, "FM-E003", "/finance_rate");
+    entry(&r, "FM-E003", "/reinvest_rate");
+    let r = report(
+        "tvm.xmirr",
+        &json!({"cash_flows": dated(&[("2024-01-01", "100"), ("2025-01-01", "50")]),
+                "finance_rate": "-1", "reinvest_rate": "0.1"}),
+    );
+    entry(&r, "FM-E006", "/cash_flows");
+    entry(&r, "FM-E003", "/finance_rate");
+}
+
+/// Nit 11: the netting of a date writes a negative amount as a subtraction.
+#[test]
+fn n11_netting_writes_a_subtraction() {
+    let out = ok(
+        "tvm.xmirr",
+        &json!({"cash_flows": dated(&[("2024-01-01", "-100"), ("2024-01-01", "-40"),
+                                       ("2025-01-01", "200")]),
+                "finance_rate": "0.1", "reinvest_rate": "0.1"}),
+    );
+    assert_eq!(
+        step(&out, "Netted flows, 2024-01-01")["formula"],
+        "-100 − 40"
+    );
+}

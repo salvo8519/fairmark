@@ -204,6 +204,7 @@ conventions:
   - 'entry price: 1100, compared with the enterprise value (basis given)'
   - the terminal value enters as a fixed inflow
   - analysis.goal_seek on /wacc
+  - in the terms of the cash flows (nominal, as cash_flow_terms)
   - bridge lines at t = 0
 - input:
     stages: [{periods: 3, projection: given, flows: ['100', '110', '120']}]

@@ -118,3 +118,4 @@ conventions:
   - 'entry price: 1000, compared with the equity value (basis equity, default)'
   - the terminal value enters as a fixed inflow
   - analysis.goal_seek on /cost_of_equity
+  - in the terms of the cash flows (nominal, as cash_flow_terms)
