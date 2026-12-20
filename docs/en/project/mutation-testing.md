@@ -123,7 +123,7 @@ of its slice, round-robin. The slice of a week is number w mod n, where w counts
 parts are expanded. Stale equivalent entries are reported for the files of the slice when it
 covers whole files, which is why parts are kept for the files that need them.
 
-Measured with cargo-mutants 27.1.0 in December 2026 (4,408 mutants, with amendment H of SPEC-0005), with the listing the plan
+Measured with cargo-mutants 27.1.0 in December 2026 (4,402 mutants, with amendment H of SPEC-0005), with the listing the plan
 of the weekly run uses (`cargo mutants --list` with the files of the slice and, for a part,
 `--shard k/m`):
 
@@ -141,7 +141,7 @@ of the weekly run uses (`cargo mutants --list` with the files of the slice and, 
 | loans | 170 | 1 | 170 | 4 |
 | covenants and debt service | 95 | 1 | 95 | 2 |
 | ratios and series | 182 | 1 | 182 | 4 |
-| income statement and balance sheet | 299 | 2 | 150 | 3 |
+| income statement and balance sheet | 293 | 2 | 147 | 3 |
 | statement validation and checks | 227 | 2 | 114 | 3 |
 | statements, registry, methods and schemas | 185 | 1 | 185 | 4 |
 | cost of capital and terminal value of the DCF | 190 | 1 | 190 | 4 |

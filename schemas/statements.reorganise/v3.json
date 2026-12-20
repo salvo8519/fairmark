@@ -1058,7 +1058,7 @@
               "type": "null"
             }
           ],
-          "description": "Tax payables moved by `tax_instalments` adjustments, not addressed by Guideline 39:\n`financial_debt` (G or I + J by the entry's maturity),\n`non_current_trade_and_other_payables` (K; only when no entry due within one year is\ngiven) or `excluded`. Not given: none."
+          "description": "Tax payables moved by `tax_instalments` adjustments, not addressed by Guideline 39:\n`financial_debt` (G or I + J by the entry's maturity),\n`non_current_trade_and_other_payables` (K, non-current: refused, `FM-E001` `conflict`,\nwhile an entry due within one year is not zero) or `excluded`. Not given: none."
         }
       },
       "type": "object"

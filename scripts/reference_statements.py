@@ -1291,8 +1291,6 @@ def statutory_balance_sheet(inp: dict[str, Any], i: int) -> dict[str, Any]:
         if s.dest != "financial_debt":
             continue
         beyond = s.beyond if s.beyond is not None else sl_b
-        if s.amount.known and s.amount.value == 0:
-            beyond = known(ZERO)  # a part of zero needs no split (audit O3)
         # A maturity part never exists without its loan (R6): while the loan waits for its
         # treatment, the part beyond one year waits too.
         non_current = beyond if s.amount.known else plus(s.amount, beyond)
@@ -1865,12 +1863,9 @@ def loan_split_maturities(checks: dict[str, str], override: Any, node_beyond: An
 
 
 def node_part(node: dict[str, Any] | None, base: str, key: str, whole: Amt) -> Amt:
-    """The beyond-one-year part of a loan node: missing with the loan, or with its own pointer;
-    a loan of zero needs no split (audit O3 of 2026-12-19): its parts are zero."""
+    """The beyond-one-year part of a loan node: missing with the loan, or with its own pointer."""
     if not whole.known:
         return whole
-    if whole.value == 0:
-        return known(ZERO)
     return part(node, base, key, "beyond_one_year")
 
 

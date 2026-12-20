@@ -1,6 +1,6 @@
 ---
 source: methods/statements-reorganise.md
-source_hash: 1c00561782d9
+source_hash: 46654befb683
 ---
 # Bilancio riclassificato (`statements.reorganise`)
 
@@ -876,7 +876,6 @@ Le destinazioni fisse non sono valori predefiniti e non sono elencate.
 | Viste della posizione finanziaria netta | funzionale; `esma` aggiunta su richiesta | solo funzionale |
 | Righe ESMA B; E ed F; I e J | B zero; E ed F esposte come G, I e J come loro somma, dichiarate in `not_separable` | fisso, indicato |
 | Collocazione ESMA di debiti verso soci per finanziamenti, finanziamenti infragruppo, derivati passivi, ratei per interessi e imposte rateizzate | dichiarata dall'analista in `esma_placements`, indicata con il suo fondamento; un finanziamento in K per la parte oltre l'esercizio successivo | nessuna: le righe attendono (`choice_required`) |
-| Scadenza di un finanziamento pari a zero | debiti finanziari o debiti verso soci per finanziamenti pari a zero hanno parti pari a zero; non serve la ripartizione per scadenza | indicato |
 | Voci del bridge | valore contabile, `book_value` | fisso |
 | Correnti e non correnti | importi esigibili oltre l'esercizio successivo di C.II e D, letti come dodici mesi; fondi e trattamento di fine rapporto non correnti, ratei e risconti correnti, salvo che sia fornita la loro parte oltre l'esercizio; non modificati dalle rettifiche | predefinito, ciascuno riportato |
 | Voce A non fornita | zero, lo stesso importo per patrimonio netto e totale attivo | predefinito, elencato (D1) |
@@ -1033,11 +1032,10 @@ arrotondamento.
   errore e passi dell'explain (salvo l'etichetta di una parte di C17-bis). Il riferimento e il
   motore dell'emendamento sono stati scritti dallo stesso autore; una verifica numerica
   indipendente del 2026-12-19 ha ricalcolato i golden case e 4.700 valori di chiamate con seme
-  fisso senza alcuna differenza. Le regole cambiate dopo di essa (finanziamenti collocati in K
-  per la parte oltre l'esercizio successivo, la collocazione dei finanziamenti infragruppo,
-  finanziamenti pari a zero senza ripartizione per scadenza) si basano sul riferimento fino alla
-  prossima verifica numerica di `main`. Nessuna tabella ESMA pubblicata è stata ancora
-  ricostruita.
+  fisso senza alcuna differenza, e una seconda verifica del 2026-12-20 ha ricalcolato senza
+  differenze le regole cambiate dopo di essa (finanziamenti collocati in K per la parte oltre
+  l'esercizio successivo, la collocazione dei finanziamenti infragruppo). Nessuna tabella ESMA
+  pubblicata è stata ancora ricostruita.
 - Proprietà in Rust: total funds invested è uguale alle fonti; il reddito operativo aziendale è
   uguale a reddito operativo + investing result; il risultato prima delle imposte ad A − B ± C ±
   D; l'utile netto alla voce 21; le riconciliazioni quadrano; la classificazione `operating` non

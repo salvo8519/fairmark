@@ -834,7 +834,6 @@ Fixed destinations are not defaults and are not listed.
 | Views of the net financial position | functional; `esma` added on request | functional only |
 | ESMA lines B; E and F; I and J | B zero; E and F reported as G, I and J as their sum, declared in `not_separable` | fixed, stated |
 | ESMA placement of shareholder loans, intercompany financing, derivative liabilities, accrued interest and tax instalments | declared by the analyst in `esma_placements`, stated with its basis; a loan in K by its part beyond one year | none: the lines wait (`choice_required`) |
-| Maturity of a loan of zero | financial debt or shareholder loans of zero have parts of zero; no maturity split is needed | stated |
 | Bridge items | carrying amount, `book_value` | fixed |
 | Current and non-current | statutory amounts beyond one year of C.II and D, read as twelve months; provisions and the employee severance indemnity non-current, prepayments and accruals current, unless their part beyond one year is given; not changed by the adjustments | default, each reported |
 | Item A not given | zero, the same amount for equity and total assets | default, listed (D1) |
@@ -978,10 +977,10 @@ Additions and subtractions of decimals only, exact; no multiplication, division 
   computed, defaults, warnings, error reports and explain steps (the label of a C17-bis part
   excepted). The reference and the engine of the amendment were written by the same author;
   an independent numerical audit of 2026-12-19 recomputed the golden cases and 4,700 values
-  of seeded calls with no difference. The rules changed after it (loans placed in K by their
-  part beyond one year, the placement of intercompany financing, loans of zero without a
-  maturity split) rest on the reference until the next numerical audit of `main`. No
-  published ESMA table has been re-derived yet.
+  of seeded calls with no difference, and a second audit of 2026-12-20 recomputed the rules
+  changed after it (loans placed in K by their part beyond one year, the placement of
+  intercompany financing) with no difference. No published ESMA table has been re-derived
+  yet.
 - Rust properties: total funds invested equal the sources; profit before financing and taxes
   equals operating profit + investing result; profit before tax equals A − B ± C ± D; net
   income equals item 21; the reconciliations add up; the treatment `operating` changes neither

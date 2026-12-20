@@ -762,17 +762,25 @@ stated by `amounts_unit` and never scaled.
   value of the input choice `kind` (R26), a new output field (`esma_view`) and new values of
   output enumerations (the target of `adjustments_applied`) are additive; the domain of the
   existing `amount` widens for one aggregate (R28) and no input valid in version 3 is refused or
-  gives a different value, check, `not_computed` entry or default, with one exception decided
-  by the orchestrator on 2026-12-19 (audit O3): `payables.financial_debt` or
-  `payables.shareholder_loans` of zero without `beyond_one_year` needs no maturity split, so
-  its parts are zero, stated as a convention when the part is read, and the `current` and
-  `non_current` of the functional net financial position, null before, are computed (no golden
-  case on `origin/main` has such an input, verified on 2026-12-19). The texts that change for
-  existing inputs are two lines of `explain.conventions`, the C17-bis convention of R28 and the
-  payables convention of R27, which no golden case asserts (verified on 2026-12-19 by a search
-  of `tests/golden/statements.reorganise/`), and the label of the `explain` step of a
-  `non_recurring` part of C17-bis, which now names the gain or the loss (R28: "C17-bis part of
-  an exchange gain to ..." where it read "C17-bis part to ..."), with the same value. The
+  gives a different value, check, `not_computed` entry or default. The texts that change for
+  existing inputs are exactly these, which no golden case asserts (verified on 2026-12-19 by a
+  search of `tests/golden/statements.reorganise/`):
+  1. in `explain.conventions` of every call with a statutory income statement, the line
+     "C17-bis is a net amount: a `non_recurring` adjustment of C17-bis moves a part of a net
+     exchange gain; a non-recurring exchange loss cannot be expressed in this version (E7,
+     issue #251)" is replaced by the line of R28, "C17-bis is a net amount: a `non_recurring`
+     adjustment of C17-bis moves a part with its sign, positive for a gain, negative for a
+     loss; it is checked against the exchange gains or losses when they are given, otherwise
+     against the sign and size of C17-bis (H2)";
+  2. in `explain.conventions` of every call with a statutory balance sheet, the line of R27,
+     "payables to group companies (D.9 to D.11-bis) stay in operating working capital unless an
+     `intercompany_financing` adjustment moves their financial part (R27)", is added;
+  3. the label of the `explain` step of a `non_recurring` part of C17-bis now names the gain or
+     the loss (R28: "C17-bis part of an exchange gain to ..." where it read "C17-bis part to
+     ..."), with the same value.
+  A loan of zero without its part beyond one year keeps the behaviour of version 3 (its
+  current and non-current parts wait for that part); the change is issue #503, a numerical
+  change outside this amendment (maintainer decision of 2026-12-20). The
   regression test compares every other step label and value, and the messages and `expected`
   of a refusal are not compared because an additive input lists its new field or value among
   those accepted. Every new check (R26, R35, R36) is listed only for a
@@ -1001,8 +1009,7 @@ from this amendment before the engine code (test first).
   of −30,000 against the functional 710,000. Review B1: tax instalments due within one year
   without a placement are offered `financial_debt` and `excluded` only. Review S1: derivative
   liabilities placed `financial_debt` with their treatment missing hold back I + J, L and M,
-  not K. Audit O3: shareholder loans of 0 treated `financial_debt` without their part beyond
-  one year give the functional `current` 50,000 and `non_current` 550,000. Derivative
+  not K. Derivative
   liabilities of 10,000 placed `excluded` give M 600,000 against the functional 610,000; tax
   instalments of 20,000 beyond one year placed in K give K 20,000 and a line of +20,000;
   accrued interest of 3,000 placed `financial_debt` gives G 353,000. A statutory year without a
@@ -1312,6 +1319,12 @@ keep their proposal.
    annual report with the table and its statutory (OIC) accounts, named and verified before it
    is cited. Until then AC20 to AC22 rest on the reference script and the figures re-derived by
    hand in this spec.
+11. **A loan of zero without its maturity split. Moved to issue #503 by the maintainer on
+   2026-12-20.** `payables.financial_debt` or `payables.shareholder_loans` of zero without
+   `beyond_one_year` leaves the current and non-current parts of the net financial position
+   not computed in version 3. Treating its parts as zero changes results of version 3, released
+   in 0.1.0-alpha.2, so it is a numerical change with its own issue, spec amendment and
+   version decision, not part of this amendment (R34).
 
 Issue comments: on 2026-12-19 the coordinator read the comments of #245, #251 and #267 and
 confirmed that they match the decisions on which this amendment rests.

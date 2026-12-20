@@ -135,8 +135,8 @@ pub struct EsmaPlacements {
     pub accrued_interest: Option<CurrentEsmaPlacement>,
     /// Tax payables moved by `tax_instalments` adjustments, not addressed by Guideline 39:
     /// `financial_debt` (G or I + J by the entry's maturity),
-    /// `non_current_trade_and_other_payables` (K; only when no entry due within one year is
-    /// given) or `excluded`. Not given: none.
+    /// `non_current_trade_and_other_payables` (K, non-current: refused, `FM-E001` `conflict`,
+    /// while an entry due within one year is not zero) or `excluded`. Not given: none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tax_instalments: Option<EsmaPlacement>,
 }

@@ -2407,11 +2407,6 @@ fn every_convention_of_the_esma_view_appears_when_it_applies() {
              interest-bearing debt is financial debt (Guideline 39, paragraph 180)",
         ),
         (
-            "shareholder-loans-zero-without-split",
-            "year 2024: Shareholder loans (D) are zero: their parts within and beyond one year \
-             are zero; no maturity split is needed",
-        ),
-        (
             "esma-view-derivative-liabilities-excluded",
             "`excluded`; not addressed by Guideline 39; placement declared by the analyst",
         ),
