@@ -271,13 +271,14 @@ struct Carried<'a> {
 }
 
 impl Carried<'_> {
-    /// `N_(k−1)`, for a period `k` from 1 that the recurrence has not passed by more than one.
+    /// `N_(k−1)`, for a period `k` from 1 that the recurrence has not passed by more than one:
+    /// `previous` when `N_k` is already incorporated, otherwise the recurrence advanced to
+    /// `k − 1` (which returns `current` unchanged when it is there already).
     fn before(&mut self, k: usize) -> Option<&Exact> {
-        match self.done {
-            d if d < k => Some(self.at(k - 1)),
-            d if d == k => self.current.as_ref(),
-            d if d == k + 1 => self.previous.as_ref(),
-            _ => None,
+        if self.done == k + 1 {
+            self.previous.as_ref()
+        } else {
+            Some(self.at(k - 1))
         }
     }
 

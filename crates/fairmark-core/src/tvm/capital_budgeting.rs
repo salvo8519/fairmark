@@ -250,7 +250,8 @@ fn recovery(
             period
         }
     };
-    let negative_again = (k + 1..cumulative.len())
+    // From the period of recovery itself, whose cumulative value is not negative.
+    let negative_again = (k..cumulative.len())
         .find(|&j| exact.negative[j])
         .map(|j| j as u32);
     Ok(Recovery {
