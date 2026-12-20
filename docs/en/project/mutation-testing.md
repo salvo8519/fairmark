@@ -108,6 +108,8 @@ every run prints the mean time per mutant it measured: when it moves away from
 
 The pull request of SPEC-0015 ran with a temporary budget of 60 minutes and 24 shards, approved
 for that pull request only; the pull request budget is back to 30 minutes and 8 shards. The
+pull request of SPEC-0016 (#496, 232 mutants) runs with 10 shards of 30 minutes, approved for
+that pull request only; the pull request that follows its merge sets the budget back to 8. The
 weekly budget went from 45 to 60 minutes a shard with the estimate of 65 s: weekly runs are
 scheduled on `main` only, and 60 minutes plus the setup stays far within the job limit of
 GitHub-hosted runners.

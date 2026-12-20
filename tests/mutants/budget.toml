@@ -28,7 +28,9 @@ setup_minutes = 10
 # Job "Mutation testing · changed lines of the core" in ci.yml: the mutants of the lines a
 # pull request changes in crates/fairmark-core/src.
 run_minutes = 30
-max_shards = 8
+# 10 for pull request #496 only (232 mutants), maintainer decision of 2026-12-20, as for #484;
+# set back to 8 by the pull request that follows its merge.
+max_shards = 10
 
 [weekly]
 # Workflow "Mutation testing" (mutants.yml): one slice of the core per week, on main only.

@@ -157,7 +157,7 @@ milestones:
           - { issue: 189, title: "Overflow of tvm.annuity growth factors at extreme inputs", spec: "0015", status: done }
           - { issue: 190, title: "IRR and XIRR refuse a guess at or below -1", spec: "0002", status: done }
           - { issue: 217, title: "Rate domain checks without rounding in rates and the rate solver", spec: "0015", status: done }
-          - { issue: 222, title: "Capital budgeting indicators: payback, profitability index, XMIRR, EAA", tags: [needs-methodology, parallel], spec: "0016", status: open }
+          - { issue: 222, title: "Capital budgeting indicators: payback, profitability index, XMIRR, EAA", tags: [parallel], spec: "0016", status: done }
           - { issue: 243, title: "Precision wording of the loans rounding convention", status: done }
           - { issue: 498, title: "Loan schedules rounded to the cent like a bank schedule", status: open }
       - title: "Explain and audit trail"
