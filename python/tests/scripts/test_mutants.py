@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -488,36 +491,68 @@ def test_committed_pr_budget_reaches_848_mutants() -> None:
     assert mt.shard_plan(849, b) is None
 
 
-# ADR 0021 D2: the gate job is the one required check; it never waits for a skipped job.
+# ADR 0021 D2: the gate job is the one required check. It is fail-closed: green means only
+# "mutation testing succeeded on this commit" (which includes "this ready pull request changes
+# no core file": the run succeeds with nothing to mutate). Its script is inline bash in ci.yml;
+# the test runs that exact script.
 
 
+def gate_job() -> dict[str, Any]:
+    import yaml
+
+    ci = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
+    job: dict[str, Any] = ci["jobs"]["mutants-gate"]
+    return job
+
+
+def run_gate(draft: str, result: str) -> subprocess.CompletedProcess[str]:
+    (step,) = gate_job()["steps"]
+    env = {**os.environ, "DRAFT": draft, "RESULT": result}
+    return subprocess.run(
+        ["bash", "-c", step["run"]], env=env, capture_output=True, text=True, check=False
+    )
+
+
+def test_gate_job_is_inline_and_publishes_nothing_for_a_cancelled_run() -> None:
+    job = gate_job()
+    assert job["name"] == "Mutation testing · gate"
+    assert job["if"] == "!cancelled() && github.event_name == 'pull_request'"
+    assert job["needs"] == "mutants-diff"
+    (step,) = job["steps"]  # no checkout: nothing of the pull request runs in the gate
+    assert "uses" not in step
+    assert step["env"] == {
+        "DRAFT": "${{ github.event.pull_request.draft }}",
+        "RESULT": "${{ needs.mutants-diff.result }}",
+    }
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="the gate script is bash")
 @pytest.mark.parametrize(
     ("draft", "result", "code"),
     [
-        ("true", "skipped", 0),
-        ("true", "success", 0),
-        ("true", "failure", 0),
+        ("true", "skipped", 1),
+        ("true", "success", 1),
+        ("true", "failure", 1),
         ("false", "success", 0),
         ("false", "failure", 1),
         ("false", "cancelled", 1),
         ("false", "skipped", 1),
         ("false", "", 1),
+        ("", "success", 1),
+        ("maybe", "success", 1),
     ],
 )
-def test_gate_passes_drafts_and_ready_pull_requests_only_on_success(
-    capsys: pytest.CaptureFixture[str], draft: str, result: str, code: int
+def test_gate_is_green_only_for_a_ready_pull_request_whose_mutation_run_succeeded(
+    draft: str, result: str, code: int
 ) -> None:
-    assert mt.main(["gate", "--draft", draft, "--result", result]) == code
-    captured = capsys.readouterr()
-    if draft == "true":
-        assert "Draft: mutation testing runs when the pull request is marked ready." in captured.out
+    done = run_gate(draft, result)
+    assert done.returncode == code, done
+    if draft != "false":  # an unknown value is a draft: fail-closed
+        assert "Draft: mark ready to run mutation testing." in done.stderr
     elif code:
-        assert f"Mutation testing: {result or 'no result'}." in captured.err
-
-
-def test_gate_refuses_an_unknown_draft_value() -> None:
-    with pytest.raises(SystemExit):
-        mt.main(["gate", "--draft", "maybe", "--result", "success"])
+        assert "Mutation testing:" in done.stderr
+    else:
+        assert "Mutation testing: success." in done.stdout
 
 
 # ADR 0021 D6: the summary writes result.json, which `release.py ready` reads.
@@ -535,12 +570,14 @@ def test_summary_writes_the_result_of_a_weekly_slice(tmp_path: Path) -> None:
     result = tmp_path / "result.json"
     args = ["summary", str(run), "--json", str(result), "--slice-index", "4"]
     args += ["--slice-label", "dates", "--commit", "abc1234", "--coverage", "complete"]
+    args += ["--slice-files", "crates/fairmark-core/src/dates.rs"]
     assert mt.main(args) == 0
     data = json.loads(result.read_text(encoding="utf-8"))
     assert data == {
         "version": 1,
         "slice_index": 4,
         "slice_label": "dates",
+        "files": ["crates/fairmark-core/src/dates.rs"],
         "commit": "abc1234",
         "coverage_complete": True,
         "baseline_ok": True,

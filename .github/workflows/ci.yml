@@ -303,23 +303,29 @@ jobs:
 
   mutants-gate:
     name: Mutation testing · gate
-    # The one required check of mutation testing (ADR 0021). It always runs on pull requests:
-    # success on a draft (a draft cannot be merged; marking it ready starts a new run whose gate
-    # replaces this result), and on a ready pull request success only when mutants-diff
-    # succeeded. Logic and tests: `scripts/mutants.py gate`.
-    if: always() && github.event_name == 'pull_request'
+    # The one required check of mutation testing (ADR 0021), fail-closed: green means only that
+    # mutants-diff succeeded on this commit (which includes a ready pull request that changes
+    # no core file: nothing to mutate). A draft fails ("mark ready"); a cancelled run publishes
+    # nothing. Inline bash and no checkout: no file of the pull request runs here. Tested by
+    # python/tests/scripts/test_mutants.py, which runs this script.
+    if: "!cancelled() && github.event_name == 'pull_request'"
     needs: mutants-diff
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-          sparse-checkout: scripts
       - env:
           DRAFT: ${{ github.event.pull_request.draft }}
           RESULT: ${{ needs.mutants-diff.result }}
-        run: python3 scripts/mutants.py gate --draft "$DRAFT" --result "$RESULT"
+        run: |
+          if [ "$DRAFT" != false ]; then
+            echo "Draft: mark ready to run mutation testing." >&2
+            exit 1
+          fi
+          if [ "$RESULT" != success ]; then
+            echo "Mutation testing: ${RESULT:-no result}." >&2
+            exit 1
+          fi
+          echo "Mutation testing: success."
 
   contracts:
     name: Contracts · schema changes and golden cases

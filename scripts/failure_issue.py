@@ -215,6 +215,7 @@ def report(
 
 
 SURVIVORS_TITLE = "Mutation survivors on main"
+CUT = "(cut to fit the issue body)"
 SURVIVORS_KEY = "Mutation survivors"
 SECTION = re.compile(r"<!-- slice: (.+?) -->\n(.*?)<!-- end slice -->\n?", re.DOTALL)
 
@@ -231,11 +232,24 @@ def survivors_body(sections: dict[str, str]) -> str:
         "a slice run since the last tag is not clean (`scripts/release.py ready`).",
         "",
     ]
-    for label in sorted(sections):
-        lines += [f"<!-- slice: {label} -->", sections[label].rstrip("\n"), "<!-- end slice -->"]
-    text = "\n".join(lines) + "\n"
+    head = "\n".join(lines) + "\n"
+    blocks = {label: sections[label].rstrip("\n") for label in sorted(sections)}
+
+    def block(label: str, content: str) -> str:
+        return f"<!-- slice: {label} -->\n{content}\n<!-- end slice -->\n"
+
+    text = head + "".join(block(k, v) for k, v in blocks.items())
     if len(text) > MAX_BODY:
-        text = text[: MAX_BODY - 40] + "\n\n(cut to the size of an issue body)"
+        # Cut inside each section, at a line, never through its markers: the next run still
+        # finds every section and can remove it.
+        overhead = len(head) + sum(len(block(k, "")) for k in blocks)
+        share = max(0, (MAX_BODY - overhead) // max(1, len(blocks)) - len(CUT) - 1)
+        for k, v in blocks.items():
+            if len(v) > share:
+                kept = v[:share]
+                kept = kept[: kept.rfind("\n")] if "\n" in kept else ""
+                blocks[k] = f"{kept}\n{CUT}" if kept else CUT
+        text = head + "".join(block(k, v) for k, v in blocks.items())
     return text
 
 

@@ -6,6 +6,7 @@ import importlib.util
 import io
 import json
 import re
+import sys
 import zipfile
 from datetime import UTC, datetime
 from pathlib import Path
@@ -17,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[3]
 _spec = importlib.util.spec_from_file_location("release", ROOT / "scripts/release.py")
 assert _spec and _spec.loader
 release = importlib.util.module_from_spec(_spec)
+sys.modules["release"] = release  # dataclasses resolve types through sys.modules
 _spec.loader.exec_module(release)
 
 
@@ -109,7 +111,6 @@ def test_one_pattern_of_release_versions() -> None:
 # ADR 0021 D6: the release reads the mutation results that already exist. The GitHub API is
 # replaced by recorded answers; no test touches the network.
 
-
 SINCE = datetime(2026, 12, 1, tzinfo=UTC)
 CORE = "crates/fairmark-core/src/dcf.rs"
 CHECK = "Mutation%20testing%20%C2%B7%20changed%20lines%20of%20the%20core%20%2F%20Summary"
@@ -119,7 +120,8 @@ class RecordedApi:
     """GET answers by path; pages beyond those recorded are empty."""
 
     def __init__(self, answers: dict[str, Any], blobs: dict[str, bytes] | None = None) -> None:
-        self.answers, self.blobs, self.calls = answers, blobs or {}, []  # type: list[str]
+        self.answers, self.blobs = answers, blobs or {}
+        self.calls: list[str] = []
 
     def __call__(self, path: str) -> Any:
         self.calls.append(path)
@@ -136,7 +138,13 @@ class RecordedApi:
 
 
 def pull(number: int, merged: str | None, updated: str, sha: str) -> dict[str, Any]:
-    return {"number": number, "merged_at": merged, "updated_at": updated, "head": {"sha": sha}}
+    return {
+        "number": number,
+        "merged_at": merged,
+        "updated_at": updated,
+        "merge_commit_sha": None if merged is None else f"m{number}",
+        "head": {"sha": sha},
+    }
 
 
 PULLS = "repos/o/r/pulls?state=closed&base=main&sort=updated&direction=desc&per_page=100&page=1"
@@ -147,10 +155,10 @@ def files(number: int) -> str:
 
 
 def checks(sha: str) -> str:
-    return f"repos/o/r/commits/{sha}/check-runs?check_name={CHECK}&per_page=100"
+    return f"repos/o/r/commits/{sha}/check-runs?check_name={CHECK}&app_id=15368&per_page=100"
 
 
-def test_every_core_pull_request_merged_since_the_tag_needs_its_mutation_check() -> None:
+def test_every_core_pull_request_merged_after_the_tag_needs_its_mutation_check() -> None:
     api = RecordedApi(
         {
             PULLS: [
@@ -159,7 +167,9 @@ def test_every_core_pull_request_merged_since_the_tag_needs_its_mutation_check()
                 pull(12, "2026-12-08T10:00:00Z", "2026-12-08T10:00:00Z", "c" * 40),  # docs only
                 pull(13, None, "2026-12-07T10:00:00Z", "d" * 40),  # closed unmerged
                 pull(14, "2026-12-06T10:00:00Z", "2026-12-06T10:00:00Z", "e" * 40),  # core, none
-                pull(9, "2026-11-30T10:00:00Z", "2026-11-30T10:00:00Z", "f" * 40),  # before tag
+                # Merged after the tag commit time, but its merge commit is in the tag.
+                pull(15, "2026-12-05T10:00:00Z", "2026-12-05T10:00:00Z", "g" * 40),
+                pull(9, "2026-11-30T10:00:00Z", "2026-11-30T10:00:00Z", "f" * 40),  # before
             ],
             files(10): [{"filename": CORE}],
             files(11): [{"filename": "docs/x.md"}, {"filename": CORE}],
@@ -173,30 +183,62 @@ def test_every_core_pull_request_merged_since_the_tag_needs_its_mutation_check()
             checks("e" * 40): {"check_runs": []},
         }
     )
-    gaps, checked = release.pr_mutation_gaps(api, "o/r", SINCE)
+    gaps, checked = release.pr_mutation_gaps(api, "o/r", SINCE, lambda sha: sha == "m15")
     assert checked == 3
     assert gaps == [
         "#11 (bbbbbbb): no successful check (failure, cancelled)",
         "#14 (eeeeeee): no successful check (none)",
     ]
-    assert files(9) not in api.calls  # the listing stops at the tag
+    assert files(9) not in api.calls and files(15) not in api.calls
 
 
-def result_zip(label: str, unexplained: list[str], complete: bool = True) -> bytes:
+# ---- weekly slices
+
+SRC = "crates/fairmark-core/src/"
+
+
+@pytest.fixture(autouse=True)
+def core_tree(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The slices of these tests cover a.rs to d.rs of a source tree of their own."""
+    src = tmp_path / "src"
+    src.mkdir()
+    for name in "abcd":
+        (src / f"{name}.rs").write_text("", encoding="utf-8")
+    # The module that defined the Slice class of SLICES: another test file may have loaded a
+    # second copy of scripts/mutants.py under the same name since.
+    monkeypatch.setitem(type(SLICES[0]).paths.__globals__, "SRC", src)
+
+
+SLICES = [
+    release.load_script("mutants").Slice(name, (f"{name}.rs",)) for name in ("a", "b", "c", "d")
+]
+
+
+def result_json(label: str, unexplained: list[str], complete: bool = True, **extra: Any) -> dict:
     data = {
         "version": 1,
         "slice_index": 0,
         "slice_label": label,
+        "files": [f"crates/fairmark-core/src/{label}.rs"],
         "commit": "abc",
         "coverage_complete": complete,
         "baseline_ok": True,
         "counts": {},
         "unexplained": unexplained,
     }
+    data.update(extra)
+    return data
+
+
+def zipped(data: Any, name: str = "result.json") -> bytes:
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as z:
-        z.writestr("result.json", json.dumps(data))
+        z.writestr(name, data if isinstance(data, (str, bytes)) else json.dumps(data))
     return buf.getvalue()
+
+
+def result_zip(label: str, unexplained: list[str], complete: bool = True) -> bytes:
+    return zipped(result_json(label, unexplained, complete))
 
 
 RUNS = (
@@ -209,6 +251,7 @@ def weekly_run(run_id: int, created: str, event: str = "schedule", title: str = 
         "id": run_id,
         "created_at": created,
         "event": event,
+        "head_sha": f"h{run_id}",
         "display_title": title or "Mutation testing",
         "html_url": f"https://github.com/o/r/actions/runs/{run_id}",
     }
@@ -226,13 +269,17 @@ def zip_path(art_id: int) -> str:
     return f"repos/o/r/actions/artifacts/{art_id}/zip"
 
 
-SLICES = ["a", "b", "c", "d"]
-
-
-def weekly(answers: dict[str, Any], blobs: dict[str, bytes]) -> list[str]:
+def weekly(
+    answers: dict[str, Any],
+    blobs: dict[str, bytes],
+    rotation: dict[str, list[Any]] | None = None,
+) -> Any:
     api = RecordedApi(answers, blobs)
-    found: list[str] = release.weekly_mutation_gaps(api, api.download, "o/r", SINCE, SLICES)
-    return found
+
+    def rotation_at(sha: str) -> list[Any]:
+        return (rotation or {}).get(sha, SLICES)
+
+    return release.weekly_mutation_gaps(api, api.download, "o/r", SINCE, SLICES, rotation_at)
 
 
 def test_a_slice_with_survivors_blocks_the_release_until_a_later_clean_run() -> None:
@@ -258,15 +305,26 @@ def test_a_slice_with_survivors_blocks_the_release_until_a_later_clean_run() -> 
         zip_path(20): result_zip("a", [survivor]),
     }
     # Slice a: the survivor of run 2 is superseded by the clean re-run 4. Slice b: incomplete.
-    assert weekly(answers, blobs) == [
+    report = weekly(answers, blobs)
+    assert (report.runs, report.slices) == (3, 2)
+    assert report.problems == [
         "slice 'b': coverage incomplete or baseline failed in "
         "https://github.com/o/r/actions/runs/3 (2026-12-14): re-run the slice"
     ]
     blobs[zip_path(40)] = result_zip("a", [survivor])
     blobs[zip_path(30)] = result_zip("b", [])
-    assert weekly(answers, blobs) == [
+    assert weekly(answers, blobs).problems == [
         "slice 'a': 1 unexplained missed mutant(s) in https://github.com/o/r/actions/runs/4 "
         f"(2026-12-15): {survivor}; fix them, then re-run the slice"
+    ]
+
+
+def test_no_weekly_run_since_the_tag_is_a_failure() -> None:
+    report = weekly({RUNS: {"workflow_runs": [weekly_run(1, "2026-11-30T01:41:00Z")]}}, {})
+    assert (report.runs, report.slices) == (0, 0)
+    assert report.problems == [
+        "no weekly run of Mutation testing on main since the tag: run the workflow (input "
+        "slice) before the release"
     ]
 
 
@@ -283,59 +341,129 @@ def test_a_run_without_its_result_fails_unless_a_newer_result_of_its_slice_exist
         artifacts(2): artifact(20, expired=True),
     }
     blobs = {zip_path(30): result_zip("d", [])}
-    assert weekly(answers, blobs) == [
-        "slice 'c': https://github.com/o/r/actions/runs/2 (2026-12-07) has no result (artifact "
-        "expired or never written): re-run slice 2 (workflow Mutation testing, input slice)"
+    assert weekly(answers, blobs).problems == [
+        "slice 'c': https://github.com/o/r/actions/runs/2 (2026-12-07) has no readable result "
+        "(artifact expired or never written): re-run slice 2 (workflow Mutation testing, input "
+        "slice)"
     ]
     # A newer result of slice c (a manual re-run) supersedes the run without a result.
     blobs[zip_path(30)] = result_zip("c", [])
-    assert weekly(answers, blobs) == []
+    assert weekly(answers, blobs).problems == []
 
 
-def test_a_manual_run_without_a_slice_in_its_title_is_reported() -> None:
+def test_a_run_without_a_result_is_attributed_with_the_rotation_of_its_commit() -> None:
+    """The rotation had 3 slices when run 2 ran: week 2970 mod 3 = 0 is slice "a" there, not
+    "c" as the current rotation of 4 would say."""
     answers: dict[str, Any] = {
-        RUNS: {"workflow_runs": [weekly_run(5, "2026-12-14T01:41:00Z", "workflow_dispatch")]},
-        artifacts(5): {"artifacts": []},
+        RUNS: {"workflow_runs": [weekly_run(2, "2026-12-07T01:41:00Z")]},
+        artifacts(2): {"artifacts": []},
     }
-    found = weekly(answers, {})
-    # A manual run without an index tests the slice of its week (2971 mod 4 = 3), as a
-    # scheduled one.
-    assert found == [
-        "slice 'd': https://github.com/o/r/actions/runs/5 (2026-12-14) has no result (artifact "
-        "expired or never written): re-run slice 3 (workflow Mutation testing, input slice)"
+    problems = weekly(answers, {}, rotation={"h2": SLICES[:3]}).problems
+    assert problems == [
+        "slice 'a': https://github.com/o/r/actions/runs/2 (2026-12-07) has no readable result "
+        "(artifact expired or never written): re-run slice 0 (workflow Mutation testing, input "
+        "slice)"
     ]
 
 
-def test_a_manual_run_of_one_slice_is_attributed_by_its_run_name() -> None:
-    title = "Mutation testing · slice 1"
+@pytest.mark.parametrize("title", ["Mutation testing · slice 1", "Mutation testing · slice  1 "])
+def test_a_manual_run_of_one_slice_is_attributed_by_its_run_name(title: str) -> None:
     answers: dict[str, Any] = {
         RUNS: {
             "workflow_runs": [weekly_run(6, "2026-12-14T01:41:00Z", "workflow_dispatch", title)]
         },
         artifacts(6): artifact(60, expired=True),
     }
-    assert weekly(answers, {}) == [
-        "slice 'b': https://github.com/o/r/actions/runs/6 (2026-12-14) has no result (artifact "
-        "expired or never written): re-run slice 1 (workflow Mutation testing, input slice)"
+    assert weekly(answers, {}).problems == [
+        "slice 'b': https://github.com/o/r/actions/runs/6 (2026-12-14) has no readable result "
+        "(artifact expired or never written): re-run slice 1 (workflow Mutation testing, input "
+        "slice)"
     ]
 
 
-def test_a_result_of_another_version_is_refused() -> None:
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w") as z:
-        z.writestr("result.json", json.dumps({"version": 2}))
-    answers = {
+def test_a_slice_no_longer_in_the_rotation_is_reported_never_dropped() -> None:
+    survivor = "crates/fairmark-core/src/a.rs:1: replace + with - in f"
+    old = result_json("a (part 1 of 3)", [survivor], files=[f"{SRC}a.rs"])
+    answers: dict[str, Any] = {
+        RUNS: {
+            "workflow_runs": [
+                weekly_run(3, "2026-12-14T01:41:00Z"),
+                weekly_run(2, "2026-12-07T01:41:00Z"),
+            ]
+        },
+        artifacts(3): artifact(30),
+        artifacts(2): artifact(20),
+    }
+    blobs = {zip_path(30): result_zip("d", []), zip_path(20): zipped(old)}
+    report = weekly(answers, blobs)
+    assert report.problems == [
+        "slice 'a (part 1 of 3)' is no longer in the rotation and its latest run "
+        "https://github.com/o/r/actions/runs/2 (2026-12-07) is not clean: re-run the slices that "
+        "now cover its files: 'a'"
+    ]
+    # A clean newer run of every slice that now covers its files supersedes it.
+    blobs[zip_path(30)] = result_zip("a", [])
+    report = weekly(answers, blobs)
+    assert report.problems == []
+    assert report.notes == [
+        "slice 'a (part 1 of 3)' is no longer in the rotation; superseded by newer clean runs"
+    ]
+    # A clean result of a slice no longer in the rotation is reported, not counted as a problem.
+    blobs[zip_path(20)] = zipped(result_json("a (part 1 of 3)", [], files=[f"{SRC}a.rs"]))
+    assert weekly(answers, blobs).notes == [
+        "slice 'a (part 1 of 3)' is no longer in the rotation; its latest run is clean"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("blob", "reason"),
+    [
+        (b"not a zip", "not a zip archive"),
+        (zipped({}, name="other.json"), "no result.json in the artifact"),
+        (zipped("{"), "malformed JSON"),
+        (zipped([]), "not a JSON object"),
+        (zipped({"version": 2}), "version 2, expected 1"),
+        (zipped({"version": 1}), "missing keys"),
+        (zipped(result_json("a", [], coverage_complete="yes")), "coverage_complete must be"),
+        (zipped(result_json("", [])), "slice_label must be a non-empty string"),
+        (zipped(" " * (1024 * 1024 + 1)), "larger than 1048576 bytes"),
+    ],
+)
+def test_an_unreadable_result_is_a_problem_with_its_reason(blob: bytes, reason: str) -> None:
+    with pytest.raises(release.ResultError, match=reason):
+        release.read_result(blob)
+    answers: dict[str, Any] = {
         RUNS: {"workflow_runs": [weekly_run(3, "2026-12-14T01:41:00Z")]},
         artifacts(3): artifact(30),
     }
-    found = weekly(answers, {zip_path(30): buf.getvalue()})
-    assert found == [
-        "https://github.com/o/r/actions/runs/3 (2026-12-14): result file of version 2, "
-        "expected 1 (scripts/mutants.py)"
-    ]
+    problems = weekly(answers, {zip_path(30): blob}).problems
+    assert len(problems) == 1 and reason in problems[0] and "slice 'd'" in problems[0]
+
+
+def test_every_failure_of_the_mutation_checks_is_recorded_and_the_others_still_run(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(release, "tag_time", lambda tag: SINCE)
+    results: list[tuple[bool, str]] = []
+
+    def api(path: str) -> Any:
+        return None  # an empty answer
+
+    release.mutation_checks("0.1.0", lambda ok, text: results.append((ok, text)), api=api,
+                            download=lambda path: b"", rotation_at=lambda sha: SLICES,
+                            current=SLICES)  # fmt: skip
+    assert [ok for ok, _ in results] == [False, False]
+    assert "could not be checked" in results[0][1] and "TypeError" in results[0][1]
+    assert "could not be checked" in results[1][1]
 
 
 def test_the_slice_of_a_week_matches_the_rotation_of_mutants_py() -> None:
     mutants = release.load_script("mutants")
     day = datetime(2026, 12, 7, tzinfo=UTC)
     assert release.week_slice(day, len(SLICES)) == mutants.week_number(day.date()) % len(SLICES)
+
+
+def test_the_rotation_of_a_commit_is_read_from_git() -> None:
+    mutants = release.load_script("mutants")
+    at_head = [s.label for s in release.rotation_at_commit("HEAD")]
+    assert at_head == [s.label for s in mutants.load_slices()]

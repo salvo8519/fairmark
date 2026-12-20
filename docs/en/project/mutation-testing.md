@@ -50,14 +50,17 @@ changes the core pays two runs: when it is marked ready, and after the round of 
 
 The required check is the job *Mutation testing · gate*, never the mutation job itself. When a
 job that calls a reusable workflow is skipped (a draft), its inner jobs are never created, so a
-ruleset that required them would wait forever. The gate always runs on pull requests
-(`python3 scripts/mutants.py gate`):
+ruleset that required them would wait forever. The gate runs on every pull request run that is
+not cancelled, and it is fail-closed: green means only that mutation testing succeeded on this
+commit, which includes a ready pull request that changes no core file. Its script is inline bash
+in `ci.yml`, with no checkout, so no file of the pull request runs in it:
 
 | Pull request | Mutation job | Gate |
 | --- | --- | --- |
-| Draft | Skipped | Success: a draft cannot be merged; marking it ready starts a new run whose gate replaces this result |
+| Draft | Skipped | Fails: "Draft: mark ready to run mutation testing." The expected state of a draft |
 | Ready, the core not changed | Succeeds in seconds (nothing to mutate) | Success |
-| Ready, the core changed | Succeeds, fails or is cancelled | Success only when the mutation job succeeded |
+| Ready, the core changed | Succeeds or fails | Success only when the mutation job succeeded |
+| Any, run cancelled (a newer push) | Cancelled | Publishes nothing; the newer run decides |
 
 Agents keep a pull request in draft while they iterate, so intermediate pushes cost no
 mutation run; `uv run just mutants-diff` stays available locally for a small diff.
@@ -325,7 +328,7 @@ next pull request on that module.
 more `mutants.out` directories (shards are merged) and the list of missed mutants with file,
 line and function. `--gate` exits 1 when a missed mutant is not recorded as equivalent;
 `--stale-in <files>` reports stale equivalent entries of those files. `--json <file>` also
-writes the result of the run: slice index and label, commit, counts per outcome, the missed
+writes the result of the run: slice index, label and files, commit, counts per outcome, the missed
 mutants not recorded as equivalent, and whether coverage was complete. The summary of a weekly
 run uploads it as the artifact `mutants-result` (90 days, the longest retention of a public
 repository). `coverage` (one shard) and `completeness` (a whole run) report the mutants a run did
@@ -337,15 +340,26 @@ whose latest run left missed mutants not recorded as equivalent or did not test 
 clean run of the slice removes its section, and the issue is closed when no section is left. It
 is the tracking list for agents; `release.py ready` reads the results themselves:
 
-- every pull request merged since the last tag that changed `crates/fairmark-core/src` has a
-  successful *Mutation testing · changed lines of the core / Summary* check on its head commit;
-- for every slice, the latest run since the last tag is complete and has no missed mutant
-  that is not recorded as equivalent. After a fix, re-run the slice by hand (workflow
-  *Mutation testing*, input `slice`; the run is named `Mutation testing · slice N`): that run
-  then decides. A run whose result artifact expired, or was never written (runs before
-  ADR 0021, a failed plan), is attributed to its slice (the index in its name, otherwise the
-  slice of its week in the current rotation) and fails the release until a newer run of that
-  slice has a result.
+- every pull request whose merge commit is not in the last tag (`git merge-base
+  --is-ancestor`) and that changed `crates/fairmark-core/src` has a successful *Mutation
+  testing · changed lines of the core / Summary* check, created by GitHub Actions, on its head
+  commit;
+- for every slice, the latest run on `main` since the last tag is complete and has no missed
+  mutant that is not recorded as equivalent. The line reports how many runs and slices it read;
+  no run since the tag fails. After a fix, re-run the slice by hand (workflow *Mutation
+  testing*, input `slice`; the run is named `Mutation testing · slice N`): that run then decides.
+  Results are attributed by their slice label. A run whose result artifact expired, was never
+  written (runs before ADR 0021, a failed plan) or cannot be read is attributed with the rotation
+  of `budget.toml` at the commit it tested (the index in its name, otherwise the slice of its
+  week), so a change of the rotation after the tag does not move it; it fails the release until a
+  newer run of that slice has a result. A slice that is no longer in the rotation is reported,
+  never dropped: when its latest run is not clean, it fails until every slice that now covers its
+  files (`files` in the result) has a newer clean run.
+
+Every failure of these checks (an empty or malformed API answer, a corrupt archive, a missing
+or malformed `result.json`, one larger than 1 MiB, a missing key, a bad date) is reported as a
+failing check with its reason, and the other checks still print.
+
 For each mutant, `mutants.out/diff/` holds the change and `mutants.out/log/` the build and
 test output.
 
@@ -356,6 +370,8 @@ every action to a commit. The summary job also has `actions: read`, to read the 
 of its own run. The only write permission is `issues: write`, on the report job of the weekly
 workflow on `main`: it opens, updates or closes the *Weekly mutation testing report* after a
 scheduled run and the *Mutation survivors on main* issue after every run on `main`, with the
-standard library only and the result file of its own run. The gate job reads two values of the
-event and runs one standard-library script from a sparse checkout. The pull-request job runs the tests of the pull request, as the
+standard library only and the result file of its own run. The gate job has no checkout: it
+reads two values of the event in an inline script. Keep "Require approval for fork pull request
+workflows" enabled in the repository settings: the mutation job runs the tests of the pull
+request. The pull-request job runs the tests of the pull request, as the
 *Rust* job already does, with no more privileges than it.

@@ -53,6 +53,7 @@ jobs:
       stale-in: ${{ steps.select.outputs.stale_in }}
       slice-index: ${{ steps.select.outputs.index }}
       slice-label: ${{ steps.select.outputs.label }}
+      slice-files: ${{ steps.select.outputs.files }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -289,6 +290,7 @@ jobs:
           STALE_IN: ${{ needs.plan.outputs.stale-in }}
           SLICE_INDEX: ${{ needs.plan.outputs.slice-index }}
           SLICE_LABEL: ${{ needs.plan.outputs.slice-label }}
+          SLICE_FILES: ${{ needs.plan.outputs.slice-files }}
           COMMIT: ${{ github.sha }}
           COMPLETENESS: ${{ steps.completeness.outcome }}
           SHARDS: ${{ needs.plan.outputs.shards }}
@@ -312,6 +314,8 @@ jobs:
           args+=(--json result.json --commit "$COMMIT" --coverage "$coverage")
           if [ -n "$SLICE_INDEX" ]; then
             args+=(--slice-index "$SLICE_INDEX" --slice-label "$SLICE_LABEL")
+            # shellcheck disable=SC2206
+            args+=(--slice-files $SLICE_FILES)
           fi
           # shellcheck disable=SC2086
           python3 scripts/mutants.py summary ${dirs:-shards} "${args[@]}" \

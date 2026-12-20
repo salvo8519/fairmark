@@ -1,6 +1,8 @@
 # ADR 0021 — Mutation testing once per ready pull request, with no manual budget decisions
 
-Status: accepted · 2026-12-20 (approved by the maintainer on 2026-12-20; issue #504)
+Status: accepted · 2026-12-20 (approved by the maintainer on 2026-12-20; issue #504).
+Amended 2026-12-20 by the security review of the implementation pull request (#505): the gate
+is fail-closed (D2).
 
 ## Context
 
@@ -56,13 +58,17 @@ it: defects that matter live in method logic as much as in shared code.
   concurrency group is needed.
 - **The required check is a gate job, never the reusable workflow.** When a caller job of a
   reusable workflow is skipped, its inner jobs (`... / Summary`) are never created, so a
-  ruleset that requires them waits forever. A new job in `ci.yml` always runs and is the one
-  required check:
+  ruleset that requires them waits forever. A new job in `ci.yml` runs on every pull request
+  run that is not cancelled and is the one required check. It is fail-closed: a green gate means
+  only "mutation testing succeeded on this commit", which includes "this ready pull request
+  changes no core file" (the run succeeds with nothing to mutate). A draft fails; a cancelled
+  run publishes nothing (`!cancelled()`, not `always()`). The script is inline bash with no
+  checkout, so no file of the pull request runs in the gate:
 
   ```yaml
   mutants-gate:
     name: Mutation testing · gate
-    if: always() && github.event_name == 'pull_request'
+    if: "!cancelled() && github.event_name == 'pull_request'"
     needs: mutants-diff
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -71,15 +77,22 @@ it: defects that matter live in method logic as much as in shared code.
           DRAFT: ${{ github.event.pull_request.draft }}
           RESULT: ${{ needs.mutants-diff.result }}
         run: |
-          if [ "$DRAFT" = true ]; then
-            echo "Draft: mutation testing runs when the pull request is marked ready."; exit 0
+          if [ "$DRAFT" != false ]; then
+            echo "Draft: mark ready to run mutation testing." >&2
+            exit 1
           fi
-          [ "$RESULT" = success ] || { echo "Mutation testing: $RESULT." >&2; exit 1; }
+          if [ "$RESULT" != success ]; then
+            echo "Mutation testing: ${RESULT:-no result}." >&2
+            exit 1
+          fi
+          echo "Mutation testing: success."
   ```
 
-  A draft cannot be merged, so success on a draft opens nothing. Marking it ready creates a new
-  run whose queued gate supersedes the draft result on the same commit. A pull request that does
-  not touch the core passes in seconds, as today (the plan finds nothing to mutate).
+  The first version of this decision reported success on drafts, reasoning that a draft cannot
+  be merged. The security review rejected it: a green required check on a commit must never
+  stand for a mutation run that did not happen, whatever the draft state is later. A draft
+  therefore shows a failed gate until it is marked ready; that is the expected signal, not a
+  defect. A pull request that does not touch the core passes in seconds once ready.
 - The maintainer adds *Mutation testing · gate* to the required checks of the ruleset "Protect
   main". This also closes the "not yet a required check" state of `mutation-testing.md`.
 
@@ -205,8 +218,8 @@ artifacts, not the issue.
   two runs: when marked ready, and after the round of fixes.
 + No budget decision by the maintainer per pull request; only a pull request above 848 mutants
   is split.
-+ Mutation testing becomes a required check, with no deadlock on drafts or on pull requests
-  that do not touch the core.
++ Mutation testing becomes a required check, with no deadlock on pull requests that do not
+  touch the core; a green gate always stands for a run that happened.
 + Survivors are fixed in the round where the change is understood, together with the review
   findings: one round, not two loops.
 + The release reads results already produced; no long run before a release.
@@ -215,6 +228,7 @@ artifacts, not the issue.
   run (30 to 70 minutes of wall time).
 − A marked-ready pull request with a change outside the core still waits for the gate, which
   passes in seconds.
+− A draft shows a failed gate until it is marked ready.
 − Up to 16 runners per core pull request: two such pull requests at once queue each other and
   the other repositories of the account.
 − Each equivalent entry still needs a maintainer login; text mutants of labels stay in triage.
@@ -274,7 +288,7 @@ No principle changes. One project rule changes: the pull request budget procedur
 | Risk | Mitigation |
 | --- | --- |
 | A test gap is found after the pull request is marked ready, not while iterating | One fix round with the review findings; `just mutants-diff` locally for small diffs |
-| Draft race: the success of a draft gate is visible for seconds after marking ready | Drafts cannot be merged; the new run queues its gate at once; the implementation PR verifies it on a test pull request |
+| A green gate that stands for no mutation run (a draft, a skipped or cancelled job) | Fail-closed gate: a draft fails, any result other than success fails, a cancelled run publishes nothing; verified live on the implementation pull request (#505) |
 | Concurrency shared with other repositories | 16 of 20; queuing adds time only; the plan reports the shard count |
 | Equivalents accumulate | One entry per mutant, maintainer login, stale entries reported weekly (unchanged) |
 | Release blocked by weekly survivors found late in a cycle | They are tracked in the survivors issue as they appear; re-running one slice costs at most 4 shards and no tokens |

@@ -27,9 +27,6 @@ run or shard. This script reads their `outcomes.json` files and:
         the shards of a run: their number from the mutants listed in FILE (`cargo mutants
         --list`) and the time budget, and the `--shard` argument of each; a pull request takes
         `long_run_minutes` shards when `run_minutes` shards would exceed `max_shards`
-    python scripts/mutants.py gate --draft true|false --result RESULT
-        the required check of a pull request (job "Mutation testing · gate" of ci.yml): success
-        on a draft, otherwise success only when the mutation run succeeded
     python scripts/mutants.py coverage EXPECTED DIR --exit-status N --run-minutes M
         one shard: exit 1 with "mutation coverage incomplete" and the untested mutants when DIR
         has no outcome for a mutant listed in EXPECTED
@@ -115,8 +112,8 @@ def maintainers(path: Path | None = None) -> set[str]:
     path = path or CODEOWNERS
     out: set[str] = set()
     for line in path.read_text(encoding="utf-8").splitlines():
-        line = line.split("#", 1)[0].split()
-        for owner in line[1:]:
+        fields = line.split("#", 1)[0].split()
+        for owner in fields[1:]:
             login = owner.removeprefix("@")
             if owner.startswith("@") and GITHUB_LOGIN.match(login):
                 out.add(login)
@@ -361,6 +358,7 @@ def write_result(
         "version": RESULT_VERSION,
         "slice_index": args.slice_index,
         "slice_label": args.slice_label,
+        "files": list(args.slice_files or []),
         "commit": args.commit,
         "coverage_complete": args.coverage == "complete",
         "baseline_ok": baseline_ok,
@@ -544,8 +542,14 @@ def shard_plan(mutants: int, budget: Budget) -> tuple[Budget, int] | None:
 
 def load_slices(path: Path | None = None) -> list[Slice]:
     """The slices of the rotation, in order, with their parts expanded."""
+    return slices_from(read_budget_file(path))
+
+
+def slices_from(data: dict[str, Any]) -> list[Slice]:
+    """The slices of a parsed budget file (also an earlier version of it, read from git by
+    `scripts/release.py`), in order, with their parts expanded."""
     out = []
-    for raw in read_budget_file(path).get("slice", []):
+    for raw in data.get("slice", []):
         parts = int(raw.get("parts", 1))
         for part in range(1, parts + 1):
             out.append(Slice(str(raw["name"]), tuple(raw["files"]), part, parts))
@@ -1007,20 +1011,6 @@ def completeness(args: argparse.Namespace) -> int:
     return 1 if sections else 0
 
 
-def gate(args: argparse.Namespace) -> int:
-    """The required check of a pull request (ADR 0021 D2). A draft passes: it cannot be merged,
-    and marking it ready starts a new run whose gate replaces this result. A ready pull request
-    passes only when the mutation run succeeded; skipped, cancelled or failed fail it."""
-    if args.draft == "true":
-        print("Draft: mutation testing runs when the pull request is marked ready.")
-        return 0
-    if args.result == "success":
-        print("Mutation testing: success.")
-        return 0
-    print(f"Mutation testing: {args.result or 'no result'}.", file=sys.stderr)
-    return 1
-
-
 def check_exclusions(_: argparse.Namespace) -> int:
     entries, problems = load_exclusions()
     if problems:
@@ -1053,6 +1043,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--json", help="also write the result of the run to this file (ADR 0021)")
     s.add_argument("--slice-index", type=int, help="--json: the index of the weekly slice")
     s.add_argument("--slice-label", default="", help="--json: the label of the weekly slice")
+    s.add_argument("--slice-files", nargs="*", help="--json: the source files of the slice")
     s.add_argument("--commit", default="", help="--json: the commit tested")
     s.add_argument(
         "--coverage",
@@ -1084,11 +1075,6 @@ def main(argv: list[str] | None = None) -> int:
     pl.add_argument("--github-output", help="also append the values to this file")
     pl.add_argument("--shards-file", help="write one line per shard: index and --shard argument")
     pl.set_defaults(func=plan)
-    gt = sub.add_parser("gate", help="the required mutation check of a pull request")
-    gt.add_argument("--draft", choices=("true", "false"), required=True)
-    gt.add_argument("--result", default="", help="result of the job mutants-diff")
-    gt.set_defaults(func=gate)
-
     fj = sub.add_parser("failed-jobs", help="ids of the shard jobs of a run that did not succeed")
     fj.add_argument("jobs", help="the jobs of the run (GitHub REST API)")
     fj.set_defaults(func=failed_jobs)

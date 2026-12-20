@@ -17,7 +17,7 @@ reviews. For each pull request also read, with `gh api`:
 | Check | How |
 | --- | --- |
 | Conventions | `python scripts/conventions.py pr --title ... --branch ... --body ... --label ...` |
-| CI | all check runs green; name the failing jobs. A draft that changes the core has not run mutation testing yet (*Mutation testing · gate* passes on drafts): it is not mergeable until marked ready and green (ADR 0021) |
+| CI | all check runs green; name the failing jobs. A draft shows a failed *Mutation testing · gate* by design ("mark ready"): report it as not yet ready, not as a defect; the gate turns green only after the mutation run of a ready pull request succeeds (ADR 0021) |
 | Up to date | `mergeable_state` is not `behind` or `dirty` (conflicts) |
 | Linked issue | the issue exists, is open, is in the current milestone or sprint |
 | Spec | method changes cite an `Approved` spec (`specs/NNNN-*/spec.md`) |

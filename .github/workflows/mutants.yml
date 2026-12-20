@@ -17,7 +17,9 @@ name: Mutation testing
 # docs/en/project/mutation-testing.md.
 # A manual run of one slice names it: `scripts/release.py ready` attributes a run whose result
 # artifact expired to its slice by this name (ADR 0021).
-run-name: Mutation testing${{ inputs.slice != '' && format(' · slice {0}', inputs.slice) || '' }}
+# fromJSON reads the index as a number: surrounding spaces are dropped, and an index that is
+# not a number stops the run before it starts.
+run-name: Mutation testing${{ inputs.slice != '' && format(' · slice {0}', fromJSON(inputs.slice)) || '' }}
 on:
   schedule:
     - cron: "41 1 * * 0"   # Sunday 01:41 UTC, outside the weekly maintenance run

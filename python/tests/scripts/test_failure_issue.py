@@ -457,3 +457,21 @@ def test_main_reads_the_result_file(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     args = ["survivors", "--repo", "o/r", "--label", "maintenance", "--result", str(path)]
     assert failure_issue.main([*args, "--run-url", f"{RUN}1"]) == 0
     assert "x.rs:1: replace a in f" in open_issues(gh)[0]["body"]
+
+
+def test_a_long_survivors_body_is_cut_inside_each_section_never_at_its_markers() -> None:
+    gh = FakeGh()
+    many = [
+        f"crates/fairmark-core/src/x.rs:{i}: replace + with - in f{'x' * 60}" for i in range(900)
+    ]
+    for n in range(3):
+        survivors(gh, slice_result(f"slice{n}", n, many), 10 + n)
+    body = gh.issues[1]["body"]
+    assert len(body) <= failure_issue.MAX_BODY
+    starts = re.findall(r"<!-- slice: (.+?) -->", body)
+    assert starts == ["slice0", "slice1", "slice2"]
+    assert body.count("<!-- end slice -->") == 3
+    assert body.count("(cut to fit the issue body)") == 3
+    # The sections still parse: a clean run of one slice removes only its own section.
+    assert survivors(gh, slice_result("slice1", 1, []), 20) == "updated #1"
+    assert re.findall(r"<!-- slice: (.+?) -->", gh.issues[1]["body"]) == ["slice0", "slice2"]
