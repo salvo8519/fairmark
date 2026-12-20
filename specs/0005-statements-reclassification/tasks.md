@@ -265,8 +265,8 @@ own done condition holds and `just lint` and `just check-generated` pass, and th
   `changes/it/`; Italian edition of the pages of T56 by `translator`; `uv run just i18n` clean
 
 ### Verification
-- [ ] T58 `uv run just check` green; one `code-reviewer` pass on the whole branch, every finding
+- [x] T58 `uv run just check` green; one `code-reviewer` pass on the whole branch, every finding
   fixed. No `numerical-auditor`: no computed value of an existing input changes (R34), proven by
   the regression test of T49; if it fails, stop and take the numerical-change path. Every AC15
   to AC26 ticked in spec.md; tier and this reasoning stated in the pull request
-- [ ] T59 Roadmap: #245, #251 and #267 done after the merge; `python scripts/roadmap.py render`
+- [x] T59 Roadmap: #245, #251 and #267 done after the merge; `python scripts/roadmap.py render`
