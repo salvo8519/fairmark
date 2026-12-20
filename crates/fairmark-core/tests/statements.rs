@@ -2725,3 +2725,89 @@ fn an_entry_without_its_line_is_sourced_at_the_remainder() {
         "/years/0/statutory/balance_sheet/payables"
     );
 }
+
+/// Mutation triage of PR #497: an adjustment above what remains of a source other than C.III
+/// names that source only, also in a year that gives hedging derivative assets; C.III without
+/// that input names C.III only (R10, R36).
+#[test]
+fn only_c_iii_with_hedging_names_the_hedging_input() {
+    let bs = "/years/0/statutory/balance_sheet";
+    let mut input =
+        golden_input("error-non-operating-asset-above-current-financial-assets-less-hedging");
+    input["adjustments"] = json!([{"kind": "operating_cash", "label": "Cash for operations",
+        "reason": "Stated in the notes", "date": "2024-12-31", "amount": "250000"}]);
+    let e = serde_json::to_value(err(&input).to_report()).unwrap();
+    assert_eq!(
+        e["pointers"],
+        json!(["/adjustments/0/amount", format!("{bs}/cash")]),
+        "{e}"
+    );
+    let mut input =
+        golden_input("error-non-operating-asset-above-current-financial-assets-less-hedging");
+    input["years"][0]["statutory"]["balance_sheet"]
+        .as_object_mut()
+        .unwrap()
+        .remove("hedging_derivative_assets_within_current_financial_assets");
+    input["adjustments"][0]["amount"] = json!("70000");
+    let e = serde_json::to_value(err(&input).to_report()).unwrap();
+    assert_eq!(
+        e["pointers"],
+        json!([
+            "/adjustments/0/amount",
+            format!("{bs}/current_financial_assets")
+        ]),
+        "{e}"
+    );
+}
+
+/// Mutation triage of PR #497: an element of the list of views of another type than null is a
+/// plain wrong type, without the fix for a null element (SPEC-0014 R4).
+#[test]
+fn a_view_of_another_type_is_not_reported_as_a_null_element() {
+    let mut input = golden_input("esma-view");
+    input["net_financial_position_views"] = json!([5]);
+    let e = serde_json::to_value(err(&input).to_report()).unwrap();
+    assert_eq!(e["code"], "FM-E001", "{e}");
+    assert!(
+        !e["fix"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("null element"),
+        "{e}"
+    );
+}
+
+/// Mutation triage of PR #497: the placement of an item other than a loan states that
+/// Guideline 39 does not address it, for `financial_debt` and for K alike (R30, R33); the
+/// terms of a line name each placed amount with its pointer.
+#[test]
+fn the_basis_of_a_placement_follows_the_item() {
+    for (case, text) in [
+        (
+            "esma-view-accrued-interest-financial-debt",
+            "ESMA placement of accrued interest declared by the analyst: `financial_debt`; not \
+             addressed by Guideline 39; placement declared by the analyst",
+        ),
+        (
+            "esma-view-tax-instalments-in-k",
+            "ESMA placement of tax instalments declared by the analyst: \
+             `non_current_trade_and_other_payables`; not addressed by Guideline 39; placement \
+             declared by the analyst",
+        ),
+    ] {
+        let conv = conventions(&run(&golden_input(case)));
+        assert!(conv.contains(text), "{case}: {conv}");
+    }
+    let out = run(&golden_input("esma-view-shareholder-loans-financial-debt"));
+    let formula = step(&out, "ESMA line G, current_financial_indebtedness (2024)")["formula"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(
+        formula.contains(
+            "Shareholder loans (D), current part \
+             `/years/0/statutory/balance_sheet/payables/shareholder_loans`"
+        ),
+        "{formula}"
+    );
+}
