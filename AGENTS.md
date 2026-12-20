@@ -239,7 +239,7 @@ of its changed lines, checked by the required job *Mutation testing · gate* (AD
   an independent source, or one entry in `tests/mutants/equivalent.toml` with a one-line reason,
   approved by the maintainer in the pull request. The run of that push is the check of the
   round. A small pull request that changes the core follows the same rule; the orchestrator
-  triages. A run above 848 mutants fails at the plan: split the pull request (there is no budget
+  triages. A run above 608 mutants fails at the plan: split the pull request (there is no budget
   raise).
 - **Scheduled audit.** The `numerical-auditor` audits `main` once a week and at the end of every
   milestone: all golden cases against an independent reference, plus a seeded random sample.

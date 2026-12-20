@@ -7,6 +7,7 @@ import io
 import json
 import re
 import sys
+import tomllib
 import zipfile
 from datetime import UTC, datetime
 from pathlib import Path
@@ -464,6 +465,9 @@ def test_the_slice_of_a_week_matches_the_rotation_of_mutants_py() -> None:
 
 
 def test_the_rotation_of_a_commit_is_read_from_git() -> None:
+    """The slices of budget.toml as committed at a commit, not as in the working tree."""
     mutants = release.load_script("mutants")
-    at_head = [s.label for s in release.rotation_at_commit("HEAD")]
-    assert at_head == [s.label for s in mutants.load_slices()]
+    committed = release.git("show", "HEAD:tests/mutants/budget.toml", cwd=release.ROOT)
+    want = [s.label for s in mutants.slices_from(tomllib.loads(committed))]
+    assert [s.label for s in release.rotation_at_commit("HEAD")] == want
+    assert want

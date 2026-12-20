@@ -2,7 +2,8 @@
 
 Status: accepted · 2026-12-20 (approved by the maintainer on 2026-12-20; issue #504).
 Amended 2026-12-20 by the security review of the implementation pull request (#505): the gate
-is fail-closed (D2).
+is fail-closed (D2). Amended 2026-12-20 in #505: the plan keeps a headroom for slow runners
+(D3); the capacities below are the ones after that amendment.
 
 ## Context
 
@@ -102,21 +103,28 @@ it: defects that matter live in method logic as much as in shared code.
 
 ```toml
 [pr]
-run_minutes = 30        # first choice: 25 mutants a shard
-long_run_minutes = 60   # used when 30-minute shards would exceed max_shards: 53 a shard
+run_minutes = 30        # first choice: 18 mutants a shard
+long_run_minutes = 60   # used when 30-minute shards would exceed max_shards: 38 a shard
 max_shards = 16
 ```
 
 `mutants.py plan --kind pr` takes `run_minutes`; when the shards would exceed `max_shards` it
-takes `long_run_minutes`; it fails only when 16 shards of 60 minutes (848 mutants) do not
-suffice, with "split the pull request". The message that asks the maintainer to raise the
+takes `long_run_minutes`; it fails only when 16 shards of 60 minutes (608 mutants) do not
+suffice, with "split the pull request".
+
+Headroom (amendment): a shard is filled to `seconds_per_mutant` raised by `headroom_percent`
+(35) of `[estimate]`, with `baseline_minutes` 3. As first written, shards were filled to the
+mean (25 and 53 mutants, 848 at most); on #496 and #497, 6 of 18 shards ran on slow runners
+(75 s to 83 s a mutant, baselines up to 164 s) and left 18 mutants untested. The weekly slices
+were regrouped to 152 mutants at most (32 weeks). The message that asks the maintainer to raise the
 budget, and the temporary-budget procedure of `mutation-testing.md`, are removed.
 
 Why 16: GitHub-hosted runners of a Free account run 20 Linux jobs at once, shared by every
 repository of the account. 16 shards leave 4 for the other CI jobs of the same push. More
 shards would queue, adding wall time without adding throughput. The number is checked against
 the account settings when this ADR is implemented. Measured effect: #496 (232 mutants) runs in
-10 shards of 30 minutes, about 40 minutes of wall time, with no decision. The pull request of
+13 shards of 30 minutes and #497 (179 mutants) in 10, about 40 minutes of wall time each,
+with no decision. The pull request of
 SPEC-0015, which needed 24 shards of 60 minutes, would still have to be split: correct for a
 pull request of that size.
 
@@ -216,7 +224,7 @@ artifacts, not the issue.
 
 + No mutation run on drafts: intermediate pushes cost nothing. A typical core pull request pays
   two runs: when marked ready, and after the round of fixes.
-+ No budget decision by the maintainer per pull request; only a pull request above 848 mutants
++ No budget decision by the maintainer per pull request; only a pull request above 608 mutants
   is split.
 + Mutation testing becomes a required check, with no deadlock on pull requests that do not
   touch the core; a green gate always stands for a run that happened.
@@ -262,7 +270,7 @@ No principle changes. One project rule changes: the pull request budget procedur
 - `scripts/mutants.py`: `Budget` and `budget_problems` accept `long_run_minutes` (pr only, must
   exceed `run_minutes`); `plan --kind pr` scales to it; the "raise the budget" message becomes
   "split the pull request"; `summary --json FILE`; tests in the scripts test suite for the
-  scaling boundary (200, 201, 400, 848, 849 mutants).
+  scaling boundary (179, 232, 288, 289, 608, 609 mutants after the headroom amendment).
 - `scripts/release.py`: the two online checks of D6, with tests on recorded API responses; the
   module docstring.
 - `crates/fairmark-core`: one test comparing every current schema the engine builds with its

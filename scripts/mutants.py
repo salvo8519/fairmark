@@ -450,11 +450,16 @@ class Budget:
     # Pull requests only: the run of a shard when `run_minutes` shards would exceed
     # `max_shards` (ADR 0021 D3). None: the budget never scales (weekly slices).
     long_run_minutes: int | None = None
+    # Time reserved for slow runners, in percent of `seconds_per_mutant`: a shard is filled to
+    # the mean time raised by this share, not to the mean (issue #504).
+    headroom_percent: int = 0
 
     @property
     def per_shard(self) -> int:
-        """Mutants one shard tests within `run_minutes`, after the baseline."""
-        return max(1, (self.run_minutes - self.baseline_minutes) * 60 // self.seconds_per_mutant)
+        """Mutants one shard tests within `run_minutes`, after the baseline, at
+        `seconds_per_mutant` raised by `headroom_percent` (integer arithmetic)."""
+        available = (self.run_minutes - self.baseline_minutes) * 60 * 100
+        return max(1, available // (self.seconds_per_mutant * (100 + self.headroom_percent)))
 
     @property
     def timeout_minutes(self) -> int:
@@ -521,6 +526,7 @@ def load_budget(kind: str, path: Path | None = None) -> Budget:
         run_minutes=int(run["run_minutes"]),
         max_shards=int(run["max_shards"]),
         long_run_minutes=int(run["long_run_minutes"]) if "long_run_minutes" in run else None,
+        headroom_percent=int(estimate["headroom_percent"]),
     )
 
 
@@ -571,6 +577,15 @@ def budget_problems(path: Path | None = None, src: Path | None = None) -> list[s
         ("weekly", ("run_minutes", "max_shards"), ()),
     ):
         values = data.get(table, {})
+        if table == "estimate":
+            headroom = values.get("headroom_percent")
+            if (
+                not isinstance(headroom, int)
+                or isinstance(headroom, bool)
+                or not 0 <= headroom <= 100
+            ):
+                problems.append("[estimate] headroom_percent must be an integer from 0 to 100")
+            values = {k: v for k, v in values.items() if k != "headroom_percent"}
         extra = sorted(set(values) - set(keys) - set(optional))
         if extra:
             problems.append(f"[{table}]: unknown keys {extra}")
@@ -712,7 +727,9 @@ def fit_problems(fits: list[SliceFit], budget: Budget) -> list[str]:
             problems.append(
                 f"slice {f.slice.label!r}: {f.mutants} mutants need {f.shards} shards of "
                 f"{budget.per_shard} ({budget.run_minutes} minutes each at "
-                f"{budget.seconds_per_mutant} s a mutant), more than the {budget.max_shards} of "
+                f"{budget.seconds_per_mutant} s a mutant"
+                + (f" plus {budget.headroom_percent} %" if budget.headroom_percent else "")
+                + f"), more than the {budget.max_shards} of "
                 f"the weekly budget ({capacity} mutants): raise its parts or move files to "
                 "another slice"
             )

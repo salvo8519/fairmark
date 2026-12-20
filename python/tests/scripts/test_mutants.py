@@ -291,6 +291,7 @@ def budget_file(tmp_path: Path, slices: str) -> Path:
     path = tmp_path / "budget.toml"
     path.write_text(
         "[estimate]\nseconds_per_mutant = 30\nbaseline_minutes = 3\nsetup_minutes = 10\n"
+        "headroom_percent = 0\n"
         "[pr]\nrun_minutes = 30\nmax_shards = 8\n[weekly]\nrun_minutes = 45\nmax_shards = 4\n"
         + slices,
         encoding="utf-8",
@@ -328,6 +329,35 @@ def test_mutants_per_shard_and_job_limit_follow_the_budget() -> None:
     )
     assert b.per_shard == 84  # (45 - 3) * 60 / 30
     assert b.timeout_minutes == 55
+
+
+def test_headroom_reserves_time_for_slow_runners() -> None:
+    """Issue #504: shards filled to the mean time per mutant overran on slow runners (#496 and
+    #497). The plan divides by the time per mutant raised by `headroom_percent`, in integers."""
+    b = mt.Budget(30, 3, 10, 45, 4, headroom_percent=50)
+    assert b.per_shard == 56  # floor((45 - 3) x 60 x 100 / (30 x 150))
+    committed = mt.load_budget("pr")
+    # floor((30 - 3) x 60 x 100 / (65 x 135)) = 18: 164 s of baseline and 18 mutants at 83 s,
+    # the slowest runner measured on #496 and #497, take 1658 s of the 1800 s of a shard.
+    assert (committed.headroom_percent, committed.per_shard) == (35, 18)
+    assert 164 + committed.per_shard * 83 <= 30 * 60 - 120
+
+
+@pytest.mark.parametrize("value", ["-1", "101", "true", '"35"'])
+def test_headroom_is_a_percentage(tmp_path: Path, value: str) -> None:
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "lib.rs").write_text("", encoding="utf-8")
+    path = tmp_path / "budget.toml"
+    path.write_text(
+        "[estimate]\nseconds_per_mutant = 30\nbaseline_minutes = 3\nsetup_minutes = 10\n"
+        f"headroom_percent = {value}\n[pr]\nrun_minutes = 30\nmax_shards = 8\n"
+        '[weekly]\nrun_minutes = 45\nmax_shards = 4\n[[slice]]\nname = "a"\nfiles = ["lib.rs"]\n',
+        encoding="utf-8",
+    )
+    assert mt.budget_problems(path, src) == [
+        "[estimate] headroom_percent must be an integer from 0 to 100"
+    ]
 
 
 @pytest.mark.parametrize(("m", "shards"), [(1, 1), (1, 4), (3, 1), (3, 2), (4, 3)])
@@ -370,14 +400,15 @@ def test_plan_sizes_the_shards_and_refuses_more_than_the_budget(
         == 0
     )
     plan = json.loads(capsys.readouterr().out)
-    # floor((60 - 2) x 60 / 65) = 53 mutants a shard with the budget of tests/mutants/budget.toml,
-    # so 100 mutants need 2 shards: shard j of part 1 of 3 is shard 3 j + 1 of 6.
-    assert (plan["mutants"], plan["shards"], plan["per_shard"]) == (100, 2, 53)
-    assert [m["shard"] for m in plan["matrix"]] == ["1/6", "4/6"]
-    assert "shards=2" in out.read_text(encoding="utf-8")
-    assert (tmp_path / "s.txt").read_text(encoding="utf-8") == "0 1/6\n1 4/6\n"
-    # 213 mutants need 5 shards of 53, one more than the 4 of the weekly budget.
-    listed.write_text("".join(name(i) + "\n" for i in range(213)), encoding="utf-8")
+    # floor((60 - 3) x 60 x 100 / (65 x 135)) = 38 mutants a shard with the budget of
+    # tests/mutants/budget.toml, so 100 mutants need 3 shards: shard j of part 1 of 3 is shard
+    # 3 j + 1 of 9.
+    assert (plan["mutants"], plan["shards"], plan["per_shard"]) == (100, 3, 38)
+    assert [m["shard"] for m in plan["matrix"]] == ["1/9", "4/9", "7/9"]
+    assert "shards=3" in out.read_text(encoding="utf-8")
+    assert (tmp_path / "s.txt").read_text(encoding="utf-8") == "0 1/9\n1 4/9\n2 7/9\n"
+    # 153 mutants need 5 shards of 38, one more than the 4 of the weekly budget.
+    listed.write_text("".join(name(i) + "\n" for i in range(153)), encoding="utf-8")
     assert mt.main(["plan", "--kind", "weekly", "--list", str(listed)]) == 1
     assert "Split this slice" in capsys.readouterr().err
     empty = tmp_path / "none.txt"
@@ -387,8 +418,8 @@ def test_plan_sizes_the_shards_and_refuses_more_than_the_budget(
 
 
 # ADR 0021 D3: a pull request takes 30-minute shards up to max_shards, then 60-minute shards up
-# to max_shards, and fails only above that. Budget of tests/mutants/budget.toml: 25 mutants a
-# 30-minute shard, 53 a 60-minute shard, 16 shards.
+# to max_shards, and fails only above that. Budget of tests/mutants/budget.toml: 18 mutants a
+# 30-minute shard, 38 a 60-minute shard (with the headroom), 16 shards.
 
 
 @pytest.mark.parametrize(
@@ -396,11 +427,11 @@ def test_plan_sizes_the_shards_and_refuses_more_than_the_budget(
     [
         (0, 0, 30),
         (1, 1, 30),
-        (200, 8, 30),
-        (201, 9, 30),
-        (400, 16, 30),  # 16 shards of 25: the last count of 30-minute shards
-        (401, 8, 60),  # 17 shards of 25 would exceed 16: 8 shards of 53
-        (848, 16, 60),  # 16 shards of 53: the capacity of a pull request
+        (179, 10, 30),  # pull request #497
+        (232, 13, 30),  # pull request #496
+        (288, 16, 30),  # 16 shards of 18: the last count of 30-minute shards
+        (289, 8, 60),  # 17 shards of 18 would exceed 16: 8 shards of 38
+        (608, 16, 60),  # 16 shards of 38: the capacity of a pull request
     ],
 )
 def test_pr_plan_scales_to_long_shards_before_it_fails(
@@ -419,7 +450,7 @@ def test_pr_plan_scales_to_long_shards_before_it_fails(
     plan = json.loads(capsys.readouterr().out)
     assert (plan["mutants"], plan["shards"], plan["run_minutes"]) == (mutants, shards, run_minutes)
     assert plan["timeout_minutes"] == run_minutes + 10
-    assert plan["per_shard"] == (25 if run_minutes == 30 else 53)
+    assert plan["per_shard"] == (18 if run_minutes == 30 else 38)
     written = out.read_text(encoding="utf-8")
     assert f"run_minutes={run_minutes}\n" in written
     assert f"timeout_minutes={run_minutes + 10}\n" in written
@@ -429,11 +460,11 @@ def test_pr_plan_above_the_capacity_asks_to_split_the_pull_request(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     listed = tmp_path / "all.txt"
-    listed.write_text("".join(name(i) + "\n" for i in range(849)), encoding="utf-8")
+    listed.write_text("".join(name(i) + "\n" for i in range(609)), encoding="utf-8")
     assert mt.main(["plan", "--kind", "pr", "--list", str(listed)]) == 1
     err = capsys.readouterr().err
-    assert "849 mutants need 17 shards of 53 mutants (60 minutes each)" in err
-    assert "more than the 16 of the pr budget (848 mutants, tests/mutants/budget.toml)" in err
+    assert "609 mutants need 17 shards of 38 mutants (60 minutes each)" in err
+    assert "more than the 16 of the pr budget (608 mutants, tests/mutants/budget.toml)" in err
     assert "Split the pull request." in err
     assert "maintainer" not in err and "raise" not in err
 
@@ -467,6 +498,7 @@ def test_long_run_minutes_is_for_pull_requests_and_longer_than_the_run(tmp_path:
         path = tmp_path / "budget.toml"
         path.write_text(
             "[estimate]\nseconds_per_mutant = 30\nbaseline_minutes = 3\nsetup_minutes = 10\n"
+            "headroom_percent = 0\n"
             f"[pr]\n{pr}[weekly]\n{weekly}{slices}",
             encoding="utf-8",
         )
@@ -484,11 +516,11 @@ def test_long_run_minutes_is_for_pull_requests_and_longer_than_the_run(tmp_path:
     ) == ["[weekly]: unknown keys ['long_run_minutes']"]
 
 
-def test_committed_pr_budget_reaches_848_mutants() -> None:
+def test_committed_pr_budget_reaches_608_mutants() -> None:
     b = mt.load_budget("pr")
     assert (b.run_minutes, b.long_run_minutes, b.max_shards) == (30, 60, 16)
-    assert mt.shard_plan(848, b) is not None
-    assert mt.shard_plan(849, b) is None
+    assert mt.shard_plan(608, b) is not None
+    assert mt.shard_plan(609, b) is None
 
 
 # ADR 0021 D2: the gate job is the one required check. It is fail-closed: green means only
