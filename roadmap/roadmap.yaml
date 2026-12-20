@@ -445,6 +445,7 @@ milestones:
           - { issue: 232, title: "Integrations with ChatGPT, Gemini and Copilot through the hosted MCP", status: open }
           - { issue: 283, title: "Mutation testing release gate for v1.0", status: open }
           - { issue: 300, title: "Evaluation pack for institutions and universities", status: open }
+          - { issue: 506, title: "Calculation graph in explain: every step names its operation and inputs", status: open }
 
   - title: "M7 · v2.0 real estate"
     gate: "Property valuation methods released with the same contract, golden cases and audits as the corporate methods."
@@ -464,3 +465,9 @@ milestones:
         tasks:
           - { issue: 362, title: "Cookbook: Fairmark with the OpenAI Agents SDK, Google ADK, Pydantic AI and CrewAI", status: open }
           - { issue: 363, title: "Live provider and framework checks against real models, outside the PR gates", status: open }
+      - title: "Debt module"
+        labels: []
+        tasks:
+          - { issue: 508, title: "Debt module: research of structures, conventions and sources", status: open }
+          - { issue: 509, title: "Debt module: ADR for one tranche model reusing existing blocks", status: open }
+          - { issue: 510, title: "Debt module: spec and schedules for loans, lines and tranches", status: open }
