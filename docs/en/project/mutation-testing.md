@@ -37,7 +37,7 @@ holds all financial logic. Adapters translate and never compute, so they are not
 | Locally, the whole core | `uv run just mutants` | All of `fairmark-core` (4,433 mutants in December 2026; more than a day on 2 cores) | No |
 | Locally, before a pull request | `uv run just mutants-diff` | Lines of `crates/fairmark-core/src` changed since the merge base with `origin/main` | Exit 1 on a missed mutant not recorded as equivalent |
 | Every ready pull request | CI job *Mutation testing · changed lines of the core*, checked by the job *Mutation testing · gate* | Changed lines of `crates/fairmark-core/src` (`--in-diff`), in as many shards as the time budget needs; finishes in seconds when the core is not touched. Not run on drafts: marking the pull request ready starts it, and so does every later push | Yes, through the gate: it fails on a missed mutant not recorded as equivalent and on incomplete coverage (below) |
-| Weekly (Sunday) and on demand | Workflow *Mutation testing* (`.github/workflows/mutants.yml`) | One slice of the core per week; the whole core once per cycle of 34 weeks | Missed mutants do not fail the run; they are listed in the issue *Mutation survivors on main* and block the next release until a later run of the slice is clean (`release.py ready`, below). A scheduled run that fails (incomplete coverage, failing plan or baseline, tool failure) opens or updates its own issue labelled `maintenance` (*Weekly mutation testing report*), which the next green scheduled run closes. The gate on the missed mutants that predate mutation testing (`tests/mutants/triage.md`) is issue #283, for 1.0 |
+| Weekly (Sunday) and on demand | Workflow *Mutation testing* (`.github/workflows/mutants.yml`) | One slice of the core per week; the whole core once per cycle of 35 weeks | Missed mutants do not fail the run; they are listed in the issue *Mutation survivors on main* and block the next release until a later run of the slice is clean (`release.py ready`, below). A scheduled run that fails (incomplete coverage, failing plan or baseline, tool failure) opens or updates its own issue labelled `maintenance` (*Weekly mutation testing report*), which the next green scheduled run closes. The gate on the missed mutants that predate mutation testing (`tests/mutants/triage.md`) is issue #283, for 1.0 |
 
 ### Once per ready pull request, required through a gate
 
@@ -203,17 +203,19 @@ of the weekly run uses (`cargo mutants --list` with the files of the slice and, 
 | balance sheet and statement input | 127 | 1 | 127 | 4 |
 | statements and registry | 140 | 1 | 140 | 4 |
 | statement validation, partial statements, methods and schemas | 147 | 1 | 147 | 4 |
-| cost of capital and DCF methods | 152 | 1 | 152 | 4 |
+| cost of capital and DCF methods | 152 | 2 | 76 | 2 |
 | terminal value | 248 | 2 | 124 | 4 |
 | analyses | 139 | 1 | 139 | 4 |
 
-**Cycle length: 34 weeks.** Every mutant of the core is tested once per cycle; at 152 mutants
+**Cycle length: 35 weeks.** Every mutant of the core is tested once per cycle; at 152 mutants
 a week the shortest possible cycle is 30 weeks. The rotation had 26 weeks before the headroom of
 issue #504 (at most 212 mutants a slice); raising the parts of the 16 slices that no longer
 fitted would have given 39 weeks of half-filled parts, so a large file is now grouped with
 related files and split into parts close to the limit. The capital budgeting indicators of
 SPEC-0016 added a slice, grew `reading.rs` to 5 parts and joined dates, frequency, rates and
-solver in 3 parts (32 to 34 weeks). `python scripts/mutants.py slice` prints the slice of
+solver in 3 parts, and split the cost of capital and DCF methods in 2 parts, because one
+slice at exactly the limit would fail `check-slices` on the next line added to any of its files
+(32 to 35 weeks). `python scripts/mutants.py slice` prints the slice of
 this week, `--date` or `--index` any other; a manual run of the workflow takes the index as
 input.
 

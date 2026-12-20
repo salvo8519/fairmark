@@ -174,9 +174,11 @@ name = "statement validation, partial statements, methods and schemas"
 files = ["statements/validate.rs", "statements/partial.rs", "method.rs", "schema.rs"]
 
 [[slice]]
-# 152 mutants.
+# 152 mutants: 2 parts of 76, so that the slice keeps room to grow (a slice at exactly
+# the limit fails check-slices on the next line added to any of its files).
 name = "cost of capital and DCF methods"
 files = ["coc.rs", "dcf.rs", "dcf/bridge.rs", "dcf/fcfe.rs", "dcf/fcff.rs"]
+parts = 2
 
 [[slice]]
 # 248 mutants (tv/*.rs 152, dcf/terminal.rs 96): 2 parts of 124.
