@@ -282,3 +282,11 @@ mutation = "replace match guard last.base.periods_per_year == 1 && last.base.rat
 line = 567
 reason = "the guard only reuses the last base when it is Base::new(rate, 1) already: same rate, one period a year; with false the base is built again by Base::new(rate, 1), which succeeded for that rate before and gives the same exact and fixed-width values, so the root and every result are the same and only the work of building the base is repeated (approved by the maintainer on 2026-12-17)"
 reviewer = "salvo8519"
+
+[[equivalent]]
+file = "crates/fairmark-core/src/tvm/capital_budgeting.rs"
+function = "default_compounding"
+mutation = "replace default_compounding -> Option<Compounding> with Some(Default::default())"
+line = 705
+reason = "default_compounding returns Some(Compounding::Annual), and Compounding derives Default with #[default] on Annual (rates.rs), so Some(Default::default()) is the same value; the same case as end_of_period (approved by the maintainer on 2026-12-20)"
+reviewer = "salvo8519"
