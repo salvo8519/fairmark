@@ -464,3 +464,9 @@ milestones:
         tasks:
           - { issue: 362, title: "Cookbook: Fairmark with the OpenAI Agents SDK, Google ADK, Pydantic AI and CrewAI", status: open }
           - { issue: 363, title: "Live provider and framework checks against real models, outside the PR gates", status: open }
+      - title: "Debt module"
+        labels: []
+        tasks:
+          - { issue: 508, title: "Debt module: research of structures, conventions and sources", status: open }
+          - { issue: 509, title: "Debt module: ADR for one tranche model reusing existing blocks", status: open }
+          - { issue: 510, title: "Debt module: spec and schedules for loans, lines and tranches", status: open }
