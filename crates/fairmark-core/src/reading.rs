@@ -2958,6 +2958,73 @@ fn pointer(tokens: &[String]) -> Option<String> {
 mod tests {
     use super::*;
 
+    /// Mutation testing of #496: an enumeration is an `enum` or a choice whose every branch is a
+    /// constant; a choice of objects and a schema without branches are not.
+    #[test]
+    fn an_enumeration_is_a_closed_list_of_strings() {
+        let schema = serde_json::json!({});
+        let walk = UnknownKeys {
+            root: &schema,
+            found: Vec::new(),
+        };
+        let yes = [
+            serde_json::json!({"enum": ["a", "b"]}),
+            serde_json::json!({"oneOf": [{"const": "a"}, {"const": "b"}]}),
+        ];
+        for s in &yes {
+            assert!(walk.is_enumeration(s), "{s}");
+        }
+        let no = [
+            serde_json::json!({"type": "number"}),
+            serde_json::json!({"oneOf": [
+                {"type": "object", "properties": {"a": {}}, "required": ["a"]},
+                {"const": "b"}
+            ]}),
+        ];
+        for s in &no {
+            assert!(!walk.is_enumeration(s), "{s}");
+        }
+    }
+
+    /// Mutation testing of #496: only a missing field gains the values of its enumeration in
+    /// `expected`; another error at that field keeps its own `expected`, empty here, and a
+    /// missing field whose schema is a choice of objects lists no values.
+    #[test]
+    fn only_a_missing_enumeration_lists_its_values() {
+        let schema = serde_json::json!({
+            "type": "object",
+            "properties": {
+                "x": {"enum": ["a", "b"]},
+                "y": {"oneOf": [
+                    {"type": "object", "properties": {"a": {}}, "required": ["a"]},
+                    {"type": "object", "properties": {"b": {}}, "required": ["b"]}
+                ]}
+            }
+        });
+        let walk = UnknownKeys {
+            root: &schema,
+            found: Vec::new(),
+        };
+        let at = |field: &str, reason: Reason| {
+            FairmarkError::InvalidInputAt {
+                pointer: format!("/{field}"),
+                detail: "a detail".to_owned(),
+            }
+            .because(reason)
+        };
+        let expected = |error: FairmarkError, value: serde_json::Value| {
+            with_enumeration_values(error, &value, &walk)
+                .details()
+                .expected
+        };
+        assert_eq!(
+            expected(at("x", Reason::Missing), serde_json::json!({})),
+            ["a", "b"]
+        );
+        assert!(expected(at("x", Reason::Type), serde_json::json!({"x": 5})).is_empty());
+        assert!(expected(at("y", Reason::Missing), serde_json::json!({})).is_empty());
+    }
+
     /// `plain` names every integer form of `serde` in words, never as a Rust type (ADR 0014
     /// G5). No input has a signed integer field today, but the rules allow one (unlike a binary
     /// floating-point field), so the signed arm is checked here directly (issue #368).

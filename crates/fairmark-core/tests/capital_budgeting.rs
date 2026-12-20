@@ -235,6 +235,11 @@ fn ac5_payback_needs_an_investment_first() {
         assert_eq!(r["code"], "FM-E006", "{r:#}");
         assert_eq!(r["pointer"], "/cash_flows", "{r:#}");
         assert!(r["message"].as_str().unwrap().contains("negative"), "{r:#}");
+        assert_eq!(r["reason"], "sign", "{r:#}");
+        assert_eq!(
+            r["fix"],
+            "give the investment as a negative amount, before the returns it earns"
+        );
     }
     let r = report(
         "tvm.payback",
@@ -407,6 +412,21 @@ fn ac8_profitability_index_needs_an_initial_investment() {
     ok(
         "tvm.profitability_index",
         &json!({"rate": "0.1", "cash_flows": ["-1000", "800", "-200", "700"]}),
+    );
+}
+
+/// R6, R12: two flows, the investment and one return, are enough for the profitability index
+/// and the equivalent annual annuity (mutation testing of #496).
+#[test]
+fn two_flows_are_enough_for_the_index_and_the_annuity() {
+    let input = json!({"rate": "0.10", "cash_flows": ["-100", "121"]});
+    let pi = ok("tvm.profitability_index", &input);
+    assert_eq!(d(&pi["value"]["profitability_index"]), Decimal::new(11, 1));
+    let eaa = ok("tvm.equivalent_annual_annuity", &input);
+    assert_eq!(eaa["value"]["life_periods"], 1);
+    assert_eq!(
+        d(&eaa["value"]["equivalent_annual_annuity"]),
+        Decimal::from(11)
     );
 }
 
@@ -759,6 +779,52 @@ fn ac22_xmirr_explain() {
             .as_str()
             .unwrap()
             .contains("^(1 / (456 / 365))")
+    );
+}
+
+/// R21 (mutation testing of #496): the root shows the compounded positive flows over the
+/// discounted negative ones as a positive amount; each choice is marked given or default on its
+/// own; a date with one flow has no netting step.
+#[test]
+fn xmirr_explain_marks_each_choice_and_shows_the_root() {
+    let out = ok(
+        "tvm.xmirr",
+        &json!({"cash_flows": dated(&XIRR_FLOWS), "finance_rate": "0.1", "reinvest_rate": "0.12",
+                "day_count": "act_365_fixed"}),
+    );
+    assert_eq!(defaults(&out), ["/compounding"]);
+    assert!(
+        has_convention(
+            &out,
+            "day count: Actual/365 (Fixed), ISDA 2006 §4.16(d) (given)"
+        ),
+        "{:#?}",
+        conventions(&out)
+    );
+    assert!(
+        has_convention(
+            &out,
+            "finance rate, reinvestment rate and result quoted with annual compounding \
+             (effective annual rate) (default, ECMA-376)"
+        ),
+        "{:#?}",
+        conventions(&out)
+    );
+    let v = &out["value"];
+    assert_eq!(
+        step(&out, "Modified internal rate of return (dated flows)")["formula"],
+        format!(
+            "({} / {})^(1 / (456 / 365)) − 1",
+            v["fv_positive_flows"].as_str().unwrap(),
+            -d(&v["pv_negative_flows"])
+        )
+    );
+    let steps = out["explain"]["steps"].as_array().unwrap();
+    assert!(
+        !steps
+            .iter()
+            .any(|s| s["label"].as_str().unwrap().starts_with("Netted flows")),
+        "{steps:#?}"
     );
 }
 
@@ -1515,5 +1581,73 @@ fn a1_the_out_of_range_reason_names_the_flow_at_t_zero() {
     assert!(
         !reason.contains("IRR of the acquisition exceeds"),
         "{reason}"
+    );
+}
+
+/// R16 (mutation testing of #496): a solver that does not converge leaves the IRR not defined,
+/// with the iterations in its reason; the DCF and the NPV of the acquisition are returned. A
+/// price far above the value puts the rate below the grid, where Newton's method from 0.1 does
+/// not settle within 200 iterations.
+#[test]
+fn an_irr_that_does_not_converge_is_not_defined() {
+    let mut base = dcf_base();
+    base.as_object_mut().unwrap().remove("non_operating_assets");
+    let out = ok(
+        "dcf.fcff",
+        &with_price(base, "1000000000000000000000000000", Some("enterprise")),
+    );
+    let a = &out["value"]["acquisition"];
+    assert!(a["irr"].is_null(), "{a:#}");
+    assert!(!a["npv"].is_null(), "{a:#}");
+    let e = not_computed(&out, "/value/acquisition/irr");
+    assert_eq!(e["reason_code"], "not_defined", "{e:#}");
+    assert_eq!(
+        e["reason"],
+        "the solver did not converge after 200 iterations"
+    );
+    assert!(
+        has_convention(
+            &out,
+            "IRR of the acquisition not defined: the solver did not converge after 200 iterations"
+        ),
+        "{:#?}",
+        conventions(&out)
+    );
+}
+
+/// R15 (mutation testing of #496): the convention of the trial rate in the half periods is
+/// written under mid-period timing only.
+#[test]
+fn the_mid_period_convention_of_the_irr_follows_the_timing() {
+    const MID: &str = "IRR of the acquisition under mid-period timing";
+    let end = ok("dcf.fcff", &with_price(dcf_base(), "1000", Some("equity")));
+    assert!(!end["value"]["acquisition"]["irr"].is_null());
+    assert!(!has_convention(&end, MID), "{:#?}", conventions(&end));
+    let mut mid = dcf_base();
+    mid["timing"] = json!("mid_period");
+    mid["terminal_discount_time"] = json!("horizon");
+    let mid = ok("dcf.fcff", &with_price(mid, "1000", Some("equity")));
+    assert!(!mid["value"]["acquisition"]["irr"].is_null());
+    assert!(has_convention(&mid, MID), "{:#?}", conventions(&mid));
+}
+
+/// B1 on the enterprise basis (mutation testing of #496): an NPV beyond the range names the
+/// price and the bridge lines between the discounted flows and the enterprise value, the
+/// non-operating assets, and never the lines of the equity bridge.
+#[test]
+fn an_enterprise_npv_beyond_the_range_names_the_enterprise_lines() {
+    let mut base = dcf_base();
+    base["stages"][0]["flows"] = json!(["-1", "-1", "-5000000000000000000000000000"]);
+    let out = ok(
+        "dcf.fcff",
+        &with_price(base, "50000000000000000000000000000", Some("enterprise")),
+    );
+    assert!(out["value"]["acquisition"]["npv"].is_null());
+    let e = not_computed(&out, "/value/acquisition/npv");
+    assert_eq!(e["reason_code"], "out_of_range", "{e:#}");
+    assert_eq!(
+        e["inputs_to_change_pointers"],
+        json!(["/entry_price", "/non_operating_assets"]),
+        "{e:#}"
     );
 }
