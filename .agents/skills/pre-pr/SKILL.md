@@ -13,7 +13,13 @@ description: Run the full local quality gate and both review subagents, then dra
    pull requests outside the numerical-change tier.
 4. Check `git diff main...HEAD -- tests/golden`: if an existing expected value changed,
    the PR needs the `numerical-change` label and maintainer approval — say so explicitly.
-5. Draft the PR:
+5. Mutation testing (ADR 0021): when the branch changes `crates/fairmark-core/src`, the pull
+   request stays a draft until steps 1 to 4 pass, then it is marked ready; that starts the
+   mutation run of the changed lines, in parallel with the review. Every missed mutant is a
+   finding of the same round (AGENTS.md, Review standards): a test that kills it, or one
+   equivalent entry approved by the maintainer. For a small diff, `uv run just mutants-diff`
+   gives the same answer locally first.
+6. Draft the PR:
    - Title: Conventional Commit, citing the spec (`feat(dcf): … [SPEC-0001]`).
    - Body: summary, requirements/AC covered, tests added, docs updated, reviewer verdicts,
      the PR template checklist ticked honestly.

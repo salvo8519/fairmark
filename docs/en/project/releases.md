@@ -140,7 +140,23 @@ A method may be available only when all of the following hold:
   later version than the one released: when a code is planned for a milestone release and ships
   earlier, its `added_in` is set to the version that ships it;
 - `main` is green, no open pull request carries `numerical-change`, and the roadmap agrees with
-  GitHub. The CI of `main` includes the macOS tests, which ordinary pull requests do not run.
+  GitHub. The CI of `main` includes the macOS tests, which ordinary pull requests do not run;
+- mutation testing since the last tag is clean (ADR 0021), read from results that already
+  exist, with no run started:
+  - every pull request merged since the last tag that changed `crates/fairmark-core/src` has a
+    successful *Mutation testing · changed lines of the core / Summary* check on its head
+    commit (pull requests, their files and check runs, from the GitHub REST API): this catches
+    a merge that bypassed the required gate;
+  - for every slice of the weekly rotation, the latest run on `main` since the last tag tested
+    every mutant and left no missed mutant that is not recorded as equivalent (the artifact
+    `mutants-result` of each run, kept 90 days). A slice that fails is fixed in a pull request
+    and re-run by hand (workflow *Mutation testing*, input `slice`); that run then decides. A
+    run whose result expired or was never written fails until a newer run of its slice has
+    one. The survivors are tracked as they appear in the issue *Mutation survivors on main*
+    ([Mutation testing](mutation-testing.md#reading-the-results)).
+
+  `--offline` skips these checks with the other online checks; the Prepare release workflow
+  runs online.
 
 ## What users read between releases
 
