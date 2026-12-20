@@ -1441,6 +1441,27 @@ fn n1_payback_at_the_longest_series_is_linear() {
     assert_eq!(entry(&r, "FM-E001", "/cash_flows")["reason"], "length");
 }
 
+/// Second review N8: a long series whose cumulative stays too close to zero for the displayed
+/// values to decide its sign, so the exact recurrence runs to the recovery period and beyond.
+/// Expected value from an exact rational reference (Python `fractions`): recovery in period
+/// 539, payback 538.63397666739268254173206659933..., shown with 28 significant digits.
+#[test]
+fn n8_payback_decided_by_the_exact_recurrence_on_a_long_series() {
+    let mut flows: Vec<String> = vec!["-8.100000072900000663390006038".to_owned()];
+    flows.extend((0..10_000).map(|_| "1".to_owned()));
+    let input = json!({
+        "cash_flows": flows,
+        "rate": "0.1234567890123456789012345678",
+        "interpolation": "linear"
+    });
+    let out = ok("tvm.payback", &input);
+    assert_eq!(out["value"]["discounted_recovered"], true);
+    assert_eq!(
+        out["value"]["discounted_payback_period"],
+        "538.6339766673926825417320666"
+    );
+}
+
 /// Second review N2: the warning of a zero net flow at an end date says which way the XMIRR
 /// moves: towards the reinvestment rate for a later horizon, as in this case where it rises.
 #[test]
