@@ -22,12 +22,22 @@ issue that a faster, newer green run closed.
     python3 scripts/failure_issue.py report --repo OWNER/NAME --workflow CI --run-id 1 \\
         --run-url URL --conclusion failure --event push --branch main [--label bug] \\
         [--title TITLE] [--jobs "a=failure, b=success"] [--details FILE]
+
+`survivors` keeps the issue *Mutation survivors on main* (ADR 0021 D6), from the result file
+of one weekly slice of mutation testing (`scripts/mutants.py summary --json`): the body holds
+one section per slice whose latest run left unexplained missed mutants or incomplete coverage;
+a clean run removes the section of its slice, and the issue is closed when no section is left.
+It is the tracking list for agents; `scripts/release.py ready` reads the results themselves.
+
+    python3 scripts/failure_issue.py survivors --repo OWNER/NAME --label maintenance \\
+        --result result.json --run-url URL
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 from collections.abc import Callable, Sequence
@@ -204,6 +214,92 @@ def report(
     return f"updated #{number}"
 
 
+SURVIVORS_TITLE = "Mutation survivors on main"
+CUT = "(cut to fit the issue body)"
+SURVIVORS_KEY = "Mutation survivors"
+SECTION = re.compile(r"<!-- slice: (.+?) -->\n(.*?)<!-- end slice -->\n?", re.DOTALL)
+
+
+def survivors_body(sections: dict[str, str]) -> str:
+    lines = [
+        marker(SURVIVORS_KEY),
+        "Weekly slices of mutation testing on `main` whose latest run left missed mutants not "
+        "recorded as equivalent, or did not test every mutant (ADR 0021). Fix each in a pull "
+        "request: a test that kills the mutant, with an expected value from an independent "
+        "source, or one entry in `tests/mutants/equivalent.toml` approved by the maintainer. "
+        "Then re-run the slice (workflow *Mutation testing*, input `slice`): a clean run removes "
+        "its section, and the issue closes when no section is left. A release is blocked while "
+        "a slice run since the last tag is not clean (`scripts/release.py ready`).",
+        "",
+    ]
+    head = "\n".join(lines) + "\n"
+    blocks = {label: sections[label].rstrip("\n") for label in sorted(sections)}
+
+    def block(label: str, content: str) -> str:
+        return f"<!-- slice: {label} -->\n{content}\n<!-- end slice -->\n"
+
+    text = head + "".join(block(k, v) for k, v in blocks.items())
+    if len(text) > MAX_BODY:
+        # Cut inside each section, at a line, never through its markers: the next run still
+        # finds every section and can remove it.
+        overhead = len(head) + sum(len(block(k, "")) for k in blocks)
+        share = max(0, (MAX_BODY - overhead) // max(1, len(blocks)) - len(CUT) - 1)
+        for k, v in blocks.items():
+            if len(v) > share:
+                kept = v[:share]
+                kept = kept[: kept.rfind("\n")] if "\n" in kept else ""
+                blocks[k] = f"{kept}\n{CUT}" if kept else CUT
+        text = head + "".join(block(k, v) for k, v in blocks.items())
+    return text
+
+
+def survivors(gh: Gh, *, repo: str, label: str, result: dict[str, Any], run_url: str) -> str:
+    """Update the section of the slice of `result` in the survivors issue; returns what was
+    done."""
+    index = result.get("slice_index")
+    name = str(result.get("slice_label") or f"slice {index}").replace("--", "-")
+    issue = find_issue(gh, repo, label, SURVIVORS_KEY, SURVIVORS_TITLE)
+    number = int(issue["number"]) if issue else None
+    sections = {m.group(1): m.group(2) for m in SECTION.finditer((issue or {}).get("body") or "")}
+    found = [str(m) for m in result.get("unexplained") or []]
+    complete = bool(result.get("coverage_complete")) and bool(result.get("baseline_ok", True))
+    if found or not complete:
+        lines = [
+            f"### {name} (slice {index})",
+            "",
+            f"Run: {run_url} on `{str(result.get('commit') or '')[:7]}`.",
+        ]
+        if not complete:
+            lines.append("Coverage incomplete or baseline failed: see the run summary.")
+        lines += [f"- `{m}`" for m in found]
+        sections[name] = "\n".join(lines) + "\n"
+    else:
+        sections.pop(name, None)
+    if not sections:
+        if number is None:
+            return "nothing to close"
+        gh(
+            [
+                "issue", "close", str(number), "--repo", repo,
+                "--comment", f"Every slice listed here is clean again: {run_url}",
+            ],
+            None,
+        )  # fmt: skip
+        return f"closed #{number}"
+    text = survivors_body(sections)
+    if number is None:
+        url = gh(
+            [
+                "issue", "create", "--repo", repo, "--title", SURVIVORS_TITLE,
+                "--label", label, "--body-file", "-",
+            ],
+            text,
+        )  # fmt: skip
+        return f"opened #{url.strip().rsplit('/', 1)[-1]}"
+    gh(["issue", "edit", str(number), "--repo", repo, "--body-file", "-"], text)
+    return f"updated #{number}"
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -219,7 +315,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     r.add_argument("--title")
     r.add_argument("--jobs", help="comma-separated job results; default: read from the run")
     r.add_argument("--details", type=Path, help="Markdown file appended to the issue body")
+    sv = sub.add_parser("survivors", help="keep the issue of mutation survivors on main")
+    sv.add_argument("--repo", required=True)
+    sv.add_argument("--label", default="maintenance")
+    sv.add_argument("--result", type=Path, required=True, help="scripts/mutants.py summary --json")
+    sv.add_argument("--run-url", required=True)
     args = parser.parse_args(argv)
+    if args.command == "survivors":
+        result = json.loads(args.result.read_text(encoding="utf-8"))
+        print(
+            survivors(gh_cli, repo=args.repo, label=args.label, result=result, run_url=args.run_url)
+        )
+        return 0
     jobs = None if args.jobs is None else [j.strip() for j in args.jobs.split(",") if j.strip()]
     details = args.details.read_text(encoding="utf-8") if args.details else ""
     print(

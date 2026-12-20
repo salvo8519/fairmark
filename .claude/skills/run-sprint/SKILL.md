@@ -24,14 +24,18 @@ lane after the other. For each issue of the lane, in order:
    the maintainer to approve.
 3. `test-engineer` writes failing tests for the issue's acceptance criteria.
 4. `core-engineer` (Rust core) or `docs-writer` (documentation-only issues) implements.
-5. Review by tier ("Effort proportional to risk" in AGENTS.md): none for small pull requests,
-   one `code-reviewer` pass for substantial ones, plus `numerical-auditor` for numerical
-   changes and `security-reviewer` when dependencies or workflows changed. Fix every finding;
-   a second pass only for a blocking logic defect, then escalate to the maintainer. Run at
-   most three lanes at a time.
-6. `uv run just check` green, docs in sync (the Stop hook enforces it).
-7. Push and open the PR: `gh pr create --title "<type>(<scope>): ... [SPEC-NNNN]" --body
-   "Closes #N ..."`. Never merge.
+5. Push and open the PR as a draft: `gh api repos/{owner}/{repo}/pulls -f title="<type>(<scope>):
+   ... [SPEC-NNNN]" -f head=<branch> -f base=main -F body=@body.md -F draft=true`, body with
+   `Closes #N`. Drafts start no mutation run (ADR 0021). Never merge.
+6. When the implementation is complete and `uv run just check` is green, mark the pull request
+   ready (`POST repos/{owner}/{repo}/pulls/<n>/ccr/ready_for_review`): the mutation run of the
+   changed core lines starts. Review by tier at the same time ("Effort proportional to risk" in
+   AGENTS.md): none for small pull requests, one `code-reviewer` pass for substantial ones, plus
+   `numerical-auditor` for numerical changes and `security-reviewer` when dependencies or
+   workflows changed. Missed mutants are findings of the same round. Fix every finding in one
+   push; a second pass only for a blocking logic defect, then escalate to the maintainer. Run
+   at most three lanes at a time.
+7. Docs in sync (the Stop hook enforces it) and the checks of the round green.
 Checkpoint state at every step: after each numbered step of this loop, run
 `uv run python scripts/sprint.py state sprints/SNN.yaml N --step <step> [--pr <n> |
 --blocker "<why>" | --clear-blockers]` (the running table persisted, sprints/README.md,

@@ -225,9 +225,22 @@ follows risk. Classify every pull request before work starts and state the tier 
 | Substantial | Method logic, contracts (input and output schemas, envelope, errors), adapters | One `code-reviewer` pass on the whole branch. `security-reviewer` only when dependencies, workflows or permissions change. |
 | Numerical change | Results or golden cases change, a method version is bumped | `code-reviewer` and `numerical-auditor`, before merge. |
 
+A pull request of any tier that changes `crates/fairmark-core/src` also passes the mutation run
+of its changed lines, checked by the required job *Mutation testing · gate* (ADR 0021).
+
 - **One review round.** Every finding is fixed; the orchestrator checks each fix against the
   list of findings. A second review pass is run only when the first found a blocking defect in
   logic, never for nits or wording.
+- **Mutation survivors are findings of the same round** (ADR 0021). Open the pull request as a
+  draft and keep it in draft while iterating: drafts start no mutation run. Mark it ready when
+  the implementation is complete and `uv run just check` passes; the mutation run and the
+  review by tier then run at the same time. Every missed mutant of that run is fixed in the same
+  round as the review findings, in one push: a test that kills it, with an expected value from
+  an independent source, or one entry in `tests/mutants/equivalent.toml` with a one-line reason,
+  approved by the maintainer in the pull request. The run of that push is the check of the
+  round. A small pull request that changes the core follows the same rule; the orchestrator
+  triages. A run above 608 mutants fails at the plan: split the pull request (there is no budget
+  raise).
 - **Scheduled audit.** The `numerical-auditor` audits `main` once a week and at the end of every
   milestone: all golden cases against an independent reference, plus a seeded random sample.
   It does not run on each pull request, except for the numerical-change tier.
