@@ -526,7 +526,11 @@ def test_gate_job_is_inline_and_publishes_nothing_for_a_cancelled_run() -> None:
     }
 
 
-@pytest.mark.skipif(shutil.which("bash") is None, reason="the gate script is bash")
+# The gate runs on ubuntu-latest. On Windows `bash` may be the WSL launcher without a
+# distribution, which fails instead of running the script: the Linux jobs test it.
+@pytest.mark.skipif(
+    os.name != "posix" or shutil.which("bash") is None, reason="the gate script is POSIX bash"
+)
 @pytest.mark.parametrize(
     ("draft", "result", "code"),
     [
