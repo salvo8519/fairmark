@@ -200,6 +200,7 @@ milestones:
           - { issue: 251, title: "Non-recurring exchange losses in the reorganised income statement", spec: "0005", status: open }
           - { issue: 253, title: "OIC 10 cash flow statement from the reorganised statements", tags: [needs-methodology], spec: "0011", status: open }
           - { issue: 267, title: "ESMA view of the net financial position", spec: "0005", status: open }
+          - { issue: 503, title: "A zero financial debt or shareholder loan needs no maturity split in statements.reorganise", spec: "0005", status: open }
       - title: "Free cash flows"
         issue: 37
         labels: ["area:core", "method:dcf"]
