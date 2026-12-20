@@ -1,6 +1,6 @@
 ---
 title: Mutation testing
-description: How Fairmark checks that the tests of the core detect wrong results — cargo-mutants locally, on every pull request and on a weekly slice, within a measured time budget — and how missed mutants are triaged.
+description: How Fairmark checks that the tests of the core detect wrong results — cargo-mutants locally, once per ready pull request and on a weekly slice, within a measured time budget — and how missed mutants are triaged.
 ---
 
 # Mutation testing
@@ -34,10 +34,36 @@ holds all financial logic. Adapters translate and never compute, so they are not
 | --- | --- | --- | --- |
 | Locally, one module | `uv run just mutants tvm` (also `dcf/engine`, or a folder such as `tv`) | That module | No |
 | Locally, one weekly slice | `uv run just mutants-slice 4` (no index: the slice of this week) | One slice of the rotation (below) | No |
-| Locally, the whole core | `uv run just mutants` | All of `fairmark-core` (4,255 mutants in December 2026; more than a day on 2 cores) | No |
+| Locally, the whole core | `uv run just mutants` | All of `fairmark-core` (4,433 mutants in December 2026; more than a day on 2 cores) | No |
 | Locally, before a pull request | `uv run just mutants-diff` | Lines of `crates/fairmark-core/src` changed since the merge base with `origin/main` | Exit 1 on a missed mutant not recorded as equivalent |
-| Every pull request | CI job *Mutation testing · changed lines of the core* | Changed lines of `crates/fairmark-core/src` (`--in-diff`), in as many shards as the time budget needs; finishes in seconds when the core is not touched | Reported: the job fails on a missed mutant not recorded as equivalent and on incomplete coverage, but it is not yet a required check. It becomes one once the triage debt is closed (the maintainer changes the ruleset) |
-| Weekly (Sunday) and on demand | Workflow *Mutation testing* (`.github/workflows/mutants.yml`) | One slice of the core per week; the whole core once per cycle of 26 weeks | Report only for missed mutants; a scheduled run that fails (incomplete coverage, failing plan or baseline, tool failure) opens or updates its own issue labelled `maintenance` (*Weekly mutation testing report*), which the next green scheduled run closes. The v1.0 release gate on missed mutants is issue #283 |
+| Every ready pull request | CI job *Mutation testing · changed lines of the core*, checked by the job *Mutation testing · gate* | Changed lines of `crates/fairmark-core/src` (`--in-diff`), in as many shards as the time budget needs; finishes in seconds when the core is not touched. Not run on drafts: marking the pull request ready starts it, and so does every later push | Yes, through the gate: it fails on a missed mutant not recorded as equivalent and on incomplete coverage (below) |
+| Weekly (Sunday) and on demand | Workflow *Mutation testing* (`.github/workflows/mutants.yml`) | One slice of the core per week; the whole core once per cycle of 34 weeks | Missed mutants do not fail the run; they are listed in the issue *Mutation survivors on main* and block the next release until a later run of the slice is clean (`release.py ready`, below). A scheduled run that fails (incomplete coverage, failing plan or baseline, tool failure) opens or updates its own issue labelled `maintenance` (*Weekly mutation testing report*), which the next green scheduled run closes. The gate on the missed mutants that predate mutation testing (`tests/mutants/triage.md`) is issue #283, for 1.0 |
+
+### Once per ready pull request, required through a gate
+
+Mutation testing runs once a pull request is ready, not on every push (ADR 0021). CI listens to
+`ready_for_review` besides the usual pull request events; the job *Mutation testing · changed
+lines of the core* runs only when the pull request is not a draft. Its concurrency group is the
+one of `ci.yml` (`ci-<ref>`, cancelled in progress for pull requests): a newer push, or marking
+the pull request ready, cancels the older run, its shards included. A typical pull request that
+changes the core pays two runs: when it is marked ready, and after the round of fixes.
+
+The required check is the job *Mutation testing · gate*, never the mutation job itself. When a
+job that calls a reusable workflow is skipped (a draft), its inner jobs are never created, so a
+ruleset that required them would wait forever. The gate runs on every pull request run that is
+not cancelled, and it is fail-closed: green means only that mutation testing succeeded on this
+commit, which includes a ready pull request that changes no core file. Its script is inline bash
+in `ci.yml`, with no checkout, so no file of the pull request runs in it:
+
+| Pull request | Mutation job | Gate |
+| --- | --- | --- |
+| Draft | Skipped | Fails: "Draft: mark ready to run mutation testing." The expected state of a draft |
+| Ready, the core not changed | Succeeds in seconds (nothing to mutate) | Success |
+| Ready, the core changed | Succeeds or fails | Success only when the mutation job succeeded |
+| Any, run cancelled (a newer push) | Cancelled | Publishes nothing; the newer run decides |
+
+Agents keep a pull request in draft while they iterate, so intermediate pushes cost no
+mutation run; `uv run just mutants-diff` stays available locally for a small diff.
 
 Local runs write to `target/mutants/`, `target/mutants-slice/` and `target/mutants-diff/`. Both
 CI paths use one reusable workflow, `.github/workflows/mutants-run.yml`: a plan job, the shards,
@@ -82,22 +108,57 @@ and 3.5 s and 5.9 s in the mutants profile (one core each); the unit tests of th
 `tests/mutants/budget.toml` holds the estimated time per mutant and the budget of each kind of
 run. A run is split into shards so that each fits its budget:
 
-- mutants per shard = (`run_minutes` − `baseline_minutes`) × 60 / `seconds_per_mutant`, rounded
-  down;
-- shards = mutants / mutants per shard, rounded up, at most `max_shards`. A run that needs more
-  fails at the plan, before any runner time is spent: a pull request that changes too much is
-  split. A weekly slice that grew is caught earlier, in the CI of the pull request that makes it
-  grow (below), and split in `budget.toml`;
-- cargo-mutants is stopped after `run_minutes`; the job limit is `run_minutes` +
+- time per mutant = `seconds_per_mutant` × (100 + `headroom_percent`) / 100: the mean time
+  raised by a margin for slow runners (below);
+- mutants per shard = (`run_minutes` − `baseline_minutes`) × 60 / time per mutant, rounded
+  down (computed in integers by `Budget.per_shard` of `scripts/mutants.py`, the one place);
+- shards = mutants / mutants per shard, rounded up, at most `max_shards`. A pull request whose
+  mutants need more shards of `run_minutes` takes shards of `long_run_minutes` instead; a run
+  that still needs more than `max_shards` fails at the plan, before any runner time is spent: a
+  pull request that changes too much is split. There is no budget decision per pull request.
+  A weekly slice that grew is caught earlier, in the CI of the pull request that makes it grow
+  (below), and split in `budget.toml`;
+- cargo-mutants is stopped after the run minutes of the shard; the job limit adds
   `setup_minutes`, so a shard reports what it did not test normally; otherwise (runner lost,
   job time limit) the summary classifies it from the job.
 
-| Run | Run minutes per shard | Mutants per shard | Maximum shards | Job limit |
-| --- | --- | --- | --- | --- |
-| Pull request | 30 | 25 | 8 | 40 minutes |
-| Weekly slice | 60 | 53 | 4 | 70 minutes |
+| Run | Run minutes per shard | Mutants per shard | Maximum shards | Capacity | Job limit |
+| --- | --- | --- | --- | --- | --- |
+| Pull request, up to 288 mutants | 30 | 18 | 16 | 288 mutants | 40 minutes |
+| Pull request, 289 to 608 mutants | 60 | 38 | 16 | 608 mutants | 70 minutes |
+| Weekly slice | 60 | 38 | 4 | 152 mutants | 70 minutes |
 
-With `seconds_per_mutant` = 65, `baseline_minutes` = 2 and `setup_minutes` = 10. The estimate
+A pull request above 608 mutants fails with "Split the pull request". The plan prints the
+number of shards and their length. Sixteen shards leave 4 of the 20 Linux jobs that
+GitHub-hosted runners of a Free account run at once, shared by every repository of the
+account, for the other CI jobs of the same push; more shards would queue, adding wall time
+without adding throughput. For example, pull request #496 (232 mutants) runs in 13 shards of
+30 minutes and #497 (179 mutants) in 10, each about 40 minutes of wall time.
+
+### Headroom for slow runners
+
+A shard is filled to the mean time per mutant raised by `headroom_percent`, not to the mean.
+GitHub-hosted runners differ in speed, and a shard filled to the mean overruns on a slow one.
+On pull requests #496 and #497 (20 December 2026, 61 s and 62 s a mutant on average), shards
+of 23 and 24 mutants were planned at 25 a shard; the shards that completed took 42 s to 67 s a
+mutant, while 6 of the 18 shards ran on slow runners, at 75 s to 83 s a mutant with baselines
+of 141 s to 164 s, reached the 30-minute budget and left 18 mutants untested. The per-shard
+times were read from the job logs of the two runs (baseline, mutants tested, elapsed time).
+
+| Value | Before | Now | Why |
+| --- | --- | --- | --- |
+| `headroom_percent` | none | 35 | 65 s × 1.35 = 87.75 s, about 5 % above the slowest runner measured (83 s a mutant) |
+| `baseline_minutes` | 2 | 3 | The slowest baseline measured is 164 s |
+| Mutants per 30-minute shard | 25 | 18 | On the slowest runner measured: 164 s + 18 × 83 s = 1658 s of 1800 s |
+| Mutants per 60-minute shard | 53 | 38 | |
+
+The margin covers the spread of runners measured, not every outlier: a shard that still
+reaches its budget fails with "Mutation coverage incomplete" and is re-run. When the summary of
+runs shows the spread moving, update `seconds_per_mutant` or `headroom_percent` in a pull
+request, with the measurements in `budget.toml`.
+
+With `seconds_per_mutant` = 65, `headroom_percent` = 35, `baseline_minutes` = 3 and
+`setup_minutes` = 10. The estimate
 was measured on the pull request of SPEC-0015 in December 2026: about 61 s per mutant with every
 outcome, the per-mutant test timeouts included (57 to 64 mutants tested in a shard of 60
 minutes; 47.7 s over 706 mutants of an earlier run whose shards stopped before the slowest
@@ -106,11 +167,7 @@ measured in November 2026), when one test run of the core took 25 s instead of 5
 every run prints the mean time per mutant it measured: when it moves away from
 `seconds_per_mutant`, update the estimate (and the slices if needed) in a pull request.
 
-The pull request of SPEC-0015 ran with a temporary budget of 60 minutes and 24 shards, approved
-for that pull request only; the pull request budget is back to 30 minutes and 8 shards. The
-pull request of SPEC-0016 (#496, 232 mutants) runs with 10 shards of 30 minutes, approved for
-that pull request only; the pull request that follows its merge sets the budget back to 8. The
-weekly budget went from 45 to 60 minutes a shard with the estimate of 65 s: weekly runs are
+The weekly budget went from 45 to 60 minutes a shard with the estimate of 65 s: weekly runs are
 scheduled on `main` only, and 60 minutes plus the setup stays far within the job limit of
 GitHub-hosted runners.
 
@@ -118,43 +175,45 @@ GitHub-hosted runners.
 
 The weekly workflow tests one slice of the core. The slices are listed in
 `tests/mutants/budget.toml`: groups of whole source files of the core, each sized to fit the
-weekly budget (at most 4 shards of 53 mutants, 212 mutants). A file that alone exceeds it is
+weekly budget (at most 4 shards of 38 mutants, 152 mutants). A group that exceeds it is
 split into parts: with `parts = m`, part k tests the mutants k, k + m, k + 2m, ... of the list
 of its slice, round-robin. The slice of a week is number w mod n, where w counts the ISO weeks
 (Monday to Sunday, UTC) since Monday 5 January 1970 and n is the number of slices after the
 parts are expanded. Stale equivalent entries are reported for the files of the slice when it
 covers whole files, which is why parts are kept for the files that need them.
 
-Measured with cargo-mutants 27.1.0 in December 2026 (4,255 mutants), with the listing the plan
+Measured with cargo-mutants 27.1.0 in December 2026 (4,433 mutants), with the listing the plan
 of the weekly run uses (`cargo mutants --list` with the files of the slice and, for a part,
 `--shard k/m`):
 
 | Slice | Mutants | Parts | Mutants per part, at most | Shards |
 | --- | --- | --- | --- | --- |
-| reading | 603 | 3 | 201 | 4 |
-| dcf engine | 228 | 2 | 114 | 3 |
-| tvm | 239 | 2 | 120 | 3 |
-| dates | 182 | 1 | 182 | 4 |
-| rates, solver and frequency | 201 | 1 | 201 | 4 |
-| wide arithmetic and present value | 617 | 3 | 206 | 4 |
-| errors | 222 | 2 | 111 | 3 |
-| error codes | 207 | 1 | 207 | 4 |
-| diagnostics, explain, numbers and shared types | 161 | 1 | 161 | 4 |
-| loans | 170 | 1 | 170 | 4 |
-| covenants and debt service | 95 | 1 | 95 | 2 |
-| ratios and series | 182 | 1 | 182 | 4 |
-| income statement and balance sheet | 187 | 1 | 187 | 4 |
-| statement validation and checks | 188 | 1 | 188 | 4 |
-| statements, registry, methods and schemas | 185 | 1 | 185 | 4 |
-| cost of capital and terminal value of the DCF | 190 | 1 | 190 | 4 |
-| DCF methods and free cash flows | 107 | 1 | 107 | 3 |
-| terminal value methods | 152 | 1 | 152 | 3 |
-| analyses | 139 | 1 | 139 | 3 |
+| reading | 611 | 5 | 123 | 4 |
+| dcf engine and free cash flows | 292 | 2 | 146 | 4 |
+| tvm | 243 | 2 | 122 | 4 |
+| capital budgeting indicators | 124 | 1 | 124 | 4 |
+| dates, frequency, rates and solver | 385 | 3 | 129 | 4 |
+| wide arithmetic and present value | 628 | 5 | 126 | 4 |
+| errors and diagnostics | 281 | 2 | 141 | 4 |
+| error codes and number formats | 270 | 2 | 135 | 4 |
+| numbers, explain, series and shared types | 119 | 1 | 119 | 4 |
+| loans, covenants and debt service | 265 | 2 | 133 | 4 |
+| ratios | 116 | 1 | 116 | 4 |
+| income statement and statement checks | 146 | 1 | 146 | 4 |
+| balance sheet and statement input | 127 | 1 | 127 | 4 |
+| statements and registry | 140 | 1 | 140 | 4 |
+| statement validation, partial statements, methods and schemas | 147 | 1 | 147 | 4 |
+| cost of capital and DCF methods | 152 | 1 | 152 | 4 |
+| terminal value | 248 | 2 | 124 | 4 |
+| analyses | 139 | 1 | 139 | 4 |
 
-**Cycle length: 26 weeks.** Every mutant of the core is tested once per cycle. The rotation had
-18 weeks before, but at 65 s a mutant and 45 minutes a shard (156 mutants a slice) 16 of its
-18 weeks no longer fitted 4 shards; with 60 minutes alone the old slices would still have needed
-up to 11 shards, so they were regrouped. `python scripts/mutants.py slice` prints the slice of
+**Cycle length: 34 weeks.** Every mutant of the core is tested once per cycle; at 152 mutants
+a week the shortest possible cycle is 30 weeks. The rotation had 26 weeks before the headroom of
+issue #504 (at most 212 mutants a slice); raising the parts of the 16 slices that no longer
+fitted would have given 39 weeks of half-filled parts, so a large file is now grouped with
+related files and split into parts close to the limit. The capital budgeting indicators of
+SPEC-0016 added a slice, grew `reading.rs` to 5 parts and joined dates, frequency, rates and
+solver in 3 parts (32 to 34 weeks). `python scripts/mutants.py slice` prints the slice of
 this week, `--date` or `--index` any other; a manual run of the workflow takes the index as
 input.
 
@@ -165,8 +224,9 @@ input.
 - a source file of the core is in no slice, or in more than one, so a new source file is added
   to a slice in the pull request that creates it;
 - a slice, or a part, needs more weekly shards than `max_shards`. The message names the slice
-  and the numbers, for example `slice 'error codes': 213 mutants need 5 shards of 53 (60
-  minutes each at 65 s a mutant), more than the 4 of the weekly budget (212 mutants)`: raise
+  and the numbers, for example `slice 'error codes': 207 mutants need 6 shards of 38 (60
+  minutes each at 65 s a mutant plus 35 %), more than the 4 of the weekly budget (152
+  mutants)`: raise
   the parts of the slice or move a file to another slice in the same pull request.
 
 It counts the mutants live with `cargo mutants --list` (no build, about one second), the
@@ -233,6 +293,13 @@ through the GitHub REST API with the `actions: read` permission.
 
 ## Triage rules
 
+On a pull request, triage is part of the review round (`AGENTS.md`, Review standards). The pull
+request is marked ready when its implementation is complete and `uv run just check` passes; the
+mutation run and the review by tier then run at the same time. Every missed mutant of that run
+is a finding of the same round, beside the review findings, and all fixes go in one push: the
+run of that push is the check of the round. A small pull request that changes the core follows
+the same rule without a review subagent: the orchestrator triages.
+
 Every missed mutant ends in exactly one of two ways:
 
 1. **Killed by a new test.** Write the test that fails on the mutant and passes on the real
@@ -268,8 +335,15 @@ Every missed mutant ends in exactly one of two ways:
 
 Not accepted: exclusions of whole files, functions or modules; `#[mutants::skip]` attributes
 on financial code; raising the timeout to hide a timeout; deleting or weakening a test.
+Text mutants are not excluded either: display and message text, explain labels and schema
+generation reach results (the canonical text of a decimal, `explain.conventions`, error reports,
+the published schemas), so a label that reads the wrong convention is an audit defect
+(ADR 0021 D4). The schemas the engine builds are compared with the committed snapshots by
+`cargo test` (`crates/fairmark-core/tests/schema_snapshots.rs`), which kills the mutants of the
+schema generation.
 A missed mutant is never "for later": on a pull request it is resolved in that pull request,
-and the weekly report is the triage list for the code that predates this check. The
+and the issue *Mutation survivors on main* is the triage list of the weekly runs, fixed before the
+next release. The
 missed mutants of the first baseline, with a provisional category each, are tracked in
 `tests/mutants/triage.md` until they are resolved. Equivalent
 mutants are still built and tested, so the weekly slice of their file (or a full local run) lists
@@ -281,8 +355,39 @@ next pull request on that module.
 `python scripts/mutants.py summary <dir> [<dir> ...]` prints the table per module for one or
 more `mutants.out` directories (shards are merged) and the list of missed mutants with file,
 line and function. `--gate` exits 1 when a missed mutant is not recorded as equivalent;
-`--stale-in <files>` reports stale equivalent entries of those files. `coverage` (one shard)
-and `completeness` (a whole run) report the mutants a run did not test.
+`--stale-in <files>` reports stale equivalent entries of those files. `--json <file>` also
+writes the result of the run: slice index, label and files, commit, counts per outcome, the missed
+mutants not recorded as equivalent, and whether coverage was complete. The summary of a weekly
+run uploads it as the artifact `mutants-result` (90 days, the longest retention of a public
+repository). `coverage` (one shard) and `completeness` (a whole run) report the mutants a run did
+not test.
+
+After a weekly run on `main`, scheduled or manual, the issue *Mutation survivors on main*
+(label `maintenance`, `python3 scripts/failure_issue.py survivors`) holds one section per slice
+whose latest run left missed mutants not recorded as equivalent or did not test every mutant. A
+clean run of the slice removes its section, and the issue is closed when no section is left. It
+is the tracking list for agents; `release.py ready` reads the results themselves:
+
+- every pull request whose merge commit is not in the last tag (`git merge-base
+  --is-ancestor`) and that changed `crates/fairmark-core/src` has a successful *Mutation
+  testing · changed lines of the core / Summary* check, created by GitHub Actions, on its head
+  commit;
+- for every slice, the latest run on `main` since the last tag is complete and has no missed
+  mutant that is not recorded as equivalent. The line reports how many runs and slices it read;
+  no run since the tag fails. After a fix, re-run the slice by hand (workflow *Mutation
+  testing*, input `slice`; the run is named `Mutation testing · slice N`): that run then decides.
+  Results are attributed by their slice label. A run whose result artifact expired, was never
+  written (runs before ADR 0021, a failed plan) or cannot be read is attributed with the rotation
+  of `budget.toml` at the commit it tested (the index in its name, otherwise the slice of its
+  week), so a change of the rotation after the tag does not move it; it fails the release until a
+  newer run of that slice has a result. A slice that is no longer in the rotation is reported,
+  never dropped: when its latest run is not clean, it fails until every slice that now covers its
+  files (`files` in the result) has a newer clean run.
+
+Every failure of these checks (an empty or malformed API answer, a corrupt archive, a missing
+or malformed `result.json`, one larger than 1 MiB, a missing key, a bad date) is reported as a
+failing check with its reason, and the other checks still print.
+
 For each mutant, `mutants.out/diff/` holds the change and `mutants.out/log/` the build and
 test output.
 
@@ -290,6 +395,11 @@ test output.
 
 The workflows run with `contents: read`, use no secrets, do not persist credentials and pin
 every action to a commit. The summary job also has `actions: read`, to read the jobs and logs
-of its own run. The only write permission is `issues: write`, on the job of the weekly workflow
-that opens, updates or closes its `maintenance` issue after a scheduled run. The pull-request job runs the tests of the pull request, as the
+of its own run. The only write permission is `issues: write`, on the report job of the weekly
+workflow on `main`: it opens, updates or closes the *Weekly mutation testing report* after a
+scheduled run and the *Mutation survivors on main* issue after every run on `main`, with the
+standard library only and the result file of its own run. The gate job has no checkout: it
+reads two values of the event in an inline script. Keep "Require approval for fork pull request
+workflows" enabled in the repository settings: the mutation job runs the tests of the pull
+request. The pull-request job runs the tests of the pull request, as the
 *Rust* job already does, with no more privileges than it.
