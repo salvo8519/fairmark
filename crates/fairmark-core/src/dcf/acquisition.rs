@@ -310,6 +310,25 @@ fn not_defined_reason(error: &FairmarkError, at_zero: Decimal) -> Option<String>
     }
 }
 
+/// Why the search for the IRR of the acquisition gave no rate, when that is a result.
+#[derive(Debug, PartialEq, Eq)]
+enum IrrFailure {
+    /// A condition of R16: the IRR is not defined, for this reason.
+    NotDefined(String),
+    /// A value of the search beyond the decimal range (`FM-E008`): not computed, and never a
+    /// refusal of the DCF (code review B1).
+    BeyondRange,
+}
+
+/// The result an error of the search for the IRR gives; any other error is returned.
+fn irr_failure(error: FairmarkError, at_zero: Decimal) -> Result<IrrFailure> {
+    match not_defined_reason(&error, at_zero) {
+        Some(reason) => Ok(IrrFailure::NotDefined(reason)),
+        None if error.code() == "FM-E008" => Ok(IrrFailure::BeyondRange),
+        None => Err(error),
+    }
+}
+
 /// The `acquisition` block of R14 to R17, with its conventions, steps and entries of
 /// `diagnostics.not_computed`. `price` and `basis` are the input as read, the basis of
 /// `dcf.fcfe` already set to its default; `defaults` tells whether it was.
@@ -480,8 +499,8 @@ pub(crate) fn evaluate(
             out.iterations = Some(sol.iterations);
             out.tolerance = Some(IRR_TOLERANCE);
         }
-        Ok((Err(e), at_zero)) => match not_defined_reason(&e, at_zero) {
-            Some(reason) => {
+        Ok((Err(e), at_zero)) => match irr_failure(e, at_zero)? {
+            IrrFailure::NotDefined(reason) => {
                 ex.convention(format!(
                     "IRR of the acquisition not defined: {reason}; the value and the NPV of the \
                      acquisition are returned"
@@ -489,14 +508,13 @@ pub(crate) fn evaluate(
                 ex.not_computed([NotComputed::not_defined("/value/acquisition/irr", reason)]);
                 not_applicable(ex);
             }
-            None if e.code() == "FM-E008" => {
+            IrrFailure::BeyondRange => {
                 irr_beyond(
                     ex,
                     "the value of the flows of the acquisition at a rate of the search",
                 );
                 not_applicable(ex);
             }
-            None => return Err(e),
         },
         Err(FairmarkError::Overflow(what)) => {
             irr_beyond(ex, what);
@@ -505,4 +523,53 @@ pub(crate) fn evaluate(
         Err(e) => return Err(e),
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Mutation testing of #496: the slope of the flows at mid period weights each present
+    /// value by its time, k − 0.5 for flow k and N for a terminal value at the horizon. At a
+    /// rate of zero every present value is its flow, so the slope is `−Σ t · CF_t`:
+    /// −(0.5 × 60 + 1.5 × 60 + 2 × 10) = −140.
+    #[test]
+    fn the_slope_at_mid_period_weights_each_flow_by_its_time() {
+        let flows = Flows {
+            at_zero: Decimal::from(-100),
+            periods: vec![Decimal::from(60), Decimal::from(60)],
+            at_horizon: Some(Decimal::from(10)),
+            mid_period: true,
+        };
+        let sum = flows.value(Decimal::ZERO, true).unwrap();
+        assert_eq!(sum.total, Decimal::from(30));
+        assert_eq!(sum.slope(Decimal::ONE).unwrap(), Decimal::from(-140));
+    }
+
+    /// Mutation testing of #496: a value of the search beyond the decimal range is a result
+    /// (the IRR not computed), a condition of R16 gives its reason, and any other error is
+    /// returned unchanged. No input reaches `FM-E008` in the search itself today (the grid and
+    /// Newton's method skip a rate they cannot evaluate), so the classification is checked here.
+    #[test]
+    fn an_error_of_the_search_is_classified() {
+        assert_eq!(
+            irr_failure(FairmarkError::Overflow("a value"), Decimal::ZERO),
+            Ok(IrrFailure::BeyondRange)
+        );
+        let reason = irr_failure(
+            FairmarkError::NoConvergence {
+                solver: "IRR",
+                iterations: 200,
+            },
+            Decimal::ZERO,
+        );
+        assert_eq!(
+            reason,
+            Ok(IrrFailure::NotDefined(
+                "the solver did not converge after 200 iterations".to_owned()
+            ))
+        );
+        let other = irr_failure(FairmarkError::Internal("a defect"), Decimal::ZERO);
+        assert_eq!(other.map_err(|e| e.code()), Err("FM-E012"));
+    }
 }
