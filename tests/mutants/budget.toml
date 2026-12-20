@@ -6,9 +6,14 @@
 #
 # A run is split into shards. The number of shards is computed from the number of mutants
 # (`cargo mutants --list`), so that each shard fits its time budget:
-#   mutants per shard = floor((run_minutes - baseline_minutes) × 60 / seconds_per_mutant)
+#   time per mutant   = seconds_per_mutant × (100 + headroom_percent) / 100
+#   mutants per shard = floor((run_minutes - baseline_minutes) × 60 / time per mutant)
 #   shards            = ceil(mutants / mutants per shard), at most max_shards
-# cargo-mutants is stopped after run_minutes; the job limit is run_minutes + setup_minutes.
+# (computed in integers by scripts/mutants.py, Budget.per_shard). A pull request whose mutants
+# need more than max_shards shards of run_minutes takes shards of long_run_minutes instead;
+# above max_shards of those it fails: split the pull request. There is no budget decision per
+# pull request (ADR 0021 D3).
+# cargo-mutants is stopped after the run minutes of the shard; the job limit adds setup_minutes.
 # A shard stopped before its last mutant fails with "mutation coverage incomplete" and the
 # list of the mutants it did not test.
 
@@ -16,23 +21,38 @@
 # Mean time of one mutant (incremental build and test run, mutants test profile) on a
 # GitHub-hosted ubuntu-latest runner, rounded up. Unviable mutants (build only) are faster.
 # Measured on the pull request of SPEC-0015 (December 2026): about 61 s a mutant with the
-# per-mutant test timeouts included (57 to 64 mutants tested in a shard of 60 minutes).
+# per-mutant test timeouts included (57 to 64 mutants tested in a shard of 60 minutes); 61 s
+# and 62 s on pull requests #496 and #497 (20 December 2026).
 seconds_per_mutant = 65
-# Unmutated baseline in the scratch directory: full build and one test run (105 s on average,
-# measured with the estimate above).
-baseline_minutes = 2
+# Time reserved for slow runners, in percent of seconds_per_mutant. Runners differ: on #496
+# and #497 the shards that completed took 42 s to 67 s a mutant, while the 6 shards that
+# reached the 30-minute budget (18 mutants untested) ran on slow runners at 75 s to 83 s a
+# mutant, with baselines of 141 s to 164 s. Filling a shard to the mean overran on those.
+# 65 s × 1.35 = 87.75 s, about 5 % above the slowest measured (83 s): a 30-minute shard takes
+# 18 mutants, 164 s + 18 × 83 s = 1658 s of 1800 s on the slowest runner measured.
+headroom_percent = 35
+# Unmutated baseline in the scratch directory: full build and one test run. 78 s to 164 s
+# measured on #496 and #497 (the slow runners above): 3 minutes covers the slowest.
+baseline_minutes = 3
 # Checkout, toolchain, cargo-mutants and the upload of the results.
 setup_minutes = 10
 
 [pr]
 # Job "Mutation testing · changed lines of the core" in ci.yml: the mutants of the lines a
 # pull request changes in crates/fairmark-core/src.
+# Shards of run_minutes first (18 mutants each, 288 mutants in 16 shards); shards of
+# long_run_minutes when more than max_shards would be needed (38 mutants each, 608 mutants in
+# 16 shards); above that the plan fails: split the pull request. 16 shards leave 4 of the 20
+# Linux jobs a GitHub Free account runs at once for the other jobs of the same push; more would
+# queue without adding throughput (ADR 0021).
+long_run_minutes = 60
 run_minutes = 30
-max_shards = 8
+max_shards = 16
 
 [weekly]
 # Workflow "Mutation testing" (mutants.yml): one slice of the core per week, on main only.
-# 60 minutes a shard (53 mutants at 65 s), within the job limit of GitHub-hosted runners.
+# 60 minutes a shard (38 mutants with the headroom), within the job limit of GitHub-hosted
+# runners: at most 152 mutants a slice or part.
 run_minutes = 60
 max_shards = 4
 
@@ -46,20 +66,22 @@ max_shards = 4
 # `just lint`, and by the Quality job of CI with cargo-mutants installed) counts the mutants
 # with `cargo mutants --list` and fails, naming the slice, when it does not; so does the plan
 # of the run.
-# Parts are kept for the files that alone exceed the weekly budget: a slice of whole files also
-# reports its stale equivalent entries. Counts in the comments: cargo-mutants 27.1.0,
-# December 2026.
+# Parts are used where whole files do not fit the weekly budget: a slice of whole files also
+# reports its stale equivalent entries. The slices were regrouped for the headroom of issue #504
+# (at most 152 mutants a slice or part): a large file is grouped with related files and split
+# into parts, so that parts stay close to the limit. Counts in the comments: cargo-mutants
+# 27.1.0, December 2026 (4,255 mutants, 32 weeks).
 
 [[slice]]
-# reading.rs 603: 3 parts of at most 201 mutants, 4 shards each.
+# reading.rs 603: 4 parts of at most 151 mutants.
 name = "reading"
 files = ["reading.rs"]
-parts = 3
+parts = 4
 
 [[slice]]
-# 228 mutants: 2 parts of 114.
-name = "dcf engine"
-files = ["dcf/engine.rs"]
+# 292 mutants (dcf/engine.rs 228, dcf/free_cash_flows.rs 64): 2 parts of 146.
+name = "dcf engine and free cash flows"
+files = ["dcf/engine.rs", "dcf/free_cash_flows.rs"]
 parts = 2
 
 [[slice]]
@@ -69,97 +91,104 @@ files = ["tvm.rs"]
 parts = 2
 
 [[slice]]
-name = "dates"
-files = ["dates.rs"]
-
-[[slice]]
-name = "rates, solver and frequency"
-files = ["rates.rs", "solver.rs", "frequency.rs"]
-
-[[slice]]
-# 617 mutants (wide.rs 477, present_value/arithmetic.rs 78, present_value.rs 62): 3 parts of
-# at most 206.
-name = "wide arithmetic and present value"
-files = ["wide.rs", "present_value.rs", "present_value/*.rs"]
-parts = 3
-
-[[slice]]
-# 222 mutants: 2 parts of 111.
-name = "errors"
-files = ["error.rs"]
+# 232 mutants (dates.rs 182, frequency.rs 50): 2 parts of 116.
+name = "dates and frequency"
+files = ["dates.rs", "frequency.rs"]
 parts = 2
 
 [[slice]]
-name = "error codes"
-files = ["codes.rs"]
+# 151 mutants (rates.rs 84, solver.rs 67).
+name = "rates and solver"
+files = ["rates.rs", "solver.rs"]
 
 [[slice]]
-name = "diagnostics, explain, numbers and shared types"
+# 617 mutants (wide.rs 477, present_value/arithmetic.rs 78, present_value.rs 62): 5 parts of
+# at most 124.
+name = "wide arithmetic and present value"
+files = ["wide.rs", "present_value.rs", "present_value/*.rs"]
+parts = 5
+
+[[slice]]
+# 271 mutants (error.rs 222, diagnostics.rs 49): 2 parts of at most 136.
+name = "errors and diagnostics"
+files = ["error.rs", "diagnostics.rs"]
+parts = 2
+
+[[slice]]
+# 266 mutants (codes.rs 207, number_format.rs 59): 2 parts of 133.
+name = "error codes and number formats"
+files = ["codes.rs", "number_format.rs"]
+parts = 2
+
+[[slice]]
+# 119 mutants.
+name = "numbers, explain, series and shared types"
 files = [
   "decimal_text.rs",
-  "diagnostics.rs",
   "explain.rs",
   "num.rs",
-  "number_format.rs",
   "not_computed.rs",
   "types.rs",
   "lib.rs",
   "test_profile.rs",
+  "series.rs",
 ]
 
 [[slice]]
-name = "loans"
-files = ["loans.rs"]
+# 265 mutants (loans.rs 170, ratios/covenants.rs 57, ratios/debt_service.rs 38): 2 parts of at
+# most 133.
+name = "loans, covenants and debt service"
+files = ["loans.rs", "ratios/covenants.rs", "ratios/debt_service.rs"]
+parts = 2
 
 [[slice]]
-name = "covenants and debt service"
-files = ["ratios/covenants.rs", "ratios/debt_service.rs"]
-
-[[slice]]
-name = "ratios and series"
+# 116 mutants.
+name = "ratios"
 files = [
   "ratios/mod.rs",
   "ratios/profitability.rs",
   "ratios/capital_structure.rs",
   "ratios/working_capital.rs",
   "ratios/liquidity.rs",
-  "series.rs",
-]
-
-# 293 mutants with the ESMA view of amendment H (SPEC-0005): 2 parts of 147.
-[[slice]]
-name = "income statement and balance sheet"
-files = ["statements/income_statement.rs", "statements/balance_sheet.rs", "statements/esma.rs"]
-parts = 2
-
-# 227 mutants with the checks of amendment H (SPEC-0005): 2 parts of 114.
-[[slice]]
-name = "statement validation and checks"
-parts = 2
-files = [
-  "statements/validate.rs",
-  "statements/checks.rs",
-  "statements/input.rs",
-  "statements/partial.rs",
-  "statements/reclassified.rs",
 ]
 
 [[slice]]
-name = "statements, registry, methods and schemas"
-files = ["statements/mod.rs", "registry.rs", "method.rs", "schema.rs"]
+# 145 mutants (December 2026, amendment H of SPEC-0005).
+name = "income statement and methods"
+files = ["statements/income_statement.rs", "method.rs"]
 
 [[slice]]
-name = "cost of capital and terminal value of the DCF"
-files = ["coc.rs", "dcf/terminal.rs"]
+# 127 mutants.
+name = "balance sheet and statement input"
+files = ["statements/balance_sheet.rs", "statements/input.rs", "statements/reclassified.rs"]
 
 [[slice]]
-name = "DCF methods and free cash flows"
-files = ["dcf.rs", "dcf/free_cash_flows.rs", "dcf/bridge.rs", "dcf/fcfe.rs", "dcf/fcff.rs"]
+# 126 mutants: the ESMA view of amendment H of SPEC-0005 and the statement checks.
+name = "statements ESMA view and checks"
+files = ["statements/esma.rs", "statements/checks.rs"]
 
 [[slice]]
-name = "terminal value methods"
-files = ["tv/*.rs"]
+# 140 mutants.
+name = "statements and registry"
+files = ["statements/mod.rs", "registry.rs"]
 
 [[slice]]
+# 142 mutants.
+name = "statement validation, partial statements and schemas"
+files = ["statements/validate.rs", "statements/partial.rs", "schema.rs"]
+
+[[slice]]
+# 137 mutants.
+name = "cost of capital and DCF methods"
+files = ["coc.rs", "dcf.rs", "dcf/bridge.rs", "dcf/fcfe.rs", "dcf/fcff.rs"]
+
+[[slice]]
+# 248 mutants (tv/*.rs 152, dcf/terminal.rs 96): 2 parts of 124.
+name = "terminal value"
+files = ["tv/*.rs", "dcf/terminal.rs"]
+parts = 2
+
+[[slice]]
+# 139 mutants.
 name = "analyses"
 files = ["analysis/*.rs"]

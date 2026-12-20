@@ -5,12 +5,16 @@ name: Mutation testing run
 # (kind weekly: the slice of the week).
 #
 # 1. Plan: list the mutants (`cargo mutants --list`) and split them into as many shards as
-#    the budget needs; the list of each shard is kept in the plan artifact.
-# 2. Shards: cargo-mutants is stopped after `run_minutes`; a shard that did not test every
-#    mutant of its list fails with "mutation coverage incomplete" and the untested mutants.
+#    the budget needs; the list of each shard is kept in the plan artifact. A pull request
+#    takes 30-minute shards, or 60-minute shards when 30-minute ones would exceed max_shards,
+#    and fails only above max_shards of those: split the pull request (ADR 0021 D3).
+# 2. Shards: cargo-mutants is stopped after the run minutes of the plan; a shard that did not
+#    test every mutant of its list fails with "mutation coverage incomplete" and the untested
+#    mutants.
 # 3. Summary: completeness of the whole run (a shard without results is classified from the
 #    REST API: runner lost, job time limit, cancelled), then the table per module; for pull
-#    requests, the gate on missed mutants not recorded as equivalent.
+#    requests, the gate on missed mutants not recorded as equivalent; for weekly slices, the
+#    result file (artifact mutants-result) that `scripts/release.py ready` reads (ADR 0021 D6).
 # Rules: docs/en/project/mutation-testing.md.
 on:
   workflow_call:
@@ -47,6 +51,9 @@ jobs:
       timeout-minutes: ${{ steps.plan.outputs.timeout_minutes || '10' }}
       title: ${{ steps.select.outputs.title }}
       stale-in: ${{ steps.select.outputs.stale_in }}
+      slice-index: ${{ steps.select.outputs.index }}
+      slice-label: ${{ steps.select.outputs.label }}
+      slice-files: ${{ steps.select.outputs.files }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -267,6 +274,7 @@ jobs:
               > "joblogs/$id.annotations.json" 2>/dev/null || true
           done
       - name: Every mutant of the plan tested (mutation coverage)
+        id: completeness
         if: needs.plan.outputs.shards != '0'
         env:
           TITLE: ${{ needs.plan.outputs.title }}
@@ -280,6 +288,12 @@ jobs:
           KIND: ${{ inputs.kind }}
           TITLE: ${{ needs.plan.outputs.title }}
           STALE_IN: ${{ needs.plan.outputs.stale-in }}
+          SLICE_INDEX: ${{ needs.plan.outputs.slice-index }}
+          SLICE_LABEL: ${{ needs.plan.outputs.slice-label }}
+          SLICE_FILES: ${{ needs.plan.outputs.slice-files }}
+          COMMIT: ${{ github.sha }}
+          COMPLETENESS: ${{ steps.completeness.outcome }}
+          SHARDS: ${{ needs.plan.outputs.shards }}
         run: |
           set -o pipefail
           # No shard ran when the change has no mutable line of the core: without this folder,
@@ -292,6 +306,26 @@ jobs:
           if [ "$KIND" = pr ]; then args+=(--gate); fi
           # shellcheck disable=SC2206
           if [ -n "$STALE_IN" ]; then args+=(--stale-in $STALE_IN); fi
+          # The result of the run, read by scripts/release.py ready (weekly slices).
+          # Complete when the check passed, or when nothing was planned (an empty run); a check
+          # skipped because an earlier step failed is not.
+          coverage=incomplete
+          if [ "$COMPLETENESS" = success ] || [ "$SHARDS" = 0 ]; then coverage=complete; fi
+          args+=(--json result.json --commit "$COMMIT" --coverage "$coverage")
+          if [ -n "$SLICE_INDEX" ]; then
+            args+=(--slice-index "$SLICE_INDEX" --slice-label "$SLICE_LABEL")
+            # shellcheck disable=SC2206
+            args+=(--slice-files $SLICE_FILES)
+          fi
           # shellcheck disable=SC2086
           python3 scripts/mutants.py summary ${dirs:-shards} "${args[@]}" \
             | tee -a "$GITHUB_STEP_SUMMARY"
+      # Weekly slices only: `scripts/release.py ready` reads the latest result of every slice
+      # since the last tag (ADR 0021 D6). 90 days, the longest retention of a public repository.
+      - if: always() && inputs.kind == 'weekly' && needs.plan.result == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: mutants-result
+          path: result.json
+          if-no-files-found: error
+          retention-days: 90

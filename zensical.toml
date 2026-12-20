@@ -135,6 +135,7 @@ nav = [
       "project/adr/0018-sources-policy.md",
       "project/adr/0019-canonical-decimal-text-and-precision-of-present-values.md",
       "project/adr/0020-schema-history-per-method.md",
+      "project/adr/0021-mutation-testing-once-per-ready-pull-request.md",
     ] },
   ] },
 ]

@@ -6,13 +6,15 @@ run or shard. This script reads their `outcomes.json` files and:
     python scripts/mutants.py check-exclusions
         validate tests/mutants/equivalent.toml (every entry names one mutant, a reason and a
         reviewer; no blanket exclusions)
-    python scripts/mutants.py summary DIR [DIR ...] [--gate] [--full]
+    python scripts/mutants.py summary DIR [DIR ...] [--gate] [--full] [--json FILE]
         print a Markdown table per module (caught, missed, equivalent, unviable, timeout) and
         the missed mutants; with --gate exit 1 when a missed mutant is not recorded as
         equivalent; with --full also report equivalent entries that no longer match a missed
         mutant (stale entries: the mutant is now caught, unviable or gone; only meaningful on a run
         of the whole core); with --stale-in FILE ... the same, limited to entries of those files
-        (a run that tested every mutant of them)
+        (a run that tested every mutant of them); with --json FILE also write the result of the
+        run (slice, commit, counts, unexplained missed mutants, coverage), which
+        `scripts/release.py ready` reads (ADR 0021)
     python scripts/mutants.py check-slices [--list FILE] [--require-cargo-mutants] [--table]
         validate tests/mutants/budget.toml: the budgets, the weekly slices cover every source
         file of the core exactly once, and every slice (or part) fits the shards of the weekly
@@ -23,7 +25,8 @@ run or shard. This script reads their `outcomes.json` files and:
         the slice of the weekly rotation for a date (default today, UTC) or by index
     python scripts/mutants.py plan --kind pr|weekly --list FILE [--part K/M]
         the shards of a run: their number from the mutants listed in FILE (`cargo mutants
-        --list`) and the time budget, and the `--shard` argument of each
+        --list`) and the time budget, and the `--shard` argument of each; a pull request takes
+        `long_run_minutes` shards when `run_minutes` shards would exceed `max_shards`
     python scripts/mutants.py coverage EXPECTED DIR --exit-status N --run-minutes M
         one shard: exit 1 with "mutation coverage incomplete" and the untested mutants when DIR
         has no outcome for a mutant listed in EXPECTED
@@ -42,6 +45,7 @@ Policy and triage rules: docs/en/project/mutation-testing.md.
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import datetime as dt
 import json
 import math
@@ -108,8 +112,8 @@ def maintainers(path: Path | None = None) -> set[str]:
     path = path or CODEOWNERS
     out: set[str] = set()
     for line in path.read_text(encoding="utf-8").splitlines():
-        line = line.split("#", 1)[0].split()
-        for owner in line[1:]:
+        fields = line.split("#", 1)[0].split()
+        for owner in fields[1:]:
             login = owner.removeprefix("@")
             if owner.startswith("@") and GITHUB_LOGIN.match(login):
                 out.add(login)
@@ -335,6 +339,35 @@ def table(mutants: list[Mutant]) -> str:
     return "\n".join(rows)
 
 
+# Version of the result file: `scripts/release.py` refuses a file of another version.
+RESULT_VERSION = 1
+
+
+def unexplained(mutants: list[Mutant]) -> list[Mutant]:
+    """Missed mutants not recorded as equivalent, and mutants the tool failed to test."""
+    return sorted((m for m in mutants if m.outcome in ("missed", "failure")), key=Mutant.describe)
+
+
+def write_result(
+    path: Path, args: argparse.Namespace, mutants: list[Mutant], baseline_ok: bool
+) -> None:
+    """The result of a run, read by `scripts/release.py ready` from the artifact
+    `mutants-result` of the weekly runs (ADR 0021 D6)."""
+    counts = Counter(m.outcome for m in mutants)
+    data = {
+        "version": RESULT_VERSION,
+        "slice_index": args.slice_index,
+        "slice_label": args.slice_label,
+        "files": list(args.slice_files or []),
+        "commit": args.commit,
+        "coverage_complete": args.coverage == "complete",
+        "baseline_ok": baseline_ok,
+        "counts": {o: counts[o] for o in OUTCOMES},
+        "unexplained": [m.describe() for m in unexplained(mutants)],
+    }
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+
 def summary(args: argparse.Namespace) -> int:
     entries, problems = load_exclusions()
     if problems:
@@ -385,13 +418,15 @@ def summary(args: argparse.Namespace) -> int:
     for directory in baseline_failed:
         lines.append(f"Baseline tests failed in {directory}: no mutant there is meaningful.")
     print("\n".join(lines))
+    if args.json:
+        write_result(Path(args.json), args, mutants, baseline_ok=not baseline_failed)
     if baseline_failed:
         return 1
     if args.gate:
-        unexplained = [m for m in mutants if m.outcome in ("missed", "failure")]
-        if unexplained:
+        found = unexplained(mutants)
+        if found:
             print(
-                f"{len(unexplained)} mutant(s) missed or failed on changed lines of "
+                f"{len(found)} mutant(s) missed or failed on changed lines of "
                 "fairmark-core. Kill each with a test, or record it as equivalent in "
                 "tests/mutants/equivalent.toml with a reason and a reviewer.",
                 file=sys.stderr,
@@ -412,11 +447,19 @@ class Budget:
     setup_minutes: int
     run_minutes: int
     max_shards: int
+    # Pull requests only: the run of a shard when `run_minutes` shards would exceed
+    # `max_shards` (ADR 0021 D3). None: the budget never scales (weekly slices).
+    long_run_minutes: int | None = None
+    # Time reserved for slow runners, in percent of `seconds_per_mutant`: a shard is filled to
+    # the mean time raised by this share, not to the mean (issue #504).
+    headroom_percent: int = 0
 
     @property
     def per_shard(self) -> int:
-        """Mutants one shard tests within `run_minutes`, after the baseline."""
-        return max(1, (self.run_minutes - self.baseline_minutes) * 60 // self.seconds_per_mutant)
+        """Mutants one shard tests within `run_minutes`, after the baseline, at
+        `seconds_per_mutant` raised by `headroom_percent` (integer arithmetic)."""
+        available = (self.run_minutes - self.baseline_minutes) * 60 * 100
+        return max(1, available // (self.seconds_per_mutant * (100 + self.headroom_percent)))
 
     @property
     def timeout_minutes(self) -> int:
@@ -482,13 +525,37 @@ def load_budget(kind: str, path: Path | None = None) -> Budget:
         setup_minutes=int(estimate["setup_minutes"]),
         run_minutes=int(run["run_minutes"]),
         max_shards=int(run["max_shards"]),
+        long_run_minutes=int(run["long_run_minutes"]) if "long_run_minutes" in run else None,
+        headroom_percent=int(estimate["headroom_percent"]),
     )
+
+
+def shard_plan(mutants: int, budget: Budget) -> tuple[Budget, int] | None:
+    """The budget a run takes and its number of shards, or None when it does not fit.
+
+    Shards of `run_minutes` first; when they would exceed `max_shards`, shards of
+    `long_run_minutes` (pull requests, ADR 0021 D3); None above `max_shards` of those.
+    """
+    choices = [budget]
+    if budget.long_run_minutes is not None:
+        choices.append(dataclasses.replace(budget, run_minutes=budget.long_run_minutes))
+    for b in choices:
+        shards = math.ceil(mutants / b.per_shard)
+        if shards <= b.max_shards:
+            return b, shards
+    return None
 
 
 def load_slices(path: Path | None = None) -> list[Slice]:
     """The slices of the rotation, in order, with their parts expanded."""
+    return slices_from(read_budget_file(path))
+
+
+def slices_from(data: dict[str, Any]) -> list[Slice]:
+    """The slices of a parsed budget file (also an earlier version of it, read from git by
+    `scripts/release.py`), in order, with their parts expanded."""
     out = []
-    for raw in read_budget_file(path).get("slice", []):
+    for raw in data.get("slice", []):
         parts = int(raw.get("parts", 1))
         for part in range(1, parts + 1):
             out.append(Slice(str(raw["name"]), tuple(raw["files"]), part, parts))
@@ -504,16 +571,25 @@ def budget_problems(path: Path | None = None, src: Path | None = None) -> list[s
     unknown = set(data) - {"estimate", "pr", "weekly", "slice"}
     if unknown:
         problems.append(f"unknown top-level keys: {sorted(unknown)}")
-    for table, keys in (
-        ("estimate", ("seconds_per_mutant", "baseline_minutes", "setup_minutes")),
-        ("pr", ("run_minutes", "max_shards")),
-        ("weekly", ("run_minutes", "max_shards")),
+    for table, keys, optional in (
+        ("estimate", ("seconds_per_mutant", "baseline_minutes", "setup_minutes"), ()),
+        ("pr", ("run_minutes", "max_shards"), ("long_run_minutes",)),
+        ("weekly", ("run_minutes", "max_shards"), ()),
     ):
         values = data.get(table, {})
-        extra = sorted(set(values) - set(keys))
+        if table == "estimate":
+            headroom = values.get("headroom_percent")
+            if (
+                not isinstance(headroom, int)
+                or isinstance(headroom, bool)
+                or not 0 <= headroom <= 100
+            ):
+                problems.append("[estimate] headroom_percent must be an integer from 0 to 100")
+            values = {k: v for k, v in values.items() if k != "headroom_percent"}
+        extra = sorted(set(values) - set(keys) - set(optional))
         if extra:
             problems.append(f"[{table}]: unknown keys {extra}")
-        for key in keys:
+        for key in (*keys, *(k for k in optional if k in values)):
             value = values.get(key)
             if not isinstance(value, int) or isinstance(value, bool) or value < 1:
                 problems.append(f"[{table}] {key} must be a positive integer")
@@ -523,6 +599,8 @@ def budget_problems(path: Path | None = None, src: Path | None = None) -> list[s
         b = load_budget(kind, path)
         if b.run_minutes <= b.baseline_minutes:
             problems.append(f"[{kind}] run_minutes must exceed baseline_minutes")
+        if b.long_run_minutes is not None and b.long_run_minutes <= b.run_minutes:
+            problems.append(f"[{kind}] long_run_minutes must exceed run_minutes")
     raw_slices = data.get("slice", [])
     if not raw_slices:
         problems.append("no [[slice]]: the weekly rotation is empty")
@@ -649,7 +727,9 @@ def fit_problems(fits: list[SliceFit], budget: Budget) -> list[str]:
             problems.append(
                 f"slice {f.slice.label!r}: {f.mutants} mutants need {f.shards} shards of "
                 f"{budget.per_shard} ({budget.run_minutes} minutes each at "
-                f"{budget.seconds_per_mutant} s a mutant), more than the {budget.max_shards} of "
+                f"{budget.seconds_per_mutant} s a mutant"
+                + (f" plus {budget.headroom_percent} %" if budget.headroom_percent else "")
+                + f"), more than the {budget.max_shards} of "
                 f"the weekly budget ({capacity} mutants): raise its parts or move files to "
                 "another slice"
             )
@@ -751,30 +831,35 @@ def listed_names(path: Path) -> list[str]:
 def plan(args: argparse.Namespace) -> int:
     budget = load_budget(args.kind)
     n = len(listed_names(Path(args.list)))
-    per = budget.per_shard
-    shards = math.ceil(n / per)
-    values: dict[str, Any] = {
-        "mutants": n,
-        "shards": shards,
-        "per_shard": per,
-        "run_minutes": budget.run_minutes,
-        "timeout_minutes": budget.timeout_minutes,
-        "matrix": [{"index": j, "shard": shard_arg(j, shards, args.part)} for j in range(shards)],
-    }
-    print(json.dumps(values, indent=2))
-    if shards > budget.max_shards:
+    chosen = shard_plan(n, budget)
+    if chosen is None:
+        # The longest shards the budget allows, to say how far the run is from fitting.
+        widest = dataclasses.replace(
+            budget, run_minutes=budget.long_run_minutes or budget.run_minutes
+        )
+        per = widest.per_shard
         print(
-            f"{n} mutants need {shards} shards of {per} mutants ({budget.run_minutes} minutes "
-            f"each), more than the {budget.max_shards} of the {args.kind} budget "
-            "(tests/mutants/budget.toml). "
+            f"{n} mutants need {math.ceil(n / per)} shards of {per} mutants "
+            f"({widest.run_minutes} minutes each), more than the {budget.max_shards} of the "
+            f"{args.kind} budget ({per * budget.max_shards} mutants, tests/mutants/budget.toml). "
             + (
-                "Split the pull request, or ask the maintainer to raise the budget."
+                "Split the pull request."
                 if args.kind == "pr"
                 else "Split this slice of the weekly rotation in tests/mutants/budget.toml."
             ),
             file=sys.stderr,
         )
         return 1
+    run, shards = chosen
+    values: dict[str, Any] = {
+        "mutants": n,
+        "shards": shards,
+        "per_shard": run.per_shard,
+        "run_minutes": run.run_minutes,
+        "timeout_minutes": run.timeout_minutes,
+        "matrix": [{"index": j, "shard": shard_arg(j, shards, args.part)} for j in range(shards)],
+    }
+    print(json.dumps(values, indent=2))
     github_output(args.github_output, values)
     if args.shards_file:
         lines = [f"{m['index']} {m['shard']}\n" for m in values["matrix"]]
@@ -972,6 +1057,17 @@ def main(argv: list[str] | None = None) -> int:
         help="report stale equivalent entries of these files (the run tested all their mutants)",
     )
     s.add_argument("--title", default="Mutation testing of fairmark-core")
+    s.add_argument("--json", help="also write the result of the run to this file (ADR 0021)")
+    s.add_argument("--slice-index", type=int, help="--json: the index of the weekly slice")
+    s.add_argument("--slice-label", default="", help="--json: the label of the weekly slice")
+    s.add_argument("--slice-files", nargs="*", help="--json: the source files of the slice")
+    s.add_argument("--commit", default="", help="--json: the commit tested")
+    s.add_argument(
+        "--coverage",
+        choices=("complete", "incomplete"),
+        default="complete",
+        help="--json: whether every mutant of the plan was tested (the completeness step)",
+    )
     s.set_defaults(func=summary)
     cs = sub.add_parser("check-slices", help="validate the budget and the weekly slices")
     cs.add_argument("--list", help="output of `cargo mutants --list` (default: run it)")

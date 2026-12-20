@@ -4,10 +4,14 @@ on:
   push:
     branches: [main]
   pull_request:
+    # ready_for_review: marking a draft ready starts the mutation run (ADR 0021).
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: read
 
+# One run per pull request: a newer push, or marking the pull request ready, cancels the older
+# run, the mutation shards included.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -279,11 +283,15 @@ jobs:
 
   mutants-diff:
     name: Mutation testing · changed lines of the core
-    if: github.event_name == 'pull_request'
+    # Ready pull requests only (ADR 0021): a push to a draft runs every other job and not this
+    # one; marking the pull request ready starts it, and so does every later push.
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft == false
     # The mutants of the lines changed in crates/fairmark-core/src, in as many shards as the
-    # time budget needs (tests/mutants/budget.toml, issue #368). The check always reports:
-    # without a change in the core the plan finds nothing to mutate. Missed mutants not
+    # time budget needs (tests/mutants/budget.toml, issue #368). Without a change in the core
+    # the plan finds nothing to mutate and the run succeeds in seconds. Missed mutants not
     # recorded as equivalent, and a shard that did not test every mutant, fail it.
+    # The required check is mutants-gate below, never this job: when it is skipped its inner
+    # jobs are never created, and a ruleset requiring them would wait forever.
     # The pinned actionlint (1.7.12) rejects the self-repository form $/ that zizmor suggests.
     uses: ./.github/workflows/mutants-run.yml  # zizmor: ignore[self-repository]
     permissions:
@@ -292,6 +300,32 @@ jobs:
     with:
       kind: pr
       base-ref: ${{ github.base_ref }}
+
+  mutants-gate:
+    name: Mutation testing · gate
+    # The one required check of mutation testing (ADR 0021), fail-closed: green means only that
+    # mutants-diff succeeded on this commit (which includes a ready pull request that changes
+    # no core file: nothing to mutate). A draft fails ("mark ready"); a cancelled run publishes
+    # nothing. Inline bash and no checkout: no file of the pull request runs here. Tested by
+    # python/tests/scripts/test_mutants.py, which runs this script.
+    if: "!cancelled() && github.event_name == 'pull_request'"
+    needs: mutants-diff
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          DRAFT: ${{ github.event.pull_request.draft }}
+          RESULT: ${{ needs.mutants-diff.result }}
+        run: |
+          if [ "$DRAFT" != false ]; then
+            echo "Draft: mark ready to run mutation testing." >&2
+            exit 1
+          fi
+          if [ "$RESULT" != success ]; then
+            echo "Mutation testing: ${RESULT:-no result}." >&2
+            exit 1
+          fi
+          echo "Mutation testing: success."
 
   contracts:
     name: Contracts · schema changes and golden cases

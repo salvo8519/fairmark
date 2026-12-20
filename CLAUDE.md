@@ -29,7 +29,8 @@ Delegate instead of doing everything in the main context:
 | `translator` | Updating the Italian edition from the English source, with the glossary |
 
 Standard loop: `spec-writer` → (maintainer approves) → `test-engineer` → `core-engineer` →
-review by tier → `docs-writer` → PR. Reviews and audits follow "Effort proportional to risk" in
+mark ready → review by tier and mutation run in parallel, triaged in one round → `docs-writer`
+→ PR. The pull request stays a draft until the implementation is complete (ADR 0021). Reviews and audits follow "Effort proportional to risk" in
 AGENTS.md: small pull requests need no review subagent, substantial ones one `code-reviewer`
 pass, numerical changes add `numerical-auditor`; the scheduled audit of `main` runs weekly and
 at the end of each milestone. At most three agents in parallel.

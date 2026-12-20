@@ -7,9 +7,19 @@ name: Mutation testing
 # baseline, a tool failure, and a shard that did not test every mutant ("mutation coverage
 # incomplete": runner lost, time budget reached) do. A failed scheduled run opens (or updates)
 # its own issue labelled `maintenance`, and the next green scheduled run closes it
-# (scripts/failure_issue.py). The release gate on missed mutants is #283.
-# Pull requests test only their changed lines (job "Mutation testing · changed lines of the
-# core" in ci.yml). Policy and triage rules: docs/en/project/mutation-testing.md.
+# (scripts/failure_issue.py). Every run on main also writes its result (artifact
+# mutants-result) and keeps the issue "Mutation survivors on main", one section per slice
+# whose latest run is not clean. `scripts/release.py ready` refuses a release while a slice run
+# since the last tag is not clean, until a later run of that slice is (ADR 0021); the gate on
+# the missed mutants that predate mutation testing is #283 (1.0).
+# Pull requests test only their changed lines once they are ready (job "Mutation testing ·
+# changed lines of the core" in ci.yml). Policy and triage rules:
+# docs/en/project/mutation-testing.md.
+# A manual run of one slice names it: `scripts/release.py ready` attributes a run whose result
+# artifact expired to its slice by this name (ADR 0021).
+# fromJSON reads the index as a number: surrounding spaces are dropped, and an index that is
+# not a number stops the run before it starts.
+run-name: Mutation testing${{ inputs.slice != '' && format(' · slice {0}', fromJSON(inputs.slice)) || '' }}
 on:
   schedule:
     - cron: "41 1 * * 0"   # Sunday 01:41 UTC, outside the weekly maintenance run
@@ -41,9 +51,10 @@ jobs:
       slice: ${{ inputs.slice || '' }}
 
   report:
-    name: Open, update or close the mutation testing issue
+    name: Open, update or close the mutation testing issues
     needs: run
-    if: always() && github.event_name == 'schedule'
+    # Scheduled runs and manual re-runs of a slice on main.
+    if: always() && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # The only job with a write permission, and only on issues.
@@ -56,7 +67,8 @@ jobs:
         with:
           persist-credentials: false
       # The standard library only: no dependency is installed in a job that holds a write token.
-      - env:
+      - if: github.event_name == 'schedule'
+        env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           RESULT: ${{ needs.run.result }}
@@ -73,3 +85,20 @@ jobs:
             --workflow "Mutation testing" --run-id "$GITHUB_RUN_ID" --run-url "$RUN_URL" \
             --conclusion "$conclusion" --event schedule --branch main --label maintenance \
             --title "Weekly mutation testing report" --jobs "$jobs" --details details.md
+      # The result of the slice, written by the summary job of this run; absent when the plan
+      # failed (the issue above reports that).
+      - id: result
+        if: always()
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: mutants-result
+          path: result
+      - name: Survivors of the slice (issue "Mutation survivors on main")
+        if: always() && steps.result.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 scripts/failure_issue.py survivors --repo "$GITHUB_REPOSITORY" \
+            --label maintenance --result result/result.json --run-url "$RUN_URL"
