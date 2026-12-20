@@ -383,6 +383,188 @@ def test_plan_sizes_the_shards_and_refuses_more_than_the_budget(
     assert json.loads(capsys.readouterr().out)["shards"] == 0
 
 
+# ADR 0021 D3: a pull request takes 30-minute shards up to max_shards, then 60-minute shards up
+# to max_shards, and fails only above that. Budget of tests/mutants/budget.toml: 25 mutants a
+# 30-minute shard, 53 a 60-minute shard, 16 shards.
+
+
+@pytest.mark.parametrize(
+    ("mutants", "shards", "run_minutes"),
+    [
+        (0, 0, 30),
+        (1, 1, 30),
+        (200, 8, 30),
+        (201, 9, 30),
+        (400, 16, 30),  # 16 shards of 25: the last count of 30-minute shards
+        (401, 8, 60),  # 17 shards of 25 would exceed 16: 8 shards of 53
+        (848, 16, 60),  # 16 shards of 53: the capacity of a pull request
+    ],
+)
+def test_pr_plan_scales_to_long_shards_before_it_fails(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    mutants: int,
+    shards: int,
+    run_minutes: int,
+) -> None:
+    listed = tmp_path / "all.txt"
+    listed.write_text("".join(name(i) + "\n" for i in range(mutants)), encoding="utf-8")
+    out = tmp_path / "out"
+    assert (
+        mt.main(["plan", "--kind", "pr", "--list", str(listed), "--github-output", str(out)]) == 0
+    )
+    plan = json.loads(capsys.readouterr().out)
+    assert (plan["mutants"], plan["shards"], plan["run_minutes"]) == (mutants, shards, run_minutes)
+    assert plan["timeout_minutes"] == run_minutes + 10
+    assert plan["per_shard"] == (25 if run_minutes == 30 else 53)
+    written = out.read_text(encoding="utf-8")
+    assert f"run_minutes={run_minutes}\n" in written
+    assert f"timeout_minutes={run_minutes + 10}\n" in written
+
+
+def test_pr_plan_above_the_capacity_asks_to_split_the_pull_request(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    listed = tmp_path / "all.txt"
+    listed.write_text("".join(name(i) + "\n" for i in range(849)), encoding="utf-8")
+    assert mt.main(["plan", "--kind", "pr", "--list", str(listed)]) == 1
+    err = capsys.readouterr().err
+    assert "849 mutants need 17 shards of 53 mutants (60 minutes each)" in err
+    assert "more than the 16 of the pr budget (848 mutants, tests/mutants/budget.toml)" in err
+    assert "Split the pull request." in err
+    assert "maintainer" not in err and "raise" not in err
+
+
+def test_shard_plan_prefers_the_short_run() -> None:
+    b = mt.Budget(
+        seconds_per_mutant=30,
+        baseline_minutes=3,
+        setup_minutes=10,
+        run_minutes=30,
+        max_shards=2,
+        long_run_minutes=60,
+    )
+    # (30 - 3) x 60 / 30 = 54 mutants a short shard; (60 - 3) x 60 / 30 = 114 a long one.
+    assert mt.shard_plan(108, b) == (b, 2)
+    long = mt.shard_plan(109, b)
+    assert long is not None and long[1] == 1 and long[0].run_minutes == 60
+    assert mt.shard_plan(228, b) is not None
+    assert mt.shard_plan(229, b) is None
+    weekly = mt.Budget(30, 3, 10, 30, 2)
+    assert mt.shard_plan(109, weekly) is None  # no long run: the weekly budget never scales
+
+
+def test_long_run_minutes_is_for_pull_requests_and_longer_than_the_run(tmp_path: Path) -> None:
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "lib.rs").write_text("", encoding="utf-8")
+    slices = '[[slice]]\nname = "a"\nfiles = ["lib.rs"]\n'
+
+    def problems(pr: str, weekly: str = "run_minutes = 45\nmax_shards = 4\n") -> list[str]:
+        path = tmp_path / "budget.toml"
+        path.write_text(
+            "[estimate]\nseconds_per_mutant = 30\nbaseline_minutes = 3\nsetup_minutes = 10\n"
+            f"[pr]\n{pr}[weekly]\n{weekly}{slices}",
+            encoding="utf-8",
+        )
+        found: list[str] = mt.budget_problems(path, src)
+        return found
+
+    assert problems("run_minutes = 30\nlong_run_minutes = 60\nmax_shards = 16\n") == []
+    assert problems("run_minutes = 30\nmax_shards = 16\n") == []
+    assert problems("run_minutes = 30\nlong_run_minutes = 30\nmax_shards = 16\n") == [
+        "[pr] long_run_minutes must exceed run_minutes"
+    ]
+    assert problems(
+        "run_minutes = 30\nmax_shards = 16\n",
+        "run_minutes = 45\nlong_run_minutes = 60\nmax_shards = 4\n",
+    ) == ["[weekly]: unknown keys ['long_run_minutes']"]
+
+
+def test_committed_pr_budget_reaches_848_mutants() -> None:
+    b = mt.load_budget("pr")
+    assert (b.run_minutes, b.long_run_minutes, b.max_shards) == (30, 60, 16)
+    assert mt.shard_plan(848, b) is not None
+    assert mt.shard_plan(849, b) is None
+
+
+# ADR 0021 D2: the gate job is the one required check; it never waits for a skipped job.
+
+
+@pytest.mark.parametrize(
+    ("draft", "result", "code"),
+    [
+        ("true", "skipped", 0),
+        ("true", "success", 0),
+        ("true", "failure", 0),
+        ("false", "success", 0),
+        ("false", "failure", 1),
+        ("false", "cancelled", 1),
+        ("false", "skipped", 1),
+        ("false", "", 1),
+    ],
+)
+def test_gate_passes_drafts_and_ready_pull_requests_only_on_success(
+    capsys: pytest.CaptureFixture[str], draft: str, result: str, code: int
+) -> None:
+    assert mt.main(["gate", "--draft", draft, "--result", result]) == code
+    captured = capsys.readouterr()
+    if draft == "true":
+        assert "Draft: mutation testing runs when the pull request is marked ready." in captured.out
+    elif code:
+        assert f"Mutation testing: {result or 'no result'}." in captured.err
+
+
+def test_gate_refuses_an_unknown_draft_value() -> None:
+    with pytest.raises(SystemExit):
+        mt.main(["gate", "--draft", "maybe", "--result", "success"])
+
+
+# ADR 0021 D6: the summary writes result.json, which `release.py ready` reads.
+
+
+def test_summary_writes_the_result_of_a_weekly_slice(tmp_path: Path) -> None:
+    run = write_run(
+        tmp_path / "s0",
+        [
+            outcome(RATES, 10, "f", "replace + with - in f", "CaughtMutant"),
+            outcome(RATES, 11, "f", "replace < with <= in f", "MissedMutant"),
+            outcome(RATES, 12, "f", "replace f -> u32 with 0", "Unviable"),
+        ],
+    )
+    result = tmp_path / "result.json"
+    args = ["summary", str(run), "--json", str(result), "--slice-index", "4"]
+    args += ["--slice-label", "dates", "--commit", "abc1234", "--coverage", "complete"]
+    assert mt.main(args) == 0
+    data = json.loads(result.read_text(encoding="utf-8"))
+    assert data == {
+        "version": 1,
+        "slice_index": 4,
+        "slice_label": "dates",
+        "commit": "abc1234",
+        "coverage_complete": True,
+        "baseline_ok": True,
+        "counts": {
+            "caught": 1,
+            "missed": 1,
+            "equivalent": 0,
+            "unviable": 1,
+            "timeout": 0,
+            "failure": 0,
+        },
+        "unexplained": [f"{RATES}:11: replace < with <= in f"],
+    }
+
+
+def test_summary_json_records_incomplete_coverage(tmp_path: Path) -> None:
+    run = write_run(tmp_path / "s0", [])
+    result = tmp_path / "result.json"
+    assert mt.main(["summary", str(run), "--json", str(result), "--coverage", "incomplete"]) == 0
+    data = json.loads(result.read_text(encoding="utf-8"))
+    assert data["coverage_complete"] is False
+    assert data["slice_index"] is None and data["slice_label"] == ""
+
+
 # Issue #485: every weekly slice fits its shards, checked in `just lint` from committed counts.
 
 

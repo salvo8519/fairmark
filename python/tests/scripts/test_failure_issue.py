@@ -385,3 +385,75 @@ def test_the_title_never_adopts_an_issue_marked_for_another_workflow() -> None:
         == "nothing to close"
     )
     assert len(open_issues(gh)) == 1
+
+
+# ADR 0021 D6: one issue lists the unexplained missed mutants of the weekly slices on main.
+
+
+def slice_result(label: str, index: int, unexplained: list[str], complete: bool = True) -> dict:
+    return {
+        "version": 1,
+        "slice_index": index,
+        "slice_label": label,
+        "commit": "abc1234def",
+        "coverage_complete": complete,
+        "baseline_ok": True,
+        "counts": {},
+        "unexplained": unexplained,
+    }
+
+
+def survivors(gh: FakeGh, result: dict[str, Any], run_id: int) -> str:
+    return str(
+        failure_issue.survivors(
+            gh, repo="o/r", label="maintenance", result=result, run_url=f"{RUN}{run_id}"
+        )
+    )
+
+
+def test_survivors_of_slices_are_listed_and_the_issue_closes_when_every_slice_is_clean() -> None:
+    gh = FakeGh()
+    assert survivors(gh, slice_result("dates", 3, []), 1) == "nothing to close"
+    assert gh.issues == {}
+    a = "crates/fairmark-core/src/dates.rs:10: replace < with <= in f"
+    b = "crates/fairmark-core/src/loans.rs:20: replace + with - in g"
+    assert survivors(gh, slice_result("dates", 3, [a]), 2) == "opened #1"
+    (issue,) = open_issues(gh)
+    assert issue["title"] == "Mutation survivors on main"
+    assert issue["labels"] == ["maintenance"]
+    assert a in issue["body"] and f"{RUN}2" in issue["body"]
+    assert survivors(gh, slice_result("loans", 9, [b]), 3) == "updated #1"
+    body = gh.issues[1]["body"]
+    assert a in body and b in body
+    # A clean re-run of one slice removes its section only.
+    assert survivors(gh, slice_result("dates", 3, []), 4) == "updated #1"
+    body = gh.issues[1]["body"]
+    assert a not in body and b in body
+    assert survivors(gh, slice_result("loans", 9, []), 5) == "closed #1"
+    assert open_issues(gh) == []
+    assert f"{RUN}5" in gh.comments[1][-1]
+
+
+def test_an_incomplete_slice_stays_listed_without_survivors() -> None:
+    gh = FakeGh()
+    assert survivors(gh, slice_result("dates", 3, [], complete=False), 1) == "opened #1"
+    assert "incomplete" in gh.issues[1]["body"]
+
+
+def test_the_survivors_issue_is_not_the_weekly_report_issue() -> None:
+    gh = FakeGh()
+    report(gh, "failure", 7, workflow="Mutation testing", label="maintenance",
+           title="Weekly mutation testing report", jobs=["run=failure"])  # fmt: skip
+    assert survivors(gh, slice_result("dates", 3, ["x.rs:1: replace a in f"]), 8) == "opened #2"
+    assert survivors(gh, slice_result("dates", 3, []), 9) == "closed #2"
+    assert gh.issues[1]["state"] == "open"
+
+
+def test_main_reads_the_result_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    gh = FakeGh()
+    monkeypatch.setattr(failure_issue, "gh_cli", gh)
+    path = tmp_path / "result.json"
+    path.write_text(json.dumps(slice_result("dates", 3, ["x.rs:1: replace a in f"])), "utf-8")
+    args = ["survivors", "--repo", "o/r", "--label", "maintenance", "--result", str(path)]
+    assert failure_issue.main([*args, "--run-url", f"{RUN}1"]) == 0
+    assert "x.rs:1: replace a in f" in open_issues(gh)[0]["body"]

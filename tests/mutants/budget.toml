@@ -8,7 +8,10 @@
 # (`cargo mutants --list`), so that each shard fits its time budget:
 #   mutants per shard = floor((run_minutes - baseline_minutes) × 60 / seconds_per_mutant)
 #   shards            = ceil(mutants / mutants per shard), at most max_shards
-# cargo-mutants is stopped after run_minutes; the job limit is run_minutes + setup_minutes.
+# A pull request whose mutants need more than max_shards shards of run_minutes takes shards of
+# long_run_minutes instead; above max_shards of those it fails: split the pull request. There is
+# no budget decision per pull request (ADR 0021 D3).
+# cargo-mutants is stopped after the run minutes of the shard; the job limit adds setup_minutes.
 # A shard stopped before its last mutant fails with "mutation coverage incomplete" and the
 # list of the mutants it did not test.
 
@@ -27,8 +30,14 @@ setup_minutes = 10
 [pr]
 # Job "Mutation testing · changed lines of the core" in ci.yml: the mutants of the lines a
 # pull request changes in crates/fairmark-core/src.
+# Shards of run_minutes first (25 mutants each at 65 s, 400 mutants in 16 shards); shards of
+# long_run_minutes when more than max_shards would be needed (53 mutants each, 848 mutants in
+# 16 shards); above that the plan fails: split the pull request. 16 shards leave 4 of the 20
+# Linux jobs a GitHub Free account runs at once for the other jobs of the same push; more would
+# queue without adding throughput (ADR 0021).
+long_run_minutes = 60
 run_minutes = 30
-max_shards = 8
+max_shards = 16
 
 [weekly]
 # Workflow "Mutation testing" (mutants.yml): one slice of the core per week, on main only.

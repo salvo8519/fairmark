@@ -12,19 +12,45 @@ complete; there are release notes to publish (fragments in changes/); the roadma
 translations and the generated files are current; every version of the schema history is
 unreleased or dated with this release or an earlier one; every available method meets the promotion
 rule and none is available on legacy grounds (ADR 0012); online: main is green, no open pull
-request carries `numerical-change`, and the roadmap agrees with GitHub. Exit 1 when any check fails.
+request carries `numerical-change`, the roadmap agrees with GitHub, and mutation testing since the
+last tag is clean (ADR 0021): every pull request merged since the tag that changed the core has a
+successful mutation check on its head commit, and the latest run of every weekly slice since the
+tag is complete with no unexplained missed mutant (results read from the artifact
+`mutants-result`; no run is started). Exit 1 when any check fails.
 """
 
 from __future__ import annotations
 
 import argparse
+import io
+import json
+import re
 import subprocess
 import sys
+import zipfile
+from collections.abc import Callable, Iterator
+from datetime import datetime
 from pathlib import Path
+from typing import Any
+from urllib.parse import quote
 
+import _common
 import yaml
 from _common import REPO, ROOT, SEMVER, GhApiError, gh_api, git, load_roadmap, load_script
 from _common import release_key as key
+
+# Mutation testing (ADR 0021 D6).
+CORE_SRC = "crates/fairmark-core/src/"
+PR_MUTATION_CHECK = "Mutation testing · changed lines of the core / Summary"
+WEEKLY_WORKFLOW = "mutants.yml"
+RESULT_ARTIFACT = "mutants-result"
+RESULT_VERSION = 1  # RESULT_VERSION of scripts/mutants.py
+# The run name of a manual run of one slice (mutants.yml, run-name).
+RUN_SLICE = re.compile(r"slice (\d+)$")
+PER_PAGE = 100
+
+Api = Callable[[str], Any]
+Download = Callable[[str], bytes]
 
 
 def run(*cmd: str) -> tuple[bool, str]:
@@ -53,6 +79,166 @@ def misdated_schema_versions(version: str, schemas: Path | None = None) -> list[
     snap = load_script("schema_snapshots")
     found: list[str] = snap.misdated(snap.schema_history(schemas), version)
     return found
+
+
+def gh_download(path: str) -> bytes:
+    """The raw answer of `gh api <path>` (an artifact archive); a failure raises GhApiError."""
+    out = subprocess.run([*_common.GH, "api", path], capture_output=True)
+    if out.returncode != 0:
+        raise GhApiError([path], out.returncode, out.stderr.decode("utf-8", "replace"))
+    return out.stdout
+
+
+def when(text: str) -> datetime:
+    """A time of the GitHub API or of git (ISO 8601, `Z` or an offset)."""
+    return datetime.fromisoformat(text)
+
+
+def tag_time(tag: str) -> datetime:
+    """The commit time of a tag: what is merged after it ships in the next release."""
+    return when(git("log", "-1", "--format=%cI", tag, cwd=ROOT).strip())
+
+
+def pages(api: Api, path: str, key_name: str | None = None) -> Iterator[Any]:
+    """The items of every page of a list of the REST API, one page at a time."""
+    page = 1
+    while True:
+        answer = api(f"{path}&per_page={PER_PAGE}&page={page}" if "?" in path else
+                     f"{path}?per_page={PER_PAGE}&page={page}")  # fmt: skip
+        items = answer[key_name] if key_name else answer
+        yield from items
+        if len(items) < PER_PAGE:
+            return
+        page += 1
+
+
+def pr_mutation_gaps(api: Api, repo: str, since: datetime) -> tuple[list[str], int]:
+    """Pull requests merged into main after `since` that changed the core without a successful
+    mutation check on their head commit, and the number of core pull requests checked. A gap is a
+    merge that bypassed the required check (ADR 0021 D6, check 1)."""
+    gaps: list[str] = []
+    checked = 0
+    listing = f"repos/{repo}/pulls?state=closed&base=main&sort=updated&direction=desc"
+    for pr in pages(api, listing):
+        # Sorted by last update: a pull request merged after `since` was updated after it.
+        if when(pr["updated_at"]) <= since:
+            break
+        if not pr.get("merged_at") or when(pr["merged_at"]) <= since:
+            continue
+        number = pr["number"]
+        changed = pages(api, f"repos/{repo}/pulls/{number}/files")
+        if not any(
+            str(f.get(k) or "").startswith(CORE_SRC)
+            for f in changed
+            for k in ("filename", "previous_filename")
+        ):
+            continue
+        checked += 1
+        sha = pr["head"]["sha"]
+        name = quote(PR_MUTATION_CHECK, safe="")
+        runs = api(f"repos/{repo}/commits/{sha}/check-runs?check_name={name}&per_page={PER_PAGE}")
+        conclusions = [str(r.get("conclusion")) for r in runs["check_runs"]]
+        if "success" not in conclusions:
+            gaps.append(
+                f"#{number} ({sha[:7]}): no successful check ({', '.join(conclusions) or 'none'})"
+            )
+    return gaps, checked
+
+
+def week_slice(day: datetime, cycle: int) -> int:
+    """The index of the slice a scheduled run of `day` tests (scripts/mutants.py slice)."""
+    week: int = load_script("mutants").week_number(day.date())
+    return week % cycle
+
+
+def read_result(blob: bytes) -> dict[str, Any]:
+    with zipfile.ZipFile(io.BytesIO(blob)) as z:
+        data: dict[str, Any] = json.loads(z.read("result.json"))
+    return data
+
+
+def weekly_mutation_gaps(
+    api: Api, download: Download, repo: str, since: datetime, slices: list[str]
+) -> list[str]:
+    """Slices of the weekly rotation whose latest run on main after `since` is not clean
+    (ADR 0021 D6, check 2). `slices` are the labels of the current rotation, by index.
+
+    A run without its result (artifact expired, or never written) is attributed to its slice:
+    the index in its run name for a manual run of one slice, the slice of its week otherwise. It
+    fails only when no newer result of that slice exists."""
+    latest: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {}
+    missing: list[tuple[dict[str, Any], int]] = []
+    problems: list[str] = []
+    listing = f"repos/{repo}/actions/workflows/{WEEKLY_WORKFLOW}/runs?branch=main&status=completed"
+    for run in pages(api, listing, "workflow_runs"):  # newest first
+        created = when(run["created_at"])
+        if created <= since:
+            break
+        where = f"{run['html_url']} ({created.date().isoformat()})"
+        found = api(f"repos/{repo}/actions/runs/{run['id']}/artifacts?name={RESULT_ARTIFACT}")
+        usable = [a for a in found["artifacts"] if not a.get("expired")]
+        if not usable:
+            m = RUN_SLICE.search(str(run.get("display_title") or ""))
+            index = int(m.group(1)) if m else week_slice(created, len(slices))
+            missing.append((run, index))
+            continue
+        data = read_result(download(f"repos/{repo}/actions/artifacts/{usable[0]['id']}/zip"))
+        if data.get("version") != RESULT_VERSION:
+            problems.append(
+                f"{where}: result file of version {data.get('version')}, expected "
+                f"{RESULT_VERSION} (scripts/mutants.py)"
+            )
+            continue
+        latest.setdefault(str(data.get("slice_label")), (run, data))
+    for label in slices:
+        if label not in latest:
+            continue
+        run, data = latest[label]
+        where = f"{run['html_url']} ({when(run['created_at']).date().isoformat()})"
+        if not data.get("coverage_complete") or not data.get("baseline_ok", True):
+            problems.append(
+                f"slice {label!r}: coverage incomplete or baseline failed in {where}: "
+                "re-run the slice"
+            )
+        elif data.get("unexplained"):
+            found_list = "; ".join(str(m) for m in data["unexplained"])
+            problems.append(
+                f"slice {label!r}: {len(data['unexplained'])} unexplained missed mutant(s) in "
+                f"{where}: {found_list}; fix them, then re-run the slice"
+            )
+    for run, index in missing:
+        created = when(run["created_at"])
+        label = slices[index] if 0 <= index < len(slices) else f"slice {index}"
+        newer = latest.get(label)
+        if newer and when(newer[0]["created_at"]) > created:
+            continue
+        problems.append(
+            f"slice {label!r}: {run['html_url']} ({created.date().isoformat()}) has no result "
+            f"(artifact expired or never written): re-run slice {index} (workflow Mutation "
+            "testing, input slice)"
+        )
+    return problems
+
+
+def mutation_checks(last: str | None, record: Callable[[bool, str], None]) -> None:
+    """The two online checks of mutation testing since the last tag (ADR 0021 D6)."""
+    if last is None:
+        record(True, "mutation testing: no earlier tag, no result to read")
+        return
+    since = tag_time(f"v{last}")
+    gaps, checked = pr_mutation_gaps(gh_api, REPO, since)
+    record(
+        not gaps,
+        f"every pull request merged since v{last} that changed the core passed mutation testing "
+        f"({checked} checked)" + (f": {'; '.join(gaps)}" if gaps else ""),
+    )
+    slices = [s.label for s in load_script("mutants").load_slices()]
+    problems = weekly_mutation_gaps(gh_api, gh_download, REPO, since, slices)
+    record(
+        not problems,
+        f"every weekly mutation slice run since v{last} is clean"
+        + (f": {' | '.join(problems)}" if problems else ""),
+    )
 
 
 def catalogue_entries() -> list[dict[str, str]]:
@@ -162,6 +348,7 @@ def ready(version: str, offline: bool) -> int:
             record(not numerical, f"no open numerical-change pull request {numerical or ''}")
             ok, last_line = run(sys.executable, "scripts/roadmap.py", "sync")
             record(ok, "roadmap agrees with GitHub" + ("" if ok else f": {last_line}"))
+            mutation_checks(last, record)
         except GhApiError as err:
             record(False, f"online checks failed: {err}")
 
