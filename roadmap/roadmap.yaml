@@ -444,6 +444,7 @@ milestones:
           - { issue: 232, title: "Integrations with ChatGPT, Gemini and Copilot through the hosted MCP", status: open }
           - { issue: 283, title: "Mutation testing release gate for v1.0", status: open }
           - { issue: 300, title: "Evaluation pack for institutions and universities", status: open }
+          - { issue: 506, title: "Calculation graph in explain: every step names its operation and inputs", status: open }
 
   - title: "M7 · v2.0 real estate"
     gate: "Property valuation methods released with the same contract, golden cases and audits as the corporate methods."
