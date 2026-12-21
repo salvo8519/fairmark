@@ -263,12 +263,18 @@ fn in_technique(e: FairmarkError, k: usize, t: &Technique) -> FairmarkError {
     match e.details().pointer.as_deref() {
         None => e.located(at),
         Some(p) if p.starts_with("/techniques/") => e,
-        // The shared fields stay at the root; the technique's own move under its entry.
-        Some(_) => e.map_pointers(&|p: &str| match p {
-            "/rate" | "/growth_cap" => p.to_owned(),
-            p if p.starts_with("/techniques/") => p.to_owned(),
-            p => format!("{at}{p}"),
-        }),
+        // The shared fields stay at the root; the technique's own move under its entry, and a
+        // message that names the field names its new pointer.
+        Some(field) => {
+            let place = |p: &str| match p {
+                "/rate" | "/growth_cap" => p.to_owned(),
+                p if p.starts_with("/techniques/") => p.to_owned(),
+                p => format!("{at}{p}"),
+            };
+            let (field, moved) = (field.to_owned(), place(field));
+            e.map_pointers(&place)
+                .map_message(&|m| super::with_pointer(m, &field, &moved))
+        }
     }
 }
 

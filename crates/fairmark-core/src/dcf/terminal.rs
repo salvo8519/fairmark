@@ -764,12 +764,11 @@ fn terminal_error(
 }
 
 /// The message `m` of a technique's check, with its field named by `pointer` in the DCF input
-/// (R27): a message that starts with the technique's own field (the shared input checks,
-/// `` `growth` is -1: ... ``) names the pointer in its place, so the field is named once; any
-/// other message is prefixed with the pointer.
+/// (R27): in place of the technique's own name of the field when the message starts with it
+/// (`tv::with_pointer`), so the field is named once; otherwise before the message.
 fn renamed(m: &str, field: &str, pointer: &str, note: &str) -> String {
-    match m.strip_prefix(&format!("`{field}`")) {
-        Some(rest) => format!("`{pointer}`{rest}{note}"),
+    match tv::with_pointer(m, field, pointer) {
+        Some(text) => format!("{text}{note}"),
         None => format!("`{pointer}`: {m}{note}"),
     }
 }

@@ -10,7 +10,9 @@ use super::{
 };
 use crate::error::{self, FairmarkError, Result};
 use crate::explain::Explain;
-use crate::input_checks::{check_growth, check_periods, check_rate, periods_message, MAX_PERIODS};
+use crate::input_checks::{
+    check_growth, check_rate, periods_guidance, periods_in_range, periods_message, MAX_PERIODS,
+};
 use crate::method::Method;
 use crate::num::{add, text};
 use crate::present_value::{self as shared, CompoundingFactor};
@@ -102,8 +104,10 @@ pub(crate) fn check(input: &LimitedHorizonInput) -> Checked {
     let mut errors = Vec::new();
     // The rule of every number of periods, under the code of a terminal value outside its
     // domain (SPEC-0006 R10).
-    if check_periods(n, "periods").is_err() {
-        errors.push(on("periods")(domain(periods_message("periods", n))));
+    if !periods_in_range(n) {
+        errors.push(on("periods")(periods_guidance(domain(periods_message(
+            "periods", n,
+        )))));
     }
     if let Err(e) = check_rate(r, "rate") {
         errors.push(on("rate")(e));

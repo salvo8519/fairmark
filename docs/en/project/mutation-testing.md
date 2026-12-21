@@ -34,7 +34,7 @@ holds all financial logic. Adapters translate and never compute, so they are not
 | --- | --- | --- | --- |
 | Locally, one module | `uv run just mutants tvm` (also `dcf/engine`, or a folder such as `tv`) | That module | No |
 | Locally, one weekly slice | `uv run just mutants-slice 4` (no index: the slice of this week) | One slice of the rotation (below) | No |
-| Locally, the whole core | `uv run just mutants` | All of `fairmark-core` (4,538 mutants in December 2026; more than a day on 2 cores) | No |
+| Locally, the whole core | `uv run just mutants` | All of `fairmark-core` (4,546 mutants in December 2026; more than a day on 2 cores) | No |
 | Locally, before a pull request | `uv run just mutants-diff` | Lines of `crates/fairmark-core/src` changed since the merge base with `origin/main` | Exit 1 on a missed mutant not recorded as equivalent |
 | Every ready pull request | CI job *Mutation testing · changed lines of the core* | Changed lines of `crates/fairmark-core/src` (`--in-diff`), in at most 6 shards (above 228 mutants a part, and the count left to the nightly run is printed); finishes in seconds when the core is not touched. Not run on drafts: marking the pull request ready starts it, and so does every later push | No: advisory (amendment of 2026-12-21). The check fails on a missed mutant or incomplete coverage, but merging does not wait for it |
 | Every night, and on demand | Workflow *Mutation testing nightly* (`.github/workflows/mutants-nightly.yml`) | Lines of `crates/fairmark-core/src` changed on `main` since the end of the contiguous chain of clean nightly runs that starts at the last release tag (`covered_to`), with up to 16 shards; above that, up to the last commit that fits, the rest declared | Yes, after merge: a missed mutant fails the run and is listed in *Mutation survivors on main*, to fix at once; `release.py ready` requires clean nightly runs over every core change since the tag |
@@ -227,7 +227,7 @@ of its slice, round-robin. The slice of a week is number w mod n, where w counts
 parts are expanded. Stale equivalent entries are reported for the files of the slice when it
 covers whole files, which is why parts are kept for the files that need them.
 
-Measured with cargo-mutants 27.1.0 in December 2026 (4,538 mutants), with the listing the plan
+Measured with cargo-mutants 27.1.0 in December 2026 (4,546 mutants), with the listing the plan
 of the weekly run uses (`cargo mutants --list` with the files of the slice and, for a part,
 `--shard k/m`):
 
@@ -236,9 +236,9 @@ of the weekly run uses (`cargo mutants --list` with the files of the slice and, 
 | reading | 613 | 5 | 123 | 4 |
 | tvm | 219 | 2 | 110 | 3 |
 | capital budgeting indicators | 124 | 1 | 124 | 4 |
-| dates, frequency, rates and solver | 399 | 3 | 133 | 4 |
+| dates, frequency, rates and solver | 402 | 3 | 134 | 4 |
 | wide arithmetic and present value | 628 | 5 | 126 | 4 |
-| errors and diagnostics | 282 | 2 | 141 | 4 |
+| errors and diagnostics | 283 | 2 | 142 | 4 |
 | error codes and number formats | 270 | 2 | 135 | 4 |
 | numbers, explain, series and shared types | 119 | 1 | 119 | 4 |
 | loans, covenants and debt service | 264 | 2 | 132 | 4 |
@@ -250,12 +250,12 @@ of the weekly run uses (`cargo mutants --list` with the files of the slice and, 
 | statement input and ESMA view | 131 | 1 | 131 | 4 |
 | statement validation and partial statements | 114 | 1 | 114 | 3 |
 | statements, checks and methods | 125 | 1 | 125 | 4 |
-| registry | 85 | 1 | 85 | 3 |
-| terminal value | 240 | 2 | 120 | 4 |
-| analyses | 144 | 1 | 144 | 4 |
+| registry, goal seek and analysis pointers | 113 | 1 | 113 | 3 |
+| terminal value | 244 | 2 | 122 | 4 |
+| analyses | 116 | 1 | 116 | 4 |
 
 **Cycle length: 37 weeks.** Every mutant of the core is tested once per cycle; at 152 mutants
-a week the shortest possible cycle is 31 weeks. The rotation had 26 weeks before the headroom of
+a week the shortest possible cycle is 30 weeks. The rotation had 26 weeks before the headroom of
 issue #504 (at most 212 mutants a slice); raising the parts of the 16 slices that no longer
 fitted would have given 39 weeks of half-filled parts, so a large file is grouped with related
 files and split into parts. Every slice or part also stays at most at `fill_percent` (95) of the

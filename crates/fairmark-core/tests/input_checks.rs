@@ -4,7 +4,7 @@
 //! 2026-12-21 (one text per condition), not read from the engine.
 
 use fairmark_core::error::ErrorEntry;
-use fairmark_core::input_checks::MAX_PERIODS;
+use fairmark_core::frequency::MAX_PERIODS;
 use fairmark_core::{input_schema, run, METHODS};
 use serde_json::{json, Value};
 
@@ -20,25 +20,43 @@ fn entry(method: &str, input: &Value, pointer: &str) -> ErrorEntry {
         .unwrap_or_else(|| panic!("no entry at {pointer} for {method}: {report:?}"))
 }
 
-/// Asserts the code, the whole message and the accepted values of the entry at `pointer`.
+/// The accepted values and the fix of one condition.
+type Guidance = (&'static [&'static str], &'static str);
+
+/// Asserts the code, the whole message, the accepted values and the fix of the entry at
+/// `pointer`.
 fn assert_entry(
     method: &str,
     input: &Value,
     pointer: &str,
     code: &str,
     message: &str,
-    expected: &[&str],
+    (expected, fix): Guidance,
 ) {
     let e = entry(method, input, pointer);
     assert_eq!(e.code, code, "{method} {pointer}: {e:?}");
     assert_eq!(e.message, message, "{method} {pointer}");
     assert_eq!(e.expected, expected, "{method} {pointer}");
+    assert_eq!(e.fix.as_deref(), Some(fix), "{method} {pointer}");
+}
+
+/// The rule of a number of periods, after the prefix of its code.
+fn periods_rule(field: &str, n: u32) -> String {
+    format!(
+        "`{field}` is {n}: a number of periods must be from 1 to 10000, the largest number of \
+         periods the engine accepts"
+    )
 }
 
 fn periods(field: &str, n: u32) -> String {
+    format!("invalid input: {}", periods_rule(field, n))
+}
+
+/// The same rule under the code of a terminal value outside its domain (`FM-E018`).
+fn horizon(field: &str, n: u32) -> String {
     format!(
-        "invalid input: `{field}` is {n}: a number of periods must be between 1 and 10000; give \
-         the number of periods in that range"
+        "terminal value input outside its domain: {}",
+        periods_rule(field, n)
     )
 }
 
@@ -50,19 +68,30 @@ fn growth(field: &str, g: &str) -> String {
 }
 
 fn fraction(field: &str, x: &str) -> String {
-    format!(
-        "invalid input: `{field}` is {x}: it must be a decimal fraction at least 0 and below \
-         1; 24% is 0.24"
-    )
+    format!("invalid input: `{field}` is {x}: it must be a decimal fraction at least 0 and below 1")
 }
 
 fn empty(field: &str, item: &str) -> String {
     format!("invalid input: `{field}` is empty: give at least one {item}")
 }
 
-const PERIODS: &[&str] = &["a whole number from 1 to 10000"];
-const GROWTH: &[&str] = &["a growth greater than -1 (-100%)"];
-const FRACTION: &[&str] = &["a decimal fraction at least 0 and below 1"];
+const PERIODS: Guidance = (
+    &["a whole number from 1 to 10000"],
+    "give a whole number from 1 to 10000",
+);
+const GROWTH: Guidance = (
+    &["a growth greater than -1 (-100%)"],
+    "give a growth greater than -1 (-100%) as a decimal fraction (5% is 0.05)",
+);
+const FRACTION: Guidance = (
+    &["a decimal fraction at least 0 and below 1"],
+    "give a decimal fraction at least 0 and below 1 (24% is 0.24)",
+);
+
+/// The guidance of an empty list of `item`s.
+fn none(fix: &'static str) -> Guidance {
+    (&[], fix)
+}
 
 #[test]
 fn a_number_of_periods_out_of_range_has_one_text() {
@@ -113,15 +142,13 @@ fn a_number_of_periods_out_of_range_has_one_text() {
 #[test]
 fn a_finite_horizon_keeps_its_code_with_the_same_text() {
     // FM-E018 for a technique of terminal value (SPEC-0006 R10): the code is unchanged, the
-    // rule reads as everywhere else; the technique names its field, its caller locates it.
+    // rule reads as everywhere else, with the same accepted values and fix.
     let input = json!({"flow": "100", "rate": "0.08", "periods": 0});
     let e = entry("tv.limited_horizon", &input, "/periods");
     assert_eq!(e.code, "FM-E018");
-    assert_eq!(
-        e.message,
-        "terminal value input outside its domain: `periods` is 0: a number of periods must be \
-         between 1 and 10000; give the number of periods in that range"
-    );
+    assert_eq!(e.message, horizon("/periods", 0));
+    assert_eq!(e.expected, PERIODS.0);
+    assert_eq!(e.fix.as_deref(), Some(PERIODS.1));
 }
 
 #[test]
@@ -151,7 +178,7 @@ fn a_growth_of_minus_one_or_lower_has_one_text() {
         &gordon,
         "/growth",
         "FM-E001",
-        &growth("growth", "-1"),
+        &growth("/growth", "-1"),
         GROWTH,
     );
     let horizon = json!({"flow": "100", "rate": "0.08", "periods": 5, "growth": "-1.5"});
@@ -160,7 +187,7 @@ fn a_growth_of_minus_one_or_lower_has_one_text() {
         &horizon,
         "/growth",
         "FM-E001",
-        &growth("growth", "-1.5"),
+        &growth("/growth", "-1.5"),
         GROWTH,
     );
     let series = json!({
@@ -267,7 +294,7 @@ fn an_empty_list_of_an_analysis_has_one_text() {
         "/output_pointers",
         "FM-E001",
         &empty("/output_pointers", "output pointer"),
-        &[],
+        none("give at least one output pointer"),
     );
     assert_entry(
         "analysis.scenarios",
@@ -275,7 +302,7 @@ fn an_empty_list_of_an_analysis_has_one_text() {
         "/scenarios",
         "FM-E001",
         &empty("/scenarios", "scenario"),
-        &[],
+        none("give at least one scenario"),
     );
     let sensitivity = json!({"method": "dcf.fcff", "base_input": base(),
                              "output_pointer": "/enterprise_value",
@@ -286,7 +313,7 @@ fn an_empty_list_of_an_analysis_has_one_text() {
         "/rows/values",
         "FM-E001",
         &empty("/rows/values", "value"),
-        &[],
+        none("give at least one value"),
     );
     let tornado = json!({"method": "dcf.fcff", "base_input": base(),
                          "output_pointer": "/enterprise_value", "variables": []});
@@ -296,7 +323,7 @@ fn an_empty_list_of_an_analysis_has_one_text() {
         "/variables",
         "FM-E001",
         &empty("/variables", "variable"),
-        &[],
+        none("give at least one variable"),
     );
 }
 
@@ -411,16 +438,37 @@ fn a_technique_inside_the_dcf_names_its_field_once() {
         &growth(at, "-1"),
         GROWTH,
     );
-    let horizon = dcf_with(json!({"tv.limited_horizon": {
+    let finite = dcf_with(json!({"tv.limited_horizon": {
         "flow": "100", "periods": 0, "growth": "0", "residual_value": "0"}}));
     let at = "/terminal/tv.limited_horizon/periods";
-    let e = entry("dcf.fcff", &horizon, at);
+    let e = entry("dcf.fcff", &finite, at);
     assert_eq!(e.code, "FM-E018");
+    assert_eq!(e.message, horizon(at, 0));
+    assert_eq!(e.fix.as_deref(), Some(PERIODS.1));
+    // The fix of the technique's check is kept inside the DCF.
+    let liquidation = dcf_with(json!({"tv.liquidation": {
+        "assets": [], "liabilities": [], "liquidation_costs": [], "basis": "enterprise",
+        "tax_on_gains": "0"}}));
+    let e = entry("dcf.fcff", &liquidation, "/terminal/tv.liquidation/assets");
+    assert_eq!(e.code, "FM-E001");
     assert_eq!(
         e.message,
-        format!(
-            "terminal value input outside its domain: `{at}` is 0: a number of periods must \
-             be between 1 and 10000; give the number of periods in that range"
-        )
+        "invalid input: `/terminal/tv.liquidation/assets` is empty: give at least one asset"
+    );
+    assert_eq!(e.fix.as_deref(), Some("give at least one asset"));
+}
+
+#[test]
+fn a_technique_inside_a_comparison_is_named_by_its_pointer() {
+    let input = json!({"rate": "0.09", "basis": "enterprise",
+                       "techniques": [{"tv.gordon": {"growth": "-1", "next_flow": "100"}}]});
+    let at = "/techniques/0/tv.gordon/growth";
+    assert_entry(
+        "tv.compare",
+        &input,
+        at,
+        "FM-E001",
+        &growth(at, "-1"),
+        GROWTH,
     );
 }

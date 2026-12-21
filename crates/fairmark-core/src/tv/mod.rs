@@ -138,9 +138,19 @@ impl FieldError {
     /// `FM-E003` names the rate field (issue #174), every other error is unchanged.
     pub(crate) fn into_error(self) -> FairmarkError {
         let pointer = format!("/{}", self.field);
-        let error = crate::error::rate_field(&pointer, None)(self.error);
+        let error = crate::error::rate_field(&pointer, None)(self.error)
+            .map_message(&|m| with_pointer(m, &self.field, &pointer));
         error.located(pointer)
     }
+}
+
+/// The message `m` of a technique's check that starts with the name `named` of its field (the
+/// shared input checks: `` `growth` is -1: ... ``), with that name replaced by `pointer`, the
+/// field in the input of the caller: the technique given alone, `tv.compare` or the DCF. `None`
+/// when the message does not start with it.
+pub(crate) fn with_pointer(m: &str, named: &str, pointer: &str) -> Option<String> {
+    m.strip_prefix(&format!("`{named}`"))
+        .map(|rest| format!("`{pointer}`{rest}"))
 }
 
 /// Validation result of a `tv.*` input: every input error found, in the order of the checks

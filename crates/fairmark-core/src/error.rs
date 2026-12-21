@@ -1230,6 +1230,21 @@ impl FairmarkError {
         }
     }
 
+    /// This error with its message rewritten by `f` when it is a text the method wrote
+    /// (`FM-E001` or `FM-E018`) and `f` gives a new one; the code and the details of the report
+    /// are unchanged. Every other error is returned unchanged.
+    pub(crate) fn map_message(self, f: &dyn Fn(&str) -> Option<String>) -> Self {
+        match self {
+            Self::Detailed(mut d) => {
+                d.error = d.error.map_message(f);
+                Self::Detailed(d)
+            }
+            Self::InvalidInput(m) => Self::InvalidInput(f(&m).unwrap_or(m)),
+            Self::TerminalValueDomain(m) => Self::TerminalValueDomain(f(&m).unwrap_or(m)),
+            other => other,
+        }
+    }
+
     /// This error with the sentence that resolves it.
     pub(crate) fn fix(self, fix: impl Into<String>) -> Self {
         let fix = fix.into();

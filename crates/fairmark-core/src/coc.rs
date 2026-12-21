@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{FairmarkError, Found, Reason, Result};
 use crate::explain::Explain;
-use crate::input_checks::check_fraction_below_one;
+use crate::input_checks::{check_fraction_below_one, check_not_empty};
 use crate::method::Method;
 use crate::num::{add, div, mul, sub, text};
 
@@ -290,12 +290,7 @@ pub struct BetaPeersOutput {
 
 /// Every input error of `beta_peers`, without computing (ADR 0014 G5).
 fn check_beta_peers(input: &BetaPeersInput) -> Result<()> {
-    if input.peers.is_empty() {
-        return Err(
-            FairmarkError::invalid("peers must contain at least one comparable")
-                .at("/peers", Reason::Length),
-        );
-    }
+    check_not_empty(input.peers.is_empty(), "/peers", "comparable")?;
     // Every input error is reported (ADR 0014 G5): the target, then each comparable.
     let mut found = Found::new();
     found.check(check_leverage(

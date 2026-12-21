@@ -944,7 +944,7 @@ mod tests {
             assert!(
                 e.to_string()
                     .starts_with("invalid input: `/number_of_periods` is ")
-                    && e.to_string().contains("give the number of periods"),
+                    && e.details().fix.as_deref() == Some("give a whole number from 1 to 10000"),
                 "{e}"
             );
         }

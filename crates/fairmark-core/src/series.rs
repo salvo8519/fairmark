@@ -15,7 +15,7 @@ use crate::diagnostics::{NotComputed, WarningCode};
 use crate::error::{self, FairmarkError, Reason, Result};
 use crate::explain::Explain;
 use crate::frequency::{self, Frequency, PeriodLength};
-use crate::input_checks::{check_growth, check_periods, MAX_PERIODS};
+use crate::input_checks::{check_growth, check_periods, GROWTH_EXPECTED, MAX_PERIODS};
 use crate::method::Method;
 use crate::num;
 use crate::present_value::{self, Reported, BELOW_PRECISION_STEP};
@@ -572,7 +572,7 @@ fn check_converted_growth(g: Decimal, pointer: &str, how: &str) -> Result<()> {
         ),
     }
     .because(Reason::Range)
-    .expected(["a growth rate greater than -1 (-100%)"]))
+    .expected([GROWTH_EXPECTED]))
 }
 
 /// What the projection needs, once every input check has passed.
@@ -1220,8 +1220,8 @@ mod tests {
                        "timeline": periods(0, None)}),
                 "FM-E001",
                 "invalid input: `/timeline/periods/number_of_periods` is 0: a number of periods \
-                 must be between 1",
-                "give the number of periods",
+                 must be from 1 to 10000",
+                "give a whole number from 1 to 10000",
             ),
             (
                 json!({"base_value": "1", "base_period": "period_0",
@@ -1240,7 +1240,13 @@ mod tests {
             assert_eq!(e.code(), code, "{e}");
             let m = e.to_string();
             assert!(m.starts_with(start), "{m}\n  does not start with\n{start}");
-            assert!(m.contains(fix), "{m}\n  lacks the fix: {fix}");
+            // The fix is in the message or, for the shared input checks, in the `fix` of the
+            // report.
+            let report_fix = e.details().fix.unwrap_or_default();
+            assert!(
+                m.contains(fix) || report_fix.contains(fix),
+                "{m}\n  lacks the fix: {fix}"
+            );
             assert!(m.contains("`/"), "{m}: no JSON pointer");
         }
         let e = run(json!({"base_value": "79228162514264337593543950335",

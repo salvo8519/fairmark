@@ -205,24 +205,24 @@ codes raised during the computation (`FM-E005`, `FM-E008`, `FM-E011` to `FM-E014
 analysis pointer (`/variable`, `/output`, `/outputs/k`, an override `pointer`).
 
 **One condition, one text.** A rule that several methods share is checked by one function of
-the engine, so it gives the same code, message and `expected` in every method; only the field
-named and the value given change. The field is named by its JSON pointer, except in a technique
-of terminal value given alone or inside `tv.compare`, which names its own field (`growth`,
-`periods`); the `pointer` of the report locates it in the input you sent. Inside `dcf.fcff` and
-`dcf.fcfe` the message names the pointer of the DCF input in its place, for example
-``invalid input: `/terminal/tv.gordon/growth` is -1: ...``, with the same `expected` and `fix`.
+the engine, so it gives the same code, message, `expected` and `fix` in every method; only the
+field named and the value given change. The message names the field by its JSON pointer in the
+input you sent, also for a technique of terminal value: given alone (`/growth`), inside
+`tv.compare` (`/techniques/0/tv.gordon/growth`) or inside `dcf.fcff` and `dcf.fcfe`
+(`/terminal/tv.gordon/growth`). The `fix` names no field, except that of `FM-E003`. `loans.*` and `statements.reorganise`
+adopt these texts in a later change.
 
-| Condition | Code | Message, for example | `expected` |
-| --- | --- | --- | --- |
-| A number of periods outside 1 to 10000 | `FM-E001` (`FM-E018` in `tv.limited_horizon`) | ``invalid input: `/periods` is 0: a number of periods must be between 1 and 10000; give the number of periods in that range`` | `a whole number from 1 to 10000` (`FM-E001` only) |
-| A rate per period of −100% or lower | `FM-E003` | ``` `/rate` is -1: a rate must be greater than -1 (-100%); rates are decimal fractions, 10% is 0.1``` | `a rate greater than -1 (-100%)` |
-| A growth of −100% or lower | `FM-E001` | ``invalid input: `/growth` is -1: a growth must be greater than -1 (-100%); growth rates are decimal fractions, 5% is 0.05`` | `a growth greater than -1 (-100%)` |
-| A tax rate or a weight outside 0 to below 1 | `FM-E001` | ``invalid input: `/tax_rate` is 1: it must be a decimal fraction at least 0 and below 1; 24% is 0.24`` | `a decimal fraction at least 0 and below 1` |
-| An empty list of an analysis, of `ratios.covenants`, `tv.compare` or `tv.liquidation` | `FM-E001` (`length`) | ``invalid input: `/scenarios` is empty: give at least one scenario``; the same words in `fix` | none |
+| Condition | Code | Message, for example | `expected` | `fix` |
+| --- | --- | --- | --- | --- |
+| A number of periods outside 1 to 10000 | `FM-E001` (`FM-E018` in `tv.limited_horizon`) | ``invalid input: `/periods` is 0: a number of periods must be from 1 to 10000, the largest number of periods the engine accepts`` | `a whole number from 1 to 10000` | `give a whole number from 1 to 10000` |
+| A rate per period of −100% or lower | `FM-E003` | `` `/rate` is -1: a rate must be greater than -1 (-100%); rates are decimal fractions, 10% is 0.1 `` | `a rate greater than -1 (-100%)` | ``give `/rate` as a decimal fraction greater than -1`` |
+| A growth of −100% or lower | `FM-E001` | ``invalid input: `/growth` is -1: a growth must be greater than -1 (-100%); growth rates are decimal fractions, 5% is 0.05`` | `a growth greater than -1 (-100%)` | `give a growth greater than -1 (-100%) as a decimal fraction (5% is 0.05)` |
+| A tax rate or a weight outside 0 to below 1 | `FM-E001` | ``invalid input: `/tax_rate` is 1: it must be a decimal fraction at least 0 and below 1`` | `a decimal fraction at least 0 and below 1` | `give a decimal fraction at least 0 and below 1 (24% is 0.24)` |
+| An empty list: of an analysis, of `coc.beta_peers`, `dcf.free_cash_flows`, `ratios.covenants`, `tv.compare` or `tv.liquidation` | `FM-E001` (`length`) | ``invalid input: `/scenarios` is empty: give at least one scenario`` | none | `give at least one scenario` |
 
 In `tv.limited_horizon` the message of `FM-E018` starts with "terminal value input outside its
-domain:" and names the field `periods`. The upper bound, 10000, is the one maximum of every
-number of periods: the input schemas state it as `maximum`.
+domain:". The upper bound, 10000, is the one maximum of every number of periods: the input
+schemas state it as `maximum`.
 
 **A rate that a decimal cannot hold (`FM-E008` at the rate).** A rate inside its domain can
 still be too close to its bound for a decimal, which holds 28 decimal places, or so large that

@@ -1,11 +1,13 @@
 //! The input rules shared by the methods, each written once (issue #402, maintainer rule of
-//! 2026-11-20): one condition has one code, one text and one list of accepted values in every
-//! method (maintainer decision of 2026-12-21).
+//! 2026-11-20): one condition has one code, one text, one list of accepted values and one fix in
+//! every method (maintainer decision of 2026-12-21). The message states what is wrong and the
+//! rule; the `fix` of the report states what to give, without naming the field.
 //!
 //! Every check names the field it refuses by `field`. A field that starts with `/` is a JSON
 //! pointer from the root of the input: the error is located there. Any other name is a field of
-//! a technique of terminal value (`growth`, `periods`), which its caller locates, because the
-//! same technique runs alone and inside `tv.compare` or a DCF (`tv::FieldError`).
+//! a technique of terminal value (`growth`, `periods`), which its caller locates and names by
+//! its pointer (`tv::with_pointer`), because the same technique runs alone, inside `tv.compare`
+//! and inside a DCF.
 
 use rust_decimal::Decimal;
 
@@ -18,6 +20,9 @@ use crate::rates::Compounding;
 /// periods state this maximum, and the checks refuse above it.
 pub const MAX_PERIODS: u32 = 10_000;
 
+/// The accepted values of a growth, in `expected`.
+pub(crate) const GROWTH_EXPECTED: &str = "a growth greater than -1 (-100%)";
+
 /// The error `error`, located at `field` when it is a JSON pointer.
 fn named(error: FairmarkError, field: &str) -> FairmarkError {
     if field.starts_with('/') {
@@ -27,26 +32,35 @@ fn named(error: FairmarkError, field: &str) -> FairmarkError {
     }
 }
 
-/// The rule of a number of periods and its fix, as every method states it: "`{field}` is {n}:
-/// a number of periods must be between 1 and 10000; give the number of periods in that
-/// range". Also the text of the `FM-E018` of
-/// `tv.limited_horizon`, whose code is its own (SPEC-0006 R10).
+/// Whether `n` is a number of periods the engine accepts: from 1 to [`MAX_PERIODS`].
+pub(crate) fn periods_in_range(n: u32) -> bool {
+    (1..=MAX_PERIODS).contains(&n)
+}
+
+/// The message of a number of periods out of range, as every method states it: the value, the
+/// range and what its upper limit is. Also the text of the `FM-E018` of `tv.limited_horizon`,
+/// whose code is its own (SPEC-0006 R10).
 pub(crate) fn periods_message(field: &str, n: u32) -> String {
     format!(
-        "`{field}` is {n}: a number of periods must be between 1 and {MAX_PERIODS}; give the \
-         number of periods in that range"
+        "`{field}` is {n}: a number of periods must be from 1 to {MAX_PERIODS}, the largest \
+         number of periods the engine accepts"
     )
+}
+
+/// The accepted values and the fix of a number of periods out of range, added to `error`.
+pub(crate) fn periods_guidance(error: FairmarkError) -> FairmarkError {
+    error
+        .expected([format!("a whole number from 1 to {MAX_PERIODS}")])
+        .fix(format!("give a whole number from 1 to {MAX_PERIODS}"))
 }
 
 /// `FM-E001` (`range`) unless `1 ≤ n ≤ MAX_PERIODS`.
 pub(crate) fn check_periods(n: u32, field: &str) -> Result<()> {
-    if (1..=MAX_PERIODS).contains(&n) {
+    if periods_in_range(n) {
         return Ok(());
     }
     Err(named(
-        FairmarkError::invalid(periods_message(field, n))
-            .because(Reason::Range)
-            .expected([format!("a whole number from 1 to {MAX_PERIODS}")]),
+        periods_guidance(FairmarkError::invalid(periods_message(field, n)).because(Reason::Range)),
         field,
     ))
 }
@@ -103,7 +117,8 @@ pub(crate) fn growth_out_of_range(g: Decimal, field: &str) -> FairmarkError {
             g = text(g)
         ))
         .because(Reason::Range)
-        .expected(["a growth greater than -1 (-100%)"]),
+        .expected([GROWTH_EXPECTED])
+        .fix("give a growth greater than -1 (-100%) as a decimal fraction (5% is 0.05)"),
         field,
     )
 }
@@ -115,12 +130,12 @@ pub(crate) fn check_fraction_below_one(x: Decimal, field: &str) -> Result<()> {
     }
     Err(named(
         FairmarkError::invalid(format!(
-            "`{field}` is {x}: it must be a decimal fraction at least 0 and below 1; 24% is \
-             0.24",
+            "`{field}` is {x}: it must be a decimal fraction at least 0 and below 1",
             x = text(x)
         ))
         .because(Reason::Range)
-        .expected(["a decimal fraction at least 0 and below 1"]),
+        .expected(["a decimal fraction at least 0 and below 1"])
+        .fix("give a decimal fraction at least 0 and below 1 (24% is 0.24)"),
         field,
     ))
 }
@@ -158,9 +173,13 @@ mod tests {
             assert_eq!(
                 e.to_string(),
                 format!(
-                    "invalid input: `/n` is {n}: a number of periods must be between 1 and \
-                     10000; give the number of periods in that range"
+                    "invalid input: `/n` is {n}: a number of periods must be from 1 to 10000, \
+                     the largest number of periods the engine accepts"
                 )
+            );
+            assert_eq!(
+                details.fix.as_deref(),
+                Some("give a whole number from 1 to 10000")
             );
         }
         // A technique's field is named, never located.

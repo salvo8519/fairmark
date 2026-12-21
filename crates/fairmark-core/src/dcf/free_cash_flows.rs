@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{FairmarkError, Found, Reason, Result};
 use crate::explain::Explain;
-use crate::input_checks::check_fraction_below_one;
+use crate::input_checks::{check_fraction_below_one, check_not_empty};
 use crate::method::Method;
 use crate::num::{add, mul, sub, text};
 
@@ -270,14 +270,11 @@ fn validate(
     choice: &TaxChoice,
     at: &Location,
 ) -> Result<(Taxes, bool, Option<Decimal>)> {
-    if p.is_empty() {
-        return Err(FairmarkError::invalid(format!(
-            "`{}` must contain at least one period with its line items",
-            at.pointer_prefix
-        ))
-        .at(at.pointer_prefix, Reason::Length)
-        .fix("give at least one period with its line items"));
-    }
+    check_not_empty(
+        p.is_empty(),
+        at.pointer_prefix,
+        "period with its line items",
+    )?;
     // Every input error is reported (ADR 0014 G5), in the order of the checks.
     let mut found = Found::new();
     let with_amounts: Vec<usize> = (0..p.len())
