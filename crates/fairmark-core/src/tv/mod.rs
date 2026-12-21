@@ -138,9 +138,19 @@ impl FieldError {
     /// `FM-E003` names the rate field (issue #174), every other error is unchanged.
     pub(crate) fn into_error(self) -> FairmarkError {
         let pointer = format!("/{}", self.field);
-        let error = crate::error::rate_field(&pointer, None)(self.error);
+        let error = crate::error::rate_field(&pointer, None)(self.error)
+            .map_message(&|m| with_pointer(m, &self.field, &pointer));
         error.located(pointer)
     }
+}
+
+/// The message `m` of a technique's check that starts with the name `named` of its field (the
+/// shared input checks: `` `growth` is -1: ... ``), with that name replaced by `pointer`, the
+/// field in the input of the caller: the technique given alone, `tv.compare` or the DCF. `None`
+/// when the message does not start with it.
+pub(crate) fn with_pointer(m: &str, named: &str, pointer: &str) -> Option<String> {
+    m.strip_prefix(&format!("`{named}`"))
+        .map(|rest| format!("`{pointer}`{rest}"))
 }
 
 /// Validation result of a `tv.*` input: every input error found, in the order of the checks
@@ -216,27 +226,9 @@ pub(crate) fn range_report(fields: impl IntoIterator<Item = String>) -> Fairmark
     crate::error::beyond_range(first, &others)
 }
 
-pub(crate) fn invalid(msg: impl Into<String>) -> FairmarkError {
-    FairmarkError::InvalidInput(msg.into())
-}
-
 /// `FM-E018`: an input outside its economic domain (R10).
 pub(crate) fn domain(msg: impl Into<String>) -> FairmarkError {
     FairmarkError::TerminalValueDomain(msg.into())
-}
-
-/// A growth of −100% or lower makes the flows vanish or alternate in sign; refused as in
-/// `tvm.perpetuity` (`FM-E001`).
-pub(crate) fn check_growth(g: Decimal, field: &str) -> Result<()> {
-    if g <= -Decimal::ONE {
-        return Err(invalid(format!(
-            "{field} must be greater than -1 (got {g})",
-            g = text(g)
-        ))
-        .because(crate::error::Reason::Range)
-        .expected(["a growth greater than -1 (-100%)"]));
-    }
-    Ok(())
 }
 
 /// `FM-E004` when the perpetual growth is not below the rate (R10).

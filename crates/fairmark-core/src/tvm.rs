@@ -16,6 +16,7 @@ use crate::dates::{Date, DayCount};
 use crate::diagnostics::NotComputed;
 use crate::error::{self, rate_field, FairmarkError, Found, Reason, Result};
 use crate::explain::{Explain, Step};
+use crate::input_checks::{check_compounded_rate, check_growth, check_periods, check_rate};
 use crate::method::Method;
 use crate::num;
 use crate::present_value::{self as shared, Basis, CompoundingFactor, FlowTime, Time, YearRatio};
@@ -48,12 +49,6 @@ pub const IRR_MAX_ITERATIONS: u32 = 200;
 pub fn discount_factor(rate: Decimal, t: Decimal) -> Result<Decimal> {
     let factor = CompoundingFactor::periodic(rate, t)?;
     shared::discount_factor(&factor).map(|df| df.value)
-}
-
-/// `FM-E003` naming `field` when `rate` is −100% or lower: the domain of a rate per period,
-/// decided by the one domain helper (SPEC-0015 R1), without computing a factor.
-fn check_rate(field: &str, rate: Decimal) -> Result<()> {
-    rates::check_rate(rate, Compounding::Annual).map_err(rate_field(field, None))
 }
 
 /// The compounding factor of each flow at one rate per period, `(1 + r)^t` for t = 0, 1, ...:
@@ -180,7 +175,7 @@ fn check_npv(input: &NpvInput) -> Result<()> {
     if input.cash_flows.is_empty() {
         found.push(FairmarkError::EmptyCashFlows);
     }
-    found.check(check_rate("/rate", input.rate));
+    found.check(check_compounded_rate(input.rate, "/rate"));
     found.finish()
 }
 
@@ -860,10 +855,10 @@ fn check_present_value(input: &PresentValueInput) -> Result<Vec<Decimal>> {
         match input.rate {
             Some(_) if k > 0 => {}
             Some(_) => {
-                found.check(check_rate("/rate", *r));
+                found.check(check_compounded_rate(*r, "/rate"));
             }
             None => {
-                found.check(check_rate(&format!("/period_rates/{k}"), *r));
+                found.check(check_compounded_rate(*r, &format!("/period_rates/{k}")));
             }
         }
     }
@@ -1510,8 +1505,8 @@ fn check_mirr(input: &MirrInput) -> Result<()> {
     } else {
         found.check(require_sign_change(cfs.iter(), false));
     }
-    found.check(check_rate("/finance_rate", input.finance_rate));
-    found.check(check_rate("/reinvest_rate", input.reinvest_rate));
+    found.check(check_compounded_rate(input.finance_rate, "/finance_rate"));
+    found.check(check_compounded_rate(input.reinvest_rate, "/reinvest_rate"));
     found.finish()
 }
 
@@ -1620,8 +1615,8 @@ pub fn mirr(input: &MirrInput) -> Result<(MirrOutput, Explain)> {
 
 // ---------------------------------------------------------------- annuities
 
-/// Largest number of annuity payments accepted; defined with the frequencies (SPEC-0010).
-pub use crate::frequency::MAX_PERIODS;
+/// Largest number of annuity payments accepted; defined once with the shared input checks.
+pub use crate::input_checks::MAX_PERIODS;
 
 fn growth_convention(growth: Option<Decimal>) -> String {
     match growth {
@@ -1671,25 +1666,6 @@ pub struct AnnuityOutput {
     pub future_value: Option<Decimal>,
     /// Present value of a first payment of 1, a multiple of the payment.
     pub factor: Decimal,
-}
-
-/// `FM-E001` for a number of periods outside 1 to `MAX_PERIODS`, named `/periods`.
-fn periods_error(n: u32) -> FairmarkError {
-    FairmarkError::InvalidInput(format!(
-        "`/periods` must be between 1 and {MAX_PERIODS} (got {n})"
-    ))
-    .at("/periods", Reason::Range)
-    .expected([format!("a whole number from 1 to {MAX_PERIODS}")])
-}
-
-/// `FM-E001` for a growth of −100% or lower, named `/growth`.
-fn growth_error(g: Decimal) -> FairmarkError {
-    FairmarkError::InvalidInput(format!(
-        "`/growth` must be greater than -1 (got {g})",
-        g = text(g)
-    ))
-    .at("/growth", Reason::Range)
-    .expected(["a growth greater than -1 (-100%)"])
 }
 
 /// Label of the annuity factor step, ordinary payments.
@@ -1778,9 +1754,7 @@ pub(crate) fn annuity_factor(
     n: u32,
     timing: AnnuityTiming,
 ) -> Result<(Decimal, Vec<Step>)> {
-    if n == 0 || n > MAX_PERIODS {
-        return Err(periods_error(n));
-    }
+    check_periods(n, "/periods")?;
     let annuity = annuity_of(r, g, n, timing);
     let (factor, below_precision) =
         annuity_value(annuity.factor())?.ok_or(FairmarkError::Overflow("annuity factor"))?;
@@ -1842,15 +1816,9 @@ fn check_annuity(input: &AnnuityInput) -> Result<()> {
     let (r, g, n) = (input.rate, input.growth.unwrap_or_default(), input.periods);
     // Every input error is reported (ADR 0014 G5), in the order of the checks.
     let mut found = Found::new();
-    if n == 0 || n > MAX_PERIODS {
-        found.push(periods_error(n));
-    }
-    if r <= -Decimal::ONE {
-        found.push(rate_field("/rate", None)(FairmarkError::RateOutOfRange(r)));
-    }
-    if g <= -Decimal::ONE {
-        found.push(growth_error(g));
-    }
+    found.check(check_periods(n, "/periods"));
+    found.check(check_rate(r, "/rate"));
+    found.check(check_growth(g, "/growth"));
     found.finish()
 }
 
@@ -1968,12 +1936,10 @@ fn check_perpetuity(input: &PerpetuityInput) -> Result<()> {
     // Every input error is reported (ADR 0014 G5); the growth is compared with the rate only
     // when both are valid.
     let mut found = Found::new();
-    found.check(check_rate("/rate", r));
-    if g <= -Decimal::ONE {
-        // With g ≤ -1 the payments alternate or vanish and the series diverges or is
-        // meaningless (audit D6); aligned with `tvm.annuity`.
-        found.push(growth_error(g));
-    }
+    found.check(check_compounded_rate(r, "/rate"));
+    // With g ≤ -1 the payments alternate or vanish and the series diverges or is meaningless
+    // (audit D6); the rule of `tvm.annuity`.
+    found.check(check_growth(g, "/growth"));
     found.finish()?;
     if g >= r {
         let error = FairmarkError::GrowthNotBelowTerminalRate {
@@ -2132,16 +2098,8 @@ fn check_future_value(input: &FutureValueInput) -> Result<()> {
             .between(["/present_value", "/payment"]),
         );
     }
-    if n == 0 || n > MAX_PERIODS {
-        found.push(
-            FairmarkError::InvalidInput(format!(
-                "`periods` must be between 1 and {MAX_PERIODS} (got {n})"
-            ))
-            .at("/periods", Reason::Range)
-            .expected([format!("a whole number from 1 to {MAX_PERIODS}")]),
-        );
-    }
-    found.check(check_rate("/rate", r));
+    found.check(check_periods(n, "/periods"));
+    found.check(check_compounded_rate(r, "/rate"));
     found.finish()
 }
 

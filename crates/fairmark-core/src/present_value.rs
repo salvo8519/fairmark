@@ -34,7 +34,7 @@ mod arithmetic;
 
 use rust_decimal::Decimal;
 
-use crate::error::{base_below_precision, base_beyond_range, FairmarkError, Reason, Result};
+use crate::error::{base_below_precision, base_beyond_range, FairmarkError, Result};
 use crate::explain::Explain;
 use crate::num::text;
 use crate::rates::{BuildingBlocks, Compounding};
@@ -78,12 +78,9 @@ impl From<Refused> for FairmarkError {
                 rate,
                 periods_per_year,
             } => base_below_precision(rate, periods_per_year),
-            Refused::GrowthOutOfDomain { growth } => FairmarkError::InvalidInput(format!(
-                "`/growth` must be greater than -1 (got {growth})",
-                growth = text(growth)
-            ))
-            .at("/growth", Reason::Range)
-            .expected(["a growth greater than -1 (-100%)"]),
+            Refused::GrowthOutOfDomain { growth } => {
+                crate::input_checks::growth_out_of_range(growth, "/growth")
+            }
             Refused::PeriodsBeyondRange => FairmarkError::Overflow("exponent"),
             Refused::NotAProductOfPeriods => {
                 FairmarkError::Internal("a period was added to a factor that ends a curve")

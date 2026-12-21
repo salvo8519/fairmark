@@ -459,7 +459,7 @@ fn future_value_accepts_one_to_ten_thousand_periods() {
                     "timing": "ordinary"}),
         );
         assert_eq!(code, "FM-E001", "{periods}");
-        assert!(message.contains("between 1 and 10000"), "{message}");
+        assert!(message.contains("from 1 to 10000"), "{message}");
     }
 }
 

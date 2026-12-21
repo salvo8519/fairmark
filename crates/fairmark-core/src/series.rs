@@ -14,7 +14,8 @@ use crate::dates::{self, BuiltSchedule, Date, ScheduleInput};
 use crate::diagnostics::{NotComputed, WarningCode};
 use crate::error::{self, FairmarkError, Reason, Result};
 use crate::explain::Explain;
-use crate::frequency::{self, check_number_of_periods, Frequency, PeriodLength};
+use crate::frequency::{self, Frequency, PeriodLength};
+use crate::input_checks::{check_growth, check_periods, GROWTH_EXPECTED, MAX_PERIODS};
 use crate::method::Method;
 use crate::num;
 use crate::present_value::{self, Reported, BELOW_PRECISION_STEP};
@@ -100,7 +101,7 @@ pub enum GrowthBasis {
 #[serde(deny_unknown_fields)]
 pub struct PeriodsTimeline {
     /// Number of periods, from 1 to 10000.
-    #[schemars(range(min = 1, max = 10000))]
+    #[schemars(range(min = 1, max = MAX_PERIODS))]
     pub number_of_periods: u32,
     /// Optional period length as a named frequency: `monthly` (1 month), `bimonthly` (2 months,
     /// every two months), `quarterly` (3), `four_monthly` (4), `semi_annual` (6) or `annual`
@@ -556,29 +557,22 @@ fn rule_convention(rule: &GrowthRule, steps: u32) -> String {
     }
 }
 
-/// A rate of −1 or lower, as given or after conversion (R17).
-fn check_rate(g: Decimal, pointer: &str, converted: Option<&str>) -> Result<()> {
+/// A growth per period of −1 or lower after the conversion of `how` (R17); a growth as given
+/// is checked by the shared rule (`input_checks::check_growth`).
+fn check_converted_growth(g: Decimal, pointer: &str, how: &str) -> Result<()> {
     if g > -Decimal::ONE {
         return Ok(());
     }
-    let detail = match converted {
-        None => format!(
-            "is {g}; a growth rate must be greater than -1 (-100%); growth rates are decimal \
-             fractions, 5% is 0.05",
-            g = text(g)
-        ),
-        Some(how) => format!(
+    Err(FairmarkError::InvalidInputAt {
+        pointer: pointer.to_owned(),
+        detail: format!(
             "converted with {how} to {g} per period, which is -100% or lower; a growth rate per \
              period must be greater than -1 (-100%): give a higher rate, or `annual_compound`",
             g = text(g)
         ),
-    };
-    Err(FairmarkError::InvalidInputAt {
-        pointer: pointer.to_owned(),
-        detail,
     }
     .because(Reason::Range)
-    .expected(["a growth rate greater than -1 (-100%)"]))
+    .expected([GROWTH_EXPECTED]))
 }
 
 /// What the projection needs, once every input check has passed.
@@ -607,11 +601,7 @@ fn prepare(input: &ProjectInput) -> Result<Prepared> {
                 false,
             ));
             let n = t.number_of_periods;
-            let n_valid = found.check(check_number_of_periods(
-                n,
-                "/timeline/periods/number_of_periods",
-                "periods to project",
-            ));
+            let n_valid = found.check(check_periods(n, "/timeline/periods/number_of_periods"));
             if input.timing.is_some() {
                 found.push(
                     FairmarkError::InvalidInputAt {
@@ -650,12 +640,8 @@ fn prepare(input: &ProjectInput) -> Result<Prepared> {
     if let GrowthRule::Linear(l) = &input.growth {
         // The ends are checked by name, even when no step reaches them (s = 0), and whatever
         // the timeline; every step lies between them, so the steps add nothing.
-        found.check(check_rate(
-            l.from_growth,
-            "/growth/linear/from_growth",
-            None,
-        ));
-        found.check(check_rate(l.to_growth, "/growth/linear/to_growth", None));
+        found.check(check_growth(l.from_growth, "/growth/linear/from_growth"));
+        found.check(check_growth(l.to_growth, "/growth/linear/to_growth"));
     }
     let (Some(n), Some(length)) = (n, length) else {
         return Err(found.into_error());
@@ -676,7 +662,7 @@ fn prepare(input: &ProjectInput) -> Result<Prepared> {
     );
     if !matches!(input.growth, GrowthRule::Linear(_)) {
         for s in stated.iter().flatten() {
-            found.check(check_rate(s.rate, &s.pointer, None).map_err(|e| e.reads(steps_read)));
+            found.check(check_growth(s.rate, &s.pointer).map_err(|e| e.reads(steps_read)));
         }
     }
     // The basis needs the period length, which the timeline gives.
@@ -745,7 +731,7 @@ pub fn project(input: &ProjectInput) -> Result<(ProjectOutput, Explain)> {
         let converted_with: Vec<&str> = basis.iter().copied().chain(["/timeline"]).collect();
         let rate = convert(s.rate, conversion)
             .map_err(error::locate_overflow(&s.pointer, &converted_with))?;
-        check_rate(rate.value, &s.pointer, Some(&format!("`{how}`")))?;
+        check_converted_growth(rate.value, &s.pointer, &format!("`{how}`"))?;
         applied.push(rate);
     }
     let per_year = length.and_then(PeriodLength::per_year);
@@ -1166,7 +1152,7 @@ mod tests {
                 json!({"base_value": "1", "base_period": "period_0",
                        "growth": {"constant": {"growth": "-1"}}, "timeline": periods(3, None)}),
                 "FM-E001",
-                "invalid input at `/growth/constant/growth`: is -1",
+                "invalid input: `/growth/constant/growth` is -1: a growth must be greater than -1",
                 "5% is 0.05",
             ),
             (
@@ -1174,7 +1160,7 @@ mod tests {
                        "growth": {"per_period": {"growth_rates": ["0.1", "-1.5", "0.1"]}},
                        "timeline": periods(3, None)}),
                 "FM-E001",
-                "invalid input at `/growth/per_period/growth_rates/1`: is -1.5",
+                "invalid input: `/growth/per_period/growth_rates/1` is -1.5: a growth must be greater than -1",
                 "5% is 0.05",
             ),
             (
@@ -1182,7 +1168,7 @@ mod tests {
                        "growth": {"constant": {"growth": "-1"}}, "growth_basis": "annual_compound",
                        "timeline": periods(12, Some(("frequency", json!("monthly"))))}),
                 "FM-E001",
-                "invalid input at `/growth/constant/growth`: is -1",
+                "invalid input: `/growth/constant/growth` is -1: a growth must be greater than -1",
                 "5% is 0.05",
             ),
             (
@@ -1190,7 +1176,7 @@ mod tests {
                        "growth": {"linear": {"from_growth": "-2", "to_growth": "0.1"}},
                        "timeline": periods(3, None)}),
                 "FM-E001",
-                "invalid input at `/growth/linear/from_growth`: is -2",
+                "invalid input: `/growth/linear/from_growth` is -2: a growth must be greater than -1",
                 "5% is 0.05",
             ),
             (
@@ -1233,8 +1219,9 @@ mod tests {
                        "growth": {"constant": {"growth": "0.1"}},
                        "timeline": periods(0, None)}),
                 "FM-E001",
-                "invalid input at `/timeline/periods/number_of_periods`: must be between 1",
-                "give the number of periods",
+                "invalid input: `/timeline/periods/number_of_periods` is 0: a number of periods \
+                 must be from 1 to 10000",
+                "give a whole number from 1 to 10000",
             ),
             (
                 json!({"base_value": "1", "base_period": "period_0",
@@ -1253,7 +1240,13 @@ mod tests {
             assert_eq!(e.code(), code, "{e}");
             let m = e.to_string();
             assert!(m.starts_with(start), "{m}\n  does not start with\n{start}");
-            assert!(m.contains(fix), "{m}\n  lacks the fix: {fix}");
+            // The fix is in the message or, for the shared input checks, in the `fix` of the
+            // report.
+            let report_fix = e.details().fix.unwrap_or_default();
+            assert!(
+                m.contains(fix) || report_fix.contains(fix),
+                "{m}\n  lacks the fix: {fix}"
+            );
             assert!(m.contains("`/"), "{m}: no JSON pointer");
         }
         let e = run(json!({"base_value": "79228162514264337593543950335",

@@ -4,11 +4,10 @@ use rust_decimal::Decimal;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::{
-    checked, domain, invalid, on, Checked, FieldError, Line, TerminalBasis, NOT_DISCOUNTED,
-};
-use crate::error::Result;
+use super::{checked, domain, on, Checked, FieldError, Line, TerminalBasis, NOT_DISCOUNTED};
+use crate::error::{FairmarkError, Result};
 use crate::explain::Explain;
+use crate::input_checks::check_not_empty;
 use crate::method::Method;
 use crate::num::{add, sub, text};
 
@@ -56,7 +55,7 @@ fn check_lines(field: &str, lines: &[Line], errors: &mut Vec<FieldError>) {
     for (i, line) in lines.iter().enumerate() {
         if line.label.trim().is_empty() {
             errors.push(on(format!("{field}/{i}/label"))(
-                invalid(format!("every line of {field} needs a label"))
+                FairmarkError::invalid(format!("every line of {field} needs a label"))
                     .because(crate::error::Reason::Blank),
             ));
         }
@@ -77,10 +76,8 @@ fn check_lines(field: &str, lines: &[Line], errors: &mut Vec<FieldError>) {
 /// Validates the input; each error names its field, and every error is reported.
 pub(crate) fn check(input: &LiquidationInput) -> Checked {
     let mut errors = Vec::new();
-    if input.assets.is_empty() {
-        errors.push(on("assets")(
-            invalid("give at least one asset to liquidate").because(crate::error::Reason::Length),
-        ));
+    if let Err(e) = check_not_empty(input.assets.is_empty(), "assets", "asset") {
+        errors.push(on("assets")(e));
     }
     let tax = input.tax_on_gains;
     if tax < Decimal::ZERO {

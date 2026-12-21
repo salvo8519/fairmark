@@ -5,10 +5,9 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    check_growth_cap, checked, domain, invalid, on, Checked, GrowthCapCheck, TerminalBasis,
-    NOT_DISCOUNTED,
+    check_growth_cap, checked, domain, on, Checked, GrowthCapCheck, TerminalBasis, NOT_DISCOUNTED,
 };
-use crate::error::Result;
+use crate::error::{FairmarkError, Result};
 use crate::explain::Explain;
 use crate::method::Method;
 use crate::num::{div, mul, sub, text};
@@ -165,14 +164,14 @@ pub(crate) fn check(input: &ExitMultipleInput) -> Checked {
             ("next_flow", "rate")
         };
         errors.push(on(given)(
-            invalid("give both rate and next_flow, or neither")
+            FairmarkError::invalid("give both rate and next_flow, or neither")
                 .because(crate::error::Reason::Requires)
                 .between([format!("/{given}"), format!("/{other}")]),
         ));
     }
     if input.next_flow.is_none() && input.growth_cap.is_some() {
         errors.push(on("growth_cap")(
-            invalid(
+            FairmarkError::invalid(
                 "growth_cap needs rate and next_flow: the cap is checked on the implied growth",
             )
             .because(crate::error::Reason::Requires)
