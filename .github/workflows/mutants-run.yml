@@ -51,6 +51,7 @@ jobs:
       matrix: ${{ steps.plan.outputs.matrix || '[]' }}
       run-minutes: ${{ steps.plan.outputs.run_minutes || '0' }}
       timeout-minutes: ${{ steps.plan.outputs.timeout_minutes || '10' }}
+      untested: ${{ steps.plan.outputs.untested || '0' }}
       title: ${{ steps.select.outputs.title }}
       stale-in: ${{ steps.select.outputs.stale_in }}
       slice-index: ${{ steps.select.outputs.index }}
@@ -146,6 +147,11 @@ jobs:
             echo "### Plan"
             echo
             echo "$(wc -l < plan/all.txt) mutants in $(wc -l < plan/shards.txt) shard(s)."
+            untested=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["untested"])' plan/plan.json)
+            if [ "$untested" != 0 ]; then
+              echo
+              echo "Coverage partial: $untested mutants are not tested by this advisory run (at most 6 shards); the nightly run on main tests them."
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
       - if: steps.select.outputs.list == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -311,6 +317,7 @@ jobs:
           COMMIT: ${{ github.sha }}
           COMPLETENESS: ${{ steps.completeness.outcome }}
           SHARDS: ${{ needs.plan.outputs.shards }}
+          UNTESTED: ${{ needs.plan.outputs.untested }}
         run: |
           set -o pipefail
           # No shard ran when the change has no mutable line of the core: without this folder,
@@ -331,6 +338,11 @@ jobs:
           if [ "$COMPLETENESS" = success ] || [ "$SHARDS" = 0 ]; then coverage=complete; fi
           args+=(--json result.json --kind "$KIND" --commit "$COMMIT" --coverage "$coverage")
           if [ "$KIND" = nightly ]; then args+=(--base "$BASE_REF"); fi
+          # A partial run of a pull request (more mutants than 6 shards test): never silent.
+          if [ "${UNTESTED:-0}" != 0 ]; then
+            args+=(--untested "$UNTESTED")
+            echo "::warning::Coverage partial: $UNTESTED mutants of the changed lines are not tested by this advisory run; the nightly run on main tests them."
+          fi
           if [ -n "$SLICE_LABEL" ]; then
             args+=(--slice-label "$SLICE_LABEL")
             if [ -n "$SLICE_INDEX" ]; then args+=(--slice-index "$SLICE_INDEX"); fi

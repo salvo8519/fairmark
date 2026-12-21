@@ -417,9 +417,10 @@ def test_plan_sizes_the_shards_and_refuses_more_than_the_budget(
     assert json.loads(capsys.readouterr().out)["shards"] == 0
 
 
-# ADR 0021 D3: a pull request takes 30-minute shards up to max_shards, then 60-minute shards up
-# to max_shards, and fails only above that. Budget of tests/mutants/budget.toml: 18 mutants a
-# 30-minute shard, 38 a 60-minute shard (with the headroom), 16 shards.
+# ADR 0021 D3 and its amendment of 2026-12-21: the advisory run of a pull request takes 30-minute
+# shards up to 6, then 60-minute shards up to 6 (228 mutants); above that it tests the first 6
+# of the 60-minute shards and leaves the rest to the nightly run, never silently. Budget of
+# tests/mutants/budget.toml: 18 mutants a 30-minute shard, 38 a 60-minute shard.
 
 
 @pytest.mark.parametrize(
@@ -427,11 +428,10 @@ def test_plan_sizes_the_shards_and_refuses_more_than_the_budget(
     [
         (0, 0, 30),
         (1, 1, 30),
-        (179, 10, 30),  # pull request #497
-        (232, 13, 30),  # pull request #496
-        (288, 16, 30),  # 16 shards of 18: the last count of 30-minute shards
-        (289, 8, 60),  # 17 shards of 18 would exceed 16: 8 shards of 38
-        (608, 16, 60),  # 16 shards of 38: the capacity of a pull request
+        (108, 6, 30),  # 6 shards of 18: the last count of 30-minute shards
+        (109, 3, 60),  # 7 shards of 18 would exceed 6: 3 shards of 38
+        (179, 5, 60),  # pull request #497
+        (228, 6, 60),  # 6 shards of 38: the capacity of the advisory run
     ],
 )
 def test_pr_plan_scales_to_long_shards_before_it_fails(
@@ -456,17 +456,46 @@ def test_pr_plan_scales_to_long_shards_before_it_fails(
     assert f"timeout_minutes={run_minutes + 10}\n" in written
 
 
-def test_pr_plan_above_the_capacity_asks_to_split_the_pull_request(
+def test_pr_plan_above_the_capacity_tests_a_part_and_says_so(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Pull request #496 (232 mutants): 7 round-robin shards of at most 38 would be needed; the
+    advisory run takes the first 6 (199 mutants) and leaves 33 to the nightly run."""
+    listed = tmp_path / "all.txt"
+    listed.write_text("".join(name(i) + "\n" for i in range(232)), encoding="utf-8")
+    out = tmp_path / "out"
+    args = ["plan", "--kind", "pr", "--list", str(listed), "--github-output", str(out)]
+    assert mt.main([*args, "--shards-file", str(tmp_path / "s.txt")]) == 0
+    captured = capsys.readouterr()
+    plan = json.loads(captured.out)
+    assert (plan["mutants"], plan["shards"], plan["run_minutes"], plan["per_shard"]) == (
+        232,
+        6,
+        60,
+        38,
+    )
+    assert (plan["tested"], plan["untested"]) == (199, 33)
+    assert [m["shard"] for m in plan["matrix"]] == [f"{j}/7" for j in range(6)]
+    assert "untested=33\n" in out.read_text(encoding="utf-8")
+    assert (
+        "Partial run: 232 mutants need 7 shards of 38 (60 minutes each), more than the 6 of the "
+        "pr budget; this run tests 199 in 6 shards, and the 33 others are left to the nightly run "
+        "on main."
+    ) in captured.err
+    # A shard of the partial run holds at most 38 mutants (round-robin over 7).
+    sizes = [232 // 7 + (1 if j < 232 % 7 else 0) for j in range(6)]
+    assert max(sizes) <= 38 and sum(sizes) == 199
+
+
+def test_nightly_plan_above_its_capacity_asks_to_split(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     listed = tmp_path / "all.txt"
     listed.write_text("".join(name(i) + "\n" for i in range(609)), encoding="utf-8")
-    assert mt.main(["plan", "--kind", "pr", "--list", str(listed)]) == 1
+    assert mt.main(["plan", "--kind", "nightly", "--list", str(listed)]) == 1
     err = capsys.readouterr().err
     assert "609 mutants need 17 shards of 38 mutants (60 minutes each)" in err
-    assert "more than the 16 of the pr budget (608 mutants, tests/mutants/budget.toml)" in err
-    assert "Split the pull request." in err
-    assert "maintainer" not in err and "raise" not in err
+    assert "more than the 16 of the nightly budget (608 mutants, tests/mutants/budget.toml)" in err
 
 
 def test_shard_plan_prefers_the_short_run() -> None:
@@ -516,11 +545,32 @@ def test_long_run_minutes_is_for_pull_requests_and_longer_than_the_run(tmp_path:
     ) == ["[weekly]: unknown keys ['long_run_minutes']"]
 
 
-def test_committed_pr_budget_reaches_608_mutants() -> None:
-    b = mt.load_budget("pr")
-    assert (b.run_minutes, b.long_run_minutes, b.max_shards) == (30, 60, 16)
-    assert mt.shard_plan(608, b) is not None
-    assert mt.shard_plan(609, b) is None
+def test_committed_budgets_of_pull_requests_and_nightly_runs() -> None:
+    pr = mt.load_budget("pr")
+    assert (pr.run_minutes, pr.long_run_minutes, pr.max_shards, pr.partial) == (30, 60, 6, True)
+    assert mt.shard_plan(228, pr) is not None and mt.shard_plan(229, pr) is None
+    nightly = mt.load_budget("nightly")
+    assert (nightly.run_minutes, nightly.long_run_minutes, nightly.max_shards) == (30, 60, 16)
+    assert nightly.partial is False
+    assert mt.shard_plan(608, nightly) is not None and mt.shard_plan(609, nightly) is None
+
+
+def test_partial_is_for_pull_requests_only(tmp_path: Path) -> None:
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "lib.rs").write_text("", encoding="utf-8")
+    path = tmp_path / "budget.toml"
+    path.write_text(
+        "[estimate]\nseconds_per_mutant = 30\nbaseline_minutes = 3\nsetup_minutes = 10\n"
+        "headroom_percent = 0\n[pr]\nrun_minutes = 30\nmax_shards = 6\npartial = 1\n"
+        "[nightly]\nrun_minutes = 30\nmax_shards = 16\npartial = true\n"
+        '[weekly]\nrun_minutes = 45\nmax_shards = 4\n[[slice]]\nname = "a"\nfiles = ["lib.rs"]\n',
+        encoding="utf-8",
+    )
+    assert mt.budget_problems(path, src) == [
+        "[pr] partial must be true or false",
+        "[nightly]: unknown keys ['partial']",
+    ]
 
 
 # ADR 0021 D2, amended on 2026-12-21: the gate job keeps its name (the ruleset requires it) but
@@ -597,6 +647,7 @@ def test_summary_writes_the_result_of_a_weekly_slice(tmp_path: Path) -> None:
         "files": ["crates/fairmark-core/src/dates.rs"],
         "commit": "abc1234",
         "coverage_complete": True,
+        "untested": 0,
         "baseline_ok": True,
         "counts": {
             "caught": 1,
@@ -625,7 +676,7 @@ def test_summary_writes_the_result_of_a_nightly_run(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(("mutants", "shards"), [(18, 1), (288, 16), (289, 8), (608, 16)])
-def test_nightly_plan_uses_the_pull_request_budget(
+def test_nightly_plan_keeps_the_full_scaling(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], mutants: int, shards: int
 ) -> None:
     listed = tmp_path / "all.txt"
@@ -635,6 +686,33 @@ def test_nightly_plan_uses_the_pull_request_budget(
     listed.write_text("".join(name(i) + "\n" for i in range(609)), encoding="utf-8")
     assert mt.main(["plan", "--kind", "nightly", "--list", str(listed)]) == 1
     assert "Split the changes" in capsys.readouterr().err
+
+
+def test_summary_of_a_partial_run_says_what_was_not_tested(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run = write_run(
+        tmp_path / "s0", [outcome(RATES, 10, "f", "replace + with - in f", "CaughtMutant")]
+    )
+    result = tmp_path / "result.json"
+    args = [
+        "summary",
+        str(run),
+        "--gate",
+        "--untested",
+        "33",
+        "--json",
+        str(result),
+        "--kind",
+        "pr",
+    ]
+    assert mt.main(args) == 0  # the tested part is clean: the advisory check passes
+    out = capsys.readouterr().out
+    assert "### Coverage partial" in out
+    assert "33 mutants of the changed lines were not tested in this run" in out
+    assert "The nightly run on main tests them" in out
+    data = json.loads(result.read_text(encoding="utf-8"))
+    assert data["coverage_complete"] is False and data["untested"] == 33
 
 
 def test_summary_json_records_incomplete_coverage(tmp_path: Path) -> None:

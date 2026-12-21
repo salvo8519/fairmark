@@ -244,8 +244,9 @@ and the Python tests on Windows and macOS run after merge and on the release pul
   maintainer in the pull request. When it does not, the pull request is not held for it: the
   nightly run on `main` lists the missed mutants in the issue *Mutation survivors on main*, and
   the next change fixes them, with no new issue (maintainer rule of 2026-12-20). A small pull
-  request that changes the core follows the same rule; the orchestrator triages. A run above 608
-  mutants fails at the plan: split the pull request (there is no budget raise).
+  request that changes the core follows the same rule; the orchestrator triages. The advisory
+  run has at most 6 shards: above 228 mutants it tests a part, says how many it left, and the
+  nightly run tests the rest (there is no budget raise).
 - **Scheduled audit.** The `numerical-auditor` audits `main` once a week and at the end of every
   milestone: all golden cases against an independent reference, plus a seeded random sample.
   It does not run on each pull request, except for the numerical-change tier.

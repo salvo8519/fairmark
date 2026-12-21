@@ -39,12 +39,26 @@ setup_minutes = 10
 
 [pr]
 # Job "Mutation testing · changed lines of the core" in ci.yml: the mutants of the lines a
-# pull request changes in crates/fairmark-core/src.
-# Shards of run_minutes first (18 mutants each, 288 mutants in 16 shards); shards of
-# long_run_minutes when more than max_shards would be needed (38 mutants each, 608 mutants in
-# 16 shards); above that the plan fails: split the pull request. 16 shards leave 4 of the 20
-# Linux jobs a GitHub Free account runs at once for the other jobs of the same push; more would
-# queue without adding throughput (ADR 0021).
+# pull request changes in crates/fairmark-core/src. Advisory (ADR 0021, amendment of
+# 2026-12-21), so it must not take the runners that the gates of pull requests need: at most 6
+# shards. Shards of run_minutes first (18 mutants each, 108 in 6 shards); shards of
+# long_run_minutes when more would be needed (38 mutants each, 228 in 6 shards). Above that
+# (partial = true) the run tests the first 6 of the round-robin shards of at most 38 mutants,
+# prints the count left untested and marks its coverage partial; the nightly run on main tests
+# the rest. With 6 shards, two pull requests at once leave 8 of the 20 Linux jobs of the
+# account for their gates.
+long_run_minutes = 60
+run_minutes = 30
+max_shards = 6
+partial = true
+
+[nightly]
+# Workflow "Mutation testing nightly" (mutants-nightly.yml) and the final run of Prepare
+# release: the lines of the core changed on main since the base, with the full scaling. Shards
+# of run_minutes first (18 mutants each, 288 in 16 shards), then of long_run_minutes (38 each,
+# 608 in 16 shards); above that the run fails: run it by hand with an intermediate base. 16
+# shards leave 4 of the 20 Linux jobs of the account for the other jobs; more would queue
+# without adding throughput.
 long_run_minutes = 60
 run_minutes = 30
 max_shards = 16

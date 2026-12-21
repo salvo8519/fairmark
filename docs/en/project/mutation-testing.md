@@ -36,7 +36,7 @@ holds all financial logic. Adapters translate and never compute, so they are not
 | Locally, one weekly slice | `uv run just mutants-slice 4` (no index: the slice of this week) | One slice of the rotation (below) | No |
 | Locally, the whole core | `uv run just mutants` | All of `fairmark-core` (4,402 mutants in December 2026; more than a day on 2 cores) | No |
 | Locally, before a pull request | `uv run just mutants-diff` | Lines of `crates/fairmark-core/src` changed since the merge base with `origin/main` | Exit 1 on a missed mutant not recorded as equivalent |
-| Every ready pull request | CI job *Mutation testing · changed lines of the core* | Changed lines of `crates/fairmark-core/src` (`--in-diff`), in as many shards as the time budget needs; finishes in seconds when the core is not touched. Not run on drafts: marking the pull request ready starts it, and so does every later push | No: advisory (amendment of 2026-12-21). The check fails on a missed mutant or incomplete coverage, but merging does not wait for it |
+| Every ready pull request | CI job *Mutation testing · changed lines of the core* | Changed lines of `crates/fairmark-core/src` (`--in-diff`), in at most 6 shards (above 228 mutants a part, and the count left to the nightly run is printed); finishes in seconds when the core is not touched. Not run on drafts: marking the pull request ready starts it, and so does every later push | No: advisory (amendment of 2026-12-21). The check fails on a missed mutant or incomplete coverage, but merging does not wait for it |
 | Every night, and on demand | Workflow *Mutation testing nightly* (`.github/workflows/mutants-nightly.yml`) | Lines of `crates/fairmark-core/src` changed on `main` since the head of the last successful nightly run (or the last release tag), with the budget of a pull request | Yes, after merge: a missed mutant fails the run and is listed in *Mutation survivors on main*, to fix at once; `release.py ready` requires clean nightly runs over every core change since the tag |
 | Weekly (Sunday) and on demand | Workflow *Mutation testing* (`.github/workflows/mutants.yml`) | One slice of the core per week; the whole core once per cycle of 33 weeks | Missed mutants do not fail the run; they are listed in the issue *Mutation survivors on main* and block the next release until a later run of the slice is clean (`release.py ready`, below). A scheduled run that fails (incomplete coverage, failing plan or baseline, tool failure) opens or updates its own issue labelled `maintenance` (*Weekly mutation testing report*), which the next green scheduled run closes. The gate on the missed mutants that predate mutation testing (`tests/mutants/triage.md`) is issue #283, for 1.0 |
 
@@ -50,7 +50,9 @@ listens to `ready_for_review` besides the usual pull request events; the job *Mu
 testing · changed lines of the core* runs only when the pull request is not a draft. Its
 concurrency group is the one of `ci.yml` (`ci-<ref>`, cancelled in progress for pull
 requests): a newer push, or marking the pull request ready, cancels the older run, its shards
-included. Its check is advisory: merging does not wait for it. When it finishes within the
+included. Its check is advisory: merging does not wait for it, and it uses at most 6 shards
+(below: a larger change is tested in part, and the rest is left to the nightly run, never
+silently). When it finishes within the
 round, its missed mutants are fixed in that round (Triage rules, below); when it does not, the
 nightly run catches them.
 
@@ -71,7 +73,8 @@ The workflow *Mutation testing nightly* runs every night at 03:47 UTC, and by ha
 optional `base` (a commit or a tag). It tests the lines of `crates/fairmark-core/src` changed
 on `main` since the base: the head of the last successful nightly run, or the last release tag
 when there is none (`python scripts/mutants.py nightly-base`). It uses the plan, the shards and
-the headroom of a pull request (`[pr]` of `budget.toml`, at most 16 shards). A missed mutant not
+the headroom of a pull request, with its own budget (`[nightly]` of `budget.toml`, at most 16
+shards, and a failure above 608 mutants: run it by hand with an intermediate base). A missed mutant not
 recorded as equivalent, or a shard that did not test every mutant, fails the run: a successful
 nightly run is a clean one, and the next starts at its head, so the clean runs cover `main`
 without a gap. A failed run is not a base: the next run tests the same lines again, with the
@@ -143,16 +146,26 @@ run. A run is split into shards so that each fits its budget:
 
 | Run | Run minutes per shard | Mutants per shard | Maximum shards | Capacity | Job limit |
 | --- | --- | --- | --- | --- | --- |
-| Pull request, up to 288 mutants | 30 | 18 | 16 | 288 mutants | 40 minutes |
-| Pull request, 289 to 608 mutants | 60 | 38 | 16 | 608 mutants | 70 minutes |
+| Pull request (advisory), up to 108 mutants | 30 | 18 | 6 | 108 mutants | 40 minutes |
+| Pull request (advisory), 109 to 228 mutants | 60 | 38 | 6 | 228 mutants | 70 minutes |
+| Pull request (advisory), above 228 mutants | 60 | at most 38 | 6 | partial: the first 6 shards | 70 minutes |
+| Nightly run of `main`, up to 288 mutants | 30 | 18 | 16 | 288 mutants | 40 minutes |
+| Nightly run of `main`, 289 to 608 mutants | 60 | 38 | 16 | 608 mutants | 70 minutes |
 | Weekly slice | 60 | 38 | 4 | 152 mutants | 70 minutes |
 
-A pull request above 608 mutants fails with "Split the pull request". The plan prints the
-number of shards and their length. Sixteen shards leave 4 of the 20 Linux jobs that
-GitHub-hosted runners of a Free account run at once, shared by every repository of the
-account, for the other CI jobs of the same push; more shards would queue, adding wall time
-without adding throughput. For example, pull request #496 (232 mutants) runs in 13 shards of
-30 minutes and #497 (179 mutants) in 10, each about 40 minutes of wall time.
+GitHub-hosted runners of a Free account run 20 Linux jobs at once, shared by every repository
+of the account. The advisory run of a pull request must not take the runners that the gates of
+pull requests need (amendment of 2026-12-21): it has at most 6 shards, so two pull requests at
+once still leave 8 jobs for their gates. Above 228 mutants it splits the list into round-robin
+shards of at most 38 mutants and runs the first 6: the plan prints "Partial run" with the
+counts, the summary of the run adds "Coverage partial" with the number of mutants not tested
+and a warning annotation, and the nightly run on `main` tests them. For example, pull request
+#496 (232 mutants) needs 7 such shards: the advisory run tests 199 mutants in 6 and leaves 33
+to the nightly run; #497 (179 mutants) runs whole in 5 shards of 60 minutes.
+
+The nightly run keeps the full scaling up to 16 shards (4 jobs left for the others; more would
+queue without adding throughput) and fails above 608 mutants; the plan prints the number of
+shards and their length.
 
 ### Headroom for slow runners
 

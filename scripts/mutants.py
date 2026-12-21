@@ -366,7 +366,8 @@ def write_result(
         "slice_label": args.slice_label,
         "files": list(args.slice_files or []),
         "commit": args.commit,
-        "coverage_complete": args.coverage == "complete",
+        "coverage_complete": args.coverage == "complete" and not args.untested,
+        "untested": args.untested,
         "baseline_ok": baseline_ok,
         "counts": {o: counts[o] for o in OUTCOMES},
         "unexplained": [m.describe() for m in unexplained(mutants)],
@@ -423,6 +424,15 @@ def summary(args: argparse.Namespace) -> int:
             lines.append("")
     for directory in baseline_failed:
         lines.append(f"Baseline tests failed in {directory}: no mutant there is meaningful.")
+    if args.untested:
+        lines += [
+            "### Coverage partial",
+            "",
+            f"{args.untested} mutants of the changed lines were not tested in this run: the "
+            "advisory run of a pull request has at most 6 shards (tests/mutants/budget.toml). "
+            "The nightly run on main tests them (ADR 0021, amendment of 2026-12-21).",
+            "",
+        ]
     print("\n".join(lines))
     if args.json:
         write_result(Path(args.json), args, mutants, baseline_ok=not baseline_failed)
@@ -459,6 +469,9 @@ class Budget:
     # Time reserved for slow runners, in percent of `seconds_per_mutant`: a shard is filled to
     # the mean time raised by this share, not to the mean (issue #504).
     headroom_percent: int = 0
+    # Pull requests only: above the capacity, run the first max_shards of the long shards and
+    # leave the rest to the nightly run, instead of failing (ADR 0021, amendment of 2026-12-21).
+    partial: bool = False
 
     @property
     def per_shard(self) -> int:
@@ -533,6 +546,7 @@ def load_budget(kind: str, path: Path | None = None) -> Budget:
         max_shards=int(run["max_shards"]),
         long_run_minutes=int(run["long_run_minutes"]) if "long_run_minutes" in run else None,
         headroom_percent=int(estimate["headroom_percent"]),
+        partial=run.get("partial", False) is True,
     )
 
 
@@ -574,15 +588,24 @@ def budget_problems(path: Path | None = None, src: Path | None = None) -> list[s
     src = src or SRC
     data = read_budget_file(path)
     problems: list[str] = []
-    unknown = set(data) - {"estimate", "pr", "weekly", "slice"}
+    unknown = set(data) - {"estimate", "pr", "nightly", "weekly", "slice"}
     if unknown:
         problems.append(f"unknown top-level keys: {sorted(unknown)}")
+    # [nightly] is checked when present (budget files of the tests may leave it out).
+    kinds = ("pr", "nightly", "weekly") if "nightly" in data else ("pr", "weekly")
     for table, keys, optional in (
         ("estimate", ("seconds_per_mutant", "baseline_minutes", "setup_minutes"), ()),
         ("pr", ("run_minutes", "max_shards"), ("long_run_minutes",)),
+        ("nightly", ("run_minutes", "max_shards"), ("long_run_minutes",)),
         ("weekly", ("run_minutes", "max_shards"), ()),
     ):
+        if table not in ("estimate", *kinds):
+            continue
         values = data.get(table, {})
+        if table == "pr" and "partial" in values:
+            if not isinstance(values["partial"], bool):
+                problems.append("[pr] partial must be true or false")
+            values = {k: v for k, v in values.items() if k != "partial"}
         if table == "estimate":
             headroom = values.get("headroom_percent")
             if (
@@ -601,7 +624,7 @@ def budget_problems(path: Path | None = None, src: Path | None = None) -> list[s
                 problems.append(f"[{table}] {key} must be a positive integer")
     if problems:
         return problems
-    for kind in ("pr", "weekly"):
+    for kind in kinds:
         b = load_budget(kind, path)
         if b.run_minutes <= b.baseline_minutes:
             problems.append(f"[{kind}] run_minutes must exceed baseline_minutes")
@@ -834,15 +857,18 @@ def listed_names(path: Path) -> list[str]:
     return [line for line in text.splitlines() if line.strip()]
 
 
-# The budget of each kind of run: the nightly run of main has the budget of a pull request
-# (ADR 0021, amendment of 2026-12-21).
-BUDGET_OF_KIND = {"pr": "pr", "nightly": "pr", "weekly": "weekly"}
+# The budget of each kind of run (tests/mutants/budget.toml): [pr] for the advisory run of a
+# pull request (at most 6 shards, partial above), [nightly] for the nightly run of main (at most
+# 16 shards), [weekly] for a slice (ADR 0021, amendment of 2026-12-21).
+BUDGET_OF_KIND = {"pr": "pr", "nightly": "nightly", "weekly": "weekly"}
 
 
 def plan(args: argparse.Namespace) -> int:
     budget = load_budget(BUDGET_OF_KIND[args.kind])
     n = len(listed_names(Path(args.list)))
     chosen = shard_plan(n, budget)
+    if chosen is None and budget.partial:
+        return partial_plan(args, budget, n)
     if chosen is None:
         # The longest shards the budget allows, to say how far the run is from fitting.
         widest = dataclasses.replace(
@@ -866,13 +892,22 @@ def plan(args: argparse.Namespace) -> int:
         )
         return 1
     run, shards = chosen
+    return write_plan(args, run, n, shards, shards, untested=0)
+
+
+def write_plan(
+    args: argparse.Namespace, run: Budget, n: int, jobs: int, of: int, untested: int
+) -> int:
+    """Write the plan: `jobs` shards to run, round-robin shards 0 to jobs - 1 of `of`."""
     values: dict[str, Any] = {
         "mutants": n,
-        "shards": shards,
+        "shards": jobs,
         "per_shard": run.per_shard,
         "run_minutes": run.run_minutes,
         "timeout_minutes": run.timeout_minutes,
-        "matrix": [{"index": j, "shard": shard_arg(j, shards, args.part)} for j in range(shards)],
+        "tested": n - untested,
+        "untested": untested,
+        "matrix": [{"index": j, "shard": shard_arg(j, of, args.part)} for j in range(jobs)],
     }
     print(json.dumps(values, indent=2))
     github_output(args.github_output, values)
@@ -880,6 +915,24 @@ def plan(args: argparse.Namespace) -> int:
         lines = [f"{m['index']} {m['shard']}\n" for m in values["matrix"]]
         Path(args.shards_file).write_text("".join(lines), encoding="utf-8")
     return 0
+
+
+def partial_plan(args: argparse.Namespace, budget: Budget, n: int) -> int:
+    """Above the capacity of a pull request: the list is split into round-robin shards of at
+    most the long run, and the first `max_shards` of them run. The count left untested goes to
+    the summary, which marks the coverage partial; the nightly run on main tests the rest."""
+    run = dataclasses.replace(budget, run_minutes=budget.long_run_minutes or budget.run_minutes)
+    of = math.ceil(n / run.per_shard)
+    jobs = budget.max_shards
+    tested = sum(n // of + (1 if j < n % of else 0) for j in range(jobs))
+    print(
+        f"Partial run: {n} mutants need {of} shards of {run.per_shard} ({run.run_minutes} "
+        f"minutes each), more than the {jobs} of the {args.kind} budget; this run tests "
+        f"{tested} in {jobs} shards, and the {n - tested} others are left to the nightly run "
+        "on main.",
+        file=sys.stderr,
+    )
+    return write_plan(args, run, n, jobs, of, untested=n - tested)
 
 
 SHARD_JOB = re.compile(r"shard (\d+) of (\d+)$", re.IGNORECASE)
@@ -1116,6 +1169,12 @@ def main(argv: list[str] | None = None) -> int:
         "--kind", choices=("pr", "nightly", "weekly"), default="weekly", help="--json: the run"
     )
     s.add_argument("--base", default="", help="--json, kind nightly: the commit compared with")
+    s.add_argument(
+        "--untested",
+        type=int,
+        default=0,
+        help="mutants the plan left out (partial run of a pull request): reported, never silent",
+    )
     s.add_argument("--slice-files", nargs="*", help="--json: the source files of the slice")
     s.add_argument("--commit", default="", help="--json: the commit tested")
     s.add_argument(

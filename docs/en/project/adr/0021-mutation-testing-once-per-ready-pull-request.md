@@ -370,6 +370,13 @@ core for 30 to 70 minutes more.
   does not wait for it.
 - *Mutation testing · gate* keeps its name, so the ruleset needs no change, and no longer waits
   for the mutation job: it fails on a draft ("mark ready") and passes on a ready pull request.
+- The advisory run must not take the runners that the gates need: at most 6 shards (`[pr]` of
+  `budget.toml`), 30-minute shards up to 108 mutants and 60-minute shards up to 228. Two pull
+  requests at once still leave 8 of the 20 Linux jobs of the account for their gates. Above 228
+  mutants (`partial = true`) the list is split into round-robin shards of at most 38 mutants
+  and the first 6 run; the plan prints the counts, the summary marks the coverage partial with
+  the number of mutants not tested (and a warning annotation), and the nightly run tests them.
+  Never silent: a partial run is not a complete one in its result file.
   This supersedes the fail-closed meaning of the amendment of 2026-12-20: a green gate now means
   "the pull request is ready", and the meaning is written in its log.
 - Survivors reported by the pull request run are fixed in the same round when the run finishes
@@ -380,7 +387,8 @@ core for 30 to 70 minutes more.
 - Every night (03:47 UTC), the workflow *Mutation testing nightly* tests the lines of
   `crates/fairmark-core/src` changed on `main` since the head of the last successful nightly
   run, or since the last release tag when there is none (`scripts/mutants.py nightly-base`),
-  with the plan, shards and headroom of a pull request (up to 16 shards).
+  with the plan and headroom of a pull request but its own budget (`[nightly]`, up to 16 shards,
+  608 mutants; above that it fails: run it by hand with an intermediate base).
 - A missed mutant not recorded as equivalent, or an incomplete run, fails it: a successful
   nightly run is clean, the next starts at its head, and clean runs cover `main` without a gap.
 - Missed mutants open or update the issue *Mutation survivors on main* (one section, replaced by
@@ -415,8 +423,9 @@ required; (a) and (b) cover the same lines after merge.
 − A missed mutant can reach `main` and stays there until the next change fixes it (at most one
   night to be reported).
 − A draft still shows a failed gate, by design.
-− Up to 16 shards run every night when the core changed; the advisory pull request runs still
-  hold runners and can queue the jobs of other pull requests.
+− Up to 16 shards run every night when the core changed. The advisory runs of pull requests
+  hold at most 6 runners each; a larger change is tested in part on the pull request and in full
+  only by the nightly run.
 
 ### Constitution check of the amendment
 
