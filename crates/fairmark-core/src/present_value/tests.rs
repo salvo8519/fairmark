@@ -5,7 +5,7 @@
 use rust_decimal::Decimal;
 
 use super::*;
-use crate::error::beyond_range;
+use crate::error::{beyond_range, Reason};
 
 fn dec(text: &str) -> Decimal {
     Decimal::from_str_exact(text).expect("a decimal")
@@ -142,7 +142,10 @@ fn rule_8_the_formula_writes_every_decimal_in_canonical_text() {
     .factor()
     .unwrap_err()
     .into();
-    assert!(growth.to_string().contains("(got -1.5)"), "{growth}");
+    assert!(
+        growth.to_string().contains("`/growth` is -1.5:"),
+        "{growth}"
+    );
 }
 
 #[test]

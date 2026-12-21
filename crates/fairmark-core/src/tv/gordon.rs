@@ -5,11 +5,12 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    check_below_rate, check_growth, check_growth_cap, checked, invalid, on, rate_convention,
-    Checked, GrowthCapCheck, NOT_DISCOUNTED,
+    check_below_rate, check_growth_cap, checked, on, rate_convention, Checked, GrowthCapCheck,
+    NOT_DISCOUNTED,
 };
 use crate::error::{FairmarkError, Result};
 use crate::explain::Explain;
+use crate::input_checks::check_growth;
 use crate::method::Method;
 use crate::num::{div, mul, one_plus, sub, text};
 
@@ -112,7 +113,7 @@ pub(crate) fn check(input: &GordonInput) -> Checked {
 /// `FM-E001`: not exactly one of `next_flow` and `last_flow`; both given is a conflict, neither
 /// a missing field (one of the two is to be given).
 fn flow_form_error(both_given: bool) -> FairmarkError {
-    invalid("give exactly one of next_flow (CF_{N+1}) and last_flow (CF_N)")
+    FairmarkError::invalid("give exactly one of next_flow (CF_{N+1}) and last_flow (CF_N)")
         .because(if both_given {
             crate::error::Reason::Conflict
         } else {

@@ -154,7 +154,7 @@ pub struct LimitedHorizonTerminal {
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub flow: Decimal,
     /// Number of further periods n during which the flow lasts, from 1 to 10000.
-    #[schemars(range(min = 1, max = 10000))]
+    #[schemars(range(min = 1, max = crate::input_checks::MAX_PERIODS))]
     pub periods: u32,
     /// Growth of the flow per period, decimal fraction, greater than -1; 0 for a constant flow.
     pub growth: Decimal,
@@ -563,10 +563,6 @@ impl TerminalRateUse {
     }
 }
 
-fn invalid(msg: String) -> FairmarkError {
-    FairmarkError::InvalidInput(msg)
-}
-
 /// R19: the basis of the technique must be the basis of the DCF (`FM-E019`).
 fn check_basis(
     at: &str,
@@ -726,16 +722,29 @@ fn terminal_error(
         (Technique::Gordon(_), "next_flow") => (format!("{at}/normalised_next_flow"), ""),
         (_, field) => (format!("{at}/{field}"), ""),
     };
-    // The sub-kind given by the technique's check, if any; its pointer is the technique's own.
-    let reason = e.error.details().reason.unwrap_or(Reason::Range);
+    // The sub-kind, the accepted values and the fix given by the technique's check, if any; its
+    // pointer is the technique's own.
+    let details = e.error.details();
+    let reason = details.reason.unwrap_or(Reason::Range);
+    let guidance = |error: FairmarkError| {
+        let error = if details.expected.is_empty() {
+            error
+        } else {
+            error.expected(details.expected.clone())
+        };
+        match &details.fix {
+            Some(fix) => error.fix(fix.clone()),
+            None => error,
+        }
+    };
     match e.error.plain() {
-        FairmarkError::InvalidInput(m) => {
-            FairmarkError::InvalidInput(format!("`{pointer}`: {m}{note}")).at(pointer, reason)
-        }
-        FairmarkError::TerminalValueDomain(m) => {
-            FairmarkError::TerminalValueDomain(format!("`{pointer}`: {m}{note}"))
-                .at(pointer, Reason::Range)
-        }
+        FairmarkError::InvalidInput(m) => guidance(
+            FairmarkError::InvalidInput(renamed(&m, &e.field, &pointer, note)).at(pointer, reason),
+        ),
+        FairmarkError::TerminalValueDomain(m) => guidance(
+            FairmarkError::TerminalValueDomain(renamed(&m, &e.field, &pointer, note))
+                .at(pointer, Reason::Range),
+        ),
         FairmarkError::GrowthNotBelowRate { growth, rate } => {
             FairmarkError::GrowthNotBelowTerminalRate {
                 growth_field: pointer,
@@ -751,6 +760,16 @@ fn terminal_error(
             converted_with: converted_with.map(Box::from),
         },
         other => other,
+    }
+}
+
+/// The message `m` of a technique's check, with its field named by `pointer` in the DCF input
+/// (R27): in place of the technique's own name of the field when the message starts with it
+/// (`tv::with_pointer`), so the field is named once; otherwise before the message.
+fn renamed(m: &str, field: &str, pointer: &str, note: &str) -> String {
+    match tv::with_pointer(m, field, pointer) {
+        Some(text) => format!("{text}{note}"),
+        None => format!("`{pointer}`: {m}{note}"),
     }
 }
 
@@ -786,7 +805,7 @@ pub(crate) fn choose(t: &Terminal) -> Result<TerminalChoice<'_>> {
         given.push(TerminalChoice::None);
     }
     match given.as_slice() {
-        [] => Err(invalid(
+        [] => Err(FairmarkError::invalid(
             "`/terminal` names no technique: give exactly one, written with its method id, \
              for example {\"tv.gordon\": {\"growth\": 0.02, \"first_flow\": \"last_flow_grown\"}}"
                 .to_owned(),
@@ -878,7 +897,7 @@ fn dcf_checks(technique: Technique<'_>, at: &str, basis: TerminalBasis) -> Resul
     match technique {
         Technique::Gordon(g) => match (g.first_flow, g.normalised_next_flow) {
             (FirstTerminalFlow::NormalisedNextFlow, None) => {
-                return Err(invalid(format!(
+                return Err(FairmarkError::invalid(format!(
                     "`{at}/normalised_next_flow` is required with `{at}/first_flow` = \
                      normalised_next_flow: give the flow at N + 1"
                 ))
@@ -889,7 +908,7 @@ fn dcf_checks(technique: Technique<'_>, at: &str, basis: TerminalBasis) -> Resul
                 ]))
             }
             (FirstTerminalFlow::LastFlowGrown, Some(_)) => {
-                return Err(invalid(format!(
+                return Err(FairmarkError::invalid(format!(
                     "`{at}/normalised_next_flow` is not used with `{at}/first_flow` = \
                      last_flow_grown; remove it, or set `{at}/first_flow` to \
                      normalised_next_flow"
@@ -904,7 +923,7 @@ fn dcf_checks(technique: Technique<'_>, at: &str, basis: TerminalBasis) -> Resul
         },
         Technique::HModel(h) => match (h.first_flow, h.normalised_base_flow) {
             (HModelFirstFlow::NormalisedBaseFlow, None) => {
-                return Err(invalid(format!(
+                return Err(FairmarkError::invalid(format!(
                     "`{at}/normalised_base_flow` is required with `{at}/first_flow` = \
                      normalised_base_flow: give the normalised flow CF_N at the horizon N"
                 ))
@@ -915,7 +934,7 @@ fn dcf_checks(technique: Technique<'_>, at: &str, basis: TerminalBasis) -> Resul
                 ]))
             }
             (HModelFirstFlow::LastFlowGrown, Some(_)) => {
-                return Err(invalid(format!(
+                return Err(FairmarkError::invalid(format!(
                     "`{at}/normalised_base_flow` is not used with `{at}/first_flow` = \
                      last_flow_grown; remove it, or set `{at}/first_flow` to \
                      normalised_base_flow"

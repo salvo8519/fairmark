@@ -7,11 +7,12 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    base_case, base_value, output, pointer, recorded, report_base_warnings, with_values, BaseInput,
-    Inner, InnerMethod, Outcome,
+    base_case, base_value, check_output, check_variable, checked, output, recorded,
+    report_base_warnings, with_values, BaseInput, Inner, InnerMethod, Outcome,
 };
 use crate::error::{FairmarkError, Found, Result};
 use crate::explain::Explain;
+use crate::input_checks::check_not_empty;
 use crate::method::Method;
 
 /// One axis of the table: a variable and the values it takes.
@@ -76,23 +77,13 @@ fn check_axis(
     inner: Option<&Inner>,
     found: &mut Found,
 ) {
-    let at = |e: FairmarkError| e.located(format!("/{name}/variable_pointer"));
-    match inner {
-        Some(inner) => found.check(
-            inner
-                .check_variable(base, &axis.variable)
-                .map(|_| ())
-                .map_err(at),
-        ),
-        // A refused method is reported alone: its variables are not checked against it.
-        None => false,
-    };
-    if axis.values.is_empty() {
-        found.push(
-            FairmarkError::InvalidInput(format!("{name}.values is empty"))
-                .at(format!("/{name}/values"), crate::error::Reason::Length),
-        );
-    }
+    let at = format!("/{name}/variable_pointer");
+    check_variable(inner, base, &axis.variable, &at, found);
+    found.check(check_not_empty(
+        axis.values.is_empty(),
+        &format!("/{name}/values"),
+        "value",
+    ));
 }
 
 /// Every check of the request and of its base input, before any evaluation (ADR 0014 G5):
@@ -116,7 +107,7 @@ fn check(input: &SensitivityInput) -> Result<Inner> {
             );
         }
     }
-    found.check(pointer::check_syntax(&input.output).map_err(|e| e.located("/output_pointer")));
+    found.check(check_output(&input.output, "/output_pointer"));
     if let Some(inner) = &inner {
         let n_rows = input.rows.values.len() as u64;
         let n_cols = input.columns.as_ref().map_or(1, |c| c.values.len() as u64);
@@ -126,8 +117,7 @@ fn check(input: &SensitivityInput) -> Result<Inner> {
             &mut found,
         );
     }
-    found.finish()?;
-    inner.ok_or(FairmarkError::Internal("inner method not checked"))
+    checked(found, inner)
 }
 
 pub fn sensitivity(input: &SensitivityInput) -> Result<(SensitivityOutput, Explain)> {

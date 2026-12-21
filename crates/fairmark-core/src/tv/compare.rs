@@ -22,13 +22,14 @@ use super::limited_horizon::{LimitedHorizonOutput, LimitedHorizonTerms};
 use super::normalised_income::{NormalisedIncomeOutput, NormalisedIncomeTerms};
 use super::value_driver::ValueDriverTerms;
 use super::{
-    exit_multiple, gordon, h_model, invalid, limited_horizon, liquidation, normalised_income,
-    value_driver, ExitMultiple, Gordon, GordonOutput, HModel, HModelOutput, LimitedHorizon,
-    Liquidation, LiquidationInput, LiquidationOutput, NormalisedIncome, TerminalBasis, ValueDriver,
+    exit_multiple, gordon, h_model, limited_horizon, liquidation, normalised_income, value_driver,
+    ExitMultiple, Gordon, GordonOutput, HModel, HModelOutput, LimitedHorizon, Liquidation,
+    LiquidationInput, LiquidationOutput, NormalisedIncome, TerminalBasis, ValueDriver,
     ValueDriverOutput, NOT_DISCOUNTED,
 };
 use crate::error::{FairmarkError, Reason, Result};
 use crate::explain::Explain;
+use crate::input_checks::check_not_empty;
 use crate::method::Method;
 
 /// A technique entry as written in the input: an object with exactly one key, the method id.
@@ -262,12 +263,18 @@ fn in_technique(e: FairmarkError, k: usize, t: &Technique) -> FairmarkError {
     match e.details().pointer.as_deref() {
         None => e.located(at),
         Some(p) if p.starts_with("/techniques/") => e,
-        // The shared fields stay at the root; the technique's own move under its entry.
-        Some(_) => e.map_pointers(&|p: &str| match p {
-            "/rate" | "/growth_cap" => p.to_owned(),
-            p if p.starts_with("/techniques/") => p.to_owned(),
-            p => format!("{at}{p}"),
-        }),
+        // The shared fields stay at the root; the technique's own move under its entry, and a
+        // message that names the field names its new pointer.
+        Some(field) => {
+            let place = |p: &str| match p {
+                "/rate" | "/growth_cap" => p.to_owned(),
+                p if p.starts_with("/techniques/") => p.to_owned(),
+                p => format!("{at}{p}"),
+            };
+            let (field, moved) = (field.to_owned(), place(field));
+            e.map_pointers(&place)
+                .map_message(&|m| super::with_pointer(m, &field, &moved))
+        }
     }
 }
 
@@ -357,10 +364,7 @@ fn check_technique(
 
 /// Every input error of a comparison, without computing any technique.
 fn check_compare(input: &CompareInput) -> Result<()> {
-    if input.techniques.is_empty() {
-        return Err(invalid("give at least one technique to compare")
-            .at("/techniques", crate::error::Reason::Length));
-    }
+    check_not_empty(input.techniques.is_empty(), "/techniques", "technique")?;
     let mut errors = Vec::new();
     for (k, t) in input.techniques.iter().enumerate() {
         if let Err(e) = check_technique(&t.0, input.rate, input.growth_cap, input.basis, k + 1)
@@ -493,10 +497,7 @@ fn run_one(
 
 /// Runs every technique on the shared inputs and returns the terminal values side by side.
 pub fn compare(input: &CompareInput) -> Result<(CompareOutput, Explain)> {
-    if input.techniques.is_empty() {
-        return Err(invalid("give at least one technique to compare")
-            .at("/techniques", crate::error::Reason::Length));
-    }
+    check_not_empty(input.techniques.is_empty(), "/techniques", "technique")?;
     let (r, cap, basis) = (input.rate, input.growth_cap, input.basis);
     let mut ex = Explain::new(
         "each technique computed by its own method on the shared rate, growth cap and basis",

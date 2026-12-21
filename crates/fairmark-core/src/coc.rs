@@ -11,14 +11,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{FairmarkError, Found, Reason, Result};
 use crate::explain::Explain;
+use crate::input_checks::{check_fraction_below_one, check_not_empty};
 use crate::method::Method;
 use crate::num::{add, div, mul, sub, text};
 
 const ANNUAL: &str = "all rates are annual effective rates (decimal fractions)";
-
-fn invalid(msg: impl Into<String>) -> FairmarkError {
-    FairmarkError::InvalidInput(msg.into())
-}
 
 /// The JSON pointer of a field named as in the messages: `peers[0].tax_rate` is
 /// `/peers/0/tax_rate`.
@@ -26,21 +23,9 @@ fn pointer(field: &str) -> String {
     format!("/{}", field.replace("].", "/").replace(['[', '.'], "/"))
 }
 
-fn check_tax_rate(t: Decimal, field: &str) -> Result<()> {
-    if t < Decimal::ZERO || t >= Decimal::ONE {
-        return Err(invalid(format!(
-            "{field} must be at least 0 and below 1 (got {t})",
-            t = text(t)
-        ))
-        .at(pointer(field), Reason::Range)
-        .expected(["a decimal fraction at least 0 and below 1"]));
-    }
-    Ok(())
-}
-
 fn check_leverage(de: Decimal, field: &str) -> Result<()> {
     if de < Decimal::ZERO {
-        return Err(invalid(format!(
+        return Err(FairmarkError::invalid(format!(
             "{field} cannot be negative (got {de})",
             de = text(de)
         ))
@@ -213,7 +198,7 @@ fn check_beta_relever(input: &BetaReleverInput) -> Result<()> {
     // Every input error is reported (ADR 0014 G5), in the order of the checks.
     let mut found = Found::new();
     found.check(check_leverage(input.debt_to_equity, "debt_to_equity"));
-    found.check(check_tax_rate(input.tax_rate, "tax_rate"));
+    found.check(check_fraction_below_one(input.tax_rate, "/tax_rate"));
     found.finish()
 }
 
@@ -305,24 +290,26 @@ pub struct BetaPeersOutput {
 
 /// Every input error of `beta_peers`, without computing (ADR 0014 G5).
 fn check_beta_peers(input: &BetaPeersInput) -> Result<()> {
-    if input.peers.is_empty() {
-        return Err(
-            invalid("peers must contain at least one comparable").at("/peers", Reason::Length)
-        );
-    }
+    check_not_empty(input.peers.is_empty(), "/peers", "comparable")?;
     // Every input error is reported (ADR 0014 G5): the target, then each comparable.
     let mut found = Found::new();
     found.check(check_leverage(
         input.target_debt_to_equity,
         "target_debt_to_equity",
     ));
-    found.check(check_tax_rate(input.target_tax_rate, "target_tax_rate"));
+    found.check(check_fraction_below_one(
+        input.target_tax_rate,
+        "/target_tax_rate",
+    ));
     for (i, p) in input.peers.iter().enumerate() {
         found.check(check_leverage(
             p.debt_to_equity,
             &format!("peers[{i}].debt_to_equity"),
         ));
-        found.check(check_tax_rate(p.tax_rate, &format!("peers[{i}].tax_rate")));
+        found.check(check_fraction_below_one(
+            p.tax_rate,
+            &format!("/peers/{i}/tax_rate"),
+        ));
     }
     found.finish()
 }
@@ -499,7 +486,7 @@ fn premium(ex: &mut Explain, value: Option<Decimal>, name: &str) -> Decimal {
 
 /// `FM-E001`: not exactly one of `levered_beta` and `relever`.
 fn beta_form_error(levered_beta_given: bool) -> FairmarkError {
-    invalid("give exactly one of `levered_beta` and `relever`")
+    FairmarkError::invalid("give exactly one of `levered_beta` and `relever`")
         .at(
             "/levered_beta",
             if levered_beta_given {
@@ -512,7 +499,7 @@ fn beta_form_error(levered_beta_given: bool) -> FairmarkError {
 }
 
 fn country_risk_premium_error(crp: Decimal) -> FairmarkError {
-    invalid(format!(
+    FairmarkError::invalid(format!(
         "country_risk_premium cannot be negative (got {crp})",
         crp = text(crp)
     ))
@@ -520,7 +507,7 @@ fn country_risk_premium_error(crp: Decimal) -> FairmarkError {
 }
 
 fn country_exposure_error(lambda: Decimal) -> FairmarkError {
-    invalid(format!(
+    FairmarkError::invalid(format!(
         "country_exposure cannot be negative (got {lambda})",
         lambda = text(lambda)
     ))
@@ -528,7 +515,7 @@ fn country_exposure_error(lambda: Decimal) -> FairmarkError {
 }
 
 fn justification_error() -> FairmarkError {
-    invalid("a non-zero specific_risk_premium requires specific_risk_justification")
+    FairmarkError::invalid("a non-zero specific_risk_premium requires specific_risk_justification")
         .at("/specific_risk_justification", Reason::Missing)
         .between(["/specific_risk_justification", "/specific_risk_premium"])
 }
@@ -561,7 +548,7 @@ fn check_cost_of_equity(input: &CostOfEquityInput) -> Result<CostOfEquityTerms<'
     });
     if let Some(r) = &input.relever {
         found.check(check_leverage(r.debt_to_equity, "relever.debt_to_equity"));
-        found.check(check_tax_rate(r.tax_rate, "relever.tax_rate"));
+        found.check(check_fraction_below_one(r.tax_rate, "/relever/tax_rate"));
     }
     let crp = input.country_risk_premium.unwrap_or_default();
     if crp < Decimal::ZERO {
@@ -717,18 +704,20 @@ pub struct CostOfDebtOutput {
 
 /// `FM-E001`: neither or both forms of the pre-tax cost of debt.
 fn debt_form_error(input: &CostOfDebtInput) -> FairmarkError {
-    invalid("give either `pre_tax_cost_of_debt`, or both `risk_free_rate` and `credit_spread`")
-        .at(
-            "/pre_tax_cost_of_debt",
-            if input.pre_tax_cost_of_debt.is_some() {
-                Reason::Conflict
-            } else {
-                Reason::Missing
-            },
-        )
-        .between(debt_form_fields(input))
-        // Whether the error is raised depends on all three, named or not.
-        .reads(["/pre_tax_cost_of_debt", "/risk_free_rate", "/credit_spread"])
+    FairmarkError::invalid(
+        "give either `pre_tax_cost_of_debt`, or both `risk_free_rate` and `credit_spread`",
+    )
+    .at(
+        "/pre_tax_cost_of_debt",
+        if input.pre_tax_cost_of_debt.is_some() {
+            Reason::Conflict
+        } else {
+            Reason::Missing
+        },
+    )
+    .between(debt_form_fields(input))
+    // Whether the error is raised depends on all three, named or not.
+    .reads(["/pre_tax_cost_of_debt", "/risk_free_rate", "/credit_spread"])
 }
 
 /// The fields a debt form error names: every field of the two forms when the pre-tax cost of
@@ -761,7 +750,7 @@ enum DebtForm {
 fn check_cost_of_debt(input: &CostOfDebtInput) -> Result<DebtForm> {
     // Every input error is reported (ADR 0014 G5): the tax rate, then the form of the rate.
     let mut found = Found::new();
-    found.check(check_tax_rate(input.tax_rate, "tax_rate"));
+    found.check(check_fraction_below_one(input.tax_rate, "/tax_rate"));
     let form = found.take(
         match (
             input.pre_tax_cost_of_debt,
@@ -859,19 +848,9 @@ pub struct WaccOutput {
     pub after_tax_cost_of_debt: Decimal,
 }
 
-/// `FM-E001`: a debt weight outside [0, 1).
-fn debt_weight_error(w: Decimal) -> FairmarkError {
-    invalid(format!(
-        "debt_weight must be at least 0 and below 1 (got {w})",
-        w = text(w)
-    ))
-    .at("/debt_weight", Reason::Range)
-    .expected(["a decimal fraction at least 0 and below 1"])
-}
-
 /// `FM-E001`: not exactly one of `debt_to_equity` and `debt_weight`.
 fn weights_form_error(input: &WaccInput) -> FairmarkError {
-    invalid("give exactly one of `debt_to_equity` and `debt_weight`")
+    FairmarkError::invalid("give exactly one of `debt_to_equity` and `debt_weight`")
         .at(
             "/debt_to_equity",
             if input.debt_to_equity.is_some() {
@@ -896,7 +875,7 @@ enum WeightsForm {
 fn check_wacc(input: &WaccInput) -> Result<WeightsForm> {
     // Every input error is reported (ADR 0014 G5): the tax rate, then the weights.
     let mut found = Found::new();
-    found.check(check_tax_rate(input.tax_rate, "tax_rate"));
+    found.check(check_fraction_below_one(input.tax_rate, "/tax_rate"));
     // The form first; then each weight given is checked on its own, whatever the other.
     let form = found.take(match (input.debt_to_equity, input.debt_weight) {
         (Some(de), None) => Ok(WeightsForm::DebtToEquity(de)),
@@ -906,11 +885,8 @@ fn check_wacc(input: &WaccInput) -> Result<WeightsForm> {
     if let Some(de) = input.debt_to_equity {
         found.check(check_leverage(de, "debt_to_equity"));
     }
-    if let Some(w) = input
-        .debt_weight
-        .filter(|w| *w < Decimal::ZERO || *w >= Decimal::ONE)
-    {
-        found.push(debt_weight_error(w));
+    if let Some(w) = input.debt_weight {
+        found.check(check_fraction_below_one(w, "/debt_weight"));
     }
     found.finish()?;
     form.ok_or(FairmarkError::Internal("weights of the WACC not checked"))
@@ -933,7 +909,7 @@ pub fn wacc(input: &WaccInput) -> Result<(WaccOutput, Explain)> {
             // E/V = 1 / (1 + D/E) keeps full precision for large ratios.
             let we = div(Decimal::ONE, add(Decimal::ONE, de)?)?;
             if we.is_zero() {
-                return Err(invalid(format!(
+                return Err(FairmarkError::invalid(format!(
                     "debt_to_equity {de} is too large: the equity weight rounds to zero",
                     de = text(de)
                 ))
