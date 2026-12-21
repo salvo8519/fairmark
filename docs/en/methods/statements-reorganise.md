@@ -335,7 +335,10 @@ $$
   inputs and the permitted values of that amount. When both amounts are `null`, the reason is
   `not_applicable` if either is, otherwise `choice_required` if either is, otherwise
   `missing_input`; each set of `missing_any_of` joins one set of the earlier year with one set
-  of the later year, in that order, and `permitted` lists each treatment once.
+  of the later year, in that order, and `permitted` lists each treatment once. A change whose
+  two amounts are computed but whose difference exceeds the decimal range (about 7.9 × 10^28)
+  is `null` with the reason `out_of_range`, naming the balance sheets of both years as the
+  inputs to change; the rest of the result is returned.
 - **Check of the sources.** For each pair, `diagnostics.checks` lists
   `change_in_funds_invested_equals_change_in_sources` at `/value/changes/<p>`, with no
   pointers: `reconciled` when both changes are computed, `not_checked` otherwise. In each year

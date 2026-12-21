@@ -262,6 +262,58 @@ fn an_override_equal_in_value_is_no_difference() {
     );
 }
 
+/// AC35, R37 item 2, R38 (decided on 2026-12-21, audit F2 of #519): a change whose
+/// subtraction leaves the decimal range is null, listed as `out_of_range` with the balance
+/// sheets of its two years as the inputs to change, and the rest of the result is returned,
+/// as version 3 returns it (R42 items 3 and 4): no `FM-E008`.
+#[test]
+fn a_change_beyond_the_decimal_range_is_not_computed() {
+    let max = "79228162514264337593543950335";
+    let year = |date: &str, equity: String| {
+        json!({"label": &date[..4], "date": date,
+            "reclassified": {"balance_sheet": {"equity": equity}}})
+    };
+    let input = json!({"years": [
+        year("2023-12-31", format!("-{max}")),
+        year("2024-12-31", max.to_owned())
+    ]});
+    let out = run(&input);
+    let years = &out["value"]["years"];
+    assert_eq!(
+        years[0]["balance_sheet"]["sources"]["equity"],
+        format!("-{max}")
+    );
+    assert_eq!(years[1]["balance_sheet"]["sources"]["equity"], max);
+    let change = &out["value"]["changes"][0];
+    assert!(change["change_in_equity"].is_null());
+    let relation = out["diagnostics"]["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["pointer"] == "/value/changes/0")
+        .unwrap();
+    assert_eq!(relation["status"], "not_checked");
+    let entry = out["diagnostics"]["not_computed"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["pointer"] == "/value/changes/0/change_in_equity")
+        .unwrap();
+    assert_eq!(entry["reason_code"], "out_of_range");
+    assert_eq!(entry["missing_any_of"], json!([]));
+    assert_eq!(
+        entry["inputs_to_change_pointers"],
+        json!([
+            "/years/0/reclassified/balance_sheet",
+            "/years/1/reclassified/balance_sheet"
+        ])
+    );
+    every_null_change_is_listed(&out);
+    assert!(!change_steps(&out)
+        .iter()
+        .any(|(label, _, _)| label.starts_with("Change in equity")));
+}
+
 /// AC31, R41: one step per change computed, after the steps of every year, in pair order and
 /// table order, with the year names and the two amounts substituted; none for a change not
 /// computed.

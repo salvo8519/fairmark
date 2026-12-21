@@ -2748,6 +2748,9 @@ CHANGE_TABLE = [
     ("change_in_total_sources", "sources/total_sources", "total sources"),
 ]
 SOURCES_CHECK = "change_in_funds_invested_equals_change_in_sources"
+# The largest magnitude the engine's decimals hold, 2^96 - 1: a change beyond it is not computed
+# (decided on 2026-12-21, R37 item 2, R38).
+DECIMAL_MAX = D(2**96 - 1)
 
 
 def year_entry(year: dict[str, Any], i: int, path: str) -> dict[str, Any] | None:
@@ -2866,6 +2869,17 @@ def changes(inp: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
         }
         for field, path, words in CHANGE_TABLE:
             va, vb = amount_at(earlier, path), amount_at(later, path)
+            if va is not None and vb is not None and abs(vb - va) > DECIMAL_MAX:
+                entry[field] = None
+                not_computed.append(
+                    {
+                        "output": f"/changes/{p}/{field}",
+                        "reason_code": "out_of_range",
+                        "missing_any_of": [],
+                        "permitted": [],
+                    }
+                )
+                continue
             if va is not None and vb is not None:
                 entry[field] = vb - va
                 steps.append((f"Change in {words} ({names[0]} to {names[1]})", field, vb - va))
@@ -3278,6 +3292,19 @@ def _amendment_i_self_test() -> None:
         "financial_fixed_assets": {"split": [split[0] | {"amount": "75000.00"}]}
     }
     assert one_year_only(inp, 0, 1) == []
+    # Decided on 2026-12-21: a change beyond the decimal range is not computed.
+    big = {"reclassified": {"balance_sheet": {"equity": str(-DECIMAL_MAX)}}}
+    r = with_changes(
+        {"years": [big, {"reclassified": {"balance_sheet": {"equity": str(DECIMAL_MAX)}}}]}
+    )
+    found = r["changes"]
+    assert found["changes"][0]["change_in_equity"] is None
+    assert {
+        "output": "/changes/0/change_in_equity",
+        "reason_code": "out_of_range",
+        "missing_any_of": [],
+        "permitted": [],
+    } in found["not_computed"]
     # One year: no pair, K2 only.
     r = with_changes(company_years(1))["changes"]
     assert r["changes"] == [] and r["conventions"] == [("K2", None)]

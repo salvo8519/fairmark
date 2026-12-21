@@ -13,10 +13,10 @@ use serde::Serialize;
 
 use super::{BalanceSheet, Form, Layout, NotComputedEntry, Permitted, ReorganiseInput, YearOutput};
 use crate::dates::Date;
-use crate::diagnostics::{Check, CheckStatus};
+use crate::diagnostics::{Check, CheckStatus, NotComputed};
 use crate::error::{FairmarkError, Result};
 use crate::explain::Explain;
-use crate::num::{self, text};
+use crate::num::text;
 
 /// The changes between two consecutive years (R23, R37): each in currency units, the amount of
 /// the later year − the amount of the earlier year, signed, positive for an increase; null when
@@ -193,6 +193,14 @@ const K4: &str = "the change in total funds invested equals the change in total 
     in each year the funds invested equal the sources (R12); listed as \
     `change_in_funds_invested_equals_change_in_sources` (R39)";
 
+/// Why a change that leaves the decimal range is not computed (decided on 2026-12-21, R37
+/// item 2, R38).
+const BEYOND_RANGE: &str = concat!(
+    "the later amount − the earlier amount exceeds the decimal range (",
+    crate::error::decimal_range!(),
+    "); the other outputs are returned"
+);
+
 /// One year as the changes read it: its output, its position in the input, its name and the
 /// entries not computed of its balance sheet (output pointers below the year, `/balance_sheet/...`).
 pub(crate) struct YearRead<'a> {
@@ -220,6 +228,7 @@ pub(crate) fn compute(
     }
     let mut out = Vec::with_capacity(years.len() - 1);
     let mut not_computed = Vec::new();
+    let mut beyond_range = Vec::new();
     let mut checks = Vec::new();
     for (p, pair) in years.windows(2).enumerate() {
         let (a, b) = (&pair[0], &pair[1]);
@@ -238,7 +247,16 @@ pub(crate) fn compute(
                 (row.amount)(&b.output.balance_sheet),
             );
             if let (Some(x), Some(y)) = (earlier, later) {
-                let change = num::sub(y, x)?;
+                // Decided on 2026-12-21 (R37 item 2, R38): a change beyond the decimal range is
+                // not computed, and the rest of the result is returned as version 3 returns it.
+                let Some(change) = y.checked_sub(x) else {
+                    beyond_range.push(NotComputed::out_of_range(
+                        format!("/value/changes/{p}/{}", row.field),
+                        BEYOND_RANGE,
+                        &[&balance_sheet_of(input, a), &balance_sheet_of(input, b)],
+                    ));
+                    continue;
+                };
                 ex.step(
                     format!("Change in {} ({} to {})", row.words, a.name, b.name),
                     format!(
@@ -265,12 +283,27 @@ pub(crate) fn compute(
         pair_conventions(input, a, b, ex);
         out.push(entry);
     }
+    ex.not_computed(beyond_range);
     ex.not_computed(
         not_computed
             .into_iter()
             .map(NotComputedEntry::into_diagnostic),
     );
     Ok((out, checks))
+}
+
+/// The input of the balance sheet of a year, the inputs to change for a change beyond the
+/// decimal range: the node of its form, or the year itself when it gives none.
+fn balance_sheet_of(input: &ReorganiseInput, y: &YearRead<'_>) -> String {
+    let i = y.input;
+    let year = &input.years[i];
+    if year.statutory.is_some() {
+        format!("/years/{i}/statutory/balance_sheet")
+    } else if year.reclassified.is_some() {
+        format!("/years/{i}/reclassified/balance_sheet")
+    } else {
+        format!("/years/{i}")
+    }
 }
 
 /// The entry not computed of a year amount, `None` when the amount is computed; a null amount

@@ -1,6 +1,6 @@
 ---
 source: methods/statements-reorganise.md
-source_hash: eccd5792a9fc
+source_hash: e8a3e442bde5
 ---
 # Bilancio riclassificato (`statements.reorganise`)
 
@@ -368,7 +368,10 @@ $$
   quell'importo. Quando entrambi gli importi sono `null`, il motivo è `not_applicable` se uno dei
   due lo è, altrimenti `choice_required` se uno dei due lo è, altrimenti `missing_input`; ogni
   insieme di `missing_any_of` unisce un insieme dell'esercizio precedente a uno dell'esercizio
-  successivo, in quest'ordine, e `permitted` elenca ogni classificazione una sola volta.
+  successivo, in quest'ordine, e `permitted` elenca ogni classificazione una sola volta. Una
+  variazione i cui due importi sono calcolati ma la cui differenza supera l'intervallo dei
+  decimali (circa 7,9 × 10^28) è `null` con il motivo `out_of_range`, che indica come input da
+  modificare gli stati patrimoniali dei due esercizi; il resto del risultato è restituito.
 - **Verifica delle fonti.** Per ogni coppia, `diagnostics.checks` elenca
   `change_in_funds_invested_equals_change_in_sources` a `/value/changes/<p>`, senza pointer:
   `reconciled` quando entrambe le variazioni sono calcolate, `not_checked` altrimenti. In ogni
