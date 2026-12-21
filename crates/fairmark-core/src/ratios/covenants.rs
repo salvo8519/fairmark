@@ -31,10 +31,10 @@ use crate::error::{FairmarkError, Found, Reason, Result};
 use crate::explain::Explain;
 use crate::method::Method;
 use crate::num;
-use crate::wide::{Exact, Tie};
+use crate::rounding::HalfRule;
+use crate::wide::Exact;
 
-/// Most decimal places a contractual rounding may state.
-pub const MAX_DECIMAL_PLACES: u32 = 6;
+pub use crate::rounding::MAX_DECIMAL_PLACES;
 
 /// One side of the covenant ratio, as the loan agreement defines it.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -130,6 +130,12 @@ pub enum RoundingMode {
     HalfUp,
     /// A half is rounded to the even last digit (3.505 → 3.50, 3.515 → 3.52).
     HalfEven,
+}
+
+impl HalfRule for RoundingMode {
+    fn half_away_from_zero(self) -> bool {
+        self == Self::HalfUp
+    }
 }
 
 impl RoundingMode {
@@ -317,13 +323,9 @@ pub(crate) fn round_exact(
     denominator: Decimal,
     rounding: Rounding,
 ) -> Option<Decimal> {
-    let tie = match rounding.mode {
-        RoundingMode::HalfUp => Tie::HalfUp,
-        RoundingMode::HalfEven => Tie::HalfEven,
-    };
     Exact::of(numerator)
         .div(&Exact::of(denominator))?
-        .round_to(rounding.decimal_places, tie)
+        .round_to(rounding.decimal_places, rounding.mode.tie())
 }
 
 // ------------------------------------------------------------------ method

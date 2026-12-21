@@ -151,7 +151,7 @@ files = [
 # 313 mutants (loans.rs 218 after SPEC-0009 Amendment A, ratios/covenants.rs 57,
 # ratios/debt_service.rs 38): 3 parts of at most 105.
 name = "loans, covenants and debt service"
-files = ["loans.rs", "ratios/covenants.rs", "ratios/debt_service.rs"]
+files = ["loans.rs", "ratios/covenants.rs", "ratios/debt_service.rs", "rounding.rs"]
 parts = 3
 
 [[slice]]

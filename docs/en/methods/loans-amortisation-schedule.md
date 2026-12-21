@@ -12,7 +12,7 @@ portion of each period is rounded too, so a schedule can be compared cent by cen
 that rounds every amount ([below](#matching-a-schedule-rounded-to-the-cent)). With rounding, also
 without `applies_to`, it refuses a rounded instalment or principal portion that repays no
 principal before the last period (`FM-E023`), which version 3 returned as a schedule repaid by
-its last instalment. Every other input of version 3 gives the same `value`; when `rounding` is
+its last instalment, or as `FM-E008` when the balance grew beyond the decimal range. Every other input of version 3 gives the same `value`; when `rounding` is
 given without `applies_to`, `meta.defaults_applied` lists the default `constant_amount`, which
 also enters `meta.input_hash` ([migration](../reference/migration.md#loansamortisation_schedule-version-4)).
 
@@ -290,7 +290,11 @@ once from its exact value, and every other amount is a sum or a difference of wh
 of $10^{-d}$, held exactly. The final adjustment then differs from the one of
 `constant_amount` by at most $\frac{1}{2}10^{-d}\sum_{m=0}^{n-g-1}(1+i)^m$ for a French
 schedule at a rate of zero or above (each rounding moves the balance by at most half a unit,
-compounded to the last period), and not at all for the two other types.
+compounded to the last period), and not at all for the two other types. The interest
+portions of the two values differ by at most $\frac{1}{2}10^{-d}$ in a period when the rate is
+given per period; with the exact quotient $r / m$, by at most
+$\frac{1}{2}10^{-d} + 5 \times 10^{-29} D_{k-1}$ plus half a unit of the last digit of the
+interest of `constant_amount`, which uses the periodic rate as held.
 
 ## Verified against
 

@@ -1,6 +1,6 @@
 ---
 source: methods/loans-amortisation-schedule.md
-source_hash: 39dd3d598722
+source_hash: e95c389b3883
 ---
 # Piano di ammortamento (`loans.amortisation_schedule`)
 
@@ -16,7 +16,8 @@ la quota interessi di ogni periodo è arrotondata, così un piano può essere co
 centesimo con uno che arrotonda ogni importo ([sotto](#confronto-con-un-piano-arrotondato-al-centesimo)).
 Con l'arrotondamento, anche senza `applies_to`, rifiuta una rata o una quota capitale
 arrotondata che non rimborsa capitale prima dell'ultimo periodo (`FM-E023`), che la versione 3
-restituiva come un piano rimborsato dall'ultima rata. Ogni altro input della versione 3 dà lo
+restituiva come un piano rimborsato dall'ultima rata, oppure come `FM-E008` quando il debito
+residuo cresceva oltre l'intervallo dei decimali. Ogni altro input della versione 3 dà lo
 stesso `value`; quando `rounding` è fornito senza `applies_to`, `meta.defaults_applied` riporta
 il default `constant_amount`, che entra anche in `meta.input_hash`
 ([migrazione](../reference/migration.md#loansamortisation_schedule-versione-4)).
@@ -300,7 +301,11 @@ interi di $10^{-d}$, rappresentata esattamente. La rettifica dell'ultima rata di
 da quella di `constant_amount` al massimo di $\frac{1}{2}10^{-d}\sum_{m=0}^{n-g-1}(1+i)^m$ per
 un piano alla francese con un tasso pari a zero o superiore (ogni arrotondamento sposta il debito
 residuo al massimo di mezza unità, capitalizzata fino all'ultimo periodo), e per niente negli
-altri due tipi.
+altri due tipi. Le quote interessi dei due valori differiscono al massimo di
+$\frac{1}{2}10^{-d}$ in un periodo quando il tasso è fornito per periodo; con il quoziente
+esatto $r / m$, al massimo di $\frac{1}{2}10^{-d} + 5 \times 10^{-29} D_{k-1}$ più mezza unità
+dell'ultima cifra degli interessi di `constant_amount`, che usa il tasso periodico così come è
+conservato.
 
 ## Verificato con
 

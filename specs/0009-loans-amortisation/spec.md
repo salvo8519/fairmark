@@ -500,9 +500,13 @@ day counts (out of scope of SPEC-0009).
   arithmetic inside the building block (ADR 0019); every value that enters or leaves it is a
   `Decimal` (Open question A2).
 - **R28** — THE ENGINE SHALL apply R21 (`FM-E023`) and R32 under both values of `applies_to`.
-  Under `every_amount` a principal portion before the last period is never negative, because
-  A_r = round(A) ≥ round(i × P) by the monotonicity of both modes and A > i × P for every
-  French schedule (also with a balloon), and C_r ≥ 0; it can be zero, which R32 refuses.
+  Under `every_amount` a principal portion before the last period can be zero, or negative
+  when the instalment, computed with the periodic rate as held (R19), is below the exact
+  interest of the period (for example 1,200.60 at 0.1 a year with monthly compounding and
+  payments over 8,000 instalments, d = 2, `half_up`: −0.01); C_r ≥ 0. R32 refuses both.
+  (Restated on 2026-12-21 after the numerical audit of #516, finding F2a: the first text
+  claimed a principal portion is never negative, from A > i × P, which holds for the exact
+  rate but not for the instalment computed with the rate as held.)
 - **R29** — THE ENGINE SHALL report in `explain.conventions` the rounding as "d decimal places,
   <mode>, applied to every amount: the <constant amount> and the interest portion of each
   period; the last instalment absorbs the residual" under `every_amount`, and the text of R19
@@ -522,7 +526,8 @@ day counts (out of scope of SPEC-0009).
   and not refused by R32 SHALL give in version 4 the same `value` bit for bit; the only
   difference in the envelope is the `meta.defaults_applied` entry of R23 when `rounding` is
   given without `applies_to`. An input refused by R32 returned in version 3 a schedule that
-  repays its principal only with the last instalment; version 3 stays unchanged (maintainer
+  repays its principal only with the last instalment, or `FM-E008` when the balance grew beyond
+  the decimal range; version 3 stays unchanged (maintainer
   decision A7). No existing golden case changes: none of them meets the condition of R32
   (checked on the inputs of `tests/golden/loans.amortisation_schedule/` on 2026-12-21; the two
   `error-rounding-too-coarse-*` cases keep `FM-E023` through R21). Clarification of
@@ -547,7 +552,8 @@ day counts (out of scope of SPEC-0009).
   does not repay its principal before the last period: one condition, one code, no new code.
   It applies from version 4; version 3 is unchanged. Before this amendment such a schedule was
   returned: its balance stayed constant or grew and the last instalment repaid the whole
-  principal as `final_adjustment`, a bullet the analyst had not asked for.
+  principal as `final_adjustment`, a bullet the analyst had not asked for; or, when the balance
+  grew beyond the decimal range, `FM-E008` was returned at `/rounding`.
 
 ### Conventions and parameters (additions)
 | Convention | Options | Default | Source |
@@ -603,8 +609,12 @@ multiple of u.
   portions differ by at most u / 2 per period. Clarification of 2026-12-21 (no decision
   change): in form (a) with `compounding` equal to `payment_frequency`, `constant_amount`
   multiplies the periodic rate as held (the 28-place decimal of r / m) while `every_amount`
-  rounds the exact product (R27), so the bound is u / 2 + 10^−20, the margin AC22 gives to the
-  28-digit arithmetic of `constant_amount`; in form (b) it is u / 2 exactly.
+  rounds the exact product (R27), so the bound is u / 2 + D_{k−1} × 5 × 10^−29 plus half a
+  unit of the last digit of the 28-digit product of `constant_amount` (the held rate is within
+  5 × 10^−29 of r / m); in form (b) it is u / 2 exactly. (Restated after the numerical audit of
+  #516, finding F1: the first clarification gave u / 2 + 10^−20, which fails for balances above
+  about 2 × 10^8, for example 1,200,000,001.20 at 0.05 monthly over 2 periods, `bullet`,
+  d = 2, `half_even`, by 4 × 10^−20.)
 - **AC20** (R27) — Golden `bullet-every-amount-exact-tie-form-a.yaml`: principal 121.20, `rate`
   0.05 with `compounding` and `payment_frequency` monthly, 2 instalments, `bullet`, d = 2,
   `half_even`. The exact interest is 121.20 × 0.05 / 12 = 0.505, a tie: interest 0.50 per period

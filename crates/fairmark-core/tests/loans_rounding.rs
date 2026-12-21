@@ -75,7 +75,8 @@ const MODES: [&str; 2] = ["half_up", "half_even"];
 /// payments (form a, the exact quotient of R27).
 fn random_input(rng: &mut Rng, kind: &str, applies_to: &str) -> (Value, u32) {
     let places = rng.range(0, 4) as u32;
-    let principal = Decimal::new(rng.range(100, 500_000_000) as i64, 2).round_dp(places);
+    // Up to 2 × 10^12, so that the AC19 bound is checked on large balances (numerical audit F1).
+    let principal = Decimal::new(rng.range(100, 200_000_000_000_000) as i64, 2).round_dp(places);
     let n = rng.range(1, 360) as u32;
     let mut input = json!({
         "principal": principal.to_string(),
@@ -183,10 +184,9 @@ fn ac24_every_amount_schedules_are_exact_multiples_of_the_unit() {
 ///
 /// In form (b) the bound is exact: both interests come from the same decimal rate. In form (a)
 /// with monthly compounding and payments, `constant_amount` multiplies the periodic rate as
-/// held (0.0016 / 12 rounded to 28 places) while `every_amount` rounds the exact product (R27),
-/// so the two differ by up to u / 2 plus the error of the held rate times the balance (about
-/// 10^-23 here); the margin of 10^-20 is the one AC22 gives to the 28-digit arithmetic of
-/// `constant_amount`.
+/// held (r / 12 rounded to 28 places, within 5 × 10^-29) while `every_amount` rounds the exact
+/// product (R27), so the two differ by up to u / 2 + D_{k−1} × 5 × 10^-29 plus half a unit of
+/// the last digit of the 28-digit product (AC19 as clarified after the numerical audit, F1).
 #[test]
 fn ac19_interest_rounding_does_not_move_fixed_and_bullet_balances() {
     let mut rng = Rng(0x0049_8a19);
@@ -201,20 +201,27 @@ fn ac19_interest_rounding_does_not_move_fixed_and_bullet_balances() {
             continue;
         };
         compared += 1;
+        let mut opening = num(&every["principal"]);
         for (x, y) in rows(&a).iter().zip(rows(&b)) {
             for field in ["principal_portion", "outstanding_balance"] {
                 assert_eq!(num(&x[field]), num(&y[field]), "{every}: {field}");
             }
-            let gap = (num(&x["interest_portion"]) - num(&y["interest_portion"])).abs();
+            let held = num(&y["interest_portion"]);
+            let gap = (num(&x["interest_portion"]) - held).abs();
+            // Form (a): the held rate is within 5 × 10^-29 of r / m, and the 28-digit product
+            // within half a unit of its last digit, at most 5 × 10^-28 of its size.
             let margin = if every.get("periodic_rate").is_some() {
                 Decimal::ZERO
             } else {
-                d("1e-20")
+                // 10^-28 is the smallest decimal: the bound is written in its units, with one
+                // unit more for the rounding of the margin itself.
+                (opening / Decimal::TWO + held.abs() * d("5") + Decimal::ONE) * d("1e-28")
             };
             assert!(
                 gap <= unit(places) / Decimal::TWO + margin,
                 "{every}: {gap}"
             );
+            opening = num(&y["outstanding_balance"]);
         }
         assert_eq!(
             num(&a["value"]["final_adjustment"]),
@@ -354,7 +361,15 @@ fn ac26_the_refusal_names_the_period_and_the_fix() {
     let e = refused(METHOD, &input);
     assert_eq!(e.code(), "FM-E023");
     let message = e.to_string();
-    for part in ["period 1", "10", "decimal_places", "number_of_instalments"] {
+    for part in [
+        "period 1 of 1000",
+        // ADR 0019 C1: decimals in messages are canonical (10, not 10.00).
+        "the rounded instalment (10)",
+        "the interest of that period (10)",
+        "its principal portion is 0",
+        "decimal_places",
+        "number_of_instalments",
+    ] {
         assert!(message.contains(part), "{part}: {message}");
     }
     let report = serde_json::to_value(e.to_report()).unwrap();
@@ -628,4 +643,48 @@ fn s6_a_first_period_that_is_also_the_last_shows_the_unrounded_interest() {
         );
         assert_eq!(num(&rounded["value"]), d("5.01"));
     }
+}
+
+/// Numerical audit F1: the case where u / 2 + 10^-20 does not hold. 1,200,000,001.20 at 0.05
+/// a year, monthly compounding and payments: the exact interest is 5,000,000.005, rounded half
+/// to even to 5,000,000.00 under `every_amount`; under `constant_amount` the held rate gives
+/// 5,000,000.005 plus about 4 × 10^-20. The gap exceeds u / 2 + 10^-20 and stays within the
+/// bound of AC19.
+#[test]
+fn f1_the_ac19_bound_grows_with_the_balance() {
+    let mut input = json!({"principal": "1200000001.20", "rate": "0.05",
+        "compounding": "monthly", "payment_frequency": "monthly", "number_of_instalments": 2,
+        "timing": "ordinary", "amortisation_type": "bullet",
+        "rounding": {"decimal_places": 2, "mode": "half_even", "applies_to": "every_amount"}});
+    let every = num(&rows(&schedule(&input).unwrap())[0]["interest_portion"]);
+    input["rounding"]["applies_to"] = json!("constant_amount");
+    let held = num(&rows(&schedule(&input).unwrap())[0]["interest_portion"]);
+    assert_eq!(every, d("5000000.00"));
+    let gap = (every - held).abs();
+    let half = d("0.005");
+    assert!(gap > half + d("1e-20"), "{gap}");
+    let opening = d("1200000001.20");
+    let bound = half + (opening / Decimal::TWO + held.abs() * d("5") + Decimal::ONE) * d("1e-28");
+    assert!(gap <= bound, "{gap} > {bound}");
+}
+
+/// Numerical audit F2a and F2b: under `every_amount` a principal portion can be negative (the
+/// instalment computed with the held rate is below the exact interest), and an input whose
+/// balance grew beyond the decimal range in version 3 (`FM-E008`); R32 refuses both.
+#[test]
+fn f2_negative_principal_portions_and_former_range_errors_are_refused() {
+    let negative = json!({"principal": "1200.60", "rate": "0.1", "compounding": "monthly",
+        "payment_frequency": "monthly", "number_of_instalments": 8000, "timing": "ordinary",
+        "amortisation_type": "french",
+        "rounding": {"decimal_places": 2, "mode": "half_up", "applies_to": "every_amount"}});
+    let message = refused(METHOD, &negative).to_string();
+    assert!(
+        message.contains("its principal portion is -0.01"),
+        "{message}"
+    );
+    let growing = json!({"principal": "196.39", "rate": "0.14509", "compounding": "annual",
+        "payment_frequency": "annual", "number_of_instalments": 514, "timing": "ordinary",
+        "amortisation_type": "french", "principal_grace_periods": 8,
+        "rounding": {"decimal_places": 0, "mode": "half_even"}});
+    assert_eq!(refused(METHOD, &growing).code(), "FM-E023");
 }

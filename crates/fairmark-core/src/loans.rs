@@ -10,7 +10,7 @@
 
 use crate::num::text;
 use rust_decimal::prelude::ToPrimitive;
-use rust_decimal::{Decimal, RoundingStrategy};
+use rust_decimal::Decimal;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -21,6 +21,7 @@ use crate::method::Method;
 use crate::num;
 use crate::present_value::{self, CompoundingFactor};
 use crate::rates::{self, BuildingBlocks, Compounding, ConvertInput};
+use crate::rounding::{HalfRule, MAX_DECIMAL_PLACES};
 use crate::tvm::{self, AnnuityTiming, MAX_PERIODS};
 use crate::wide::{self, Exact, Series, Tie, Wide};
 
@@ -90,6 +91,12 @@ pub enum RoundingMode {
     HalfEven,
 }
 
+impl HalfRule for RoundingMode {
+    fn half_away_from_zero(self) -> bool {
+        self == Self::HalfUp
+    }
+}
+
 impl RoundingMode {
     fn name(self) -> &'static str {
         match self {
@@ -98,9 +105,6 @@ impl RoundingMode {
         }
     }
 }
-
-/// The most decimal places a rounding accepts (SPEC-0009 R19).
-const MAX_DECIMAL_PLACES: u32 = 6;
 
 /// Rounding of the amount that the schedule type keeps constant (SPEC-0009 R19).
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema)]
@@ -149,22 +153,18 @@ impl Rounding {
         found.finish()
     }
 
-    fn apply(&self, x: Decimal) -> Decimal {
-        // `validate` has checked that the mode is given; `half_even` is never a silent default.
-        let strategy = match self.mode.unwrap_or(RoundingMode::HalfEven) {
-            RoundingMode::HalfUp => RoundingStrategy::MidpointAwayFromZero,
-            RoundingMode::HalfEven => RoundingStrategy::MidpointNearestEven,
-        };
-        x.round_dp_with_strategy(self.decimal_places, strategy)
+    /// `x` rounded to the decimal places in the mode, decided on its exact value by the rounding
+    /// of `wide.rs` with the one tie rule of the mode (`rounding::HalfRule`).
+    fn apply(&self, x: Decimal) -> Result<Decimal> {
+        Exact::of(x)
+            .round_to(self.decimal_places, self.tie())
+            .ok_or(FairmarkError::Overflow("rounding"))
     }
 
     /// The rule of a tie of the mode, for a rounding decided on an exact value.
     fn tie(&self) -> Tie {
-        // `validate` has checked that the mode is given, as in [`Rounding::apply`].
-        match self.mode.unwrap_or(RoundingMode::HalfEven) {
-            RoundingMode::HalfUp => Tie::HalfUp,
-            RoundingMode::HalfEven => Tie::HalfEven,
-        }
+        // `validate` has checked that the mode is given; `half_even` is never a silent default.
+        self.mode.unwrap_or(RoundingMode::HalfEven).tie()
     }
 
     fn describe(&self) -> String {
@@ -722,7 +722,7 @@ pub fn instalment(input: &InstalmentInput) -> Result<(InstalmentOutput, Explain)
     let mut a = level_instalment(input.principal, b, i, n, input.timing, &form, &mut ex)
         .map_err(&beyond)?;
     if let Some(r) = &input.rounding {
-        let rounded = r.apply(a);
+        let rounded = r.apply(a)?;
         ex.step(
             "Rounded instalment",
             format!("round({a}, {})", r.describe(), a = text(a)),
@@ -1423,7 +1423,7 @@ fn schedule(
     let regular = match kind {
         AmortisationType::French => {
             let a = level_instalment(p, b, i, amortising, AnnuityTiming::Ordinary, &form, &mut ex)?;
-            Regular::Instalment(round_regular(a, rounding.as_ref(), "instalment", &mut ex))
+            Regular::Instalment(round_regular(a, rounding.as_ref(), "instalment", &mut ex)?)
         }
         AmortisationType::FixedAmortisationSchedule => {
             let c = num::div(num::sub(p, b)?, Decimal::from(amortising))?;
@@ -1437,7 +1437,7 @@ fn schedule(
                 rounding.as_ref(),
                 "principal portion",
                 &mut ex,
-            ))
+            )?)
         }
         AmortisationType::Bullet => Regular::InterestOnly,
     };
@@ -1561,7 +1561,7 @@ fn schedule(
             // R32: after the grace period and before the last period, a rounded regular amount
             // repays principal in every period; bullet repays none before the last by design.
             if rounded && !in_grace && principal <= Decimal::ZERO {
-                if let Some(e) = no_principal_repaid(regular, k, n, interest_amount, principal) {
+                if let Some(e) = no_principal_repaid(regular, (k, n), interest_amount, principal) {
                     return Err(e);
                 }
             }
@@ -1639,11 +1639,11 @@ fn schedule(
 /// the grace period and before the last period; `None` for bullet, which repays none by design.
 fn no_principal_repaid(
     regular: Regular,
-    k: u32,
-    n: u32,
+    period: (u32, u32),
     interest: Decimal,
     principal: Decimal,
 ) -> Option<FairmarkError> {
+    let (k, n) = period;
     let what = match regular {
         Regular::Instalment(a) => format!(
             "the rounded instalment ({a}) does not exceed the interest of that period \
@@ -1949,18 +1949,23 @@ fn every_amount_convention(rounding: &Rounding, kind: AmortisationType) -> Strin
     )
 }
 
-fn round_regular(x: Decimal, rounding: Option<&Rounding>, what: &str, ex: &mut Explain) -> Decimal {
+fn round_regular(
+    x: Decimal,
+    rounding: Option<&Rounding>,
+    what: &str,
+    ex: &mut Explain,
+) -> Result<Decimal> {
     match rounding {
         Some(r) => {
-            let rounded = r.apply(x);
+            let rounded = r.apply(x)?;
             ex.step(
                 format!("Rounded {what}"),
                 format!("round({x}, {})", r.describe(), x = text(x)),
                 rounded,
             );
-            rounded
+            Ok(rounded)
         }
-        None => x,
+        None => Ok(x),
     }
 }
 
