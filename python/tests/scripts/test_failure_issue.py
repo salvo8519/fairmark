@@ -491,3 +491,22 @@ def test_the_nightly_run_keeps_one_section_replaced_by_each_run() -> None:
     clean = slice_result("nightly", None, [])
     clean.update(kind="nightly", base="b" * 40)
     assert survivors(gh, clean, 2) == "closed #1"
+
+
+def test_a_manual_nightly_run_has_its_own_section_and_never_clears_the_nightly_one() -> None:
+    """Security review of #513, D1: a manual range writes a section of its own."""
+    gh = FakeGh()
+    a = "crates/fairmark-core/src/dates.rs:10: replace < with <= in f"
+    scheduled = slice_result("nightly", None, [a])
+    scheduled.update(kind="nightly", base="b" * 40, commit="c" * 40)
+    assert survivors(gh, scheduled, 1) == "opened #1"
+    label = f"nightly manual {'d' * 7}..{'e' * 7}"
+    manual = slice_result(label, None, [])
+    manual.update(kind="nightly", base="d" * 40, commit="e" * 40)
+    assert survivors(gh, manual, 2) == "updated #1"  # nothing of its own to remove
+    assert a in gh.issues[1]["body"]
+    manual["unexplained"] = [a]
+    assert survivors(gh, manual, 3) == "updated #1"
+    body = gh.issues[1]["body"]
+    assert "### Manual nightly run (ddddddd..eeeeeee)" in body
+    assert "### Nightly run of main (since bbbbbbb)" in body

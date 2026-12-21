@@ -109,6 +109,14 @@ def test_a_static_job_that_runs_only_on_release_pull_requests_still_reports(
     assert rc.skipped_on_ordinary_pull_requests(tmp_path) == {"Python 3.12 · windows-latest"}
 
 
+def test_only_the_release_branch_condition_counts(tmp_path: Path) -> None:
+    """Security review of #513, N1: the condition is matched exactly, not any use of
+    github.head_ref."""
+    other = RELEASE_ONLY.replace("startsWith(github.head_ref, 'release/')", "github.head_ref != ''")
+    (tmp_path / "ci.yml").write_text(other, encoding="utf-8")
+    assert rc.produced_on_pull_requests(tmp_path) == {}
+
+
 def test_a_renamed_job_is_reported(tmp_path: Path) -> None:
     produced = rc.produced_on_pull_requests(workflows(tmp_path))
     problems = rc.check(["Rust · MSRV 1.86", "Python 3.15 · ubuntu-latest"], produced)

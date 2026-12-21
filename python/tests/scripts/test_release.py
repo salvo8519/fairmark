@@ -608,3 +608,18 @@ def test_a_final_result_file_is_read_with_the_same_validation() -> None:
     assert release.read_result(release._zip_bytes(raw))["kind"] == "nightly"
     with pytest.raises(release.ResultError, match="malformed JSON"):
         release.read_result(release._zip_bytes(b"{"))
+
+
+def test_the_release_pull_request_comes_from_the_branch_the_os_matrix_runs_on() -> None:
+    """ADR 0021, amendment of 2026-12-21: Windows and macOS run on pull requests only from
+    release branches; Prepare release opens the release pull request from such a branch, so the
+    release pull request always runs the full OS matrix before the tag."""
+    import yaml
+
+    prefix = release.RELEASE_BRANCH_PREFIX
+    prepare = (ROOT / ".github/workflows/prepare-release.yml").read_text(encoding="utf-8")
+    assert f'git switch -c "{prefix}v$VERSION"' in prepare
+    ci = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
+    condition = f"startsWith(github.head_ref, '{prefix}')"
+    for job_id in ("python-windows-312", "python-windows-315", "python-macos"):
+        assert condition in ci["jobs"][job_id]["if"], job_id

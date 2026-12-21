@@ -265,12 +265,15 @@ def survivors(gh: Gh, *, repo: str, label: str, result: dict[str, Any], run_url:
     found = [str(m) for m in result.get("unexplained") or []]
     complete = bool(result.get("coverage_complete")) and bool(result.get("baseline_ok", True))
     if found or not complete:
+        base, head = str(result.get("base") or "")[:7], str(result.get("commit") or "")[:7]
+        if result.get("kind") != "nightly":
+            heading = f"### {name} (slice {index})"
+        elif name == "nightly":
+            heading = f"### Nightly run of main (since {base})"
+        else:  # a manual range: its own section, never the one of the scheduled runs
+            heading = f"### Manual nightly run ({base}..{head})"
         lines = [
-            (
-                f"### Nightly run of main (since {str(result.get('base') or '')[:7]})"
-                if result.get("kind") == "nightly"
-                else f"### {name} (slice {index})"
-            ),
+            heading,
             "",
             f"Run: {run_url} on `{str(result.get('commit') or '')[:7]}`.",
         ]

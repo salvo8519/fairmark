@@ -69,22 +69,35 @@ in it.
 
 ### Every night on main
 
-The workflow *Mutation testing nightly* runs every night at 03:47 UTC, and by hand with an
-optional `base` (a commit or a tag). It tests the lines of `crates/fairmark-core/src` changed
-on `main` since the base: the head of the last successful nightly run, or the last release tag
-when there is none (`python scripts/mutants.py nightly-base`). It uses the plan, the shards and
-the headroom of a pull request, with its own budget (`[nightly]` of `budget.toml`, at most 16
-shards, and a failure above 608 mutants: run it by hand with an intermediate base). A missed mutant not
-recorded as equivalent, or a shard that did not test every mutant, fails the run: a successful
-nightly run is a clean one, and the next starts at its head, so the clean runs cover `main`
-without a gap. A failed run is not a base: the next run tests the same lines again, with the
-new ones.
+The workflow *Mutation testing nightly* runs every night at 03:47 UTC. It tests the lines of
+`crates/fairmark-core/src` changed on `main` since the end of the covered chain: the last commit
+up to which clean nightly results cover the core contiguously from the last release tag. One
+function computes that chain, `covered_to` of `scripts/mutation_results.py`, and every user
+calls it: the nightly run (`python scripts/mutants.py nightly-base`), the final run of Prepare
+release and `release.py ready`. A result extends the chain when its base is in the covered range
+(by git ancestry); it is read from the newest artifact `mutants-result` of its run (a re-run
+attempt replaces it, `overwrite: true`).
 
-Missed mutants of the nightly run open or update the issue *Mutation survivors on main*, in
-one section that each nightly run replaces and a clean one removes. They are fixed at once, in
-the next change, with no new issue (maintainer rule of 2026-12-20). Other failures of the run
-(base, plan, tool, runner) open the issue *Nightly mutation testing report*. Prepare release
-runs the same plan once more when a core line changed after the last clean nightly run
+The run uses the plan and headroom of a pull request with its own budget (`[nightly]` of
+`budget.toml`, at most 16 shards, 608 mutants). When the lines changed since the base exceed it,
+`nightly-head` moves the run to the furthest commit whose lines fit (a binary search over the
+commits of `main`, counting with `cargo mutants --list`): the run tests that range, its result
+ends at that commit, and the later commits are declared in the summary ("Coverage partial") and
+left to the next run, which starts there. Only a single commit that alone exceeds the budget
+stops the chain; the plan then says so.
+
+A missed mutant not recorded as equivalent, or a shard that did not test every mutant, fails the
+run, and its result is not clean: the chain does not move, and the next run tests the same range
+again, with the new lines. Missed mutants open or update the issue *Mutation survivors on
+main*, in the section `nightly` that each scheduled run replaces and a clean one removes. They
+are fixed at once, in the next change, with no new issue (maintainer rule of 2026-12-20). Other
+failures of the run (base, plan, tool, runner) open the issue *Nightly mutation testing report*.
+
+By hand, the workflow takes `base` and `head` (a commit of `main`, verified; the base must be
+before it). A catch-up proceeds in contiguous intervals within the budget: from the end of the
+chain C to I1, then I1 to I2. Such a run has a section of its own in the survivors issue, never
+clears the section `nightly`, and extends the chain only when it is contiguous with it. Prepare
+release runs the nightly plan once more when a core line changed after the end of the chain
 (releases.md).
 
 Local runs write to `target/mutants/`, `target/mutants-slice/` and `target/mutants-diff/`. Every

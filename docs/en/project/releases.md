@@ -145,14 +145,18 @@ A method may be available only when all of the following hold:
   and macOS of the CI run of the push of that commit (the job names are read from `ci.yml`).
   Ordinary pull requests run the Python tests on Linux only (ADR 0021, amendment of
   2026-12-21); Windows and macOS run after every merge on `main` and on the release pull
-  request;
+  request. Prepare release opens that pull request from `release/v<version>`, the branch prefix
+  on which the Windows and macOS jobs run (`RELEASE_BRANCH_PREFIX` of `scripts/release.py`; a
+  test checks that the workflow and the job conditions agree);
 - mutation testing since the last tag is clean (ADR 0021 and its amendment of 2026-12-21).
   Mutation testing of a pull request is advisory; the release gate is blocking:
   - every nightly run of `main` since the last tag succeeded, or a later clean run covers it (a
     base not newer and a head not older than its own);
   - clean nightly runs cover every line of `crates/fairmark-core/src` changed since the last
-    tag: taken in order, a run extends the covered range when its base is in it, and a core
-    change after the covered range fails the release. Prepare release starts a final run, with
+    tag: a run extends the covered range when its base is in it (`covered_to` of
+    `scripts/mutation_results.py`, the same function the nightly run uses for its base), and a
+    core change after the covered range fails the release. A result is read from the newest
+    artifact of its run. Prepare release starts a final run, with
     the plan of the nightly run, when a core line changed after the head of the last successful
     nightly run, and passes its result with `--nightly-result`. A clean run whose result expired
     is not counted: run the workflow *Mutation testing nightly* by hand with `base` set to the

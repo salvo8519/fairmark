@@ -83,12 +83,12 @@ def job_names(job_id: str, job: dict[str, Any]) -> list[str]:
     return names
 
 
-# A condition that runs the job on some pull requests (release branches) and skips it on the
+# The exact condition that runs the job on release pull requests and skips it on the
 # others. GitHub reports a job skipped by its condition as successful under its name, so a
 # required check with a static name passes on ordinary pull requests and blocks on release
 # pull requests (ADR 0021, amendment of 2026-12-21). A templated name is not expanded when the
 # job is skipped: the required check would wait forever.
-ON_SOME_PULL_REQUESTS = re.compile(r"github\.head_ref")
+ON_RELEASE_PULL_REQUESTS = "startsWith(github.head_ref, 'release/')"
 
 
 def static_name(job: dict[str, Any]) -> bool:
@@ -123,7 +123,7 @@ def _reported(workflow_dir: Path) -> dict[str, tuple[str, bool]]:
         for job_id, job in (workflow.get("jobs") or {}).items():
             condition = str(job.get("if", ""))
             skipped = bool(NOT_ON_PR.search(condition))
-            if skipped and not (static_name(job) and ON_SOME_PULL_REQUESTS.search(condition)):
+            if skipped and not (static_name(job) and ON_RELEASE_PULL_REQUESTS in condition):
                 continue
             for name in job_names(job_id, job):
                 out[name] = (path.name, skipped)

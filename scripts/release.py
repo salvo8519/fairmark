@@ -27,40 +27,49 @@ from __future__ import annotations
 
 import argparse
 import io
-import json
 import re
 import subprocess
 import sys
 import tomllib
 import zipfile
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-import _common
 import yaml
 from _common import REPO, ROOT, SEMVER, GhApiError, gh_api, git, load_roadmap, load_script
 from _common import release_key as key
+from mutation_results import (
+    PER_PAGE,
+    RESULT_FILE,
+    Api,
+    Download,
+    ResultError,
+    clean,
+    core_changed,
+    covered_to,
+    gh_download,
+    intervals,
+    is_ancestor,
+    latest_result,
+    pages,
+    read_nightly_runs,
+    read_result,
+    when,
+)
 
-# Mutation testing (ADR 0021 D6 and its amendment of 2026-12-21).
-CORE_SRC = "crates/fairmark-core/src/"
+# Mutation testing (ADR 0021 D6 and its amendment of 2026-12-21). The results of main are read
+# by scripts/mutation_results.py, shared with the nightly run and Prepare release.
 WEEKLY_WORKFLOW = "mutants.yml"
-NIGHTLY_WORKFLOW = "mutants-nightly.yml"
 CI_WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
-RESULT_KINDS = ("pr", "nightly", "weekly")
-RESULT_ARTIFACT = "mutants-result"
-RESULT_FILE = "result.json"
-RESULT_VERSION = 1  # RESULT_VERSION of scripts/mutants.py
-RESULT_MAX_BYTES = 1024 * 1024
 BUDGET_FILE = "tests/mutants/budget.toml"
 # The run name of a manual run of one slice (mutants.yml, run-name).
 RUN_SLICE = re.compile(r"slice\s*(\d+)\s*$")
-PER_PAGE = 100
-
-Api = Callable[[str], Any]
-Download = Callable[[str], bytes]
+# Windows and macOS run on pull requests from branches with this prefix only (ci.yml); Prepare
+# release opens the release pull request from such a branch (prepare-release.yml).
+RELEASE_BRANCH_PREFIX = "release/"
 Rotation = Callable[[str], list[Any]]  # commit -> the slices of tests/mutants/budget.toml there
 
 
@@ -92,106 +101,15 @@ def misdated_schema_versions(version: str, schemas: Path | None = None) -> list[
     return found
 
 
-def gh_download(path: str) -> bytes:
-    """The raw answer of `gh api <path>` (an artifact archive); a failure raises GhApiError."""
-    out = subprocess.run([*_common.GH, "api", path], capture_output=True)
-    if out.returncode != 0:
-        raise GhApiError([path], out.returncode, out.stderr.decode("utf-8", "replace"))
-    return out.stdout
-
-
-def when(text: str) -> datetime:
-    """A time of the GitHub API or of git (ISO 8601, `Z` or an offset)."""
-    return datetime.fromisoformat(text)
-
-
 def tag_time(tag: str) -> datetime:
     """The commit time of a tag: a lower bound of what can be merged after it."""
     return when(git("log", "-1", "--format=%cI", tag, cwd=ROOT).strip())
-
-
-def pages(api: Api, path: str, key_name: str | None = None) -> Iterator[Any]:
-    """The items of every page of a list of the REST API, one page at a time."""
-    page = 1
-    sep = "&" if "?" in path else "?"
-    while True:
-        answer = api(f"{path}{sep}per_page={PER_PAGE}&page={page}")
-        items = answer[key_name] if key_name else answer
-        if not isinstance(items, list):
-            raise TypeError(f"{path}: expected a list, got {type(items).__name__}")
-        yield from items
-        if len(items) < PER_PAGE:
-            return
-        page += 1
 
 
 def week_slice(day: datetime, cycle: int) -> int:
     """The index of the slice a scheduled run of `day` tests (scripts/mutants.py slice)."""
     week: int = load_script("mutants").week_number(day.date())
     return week % cycle
-
-
-class ResultError(ValueError):
-    """A result artifact that cannot be read; the message is the reason."""
-
-
-# Keys of the result file and their types (scripts/mutants.py write_result).
-RESULT_TYPES: dict[str, tuple[type, ...]] = {
-    "version": (int,),
-    "slice_label": (str,),
-    "files": (list,),
-    "commit": (str,),
-    "coverage_complete": (bool,),
-    "baseline_ok": (bool,),
-    "unexplained": (list,),
-}
-
-
-def read_result(blob: bytes) -> dict[str, Any]:
-    """The result file of a weekly run, from its artifact archive, validated."""
-    try:
-        with zipfile.ZipFile(io.BytesIO(blob)) as z:
-            try:
-                info = z.getinfo(RESULT_FILE)
-            except KeyError:
-                raise ResultError(f"no {RESULT_FILE} in the artifact") from None
-            if info.file_size > RESULT_MAX_BYTES:
-                raise ResultError(f"{RESULT_FILE} larger than {RESULT_MAX_BYTES} bytes")
-            raw = z.read(info)[: RESULT_MAX_BYTES + 1]
-    except zipfile.BadZipFile:
-        raise ResultError("not a zip archive") from None
-    if len(raw) > RESULT_MAX_BYTES:
-        raise ResultError(f"{RESULT_FILE} larger than {RESULT_MAX_BYTES} bytes")
-    try:
-        data = json.loads(raw)
-    except (ValueError, UnicodeDecodeError) as err:
-        raise ResultError(f"malformed JSON: {err}") from None
-    if not isinstance(data, dict):
-        raise ResultError("not a JSON object")
-    if data.get("version") != RESULT_VERSION:
-        raise ResultError(f"version {data.get('version')}, expected {RESULT_VERSION}")
-    missing = sorted(set(RESULT_TYPES) - set(data))
-    if missing:
-        raise ResultError(f"missing keys {missing}")
-    for k, types in RESULT_TYPES.items():
-        value = data[k]
-        # bool is an int in Python: a boolean is accepted only where one is expected.
-        if not isinstance(value, types) or (isinstance(value, bool) and bool not in types):
-            raise ResultError(f"{k} must be {' or '.join(t.__name__ for t in types)}")
-    if not data["slice_label"].strip():
-        raise ResultError("slice_label must be a non-empty string")
-    if not all(isinstance(x, str) for x in [*data["files"], *data["unexplained"]]):
-        raise ResultError("files and unexplained must be lists of strings")
-    # Added for the nightly run: a result without them is a weekly one.
-    data.setdefault("kind", "weekly")
-    data.setdefault("base", "")
-    if data["kind"] not in RESULT_KINDS or not isinstance(data["base"], str):
-        raise ResultError(f"kind must be one of {list(RESULT_KINDS)} and base a string")
-    return data
-
-
-def clean(data: dict[str, Any]) -> bool:
-    return bool(data["coverage_complete"] and data["baseline_ok"] and not data["unexplained"])
 
 
 @dataclass
@@ -231,15 +149,9 @@ def weekly_mutation_gaps(
         if created <= since:
             break
         report.runs += 1
-        found = api(f"repos/{repo}/actions/runs/{run['id']}/artifacts?name={RESULT_ARTIFACT}")
-        usable = [a for a in found["artifacts"] if not a.get("expired")]
-        if not usable:
-            unread.append((run, created, "artifact expired or never written"))
-            continue
-        try:
-            data = read_result(download(f"repos/{repo}/actions/artifacts/{usable[0]['id']}/zip"))
-        except ResultError as err:
-            unread.append((run, created, f"unreadable result: {err}"))
+        data, reason = latest_result(api, download, repo, int(run["id"]))
+        if data is None:
+            unread.append((run, created, reason))
             continue
         latest.setdefault(data["slice_label"], (run, created, data))
     report.slices = len(latest)
@@ -336,25 +248,6 @@ def rotation_at_commit(sha: str) -> list[Any]:
     return slices
 
 
-def is_ancestor(a: str, b: str) -> bool:
-    """Whether commit `a` is `b` or an ancestor of it. An unknown commit is not: the range it
-    would close stays uncovered rather than assumed."""
-    out = subprocess.run(
-        ["git", "merge-base", "--is-ancestor", a, b], cwd=ROOT, capture_output=True
-    )
-    return out.returncode == 0
-
-
-def core_changed(a: str, b: str) -> bool:
-    """Whether a file of crates/fairmark-core/src differs between commits `a` and `b`."""
-    out = subprocess.run(
-        ["git", "diff", "--quiet", a, b, "--", CORE_SRC], cwd=ROOT, capture_output=True
-    )
-    if out.returncode not in (0, 1):
-        raise RuntimeError(f"git diff {a} {b}: {out.stderr.decode('utf-8', 'replace').strip()}")
-    return out.returncode == 1
-
-
 @dataclass
 class NightlyReport:
     """What the nightly check read and found."""
@@ -379,65 +272,48 @@ def nightly_mutation_gaps(
     """The nightly runs of main since the tag (ADR 0021, amendment of 2026-12-21).
 
     (a) A nightly run that did not succeed is covered by a later clean run whose base is not
-    newer than its base and whose head is not older than its head. (b) Clean runs, taken in
-    order, cover the core from the tag: a run extends the covered range when its base is in the
-    range; every core line changed after the covered range fails the release. `local` holds the
-    results of the final run of Prepare release, counted after the nightly runs."""
+    newer than its base and whose head is not older than its head. (b) The clean runs cover the
+    core from the tag (`covered_to` of scripts/mutation_results.py, the definition the nightly
+    run and Prepare release use); every core line changed after the covered range fails the
+    release. `local` holds the results of the final run of Prepare release."""
     report = NightlyReport(covered_to=tag_commit)
-    clean_runs: list[tuple[datetime, str, str]] = []  # (created, base, head)
-    failed: list[tuple[dict[str, Any], datetime, str]] = []  # (run, created, base or "")
-    listing = f"repos/{repo}/actions/workflows/{NIGHTLY_WORKFLOW}/runs?branch=main&status=completed"
-    for run in pages(api, listing, "workflow_runs"):  # newest first
-        created = when(run["created_at"])
-        if created <= since:
-            break
-        report.runs += 1
-        where = f"{run['html_url']} ({created.date().isoformat()})"
-        found = api(f"repos/{repo}/actions/runs/{run['id']}/artifacts?name={RESULT_ARTIFACT}")
-        usable = [a for a in found["artifacts"] if not a.get("expired")]
-        data: dict[str, Any] | None = None
-        reason = "artifact expired or never written"
-        if usable:
-            try:
-                data = read_result(
-                    download(f"repos/{repo}/actions/artifacts/{usable[0]['id']}/zip")
-                )
-            except ResultError as err:
-                reason = f"unreadable result: {err}"
-        if run.get("conclusion") == "success" and data is not None and clean(data):
-            clean_runs.append((created, data["base"], data["commit"]))
-        elif run.get("conclusion") == "success":
-            report.problems.append(
-                f"nightly run {where}: no readable result ({reason}); its range is not counted"
+    runs = read_nightly_runs(api, download, repo, since)
+    report.runs = len(runs)
+    chain = intervals(runs)
+    for run in runs:
+        if run.run.get("conclusion") == "success" and not run.clean:
+            state = (
+                f"no readable result ({run.reason})" if run.data is None else "a result not clean"
             )
-        else:
-            failed.append((run, created, data["base"] if data else ""))
+            report.problems.append(f"nightly run {run.where}: {state}; its range is not counted")
     for data in local:
         if clean(data):
-            clean_runs.append(
-                (datetime.max.replace(tzinfo=since.tzinfo), data["base"], data["commit"])
-            )
+            chain.append((str(data["base"]), str(data["commit"])))
         else:
             report.problems.append(
                 f"the final mutation run of Prepare release on {data['commit'][:7]} is not clean: "
                 f"{'; '.join(data['unexplained']) or 'coverage incomplete or baseline failed'}"
             )
-    clean_runs.sort(key=lambda r: r[0])
-    for run, created, base in failed:
-        head = str(run["head_sha"])
-        covered = any(
-            later > created and ancestor(head, c_head) and (not base or ancestor(c_base, base))
-            for later, c_base, c_head in clean_runs
-        )
-        if not covered:
+    clean_runs = sorted((r for r in runs if r.clean), key=lambda r: r.created)
+    for run in runs:
+        if run.run.get("conclusion") == "success":
+            continue
+        head = str(run.run["head_sha"])
+        base = str(run.data["base"]) if run.data else ""
+        later = [
+            (str(c.data["base"]), str(c.data["commit"]))
+            for c in clean_runs
+            if c.created > run.created and c.data
+        ] + [(str(d["base"]), str(d["commit"])) for d in local if clean(d)]
+        if not any(
+            ancestor(head, c_head) and (not base or ancestor(c_base, base))
+            for c_base, c_head in later
+        ):
             report.failures.append(
-                f"nightly run {run['html_url']} ({created.date().isoformat()}) on {head[:7]} "
-                "failed and no later clean run covers it: fix the cause, then "
-                "run the workflow Mutation testing nightly"
+                f"nightly run {run.where} on {head[:7]} failed and no later clean run covers "
+                "it: fix the cause, then run the workflow Mutation testing nightly"
             )
-    for _, base, head in clean_runs:
-        if ancestor(base, report.covered_to) and not ancestor(head, report.covered_to):
-            report.covered_to = head
+    report.covered_to = covered_to(chain, tag_commit, ancestor)
     if changed(report.covered_to, release_commit):
         report.problems.append(
             f"core lines changed after {report.covered_to[:7]} (the last commit covered by a clean "

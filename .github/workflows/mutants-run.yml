@@ -7,9 +7,11 @@ name: Mutation testing run
 # slice of the week). ADR 0021 and its amendment of 2026-12-21.
 #
 # 1. Plan: list the mutants (`cargo mutants --list`) and split them into as many shards as
-#    the budget needs; the list of each shard is kept in the plan artifact. A pull request
-#    takes 30-minute shards, or 60-minute shards when 30-minute ones would exceed max_shards,
-#    and fails only above max_shards of those: split the pull request (ADR 0021 D3).
+#    the budget needs; the list of each shard is kept in the plan artifact. Shards of 30
+#    minutes, or of 60 minutes when 30-minute ones would exceed max_shards. Above that, a pull
+#    request (at most 6 shards) tests a part and prints the count left; a nightly run cuts its
+#    range to the furthest commit that fits (nightly-head) and declares the later commits
+#    (ADR 0021 and its amendment of 2026-12-21).
 # 2. Shards: cargo-mutants is stopped after the run minutes of the plan; a shard that did not
 #    test every mutant of its list fails with "mutation coverage incomplete" and the untested
 #    mutants.
@@ -33,6 +35,14 @@ on:
         description: "kind weekly: index of the slice; empty for the slice of the current week"
         type: string
         default: ""
+      head-ref:
+        description: "kind nightly: the commit of main to test up to; empty for the commit of the run"
+        type: string
+        default: ""
+      label:
+        description: "kind nightly: the label of the result (nightly, or a manual range)"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -52,15 +62,21 @@ jobs:
       run-minutes: ${{ steps.plan.outputs.run_minutes || '0' }}
       timeout-minutes: ${{ steps.plan.outputs.timeout_minutes || '10' }}
       untested: ${{ steps.plan.outputs.untested || '0' }}
+      # Kind nightly: the commit the run tests (within the budget) and the commits left.
+      head: ${{ steps.head.outputs.head || steps.select.outputs.head }}
+      requested: ${{ steps.head.outputs.requested }}
+      deferred-commits: ${{ steps.head.outputs.deferred_commits || '0' }}
       title: ${{ steps.select.outputs.title }}
       stale-in: ${{ steps.select.outputs.stale_in }}
       slice-index: ${{ steps.select.outputs.index }}
       slice-label: ${{ steps.select.outputs.label }}
-      slice-files: ${{ steps.select.outputs.files }}
+      slice-files: ${{ steps.head.outputs.files || steps.select.outputs.files }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          # Kind nightly: the head given by hand (verified on main by the caller); else the run.
+          ref: ${{ inputs.head-ref }}
           # The pull request diff needs the base branch.
           fetch-depth: 0
       - name: Select the mutants (changed lines, or the slice of the week)
@@ -69,6 +85,7 @@ jobs:
           KIND: ${{ inputs.kind }}
           BASE_REF: ${{ inputs.base-ref }}
           SLICE: ${{ inputs.slice }}
+          LABEL: ${{ inputs.label || 'nightly' }}
         run: |
           mkdir -p plan
           if [ "$KIND" = pr ]; then
@@ -79,16 +96,17 @@ jobs:
             if [ -s plan/core.diff ]; then echo "list=true" >> "$GITHUB_OUTPUT"
             else echo "No change in crates/fairmark-core/src: nothing to mutate."; fi
           elif [ "$KIND" = nightly ]; then
-            # Every line of the core changed on main since the base commit (the head of the
-            # last clean nightly run, or the last release tag).
+            # Every line of the core changed on main since the base commit: the end of the
+            # covered chain (scripts/mutation_results.py), or a range given by hand.
             git diff "$BASE_REF" HEAD -- crates/fairmark-core/src > plan/core.diff
             printf '%s\n' --in-diff plan/core.diff > plan/select.args
             : > plan/part
             files=$(git diff --name-only "$BASE_REF" HEAD -- crates/fairmark-core/src | tr '\n' ' ')
             {
               echo "title=Mutation testing of the lines changed on main since ${BASE_REF:0:7}"
-              echo "label=nightly"
+              echo "label=$LABEL"
               echo "files=$files"
+              echo "head=$(git rev-parse HEAD)"
             } >> "$GITHUB_OUTPUT"
             if [ -s plan/core.diff ]; then echo "list=true" >> "$GITHUB_OUTPUT"
             else echo "No change in crates/fairmark-core/src since ${BASE_REF:0:7}: nothing to mutate."; fi
@@ -117,6 +135,17 @@ jobs:
       - name: Build cargo-mutants from crates.io (download failed)
         if: steps.select.outputs.list == 'true' && steps.mutants-install.outcome == 'failure'
         run: cargo install --locked cargo-mutants@27.1.0
+      # Kind nightly: the furthest commit whose changed lines fit the budget of the nightly run.
+      # The checkout moves there and the run covers the range up to it; the later commits are
+      # declared and left to the next nightly run, which starts from the end of this one.
+      - name: Nightly range within the budget (scripts/mutants.py nightly-head)
+        id: head
+        if: steps.select.outputs.list == 'true' && inputs.kind == 'nightly'
+        env:
+          BASE_REF: ${{ inputs.base-ref }}
+        run: |
+          python3 scripts/mutants.py nightly-head --base "$BASE_REF" --diff plan/core.diff \
+            --github-output "$GITHUB_OUTPUT"
       - name: Shards within the time budget (tests/mutants/budget.toml)
         id: plan
         if: steps.select.outputs.list == 'true'
@@ -160,6 +189,8 @@ jobs:
           path: plan
           if-no-files-found: error
           retention-days: 30
+          # A re-run of a failed job uploads again under the same name.
+          overwrite: true
 
   shard:
     name: Shard ${{ matrix.index }} of ${{ needs.plan.outputs.shards }}
@@ -177,6 +208,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          # Kind nightly: the commit of the plan; else the commit of the run.
+          ref: ${{ needs.plan.outputs.head }}
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
           toolchain: stable
@@ -244,6 +277,8 @@ jobs:
           # A missing shard is classified by the summary job (runner lost, job time limit).
           if-no-files-found: warn
           retention-days: 30
+          # A re-run of a failed job uploads again under the same name.
+          overwrite: true
 
   summary:
     name: Summary
@@ -259,6 +294,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          ref: ${{ needs.plan.outputs.head }}
       - name: The plan succeeded
         env:
           PLAN: ${{ needs.plan.result }}
@@ -314,7 +350,9 @@ jobs:
           SLICE_INDEX: ${{ needs.plan.outputs.slice-index }}
           SLICE_LABEL: ${{ needs.plan.outputs.slice-label }}
           SLICE_FILES: ${{ needs.plan.outputs.slice-files }}
-          COMMIT: ${{ github.sha }}
+          COMMIT: ${{ needs.plan.outputs.head || github.sha }}
+          REQUESTED: ${{ needs.plan.outputs.requested }}
+          DEFERRED: ${{ needs.plan.outputs.deferred-commits }}
           COMPLETENESS: ${{ steps.completeness.outcome }}
           SHARDS: ${{ needs.plan.outputs.shards }}
           UNTESTED: ${{ needs.plan.outputs.untested }}
@@ -338,6 +376,11 @@ jobs:
           if [ "$COMPLETENESS" = success ] || [ "$SHARDS" = 0 ]; then coverage=complete; fi
           args+=(--json result.json --kind "$KIND" --commit "$COMMIT" --coverage "$coverage")
           if [ "$KIND" = nightly ]; then args+=(--base "$BASE_REF"); fi
+          # A nightly range cut to the budget: the later commits are declared, never silent.
+          if [ "${DEFERRED:-0}" != 0 ]; then
+            args+=(--deferred-commits "$DEFERRED" --deferred-to "$REQUESTED")
+            echo "::warning::Coverage partial: $DEFERRED later commits are left to the next nightly run."
+          fi
           # A partial run of a pull request (more mutants than 6 shards test): never silent.
           if [ "${UNTESTED:-0}" != 0 ]; then
             args+=(--untested "$UNTESTED")
@@ -361,3 +404,6 @@ jobs:
           path: result.json
           if-no-files-found: error
           retention-days: 90
+          # A re-run attempt replaces the result: readers take the newest artifact
+          # (scripts/mutation_results.py latest_result).
+          overwrite: true

@@ -24,8 +24,8 @@ concurrency:
 
 jobs:
   # The final mutation run (ADR 0021, amendment of 2026-12-21): when a line of the core changed
-  # on main after the head of the last successful nightly run, the lines changed since then are
-  # tested now, with the plan of the nightly run, before the readiness check reads the result.
+  # on main after the end of the covered chain, the lines changed since then are tested now,
+  # with the plan of the nightly run, before the readiness check reads the result.
   final-mutation-base:
     name: Final mutation run · base
     if: github.ref == 'refs/heads/main'
@@ -33,9 +33,10 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
-      actions: read  # the last successful nightly run
+      actions: read  # the nightly runs and their result artifacts
     outputs:
       base: ${{ steps.base.outputs.base }}
+      head: ${{ steps.base.outputs.head }}
       needed: ${{ steps.base.outputs.needed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -47,9 +48,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
-          gh api "repos/$REPO/actions/workflows/mutants-nightly.yml/runs?branch=main&status=success&per_page=1" \
-            > runs.json
-          python3 scripts/mutants.py nightly-base --runs runs.json --github-output "$GITHUB_OUTPUT"
+          # The end of the covered chain (scripts/mutation_results.py), the definition the
+          # nightly run and release.py use.
+          python3 scripts/mutants.py nightly-base --repo "$REPO" --github-output "$GITHUB_OUTPUT"
 
   final-mutation:
     name: Final mutation run
@@ -63,6 +64,7 @@ jobs:
     with:
       kind: nightly
       base-ref: ${{ needs.final-mutation-base.outputs.base }}
+      head-ref: ${{ needs.final-mutation-base.outputs.head }}
 
   prepare:
     name: Readiness check and release pull request

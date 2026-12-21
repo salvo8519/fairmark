@@ -396,12 +396,31 @@ core for 30 to 70 minutes more.
   of 2026-12-20). Other failures open *Nightly mutation testing report*.
 - The weekly slice rotation is unchanged.
 
+### A3b. One definition of the clean base (security review of #513)
+
+The review found two definitions of "the clean base": the nightly run took the head of the last
+successful run, `release.py` followed contiguous intervals. They could disagree (a manual run
+over another range became the base of the next scheduled run). Now:
+
+- one function, `covered_to` of `scripts/mutation_results.py`, follows the clean nightly results
+  from the last release tag by git ancestry; the nightly run, the final run of Prepare release
+  and `release.py ready` all call it. The base of a nightly run is the end of that chain, never
+  the head of the last successful run;
+- a manual run (`workflow_dispatch` with `base` or `head`) has a result label of its own and its
+  own section in *Mutation survivors on main*; it extends the chain only when contiguous with
+  it, and never clears the section of the scheduled runs;
+- `head` lets a catch-up proceed in contiguous intervals within the budget; a scheduled range
+  above the budget is cut to the furthest commit that fits (`nightly-head`), its result ends
+  there, and the later commits are declared and left to the next run;
+- the result artifact is uploaded with `overwrite: true` and readers take the newest one.
+
 ### A4. The release gate stays blocking
 
 `release.py ready` requires, online:
 
 - (a) every nightly run since the last tag succeeded, or a later clean run covers it;
-- (b) clean nightly runs cover every line of the core changed since the last tag. Prepare
+- (b) clean nightly runs cover every line of the core changed since the last tag (`covered_to`,
+  A3b). Prepare
   release runs the nightly plan once more when a core line changed after the last clean
   nightly run, and passes the result with `--nightly-result`;
 - (c) the weekly-slice checks of D6, unchanged;

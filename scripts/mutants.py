@@ -27,10 +27,14 @@ run or shard. This script reads their `outcomes.json` files and:
         the shards of a run: their number from the mutants listed in FILE (`cargo mutants
         --list`) and the time budget, and the `--shard` argument of each; a pull request takes
         `long_run_minutes` shards when `run_minutes` shards would exceed `max_shards`
-    python scripts/mutants.py nightly-base --runs FILE [--input REF]
-        the commit the nightly run of main compares with: REF when given, otherwise the head of
-        the last successful nightly run (FILE: runs of the workflow, GitHub REST API), otherwise
-        the last release tag, otherwise the first commit; and whether the core changed since
+    python scripts/mutants.py nightly-base --repo OWNER/NAME [--input-base REF] [--input-head REF]
+        the range of the nightly run of main: from the end of the covered chain (the clean
+        nightly results since the last release tag, `covered_to` of scripts/mutation_results.py,
+        the definition Prepare release and release.py use) to HEAD; a manual range has its own
+        label and is verified (base before head, head on main)
+    python scripts/mutants.py nightly-head --base SHA --diff FILE
+        within the nightly budget: the furthest commit after the base whose changed core lines
+        fit; checks it out, rewrites FILE and declares the commits left to the next run
     python scripts/mutants.py coverage EXPECTED DIR --exit-status N --run-minutes M
         one shard: exit 1 with "mutation coverage incomplete" and the untested mutants when DIR
         has no outcome for a mutant listed in EXPECTED
@@ -57,12 +61,15 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import tomllib
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import mutation_results as mr
 from _common import ROOT
 
 EXCLUSIONS = ROOT / "tests" / "mutants" / "equivalent.toml"
@@ -368,6 +375,7 @@ def write_result(
         "commit": args.commit,
         "coverage_complete": args.coverage == "complete" and not args.untested,
         "untested": args.untested,
+        "deferred_commits": args.deferred_commits,
         "baseline_ok": baseline_ok,
         "counts": {o: counts[o] for o in OUTCOMES},
         "unexplained": [m.describe() for m in unexplained(mutants)],
@@ -424,6 +432,15 @@ def summary(args: argparse.Namespace) -> int:
             lines.append("")
     for directory in baseline_failed:
         lines.append(f"Baseline tests failed in {directory}: no mutant there is meaningful.")
+    if args.deferred_commits:
+        lines += [
+            "### Coverage partial",
+            "",
+            f"This run tested the lines changed up to {args.commit[:7]}; "
+            f"{args.deferred_commits} later commits up to {args.deferred_to[:7]} are left to the "
+            "next nightly run, which starts from the end of this one (ADR 0021).",
+            "",
+        ]
     if args.untested:
         lines += [
             "### Coverage partial",
@@ -882,8 +899,10 @@ def plan(args: argparse.Namespace) -> int:
             + (
                 {
                     "pr": "Split the pull request.",
-                    "nightly": "Split the changes: run the workflow Mutation testing nightly by "
-                    "hand with an intermediate base.",
+                    "nightly": "The nightly run tests the first commit after the covered range "
+                    "(nightly-head), and that first commit after the covered range alone "
+                    "exceeds the budget: the range cannot advance past it. Test it in parts "
+                    "with the weekly slices of its files, and ask the maintainer (ADR 0021).",
                     "weekly": "Split this slice of the weekly rotation in "
                     "tests/mutants/budget.toml.",
                 }[args.kind]
@@ -1102,32 +1121,161 @@ def _git(repo: Path, *args: str) -> str:
     ).stdout.strip()
 
 
+class NightlyBaseError(ValueError):
+    """A range of the nightly run that cannot be used; the message is the reason."""
+
+
+def _commit(repo: Path, ref: str) -> str:
+    """The commit `ref` names. `--end-of-options`: a ref is never read as an option."""
+    try:
+        return _git(repo, "rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}")
+    except subprocess.CalledProcessError:
+        raise NightlyBaseError(f"{ref!r} is not a commit of this repository") from None
+
+
+def chain_start(repo: Path) -> str:
+    """Where the covered chain starts: the last release tag before HEAD, or the first commit."""
+    try:
+        tag = _git(repo, "describe", "--tags", "--abbrev=0", "--match", "v*")
+        return _commit(repo, tag)
+    except (subprocess.CalledProcessError, NightlyBaseError):
+        return _git(repo, "rev-list", "--max-parents=0", "HEAD").splitlines()[0]
+
+
+def nightly_base_values(
+    repo: Path, runs: list[mr.NightlyRun], input_base: str, input_head: str
+) -> dict[str, str]:
+    """The range of a nightly run (ADR 0021, after the security review of #513).
+
+    Without inputs: from `covered_to` of the clean nightly results (one definition, shared with
+    Prepare release and release.py) to HEAD, label `nightly`. With a base or a head given by
+    hand: that range, verified (the head is on main, the base before it), with a label of its
+    own; its result extends the chain only when it is contiguous with it."""
+    start = chain_start(repo)
+
+    def ancestor(a: str, b: str) -> bool:
+        return mr.is_ancestor(a, b, repo)
+
+    covered = mr.covered_to(mr.intervals(runs), start, ancestor)
+    main = _commit(repo, "HEAD")
+    head = _commit(repo, input_head) if input_head else main
+    if not ancestor(head, main):
+        raise NightlyBaseError(f"head {head[:7]} is not on main")
+    base = _commit(repo, input_base) if input_base else covered
+    if not ancestor(base, head):
+        raise NightlyBaseError(f"base {base[:7]} is not before head {head[:7]}")
+    manual = bool(input_base or input_head)
+    label = f"nightly manual {base[:7]}..{head[:7]}" if manual else mr.NIGHTLY_LABEL
+    needed = mr.core_changed(base, head, repo)
+    return {
+        "base": base,
+        "head": head,
+        "label": label,
+        "needed": "true" if needed else "false",
+        "covered_to": covered,
+    }
+
+
 def nightly_base(args: argparse.Namespace) -> int:
-    """The base of the nightly run of main (ADR 0021, amendment of 2026-12-21). Every successful
-    nightly run is clean (its summary fails on a missed mutant or an incomplete run), so the
-    next one starts at its head and the clean runs cover main without a gap."""
     repo = Path(args.repo_dir)
     try:
-        if args.input:
-            base = _git(repo, "rev-parse", "--verify", f"{args.input}^{{commit}}")
-        else:
-            data = json.loads(Path(args.runs).read_text(encoding="utf-8"))
-            clean = [r for r in data.get("workflow_runs", []) if r.get("conclusion") == "success"]
-            if clean:
-                base = _git(repo, "rev-parse", "--verify", f"{clean[0]['head_sha']}^{{commit}}")
-            else:
-                try:
-                    tag = _git(repo, "describe", "--tags", "--abbrev=0", "--match", "v*")
-                    base = _git(repo, "rev-list", "-n", "1", tag)
-                except subprocess.CalledProcessError:
-                    base = _git(repo, "rev-list", "--max-parents=0", "HEAD").splitlines()[0]
-    except subprocess.CalledProcessError as err:
-        print(f"No base for the nightly run: {err.stderr.strip()}", file=sys.stderr)
+        start = chain_start(repo)
+        since = mr.when(_git(repo, "log", "-1", "--format=%cI", start))
+        runs = mr.read_nightly_runs(mr.gh_api, mr.gh_download, args.repo, since)
+        values = nightly_base_values(repo, runs, args.input_base, args.input_head)
+    except (NightlyBaseError, RuntimeError, subprocess.CalledProcessError) as err:
+        print(f"No range for the nightly run: {err}", file=sys.stderr)
         return 1
-    changed = subprocess.run(
-        ["git", "diff", "--quiet", base, "HEAD", "--", CORE_SRC], cwd=repo, capture_output=True
-    ).returncode
-    values = {"base": base, "needed": "true" if changed else "false"}
+    print(json.dumps(values))
+    github_output(args.github_output, values)
+    return 0
+
+
+def choose_head(commits: list[str], count: Callable[[str], int], capacity: int) -> tuple[int, int]:
+    """The index of the furthest commit whose changed lines (since the base) fit `capacity`, and
+    its count: the last commit when it fits, otherwise a binary search (the count grows with the
+    range). The first commit is returned when even it does not fit: the plan then says so."""
+    last = count(commits[-1])
+    if last <= capacity:
+        return len(commits) - 1, last
+    low, high, best = 0, len(commits) - 2, (0, -1)
+    while low <= high:
+        mid = (low + high) // 2
+        n = count(commits[mid])
+        if n <= capacity:
+            best = (mid, n)
+            low = mid + 1
+        else:
+            high = mid - 1
+    if best[1] < 0:
+        return 0, count(commits[0])
+    return best
+
+
+def nightly_head(
+    repo: Path, base: str, capacity: int, count: Callable[[str], int], diff: Path
+) -> dict[str, str]:
+    """Move the checkout of the plan to the furthest commit within the budget, rewrite the diff
+    of the run, and declare the commits left to the next nightly run."""
+    requested = _commit(repo, "HEAD")
+    commits = _git(repo, "rev-list", "--reverse", "--first-parent", f"{base}..{requested}")
+    chain = commits.splitlines() or [requested]
+    index, n = choose_head(chain, count, capacity)
+    head = chain[index]
+    if head != requested:
+        _git(repo, "checkout", "-q", "--detach", head)
+    diff.write_text(
+        subprocess.run(
+            ["git", "diff", base, head, "--", mr.CORE_SRC],
+            cwd=repo, capture_output=True, text=True, check=True, encoding="utf-8",
+        ).stdout,
+        encoding="utf-8",
+    )  # fmt: skip
+    files = _git(repo, "diff", "--name-only", base, head, "--", mr.CORE_SRC).split()
+    return {
+        "head": head,
+        "requested": requested,
+        "deferred_commits": str(len(chain) - 1 - index),
+        "mutants": str(n),
+        "files": " ".join(files),
+    }
+
+
+def listed_count(repo: Path, base: str, commit: str) -> int:
+    """The mutants of the core lines changed from `base` to `commit` (`cargo mutants --list` in
+    a temporary worktree of `commit`; nothing is built)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        tree = Path(tmp) / "tree"
+        patch = Path(tmp) / "core.diff"
+        _git(repo, "worktree", "add", "-q", "--detach", str(tree), commit)
+        try:
+            patch.write_text(
+                _git(repo, "diff", base, commit, "--", mr.CORE_SRC) + "\n", encoding="utf-8"
+            )
+            out = subprocess.run(
+                [*CARGO_MUTANTS, "--list", "--in-diff", str(patch)],
+                cwd=tree, capture_output=True, text=True, check=True, encoding="utf-8",
+            ).stdout  # fmt: skip
+        finally:
+            _git(repo, "worktree", "remove", "--force", str(tree))
+    return len([line for line in out.splitlines() if line.strip()])
+
+
+def nightly_head_command(args: argparse.Namespace) -> int:
+    repo = Path(args.repo_dir)
+    budget = load_budget("nightly")
+    long = dataclasses.replace(budget, run_minutes=budget.long_run_minutes or budget.run_minutes)
+    capacity = long.per_shard * budget.max_shards
+    values = nightly_head(
+        repo, args.base, capacity, lambda c: listed_count(repo, args.base, c), Path(args.diff)
+    )
+    if values["deferred_commits"] != "0":
+        print(
+            f"Partial nightly run: the lines changed up to {values['head'][:7]} fit the budget "
+            f"({values['mutants']} of {capacity} mutants); {values['deferred_commits']} later "
+            f"commits up to {values['requested'][:7]} are left to the next nightly run.",
+            file=sys.stderr,
+        )
     print(json.dumps(values))
     github_output(args.github_output, values)
     return 0
@@ -1169,6 +1317,8 @@ def main(argv: list[str] | None = None) -> int:
         "--kind", choices=("pr", "nightly", "weekly"), default="weekly", help="--json: the run"
     )
     s.add_argument("--base", default="", help="--json, kind nightly: the commit compared with")
+    s.add_argument("--deferred-commits", type=int, default=0, help="nightly: commits left")
+    s.add_argument("--deferred-to", default="", help="nightly: the head that was requested")
     s.add_argument(
         "--untested",
         type=int,
@@ -1207,12 +1357,19 @@ def main(argv: list[str] | None = None) -> int:
     pl.add_argument("--github-output", help="also append the values to this file")
     pl.add_argument("--shards-file", help="write one line per shard: index and --shard argument")
     pl.set_defaults(func=plan)
-    nb = sub.add_parser("nightly-base", help="the commit the nightly run of main compares with")
-    nb.add_argument("--runs", required=True, help="successful runs of the nightly workflow")
-    nb.add_argument("--input", default="", help="a commit or tag given by hand")
+    nb = sub.add_parser("nightly-base", help="the range of the nightly run of main")
+    nb.add_argument("--repo", required=True, help="OWNER/NAME, to read the nightly results")
+    nb.add_argument("--input-base", default="", help="a commit or tag given by hand")
+    nb.add_argument("--input-head", default="", help="a commit of main given by hand")
     nb.add_argument("--repo-dir", default=str(ROOT), help="the repository (default: this one)")
     nb.add_argument("--github-output", help="also append the values to this file")
     nb.set_defaults(func=nightly_base)
+    nh = sub.add_parser("nightly-head", help="the furthest commit within the nightly budget")
+    nh.add_argument("--base", required=True, help="the base commit of the run")
+    nh.add_argument("--diff", required=True, help="the diff of the run, rewritten")
+    nh.add_argument("--repo-dir", default=str(ROOT), help="the repository (default: this one)")
+    nh.add_argument("--github-output", help="also append the values to this file")
+    nh.set_defaults(func=nightly_head_command)
 
     fj = sub.add_parser("failed-jobs", help="ids of the shard jobs of a run that did not succeed")
     fj.add_argument("jobs", help="the jobs of the run (GitHub REST API)")

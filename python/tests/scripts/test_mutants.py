@@ -496,6 +496,7 @@ def test_nightly_plan_above_its_capacity_asks_to_split(
     err = capsys.readouterr().err
     assert "609 mutants need 17 shards of 38 mutants (60 minutes each)" in err
     assert "more than the 16 of the nightly budget (608 mutants, tests/mutants/budget.toml)" in err
+    assert "first commit after the covered range" in err
 
 
 def test_shard_plan_prefers_the_short_run() -> None:
@@ -648,6 +649,7 @@ def test_summary_writes_the_result_of_a_weekly_slice(tmp_path: Path) -> None:
         "commit": "abc1234",
         "coverage_complete": True,
         "untested": 0,
+        "deferred_commits": 0,
         "baseline_ok": True,
         "counts": {
             "caught": 1,
@@ -685,7 +687,7 @@ def test_nightly_plan_keeps_the_full_scaling(
     assert json.loads(capsys.readouterr().out)["shards"] == shards
     listed.write_text("".join(name(i) + "\n" for i in range(609)), encoding="utf-8")
     assert mt.main(["plan", "--kind", "nightly", "--list", str(listed)]) == 1
-    assert "Split the changes" in capsys.readouterr().err
+    assert "first commit after the covered range" in capsys.readouterr().err
 
 
 def test_summary_of_a_partial_run_says_what_was_not_tested(
@@ -1070,12 +1072,15 @@ def test_jobs_are_read_from_every_page(tmp_path: Path) -> None:
     assert sorted(mt.shard_jobs(path)) == [1]
 
 
-# ADR 0021, amendment of 2026-12-21: the base of the nightly run of main.
+# ADR 0021, amendment of 2026-12-21, after the security review of #513: the base of the nightly
+# run is the end of the covered chain (scripts/mutation_results.py), the one definition shared
+# with Prepare release and release.py.
+
+mr = mt.mr
 
 
 def git_repo(tmp_path: Path) -> tuple[Path, list[str]]:
-    """A repository with four commits; the second and the fourth change the core, the third is
-    tagged v0.1.0."""
+    """A repository with six commits c0..c5; c1, c3 and c5 change the core; c2 is tagged."""
     repo = tmp_path / "repo"
     (repo / "crates/fairmark-core/src").mkdir(parents=True)
 
@@ -1088,8 +1093,8 @@ def git_repo(tmp_path: Path) -> tuple[Path, list[str]]:
 
     git("init", "-q", "-b", "main")
     shas = []
-    for i, path in enumerate(["README.md", "crates/fairmark-core/src/a.rs", "README.md",
-                              "crates/fairmark-core/src/a.rs"]):  # fmt: skip
+    core = "crates/fairmark-core/src/a.rs"
+    for i, path in enumerate(["README.md", core, "README.md", core, "README.md", core]):
         (repo / path).write_text(f"{i}\n", encoding="utf-8")
         git("add", "-A")
         git("commit", "-q", "-m", f"c{i}")
@@ -1099,47 +1104,88 @@ def git_repo(tmp_path: Path) -> tuple[Path, list[str]]:
     return repo, shas
 
 
-def nightly_base(repo: Path, runs: Path, *extra: str) -> dict[str, str]:
-    out = repo / "out.txt"
-    out.write_text("", encoding="utf-8")
-    args = [
-        "nightly-base",
-        "--runs",
-        str(runs),
-        "--repo-dir",
-        str(repo),
-        "--github-output",
-        str(out),
-    ]
-    assert mt.main([*args, *extra]) == 0
-    return dict(line.split("=", 1) for line in out.read_text(encoding="utf-8").splitlines())
+def nightly(base: str, head: str, conclusion: str = "success", label: str = "nightly") -> Any:
+    data = {
+        "version": 1, "kind": "nightly", "base": base, "commit": head, "slice_label": label,
+        "files": [], "coverage_complete": True, "baseline_ok": True, "unexplained": [],
+    }  # fmt: skip
+    run = {"conclusion": conclusion, "html_url": "u", "head_sha": head}
+    return mr.NightlyRun(run, mr.when("2026-12-20T03:47:00Z"), data, "")
 
 
-def test_nightly_base_is_the_last_clean_run_then_the_tag_then_the_root(tmp_path: Path) -> None:
-    repo, shas = git_repo(tmp_path)
-    runs = tmp_path / "runs.json"
-    runs.write_text(
-        json.dumps({"workflow_runs": [{"head_sha": shas[1], "conclusion": "success"}]}), "utf-8"
-    )
-    assert nightly_base(repo, runs) == {"base": shas[1], "needed": "true"}
-    runs.write_text(json.dumps({"workflow_runs": []}), "utf-8")
-    assert nightly_base(repo, runs) == {"base": shas[2], "needed": "true"}  # the tag
-    assert nightly_base(repo, runs, "--input", "v0.1.0") == {"base": shas[2], "needed": "true"}
-    # No change of the core after the base: the run has nothing to mutate.
-    runs.write_text(
-        json.dumps({"workflow_runs": [{"head_sha": shas[3], "conclusion": "success"}]}), "utf-8"
-    )
-    assert nightly_base(repo, runs) == {"base": shas[3], "needed": "false"}
-    # A run that did not succeed is never a base.
-    runs.write_text(
-        json.dumps({"workflow_runs": [{"head_sha": shas[3], "conclusion": "failure"}]}), "utf-8"
-    )
-    assert nightly_base(repo, runs)["base"] == shas[2]
+def test_the_nightly_base_is_the_end_of_the_covered_chain(tmp_path: Path) -> None:
+    repo, c = git_repo(tmp_path)
+    values = mt.nightly_base_values(repo, [], "", "")
+    assert values == {
+        "base": c[2], "head": c[5], "label": "nightly", "needed": "true", "covered_to": c[2],
+    }  # fmt: skip
+    # A clean run c2..c3 extends the chain; the next base is its end.
+    assert mt.nightly_base_values(repo, [nightly(c[2], c[3])], "", "")["base"] == c[3]
+    # A failed run, or a run whose base is not in the chain, never moves the base.
+    assert mt.nightly_base_values(repo, [nightly(c[2], c[3], "failure")], "", "")["base"] == c[2]
+    assert mt.nightly_base_values(repo, [nightly(c[3], c[5])], "", "")["base"] == c[2]
+    # Nothing changed in the core after the end of the chain: nothing to run.
+    assert mt.nightly_base_values(repo, [nightly(c[2], c[5])], "", "")["needed"] == "false"
 
 
-def test_nightly_base_refuses_an_unknown_input(tmp_path: Path) -> None:
-    repo, _ = git_repo(tmp_path)
-    runs = tmp_path / "runs.json"
-    runs.write_text(json.dumps({"workflow_runs": []}), "utf-8")
-    args = ["nightly-base", "--runs", str(runs), "--repo-dir", str(repo), "--input", "nope"]
-    assert mt.main(args) == 1
+def test_a_manual_range_has_its_own_label_and_is_checked(tmp_path: Path) -> None:
+    repo, c = git_repo(tmp_path)
+    values = mt.nightly_base_values(repo, [], "v0.1.0", c[3])
+    assert (values["base"], values["head"]) == (c[2], c[3])
+    assert values["label"] == f"nightly manual {c[2][:7]}..{c[3][:7]}"
+    for base, head in (("--all", ""), ("nope", ""), (c[4], c[3])):
+        with pytest.raises(mt.NightlyBaseError):
+            mt.nightly_base_values(repo, [], base, head)
+
+
+@pytest.mark.parametrize(
+    ("counts", "capacity", "index"),
+    [
+        ([50, 120, 300, 700], 608, 2),
+        ([50, 120, 300, 600], 608, 3),
+        ([700, 800], 608, 0),  # the first commit alone does not fit: the plan says so
+        ([10], 608, 0),
+    ],
+)
+def test_the_nightly_head_is_the_furthest_commit_within_the_budget(
+    counts: list[int], capacity: int, index: int
+) -> None:
+    commits = [f"c{i}" for i in range(len(counts))]
+    calls: list[str] = []
+
+    def count(commit: str) -> int:
+        calls.append(commit)
+        return counts[commits.index(commit)]
+
+    assert mt.choose_head(commits, count, capacity) == (index, counts[index])
+    assert len(calls) <= 1 + len(commits).bit_length() + 1  # a binary search, not a scan
+
+
+def test_nightly_head_moves_the_checkout_and_declares_the_rest(tmp_path: Path) -> None:
+    repo, c = git_repo(tmp_path)
+    diff = repo / "core.diff"
+    sizes = {c[3]: 100, c[4]: 100, c[5]: 700}
+    values = mt.nightly_head(repo, c[2], 608, lambda commit: sizes[commit], diff)
+    assert values == {
+        "head": c[4], "requested": c[5], "deferred_commits": "1", "mutants": "100",
+        "files": "crates/fairmark-core/src/a.rs",
+    }  # fmt: skip
+    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True)
+    assert head.stdout.strip() == c[4]
+    assert "+3" in diff.read_text(encoding="utf-8")  # the diff c2..c4 (c3 wrote 3)
+    assert mt.nightly_head(repo, c[2], 608, lambda commit: 10, diff)["deferred_commits"] == "0"
+
+
+def test_summary_declares_the_commits_left_to_the_next_nightly_run(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run = write_run(tmp_path / "s0", [])
+    result = tmp_path / "result.json"
+    args = ["summary", str(run), "--allow-empty", "--json", str(result), "--kind", "nightly"]
+    args += ["--base", "a" * 40, "--commit", "b" * 40, "--deferred-commits", "3"]
+    assert mt.main([*args, "--deferred-to", "c" * 40]) == 0
+    out = capsys.readouterr().out
+    assert "### Coverage partial" in out
+    assert "3 later commits up to ccccccc are left to the next nightly run" in out
+    data = json.loads(result.read_text(encoding="utf-8"))
+    assert data["coverage_complete"] is True and data["deferred_commits"] == 3

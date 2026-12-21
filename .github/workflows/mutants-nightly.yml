@@ -3,24 +3,34 @@ name: Mutation testing nightly
 # Nightly mutation testing of main (ADR 0021, amendment of 2026-12-21). Mutation testing of a
 # pull request is advisory, so that the gate of a pull request stays within minutes; this run
 # enforces it after merge. Every night it tests the lines of crates/fairmark-core/src changed on
-# main since the base: the head of the last successful nightly run, or the last release tag when
-# there is none (scripts/mutants.py nightly-base). It uses the plan, the shards and the headroom
-# of a pull request (tests/mutants/budget.toml [pr], at most 16 shards).
+# main since the base: the end of the covered chain, that is the last commit up to which clean
+# nightly results cover the core contiguously from the last release tag (`covered_to` of
+# scripts/mutation_results.py, the one definition that Prepare release and release.py also use;
+# scripts/mutants.py nightly-base). It uses the plan and headroom of a pull request with the
+# budget [nightly] of tests/mutants/budget.toml (at most 16 shards); a range above it is cut to
+# the furthest commit that fits, and the later commits are declared and left to the next run.
 # A missed mutant not recorded as equivalent, or a run that did not test every mutant, fails the
-# run: a successful nightly run is a clean one, and the next starts at its head, so clean runs
-# cover main without a gap. Missed mutants open or update the issue "Mutation survivors on main"
-# (one section, replaced by each nightly run and removed by a clean one): they are fixed at once,
-# in the next change (maintainer rule of 2026-12-20). Other failures (plan, tool, runner) open
-# the issue "Nightly mutation testing report". `scripts/release.py ready` reads the results.
+# run, and its result is not clean: the chain does not move, and the next run tests the same
+# range again, with the new lines. By hand (workflow_dispatch), `base` and `head` test another
+# range (a catch-up in contiguous intervals within the budget); such a run has a section of its
+# own in "Mutation survivors on main" and extends the chain only when it is contiguous with it.
+# Missed mutants open or update that issue (the section "nightly" is replaced by each scheduled
+# run and removed by a clean one): they are fixed at once, in the next change (maintainer rule
+# of 2026-12-20). Other failures (plan, tool, runner) open the issue "Nightly mutation testing
+# report". `scripts/release.py ready` reads the results.
 # The weekly slices (mutants.yml) are unchanged. Rules: docs/en/project/mutation-testing.md.
-run-name: Mutation testing nightly${{ inputs.base != '' && format(' · since {0}', inputs.base) || '' }}
+run-name: Mutation testing nightly${{ (inputs.base != '' || inputs.head != '') && format(' · {0}..{1}', inputs.base, inputs.head) || '' }}
 on:
   schedule:
     - cron: "47 3 * * *"   # every night 03:47 UTC, after the weekly slice of Sunday (01:41)
   workflow_dispatch:
     inputs:
       base:
-        description: "Commit or tag to compare with; empty for the head of the last successful nightly run (or the last release tag)"
+        description: "Commit or tag to compare with; empty for the end of the covered chain"
+        type: string
+        default: ""
+      head:
+        description: "Commit of main to test up to (a catch-up in contiguous intervals); empty for the head of main"
         type: string
         default: ""
 
@@ -34,30 +44,33 @@ concurrency:
 
 jobs:
   base:
-    name: Base of the nightly run
+    name: Range of the nightly run
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       contents: read
-      actions: read  # the last successful run of this workflow
+      actions: read  # the runs of this workflow and their result artifacts
     outputs:
       base: ${{ steps.base.outputs.base }}
+      head: ${{ steps.base.outputs.head }}
+      label: ${{ steps.base.outputs.label }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
           fetch-depth: 0   # tags and history, to resolve the base
+      # The end of the covered chain (scripts/mutation_results.py), or the range given by hand,
+      # verified: the head on main, the base before it.
       - id: base
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           INPUT_BASE: ${{ inputs.base }}
+          INPUT_HEAD: ${{ inputs.head }}
         run: |
-          gh api "repos/$REPO/actions/workflows/mutants-nightly.yml/runs?branch=main&status=success&per_page=1" \
-            > runs.json
-          python3 scripts/mutants.py nightly-base --runs runs.json ${INPUT_BASE:+--input "$INPUT_BASE"} \
-            --github-output "$GITHUB_OUTPUT"
+          python3 scripts/mutants.py nightly-base --repo "$REPO" --input-base "$INPUT_BASE" \
+            --input-head "$INPUT_HEAD" --github-output "$GITHUB_OUTPUT"
 
   run:
     name: Mutation testing · nightly
@@ -70,6 +83,8 @@ jobs:
     with:
       kind: nightly
       base-ref: ${{ needs.base.outputs.base }}
+      head-ref: ${{ needs.base.outputs.head }}
+      label: ${{ needs.base.outputs.label }}
 
   report:
     name: Open, update or close the nightly mutation testing issues
