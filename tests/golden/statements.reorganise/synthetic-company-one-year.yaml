@@ -1,0 +1,157 @@
+# Hand derivation (SPEC-0005 Appendices A and B, default destinations; amounts in currency units).
+# Balance sheet 2025:
+#   operating fixed assets = B.I 65000 + B.II 1310000 = 1375000 (B.III 50000 non_operating)
+#   operating working capital = C.I 455000 + C.II 805000 + D 18000
+#     - (payables 1440000 - financial debt 760000 - shareholder loans 0) - E 30000 = 568000
+#   operating provisions = B 52000 + C 226000 = 278000
+#   invested capital = 1375000 + 568000 - 278000 = 1665000
+#   total funds invested = 1665000 + 50000 = 1715000
+#   net financial position = 760000 - C.IV 240000 - C.III 20000 = 500000
+#   total sources = equity 1215000 + 500000 = 1715000
+# Income statement 2025:
+#   value of production = 3200000 + 20000 + 0 + 30000 = 3250000
+#   external costs = B6 1400000 + B7 620000 + B8 90000 + B11 -15000 + B14 22000 = 2117000
+#   value added = 3250000 - 2117000 = 1133000; EBITDA = 1133000 - B9 700000 = 433000
+#   depreciation and amortisation = B10 a, b 135000 (B10 c 0, operating by default)
+#   other charges below EBITDA = B12 8000 + B13 0 + B10 d 5000 (operating by default) = 13000
+#   operating profit = 433000 - 135000 - 13000 + 0 = 285000 = A - B
+#   investing result = C15 0 + C16 2000 + D 0 = 2000; before financing and taxes 287000
+#   financing result = C17-bis 0 - C17 45000 = -45000; profit before tax 242000
+#   net income = 242000 - 77000 = 165000 = item 21
+method: statements.reorganise
+description: 'AC14 (R12, R16), synthetic part: one statutory year (ordinary layout) with a balance sheet and an
+  income statement by nature, every total given and reconciled; the reorganised balance sheet and income statement
+  match the reference and the hand derivation at the top of the file'
+source: 'Synthetic company, every number invented for this file; not taken from any publication. Not yet built on
+  the structure of the Italian textbook of I8: that textbook has not been read, so no edition or page is cited and
+  T34 stays open for it. Expected values from scripts/reference_statements.py (with_changes; Python decimal, 50
+  digits, local context), written from R23 and R37 to R41 of amendment I, run on the equivalent v2 input (years
+  oldest first, each adjustment with its amounts per year), and the hand derivation at the top of the file.'
+input:
+  years:
+  - label: '2025'
+    date: '2025-12-31'
+    statutory:
+      layout: ordinary
+      balance_sheet:
+        subscribed_capital_unpaid: '0'
+        intangible_assets:
+          total: '65000'
+          gross: '150000'
+          accumulated: '85000'
+        tangible_assets:
+          total: '1310000'
+          gross: '2180000'
+          accumulated: '870000'
+        financial_fixed_assets: '50000'
+        fixed_assets: '1425000'
+        inventories: '455000'
+        receivables:
+          total: '805000'
+          beyond_one_year: '0'
+          trade: '730000'
+        current_financial_assets: '20000'
+        cash: '240000'
+        current_assets: '1520000'
+        prepayments_and_accrued_income:
+          total: '18000'
+        total_assets: '2963000'
+        equity:
+          total: '1215000'
+          share_capital: '300000'
+          share_premium: '0'
+          revaluation_reserves: '0'
+          legal_reserve: '67000'
+          statutory_reserves: '0'
+          other_reserves: '410000'
+          cash_flow_hedge_reserve: '0'
+          retained_earnings: '273000'
+          profit_or_loss_for_the_year: '165000'
+          negative_reserve_for_own_shares: '0'
+        provisions:
+          total: '52000'
+        employee_severance_indemnity:
+          total: '226000'
+        payables:
+          total: '1440000'
+          beyond_one_year: '500000'
+          financial_debt:
+            total: '760000'
+            beyond_one_year: '500000'
+          shareholder_loans:
+            total: '0'
+          trade: '575000'
+        accruals_and_deferred_income:
+          total: '30000'
+        total_liabilities_and_equity: '2963000'
+      income_statement:
+        revenue: '3200000'
+        change_in_product_inventories: '20000'
+        own_work_capitalised: '0'
+        other_revenue_and_income: '30000'
+        value_of_production: '3250000'
+        purchases: '1400000'
+        services: '620000'
+        use_of_third_party_assets: '90000'
+        personnel_costs: '700000'
+        depreciation_and_write_downs:
+          total: '140000'
+          depreciation_and_amortisation: '135000'
+          write_downs_of_fixed_assets: '0'
+          write_downs_of_receivables: '5000'
+        change_in_raw_material_inventories: '-15000'
+        provisions_for_risks: '8000'
+        other_provisions: '0'
+        other_operating_expenses: '22000'
+        costs_of_production: '2965000'
+        difference_between_value_and_costs_of_production: '285000'
+        income_from_equity_investments: '0'
+        other_financial_income: '2000'
+        interest_and_other_financial_charges: '45000'
+        exchange_gains_and_losses: '0'
+        financial_income_and_charges: '-43000'
+        revaluations_of_financial_assets: '0'
+        write_downs_of_financial_assets: '0'
+        value_adjustments_of_financial_assets: '0'
+        profit_before_tax: '242000'
+        income_taxes: '77000'
+        profit_or_loss_for_the_year: '165000'
+  treatments:
+    financial_fixed_assets: non_operating
+    shareholder_loans: financial_debt
+expect:
+  /years/0/balance_sheet/operating/operating_fixed_assets: '1375000'
+  /years/0/balance_sheet/operating/operating_working_capital: '568000'
+  /years/0/balance_sheet/operating/operating_provisions: '278000'
+  /years/0/balance_sheet/operating/invested_capital: '1665000'
+  /years/0/balance_sheet/non_operating_assets_total: '50000'
+  /years/0/balance_sheet/total_funds_invested: '1715000'
+  /years/0/balance_sheet/sources/equity: '1215000'
+  /years/0/balance_sheet/sources/quasi_equity_items_total: '0'
+  /years/0/balance_sheet/sources/net_financial_position/total: '500000'
+  /years/0/balance_sheet/sources/debt_like_items_total: '0'
+  /years/0/balance_sheet/sources/total_sources: '1715000'
+  /years/0/form: statutory
+  /years/0/income_statement/revenue: '3200000'
+  /years/0/income_statement/value_of_production: '3250000'
+  /years/0/income_statement/purchases: '1400000'
+  /years/0/income_statement/materials_consumed: '1385000'
+  /years/0/income_statement/external_costs: '2117000'
+  /years/0/income_statement/value_added: '1133000'
+  /years/0/income_statement/personnel_costs: '700000'
+  /years/0/income_statement/ebitda: '433000'
+  /years/0/income_statement/depreciation_and_amortisation: '135000'
+  /years/0/income_statement/other_charges_below_ebitda: '13000'
+  /years/0/income_statement/income_from_operating_investments: '0'
+  /years/0/income_statement/operating_profit: '285000'
+  /years/0/income_statement/investing_result: '2000'
+  /years/0/income_statement/profit_before_financing_and_taxes: '287000'
+  /years/0/income_statement/non_recurring_result: '0'
+  /years/0/income_statement/financing_result: '-45000'
+  /years/0/income_statement/interest_and_other_financial_charges: '45000'
+  /years/0/income_statement/profit_before_tax: '242000'
+  /years/0/income_statement/income_taxes: '77000'
+  /years/0/income_statement/net_income: '165000'
+tolerance: '0'
+expect_counts:
+  /changes: '0'
