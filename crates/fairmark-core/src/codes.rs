@@ -516,7 +516,13 @@ pub const CATALOGUE: &[CodeEntry] = &[
             zero are counted (item A, and lines D and E presented within C.II or D; the message \
             names them, while with every item given the difference is `FM-E012`), an adjustment \
             (or the interest cost of the employee severance indemnity) exceeds what remains in \
-            its source, or the current part of a lease liability exceeds the liability; the \
+            its source, an `intercompany_financing` entry exceeds what remains of the line of \
+            payables to group companies it names, a non-recurring part of C17-bis has the \
+            opposite sign or a larger size than what remains of C17-bis or exceeds what remains \
+            of the exchange gains or losses, exchange gains less exchange losses differ from \
+            C17-bis or a part derived from them is negative, a non-operating part of C.III \
+            exceeds C.III less the hedging derivative assets within it, or the current part of \
+            a lease liability exceeds the liability; the \
             message names both sides by the JSON pointers of the items read and gives both \
             amounts and the difference. The comparison is exact, with no tolerance, and uses \
             only items given (a part presented within C.II or D counts as given): a relation \

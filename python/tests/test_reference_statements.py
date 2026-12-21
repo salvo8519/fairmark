@@ -655,3 +655,154 @@ def test_the_random_calls_reach_every_outcome() -> None:
         "interest cost not_checked",
     }
     assert expected <= outcomes, outcomes
+
+
+# ---------------------------------------------------------------- amendment H (R25 to R36)
+H_RNG = random.Random(20261219)
+
+
+def with_amendment_h(inp: dict[str, Any]) -> dict[str, Any]:
+    """`inp` with the inputs of amendment H added from their own generator, so that `call()`
+    and the base of the regression test of R34 stay as they are: lines of payables to group
+    companies and intercompany financing, hedging derivative assets within C.III, the exchange
+    gains and losses of C17-bis and signed parts of it, and the ESMA view."""
+    out = copy.deepcopy(inp)
+    n = len(out["years"])
+    for y in out["years"]:
+        st = y.get("statutory")
+        if st is None:
+            continue
+        bs, inc = st["balance_sheet"], st["income_statement"]
+        pay = bs.get("payables")
+        if isinstance(pay, dict) and "total" in pay and H_RNG.random() < 0.7:
+            rest = int(pay["total"]) - int(pay.get("financial_debt", {}).get("total", 0))
+            line = H_RNG.choice(["to_subsidiaries", "to_associates", "to_parents"])
+            pay[line] = str(H_RNG.randrange(0, max(rest, 1)))
+        if "current_financial_assets" in bs and H_RNG.random() < 0.5:
+            bs["hedging_derivative_assets_within_current_financial_assets"] = str(
+                int(bs["current_financial_assets"]) * H_RNG.randrange(0, 40) // 100
+            )
+        net = inc.get("exchange_gains_and_losses")
+        if net is not None and H_RNG.random() < 0.6:
+            losses = H_RNG.randrange(0, 5_000)
+            inc["exchange_gains"] = str(int(net) + losses + H_RNG.choice([0, 0, 0, 1]))
+            if H_RNG.random() < 0.7:
+                inc["exchange_losses"] = str(losses)
+    if H_RNG.random() < 0.4:
+        # A company with none of the items whose ESMA placement is not verified (R30), so that
+        # the ESMA view and its reconciliation are computed.
+        for y in out["years"]:
+            bs = (y.get("statutory") or {}).get("balance_sheet") or {}
+            loans = (bs.get("payables") or {}).get("shareholder_loans")
+            if isinstance(loans, dict) and "total" in loans:
+                amount = int(loans["total"])
+                bs["payables"]["total"] = str(int(bs["payables"]["total"]) - amount)
+                if "total" in bs.get("equity", {}):
+                    bs["equity"]["total"] = str(int(bs["equity"]["total"]) + amount)
+                bs["payables"]["shareholder_loans"] = {"total": "0", "beyond_one_year": "0"}
+                (y.get("treatment_overrides") or {}).pop("shareholder_loans", None)
+            if "of_which_derivative_liabilities" in bs.get("provisions", {}):
+                bs["provisions"]["of_which_derivative_liabilities"] = "0"
+        out["adjustments"] = [
+            a
+            for a in out["adjustments"]
+            if a["kind"] not in ("accrued_interest", "tax_instalments")
+        ]
+    for k, counterparty in enumerate(["parents", "subsidiaries"]):
+        if H_RNG.random() < 0.6:
+            out["adjustments"].append(
+                {
+                    "kind": "intercompany_financing",
+                    "label": f"group loan {k}",
+                    "reason": "test",
+                    "counterparty": counterparty,
+                    "maturity": H_RNG.choice(["within_one_year", "beyond_one_year"]),
+                    "amounts": [
+                        None
+                        if H_RNG.random() < 0.3 or "reclassified" in y
+                        else str(H_RNG.randrange(0, 50_000))
+                        for y in out["years"]
+                    ],
+                }
+            )
+    if H_RNG.random() < 0.7:
+        out["adjustments"].append(
+            {
+                "kind": "non_recurring",
+                "label": "exchange part",
+                "reason": "test",
+                "aggregate": "exchange_gains_and_losses",
+                "amounts": [
+                    None if "reclassified" in y else str(H_RNG.randrange(-3_000, 3_000))
+                    for y in out["years"]
+                ][:n],
+            }
+        )
+    if H_RNG.random() < 0.8:
+        out["net_financial_position_views"] = ["esma"]
+        # R30 as amended on 2026-12-19: placements declared by the analyst, some left out.
+        placements = {}
+        for item, values in ref.PLACEMENTS.items():
+            if H_RNG.random() < 0.7:
+                placements[item] = H_RNG.choice(values)
+        if placements:
+            out["esma_placements"] = placements
+    return out
+
+
+@pytest.mark.parametrize("seed", range(400))
+def test_amendment_h_matches_the_reference(seed: int) -> None:
+    RNG.seed(20261108 + seed)
+    H_RNG.seed(20261219 + seed)
+    inp = with_amendment_h(call())
+    sent, pointers = version_3(inp)
+    try:
+        expected = ref.reorganise(copy.deepcopy(inp))
+    except ref.RefError as e:
+        with pytest.raises(fm.FairmarkError) as err:
+            fm.run("statements.reorganise", sent)
+        assert err.value.code == e.code, (e.detail, err.value)
+        return
+    expected["years"] = [renamed(y, pointers[i]) for i, y in enumerate(expected["years"])]
+    got = engine_view(fm.run_json("statements.reorganise", sent))
+    expected["defaults_applied"].sort(key=lambda d: gs.input_order_key(INPUT_SCHEMA, d[0]))
+    the_way_of_the_reference(got, expected)
+    assert normalise(got) == normalise(expected)
+
+
+def test_the_amendment_h_calls_reach_every_outcome() -> None:
+    """The generator of amendment H is not degenerate."""
+    outcomes = set()
+    for seed in range(400):
+        RNG.seed(20261108 + seed)
+        H_RNG.seed(20261219 + seed)
+        inp = with_amendment_h(call())
+        try:
+            r = ref.reorganise(copy.deepcopy(inp))
+        except ref.RefError as e:
+            outcomes.add(e.code)
+            continue
+        for y in r["years"]:
+            for rel in (
+                "intercompany_financing_within_group_payables",
+                "exchange_gains_and_losses_of_which",
+            ):
+                if rel in y["checks"]:
+                    outcomes.add(f"{rel} {y['checks'][rel]}")
+            esma = y["balance_sheet"]["sources"]["net_financial_position"].get("esma_view")
+            if esma is not None and esma["reconciliation"] is not None:
+                outcomes.add("esma reconciled")
+            for e in y["not_computed"]["balance_sheet"]:
+                if "esma_view" in e["output"] and any(
+                    p.startswith("/esma_placements/") for p in e["missing"]
+                ):
+                    outcomes.add("esma placement required")
+    expected = {
+        "FM-E026",
+        "intercompany_financing_within_group_payables reconciled",
+        "exchange_gains_and_losses_of_which reconciled",
+        "exchange_gains_and_losses_of_which not_checked",
+        "esma reconciled",
+        "esma placement required",
+    }
+    assert expected <= outcomes, outcomes

@@ -294,6 +294,80 @@ documentation. P2, approved on 2026-11-09 as proposed, adds the output
 `income_from_operating_investments` and the optional `interest_cost` of `debt_like_provision`
 (an additive input change of version 1); task T27c.
 
+## Amendment H of 2026-12-19 (H1 to H3; issues #245, #251, #267)
+Approved by the maintainer on 2026-12-19 (spec.md, History and R25 to R36). One pull request on
+branch `feat/245-statements-amendments`, body `Closes #245`, `Closes #251`, `Closes #267`; tier
+**Substantial** (contracts change: input and output schemas; no computed value of an existing
+input changes, R34). Commit scopes, all existing in `scripts/conventions.py`: `statements` for
+the method, `scripts` for the snapshot script, `schemas` for the regenerated snapshots, `specs`
+for the spec.
+
+### Design
+- **Where the code goes.** No new module. `statements/input.rs`: the four "of which" lines of
+  payables (R25), the variant `Adjustment::IntercompanyFinancing` with `Counterparty` (four
+  values) and the existing `Maturity` (R26), `exchange_gains` and `exchange_losses` (R35),
+  `hedging_derivative_assets_within_current_financial_assets` (R36), the root
+  `net_financial_position_views` with an enumeration `NetFinancialPositionView` (one value,
+  `esma`; R29); the doc comment of `amount` of the `non_recurring` kind states the signed rule
+  (R28). `statements/validate.rs`: signs, `missing`, `enum`, `duplicate`. `statements/checks.rs`:
+  the new relations, each listed only for a year that uses its input (R26, R35, R36, R34).
+  `statements/balance_sheet.rs`: the intercompany move (source `PayablesRemainder` and the named
+  line, destination gross debt), the hedging component of the composition, and the ESMA view.
+  `statements/income_statement.rs`: the signed C17-bis rule and the parts of R35, in the existing
+  loop of `adjustments` (what remains, checks), not beside it.
+- **ESMA view in one place.** A new file `statements/esma.rs` builds `esma_view` from the
+  components the balance sheet already computes (one internal tag per component naming its
+  Appendix D line, set where the component is created), so the functional and ESMA views read
+  the same amounts and cannot drift. It holds the constant table of Appendix D and the table of
+  unverified placements (R30): an item in that table is never placed; the lines it could enter
+  and the reconciliation are `not_applicable` for a year where it is not zero. Verifying a
+  placement (T44) moves one row from the second table to the first; no other code changes.
+- **Reconciliation.** The shape of the income statement reconciliations (R19) is reused; the
+  identity `start` + Σ `lines` = `end` is an internal invariant, `FM-E012`.
+- **Output.** `esma_view` is an `Option` skipped when not requested (R29, absent, not null);
+  `NetFinancialPositionBlock` gains it. `not_separable` is a fixed list of two entries.
+- **Reuse.** `Partial` for best effort line by line; `crate::num` add and sub; `Explain`; the
+  `CustomRefusal` texts for the new refusals; no new error code.
+
+### Schema changes
+Additive, version 3 kept (R34): new optional input fields and one new member of the tagged
+`oneOf` of `Adjustment`; new optional output field `esma_view`; new composition component and
+destination value. `schemas/statements.reorganise/v3.json` and `v3.output.json` regenerated in
+place; `schemas/index.json` keeps `current` 3 with new hashes. Prerequisite: the fix of
+`scripts/schema_snapshots.py` (T43), without which the check reports the new `oneOf` member as
+breaking.
+
+### Test strategy
+- **Reference first.** `scripts/reference_statements.py` is extended by the `test-engineer` from
+  R25 to R36 and Appendix D, without reading the Rust code, before any engine change (T46).
+- **Golden cases** (new files only; no file on `origin/main` is edited): AC15, AC16, AC18,
+  AC19, AC25 (T47); AC20 to AC22, AC26 (T48). Golden cases that would need a placement of Open
+  question 6 assert `not_applicable` with its reason while it is unverified (R30). If T44
+  verifies a placement before these files reach main, they are written with the values; after
+  that, a change needs the maintainer's approval of a golden change (AGENTS.md).
+- **Existing results unchanged (R34, AC17, AC24).** A test runs every golden case of the method
+  on `origin/main` and every seeded call of `python/tests/test_reference_statements.py` without
+  the new inputs, and compares value, checks, `not_computed`, defaults and warnings with the
+  base. Only two lines of `explain.conventions` may differ (R27, R28).
+- **Properties** (Rust, `proptest`): AC17 (intercompany move), AC23 (ESMA identities, functional
+  block identical with and without `esma` and with and without the hedging input).
+
+### Review tier and audit
+Substantial: one `code-reviewer` pass on the whole branch. The `numerical-auditor` is **not**
+run: no computed value of an existing input can change (R34), which T49 tests directly. If that
+test finds any difference for an existing input, work stops and the change goes through the
+numerical-change path (its own approval, version bump, audit). The new values are verified by
+the independent reference (T46) and are covered by the next scheduled audit of `main`.
+
+### Risks
+- **Unverified ESMA placements (Open question 6).** Mitigated by R30: no value depends on them,
+  and the cases say so. T44 may close them during the pull request.
+- **No published ESMA example yet (Open question 9).** The golden cases rest on the reference
+  script and the hand figures of the spec; T45 adds the published case when the maintainer
+  names it, without blocking the merge.
+- **Snapshot script.** The fix must keep every other `oneOf` comparison as strict as today; its
+  test covers an untagged `oneOf` (unchanged) and a tagged one (member added, removed, retagged).
+
 ## Decisions on the plan (maintainer, 2026-11-08)
 1. Mapping defaults of Appendix A are listed in `meta.defaults_applied` with pointer,
    destination and reason, besides `assignments` and conventions (R8 clarified).

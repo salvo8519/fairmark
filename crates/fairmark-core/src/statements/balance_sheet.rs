@@ -11,12 +11,13 @@ use std::collections::BTreeMap;
 use rust_decimal::Decimal;
 
 use super::checks::{self, Checks, Side};
+use super::esma::{self, Item, Line as EsmaLine, Reconciling};
 use super::input::{
-    Adjustment, DerivativeLiabilitiesDestination as Deriv, Equity,
-    FinancialFixedAssetsDestination as Ffa, FinancialFixedAssetsOverride, Maturing, Maturity,
-    NetFixedAsset, NonOperatingSource, ProvisionSource, ReorganiseInput,
-    ShareholderLoansDestination as Sl, ShareholderLoansOverride, StatutoryBalanceSheet,
-    TAKEN_AS_ZERO,
+    Adjustment, Counterparty, DerivativeLiabilitiesDestination as Deriv, Equity,
+    FinancialFixedAssetsDestination as Ffa, FinancialFixedAssetsOverride,
+    IntercompanyFinancingAdjustment, Maturing, Maturity, NetFixedAsset, NonOperatingSource,
+    Payables, ProvisionSource, ReorganiseInput, ShareholderLoansDestination as Sl,
+    ShareholderLoansOverride, StatutoryBalanceSheet, TAKEN_AS_ZERO,
 };
 use super::partial::{total, Partial, Sign};
 use super::{
@@ -270,6 +271,9 @@ struct LeaseMove {
 /// Reads the statutory amounts with the pointers that name them when they are missing (R6).
 struct Reader {
     base: String,
+    /// Hedging derivative assets within C.III are given (R36): what remains of C.III for the
+    /// adjustments is C.III less them, and an error says so.
+    hedging: bool,
 }
 
 impl Reader {
@@ -410,7 +414,12 @@ pub(crate) fn statutory(
     let is = st.income_statement.clone().unwrap_or_default();
     let base = format!("/years/{i}/statutory/balance_sheet");
     let is_base = format!("/years/{i}/statutory/income_statement");
-    let r = Reader { base: base.clone() };
+    let r = Reader {
+        base: base.clone(),
+        hedging: bs
+            .hedging_derivative_assets_within_current_financial_assets
+            .is_some(),
+    };
     let mut checks = Checks::new(year);
     checks::balance_sheet(&mut checks, &bs, &is, &base, &is_base)?;
     checks::income_statement(&mut checks, &is, &is_base)?;
@@ -444,6 +453,15 @@ pub(crate) fn statutory(
         Some(n) => Partial::of(n.total, || r.p("receivables/total")),
     };
     let c3 = r.leaf(bs.current_financial_assets, "current_financial_assets");
+    // R36: the hedging derivative assets within C.III are their own component of the net
+    // financial position; what remains of C.III for the adjustments excludes them.
+    let hedging = bs
+        .hedging_derivative_assets_within_current_financial_assets
+        .map(Partial::Known);
+    let c3_rest = match &hedging {
+        Some(h) => Partial::sum(&[(Plus, &c3), (Minus, h)])?,
+        None => c3.clone(),
+    };
     let c4 = r.leaf(bs.cash, "cash");
     let d_sep = r.separate(
         r.node(
@@ -848,7 +866,7 @@ pub(crate) fn statutory(
         (Source::IntangibleAssets, b1.clone()),
         (Source::TangibleAssets, b2.clone()),
         (Source::Receivables, c2_op.clone()),
-        (Source::CurrentFinancialAssets, c3.clone()),
+        (Source::CurrentFinancialAssets, c3_rest),
         (Source::Cash, c4.clone()),
         (
             Source::Accruals,
@@ -873,7 +891,31 @@ pub(crate) fn statutory(
     let mut moved = Vec::new();
     let mut applied = Vec::new();
     let mut leases: Vec<LeaseMove> = Vec::new();
+    let mut group = GroupLines::default();
     for (k, adj) in input.adjustments_of(i) {
+        if let Adjustment::IntercompanyFinancing(a) = adj {
+            let took = intercompany(
+                &mut remaining,
+                &checks,
+                &mut group,
+                (k, adj, a),
+                pay.as_deref(),
+                &r,
+                year,
+                ex,
+                notes,
+                &mut applied,
+            )?;
+            moved.push(Moved {
+                index: k,
+                kind: adj.kind(),
+                label: adj.label().to_owned(),
+                amount: took,
+                maturity: Some(a.maturity),
+                current: None,
+            });
+            continue;
+        }
         if let Adjustment::Lease(la) = adj {
             // R21, balance sheet side: the prepayment leaves assets D (the separate line when
             // given, otherwise the part presented within C.II, which also leaves C.II); the
@@ -1047,6 +1089,7 @@ pub(crate) fn statutory(
             current: None,
         });
     }
+    group.record(&mut checks);
     let rem = |s: Source| remaining[&s].clone();
     let of_kind = |kind: &str| -> Vec<&Moved> { moved.iter().filter(|m| m.kind == kind).collect() };
     let op_cash = Partial::plus_all(of_kind("operating_cash").iter().map(|m| &m.amount))?;
@@ -1233,6 +1276,7 @@ pub(crate) fn statutory(
         r.p("payables/financial_debt"),
         &fd,
         &fd_beyond,
+        EsmaLine::FinancialDebt,
     )?);
     let sl_beyond = if sl.is_known() {
         Partial::of(sl_node.and_then(|n| n.beyond_one_year), || {
@@ -1251,6 +1295,7 @@ pub(crate) fn statutory(
             r.p("payables/shareholder_loans"),
             &s.amount,
             &beyond,
+            EsmaLine::Declared(Item::ShareholderLoans),
         )?);
     }
     let cash_terms = [(Plus, "C.IV", &c4), (Minus, "operating cash", &op_cash)];
@@ -1259,6 +1304,7 @@ pub(crate) fn statutory(
         "Cash (C.IV)",
         r.p("cash"),
         &cash_nfp.negated()?,
+        EsmaLine::Cash,
     ));
     let mut other: Vec<(String, Partial)> = Vec::new();
     let neg_c3 = rem(Source::CurrentFinancialAssets).negated()?;
@@ -1267,14 +1313,34 @@ pub(crate) fn statutory(
         "Current financial assets (C.III)",
         r.p("current_financial_assets"),
         &neg_c3,
+        EsmaLine::OtherCurrentFinancialAssets,
     ));
+    if let Some(h) = &hedging {
+        // R36: their own current component (D3); the total is the same as without the input.
+        const LABEL: &str = "Hedging derivative assets within C.III";
+        let neg = h.negated()?;
+        other.push((LABEL.into(), neg.clone()));
+        comps.push(Component::current(
+            LABEL,
+            r.p(checks::HEDGING),
+            &neg,
+            EsmaLine::Outside(Reconciling::HedgingDerivativeAssets),
+        ));
+    }
     for m in of_kind("financial_receivable") {
         let neg = m.amount.negated()?;
         other.push((m.label.clone(), neg.clone()));
         let at = format!("/adjustments/{}", m.index);
         comps.push(match m.maturity {
-            Some(Maturity::WithinOneYear) => Component::current(&m.label, at, &neg),
-            _ => Component::non_current(&m.label, at, &neg),
+            Some(Maturity::WithinOneYear) => {
+                Component::current(&m.label, at, &neg, EsmaLine::OtherCurrentFinancialAssets)
+            }
+            _ => Component::non_current(
+                &m.label,
+                at,
+                &neg,
+                EsmaLine::Outside(Reconciling::FinancialReceivable),
+            ),
         });
     }
     for s in ffa
@@ -1287,6 +1353,7 @@ pub(crate) fn statutory(
             &s.label,
             r.p("financial_fixed_assets"),
             &neg,
+            EsmaLine::Outside(Reconciling::FinancialFixedAssets),
         ));
     }
     for s in dshares
@@ -1298,6 +1365,7 @@ pub(crate) fn statutory(
             &s.label,
             r.p("provisions/of_which_derivative_liabilities"),
             &s.amount,
+            EsmaLine::Declared(Item::DerivativeLiabilities),
         ));
     }
     for m in &moved {
@@ -1305,11 +1373,32 @@ pub(crate) fn statutory(
         match m.kind {
             "accrued_interest" => {
                 other.push((m.label.clone(), m.amount.clone()));
-                comps.push(Component::current(&m.label, at, &m.amount));
+                comps.push(Component::current(
+                    &m.label,
+                    at,
+                    &m.amount,
+                    EsmaLine::Declared(Item::AccruedInterest),
+                ));
             }
             "non_current_trade_payables" => {
                 other.push((m.label.clone(), m.amount.clone()));
-                comps.push(Component::non_current(&m.label, at, &m.amount));
+                comps.push(Component::non_current(
+                    &m.label,
+                    at,
+                    &m.amount,
+                    EsmaLine::NonCurrentTradePayables,
+                ));
+            }
+            "intercompany_financing" => {
+                // R26, R27: gross debt with its maturity, sourced at the amount of the entry.
+                let at = format!("{at}/amount");
+                let line = EsmaLine::Declared(Item::IntercompanyFinancing);
+                comps.push(match m.maturity {
+                    Some(Maturity::WithinOneYear) => {
+                        Component::current(&m.label, at, &m.amount, line)
+                    }
+                    _ => Component::non_current(&m.label, at, &m.amount, line),
+                });
             }
             "lease" => {
                 // R21, P3: the lease liability, gross debt with its current part
@@ -1321,6 +1410,7 @@ pub(crate) fn statutory(
                     amount: m.amount.clone(),
                     non_current: Partial::sum(&[(Plus, &m.amount), (Minus, &current)])?,
                     current,
+                    esma: EsmaLine::FinancialDebt,
                 });
             }
             _ => {}
@@ -1335,7 +1425,7 @@ pub(crate) fn statutory(
     gross_terms.extend(
         moved
             .iter()
-            .filter(|m| m.kind == "lease")
+            .filter(|m| matches!(m.kind, "lease" | "intercompany_financing"))
             .map(|m| (Plus, m.label.as_str(), &m.amount)),
     );
     let gross = total(ex, &format!("Gross debt ({year})"), &gross_terms)?;
@@ -1605,6 +1695,30 @@ pub(crate) fn statutory(
         )?,
     };
 
+    let esma_lines = esma::statutory(
+        input,
+        i,
+        year,
+        &esma::Statutory {
+            components: &comps,
+            operating_cash: of_kind("operating_cash")
+                .into_iter()
+                .map(|m| (m.index, m.label.as_str(), &m.amount))
+                .collect(),
+            tax_instalments: of_kind("tax_instalments")
+                .into_iter()
+                .map(|m| (m.index, m.label.as_str(), &m.amount, m.maturity))
+                .collect(),
+            shareholder_loans: &sl,
+            shareholder_loans_beyond: &sl_beyond,
+            balance_sheet: (base.clone(), st.balance_sheet.is_some()),
+            current_financial_assets_given: bs.current_financial_assets.is_some(),
+            hedging_given: hedging.is_some(),
+        },
+        &nfp_total,
+        &mut permits,
+        ex,
+    )?;
     let mut out = Outputs::new(permits);
     let bsb = "balance_sheet";
     let cncb = "current_non_current";
@@ -1643,6 +1757,7 @@ pub(crate) fn statutory(
                     composition,
                     &nfp_total,
                 ),
+                esma_view: esma_lines.and_then(|l| l.output(&mut out)),
             },
             debt_like_items: out.list(bsb, "sources/debt_like_items", dl, &dl_total),
             debt_like_items_total: out.amount(bsb, "sources/debt_like_items_total", &dl_total),
@@ -1713,40 +1828,50 @@ fn identity_error(
     )))
 }
 
-/// A component of the net financial position: its signed amount and maturities.
-struct Component {
-    label: String,
-    source: String,
-    amount: Partial,
-    current: Partial,
-    non_current: Partial,
+/// A component of the net financial position: its signed amount and maturities, and the line
+/// of the ESMA table it enters (Appendix D), set here so that both views read one amount.
+pub(crate) struct Component {
+    pub label: String,
+    pub source: String,
+    pub amount: Partial,
+    pub current: Partial,
+    pub non_current: Partial,
+    pub esma: EsmaLine,
 }
 
 impl Component {
-    fn current(label: &str, source: String, amount: &Partial) -> Self {
+    fn current(label: &str, source: String, amount: &Partial, esma: EsmaLine) -> Self {
         Self {
             label: label.to_owned(),
             source,
             amount: amount.clone(),
             current: amount.clone(),
             non_current: Partial::ZERO,
+            esma,
         }
     }
 
-    fn non_current(label: &str, source: String, amount: &Partial) -> Self {
+    fn non_current(label: &str, source: String, amount: &Partial, esma: EsmaLine) -> Self {
         Self {
             label: label.to_owned(),
             source,
             amount: amount.clone(),
             current: Partial::ZERO,
             non_current: amount.clone(),
+            esma,
         }
     }
 
     /// A loan split by its part beyond one year. A part never exists without its whole: while
     /// the loan is missing (for example, its treatment is not given), both parts are missing
     /// with the loan's pointers, even when the amount beyond one year is given (R6).
-    fn split(label: &str, source: String, amount: &Partial, beyond: &Partial) -> Result<Self> {
+    fn split(
+        label: &str,
+        source: String,
+        amount: &Partial,
+        beyond: &Partial,
+        esma: EsmaLine,
+    ) -> Result<Self> {
         let non_current = if amount.is_known() {
             beyond.clone()
         } else {
@@ -1758,6 +1883,7 @@ impl Component {
             amount: amount.clone(),
             current: Partial::sum(&[(Plus, amount), (Minus, beyond)])?,
             non_current,
+            esma,
         })
     }
 }
@@ -1807,9 +1933,10 @@ fn route(adj: &Adjustment) -> Option<(Source, Destination, Option<Maturity>)> {
             None,
         ),
         Adjustment::DividendsDeclared(_) => (Source::Equity, Destination::DebtLikeItems, None),
-        Adjustment::Lease(_) | Adjustment::Investing(_) | Adjustment::NonRecurring(_) => {
-            return None
-        }
+        Adjustment::Lease(_)
+        | Adjustment::Investing(_)
+        | Adjustment::NonRecurring(_)
+        | Adjustment::IntercompanyFinancing(_) => return None,
     })
 }
 
@@ -1834,6 +1961,16 @@ fn take(
         return Ok(rem);
     };
     if amount > left && !amount.is_zero() {
+        // R36: C.III holding hedging derivative assets moves at most C.III less them, and the
+        // error names both (review finding S4).
+        let (name, pointers) = if source == Source::CurrentFinancialAssets && r.hedging {
+            (
+                "what remains of C.III less the hedging derivative assets within it",
+                vec![r.p(source.key()), r.p(checks::HEDGING)],
+            )
+        } else {
+            ("what remains in its source", vec![r.p(source.key())])
+        };
         return Err(checks.error(
             &Side::new(
                 format!("adjustment {} '{}'", who.0, who.1),
@@ -1841,11 +1978,7 @@ fn take(
                 Some(amount),
             ),
             amount,
-            &Side::new(
-                "what remains in its source".to_owned(),
-                vec![r.p(source.key())],
-                Some(left),
-            ),
+            &Side::new(name.to_owned(), pointers, Some(left)),
             left,
             "an adjustment moves at most what remains in its source after the adjustments \
              listed before it (R10): lower the amount or check the source",
@@ -1853,6 +1986,153 @@ fn take(
     }
     remaining.insert(source, Partial::Known(crate::num::sub(left, amount)?));
     Ok(Partial::Known(amount))
+}
+
+/// R26: what remains of each line of payables to group companies, and the check of the entries
+/// of the year against their lines.
+#[derive(Default)]
+struct GroupLines {
+    left: BTreeMap<Counterparty, Decimal>,
+    pointers: Vec<String>,
+    entries: usize,
+    unchecked: bool,
+}
+
+impl GroupLines {
+    /// `intercompany_financing_within_group_payables`, only for a year with an entry (R26).
+    fn record(self, checks: &mut Checks) {
+        if self.entries == 0 {
+            return;
+        }
+        let status = if self.unchecked {
+            checks::CheckStatus::NotChecked
+        } else {
+            checks::CheckStatus::Reconciled
+        };
+        checks.map.insert(
+            INTERCOMPANY_CHECK,
+            checks::Check {
+                status,
+                pointers: self.pointers,
+            },
+        );
+    }
+}
+
+/// R26 item 2: the id of the check of an entry against the line it names.
+const INTERCOMPANY_CHECK: &str = "intercompany_financing_within_group_payables";
+
+/// R26, R27: an `intercompany_financing` entry moves its amount out of the remainder of
+/// payables D (item 1, R10) and out of the line it names (item 2), into gross debt; its step,
+/// its entry of `adjustments_applied` and, without the line, the convention.
+#[allow(clippy::too_many_arguments)]
+fn intercompany(
+    remaining: &mut BTreeMap<Source, Partial>,
+    checks: &Checks,
+    group: &mut GroupLines,
+    (k, adj, a): (usize, &Adjustment, &IntercompanyFinancingAdjustment),
+    payables: Option<&Payables>,
+    r: &Reader,
+    year: &str,
+    ex: &mut Explain,
+    notes: &mut Notes,
+    applied: &mut Vec<AppliedAdjustment>,
+) -> Result<Partial> {
+    let line = a.counterparty;
+    let line_at = r.p(&format!("payables/{}", line.key()));
+    let amount_at = format!("/adjustments/{k}/amount");
+    let took = take(
+        remaining,
+        checks,
+        Source::PayablesRemainder,
+        a.amount,
+        (k, adj.label(), amount_at.clone()),
+        r,
+    )?;
+    group.entries += 1;
+    group.pointers.extend([amount_at.clone(), line_at.clone()]);
+    let line_left = match payables.and_then(|p| line.line(p)) {
+        Some(given) => {
+            let left = *group.left.entry(line).or_insert(given);
+            if a.amount > left {
+                return Err(checks.error(
+                    &Side::new(
+                        format!("adjustment {k} '{}'", adj.label()),
+                        vec![amount_at],
+                        Some(a.amount),
+                    ),
+                    a.amount,
+                    &Side::new(
+                        format!(
+                            "what remains of the payables to group companies {}",
+                            line.reference()
+                        ),
+                        vec![line_at],
+                        Some(left),
+                    ),
+                    left,
+                    "an intercompany financing moves at most what remains of the line it names \
+                     after the entries listed before it (R26): lower the amount or check the line",
+                )?);
+            }
+            let rest = crate::num::sub(left, a.amount)?;
+            group.left.insert(line, rest);
+            Some(rest)
+        }
+        None => {
+            group.unchecked = true;
+            None
+        }
+    };
+    let Some(remainder) = remaining[&Source::PayablesRemainder].value() else {
+        notes.convention(format!(
+            "adjustment {k} '{}' not applied to {year}: its source `{}` is missing; the outputs \
+             it reaches are not computed",
+            adj.label(),
+            r.p(Source::PayablesRemainder.key())
+        ));
+        return Ok(took);
+    };
+    let (line_text, source) = match line_left {
+        Some(v) => (format!("{} {}", line.reference(), text(v)), line_at),
+        None => {
+            // R26: stated only once the amount was checked against the remainder (finding S3);
+            // the entry is then sourced at the remainder of payables D (R27).
+            notes.convention(format!(
+                "adjustment {k} '{}' ({year}): `{line_at}` is not given: the amount was checked \
+                 against the remainder of payables D only (R26)",
+                adj.label()
+            ));
+            (
+                format!("{} not given", line.reference()),
+                r.p(Source::PayablesRemainder.key()),
+            )
+        }
+    };
+    ex.step(
+        format!(
+            "Adjustment {k} intercompany_financing '{}' ({year}): {} part to net financial \
+             position, gross debt, {}",
+            adj.label(),
+            line.reference(),
+            a.maturity.id()
+        ),
+        format!(
+            "as given; reason: {}; remaining: {line_text}, remainder of payables D {}",
+            adj.reason(),
+            text(remainder)
+        ),
+        a.amount,
+    );
+    applied.push(AppliedAdjustment::new(
+        k,
+        adj,
+        a.amount,
+        source,
+        Destination::NetFinancialPositionGrossDebt,
+        None,
+    ));
+    Ok(took)
 }
 
 fn ffa_destination(d: Ffa) -> Destination {

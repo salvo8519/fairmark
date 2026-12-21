@@ -282,3 +282,11 @@ mutation = "replace match guard last.base.periods_per_year == 1 && last.base.rat
 line = 567
 reason = "the guard only reuses the last base when it is Base::new(rate, 1) already: same rate, one period a year; with false the base is built again by Base::new(rate, 1), which succeeded for that rate before and gives the same exact and fixed-width values, so the root and every result are the same and only the work of building the base is repeated (approved by the maintainer on 2026-12-17)"
 reviewer = "salvo8519"
+
+[[equivalent]]
+file = "crates/fairmark-core/src/statements/esma.rs"
+function = "statutory"
+mutation = "replace && with || in statutory"
+line = 545
+reason = "when only one of H and L is missing, the fallback of M (every item of G and L whole, less D) is missing too, with the same pointers, and neither form writes a step for a line not computed, so no value, not_computed entry or explain changes (approved by the maintainer on 2026-12-20)"
+reviewer = "salvo8519"

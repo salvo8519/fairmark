@@ -1,0 +1,72 @@
+method: statements.reorganise
+description: 'R30, R31: accrued interest of 3000 without its ESMA placement: G, H, M and the reconciliation
+  wait for the choice, whose values are financial_debt and excluded (accrued interest is current, so not
+  K); I + J 550000, K 0 and L 550000 are computed'
+source: scripts/reference_statements.py (Python decimal, 50 digits, local context), extended for amendment
+  H from R25 to R36 and Appendix D of specs/0005-statements-reclassification/spec.md before the engine
+  code of the amendment existed, and agreeing with the figures re-derived by hand in its acceptance criteria
+  AC20 to AC23 and AC26; the reasons and pointers of the outputs not computed are those named by R30 and
+  R31; reference and engine change by the same author (2026-12-19), so the independent check of these
+  values is the next numerical audit of main.
+input:
+  years:
+  - label: '2024'
+    statutory:
+      balance_sheet:
+        financial_fixed_assets: '0'
+        current_financial_assets: '60000'
+        cash: '240000'
+        payables:
+          financial_debt:
+            total: '900000'
+            beyond_one_year: '550000'
+          shareholder_loans:
+            total: '0'
+        accruals_and_deferred_income:
+          total: '5000'
+    date: '2024-12-31'
+  net_financial_position_views:
+  - esma
+  adjustments:
+  - kind: accrued_interest
+    label: Interest accrued on the bank loan
+    reason: Stated in the notes to the accounts
+    date: '2024-12-31'
+    amount: '3000'
+expect:
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/cash: '240000'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/cash_equivalents: '0'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/other_current_financial_assets: '60000'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/liquidity: '300000'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/current_financial_indebtedness: 'null'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/net_current_financial_indebtedness: 'null'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/non_current_financial_debt_and_debt_instruments: '550000'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/non_current_trade_and_other_payables: '0'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/non_current_financial_indebtedness: '550000'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/total_financial_indebtedness: 'null'
+  /years/0/balance_sheet/sources/net_financial_position/total: '603000'
+tolerance: '0'
+expect_not_computed:
+  /value/years/0/balance_sheet/sources/net_financial_position/esma_view/current_financial_indebtedness:
+    /reason_code: choice_required
+    /missing_any_of/0/0: /esma_placements/accrued_interest
+    /permitted/0/pointer: /esma_placements/accrued_interest
+    /permitted/0/values/0: financial_debt
+    /permitted/0/values/1: excluded
+    /permitted/0/values#count: '2'
+  /value/years/0/balance_sheet/sources/net_financial_position/esma_view/net_current_financial_indebtedness:
+    /reason_code: choice_required
+    /missing_any_of/0/0: /esma_placements/accrued_interest
+    /permitted/0/pointer: /esma_placements/accrued_interest
+    /permitted/0/values/0: financial_debt
+    /permitted/0/values/1: excluded
+    /permitted/0/values#count: '2'
+  /value/years/0/balance_sheet/sources/net_financial_position/esma_view/total_financial_indebtedness:
+    /reason_code: choice_required
+    /missing_any_of/0/0: /esma_placements/accrued_interest
+    /permitted/0/pointer: /esma_placements/accrued_interest
+    /permitted/0/values/0: financial_debt
+    /permitted/0/values/1: excluded
+    /permitted/0/values#count: '2'
+expect_counts:
+  not_computed: '39'

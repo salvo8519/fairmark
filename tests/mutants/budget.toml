@@ -153,9 +153,9 @@ files = [
 ]
 
 [[slice]]
-# 146 mutants.
-name = "income statement and statement checks"
-files = ["statements/income_statement.rs", "statements/checks.rs"]
+# 145 mutants (December 2026, amendment H of SPEC-0005).
+name = "income statement and methods"
+files = ["statements/income_statement.rs", "method.rs"]
 
 [[slice]]
 # 127 mutants.
@@ -163,14 +163,19 @@ name = "balance sheet and statement input"
 files = ["statements/balance_sheet.rs", "statements/input.rs", "statements/reclassified.rs"]
 
 [[slice]]
+# 126 mutants: the ESMA view of amendment H of SPEC-0005 and the statement checks.
+name = "statements ESMA view and checks"
+files = ["statements/esma.rs", "statements/checks.rs"]
+
+[[slice]]
 # 140 mutants.
 name = "statements and registry"
 files = ["statements/mod.rs", "registry.rs"]
 
 [[slice]]
-# 147 mutants.
-name = "statement validation, partial statements, methods and schemas"
-files = ["statements/validate.rs", "statements/partial.rs", "method.rs", "schema.rs"]
+# 142 mutants.
+name = "statement validation, partial statements and schemas"
+files = ["statements/validate.rs", "statements/partial.rs", "schema.rs"]
 
 [[slice]]
 # 137 mutants.

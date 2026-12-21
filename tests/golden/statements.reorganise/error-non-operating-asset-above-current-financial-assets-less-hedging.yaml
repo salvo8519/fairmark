@@ -1,0 +1,40 @@
+method: statements.reorganise
+description: 'AC26, R36: a non-operating part of 56000 of C.III of 60000 that holds 5000 of hedging derivative
+  assets: at most 55000 can move, FM-E026'
+source: scripts/reference_statements.py (Python decimal, 50 digits, local context), extended for amendment
+  H from R25 to R36 and Appendix D of specs/0005-statements-reclassification/spec.md before the engine
+  code of the amendment existed, and agreeing with the figures re-derived by hand in its acceptance criteria
+  AC20 to AC23 and AC26; the pointers of the error report are those named by R36; reference and engine
+  change by the same author (2026-12-19), so the independent check of these values is the next numerical
+  audit of main.
+input:
+  years:
+  - label: '2024'
+    statutory:
+      balance_sheet:
+        financial_fixed_assets: '0'
+        current_financial_assets: '60000'
+        cash: '240000'
+        payables:
+          financial_debt:
+            total: '900000'
+            beyond_one_year: '550000'
+          shareholder_loans:
+            total: '0'
+        hedging_derivative_assets_within_current_financial_assets: '5000'
+    date: '2024-12-31'
+  net_financial_position_views:
+  - esma
+  adjustments:
+  - kind: non_operating_asset
+    label: Listed shares held for sale
+    reason: Stated in the notes to the accounts
+    aggregate: current_financial_assets
+    date: '2024-12-31'
+    amount: '56000'
+expect_error: FM-E026
+expect_error_report:
+  /reason: reconcile
+  /pointers/0: /adjustments/0/amount
+  /pointers/1: /years/0/statutory/balance_sheet/current_financial_assets
+  /pointers/2: /years/0/statutory/balance_sheet/hedging_derivative_assets_within_current_financial_assets

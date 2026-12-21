@@ -17,6 +17,7 @@
 
 mod balance_sheet;
 mod checks;
+mod esma;
 mod income_statement;
 pub mod input;
 mod partial;
@@ -279,6 +280,89 @@ pub struct NetFinancialPositionBlock {
     pub non_current: Option<Decimal>,
     /// Every component by source (statutory form).
     pub composition: Option<Vec<NfpComponent>>,
+    /// The ESMA table of net financial indebtedness (ESMA32-382-1138, guideline 39, lines A to
+    /// M), present only when `net_financial_position_views` asks for `esma` (R29, R30); null for
+    /// a reclassified year, which has no composition (R31). Never fed to another method.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub esma_view: Option<Option<EsmaView>>,
+}
+
+/// The ESMA table of net financial indebtedness of a statutory year (SPEC-0005 R30 to R33,
+/// Appendix D): each line in currency units, signed as in the table (assets and debts positive
+/// within their lines; indebtedness positive for net debt); null when not computed, with the
+/// line listed in `diagnostics.not_computed`.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct EsmaView {
+    /// A, cash: C.IV in full, operating cash included, in currency units.
+    pub cash: Option<Decimal>,
+    /// B, cash equivalents: zero, the statutory layout presents them within C.IV and C.III, in
+    /// currency units.
+    pub cash_equivalents: Option<Decimal>,
+    /// C, other current financial assets: C.III less its non-operating parts and less the
+    /// hedging derivative assets given, plus financial receivables within one year, in
+    /// currency units.
+    pub other_current_financial_assets: Option<Decimal>,
+    /// D, liquidity: A + B + C, in currency units.
+    pub liquidity: Option<Decimal>,
+    /// G = E + F, current financial indebtedness: the current parts of financial debt,
+    /// intercompany financing and lease liabilities, in currency units; E and F are not
+    /// separable (`not_separable`).
+    pub current_financial_indebtedness: Option<Decimal>,
+    /// H, net current financial indebtedness: G − D, in currency units, signed.
+    pub net_current_financial_indebtedness: Option<Decimal>,
+    /// I + J, non-current financial debt and debt instruments: the non-current parts of the
+    /// items of G, in currency units; I and J are not separable (`not_separable`).
+    pub non_current_financial_debt_and_debt_instruments: Option<Decimal>,
+    /// K, non-current trade and other payables: the `non_current_trade_payables` entries, in
+    /// currency units.
+    pub non_current_trade_and_other_payables: Option<Decimal>,
+    /// L, non-current financial indebtedness: I + J + K, in currency units.
+    pub non_current_financial_indebtedness: Option<Decimal>,
+    /// M, total financial indebtedness: H + L (or, with a maturity split missing, every item of
+    /// G and L whole less D), in currency units, signed, positive for net debt.
+    pub total_financial_indebtedness: Option<Decimal>,
+    /// The lines the statutory aggregates cannot separate, reported as their sums.
+    pub not_separable: Vec<NotSeparable>,
+    /// From the functional total to M (R32); null when a side is not computed.
+    pub reconciliation: Option<EsmaReconciliation>,
+}
+
+/// Lines of the ESMA table reported as their sum (R30, Open question 5).
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct NotSeparable {
+    /// The lines, for example `["E", "F"]`.
+    pub esma_lines: [&'static str; 2],
+    /// The field of `esma_view` that holds their sum.
+    pub reported_in: &'static str,
+    /// Why the statutory aggregates cannot separate them.
+    pub reason: &'static str,
+}
+
+/// From the functional net financial position to line M of the ESMA table (R32):
+/// `start` + Σ `lines` = `end`, exactly.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct EsmaReconciliation {
+    /// The functional net financial position (`total`), in currency units, signed.
+    pub start: Decimal,
+    /// Every item that one view counts and the other does not, each only when not zero, in the
+    /// order: operating cash, financial fixed assets, financial receivables beyond one year,
+    /// hedging derivative assets within C.III.
+    pub lines: Vec<EsmaReconciliationLine>,
+    /// Line M, in currency units, signed.
+    pub end: Decimal,
+}
+
+/// One reconciling item (R32).
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct EsmaReconciliationLine {
+    /// What the item is and why it differs.
+    pub label: String,
+    /// JSON pointer of the input it comes from: an aggregate, or the amount of an adjustment
+    /// (`/adjustments/<k>/amount`).
+    #[serde(rename = "source_pointer")]
+    pub source: String,
+    /// Amount added to the functional total, in currency units, signed.
+    pub amount: Decimal,
 }
 
 /// The sources (Appendix B.1).
@@ -786,6 +870,7 @@ fn years(
     }
     income_statement::conventions(input, &mut ex);
     ex.convention(NFP_CONVENTION);
+    esma::conventions(input, &mut ex);
     if statutory {
         ex.convention(
             "net financial position: C.III and all of C.IV inside, operating cash out only by an \
@@ -814,6 +899,16 @@ fn years(
             "current and non-current: receivables (C.II) and payables (D) split by their \
              statutory amounts beyond one year, read as twelve months (R15); the adjustments of \
              the reorganisation do not change the statutory maturities",
+        );
+    }
+    if input.years.iter().any(|y| {
+        y.statutory
+            .as_ref()
+            .is_some_and(|s| s.balance_sheet.is_some())
+    }) {
+        ex.convention(
+            "payables to group companies (D.9 to D.11-bis) stay in operating working capital \
+             unless an `intercompany_financing` adjustment moves their financial part (R27)",
         );
     }
     let reclassified: Vec<String> = order

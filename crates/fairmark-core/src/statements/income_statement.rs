@@ -14,13 +14,15 @@ use std::collections::BTreeMap;
 use rust_decimal::Decimal;
 
 use super::balance_sheet::Outputs;
-use super::checks::{given_or_derived, Check, CheckStatus, Checks, Derivation, Side};
+use super::checks::{
+    given_or_derived, Check, CheckStatus, Checks, Derivation, ExchangeParts, Side,
+};
 use super::input::{
     Adjustment, FinancialFixedAssetsDestination, FinancialFixedAssetsOverride, InvestingSource,
     NonRecurringSource, ProvisionSource, ReorganiseInput, StatutoryIncomeStatement,
     WriteDownsOfFixedAssets, WriteDownsOfReceivables,
 };
-use super::partial::{total, Partial, Sign};
+use super::partial::{reconcile, total, Partial, Sign};
 use super::{
     AppliedAdjustment, Assignment, Destination, IncomeStatement, NotComputedEntry, Notes, Origin,
     Reconciliation, ReconciliationLine, Reconciliations, Stated,
@@ -657,9 +659,10 @@ pub(crate) fn conventions(input: &ReorganiseInput, ex: &mut Explain) {
          financial position, so the financing result is gross of that interest",
     );
     ex.convention(
-        "C17-bis is a net amount: a `non_recurring` adjustment of C17-bis moves a part of a net \
-         exchange gain; a non-recurring exchange loss cannot be expressed in this version (E7, \
-         issue #251)",
+        "C17-bis is a net amount: a `non_recurring` adjustment of C17-bis moves a part with its \
+         sign, positive for a gain, negative for a loss; it is checked against the exchange \
+         gains or losses when they are given, otherwise against the sign and size of C17-bis \
+         (H2)",
     );
     ex.convention(
         "income taxes: item 20 as given; no IRES, IRAP, deferred taxes or NOPAT are computed \
@@ -1016,7 +1019,74 @@ fn adjustments(
     ex: &mut Explain,
     notes: &mut Notes,
 ) -> Result<Moves> {
-    let checks = Checks::new(y.name);
+    let mut checks = Checks::new(y.name);
+    // R35: the exchange gains and losses of C17-bis, as checked with the statutory relations.
+    let mut exchange = match super::checks::exchange_parts(&mut checks, &y.is, &y.base)? {
+        ExchangeParts::Known {
+            gains,
+            losses,
+            derived,
+        } => {
+            if let Some((field, value)) = derived {
+                let (name, formula) = if field == "exchange_gains_and_losses" {
+                    (
+                        "C17-bis",
+                        format!(
+                            "exchange gains {} − exchange losses {}",
+                            text(gains),
+                            text(losses)
+                        ),
+                    )
+                } else if field == "exchange_losses" {
+                    (
+                        "Exchange losses",
+                        format!(
+                            "exchange gains {} − C17-bis {}",
+                            text(gains),
+                            text(y.is.exchange_gains_and_losses.unwrap_or_default())
+                        ),
+                    )
+                } else {
+                    (
+                        "Exchange gains",
+                        format!(
+                            "C17-bis {} + exchange losses {}",
+                            text(y.is.exchange_gains_and_losses.unwrap_or_default()),
+                            text(losses)
+                        ),
+                    )
+                };
+                ex.step(format!("{name}, derived ({})", y.name), formula, value);
+                ex.convention(if field == "exchange_gains_and_losses" {
+                    format!(
+                        "year {}: C17-bis derived as {} from the exchange gains less the \
+                         exchange losses, for the explain only: it does not enter the layers of \
+                         the income statement, which treat C17-bis as not given (R28, R35)",
+                        y.name,
+                        text(value)
+                    )
+                } else {
+                    format!(
+                        "year {}: {} derived as {} from C17-bis = exchange gains − exchange \
+                         losses (R35)",
+                        y.name,
+                        name.to_lowercase(),
+                        text(value)
+                    )
+                });
+            }
+            Some((gains, losses))
+        }
+        ExchangeParts::Alone(pointer) => {
+            ex.convention(format!(
+                "year {}: `{pointer}` is given without C17-bis or the other part: nothing is \
+                 derived and it is not used (R35)",
+                y.name
+            ));
+            None
+        }
+        ExchangeParts::None => None,
+    };
     let mut mv = Moves {
         remaining: Agg::ALL.iter().map(|a| (*a, y.given(*a))).collect(),
         investing: Vec::new(),
@@ -1071,7 +1141,12 @@ fn adjustments(
         let lease = matches!(adj, Adjustment::Lease(_));
         let interest_cost = matches!(adj, Adjustment::DebtLikeProvision(_));
         let left = rem.value();
-        if let Some(left) = left {
+        // R28, R35: the parts of the exchange gains and losses, and a negative part of C17-bis,
+        // are checked by `signed_part`; a part zero or more without the parts is the rule of
+        // R10, which R28 equals for it, so an existing refusal keeps its words (R34).
+        if adj.signed_amount() && (exchange.is_some() || amount.is_sign_negative()) {
+            signed_part(&checks, k, adj, amount, left, &mut exchange, y)?;
+        } else if let Some(left) = left {
             if amount > left && !amount.is_zero() {
                 return Err(checks.error(
                     &Side::new(
@@ -1129,6 +1204,15 @@ fn adjustments(
             } else {
                 interest_cost.then_some("interest_cost")
             };
+            // R28: a part of C17-bis says whether it is a gain or a loss.
+            let part = match (
+                adj.signed_amount(),
+                amount.is_sign_negative() && !amount.is_zero(),
+            ) {
+                (true, true) => "part of an exchange loss",
+                (true, false) => "part of an exchange gain",
+                _ => line.unwrap_or("part"),
+            };
             let mut formula = format!("as given; reason: {}", adj.reason());
             if let Some(r) = &related {
                 formula.push_str(&format!("; related non-operating asset: {r}"));
@@ -1140,7 +1224,7 @@ fn adjustments(
                     adj.label(),
                     y.name,
                     agg.reference(),
-                    line.unwrap_or("part"),
+                    part,
                     target.id()
                 ),
                 formula,
@@ -1236,6 +1320,75 @@ fn adjustments(
         }
     }
     Ok(mv)
+}
+
+/// R28, R35: a signed part of C17-bis moves at most what remains of the exchange gains (a
+/// positive part) or losses (a negative part) when both are known, otherwise it is zero or has
+/// the sign of what remains of C17-bis and at most its size; `FM-E026` otherwise. With C17-bis
+/// missing and no parts, R10 applies unchanged.
+fn signed_part(
+    checks: &Checks,
+    k: usize,
+    adj: &Adjustment,
+    amount: Decimal,
+    left: Option<Decimal>,
+    exchange: &mut Option<(Decimal, Decimal)>,
+    y: &Year,
+) -> Result<()> {
+    let at = format!("/adjustments/{k}/amount");
+    let part = Side::new(
+        format!("adjustment {k} '{}'", adj.label()),
+        vec![at],
+        Some(amount),
+    );
+    if let Some((gains, losses)) = exchange {
+        let (rest, field, name) = if amount.is_sign_negative() {
+            (
+                losses,
+                "exchange_losses",
+                "what remains of the exchange losses",
+            )
+        } else {
+            (
+                gains,
+                "exchange_gains",
+                "what remains of the exchange gains",
+            )
+        };
+        let size = amount.abs();
+        if size > *rest {
+            return Err(checks.error(
+                &part,
+                size,
+                &Side::new(name, vec![y.p(field)], Some(*rest)),
+                *rest,
+                "a non-recurring part of C17-bis moves at most what remains of the exchange \
+                 gains (positive) or losses (negative) after the entries listed before it (R35): \
+                 lower the amount or check the part",
+            )?);
+        }
+        *rest = crate::num::sub(*rest, size)?;
+        return Ok(());
+    }
+    let Some(left) = left else {
+        return Ok(());
+    };
+    let same_sign = left.is_sign_negative() == amount.is_sign_negative() && !left.is_zero();
+    if !amount.is_zero() && (!same_sign || amount.abs() > left.abs()) {
+        return Err(checks.error(
+            &part,
+            amount,
+            &Side::new(
+                "what remains of C17-bis",
+                vec![y.p("exchange_gains_and_losses")],
+                Some(left),
+            ),
+            left,
+            "a non-recurring part of C17-bis has its sign and at most its size after the entries \
+             listed before it (R28): give the part with the sign of C17-bis, at most its size",
+        )?);
+    }
+    Ok(())
 }
 
 /// A term of a step, owned.
@@ -1939,19 +2092,12 @@ fn reconciliation(
 ) -> Result<(Option<Reconciliation>, Partial)> {
     let mut terms: Vec<(Sign, &str, &Partial)> = vec![(Plus, "A − B", a_b)];
     terms.extend(lines.iter().map(|(_, l, _, a)| (Plus, l.as_str(), a)));
-    let signed: Vec<(Sign, &Partial)> = terms.iter().map(|(s, _, a)| (*s, *a)).collect();
-    let summed = Partial::sum(&signed)?;
-    let (Some(sum), Some(e)) = (summed.value(), end.value()) else {
-        let mut all = signed.clone();
+    let defect = "statements: a reconciliation with A − B does not add up";
+    let Some(e) = reconcile(ex, label, &terms, end, defect)? else {
+        let mut all: Vec<(Sign, &Partial)> = terms.iter().map(|(s, _, a)| (*s, *a)).collect();
         all.push((Plus, end));
         return Ok((None, Partial::sum(&all)?));
     };
-    if sum != e {
-        return Err(FairmarkError::Internal(
-            "statements: a reconciliation with A − B does not add up",
-        ));
-    }
-    total(ex, label, &terms)?;
     Ok((
         Some(Reconciliation {
             start: a_b.value().unwrap_or_default(),
