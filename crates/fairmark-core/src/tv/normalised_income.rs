@@ -6,11 +6,12 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    check_below_rate, check_growth, check_growth_cap, checked, domain, on, Checked, GrowthCapCheck,
+    check_below_rate, check_growth_cap, checked, domain, on, Checked, GrowthCapCheck,
     TerminalBasis, NOT_DISCOUNTED,
 };
 use crate::error::Result;
 use crate::explain::Explain;
+use crate::input_checks::check_growth;
 use crate::method::Method;
 use crate::num::{div, sub, text};
 

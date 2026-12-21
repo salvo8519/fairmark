@@ -17,7 +17,8 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::error::{FairmarkError, Result};
 use crate::explain::Explain;
-use crate::frequency::{self, check_number_of_periods, Frequency, PeriodLength};
+use crate::frequency::{self, Frequency, PeriodLength};
+use crate::input_checks::{check_periods, MAX_PERIODS};
 use crate::method::Method;
 use crate::present_value::YearRatio;
 use crate::wide::Exact;
@@ -452,7 +453,7 @@ pub struct ScheduleInput {
     #[schemars(range(min = 1))]
     pub period_months: Option<u32>,
     /// Number of periods, from 1 to 10000.
-    #[schemars(range(min = 1, max = 10000))]
+    #[schemars(range(min = 1, max = MAX_PERIODS))]
     pub number_of_periods: u32,
     /// Day count for the year fraction of each period, measured on [start, end). Optional:
     /// without it no year fraction is computed (none is assumed).
@@ -542,10 +543,9 @@ pub(crate) fn check_schedule(input: &ScheduleInput, prefix: &str) -> Result<()> 
     found.check(
         frequency::period_length(input.frequency, input.period_months, prefix, true).map(|_| ()),
     );
-    found.check(check_number_of_periods(
+    found.check(check_periods(
         input.number_of_periods,
         &format!("{prefix}/number_of_periods"),
-        "periods of the schedule",
     ));
     found.finish()
 }
@@ -943,7 +943,8 @@ mod tests {
             assert_eq!(e.code(), "FM-E001");
             assert!(
                 e.to_string()
-                    .starts_with("invalid input at `/number_of_periods`: must be between 1"),
+                    .starts_with("invalid input: `/number_of_periods` is ")
+                    && e.details().fix.as_deref() == Some("give a whole number from 1 to 10000"),
                 "{e}"
             );
         }

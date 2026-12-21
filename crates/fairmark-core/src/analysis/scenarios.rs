@@ -6,11 +6,12 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    base_case, base_value, output, pointer, recorded, report_base_warnings, unique, with_values,
-    BaseInput, Inner, InnerMethod, Outcome,
+    base_case, base_value, check_output, check_variable, checked, output, recorded,
+    report_base_warnings, unique, with_values, BaseInput, Inner, InnerMethod, Outcome,
 };
 use crate::error::{FairmarkError, Found, Result};
 use crate::explain::Explain;
+use crate::input_checks::check_not_empty;
 use crate::method::Method;
 use crate::num::{div, sub, text};
 
@@ -106,27 +107,23 @@ fn check(input: &ScenariosInput) -> Result<Inner> {
     let mut found = Found::new();
     let inner = found.take(Inner::new(&input.method));
     let base = base_value(&input.base_input);
-    if input.outputs.is_empty() {
-        found.push(
-            FairmarkError::InvalidInput("output_pointers is empty".to_owned())
-                .at("/output_pointers", crate::error::Reason::Length),
-        );
-    }
-    if input.scenarios.is_empty() {
-        found.push(
-            FairmarkError::InvalidInput("scenarios is empty".to_owned())
-                .at("/scenarios", crate::error::Reason::Length),
-        );
-    }
+    found.check(check_not_empty(
+        input.outputs.is_empty(),
+        "/output_pointers",
+        "output pointer",
+    ));
+    found.check(check_not_empty(
+        input.scenarios.is_empty(),
+        "/scenarios",
+        "scenario",
+    ));
     found.check(unique(
         "output",
         input.outputs.iter().map(String::as_str),
         |k| format!("/output_pointers/{k}"),
     ));
     for (k, o) in input.outputs.iter().enumerate() {
-        found.check(
-            pointer::check_syntax(o).map_err(|e| e.located(format!("/output_pointers/{k}"))),
-        );
+        found.check(check_output(o, &format!("/output_pointers/{k}")));
     }
     for (i, s) in input.scenarios.iter().enumerate() {
         if s.name.trim().is_empty() || s.name.trim() != s.name {
@@ -144,17 +141,8 @@ fn check(input: &ScenariosInput) -> Result<Inner> {
             |k| format!("/scenarios/{i}/overrides/{k}/pointer"),
         ));
         for (k, o) in s.overrides.iter().enumerate() {
-            let at = |e: FairmarkError| e.located(format!("/scenarios/{i}/overrides/{k}/pointer"));
-            match &inner {
-                Some(inner) => found.check(
-                    inner
-                        .check_variable(&base, &o.pointer)
-                        .map(|_| ())
-                        .map_err(at),
-                ),
-                // A refused method is reported alone: its variables are not checked against it.
-                None => false,
-            };
+            let at = format!("/scenarios/{i}/overrides/{k}/pointer");
+            check_variable(inner.as_ref(), &base, &o.pointer, &at, &mut found);
         }
     }
     found.check(unique(
@@ -165,8 +153,7 @@ fn check(input: &ScenariosInput) -> Result<Inner> {
     if let Some(inner) = &inner {
         inner.check_input(&base, input.scenarios.len() as u64 + 1, &mut found);
     }
-    found.finish()?;
-    inner.ok_or(FairmarkError::Internal("inner method not checked"))
+    checked(found, inner)
 }
 
 pub fn scenarios(input: &ScenariosInput) -> Result<(ScenariosOutput, Explain)> {

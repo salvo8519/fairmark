@@ -6,11 +6,12 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    base_case, base_value, output, pointer, report_base_warnings, unique, with_values, BaseInput,
-    Inner, InnerMethod,
+    base_case, base_value, check_output, check_variable, checked, output, report_base_warnings,
+    unique, with_values, BaseInput, Inner, InnerMethod,
 };
 use crate::error::{FairmarkError, Found, Result};
 use crate::explain::Explain;
+use crate::input_checks::check_not_empty;
 use crate::method::Method;
 use crate::num::{sub, text};
 
@@ -85,29 +86,19 @@ fn check(input: &TornadoInput) -> Result<Inner> {
     let mut found = Found::new();
     let inner = found.take(Inner::new(&input.method));
     let base = base_value(&input.base_input);
-    if input.variables.is_empty() {
-        found.push(
-            FairmarkError::InvalidInput("variables is empty".to_owned())
-                .at("/variables", crate::error::Reason::Length),
-        );
-    }
+    found.check(check_not_empty(
+        input.variables.is_empty(),
+        "/variables",
+        "variable",
+    ));
     found.check(unique(
         "variable",
         input.variables.iter().map(|v| v.variable.as_str()),
         |k| format!("/variables/{k}/variable_pointer"),
     ));
     for (k, v) in input.variables.iter().enumerate() {
-        let at = |e: FairmarkError| e.located(format!("/variables/{k}/variable_pointer"));
-        match &inner {
-            Some(inner) => found.check(
-                inner
-                    .check_variable(&base, &v.variable)
-                    .map(|_| ())
-                    .map_err(at),
-            ),
-            // A refused method is reported alone: its variables are not checked against it.
-            None => false,
-        };
+        let at = format!("/variables/{k}/variable_pointer");
+        check_variable(inner.as_ref(), &base, &v.variable, &at, &mut found);
         if v.low >= v.high {
             found.push(
                 FairmarkError::InvalidInput(format!(
@@ -124,12 +115,11 @@ fn check(input: &TornadoInput) -> Result<Inner> {
             );
         }
     }
-    found.check(pointer::check_syntax(&input.output).map_err(|e| e.located("/output_pointer")));
+    found.check(check_output(&input.output, "/output_pointer"));
     if let Some(inner) = &inner {
         inner.check_input(&base, 2 * input.variables.len() as u64 + 1, &mut found);
     }
-    found.finish()?;
-    inner.ok_or(FairmarkError::Internal("inner method not checked"))
+    checked(found, inner)
 }
 
 pub fn tornado(input: &TornadoInput) -> Result<(TornadoOutput, Explain)> {

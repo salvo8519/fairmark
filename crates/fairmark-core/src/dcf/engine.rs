@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 use crate::diagnostics::{NotComputed, WarningCode};
 use crate::error::{self, locate_overflow, FairmarkError, Found, Reason, Result};
 use crate::explain::{DefaultApplied, Explain};
+use crate::input_checks::{check_converted_rate, check_growth, check_rate, MAX_PERIODS};
 use crate::method::Method;
 use crate::num::{add, div, mul, one_plus, sub, text};
 use crate::present_value as shared;
@@ -38,9 +39,6 @@ use std::borrow::Cow;
 /// Explicit stages accepted (Decision 2). Checked at run time, not in the schema, so that more
 /// stages remain an additive change (R29).
 pub(crate) const MAX_STAGES: usize = 3;
-/// Longest explicit horizon, in periods: a guard against inputs that would allocate without
-/// bound, far beyond any business plan.
-pub(crate) const MAX_PERIODS: u64 = 10_000;
 
 // ---------------------------------------------------------------- input types
 
@@ -692,10 +690,6 @@ pub(crate) fn terminal_weight(
     Ok(Some(w))
 }
 
-fn invalid(msg: String) -> FairmarkError {
-    FairmarkError::InvalidInput(msg)
-}
-
 /// A count that must match the stages: it reads the stages and their periods.
 fn count(msg: String) -> FairmarkError {
     FairmarkError::CountMismatch(msg).reads(["/stages"])
@@ -731,7 +725,7 @@ fn check_stages(
     projection_defaulted: bool,
 ) -> Result<(Vec<ResolvedStage<'_>>, usize)> {
     if stages.is_empty() || stages.len() > MAX_STAGES {
-        return Err(invalid(format!(
+        return Err(FairmarkError::invalid(format!(
             "`/stages` has {} stages; give one to {MAX_STAGES} explicit stages, each followed \
              by the next and the last by the terminal value",
             stages.len()
@@ -761,16 +755,18 @@ fn check_stage(i: usize, s: &Stage) -> Result<ResolvedStage<'_>> {
     {
         let at = format!("/stages/{i}");
         if s.periods == Some(0) {
-            return Err(invalid(format!(
+            return Err(FairmarkError::invalid(format!(
                 "`{at}/periods` is 0; a stage has at least 1 period"
             ))
             .at(format!("{at}/periods"), Reason::Range)
             .expected(["a whole number of periods, 1 or more"]));
         }
         // Decision 24: the projection defaults to `given` only for a stage with flows or lines.
+        // Decision 24 filled in `given` for a stage with exactly one of `flows` and `lines`:
+        // without a projection, the stage has both of them, or neither.
         let Some(projection) = s.projection else {
-            if s.flows.is_some() && s.lines.is_some() {
-                return Err(invalid(format!(
+            if let (Some(_), Some(_)) = (&s.flows, &s.lines) {
+                return Err(FairmarkError::invalid(format!(
                     "`{at}/flows` and `{at}/lines` are both given: give `flows` or `lines`, not \
                      both"
                 ))
@@ -778,7 +774,7 @@ fn check_stage(i: usize, s: &Stage) -> Result<ResolvedStage<'_>> {
                 .between([format!("{at}/flows"), format!("{at}/lines")])
                 .fix("give `flows` or `lines`, not both"));
             }
-            return Err(invalid(format!(
+            return Err(FairmarkError::invalid(format!(
                 "`{at}/projection` is required: give `given` with `flows` or `lines`, \
                  `constant_growth` with `growth`, or `linear_decline` with `from_growth` and \
                  `to_growth`"
@@ -789,7 +785,7 @@ fn check_stage(i: usize, s: &Stage) -> Result<ResolvedStage<'_>> {
         if projection == Projection::Given {
             match (&s.flows, &s.lines) {
                 (Some(_), Some(_)) => {
-                    return Err(invalid(format!(
+                    return Err(FairmarkError::invalid(format!(
                         "`{at}/flows` and `{at}/lines` are both given; a `given` stage takes its \
                          flows as amounts (`flows`) or as line items (`lines`), not both"
                     ))
@@ -798,7 +794,7 @@ fn check_stage(i: usize, s: &Stage) -> Result<ResolvedStage<'_>> {
                     .fix("give `flows` or `lines`, not both"))
                 }
                 (None, None) => {
-                    return Err(invalid(format!(
+                    return Err(FairmarkError::invalid(format!(
                         "`{at}/flows` or `{at}/lines` is required by the projection `given`: \
                          give the flows as amounts, or the line items to build them up"
                     ))
@@ -808,7 +804,7 @@ fn check_stage(i: usize, s: &Stage) -> Result<ResolvedStage<'_>> {
                 _ => {}
             }
         } else if s.lines.is_some() {
-            return Err(invalid(format!(
+            return Err(FairmarkError::invalid(format!(
                 "`{at}/lines` is not used by the projection `{}`; remove it (line items belong \
                  to a `given` stage)",
                 projection.label()
@@ -824,7 +820,7 @@ fn check_stage(i: usize, s: &Stage) -> Result<ResolvedStage<'_>> {
                 Projection::Given => ("flows", Reason::Length),
                 _ => ("periods", Reason::Missing),
             };
-            return Err(invalid(match projection {
+            return Err(FairmarkError::invalid(match projection {
                 Projection::Given if s.lines.is_some() => format!(
                     "`{at}/lines` is empty: a stage has at least 1 period; give the line items \
                      of the stage"
@@ -856,7 +852,7 @@ fn check_stage(i: usize, s: &Stage) -> Result<ResolvedStage<'_>> {
         for (field, given) in present {
             let belongs = own.contains(&field);
             if given && !belongs {
-                return Err(invalid(format!(
+                return Err(FairmarkError::invalid(format!(
                     "`{at}/{field}` is not used by the projection `{}`; remove it (the \
                      projection takes {})",
                     projection.label(),
@@ -866,7 +862,7 @@ fn check_stage(i: usize, s: &Stage) -> Result<ResolvedStage<'_>> {
                 .fix(format!("remove `{field}`")));
             }
             if !given && belongs {
-                return Err(invalid(format!(
+                return Err(FairmarkError::invalid(format!(
                     "`{at}/{field}` is required by the projection `{}`",
                     projection.label()
                 ))
@@ -910,15 +906,7 @@ fn check_stage(i: usize, s: &Stage) -> Result<ResolvedStage<'_>> {
             ("to_growth", s.to_growth),
         ] {
             if let Some(g) = g {
-                if g <= -Decimal::ONE {
-                    return Err(invalid(format!(
-                        "`{at}/{field}` is {g}; a growth must be greater than -1 (-100%); \
-                         growth rates are decimal fractions, 5% is 0.05",
-                        g = text(g)
-                    ))
-                    .at(format!("{at}/{field}"), Reason::Range)
-                    .expected(["a growth greater than -1 (-100%)"]));
-                }
+                check_growth(g, &format!("{at}/{field}"))?;
             }
         }
         let kind = match (
@@ -955,8 +943,10 @@ fn finish_stages(
     base_flow: Option<Decimal>,
     projection_defaulted: bool,
 ) -> Result<(Vec<ResolvedStage<'_>>, usize)> {
-    if horizon > MAX_PERIODS {
-        return Err(invalid(format!(
+    // The explicit horizon is bounded as every number of periods: a guard against inputs that
+    // would allocate without bound.
+    if horizon > u64::from(MAX_PERIODS) {
+        return Err(FairmarkError::invalid(format!(
             "`/stages` add up to {horizon} periods; the explicit horizon is at most \
              {MAX_PERIODS} periods"
         ))
@@ -1020,7 +1010,7 @@ fn resolve_rates(
     // another (ADR 0014 G5, review round 6).
     if !uses_terminal_rate && r.single.is_none() && r.per_period.is_some() && r.terminal.is_some() {
         found.push(
-            invalid(format!(
+            FairmarkError::invalid(format!(
                 "`/{}` is not used: the terminal value takes no terminal rate (no terminal value, \
                  or a given terminal value discounted at the horizon N); remove `/{}`",
                 f.terminal, f.terminal
@@ -1033,7 +1023,7 @@ fn resolve_rates(
     }
     let form = match (r.single, r.per_period, r.terminal) {
         (Some(_), Some(_), _) => Some(
-            invalid(format!(
+            FairmarkError::invalid(format!(
                 "give exactly one of `/{}` and `/{}`, not both",
                 f.single, f.per_period
             ))
@@ -1041,7 +1031,7 @@ fn resolve_rates(
             .between([single.clone(), per_period.clone()]),
         ),
         (None, None, _) => Some(
-            invalid(format!(
+            FairmarkError::invalid(format!(
                 "give the discount rate: `/{}` for every period, or `/{}` with `/{}`",
                 f.single, f.per_period, f.terminal
             ))
@@ -1050,7 +1040,7 @@ fn resolve_rates(
             .fix(format!("give `/{}`", f.single)),
         ),
         (Some(_), None, Some(_)) => Some(
-            invalid(format!(
+            FairmarkError::invalid(format!(
                 "`/{}` is not accepted with `/{}`: one rate is used for every period and for \
                  the terminal value; remove `/{}`, or give `/{}` instead",
                 f.terminal, f.single, f.terminal, f.per_period
@@ -1060,7 +1050,7 @@ fn resolve_rates(
             .reads([per_period.clone()]),
         ),
         (None, Some(_), None) if uses_terminal_rate => Some(
-            invalid(format!(
+            FairmarkError::invalid(format!(
                 "`/{}` is required with `/{}`: give the rate of the terminal phase{}",
                 f.terminal,
                 f.per_period,
@@ -1106,14 +1096,7 @@ fn resolve_rates(
         .chain(r.terminal.map(|rate| (terminal_at.clone(), rate)));
     let mut in_range = true;
     for (field, rate) in given {
-        if rate <= -Decimal::ONE {
-            in_range = false;
-            found.push(FairmarkError::DiscountRateOutOfRange {
-                field,
-                rate,
-                converted_with: None,
-            });
-        }
+        in_range &= found.check(check_rate(rate, &field));
     }
     let (rates, terminal, terminal_field) = match (form_valid && in_range, r.single, r.per_period) {
         (true, Some(rate), None) => (vec![rate; n.unwrap_or(1)], Some(rate), single),
@@ -1166,7 +1149,7 @@ fn resolve_inflation(
     // valid and every value is in range, also when the list does not have one value per period.
     let form = match (i.single, i.per_period, i.terminal) {
         (None, Some(_), Some(_)) if !uses_terminal_rate => Some(
-            invalid(
+            FairmarkError::invalid(
                 "`/terminal_inflation` is not used: the terminal value takes no terminal rate \
                  (no terminal value, or a given terminal value discounted at the horizon N); \
                  remove `/terminal_inflation`"
@@ -1178,7 +1161,7 @@ fn resolve_inflation(
             .reads(decides_use),
         ),
         (Some(_), Some(_), _) => Some(
-            invalid(
+            FairmarkError::invalid(
                 "give exactly one of `/inflation` and `/inflation_per_period`, not both: one \
                  expected inflation for every period, or one per period with \
                  `/terminal_inflation`"
@@ -1188,7 +1171,7 @@ fn resolve_inflation(
             .between(["/inflation", "/inflation_per_period"]),
         ),
         (Some(_), None, Some(_)) => Some(
-            invalid(
+            FairmarkError::invalid(
                 "`/terminal_inflation` is not accepted with `/inflation`: one expected inflation \
                  applies to every period and to the terminal phase; remove \
                  `/terminal_inflation`, or give `/inflation_per_period` instead"
@@ -1199,7 +1182,7 @@ fn resolve_inflation(
             .reads(["/inflation_per_period"]),
         ),
         (None, Some(_), None) if uses_terminal_rate => Some(
-            invalid(format!(
+            FairmarkError::invalid(format!(
                 "`/terminal_inflation` is required with `/inflation_per_period`: give the \
                  expected inflation of the terminal phase{}",
                 rate_use.note()
@@ -1210,7 +1193,7 @@ fn resolve_inflation(
             .reads(decides_use),
         ),
         (None, None, Some(_)) => Some(
-            invalid(
+            FairmarkError::invalid(
                 "`/terminal_inflation` is used only with `/inflation_per_period`; give \
                  `/inflation_per_period` too, or give one expected inflation in `/inflation`"
                     .to_owned(),
@@ -1254,14 +1237,7 @@ fn resolve_inflation(
         .chain(i.terminal.map(|v| ("/terminal_inflation".to_owned(), v)));
     let mut in_range = true;
     for (field, v) in given {
-        if v <= -Decimal::ONE {
-            in_range = false;
-            found.push(FairmarkError::DiscountRateOutOfRange {
-                field,
-                rate: v,
-                converted_with: None,
-            });
-        }
+        in_range &= found.check(check_rate(v, &field));
     }
     match (form_valid && in_range, i.single, i.per_period) {
         (true, None, None) => Some(None),
@@ -1496,13 +1472,11 @@ fn resolve_terms(
             None => format!("/{}/{k}", f.per_period),
         };
         let (used, formula) = fisher(*rate, *infl, flows, [&field, &inflation.field(Some(k))])?;
-        if used <= -Decimal::ONE {
-            found.push(FairmarkError::DiscountRateOutOfRange {
-                field,
-                rate: used,
-                converted_with: Some(inflation.field(Some(k)).into()),
-            });
-        }
+        found.check(check_converted_rate(
+            used,
+            &field,
+            Some(&inflation.field(Some(k))),
+        ));
         per_period.push((used, Some((*infl, formula))));
     }
     let conversion = match flows {
@@ -1530,13 +1504,11 @@ fn resolve_terms(
         flows,
         [terminal_field, &converted_with],
     )?;
-    if used <= -Decimal::ONE {
-        found.push(FairmarkError::DiscountRateOutOfRange {
-            field: terminal_field.to_owned(),
-            rate: used,
-            converted_with: Some(converted_with.as_str().into()),
-        });
-    }
+    found.check(check_converted_rate(
+        used,
+        terminal_field,
+        Some(&converted_with),
+    ));
     found.finish()?;
     Ok(RatesUsed {
         conversion,
@@ -1621,7 +1593,7 @@ fn check_timing(
 ) -> Result<()> {
     match (timing, time) {
         // Decision 24: say so when the timing was not given.
-        (Timing::EndOfPeriod, Some(_)) if timing_defaulted => Err(invalid(
+        (Timing::EndOfPeriod, Some(_)) if timing_defaulted => Err(FairmarkError::invalid(
             "`/terminal_discount_time` is not accepted with `/timing` = end_of_period: \
              `/timing` was not given and defaults to end_of_period; give `timing: mid_period` \
              or remove `/terminal_discount_time`"
@@ -1630,7 +1602,7 @@ fn check_timing(
         // The timing left to its default is read, never named (final review, finding 3).
         .at("/terminal_discount_time", Reason::Requires)
         .reads(["/timing"])),
-        (Timing::EndOfPeriod, Some(_)) => Err(invalid(
+        (Timing::EndOfPeriod, Some(_)) => Err(FairmarkError::invalid(
             "`/terminal_discount_time` is not accepted with `/timing` = end_of_period: the \
              terminal value is then discounted at the horizon N; remove it"
                 .to_owned(),
@@ -1638,7 +1610,7 @@ fn check_timing(
         .at("/terminal_discount_time", Reason::Requires)
         .between(["/terminal_discount_time", "/timing"])
         .fix("remove `/terminal_discount_time`")),
-        (Timing::MidPeriod, Some(_)) if no_terminal_value => Err(invalid(
+        (Timing::MidPeriod, Some(_)) if no_terminal_value => Err(FairmarkError::invalid(
             "`/terminal_discount_time` is not used: there is no terminal value to discount \
              (`/terminal` is none); remove it, or give a terminal value in `/terminal`"
                 .to_owned(),
@@ -1650,7 +1622,7 @@ fn check_timing(
             vec!["/terminal_discount_time", "/terminal"]
         })
         .reads(["/timing", "/terminal"])),
-        (Timing::MidPeriod, None) if !no_terminal_value => Err(invalid(
+        (Timing::MidPeriod, None) if !no_terminal_value => Err(FairmarkError::invalid(
             "`/terminal_discount_time` is required with `/timing` = mid_period: give `horizon` \
              (t = N) or `mid_period` (t = N - 0.5)"
                 .to_owned(),
@@ -1862,7 +1834,7 @@ fn financing_on_enterprise_basis(stages: &[Stage], basis: TerminalBasis) -> Vec<
             Vec::new()
         };
         errors.push(
-            invalid(format!(
+            FairmarkError::invalid(format!(
                 "{fields} {verb} not used on the enterprise basis: the DCF discounts FCFF, \
                  which is before financing; remove {pronoun}"
             ))
@@ -2006,7 +1978,7 @@ fn stage_lines(
                 first_period: first,
             };
             let missing_financing = || {
-                invalid(format!(
+                FairmarkError::invalid(format!(
                     "`{pointer}/0/interest_expense` and `{pointer}/0/net_borrowing` are \
                      missing: the equity basis discounts FCFE, which needs the interest \
                      expense and the net borrowing in every line of `{pointer}`"
@@ -2098,7 +2070,7 @@ fn stage_lines(
     ] {
         if given {
             found.push(
-                invalid(format!(
+                FairmarkError::invalid(format!(
                     "`/{field}` is used only by a `given` stage with `lines`; remove it, or give \
                      the line items of a stage in `lines`"
                 ))

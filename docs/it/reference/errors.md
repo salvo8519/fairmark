@@ -1,6 +1,6 @@
 ---
 source: reference/errors.md
-source_hash: ad54155164d5
+source_hash: 7ae390b170e0
 ---
 # Codici di errore
 
@@ -221,6 +221,26 @@ conosce. I codici sollevati durante il calcolo (`FM-E005`, `FM-E008`, da `FM-E01
 `FM-E015` e `FM-E016`, che hanno un solo significato ciascuno; `FM-E015` indica comunque il campo
 che contiene il pointer dell'analisi (`/variable`, `/output`, `/outputs/k`, il `pointer` di una
 modifica).
+
+**Una condizione, un testo.** Una regola comune a più metodi è verificata da una sola funzione
+del motore, quindi dà lo stesso codice, lo stesso messaggio, lo stesso `expected` e lo stesso
+`fix` in ogni metodo; cambiano solo il campo indicato e il valore dato. Il messaggio indica il
+campo con il suo JSON pointer nell'input inviato, anche per una tecnica di valore terminale:
+usata da sola (`/growth`), dentro `tv.compare` (`/techniques/0/tv.gordon/growth`) o dentro
+`dcf.fcff` e `dcf.fcfe` (`/terminal/tv.gordon/growth`). Il `fix` non indica alcun campo, salvo quello di `FM-E003`.
+`loans.*` e `statements.reorganise` adottano questi testi in una modifica successiva.
+
+| Condizione | Codice | Messaggio, per esempio | `expected` | `fix` |
+| --- | --- | --- | --- | --- |
+| Un numero di periodi fuori da 1 a 10000 | `FM-E001` (`FM-E018` in `tv.limited_horizon`) | ``invalid input: `/periods` is 0: a number of periods must be from 1 to 10000, the largest number of periods the engine accepts`` | `a whole number from 1 to 10000` | `give a whole number from 1 to 10000` |
+| Un tasso per periodo pari o inferiore a −100% | `FM-E003` | `` `/rate` is -1: a rate must be greater than -1 (-100%); rates are decimal fractions, 10% is 0.1 `` | `a rate greater than -1 (-100%)` | ``give `/rate` as a decimal fraction greater than -1`` |
+| Una crescita pari o inferiore a −100% | `FM-E001` | ``invalid input: `/growth` is -1: a growth must be greater than -1 (-100%); growth rates are decimal fractions, 5% is 0.05`` | `a growth greater than -1 (-100%)` | `give a growth greater than -1 (-100%) as a decimal fraction (5% is 0.05)` |
+| Un'aliquota fiscale o un peso fuori dall'intervallo da 0 a meno di 1 | `FM-E001` | ``invalid input: `/tax_rate` is 1: it must be a decimal fraction at least 0 and below 1`` | `a decimal fraction at least 0 and below 1` | `give a decimal fraction at least 0 and below 1 (24% is 0.24)` |
+| Una lista vuota: di un'analisi, di `coc.beta_peers`, `dcf.free_cash_flows`, `ratios.covenants`, `tv.compare` o `tv.liquidation` | `FM-E001` (`length`) | ``invalid input: `/scenarios` is empty: give at least one scenario`` | nessuno | `give at least one scenario` |
+
+In `tv.limited_horizon` il messaggio di `FM-E018` inizia con "terminal value input outside its
+domain:". Il limite superiore, 10000, è l'unico massimo di ogni numero di periodi: gli schemi di
+input lo riportano come `maximum`.
 
 **Un tasso che un decimale non può contenere (`FM-E008` sul tasso).** Un tasso all'interno del
 suo dominio può comunque essere troppo vicino al suo limite per un decimale, che contiene 28 cifre
