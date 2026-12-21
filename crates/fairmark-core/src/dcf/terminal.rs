@@ -722,16 +722,29 @@ fn terminal_error(
         (Technique::Gordon(_), "next_flow") => (format!("{at}/normalised_next_flow"), ""),
         (_, field) => (format!("{at}/{field}"), ""),
     };
-    // The sub-kind given by the technique's check, if any; its pointer is the technique's own.
-    let reason = e.error.details().reason.unwrap_or(Reason::Range);
+    // The sub-kind, the accepted values and the fix given by the technique's check, if any; its
+    // pointer is the technique's own.
+    let details = e.error.details();
+    let reason = details.reason.unwrap_or(Reason::Range);
+    let guidance = |error: FairmarkError| {
+        let error = if details.expected.is_empty() {
+            error
+        } else {
+            error.expected(details.expected.clone())
+        };
+        match &details.fix {
+            Some(fix) => error.fix(fix.clone()),
+            None => error,
+        }
+    };
     match e.error.plain() {
-        FairmarkError::InvalidInput(m) => {
-            FairmarkError::InvalidInput(format!("`{pointer}`: {m}{note}")).at(pointer, reason)
-        }
-        FairmarkError::TerminalValueDomain(m) => {
-            FairmarkError::TerminalValueDomain(format!("`{pointer}`: {m}{note}"))
-                .at(pointer, Reason::Range)
-        }
+        FairmarkError::InvalidInput(m) => guidance(
+            FairmarkError::InvalidInput(renamed(&m, &e.field, &pointer, note)).at(pointer, reason),
+        ),
+        FairmarkError::TerminalValueDomain(m) => guidance(
+            FairmarkError::TerminalValueDomain(renamed(&m, &e.field, &pointer, note))
+                .at(pointer, Reason::Range),
+        ),
         FairmarkError::GrowthNotBelowRate { growth, rate } => {
             FairmarkError::GrowthNotBelowTerminalRate {
                 growth_field: pointer,
@@ -747,6 +760,17 @@ fn terminal_error(
             converted_with: converted_with.map(Box::from),
         },
         other => other,
+    }
+}
+
+/// The message `m` of a technique's check, with its field named by `pointer` in the DCF input
+/// (R27): a message that starts with the technique's own field (the shared input checks,
+/// `` `growth` is -1: ... ``) names the pointer in its place, so the field is named once; any
+/// other message is prefixed with the pointer.
+fn renamed(m: &str, field: &str, pointer: &str, note: &str) -> String {
+    match m.strip_prefix(&format!("`{field}`")) {
+        Some(rest) => format!("`{pointer}`{rest}{note}"),
+        None => format!("`{pointer}`: {m}{note}"),
     }
 }
 

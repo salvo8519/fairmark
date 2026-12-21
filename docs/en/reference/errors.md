@@ -207,8 +207,10 @@ analysis pointer (`/variable`, `/output`, `/outputs/k`, an override `pointer`).
 **One condition, one text.** A rule that several methods share is checked by one function of
 the engine, so it gives the same code, message and `expected` in every method; only the field
 named and the value given change. The field is named by its JSON pointer, except in a technique
-of terminal value, which names its own field (`growth`, `periods`) because it also runs inside
-`tv.compare` and the DCF; the `pointer` of the report locates it in the input you sent.
+of terminal value given alone or inside `tv.compare`, which names its own field (`growth`,
+`periods`); the `pointer` of the report locates it in the input you sent. Inside `dcf.fcff` and
+`dcf.fcfe` the message names the pointer of the DCF input in its place, for example
+``invalid input: `/terminal/tv.gordon/growth` is -1: ...``, with the same `expected` and `fix`.
 
 | Condition | Code | Message, for example | `expected` |
 | --- | --- | --- | --- |
@@ -216,7 +218,7 @@ of terminal value, which names its own field (`growth`, `periods`) because it al
 | A rate per period of −100% or lower | `FM-E003` | ``` `/rate` is -1: a rate must be greater than -1 (-100%); rates are decimal fractions, 10% is 0.1``` | `a rate greater than -1 (-100%)` |
 | A growth of −100% or lower | `FM-E001` | ``invalid input: `/growth` is -1: a growth must be greater than -1 (-100%); growth rates are decimal fractions, 5% is 0.05`` | `a growth greater than -1 (-100%)` |
 | A tax rate or a weight outside 0 to below 1 | `FM-E001` | ``invalid input: `/tax_rate` is 1: it must be a decimal fraction at least 0 and below 1; 24% is 0.24`` | `a decimal fraction at least 0 and below 1` |
-| An empty list of an analysis or of `tv.compare` and `tv.liquidation` | `FM-E001` (`length`) | ``invalid input: `/scenarios` is empty: give at least one scenario`` | none |
+| An empty list of an analysis, of `ratios.covenants`, `tv.compare` or `tv.liquidation` | `FM-E001` (`length`) | ``invalid input: `/scenarios` is empty: give at least one scenario``; the same words in `fix` | none |
 
 In `tv.limited_horizon` the message of `FM-E018` starts with "terminal value input outside its
 domain:" and names the field `periods`. The upper bound, 10000, is the one maximum of every

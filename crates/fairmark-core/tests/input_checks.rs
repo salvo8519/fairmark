@@ -376,3 +376,51 @@ fn every_periods_maximum_in_the_schemas_is_max_periods() {
         "no periods maximum found in the schemas"
     );
 }
+
+#[test]
+fn an_empty_list_has_the_same_fix_in_every_method() {
+    let covenants = json!({"covenants": []});
+    let e = entry("ratios.covenants", &covenants, "/covenants");
+    assert_eq!(e.code, "FM-E001");
+    assert_eq!(e.message, empty("/covenants", "covenant"));
+    assert_eq!(e.fix.as_deref(), Some("give at least one covenant"));
+    let tornado = json!({"method": "dcf.fcff", "base_input": base(),
+                         "output_pointer": "/enterprise_value", "variables": []});
+    let e = entry("analysis.tornado", &tornado, "/variables");
+    assert_eq!(e.fix.as_deref(), Some("give at least one variable"));
+}
+
+/// A DCF whose terminal value is `terminal`.
+fn dcf_with(terminal: Value) -> Value {
+    let mut input = base();
+    input["terminal"] = terminal;
+    input
+}
+
+#[test]
+fn a_technique_inside_the_dcf_names_its_field_once() {
+    // The technique names its own field; the DCF puts the pointer in its place, the code and
+    // the pointer of the technique's check unchanged (SPEC-0001 R27).
+    let gordon = dcf_with(json!({"tv.gordon": {"growth": "-1", "first_flow": "last_flow_grown"}}));
+    let at = "/terminal/tv.gordon/growth";
+    assert_entry(
+        "dcf.fcff",
+        &gordon,
+        at,
+        "FM-E001",
+        &growth(at, "-1"),
+        GROWTH,
+    );
+    let horizon = dcf_with(json!({"tv.limited_horizon": {
+        "flow": "100", "periods": 0, "growth": "0", "residual_value": "0"}}));
+    let at = "/terminal/tv.limited_horizon/periods";
+    let e = entry("dcf.fcff", &horizon, at);
+    assert_eq!(e.code, "FM-E018");
+    assert_eq!(
+        e.message,
+        format!(
+            "terminal value input outside its domain: `{at}` is 0: a number of periods must \
+             be between 1 and 10000; give the number of periods in that range"
+        )
+    );
+}

@@ -328,26 +328,16 @@ pub(crate) fn round_exact(
 
 // ------------------------------------------------------------------ method
 
-fn invalid(message: String) -> FairmarkError {
-    FairmarkError::InvalidInput(message)
-}
-
 /// Refuses inputs that state nothing: an empty list, blank names and definitions, and a
 /// rounding to more decimal places than supported.
 fn validate(input: &CovenantsInput) -> Result<()> {
-    if input.covenants.is_empty() {
-        return Err(
-            invalid("`covenants` is empty: give at least one covenant to test".into())
-                .at("/covenants", Reason::Length)
-                .fix("give at least one covenant to test"),
-        );
-    }
+    crate::input_checks::check_not_empty(input.covenants.is_empty(), "/covenants", "covenant")?;
     // Every input error is reported (ADR 0014 G5), in the order of the checks.
     let mut found = Found::new();
     for (i, c) in input.covenants.iter().enumerate() {
         if c.name.trim().is_empty() {
             found.push(
-                invalid(format!(
+                FairmarkError::invalid(format!(
                     "`covenants[{i}].name` is empty: name the covenant as in the loan \
                      agreement, for example \"net leverage\""
                 ))
@@ -358,7 +348,7 @@ fn validate(input: &CovenantsInput) -> Result<()> {
         for (side, part) in [("numerator", &c.numerator), ("denominator", &c.denominator)] {
             if part.definition.trim().is_empty() {
                 found.push(
-                    invalid(format!(
+                    FairmarkError::invalid(format!(
                         "`covenants[{i}].{side}.definition` is empty: state the {side} as the \
                          loan agreement defines it"
                     ))
@@ -370,7 +360,7 @@ fn validate(input: &CovenantsInput) -> Result<()> {
         if let Some(r) = c.rounding {
             if r.decimal_places > MAX_DECIMAL_PLACES {
                 found.push(
-                    invalid(format!(
+                    FairmarkError::invalid(format!(
                         "`covenants[{i}].rounding.decimal_places` is {}: give 0 to \
                          {MAX_DECIMAL_PLACES}, the decimal places stated by the loan agreement",
                         r.decimal_places

@@ -1,6 +1,6 @@
 ---
 source: reference/errors.md
-source_hash: 6ba501dc0ec1
+source_hash: 4ed18c4dd5b6
 ---
 # Codici di errore
 
@@ -225,9 +225,11 @@ modifica).
 **Una condizione, un testo.** Una regola comune a più metodi è verificata da una sola funzione
 del motore, quindi dà lo stesso codice, lo stesso messaggio e lo stesso `expected` in ogni
 metodo; cambiano solo il campo indicato e il valore dato. Il campo è indicato con il suo JSON
-pointer, salvo in una tecnica di valore terminale, che indica il proprio campo (`growth`,
-`periods`) perché viene eseguita anche dentro `tv.compare` e il DCF; il `pointer` del report lo
-localizza nell'input inviato.
+pointer, salvo in una tecnica di valore terminale indicata da sola o dentro `tv.compare`, che
+indica il proprio campo (`growth`, `periods`); il `pointer` del report lo localizza nell'input
+inviato. Dentro `dcf.fcff` e `dcf.fcfe` il messaggio indica al suo posto il pointer dell'input del
+DCF, per esempio ``invalid input: `/terminal/tv.gordon/growth` is -1: ...``, con gli stessi
+`expected` e `fix`.
 
 | Condizione | Codice | Messaggio, per esempio | `expected` |
 | --- | --- | --- | --- |
@@ -235,7 +237,7 @@ localizza nell'input inviato.
 | Un tasso per periodo pari o inferiore a −100% | `FM-E003` | ``` `/rate` is -1: a rate must be greater than -1 (-100%); rates are decimal fractions, 10% is 0.1``` | `a rate greater than -1 (-100%)` |
 | Una crescita pari o inferiore a −100% | `FM-E001` | ``invalid input: `/growth` is -1: a growth must be greater than -1 (-100%); growth rates are decimal fractions, 5% is 0.05`` | `a growth greater than -1 (-100%)` |
 | Un'aliquota fiscale o un peso fuori dall'intervallo da 0 a meno di 1 | `FM-E001` | ``invalid input: `/tax_rate` is 1: it must be a decimal fraction at least 0 and below 1; 24% is 0.24`` | `a decimal fraction at least 0 and below 1` |
-| Una lista vuota di un'analisi o di `tv.compare` e `tv.liquidation` | `FM-E001` (`length`) | ``invalid input: `/scenarios` is empty: give at least one scenario`` | nessuno |
+| Una lista vuota di un'analisi, di `ratios.covenants`, `tv.compare` o `tv.liquidation` | `FM-E001` (`length`) | ``invalid input: `/scenarios` is empty: give at least one scenario``; le stesse parole in `fix` | nessuno |
 
 In `tv.limited_horizon` il messaggio di `FM-E018` inizia con "terminal value input outside its
 domain:" e indica il campo `periods`. Il limite superiore, 10000, è l'unico massimo di ogni

@@ -90,7 +90,13 @@ pub(crate) fn check_growth(g: Decimal, field: &str) -> Result<()> {
     if g > -Decimal::ONE {
         return Ok(());
     }
-    Err(named(
+    Err(growth_out_of_range(g, field))
+}
+
+/// The error of [`check_growth`], for a growth already known to be −100% or lower: also the
+/// refusal of the shared present value function (`present_value::Refused`).
+pub(crate) fn growth_out_of_range(g: Decimal, field: &str) -> FairmarkError {
+    named(
         FairmarkError::invalid(format!(
             "`{field}` is {g}: a growth must be greater than -1 (-100%); growth rates are \
              decimal fractions, 5% is 0.05",
@@ -99,7 +105,7 @@ pub(crate) fn check_growth(g: Decimal, field: &str) -> Result<()> {
         .because(Reason::Range)
         .expected(["a growth greater than -1 (-100%)"]),
         field,
-    ))
+    )
 }
 
 /// `FM-E001` (`range`) unless `0 ≤ x < 1`: a tax rate or a weight, a decimal fraction.
@@ -119,13 +125,14 @@ pub(crate) fn check_fraction_below_one(x: Decimal, field: &str) -> Result<()> {
     ))
 }
 
-/// `FM-E001` (`length`) for an empty list; `item` names one entry ("scenario").
+/// `FM-E001` (`length`) for an empty list, with its fix; `item` names one entry ("scenario").
 pub(crate) fn check_not_empty(is_empty: bool, field: &str, item: &str) -> Result<()> {
     if !is_empty {
         return Ok(());
     }
     let error = FairmarkError::invalid(format!("`{field}` is empty: give at least one {item}"))
-        .because(Reason::Length);
+        .because(Reason::Length)
+        .fix(format!("give at least one {item}"));
     Err(named(error, field))
 }
 
@@ -233,5 +240,6 @@ mod tests {
         );
         assert_eq!(e.details().reason, Some(Reason::Length));
         assert_eq!(e.details().pointer.as_deref(), Some("/xs"));
+        assert_eq!(e.details().fix.as_deref(), Some("give at least one x"));
     }
 }

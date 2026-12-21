@@ -88,7 +88,7 @@ fill_percent = 95
 # reports its stale equivalent entries. The slices were regrouped for the headroom of issue #504
 # (at most 152 mutants a slice or part): a large file is grouped with related files and split
 # into parts, so that parts stay close to the limit. Counts in the comments: cargo-mutants
-# 27.1.0, December 2026 (4,580 mutants, 37 weeks).
+# 27.1.0, December 2026 (4,538 mutants, 37 weeks).
 
 [[slice]]
 # reading.rs 611: 5 parts of at most 123 mutants.
@@ -97,7 +97,7 @@ files = ["reading.rs"]
 parts = 5
 
 [[slice]]
-# 243 mutants: 2 parts of at most 122.
+# 219 mutants: 2 parts of at most 110.
 name = "tvm"
 files = ["tvm.rs"]
 parts = 2
@@ -108,7 +108,7 @@ name = "capital budgeting indicators"
 files = ["tvm/capital_budgeting.rs", "dcf/acquisition.rs"]
 
 [[slice]]
-# 398 mutants (dates.rs 182, rates.rs 84, solver.rs 67, frequency.rs 44, input_checks.rs 21):
+# 399 mutants (dates.rs 182, rates.rs 84, solver.rs 67, frequency.rs 44, input_checks.rs 22):
 # 3 parts of at most 133.
 name = "dates, frequency, rates and solver"
 files = ["dates.rs", "frequency.rs", "input_checks.rs", "rates.rs", "solver.rs"]
@@ -122,7 +122,7 @@ files = ["wide.rs", "present_value.rs", "present_value/*.rs"]
 parts = 5
 
 [[slice]]
-# 281 mutants (error.rs 226, diagnostics.rs 55): 2 parts of at most 141.
+# 282 mutants (error.rs 227, diagnostics.rs 55): 2 parts of 141.
 name = "errors and diagnostics"
 files = ["error.rs", "diagnostics.rs"]
 parts = 2
@@ -148,8 +148,8 @@ files = [
 ]
 
 [[slice]]
-# 265 mutants (loans.rs 170, ratios/covenants.rs 57, ratios/debt_service.rs 38): 2 parts of at
-# most 133.
+# 264 mutants (loans.rs 170, ratios/covenants.rs 56, ratios/debt_service.rs 38): 2 parts of
+# 132.
 name = "loans, covenants and debt service"
 files = ["loans.rs", "ratios/covenants.rs", "ratios/debt_service.rs"]
 parts = 2
@@ -166,14 +166,14 @@ files = [
 ]
 
 [[slice]]
-# 114 mutants a part (dcf/engine.rs 228).
+# At most 110 mutants a part (dcf/engine.rs 219).
 name = "dcf engine"
 files = ["dcf/engine.rs"]
 parts = 2
 
 [[slice]]
-# 216 mutants (coc.rs 94, dcf/free_cash_flows.rs 64, dcf/bridge.rs 28, dcf/fcfe.rs 16,
-# dcf/fcff.rs 14): 2 parts of 108.
+# 196 mutants (coc.rs 81, dcf/free_cash_flows.rs 57, dcf/bridge.rs 28, dcf/fcfe.rs 16,
+# dcf/fcff.rs 14): 2 parts of 98.
 name = "cost of capital, free cash flows and DCF methods"
 files = ["coc.rs", "dcf.rs", "dcf/free_cash_flows.rs", "dcf/bridge.rs", "dcf/fcfe.rs", "dcf/fcff.rs"]
 parts = 2
@@ -209,12 +209,12 @@ name = "registry"
 files = ["registry.rs"]
 
 [[slice]]
-# 248 mutants (tv/*.rs 152, dcf/terminal.rs 96): 2 parts of 124.
+# 240 mutants (tv/*.rs 143, dcf/terminal.rs 97): 2 parts of 120.
 name = "terminal value"
 files = ["tv/*.rs", "dcf/terminal.rs"]
 parts = 2
 
 [[slice]]
-# 139 mutants.
+# 144 mutants, the fill limit of a slice (95% of 152).
 name = "analyses"
 files = ["analysis/*.rs"]
