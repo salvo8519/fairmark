@@ -29,6 +29,7 @@ the base unchanged (AC32).
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import re
 import subprocess
@@ -186,6 +187,38 @@ def test_the_counts_asserted_by_golden_files_of_main_hold_under_version_4(
         listed[name] = {k: str(len(raw["diagnostics"][k])) for k in asserted}
         assert listed[name] == asserted, name
     assert listed == {"reclassified-current-non-current.yaml": {"not_computed": "52"}}
+
+
+def test_version_4_snapshots_are_those_of_r42() -> None:
+    """R42 items 1, 2 and 5, AC32: `v4.json` has the content of `v3.json` (only its identifier
+    and version differ), `v4.output.json` is `v3.output.json` with `changes` and its item type,
+    which `scripts/schema_snapshots.py` classifies as additive, and the history lists version 4
+    unreleased."""
+    spec = importlib.util.spec_from_file_location(
+        "schema_snapshots", ROOT / "scripts" / "schema_snapshots.py"
+    )
+    assert spec and spec.loader
+    snapshots = importlib.util.module_from_spec(spec)
+    sys.modules.setdefault("schema_snapshots", snapshots)  # dataclasses resolve through it
+    spec.loader.exec_module(snapshots)
+    folder = ROOT / "schemas" / "statements.reorganise"
+
+    def read(name: str) -> dict[str, Any]:
+        return json.loads((folder / name).read_text(encoding="utf-8"))
+
+    v3, v4 = read("v3.json"), read("v4.json")
+    identity = ("$id", "x-fairmark-method-version")
+    assert {k: v for k, v in v3.items() if k not in identity} == {
+        k: v for k, v in v4.items() if k not in identity
+    }
+    assert v4["x-fairmark-method-version"] == "4"
+    old, new = read("v3.output.json"), read("v4.output.json")
+    assert snapshots.classify("output", old, new, output=True) == []
+    assert new["properties"].keys() - old["properties"].keys() == {"changes"}
+    assert new["$defs"].keys() - old["$defs"].keys() == {"YearChange"}
+    history = read("history.json")
+    assert history["current"] == "4"
+    assert history["versions"]["4"]["introduced_in"] == "unreleased"
 
 
 if __name__ == "__main__" and sys.argv[1:] == ["--write"]:

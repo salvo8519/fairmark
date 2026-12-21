@@ -186,7 +186,7 @@ decisions I1 to I8).
   (K7 by I7, no warning); `FM-E012` for the invariant and for a null without its entry;
   `VERSION` `"4"`; module comment updated. Commit trailer
   `Numerical-change: statements.reorganise v3 -> v4` [R23, R37 to R42]
-- [ ] T38 `uv run just generate`: `schemas/statements.reorganise/v4.json` (content of `v3.json`),
+- [x] T38 `uv run just generate`: `schemas/statements.reorganise/v4.json` (content of `v3.json`),
   `v4.output.json` (additive against `v3.output.json`), `history.json` with version 4
   `unreleased`; `v3.json` and `v3.output.json` unchanged; `scripts/schema_snapshots.py` green
   [R42]
