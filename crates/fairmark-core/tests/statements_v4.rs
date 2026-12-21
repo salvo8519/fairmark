@@ -237,6 +237,31 @@ fn the_conventions_of_a_pair_apply_only_when_the_years_differ() {
     assert!(pair_conventions(&run(&input)).is_empty());
 }
 
+/// R40 item 3 (audit F1 of #519): overrides are compared by their values, so the same split
+/// written "25000" in one year and "25000.00" in the other is no difference and states no K7;
+/// other amounts are a difference.
+#[test]
+fn an_override_equal_in_value_is_no_difference() {
+    let split = |a: &str, b: &str| {
+        json!({"financial_fixed_assets": {"split": [
+            {"destination": "non_operating", "amount": a, "label": "Stake"},
+            {"destination": "financial_asset", "amount": b, "label": "Bonds"}]}})
+    };
+    let mut input = golden_input("synthetic-oic10-two-years");
+    input["years"][0]["treatment_overrides"] = split("25000", "25000");
+    input["years"][1]["treatment_overrides"] = split("25000.00", "25000.0");
+    assert!(pair_conventions(&run(&input)).is_empty());
+    input["years"][1]["treatment_overrides"] = split("30000", "20000");
+    assert_eq!(
+        pair_conventions(&run(&input)),
+        [
+            "2024 to 2025: the override `/years/0/treatment_overrides/financial_fixed_assets` \
+          (2024), the override `/years/1/treatment_overrides/financial_fixed_assets` (2025) \
+          apply to one year only; each change includes their effect (R40)"
+        ]
+    );
+}
+
 /// AC31, R41: one step per change computed, after the steps of every year, in pair order and
 /// table order, with the year names and the two amounts substituted; none for a change not
 /// computed.

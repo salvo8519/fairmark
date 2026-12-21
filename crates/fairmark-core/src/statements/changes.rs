@@ -458,27 +458,30 @@ fn pair_conventions(input: &ReorganiseInput, a: &YearRead<'_>, b: &YearRead<'_>,
 /// one year only, in the order of the input; each named with the year it applies to.
 fn one_year_only(input: &ReorganiseInput, a: &YearRead<'_>, b: &YearRead<'_>) -> Vec<String> {
     let mut items = Vec::new();
-    let overrides = |y: &YearRead<'_>| {
-        let o = input.years[y.input].treatment_overrides.as_ref();
-        [
-            (
-                "financial_fixed_assets",
-                o.and_then(|o| o.financial_fixed_assets.as_ref())
-                    .map(|v| serde_json::to_value(v).unwrap_or_default()),
-            ),
-            (
-                "shareholder_loans",
-                o.and_then(|o| o.shareholder_loans.as_ref())
-                    .map(|v| serde_json::to_value(v).unwrap_or_default()),
-            ),
-        ]
-    };
-    for ((key, x), (_, y)) in overrides(a).into_iter().zip(overrides(b)) {
-        if x == y {
+    // Compared by value (`PartialEq` of the input types, `Decimal` equality), never by their
+    // text: "25000" and "25000.00" are the same amount (audit F1 of #519).
+    let overrides = |y: &YearRead<'_>| input.years[y.input].treatment_overrides.as_ref();
+    let (ffa, sl) = (
+        |y: &YearRead<'_>| overrides(y).and_then(|o| o.financial_fixed_assets.as_ref()),
+        |y: &YearRead<'_>| overrides(y).and_then(|o| o.shareholder_loans.as_ref()),
+    );
+    for (key, different, given) in [
+        (
+            "financial_fixed_assets",
+            ffa(a) != ffa(b),
+            [ffa(a).is_some(), ffa(b).is_some()],
+        ),
+        (
+            "shareholder_loans",
+            sl(a) != sl(b),
+            [sl(a).is_some(), sl(b).is_some()],
+        ),
+    ] {
+        if !different {
             continue;
         }
-        for (year, given) in [(a, &x), (b, &y)] {
-            if given.is_some() {
+        for (year, given) in [a, b].into_iter().zip(given) {
+            if given {
                 items.push(format!(
                     "the override `/years/{}/treatment_overrides/{key}` ({})",
                     year.input, year.name

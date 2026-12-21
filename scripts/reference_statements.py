@@ -2806,6 +2806,18 @@ def year_label(y: dict[str, Any], i: int) -> str:
     return f"entry {i}"
 
 
+def valued(node: Any) -> Any:
+    """`node` with every amount read as a decimal, so that "25000" and "25000.00" compare equal
+    (R40 item 3: an override differs by value, not by its text)."""
+    if isinstance(node, dict):
+        return {k: valued(v) for k, v in node.items()}
+    if isinstance(node, list):
+        return [valued(v) for v in node]
+    if isinstance(node, str) and node.lstrip("-").replace(".", "", 1).isdigit():
+        return D(node)
+    return node
+
+
 def one_year_only(inp: dict[str, Any], a: int, b: int) -> list[tuple[str, int]]:
     """R40 item 3 (I7), on the version 2 input: each override given for one year of the pair
     only or different in the two, and each adjustment (by kind and label) with an amount in one
@@ -2815,7 +2827,7 @@ def one_year_only(inp: dict[str, Any], a: int, b: int) -> list[tuple[str, int]]:
     for key in ("financial_fixed_assets", "shareholder_loans"):
         va = (years[a].get("treatment_overrides") or {}).get(key)
         vb = (years[b].get("treatment_overrides") or {}).get(key)
-        if va != vb:
+        if valued(va) != valued(vb):
             found += [(f"override {key}", i) for i, v in ((a, va), (b, vb)) if v is not None]
     seen: dict[tuple[str, str], set[int]] = {}
     for adj in inp.get("adjustments") or []:
@@ -3258,6 +3270,14 @@ def _amendment_i_self_test() -> None:
         "K7",
         (("2023", "2024"), [("adjustment operating_cash Minimum operating cash", "2024")]),
     )
+    # R40 item 3: the same override written with another scale is no difference.
+    split = [{"destination": "non_operating", "amount": "75000", "label": "Stake"}]
+    inp = company_years(1, 2)
+    inp["years"][0]["treatment_overrides"] = {"financial_fixed_assets": {"split": split}}
+    inp["years"][1]["treatment_overrides"] = {
+        "financial_fixed_assets": {"split": [split[0] | {"amount": "75000.00"}]}
+    }
+    assert one_year_only(inp, 0, 1) == []
     # One year: no pair, K2 only.
     r = with_changes(company_years(1))["changes"]
     assert r["changes"] == [] and r["conventions"] == [("K2", None)]
