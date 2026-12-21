@@ -3,7 +3,9 @@ goal: Advance release 0.1.0 - close the M1 numerical carry-overs, harden the cor
 start: 2026-12-10
 end: 2026-12-23
 milestone: "M3 · Agent layer and v0.1 release"
-status: active
+status: done
+# Closed 2026-12-21. Not carried into a lane of S03: #280 (every review finding fixed before
+# v0.1) stays open as the check of milestone M3 before the release.
 lanes:
   # Product lane: engine hardening, then documentation of method pages, then the review findings.
   # #404 first: it removes the duplicated present value check that #175 changes.
