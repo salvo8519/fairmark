@@ -1,0 +1,37 @@
+method: dcf.fcff
+description: 'Entry price under mid-period timing with the terminal value discounted at the horizon N:
+  each flow at k - 0.5, the terminal value at N in the IRR (code review S7, R15)'
+source: 'Independent 50-digit reference, scripts/reference_capital_budgeting.py (Python decimal, written
+  from SPEC-0016, sharing no code with the engine). The DCF of scripts/reference_dcf.py; the flows of
+  R15 written from its outputs: at t = 0 -price + (value compared - value of the discounted flows), each
+  FCFF at its discounting time, the terminal value at its discounting time as a fixed inflow; the IRR
+  by bisection at 50 digits. Times 0, 0.5, 1.5, 2.5, 3.5 and the terminal value 3500 at 4; each factor
+  (1 + r)^t with the half period as a square root at 50 digits.'
+input:
+  stages:
+  - periods: 4
+    projection: given
+    flows:
+    - '210'
+    - '225'
+    - '240'
+    - '250'
+  cash_flow_terms: nominal
+  discount_rate_terms: nominal
+  wacc: '0.09'
+  timing: mid_period
+  terminal_discount_time: horizon
+  terminal:
+    tv.gordon:
+      growth: '0.02'
+      first_flow: normalised_next_flow
+      normalised_next_flow: '245'
+  entry_price: '3000'
+  entry_price_basis: enterprise
+expect:
+  /enterprise_value: '3256.736575312265608860409785'
+  /acquisition/entry_price: '3000'
+  /acquisition/value_compared: '3256.736575312265608860409785'
+  /acquisition/npv: '256.7365753122656088604097845'
+  /acquisition/irr: '0.1158593476369634804214443304'
+tolerance: '0.00000000000000001'

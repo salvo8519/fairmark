@@ -943,6 +943,36 @@ fn input_error(e: serde_path_to_error::Error<serde_json::Error>) -> (FairmarkErr
     (error, tokens)
 }
 
+/// A missing field whose schema is a closed list of values names those values in `expected`,
+/// as an unknown value of the same field does (ADR 0014 G5): a required choice without a
+/// default (`interpolation` of `tvm.payback`, SPEC-0016 R1a) tells the caller what to give.
+/// Every other error is returned unchanged.
+fn with_enumeration_values(
+    error: FairmarkError,
+    value: &Value,
+    walk: &UnknownKeys<'_>,
+) -> FairmarkError {
+    let d = error.details();
+    if d.reason != Some(Reason::Missing) || !d.expected.is_empty() {
+        return error;
+    }
+    let Some(at) = d.pointer else {
+        return error;
+    };
+    let tokens = tokens_of(&at);
+    let Some((key, parent)) = tokens.split_last() else {
+        return error;
+    };
+    match walk
+        .property_schema(parent, key, value)
+        .filter(|schema| walk.is_enumeration(schema))
+        .and_then(|schema| walk.choice_values(&schema))
+    {
+        Some(values) => error.expected(values),
+        None => error,
+    }
+}
+
 /// The sub-kind, accepted values and fix of a `serde` error other than a missing, repeated or
 /// unknown field. An unknown enumeration value lists the values; a wrong type or value states
 /// what is expected. A custom error raised by a type of the engine keeps its own text and has
@@ -1195,7 +1225,7 @@ fn reading_errors(
     refused.extend(repairs.iter().filter_map(|(t, _)| pointer(t)));
     refused.extend(replaced.iter().filter_map(|t| pointer(t)));
     for error in errors {
-        let error = renamed(error, &renames);
+        let error = with_enumeration_values(renamed(error, &renames), &value, &walk);
         let d = error.details();
         // An error met before the reading found that its object is refused as a whole (a
         // choice given two keys, read in the order of the keys) is dropped like those met after:
@@ -2772,6 +2802,17 @@ impl UnknownKeys<'_> {
         Some(fields(&shape))
     }
 
+    /// Whether `schema` is an enumeration of strings: an `enum`, or a choice whose every branch
+    /// is a constant (a unit enum with documented values), never a choice of objects.
+    fn is_enumeration(&self, schema: &Value) -> bool {
+        let schema = self.resolve(schema);
+        if schema.get("enum").is_some() {
+            return true;
+        }
+        let branches = self.branches(&schema);
+        !branches.is_empty() && branches.iter().all(|b| b.get("const").is_some())
+    }
+
     /// The values of a closed choice: an enumeration, constants, or the keys of an externally
     /// tagged choice; `None` when the schema is not such a choice.
     fn choice_values(&self, schema: &Value) -> Option<Vec<String>> {
@@ -2936,6 +2977,73 @@ fn pointer(tokens: &[String]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Mutation testing of #496: an enumeration is an `enum` or a choice whose every branch is a
+    /// constant; a choice of objects and a schema without branches are not.
+    #[test]
+    fn an_enumeration_is_a_closed_list_of_strings() {
+        let schema = serde_json::json!({});
+        let walk = UnknownKeys {
+            root: &schema,
+            found: Vec::new(),
+        };
+        let yes = [
+            serde_json::json!({"enum": ["a", "b"]}),
+            serde_json::json!({"oneOf": [{"const": "a"}, {"const": "b"}]}),
+        ];
+        for s in &yes {
+            assert!(walk.is_enumeration(s), "{s}");
+        }
+        let no = [
+            serde_json::json!({"type": "number"}),
+            serde_json::json!({"oneOf": [
+                {"type": "object", "properties": {"a": {}}, "required": ["a"]},
+                {"const": "b"}
+            ]}),
+        ];
+        for s in &no {
+            assert!(!walk.is_enumeration(s), "{s}");
+        }
+    }
+
+    /// Mutation testing of #496: only a missing field gains the values of its enumeration in
+    /// `expected`; another error at that field keeps its own `expected`, empty here, and a
+    /// missing field whose schema is a choice of objects lists no values.
+    #[test]
+    fn only_a_missing_enumeration_lists_its_values() {
+        let schema = serde_json::json!({
+            "type": "object",
+            "properties": {
+                "x": {"enum": ["a", "b"]},
+                "y": {"oneOf": [
+                    {"type": "object", "properties": {"a": {}}, "required": ["a"]},
+                    {"type": "object", "properties": {"b": {}}, "required": ["b"]}
+                ]}
+            }
+        });
+        let walk = UnknownKeys {
+            root: &schema,
+            found: Vec::new(),
+        };
+        let at = |field: &str, reason: Reason| {
+            FairmarkError::InvalidInputAt {
+                pointer: format!("/{field}"),
+                detail: "a detail".to_owned(),
+            }
+            .because(reason)
+        };
+        let expected = |error: FairmarkError, value: serde_json::Value| {
+            with_enumeration_values(error, &value, &walk)
+                .details()
+                .expected
+        };
+        assert_eq!(
+            expected(at("x", Reason::Missing), serde_json::json!({})),
+            ["a", "b"]
+        );
+        assert!(expected(at("x", Reason::Type), serde_json::json!({"x": 5})).is_empty());
+        assert!(expected(at("y", Reason::Missing), serde_json::json!({})).is_empty());
+    }
 
     /// `plain` names every integer form of `serde` in words, never as a Rust type (ADR 0014
     /// G5). No input has a signed integer field today, but the rules allow one (unlike a binary

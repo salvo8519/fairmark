@@ -22,6 +22,15 @@ use crate::present_value::{self as shared, Basis, CompoundingFactor, FlowTime, T
 use crate::rates::{self, BuildingBlocks, Compounding};
 use crate::wide::{Exact, Rounded};
 
+mod capital_budgeting;
+
+pub use capital_budgeting::{
+    equivalent_annual_annuity, payback, profitability_index, xmirr, EquivalentAnnualAnnuity,
+    EquivalentAnnualAnnuityInput, EquivalentAnnualAnnuityOutput, Payback, PaybackInput,
+    PaybackInterpolation, PaybackOutput, ProfitabilityIndex, ProfitabilityIndexInput,
+    ProfitabilityIndexOutput, Xmirr, XmirrFlow, XmirrInput, XmirrOutput, XmirrRateApplied,
+};
+
 /// Absolute tolerance on the rate for the IRR solver.
 pub const IRR_TOLERANCE: Decimal = Decimal::from_parts(1, 0, 0, false, 18); // 1e-18
 /// Maximum iterations for each solver stage.
@@ -70,14 +79,20 @@ fn for_each_period(
 /// slope of the solver, `Σ t · pv_t`. The sum is the one `tvm.npv` and `tvm.xnpv` report:
 /// the same values added in the same order (SPEC-0015 R10).
 #[derive(Debug, Clone, Copy, Default)]
-struct PresentValueSum {
-    total: Decimal,
+pub(crate) struct PresentValueSum {
+    pub(crate) total: Decimal,
     weighted: Decimal,
 }
 
 impl PresentValueSum {
     /// Adds `pv` at time `t`; `weighted` is kept only when the slope is asked for.
-    fn add(&mut self, pv: Decimal, t: Decimal, slope: bool, what: &'static str) -> Result<()> {
+    pub(crate) fn add(
+        &mut self,
+        pv: Decimal,
+        t: Decimal,
+        slope: bool,
+        what: &'static str,
+    ) -> Result<()> {
         self.total = self
             .total
             .checked_add(pv)
@@ -94,7 +109,7 @@ impl PresentValueSum {
     /// Newton's method and is not a result: it is taken from the present values already
     /// computed, so the solver never computes a second, exact discount factor (SPEC-0015
     /// task T10; `golden-impact.md`, gate G6).
-    fn slope(&self, base: Decimal) -> Result<Decimal> {
+    pub(crate) fn slope(&self, base: Decimal) -> Result<Decimal> {
         num::div(-self.weighted, base)
     }
 }
@@ -173,42 +188,76 @@ pub fn npv(input: &NpvInput) -> Result<(NpvOutput, Explain)> {
     check_npv(input)?;
     let mut ex = Explain::new("NPV = Σ CF_t / (1 + r)^t");
     ex.convention("cash_flows[0] occurs at t = 0 and is not discounted");
+    let series = discount_series(&mut ex, input.rate, &input.cash_flows)?;
+    ex.step("Net present value", "Σ present values", series.total);
+    series.blocks.report(&mut ex);
+    Ok((
+        NpvOutput {
+            npv: series.total,
+            present_values: series.present_values,
+        },
+        ex,
+    ))
+}
 
-    let mut pvs = Vec::with_capacity(input.cash_flows.len());
+/// The present values of a periodic series at one rate per period, the first flow at t = 0,
+/// and their sum in the order given: the one calculation of `tvm.npv`, which `tvm.payback`,
+/// `tvm.profitability_index` and `tvm.equivalent_annual_annuity` reuse so that their present
+/// values and their NPV are those of `tvm.npv`, digit for digit (SPEC-0016 R2, R6, R12).
+pub(crate) struct DiscountedSeries {
+    /// `CF_t / (1 + r)^t` of each flow, rounded once by the shared function.
+    pub present_values: Vec<Decimal>,
+    /// The sum of the present values, added in the order of the flows.
+    pub total: Decimal,
+    /// The building blocks used, for `explain.conventions`.
+    pub blocks: BuildingBlocks,
+}
+
+/// [`DiscountedSeries`] of `cash_flows` at `rate`, with one explain step per present value
+/// (`Present value, t = k`, the division written out, SPEC-0015 R9). A present value or the sum
+/// beyond the decimal range names the flows, then the rate (SPEC-0015 decision D27); a rate out
+/// of its domain is `FM-E003` at `/rate`.
+pub(crate) fn discount_series(
+    ex: &mut Explain,
+    rate: Decimal,
+    cash_flows: &[Decimal],
+) -> Result<DiscountedSeries> {
+    let mut present_values = Vec::with_capacity(cash_flows.len());
     let mut sum = PresentValueSum::default();
-    let mut used = BuildingBlocks::default();
-    for_each_period(input.rate, &input.cash_flows, |t, cf, factor| {
+    let mut blocks = BuildingBlocks::default();
+    for_each_period(rate, cash_flows, |t, cf, factor| {
         let time = Decimal::from(t);
-        used = used.and(shared::blocks(factor));
+        blocks = blocks.and(shared::blocks(factor));
         // The division performed, written as the formula of the method writes it.
-        // A present value or the sum beyond the decimal range names the flows, then the rate
-        // (SPEC-0015 decision D27).
         let pv = shared::present_value_over(
             cf,
             factor,
-            dated_divisor(input.rate, Compounding::Annual, &Time::Decimal(time)),
+            dated_divisor(rate, Compounding::Annual, &Time::Decimal(time)),
         )
         .map_err(error::locate_overflow(
             &format!("/cash_flows/{t}"),
             &["/rate"],
         ))?;
-        shared::step(&mut ex, format!("Present value, t = {t}"), &pv);
+        shared::step(ex, format!("Present value, t = {t}"), &pv);
         sum.add(pv.value, time, false, "npv")
             .map_err(error::locate_overflow("/cash_flows", &["/rate"]))?;
-        pvs.push(pv.value);
+        present_values.push(pv.value);
         Ok(())
     })
     .map_err(rate_field("/rate", None))?;
-    let total = sum.total;
-    ex.step("Net present value", "Σ present values", total);
-    used.report(&mut ex);
-    Ok((
-        NpvOutput {
-            npv: total,
-            present_values: pvs,
-        },
-        ex,
-    ))
+    Ok(DiscountedSeries {
+        present_values,
+        total: sum.total,
+        blocks,
+    })
+}
+
+/// `FM-E001` `length` at `/cash_flows` for a series of fewer than two flows, which `name`
+/// (`MIRR`, a profitability index, an equivalent annual annuity) needs.
+pub(crate) fn at_least_two_flows(name: &str) -> FairmarkError {
+    FairmarkError::InvalidInput(format!("{name} needs at least two cash flows"))
+        .at("/cash_flows", Reason::Length)
+        .expected(["at least two cash flows"])
 }
 
 // ---------------------------------------------------------------- IRR
@@ -276,18 +325,8 @@ pub fn irr(input: &IrrInput) -> Result<(IrrOutput, Explain)> {
     // The guess was checked with the inputs (issue #190: Newton cannot start outside the
     // domain of the rate); the convention reports it.
     guess_convention(&mut ex, input.guess);
-    let guess = checked_guess;
-    let sol = solve_rate(
-        "IRR",
-        |r| irr_npv(r, cfs),
-        |r| npv_and_slope(r, cfs),
-        guess,
-        Compounding::Annual,
-        sign_changes(cfs.iter()),
-        &solver_grid(),
-    )?;
+    let (sol, npv_at) = solve_irr(cfs, checked_guess)?;
     ex.convention(sol.uniqueness.clone());
-    let npv_at = irr_npv(sol.rate, cfs)?;
     sol.location_steps(&mut ex, "NPV");
     ex.step(
         "Internal rate of return",
@@ -311,6 +350,23 @@ pub fn irr(input: &IrrInput) -> Result<(IrrOutput, Explain)> {
         },
         ex,
     ))
+}
+
+/// The IRR of periodic flows, the first at t = 0, from `guess`, and the NPV at the rate found:
+/// the one solution of `tvm.irr`, which the IRR of an acquisition in `dcf.fcff` and `dcf.fcfe`
+/// takes at end-of-period timing (SPEC-0016 R15), so that both give the same digits.
+pub(crate) fn solve_irr(cfs: &[Decimal], guess: Decimal) -> Result<(Solution, Decimal)> {
+    let sol = solve_rate(
+        "IRR",
+        |r| irr_npv(r, cfs),
+        |r| npv_and_slope(r, cfs),
+        guess,
+        Compounding::Annual,
+        sign_changes(cfs.iter()),
+        &solver_grid(),
+    )?;
+    let npv_at = irr_npv(sol.rate, cfs)?;
+    Ok((sol, npv_at))
 }
 
 // ---------------------------------------------------------------- rate solver
@@ -371,6 +427,15 @@ pub(crate) fn guess_convention(ex: &mut Explain, guess: Option<Decimal>) {
             DEFAULT_GUESS = text(DEFAULT_GUESS)
         )),
     }
+}
+
+/// The starting point of Newton's method of a solver that takes no guess (the IRR of an
+/// acquisition, SPEC-0016 R15): fixed, not a default (audit D3).
+pub(crate) fn fixed_guess_convention(ex: &mut Explain) {
+    ex.convention(format!(
+        "Newton starting point: {DEFAULT_GUESS} (fixed)",
+        DEFAULT_GUESS = text(DEFAULT_GUESS)
+    ));
 }
 
 /// [`solver_grid`] of effective annual rates expressed in the given compounding (audit D4),
@@ -1441,11 +1506,7 @@ fn check_mirr(input: &MirrInput) -> Result<()> {
     // Every input error is reported (ADR 0014 G5); the signs are checked on two flows or more.
     let mut found = Found::new();
     if cfs.len() < 2 {
-        found.push(
-            FairmarkError::InvalidInput("MIRR needs at least two cash flows".to_owned())
-                .at("/cash_flows", Reason::Length)
-                .expected(["at least two cash flows"]),
-        );
+        found.push(at_least_two_flows("MIRR"));
     } else {
         found.check(require_sign_change(cfs.iter(), false));
     }

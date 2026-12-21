@@ -185,6 +185,50 @@ pub(crate) const NON_OPERATING_ASSETS: &str = "/non_operating_assets";
 pub(crate) const DEBT_LIKE_ITEMS: &str = "/debt_like_items";
 /// JSON pointer of the non-controlling interests, in the input of every DCF method.
 pub(crate) const NON_CONTROLLING_INTERESTS: &str = "/non_controlling_interests";
+/// JSON pointer of the net financial position, in the input of `dcf.fcff`.
+pub(crate) const NET_FINANCIAL_POSITION: &str = "/net_financial_position";
+
+/// Which bridge lines a DCF input gives: the one list of the inputs that move a value of the
+/// bridge, for the fields named by a value beyond the decimal range (SPEC-0015 decision D27,
+/// SPEC-0016 code review B1). `dcf.fcfe` gives no net financial position.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct GivenLines {
+    pub non_operating_assets: bool,
+    pub net_financial_position: bool,
+    pub debt_like_items: bool,
+    pub non_controlling_interests: bool,
+}
+
+impl GivenLines {
+    /// The lines given between the value of the discounted flows and the enterprise value.
+    pub(crate) fn enterprise(self) -> Vec<&'static str> {
+        self.pointers(false)
+    }
+
+    /// The lines given between the value of the discounted flows and the equity value, in the
+    /// order of the bridge.
+    pub(crate) fn equity(self) -> Vec<&'static str> {
+        self.pointers(true)
+    }
+
+    fn pointers(self, equity: bool) -> Vec<&'static str> {
+        [
+            (NON_OPERATING_ASSETS, self.non_operating_assets),
+            (
+                NET_FINANCIAL_POSITION,
+                equity && self.net_financial_position,
+            ),
+            (DEBT_LIKE_ITEMS, equity && self.debt_like_items),
+            (
+                NON_CONTROLLING_INTERESTS,
+                equity && self.non_controlling_interests,
+            ),
+        ]
+        .into_iter()
+        .filter_map(|(field, given)| given.then_some(field))
+        .collect()
+    }
+}
 
 /// R25: each non-operating asset as an explain step, "none given" when there is none, and
 /// their sum; a sum beyond the decimal range names the assets (SPEC-0015 decision D27).

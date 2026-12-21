@@ -1,0 +1,15 @@
+{
+  "minimal": {
+    "source": "tests/golden/tvm.equivalent_annual_annuity/ten-percent-four-periods.yaml",
+    "input": {
+      "rate": "0.10",
+      "cash_flows": [
+        "-1000",
+        "300",
+        "400",
+        "500",
+        "200"
+      ]
+    }
+  }
+}

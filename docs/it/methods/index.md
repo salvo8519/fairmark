@@ -1,6 +1,6 @@
 ---
 source: methods/index.md
-source_hash: 5d6a6264c027
+source_hash: b00ebc1d3bb3
 ---
 # Metodi
 
@@ -27,9 +27,13 @@ all'utilizzatore. Vedi le [avvertenze legali](../disclaimer.md).
 | [`tvm.irr`](tvm-irr.md) | Tasso interno di rendimento |
 | [`tvm.xirr`](tvm-xirr.md) | Tasso interno di rendimento di flussi datati |
 | [`tvm.mirr`](tvm-mirr.md) | Tasso interno di rendimento modificato |
+| [`tvm.xmirr`](tvm-xmirr.md) | Tasso interno di rendimento modificato con date (XMIRR) |
 | [`tvm.annuity`](tvm-annuity.md) | Valore attuale e valore futuro di una rendita costante o crescente |
 | [`tvm.perpetuity`](tvm-perpetuity.md) | Valore attuale di una rendita perpetua costante o crescente |
 | [`tvm.future_value`](tvm-future-value.md) | Valore futuro (montante) di un importo attuale e di pagamenti costanti |
+| [`tvm.payback`](tvm-payback.md) | Periodo di recupero e periodo di recupero attualizzato, con conteggio lineare o a periodi interi |
+| [`tvm.profitability_index`](tvm-profitability-index.md) | Valore attuale dei flussi futuri sull'investimento iniziale |
+| [`tvm.equivalent_annual_annuity`](tvm-equivalent-annual-annuity.md) | Pagamento costante per periodo il cui valore attuale è il VAN, per confrontare durate diverse |
 | [`loans.instalment`](loans-instalment.md) | Rata costante di un finanziamento, con balloon e arrotondamento facoltativi |
 | [`loans.number_of_instalments`](loans-number-of-instalments.md) | Numero delle rate che rimborsa un finanziamento e ultima rata |
 | [`loans.amortisation_schedule`](loans-amortisation-schedule.md) | Piano di ammortamento alla francese, all'italiana o bullet, con preammortamento, balloon e arrotondamento |

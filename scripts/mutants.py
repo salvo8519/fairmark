@@ -453,6 +453,9 @@ class Budget:
     # Time reserved for slow runners, in percent of `seconds_per_mutant`: a shard is filled to
     # the mean time raised by this share, not to the mean (issue #504).
     headroom_percent: int = 0
+    # Weekly slices only: the share of `per_shard * max_shards` above which check-slices warns
+    # that a slice or part has little room to grow; it fails only above the whole budget.
+    fill_percent: int = 100
 
     @property
     def per_shard(self) -> int:
@@ -527,6 +530,7 @@ def load_budget(kind: str, path: Path | None = None) -> Budget:
         max_shards=int(run["max_shards"]),
         long_run_minutes=int(run["long_run_minutes"]) if "long_run_minutes" in run else None,
         headroom_percent=int(estimate["headroom_percent"]),
+        fill_percent=int(run.get("fill_percent", 100)),
     )
 
 
@@ -586,6 +590,11 @@ def budget_problems(path: Path | None = None, src: Path | None = None) -> list[s
             ):
                 problems.append("[estimate] headroom_percent must be an integer from 0 to 100")
             values = {k: v for k, v in values.items() if k != "headroom_percent"}
+        if table == "weekly" and "fill_percent" in values:
+            fill = values["fill_percent"]
+            if not isinstance(fill, int) or isinstance(fill, bool) or not 50 <= fill <= 100:
+                problems.append("[weekly] fill_percent must be an integer from 50 to 100")
+            values = {k: v for k, v in values.items() if k != "fill_percent"}
         extra = sorted(set(values) - set(keys) - set(optional))
         if extra:
             problems.append(f"[{table}]: unknown keys {extra}")
@@ -721,9 +730,9 @@ def slice_fits(
 def fit_problems(fits: list[SliceFit], budget: Budget) -> list[str]:
     """One problem per slice or part that needs more weekly shards than the budget allows."""
     problems = []
+    capacity = budget.per_shard * budget.max_shards
     for f in fits:
         if f.shards > budget.max_shards:
-            capacity = budget.per_shard * budget.max_shards
             problems.append(
                 f"slice {f.slice.label!r}: {f.mutants} mutants need {f.shards} shards of "
                 f"{budget.per_shard} ({budget.run_minutes} minutes each at "
@@ -734,6 +743,22 @@ def fit_problems(fits: list[SliceFit], budget: Budget) -> list[str]:
                 "another slice"
             )
     return problems
+
+
+def fill_warnings(fits: list[SliceFit], budget: Budget) -> list[str]:
+    """One warning per slice or part above `fill_percent` of the weekly budget. A warning does
+    not fail: the slice still fits, and fails only above the whole budget, so a pull request
+    that adds a few lines to one of its files is not stopped; the slice is rebalanced in the
+    next change of the rotation."""
+    capacity = budget.per_shard * budget.max_shards
+    limit = capacity * budget.fill_percent // 100
+    return [
+        f"slice {f.slice.label!r}: {f.mutants} mutants, more than {limit} "
+        f"({budget.fill_percent} % of the {capacity} of the weekly budget): it still fits, but "
+        "has little room to grow; raise its parts or move files to another slice"
+        for f in fits
+        if limit < f.mutants and f.shards <= budget.max_shards
+    ]
 
 
 def check_slices(args: argparse.Namespace) -> int:
@@ -771,6 +796,8 @@ def check_slices(args: argparse.Namespace) -> int:
     if args.table:
         print("| Slice | Mutants | Shards |\n| --- | --- | --- |")
         print("\n".join(f"| {f.slice.label} | {f.mutants} | {f.shards} |" for f in fits))
+    for warning in fill_warnings(fits, budget):
+        print(f"warning: {warning}")
     problems = fit_problems(fits, budget)
     if problems:
         print("\n".join(f"Budget file: {p}" for p in problems), file=sys.stderr)

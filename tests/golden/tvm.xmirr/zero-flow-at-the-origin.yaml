@@ -1,0 +1,27 @@
+method: tvm.xmirr
+description: A date whose flow is zero a year before the investment still sets the origin D_0, as a leading
+  zero period in tvm.mirr, and is warned (code review S5, R8)
+source: 'Independent 50-digit reference, scripts/reference_capital_budgeting.py (Python decimal, written
+  from SPEC-0016, sharing no code with the engine). Flows 0 on 2023-01-01, -1000 on 2024-01-01, +1500
+  on 2025-01-01, act_365_fixed: tau(D_0, D_1) = 365 / 365, PV- = -1000 / 1.1; FV+ = 1500; T = 731 / 365;
+  XMIRR = (1500 / -PV-)^(365 / 731) - 1.'
+input:
+  cash_flows:
+  - date: '2023-01-01'
+    amount: '0'
+  - date: '2024-01-01'
+    amount: '-1000'
+  - date: '2025-01-01'
+    amount: '1500'
+  finance_rate: '0.10'
+  reinvest_rate: '0.12'
+expect:
+  /xmirr: '0.2840833485982809919444120952'
+  /pv_negative_flows: '-909.0909090909090909090909091'
+  /fv_positive_flows: '1500'
+  /horizon_year_fraction: '2.002739726027397260273972603'
+tolerance: '0.0000000000000000001'
+expect_warnings:
+  FM-W019 /cash_flows/0: {}
+expect_counts:
+  warnings: '1'

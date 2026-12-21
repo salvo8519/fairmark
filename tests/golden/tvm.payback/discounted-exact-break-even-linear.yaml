@@ -1,0 +1,20 @@
+method: tvm.payback
+description: 'Discounted payback at an exact break-even: present values 1/3 each sum to exactly 1 at period
+  3, so the discounted payback is 3, not null (audit D1, R1, R20)'
+source: 'Independent 50-digit reference, scripts/reference_capital_budgeting.py (Python decimal, written
+  from SPEC-0016, sharing no code with the engine). Present values -1, 0.5/1.5, 0.75/2.25, 1.125/3.375
+  = -1, 1/3, 1/3, 1/3 as exact fractions; cumulative -1, -2/3, -1/3, 0; recovery at k = 3 with an exact
+  zero: (3 - 1) + (1/3) / (1/3) = 3. The exact zero is confirmed by the independent reference of the numerical
+  audit of #496 (finding D1).'
+input:
+  cash_flows:
+  - '-1'
+  - '0.5'
+  - '0.75'
+  - '1.125'
+  rate: '0.5'
+  interpolation: linear
+expect:
+  /discounted_payback_period: '3'
+  /payback_period: '1.666666666666666666666666667'
+tolerance: '0.00000000000000000001'

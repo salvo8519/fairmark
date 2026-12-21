@@ -55,3 +55,19 @@
 - {method: tvm.xnpv, code: FM-E008, why: two amounts near the decimal limit whose sum overflows, input: {rate: '0.1', cash_flows: [{date: '2024-01-01', amount: '79000000000000000000000000000'}, {date: '2025-01-01', amount: '79000000000000000000000000000'}]}}
 - {method: tv.value_driver, code: FM-E008, why: an operating profit near the decimal limit over a spread near zero, input: {nopat_next: '79000000000000000000000000000', growth: '0.03', ronic: '0.1', rate: '0.0300000001'}}
 - {method: tv.compare, code: FM-E008, why: a flow near the decimal limit over a spread near zero, input: {rate: '0.0300000001', basis: enterprise, techniques: [{tv.gordon: {growth: '0.03', next_flow: '79000000000000000000000000000'}}]}}
+- {method: tvm.payback, code: FM-E002, why: an empty cash flow series, input: {cash_flows: [], interpolation: linear}}
+- {method: tvm.payback, code: FM-E003, why: a rate of -100%, input: {cash_flows: ['-100', '60'], rate: '-1', interpolation: linear}}
+- {method: tvm.payback, code: FM-E006, why: a series without a negative flow has nothing to recover, input: {cash_flows: ['100', '60'], interpolation: linear}}
+- {method: tvm.payback, code: FM-E008, why: a cumulative cash flow beyond the decimal range, input: {cash_flows: ['-1', '79000000000000000000000000000', '79000000000000000000000000000'], interpolation: linear}}
+- {method: tvm.profitability_index, code: FM-E002, why: an empty cash flow series, input: {rate: '0.1', cash_flows: []}}
+- {method: tvm.profitability_index, code: FM-E003, why: a rate of -100%, input: {rate: '-1', cash_flows: ['-100', '60']}}
+- {method: tvm.profitability_index, code: FM-E008, why: future flows whose present value exceeds the decimal range, input: {rate: '0', cash_flows: ['-1', '79000000000000000000000000000', '79000000000000000000000000000']}}
+- {method: tvm.equivalent_annual_annuity, code: FM-E002, why: an empty cash flow series, input: {rate: '0.1', cash_flows: []}}
+- {method: tvm.equivalent_annual_annuity, code: FM-E003, why: a rate of -100%, input: {rate: '-1', cash_flows: ['-100', '60']}}
+- {method: tvm.equivalent_annual_annuity, code: FM-E008, why: flows whose net present value exceeds the decimal range, input: {rate: '0', cash_flows: ['-1', '79000000000000000000000000000', '79000000000000000000000000000']}}
+- {method: tvm.xmirr, code: FM-E002, why: an empty cash flow series, input: {cash_flows: [], finance_rate: '0.1', reinvest_rate: '0.1'}}
+- {method: tvm.xmirr, code: FM-E003, why: a finance rate of -100%, input: {cash_flows: [{date: '2024-01-01', amount: '-100'}, {date: '2025-01-01', amount: '110'}], finance_rate: '-1', reinvest_rate: '0.1'}}
+- {method: tvm.xmirr, code: FM-E006, why: no negative flow, input: {cash_flows: [{date: '2024-01-01', amount: '100'}, {date: '2025-01-01', amount: '110'}], finance_rate: '0.1', reinvest_rate: '0.1'}}
+- {method: tvm.xmirr, code: FM-E008, why: a positive flow near the decimal limit compounded beyond the range, input: {cash_flows: [{date: '2024-01-01', amount: '-1'}, {date: '2025-01-01', amount: '79000000000000000000000000000'}, {date: '2026-01-01', amount: '1'}], finance_rate: '0.1', reinvest_rate: '1'}}
+- {method: tvm.xmirr, code: FM-E009, why: a date that does not exist, input: {cash_flows: [{date: '2024-02-30', amount: '-100'}, {date: '2025-01-01', amount: '110'}], finance_rate: '0.1', reinvest_rate: '0.1'}}
+- {method: dcf.fcfe, code: FM-E019, why: an entry price on the enterprise basis, input: {stages: [{flows: ['80', '85']}], cost_of_equity: '0.11', entry_price: '100', entry_price_basis: enterprise}}

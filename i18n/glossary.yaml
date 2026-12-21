@@ -19,6 +19,13 @@ terms:
   present value: valore attuale
   net present value (NPV): valore attuale netto (VAN, NPV)
   internal rate of return (IRR): tasso interno di rendimento (TIR, IRR)
+  payback period: periodo di recupero (payback period)
+  discounted payback period: periodo di recupero attualizzato (discounted payback)
+  profitability index: indice di redditività (profitability index)
+  XMIRR: tasso interno di rendimento modificato con date (XMIRR)
+  equivalent annual annuity (EAA): rendita annua equivalente (EAA)
+  entry price: prezzo di ingresso
+  NPV of the acquisition: VAN dell'acquisizione
   terminal value: valore terminale
   terminal growth: tasso di crescita di lungo periodo
   net debt: posizione finanziaria netta (PFN)

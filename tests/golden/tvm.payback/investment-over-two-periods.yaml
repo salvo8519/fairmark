@@ -1,0 +1,21 @@
+method: tvm.payback
+description: 'An investment spread over two periods: the payback is measured from t = 0 (AC2, R1)'
+source: 'Independent 50-digit reference, scripts/reference_capital_budgeting.py (Python decimal, written
+  from SPEC-0016, sharing no code with the engine). Arithmetic written out: cumulative -600, -1000, -700,
+  -300, 200; recovery in period 4; payback 3 + 300 / 500 = 3.6.'
+input:
+  cash_flows:
+  - '-600'
+  - '-400'
+  - '300'
+  - '400'
+  - '500'
+  interpolation: linear
+expect:
+  /cumulative_cash_flows/0: '-600'
+  /cumulative_cash_flows/1: '-1000'
+  /cumulative_cash_flows/2: '-700'
+  /cumulative_cash_flows/3: '-300'
+  /cumulative_cash_flows/4: '200'
+  /payback_period: '3.6'
+tolerance: '0'

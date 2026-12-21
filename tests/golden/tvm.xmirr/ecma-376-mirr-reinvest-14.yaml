@@ -1,0 +1,29 @@
+method: tvm.xmirr
+description: ECMA-376 MIRR example, reinvestment at 14%, dated yearly (AC9, R10)
+source: Independent 50-digit reference, scripts/reference_capital_budgeting.py (Python decimal, written
+  from SPEC-0016, sharing no code with the engine). ECMA-376 / ISO/IEC 29500 SpreadsheetML, function MIRR,
+  result 13.4759%, re-dated on 1 January of consecutive years under thirty_360, where every year fraction
+  is whole; equal to tvm.mirr digit for digit (R10, crates/fairmark-core/tests/capital_budgeting.rs).
+input:
+  cash_flows:
+  - date: '2010-01-01'
+    amount: '-120000'
+  - date: '2011-01-01'
+    amount: '39000'
+  - date: '2012-01-01'
+    amount: '30000'
+  - date: '2013-01-01'
+    amount: '21000'
+  - date: '2014-01-01'
+    amount: '37000'
+  - date: '2015-01-01'
+    amount: '46000'
+  finance_rate: '0.10'
+  reinvest_rate: '0.14'
+  day_count: thirty_360
+expect:
+  /xmirr: '0.1347591108283148462804789651'
+  /pv_negative_flows: '-120000'
+  /fv_positive_flows: '225787.36624'
+  /horizon_year_fraction: '5'
+tolerance: '0.0000000000000000001'

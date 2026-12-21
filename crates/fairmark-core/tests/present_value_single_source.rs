@@ -343,3 +343,30 @@ fn ac6_limited_horizon_shows_the_division_of_the_residual_value() {
     });
     assert_division("tv.limited_horizon", &input, "Residual value at N", "500");
 }
+
+/// SPEC-0016 AC21: the present values of the four capital budgeting methods are divisions by
+/// the shared function, with the numbers substituted.
+#[test]
+fn ac21_capital_budgeting_shows_the_division() {
+    let flows = json!(["-1000", "300", "400", "500", "200"]);
+    let payback = json!({"cash_flows": flows, "rate": "0.1", "interpolation": "linear"});
+    assert_division("tvm.payback", &payback, "Present value, t = 1", "300");
+    let periodic = json!({"cash_flows": flows, "rate": "0.1"});
+    for method in ["tvm.profitability_index", "tvm.equivalent_annual_annuity"] {
+        assert_division(method, &periodic, "Present value, t = 3", "500");
+    }
+    let dated = json!({
+        "cash_flows": [
+            {"date": "2024-01-01", "amount": "-1000"},
+            {"date": "2024-09-15", "amount": "-200"},
+            {"date": "2025-06-30", "amount": "1500"}
+        ],
+        "finance_rate": "0.08", "reinvest_rate": "0.1"
+    });
+    assert_division(
+        "tvm.xmirr",
+        &dated,
+        "PV at 2024-01-01 of the flow of 2024-09-15 (finance rate)",
+        "-200",
+    );
+}

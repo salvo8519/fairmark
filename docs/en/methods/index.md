@@ -22,9 +22,13 @@ method, the conventions and the inputs, and verifying the result, belong to the 
 | [`tvm.irr`](tvm-irr.md) | Internal rate of return |
 | [`tvm.xirr`](tvm-xirr.md) | Internal rate of return of dated cash flows |
 | [`tvm.mirr`](tvm-mirr.md) | Modified internal rate of return |
+| [`tvm.xmirr`](tvm-xmirr.md) | Modified internal rate of return of dated cash flows |
 | [`tvm.annuity`](tvm-annuity.md) | Present and future value of a level or growing annuity |
 | [`tvm.perpetuity`](tvm-perpetuity.md) | Present value of a level or growing perpetuity |
 | [`tvm.future_value`](tvm-future-value.md) | Future value of a present amount and level payments |
+| [`tvm.payback`](tvm-payback.md) | Payback and discounted payback period, linear or whole-period counting |
+| [`tvm.profitability_index`](tvm-profitability-index.md) | Present value of the future flows over the initial investment |
+| [`tvm.equivalent_annual_annuity`](tvm-equivalent-annual-annuity.md) | Level payment per period whose present value is the NPV, to compare different lives |
 | [`loans.instalment`](loans-instalment.md) | Constant instalment of a loan, with an optional balloon amount and rounding |
 | [`loans.number_of_instalments`](loans-number-of-instalments.md) | Number of instalments that repays a loan and the final instalment |
 | [`loans.amortisation_schedule`](loans-amortisation-schedule.md) | Amortisation schedule: French, constant principal or bullet, with grace period, balloon and rounding |

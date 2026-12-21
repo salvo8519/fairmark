@@ -1,6 +1,6 @@
 ---
 source: methods/dcf-fcff.md
-source_hash: 1af201d031e6
+source_hash: b054277c124e
 ---
 # DCF, flussi di cassa operativi (`dcf.fcff`)
 
@@ -363,6 +363,59 @@ print(r.bridge["debt_like_items_total"], r.bridge["non_controlling_interests_tot
 assert r.enterprise_value - r.equity_value == 750 + 95 + 210
 ```
 
+## Prezzo di ingresso e rendimento di un'acquisizione
+
+Con `entry_price`, il prezzo di ingresso dell'acquisizione alla data di valutazione (maggiore di
+0), il risultato aggiunge `acquisition`, accanto al valore e mai al suo posto: il valore
+confrontato, il VAN dell'acquisizione (il valore confrontato meno il prezzo) e il suo TIR.
+`entry_price_basis` indica che cosa compra il prezzo: `enterprise` (confrontato con `enterprise_value`) o `equity` (confrontato con `equity_value`). Non ha default: un prezzo dato senza la sua base calcola tutti gli altri output e restituisce il VAN e il TIR dell'acquisizione come `null`, con una voce di `diagnostics.not_computed` con codice di ragione `choice_required` che elenca entrambi i valori. Senza `entry_price`, `acquisition` è `null` e nient'altro cambia: ogni altro output è
+identico, cifra per cifra, al risultato dello stesso input senza il prezzo.
+
+Il TIR è un tasso per periodo nei termini dei flussi di cassa (reali o nominali, come
+`cash_flow_terms`): il tasso al quale i flussi del DCF così come calcolati, prezzo compreso,
+hanno valore zero:
+
+- a $t = 0$, il prezzo pagato più le voci del bridge, come indicate alla data di valutazione: il
+  valore confrontato meno il valore dei flussi attualizzati;
+- ogni flusso dei periodi espliciti al suo tempo di attualizzazione ($k$, o $k - 0.5$ con la
+  convenzione di metà periodo);
+- il valore terminale al suo tempo di attualizzazione ($N$, o $N - 0.5$), come entrata fissa:
+  il valore che il DCF ha calcolato al proprio tasso, mai ricalcolato a un tasso di prova.
+
+L'altra lettura del rendimento, il tasso di attualizzazione al quale il valore del DCF con il
+valore terminale ricalcolato è pari al prezzo, è [`analysis.goal_seek`](analysis-goal-seek.md)
+su `/wacc`; le convenzioni lo dicono e, quando `cash_flow_terms` e `discount_rate_terms`
+differiscono, dicono che dà un tasso nei termini di `discount_rate_terms`. Il risolutore è quello di [`tvm.irr`](tvm-irr.md)
+(griglia fissa, metodo di Newton, bisezione, tolleranza $10^{-18}$, 200 iterazioni, regola di
+unicità); a fine periodo il TIR è uguale a quello di `tvm.irr` sugli stessi flussi, cifra per
+cifra; il suo punto di partenza, 0,1, è fisso. Con la convenzione di metà periodo ogni fattore usa il tasso di prova, mezzi periodi
+compresi. Quando il TIR non si può isolare (flussi di un solo segno, più tassi, una radice
+ripetuta, nessuna convergenza) è `null` con una voce con codice di ragione `not_defined` che
+nomina la condizione, anche i campi del risolutore sono `null`, e il valore e il VAN sono
+comunque restituiti. Il prezzo non fa mai rifiutare il DCF: un VAN o un flusso del TIR oltre
+l'intervallo dei decimali è `null`, elencato con il codice di ragione `out_of_range` e, tra gli
+input da modificare, `/entry_price` con le voci del bridge che ne determinano la grandezza.
+
+```python
+from decimal import Decimal
+
+import fairmark as fm
+
+r = fm.dcf.fcff(
+    [fm.dcf.given([100, 110, 120])],
+    wacc="0.10",
+    terminal=fm.dcf.gordon("0.02", first_flow="last_flow_grown"),
+    net_financial_position={"gross_debt": 500, "cash": 120},
+    non_operating_assets=[{"label": "Terreno destinato alla vendita", "value": 100}],
+    entry_price=1400,
+    entry_price_basis="enterprise",
+)
+a = r.value["acquisition"]
+assert Decimal(a["npv"]) == r.enterprise_value - 1400
+print(a["irr"])  # circa 0,1356, il rendimento di pagare 1400 per i flussi del DCF
+```
+
+
 ## Esempio
 
 Un piano con tre anni di flussi forniti, poi quattro anni in cui la crescita si riduce in modo
@@ -452,6 +505,8 @@ print(r.terminal["output"]["implied_growth"])  # 0.1 − 260 / 3075 = 0.01544...
 | `non_operating_assets` | Lista di `{"label", "value"}`, valori pari a zero o positivi | nessuna, riportato |
 | `debt_like_items` | Lista di `{"label", "value", "measurement_basis", "basis_note"}`, valori pari a zero o positivi, sottratti dall'enterprise value; `measurement_basis` obbligatorio, `basis_note` obbligatorio con `other` | nessuno, riportato |
 | `non_controlling_interests` | Partecipazioni di minoranza: lista di `{"label", "value", "measurement_basis", "basis_note"}`, valori pari a zero o positivi, sottratte dall'enterprise value; `measurement_basis` obbligatorio, `basis_note` obbligatorio con `other` | nessuna, riportato |
+| `entry_price` | Prezzo dell'acquisizione alla data di valutazione, in unità di valuta, maggiore di 0 | nessuno: nessun `acquisition` |
+| `entry_price_basis` | `enterprise` o `equity`: che cosa compra il prezzo; richiede `entry_price` | nessuno: il VAN e il TIR dell'acquisizione lo attendono |
 
 ## Output
 
@@ -466,6 +521,7 @@ print(r.terminal["output"]["implied_growth"])  # 0.1 − 260 / 3075 = 0.01544...
 | `terms` | Termini dei flussi e dei tassi, conversione (`none`, `to_real`, `to_nominal`), tasso terminale fornito e usato, inflazione della fase terminale, crescita perpetua nei termini dei flussi e negli altri termini |
 | `terminal` | Tecnica (`given` o `none` per le altre opzioni; con `none` momento e fattore di attualizzazione sono `null`) e versione del suo metodo, tasso terminale, valore in N, momento di attualizzazione, fattore, valore attuale, output proprio della tecnica (per esempio la crescita implicita di un multiplo di uscita); versione, tasso e output sono `null` quando non si applicano |
 | `bridge` | Ogni voce dal value of operations all'equity value, con le descrizioni e i criteri di valutazione, e il totale di ciascuna lista |
+| `acquisition` | Con `entry_price`: il prezzo, la sua base, il valore confrontato, il VAN e il TIR dell'acquisizione e i campi del risolutore (`uniqueness_verified`, `npv_at_irr`, `solver`, `iterations`, `tolerance`); `null` senza prezzo; un campo non calcolato è `null` ed elencato in `diagnostics.not_computed` |
 
 ## Convenzioni (esplicite, riportate in `explain.conventions`)
 
@@ -488,6 +544,8 @@ print(r.terminal["output"]["implied_growth"])  # 0.1 − 260 / 3075 = 0.01544...
 | Posizione finanziaria netta | come fornita, positiva per un indebitamento netto | zero, elencato in `meta.defaults_applied`, con un'avvertenza |
 | Segni delle voci del passaggio all'equity value | attività non operative aggiunte; posizione finanziaria netta (positiva per un indebitamento netto), debt-like items e partecipazioni di minoranza sottratti | fissi |
 | Criterio di valutazione dei debt-like items e delle partecipazioni di minoranza | `book_value`, `market_value`, `fair_value`, `present_value`, `other` (con `basis_note`); dichiarato dall'analista, riportato, non usato nel calcolo | obbligatorio per ogni voce |
+| Prezzo di ingresso | confrontato con l'enterprise value o con l'equity value, come indica `entry_price_basis` | nessuno: una scelta |
+| TIR dell'acquisizione | il prezzo e le voci del bridge a $t = 0$, ogni flusso al suo tempo di attualizzazione, il valore terminale come entrata fissa; l'altra lettura è `analysis.goal_seek` | fissa |
 
 Le avvertenze sono riportate in `explain.conventions` e non comportano mai il rifiuto
 dell'input: una crescita applicata a un flusso negativo; una crescita dell'ultimo periodo
@@ -520,6 +578,7 @@ valutazione dipende soprattutto dalle ipotesi di lungo periodo.
 | `FM-E019` | La tecnica del valore terminale segue l'approccio equity side: un multiplo di uscita su `earnings` (P/E) o `book_value` (P/BV), oppure un reddito normalizzato o una liquidazione con `basis` equity |
 | `FM-E024` | `cash_flow_terms` e `discount_rate_terms` sono diversi e non è fornita l'inflazione attesa; il messaggio indica entrambe le correzioni e, quando uno dei due termini non è stato fornito, che ha assunto il valore predefinito (`nominal`) e come indicarlo |
 | `FM-E025` | Uno stage `given` con più o meno flussi o voci dei suoi periodi, tassi o inflazione attesa per periodo non uno per periodo, un base flow mancante per un primo stage generato o fornito per uno `given` |
+| `FM-E001` | `entry_price` pari a zero o negativo (`reason` `range`), o `entry_price_basis` senza `entry_price` (`reason` `requires`) |
 
 Ogni errore indica il campo con il suo JSON Pointer, per esempio `/stages/1/flows`, e la
 correzione da apportare, compresi gli errori rilevati durante la lettura dell'input: un campo

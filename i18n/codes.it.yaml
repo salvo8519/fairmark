@@ -11,19 +11,21 @@ FM-E001:
     due volte, valore sconosciuto di una scelta; il messaggio indica il campo con il suo JSON Pointer
     e riporta i valori ammessi, per esempio ``invalid input at `/terminal/tv.gordon/first_flow`: missing
     required field `first_flow`; add it`` o ``invalid input at `/stages/0/projection`: unknown variant
-    `constant`, expected one of `given`, `constant_growth`, `linear_decline` ``; solo un testo JSON malformato
-    (un errore di sintassi, un input troncato) indica invece la riga e la colonna. Inoltre: in `dates.schedule`
-    e nella `timeline` di `series.project`, entrambi `frequency` e `period_months` (in `dates.schedule`
-    anche nessuno dei due; il messaggio indica entrambi i pointer), un `period_months` pari a 0, oppure
-    un `number_of_periods` fuori dall''intervallo da 1 a 10000; in `series.project`, un tasso di crescita
-    pari a −1 o inferiore, come indicato o dopo la conversione (indicato con il suo pointer, per esempio
-    `/growth/per_period/growth_rates/1`), una lista `per_period` senza un tasso per ogni passo di crescita,
-    un `growth_basis` mancante o non applicabile, e un `timing` mancante con una `timeline` di tipo `schedule`
-    o indicato con una `timeline` di tipo `periods`'
+    `constant`, expected one of `given`, `constant_growth`, `linear_decline` ``; un campo mancante il
+    cui valore appartiene a un elenco chiuso (per esempio `/day_count`, `/interpolation`) riporta quei
+    valori in `expected`; solo un testo JSON malformato (un errore di sintassi, un input troncato) indica
+    invece la riga e la colonna. Inoltre: in `dates.schedule` e nella `timeline` di `series.project`,
+    entrambi `frequency` e `period_months` (in `dates.schedule` anche nessuno dei due; il messaggio indica
+    entrambi i pointer), un `period_months` pari a 0, oppure un `number_of_periods` fuori dall''intervallo
+    da 1 a 10000; in `series.project`, un tasso di crescita pari a −1 o inferiore, come indicato o dopo
+    la conversione (indicato con il suo pointer, per esempio `/growth/per_period/growth_rates/1`), una
+    lista `per_period` senza un tasso per ogni passo di crescita, un `growth_basis` mancante o non applicabile,
+    e un `timing` mancante con una `timeline` di tipo `schedule` o indicato con una `timeline` di tipo
+    `periods`'
   fix: 'Correggi il campo indicato dal pointer: aggiungi un campo mancante, elimina o rinomina un campo
     sconosciuto, usa uno dei valori elencati; indica esattamente uno tra `frequency` e `period_months`;
     `fairmark schema <method>` fornisce l''input completo'
-  source: f3c7545c18b9
+  source: 25e17f8f12d0
 FM-E002:
   meaning: Serie di flussi di cassa vuota
   fix: Fornisci almeno un flusso di cassa
@@ -34,13 +36,13 @@ FM-E003:
     o `/inflation` nel DCF o `/finance_rate` in `tvm.mirr`; nel DCF un tasso convertito con l''inflazione
     attesa che raggiunge −100% (possibile solo al limite dell''intervallo dei decimali) mantiene il pointer
     del tasso fornito e aggiunge l''inflazione con cui è stato convertito; per un tasso nominale con $m$
-    periodi di capitalizzazione all''anno (`rates.convert`, `tvm.xnpv`, `loans.*`) il messaggio indica
-    il tasso, per esempio `/rate`, e la regola applicabile: il tasso per periodo di capitalizzazione $r/m$
-    deve essere maggiore di −1, quindi il tasso deve essere maggiore di $-m$; `tvm.irr` e `tvm.xirr` applicano
-    la stessa regola a `guess`, prima di ogni iterazione, e indicano `/guess`'
+    periodi di capitalizzazione all''anno (`rates.convert`, `tvm.xnpv`, `tvm.xmirr`, `loans.*`) il messaggio
+    indica il tasso, per esempio `/rate`, e la regola applicabile: il tasso per periodo di capitalizzazione
+    $r/m$ deve essere maggiore di −1, quindi il tasso deve essere maggiore di $-m$; `tvm.irr` e `tvm.xirr`
+    applicano la stessa regola a `guess`, prima di ogni iterazione, e indicano `/guess`'
   fix: 'I tassi sono frazioni decimali: 10% è `0.1`; un tasso nominale con capitalizzazione è verificato
     per periodo di capitalizzazione ($r/m$)'
-  source: a549115e04a0
+  source: 2e076a490ddd
 FM-E004:
   meaning: Crescita ≥ tasso di attualizzazione (valore terminale, rendita perpetua); nel DCF e in `tvm.perpetuity`
     il messaggio indica la crescita e il tasso con i loro JSON Pointer; nel DCF, quando il tasso terminale
@@ -54,9 +56,13 @@ FM-E005:
     vicino al tasso atteso'
   source: 82bf59fa07a1
 FM-E006:
-  meaning: '`cash_flows` non contiene alcun importo positivo o alcun importo negativo'
-  fix: TIR, XIRR e MIRR richiedono sia uscite sia entrate
-  source: c4630b0dc74a
+  meaning: '`cash_flows` non ha i segni che il metodo richiede: nessun importo positivo o nessun importo
+    negativo per `tvm.irr`, `tvm.xirr`, `tvm.mirr` e `tvm.xmirr` (dopo la compensazione dei flussi di
+    una stessa data, per `tvm.xirr` e `tvm.xmirr`, e il messaggio lo dice); nessun importo negativo per
+    `tvm.payback`, che non ha nulla da recuperare'
+  fix: TIR, XIRR, MIRR e XMIRR richiedono sia uscite sia entrate; un periodo di recupero richiede un investimento,
+    un importo negativo
+  source: 7c496d4b058f
 FM-E007:
   meaning: Metodo o tool sconosciuto
   fix: Usa uno degli id di metodo in `expected` (`fairmark methods`, `fm.methods()`)
@@ -86,17 +92,18 @@ FM-E008:
     (`reason` `range`), con in `pointers` i campi che la tecnica indica, sotto `/techniques/k/<id>`, oppure
     la tecnica stessa; un importo di `loans.instalment`, `loans.amortisation_schedule` o `loans.number_of_instalments`
     è localizzato su `/principal` (su `/rounding` quando lo stesso piano senza arrotondamento rientra
-    nell''intervallo); un valore di `tvm.npv`, `tvm.xnpv`, `tvm.irr`, `tvm.xirr`, `tvm.mirr`, `tvm.perpetuity`,
-    `rates.real_nominal`, `ratios.debt_service` o `series.project` oltre l''intervallo di un decimale
-    è localizzato sull''input che lo determina (`reason` `range`), con gli altri input indicati che ne
-    determinano la grandezza in `pointers`: la segnalazione indica il campo da modificare; un fattore
-    di sconto (`tvm.present_value`, `tvm.xnpv`, `dcf.fcff`, `dcf.fcfe`), un indice (`ratios.debt_service`)
-    o una crescita annua effettiva (`series.project`) oltre l''intervallo è invece `null`, elencato in
-    `diagnostics.not_computed` con il codice di motivo `out_of_range` e gli input da modificare in `inputs_to_change_pointers`'
+    nell''intervallo); un valore di `tvm.npv`, `tvm.xnpv`, `tvm.irr`, `tvm.xirr`, `tvm.mirr`, `tvm.xmirr`,
+    `tvm.payback`, `tvm.profitability_index`, `tvm.equivalent_annual_annuity`, `tvm.perpetuity`, `rates.real_nominal`,
+    `ratios.debt_service` o `series.project` oltre l''intervallo di un decimale è localizzato sull''input
+    che lo determina (`reason` `range`), con gli altri input indicati che ne determinano la grandezza
+    in `pointers`: la segnalazione indica il campo da modificare; un fattore di sconto (`tvm.present_value`,
+    `tvm.xnpv`, `dcf.fcff`, `dcf.fcfe`), un indice (`ratios.debt_service`) o una crescita annua effettiva
+    (`series.project`) oltre l''intervallo è invece `null`, elencato in `diagnostics.not_computed` con
+    il codice di motivo `out_of_range` e gli input da modificare in `inputs_to_change_pointers`'
   fix: 'Verifica unità e ordini di grandezza degli input: i tassi sono frazioni decimali e gli importi
     sono in unità di valuta; un decimale contiene al massimo circa 7,9 × 10^28. Per un errore localizzato
     su un tasso, modifica quel tasso come indicano `expected` e `fix`'
-  source: f3387628343f
+  source: c4bc372467fd
 FM-E009:
   meaning: 'Data non valida: malformata, inesistente (`2023-02-29`) o fuori dall''intervallo 1900-01-01
     - 2199-12-31; una data letta dall''input è indicata con il suo JSON Pointer, per esempio `/cash_flows/1/date`;
@@ -161,13 +168,14 @@ FM-E019:
     o una liquidazione dell''altro approccio (P/E e P/BV sono equity side; EV/EBITDA, EV/EBIT, EV/Sales
     sono asset side; `dcf.fcff` è asset side, `dcf.fcfe` è equity side); `tv.value_driver` in `dcf.fcfe`
     (i suoi parametri, NOPAT e RONIC, sono grandezze a livello d''impresa, SPEC-0001 Decision 23); una
-    posizione finanziaria netta fornita a `dcf.fcfe`, i cui FCFE includono già il debito'
+    posizione finanziaria netta fornita a `dcf.fcfe`, i cui FCFE includono già il debito; un `entry_price_basis`
+    `enterprise` fornito a `dcf.fcfe`, che valuta solo l''equity'
   fix: 'Usa un solo approccio: un multiplo enterprise in un confronto asset side o in `dcf.fcff`, il P/E
     o il P/BV in un confronto equity side o in `dcf.fcfe`, e dichiara un reddito normalizzato o una liquidazione
     sull''approccio del confronto o del DCF; con `dcf.fcfe`, elimina la posizione finanziaria netta e
     indica in `non_operating_assets` la liquidità che i FCFE non riflettono, oppure valuta l''enterprise
-    value con `dcf.fcff`'
-  source: c9054f12b418
+    value con `dcf.fcff`; con `dcf.fcfe`, indica il prezzo dell''equity'
+  source: 4761e1f7fc2a
 FM-E020:
   meaning: 'Balloon fuori intervallo: negativo, non inferiore al capitale, oppure indicato con un piano
     `bullet`'
@@ -350,3 +358,12 @@ FM-W018:
     con i decimali che ha (12.5); oppure dichiara il formato numerico `number_format` `it` per leggere
     i numeri scritti in formato italiano
   source: 986ec1901bf7
+FM-W019:
+  meaning: 'I flussi della prima o dell''ultima data di `tvm.xmirr` si compensano a zero: la data fissa
+    comunque l''origine dei tempi o l''orizzonte, come un periodo iniziale o finale a zero in `tvm.mirr`,
+    e allunga il tempo su cui il tasso è misurato, spostando lo XMIRR verso il tasso di finanziamento
+    (un''origine anticipata) o verso il tasso di reinvestimento (un orizzonte posticipato)'
+  fix: Elimina la data i cui flussi si compensano a zero per misurare dal primo e fino all'ultimo flusso
+    diverso da zero, oppure mantienila quando il periodo dell'investimento inizia o finisce davvero in
+    quella data
+  source: 026a208866ac

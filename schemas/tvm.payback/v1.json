@@ -1,0 +1,58 @@
+{
+  "$defs": {
+    "PaybackInterpolation": {
+      "description": "How the payback counts the period in which the cumulative value turns non-negative.",
+      "oneOf": [
+        {
+          "const": "linear",
+          "description": "The flow of the period of recovery is spread evenly over the period:\n`(k − 1) + (−C_(k−1)) / CF_k`.",
+          "type": "string"
+        },
+        {
+          "const": "whole_period",
+          "description": "The recovery is counted at the end of the period: `k`.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$id": "urn:fairmark:schema:tvm.payback:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Input of `tvm.payback`.",
+  "properties": {
+    "cash_flows": {
+      "description": "Cash flows of periods 0, 1, ..., n in currency units, from 1 to 10001 of them; the first\none occurs at t = 0. The first non-zero flow is the investment, a negative amount.",
+      "items": {
+        "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+        "type": [
+          "string",
+          "number"
+        ]
+      },
+      "type": "array",
+      "x-fairmark-unit": "amount"
+    },
+    "interpolation": {
+      "$ref": "#/$defs/PaybackInterpolation",
+      "description": "How the period of recovery is counted: `linear` (the flow of the period spread evenly)\nor `whole_period` (the recovery at the end of the period). Required, no default."
+    },
+    "rate": {
+      "description": "Discount rate per period as a decimal fraction (0.10 = 10%), greater than -1, for the\ndiscounted payback. Optional: without it the discounted outputs are not computed.",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+      "type": [
+        "string",
+        "number",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "cash_flows",
+    "interpolation"
+  ],
+  "title": "PaybackInput",
+  "type": "object",
+  "x-fairmark-method": "tvm.payback",
+  "x-fairmark-method-version": "1"
+}

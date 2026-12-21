@@ -90,6 +90,14 @@ specs:
       - series.project
     numerical_audit: T22
     code_review: T23
+  "0016":
+    methods:
+      - tvm.payback
+      - tvm.profitability_index
+      - tvm.xmirr
+      - tvm.equivalent_annual_annuity
+    numerical_audit: T15
+    code_review: T14
 
 # Empty since the maintainer decision of 2026-11-08 (ADR 0012); scripts/release.py ready fails
 # while it is not.
