@@ -688,3 +688,25 @@ fn f2_negative_principal_portions_and_former_range_errors_are_refused() {
         "rounding": {"decimal_places": 0, "mode": "half_even"}});
     assert_eq!(refused(METHOD, &growing).code(), "FM-E023");
 }
+
+/// R22 and R29: the interest step of the last period states its formula with the numbers,
+/// unrounded under `constant_amount`, rounded under `every_amount` (mutation run of #516).
+#[test]
+fn the_last_interest_step_states_its_formula() {
+    for (applies_to, formula) in [
+        ("constant_amount", "0.01 × 500"),
+        (
+            "every_amount",
+            "round(0.01 × 500, 2 decimal places, half_up)",
+        ),
+    ] {
+        let input = json!({"principal": "1000", "periodic_rate": "0.01",
+            "number_of_instalments": 2, "timing": "ordinary",
+            "amortisation_type": "fixed_amortisation_schedule",
+            "rounding": {"decimal_places": 2, "mode": "half_up", "applies_to": applies_to}});
+        let out = schedule(&input).unwrap();
+        let last = step(&out, "Period 2: interest portion");
+        assert_eq!(last["formula"], formula, "{applies_to}");
+        assert_eq!(num(&last["value"]), d("5"), "{applies_to}");
+    }
+}

@@ -17,12 +17,13 @@ use serde::{Deserialize, Serialize};
 use crate::error::{self, rate_field, FairmarkError, Found, Reason, Result};
 use crate::explain::{DefaultApplied, Explain};
 use crate::frequency::Frequency;
+use crate::input_checks::{check_periods, check_rate, MAX_PERIODS};
 use crate::method::Method;
 use crate::num;
 use crate::present_value::{self, CompoundingFactor};
 use crate::rates::{self, BuildingBlocks, Compounding, ConvertInput};
 use crate::rounding::{HalfRule, MAX_DECIMAL_PLACES};
-use crate::tvm::{self, AnnuityTiming, MAX_PERIODS};
+use crate::tvm::{self, AnnuityTiming};
 use crate::wide::{self, Exact, Series, Tie, Wide};
 
 /// An exact number of periods within this distance of an integer is taken as that integer
@@ -127,7 +128,7 @@ impl Rounding {
         let mut found = Found::new();
         if self.mode.is_none() {
             found.push(
-                FairmarkError::InvalidInput(
+                FairmarkError::invalid(
                     "`rounding.mode` is required when `rounding` is given: `half_up` or \
                      `half_even` (there is no default mode); omit `rounding` for no rounding"
                         .to_owned(),
@@ -139,7 +140,7 @@ impl Rounding {
         }
         if self.decimal_places > MAX_DECIMAL_PLACES {
             found.push(
-                FairmarkError::InvalidInput(format!(
+                FairmarkError::invalid(format!(
                     "`rounding.decimal_places` must be between 0 and {MAX_DECIMAL_PLACES} (got {})",
                     self.decimal_places
                 ))
@@ -322,7 +323,7 @@ fn rate_form_errors(form: &RateForm) -> Result<()> {
         if !given.is_empty() {
             let mut pointers = vec!["/periodic_rate".to_owned()];
             pointers.extend(given.iter().map(|g| format!("/{g}")));
-            return Err(FairmarkError::InvalidInput(format!(
+            return Err(FairmarkError::invalid(format!(
                 "give the rate in one form only: `periodic_rate` (form b) conflicts with `{}` \
                  (form a); remove `periodic_rate` or remove `rate`, `compounding` and \
                  `payment_frequency`",
@@ -334,11 +335,7 @@ fn rate_form_errors(form: &RateForm) -> Result<()> {
                 "remove `periodic_rate`, or remove `rate`, `compounding` and `payment_frequency`",
             ));
         }
-        if i <= -Decimal::ONE {
-            return Err(rate_field("/periodic_rate", None)(
-                FairmarkError::RateOutOfRange(i),
-            ));
-        }
+        check_rate(i, "/periodic_rate")?;
         return Ok(());
     }
     if let (Some(rate), Some(compounding), Some(frequency)) =
@@ -358,7 +355,7 @@ fn rate_form_errors(form: &RateForm) -> Result<()> {
         });
     }
     if given.is_empty() {
-        return Err(FairmarkError::InvalidInput(
+        return Err(FairmarkError::invalid(
             "no rate: give `periodic_rate` (form b), or `rate` with `compounding` and \
              `payment_frequency` (form a)"
                 .to_owned(),
@@ -368,7 +365,7 @@ fn rate_form_errors(form: &RateForm) -> Result<()> {
         .fix("give `periodic_rate`, or `rate` with `compounding` and `payment_frequency`"));
     }
     let missing: Vec<&str> = form_a.iter().filter(|f| !f.1).map(|f| f.0).collect();
-    Err(FairmarkError::InvalidInput(format!(
+    Err(FairmarkError::invalid(format!(
         "rate form (a) needs `rate`, `compounding` and `payment_frequency`; missing `{}`: \
          add it, or give `periodic_rate` (form b) instead",
         missing.join("`, `")
@@ -458,23 +455,12 @@ fn timing_convention(timing: AnnuityTiming) -> &'static str {
 
 fn check_principal(principal: Decimal) -> Result<()> {
     if principal <= Decimal::ZERO {
-        return Err(FairmarkError::InvalidInput(format!(
+        return Err(FairmarkError::invalid(format!(
             "`principal` must be greater than 0 (got {principal})",
             principal = text(principal)
         ))
         .at("/principal", Reason::Range)
         .expected(["an amount greater than 0"]));
-    }
-    Ok(())
-}
-
-fn check_instalments(n: u32) -> Result<()> {
-    if n == 0 || n > MAX_PERIODS {
-        return Err(FairmarkError::InvalidInput(format!(
-            "`number_of_instalments` must be between 1 and {MAX_PERIODS} (got {n})"
-        ))
-        .at("/number_of_instalments", Reason::Range)
-        .expected([format!("a whole number from 1 to {MAX_PERIODS}")]));
     }
     Ok(())
 }
@@ -672,7 +658,10 @@ fn check_instalment(input: &InstalmentInput) -> Result<()> {
     // Every input error is reported (ADR 0014 G5), in the order of the checks.
     let mut found = Found::new();
     let principal_valid = found.check(check_principal(input.principal));
-    found.check(check_instalments(input.number_of_instalments));
+    found.check(check_periods(
+        input.number_of_instalments,
+        "/number_of_instalments",
+    ));
     if let Some(r) = &input.rounding {
         found.check(r.validate());
     }
@@ -899,7 +888,7 @@ pub fn number_of_instalments(
     // that limit, at the instalment (SPEC-0015 decision D27; one condition, one code).
     let max = Decimal::from(MAX_PERIODS);
     let too_many = |n_star: &str| {
-        FairmarkError::InvalidInput(format!(
+        FairmarkError::invalid(format!(
             "with this `instalment` the loan needs more than the {MAX_PERIODS} instalments \
              allowed (n* = {n_star}): raise `instalment`"
         ))
@@ -1176,7 +1165,7 @@ fn check_amortisation_schedule(input: &AmortisationScheduleInput) -> Result<()> 
     let mut found = Found::new();
     if input.timing == AnnuityTiming::Due {
         found.push(
-            FairmarkError::InvalidInput(
+            FairmarkError::invalid(
                 "`timing` must be `ordinary`: loans.amortisation_schedule version 1 supports \
                  payments in arrears only (got `due`)"
                     .to_owned(),
@@ -1186,7 +1175,10 @@ fn check_amortisation_schedule(input: &AmortisationScheduleInput) -> Result<()> 
         );
     }
     let principal_valid = found.check(check_principal(input.principal));
-    let instalments_valid = found.check(check_instalments(input.number_of_instalments));
+    let instalments_valid = found.check(check_periods(
+        input.number_of_instalments,
+        "/number_of_instalments",
+    ));
     if let Some(r) = &input.rounding {
         found.check(r.places_and_mode().validate());
         // R26 reads the number of places, not the mode: a missing mode does not hide it.
@@ -1271,7 +1263,7 @@ fn check_places(pointer: &'static str, amount: Decimal, places: u32) -> Result<(
     if given <= places {
         return Ok(());
     }
-    Err(FairmarkError::InvalidInput(format!(
+    Err(FairmarkError::invalid(format!(
         "`{field}` ({amount}) has {given} decimal places, more than `rounding.decimal_places` \
          ({places}): with `rounding.applies_to` `every_amount` every amount of the schedule is a \
          whole multiple of 10^-{places}; give `{field}` to {places} decimal places, or raise \
@@ -1524,7 +1516,7 @@ fn schedule(
             );
             // The last period is also the first one shown (one period, or one period after the
             // grace period): its interest before rounding is shown, as in R29.
-            let first_shown = k == 1 || (g > 0 && k == g + 1);
+            let first_shown = k == 1 || k == g + 1;
             interest.steps(&mut ex, k, i, opening, interest_amount, first_shown)?;
             ex.step(
                 format!("Period {k}: principal portion (the opening balance)"),
@@ -1576,7 +1568,8 @@ fn schedule(
             }
             // The first period, and the first amortising period after a grace period, with the
             // numbers substituted (R22); the rows carry every other period.
-            if k == 1 || (g > 0 && k == g + 1 && kind != AmortisationType::Bullet) {
+            // A bullet schedule has no grace period (g = 0), so k = g + 1 is then period 1.
+            if k == 1 || k == g + 1 {
                 let period = Period {
                     k,
                     opening,
