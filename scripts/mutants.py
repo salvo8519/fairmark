@@ -32,6 +32,10 @@ run or shard. This script reads their `outcomes.json` files and:
         nightly results since the last release tag, `covered_to` of scripts/mutation_results.py,
         the definition Prepare release and release.py use) to HEAD; a manual range has its own
         label and is verified (base before head, head on main)
+    python scripts/mutants.py verify-head --head REF [--checkout]
+        the full SHA of REF when it is an ancestor of origin/main, otherwise exit 1; with
+        --checkout, check it out after the verification (a run that tests another head than
+        its own commit: no code of that head runs before it is verified)
     python scripts/mutants.py nightly-head --base SHA --diff FILE
         within the nightly budget: the furthest commit after the base whose changed core lines
         fit; checks it out, rewrites FILE and declares the commits left to the next run
@@ -1218,6 +1222,34 @@ def nightly_base(args: argparse.Namespace) -> int:
     return 0
 
 
+def verify_head(repo: Path, head: str, main_ref: str = "origin/main") -> str:
+    """The full SHA of `head` when it is an ancestor of `main_ref` (or that commit); otherwise
+    NightlyBaseError. A run that tests a head other than its own commit checks out only this
+    SHA, and only after this check, run by the code of its own commit (CodeQL on #513: no code
+    of an unverified ref runs in the context of the default branch)."""
+    if not head:
+        raise NightlyBaseError("no head given")
+    sha = _commit(repo, head)
+    main = _commit(repo, main_ref)
+    if not mr.is_ancestor(sha, main, repo):
+        raise NightlyBaseError(f"{head!r} ({sha[:7]}) is not an ancestor of {main_ref}")
+    return sha
+
+
+def verify_head_command(args: argparse.Namespace) -> int:
+    repo = Path(args.repo_dir)
+    try:
+        sha = verify_head(repo, args.head, args.main)
+    except NightlyBaseError as err:
+        print(f"Head refused: {err}", file=sys.stderr)
+        return 1
+    if args.checkout:
+        _git(repo, "checkout", "-q", "--detach", sha)
+    print(sha)
+    github_output(args.github_output, {"head": sha})
+    return 0
+
+
 def choose_head(commits: list[str], count: Callable[[str], int], capacity: int) -> tuple[int, int]:
     """The index of the furthest commit whose changed lines (since the base) fit `capacity`, and
     its count: the last commit when it fits, otherwise a binary search (the count grows with the
@@ -1391,6 +1423,13 @@ def main(argv: list[str] | None = None) -> int:
     nb.add_argument("--repo-dir", default=str(ROOT), help="the repository (default: this one)")
     nb.add_argument("--github-output", help="also append the values to this file")
     nb.set_defaults(func=nightly_base)
+    vh = sub.add_parser("verify-head", help="a head of the run, verified as a commit of main")
+    vh.add_argument("--head", required=True, help="the head to verify (a commit of main)")
+    vh.add_argument("--main", default="origin/main", help="the branch it must be part of")
+    vh.add_argument("--checkout", action="store_true", help="check it out once verified")
+    vh.add_argument("--repo-dir", default=str(ROOT), help="the repository (default: this one)")
+    vh.add_argument("--github-output", help="also append the value to this file")
+    vh.set_defaults(func=verify_head_command)
     nh = sub.add_parser("nightly-head", help="the furthest commit within the nightly budget")
     nh.add_argument("--base", required=True, help="the base commit of the run")
     nh.add_argument("--diff", required=True, help="the diff of the run, rewritten")

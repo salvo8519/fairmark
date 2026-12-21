@@ -19,6 +19,9 @@ name: Mutation testing run
 #    REST API: runner lost, job time limit, cancelled), then the table per module; for pull
 #    requests, the gate on missed mutants not recorded as equivalent; for weekly slices, the
 #    result file (artifact mutants-result) that `scripts/release.py ready` reads (ADR 0021 D6).
+# Caches: no job of this workflow writes a cache (no cache action; the tools are installed by
+# their own actions), so a run that tests a head other than its own commit can poison none; a
+# test keeps it so (python/tests/scripts/test_mutants.py).
 # Rules: docs/en/project/mutation-testing.md.
 on:
   workflow_call:
@@ -72,13 +75,20 @@ jobs:
       slice-label: ${{ steps.select.outputs.label }}
       slice-files: ${{ steps.head.outputs.files || steps.select.outputs.files }}
     steps:
+      # The commit of the run, never a ref given as input (CodeQL on #513: cache poisoning). A
+      # head given by the caller is checked out by the next step, after its verification.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-          # Kind nightly: the head given by hand (verified on main by the caller); else the run.
-          ref: ${{ inputs.head-ref }}
-          # The pull request diff needs the base branch.
+          # The pull request diff needs the base branch; the verification needs origin/main.
           fetch-depth: 0
+      # Kind nightly with a head (by hand, or the release commit): verified as an ancestor of
+      # origin/main by the code of the run's own commit, then checked out; fails closed.
+      - name: Head of the run, verified on main
+        if: inputs.head-ref != ''
+        env:
+          HEAD_REF: ${{ inputs.head-ref }}
+        run: python3 scripts/mutants.py verify-head --head "$HEAD_REF" --checkout
       - name: Select the mutants (changed lines, or the slice of the week)
         id: select
         env:
@@ -208,8 +218,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-          # Kind nightly: the commit of the plan; else the commit of the run.
-          ref: ${{ needs.plan.outputs.head }}
+          fetch-depth: 0  # the verification of the head needs origin/main
+      # Kind nightly: the commit of the plan, verified as an ancestor of origin/main before it
+      # is checked out; fails closed. Other kinds test the commit of the run.
+      - name: Head of the run, verified on main
+        if: needs.plan.outputs.head != ''
+        env:
+          HEAD_SHA: ${{ needs.plan.outputs.head }}
+        run: python3 scripts/mutants.py verify-head --head "$HEAD_SHA" --checkout
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
           toolchain: stable
@@ -294,7 +310,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-          ref: ${{ needs.plan.outputs.head }}
+          fetch-depth: 0  # the verification of the head needs origin/main
+      - name: Head of the run, verified on main
+        if: needs.plan.outputs.head != ''
+        env:
+          HEAD_SHA: ${{ needs.plan.outputs.head }}
+        run: python3 scripts/mutants.py verify-head --head "$HEAD_SHA" --checkout
       - name: The plan succeeded
         env:
           PLAN: ${{ needs.plan.result }}

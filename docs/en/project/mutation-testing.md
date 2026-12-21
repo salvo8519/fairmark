@@ -459,7 +459,11 @@ nightly run. The only write permission is `issues: write`, on the report jobs of
 nightly workflows on `main`: they open, update or close their failure issue after a scheduled
 run and the *Mutation survivors on main* issue after every run on `main`, with the standard
 library only and the result file of their own run. The gate job has no checkout: it reads one
-value of the event in an inline script. Keep "Require approval for fork pull request
+value of the event in an inline script. A run that tests a head other than its own commit (a
+nightly range by hand, the final run of Prepare release) checks out its own commit first, has
+that code verify the head as an ancestor of `origin/main` (`scripts/mutants.py verify-head`,
+failing closed), and only then checks the verified SHA out; no job of the mutation workflows
+writes a cache, so such a run can poison none (CodeQL, cache poisoning). Keep "Require approval for fork pull request
 workflows" enabled in the repository settings: the mutation job runs the tests of the pull
 request. The pull-request job runs the tests of the pull request, as the
 *Rust* job already does, with no more privileges than it.

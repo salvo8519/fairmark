@@ -1220,3 +1220,46 @@ def test_summary_declares_the_commits_left_to_the_next_nightly_run(
     assert "3 later commits up to ccccccc are left to the next nightly run" in out
     data = json.loads(result.read_text(encoding="utf-8"))
     assert data["coverage_complete"] is True and data["deferred_commits"] == 3
+
+
+# CodeQL on #513 (cache poisoning): a run that tests a head other than the commit of the run
+# checks out only a commit verified as an ancestor of origin/main, by the code of the run, before
+# any of the head's code runs; and the mutation workflow writes no cache.
+
+
+def test_verify_head_accepts_only_commits_of_main(tmp_path: Path) -> None:
+    repo, c = git_repo(tmp_path)
+    subprocess.run(["git", "update-ref", "refs/remotes/origin/main", c[4]], cwd=repo, check=True)
+    assert mt.verify_head(repo, c[3], "origin/main") == c[3]
+    assert mt.verify_head(repo, c[3][:10], "origin/main") == c[3]  # resolved to the full SHA
+    for bad in (c[5], "--all", "nope", ""):  # c5 is not on origin/main (c4)
+        with pytest.raises(mt.NightlyBaseError):
+            mt.verify_head(repo, bad, "origin/main")
+
+
+def test_verify_head_checks_out_only_after_the_verification(tmp_path: Path) -> None:
+    repo, c = git_repo(tmp_path)
+    subprocess.run(["git", "update-ref", "refs/remotes/origin/main", c[4]], cwd=repo, check=True)
+    out = repo / "out.txt"
+    args = ["verify-head", "--repo-dir", str(repo), "--github-output", str(out), "--checkout"]
+    assert mt.main([*args, "--head", c[5]]) == 1  # fails closed, nothing checked out
+    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True)
+    assert head.stdout.strip() == c[5]  # still the commit of the run
+    assert mt.main([*args, "--head", c[3]]) == 0
+    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True)
+    assert head.stdout.strip() == c[3]
+    assert f"head={c[3]}\n" in out.read_text(encoding="utf-8")
+
+
+def test_the_mutation_run_writes_no_cache_and_checks_out_no_input() -> None:
+    import yaml
+
+    workflow = yaml.safe_load((ROOT / ".github/workflows/mutants-run.yml").read_text("utf-8"))
+    for job_id, job in workflow["jobs"].items():
+        for step in job.get("steps", []):
+            uses = str(step.get("uses", ""))
+            assert not uses.startswith(("actions/cache", "Swatinem/rust-cache")), (job_id, uses)
+            if uses.startswith("astral-sh/setup-uv"):
+                assert step.get("with", {}).get("enable-cache") is False, job_id
+            if uses.startswith("actions/checkout"):
+                assert "ref" not in step.get("with", {}), (job_id, "checkout of a ref")
