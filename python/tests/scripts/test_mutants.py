@@ -417,9 +417,10 @@ def test_plan_sizes_the_shards_and_refuses_more_than_the_budget(
     assert json.loads(capsys.readouterr().out)["shards"] == 0
 
 
-# ADR 0021 D3: a pull request takes 30-minute shards up to max_shards, then 60-minute shards up
-# to max_shards, and fails only above that. Budget of tests/mutants/budget.toml: 18 mutants a
-# 30-minute shard, 38 a 60-minute shard (with the headroom), 16 shards.
+# ADR 0021 D3 and its amendment of 2026-12-21: the advisory run of a pull request takes 30-minute
+# shards up to 6, then 60-minute shards up to 6 (228 mutants); above that it tests the first 6
+# of the 60-minute shards and leaves the rest to the nightly run, never silently. Budget of
+# tests/mutants/budget.toml: 18 mutants a 30-minute shard, 38 a 60-minute shard.
 
 
 @pytest.mark.parametrize(
@@ -427,11 +428,10 @@ def test_plan_sizes_the_shards_and_refuses_more_than_the_budget(
     [
         (0, 0, 30),
         (1, 1, 30),
-        (179, 10, 30),  # pull request #497
-        (232, 13, 30),  # pull request #496
-        (288, 16, 30),  # 16 shards of 18: the last count of 30-minute shards
-        (289, 8, 60),  # 17 shards of 18 would exceed 16: 8 shards of 38
-        (608, 16, 60),  # 16 shards of 38: the capacity of a pull request
+        (108, 6, 30),  # 6 shards of 18: the last count of 30-minute shards
+        (109, 3, 60),  # 7 shards of 18 would exceed 6: 3 shards of 38
+        (179, 5, 60),  # pull request #497
+        (228, 6, 60),  # 6 shards of 38: the capacity of the advisory run
     ],
 )
 def test_pr_plan_scales_to_long_shards_before_it_fails(
@@ -456,17 +456,47 @@ def test_pr_plan_scales_to_long_shards_before_it_fails(
     assert f"timeout_minutes={run_minutes + 10}\n" in written
 
 
-def test_pr_plan_above_the_capacity_asks_to_split_the_pull_request(
+def test_pr_plan_above_the_capacity_tests_a_part_and_says_so(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Pull request #496 (232 mutants): 7 round-robin shards of at most 38 would be needed; the
+    advisory run takes the first 6 (199 mutants) and leaves 33 to the nightly run."""
+    listed = tmp_path / "all.txt"
+    listed.write_text("".join(name(i) + "\n" for i in range(232)), encoding="utf-8")
+    out = tmp_path / "out"
+    args = ["plan", "--kind", "pr", "--list", str(listed), "--github-output", str(out)]
+    assert mt.main([*args, "--shards-file", str(tmp_path / "s.txt")]) == 0
+    captured = capsys.readouterr()
+    plan = json.loads(captured.out)
+    assert (plan["mutants"], plan["shards"], plan["run_minutes"], plan["per_shard"]) == (
+        232,
+        6,
+        60,
+        38,
+    )
+    assert (plan["tested"], plan["untested"]) == (199, 33)
+    assert [m["shard"] for m in plan["matrix"]] == [f"{j}/7" for j in range(6)]
+    assert "untested=33\n" in out.read_text(encoding="utf-8")
+    assert (
+        "Partial run: 232 mutants need 7 shards of 38 (60 minutes each), more than the 6 of the "
+        "pr budget; this run tests 199 in 6 shards, and the 33 others are left to the nightly run "
+        "on main."
+    ) in captured.err
+    # A shard of the partial run holds at most 38 mutants (round-robin over 7).
+    sizes = [232 // 7 + (1 if j < 232 % 7 else 0) for j in range(6)]
+    assert max(sizes) <= 38 and sum(sizes) == 199
+
+
+def test_nightly_plan_above_its_capacity_asks_to_split(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     listed = tmp_path / "all.txt"
     listed.write_text("".join(name(i) + "\n" for i in range(609)), encoding="utf-8")
-    assert mt.main(["plan", "--kind", "pr", "--list", str(listed)]) == 1
+    assert mt.main(["plan", "--kind", "nightly", "--list", str(listed)]) == 1
     err = capsys.readouterr().err
     assert "609 mutants need 17 shards of 38 mutants (60 minutes each)" in err
-    assert "more than the 16 of the pr budget (608 mutants, tests/mutants/budget.toml)" in err
-    assert "Split the pull request." in err
-    assert "maintainer" not in err and "raise" not in err
+    assert "more than the 16 of the nightly budget (608 mutants, tests/mutants/budget.toml)" in err
+    assert "first commit after the covered range" in err
 
 
 def test_shard_plan_prefers_the_short_run() -> None:
@@ -516,17 +546,38 @@ def test_long_run_minutes_is_for_pull_requests_and_longer_than_the_run(tmp_path:
     ) == ["[weekly]: unknown keys ['long_run_minutes']"]
 
 
-def test_committed_pr_budget_reaches_608_mutants() -> None:
-    b = mt.load_budget("pr")
-    assert (b.run_minutes, b.long_run_minutes, b.max_shards) == (30, 60, 16)
-    assert mt.shard_plan(608, b) is not None
-    assert mt.shard_plan(609, b) is None
+def test_committed_budgets_of_pull_requests_and_nightly_runs() -> None:
+    pr = mt.load_budget("pr")
+    assert (pr.run_minutes, pr.long_run_minutes, pr.max_shards, pr.partial) == (30, 60, 6, True)
+    assert mt.shard_plan(228, pr) is not None and mt.shard_plan(229, pr) is None
+    nightly = mt.load_budget("nightly")
+    assert (nightly.run_minutes, nightly.long_run_minutes, nightly.max_shards) == (30, 60, 16)
+    assert nightly.partial is False
+    assert mt.shard_plan(608, nightly) is not None and mt.shard_plan(609, nightly) is None
 
 
-# ADR 0021 D2: the gate job is the one required check. It is fail-closed: green means only
-# "mutation testing succeeded on this commit" (which includes "this ready pull request changes
-# no core file": the run succeeds with nothing to mutate). Its script is inline bash in ci.yml;
-# the test runs that exact script.
+def test_partial_is_for_pull_requests_only(tmp_path: Path) -> None:
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "lib.rs").write_text("", encoding="utf-8")
+    path = tmp_path / "budget.toml"
+    path.write_text(
+        "[estimate]\nseconds_per_mutant = 30\nbaseline_minutes = 3\nsetup_minutes = 10\n"
+        "headroom_percent = 0\n[pr]\nrun_minutes = 30\nmax_shards = 6\npartial = 1\n"
+        "[nightly]\nrun_minutes = 30\nmax_shards = 16\npartial = true\n"
+        '[weekly]\nrun_minutes = 45\nmax_shards = 4\n[[slice]]\nname = "a"\nfiles = ["lib.rs"]\n',
+        encoding="utf-8",
+    )
+    assert mt.budget_problems(path, src) == [
+        "[pr] partial must be true or false",
+        "[nightly]: unknown keys ['partial']",
+    ]
+
+
+# ADR 0021 D2, amended on 2026-12-21: the gate job keeps its name (the ruleset requires it) but
+# no longer waits for the mutation run, which is advisory on pull requests; the nightly run on
+# main and the release gate enforce mutation testing. The gate fails on a draft and passes on a
+# ready pull request. Its script is inline bash in ci.yml; the test runs that exact script.
 
 
 def gate_job() -> dict[str, Any]:
@@ -537,25 +588,22 @@ def gate_job() -> dict[str, Any]:
     return job
 
 
-def run_gate(draft: str, result: str) -> subprocess.CompletedProcess[str]:
+def run_gate(draft: str) -> subprocess.CompletedProcess[str]:
     (step,) = gate_job()["steps"]
-    env = {**os.environ, "DRAFT": draft, "RESULT": result}
+    env = {**os.environ, "DRAFT": draft}
     return subprocess.run(
         ["bash", "-c", step["run"]], env=env, capture_output=True, text=True, check=False
     )
 
 
-def test_gate_job_is_inline_and_publishes_nothing_for_a_cancelled_run() -> None:
+def test_gate_job_does_not_wait_for_the_mutation_run() -> None:
     job = gate_job()
     assert job["name"] == "Mutation testing · gate"
-    assert job["if"] == "!cancelled() && github.event_name == 'pull_request'"
-    assert job["needs"] == "mutants-diff"
+    assert job["if"] == "github.event_name == 'pull_request'"
+    assert "needs" not in job  # the pull request gate stays within minutes
     (step,) = job["steps"]  # no checkout: nothing of the pull request runs in the gate
     assert "uses" not in step
-    assert step["env"] == {
-        "DRAFT": "${{ github.event.pull_request.draft }}",
-        "RESULT": "${{ needs.mutants-diff.result }}",
-    }
+    assert step["env"] == {"DRAFT": "${{ github.event.pull_request.draft }}"}
 
 
 # The gate runs on ubuntu-latest. On Windows `bash` may be the WSL launcher without a
@@ -563,32 +611,14 @@ def test_gate_job_is_inline_and_publishes_nothing_for_a_cancelled_run() -> None:
 @pytest.mark.skipif(
     os.name != "posix" or shutil.which("bash") is None, reason="the gate script is POSIX bash"
 )
-@pytest.mark.parametrize(
-    ("draft", "result", "code"),
-    [
-        ("true", "skipped", 1),
-        ("true", "success", 1),
-        ("true", "failure", 1),
-        ("false", "success", 0),
-        ("false", "failure", 1),
-        ("false", "cancelled", 1),
-        ("false", "skipped", 1),
-        ("false", "", 1),
-        ("", "success", 1),
-        ("maybe", "success", 1),
-    ],
-)
-def test_gate_is_green_only_for_a_ready_pull_request_whose_mutation_run_succeeded(
-    draft: str, result: str, code: int
-) -> None:
-    done = run_gate(draft, result)
+@pytest.mark.parametrize(("draft", "code"), [("true", 1), ("false", 0), ("", 1), ("maybe", 1)])
+def test_gate_passes_a_ready_pull_request_and_fails_a_draft(draft: str, code: int) -> None:
+    done = run_gate(draft)
     assert done.returncode == code, done
-    if draft != "false":  # an unknown value is a draft: fail-closed
+    if code:  # an unknown value is a draft: fail-closed
         assert "Draft: mark ready to run mutation testing." in done.stderr
-    elif code:
-        assert "Mutation testing:" in done.stderr
     else:
-        assert "Mutation testing: success." in done.stdout
+        assert "advisory" in done.stdout and "nightly" in done.stdout
 
 
 # ADR 0021 D6: the summary writes result.json, which `release.py ready` reads.
@@ -611,11 +641,15 @@ def test_summary_writes_the_result_of_a_weekly_slice(tmp_path: Path) -> None:
     data = json.loads(result.read_text(encoding="utf-8"))
     assert data == {
         "version": 1,
+        "kind": "weekly",
+        "base": "",
         "slice_index": 4,
         "slice_label": "dates",
         "files": ["crates/fairmark-core/src/dates.rs"],
         "commit": "abc1234",
         "coverage_complete": True,
+        "untested": 0,
+        "deferred_commits": 0,
         "baseline_ok": True,
         "counts": {
             "caught": 1,
@@ -627,6 +661,60 @@ def test_summary_writes_the_result_of_a_weekly_slice(tmp_path: Path) -> None:
         },
         "unexplained": [f"{RATES}:11: replace < with <= in f"],
     }
+
+
+def test_summary_writes_the_result_of_a_nightly_run(tmp_path: Path) -> None:
+    """ADR 0021 amendment of 2026-12-21: the nightly run on main records the range it tested."""
+    run = write_run(
+        tmp_path / "s0", [outcome(RATES, 10, "f", "replace + with - in f", "CaughtMutant")]
+    )
+    result = tmp_path / "result.json"
+    args = ["summary", str(run), "--json", str(result), "--kind", "nightly", "--base", "a" * 40]
+    args += ["--slice-label", "nightly", "--commit", "b" * 40, "--slice-files", RATES]
+    assert mt.main(args) == 0
+    data = json.loads(result.read_text(encoding="utf-8"))
+    assert (data["kind"], data["base"], data["commit"]) == ("nightly", "a" * 40, "b" * 40)
+    assert (data["slice_label"], data["files"], data["unexplained"]) == ("nightly", [RATES], [])
+
+
+@pytest.mark.parametrize(("mutants", "shards"), [(18, 1), (288, 16), (289, 8), (608, 16)])
+def test_nightly_plan_keeps_the_full_scaling(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], mutants: int, shards: int
+) -> None:
+    listed = tmp_path / "all.txt"
+    listed.write_text("".join(name(i) + "\n" for i in range(mutants)), encoding="utf-8")
+    assert mt.main(["plan", "--kind", "nightly", "--list", str(listed)]) == 0
+    assert json.loads(capsys.readouterr().out)["shards"] == shards
+    listed.write_text("".join(name(i) + "\n" for i in range(609)), encoding="utf-8")
+    assert mt.main(["plan", "--kind", "nightly", "--list", str(listed)]) == 1
+    assert "first commit after the covered range" in capsys.readouterr().err
+
+
+def test_summary_of_a_partial_run_says_what_was_not_tested(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run = write_run(
+        tmp_path / "s0", [outcome(RATES, 10, "f", "replace + with - in f", "CaughtMutant")]
+    )
+    result = tmp_path / "result.json"
+    args = [
+        "summary",
+        str(run),
+        "--gate",
+        "--untested",
+        "33",
+        "--json",
+        str(result),
+        "--kind",
+        "pr",
+    ]
+    assert mt.main(args) == 0  # the tested part is clean: the advisory check passes
+    out = capsys.readouterr().out
+    assert "### Coverage partial" in out
+    assert "33 mutants of the changed lines were not tested in this run" in out
+    assert "The nightly run on main tests them" in out
+    data = json.loads(result.read_text(encoding="utf-8"))
+    assert data["coverage_complete"] is False and data["untested"] == 33
 
 
 def test_summary_json_records_incomplete_coverage(tmp_path: Path) -> None:
@@ -1013,3 +1101,165 @@ def test_jobs_are_read_from_every_page(tmp_path: Path) -> None:
     assert sorted(mt.shard_jobs(path, 2)) == [0, 1]
     path.write_text(json.dumps(pages[1]), encoding="utf-8")
     assert sorted(mt.shard_jobs(path)) == [1]
+
+
+# ADR 0021, amendment of 2026-12-21, after the security review of #513: the base of the nightly
+# run is the end of the covered chain (scripts/mutation_results.py), the one definition shared
+# with Prepare release and release.py.
+
+mr = mt.mr
+
+
+def git_repo(tmp_path: Path) -> tuple[Path, list[str]]:
+    """A repository with six commits c0..c5; c1, c3 and c5 change the core; c2 is tagged."""
+    repo = tmp_path / "repo"
+    (repo / "crates/fairmark-core/src").mkdir(parents=True)
+
+    def git(*args: str) -> str:
+        return subprocess.run(
+            ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false",
+             "-c", "tag.gpgsign=false", *args],
+            cwd=repo, capture_output=True, text=True, check=True,
+        ).stdout.strip()  # fmt: skip
+
+    git("init", "-q", "-b", "main")
+    shas = []
+    core = "crates/fairmark-core/src/a.rs"
+    for i, path in enumerate(["README.md", core, "README.md", core, "README.md", core]):
+        (repo / path).write_text(f"{i}\n", encoding="utf-8")
+        git("add", "-A")
+        git("commit", "-q", "-m", f"c{i}")
+        shas.append(git("rev-parse", "HEAD"))
+        if i == 2:
+            git("tag", "v0.1.0")
+    return repo, shas
+
+
+def nightly(base: str, head: str, conclusion: str = "success", label: str = "nightly") -> Any:
+    data = {
+        "version": 1, "kind": "nightly", "base": base, "commit": head, "slice_label": label,
+        "files": [], "coverage_complete": True, "baseline_ok": True, "unexplained": [],
+    }  # fmt: skip
+    run = {"conclusion": conclusion, "html_url": "u", "head_sha": head}
+    return mr.NightlyRun(run, mr.when("2026-12-20T03:47:00Z"), data, "")
+
+
+def test_the_nightly_base_is_the_end_of_the_covered_chain(tmp_path: Path) -> None:
+    repo, c = git_repo(tmp_path)
+    values = mt.nightly_base_values(repo, [], "", "")
+    assert values == {
+        "base": c[2], "head": c[5], "label": "nightly", "needed": "true", "covered_to": c[2],
+    }  # fmt: skip
+    # A clean run c2..c3 extends the chain; the next base is its end.
+    assert mt.nightly_base_values(repo, [nightly(c[2], c[3])], "", "")["base"] == c[3]
+    # A failed run, or a run whose base is not in the chain, never moves the base.
+    assert mt.nightly_base_values(repo, [nightly(c[2], c[3], "failure")], "", "")["base"] == c[2]
+    assert mt.nightly_base_values(repo, [nightly(c[3], c[5])], "", "")["base"] == c[2]
+    # Nothing changed in the core after the end of the chain: nothing to run.
+    assert mt.nightly_base_values(repo, [nightly(c[2], c[5])], "", "")["needed"] == "false"
+
+
+def test_a_manual_range_has_its_own_label_and_is_checked(tmp_path: Path) -> None:
+    repo, c = git_repo(tmp_path)
+    values = mt.nightly_base_values(repo, [], "v0.1.0", c[3])
+    assert (values["base"], values["head"]) == (c[2], c[3])
+    assert values["label"] == f"nightly manual {c[2][:7]}..{c[3][:7]}"
+    for base, head in (("--all", ""), ("nope", ""), (c[4], c[3])):
+        with pytest.raises(mt.NightlyBaseError):
+            mt.nightly_base_values(repo, [], base, head)
+
+
+@pytest.mark.parametrize(
+    ("counts", "capacity", "index"),
+    [
+        ([50, 120, 300, 700], 608, 2),
+        ([50, 120, 300, 600], 608, 3),
+        ([700, 800], 608, 0),  # the first commit alone does not fit: the plan says so
+        ([10], 608, 0),
+    ],
+)
+def test_the_nightly_head_is_the_furthest_commit_within_the_budget(
+    counts: list[int], capacity: int, index: int
+) -> None:
+    commits = [f"c{i}" for i in range(len(counts))]
+    calls: list[str] = []
+
+    def count(commit: str) -> int:
+        calls.append(commit)
+        return counts[commits.index(commit)]
+
+    assert mt.choose_head(commits, count, capacity) == (index, counts[index])
+    assert len(calls) <= 1 + len(commits).bit_length() + 1  # a binary search, not a scan
+
+
+def test_nightly_head_moves_the_checkout_and_declares_the_rest(tmp_path: Path) -> None:
+    repo, c = git_repo(tmp_path)
+    diff = repo / "core.diff"
+    sizes = {c[3]: 100, c[4]: 100, c[5]: 700}
+    values = mt.nightly_head(repo, c[2], 608, lambda commit: sizes[commit], diff)
+    assert values == {
+        "head": c[4], "requested": c[5], "deferred_commits": "1", "mutants": "100",
+        "files": "crates/fairmark-core/src/a.rs",
+    }  # fmt: skip
+    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True)
+    assert head.stdout.strip() == c[4]
+    assert "+3" in diff.read_text(encoding="utf-8")  # the diff c2..c4 (c3 wrote 3)
+    assert mt.nightly_head(repo, c[2], 608, lambda commit: 10, diff)["deferred_commits"] == "0"
+
+
+def test_summary_declares_the_commits_left_to_the_next_nightly_run(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run = write_run(tmp_path / "s0", [])
+    result = tmp_path / "result.json"
+    args = ["summary", str(run), "--allow-empty", "--json", str(result), "--kind", "nightly"]
+    args += ["--base", "a" * 40, "--commit", "b" * 40, "--deferred-commits", "3"]
+    assert mt.main([*args, "--deferred-to", "c" * 40]) == 0
+    out = capsys.readouterr().out
+    assert "### Coverage partial" in out
+    assert "3 later commits up to ccccccc are left to the next nightly run" in out
+    data = json.loads(result.read_text(encoding="utf-8"))
+    assert data["coverage_complete"] is True and data["deferred_commits"] == 3
+
+
+# CodeQL on #513 (cache poisoning): a run that tests a head other than the commit of the run
+# checks out only a commit verified as an ancestor of origin/main, by the code of the run, before
+# any of the head's code runs; and the mutation workflow writes no cache.
+
+
+def test_verify_head_accepts_only_commits_of_main(tmp_path: Path) -> None:
+    repo, c = git_repo(tmp_path)
+    subprocess.run(["git", "update-ref", "refs/remotes/origin/main", c[4]], cwd=repo, check=True)
+    assert mt.verify_head(repo, c[3], "origin/main") == c[3]
+    assert mt.verify_head(repo, c[3][:10], "origin/main") == c[3]  # resolved to the full SHA
+    for bad in (c[5], "--all", "nope", ""):  # c5 is not on origin/main (c4)
+        with pytest.raises(mt.NightlyBaseError):
+            mt.verify_head(repo, bad, "origin/main")
+
+
+def test_verify_head_checks_out_only_after_the_verification(tmp_path: Path) -> None:
+    repo, c = git_repo(tmp_path)
+    subprocess.run(["git", "update-ref", "refs/remotes/origin/main", c[4]], cwd=repo, check=True)
+    out = repo / "out.txt"
+    args = ["verify-head", "--repo-dir", str(repo), "--github-output", str(out), "--checkout"]
+    assert mt.main([*args, "--head", c[5]]) == 1  # fails closed, nothing checked out
+    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True)
+    assert head.stdout.strip() == c[5]  # still the commit of the run
+    assert mt.main([*args, "--head", c[3]]) == 0
+    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True)
+    assert head.stdout.strip() == c[3]
+    assert f"head={c[3]}\n" in out.read_text(encoding="utf-8")
+
+
+def test_the_mutation_run_writes_no_cache_and_checks_out_no_input() -> None:
+    import yaml
+
+    workflow = yaml.safe_load((ROOT / ".github/workflows/mutants-run.yml").read_text("utf-8"))
+    for job_id, job in workflow["jobs"].items():
+        for step in job.get("steps", []):
+            uses = str(step.get("uses", ""))
+            assert not uses.startswith(("actions/cache", "Swatinem/rust-cache")), (job_id, uses)
+            if uses.startswith("astral-sh/setup-uv"):
+                assert step.get("with", {}).get("enable-cache") is False, job_id
+            if uses.startswith("actions/checkout"):
+                assert "ref" not in step.get("with", {}), (job_id, "checkout of a ref")

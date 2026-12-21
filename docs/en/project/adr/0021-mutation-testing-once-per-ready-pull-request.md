@@ -3,7 +3,11 @@
 Status: accepted · 2026-12-20 (approved by the maintainer on 2026-12-20; issue #504).
 Amended 2026-12-20 by the security review of the implementation pull request (#505): the gate
 is fail-closed (D2). Amended 2026-12-20 in #505: the plan keeps a headroom for slow runners
-(D3); the capacities below are the ones after that amendment.
+(D3); the capacities below are the ones after that amendment. Amended 2026-12-21 (maintainer
+decision approved in chat; see "Amendment of 2026-12-21" at the end): a pull request gate
+within 10 minutes; mutation testing of a pull request becomes advisory and is enforced by a
+nightly run on `main` and by the release gate. D1 and the blocking part of D2 are superseded by
+that amendment; the earlier text is kept as history.
 
 ## Context
 
@@ -325,3 +329,126 @@ them):
    is part of results.
 3. D6: weekly survivors found since the last tag block the release; the pre-existing baseline
    stays with #283 (1.0).
+
+## Amendment of 2026-12-21: a fast pull request gate, mutation testing enforced after merge
+
+Decision of the maintainer, approved in chat on 2026-12-21. Intent: every pull request gets its
+automatic gate in under 10 minutes; the heavy checks run after merge and before releases;
+nothing becomes weaker at release.
+
+### Context, measured
+
+Six successful pull request runs of CI between 2026-12-19 and 2026-12-21 (runs 50763754725,
+50616262048, 50614660860, 50613109174, 50604375684, 50543858355): the Python tests on
+`windows-latest` took 10.1 to 12.8 minutes of run time, against 4.2 to 6.5 minutes on
+`ubuntu-latest`, 3.4 to 5.8 minutes for the Rust tests and coverage, and about 4.5 minutes for
+CodeQL (rust). Windows was the critical path of every run. Several runs ended 18 to 21 minutes
+after they started because jobs waited for runners held by the mutation shards of other pull
+requests. The blocking mutation gate of D1 and D2 held a ready pull request that changes the
+core for 30 to 70 minutes more.
+
+### A1. The pull request gate runs within minutes
+
+- The Python tests of a pull request run on Linux only (3.12 and 3.15). Windows and macOS run
+  on pushes to `main`, on release pull requests (`release/*`) and so before the tag. Measured
+  critical path without Windows: 4.2 to 6.5 minutes of run time.
+- The Windows jobs keep the names the ruleset requires (*Python 3.12 · windows-latest*,
+  *Python 3.15 · windows-latest*) as two jobs with static names and the condition
+  `github.event_name != 'pull_request' || startsWith(github.head_ref, 'release/')`. GitHub
+  reports a job skipped by its condition as successful, so they pass on ordinary pull requests
+  and block release pull requests; the ruleset and `.github/required-checks.txt` do not change.
+  A templated (matrix) name is not expanded when its job is skipped, so a required check could
+  wait forever: `scripts/required_checks.py` accepts a job skipped on ordinary pull requests
+  only with a static name and a condition on `github.head_ref`.
+- Lint, types, the Rust tests and golden cases, contracts, documentation and CodeQL stay on
+  every pull request.
+
+### A2. Mutation testing of a pull request is advisory
+
+- The run of the changed lines still starts when the pull request is ready (D2), and its check
+  *Mutation testing · changed lines of the core* still fails on a missed mutant, but merging
+  does not wait for it.
+- *Mutation testing · gate* keeps its name, so the ruleset needs no change, and no longer waits
+  for the mutation job: it fails on a draft ("mark ready") and passes on a ready pull request.
+- The advisory run must not take the runners that the gates need: at most 6 shards (`[pr]` of
+  `budget.toml`), 30-minute shards up to 108 mutants and 60-minute shards up to 228. Two pull
+  requests at once still leave 8 of the 20 Linux jobs of the account for their gates. Above 228
+  mutants (`partial = true`) the list is split into round-robin shards of at most 38 mutants
+  and the first 6 run; the plan prints the counts, the summary marks the coverage partial with
+  the number of mutants not tested (and a warning annotation), and the nightly run tests them.
+  Never silent: a partial run is not a complete one in its result file.
+  This supersedes the fail-closed meaning of the amendment of 2026-12-20: a green gate now means
+  "the pull request is ready", and the meaning is written in its log.
+- Survivors reported by the pull request run are fixed in the same round when the run finishes
+  in time (D5); when it does not, the nightly run catches them.
+
+### A3. A nightly mutation run on main
+
+- Every night (03:47 UTC), the workflow *Mutation testing nightly* tests the lines of
+  `crates/fairmark-core/src` changed on `main` since the head of the last successful nightly
+  run, or since the last release tag when there is none (`scripts/mutants.py nightly-base`),
+  with the plan and headroom of a pull request but its own budget (`[nightly]`, up to 16 shards,
+  608 mutants; above that it fails: run it by hand with an intermediate base).
+- A missed mutant not recorded as equivalent, or an incomplete run, fails it: a successful
+  nightly run is clean, the next starts at its head, and clean runs cover `main` without a gap.
+- Missed mutants open or update the issue *Mutation survivors on main* (one section, replaced by
+  each nightly run) and are fixed at once by the next change, with no new issue (maintainer rule
+  of 2026-12-20). Other failures open *Nightly mutation testing report*.
+- The weekly slice rotation is unchanged.
+
+### A3b. One definition of the clean base (security review of #513)
+
+The review found two definitions of "the clean base": the nightly run took the head of the last
+successful run, `release.py` followed contiguous intervals. They could disagree (a manual run
+over another range became the base of the next scheduled run). Now:
+
+- one function, `covered_to` of `scripts/mutation_results.py`, follows the clean nightly results
+  from the last release tag by git ancestry; the nightly run, the final run of Prepare release
+  and `release.py ready` all call it. The base of a nightly run is the end of that chain, never
+  the head of the last successful run;
+- a manual run (`workflow_dispatch` with `base` or `head`) has a result label of its own and its
+  own section in *Mutation survivors on main*; it extends the chain only when contiguous with
+  it, and never clears the section of the scheduled runs;
+- `head` lets a catch-up proceed in contiguous intervals within the budget; a scheduled range
+  above the budget is cut to the furthest commit that fits (`nightly-head`), its result ends
+  there, and the later commits are declared and left to the next run;
+- the result artifact is uploaded with `overwrite: true` and readers take the newest one.
+
+### A4. The release gate stays blocking
+
+`release.py ready` requires, online:
+
+- (a) every nightly run since the last tag succeeded, or a later clean run covers it;
+- (b) clean nightly runs cover every line of the core changed since the last tag (`covered_to`,
+  A3b). Prepare
+  release runs the nightly plan once more when a core line changed after the last clean
+  nightly run, and passes the result with `--nightly-result`;
+- (c) the weekly-slice checks of D6, unchanged;
+- (d) the full OS matrix of CI (Linux, Windows, macOS) green on the release commit.
+
+The check of D6 that every pull request merged since the tag had a successful mutation check is
+removed: with an advisory pull request check it would block releases for runs that were never
+required; (a) and (b) cover the same lines after merge.
+
+### Consequences of the amendment
+
++ A pull request is gated in minutes; a ready pull request that changes the core no longer
+  waits 30 to 70 minutes for mutation testing.
++ No ruleset change is needed.
++ Release strength is unchanged or stronger: every core line since the tag is mutation-tested
+  clean, the full OS matrix is green on the release commit.
+− A defect that only Windows or macOS shows is found after merge, by the CI of `main`, which
+  opens the failure issue.
+− A missed mutant can reach `main` and stays there until the next change fixes it (at most one
+  night to be reported).
+− A draft still shows a failed gate, by design.
+− Up to 16 shards run every night when the core changed. The advisory runs of pull requests
+  hold at most 6 runners each; a larger change is tested in part on the pull request and in full
+  only by the nightly run.
+
+### Constitution check of the amendment
+
+No principle changes. VI is unchanged: tests that kill mutants keep independent expected values.
+IX: the meaning of the gate and the advisory status are written in the job, the documentation
+and this record.
+

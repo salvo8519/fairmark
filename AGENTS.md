@@ -225,22 +225,28 @@ follows risk. Classify every pull request before work starts and state the tier 
 | Substantial | Method logic, contracts (input and output schemas, envelope, errors), adapters | One `code-reviewer` pass on the whole branch. `security-reviewer` only when dependencies, workflows or permissions change. |
 | Numerical change | Results or golden cases change, a method version is bumped | `code-reviewer` and `numerical-auditor`, before merge. |
 
-A pull request of any tier that changes `crates/fairmark-core/src` also passes the mutation run
-of its changed lines, checked by the required job *Mutation testing · gate* (ADR 0021).
+Every pull request gets its automatic gate in under 10 minutes; the heavy checks run after
+merge and before a release (ADR 0021, amendment of 2026-12-21). On a ready pull request that
+changes `crates/fairmark-core/src`, the mutation run of its changed lines is advisory: merging
+does not wait for it. The nightly run on `main` and `release.py ready` enforce mutation testing,
+and the Python tests on Windows and macOS run after merge and on the release pull request.
 
 - **One review round.** Every finding is fixed; the orchestrator checks each fix against the
   list of findings. A second review pass is run only when the first found a blocking defect in
   logic, never for nits or wording.
-- **Mutation survivors are findings of the same round** (ADR 0021). Open the pull request as a
-  draft and keep it in draft while iterating: drafts start no mutation run. Mark it ready when
-  the implementation is complete and `uv run just check` passes; the mutation run and the
-  review by tier then run at the same time. Every missed mutant of that run is fixed in the same
-  round as the review findings, in one push: a test that kills it, with an expected value from
-  an independent source, or one entry in `tests/mutants/equivalent.toml` with a one-line reason,
-  approved by the maintainer in the pull request. The run of that push is the check of the
-  round. A small pull request that changes the core follows the same rule; the orchestrator
-  triages. A run above 608 mutants fails at the plan: split the pull request (there is no budget
-  raise).
+- **A pull request stays a draft while it iterates** (ADR 0021): drafts start no mutation run.
+  Mark it ready when the implementation is complete and `uv run just check` passes; the
+  mutation run and the review by tier then run at the same time.
+- **Mutation survivors are fixed at once.** When the mutation run of the pull request finishes
+  within the review round, every missed mutant is fixed in that round, beside the review
+  findings, in one push: a test that kills it, with an expected value from an independent
+  source, or one entry in `tests/mutants/equivalent.toml` with a one-line reason, approved by the
+  maintainer in the pull request. When it does not, the pull request is not held for it: the
+  nightly run on `main` lists the missed mutants in the issue *Mutation survivors on main*, and
+  the next change fixes them, with no new issue (maintainer rule of 2026-12-20). A small pull
+  request that changes the core follows the same rule; the orchestrator triages. The advisory
+  run has at most 6 shards: above 228 mutants it tests a part, says how many it left, and the
+  nightly run tests the rest (there is no budget raise).
 - **Scheduled audit.** The `numerical-auditor` audits `main` once a week and at the end of every
   milestone: all golden cases against an independent reference, plus a seeded random sample.
   It does not run on each pull request, except for the numerical-change tier.

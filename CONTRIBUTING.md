@@ -34,7 +34,7 @@ precision. A failing property is investigated and reported, never loosened to pa
 Mutation testing (`cargo install --locked cargo-mutants@27.1.0`) checks that the tests of the
 core detect wrong results: `uv run just mutants-diff` tests the lines of
 `crates/fairmark-core/src` you changed, as CI does once a pull request is ready for review
-(drafts are not mutated), and
+(drafts are not mutated; the check is advisory, and the nightly run on `main` enforces it), and
 `uv run just mutants <module>` tests one module. Every missed mutant is killed by a new test or
 recorded as equivalent after review; see
 [Mutation testing](docs/en/project/mutation-testing.md).

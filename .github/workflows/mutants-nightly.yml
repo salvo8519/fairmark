@@ -1,0 +1,147 @@
+name: Mutation testing nightly
+
+# Nightly mutation testing of main (ADR 0021, amendment of 2026-12-21). Mutation testing of a
+# pull request is advisory, so that the gate of a pull request stays within minutes; this run
+# enforces it after merge. Every night it tests the lines of crates/fairmark-core/src changed on
+# main since the base: the end of the covered chain, that is the last commit up to which clean
+# nightly results cover the core contiguously from the last release tag (`covered_to` of
+# scripts/mutation_results.py, the one definition that Prepare release and release.py also use;
+# scripts/mutants.py nightly-base). It uses the plan and headroom of a pull request with the
+# budget [nightly] of tests/mutants/budget.toml (at most 16 shards); a range above it is cut to
+# the furthest commit that fits, and the later commits are declared and left to the next run.
+# A missed mutant not recorded as equivalent, or a run that did not test every mutant, fails the
+# run, and its result is not clean: the chain does not move, and the next run tests the same
+# range again, with the new lines. By hand (workflow_dispatch), `base` and `head` test another
+# range (a catch-up in contiguous intervals within the budget); such a run has a section of its
+# own in "Mutation survivors on main" and extends the chain only when it is contiguous with it.
+# Missed mutants open or update that issue (the section "nightly" is replaced by each scheduled
+# run and removed by a clean one): they are fixed at once, in the next change (maintainer rule
+# of 2026-12-20). Other failures (plan, tool, runner) open the issue "Nightly mutation testing
+# report". `scripts/release.py ready` reads the results.
+# The weekly slices (mutants.yml) are unchanged. Rules: docs/en/project/mutation-testing.md.
+run-name: Mutation testing nightly${{ (inputs.base != '' || inputs.head != '') && format(' · {0}..{1}', inputs.base, inputs.head) || '' }}
+on:
+  schedule:
+    - cron: "47 3 * * *"   # every night 03:47 UTC, after the weekly slice of Sunday (01:41)
+  workflow_dispatch:
+    inputs:
+      base:
+        description: "Commit or tag to compare with; empty for the end of the covered chain"
+        type: string
+        default: ""
+      head:
+        description: "Commit of main to test up to (a catch-up in contiguous intervals); empty for the head of main"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mutants-nightly
+  # A run in progress is never cancelled: a manual run waits for the scheduled one to finish.
+  cancel-in-progress: false
+
+jobs:
+  base:
+    name: Range of the nightly run
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read  # the runs of this workflow and their result artifacts
+    outputs:
+      base: ${{ steps.base.outputs.base }}
+      head: ${{ steps.base.outputs.head }}
+      label: ${{ steps.base.outputs.label }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0   # tags and history, to resolve the base
+      # The end of the covered chain (scripts/mutation_results.py), or the range given by hand,
+      # verified: the head on main, the base before it.
+      - id: base
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          INPUT_BASE: ${{ inputs.base }}
+          INPUT_HEAD: ${{ inputs.head }}
+        run: |
+          python3 scripts/mutants.py nightly-base --repo "$REPO" --input-base "$INPUT_BASE" \
+            --input-head "$INPUT_HEAD" --github-output "$GITHUB_OUTPUT"
+
+  run:
+    name: Mutation testing · nightly
+    needs: base
+    # The pinned actionlint (1.7.12) rejects the self-repository form $/ that zizmor suggests.
+    uses: ./.github/workflows/mutants-run.yml  # zizmor: ignore[self-repository]
+    permissions:
+      contents: read
+      actions: read
+    with:
+      kind: nightly
+      base-ref: ${{ needs.base.outputs.base }}
+      head-ref: ${{ needs.base.outputs.head }}
+      label: ${{ needs.base.outputs.label }}
+
+  report:
+    name: Open, update or close the nightly mutation testing issues
+    needs: [base, run]
+    if: always() && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # The only job with a write permission, and only on issues.
+    permissions:
+      actions: read  # the newest run of the workflow (scripts/failure_issue.py)
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # The result of the run, written by its summary job; absent when the plan failed.
+      - id: result
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: mutants-result
+          path: result
+      # The standard library only: no dependency is installed in a job that holds a write token.
+      - name: Survivors of the nightly run (issue "Mutation survivors on main")
+        if: always() && steps.result.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 scripts/failure_issue.py survivors --repo "$GITHUB_REPOSITORY" \
+            --label maintenance --result result/result.json --run-url "$RUN_URL"
+      - name: Other failures (issue "Nightly mutation testing report")
+        if: always() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          BASE: ${{ needs.base.result }}
+          RESULT: ${{ needs.run.result }}
+        run: |
+          # A run that failed only because of missed mutants is reported in the survivors issue
+          # above, not twice: its result is complete with a passing baseline.
+          explained=false
+          if [ -f result/result.json ] && python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(0 if d["coverage_complete"] and d["baseline_ok"] and d["unexplained"] else 1)' result/result.json; then
+            explained=true
+          fi
+          conclusion=success
+          jobs=""
+          if [ "$BASE" != success ]; then conclusion=failure; jobs="base=$BASE"; fi
+          if [ "$explained" = false ]; then
+            case "$RESULT" in
+              failure) conclusion=failure; jobs="${jobs:+$jobs, }run=$RESULT" ;;
+              cancelled) [ "$conclusion" = failure ] || conclusion=cancelled ;;
+            esac
+          fi
+          echo "Missed mutants are listed in the issue \"Mutation survivors on main\". This issue reports the other failures: a failing base or plan, a tool failure, or a shard that did not test every mutant (a runner lost: re-run the failed jobs; a time budget reached: see docs/en/project/mutation-testing.md)." > details.md
+          python3 scripts/failure_issue.py report --repo "$GITHUB_REPOSITORY" \
+            --workflow "Mutation testing nightly" --run-id "$GITHUB_RUN_ID" --run-url "$RUN_URL" \
+            --conclusion "$conclusion" --event schedule --branch main --label maintenance \
+            --title "Nightly mutation testing report" --jobs "$jobs" --details details.md

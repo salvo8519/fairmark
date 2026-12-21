@@ -45,8 +45,8 @@ to GitHub is in English, without icons. Never merge: merging is the maintainer's
    Use `gh api repos/{owner}/{repo}/pulls` (POST to create, PATCH to update) with the body in
    a file. Open as draft (`-F draft=true`), always: drafts start no mutation run (ADR 0021).
    Mark it ready only when the implementation is complete and the gate passes
-   (`POST .../pulls/<n>/ccr/ready_for_review`, or the maintainer marks it); the mutation run and
-   the review by tier then start, and their findings are fixed in one round.
+   (`POST .../pulls/<n>/ccr/ready_for_review`, or the maintainer marks it); the advisory mutation
+   run and the review by tier then start, and their findings are fixed in one round.
 9. **Labels.** Add labels that the labeler cannot infer (`numerical-change`,
    `breaking-change`, `no-release-note`). Remove `in-progress` from the issue only when the
    pull request is ready for review.

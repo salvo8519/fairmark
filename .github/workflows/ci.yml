@@ -117,9 +117,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macOS runs in the job below: GitHub often has no macOS runner free, and a job that
-        # waits too long is cancelled and fails the run (decision of the maintainer, 2026-12-15).
-        os: [ubuntu-latest, windows-latest]
+        # Linux only on every pull request: the gate stays under 10 minutes (ADR 0021, amendment
+        # of 2026-12-21). Windows and macOS run in the jobs below, on pushes to main and on
+        # release pull requests; `release.py ready` requires them green on the release commit.
+        os: [ubuntu-latest]
         # The supported floor and the newest stable Python (docs/en/project/dependencies.md).
         python: ["3.12", "3.15"]
     steps: &python-steps
@@ -147,6 +148,29 @@ jobs:
           path: junit/pytest.xml
           retention-days: 30
           if-no-files-found: ignore
+
+  # Windows: one job per Python version with a static name. The ruleset requires these names;
+  # on an ordinary pull request the job is skipped by its condition, which GitHub reports as
+  # success, and on a release pull request it runs and blocks (scripts/required_checks.py).
+  python-windows-312:
+    name: Python 3.12 · windows-latest
+    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'release/')
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [windows-latest]
+        python: ["3.12"]
+    steps: *python-steps
+
+  python-windows-315:
+    name: Python 3.15 · windows-latest
+    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'release/')
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [windows-latest]
+        python: ["3.15"]
+    steps: *python-steps
 
   python-macos:
     name: Python ${{ matrix.python }} · ${{ matrix.os }}
@@ -303,29 +327,26 @@ jobs:
 
   mutants-gate:
     name: Mutation testing · gate
-    # The one required check of mutation testing (ADR 0021), fail-closed: green means only that
-    # mutants-diff succeeded on this commit (which includes a ready pull request that changes
-    # no core file: nothing to mutate). A draft fails ("mark ready"); a cancelled run publishes
-    # nothing. Inline bash and no checkout: no file of the pull request runs here. Tested by
-    # python/tests/scripts/test_mutants.py, which runs this script.
-    if: "!cancelled() && github.event_name == 'pull_request'"
-    needs: mutants-diff
+    # Required by the ruleset under this name; it no longer waits for mutants-diff (ADR 0021,
+    # amendment of 2026-12-21). Mutation testing of a pull request is advisory: its run starts
+    # when the pull request is ready and reports in its own check; the nightly run on main and
+    # `release.py ready` enforce it. The gate fails on a draft ("mark ready") and passes on a
+    # ready pull request. Inline bash and no checkout: no file of the pull request runs here.
+    # Tested by python/tests/scripts/test_mutants.py, which runs this script.
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - env:
           DRAFT: ${{ github.event.pull_request.draft }}
-          RESULT: ${{ needs.mutants-diff.result }}
         run: |
           if [ "$DRAFT" != false ]; then
             echo "Draft: mark ready to run mutation testing." >&2
             exit 1
           fi
-          if [ "$RESULT" != success ]; then
-            echo "Mutation testing: ${RESULT:-no result}." >&2
-            exit 1
-          fi
-          echo "Mutation testing: success."
+          echo "Ready. Mutation testing of the changed lines is advisory on pull requests: see"
+          echo "the check 'Mutation testing · changed lines of the core'. The nightly run on main"
+          echo "and the release gate enforce it (ADR 0021, amendment of 2026-12-21)."
 
   contracts:
     name: Contracts · schema changes and golden cases
