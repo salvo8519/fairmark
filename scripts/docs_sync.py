@@ -96,7 +96,7 @@ RULES: list[tuple[str, str, str]] = [
 NON_METHOD_FILES = {
     "error", "explain", "registry", "types", "lib", "num", "method", "solver", "frequency",
     "not_computed", "diagnostics", "reading", "codes", "number_format", "schema", "decimal_text",
-    "present_value", "wide",
+    "present_value", "wide", "rounding",
 }  # fmt: skip
 
 
