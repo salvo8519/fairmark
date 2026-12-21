@@ -281,11 +281,11 @@ fn validate(
         .filter(|&i| p[i].operating_taxes.is_some())
         .collect();
     let rate_form = choice.notional_tax_rate.is_some();
+    // Every refusal below is recorded in `found`, which stops the validation before the tax
+    // form is used: the form is returned as given, and is `None` only when it is incomplete.
     let taxes = match choice.notional_tax_rate {
         Some(t) => {
-            let mut valid = true;
             if let Some(&i) = with_amounts.first() {
-                valid = false;
                 found.push(
                     FairmarkError::invalid(format!(
                     "give the taxes on EBIT in one form only: `/notional_tax_rate` conflicts with \
@@ -303,10 +303,9 @@ fn validate(
                     .reads([at.pointer_prefix]),
                 );
             }
-            valid &= found.check(check_fraction_below_one(t, "/notional_tax_rate"));
+            found.check(check_fraction_below_one(t, "/notional_tax_rate"));
             match choice.negative_ebit {
-                Some(treatment) if valid => Some(Taxes::Rate(t, treatment)),
-                Some(_) => None,
+                Some(treatment) => Some(Taxes::Rate(t, treatment)),
                 None => {
                     found.push(FairmarkError::invalid(
                     "`/negative_ebit` is required with `/notional_tax_rate`: `credit` (taxes = \
@@ -321,9 +320,7 @@ fn validate(
             }
         }
         None => {
-            let mut valid = true;
             if with_amounts.is_empty() {
-                valid = false;
                 found.push(
                     FairmarkError::invalid(format!(
                         "no taxes on EBIT: give `/notional_tax_rate` (with `/negative_ebit`), or \
@@ -336,7 +333,6 @@ fn validate(
                 );
             } else {
                 for i in (0..p.len()).filter(|&i| p[i].operating_taxes.is_none()) {
-                    valid = false;
                     found.push(
                         FairmarkError::invalid(format!(
                     "{} is missing: give the taxes on EBIT as amounts in every line of `{}`, or \
@@ -351,7 +347,6 @@ fn validate(
                 }
             }
             if choice.negative_ebit.is_some() {
-                valid = false;
                 found.push(FairmarkError::invalid(
                     "`/negative_ebit` applies only with `/notional_tax_rate`: the taxes are given \
                      as amounts in `operating_taxes`; remove `negative_ebit`",
@@ -360,7 +355,7 @@ fn validate(
                 .between(["/negative_ebit", "/notional_tax_rate"])
                 .fix("remove `negative_ebit`"));
             }
-            valid.then_some(Taxes::Amounts)
+            Some(Taxes::Amounts)
         }
     };
 

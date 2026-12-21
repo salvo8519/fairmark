@@ -762,8 +762,10 @@ fn check_stage(i: usize, s: &Stage) -> Result<ResolvedStage<'_>> {
             .expected(["a whole number of periods, 1 or more"]));
         }
         // Decision 24: the projection defaults to `given` only for a stage with flows or lines.
+        // Decision 24 filled in `given` for a stage with exactly one of `flows` and `lines`:
+        // without a projection, the stage has both of them, or neither.
         let Some(projection) = s.projection else {
-            if s.flows.is_some() && s.lines.is_some() {
+            if let (Some(_), Some(_)) = (&s.flows, &s.lines) {
                 return Err(FairmarkError::invalid(format!(
                     "`{at}/flows` and `{at}/lines` are both given: give `flows` or `lines`, not \
                      both"

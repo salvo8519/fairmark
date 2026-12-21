@@ -88,7 +88,7 @@ fill_percent = 95
 # reports its stale equivalent entries. The slices were regrouped for the headroom of issue #504
 # (at most 152 mutants a slice or part): a large file is grouped with related files and split
 # into parts, so that parts stay close to the limit. Counts in the comments: cargo-mutants
-# 27.1.0, December 2026 (4,546 mutants, 37 weeks).
+# 27.1.0, December 2026 (4,542 mutants, 37 weeks).
 
 [[slice]]
 # reading.rs 611: 5 parts of at most 123 mutants.
@@ -166,14 +166,14 @@ files = [
 ]
 
 [[slice]]
-# At most 110 mutants a part (dcf/engine.rs 219).
+# At most 109 mutants a part (dcf/engine.rs 218).
 name = "dcf engine"
 files = ["dcf/engine.rs"]
 parts = 2
 
 [[slice]]
-# 196 mutants (coc.rs 81, dcf/free_cash_flows.rs 57, dcf/bridge.rs 28, dcf/fcfe.rs 16,
-# dcf/fcff.rs 14): 2 parts of 98.
+# 193 mutants (coc.rs 81, dcf/free_cash_flows.rs 54, dcf/bridge.rs 28, dcf/fcfe.rs 16,
+# dcf/fcff.rs 14): 2 parts of at most 97.
 name = "cost of capital, free cash flows and DCF methods"
 files = ["coc.rs", "dcf.rs", "dcf/free_cash_flows.rs", "dcf/bridge.rs", "dcf/fcfe.rs", "dcf/fcff.rs"]
 parts = 2
