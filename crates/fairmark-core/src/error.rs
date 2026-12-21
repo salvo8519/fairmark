@@ -1083,6 +1083,12 @@ pub(crate) fn discount_factors_not_computed_convention(count: usize) -> String {
 }
 
 impl FairmarkError {
+    /// `FM-E001` with `message`: the one constructor of an input error that the methods state
+    /// in their own words (issue #402). Locate it with [`FairmarkError::at`].
+    pub(crate) fn invalid(message: impl Into<String>) -> Self {
+        Self::InvalidInput(message.into())
+    }
+
     /// Stable machine-readable code, e.g. `FM-E004`.
     pub fn code(&self) -> &'static str {
         match self {

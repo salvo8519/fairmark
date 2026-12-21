@@ -1,0 +1,378 @@
+//! The input rules shared by the methods are defined once (issue #402): the same condition
+//! gives the same code, the same text and the same accepted values in every method, and the
+//! field keeps its pointer. Expected texts are written from the maintainer decision of
+//! 2026-12-21 (one text per condition), not read from the engine.
+
+use fairmark_core::error::ErrorEntry;
+use fairmark_core::input_checks::MAX_PERIODS;
+use fairmark_core::{input_schema, run, METHODS};
+use serde_json::{json, Value};
+
+/// The entry of the error report of `method` on `input` located at `pointer`.
+fn entry(method: &str, input: &Value, pointer: &str) -> ErrorEntry {
+    let err = run(method, &input.to_string()).expect_err("the input must be refused");
+    let report = err.to_report();
+    report
+        .errors
+        .iter()
+        .find(|e| e.pointer.as_deref() == Some(pointer))
+        .cloned()
+        .unwrap_or_else(|| panic!("no entry at {pointer} for {method}: {report:?}"))
+}
+
+/// Asserts the code, the whole message and the accepted values of the entry at `pointer`.
+fn assert_entry(
+    method: &str,
+    input: &Value,
+    pointer: &str,
+    code: &str,
+    message: &str,
+    expected: &[&str],
+) {
+    let e = entry(method, input, pointer);
+    assert_eq!(e.code, code, "{method} {pointer}: {e:?}");
+    assert_eq!(e.message, message, "{method} {pointer}");
+    assert_eq!(e.expected, expected, "{method} {pointer}");
+}
+
+fn periods(field: &str, n: u32) -> String {
+    format!(
+        "invalid input: `{field}` is {n}: a number of periods must be between 1 and 10000; give \
+         the number of periods in that range"
+    )
+}
+
+fn growth(field: &str, g: &str) -> String {
+    format!(
+        "invalid input: `{field}` is {g}: a growth must be greater than -1 (-100%); growth \
+         rates are decimal fractions, 5% is 0.05"
+    )
+}
+
+fn fraction(field: &str, x: &str) -> String {
+    format!(
+        "invalid input: `{field}` is {x}: it must be a decimal fraction at least 0 and below \
+         1; 24% is 0.24"
+    )
+}
+
+fn empty(field: &str, item: &str) -> String {
+    format!("invalid input: `{field}` is empty: give at least one {item}")
+}
+
+const PERIODS: &[&str] = &["a whole number from 1 to 10000"];
+const GROWTH: &[&str] = &["a growth greater than -1 (-100%)"];
+const FRACTION: &[&str] = &["a decimal fraction at least 0 and below 1"];
+
+#[test]
+fn a_number_of_periods_out_of_range_has_one_text() {
+    let annuity = json!({"payment": "100", "rate": "0.05", "periods": 0, "timing": "ordinary"});
+    assert_entry(
+        "tvm.annuity",
+        &annuity,
+        "/periods",
+        "FM-E001",
+        &periods("/periods", 0),
+        PERIODS,
+    );
+    let future = json!({"payment": "100", "rate": "0.05", "periods": 10001, "timing": "due"});
+    assert_entry(
+        "tvm.future_value",
+        &future,
+        "/periods",
+        "FM-E001",
+        &periods("/periods", 10001),
+        PERIODS,
+    );
+    let schedule =
+        json!({"start_date": "2024-01-31", "frequency": "annual", "number_of_periods": 0});
+    assert_entry(
+        "dates.schedule",
+        &schedule,
+        "/number_of_periods",
+        "FM-E001",
+        &periods("/number_of_periods", 0),
+        PERIODS,
+    );
+    let series = json!({
+        "base_value": "1000", "base_period": "period_0",
+        "growth": {"constant": {"growth": "0.1"}},
+        "timeline": {"periods": {"number_of_periods": 0, "frequency": "annual"}}
+    });
+    let at = "/timeline/periods/number_of_periods";
+    assert_entry(
+        "series.project",
+        &series,
+        at,
+        "FM-E001",
+        &periods(at, 0),
+        PERIODS,
+    );
+}
+
+#[test]
+fn a_finite_horizon_keeps_its_code_with_the_same_text() {
+    // FM-E018 for a technique of terminal value (SPEC-0006 R10): the code is unchanged, the
+    // rule reads as everywhere else; the technique names its field, its caller locates it.
+    let input = json!({"flow": "100", "rate": "0.08", "periods": 0});
+    let e = entry("tv.limited_horizon", &input, "/periods");
+    assert_eq!(e.code, "FM-E018");
+    assert_eq!(
+        e.message,
+        "terminal value input outside its domain: `periods` is 0: a number of periods must be \
+         between 1 and 10000; give the number of periods in that range"
+    );
+}
+
+#[test]
+fn a_growth_of_minus_one_or_lower_has_one_text() {
+    let annuity = json!({"payment": "100", "rate": "0.05", "periods": 3, "growth": "-1",
+                         "timing": "ordinary"});
+    assert_entry(
+        "tvm.annuity",
+        &annuity,
+        "/growth",
+        "FM-E001",
+        &growth("/growth", "-1"),
+        GROWTH,
+    );
+    let perpetuity = json!({"payment": "100", "rate": "0.05", "growth": "-2", "timing": "due"});
+    assert_entry(
+        "tvm.perpetuity",
+        &perpetuity,
+        "/growth",
+        "FM-E001",
+        &growth("/growth", "-2"),
+        GROWTH,
+    );
+    let gordon = json!({"rate": "0.09", "growth": "-1", "next_flow": "100"});
+    assert_entry(
+        "tv.gordon",
+        &gordon,
+        "/growth",
+        "FM-E001",
+        &growth("growth", "-1"),
+        GROWTH,
+    );
+    let horizon = json!({"flow": "100", "rate": "0.08", "periods": 5, "growth": "-1.5"});
+    assert_entry(
+        "tv.limited_horizon",
+        &horizon,
+        "/growth",
+        "FM-E001",
+        &growth("growth", "-1.5"),
+        GROWTH,
+    );
+    let series = json!({
+        "base_value": "1000", "base_period": "period_0",
+        "growth": {"linear": {"from_growth": "-1", "to_growth": "0.1"}},
+        "timeline": {"periods": {"number_of_periods": 3, "frequency": "annual"}}
+    });
+    let at = "/growth/linear/from_growth";
+    assert_entry(
+        "series.project",
+        &series,
+        at,
+        "FM-E001",
+        &growth(at, "-1"),
+        GROWTH,
+    );
+    let dcf = json!({
+        "stages": [{"periods": 2, "projection": "constant_growth", "growth": "-1"}],
+        "base_flow": "100",
+        "cash_flow_terms": "nominal", "discount_rate_terms": "nominal",
+        "wacc": "0.09", "timing": "end_of_period",
+        "terminal": {"tv.gordon": {"growth": "0.02", "first_flow": "last_flow_grown"}},
+        "net_financial_position": {"gross_debt": 0, "cash": 0}
+    });
+    assert_entry(
+        "dcf.fcff",
+        &dcf,
+        "/stages/0/growth",
+        "FM-E001",
+        &growth("/stages/0/growth", "-1"),
+        GROWTH,
+    );
+}
+
+#[test]
+fn a_fraction_outside_zero_to_one_has_one_text() {
+    let wacc = json!({"cost_of_equity": "0.10", "pre_tax_cost_of_debt": "0.06",
+                      "tax_rate": "1", "debt_weight": "1.2"});
+    assert_entry(
+        "coc.wacc",
+        &wacc,
+        "/tax_rate",
+        "FM-E001",
+        &fraction("/tax_rate", "1"),
+        FRACTION,
+    );
+    assert_entry(
+        "coc.wacc",
+        &wacc,
+        "/debt_weight",
+        "FM-E001",
+        &fraction("/debt_weight", "1.2"),
+        FRACTION,
+    );
+    let peers = json!({
+        "formula": "hamada", "statistic": "median",
+        "target_debt_to_equity": "0.5", "target_tax_rate": "0.24",
+        "peers": [{"name": "A", "levered_beta": "1.1", "debt_to_equity": "0.4",
+                   "tax_rate": "-0.1"}]
+    });
+    assert_entry(
+        "coc.beta_peers",
+        &peers,
+        "/peers/0/tax_rate",
+        "FM-E001",
+        &fraction("/peers/0/tax_rate", "-0.1"),
+        FRACTION,
+    );
+    let flows = json!({
+        "interest_tax_rate": "1",
+        "periods": [{"ebit": "845.7", "operating_taxes": "236.0",
+                     "depreciation_and_amortisation": "120.4",
+                     "capital_expenditure": "180", "change_in_net_working_capital": "22.15",
+                     "interest_expense": "41.2", "net_borrowing": "25"}]
+    });
+    assert_entry(
+        "dcf.free_cash_flows",
+        &flows,
+        "/interest_tax_rate",
+        "FM-E001",
+        &fraction("/interest_tax_rate", "1"),
+        FRACTION,
+    );
+}
+
+/// The base input of the analysis requests below.
+fn base() -> Value {
+    json!({
+        "stages": [{"periods": 2, "projection": "given", "flows": [100, 110]}],
+        "cash_flow_terms": "nominal", "discount_rate_terms": "nominal",
+        "wacc": "0.09", "timing": "end_of_period",
+        "terminal": {"tv.gordon": {"growth": "0.02", "first_flow": "last_flow_grown"}},
+        "net_financial_position": {"gross_debt": 0, "cash": 0}
+    })
+}
+
+#[test]
+fn an_empty_list_of_an_analysis_has_one_text() {
+    let scenarios = json!({"method": "dcf.fcff", "base_input": base(),
+                           "output_pointers": [], "scenarios": []});
+    assert_entry(
+        "analysis.scenarios",
+        &scenarios,
+        "/output_pointers",
+        "FM-E001",
+        &empty("/output_pointers", "output pointer"),
+        &[],
+    );
+    assert_entry(
+        "analysis.scenarios",
+        &scenarios,
+        "/scenarios",
+        "FM-E001",
+        &empty("/scenarios", "scenario"),
+        &[],
+    );
+    let sensitivity = json!({"method": "dcf.fcff", "base_input": base(),
+                             "output_pointer": "/enterprise_value",
+                             "rows": {"variable_pointer": "/wacc", "values": []}});
+    assert_entry(
+        "analysis.sensitivity",
+        &sensitivity,
+        "/rows/values",
+        "FM-E001",
+        &empty("/rows/values", "value"),
+        &[],
+    );
+    let tornado = json!({"method": "dcf.fcff", "base_input": base(),
+                         "output_pointer": "/enterprise_value", "variables": []});
+    assert_entry(
+        "analysis.tornado",
+        &tornado,
+        "/variables",
+        "FM-E001",
+        &empty("/variables", "variable"),
+        &[],
+    );
+}
+
+#[test]
+fn a_rate_of_minus_one_or_lower_has_one_text() {
+    // Already one variant (FM-E003); kept here so that the shared check cannot drift.
+    let text = |field: &str| {
+        format!(
+            "`{field}` is -1: a rate must be greater than -1 (-100%); rates are decimal \
+             fractions, 10% is 0.1"
+        )
+    };
+    let annuity = json!({"payment": "100", "rate": "-1", "periods": 3, "timing": "ordinary"});
+    let horizon = json!({"flow": "100", "rate": "-1", "periods": 5});
+    let real = json!({"rate": "-1", "inflation": "0.02", "direction": "to_real"});
+    for (method, input) in [
+        ("tvm.annuity", annuity),
+        ("tv.limited_horizon", horizon),
+        ("rates.real_nominal", real),
+    ] {
+        let e = entry(method, &input, "/rate");
+        assert_eq!(e.code, "FM-E003", "{method}");
+        assert_eq!(e.message, text("/rate"), "{method}");
+    }
+}
+
+/// The maximum of every whole-number field of every input schema.
+fn maxima(schema: &Value, name: &str, out: &mut Vec<(String, u64)>) {
+    match schema {
+        Value::Object(map) => {
+            if let Some(max) = map.get("maximum").and_then(Value::as_u64) {
+                out.push((name.to_owned(), max));
+            }
+            for (key, value) in map {
+                let child = if key == "properties" { name } else { key };
+                if let Value::Object(props) = value {
+                    if key == "properties" {
+                        for (field, s) in props {
+                            maxima(s, field, out);
+                        }
+                        continue;
+                    }
+                }
+                maxima(value, child, out);
+            }
+        }
+        Value::Array(items) => items.iter().for_each(|s| maxima(s, name, out)),
+        _ => {}
+    }
+}
+
+#[test]
+fn every_periods_maximum_in_the_schemas_is_max_periods() {
+    // The fields whose maximum is not a number of periods, by name, with their bound.
+    const OTHER: &[(&str, u64)] = &[("decimal_places", 6)];
+    let mut periods_fields = 0;
+    for m in METHODS {
+        let schema = input_schema(m.id).expect("schema");
+        let mut found = Vec::new();
+        maxima(&schema, "", &mut found);
+        for (field, max) in found {
+            if let Some((_, bound)) = OTHER.iter().find(|(f, _)| *f == field) {
+                assert_eq!(max, *bound, "{} {field}", m.id);
+                continue;
+            }
+            periods_fields += 1;
+            assert_eq!(
+                max,
+                u64::from(MAX_PERIODS),
+                "{} {field}: a maximum that is not MAX_PERIODS",
+                m.id
+            );
+        }
+    }
+    assert!(
+        periods_fields > 0,
+        "no periods maximum found in the schemas"
+    );
+}

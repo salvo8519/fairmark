@@ -204,6 +204,24 @@ codes raised during the computation (`FM-E005`, `FM-E008`, `FM-E011` to `FM-E014
 `FM-E016`, which have one meaning each; `FM-E015` still names the field that holds the
 analysis pointer (`/variable`, `/output`, `/outputs/k`, an override `pointer`).
 
+**One condition, one text.** A rule that several methods share is checked by one function of
+the engine, so it gives the same code, message and `expected` in every method; only the field
+named and the value given change. The field is named by its JSON pointer, except in a technique
+of terminal value, which names its own field (`growth`, `periods`) because it also runs inside
+`tv.compare` and the DCF; the `pointer` of the report locates it in the input you sent.
+
+| Condition | Code | Message, for example | `expected` |
+| --- | --- | --- | --- |
+| A number of periods outside 1 to 10000 | `FM-E001` (`FM-E018` in `tv.limited_horizon`) | ``invalid input: `/periods` is 0: a number of periods must be between 1 and 10000; give the number of periods in that range`` | `a whole number from 1 to 10000` (`FM-E001` only) |
+| A rate per period of −100% or lower | `FM-E003` | ``` `/rate` is -1: a rate must be greater than -1 (-100%); rates are decimal fractions, 10% is 0.1``` | `a rate greater than -1 (-100%)` |
+| A growth of −100% or lower | `FM-E001` | ``invalid input: `/growth` is -1: a growth must be greater than -1 (-100%); growth rates are decimal fractions, 5% is 0.05`` | `a growth greater than -1 (-100%)` |
+| A tax rate or a weight outside 0 to below 1 | `FM-E001` | ``invalid input: `/tax_rate` is 1: it must be a decimal fraction at least 0 and below 1; 24% is 0.24`` | `a decimal fraction at least 0 and below 1` |
+| An empty list of an analysis or of `tv.compare` and `tv.liquidation` | `FM-E001` (`length`) | ``invalid input: `/scenarios` is empty: give at least one scenario`` | none |
+
+In `tv.limited_horizon` the message of `FM-E018` starts with "terminal value input outside its
+domain:" and names the field `periods`. The upper bound, 10000, is the one maximum of every
+number of periods: the input schemas state it as `maximum`.
+
 **A rate that a decimal cannot hold (`FM-E008` at the rate).** A rate inside its domain can
 still be too close to its bound for a decimal, which holds 28 decimal places, or so large that
 its growth over one year exceeds the largest decimal. Four conditions give an `FM-E008` with

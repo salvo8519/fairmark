@@ -6,7 +6,10 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::{base_value, output, pointer, sorted, BaseInput, Inner, InnerMethod};
+use super::{
+    base_value, check_output, check_variable, checked, output, pointer, sorted, BaseInput, Inner,
+    InnerMethod,
+};
 use crate::diagnostics::Diagnostics;
 use crate::error::{FairmarkError, Found, Result};
 use crate::explain::Explain;
@@ -124,16 +127,14 @@ fn check(input: &GoalSeekInput) -> Result<Inner> {
         );
     }
     let base = base_value(&input.base_input);
-    let variable = match &inner {
-        Some(inner) => found.take(
-            inner
-                .check_variable(&base, &input.variable)
-                .map_err(|e| e.located("/variable_pointer")),
-        ),
-        // A refused method is reported alone: its variables are not checked against it.
-        None => None,
-    };
-    found.check(pointer::check_syntax(&input.output).map_err(|e| e.located("/output_pointer")));
+    let variable = check_variable(
+        inner.as_ref(),
+        &base,
+        &input.variable,
+        "/variable_pointer",
+        &mut found,
+    );
+    found.check(check_output(&input.output, "/output_pointer"));
     let needed = 2 + u64::from(input.max_iterations);
     match (&inner, variable) {
         // The base input as the search first evaluates it: with the variable at the low end.
@@ -147,8 +148,7 @@ fn check(input: &GoalSeekInput) -> Result<Inner> {
         (Some(inner), Some(false)) => inner.check_input(&base, needed, &mut found),
         _ => {}
     }
-    found.finish()?;
-    inner.ok_or(FairmarkError::Internal("inner method not checked"))
+    checked(found, inner)
 }
 
 pub fn goal_seek(input: &GoalSeekInput) -> Result<(GoalSeekOutput, Explain)> {

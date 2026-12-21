@@ -216,27 +216,9 @@ pub(crate) fn range_report(fields: impl IntoIterator<Item = String>) -> Fairmark
     crate::error::beyond_range(first, &others)
 }
 
-pub(crate) fn invalid(msg: impl Into<String>) -> FairmarkError {
-    FairmarkError::InvalidInput(msg.into())
-}
-
 /// `FM-E018`: an input outside its economic domain (R10).
 pub(crate) fn domain(msg: impl Into<String>) -> FairmarkError {
     FairmarkError::TerminalValueDomain(msg.into())
-}
-
-/// A growth of −100% or lower makes the flows vanish or alternate in sign; refused as in
-/// `tvm.perpetuity` (`FM-E001`).
-pub(crate) fn check_growth(g: Decimal, field: &str) -> Result<()> {
-    if g <= -Decimal::ONE {
-        return Err(invalid(format!(
-            "{field} must be greater than -1 (got {g})",
-            g = text(g)
-        ))
-        .because(crate::error::Reason::Range)
-        .expected(["a growth greater than -1 (-100%)"]));
-    }
-    Ok(())
 }
 
 /// `FM-E004` when the perpetual growth is not below the rate (R10).

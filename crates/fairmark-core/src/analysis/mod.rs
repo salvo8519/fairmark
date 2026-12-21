@@ -294,6 +294,38 @@ impl Inner {
     }
 }
 
+/// The variable pointer `pointer` of a request checked against the inner method
+/// ([`Inner::check_variable`]), its error located at `at` in the request: `Some(true)` when it
+/// names a decimal input, `Some(false)` when the base input refuses the value it names, `None`
+/// when it is refused or when the method itself is refused (a refused method is reported
+/// alone: its variables are not checked against it).
+pub(crate) fn check_variable(
+    inner: Option<&Inner>,
+    base: &Value,
+    pointer: &str,
+    at: &str,
+    found: &mut Found,
+) -> Option<bool> {
+    let inner = inner?;
+    found.take(
+        inner
+            .check_variable(base, pointer)
+            .map_err(|e| e.located(at)),
+    )
+}
+
+/// The syntax of an output pointer of a request, its error located at `at`.
+pub(crate) fn check_output(pointer: &str, at: &str) -> Result<()> {
+    pointer::check_syntax(pointer).map_err(|e| e.located(at))
+}
+
+/// The end of the checks of a request: every error found, or the inner method ready to
+/// evaluate.
+pub(crate) fn checked(found: Found, inner: Option<Inner>) -> Result<Inner> {
+    found.finish()?;
+    inner.ok_or(FairmarkError::Internal("inner method not checked"))
+}
+
 /// `base_input` as a JSON value.
 pub(crate) fn base_value(base: &BaseInput) -> Value {
     Value::Object(base.0.clone())

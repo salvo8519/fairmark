@@ -154,7 +154,7 @@ pub struct LimitedHorizonTerminal {
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub flow: Decimal,
     /// Number of further periods n during which the flow lasts, from 1 to 10000.
-    #[schemars(range(min = 1, max = 10000))]
+    #[schemars(range(min = 1, max = crate::input_checks::MAX_PERIODS))]
     pub periods: u32,
     /// Growth of the flow per period, decimal fraction, greater than -1; 0 for a constant flow.
     pub growth: Decimal,
@@ -563,10 +563,6 @@ impl TerminalRateUse {
     }
 }
 
-fn invalid(msg: String) -> FairmarkError {
-    FairmarkError::InvalidInput(msg)
-}
-
 /// R19: the basis of the technique must be the basis of the DCF (`FM-E019`).
 fn check_basis(
     at: &str,
@@ -786,7 +782,7 @@ pub(crate) fn choose(t: &Terminal) -> Result<TerminalChoice<'_>> {
         given.push(TerminalChoice::None);
     }
     match given.as_slice() {
-        [] => Err(invalid(
+        [] => Err(FairmarkError::invalid(
             "`/terminal` names no technique: give exactly one, written with its method id, \
              for example {\"tv.gordon\": {\"growth\": 0.02, \"first_flow\": \"last_flow_grown\"}}"
                 .to_owned(),
@@ -878,7 +874,7 @@ fn dcf_checks(technique: Technique<'_>, at: &str, basis: TerminalBasis) -> Resul
     match technique {
         Technique::Gordon(g) => match (g.first_flow, g.normalised_next_flow) {
             (FirstTerminalFlow::NormalisedNextFlow, None) => {
-                return Err(invalid(format!(
+                return Err(FairmarkError::invalid(format!(
                     "`{at}/normalised_next_flow` is required with `{at}/first_flow` = \
                      normalised_next_flow: give the flow at N + 1"
                 ))
@@ -889,7 +885,7 @@ fn dcf_checks(technique: Technique<'_>, at: &str, basis: TerminalBasis) -> Resul
                 ]))
             }
             (FirstTerminalFlow::LastFlowGrown, Some(_)) => {
-                return Err(invalid(format!(
+                return Err(FairmarkError::invalid(format!(
                     "`{at}/normalised_next_flow` is not used with `{at}/first_flow` = \
                      last_flow_grown; remove it, or set `{at}/first_flow` to \
                      normalised_next_flow"
@@ -904,7 +900,7 @@ fn dcf_checks(technique: Technique<'_>, at: &str, basis: TerminalBasis) -> Resul
         },
         Technique::HModel(h) => match (h.first_flow, h.normalised_base_flow) {
             (HModelFirstFlow::NormalisedBaseFlow, None) => {
-                return Err(invalid(format!(
+                return Err(FairmarkError::invalid(format!(
                     "`{at}/normalised_base_flow` is required with `{at}/first_flow` = \
                      normalised_base_flow: give the normalised flow CF_N at the horizon N"
                 ))
@@ -915,7 +911,7 @@ fn dcf_checks(technique: Technique<'_>, at: &str, basis: TerminalBasis) -> Resul
                 ]))
             }
             (HModelFirstFlow::LastFlowGrown, Some(_)) => {
-                return Err(invalid(format!(
+                return Err(FairmarkError::invalid(format!(
                     "`{at}/normalised_base_flow` is not used with `{at}/first_flow` = \
                      last_flow_grown; remove it, or set `{at}/first_flow` to \
                      normalised_base_flow"

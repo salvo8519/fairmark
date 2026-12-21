@@ -778,13 +778,7 @@ pub struct RealNominalOutput {
 fn check_real_nominal(input: &RealNominalInput) -> Result<()> {
     let mut found = crate::error::Found::new();
     for (field, value) in [("/inflation", input.inflation), ("/rate", input.rate)] {
-        if value <= -Decimal::ONE {
-            found.push(FairmarkError::DiscountRateOutOfRange {
-                field: field.to_owned(),
-                rate: value,
-                converted_with: None,
-            });
-        }
+        found.check(crate::input_checks::check_rate(value, field));
     }
     found.finish()
 }

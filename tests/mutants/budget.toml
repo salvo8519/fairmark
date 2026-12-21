@@ -108,10 +108,10 @@ name = "capital budgeting indicators"
 files = ["tvm/capital_budgeting.rs", "dcf/acquisition.rs"]
 
 [[slice]]
-# 385 mutants (dates.rs 182, rates.rs 86, solver.rs 67, frequency.rs 50): 3 parts of at most
-# 129.
+# 398 mutants (dates.rs 182, rates.rs 84, solver.rs 67, frequency.rs 44, input_checks.rs 21):
+# 3 parts of at most 133.
 name = "dates, frequency, rates and solver"
-files = ["dates.rs", "frequency.rs", "rates.rs", "solver.rs"]
+files = ["dates.rs", "frequency.rs", "input_checks.rs", "rates.rs", "solver.rs"]
 parts = 3
 
 [[slice]]

@@ -9,7 +9,7 @@ use serde_json::Value;
 
 use crate::error::{FairmarkError, Result};
 
-fn invalid(pointer: &str, reason: impl Into<String>) -> FairmarkError {
+fn invalid_pointer(pointer: &str, reason: impl Into<String>) -> FairmarkError {
     FairmarkError::InvalidPointer {
         pointer: pointer.to_owned(),
         reason: reason.into(),
@@ -19,10 +19,10 @@ fn invalid(pointer: &str, reason: impl Into<String>) -> FairmarkError {
 /// Checks the syntax: a pointer to a member, never the whole document, never `-`.
 pub fn check_syntax(pointer: &str) -> Result<()> {
     if !pointer.starts_with('/') {
-        return Err(invalid(pointer, "must start with '/'"));
+        return Err(invalid_pointer(pointer, "must start with '/'"));
     }
     if pointer.split('/').skip(1).any(|token| token == "-") {
-        return Err(invalid(
+        return Err(invalid_pointer(
             pointer,
             "the '-' token (past the end of an array) is not a member",
         ));
@@ -35,12 +35,12 @@ pub fn read_decimal(doc: &Value, pointer: &str) -> Result<Decimal> {
     check_syntax(pointer)?;
     let leaf = doc
         .pointer(pointer)
-        .ok_or_else(|| invalid(pointer, "no such member"))?;
+        .ok_or_else(|| invalid_pointer(pointer, "no such member"))?;
     if !(leaf.is_number() || leaf.is_string()) {
-        return Err(invalid(pointer, "the value is not a decimal"));
+        return Err(invalid_pointer(pointer, "the value is not a decimal"));
     }
     serde_json::from_value::<Decimal>(leaf.clone())
-        .map_err(|_| invalid(pointer, "the value is not a decimal"))
+        .map_err(|_| invalid_pointer(pointer, "the value is not a decimal"))
 }
 
 /// Replaces the decimal at `pointer` with `value`, written as a JSON string to stay exact.
@@ -51,7 +51,7 @@ pub fn write_decimal(doc: &mut Value, pointer: &str, value: Decimal) -> Result<(
     read_decimal(doc, pointer)?;
     let leaf = doc
         .pointer_mut(pointer)
-        .ok_or_else(|| invalid(pointer, "no such member"))?;
+        .ok_or_else(|| invalid_pointer(pointer, "no such member"))?;
     *leaf = Value::String(value.to_string());
     Ok(())
 }

@@ -10,11 +10,12 @@ use super::{
 };
 use crate::error::{self, FairmarkError, Result};
 use crate::explain::Explain;
+use crate::input_checks::{check_growth, check_periods, check_rate, periods_message, MAX_PERIODS};
 use crate::method::Method;
 use crate::num::{add, text};
 use crate::present_value::{self as shared, CompoundingFactor};
 use crate::rates::BuildingBlocks;
-use crate::tvm::{annuity_factor, annuity_present_value, AnnuityTiming, MAX_PERIODS};
+use crate::tvm::{annuity_factor, annuity_present_value, AnnuityTiming};
 
 /// Input of `tv.limited_horizon`.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -26,7 +27,7 @@ pub struct LimitedHorizonInput {
     /// Discount rate of the terminal phase, decimal fraction per period, greater than -1.
     pub rate: Decimal,
     /// Number of further periods n during which the flow lasts, from 1 to 10000.
-    #[schemars(range(min = 1, max = 10000))]
+    #[schemars(range(min = 1, max = MAX_PERIODS))]
     pub periods: u32,
     /// Growth of the flow per period, decimal fraction, greater than -1. Default: 0 (constant
     /// flow).
@@ -51,7 +52,7 @@ pub struct LimitedHorizonTerms {
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub flow: Decimal,
     /// Number of further periods n, from 1 to 10000.
-    #[schemars(range(min = 1, max = 10000))]
+    #[schemars(range(min = 1, max = MAX_PERIODS))]
     pub periods: u32,
     /// Growth of the flow per period, decimal fraction. Default: 0.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -99,24 +100,16 @@ pub struct LimitedHorizonOutput {
 pub(crate) fn check(input: &LimitedHorizonInput) -> Checked {
     let (r, n) = (input.rate, input.periods);
     let mut errors = Vec::new();
-    if !(1..=MAX_PERIODS).contains(&n) {
-        errors.push(on("periods")(domain(format!(
-            "a finite horizon needs between 1 and {MAX_PERIODS} periods (got {n})"
-        ))));
+    // The rule of every number of periods, under the code of a terminal value outside its
+    // domain (SPEC-0006 R10).
+    if check_periods(n, "periods").is_err() {
+        errors.push(on("periods")(domain(periods_message("periods", n))));
     }
-    if r <= -Decimal::ONE {
-        errors.push(on("rate")(FairmarkError::RateOutOfRange(r)));
+    if let Err(e) = check_rate(r, "rate") {
+        errors.push(on("rate")(e));
     }
-    let g = input.growth.unwrap_or_default();
-    if g <= -Decimal::ONE {
-        errors.push(on("growth")(
-            FairmarkError::InvalidInput(format!(
-                "growth must be greater than -1 (got {g})",
-                g = text(g)
-            ))
-            .because(crate::error::Reason::Range)
-            .expected(["a growth greater than -1 (-100%)"]),
-        ));
+    if let Err(e) = check_growth(input.growth.unwrap_or_default(), "growth") {
+        errors.push(on("growth")(e));
     }
     checked(errors)
 }

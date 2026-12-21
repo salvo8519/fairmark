@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{FairmarkError, Found, Reason, Result};
 use crate::explain::Explain;
+use crate::input_checks::check_fraction_below_one;
 use crate::method::Method;
 use crate::num::{add, mul, sub, text};
 
@@ -229,10 +230,6 @@ impl Location<'_> {
     }
 }
 
-fn invalid(msg: impl Into<String>) -> FairmarkError {
-    FairmarkError::InvalidInput(msg.into())
-}
-
 /// A value for an explain formula: negative values in parentheses, so that `a − (−3)` reads
 /// unambiguously.
 fn term(v: Decimal) -> String {
@@ -243,23 +240,10 @@ fn term(v: Decimal) -> String {
     }
 }
 
-fn check_tax_rate(t: Decimal, pointer: &str) -> Result<()> {
-    if t < Decimal::ZERO || t >= Decimal::ONE {
-        return Err(invalid(format!(
-            "`{pointer}` must be at least 0 and below 1, as a decimal fraction (got {t}); \
-             write 24% as 0.24",
-            t = text(t)
-        ))
-        .at(pointer, Reason::Range)
-        .expected(["a decimal fraction at least 0 and below 1"]));
-    }
-    Ok(())
-}
-
 /// R5: D&A, capex and interest are amounts of zero or more.
 fn check_not_negative(value: Decimal, at: &Location, index: usize, field: &str) -> Result<()> {
     if value < Decimal::ZERO {
-        return Err(invalid(format!(
+        return Err(FairmarkError::invalid(format!(
             "{} must be zero or more (got {value}); enter disposals and other inflows in `{}` \
              with a positive sign",
             at.field(index, field)?,
@@ -287,7 +271,7 @@ fn validate(
     at: &Location,
 ) -> Result<(Taxes, bool, Option<Decimal>)> {
     if p.is_empty() {
-        return Err(invalid(format!(
+        return Err(FairmarkError::invalid(format!(
             "`{}` must contain at least one period with its line items",
             at.pointer_prefix
         ))
@@ -306,7 +290,7 @@ fn validate(
             if let Some(&i) = with_amounts.first() {
                 valid = false;
                 found.push(
-                    invalid(format!(
+                    FairmarkError::invalid(format!(
                     "give the taxes on EBIT in one form only: `/notional_tax_rate` conflicts with \
                      {}; remove `notional_tax_rate`, or remove `operating_taxes` from every line \
                      of `{}`",
@@ -322,12 +306,12 @@ fn validate(
                     .reads([at.pointer_prefix]),
                 );
             }
-            valid &= found.check(check_tax_rate(t, "/notional_tax_rate"));
+            valid &= found.check(check_fraction_below_one(t, "/notional_tax_rate"));
             match choice.negative_ebit {
                 Some(treatment) if valid => Some(Taxes::Rate(t, treatment)),
                 Some(_) => None,
                 None => {
-                    found.push(invalid(
+                    found.push(FairmarkError::invalid(
                     "`/negative_ebit` is required with `/notional_tax_rate`: `credit` (taxes = \
                      rate × EBIT, a saving when EBIT is negative) or `zero` (no tax when EBIT is \
                      negative); there is no default",
@@ -344,7 +328,7 @@ fn validate(
             if with_amounts.is_empty() {
                 valid = false;
                 found.push(
-                    invalid(format!(
+                    FairmarkError::invalid(format!(
                         "no taxes on EBIT: give `/notional_tax_rate` (with `/negative_ebit`), or \
                      `operating_taxes` in every line of `{}`",
                         at.pointer_prefix
@@ -357,7 +341,7 @@ fn validate(
                 for i in (0..p.len()).filter(|&i| p[i].operating_taxes.is_none()) {
                     valid = false;
                     found.push(
-                        invalid(format!(
+                        FairmarkError::invalid(format!(
                     "{} is missing: give the taxes on EBIT as amounts in every line of `{}`, or \
                      remove them and give `/notional_tax_rate`",
                     at.field(i, "operating_taxes")?,
@@ -371,7 +355,7 @@ fn validate(
             }
             if choice.negative_ebit.is_some() {
                 valid = false;
-                found.push(invalid(
+                found.push(FairmarkError::invalid(
                     "`/negative_ebit` applies only with `/notional_tax_rate`: the taxes are given \
                      as amounts in `operating_taxes`; remove `negative_ebit`",
                 )
@@ -402,7 +386,7 @@ fn validate(
         for (k, a) in lines.other_adjustments.iter().enumerate() {
             if a.label.trim().is_empty() {
                 found.push(
-                    invalid(format!(
+                    FairmarkError::invalid(format!(
                         "{} is empty: say what the amount is",
                         at.field(i, &format!("other_adjustments/{k}/label"))?
                     ))
@@ -416,7 +400,7 @@ fn validate(
         }
         match (lines.interest_expense, lines.net_borrowing) {
             (Some(_), None) => found.push(
-                invalid(format!(
+                FairmarkError::invalid(format!(
                     "{} is missing: the FCFE needs `interest_expense` and `net_borrowing` \
                      together; give it (0 for none) or remove `{}`",
                     at.field(i, "net_borrowing")?,
@@ -429,7 +413,7 @@ fn validate(
                 ]),
             ),
             (None, Some(_)) => found.push(
-                invalid(format!(
+                FairmarkError::invalid(format!(
                     "{} is missing: the FCFE needs `interest_expense` and `net_borrowing` \
                      together; give it (0 for none) or remove `{}`",
                     at.field(i, "interest_expense")?,
@@ -448,7 +432,7 @@ fn validate(
     if let Some(i) = (0..p.len()).find(|&i| p[i].interest_expense.is_some() != financing) {
         let (given, missing) = if financing { (0, i) } else { (i, 0) };
         found.push(
-            invalid(format!(
+            FairmarkError::invalid(format!(
             "financing lines are given for period {} but not for period {}: add `{}` and `{}`, \
              or remove them from `{}` and `{}`, so that every period or none has them",
             at.period(given)?,
@@ -478,7 +462,7 @@ fn validate(
     let shield =
         match (rate_form, financing, choice.interest_tax_rate) {
             (true, _, Some(_)) => {
-                shield_found.push(invalid(
+                shield_found.push(FairmarkError::invalid(
                 "`/interest_tax_rate` is not accepted with `/notional_tax_rate`: the interest tax \
                  shield uses the tax rate on EBIT (SPEC-0001 R3); remove `interest_tax_rate`",
             )
@@ -489,11 +473,11 @@ fn validate(
             }
             (true, true, None) => choice.notional_tax_rate,
             (false, true, Some(t)) => {
-                shield_found.check(check_tax_rate(t, "/interest_tax_rate"));
+                shield_found.check(check_fraction_below_one(t, "/interest_tax_rate"));
                 Some(t)
             }
             (false, true, None) => {
-                shield_found.push(invalid(
+                shield_found.push(FairmarkError::invalid(
                     "`/interest_tax_rate` is required: the taxes on EBIT are given as amounts, so \
                  the rate t of the interest tax shield in the FCFE must be given separately",
                 )
@@ -502,7 +486,7 @@ fn validate(
             }
             (false, false, Some(_)) => {
                 shield_found.push(
-                    invalid(format!(
+                    FairmarkError::invalid(format!(
                     "`/interest_tax_rate` is used only for the FCFE: give `interest_expense` and \
                      `net_borrowing` in every line of `{}`, or remove `interest_tax_rate`",
                     at.pointer_prefix

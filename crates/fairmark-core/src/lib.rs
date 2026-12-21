@@ -31,6 +31,7 @@ pub mod diagnostics;
 pub mod error;
 pub mod explain;
 pub mod frequency;
+pub mod input_checks;
 pub mod loans;
 pub mod method;
 pub mod not_computed;

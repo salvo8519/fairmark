@@ -14,14 +14,14 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    annuity_factor, at_least_two_flows, check_rate, dated_divisor, discount_series,
-    level_factor_steps, require_sign_change, with_compounding, AnnuityTiming, DatedCashFlow,
-    MAX_PERIODS,
+    annuity_factor, at_least_two_flows, dated_divisor, discount_series, level_factor_steps,
+    require_sign_change, with_compounding, AnnuityTiming, DatedCashFlow, MAX_PERIODS,
 };
 use crate::dates::{Date, DayCount};
 use crate::diagnostics::{NotComputed, WarningCode};
 use crate::error::{self, rate_field, FairmarkError, Found, Reason, Result};
 use crate::explain::{DefaultApplied, Explain};
+use crate::input_checks::check_compounded_rate;
 use crate::method::Method;
 use crate::num::{self, text};
 use crate::present_value::{self as shared, Basis, ExactCumulative, Time, YearRatio};
@@ -371,7 +371,7 @@ fn check_payback(input: &PaybackInput) -> Result<()> {
     }
     check_horizon(&mut found, cfs, "the payback covers");
     if let Some(rate) = input.rate {
-        found.check(check_rate("/rate", rate));
+        found.check(check_compounded_rate(rate, "/rate"));
     }
     found.finish()
 }
@@ -500,7 +500,7 @@ fn check_series(found: &mut Found, rate: Decimal, cash_flows: &[Decimal], name: 
     } else if cash_flows.len() < 2 {
         found.push(at_least_two_flows(name));
     }
-    found.check(check_rate("/rate", rate));
+    found.check(check_compounded_rate(rate, "/rate"));
 }
 
 /// Every input error of `profitability_index`, without computing (ADR 0014 G5).

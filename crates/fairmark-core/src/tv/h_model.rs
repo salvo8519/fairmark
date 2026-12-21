@@ -8,11 +8,12 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    check_below_rate, check_growth, check_growth_cap, checked, domain, on, rate_convention,
-    Checked, GrowthCapCheck, NOT_DISCOUNTED,
+    check_below_rate, check_growth_cap, checked, domain, on, rate_convention, Checked,
+    GrowthCapCheck, NOT_DISCOUNTED,
 };
 use crate::error::Result;
 use crate::explain::Explain;
+use crate::input_checks::check_growth;
 use crate::method::Method;
 use crate::num::{add, div, mul, one_plus, sub, text};
 
