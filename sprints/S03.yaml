@@ -118,6 +118,9 @@ lanes:
       - "crates/fairmark-core/src/lib.rs"
       - "crates/fairmark-core/src/registry.rs"
       - "crates/fairmark-core/src/input_checks*.rs"
+      - "crates/fairmark-core/src/present_value.rs"
+      - "crates/fairmark-core/src/present_value/"
+      - "crates/fairmark-core/src/ratios/covenants.rs"
       - "crates/fairmark-core/tests/common/"
       - "crates/fairmark-core/tests/fixtures/"
       - "crates/fairmark-core/tests/analysis_*.rs"
@@ -185,4 +188,6 @@ lanes:
       - "docs/it/methods/dcf-free-cash-flows.md"
       - "docs/en/guides/cli.md"
       - "docs/it/guides/cli.md"
+      - "docs/en/project/mutation-testing.md"
+      - "docs/it/project/mutation-testing.md"
     generates: []

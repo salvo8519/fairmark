@@ -6,7 +6,9 @@
 | Milestone | M1 |
 | Owner | @salvo8519 |
 | Formula basis | Closed forms of the level-payment (annuity) loan and the period-by-period recurrence of the outstanding balance, as commonly adopted in lending practice and in the amortisation types defined by Regulation (EU) 2016/867 (AnaCredit); verified against the ECMA-376 worked examples of the spreadsheet loan functions, at least one worked example from a published financial mathematics textbook or a regulatory example, an independent 50-digit reference script and `numpy_financial` |
-| Related | Issues #135 (this spec), #136, #137; SPEC-0002 (rates, timing, annuities); issue #85 (M6, debt schedule) |
+| Related | Issues #135 (this spec), #136, #137; SPEC-0002 (rates, timing, annuities); issue #85 (M6, debt schedule); issue #498 (Amendment A) |
+| Amendment A | Approved — 2026-12-21, maintainer decisions recorded in the amendment. Rounding of every amount of a schedule, as a bank schedule, and refusal of a rounded amount that does not repay principal; `loans.amortisation_schedule` version 4 (issue #498; R23 to R32, AC16 to AC27) |
+| Commit scope | `loans` (existing in `scripts/conventions.py`) |
 
 ## Problem
 Analysts value companies that carry bank debt and build business plans that include new
@@ -407,3 +409,336 @@ checked on the official files.
 - [x] 9. Rounding scope: the proposal rounds the instalment (or principal portion) and the
   interest portions only. Should it also round the outstanding balance shown in each row (it is
   then exact by construction), and is `half_up` the right example default for Italian banks?
+
+## Amendment A of 2026-12-21 — Rounding of every amount, as a bank schedule (issue #498)
+
+Status: **Approved — 2026-12-21** by the maintainer (decisions in the session: Open questions
+A1 to A6 and decision A7).
+The base text above stays Approved and unchanged;
+this amendment adds requirements R23 to R32 and acceptance criteria AC16 to AC27. It is written
+against `loans.amortisation_schedule` version 3, the released version, and the input field
+names of that version (`rounding.decimal_places`, `rounding.mode`).
+
+### Problem
+Today a rounded schedule rounds only the amount the type keeps constant (R19, decision 9): the
+instalment of a French schedule, the principal portion of a fixed amortisation schedule. The
+interest portion of each period is the exact product of the periodic rate and the opening
+balance, so balances carry fractions of a cent. Italian bank mortgage schedules, as described
+in issue #498, round the interest of each period to the cent, derive the principal portion and
+the outstanding balance from that rounded interest, and let the last instalment absorb the
+residual. An analyst who compares Fairmark with the bank's schedule finds differences of one
+cent or more in the balances and in the last instalment, and cannot tell a rounding difference
+from an input error. Decision 9 remains the default; this amendment adds an explicit choice.
+
+Worked illustration (the loan of the Watts golden case, AC16): 50,000 at a periodic rate of
+0.02515625, six instalments of 9,082.24. With today's rounding the balance after period 3 is
+about 25,931.2662 (the book prints 25,931.27); a schedule that rounds each interest portion to
+the cent gives 25,931.26, and its last instalment is 9,082.25 instead of about 9,082.2571
+(final adjustment 0.0171, methodology page). Figures computed by hand for this draft; AC16 has
+them re-derived by the reference script.
+
+### Scope of the amendment
+**In scope:** `loans.amortisation_schedule`, the three amortisation types, the principal grace
+period and the balloon amount, payments in arrears; and the refusal of a rounded schedule that
+repays no principal before the last period (R32, decision A7), under both values of
+`applies_to`.
+**Out of scope:** `loans.instalment` and `loans.number_of_instalments` (they return no
+interest rows; their rounding is unchanged); schedules in advance (R2 unchanged); rounding
+modes other than `half_up` and `half_even` (Open question A5); calendar-dated schedules and
+day counts (out of scope of SPEC-0009).
+
+### User stories
+- As an analyst, I want the interest of each period rounded to the cent as my bank does, with
+  the last instalment absorbing the residual, so that my schedule matches the bank's cent by
+  cent and any remaining difference points to an input, not to rounding.
+- As an AI agent, I want the rounding of every amount to be one explicit input, reported in the
+  result, so that I can say which convention produced a figure and reproduce the bank's.
+
+### Requirements (EARS)
+- **R23** — THE ENGINE SHALL accept, inside `rounding`, an optional field `applies_to` with the
+  values `constant_amount` (the behaviour of R19) and `every_amount` (R24). It SHALL use the
+  `decimal_places` d and the `mode` of the same `rounding` object; there is no separate number
+  of places or mode for the interest. WHEN `rounding` is given without `applies_to`, THE ENGINE
+  SHALL apply `constant_amount` and list `{pointer: /rounding/applies_to, value:
+  "constant_amount", reason}` in `meta.defaults_applied`, the reason citing the behaviour of
+  version 3. WHEN `rounding` is absent, nothing is rounded and no default is listed (unchanged).
+  `applies_to` without `decimal_places` and `mode` SHALL be refused with `FM-E001`, as rounding
+  without a mode is today (AC9).
+- **R24** — WHEN `applies_to` is `every_amount`, THE ENGINE SHALL compute for each period k,
+  with u = 10^−d and round(·) the rounding to d places in the chosen mode:
+  interest portion I_k = round(i × D_{k−1}) (R27 states how the product is evaluated), and
+  - in a principal grace period (k ≤ g): principal portion 0, instalment I_k;
+  - `french`, g < k < n: instalment A_r (the instalment of R19, rounded as today), principal
+    portion A_r − I_k;
+  - `fixed_amortisation_schedule`, g < k < n: principal portion C_r (the principal portion of
+    R19, rounded as today), instalment C_r + I_k;
+  - `bullet`, k < n: principal portion 0, instalment I_k;
+  - in every case D_k = D_{k−1} − principal portion.
+  The constant amount is rounded exactly as with `constant_amount`; only the interest
+  portions, and the amounts derived from them, change.
+- **R25** — For the last period n, THE ENGINE SHALL keep R20: principal portion = D_{n−1}
+  (the balloon amount included, reported as in R17), interest portion I_n = round(i × D_{n−1}),
+  last instalment = I_n + D_{n−1}, final outstanding balance exactly 0. The residual of all
+  roundings is absorbed by the last instalment and reported in `final_adjustment`, whose
+  definition (R20) is unchanged. With `fixed_amortisation_schedule` and `bullet` the interest
+  rounding does not move the balances, so their `final_adjustment` is the same under both
+  values of `applies_to` (AC19).
+- **R26** — IF `applies_to` is `every_amount` and the principal or the balloon amount has more
+  than d decimal places (after removing trailing zeros), THEN THE ENGINE SHALL return `FM-E001`
+  with the pointer of the amount, `/rounding/decimal_places` in `pointers`, and a fix that
+  states both ways out (give the amount to d places, or raise `decimal_places`) (Open question
+  A3). As a consequence every amount of every row and every total is a whole multiple of u,
+  and the row identities and the sum of the principal portions hold exactly.
+- **R27** — THE ENGINE SHALL round each interest portion once, from the exact value of the
+  product of the opening balance and the periodic rate, with no intermediate rounding, so that
+  a value exactly half-way between two multiples of u is resolved by the mode and never by the
+  precision of the arithmetic. The periodic rate used is: in form (b), the decimal as given; in
+  form (a) with `compounding` equal to `payment_frequency`, the exact quotient of the annual
+  rate and the number of payments per year (for example 0.05 / 12, which has no finite decimal
+  expansion); in the other form (a) cases, the periodic rate as the engine holds it (the
+  correctly rounded value of SPEC-0015), reported as such. The evaluation uses exact integer
+  arithmetic inside the building block (ADR 0019); every value that enters or leaves it is a
+  `Decimal` (Open question A2).
+- **R28** — THE ENGINE SHALL apply R21 (`FM-E023`) and R32 under both values of `applies_to`.
+  Under `every_amount` a principal portion before the last period is never negative, because
+  A_r = round(A) ≥ round(i × P) by the monotonicity of both modes and A > i × P for every
+  French schedule (also with a balloon), and C_r ≥ 0; it can be zero, which R32 refuses.
+- **R29** — THE ENGINE SHALL report in `explain.conventions` the rounding as "d decimal places,
+  <mode>, applied to every amount: the <constant amount> and the interest portion of each
+  period; the last instalment absorbs the residual" under `every_amount`, and the text of R19
+  followed by "(applies_to: constant_amount, default)" or "(given)" under `constant_amount`;
+  with `bullet` and `every_amount` it SHALL NOT state that rounding does not change the
+  schedule. It SHALL report the evaluation of the periodic rate of R27. It SHALL add to
+  `explain.steps`, with no change to the bounded size of R22: the recurrence stated once with
+  the rounding (I_k = round(i × D_{k−1})); the first period, and the first period after the
+  grace period, with the unrounded and the rounded interest substituted; and the net rounding
+  of interest, Σ_k (I_k − i × D_{k−1}), the total by which the rounded interest differs from
+  the unrounded interest on the same balances. No warning is added (Open question A4).
+- **R30** — THE ENGINE SHALL publish this behaviour as `loans.amortisation_schedule` version 4.
+  The input schema change is additive (one optional field with a documented default), but
+  version 3 is released and its snapshots `schemas/loans.amortisation_schedule/v3.json` and
+  `v3.output.json` are immutable, and a version 3 input that carries the new field is refused as
+  unknown; hence a new version. The output schema is unchanged. Every input valid in version 3
+  and not refused by R32 SHALL give in version 4 the same `value` bit for bit; the only
+  difference in the envelope is the `meta.defaults_applied` entry of R23 when `rounding` is
+  given without `applies_to`. An input refused by R32 returned in version 3 a schedule that
+  repays its principal only with the last instalment; version 3 stays unchanged (maintainer
+  decision A7). No existing golden case changes: none of them meets the condition of R32
+  (checked on the inputs of `tests/golden/loans.amortisation_schedule/` on 2026-12-21; the two
+  `error-rounding-too-coarse-*` cases keep `FM-E023` through R21).
+- **R31** — `loans.instalment` and `loans.number_of_instalments` SHALL NOT accept `applies_to`
+  (it is an unknown field there, `FM-E001`); their versions do not change.
+- **R32** — (Maintainer decision A7.) IF, with rounding, under either value of `applies_to`, the
+  principal portion of a period after the principal grace period and before the last period is
+  zero or negative (the rounded instalment of a French schedule does not exceed the interest of
+  that period, or the rounded principal portion of a fixed amortisation schedule is zero), THEN
+  THE ENGINE SHALL return `FM-E023`, reason `range`, at `/rounding/decimal_places`, with
+  `/number_of_instalments` in `pointers`, naming the first such period and its two amounts
+  (instalment and interest, or the rounded principal portion), and a fix that states what to
+  change: more decimal places, or fewer instalments. Principal grace periods and `bullet`
+  (whose principal portion is zero before the last period by definition) are not concerned.
+  This is the condition of R21, "rounding too coarse for the loan", extended to a schedule that
+  does not repay its principal before the last period: one condition, one code, no new code.
+  It applies from version 4; version 3 is unchanged. Before this amendment such a schedule was
+  returned: its balance stayed constant or grew and the last instalment repaid the whole
+  principal as `final_adjustment`, a bullet the analyst had not asked for.
+
+### Conventions and parameters (additions)
+| Convention | Options | Default | Source |
+| --- | --- | --- | --- |
+| Rounding applies to | `constant_amount` (instalment of `french`, principal portion of `fixed_amortisation_schedule`); `every_amount` (also the interest portion of each period, and the amounts derived from it) | `constant_amount` when `rounding` is given, listed in `meta.defaults_applied`; nothing when `rounding` is absent | R19 and decision 9 (default); issue #498, Italian bank practice (to verify, Sources) |
+| Places and mode of the interest rounding | those of `rounding` | fixed, shared | R23 |
+| Residual of the roundings | absorbed by the last instalment, reported in `final_adjustment` | fixed | R20; issue #498 |
+| Interest before rounding | exact product of the balance and the periodic rate (exact quotient r / m in form (a) when compounding equals payment frequency), rounded once | fixed, reported | R27 |
+| Principal and balloon with `every_amount` | at most d decimal places | required | R26 |
+
+### Computability, defaults and checks (additions)
+| Output | Inputs it needs | When an input is missing | Checks it takes part in |
+| --- | --- | --- | --- |
+| `rows[].interest_portion` under `every_amount` | `rounding.decimal_places`, `rounding.mode`, `rounding.applies_to` | `applies_to` missing: documented default `constant_amount` (R23), in `meta.defaults_applied`, no warning; `decimal_places` or `mode` missing: `FM-E001` (unchanged) | row identities (AC24): exact under `every_amount`; within 10^−26 of the principal otherwise (AC14) |
+| `rows[]`, `totals`, `final_adjustment` | as in version 3, plus `applies_to` | as above | sum of principal portions = principal: exact under `every_amount` |
+
+No output becomes not computable: the amendment adds a choice, not an input requirement. R32
+adds a refusal, not a missing input: a schedule whose rounded amount repays no principal before
+the last period is an error (`FM-E023`), never a partial result.
+
+### Acceptance criteria (continued)
+Expected values of AC16 to AC21 come from the reference script extended for this amendment
+(`scripts/reference_loans.py`, a function written from R24 to R27 without reading the Rust
+code), which computes with Python `fractions.Fraction` (exact rationals) and implements the two
+modes on exact values. Comparison is exact (tolerance 0): every expected value is a whole
+multiple of u.
+
+- **AC16** (R24, R25) — Golden `french-every-amount-watts.yaml`: the input of
+  `textbook-watts-business-loan.yaml` with `applies_to: every_amount`. Expected, derived by hand
+  in this spec and to be re-derived by the reference script: instalments 9,082.24 in rows 1 to
+  5; interest portions 1,257.81, 1,060.98, 859.19, 652.33, 440.27, 222.87; balances 42,175.57,
+  34,154.31, 25,931.26, 17,501.35, 8,859.38, 0; last instalment 9,082.25; `final_adjustment`
+  0.01; total interest 4,493.45; total instalments 54,493.45. These are the cent-by-cent figures
+  already noted in the source of the existing Watts golden case.
+- **AC17** (R24, R27) — Golden `french-every-amount-bank-mortgage.yaml`: a synthetic Italian
+  mortgage built on the structure of a published Italian bank amortisation table (French,
+  monthly instalments, rate in form (a) with monthly compounding, interest rounded to the cent),
+  with every number changed so that it is not a copy; the file names the published table,
+  publisher, date and URL, and states the changes. At least 120 rows; every row compared.
+  If no published table with full rows is found, the case is an ESIS-style monthly schedule
+  with synthetic numbers, declared as such in the file, with the reference script as its
+  source (decision A6).
+- **AC18** (R24, R27) — Golden pair `bullet-every-amount-tie-half-up.yaml` and
+  `...-half-even.yaml`: principal 1,001, `periodic_rate` 0.005, 2 instalments, `bullet`,
+  d = 2. The interest of each period is exactly 5.005. `half_up`: interest 5.01 per period,
+  total interest 10.02, total instalments 1,011.02; `half_even`: 5.00, 10.00, 1,011.00. With
+  `constant_amount` the same input gives 5.005 per period and total interest 10.01 (version 3
+  behaviour).
+- **AC19** (R24, R25) — Golden `fixed-grace-balloon-every-amount.yaml`
+  (`fixed_amortisation_schedule`, a grace period of 2 and a balloon) matches the reference.
+  Property, for random fixed amortisation and bullet schedules: balances, principal portions
+  and `final_adjustment` are identical under `every_amount` and `constant_amount`; the interest
+  portions differ by at most u / 2 per period.
+- **AC20** (R27) — Golden `bullet-every-amount-exact-tie-form-a.yaml`: principal 121.20, `rate`
+  0.05 with `compounding` and `payment_frequency` monthly, 2 instalments, `bullet`, d = 2,
+  `half_even`. The exact interest is 121.20 × 0.05 / 12 = 0.505, a tie: interest 0.50 per period
+  (`half_up`: 0.51). A periodic rate held as a decimal of 28 places (0.0041666…667, rounded
+  up) would give 0.5050…004 and round to 0.51 under `half_even`; this case fails such an
+  implementation.
+- **AC21** (R26, R31) — `every_amount` with principal 1,000.005 and d = 2 returns `FM-E001` at
+  `/principal` with `/rounding/decimal_places` in `pointers`; the same with a balloon of
+  100.001; `applies_to` without `mode` returns `FM-E001`; `applies_to` given to
+  `loans.instalment` returns `FM-E001` (unknown field).
+- **AC22** (R25) — Property, French schedules under `every_amount` with a periodic rate i ≥ 0:
+  |`final_adjustment`(every_amount) − `final_adjustment`(constant_amount)| ≤ (u / 2) ×
+  Σ_{m=0}^{n−g−1} (1 + i)^m + 10^−20. (Derivation: the balance difference obeys
+  Δ_k = (1 + i) Δ_{k−1} + e_k with |e_k| ≤ u / 2 after the grace period, and grace-period
+  roundings do not move the balance; the margin covers the 28-digit arithmetic of
+  `constant_amount`.)
+- **AC23** (R23, R30) — Every golden case of `loans.amortisation_schedule` passes unchanged
+  under version 4, without `applies_to` and with `applies_to: constant_amount`, with an
+  identical `value`; `meta.defaults_applied` contains `/rounding/applies_to` exactly when
+  `rounding` is given without it; `schemas/loans.amortisation_schedule/v3.json` and
+  `v3.output.json` are unchanged and `v4.json` differs from `v3.json` only by the new field.
+- **AC24** (R24, R26) — Property, random schedules of the three types, grace periods and
+  balloons under `every_amount`: every instalment, interest portion, principal portion, balance
+  and total is a whole multiple of u; instalment = interest portion + principal portion and
+  closing balance = opening balance − principal portion exactly; the sum of the principal
+  portions equals the principal exactly; the last closing balance is 0; balances are
+  non-increasing.
+- **AC25** (R29) — Contract cases in `tests/contracts/loans.amortisation_schedule.yaml`: the
+  conventions of R29 under both values (and the default), the evaluation of the periodic rate of
+  R27, no "rounding does not change a bullet schedule" under `every_amount`; unit test: the
+  steps of R29 are present, the net rounding of interest equals Σ (I_k − i × D_{k−1}) of the
+  rows, and the number of steps does not depend on n.
+- **AC26** (R32) — Golden error cases, each `FM-E023` at `/rounding/decimal_places` with
+  `/number_of_instalments` in `pointers`:
+  - `error-rounding-no-principal-french.yaml`: principal 1,000, `periodic_rate` 0.01, 1,000
+    instalments, `french`, d = 2, `half_up`. The exact instalment is about 10.000477
+    (10 + 10 / (1.01^1000 − 1)); rounded, 10.00, equal to the interest of period 1: principal
+    portion 0. The same input with `applies_to: every_amount` gives the same error.
+  - `error-rounding-no-principal-fixed.yaml`: principal 10, `periodic_rate` 0, 20 instalments,
+    `fixed_amortisation_schedule`, d = 0, `half_even`: 0.5 rounds to 0, principal portion 0.
+  - `error-rounding-no-principal-french-zero-rate.yaml`: the same loan, `french`: the
+    instalment 0.5 rounds to 0.
+  Expected values from the reference script; the source line of each file names R32. The
+  message names period 1 and its amounts; the fix names more decimal places and fewer
+  instalments. Version 3 returned a schedule for each of these inputs.
+- **AC27** (R32) — The fix resolves the error: the AC26 French loan with 300 instalments (exact
+  instalment about 10.532) returns a schedule with every principal portion before the last
+  period positive; a grace period whose principal portions are zero is not refused
+  (`fixed-grace-rounded.yaml` unchanged); `bullet` with rounding is not refused. Property: for
+  every schedule returned with rounding, every principal portion after the grace period and
+  before the last period is positive.
+
+### Golden-case sources (additions)
+- **Reference script**: the exact-rational function of `scripts/reference_loans.py` (above),
+  independent of the Rust code. It is the source of AC16 to AC21 and of the properties.
+- **Published worked example re-derived**: the Watts business loan (AC16), whose input and
+  regular payment are published; the cent-by-cent rows are derived, not printed (the book prints
+  full-precision rows, as the existing golden case records).
+- **Published bank schedule re-derived synthetically** (AC17): selected by `test-engineer`
+  before implementation, cited in the golden file; no source is invented.
+- **Cross-check**: none of `numpy_financial` or the spreadsheet functions rounds interest per
+  period; they are not used for this amendment.
+
+### Interfaces (additions)
+- Method: `loans.amortisation_schedule` version 4 (R30); `schemas/loans.amortisation_schedule/v4.json`
+  and `v4.output.json` generated, `history.json` gains version 4. Input change: additive
+  (`rounding.applies_to`, enum, optional, documented default). Output: unchanged.
+- Python helper: `fm.loans.amortisation_schedule(..., rounding_applies_to=...)` beside the
+  existing `decimal_places` and `rounding_mode`.
+- Errors: `FM-E001` and `FM-E023` reused; no new code. The entry of `FM-E023` in
+  `docs/en/reference/errors.md` (and its Italian edition) adds the condition of R32 to its
+  meaning and "or use fewer instalments" to its fix. Warnings: none.
+- Public page: the methodology page describes `every_amount` as the rounding of every amount to
+  the chosen places, with the last instalment absorbing the residual. It SHALL NOT state that
+  Italian banks follow this practice, nor name a bank schedule it agrees with, until a source
+  is verified in the Sources table below; until then it says that the analyst chooses the value
+  that matches the schedule at hand (maintainer decision of 2026-12-21).
+- Building blocks: the rounding helper already used by R19; one exact product-and-round
+  function inside the core for R27; `Explain`.
+- Documentation: `docs/en/methods/loans-amortisation-schedule.md` (inputs, conventions, a
+  "Matching a schedule rounded to the cent" example on the AC16 loan, accuracy), its Italian edition, a release note fragment.
+- Commit scope: `loans`.
+
+### Sources (amendment)
+| Source | Edition, section | Supports | Status |
+| --- | --- | --- | --- |
+| Valerie Watts, *Business and Financial Mathematics*, Fanshawe College Pressbooks | section 6.1, worked example of the 50,000 business loan, printed pages 543 to 545 | AC16 input and regular payment | verified 2026-11-08 (golden case `textbook-watts-business-loan.yaml`) |
+| Italian bank practice: interest of each period rounded to the cent, residual in the last instalment | statement of issue #498 | R24, R25, convention "Rounding applies to" | to verify: no published text read; a published bank amortisation table (AC17) or a Banca d'Italia or ABI text is needed before the methodology page states it as practice (Interfaces, "Public page") |
+| Published Italian bank amortisation table | to be selected (AC17) | AC17 structure | to verify |
+| Council Regulation (EC) No 1103/97, Article 5 | rounding of monetary amounts to the nearest cent after conversion into the euro, a half rounded up | context for `half_up` as the euro cent rule (conversion amounts only; not a rule on interest) | to verify |
+
+### Decisions (maintainer, 2026-12-21, relayed by the orchestrator)
+1. **A1**: `rounding.applies_to` with `constant_amount` and `every_amount`, sharing places and
+   mode (R23).
+2. **A2**: each interest portion is rounded once from the exact value of the product (R27).
+3. **A3**: a principal or balloon amount with more decimal places than requested is refused
+   with `FM-E001` and a fix (R26).
+4. **A4**: default `constant_amount`, listed in `meta.defaults_applied`, no warning (R23, R29).
+5. **A5**: no truncation mode for now; `half_up` and `half_even` only.
+6. **A6**: if no published Italian bank amortisation table with full rows is found, AC17 uses
+   an ESIS-style monthly schedule with synthetic numbers, declared as such in the golden file,
+   with the reference script as its source.
+7. **A7** (defect found while drafting this amendment): a rounded instalment or principal
+   portion that does not repay principal in a period before the last is refused from version 4,
+   with an error whose fix says what to change (more decimal places or fewer instalments);
+   version 3 stays unchanged (R32, AC26, AC27). The condition is the one of R21, rounding too
+   coarse for the loan, so `FM-E023` is reused.
+8. The public page states the Italian bank practice only after a verified source; until then
+   the practice stays a source to verify (Interfaces, "Public page"; Sources).
+
+### Questions as asked (amendment)
+- [x] **A1. Shape and name of the choice.** (a) `rounding.applies_to` with `constant_amount` and
+  `every_amount`, sharing places and mode (proposed); (b) a separate top-level
+  `interest_rounding` object with its own places and mode; (c) a boolean `round_interest`
+  (excluded: ADR 0014 forbids booleans for choices). Recommendation: (a). One rounding rule in
+  one place; a bank applies one precision to all amounts; (b) allows combinations no schedule
+  uses (instalment to the cent, interest to the euro) and doubles the checks.
+- [x] **A2. Evaluation of the interest before rounding (R27).** (a) one rounding of the exact
+  product, with the exact quotient r / m in form (a) when compounding equals payment frequency
+  (proposed); (b) the product of the balance and the 28-digit periodic rate, documenting that a
+  tie can be resolved the other way (AC20 shows one: 0.505 becomes 0.51 under `half_even`).
+  Recommendation: (a). A bank computes "balance × TAN / 12" on the stated rate; a cent decided
+  by the precision of the arithmetic is exactly the discrepancy this amendment removes, and the
+  constitution (IX) does not allow a value decided by guesswork.
+- [x] **A3. Principal or balloon with more places than d (R26).** (a) `FM-E001` with the fix
+  (proposed); (b) accept, with balances that are not multiples of u and a convention saying so;
+  (c) round the principal (excluded: a reinterpretation of an input, constitution IX).
+  Recommendation: (a). A bank schedule starts from an amount in cents; (b) loses the exactness
+  of AC24 for an input that is almost certainly a typing error.
+- [x] **A4. Default and warning.** (a) default `constant_amount` in `meta.defaults_applied`, no
+  warning (proposed); (b) the same plus a new warning on every rounded schedule without
+  `applies_to`; (c) `applies_to` required when `rounding` is given (breaking: every version 3
+  rounded input would be refused). Recommendation: (a). It keeps every version 3 input
+  identical (R30); the default is visible in `meta.defaults_applied` and `explain`; a warning
+  on every existing rounded call is noise that agents learn to ignore. The methodology page
+  shows how to match a bank schedule.
+- [x] **A5. Truncation.** Some lenders may truncate interest (round down) instead of rounding
+  to the nearest. (a) `half_up` and `half_even` only in version 4 (proposed); (b) add `down`
+  now. Recommendation: (a), until a published schedule shows truncation; adding a mode later is
+  additive.
+- [x] **A6. Published bank schedule (AC17).** If `test-engineer` finds no published Italian
+  bank amortisation table with full rows, (a) AC17 uses the structure of an ESIS-style monthly
+  mortgage (Directive 2014/17/EU, Annex II, Section 7) with synthetic numbers and the reference
+  script as the only source; (b) the amendment waits for a source. Recommendation: ask the
+  maintainer at that point; (a) is acceptable because AC16 already re-derives a published
+  example and the reference is exact, but the methodology page then does not claim agreement
+  with a named bank schedule.
