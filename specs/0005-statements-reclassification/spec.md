@@ -291,7 +291,11 @@ Approved by the maintainer on 2026-11-08.
     aligned to SPEC-0013 R9). Clarifications that change no decision: a year without a form
     gives changes of 0 for quasi-equity and debt-like items (AC28 item 3, R42 item 3); output
     fields carry no unit mark (Interfaces, SPEC-0014 R29); the two literal readings of K7 are
-    stated under R41.
+    stated under R41. Decided on 2026-12-21 (audit F2 of #519): a change whose subtraction
+    leaves the decimal range is null and listed in `diagnostics.not_computed` with the reason
+    code `out_of_range` already used by the engine (SPEC-0015 R14), and the rest of the result
+    is returned; it is never `FM-E008`, so an input valid in version 3 is never refused by
+    version 4 (R37 item 2, R38 item 4, AC35; R42 items 3 and 4 unchanged and now true).
 
 ## Analysis
 
@@ -876,7 +880,9 @@ adjustments and defaults.
      positive for more net debt (R13); `change_in_operating_provisions` is positive for an
      increase of the provisions, which the free cash flow build-up adds back.
   2. **Arithmetic.** One exact subtraction of two decimals (R24): no rounding, no tolerance, no
-     scaling; `FM-E008` on overflow. The result is formatted as every other amount of the result.
+     scaling. The result is formatted as every other amount of the result. A difference beyond
+     the decimal range (about 7.9 × 10^28) SHALL NOT be `FM-E008`: the change is not computed
+     (R38 item 4; decided on 2026-12-21).
   3. **No derivation between changes.** Each change SHALL be computed from its own two amounts
      only, never as a sum of other changes. The identities Δ `invested_capital` = Δ
      `operating_fixed_assets` + Δ `operating_working_capital` − Δ `operating_provisions`,
@@ -901,6 +907,13 @@ adjustments and defaults.
      entries of the earlier year, then those of the later year whose `pointer` is not already
      listed;
   3. `reason` SHALL be the reason of its code (I4): no new text.
+  4. Both amounts computed and their difference beyond the decimal range (decided on
+     2026-12-21): the change SHALL be null and listed with `reason_code` `out_of_range`, empty
+     `missing_any_of` and `permitted`, and `inputs_to_change_pointers` naming the balance sheet
+     input of each year of the pair (`/years/<i>/statutory/balance_sheet` or
+     `/years/<i>/reclassified/balance_sheet`), as every method lists a value beyond the range
+     (SPEC-0015 R14); its `reason` states the range; the other outputs SHALL be returned. The
+     relation of R39 is then `not_checked` when either of its changes is null.
   A year with no form, a year that gives no balance sheet, and a statutory or reclassified year
   that gives only some totals need no further rule: the entries of their amounts carry the
   pointers. A null amount of a year without its entry in `diagnostics.not_computed` is a defect
@@ -1022,7 +1035,7 @@ adjustments and defaults.
 | ESMA placement of shareholder loans, derivative liabilities, accrued interest, tax instalments (H3) | `financial_debt`, `non_current_trade_and_other_payables` (not for accrued interest), `excluded`, declared in `esma_placements` | none: an item not zero without its placement leaves its lines `choice_required` | R30; Guideline 39 paragraphs 180, 183; Open question 6 (decided) |
 | Functional to ESMA reconciliation (H3) | operating cash, non-current financial assets, hedging derivative assets within C.III, shareholder loans treated as quasi-equity (once verified) | fixed, stated | R32; P4 |
 | Changes between years (I) | amount of the later year − amount of the earlier year, as returned, signed as the amount (positive for an increase; net financial position: more net debt); one entry per pair of consecutive years in chronological order; empty list for one year | fixed, stated (K1, K2) | R23, R37; sign of `change_in_net_working_capital` (SPEC-0001) |
-| Change not computed (I) | null, listed with the reason, missing inputs and permitted values of the year amounts it needs | never zero, never derived from other changes | R6, R38 |
+| Change not computed (I) | null, listed with the reason, missing inputs and permitted values of the year amounts it needs; beyond the decimal range, listed `out_of_range` with the balance sheet inputs of both years | never zero, never derived from other changes, never `FM-E008` | R6, R38 |
 | Capital expenditure (I) | not estimated from the changes | fixed, stated (K3) | R23; future extension 4 |
 | Funds invested and sources between years (I) | Δ total funds invested = Δ total sources, listed as a relation, `FM-E012` on a difference | fixed, stated (K4) | R12, R39 |
 | Pairs that differ in form, layout or choices (I) | computed as returned; the difference stated | fixed, stated (K5 to K7) | R40; I7 (K7, no warning) |
@@ -1354,6 +1367,11 @@ amendment before the engine code (test first).
   source and states the changes. The changes of operating working capital, operating provisions,
   operating fixed assets, equity and net financial position match the reference script and the
   hand derivation in the file. It replaces the anonymised practitioner case of T35 (I3).
+- **AC35** (R37 item 2, R38 item 4, R42; decided on 2026-12-21) — Unit test: two reclassified
+  years with equity −79228162514264337593543950335 and +79228162514264337593543950335 return
+  both years as version 3 returns them, `change_in_equity` null with its entry `out_of_range`
+  at `/value/changes/0/change_in_equity` naming the two balance sheet inputs, no step for it,
+  the relation of R39 `not_checked`, and no error.
 
 ## Interfaces
 - **Method id:** `statements.reorganise` version 1, new, preview, listed under `"0005"` in
@@ -1440,8 +1458,9 @@ amendment before the engine code (test first).
   - Diagnostics: `diagnostics.not_computed` entries at `/value/changes/<p>/<field>` (R38); one
     relation per pair, `change_in_funds_invested_equals_change_in_sources` (R39). No new reason
     code, no warning code.
-  - Errors: no new code and no new message text (I4). `FM-E008` (overflow), `FM-E012` (the
-    relation of R39; a null year amount without its entry).
+  - Errors: no new code and no new message text (I4). `FM-E012` (the relation of R39; a null
+    year amount without its entry). A change beyond the decimal range is not an error but an
+    entry `out_of_range` (R38 item 4).
   - Building blocks reused: the year outputs and their entries not computed (`NotComputedEntry`,
     `into_diagnostic`), `crate::num` checked subtraction, `Explain::step` and
     `Explain::convention`, the year names of the conventions (`year_name`), the check entry of

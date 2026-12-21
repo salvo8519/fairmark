@@ -191,6 +191,11 @@ decisions I1 to I8).
   `unreleased`; `v3.json` and `v3.output.json` unchanged; `scripts/schema_snapshots.py` green
   [R42]
 
+- [x] T38a Audit of #519 (2026-12-21): F1, overrides of a pair compared by value (K7);
+  F2, a change beyond the decimal range is `out_of_range`, never `FM-E008` (decided on
+  2026-12-21: R37 item 2, R38 item 4, AC35); spec, reference, tests and pages
+  [R37, R38, R40, R42]
+
 ### Adapters and docs
 - [x] T39 [P] `python/tests/test_reference_statements.py` extended to several years, mixed forms
   and the changes, against T32 on seeded calls; Python helper docstring of `reorganise` mentions
