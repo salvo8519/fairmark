@@ -159,7 +159,7 @@ decisions I1 to I8).
   precedence and cross product of both sides; `permitted` once per pointer); the relation of R39;
   which of K1 to K7 apply; self-tests with the hand figures of AC6, AC27 and AC29 item 3
   [R23, R37 to R41]
-- [ ] T33 [P] Golden cases, source T32 and the expected values on `origin/main` they difference:
+- [x] T33 [P] Golden cases, source T32 and the expected values on `origin/main` they difference:
   `three-years.yaml` and `one-year-no-date.yaml` (AC6); `changes-two-years.yaml` (AC27);
   `changes-best-effort.yaml`, `changes-choice-required.yaml`, `changes-year-without-form.yaml`
   (AC28 items 1 to 3); `reclassified.yaml` with the AC1 company (AC3), `changes-mixed-forms.yaml`,

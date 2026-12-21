@@ -1,0 +1,392 @@
+method: statements.reorganise
+description: 'AC28 item 3 (R38, R39): three dated years, 2023 with no form: both entries of changes have every change
+  null, listed with the pointers of the 2023 year; both relations not_checked; 2022 and 2024 computed as in three-years'
+source: scripts/reference_statements.py (with_changes; Python decimal, 50 digits, local context), written from R23
+  and R37 to R41 of amendment I, run on the equivalent v2 input (years oldest first, each adjustment with its amounts
+  per year); the year without a form lists every amount not computed (R6), and each change copies or combines those
+  entries (R38).
+input:
+  years:
+  - label: '2022'
+    date: '2022-12-31'
+    statutory:
+      layout: ordinary
+      balance_sheet:
+        subscribed_capital_unpaid: '0'
+        intangible_assets:
+          total: '120000'
+          gross: '200000'
+          accumulated: '80000'
+        tangible_assets:
+          total: '900000'
+          gross: '1500000'
+          accumulated: '600000'
+        financial_fixed_assets: '150000'
+        fixed_assets: '1170000'
+        inventories: '400000'
+        receivables:
+          total: '950000'
+          beyond_one_year: '50000'
+          trade: '800000'
+        current_financial_assets: '60000'
+        cash: '240000'
+        current_assets: '1650000'
+        prepayments_and_accrued_income:
+          total: '30000'
+        total_assets: '2850000'
+        equity:
+          total: '900000'
+          share_capital: '100000'
+          share_premium: '0'
+          revaluation_reserves: '0'
+          legal_reserve: '20000'
+          statutory_reserves: '0'
+          other_reserves: '380000'
+          cash_flow_hedge_reserve: '0'
+          retained_earnings: '250000'
+          profit_or_loss_for_the_year: '150000'
+          negative_reserve_for_own_shares: '0'
+        provisions:
+          total: '70000'
+          of_which_derivative_liabilities: '10000'
+        employee_severance_indemnity:
+          total: '180000'
+        payables:
+          total: '1650000'
+          beyond_one_year: '600000'
+          financial_debt:
+            total: '900000'
+            beyond_one_year: '550000'
+          shareholder_loans:
+            total: '100000'
+            beyond_one_year: '50000'
+          trade: '500000'
+        accruals_and_deferred_income:
+          total: '50000'
+        total_liabilities_and_equity: '2850000'
+      income_statement:
+        profit_or_loss_for_the_year: '150000'
+  - label: '2023'
+    date: '2023-12-31'
+  - label: '2024'
+    date: '2024-12-31'
+    statutory:
+      layout: ordinary
+      balance_sheet:
+        subscribed_capital_unpaid: '0'
+        intangible_assets:
+          total: '360000'
+          gross: '600000'
+          accumulated: '240000'
+        tangible_assets:
+          total: '2700000'
+          gross: '4500000'
+          accumulated: '1800000'
+        financial_fixed_assets: '450000'
+        fixed_assets: '3510000'
+        inventories: '1200000'
+        receivables:
+          total: '2850000'
+          beyond_one_year: '150000'
+          trade: '2400000'
+        current_financial_assets: '180000'
+        cash: '720000'
+        current_assets: '4950000'
+        prepayments_and_accrued_income:
+          total: '90000'
+        total_assets: '8550000'
+        equity:
+          total: '2700000'
+          share_capital: '300000'
+          share_premium: '0'
+          revaluation_reserves: '0'
+          legal_reserve: '60000'
+          statutory_reserves: '0'
+          other_reserves: '1140000'
+          cash_flow_hedge_reserve: '0'
+          retained_earnings: '750000'
+          profit_or_loss_for_the_year: '450000'
+          negative_reserve_for_own_shares: '0'
+        provisions:
+          total: '210000'
+          of_which_derivative_liabilities: '30000'
+        employee_severance_indemnity:
+          total: '540000'
+        payables:
+          total: '4950000'
+          beyond_one_year: '1800000'
+          financial_debt:
+            total: '2700000'
+            beyond_one_year: '1650000'
+          shareholder_loans:
+            total: '300000'
+            beyond_one_year: '150000'
+          trade: '1500000'
+        accruals_and_deferred_income:
+          total: '150000'
+        total_liabilities_and_equity: '8550000'
+      income_statement:
+        profit_or_loss_for_the_year: '450000'
+  treatments:
+    financial_fixed_assets: non_operating
+    shareholder_loans: financial_debt
+    derivative_liabilities: financial_liability
+expect:
+  /years/0/balance_sheet/operating/operating_fixed_assets: '1020000'
+  /years/0/balance_sheet/operating/operating_working_capital: '680000'
+  /years/0/balance_sheet/operating/operating_provisions: '240000'
+  /years/0/balance_sheet/operating/invested_capital: '1460000'
+  /years/0/balance_sheet/non_operating_assets_total: '150000'
+  /years/0/balance_sheet/total_funds_invested: '1610000'
+  /years/0/balance_sheet/sources/equity: '900000'
+  /years/0/balance_sheet/sources/quasi_equity_items_total: '0'
+  /years/0/balance_sheet/sources/net_financial_position/total: '710000'
+  /years/0/balance_sheet/sources/debt_like_items_total: '0'
+  /years/0/balance_sheet/sources/total_sources: '1610000'
+  /years/0/form: statutory
+  /years/1/balance_sheet/operating/operating_fixed_assets: 'null'
+  /years/1/balance_sheet/operating/operating_working_capital: 'null'
+  /years/1/balance_sheet/operating/operating_provisions: 'null'
+  /years/1/balance_sheet/operating/invested_capital: 'null'
+  /years/1/balance_sheet/non_operating_assets_total: 'null'
+  /years/1/balance_sheet/total_funds_invested: 'null'
+  /years/1/balance_sheet/sources/equity: 'null'
+  /years/1/balance_sheet/sources/quasi_equity_items_total: '0'
+  /years/1/balance_sheet/sources/net_financial_position/total: 'null'
+  /years/1/balance_sheet/sources/debt_like_items_total: '0'
+  /years/1/balance_sheet/sources/total_sources: 'null'
+  /years/1/form: 'null'
+  /years/2/balance_sheet/operating/operating_fixed_assets: '3060000'
+  /years/2/balance_sheet/operating/operating_working_capital: '2040000'
+  /years/2/balance_sheet/operating/operating_provisions: '720000'
+  /years/2/balance_sheet/operating/invested_capital: '4380000'
+  /years/2/balance_sheet/non_operating_assets_total: '450000'
+  /years/2/balance_sheet/total_funds_invested: '4830000'
+  /years/2/balance_sheet/sources/equity: '2700000'
+  /years/2/balance_sheet/sources/quasi_equity_items_total: '0'
+  /years/2/balance_sheet/sources/net_financial_position/total: '2130000'
+  /years/2/balance_sheet/sources/debt_like_items_total: '0'
+  /years/2/balance_sheet/sources/total_sources: '4830000'
+  /years/2/form: statutory
+  /changes/0/from_date: '2022-12-31'
+  /changes/0/to_date: '2023-12-31'
+  /changes/0/from_label: '2022'
+  /changes/0/to_label: '2023'
+  /changes/0/change_in_operating_fixed_assets: 'null'
+  /changes/0/change_in_operating_working_capital: 'null'
+  /changes/0/change_in_operating_provisions: 'null'
+  /changes/0/change_in_invested_capital: 'null'
+  /changes/0/change_in_non_operating_assets: 'null'
+  /changes/0/change_in_total_funds_invested: 'null'
+  /changes/0/change_in_equity: 'null'
+  /changes/0/change_in_quasi_equity_items: '0'
+  /changes/0/change_in_net_financial_position: 'null'
+  /changes/0/change_in_debt_like_items: '0'
+  /changes/0/change_in_total_sources: 'null'
+  /changes/1/from_date: '2023-12-31'
+  /changes/1/to_date: '2024-12-31'
+  /changes/1/from_label: '2023'
+  /changes/1/to_label: '2024'
+  /changes/1/change_in_operating_fixed_assets: 'null'
+  /changes/1/change_in_operating_working_capital: 'null'
+  /changes/1/change_in_operating_provisions: 'null'
+  /changes/1/change_in_invested_capital: 'null'
+  /changes/1/change_in_non_operating_assets: 'null'
+  /changes/1/change_in_total_funds_invested: 'null'
+  /changes/1/change_in_equity: 'null'
+  /changes/1/change_in_quasi_equity_items: '0'
+  /changes/1/change_in_net_financial_position: 'null'
+  /changes/1/change_in_debt_like_items: '0'
+  /changes/1/change_in_total_sources: 'null'
+tolerance: '0'
+expect_checks:
+  /value/changes/0 change_in_funds_invested_equals_change_in_sources:
+    /status: not_checked
+    /pointers#count: '0'
+  /value/changes/1 change_in_funds_invested_equals_change_in_sources:
+    /status: not_checked
+    /pointers#count: '0'
+expect_not_computed:
+  /value/changes/0/change_in_operating_fixed_assets:
+    /reason_code: missing_input
+    /missing_any_of#count: '1'
+    /missing_any_of/0#count: '2'
+    /missing_any_of/0/0: /years/1/statutory/balance_sheet/intangible_assets
+    /missing_any_of/0/1: /years/1/statutory/balance_sheet/tangible_assets
+    /permitted#count: '0'
+  /value/changes/0/change_in_operating_working_capital:
+    /reason_code: missing_input
+    /missing_any_of#count: '1'
+    /missing_any_of/0#count: '7'
+    /missing_any_of/0/0: /years/1/statutory/balance_sheet/accruals_and_deferred_income
+    /missing_any_of/0/1: /years/1/statutory/balance_sheet/inventories
+    /missing_any_of/0/2: /years/1/statutory/balance_sheet/payables
+    /missing_any_of/0/3: /years/1/statutory/balance_sheet/payables/financial_debt
+    /missing_any_of/0/4: /years/1/statutory/balance_sheet/payables/shareholder_loans
+    /missing_any_of/0/5: /years/1/statutory/balance_sheet/prepayments_and_accrued_income
+    /missing_any_of/0/6: /years/1/statutory/balance_sheet/receivables
+    /permitted#count: '0'
+  /value/changes/0/change_in_operating_provisions:
+    /reason_code: missing_input
+    /missing_any_of#count: '1'
+    /missing_any_of/0#count: '2'
+    /missing_any_of/0/0: /years/1/statutory/balance_sheet/employee_severance_indemnity
+    /missing_any_of/0/1: /years/1/statutory/balance_sheet/provisions
+    /permitted#count: '0'
+  /value/changes/0/change_in_invested_capital:
+    /reason_code: missing_input
+    /missing_any_of#count: '1'
+    /missing_any_of/0#count: '11'
+    /missing_any_of/0/0: /years/1/statutory/balance_sheet/accruals_and_deferred_income
+    /missing_any_of/0/1: /years/1/statutory/balance_sheet/employee_severance_indemnity
+    /missing_any_of/0/2: /years/1/statutory/balance_sheet/intangible_assets
+    /missing_any_of/0/3: /years/1/statutory/balance_sheet/inventories
+    /missing_any_of/0/4: /years/1/statutory/balance_sheet/payables
+    /missing_any_of/0/5: /years/1/statutory/balance_sheet/payables/financial_debt
+    /missing_any_of/0/6: /years/1/statutory/balance_sheet/payables/shareholder_loans
+    /missing_any_of/0/7: /years/1/statutory/balance_sheet/prepayments_and_accrued_income
+    /missing_any_of/0/8: /years/1/statutory/balance_sheet/provisions
+    /missing_any_of/0/9: /years/1/statutory/balance_sheet/receivables
+    /missing_any_of/0/10: /years/1/statutory/balance_sheet/tangible_assets
+    /permitted#count: '0'
+  /value/changes/0/change_in_non_operating_assets:
+    /reason_code: missing_input
+    /missing_any_of#count: '1'
+    /missing_any_of/0#count: '1'
+    /missing_any_of/0/0: /years/1/statutory/balance_sheet/financial_fixed_assets
+    /permitted#count: '0'
+  /value/changes/0/change_in_total_funds_invested:
+    /reason_code: missing_input
+    /missing_any_of#count: '1'
+    /missing_any_of/0#count: '12'
+    /missing_any_of/0/0: /years/1/statutory/balance_sheet/accruals_and_deferred_income
+    /missing_any_of/0/1: /years/1/statutory/balance_sheet/employee_severance_indemnity
+    /missing_any_of/0/2: /years/1/statutory/balance_sheet/financial_fixed_assets
+    /missing_any_of/0/3: /years/1/statutory/balance_sheet/intangible_assets
+    /missing_any_of/0/4: /years/1/statutory/balance_sheet/inventories
+    /missing_any_of/0/5: /years/1/statutory/balance_sheet/payables
+    /missing_any_of/0/6: /years/1/statutory/balance_sheet/payables/financial_debt
+    /missing_any_of/0/7: /years/1/statutory/balance_sheet/payables/shareholder_loans
+    /missing_any_of/0/8: /years/1/statutory/balance_sheet/prepayments_and_accrued_income
+    /missing_any_of/0/9: /years/1/statutory/balance_sheet/provisions
+    /missing_any_of/0/10: /years/1/statutory/balance_sheet/receivables
+    /missing_any_of/0/11: /years/1/statutory/balance_sheet/tangible_assets
+    /permitted#count: '0'
+  /value/changes/0/change_in_equity:
+    /reason_code: missing_input
+    /missing_any_of#count: '1'
+    /missing_any_of/0#count: '1'
+    /missing_any_of/0/0: /years/1/statutory/balance_sheet/equity
+    /permitted#count: '0'
+  /value/changes/0/change_in_net_financial_position:
+    /reason_code: missing_input
+    /missing_any_of#count: '1'
+    /missing_any_of/0#count: '4'
+    /missing_any_of/0/0: /years/1/statutory/balance_sheet/cash
+    /missing_any_of/0/1: /years/1/statutory/balance_sheet/current_financial_assets
+    /missing_any_of/0/2: /years/1/statutory/balance_sheet/payables/financial_debt
+    /missing_any_of/0/3: /years/1/statutory/balance_sheet/payables/shareholder_loans
+    /permitted#count: '0'
+  /value/changes/0/change_in_total_sources:
+    /reason_code: missing_input
+    /missing_any_of#count: '1'
+    /missing_any_of/0#count: '5'
+    /missing_any_of/0/0: /years/1/statutory/balance_sheet/cash
+    /missing_any_of/0/1: /years/1/statutory/balance_sheet/current_financial_assets
+    /missing_any_of/0/2: /years/1/statutory/balance_sheet/equity
+    /missing_any_of/0/3: /years/1/statutory/balance_sheet/payables/financial_debt
+    /missing_any_of/0/4: /years/1/statutory/balance_sheet/payables/shareholder_loans
+    /permitted#count: '0'
+  /value/changes/1/change_in_operating_fixed_assets:
+    /reason_code: missing_input
+    /missing_any_of#count: '1'
+    /missing_any_of/0#count: '2'
+    /missing_any_of/0/0: /years/1/statutory/balance_sheet/intangible_assets
+    /missing_any_of/0/1: /years/1/statutory/balance_sheet/tangible_assets
+    /permitted#count: '0'
+  /value/changes/1/change_in_operating_working_capital:
+    /reason_code: missing_input
+    /missing_any_of#count: '1'
+    /missing_any_of/0#count: '7'
+    /missing_any_of/0/0: /years/1/statutory/balance_sheet/accruals_and_deferred_income
+    /missing_any_of/0/1: /years/1/statutory/balance_sheet/inventories
+    /missing_any_of/0/2: /years/1/statutory/balance_sheet/payables
+    /missing_any_of/0/3: /years/1/statutory/balance_sheet/payables/financial_debt
+    /missing_any_of/0/4: /years/1/statutory/balance_sheet/payables/shareholder_loans
+    /missing_any_of/0/5: /years/1/statutory/balance_sheet/prepayments_and_accrued_income
+    /missing_any_of/0/6: /years/1/statutory/balance_sheet/receivables
+    /permitted#count: '0'
+  /value/changes/1/change_in_operating_provisions:
+    /reason_code: missing_input
+    /missing_any_of#count: '1'
+    /missing_any_of/0#count: '2'
+    /missing_any_of/0/0: /years/1/statutory/balance_sheet/employee_severance_indemnity
+    /missing_any_of/0/1: /years/1/statutory/balance_sheet/provisions
+    /permitted#count: '0'
+  /value/changes/1/change_in_invested_capital:
+    /reason_code: missing_input
+    /missing_any_of#count: '1'
+    /missing_any_of/0#count: '11'
+    /missing_any_of/0/0: /years/1/statutory/balance_sheet/accruals_and_deferred_income
+    /missing_any_of/0/1: /years/1/statutory/balance_sheet/employee_severance_indemnity
+    /missing_any_of/0/2: /years/1/statutory/balance_sheet/intangible_assets
+    /missing_any_of/0/3: /years/1/statutory/balance_sheet/inventories
+    /missing_any_of/0/4: /years/1/statutory/balance_sheet/payables
+    /missing_any_of/0/5: /years/1/statutory/balance_sheet/payables/financial_debt
+    /missing_any_of/0/6: /years/1/statutory/balance_sheet/payables/shareholder_loans
+    /missing_any_of/0/7: /years/1/statutory/balance_sheet/prepayments_and_accrued_income
+    /missing_any_of/0/8: /years/1/statutory/balance_sheet/provisions
+    /missing_any_of/0/9: /years/1/statutory/balance_sheet/receivables
+    /missing_any_of/0/10: /years/1/statutory/balance_sheet/tangible_assets
+    /permitted#count: '0'
+  /value/changes/1/change_in_non_operating_assets:
+    /reason_code: missing_input
+    /missing_any_of#count: '1'
+    /missing_any_of/0#count: '1'
+    /missing_any_of/0/0: /years/1/statutory/balance_sheet/financial_fixed_assets
+    /permitted#count: '0'
+  /value/changes/1/change_in_total_funds_invested:
+    /reason_code: missing_input
+    /missing_any_of#count: '1'
+    /missing_any_of/0#count: '12'
+    /missing_any_of/0/0: /years/1/statutory/balance_sheet/accruals_and_deferred_income
+    /missing_any_of/0/1: /years/1/statutory/balance_sheet/employee_severance_indemnity
+    /missing_any_of/0/2: /years/1/statutory/balance_sheet/financial_fixed_assets
+    /missing_any_of/0/3: /years/1/statutory/balance_sheet/intangible_assets
+    /missing_any_of/0/4: /years/1/statutory/balance_sheet/inventories
+    /missing_any_of/0/5: /years/1/statutory/balance_sheet/payables
+    /missing_any_of/0/6: /years/1/statutory/balance_sheet/payables/financial_debt
+    /missing_any_of/0/7: /years/1/statutory/balance_sheet/payables/shareholder_loans
+    /missing_any_of/0/8: /years/1/statutory/balance_sheet/prepayments_and_accrued_income
+    /missing_any_of/0/9: /years/1/statutory/balance_sheet/provisions
+    /missing_any_of/0/10: /years/1/statutory/balance_sheet/receivables
+    /missing_any_of/0/11: /years/1/statutory/balance_sheet/tangible_assets
+    /permitted#count: '0'
+  /value/changes/1/change_in_equity:
+    /reason_code: missing_input
+    /missing_any_of#count: '1'
+    /missing_any_of/0#count: '1'
+    /missing_any_of/0/0: /years/1/statutory/balance_sheet/equity
+    /permitted#count: '0'
+  /value/changes/1/change_in_net_financial_position:
+    /reason_code: missing_input
+    /missing_any_of#count: '1'
+    /missing_any_of/0#count: '4'
+    /missing_any_of/0/0: /years/1/statutory/balance_sheet/cash
+    /missing_any_of/0/1: /years/1/statutory/balance_sheet/current_financial_assets
+    /missing_any_of/0/2: /years/1/statutory/balance_sheet/payables/financial_debt
+    /missing_any_of/0/3: /years/1/statutory/balance_sheet/payables/shareholder_loans
+    /permitted#count: '0'
+  /value/changes/1/change_in_total_sources:
+    /reason_code: missing_input
+    /missing_any_of#count: '1'
+    /missing_any_of/0#count: '5'
+    /missing_any_of/0/0: /years/1/statutory/balance_sheet/cash
+    /missing_any_of/0/1: /years/1/statutory/balance_sheet/current_financial_assets
+    /missing_any_of/0/2: /years/1/statutory/balance_sheet/equity
+    /missing_any_of/0/3: /years/1/statutory/balance_sheet/payables/financial_debt
+    /missing_any_of/0/4: /years/1/statutory/balance_sheet/payables/shareholder_loans
+    /permitted#count: '0'
+expect_counts:
+  /changes: '2'
+  not_computed: '102'
