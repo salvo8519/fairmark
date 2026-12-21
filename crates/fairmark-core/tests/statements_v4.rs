@@ -221,7 +221,8 @@ fn the_conventions_of_a_pair_apply_only_when_the_years_differ() {
     assert!(pair_conventions(&run(&golden_input("changes-two-years"))).is_empty());
     // An override given for one year only (R40 item 3).
     let mut input = golden_input("changes-two-years");
-    input["years"][1]["treatment_overrides"] = json!({"financial_fixed_assets": "operating"});
+    input["years"][1]["treatment_overrides"] =
+        json!({"financial_fixed_assets": {"destination": "operating"}});
     let k7 = pair_conventions(&run(&input));
     assert_eq!(
         k7,
@@ -231,7 +232,8 @@ fn the_conventions_of_a_pair_apply_only_when_the_years_differ() {
         ]
     );
     // The same override in both years is not a difference.
-    input["years"][0]["treatment_overrides"] = json!({"financial_fixed_assets": "operating"});
+    input["years"][0]["treatment_overrides"] =
+        json!({"financial_fixed_assets": {"destination": "operating"}});
     assert!(pair_conventions(&run(&input)).is_empty());
 }
 
@@ -339,16 +341,34 @@ fn every_null_change_is_listed(out: &Value) {
     assert_eq!(listed, nulls);
 }
 
-/// AC28 item 3: a year without a form leaves every change of both of its pairs null, each
-/// listed; the reasons are those of the year amounts (no new text, I4).
+/// AC28 item 3: a year without a form leaves null every change of both of its pairs whose
+/// amount it does not compute, each listed; the reasons are those of the year amounts (no new
+/// text, I4). Such a year returns its quasi-equity and debt-like items as zero, as in version 3
+/// (R42 item 3), so those two changes are computed.
 #[test]
 fn a_year_without_a_form_leaves_both_pairs_not_computed() {
     let out = run(&golden_input("changes-year-without-form"));
     every_null_change_is_listed(&out);
     for p in 0..2 {
-        for (field, _, _) in TABLE {
-            assert!(out["value"]["changes"][p][field].is_null(), "{p} {field}");
+        for (field, path, _) in TABLE {
+            let middle = amount(&out, 1, path);
+            assert_eq!(
+                out["value"]["changes"][p][field].is_null(),
+                middle.is_none(),
+                "{p} {field}"
+            );
         }
+    }
+    let computed = [
+        "/sources/quasi_equity_items_total",
+        "/sources/debt_like_items_total",
+    ];
+    for (_, path, _) in TABLE {
+        assert_eq!(
+            amount(&out, 1, path).is_some(),
+            computed.contains(&path),
+            "{path}"
+        );
     }
     let year_reasons: Vec<&Value> = out["diagnostics"]["not_computed"]
         .as_array()

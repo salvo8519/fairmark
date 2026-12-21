@@ -1,6 +1,6 @@
 //! Financial statements reorganised into an operating and financing view (SPEC-0005).
 //!
-//! One method, `statements.reorganise` version 3, preview (ADR 0012). It takes one or more
+//! One method, `statements.reorganise` version 4, preview (ADR 0012). It takes one or more
 //! financial years, in any order and named by their dates, each in the `statutory` form
 //! (aggregates of art. 2424 and 2425) or in the `reclassified` form (totals already
 //! reorganised), any subset of the totals, and returns per year, oldest first, what they allow:
@@ -8,14 +8,14 @@
 //! of the missing inputs (R6), and every relation checked exactly when both sides are given,
 //! listed in `diagnostics.checks` (R7; SPEC-0012).
 //!
-//! This build implements the balance sheet and the income statement (first and second pull
-//! requests of the plan): the reorganised balance sheet in both forms, the net financial
-//! position in the SPEC-0007 type, the bridge items in the `dcf.fcff` types, the current and
-//! non-current block for SPEC-0007, and the reorganised income statement in both forms with the
-//! subtotals aligned with IFRS 18 and its reconciliations with A − B. The changes between years
-//! (R23) come with the third pull request.
+//! It returns the reorganised balance sheet in both forms, the net financial position in the
+//! SPEC-0007 type, the bridge items in the `dcf.fcff` types, the current and non-current block for
+//! SPEC-0007, the reorganised income statement in both forms with the subtotals aligned with IFRS
+//! 18 and its reconciliations with A − B, and the changes between consecutive years (R23, R37 to
+//! R41, `changes`), computed from the amounts each year returns.
 
 mod balance_sheet;
+mod changes;
 mod checks;
 mod esma;
 mod income_statement;
@@ -30,6 +30,7 @@ use rust_decimal::Decimal;
 use schemars::JsonSchema;
 use serde::Serialize;
 
+pub use changes::YearChange;
 pub use checks::{Check, CheckStatus};
 pub use input::*;
 
@@ -566,13 +567,17 @@ pub struct YearOutput {
     pub adjustments_applied: Vec<AppliedAdjustment>,
 }
 
-/// Output of `statements.reorganise` (version 3). The relations of R7 and R12 of every year are
-/// in `diagnostics.checks`, the outputs not computed in `diagnostics.not_computed` (SPEC-0012);
-/// their pointers into the result use the chronological positions (SPEC-0014 R21).
+/// Output of `statements.reorganise` (version 4). The relations of R7 and R12 of every year, then
+/// the relation of R39 of every pair, are in `diagnostics.checks`, the outputs not computed in
+/// `diagnostics.not_computed` (SPEC-0012); their pointers into the result use the chronological
+/// positions (SPEC-0014 R21).
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct ReorganiseOutput {
     /// One entry per input year, in chronological order, oldest first (SPEC-0014 R20, R21).
     pub years: Vec<YearOutput>,
+    /// One entry per pair of consecutive years, in chronological order: entry `p` compares
+    /// `years[p]` with `years[p + 1]` (R23, R37); empty for one year. Amounts in currency units.
+    pub changes: Vec<YearChange>,
     /// The unit of every amount of the input and the result, as given in `amounts_unit`; null
     /// when not given. Never applied to a number (SPEC-0014 R25).
     pub amounts_unit: Option<AmountsUnit>,
@@ -926,6 +931,8 @@ fn years(
 
     let mut later = Vec::new();
     let mut years = Vec::with_capacity(input.years.len());
+    // R38: the entries not computed of each balance sheet, kept for the changes.
+    let mut kept = Vec::with_capacity(input.years.len());
     for (position, &i) in order.iter().enumerate() {
         let y = &input.years[i];
         let name = year_name(input, i);
@@ -992,14 +999,19 @@ fn years(
             income_statement,
             current_non_current,
         } = body.not_computed;
+        let named = |mut e: NotComputedEntry| {
+            e.missing = e.missing.iter().map(|p| shorthand.text(p)).collect();
+            e
+        };
+        let balance_sheet: Vec<NotComputedEntry> = balance_sheet.into_iter().map(named).collect();
+        kept.push(balance_sheet.clone());
         ex.not_computed(
             balance_sheet
                 .into_iter()
-                .chain(income_statement)
-                .chain(current_non_current)
+                .chain(income_statement.into_iter().map(named))
+                .chain(current_non_current.into_iter().map(named))
                 .map(|mut e| {
                     e.output = format!("/years/{position}{}", e.output);
-                    e.missing = e.missing.iter().map(|p| shorthand.text(p)).collect();
                     e.into_diagnostic()
                 }),
         );
@@ -1019,9 +1031,22 @@ fn years(
     for text in later {
         ex.convention(text);
     }
+    let read: Vec<changes::YearRead<'_>> = years
+        .iter()
+        .zip(&order)
+        .zip(&kept)
+        .map(|((output, &i), not_computed)| changes::YearRead {
+            output,
+            input: i,
+            name: year_name(input, i),
+            not_computed,
+        })
+        .collect();
+    let changes = changes::compute(input, &read, &mut ex)?;
     Ok((
         ReorganiseOutput {
             years,
+            changes,
             amounts_unit: input.amounts_unit,
         },
         ex,
@@ -1087,11 +1112,11 @@ impl Method for Reorganise {
         the ratios, and the income statement by nature reorganised into value of production, \
         value added, EBITDA, operating profit, investing result, profit before financing and \
         taxes (subtotals aligned with IFRS 18), non-recurring and financing results, profit \
-        before tax and net income, with its reconciliations with A − B; best effort: each \
-        output is computed when its inputs are given, otherwise null and listed in \
+        before tax and net income, with its reconciliations with A − B, and the exact changes of \
+        the balance sheet amounts between consecutive years; best effort: each output is computed when its inputs are given, otherwise null and listed in \
         `diagnostics.not_computed` with the missing input pointers; totals are checked exactly \
         (FM-E026), every relation listed in `diagnostics.checks`.";
-    const VERSION: &'static str = "3";
+    const VERSION: &'static str = "4";
 
     type Input = ReorganiseInput;
     type Output = ReorganiseOutput;
@@ -1297,6 +1322,7 @@ mod tests {
         }
         let mut output = ReorganiseOutput {
             years: Vec::new(),
+            changes: Vec::new(),
             amounts_unit: None,
         };
         let mut ex = Explain::new("f");

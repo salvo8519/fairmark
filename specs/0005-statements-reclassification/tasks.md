@@ -180,7 +180,7 @@ decisions I1 to I8).
   change, stop and report to the orchestrator for the maintainer's approval) [R20, R37 to R42]
 
 ### Implementation
-- [ ] T37 `statements/changes.rs` (new module, one table of R37) and `statements/mod.rs`:
+- [x] T37 `statements/changes.rs` (new module, one table of R37) and `statements/mod.rs`:
   `YearChange` and `ReorganiseOutput.changes`; entries not computed of each year kept until the
   changes are computed; changes, entries of R38, relation of R39, steps and conventions K1 to K7
   (K7 by I7, no warning); `FM-E012` for the invariant and for a null without its entry;
