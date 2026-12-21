@@ -594,7 +594,11 @@ multiple of u.
   (`fixed_amortisation_schedule`, a grace period of 2 and a balloon) matches the reference.
   Property, for random fixed amortisation and bullet schedules: balances, principal portions
   and `final_adjustment` are identical under `every_amount` and `constant_amount`; the interest
-  portions differ by at most u / 2 per period.
+  portions differ by at most u / 2 per period. Clarification of 2026-12-21 (no decision
+  change): in form (a) with `compounding` equal to `payment_frequency`, `constant_amount`
+  multiplies the periodic rate as held (the 28-place decimal of r / m) while `every_amount`
+  rounds the exact product (R27), so the bound is u / 2 + 10^−20, the margin AC22 gives to the
+  28-digit arithmetic of `constant_amount`; in form (b) it is u / 2 exactly.
 - **AC20** (R27) — Golden `bullet-every-amount-exact-tie-form-a.yaml`: principal 121.20, `rate`
   0.05 with `compounding` and `payment_frequency` monthly, 2 instalments, `bullet`, d = 2,
   `half_even`. The exact interest is 121.20 × 0.05 / 12 = 0.505, a tie: interest 0.50 per period
@@ -616,6 +620,10 @@ multiple of u.
   identical `value`; `meta.defaults_applied` contains `/rounding/applies_to` exactly when
   `rounding` is given without it; `schemas/loans.amortisation_schedule/v3.json` and
   `v3.output.json` are unchanged and `v4.json` differs from `v3.json` only by the new field.
+  Clarification of 2026-12-21 (no decision change): the version 4 snapshots also correct the
+  three descriptions that stated that interest is never rounded, false under `every_amount`
+  (the `rounding` property and its definition in `v4.json`, `rows[].interest_portion` in
+  `v4.output.json`); the structure of the output schema is unchanged.
 - **AC24** (R24, R26) — Property, random schedules of the three types, grace periods and
   balloons under `every_amount`: every instalment, interest portion, principal portion, balance
   and total is a whole multiple of u; instalment = interest portion + principal portion and

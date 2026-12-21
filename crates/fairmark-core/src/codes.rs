@@ -481,11 +481,14 @@ pub const CATALOGUE: &[CodeEntry] = &[
     },
     CodeEntry {
         meaning: "With rounding, the outstanding balance would become negative before the last \
-            period, or the final-period adjustment would make the last principal portion or \
-            instalment negative",
+            period, the final-period adjustment would make the last principal portion or \
+            instalment negative, or a principal portion after the principal grace period and \
+            before the last period would be zero or negative (the rounded instalment does not \
+            exceed the interest of that period, or the rounded principal portion is zero), so \
+            the schedule would repay its principal only with the last instalment",
         reasons: &[Reason::Range],
-        fix: "Round to more decimal places, or check that the loan is large enough for the \
-            rounding chosen",
+        fix: "Round to more decimal places, or use fewer instalments; check that the loan is \
+            large enough for the rounding chosen",
         methods: methods!(analyses, "loans.amortisation_schedule"),
         unobserved: &[("analysis.*", INHERITED)],
         ..error("FM-E023")
