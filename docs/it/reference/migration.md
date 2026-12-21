@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: 26da60b70798
+source_hash: a32873f73303
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -396,8 +396,8 @@ metodo.
   ogni esercizio sono quelli della versione 3.
 - **Cos'altro vede un client.** `meta.method_version` è `"4"`. Con due o più esercizi,
   `diagnostics.checks` riceve una voce per coppia
-  (`change_in_funds_invested_equals_change_in_sources` a `/value/changes/<p>`), dopo le
-  verifiche di ogni esercizio, e `diagnostics.not_computed` riceve una voce per ogni variazione
+  (`change_in_funds_invested_equals_change_in_sources` a `/value/changes/<p>`), prima delle
+  verifiche degli esercizi (ordine di pointer), e `diagnostics.not_computed` riceve una voce per ogni variazione
   non calcolata, a `/value/changes/<p>/<field>`; un client che conta queste liste le conta di
   nuovo. `explain` riceve un passo per ogni variazione calcolata e le convenzioni delle
   variazioni (con un solo esercizio, una riga che indica che `changes` è vuota).

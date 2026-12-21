@@ -567,8 +567,9 @@ pub struct YearOutput {
     pub adjustments_applied: Vec<AppliedAdjustment>,
 }
 
-/// Output of `statements.reorganise` (version 4). The relations of R7 and R12 of every year, then
-/// the relation of R39 of every pair, are in `diagnostics.checks`, the outputs not computed in
+/// Output of `statements.reorganise` (version 4). The relation of R39 of every pair, then the
+/// relations of R7 and R12 of every year (pointer order, SPEC-0013 R9), are in
+/// `diagnostics.checks`, the outputs not computed in
 /// `diagnostics.not_computed` (SPEC-0012); their pointers into the result use the chronological
 /// positions (SPEC-0014 R21).
 #[derive(Debug, Clone, Serialize, JsonSchema)]
@@ -933,6 +934,8 @@ fn years(
     let mut years = Vec::with_capacity(input.years.len());
     // R38: the entries not computed of each balance sheet, kept for the changes.
     let mut kept = Vec::with_capacity(input.years.len());
+    // SPEC-0013 R9: the checks of the years, written after those of the pairs (pointer order).
+    let mut year_checks = Vec::new();
     for (position, &i) in order.iter().enumerate() {
         let y = &input.years[i];
         let name = year_name(input, i);
@@ -984,7 +987,7 @@ fn years(
         // its outputs not computed, by pointer when the envelope is built.
         // Pointers into the result use the chronological position (R21).
         let at = format!("/value/years/{position}");
-        ex.checks(
+        year_checks.extend(
             body.checks
                 .into_iter()
                 .map(|(id, c)| crate::diagnostics::Check {
@@ -1042,7 +1045,9 @@ fn years(
             not_computed,
         })
         .collect();
-    let changes = changes::compute(input, &read, &mut ex)?;
+    let (changes, pair_checks) = changes::compute(input, &read, &mut ex)?;
+    ex.checks(pair_checks);
+    ex.checks(year_checks);
     Ok((
         ReorganiseOutput {
             years,

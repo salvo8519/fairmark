@@ -291,21 +291,21 @@ fn two_runs_give_identical_output() {
 
 // ---------------------------------------------------------------- AC30, R39: the relation
 
-/// AC30, R39: the relations of the pairs follow the checks of every year, in pair order, at
-/// `/value/changes/<p>` with no pointers.
+/// AC30, R39 (decided on 2026-12-21, SPEC-0013 R9): the relations of the pairs come first, by
+/// pointer, in pair order, at `/value/changes/<p>` with no pointers; then the checks of every
+/// year.
 #[test]
-fn the_pair_checks_follow_the_checks_of_every_year() {
+fn the_pair_checks_come_first_in_pointer_order() {
     let out = run(&golden_input("three-years"));
     let checks = out["diagnostics"]["checks"].as_array().unwrap();
-    let n = checks.len();
-    assert!(n > 2);
-    for (p, c) in checks[n - 2..].iter().enumerate() {
+    assert!(checks.len() > 2);
+    for (p, c) in checks[..2].iter().enumerate() {
         assert_eq!(c["id"], RELATION);
         assert_eq!(c["pointer"], format!("/value/changes/{p}"));
         assert_eq!(c["pointers"], json!([]));
         assert_eq!(c["status"], "reconciled");
     }
-    assert!(checks[..n - 2]
+    assert!(checks[2..]
         .iter()
         .all(|c| c["pointer"].as_str().unwrap().starts_with("/value/years/")));
 }

@@ -1482,7 +1482,7 @@
   },
   "$id": "urn:fairmark:schema:statements.reorganise:v4:output",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "Output of `statements.reorganise` (version 4). The relations of R7 and R12 of every year, then\nthe relation of R39 of every pair, are in `diagnostics.checks`, the outputs not computed in\n`diagnostics.not_computed` (SPEC-0012); their pointers into the result use the chronological\npositions (SPEC-0014 R21).",
+  "description": "Output of `statements.reorganise` (version 4). The relation of R39 of every pair, then the\nrelations of R7 and R12 of every year (pointer order, SPEC-0013 R9), are in\n`diagnostics.checks`, the outputs not computed in\n`diagnostics.not_computed` (SPEC-0012); their pointers into the result use the chronological\npositions (SPEC-0014 R21).",
   "properties": {
     "amounts_unit": {
       "anyOf": [

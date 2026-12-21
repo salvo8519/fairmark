@@ -27,7 +27,7 @@
       "file": "statements.reorganise/v4.json",
       "introduced_in": "unreleased",
       "output_file": "statements.reorganise/v4.output.json",
-      "output_sha256": "e4a2e77d2256fe82bf5db3575d3ef06e1aff9014f48888bda1b8a78637d5cb14",
+      "output_sha256": "adc87dd895e460652bdf273f80542846d48b983579ffd05e69f7e5e37379b773",
       "sha256": "c10bdb77966fa8990e617f4756cdaa9965790e43b5f1c43ae8e1b92a565069ae"
     }
   }

@@ -339,8 +339,9 @@ $$
 - **Check of the sources.** For each pair, `diagnostics.checks` lists
   `change_in_funds_invested_equals_change_in_sources` at `/value/changes/<p>`, with no
   pointers: `reconciled` when both changes are computed, `not_checked` otherwise. In each year
-  the funds invested equal the sources, so a difference is a defect (`FM-E012`). The checks of
-  the pairs follow those of every year.
+  the funds invested equal the sources, so a difference is a defect (`FM-E012`). Like every list
+  of checks, they are ordered by pointer, so the checks of the pairs come before those of the
+  years.
 - **Years that differ.** A pair whose years differ in form (one statutory, one reclassified),
   in layout, or in an override or an adjustment present in one year only is computed in the
   same way; a convention states the difference and that each change includes its effect.
@@ -846,7 +847,7 @@ the `diagnostics` block of the result.
 
 | Field | Meaning |
 | --- | --- |
-| `diagnostics.checks` | Each relation of each year: `{"id", "status", "pointer", "pointers"}`, `status` `reconciled` or `not_checked`, `pointer` the year's block at its chronological position (`/value/years/<k>`), `pointers` the inputs on both sides; ordered by year, then by id; then the relation of each pair of years at `/value/changes/<p>`, in pair order |
+| `diagnostics.checks` | Each relation of each pair of years, at `/value/changes/<p>` in pair order, then each relation of each year: `{"id", "status", "pointer", "pointers"}`, `status` `reconciled` or `not_checked`, `pointer` the block (`/value/changes/<p>`, or the year's block at its chronological position, `/value/years/<k>`), `pointers` the inputs on both sides (none for a pair); ordered by pointer, then by id |
 | `diagnostics.not_computed` | Each output not computed, `{"pointer", "reason_code", "reason", "missing_any_of", "permitted"}`, ordered by pointer: `missing_input` with the missing inputs in `missing_any_of`, one set per way to compute the output, the total given before its parts (in a reclassified year, also the current and non-current block when it is not given); `choice_required` for a missing treatment, with `permitted` `[{"pointer", "values"}]` (the treatment and its permitted destinations); `not_applicable` for an output the form given cannot supply (the composition of the net financial position of a reclassified year); a change between years not computed at `/value/changes/<p>/<field>`, with the entries of the amounts it needs |
 
 | Output | Feeds |

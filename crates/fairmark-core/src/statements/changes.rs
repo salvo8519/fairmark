@@ -202,16 +202,18 @@ pub(crate) struct YearRead<'a> {
     pub not_computed: &'a [NotComputedEntry],
 }
 
-/// R23, R37 to R41: the entries of `changes`, their outputs not computed and the relation of
-/// each pair in `ex`, with the steps and the conventions; `years` in chronological order.
+/// R23, R37 to R41: the entries of `changes`, with their outputs not computed, steps and
+/// conventions in `ex`, and the relation of each pair, in pair order, for the caller to place
+/// before the checks of the years (SPEC-0013 R9, pointer order); `years` in chronological
+/// order.
 pub(crate) fn compute(
     input: &ReorganiseInput,
     years: &[YearRead<'_>],
     ex: &mut Explain,
-) -> Result<Vec<YearChange>> {
+) -> Result<(Vec<YearChange>, Vec<Check>)> {
     if years.len() < 2 {
         ex.convention(K2);
-        return Ok(Vec::new());
+        return Ok((Vec::new(), Vec::new()));
     }
     for k in [K1, K3, K4] {
         ex.convention(k);
@@ -268,8 +270,7 @@ pub(crate) fn compute(
             .into_iter()
             .map(NotComputedEntry::into_diagnostic),
     );
-    ex.checks(checks);
-    Ok(out)
+    Ok((out, checks))
 }
 
 /// The entry not computed of a year amount, `None` when the amount is computed; a null amount

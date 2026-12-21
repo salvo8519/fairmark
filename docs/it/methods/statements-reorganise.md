@@ -1,6 +1,6 @@
 ---
 source: methods/statements-reorganise.md
-source_hash: 14c7dd1b746a
+source_hash: eccd5792a9fc
 ---
 # Bilancio riclassificato (`statements.reorganise`)
 
@@ -373,7 +373,8 @@ $$
   `change_in_funds_invested_equals_change_in_sources` a `/value/changes/<p>`, senza pointer:
   `reconciled` quando entrambe le variazioni sono calcolate, `not_checked` altrimenti. In ogni
   esercizio i fondi investiti sono uguali alle fonti, quindi una differenza è un difetto
-  (`FM-E012`). Le verifiche delle coppie seguono quelle di ogni esercizio.
+  (`FM-E012`). Come ogni lista di verifiche, sono in ordine di pointer, quindi le verifiche delle
+  coppie precedono quelle degli esercizi.
 - **Esercizi diversi.** Una coppia i cui esercizi differiscono per forma (uno civilistico, uno
   riclassificato), per schema, o per un override o una rettifica presenti in un solo esercizio è
   calcolata allo stesso modo; una convenzione indica la differenza e che ogni variazione ne
@@ -887,7 +888,7 @@ blocco `diagnostics` del risultato.
 
 | Campo | Significato |
 | --- | --- |
-| `diagnostics.checks` | Ogni relazione di ogni esercizio: `{"id", "status", "pointer", "pointers"}`, `status` `reconciled` o `not_checked`, `pointer` il blocco dell'esercizio nella sua posizione cronologica (`/value/years/<k>`), `pointers` gli input dei due lati; in ordine di esercizio, poi di identificativo; poi la relazione di ogni coppia di esercizi a `/value/changes/<p>`, in ordine di coppia |
+| `diagnostics.checks` | Ogni relazione di ogni coppia di esercizi, a `/value/changes/<p>` in ordine di coppia, poi ogni relazione di ogni esercizio: `{"id", "status", "pointer", "pointers"}`, `status` `reconciled` o `not_checked`, `pointer` il blocco (`/value/changes/<p>`, oppure il blocco dell'esercizio nella sua posizione cronologica, `/value/years/<k>`), `pointers` gli input dei due lati (nessuno per una coppia); in ordine di pointer, poi di identificativo |
 | `diagnostics.not_computed` | Ogni output non calcolato, `{"pointer", "reason_code", "reason", "missing_any_of", "permitted"}`, in ordine di pointer: `missing_input` con gli input mancanti in `missing_any_of`, un insieme per ogni modo di calcolare l'output, il totale fornito prima delle sue parti (in un esercizio riclassificato, anche il blocco degli importi correnti e non correnti quando non è fornito); `choice_required` per una classificazione mancante, con `permitted` `[{"pointer", "values"}]` (la classificazione e le destinazioni ammesse); `not_applicable` per un output che la forma fornita non può dare (la composizione della posizione finanziaria netta di un esercizio riclassificato); una variazione tra esercizi non calcolata a `/value/changes/<p>/<field>`, con le voci degli importi di cui ha bisogno |
 
 | Output | Alimenta |

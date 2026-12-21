@@ -210,8 +210,9 @@ fn statements_report_choices_checks_and_outputs_not_applicable() {
     );
 }
 
-/// R7: the checks of every year, ordered by year, then by relation id; then (SPEC-0005 R39)
-/// the relation of each pair of consecutive years, in pair order.
+/// R7: the checks ordered by result block (pointer), then by relation id: the relation of each
+/// pair of consecutive years (SPEC-0005 R39, `/value/changes/<p>`), then the checks of every
+/// year (SPEC-0013 R9).
 #[test]
 fn checks_are_ordered_by_year_then_id() {
     let out = run_golden("statements.reorganise/treatment-once-three-years.yaml");
@@ -226,27 +227,20 @@ fn checks_are_ordered_by_year_then_id() {
             )
         })
         .collect();
-    let pairs = checks
-        .iter()
-        .position(|(p, _)| p.starts_with("/value/changes/"))
-        .unwrap();
-    let (years, pairs) = checks.split_at(pairs);
-    let blocks: std::collections::BTreeSet<&str> = years.iter().map(|(p, _)| p.as_str()).collect();
+    let blocks: std::collections::BTreeSet<&str> = checks.iter().map(|(p, _)| p.as_str()).collect();
     assert_eq!(
         blocks.into_iter().collect::<Vec<_>>(),
-        ["/value/years/0", "/value/years/1", "/value/years/2"]
-    );
-    let mut sorted = years.to_vec();
-    sorted.sort();
-    assert_eq!(years, sorted);
-    let relation = "change_in_funds_invested_equals_change_in_sources";
-    assert_eq!(
-        pairs,
         [
-            ("/value/changes/0".to_owned(), relation.to_owned()),
-            ("/value/changes/1".to_owned(), relation.to_owned())
+            "/value/changes/0",
+            "/value/changes/1",
+            "/value/years/0",
+            "/value/years/1",
+            "/value/years/2"
         ]
     );
+    let mut sorted = checks.clone();
+    sorted.sort();
+    assert_eq!(checks, sorted);
 }
 
 /// The renamed pointer fields of `statements.reorganise` v2 (R12).

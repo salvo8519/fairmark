@@ -372,7 +372,7 @@ this addition and the next change of the method.
   each year are those of version 3.
 - **What else a client sees.** `meta.method_version` is `"4"`. With two or more years,
   `diagnostics.checks` gains one entry per pair (`change_in_funds_invested_equals_change_in_sources`
-  at `/value/changes/<p>`), after the checks of every year, and `diagnostics.not_computed` gains
+  at `/value/changes/<p>`), before the checks of the years (pointer order), and `diagnostics.not_computed` gains
   one entry per change not computed, at `/value/changes/<p>/<field>`; a client that counts these
   lists counts them again. `explain` gains one step per change computed and the conventions of
   the changes (with one year, one line saying that `changes` is empty).
