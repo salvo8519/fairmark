@@ -523,10 +523,10 @@ def test_committed_pr_budget_reaches_608_mutants() -> None:
     assert mt.shard_plan(609, b) is None
 
 
-# ADR 0021 D2: the gate job is the one required check. It is fail-closed: green means only
-# "mutation testing succeeded on this commit" (which includes "this ready pull request changes
-# no core file": the run succeeds with nothing to mutate). Its script is inline bash in ci.yml;
-# the test runs that exact script.
+# ADR 0021 D2, amended on 2026-12-21: the gate job keeps its name (the ruleset requires it) but
+# no longer waits for the mutation run, which is advisory on pull requests; the nightly run on
+# main and the release gate enforce mutation testing. The gate fails on a draft and passes on a
+# ready pull request. Its script is inline bash in ci.yml; the test runs that exact script.
 
 
 def gate_job() -> dict[str, Any]:
@@ -537,25 +537,22 @@ def gate_job() -> dict[str, Any]:
     return job
 
 
-def run_gate(draft: str, result: str) -> subprocess.CompletedProcess[str]:
+def run_gate(draft: str) -> subprocess.CompletedProcess[str]:
     (step,) = gate_job()["steps"]
-    env = {**os.environ, "DRAFT": draft, "RESULT": result}
+    env = {**os.environ, "DRAFT": draft}
     return subprocess.run(
         ["bash", "-c", step["run"]], env=env, capture_output=True, text=True, check=False
     )
 
 
-def test_gate_job_is_inline_and_publishes_nothing_for_a_cancelled_run() -> None:
+def test_gate_job_does_not_wait_for_the_mutation_run() -> None:
     job = gate_job()
     assert job["name"] == "Mutation testing · gate"
-    assert job["if"] == "!cancelled() && github.event_name == 'pull_request'"
-    assert job["needs"] == "mutants-diff"
+    assert job["if"] == "github.event_name == 'pull_request'"
+    assert "needs" not in job  # the pull request gate stays within minutes
     (step,) = job["steps"]  # no checkout: nothing of the pull request runs in the gate
     assert "uses" not in step
-    assert step["env"] == {
-        "DRAFT": "${{ github.event.pull_request.draft }}",
-        "RESULT": "${{ needs.mutants-diff.result }}",
-    }
+    assert step["env"] == {"DRAFT": "${{ github.event.pull_request.draft }}"}
 
 
 # The gate runs on ubuntu-latest. On Windows `bash` may be the WSL launcher without a
@@ -563,32 +560,14 @@ def test_gate_job_is_inline_and_publishes_nothing_for_a_cancelled_run() -> None:
 @pytest.mark.skipif(
     os.name != "posix" or shutil.which("bash") is None, reason="the gate script is POSIX bash"
 )
-@pytest.mark.parametrize(
-    ("draft", "result", "code"),
-    [
-        ("true", "skipped", 1),
-        ("true", "success", 1),
-        ("true", "failure", 1),
-        ("false", "success", 0),
-        ("false", "failure", 1),
-        ("false", "cancelled", 1),
-        ("false", "skipped", 1),
-        ("false", "", 1),
-        ("", "success", 1),
-        ("maybe", "success", 1),
-    ],
-)
-def test_gate_is_green_only_for_a_ready_pull_request_whose_mutation_run_succeeded(
-    draft: str, result: str, code: int
-) -> None:
-    done = run_gate(draft, result)
+@pytest.mark.parametrize(("draft", "code"), [("true", 1), ("false", 0), ("", 1), ("maybe", 1)])
+def test_gate_passes_a_ready_pull_request_and_fails_a_draft(draft: str, code: int) -> None:
+    done = run_gate(draft)
     assert done.returncode == code, done
-    if draft != "false":  # an unknown value is a draft: fail-closed
+    if code:  # an unknown value is a draft: fail-closed
         assert "Draft: mark ready to run mutation testing." in done.stderr
-    elif code:
-        assert "Mutation testing:" in done.stderr
     else:
-        assert "Mutation testing: success." in done.stdout
+        assert "advisory" in done.stdout and "nightly" in done.stdout
 
 
 # ADR 0021 D6: the summary writes result.json, which `release.py ready` reads.
@@ -611,6 +590,8 @@ def test_summary_writes_the_result_of_a_weekly_slice(tmp_path: Path) -> None:
     data = json.loads(result.read_text(encoding="utf-8"))
     assert data == {
         "version": 1,
+        "kind": "weekly",
+        "base": "",
         "slice_index": 4,
         "slice_label": "dates",
         "files": ["crates/fairmark-core/src/dates.rs"],
@@ -627,6 +608,33 @@ def test_summary_writes_the_result_of_a_weekly_slice(tmp_path: Path) -> None:
         },
         "unexplained": [f"{RATES}:11: replace < with <= in f"],
     }
+
+
+def test_summary_writes_the_result_of_a_nightly_run(tmp_path: Path) -> None:
+    """ADR 0021 amendment of 2026-12-21: the nightly run on main records the range it tested."""
+    run = write_run(
+        tmp_path / "s0", [outcome(RATES, 10, "f", "replace + with - in f", "CaughtMutant")]
+    )
+    result = tmp_path / "result.json"
+    args = ["summary", str(run), "--json", str(result), "--kind", "nightly", "--base", "a" * 40]
+    args += ["--slice-label", "nightly", "--commit", "b" * 40, "--slice-files", RATES]
+    assert mt.main(args) == 0
+    data = json.loads(result.read_text(encoding="utf-8"))
+    assert (data["kind"], data["base"], data["commit"]) == ("nightly", "a" * 40, "b" * 40)
+    assert (data["slice_label"], data["files"], data["unexplained"]) == ("nightly", [RATES], [])
+
+
+@pytest.mark.parametrize(("mutants", "shards"), [(18, 1), (288, 16), (289, 8), (608, 16)])
+def test_nightly_plan_uses_the_pull_request_budget(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], mutants: int, shards: int
+) -> None:
+    listed = tmp_path / "all.txt"
+    listed.write_text("".join(name(i) + "\n" for i in range(mutants)), encoding="utf-8")
+    assert mt.main(["plan", "--kind", "nightly", "--list", str(listed)]) == 0
+    assert json.loads(capsys.readouterr().out)["shards"] == shards
+    listed.write_text("".join(name(i) + "\n" for i in range(609)), encoding="utf-8")
+    assert mt.main(["plan", "--kind", "nightly", "--list", str(listed)]) == 1
+    assert "Split the changes" in capsys.readouterr().err
 
 
 def test_summary_json_records_incomplete_coverage(tmp_path: Path) -> None:
@@ -982,3 +990,78 @@ def test_jobs_are_read_from_every_page(tmp_path: Path) -> None:
     assert sorted(mt.shard_jobs(path, 2)) == [0, 1]
     path.write_text(json.dumps(pages[1]), encoding="utf-8")
     assert sorted(mt.shard_jobs(path)) == [1]
+
+
+# ADR 0021, amendment of 2026-12-21: the base of the nightly run of main.
+
+
+def git_repo(tmp_path: Path) -> tuple[Path, list[str]]:
+    """A repository with four commits; the second and the fourth change the core, the third is
+    tagged v0.1.0."""
+    repo = tmp_path / "repo"
+    (repo / "crates/fairmark-core/src").mkdir(parents=True)
+
+    def git(*args: str) -> str:
+        return subprocess.run(
+            ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false",
+             "-c", "tag.gpgsign=false", *args],
+            cwd=repo, capture_output=True, text=True, check=True,
+        ).stdout.strip()  # fmt: skip
+
+    git("init", "-q", "-b", "main")
+    shas = []
+    for i, path in enumerate(["README.md", "crates/fairmark-core/src/a.rs", "README.md",
+                              "crates/fairmark-core/src/a.rs"]):  # fmt: skip
+        (repo / path).write_text(f"{i}\n", encoding="utf-8")
+        git("add", "-A")
+        git("commit", "-q", "-m", f"c{i}")
+        shas.append(git("rev-parse", "HEAD"))
+        if i == 2:
+            git("tag", "v0.1.0")
+    return repo, shas
+
+
+def nightly_base(repo: Path, runs: Path, *extra: str) -> dict[str, str]:
+    out = repo / "out.txt"
+    out.write_text("", encoding="utf-8")
+    args = [
+        "nightly-base",
+        "--runs",
+        str(runs),
+        "--repo-dir",
+        str(repo),
+        "--github-output",
+        str(out),
+    ]
+    assert mt.main([*args, *extra]) == 0
+    return dict(line.split("=", 1) for line in out.read_text(encoding="utf-8").splitlines())
+
+
+def test_nightly_base_is_the_last_clean_run_then_the_tag_then_the_root(tmp_path: Path) -> None:
+    repo, shas = git_repo(tmp_path)
+    runs = tmp_path / "runs.json"
+    runs.write_text(
+        json.dumps({"workflow_runs": [{"head_sha": shas[1], "conclusion": "success"}]}), "utf-8"
+    )
+    assert nightly_base(repo, runs) == {"base": shas[1], "needed": "true"}
+    runs.write_text(json.dumps({"workflow_runs": []}), "utf-8")
+    assert nightly_base(repo, runs) == {"base": shas[2], "needed": "true"}  # the tag
+    assert nightly_base(repo, runs, "--input", "v0.1.0") == {"base": shas[2], "needed": "true"}
+    # No change of the core after the base: the run has nothing to mutate.
+    runs.write_text(
+        json.dumps({"workflow_runs": [{"head_sha": shas[3], "conclusion": "success"}]}), "utf-8"
+    )
+    assert nightly_base(repo, runs) == {"base": shas[3], "needed": "false"}
+    # A run that did not succeed is never a base.
+    runs.write_text(
+        json.dumps({"workflow_runs": [{"head_sha": shas[3], "conclusion": "failure"}]}), "utf-8"
+    )
+    assert nightly_base(repo, runs)["base"] == shas[2]
+
+
+def test_nightly_base_refuses_an_unknown_input(tmp_path: Path) -> None:
+    repo, _ = git_repo(tmp_path)
+    runs = tmp_path / "runs.json"
+    runs.write_text(json.dumps({"workflow_runs": []}), "utf-8")
+    args = ["nightly-base", "--runs", str(runs), "--repo-dir", str(repo), "--input", "nope"]
+    assert mt.main(args) == 1

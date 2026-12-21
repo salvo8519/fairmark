@@ -75,13 +75,40 @@ def job_names(job_id: str, job: dict[str, Any]) -> list[str]:
     matrix = (job.get("strategy") or {}).get("matrix") or {}
     names = []
     for combo in combinations(matrix):
-        names.append(MATRIX_REF.sub(lambda m, c=combo: str(c.get(m.group(1), "")), name))
+
+        def value(m: re.Match[str], c: dict[str, Any] = combo) -> str:
+            return str(c.get(m.group(1), ""))
+
+        names.append(MATRIX_REF.sub(value, name))
     return names
+
+
+# A condition that runs the job on some pull requests (release branches) and skips it on the
+# others. GitHub reports a job skipped by its condition as successful under its name, so a
+# required check with a static name passes on ordinary pull requests and blocks on release
+# pull requests (ADR 0021, amendment of 2026-12-21). A templated name is not expanded when the
+# job is skipped: the required check would wait forever.
+ON_SOME_PULL_REQUESTS = re.compile(r"github\.head_ref")
+
+
+def static_name(job: dict[str, Any]) -> bool:
+    return "${{" not in str(job.get("name", ""))
+
+
+def skipped_on_ordinary_pull_requests(workflow_dir: Path = WORKFLOWS) -> set[str]:
+    """Check names reported as skipped (success) on ordinary pull requests and run on release
+    pull requests."""
+    return {name for name, (_, skipped) in _reported(workflow_dir).items() if skipped}
 
 
 def produced_on_pull_requests(workflow_dir: Path = WORKFLOWS) -> dict[str, str]:
     """Check names reported on every pull request, with the workflow that produces each."""
-    out: dict[str, str] = {}
+    return {name: path for name, (path, _) in _reported(workflow_dir).items()}
+
+
+def _reported(workflow_dir: Path) -> dict[str, tuple[str, bool]]:
+    """name -> (workflow file, skipped on ordinary pull requests)."""
+    out: dict[str, tuple[str, bool]] = {}
     for path in sorted(workflow_dir.glob("*.yml")):
         workflow = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
         on = triggers(workflow)
@@ -94,10 +121,12 @@ def produced_on_pull_requests(workflow_dir: Path = WORKFLOWS) -> dict[str, str]:
         ):
             continue
         for job_id, job in (workflow.get("jobs") or {}).items():
-            if NOT_ON_PR.search(str(job.get("if", ""))):
+            condition = str(job.get("if", ""))
+            skipped = bool(NOT_ON_PR.search(condition))
+            if skipped and not (static_name(job) and ON_SOME_PULL_REQUESTS.search(condition)):
                 continue
             for name in job_names(job_id, job):
-                out[name] = path.name
+                out[name] = (path.name, skipped)
     return out
 
 

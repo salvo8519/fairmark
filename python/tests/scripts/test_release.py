@@ -159,38 +159,168 @@ def checks(sha: str) -> str:
     return f"repos/o/r/commits/{sha}/check-runs?check_name={CHECK}&app_id=15368&per_page=100"
 
 
-def test_every_core_pull_request_merged_after_the_tag_needs_its_mutation_check() -> None:
-    api = RecordedApi(
+# ---- nightly runs on main (ADR 0021, amendment of 2026-12-21)
+
+# A linear history of main: c0 is the tag, c9 the release commit; commits c3, c5 and c8 change
+# the core.
+HISTORY = [f"c{i}" for i in range(10)]
+CORE_COMMITS = {"c3", "c5", "c8"}
+NIGHTLY = (
+    "repos/o/r/actions/workflows/mutants-nightly.yml/runs"
+    "?branch=main&status=completed&per_page=100&page=1"
+)
+
+
+def is_ancestor(a: str, b: str) -> bool:
+    return HISTORY.index(a) <= HISTORY.index(b)
+
+
+def core_changed(a: str, b: str) -> bool:
+    return any(c in CORE_COMMITS for c in HISTORY[HISTORY.index(a) + 1 : HISTORY.index(b) + 1])
+
+
+def nightly_run(run_id: int, created: str, head: str, conclusion: str = "success") -> dict:
+    return {
+        "id": run_id,
+        "created_at": created,
+        "head_sha": head,
+        "conclusion": conclusion,
+        "html_url": f"https://github.com/o/r/actions/runs/{run_id}",
+    }
+
+
+def nightly_result(base: str, head: str, unexplained: list[str] | None = None) -> dict:
+    return result_json("nightly", unexplained or [], kind="nightly", base=base, commit=head)
+
+
+def nightly(
+    runs: list[dict[str, Any]],
+    results: dict[int, dict[str, Any] | None],
+    local: list[dict[str, Any]] | None = None,
+    release_commit: str = "c9",
+) -> Any:
+    answers: dict[str, Any] = {NIGHTLY: {"workflow_runs": runs}}
+    blobs: dict[str, bytes] = {}
+    for run_id, data in results.items():
+        answers[artifacts(run_id)] = artifact(run_id * 10) if data else {"artifacts": []}
+        if data:
+            blobs[zip_path(run_id * 10)] = zipped(data)
+    api = RecordedApi(answers, blobs)
+    return release.nightly_mutation_gaps(
+        api, api.download, "o/r", SINCE, "c0", release_commit, is_ancestor, core_changed,
+        local or [],
+    )  # fmt: skip
+
+
+def test_clean_nightly_runs_cover_every_core_change_since_the_tag() -> None:
+    runs = [
+        nightly_run(2, "2026-12-09T03:17:00Z", "c9"),
+        nightly_run(1, "2026-12-05T03:17:00Z", "c4"),
+    ]
+    report = nightly(runs, {2: nightly_result("c4", "c9"), 1: nightly_result("c0", "c4")})
+    assert (report.runs, report.covered_to, report.problems) == (2, "c9", [])
+
+
+def test_a_core_change_after_the_last_clean_nightly_needs_a_final_run() -> None:
+    runs = [nightly_run(1, "2026-12-05T03:17:00Z", "c4")]
+    report = nightly(runs, {1: nightly_result("c0", "c4")})
+    assert report.covered_to == "c4"
+    assert report.problems == [
+        "core lines changed after c4 (the last commit covered by a clean nightly run) have no "
+        "clean mutation run: Prepare release runs the final run, or run the workflow Mutation "
+        "testing nightly by hand"
+    ]
+    # The final run of Prepare release covers c4..c9.
+    assert (
+        nightly(runs, {1: nightly_result("c0", "c4")}, local=[nightly_result("c4", "c9")]).problems
+        == []
+    )
+    # Without a core change after c4 nothing is missing.
+    assert nightly(runs, {1: nightly_result("c0", "c4")}, release_commit="c4").problems == []
+
+
+def test_a_failed_nightly_must_be_followed_by_a_clean_run_covering_it() -> None:
+    survivor = "crates/fairmark-core/src/a.rs:1: replace + with - in f"
+    failed = nightly_run(2, "2026-12-06T03:17:00Z", "c6", conclusion="failure")
+    first = nightly_run(1, "2026-12-05T03:17:00Z", "c4")
+    report = nightly(
+        [failed, first], {2: nightly_result("c4", "c6", [survivor]), 1: nightly_result("c0", "c4")}
+    )
+    assert report.problems == [
+        "nightly run https://github.com/o/r/actions/runs/2 (2026-12-06) on c6 failed and no later "
+        "clean run covers it: fix the cause, then run the workflow Mutation testing nightly",
+        "core lines changed after c4 (the last commit covered by a clean nightly run) have no "
+        "clean mutation run: Prepare release runs the final run, or run the workflow Mutation "
+        "testing nightly by hand",
+    ]
+    # The next clean run starts again from c4, the head of the last clean run, and covers c6.
+    fixed = nightly_run(3, "2026-12-07T03:17:00Z", "c9")
+    results = {
+        3: nightly_result("c4", "c9"),
+        2: nightly_result("c4", "c6", [survivor]),
+        1: nightly_result("c0", "c4"),
+    }
+    assert nightly([fixed, failed, first], results).problems == []
+    # A later clean run from a newer base does not cover the failed range.
+    late = nightly_run(3, "2026-12-07T03:17:00Z", "c9")
+    results[3] = nightly_result("c6", "c9")
+    assert (
+        "on c6 failed and no later clean run covers it"
+        in nightly([late, failed, first], results).problems[0]
+    )
+
+
+def test_a_clean_run_whose_result_expired_leaves_a_gap() -> None:
+    runs = [
+        nightly_run(2, "2026-12-09T03:17:00Z", "c9"),
+        nightly_run(1, "2026-12-05T03:17:00Z", "c4"),
+    ]
+    report = nightly(runs, {2: None, 1: nightly_result("c0", "c4")})
+    assert report.problems[0] == (
+        "nightly run https://github.com/o/r/actions/runs/2 (2026-12-09): no readable result "
+        "(artifact expired or never written); its range is not counted"
+    )
+    assert report.covered_to == "c4"
+
+
+def test_no_core_change_since_the_tag_needs_no_nightly_run() -> None:
+    report = nightly([], {}, release_commit="c2")
+    assert (report.runs, report.problems) == (0, [])
+
+
+# ---- the full OS matrix on the release commit
+
+CI_RUNS = "repos/o/r/actions/runs?head_sha=c9&event=push&per_page=100"
+
+
+def ci_jobs(run_id: int) -> str:
+    return f"repos/o/r/actions/runs/{run_id}/jobs?per_page=100&page=1"
+
+
+def test_the_release_commit_needs_the_full_os_matrix_green() -> None:
+    names = release.python_matrix_jobs()
+    assert "Python 3.12 · windows-latest" in names and "Python 3.15 · macos-latest" in names
+    jobs = [{"name": n, "conclusion": "success"} for n in names]
+    ok = RecordedApi(
         {
-            PULLS: [
-                pull(10, "2026-12-10T10:00:00Z", "2026-12-10T10:00:00Z", "a" * 40),  # core, green
-                pull(11, "2026-12-09T10:00:00Z", "2026-12-09T10:00:00Z", "b" * 40),  # core, red
-                pull(12, "2026-12-08T10:00:00Z", "2026-12-08T10:00:00Z", "c" * 40),  # docs only
-                pull(13, None, "2026-12-07T10:00:00Z", "d" * 40),  # closed unmerged
-                pull(14, "2026-12-06T10:00:00Z", "2026-12-06T10:00:00Z", "e" * 40),  # core, none
-                # Merged after the tag commit time, but its merge commit is in the tag.
-                pull(15, "2026-12-05T10:00:00Z", "2026-12-05T10:00:00Z", "g" * 40),
-                pull(9, "2026-11-30T10:00:00Z", "2026-11-30T10:00:00Z", "f" * 40),  # before
-            ],
-            files(10): [{"filename": CORE}],
-            files(11): [{"filename": "docs/x.md"}, {"filename": CORE}],
-            files(12): [{"filename": "docs/x.md"}],
-            # A file moved out of the core is a change of the core.
-            files(14): [{"filename": "crates/other.rs", "previous_filename": CORE}],
-            checks("a" * 40): {"check_runs": [{"conclusion": "success"}]},
-            checks("b" * 40): {
-                "check_runs": [{"conclusion": "failure"}, {"conclusion": "cancelled"}]
-            },
-            checks("e" * 40): {"check_runs": []},
+            CI_RUNS: {"workflow_runs": [{"id": 7, "name": "CI", "conclusion": "success"}]},
+            ci_jobs(7): {"jobs": jobs},
         }
     )
-    gaps, checked = release.pr_mutation_gaps(api, "o/r", SINCE, lambda sha: sha == "m15")
-    assert checked == 3
-    assert gaps == [
-        "#11 (bbbbbbb): no successful check (failure, cancelled)",
-        "#14 (eeeeeee): no successful check (none)",
+    assert release.os_matrix_gaps(ok, "o/r", "c9") == []
+    jobs[0] = {"name": names[0], "conclusion": "skipped"}
+    missing = RecordedApi(
+        {
+            CI_RUNS: {"workflow_runs": [{"id": 7, "name": "CI", "conclusion": "success"}]},
+            ci_jobs(7): {"jobs": jobs[:-1]},
+        }
+    )
+    assert release.os_matrix_gaps(missing, "o/r", "c9") == [
+        f"{names[0]}: skipped",
+        f"{names[-1]}: not run",
     ]
-    assert files(9) not in api.calls and files(15) not in api.calls
+    none = RecordedApi({CI_RUNS: {"workflow_runs": []}})
+    assert release.os_matrix_gaps(none, "o/r", "c9") == ["no CI run of a push on c9"]
 
 
 # ---- weekly slices
@@ -452,10 +582,10 @@ def test_every_failure_of_the_mutation_checks_is_recorded_and_the_others_still_r
 
     release.mutation_checks("0.1.0", lambda ok, text: results.append((ok, text)), api=api,
                             download=lambda path: b"", rotation_at=lambda sha: SLICES,
-                            current=SLICES)  # fmt: skip
-    assert [ok for ok, _ in results] == [False, False]
-    assert "could not be checked" in results[0][1] and "TypeError" in results[0][1]
-    assert "could not be checked" in results[1][1]
+                            current=SLICES, release_commit="c9", nightly_local=[])  # fmt: skip
+    assert [ok for ok, _ in results] == [False, False, False]
+    assert all("could not be checked" in text for _, text in results)
+    assert any("TypeError" in text for _, text in results)
 
 
 def test_the_slice_of_a_week_matches_the_rotation_of_mutants_py() -> None:
@@ -471,3 +601,10 @@ def test_the_rotation_of_a_commit_is_read_from_git() -> None:
     want = [s.label for s in mutants.slices_from(tomllib.loads(committed))]
     assert [s.label for s in release.rotation_at_commit("HEAD")] == want
     assert want
+
+
+def test_a_final_result_file_is_read_with_the_same_validation() -> None:
+    raw = json.dumps(nightly_result("c4", "c9")).encode()
+    assert release.read_result(release._zip_bytes(raw))["kind"] == "nightly"
+    with pytest.raises(release.ResultError, match="malformed JSON"):
+        release.read_result(release._zip_bytes(b"{"))

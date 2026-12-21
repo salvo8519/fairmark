@@ -11,12 +11,16 @@ Checks: the version is valid and newer than the last tag; the required milestone
 complete; there are release notes to publish (fragments in changes/); the roadmap, the
 translations and the generated files are current; every version of the schema history is
 unreleased or dated with this release or an earlier one; every available method meets the promotion
-rule and none is available on legacy grounds (ADR 0012); online: main is green, no open pull
-request carries `numerical-change`, the roadmap agrees with GitHub, and mutation testing since the
-last tag is clean (ADR 0021): every pull request merged since the tag that changed the core has a
-successful mutation check on its head commit, and the latest run of every weekly slice since the
-tag is complete with no unexplained missed mutant (results read from the artifact
-`mutants-result`; no run is started). Exit 1 when any check fails.
+rule and none is available on legacy grounds (ADR 0012); online: main is green, the full OS
+matrix of CI (Linux, Windows, macOS) is green on the release commit, no open pull request
+carries `numerical-change`, the roadmap agrees with GitHub, and mutation testing since the last
+tag is clean (ADR 0021, amendment of 2026-12-21): every nightly run since the tag succeeded or
+is followed by a clean run covering it, clean nightly runs (and the final run of Prepare
+release, `--nightly-result`) cover every core line changed since the tag, and the latest run of
+every weekly slice since the tag is complete with no unexplained missed mutant (results read
+from the artifact `mutants-result`). Exit 1 when any check fails.
+
+    python scripts/release.py ready 0.1.0 --nightly-result result.json
 """
 
 from __future__ import annotations
@@ -34,19 +38,18 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote
 
 import _common
 import yaml
 from _common import REPO, ROOT, SEMVER, GhApiError, gh_api, git, load_roadmap, load_script
 from _common import release_key as key
 
-# Mutation testing (ADR 0021 D6).
+# Mutation testing (ADR 0021 D6 and its amendment of 2026-12-21).
 CORE_SRC = "crates/fairmark-core/src/"
-PR_MUTATION_CHECK = "Mutation testing · changed lines of the core / Summary"
-# Check runs created by GitHub Actions only: another app cannot publish a check of that name.
-GITHUB_ACTIONS_APP_ID = 15368
 WEEKLY_WORKFLOW = "mutants.yml"
+NIGHTLY_WORKFLOW = "mutants-nightly.yml"
+CI_WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
+RESULT_KINDS = ("pr", "nightly", "weekly")
 RESULT_ARTIFACT = "mutants-result"
 RESULT_FILE = "result.json"
 RESULT_VERSION = 1  # RESULT_VERSION of scripts/mutants.py
@@ -107,15 +110,6 @@ def tag_time(tag: str) -> datetime:
     return when(git("log", "-1", "--format=%cI", tag, cwd=ROOT).strip())
 
 
-def in_tag(sha: str, tag: str) -> bool:
-    """Whether commit `sha` is in `tag` (an ancestor of it). An unknown commit is not: it is
-    checked rather than skipped."""
-    out = subprocess.run(
-        ["git", "merge-base", "--is-ancestor", sha, tag], cwd=ROOT, capture_output=True
-    )
-    return out.returncode == 0
-
-
 def pages(api: Api, path: str, key_name: str | None = None) -> Iterator[Any]:
     """The items of every page of a list of the REST API, one page at a time."""
     page = 1
@@ -129,49 +123,6 @@ def pages(api: Api, path: str, key_name: str | None = None) -> Iterator[Any]:
         if len(items) < PER_PAGE:
             return
         page += 1
-
-
-def pr_mutation_gaps(
-    api: Api, repo: str, since: datetime, merged_in_tag: Callable[[str], bool]
-) -> tuple[list[str], int]:
-    """Pull requests merged into main after the last tag that changed the core without a
-    successful mutation check on their head commit, and the number of core pull requests checked
-    (ADR 0021 D6, check 1). A gap is a merge that bypassed the required gate.
-
-    A pull request is after the tag when its merge commit is not in the tag; `since`, the commit
-    time of the tag, only ends the listing (sorted by last update, newest first)."""
-    gaps: list[str] = []
-    checked = 0
-    listing = f"repos/{repo}/pulls?state=closed&base=main&sort=updated&direction=desc"
-    name = quote(PR_MUTATION_CHECK, safe="")
-    for pr in pages(api, listing):
-        if when(pr["updated_at"]) <= since:
-            break
-        if not pr.get("merged_at"):
-            continue
-        merge = pr.get("merge_commit_sha")
-        if merge and merged_in_tag(merge):
-            continue
-        number = pr["number"]
-        changed = pages(api, f"repos/{repo}/pulls/{number}/files")
-        if not any(
-            str(f.get(k) or "").startswith(CORE_SRC)
-            for f in changed
-            for k in ("filename", "previous_filename")
-        ):
-            continue
-        checked += 1
-        sha = pr["head"]["sha"]
-        runs = api(
-            f"repos/{repo}/commits/{sha}/check-runs?check_name={name}"
-            f"&app_id={GITHUB_ACTIONS_APP_ID}&per_page={PER_PAGE}"
-        )
-        conclusions = [str(r.get("conclusion")) for r in runs["check_runs"]]
-        if "success" not in conclusions:
-            gaps.append(
-                f"#{number} ({sha[:7]}): no successful check ({', '.join(conclusions) or 'none'})"
-            )
-    return gaps, checked
 
 
 def week_slice(day: datetime, cycle: int) -> int:
@@ -231,6 +182,11 @@ def read_result(blob: bytes) -> dict[str, Any]:
         raise ResultError("slice_label must be a non-empty string")
     if not all(isinstance(x, str) for x in [*data["files"], *data["unexplained"]]):
         raise ResultError("files and unexplained must be lists of strings")
+    # Added for the nightly run: a result without them is a weekly one.
+    data.setdefault("kind", "weekly")
+    data.setdefault("base", "")
+    if data["kind"] not in RESULT_KINDS or not isinstance(data["base"], str):
+        raise ResultError(f"kind must be one of {list(RESULT_KINDS)} and base a string")
     return data
 
 
@@ -380,6 +336,150 @@ def rotation_at_commit(sha: str) -> list[Any]:
     return slices
 
 
+def is_ancestor(a: str, b: str) -> bool:
+    """Whether commit `a` is `b` or an ancestor of it. An unknown commit is not: the range it
+    would close stays uncovered rather than assumed."""
+    out = subprocess.run(
+        ["git", "merge-base", "--is-ancestor", a, b], cwd=ROOT, capture_output=True
+    )
+    return out.returncode == 0
+
+
+def core_changed(a: str, b: str) -> bool:
+    """Whether a file of crates/fairmark-core/src differs between commits `a` and `b`."""
+    out = subprocess.run(
+        ["git", "diff", "--quiet", a, b, "--", CORE_SRC], cwd=ROOT, capture_output=True
+    )
+    if out.returncode not in (0, 1):
+        raise RuntimeError(f"git diff {a} {b}: {out.stderr.decode('utf-8', 'replace').strip()}")
+    return out.returncode == 1
+
+
+@dataclass
+class NightlyReport:
+    """What the nightly check read and found."""
+
+    runs: int = 0
+    covered_to: str = ""
+    failures: list[str] = field(default_factory=list)
+    problems: list[str] = field(default_factory=list)
+
+
+def nightly_mutation_gaps(
+    api: Api,
+    download: Download,
+    repo: str,
+    since: datetime,
+    tag_commit: str,
+    release_commit: str,
+    ancestor: Callable[[str, str], bool],
+    changed: Callable[[str, str], bool],
+    local: list[dict[str, Any]],
+) -> NightlyReport:
+    """The nightly runs of main since the tag (ADR 0021, amendment of 2026-12-21).
+
+    (a) A nightly run that did not succeed is covered by a later clean run whose base is not
+    newer than its base and whose head is not older than its head. (b) Clean runs, taken in
+    order, cover the core from the tag: a run extends the covered range when its base is in the
+    range; every core line changed after the covered range fails the release. `local` holds the
+    results of the final run of Prepare release, counted after the nightly runs."""
+    report = NightlyReport(covered_to=tag_commit)
+    clean_runs: list[tuple[datetime, str, str]] = []  # (created, base, head)
+    failed: list[tuple[dict[str, Any], datetime, str]] = []  # (run, created, base or "")
+    listing = f"repos/{repo}/actions/workflows/{NIGHTLY_WORKFLOW}/runs?branch=main&status=completed"
+    for run in pages(api, listing, "workflow_runs"):  # newest first
+        created = when(run["created_at"])
+        if created <= since:
+            break
+        report.runs += 1
+        where = f"{run['html_url']} ({created.date().isoformat()})"
+        found = api(f"repos/{repo}/actions/runs/{run['id']}/artifacts?name={RESULT_ARTIFACT}")
+        usable = [a for a in found["artifacts"] if not a.get("expired")]
+        data: dict[str, Any] | None = None
+        reason = "artifact expired or never written"
+        if usable:
+            try:
+                data = read_result(
+                    download(f"repos/{repo}/actions/artifacts/{usable[0]['id']}/zip")
+                )
+            except ResultError as err:
+                reason = f"unreadable result: {err}"
+        if run.get("conclusion") == "success" and data is not None and clean(data):
+            clean_runs.append((created, data["base"], data["commit"]))
+        elif run.get("conclusion") == "success":
+            report.problems.append(
+                f"nightly run {where}: no readable result ({reason}); its range is not counted"
+            )
+        else:
+            failed.append((run, created, data["base"] if data else ""))
+    for data in local:
+        if clean(data):
+            clean_runs.append(
+                (datetime.max.replace(tzinfo=since.tzinfo), data["base"], data["commit"])
+            )
+        else:
+            report.problems.append(
+                f"the final mutation run of Prepare release on {data['commit'][:7]} is not clean: "
+                f"{'; '.join(data['unexplained']) or 'coverage incomplete or baseline failed'}"
+            )
+    clean_runs.sort(key=lambda r: r[0])
+    for run, created, base in failed:
+        head = str(run["head_sha"])
+        covered = any(
+            later > created and ancestor(head, c_head) and (not base or ancestor(c_base, base))
+            for later, c_base, c_head in clean_runs
+        )
+        if not covered:
+            report.failures.append(
+                f"nightly run {run['html_url']} ({created.date().isoformat()}) on {head[:7]} "
+                "failed and no later clean run covers it: fix the cause, then "
+                "run the workflow Mutation testing nightly"
+            )
+    for _, base, head in clean_runs:
+        if ancestor(base, report.covered_to) and not ancestor(head, report.covered_to):
+            report.covered_to = head
+    if changed(report.covered_to, release_commit):
+        report.problems.append(
+            f"core lines changed after {report.covered_to[:7]} (the last commit covered by a clean "
+            "nightly run) have no clean mutation run: Prepare release runs the final run, or run "
+            "the workflow Mutation testing nightly by hand"
+        )
+    report.problems[:0] = report.failures
+    return report
+
+
+def python_matrix_jobs() -> list[str]:
+    """The names of the Python test jobs of CI on a push to main: every OS of the matrix
+    (read from ci.yml, the one source)."""
+    checks = load_script("required_checks")
+    workflow = yaml.safe_load(CI_WORKFLOW.read_text(encoding="utf-8"))
+    names = [
+        name
+        for job_id, job in workflow["jobs"].items()
+        for name in checks.job_names(job_id, job)
+        if name.startswith("Python ")
+    ]
+    return sorted(set(names))
+
+
+def os_matrix_gaps(api: Api, repo: str, sha: str) -> list[str]:
+    """Python test jobs of the CI run of a push on `sha` that did not succeed (Linux, Windows and
+    macOS: pull requests run Linux only, ADR 0021 amendment of 2026-12-21)."""
+    found = api(f"repos/{repo}/actions/runs?head_sha={sha}&event=push&per_page={PER_PAGE}")
+    ci = [r for r in found["workflow_runs"] if r.get("name") == "CI"]
+    if not ci:
+        return [f"no CI run of a push on {sha[:7]}"]
+    jobs = {
+        j["name"]: j.get("conclusion")
+        for j in pages(api, f"repos/{repo}/actions/runs/{ci[0]['id']}/jobs", "jobs")
+    }
+    return [
+        f"{name}: {jobs.get(name, 'not run')}"
+        for name in python_matrix_jobs()
+        if jobs.get(name) != "success"
+    ]
+
+
 def mutation_checks(
     last: str | None,
     record: Callable[[bool, str], None],
@@ -388,37 +488,56 @@ def mutation_checks(
     download: Download = gh_download,
     rotation_at: Rotation = rotation_at_commit,
     current: list[Any] | None = None,
+    release_commit: str = "HEAD",
+    nightly_local: list[dict[str, Any]] | None = None,
 ) -> None:
-    """The two online checks of mutation testing since the last tag (ADR 0021 D6). Each records
-    one line; any failure records FAIL with its reason, so the report of every check prints."""
+    """The online checks of mutation testing since the last tag (ADR 0021, amendment of
+    2026-12-21): the nightly runs (failures covered, then the core covered) and the weekly
+    slices. Each records one line; any failure records FAIL with its reason, so the report of
+    every check prints."""
     if last is None:
         record(True, "mutation testing: no earlier tag, no result to read")
         return
     tag = f"v{last}"
     try:
         since = tag_time(tag)
-        gaps, checked = pr_mutation_gaps(api, REPO, since, lambda sha: in_tag(sha, tag))
+        report = nightly_mutation_gaps(
+            api, download, REPO, since, git("rev-list", "-n", "1", tag, cwd=ROOT).strip(),
+            git("rev-parse", release_commit, cwd=ROOT).strip(), is_ancestor, core_changed,
+            nightly_local or [],
+        )  # fmt: skip
         record(
-            not gaps,
-            f"every pull request merged since {tag} that changed the core passed mutation "
-            f"testing ({checked} checked)" + (f": {'; '.join(gaps)}" if gaps else ""),
+            not report.problems,
+            f"nightly mutation runs since {tag}: {report.runs} read, core covered to "
+            f"{report.covered_to[:7]}"
+            + (f": {' | '.join(report.problems)}" if report.problems else ", all clean"),
         )
     except Exception as err:  # recorded as a failing check with its reason
-        record(False, f"merged pull requests could not be checked: {type(err).__name__}: {err}")
+        record(False, f"nightly mutation runs could not be checked: {type(err).__name__}: {err}")
     try:
         since = tag_time(tag)
         slices = current if current is not None else load_script("mutants").load_slices()
-        report = weekly_mutation_gaps(api, download, REPO, since, slices, rotation_at)
-        notes = f"; {'; '.join(report.notes)}" if report.notes else ""
+        weekly = weekly_mutation_gaps(api, download, REPO, since, slices, rotation_at)
+        notes = f"; {'; '.join(weekly.notes)}" if weekly.notes else ""
         record(
-            not report.problems,
-            f"weekly mutation slices since {tag}: {report.runs} runs and {report.slices} "
+            not weekly.problems,
+            f"weekly mutation slices since {tag}: {weekly.runs} runs and {weekly.slices} "
             f"slices read"
-            + (f": {' | '.join(report.problems)}" if report.problems else ", all clean")
+            + (f": {' | '.join(weekly.problems)}" if weekly.problems else ", all clean")
             + notes,
         )
     except Exception as err:  # recorded as a failing check with its reason
         record(False, f"weekly mutation slices could not be checked: {type(err).__name__}: {err}")
+    try:
+        sha = git("rev-parse", release_commit, cwd=ROOT).strip()
+        gaps = os_matrix_gaps(api, REPO, sha)
+        record(
+            not gaps,
+            f"full OS matrix of CI green on the release commit {sha[:7]}"
+            + (f": {'; '.join(gaps)}" if gaps else ""),
+        )
+    except Exception as err:  # recorded as a failing check with its reason
+        record(False, f"the OS matrix could not be checked: {type(err).__name__}: {err}")
 
 
 def catalogue_entries() -> list[dict[str, str]]:
@@ -429,7 +548,7 @@ def catalogue_entries() -> list[dict[str, str]]:
     return entries
 
 
-def ready(version: str, offline: bool) -> int:
+def ready(version: str, offline: bool, nightly_local: list[dict[str, Any]] | None = None) -> int:
     results: list[tuple[bool, str]] = []
 
     def record(ok: bool, text: str) -> None:
@@ -530,7 +649,7 @@ def ready(version: str, offline: bool) -> int:
             record(ok, "roadmap agrees with GitHub" + ("" if ok else f": {last_line}"))
         except GhApiError as err:
             record(False, f"online checks failed: {err}")
-        mutation_checks(last, record)
+        mutation_checks(last, record, nightly_local=nightly_local)
 
     for ok, text in results:
         print(f"{'OK  ' if ok else 'FAIL'}  {text}")
@@ -545,8 +664,31 @@ def main() -> None:
     r = sub.add_parser("ready")
     r.add_argument("version")
     r.add_argument("--offline", action="store_true")
+    r.add_argument(
+        "--nightly-result",
+        action="append",
+        default=[],
+        type=Path,
+        help="result.json of a final mutation run of the core (Prepare release), counted as a "
+        "nightly run after the others",
+    )
     args = parser.parse_args()
-    sys.exit(ready(args.version, args.offline))
+    local = []
+    for path in args.nightly_result:
+        try:
+            local.append(read_result(_zip_bytes(path.read_bytes())))
+        except (OSError, ResultError) as err:
+            print(f"FAIL  {path}: {err}")
+            sys.exit(1)
+    sys.exit(ready(args.version, args.offline, local))
+
+
+def _zip_bytes(raw: bytes) -> bytes:
+    """A result file as the archive `read_result` reads, so one validation serves both."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr(RESULT_FILE, raw)
+    return buf.getvalue()
 
 
 if __name__ == "__main__":

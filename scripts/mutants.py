@@ -23,10 +23,14 @@ run or shard. This script reads their `outcomes.json` files and:
         --require-cargo-mutants (CI)
     python scripts/mutants.py slice [--date YYYY-MM-DD | --index N]
         the slice of the weekly rotation for a date (default today, UTC) or by index
-    python scripts/mutants.py plan --kind pr|weekly --list FILE [--part K/M]
+    python scripts/mutants.py plan --kind pr|nightly|weekly --list FILE [--part K/M]
         the shards of a run: their number from the mutants listed in FILE (`cargo mutants
         --list`) and the time budget, and the `--shard` argument of each; a pull request takes
         `long_run_minutes` shards when `run_minutes` shards would exceed `max_shards`
+    python scripts/mutants.py nightly-base --runs FILE [--input REF]
+        the commit the nightly run of main compares with: REF when given, otherwise the head of
+        the last successful nightly run (FILE: runs of the workflow, GitHub REST API), otherwise
+        the last release tag, otherwise the first commit; and whether the core changed since
     python scripts/mutants.py coverage EXPECTED DIR --exit-status N --run-minutes M
         one shard: exit 1 with "mutation coverage incomplete" and the untested mutants when DIR
         has no outcome for a mutant listed in EXPECTED
@@ -356,6 +360,8 @@ def write_result(
     counts = Counter(m.outcome for m in mutants)
     data = {
         "version": RESULT_VERSION,
+        "kind": args.kind,
+        "base": args.base,
         "slice_index": args.slice_index,
         "slice_label": args.slice_label,
         "files": list(args.slice_files or []),
@@ -828,8 +834,13 @@ def listed_names(path: Path) -> list[str]:
     return [line for line in text.splitlines() if line.strip()]
 
 
+# The budget of each kind of run: the nightly run of main has the budget of a pull request
+# (ADR 0021, amendment of 2026-12-21).
+BUDGET_OF_KIND = {"pr": "pr", "nightly": "pr", "weekly": "weekly"}
+
+
 def plan(args: argparse.Namespace) -> int:
-    budget = load_budget(args.kind)
+    budget = load_budget(BUDGET_OF_KIND[args.kind])
     n = len(listed_names(Path(args.list)))
     chosen = shard_plan(n, budget)
     if chosen is None:
@@ -843,9 +854,13 @@ def plan(args: argparse.Namespace) -> int:
             f"({widest.run_minutes} minutes each), more than the {budget.max_shards} of the "
             f"{args.kind} budget ({per * budget.max_shards} mutants, tests/mutants/budget.toml). "
             + (
-                "Split the pull request."
-                if args.kind == "pr"
-                else "Split this slice of the weekly rotation in tests/mutants/budget.toml."
+                {
+                    "pr": "Split the pull request.",
+                    "nightly": "Split the changes: run the workflow Mutation testing nightly by "
+                    "hand with an intermediate base.",
+                    "weekly": "Split this slice of the weekly rotation in "
+                    "tests/mutants/budget.toml.",
+                }[args.kind]
             ),
             file=sys.stderr,
         )
@@ -1028,6 +1043,43 @@ def completeness(args: argparse.Namespace) -> int:
     return 1 if sections else 0
 
 
+def _git(repo: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", *args], cwd=repo, capture_output=True, text=True, check=True, encoding="utf-8"
+    ).stdout.strip()
+
+
+def nightly_base(args: argparse.Namespace) -> int:
+    """The base of the nightly run of main (ADR 0021, amendment of 2026-12-21). Every successful
+    nightly run is clean (its summary fails on a missed mutant or an incomplete run), so the
+    next one starts at its head and the clean runs cover main without a gap."""
+    repo = Path(args.repo_dir)
+    try:
+        if args.input:
+            base = _git(repo, "rev-parse", "--verify", f"{args.input}^{{commit}}")
+        else:
+            data = json.loads(Path(args.runs).read_text(encoding="utf-8"))
+            clean = [r for r in data.get("workflow_runs", []) if r.get("conclusion") == "success"]
+            if clean:
+                base = _git(repo, "rev-parse", "--verify", f"{clean[0]['head_sha']}^{{commit}}")
+            else:
+                try:
+                    tag = _git(repo, "describe", "--tags", "--abbrev=0", "--match", "v*")
+                    base = _git(repo, "rev-list", "-n", "1", tag)
+                except subprocess.CalledProcessError:
+                    base = _git(repo, "rev-list", "--max-parents=0", "HEAD").splitlines()[0]
+    except subprocess.CalledProcessError as err:
+        print(f"No base for the nightly run: {err.stderr.strip()}", file=sys.stderr)
+        return 1
+    changed = subprocess.run(
+        ["git", "diff", "--quiet", base, "HEAD", "--", CORE_SRC], cwd=repo, capture_output=True
+    ).returncode
+    values = {"base": base, "needed": "true" if changed else "false"}
+    print(json.dumps(values))
+    github_output(args.github_output, values)
+    return 0
+
+
 def check_exclusions(_: argparse.Namespace) -> int:
     entries, problems = load_exclusions()
     if problems:
@@ -1060,6 +1112,10 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--json", help="also write the result of the run to this file (ADR 0021)")
     s.add_argument("--slice-index", type=int, help="--json: the index of the weekly slice")
     s.add_argument("--slice-label", default="", help="--json: the label of the weekly slice")
+    s.add_argument(
+        "--kind", choices=("pr", "nightly", "weekly"), default="weekly", help="--json: the run"
+    )
+    s.add_argument("--base", default="", help="--json, kind nightly: the commit compared with")
     s.add_argument("--slice-files", nargs="*", help="--json: the source files of the slice")
     s.add_argument("--commit", default="", help="--json: the commit tested")
     s.add_argument(
@@ -1086,12 +1142,19 @@ def main(argv: list[str] | None = None) -> int:
     sl.add_argument("--part-file", help="write the --shard argument of the part (or nothing)")
     sl.set_defaults(func=slice_command)
     pl = sub.add_parser("plan", help="the shards of a run within its time budget")
-    pl.add_argument("--kind", choices=("pr", "weekly"), required=True)
+    pl.add_argument("--kind", choices=("pr", "nightly", "weekly"), required=True)
     pl.add_argument("--list", required=True, help="output of `cargo mutants --list`")
     pl.add_argument("--part", help="k/m: the part of the list a weekly slice tests")
     pl.add_argument("--github-output", help="also append the values to this file")
     pl.add_argument("--shards-file", help="write one line per shard: index and --shard argument")
     pl.set_defaults(func=plan)
+    nb = sub.add_parser("nightly-base", help="the commit the nightly run of main compares with")
+    nb.add_argument("--runs", required=True, help="successful runs of the nightly workflow")
+    nb.add_argument("--input", default="", help="a commit or tag given by hand")
+    nb.add_argument("--repo-dir", default=str(ROOT), help="the repository (default: this one)")
+    nb.add_argument("--github-output", help="also append the values to this file")
+    nb.set_defaults(func=nightly_base)
+
     fj = sub.add_parser("failed-jobs", help="ids of the shard jobs of a run that did not succeed")
     fj.add_argument("jobs", help="the jobs of the run (GitHub REST API)")
     fj.set_defaults(func=failed_jobs)

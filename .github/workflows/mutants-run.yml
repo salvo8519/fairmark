@@ -1,8 +1,10 @@
 name: Mutation testing run
 
 # One cargo-mutants run of fairmark-core within the time budget of tests/mutants/budget.toml
-# (issue #368), called by ci.yml (kind pr: the lines a pull request changes) and mutants.yml
-# (kind weekly: the slice of the week).
+# (issue #368), called by ci.yml (kind pr: the lines a pull request changes, advisory),
+# mutants-nightly.yml and prepare-release.yml (kind nightly: the lines of the core changed on
+# main since a base commit, with the budget of a pull request) and mutants.yml (kind weekly: the
+# slice of the week). ADR 0021 and its amendment of 2026-12-21.
 #
 # 1. Plan: list the mutants (`cargo mutants --list`) and split them into as many shards as
 #    the budget needs; the list of each shard is kept in the plan artifact. A pull request
@@ -20,11 +22,11 @@ on:
   workflow_call:
     inputs:
       kind:
-        description: "pr (changed lines of a pull request) or weekly (one slice of the core)"
+        description: "pr (changed lines of a pull request), nightly (lines changed since base-ref) or weekly (one slice)"
         type: string
         required: true
       base-ref:
-        description: "kind pr: the branch the pull request merges into"
+        description: "kind pr: the branch the pull request merges into; kind nightly: the base commit"
         type: string
         default: ""
       slice:
@@ -75,12 +77,26 @@ jobs:
             echo "title=Mutation testing of the changed lines" >> "$GITHUB_OUTPUT"
             if [ -s plan/core.diff ]; then echo "list=true" >> "$GITHUB_OUTPUT"
             else echo "No change in crates/fairmark-core/src: nothing to mutate."; fi
+          elif [ "$KIND" = nightly ]; then
+            # Every line of the core changed on main since the base commit (the head of the
+            # last clean nightly run, or the last release tag).
+            git diff "$BASE_REF" HEAD -- crates/fairmark-core/src > plan/core.diff
+            printf '%s\n' --in-diff plan/core.diff > plan/select.args
+            : > plan/part
+            files=$(git diff --name-only "$BASE_REF" HEAD -- crates/fairmark-core/src | tr '\n' ' ')
+            {
+              echo "title=Mutation testing of the lines changed on main since ${BASE_REF:0:7}"
+              echo "label=nightly"
+              echo "files=$files"
+            } >> "$GITHUB_OUTPUT"
+            if [ -s plan/core.diff ]; then echo "list=true" >> "$GITHUB_OUTPUT"
+            else echo "No change in crates/fairmark-core/src since ${BASE_REF:0:7}: nothing to mutate."; fi
           elif [ "$KIND" = weekly ]; then
             python3 scripts/mutants.py slice ${SLICE:+--index "$SLICE"} \
               --args-file plan/select.args --part-file plan/part --github-output "$GITHUB_OUTPUT"
             echo "list=true" >> "$GITHUB_OUTPUT"
           else
-            echo "Unknown kind $KIND (pr or weekly)." >&2
+            echo "Unknown kind $KIND (pr, nightly or weekly)." >&2
             exit 1
           fi
       - if: steps.select.outputs.list == 'true'
@@ -286,6 +302,7 @@ jobs:
         if: always() && needs.plan.result == 'success'
         env:
           KIND: ${{ inputs.kind }}
+          BASE_REF: ${{ inputs.base-ref }}
           TITLE: ${{ needs.plan.outputs.title }}
           STALE_IN: ${{ needs.plan.outputs.stale-in }}
           SLICE_INDEX: ${{ needs.plan.outputs.slice-index }}
@@ -301,9 +318,10 @@ jobs:
           mkdir -p shards
           dirs=$(find shards -name outcomes.json -printf '%h\n' | sort)
           args=(--allow-empty --title "$TITLE")
-          # Pull requests: missed mutants not recorded as equivalent fail the check. The
-          # weekly run reports them for triage.
-          if [ "$KIND" = pr ]; then args+=(--gate); fi
+          # Pull requests (an advisory check) and the nightly run: missed mutants not recorded as
+          # equivalent fail the run, so a successful nightly run is a clean one and the next
+          # starts at its head. The weekly run reports them for triage.
+          if [ "$KIND" = pr ] || [ "$KIND" = nightly ]; then args+=(--gate); fi
           # shellcheck disable=SC2206
           if [ -n "$STALE_IN" ]; then args+=(--stale-in $STALE_IN); fi
           # The result of the run, read by scripts/release.py ready (weekly slices).
@@ -311,18 +329,20 @@ jobs:
           # skipped because an earlier step failed is not.
           coverage=incomplete
           if [ "$COMPLETENESS" = success ] || [ "$SHARDS" = 0 ]; then coverage=complete; fi
-          args+=(--json result.json --commit "$COMMIT" --coverage "$coverage")
-          if [ -n "$SLICE_INDEX" ]; then
-            args+=(--slice-index "$SLICE_INDEX" --slice-label "$SLICE_LABEL")
+          args+=(--json result.json --kind "$KIND" --commit "$COMMIT" --coverage "$coverage")
+          if [ "$KIND" = nightly ]; then args+=(--base "$BASE_REF"); fi
+          if [ -n "$SLICE_LABEL" ]; then
+            args+=(--slice-label "$SLICE_LABEL")
+            if [ -n "$SLICE_INDEX" ]; then args+=(--slice-index "$SLICE_INDEX"); fi
             # shellcheck disable=SC2206
             args+=(--slice-files $SLICE_FILES)
           fi
           # shellcheck disable=SC2086
           python3 scripts/mutants.py summary ${dirs:-shards} "${args[@]}" \
             | tee -a "$GITHUB_STEP_SUMMARY"
-      # Weekly slices only: `scripts/release.py ready` reads the latest result of every slice
-      # since the last tag (ADR 0021 D6). 90 days, the longest retention of a public repository.
-      - if: always() && inputs.kind == 'weekly' && needs.plan.result == 'success'
+      # Weekly slices and nightly runs: `scripts/release.py ready` reads their results since the
+      # last tag (ADR 0021). 90 days, the longest retention of a public repository.
+      - if: always() && inputs.kind != 'pr' && needs.plan.result == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: mutants-result

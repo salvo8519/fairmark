@@ -475,3 +475,19 @@ def test_a_long_survivors_body_is_cut_inside_each_section_never_at_its_markers()
     # The sections still parse: a clean run of one slice removes only its own section.
     assert survivors(gh, slice_result("slice1", 1, []), 20) == "updated #1"
     assert re.findall(r"<!-- slice: (.+?) -->", gh.issues[1]["body"]) == ["slice0", "slice2"]
+
+
+def test_the_nightly_run_keeps_one_section_replaced_by_each_run() -> None:
+    """ADR 0021, amendment of 2026-12-21: the nightly run of main reports its survivors in the
+    same issue, in one section that each nightly run replaces and a clean one removes."""
+    gh = FakeGh()
+    a = "crates/fairmark-core/src/dates.rs:10: replace < with <= in f"
+    result = slice_result("nightly", None, [a])
+    result.update(kind="nightly", base="b" * 40)
+    assert survivors(gh, result, 1) == "opened #1"
+    body = gh.issues[1]["body"]
+    assert "### Nightly run of main (since bbbbbbb)" in body and a in body
+    assert "nightly" in body.split("<!--", 2)[1]  # the introduction names the nightly run
+    clean = slice_result("nightly", None, [])
+    clean.update(kind="nightly", base="b" * 40)
+    assert survivors(gh, clean, 2) == "closed #1"

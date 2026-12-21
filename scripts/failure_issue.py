@@ -223,13 +223,14 @@ SECTION = re.compile(r"<!-- slice: (.+?) -->\n(.*?)<!-- end slice -->\n?", re.DO
 def survivors_body(sections: dict[str, str]) -> str:
     lines = [
         marker(SURVIVORS_KEY),
-        "Weekly slices of mutation testing on `main` whose latest run left missed mutants not "
-        "recorded as equivalent, or did not test every mutant (ADR 0021). Fix each in a pull "
-        "request: a test that kills the mutant, with an expected value from an independent "
-        "source, or one entry in `tests/mutants/equivalent.toml` approved by the maintainer. "
-        "Then re-run the slice (workflow *Mutation testing*, input `slice`): a clean run removes "
-        "its section, and the issue closes when no section is left. A release is blocked while "
-        "a slice run since the last tag is not clean (`scripts/release.py ready`).",
+        "Mutation testing on `main` whose latest run left missed mutants not recorded as "
+        "equivalent, or did not test every mutant: the nightly run of the lines changed on "
+        "`main` and the weekly slices (ADR 0021). Fix each at once, in the next change: a test "
+        "that kills the mutant, with an expected value from an independent source, or one "
+        "entry in `tests/mutants/equivalent.toml` approved by the maintainer. A clean run "
+        "removes its section (the next nightly run, or a re-run of the slice: workflow "
+        "*Mutation testing*, input `slice`), and the issue closes when no section is left. A "
+        "release is blocked until then (`scripts/release.py ready`).",
         "",
     ]
     head = "\n".join(lines) + "\n"
@@ -265,7 +266,11 @@ def survivors(gh: Gh, *, repo: str, label: str, result: dict[str, Any], run_url:
     complete = bool(result.get("coverage_complete")) and bool(result.get("baseline_ok", True))
     if found or not complete:
         lines = [
-            f"### {name} (slice {index})",
+            (
+                f"### Nightly run of main (since {str(result.get('base') or '')[:7]})"
+                if result.get("kind") == "nightly"
+                else f"### {name} (slice {index})"
+            ),
             "",
             f"Run: {run_url} on `{str(result.get('commit') or '')[:7]}`.",
         ]

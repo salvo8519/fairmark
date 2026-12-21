@@ -3,6 +3,10 @@
 # scripts/required_checks.py check: every name is produced by a job that runs on pull requests.
 # scripts/required_checks.py remote: this list equals the checks required by the ruleset.
 # When you rename a job, change this list and the ruleset in the same pull request.
+# The Windows jobs have static names and are skipped on ordinary pull requests: GitHub reports a
+# job skipped by its condition as successful, so they block only release pull requests (ADR 0021,
+# amendment of 2026-12-21). "Mutation testing · gate" no longer waits for the advisory mutation
+# run: it fails on a draft and passes on a ready pull request.
 Rust · fmt, clippy, tests, golden
 Rust · MSRV 1.88
 Python 3.12 · ubuntu-latest

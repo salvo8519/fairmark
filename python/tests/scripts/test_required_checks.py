@@ -73,6 +73,42 @@ def test_jobs_that_never_run_on_pull_requests_do_not_count(tmp_path: Path) -> No
     assert "Build docs" not in produced  # path filter: skipped on some pull requests
 
 
+RELEASE_ONLY = """
+name: CI
+on:
+  pull_request:
+jobs:
+  windows:
+    name: Python 3.12 · windows-latest
+    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'release/')
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [windows-latest]
+    steps: [{run: "true"}]
+  templated:
+    name: Python ${{ matrix.python }} · macos-latest
+    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'release/')
+    runs-on: macos-latest
+    strategy:
+      matrix:
+        python: ["3.12"]
+    steps: [{run: "true"}]
+"""
+
+
+def test_a_static_job_that_runs_only_on_release_pull_requests_still_reports(
+    tmp_path: Path,
+) -> None:
+    """ADR 0021, amendment of 2026-12-21: a job skipped by its condition reports success under
+    its name, so a static name skipped on ordinary pull requests and run on release pull
+    requests can stay required. A templated name is never expanded when skipped: it cannot."""
+    (tmp_path / "ci.yml").write_text(RELEASE_ONLY, encoding="utf-8")
+    produced = rc.produced_on_pull_requests(tmp_path)
+    assert produced == {"Python 3.12 · windows-latest": "ci.yml"}
+    assert rc.skipped_on_ordinary_pull_requests(tmp_path) == {"Python 3.12 · windows-latest"}
+
+
 def test_a_renamed_job_is_reported(tmp_path: Path) -> None:
     produced = rc.produced_on_pull_requests(workflows(tmp_path))
     problems = rc.check(["Rust · MSRV 1.86", "Python 3.15 · ubuntu-latest"], produced)

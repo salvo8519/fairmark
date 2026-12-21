@@ -23,9 +23,52 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # The final mutation run (ADR 0021, amendment of 2026-12-21): when a line of the core changed
+  # on main after the head of the last successful nightly run, the lines changed since then are
+  # tested now, with the plan of the nightly run, before the readiness check reads the result.
+  final-mutation-base:
+    name: Final mutation run · base
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read  # the last successful nightly run
+    outputs:
+      base: ${{ steps.base.outputs.base }}
+      needed: ${{ steps.base.outputs.needed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: base
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh api "repos/$REPO/actions/workflows/mutants-nightly.yml/runs?branch=main&status=success&per_page=1" \
+            > runs.json
+          python3 scripts/mutants.py nightly-base --runs runs.json --github-output "$GITHUB_OUTPUT"
+
+  final-mutation:
+    name: Final mutation run
+    needs: final-mutation-base
+    if: needs.final-mutation-base.outputs.needed == 'true'
+    # The pinned actionlint (1.7.12) rejects the self-repository form $/ that zizmor suggests.
+    uses: ./.github/workflows/mutants-run.yml  # zizmor: ignore[self-repository]
+    permissions:
+      contents: read
+      actions: read
+    with:
+      kind: nightly
+      base-ref: ${{ needs.final-mutation-base.outputs.base }}
+
   prepare:
     name: Readiness check and release pull request
-    if: github.ref == 'refs/heads/main'
+    needs: [final-mutation-base, final-mutation]
+    # Runs after the final mutation run whatever its result: release.py ready reports it.
+    if: "!cancelled() && github.ref == 'refs/heads/main' && needs.final-mutation-base.result == 'success'"
     runs-on: ubuntu-latest
     # The App key is a secret of this environment, limited to deployments from main.
     environment: fairmark-app
@@ -33,7 +76,6 @@ jobs:
       contents: write        # push the release/v<version> branch
       pull-requests: write   # open the release pull request
       actions: read          # release.py ready reads the CI runs of main and the mutation results
-      checks: read           # release.py ready reads the mutation checks of merged pull requests
       issues: read           # release.py ready compares the roadmap with the issues
     env:
       VERSION: ${{ inputs.version }}
@@ -62,12 +104,23 @@ jobs:
             echo "::error::issue must be a number"
             exit 1
           fi
+      # The result of the final mutation run, when it ran; absent otherwise.
+      - id: final
+        if: needs.final-mutation.result != 'skipped'
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: mutants-result
+          path: ${{ runner.temp }}/final-mutation
       - name: Release readiness (release.py ready)
         env:
           GH_TOKEN: ${{ github.token }}
+          FINAL: ${{ runner.temp }}/final-mutation/result.json
         run: |
           set -o pipefail
-          uv run python scripts/release.py ready "$VERSION" | tee "$RUNNER_TEMP/ready.txt"
+          args=()
+          if [ -f "$FINAL" ]; then args+=(--nightly-result "$FINAL"); fi
+          uv run python scripts/release.py ready "$VERSION" "${args[@]}" | tee "$RUNNER_TEMP/ready.txt"
       - name: Readiness report in the job summary
         if: always()
         run: |
