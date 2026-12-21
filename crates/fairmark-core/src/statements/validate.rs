@@ -16,25 +16,15 @@ use super::input::{
 use crate::dates::{days_in_month, Date};
 use crate::error::{FairmarkError, Found, Reason, Reconciliation, Result};
 
-fn invalid(message: String) -> FairmarkError {
-    FairmarkError::InvalidInput(message)
-}
-
 /// Every check of this module, in a fixed order: every refusal is collected (ADR 0014 G5), and
 /// the first is the one a single refusal would be.
 pub(crate) fn validate(input: &ReorganiseInput) -> Result<()> {
     let mut f = Found::new();
-    if input.years.is_empty() {
-        return Err(
-            invalid("`/years` is empty: give at least one financial year".into())
-                .at("/years", Reason::Length)
-                .fix("give at least one financial year"),
-        );
-    }
+    crate::input_checks::check_not_empty(input.years.is_empty(), "/years", "financial year")?;
     for (i, y) in input.years.iter().enumerate() {
         if y.statutory.is_some() && y.reclassified.is_some() {
             f.push(
-                invalid(format!(
+                FairmarkError::invalid(format!(
                     "`/years/{i}` has both `statutory` and `reclassified`: give one form per \
                      year; to compare the two forms of the same year, make two calls"
                 ))
@@ -80,7 +70,7 @@ pub(crate) fn validate(input: &ReorganiseInput) -> Result<()> {
             }
             if y.treatment_overrides.is_some() {
                 f.push(
-                    invalid(format!(
+                    FairmarkError::invalid(format!(
                         "`/years/{i}/treatment_overrides` is given for a reclassified entry: \
                          treatments apply to statutory entries only (R5); give the totals \
                          already reclassified, or remove the overrides"
@@ -108,7 +98,7 @@ pub(crate) fn validate(input: &ReorganiseInput) -> Result<()> {
                         && p.destination == ShareholderLoansDestination::QuasiEquity
                     {
                         f.push(
-                            invalid(format!(
+                            FairmarkError::invalid(format!(
                                 "`{pp}/beyond_one_year` is given for a `quasi_equity` part: a \
                                  quasi-equity part is not in the net financial position and has \
                                  no maturity there; remove the field, or give the part the \
@@ -154,7 +144,7 @@ fn placements(input: &ReorganiseInput, f: &mut Found) {
         for (key, _) in given.iter().filter(|(_, g)| *g) {
             let at = format!("/esma_placements/{key}");
             f.push(
-                invalid(format!(
+                FairmarkError::invalid(format!(
                     "`{at}` is given without the ESMA view: a placement in the ESMA table is used \
                      only by that view (R30); add `esma` to `net_financial_position_views`, or \
                      remove the placement"
@@ -168,7 +158,7 @@ fn placements(input: &ReorganiseInput, f: &mut Found) {
         for (k, _) in current_tax_instalments(input) {
             let at = "/esma_placements/tax_instalments".to_owned();
             f.push(
-                invalid(format!(
+                FairmarkError::invalid(format!(
                     "`{at}` is `non_current_trade_and_other_payables`, but `/adjustments/{k}` is \
                      due within one year: line K of the ESMA table holds non-current amounts \
                      only (ESMA32-382-1138, paragraph 183); place tax instalments in \
@@ -202,7 +192,7 @@ fn views(input: &ReorganiseInput, f: &mut Found) {
         if let Some(first) = views[..j].iter().position(|v| v == view) {
             let at = format!("/net_financial_position_views/{j}");
             f.push(
-                invalid(format!(
+                FairmarkError::invalid(format!(
                     "`{at}` repeats `/net_financial_position_views/{first}`: each view of the net \
                      financial position is requested once (R29); remove the repeated view"
                 ))
@@ -232,7 +222,7 @@ fn dates(input: &ReorganiseInput, f: &mut Found) -> bool {
     if n > 1 && !undated.is_empty() {
         for i in undated {
             f.push(
-                invalid(format!(
+                FairmarkError::invalid(format!(
                     "`/years/{i}/date` is missing: with more than one year, every year gives \
                      its closing date, by which the years are ordered (R19); give the closing \
                      date of every year"
@@ -267,7 +257,7 @@ fn dates(input: &ReorganiseInput, f: &mut Found) -> bool {
             )
         };
         f.push(
-            invalid(format!(
+            FairmarkError::invalid(format!(
                 "`/years/{j}/date` is {b} and `/years/{i}/date` is {a}: {problem}; consecutive \
                  years are one financial year apart (same month and day one calendar year \
                  later, or both the last day of their month) (R20)"
@@ -297,7 +287,7 @@ fn adjustment_dates(input: &ReorganiseInput, f: &mut Found) {
         let at = format!("/adjustments/{k}/date");
         match adj.date() {
             None if !dates.is_empty() => f.push(
-                invalid(format!(
+                FairmarkError::invalid(format!(
                     "`{at}` is missing: the entry names its year by the year's closing date \
                      (R22); give one of the dates of `years`"
                 ))
@@ -307,7 +297,7 @@ fn adjustment_dates(input: &ReorganiseInput, f: &mut Found) {
                 .reads(year_dates.clone()),
             ),
             Some(d) if dates.is_empty() => f.push(
-                invalid(format!(
+                FairmarkError::invalid(format!(
                     "`{at}` is {d}, but the single year has no date: an entry names its year \
                      by the year's closing date (R22); give the date in `/years/0/date`, or \
                      remove it from the entry"
@@ -317,7 +307,7 @@ fn adjustment_dates(input: &ReorganiseInput, f: &mut Found) {
                 .fix("give the year's date in `/years/0/date`, or remove the entry's date"),
             ),
             Some(d) if !dates.contains(&d) => f.push(
-                invalid(format!(
+                FairmarkError::invalid(format!(
                     "`{at}` is {d}, which is the date of no year: an entry names its year by \
                      the year's closing date (R22); give one of the dates of `years`"
                 ))
@@ -333,7 +323,7 @@ fn adjustment_dates(input: &ReorganiseInput, f: &mut Found) {
         }) {
             let when = adj.date().map_or("the year".to_owned(), |d| d.to_string());
             f.push(
-                invalid(format!(
+                FairmarkError::invalid(format!(
                     "`/adjustments/{k}` repeats `/adjustments/{first}`: the same kind `{}`, \
                      label '{}' and date ({when}); give one entry per adjustment and year, or \
                      another label to a different adjustment (R22)",
@@ -369,7 +359,7 @@ const SIGN_FIX: &str = "amounts are entered as presented in the statutory layout
 fn unsigned(at: &str, value: Option<Decimal>, f: &mut Found) {
     if let Some(v) = value.filter(|v| v.is_sign_negative() && !v.is_zero()) {
         f.push(
-            invalid(format!("`{at}` is {v}: {SIGN_FIX}", v = text(v)))
+            FairmarkError::invalid(format!("`{at}` is {v}: {SIGN_FIX}", v = text(v)))
                 .at(at, Reason::Sign)
                 .expected(["zero or more"])
                 .fix("give the amount without sign"),
@@ -380,7 +370,7 @@ fn unsigned(at: &str, value: Option<Decimal>, f: &mut Found) {
 fn not_blank(at: &str, text: &str, fix: &str, f: &mut Found) {
     if text.trim().is_empty() {
         f.push(
-            invalid(format!("`{at}` is blank: {fix}"))
+            FairmarkError::invalid(format!("`{at}` is blank: {fix}"))
                 .at(at, Reason::Blank)
                 .fix(fix),
         );
@@ -476,7 +466,7 @@ fn statutory_balance_sheet(bs: &StatutoryBalanceSheet, at: &str, f: &mut Found) 
             if v.is_sign_positive() && !v.is_zero() {
                 let at = p("equity/negative_reserve_for_own_shares");
                 f.push(
-                    invalid(format!(
+                    FairmarkError::invalid(format!(
                         "`{at}` is {v}: the negative reserve for own shares (A.X) is zero or \
                          negative, as presented in the statutory layout (R3); give it with its \
                          minus sign",
@@ -646,7 +636,7 @@ fn reclassified_balance_sheet(bs: &ReclassifiedBalanceSheet, at: &str, f: &mut F
         match (&c.basis_note, c.measurement_basis) {
             (Some(n), _) if n.trim().is_empty() => {
                 f.push(
-                    invalid(format!(
+                    FairmarkError::invalid(format!(
                         "`{item}/basis_note` is blank: write the note or remove the field"
                     ))
                     .at(format!("{item}/basis_note"), Reason::Blank)
@@ -655,7 +645,7 @@ fn reclassified_balance_sheet(bs: &ReclassifiedBalanceSheet, at: &str, f: &mut F
             }
             (None, crate::dcf::MeasurementBasis::Other) => {
                 f.push(
-                    invalid(format!(
+                    FairmarkError::invalid(format!(
                         "`{item}/basis_note` is missing: with `measurement_basis` `other`, \
                          describe how the amount was measured in `basis_note`"
                     ))
@@ -765,7 +755,7 @@ fn adjustment(input: &ReorganiseInput, k: usize, adj: &Adjustment, f: &mut Found
     for (i, year) in input.years.iter().enumerate() {
         if year.reclassified.is_some() && year.date == adj.date() {
             f.push(
-                invalid(format!(
+                FairmarkError::invalid(format!(
                     "`{at}` is given for a reclassified entry (`/years/{i}`): adjustments apply \
                      to statutory entries only (R5); give the reclassified totals already \
                      adjusted, and remove the entry"
@@ -787,7 +777,7 @@ fn interest_cost(a: &DebtLikeProvisionAdjustment, at: &str, f: &mut Found) {
     };
     if a.aggregate != ProvisionSource::EmployeeSeveranceIndemnity {
         f.push(
-            invalid(format!(
+            FairmarkError::invalid(format!(
                 "`{at}/interest_cost` is given for a debt-like provision of `provisions`: the \
                  interest cost applies only to the employee severance indemnity (P2); remove it"
             ))

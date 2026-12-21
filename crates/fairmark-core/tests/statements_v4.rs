@@ -300,6 +300,11 @@ fn a_change_beyond_the_decimal_range_is_not_computed() {
         .find(|e| e["pointer"] == "/value/changes/0/change_in_equity")
         .unwrap();
     assert_eq!(entry["reason_code"], "out_of_range");
+    assert_eq!(
+        entry["reason"],
+        "the change in equity, the later amount − the earlier amount, exceeds the decimal range \
+         (about 7.9 × 10^28); the other outputs are returned"
+    );
     assert_eq!(entry["missing_any_of"], json!([]));
     assert_eq!(
         entry["inputs_to_change_pointers"],

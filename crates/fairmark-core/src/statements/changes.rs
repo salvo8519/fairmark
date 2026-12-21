@@ -193,13 +193,19 @@ const K4: &str = "the change in total funds invested equals the change in total 
     in each year the funds invested equal the sources (R12); listed as \
     `change_in_funds_invested_equals_change_in_sources` (R39)";
 
-/// Why a change that leaves the decimal range is not computed (decided on 2026-12-21, R37
-/// item 2, R38).
-const BEYOND_RANGE: &str = concat!(
-    "the later amount − the earlier amount exceeds the decimal range (",
-    crate::error::decimal_range!(),
-    "); the other outputs are returned"
-);
+/// The reason of the `not_computed` entry of a change beyond the decimal range (decided on
+/// 2026-12-21, R37 item 2, R38 item 4), in the form of the other values beyond the range
+/// (SPEC-0015 R14): what exceeds it, then what is returned.
+fn beyond_range_reason(words: &str) -> String {
+    format!(
+        concat!(
+            "the change in {}, the later amount − the earlier amount, exceeds the decimal range (",
+            crate::error::decimal_range!(),
+            "); the other outputs are returned"
+        ),
+        words
+    )
+}
 
 /// One year as the changes read it: its output, its position in the input, its name and the
 /// entries not computed of its balance sheet (output pointers below the year, `/balance_sheet/...`).
@@ -252,7 +258,7 @@ pub(crate) fn compute(
                 let Some(change) = y.checked_sub(x) else {
                     beyond_range.push(NotComputed::out_of_range(
                         format!("/value/changes/{p}/{}", row.field),
-                        BEYOND_RANGE,
+                        beyond_range_reason(row.words),
                         &[&balance_sheet_of(input, a), &balance_sheet_of(input, b)],
                     ));
                     continue;
