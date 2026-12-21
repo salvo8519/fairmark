@@ -25,7 +25,12 @@ Independence from the engine, by construction:
   a counter per line of payables D; the signed C17-bis part is checked against counters of the
   exchange gains and losses, or of C17-bis by sign and size; the ESMA view is summed line by
   line from the statutory items again, and its reconciliation with the functional total is
-  built from the adjustments and treatments, then checked against line M.
+  built from the adjustments and treatments, then checked against line M;
+- amendment I (R23, R37 to R41) is written from the spec: `with_changes` subtracts the amounts of
+  the reference result year by year, field by field from its own table, and builds the entries
+  not computed of the changes from the reference entries of the year amounts, with the
+  precedence and the cross product of R38 written out; the conventions that apply are listed by
+  their names K1 to K7, not by their text.
 
 The reference returns the outputs as a nested dictionary with the same JSON pointers as the
 engine, so a golden case can be written from `pointers(result)`.
@@ -2715,6 +2720,185 @@ def reorganise(inp: dict[str, Any]) -> dict[str, Any]:
     return {"years": years, "defaults_applied": defaults_applied(inp)}
 
 
+# ---------------------------------------------------------------- changes between years (I)
+# R37: (field of the entry, amount of each year below `balance_sheet`, the amount in words).
+CHANGE_TABLE = [
+    (
+        "change_in_operating_fixed_assets",
+        "operating/operating_fixed_assets",
+        "operating fixed assets",
+    ),
+    (
+        "change_in_operating_working_capital",
+        "operating/operating_working_capital",
+        "operating working capital",
+    ),
+    ("change_in_operating_provisions", "operating/operating_provisions", "operating provisions"),
+    ("change_in_invested_capital", "operating/invested_capital", "invested capital"),
+    ("change_in_non_operating_assets", "non_operating_assets_total", "non-operating assets"),
+    ("change_in_total_funds_invested", "total_funds_invested", "total funds invested"),
+    ("change_in_equity", "sources/equity", "equity"),
+    ("change_in_quasi_equity_items", "sources/quasi_equity_items_total", "quasi-equity items"),
+    (
+        "change_in_net_financial_position",
+        "sources/net_financial_position/total",
+        "net financial position",
+    ),
+    ("change_in_debt_like_items", "sources/debt_like_items_total", "debt-like items"),
+    ("change_in_total_sources", "sources/total_sources", "total sources"),
+]
+SOURCES_CHECK = "change_in_funds_invested_equals_change_in_sources"
+
+
+def year_entry(year: dict[str, Any], i: int, path: str) -> dict[str, Any] | None:
+    """The entry not computed of the amount `path` of year `i`, in the shape of the result
+    (R6; SPEC-0012 R5): reason code, the sets of `missing_any_of`, `permitted`."""
+    output = f"/years/{i}/balance_sheet/{path}"
+    for e in year["not_computed"]["balance_sheet"]:
+        if e["output"] == output:
+            permitted = [(p["treatment"], list(p["destinations"])) for p in e.get("permitted", [])]
+            ways = [sorted(e["missing"])] if e["missing"] else []
+            if permitted:
+                code = "choice_required"
+            elif not ways:
+                code = "not_applicable"
+            else:
+                code = "missing_input"
+            return {"reason_code": code, "missing_any_of": ways, "permitted": permitted}
+    return None
+
+
+def both_missing(earlier: dict[str, Any], later: dict[str, Any]) -> dict[str, Any]:
+    """R38 item 2, read from the spec: the precedence of the codes, the cross product of the
+    sets in order with repeated sets dropped, `permitted` once per pointer."""
+    codes = (earlier["reason_code"], later["reason_code"])
+    if "not_applicable" in codes:
+        return {"reason_code": "not_applicable", "missing_any_of": [], "permitted": []}
+    code = "choice_required" if "choice_required" in codes else "missing_input"
+    ways: list[list[str]] = []
+    for a in earlier["missing_any_of"]:
+        for b in later["missing_any_of"]:
+            union = sorted(set(a) | set(b))
+            if union not in ways:
+                ways.append(union)
+    permitted = list(earlier["permitted"])
+    for pointer, values in later["permitted"]:
+        if pointer not in [p for p, _ in permitted]:
+            permitted.append((pointer, values))
+    if code != "choice_required":
+        permitted = []
+    return {"reason_code": code, "missing_any_of": ways, "permitted": permitted}
+
+
+def amount_at(year: dict[str, Any], path: str) -> D | None:
+    node: Any = year["balance_sheet"]
+    for key in path.split("/"):
+        node = node[key]
+    return None if node is None else D(node)
+
+
+def year_label(y: dict[str, Any], i: int) -> str:
+    """How R41 names a year: its label, else its date."""
+    if "label" in y:
+        return str(y["label"])
+    if "date" in y:
+        return str(y["date"])
+    return f"entry {i}"
+
+
+def one_year_only(inp: dict[str, Any], a: int, b: int) -> list[tuple[str, int]]:
+    """R40 item 3 (I7), on the version 2 input: each override given for one year of the pair
+    only or different in the two, and each adjustment (by kind and label) with an amount in one
+    year only; each with the year it applies to."""
+    found: list[tuple[str, int]] = []
+    years = inp["years"]
+    for key in ("financial_fixed_assets", "shareholder_loans"):
+        va = (years[a].get("treatment_overrides") or {}).get(key)
+        vb = (years[b].get("treatment_overrides") or {}).get(key)
+        if va != vb:
+            found += [(f"override {key}", i) for i, v in ((a, va), (b, vb)) if v is not None]
+    seen: dict[tuple[str, str], set[int]] = {}
+    for adj in inp.get("adjustments") or []:
+        amounts = adj["amounts"]
+        ident = (adj["kind"], adj["label"])
+        for i in (a, b):
+            if amounts[i] is not None:
+                seen.setdefault(ident, set()).add(i)
+    for ident, where in seen.items():
+        if len(where) == 1:
+            found.append((f"adjustment {ident[0]} {ident[1]}", next(iter(where))))
+    return found
+
+
+@at_50_digits
+def changes(inp: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
+    """R23, R37 to R41 on the version 2 input (years oldest first) and its reference result:
+    the entries of `changes`, their outputs not computed, the relation of each pair and which
+    conventions K1 to K7 apply."""
+    years = inp["years"]
+    out: list[dict[str, Any]] = []
+    not_computed: list[dict[str, Any]] = []
+    checks: list[tuple[str, str, str]] = []
+    steps: list[tuple[str, str, D]] = []
+    conventions: list[tuple[str, Any]] = []
+    n = len(years)
+    conventions += [("K1", None), ("K3", None), ("K4", None)] if n > 1 else [("K2", None)]
+    for p in range(n - 1):
+        earlier, later = result["years"][p], result["years"][p + 1]
+        names = (year_label(years[p], p), year_label(years[p + 1], p + 1))
+        entry: dict[str, Any] = {
+            "from_date": years[p].get("date"),
+            "to_date": years[p + 1].get("date"),
+            "from_label": years[p].get("label"),
+            "to_label": years[p + 1].get("label"),
+        }
+        for field, path, words in CHANGE_TABLE:
+            va, vb = amount_at(earlier, path), amount_at(later, path)
+            if va is not None and vb is not None:
+                entry[field] = vb - va
+                steps.append((f"Change in {words} ({names[0]} to {names[1]})", field, vb - va))
+                continue
+            entry[field] = None
+            ea, eb = year_entry(earlier, p, path), year_entry(later, p + 1, path)
+            if (va is None and ea is None) or (vb is None and eb is None):
+                raise AssertionError(f"{path}: a null amount without its entry (FM-E012)")
+            combined = both_missing(ea, eb) if ea is not None and eb is not None else ea or eb
+            assert combined is not None
+            not_computed.append({"output": f"/changes/{p}/{field}", **combined})
+        fi, so = entry["change_in_total_funds_invested"], entry["change_in_total_sources"]
+        if fi is None or so is None:
+            checks.append((f"/value/changes/{p}", SOURCES_CHECK, "not_checked"))
+        elif fi == so:
+            checks.append((f"/value/changes/{p}", SOURCES_CHECK, "reconciled"))
+        else:
+            raise AssertionError("change of funds invested differs from that of sources (FM-E012)")
+        forms = (earlier["form"], later["form"])
+        if set(forms) == {"statutory", "reclassified"}:
+            conventions.append(("K5", (names, forms)))
+        layouts = tuple((years[i].get("statutory") or {}).get("layout") for i in (p, p + 1))
+        if None not in layouts and layouts[0] != layouts[1]:
+            conventions.append(("K6", (names, layouts)))
+        differ = one_year_only(inp, p, p + 1)
+        if differ:
+            named = [(what, year_label(years[i], i)) for what, i in differ]
+            conventions.append(("K7", (names, named)))
+        out.append(entry)
+    return {
+        "changes": out,
+        "not_computed": not_computed,
+        "checks": checks,
+        "steps": steps,
+        "conventions": conventions,
+    }
+
+
+def with_changes(inp: dict[str, Any]) -> dict[str, Any]:
+    """`reorganise` with the changes between years of amendment I."""
+    result = reorganise(inp)
+    result["changes"] = changes(inp, result)
+    return result
+
+
 # ---------------------------------------------------------------- output helpers
 def pointers(node: Any, prefix: str = "") -> dict[str, str]:
     """Every scalar of `node` by JSON pointer, decimals as plain strings, null as "null"."""
@@ -3001,12 +3185,110 @@ def _amendment_h_self_test() -> None:
     assert got == ["-40000", "150000", "5000"] and r[f"{esma}/reconciliation/end"] == "605000"
 
 
+def scaled(node: Any, k: int) -> Any:
+    """`node` with every amount multiplied by `k`."""
+    if isinstance(node, dict):
+        return {key: scaled(v, k) for key, v in node.items()}
+    if isinstance(node, str):
+        return str(D(node) * k)
+    return node
+
+
+def company_years(*scales: int) -> dict[str, Any]:
+    """The company of `example_company` (balance sheet, profit of the year only), one year per
+    scale, dated 31 December from 2022 (or 2023 with two years), oldest first."""
+    bs = example_company()["years"][0]["statutory"]["balance_sheet"]
+    first = 2023 if len(scales) == 2 else 2022
+    return {
+        "years": [
+            {
+                "label": str(first + n),
+                "date": f"{first + n}-12-31",
+                "statutory": {
+                    "layout": "ordinary",
+                    "balance_sheet": scaled(bs, k),
+                    "income_statement": {"profit_or_loss_for_the_year": str(150000 * k)},
+                },
+            }
+            for n, k in enumerate(scales)
+        ],
+        "treatments": example_company()["treatments"],
+        "adjustments": [],
+    }
+
+
+def _amendment_i_self_test() -> None:
+    """The hand figures of AC6, AC27 and AC29 item 3 (spec.md, amendment I)."""
+    fields = [f for f, _, _ in CHANGE_TABLE]
+
+    def figures(entry: dict[str, Any]) -> list[str]:
+        return [plain(entry[f]) for f in fields]
+
+    # AC6: the company at one, two and three times its amounts.
+    r = with_changes(company_years(1, 2, 3))["changes"]
+    ac6 = ["1020000", "680000", "240000", "1460000", "150000", "1610000"]
+    ac6 += ["900000", "0", "710000", "0", "1610000"]
+    assert [figures(e) for e in r["changes"]] == [ac6, ac6]
+    assert [(e["from_date"], e["to_date"]) for e in r["changes"]] == [
+        ("2022-12-31", "2023-12-31"),
+        ("2023-12-31", "2024-12-31"),
+    ]
+    assert [c[2] for c in r["checks"]] == ["reconciled", "reconciled"]
+    assert [k for k, _ in r["conventions"]] == ["K1", "K3", "K4"]
+    assert not r["not_computed"]
+    # AC27: two years with the operating cash adjustment of adjustments-flat-two-years.
+    inp = company_years(1, 2)
+    cash = {"kind": "operating_cash", "label": "Minimum operating cash", "reason": "r"}
+    inp["adjustments"] = [cash | {"amounts": ["40000", "70000"]}]
+    r = with_changes(inp)["changes"]
+    ac27 = ["1020000", "710000", "240000", "1490000", "150000", "1640000"]
+    ac27 += ["900000", "0", "740000", "0", "1640000"]
+    assert [figures(e) for e in r["changes"]] == [ac27]
+    assert r["checks"] == [("/value/changes/0", SOURCES_CHECK, "reconciled")]
+    step = r["steps"][1]
+    assert step[0] == "Change in operating working capital (2023 to 2024)"
+    assert step[2] == D(1430000) - D(720000)
+    # AC29 item 3: the adjustment in 2024 only.
+    inp["adjustments"] = [cash | {"amounts": [None, "70000"]}]
+    r = with_changes(inp)["changes"]
+    ac29 = ["1020000", "750000", "240000", "1530000", "150000", "1680000"]
+    ac29 += ["900000", "0", "780000", "0", "1680000"]
+    assert [figures(e) for e in r["changes"]] == [ac29]
+    assert r["conventions"][-1] == (
+        "K7",
+        (("2023", "2024"), [("adjustment operating_cash Minimum operating cash", "2024")]),
+    )
+    # One year: no pair, K2 only.
+    r = with_changes(company_years(1))["changes"]
+    assert r["changes"] == [] and r["conventions"] == [("K2", None)]
+    # R38 item 2 on its own: precedence, cross product without repeated sets, permitted once.
+    na = {"reason_code": "not_applicable", "missing_any_of": [], "permitted": []}
+    mi = {"reason_code": "missing_input", "missing_any_of": [["/a"], ["/b"]], "permitted": []}
+    ch = {
+        "reason_code": "choice_required",
+        "missing_any_of": [["/a", "/t"]],
+        "permitted": [("/t", ["x", "y"])],
+    }
+    assert both_missing(na, mi) == na and both_missing(mi, na) == na
+    assert both_missing(mi, mi)["missing_any_of"] == [["/a"], ["/a", "/b"], ["/b"]]
+    both = both_missing(ch, mi)
+    assert both["reason_code"] == "choice_required"
+    assert both["missing_any_of"] == [["/a", "/t"], ["/a", "/b", "/t"]]
+    assert both_missing(ch, ch)["permitted"] == [("/t", ["x", "y"])]
+
+
 if __name__ == "__main__":
     _self_test()
     _amendment_h_self_test()
+    _amendment_i_self_test()
     if len(sys.argv) > 1:
         with open(sys.argv[1], encoding="utf-8") as f:
             case = json.load(f)
-        print(json.dumps(pointers(reorganise(case)), indent=1))
+        result = with_changes(case)
+        found = result.pop("changes")
+        result["changes"] = found.pop("changes")
+        out = pointers(result)
+        out |= {f"/diagnostics/{key}": json.dumps(v, default=plain) for key, v in found.items()}
+        print(json.dumps(out, indent=1))
     else:
         print("reference_statements: self-tests passed")

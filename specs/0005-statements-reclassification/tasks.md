@@ -153,7 +153,7 @@ condition of T41 (maintainer decision of 2026-12-16). Amendment I is fully appro
 decisions I1 to I8).
 
 ### Tests (write first, they must fail)
-- [ ] T32 Reference `scripts/reference_statements.py`, by `test-engineer` without reading the
+- [x] T32 Reference `scripts/reference_statements.py`, by `test-engineer` without reading the
   Rust code: pairs in chronological order with dates and labels; the eleven changes of R37 as
   later − earlier of the year amounts; the entries not computed of R38 (copy of one side;
   precedence and cross product of both sides; `permitted` once per pointer); the relation of R39;
