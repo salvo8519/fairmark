@@ -1,0 +1,27 @@
+# Contract cases for tvm.payback: extreme inputs must return a result or a typed error,
+# never a panic (MAX and MIN stand for the largest and smallest decimals);
+# conventions must appear in explain.conventions.
+method: tvm.payback
+extreme_inputs:
+- cash_flows: [MIN, MIN, MAX, MAX]
+  rate: MAX
+  interpolation: linear
+- cash_flows: [MIN, MAX]
+  rate: '-0.9999999999999999999999999999'
+  interpolation: whole_period
+conventions:
+- input:
+    cash_flows: ['-1000', '300', '400', '500', '200']
+    interpolation: linear
+  expect:
+  - cash_flows[0] occurs at t = 0
+  - 'interpolation: linear (given)'
+  - the first period, after the first negative cumulative value, at which the cumulative value is at least zero
+- input:
+    cash_flows: ['-1000', '300', '300']
+    rate: '0.1'
+    interpolation: whole_period
+  expect:
+  - 'interpolation: whole_period (given)'
+  - not recovered within the horizon
+  - discounted payback

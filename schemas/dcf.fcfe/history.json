@@ -20,8 +20,8 @@
       "file": "dcf.fcfe/v3.json",
       "introduced_in": "0.1.0-alpha.2",
       "output_file": "dcf.fcfe/v3.output.json",
-      "output_sha256": "e03b1e143e04f48240bd5752a01cac54d36485af71f10b93a9a1f986fc604b49",
-      "sha256": "be694f38cd5a8e002095062b31c47241197a64ed1cf5bca9b6c4576636f540bf"
+      "output_sha256": "01a471eb0ffd41078aa024e95ececfea914ad9dcd410da79ede2f2bed3514b10",
+      "sha256": "23e257d0edaebb27a47e8b0cd89b11c64cfd91ae090f6496c1a49ad2789e80ed"
     }
   }
 }

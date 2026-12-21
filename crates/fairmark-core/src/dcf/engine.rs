@@ -123,7 +123,7 @@ pub enum Terms {
 }
 
 impl Terms {
-    fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
             Self::Nominal => "nominal",
             Self::Real => "real",

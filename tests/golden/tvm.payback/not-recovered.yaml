@@ -1,0 +1,31 @@
+method: tvm.payback
+description: 'A series that never recovers its investment within the horizon: null, not an error (AC4,
+  R3)'
+source: 'Independent 50-digit reference, scripts/reference_capital_budgeting.py (Python decimal, written
+  from SPEC-0016, sharing no code with the engine). Arithmetic written out: cumulative -1000, -700, -400;
+  never at least zero after period 0.'
+input:
+  cash_flows:
+  - '-1000'
+  - '300'
+  - '300'
+  interpolation: linear
+expect:
+  /cumulative_cash_flows/0: '-1000'
+  /cumulative_cash_flows/1: '-700'
+  /cumulative_cash_flows/2: '-400'
+  /payback_period: 'null'
+  /cumulative_negative_again: 'null'
+  /cumulative_negative_again_period: 'null'
+tolerance: '0'
+expect_not_computed:
+  /value/payback_period:
+    /reason_code: not_defined
+    /missing_any_of#count: '0'
+  /value/cumulative_negative_again:
+    /reason_code: not_applicable
+  /value/cumulative_negative_again_period:
+    /reason_code: not_applicable
+expect_counts:
+  not_computed: '9'
+  warnings: '0'

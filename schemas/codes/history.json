@@ -1,11 +1,16 @@
 {
-  "current": "1",
+  "current": "2",
   "format": 1,
   "versions": {
     "1": {
       "file": "codes/v1.json",
       "introduced_in": "0.1.0-alpha.2",
       "sha256": "b52daa730fdd4fe03bc20a1c7c34cc07363dbcc8a71155a5e9e69b27e71d474c"
+    },
+    "2": {
+      "file": "codes/v2.json",
+      "introduced_in": "unreleased",
+      "sha256": "828adcff72a931f06b431d7797af3a96fc6fc5f2b5faef5813b5471737af6a84"
     }
   }
 }

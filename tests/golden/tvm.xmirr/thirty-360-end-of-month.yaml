@@ -1,0 +1,25 @@
+method: tvm.xmirr
+description: Under 30/360 a flow on 31 January is compounded over tau(D_j, D_N), not tau(D_0, D_N) - tau(D_0,
+  D_j) (AC10, R9)
+source: 'Independent 50-digit reference, scripts/reference_capital_budgeting.py (Python decimal, written
+  from SPEC-0016, sharing no code with the engine). 30/360 (ISDA 4.16(f)): tau(2024-01-31, 2025-01-15)
+  = (360 + 15 - 30) / 360 = 345 / 360, while tau(2024-01-15, 2025-01-15) - tau(2024-01-15, 2024-01-31)
+  = (360 - 16) / 360 = 344 / 360. FV+ = 300 x 1.12^(345/360) + 900; XMIRR = (FV+ / 1000)^(1 / 1) - 1.'
+input:
+  cash_flows:
+  - date: '2024-01-15'
+    amount: '-1000'
+  - date: '2024-01-31'
+    amount: '300'
+  - date: '2025-01-15'
+    amount: '900'
+  finance_rate: '0.10'
+  reinvest_rate: '0.12'
+  day_count: thirty_360
+expect:
+  /xmirr: '0.2344171385054499653685621097'
+  /fv_positive_flows: '1234.41713850544996536856211'
+  /horizon_year_fraction: '1'
+  /flows/1/years_to_horizon: '0.9583333333333333333333333333'
+  /flows/1/value: '334.4171385054499653685621097'
+tolerance: '0.0000000000000000001'

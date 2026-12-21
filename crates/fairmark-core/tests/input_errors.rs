@@ -611,3 +611,38 @@ fn syntax_errors_keep_the_line_and_column() {
     assert_eq!(err.code(), "FM-E001");
     assert!(err.to_string().contains("trailing characters"), "{err}");
 }
+
+/// SPEC-0016 R1a, code review S3: a missing required field whose schema is a closed list of
+/// values names those values in `expected`, in every method, at the top level and nested.
+#[test]
+fn a_missing_closed_field_lists_its_values() {
+    let expected = |method: &str, input: &Value, pointer: &str| -> Vec<String> {
+        let err = run(method, &input.to_string()).expect_err("the input must be refused");
+        let report = err.to_report();
+        let entry = report
+            .errors
+            .iter()
+            .find(|e| e.pointer.as_deref() == Some(pointer))
+            .unwrap_or_else(|| panic!("no entry at {pointer}: {report:?}"));
+        assert_eq!(entry.code, "FM-E001");
+        entry.expected.clone()
+    };
+    let values = expected(
+        "dates.year_fraction",
+        &json!({"start": "2024-01-01", "end": "2025-01-01"}),
+        "/day_count",
+    );
+    for v in [
+        "act_365_fixed",
+        "act_360",
+        "act_act_isda",
+        "thirty_360",
+        "thirty_e_360",
+    ] {
+        assert!(values.iter().any(|x| x == v), "{v}: {values:?}");
+    }
+    let mut input = dcf();
+    input["terminal"] = json!({"tv.gordon": {"growth": "0.02"}});
+    let values = expected("dcf.fcff", &input, "/terminal/tv.gordon/first_flow");
+    assert!(values.iter().any(|x| x == "last_flow_grown"), "{values:?}");
+}

@@ -1,6 +1,6 @@
 ---
 source: methods/rates-convert.md
-source_hash: bf37198f9388
+source_hash: 3b9705bd57e5
 ---
 # Conversione di tassi (`rates.convert`)
 
@@ -175,7 +175,10 @@ volta, e la sua garanzia dipende dalla coppia di capitalizzazioni
 
 La stessa regola dà il tasso per periodo di pagamento della forma (a) dei metodi `loans.*`:
 $(1 + r/m)^{k} - 1$ arrotondato una sola volta per un rapporto intero, altrimenti il tasso
-equivalente diviso per il numero di rate all'anno.
+equivalente diviso per il numero di rate all'anno. La radice $m' (G^{1/m'} - 1)$ è l'unica radice
+del motore: la stessa funzione dà il tasso di [`tvm.mirr`](tvm-mirr.md) su periodi interi e di
+[`tvm.xmirr`](tvm-xmirr.md) sulla frazione d'anno esatta di una convenzione di calcolo dei giorni,
+con la stessa garanzia.
 Una conversione seguita dalla sua inversa restituisce il tasso originale entro $10^{-20}$. I casi
 di riferimento sono verificati entro $10^{-19}$.
 

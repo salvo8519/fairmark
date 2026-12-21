@@ -30,8 +30,8 @@
       "file": "dcf.fcff/v5.json",
       "introduced_in": "0.1.0-alpha.2",
       "output_file": "dcf.fcff/v5.output.json",
-      "output_sha256": "5d472c4fd18abd267d9dd32ecc984ae2359d13def01999c513d975203550f01f",
-      "sha256": "4499e4e7940fc0ed67bed549c49e5a14bca84483032d6b90423f5faf67153596"
+      "output_sha256": "a558b96275e0852fa49d1d0812efc374eb090339624b2ef3391f4c6bfe9d2808",
+      "sha256": "76913fc6965b74a41b6804fa3c5f64475a15681e3d372c0caae9f1eccc8173d7"
     }
   }
 }

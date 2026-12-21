@@ -38,7 +38,7 @@ use crate::error::{base_below_precision, base_beyond_range, FairmarkError, Reaso
 use crate::explain::Explain;
 use crate::num::text;
 use crate::rates::{BuildingBlocks, Compounding};
-use crate::wide::Rounded;
+use crate::wide::{Exact, Rounded};
 
 pub(crate) use arithmetic::{
     Annuity, Basis, CompoundingFactor, Description, HalfPeriod, Outcome, PowerOfBase, Refused,
@@ -225,6 +225,135 @@ pub(crate) fn step(ex: &mut Explain, label: impl Into<String>, pv: &Reported) {
         label
     };
     ex.step(label, pv.formula.clone(), pv.value);
+}
+
+/// The signs of the cumulative values of a periodic series at one rate per period, the first
+/// flow at t = 0, decided exactly, and the recovery they give (SPEC-0016 R1, R5, R20; audit D1).
+///
+/// The exact cumulative value of period k is carried to that period,
+/// `N_k = N_(k−1) (1 + r) + CF_k`, an exact rational: `N_k` is the cumulative present value
+/// `C_k` times `(1 + r)^k`, a positive factor, so it has the sign of `C_k`, and a cumulative
+/// present value that is exactly zero is zero here, whatever the rounding of the values shown.
+/// With a rate of zero it is the exact cumulative cash flow.
+///
+/// Cost (second review of #496, N1). The exact `N_k` grows by the bits of `1 + r` every period,
+/// so it is computed only where it decides something, as the fixed-width path of ADR 0019 P2:
+/// - a sign is first read on the cumulative value shown, `C'_k`, whose error is at most
+///   `B_k = Σ_(t ≤ k) (u(PV'_t) + u(C'_t))`, `u` one unit of the last representable digit (each
+///   present value shown is within half a unit of its exact value, and each decimal addition
+///   within one unit of its exact sum); when `|C'_k| > 2 B_k` the sign of `C'_k` is the sign of
+///   `C_k` (the factor 2 covers the rounding of `B_k` itself);
+/// - otherwise, and for the share of the period of recovery, the exact recurrence is advanced
+///   to the period needed, from where it stopped, keeping only `N_(k−1)` and `N_k`.
+///
+/// The memory is linear in the horizon; the time is linear unless an exact value is needed late
+/// in a long series. The result is the one of the exact values in every case.
+pub(crate) struct ExactCumulative {
+    /// Whether the cumulative value of each period is below zero.
+    pub negative: Vec<bool>,
+    /// The period of recovery: the first period, after the first negative cumulative value, at
+    /// which the cumulative value is at least zero.
+    pub recovery: Option<usize>,
+    /// `−C_(k−1) / PV_k` at the period of recovery `k`, exact, when asked for: the share of
+    /// that period that the cumulative value of the period before needs, `−N_(k−1) (1 + r) /
+    /// CF_k`.
+    pub share: Option<Exact>,
+}
+
+/// The exact recurrence, advanced on demand.
+struct Carried<'a> {
+    base: Exact,
+    flows: &'a [Decimal],
+    /// The number of periods incorporated, `N_(done−1)` in `current`.
+    done: usize,
+    previous: Option<Exact>,
+    current: Option<Exact>,
+}
+
+impl Carried<'_> {
+    /// `N_(k−1)`, for a period `k` from 1 that the recurrence has not passed by more than one:
+    /// `previous` when `N_k` is already incorporated, otherwise the recurrence advanced to
+    /// `k − 1` (which returns `current` unchanged when it is there already).
+    fn before(&mut self, k: usize) -> Option<&Exact> {
+        if self.done == k + 1 {
+            self.previous.as_ref()
+        } else {
+            Some(self.at(k - 1))
+        }
+    }
+
+    /// `N_k`, after `N_(k−1)` in `previous`; `k` is never below a period already reached.
+    fn at(&mut self, k: usize) -> &Exact {
+        while self.done <= k {
+            let cf = Exact::of(self.flows[self.done]);
+            let next = match &self.current {
+                Some(c) => c.mul(&self.base).add(&cf),
+                None => cf,
+            };
+            self.previous = self.current.replace(next);
+            self.done += 1;
+        }
+        self.current
+            .as_ref()
+            .unwrap_or_else(|| unreachable!("a period was incorporated"))
+    }
+}
+
+impl ExactCumulative {
+    /// The exact signs and recovery of `flows` at `rate`, a rate above −1 (checked by the
+    /// caller). `shown` and `cumulative` are the present values and the cumulative values the
+    /// method shows, each rounded once; with `share` the share of the period of recovery is
+    /// computed.
+    pub(crate) fn new(
+        rate: Decimal,
+        flows: &[Decimal],
+        shown: &[Decimal],
+        cumulative: &[Decimal],
+        share: bool,
+    ) -> Self {
+        let mut carried = Carried {
+            base: Exact::one().add(&Exact::of(rate)),
+            flows,
+            done: 0,
+            previous: None,
+            current: None,
+        };
+        let mut bound = Some(Decimal::ZERO);
+        let mut negative = Vec::with_capacity(flows.len());
+        let (mut recovery, mut share_of_period) = (None, None);
+        let mut after_a_negative = false;
+        for k in 0..flows.len() {
+            bound = bound.and_then(|b| {
+                b.checked_add(crate::num::unit_in_the_last_place(shown[k]))?
+                    .checked_add(crate::num::unit_in_the_last_place(cumulative[k]))
+            });
+            let decided = bound
+                .and_then(|b| b.checked_mul(Decimal::TWO))
+                .filter(|b| cumulative[k].abs() > *b)
+                .map(|_| cumulative[k].is_sign_negative());
+            let below = match decided {
+                Some(below) => below,
+                None => carried.at(k).is_negative(),
+            };
+            if recovery.is_none() && after_a_negative && !below {
+                recovery = Some(k);
+                // Taken now, while the recurrence is at most one period past `k − 1`.
+                if share {
+                    let base = carried.base.clone();
+                    share_of_period = carried
+                        .before(k)
+                        .and_then(|p| p.neg().mul(&base).div(&Exact::of(flows[k])));
+                }
+            }
+            after_a_negative |= below;
+            negative.push(below);
+        }
+        Self {
+            negative,
+            recovery,
+            share: share_of_period,
+        }
+    }
 }
 
 /// Where the flow of a period of a curve falls (SPEC-0002 R5).

@@ -34,11 +34,11 @@ holds all financial logic. Adapters translate and never compute, so they are not
 | --- | --- | --- | --- |
 | Locally, one module | `uv run just mutants tvm` (also `dcf/engine`, or a folder such as `tv`) | That module | No |
 | Locally, one weekly slice | `uv run just mutants-slice 4` (no index: the slice of this week) | One slice of the rotation (below) | No |
-| Locally, the whole core | `uv run just mutants` | All of `fairmark-core` (4,402 mutants in December 2026; more than a day on 2 cores) | No |
+| Locally, the whole core | `uv run just mutants` | All of `fairmark-core` (4,580 mutants in December 2026; more than a day on 2 cores) | No |
 | Locally, before a pull request | `uv run just mutants-diff` | Lines of `crates/fairmark-core/src` changed since the merge base with `origin/main` | Exit 1 on a missed mutant not recorded as equivalent |
 | Every ready pull request | CI job *Mutation testing · changed lines of the core* | Changed lines of `crates/fairmark-core/src` (`--in-diff`), in at most 6 shards (above 228 mutants a part, and the count left to the nightly run is printed); finishes in seconds when the core is not touched. Not run on drafts: marking the pull request ready starts it, and so does every later push | No: advisory (amendment of 2026-12-21). The check fails on a missed mutant or incomplete coverage, but merging does not wait for it |
-| Every night, and on demand | Workflow *Mutation testing nightly* (`.github/workflows/mutants-nightly.yml`) | Lines of `crates/fairmark-core/src` changed on `main` since the head of the last successful nightly run (or the last release tag), with the budget of a pull request | Yes, after merge: a missed mutant fails the run and is listed in *Mutation survivors on main*, to fix at once; `release.py ready` requires clean nightly runs over every core change since the tag |
-| Weekly (Sunday) and on demand | Workflow *Mutation testing* (`.github/workflows/mutants.yml`) | One slice of the core per week; the whole core once per cycle of 33 weeks | Missed mutants do not fail the run; they are listed in the issue *Mutation survivors on main* and block the next release until a later run of the slice is clean (`release.py ready`, below). A scheduled run that fails (incomplete coverage, failing plan or baseline, tool failure) opens or updates its own issue labelled `maintenance` (*Weekly mutation testing report*), which the next green scheduled run closes. The gate on the missed mutants that predate mutation testing (`tests/mutants/triage.md`) is issue #283, for 1.0 |
+| Every night, and on demand | Workflow *Mutation testing nightly* (`.github/workflows/mutants-nightly.yml`) | Lines of `crates/fairmark-core/src` changed on `main` since the end of the contiguous chain of clean nightly runs that starts at the last release tag (`covered_to`), with up to 16 shards; above that, up to the last commit that fits, the rest declared | Yes, after merge: a missed mutant fails the run and is listed in *Mutation survivors on main*, to fix at once; `release.py ready` requires clean nightly runs over every core change since the tag |
+| Weekly (Sunday) and on demand | Workflow *Mutation testing* (`.github/workflows/mutants.yml`) | One slice of the core per week; the whole core once per cycle of 37 weeks | Missed mutants do not fail the run; they are listed in the issue *Mutation survivors on main* and block the next release until a later run of the slice is clean (`release.py ready`, below). A scheduled run that fails (incomplete coverage, failing plan or baseline, tool failure) opens or updates its own issue labelled `maintenance` (*Weekly mutation testing report*), which the next green scheduled run closes. The gate on the missed mutants that predate mutation testing (`tests/mutants/triage.md`) is issue #283, for 1.0 |
 
 ### Advisory on pull requests, enforced every night and at release
 
@@ -227,38 +227,43 @@ of its slice, round-robin. The slice of a week is number w mod n, where w counts
 parts are expanded. Stale equivalent entries are reported for the files of the slice when it
 covers whole files, which is why parts are kept for the files that need them.
 
-Measured with cargo-mutants 27.1.0 in December 2026 (4,402 mutants), with the listing the plan
+Measured with cargo-mutants 27.1.0 in December 2026 (4,580 mutants), with the listing the plan
 of the weekly run uses (`cargo mutants --list` with the files of the slice and, for a part,
 `--shard k/m`):
 
 | Slice | Mutants | Parts | Mutants per part, at most | Shards |
 | --- | --- | --- | --- | --- |
-| reading | 603 | 4 | 151 | 4 |
-| dcf engine and free cash flows | 292 | 2 | 146 | 4 |
-| tvm | 239 | 2 | 120 | 4 |
-| dates and frequency | 232 | 2 | 116 | 4 |
-| rates and solver | 151 | 1 | 151 | 4 |
-| wide arithmetic and present value | 617 | 5 | 124 | 4 |
-| errors and diagnostics | 271 | 2 | 136 | 4 |
-| error codes and number formats | 266 | 2 | 133 | 4 |
+| reading | 613 | 5 | 123 | 4 |
+| tvm | 243 | 2 | 122 | 4 |
+| capital budgeting indicators | 124 | 1 | 124 | 4 |
+| dates, frequency, rates and solver | 385 | 3 | 129 | 4 |
+| wide arithmetic and present value | 628 | 5 | 126 | 4 |
+| errors and diagnostics | 281 | 2 | 141 | 4 |
+| error codes and number formats | 270 | 2 | 135 | 4 |
 | numbers, explain, series and shared types | 119 | 1 | 119 | 4 |
 | loans, covenants and debt service | 265 | 2 | 133 | 4 |
 | ratios | 116 | 1 | 116 | 4 |
-| income statement and methods | 145 | 1 | 145 | 4 |
-| balance sheet and statement input | 127 | 1 | 127 | 4 |
-| statements ESMA view and checks | 126 | 1 | 126 | 4 |
-| statements and registry | 140 | 1 | 140 | 4 |
-| statement validation, partial statements and schemas | 142 | 1 | 142 | 4 |
-| cost of capital and DCF methods | 137 | 1 | 137 | 4 |
+| dcf engine | 228 | 2 | 114 | 3 |
+| cost of capital, free cash flows and DCF methods | 216 | 2 | 108 | 3 |
+| income statement | 128 | 1 | 128 | 4 |
+| balance sheet, reclassified form and schemas | 122 | 1 | 122 | 4 |
+| statement input and ESMA view | 131 | 1 | 131 | 4 |
+| statement validation and partial statements | 114 | 1 | 114 | 3 |
+| statements, checks and methods | 125 | 1 | 125 | 4 |
+| registry | 85 | 1 | 85 | 3 |
 | terminal value | 248 | 2 | 124 | 4 |
 | analyses | 139 | 1 | 139 | 4 |
 
-**Cycle length: 33 weeks** (32 until the ESMA view of amendment H of SPEC-0005 added
-`statements/esma.rs`). Every mutant of the core is tested once per cycle; at 152 mutants
-a week the shortest possible cycle is 29 weeks. The rotation had 26 weeks before the headroom of
+**Cycle length: 37 weeks.** Every mutant of the core is tested once per cycle; at 152 mutants
+a week the shortest possible cycle is 31 weeks. The rotation had 26 weeks before the headroom of
 issue #504 (at most 212 mutants a slice); raising the parts of the 16 slices that no longer
-fitted would have given 39 weeks of half-filled parts, so a large file is now grouped with
-related files and split into parts close to the limit. `python scripts/mutants.py slice` prints the slice of
+fitted would have given 39 weeks of half-filled parts, so a large file is grouped with related
+files and split into parts. Every slice or part also stays at most at `fill_percent` (95) of the
+152 mutants of a week, 144 mutants, so that a few lines added to one of its files do not fail
+`check-slices` in an unrelated pull request: above 144 `check-slices` warns and the slice is
+rebalanced in the next change of the rotation; it fails only above 152. The capital budgeting
+indicators of SPEC-0016 and the ESMA view of SPEC-0005 regrouped the DCF and statements slices
+on this rule (33 to 37 weeks). `python scripts/mutants.py slice` prints the slice of
 this week, `--date` or `--index` any other; a manual run of the workflow takes the index as
 input.
 
@@ -273,6 +278,10 @@ input.
   minutes each at 65 s a mutant plus 35 %), more than the 4 of the weekly budget (152
   mutants)`: raise
   the parts of the slice or move a file to another slice in the same pull request.
+
+It warns, without failing, when a slice or part holds more than `fill_percent` of the weekly
+budget (`[weekly] fill_percent = 95`, 144 mutants): the slice still fits, but has little room to
+grow, and is rebalanced in the next change of the rotation.
 
 It counts the mutants live with `cargo mutants --list` (no build, about one second), the
 listing the weekly plan uses: part k of m holds the positions p of the list of the slice with

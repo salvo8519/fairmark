@@ -1,0 +1,28 @@
+method: tvm.xmirr
+description: XMIRR of the flows of AC10 with monthly compounding of both rates and of the result (AC11,
+  R8)
+source: 'Independent 50-digit reference, scripts/reference_capital_budgeting.py (Python decimal, written
+  from SPEC-0016, sharing no code with the engine). The compounding factor of tvm.xnpv for each flow;
+  the result Phi(q, T) of R8 in the chosen compounding: 12 (q^(1 / (12 T)) - 1).'
+input:
+  cash_flows:
+  - date: '2008-01-01'
+    amount: '-10000'
+  - date: '2008-03-01'
+    amount: '2750'
+  - date: '2008-10-30'
+    amount: '4250'
+  - date: '2009-02-15'
+    amount: '3250'
+  - date: '2009-04-01'
+    amount: '2750'
+  finance_rate: '0.10'
+  reinvest_rate: '0.12'
+  compounding: monthly
+expect:
+  /xmirr: '0.2514640256985478736025263955'
+  /fv_positive_flows: '13646.68346648573061757097701'
+tolerance: '0.0000000000000000001'
+expect_defaults:
+  /day_count:
+    /value: act_365_fixed

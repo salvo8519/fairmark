@@ -1,0 +1,19 @@
+method: tvm.payback
+description: 'Discounted payback at 10% with an exact break-even at period 2: 2, not null (audit D1, R1,
+  R20)'
+source: 'Independent 50-digit reference, scripts/reference_capital_budgeting.py (Python decimal, written
+  from SPEC-0016, sharing no code with the engine). Present values -1000, 141.3 / 1.1 = 128.4545..., 1054.57
+  / 1.21 = 871.5454... as exact fractions; 141.3 x 1.1 + 1054.57 = 1210 = 1000 x 1.21, so the cumulative
+  present value is exactly 0 at period 2 and the payback is (2 - 1) + 871.5454.../871.5454... = 2. The
+  exact zero is confirmed by the independent reference of the numerical audit of #496 (finding D1).'
+input:
+  cash_flows:
+  - '-1000'
+  - '141.3'
+  - '1054.57'
+  rate: '0.10'
+  interpolation: linear
+expect:
+  /discounted_payback_period: '2'
+  /payback_period: '1.814265530026456280758982334'
+tolerance: '0.00000000000000000001'

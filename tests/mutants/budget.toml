@@ -69,6 +69,10 @@ max_shards = 16
 # runners: at most 152 mutants a slice or part.
 run_minutes = 60
 max_shards = 4
+# Above this share of the 152 mutants a slice or part may hold, check-slices warns that the
+# slice has little room to grow (it fails only above 152), so a pull request that adds a few
+# lines to one of its files is not stopped; the warning asks for a rebalance.
+fill_percent = 95
 
 # Weekly rotation. The slice of a week is slices[w mod n], where w counts the ISO weeks
 # (Monday to Sunday, UTC) since Monday 5 January 1970 and n is the number of slices after
@@ -84,52 +88,47 @@ max_shards = 4
 # reports its stale equivalent entries. The slices were regrouped for the headroom of issue #504
 # (at most 152 mutants a slice or part): a large file is grouped with related files and split
 # into parts, so that parts stay close to the limit. Counts in the comments: cargo-mutants
-# 27.1.0, December 2026 (4,255 mutants, 32 weeks).
+# 27.1.0, December 2026 (4,580 mutants, 37 weeks).
 
 [[slice]]
-# reading.rs 603: 4 parts of at most 151 mutants.
+# reading.rs 611: 5 parts of at most 123 mutants.
 name = "reading"
 files = ["reading.rs"]
-parts = 4
+parts = 5
 
 [[slice]]
-# 292 mutants (dcf/engine.rs 228, dcf/free_cash_flows.rs 64): 2 parts of 146.
-name = "dcf engine and free cash flows"
-files = ["dcf/engine.rs", "dcf/free_cash_flows.rs"]
-parts = 2
-
-[[slice]]
-# 239 mutants: 2 parts of at most 120.
+# 243 mutants: 2 parts of at most 122.
 name = "tvm"
 files = ["tvm.rs"]
 parts = 2
 
 [[slice]]
-# 232 mutants (dates.rs 182, frequency.rs 50): 2 parts of 116.
-name = "dates and frequency"
-files = ["dates.rs", "frequency.rs"]
-parts = 2
+# 124 mutants (tvm/capital_budgeting.rs 87, dcf/acquisition.rs 37).
+name = "capital budgeting indicators"
+files = ["tvm/capital_budgeting.rs", "dcf/acquisition.rs"]
 
 [[slice]]
-# 151 mutants (rates.rs 84, solver.rs 67).
-name = "rates and solver"
-files = ["rates.rs", "solver.rs"]
+# 385 mutants (dates.rs 182, rates.rs 86, solver.rs 67, frequency.rs 50): 3 parts of at most
+# 129.
+name = "dates, frequency, rates and solver"
+files = ["dates.rs", "frequency.rs", "rates.rs", "solver.rs"]
+parts = 3
 
 [[slice]]
-# 617 mutants (wide.rs 477, present_value/arithmetic.rs 78, present_value.rs 62): 5 parts of
-# at most 124.
+# 628 mutants (wide.rs 477, present_value/arithmetic.rs 78, present_value.rs 73): 5 parts of
+# at most 126.
 name = "wide arithmetic and present value"
 files = ["wide.rs", "present_value.rs", "present_value/*.rs"]
 parts = 5
 
 [[slice]]
-# 271 mutants (error.rs 222, diagnostics.rs 49): 2 parts of at most 136.
+# 281 mutants (error.rs 226, diagnostics.rs 55): 2 parts of at most 141.
 name = "errors and diagnostics"
 files = ["error.rs", "diagnostics.rs"]
 parts = 2
 
 [[slice]]
-# 266 mutants (codes.rs 207, number_format.rs 59): 2 parts of 133.
+# 270 mutants (codes.rs 211, number_format.rs 59): 2 parts of 135.
 name = "error codes and number formats"
 files = ["codes.rs", "number_format.rs"]
 parts = 2
@@ -167,34 +166,47 @@ files = [
 ]
 
 [[slice]]
-# 145 mutants (December 2026, amendment H of SPEC-0005).
-name = "income statement and methods"
-files = ["statements/income_statement.rs", "method.rs"]
+# 114 mutants a part (dcf/engine.rs 228).
+name = "dcf engine"
+files = ["dcf/engine.rs"]
+parts = 2
 
 [[slice]]
-# 127 mutants.
-name = "balance sheet and statement input"
-files = ["statements/balance_sheet.rs", "statements/input.rs", "statements/reclassified.rs"]
+# 216 mutants (coc.rs 94, dcf/free_cash_flows.rs 64, dcf/bridge.rs 28, dcf/fcfe.rs 16,
+# dcf/fcff.rs 14): 2 parts of 108.
+name = "cost of capital, free cash flows and DCF methods"
+files = ["coc.rs", "dcf.rs", "dcf/free_cash_flows.rs", "dcf/bridge.rs", "dcf/fcfe.rs", "dcf/fcff.rs"]
+parts = 2
 
 [[slice]]
-# 126 mutants: the ESMA view of amendment H of SPEC-0005 and the statement checks.
-name = "statements ESMA view and checks"
-files = ["statements/esma.rs", "statements/checks.rs"]
+# 128 mutants.
+name = "income statement"
+files = ["statements/income_statement.rs"]
 
 [[slice]]
-# 140 mutants.
-name = "statements and registry"
-files = ["statements/mod.rs", "registry.rs"]
+# 122 mutants (balance_sheet.rs 92, schema.rs 28, reclassified.rs 2).
+name = "balance sheet, reclassified form and schemas"
+files = ["statements/balance_sheet.rs", "statements/reclassified.rs", "schema.rs"]
 
 [[slice]]
-# 142 mutants.
-name = "statement validation, partial statements and schemas"
-files = ["statements/validate.rs", "statements/partial.rs", "schema.rs"]
+# 131 mutants (esma.rs 73, input.rs 58).
+name = "statement input and ESMA view"
+files = ["statements/input.rs", "statements/esma.rs"]
 
 [[slice]]
-# 137 mutants.
-name = "cost of capital and DCF methods"
-files = ["coc.rs", "dcf.rs", "dcf/bridge.rs", "dcf/fcfe.rs", "dcf/fcff.rs"]
+# 114 mutants (validate.rs 78, partial.rs 36).
+name = "statement validation and partial statements"
+files = ["statements/validate.rs", "statements/partial.rs"]
+
+[[slice]]
+# 125 mutants (mod.rs 55, checks.rs 53, method.rs 17).
+name = "statements, checks and methods"
+files = ["statements/mod.rs", "statements/checks.rs", "method.rs"]
+
+[[slice]]
+# 85 mutants.
+name = "registry"
+files = ["registry.rs"]
 
 [[slice]]
 # 248 mutants (tv/*.rs 152, dcf/terminal.rs 96): 2 parts of 124.

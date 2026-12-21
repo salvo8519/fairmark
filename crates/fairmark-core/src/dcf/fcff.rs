@@ -6,6 +6,7 @@ use rust_decimal::Decimal;
 use schemars::JsonSchema;
 use serde::Serialize;
 
+use super::acquisition::{self, Acquisition, EntryPriceBasis};
 use super::bridge::{self, BridgeClaim};
 use super::engine::{self, dcf_input, DiscountedValue, EngineOutput};
 use crate::diagnostics::WarningCode;
@@ -79,6 +80,18 @@ dcf_input! {
             /// `book_value` or `fair_value`), subtracted from enterprise value. Default: none, reported.
             #[serde(default, skip_serializing_if = "Vec::is_empty")]
             pub non_controlling_interests: Vec<BridgeClaim>,
+            /// Price of the acquisition at the valuation date, in currency units, greater than 0:
+            /// the price of the enterprise or of the equity, as `entry_price_basis` states. With
+            /// it the result adds `acquisition`, the NPV and the IRR of buying at that price,
+            /// beside the value and never in place of it. Default: none, no `acquisition`.
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            #[schemars(extend("x-fairmark-unit" = "amount"))]
+            pub entry_price: Option<Decimal>,
+            /// What `entry_price` buys: `enterprise` (compared with `enterprise_value`) or
+            /// `equity` (compared with `equity_value`). Requires `entry_price`. No default: without
+            /// it the NPV and the IRR of the acquisition are not computed and the choice is asked.
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            pub entry_price_basis: Option<EntryPriceBasis>,
         }
     }
 }
@@ -128,10 +141,12 @@ pub struct DcfFcffOutput {
     pub discounted: DiscountedValue,
     /// Every line from value of operations to equity value.
     pub bridge: FcffBridge,
+    /// The NPV and the IRR of an acquisition at `entry_price`; `null` without an entry price.
+    pub acquisition: Option<Acquisition>,
 }
 
 /// JSON pointer of the net financial position, the field of its default (Decision 25).
-const NFP_POINTER: &str = "/net_financial_position";
+const NFP_POINTER: &str = bridge::NET_FINANCIAL_POSITION;
 
 const FORMULA: &str = "Value of operations = Σ FCFF_k × DF_k + TV_N × DF_TV; Enterprise value = \
     value of operations + Σ non-operating assets; Equity value = enterprise value − net \
@@ -160,6 +175,12 @@ fn bridge_lines(input: &DcfFcffInput) -> Found {
         "a non-operating asset is zero or more (obligations belong in the net financial \
          position)",
         &mut found,
+    );
+    acquisition::check(
+        &mut found,
+        input.entry_price,
+        input.entry_price_basis,
+        TerminalBasis::Enterprise,
     );
     found
 }
@@ -191,6 +212,27 @@ fn fcff_with_defaults(
         value_of_operations,
         "the value of operations is zero",
     )?;
+    let acquisition = match input.entry_price {
+        Some(price) => Some(acquisition::evaluate(
+            &mut ex,
+            price,
+            input.entry_price_basis,
+            defaults,
+            &acquisition::Dcf {
+                rate_field: "/wacc",
+                enterprise_value: Some(bridge.enterprise_value),
+                equity_value: bridge.equity_value,
+                discounted: value_of_operations,
+                periods: &out.periods,
+                terminal: &out.terminal,
+                timing: engine_input.timing,
+                cash_flow_terms: engine_input.cash_flow_terms,
+                discount_rate_terms: engine_input.discount_rate_terms,
+                lines: given_lines(input),
+            },
+        )?),
+        None => None,
+    };
     Ok((
         DcfFcffOutput {
             basis: TerminalBasis::Enterprise,
@@ -199,6 +241,7 @@ fn fcff_with_defaults(
             equity_value: bridge.equity_value,
             discounted: out.discounted(weight),
             bridge,
+            acquisition,
         },
         ex,
     ))
@@ -284,21 +327,7 @@ fn bridge(
         );
     }
     let nfp_subtracted = nfp.unwrap_or(Decimal::ZERO);
-    let lines: Vec<&str> = [
-        (
-            bridge::NON_OPERATING_ASSETS,
-            !input.non_operating_assets.is_empty(),
-        ),
-        (NFP_POINTER, nfp.is_some()),
-        (bridge::DEBT_LIKE_ITEMS, !input.debt_like_items.is_empty()),
-        (
-            bridge::NON_CONTROLLING_INTERESTS,
-            !input.non_controlling_interests.is_empty(),
-        ),
-    ]
-    .into_iter()
-    .filter_map(|(field, given)| given.then_some(field))
-    .collect();
+    let lines = given_lines(input).equity();
     let equity_value = sub(enterprise_value, nfp_subtracted)
         .and_then(|v| sub(v, debt_like))
         .and_then(|v| sub(v, non_controlling))
@@ -377,6 +406,16 @@ impl Method for Fcff {
 
     fn validate(input: &Self::Input, defaults: &[DefaultApplied]) -> Result<()> {
         validate_fcff(input, defaults)
+    }
+}
+
+/// The bridge lines `input` gives.
+fn given_lines(input: &DcfFcffInput) -> bridge::GivenLines {
+    bridge::GivenLines {
+        non_operating_assets: !input.non_operating_assets.is_empty(),
+        net_financial_position: input.net_financial_position.is_some(),
+        debt_like_items: !input.debt_like_items.is_empty(),
+        non_controlling_interests: !input.non_controlling_interests.is_empty(),
     }
 }
 

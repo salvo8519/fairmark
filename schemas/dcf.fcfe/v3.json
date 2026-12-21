@@ -60,6 +60,21 @@
       ],
       "type": "object"
     },
+    "EntryPriceBasis": {
+      "description": "The value an entry price is compared with.",
+      "oneOf": [
+        {
+          "const": "enterprise",
+          "description": "The price of the enterprise, compared with the enterprise value.",
+          "type": "string"
+        },
+        {
+          "const": "equity",
+          "description": "The price of the equity, compared with the equity value.",
+          "type": "string"
+        }
+      ]
+    },
     "ExitMultipleTerminal": {
       "additionalProperties": false,
       "description": "The terms of `tv.exit_multiple` inside the DCF: the metric must be on the basis of the DCF\n(`ebitda`, `ebit` or `revenue` for the enterprise basis).",
@@ -1052,6 +1067,27 @@
       ],
       "default": "nominal",
       "description": "`nominal` or `real`: the terms of the discount rates. When they differ from\n`cash_flow_terms`, expected inflation is required (`inflation`, or\n`inflation_per_period` with `terminal_inflation`) and every rate is converted to the\nterms of the cash flows; the cash flows are never converted. Default: `nominal`,\nreported."
+    },
+    "entry_price": {
+      "description": "Price of the equity at the valuation date, in currency units, greater than 0. With\nit the result adds `acquisition`, the NPV and the IRR of buying the equity at that\nprice, beside the value and never in place of it. Default: none, no `acquisition`.",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+      "type": [
+        "string",
+        "number",
+        "null"
+      ],
+      "x-fairmark-unit": "amount"
+    },
+    "entry_price_basis": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/EntryPriceBasis"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "What `entry_price` buys: `equity`, compared with `equity_value`, the only basis of\nthis method (`enterprise` is refused). Requires `entry_price`. Default: `equity`\nwhen `entry_price` is given, reported."
     },
     "inflation": {
       "description": "Expected inflation, decimal fraction per period (0.02 = 2%), greater than -1, for every\nexplicit period and for the terminal phase. Give this or `inflation_per_period`, or\nneither. With different terms it converts the discount rates by the exact Fisher\nrelation; with equal terms it only restates the perpetual growth in the other terms.\nDefault: none.",

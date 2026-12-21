@@ -1,0 +1,113 @@
+{
+  "$id": "urn:fairmark:schema:tvm.payback:v1:output",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Output of `tvm.payback`.",
+  "properties": {
+    "cumulative_cash_flows": {
+      "description": "Cumulative cash flow `C_k = Σ_(t ≤ k) CF_t` of each period, in currency units.",
+      "items": {
+        "pattern": "^-?\\d+(\\.\\d+)?$",
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "cumulative_negative_again": {
+      "description": "True when the cumulative cash flow falls below zero again after the recovery; `null`\nwhen the payback is not recovered.",
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "cumulative_negative_again_period": {
+      "description": "The first period after the recovery whose cumulative cash flow is below zero; `null`\nwhen there is none or when the payback is not recovered.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "cumulative_present_values": {
+      "description": "Cumulative present value of each period, in currency units; `null` without `rate`.",
+      "items": {
+        "pattern": "^-?\\d+(\\.\\d+)?$",
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "discounted_cumulative_negative_again": {
+      "description": "True when the cumulative present value falls below zero again after the recovery;\n`null` without `rate` or when the discounted payback is not recovered.",
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "discounted_cumulative_negative_again_period": {
+      "description": "The first period after the discounted recovery whose cumulative present value is below\nzero; `null` when there is none, without `rate`, or when not recovered.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "discounted_payback_period": {
+      "description": "Discounted payback period, in periods of the flows; `null` without `rate` or when the\ncumulative present value never reaches zero within the horizon.",
+      "pattern": "^-?\\d+(\\.\\d+)?$",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "discounted_recovered": {
+      "description": "True when the cumulative present value reaches zero within the horizon; `null` without\n`rate`.",
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "payback_period": {
+      "description": "Payback period, in periods of the flows from t = 0; `null` when the cumulative cash flow\nnever reaches zero within the horizon (listed in `diagnostics.not_computed`).",
+      "pattern": "^-?\\d+(\\.\\d+)?$",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "present_values": {
+      "description": "Present value `CF_t / (1 + r)^t` of each flow at `rate`, in currency units; `null`\nwithout `rate`.",
+      "items": {
+        "pattern": "^-?\\d+(\\.\\d+)?$",
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "recovered": {
+      "description": "True when the cumulative cash flow reaches zero within the horizon.",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "cumulative_cash_flows",
+    "payback_period",
+    "recovered",
+    "cumulative_negative_again",
+    "cumulative_negative_again_period",
+    "present_values",
+    "cumulative_present_values",
+    "discounted_payback_period",
+    "discounted_recovered",
+    "discounted_cumulative_negative_again",
+    "discounted_cumulative_negative_again_period"
+  ],
+  "title": "PaybackOutput",
+  "type": "object",
+  "x-fairmark-method": "tvm.payback",
+  "x-fairmark-method-version": "1"
+}

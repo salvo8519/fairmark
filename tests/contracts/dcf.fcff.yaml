@@ -193,3 +193,24 @@ conventions:
   - 'debt-like item ''Unfunded pension obligation'': measurement basis present_value (present value of the obligation), stated by the analyst; note: net of tax'
   - 'non-controlling interest ''40% of Subsidiary B'': measurement basis fair_value (fair value as defined by IFRS 13), stated by the analyst'
   - 'warning FM-W011: the equity value is negative'
+- input:
+    stages: [{periods: 3, projection: given, flows: ['100', '110', '120']}]
+    wacc: '0.10'
+    terminal: {tv.gordon: {growth: '0.02', first_flow: last_flow_grown}}
+    net_financial_position: {gross_debt: '200', cash: '0'}
+    entry_price: '1100'
+    entry_price_basis: enterprise
+  expect:
+  - 'entry price: 1100, compared with the enterprise value (basis given)'
+  - the terminal value enters as a fixed inflow
+  - analysis.goal_seek on /wacc
+  - in the terms of the cash flows (nominal, as cash_flow_terms)
+  - bridge lines at t = 0
+- input:
+    stages: [{periods: 3, projection: given, flows: ['100', '110', '120']}]
+    wacc: '0.10'
+    terminal: {tv.gordon: {growth: '0.02', first_flow: last_flow_grown}}
+    net_financial_position: {gross_debt: '200', cash: '0'}
+    entry_price: '1100'
+  expect:
+  - 'entry price: 1100 given without its basis'

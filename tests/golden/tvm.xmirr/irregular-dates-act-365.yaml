@@ -1,0 +1,29 @@
+method: tvm.xmirr
+description: XMIRR of the five flows of the ECMA-376 XIRR example, finance 10%, reinvestment 12%, act_365_fixed
+  (AC10, R8, R9)
+source: Independent 50-digit reference, scripts/reference_capital_budgeting.py (Python decimal, written
+  from SPEC-0016, sharing no code with the engine). PV- = -10000; FV+ = sum CF_j x 1.12^(tau(D_j, D_N)),
+  tau = days / 365; XMIRR = (FV+ / -PV-)^(1 / T) - 1 with T = 456 / 365.
+input:
+  cash_flows:
+  - date: '2008-01-01'
+    amount: '-10000'
+  - date: '2008-03-01'
+    amount: '2750'
+  - date: '2008-10-30'
+    amount: '4250'
+  - date: '2009-02-15'
+    amount: '3250'
+  - date: '2009-04-01'
+    amount: '2750'
+  finance_rate: '0.10'
+  reinvest_rate: '0.12'
+  day_count: act_365_fixed
+expect:
+  /xmirr: '0.2799811092611127717951797722'
+  /pv_negative_flows: '-10000'
+  /fv_positive_flows: '13612.28467767312559364485981'
+  /horizon_year_fraction: '1.249315068493150684931506849'
+  /flows/1/years_to_horizon: '1.084931506849315068493150685'
+  /flows/1/value: '3109.788672749148672782752511'
+tolerance: '0.0000000000000000001'

@@ -789,6 +789,37 @@ def test_a_slice_or_part_that_does_not_fit_its_weekly_shards_is_named(tmp_path: 
     assert len(mt.fit_problems(fits(a=337, b=0, tv_c=0), budget)) == 1
 
 
+def test_a_slice_above_its_fill_share_warns_and_still_fits(tmp_path: Path) -> None:
+    """`fill_percent` of [weekly]: with 90, a slice of the budget of `budget_file` (336 mutants)
+    above 302 mutants is reported as a warning, not a problem: a pull request that adds a few
+    lines to one of its files is not stopped; it fails only above 336."""
+    src = core_sources(tmp_path)
+    path = budget_file(tmp_path, '[[slice]]\nname = "all"\nfiles = ["*.rs", "tv/*.rs"]\n')
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace("max_shards = 4\n", "max_shards = 4\nfill_percent = 90\n"))
+    budget = mt.load_budget("weekly", path)
+    assert budget.fill_percent == 90
+
+    def fits(n: int) -> list[Any]:
+        return mt.slice_fits(mt.count_mutants(listing(a=n), src), path, src)
+
+    assert mt.fill_warnings(fits(302), budget) == []
+    assert mt.fill_warnings(fits(303), budget) == [
+        "slice 'all': 303 mutants, more than 302 (90 % of the 336 of the weekly budget): it "
+        "still fits, but has little room to grow; raise its parts or move files to another slice"
+    ]
+    assert mt.fit_problems(fits(336), budget) == []
+    assert mt.fill_warnings(fits(337), budget) == []  # a problem, not a warning
+    assert len(mt.fit_problems(fits(337), budget)) == 1
+    assert mt.budget_problems(path, src) == []
+    bad = path.read_text(encoding="utf-8").replace("fill_percent = 90", "fill_percent = 120")
+    path.write_text(bad, encoding="utf-8")
+    assert "[weekly] fill_percent must be an integer from 50 to 100" in mt.budget_problems(
+        path, src
+    )
+    assert mt.load_budget("weekly", budget_file(tmp_path, "")).fill_percent == 100
+
+
 @pytest.fixture
 def slices_core(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A budget with one slice of the whole core in two parts (336 mutants a part at most)."""

@@ -1,0 +1,52 @@
+method: dcf.fcff
+description: 'An entry price so low that the non-operating assets exceed it: no outflow remains, the IRR
+  is null and the value is returned (AC17, R16)'
+source: 'Independent 50-digit reference, scripts/reference_capital_budgeting.py (Python decimal, written
+  from SPEC-0016, sharing no code with the engine). The DCF of scripts/reference_dcf.py; the flows of
+  R15 written from its outputs: at t = 0 -price + (value compared - value of the discounted flows), each
+  FCFF at its discounting time, the terminal value at its discounting time as a fixed inflow; the IRR
+  by bisection at 50 digits. Flow at t = 0: -50 + 100 = 50; every flow is positive, so no rate sets their
+  value to zero.'
+input:
+  stages:
+  - periods: 3
+    projection: given
+    flows:
+    - '100'
+    - '110'
+    - '120'
+  cash_flow_terms: nominal
+  discount_rate_terms: nominal
+  wacc: '0.10'
+  timing: end_of_period
+  terminal:
+    tv.gordon:
+      growth: '0.02'
+      first_flow: last_flow_grown
+  net_financial_position:
+    gross_debt: '500'
+    cash: '120'
+    other_items:
+    - name: lease liabilities
+      amount: '80'
+    - name: derivative assets
+      amount: '-15'
+  non_operating_assets:
+  - label: Land held for sale
+    value: '60'
+  - label: Equity investment
+    value: '40'
+  entry_price: '50'
+  entry_price_basis: enterprise
+expect:
+  /enterprise_value: '1521.487603305785123966942149'
+  /acquisition/npv: '1471.487603305785123966942149'
+  /acquisition/irr: 'null'
+  /acquisition/solver: 'null'
+tolerance: '0.00000000000000001'
+expect_not_computed:
+  /value/acquisition/irr:
+    /reason_code: not_defined
+    /missing_any_of#count: '0'
+expect_counts:
+  not_computed: '6'
