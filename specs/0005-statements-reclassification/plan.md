@@ -410,7 +410,8 @@ its own pull request on version 4 (R42 item 5).
   as they are: the first set of the change is the union of the two first sets.
 - **Relation (R39).** A `diagnostics::Check` with id
   `change_in_funds_invested_equals_change_in_sources`, `pointer` `/value/changes/<p>`, empty
-  `pointers`, appended after the checks of every year. A difference is `FM-E012`.
+  `pointers`, placed before the checks of the years by the pointer order of SPEC-0013 R9
+  (decided on 2026-12-21). A difference is `FM-E012`.
 - **Explain (R41).** Steps through `Explain::step`, after the loop over the years; year names
   through `year_name`; conventions through `Explain::convention` (K1 to K4 once per call, K5 to K7
   once per pair). K7 compares, for the two years of a pair, the set of `(kind, label)` of the

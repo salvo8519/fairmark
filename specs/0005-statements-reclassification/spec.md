@@ -285,6 +285,13 @@ Approved by the maintainer on 2026-11-08.
     Italian textbook with a worked OIC reclassification, recorded with edition and page before a
     golden file cites it; Koller, Goedhart, Wessels, *Valuation* (V25) is cited for the operating
     and financing split.
+  - **Decisions and clarifications of 2026-12-21, during the implementation** (maintainer,
+    through the coordinator): the checks of the pairs follow the shared order of SPEC-0013 R9,
+    by pointer, so they come before the checks of the years (R39, AC30; decided on 2026-12-21,
+    aligned to SPEC-0013 R9). Clarifications that change no decision: a year without a form
+    gives changes of 0 for quasi-equity and debt-like items (AC28 item 3, R42 item 3); output
+    fields carry no unit mark (Interfaces, SPEC-0014 R29); the two literal readings of K7 are
+    stated under R41.
 
 ## Analysis
 
@@ -904,8 +911,10 @@ adjustments and defaults.
   `funds_invested_equals_sources` of a statutory year): `reconciled` when
   `change_in_total_funds_invested` and `change_in_total_sources` are both computed and equal;
   `not_checked` when either is null. The equality follows from R12 in each year, so a difference
-  SHALL be `FM-E012` naming the relation, never `FM-E026`. The checks of the pairs SHALL follow the
-  checks of every year, in pair order.
+  SHALL be `FM-E012` naming the relation, never `FM-E026`. The checks of the pairs SHALL be
+  ordered with the checks of every year by the shared rule of SPEC-0013 R9 (by pointer, then
+  `id`), so they come before the checks of the years (`/value/changes/<p>` before
+  `/value/years/<j>`), in pair order (decided on 2026-12-21, aligned to SPEC-0013 R9).
 - **R40** — Years that differ in form, layout or choices. A pair SHALL be computed by R37 and R38
   in every case below; the conventions of R41 SHALL state the difference.
   1. **Forms.** One year statutory and the other reclassified (AC3): treatments and adjustments
@@ -945,7 +954,10 @@ adjustments and defaults.
     number depends on the layout (R4, R40)";
   - K7 (a pair of R40 item 3, I7): "<earlier> to <later>: <list of each
     override and adjustment with the year it applies to> apply to one year only; each change
-    includes their effect (R40)".
+    includes their effect (R40)". A pair of a statutory and a reclassified year whose statutory
+    year has an adjustment states both K5 and K7 (clarified on 2026-12-21). An override given in
+    both years differs when any of its values differs, so a split whose amounts differ between
+    the years is named in K7 (clarified on 2026-12-21).
 - **R42** — Version and contract. THE ENGINE SHALL provide `statements.reorganise` version 4
   (decision I2). Measured against `docs/en/project/releases.md`, "Method versions":
   1. **Input: unchanged.** No input field, type, constraint, enumeration or default changes;
@@ -1293,9 +1305,11 @@ amendment before the engine code (test first).
      (B.III not zero in both years): the changes that need B.III are `choice_required`, with
      `missing_any_of` built by R38 item 2 and `permitted` naming
      `/treatments/financial_fixed_assets` once.
-  3. `changes-year-without-form.yaml`: three dated years, the middle one with no form: both
-     entries of `changes` have every change null, listed with the pointers of the middle year;
-     both relations `not_checked`; the first and last years are computed as in AC6.
+  3. `changes-year-without-form.yaml`: three dated years, the middle one with no form: in both
+     entries of `changes` every change is null, listed with the pointers of the middle year,
+     except the changes of quasi-equity items and debt-like items, which are 0 because a year
+     without a form returns those totals as 0, as version 3 does (R42 item 3; clarified on
+     2026-12-21); both relations `not_checked`; the first and last years are computed as in AC6.
   4. Unit tests of R38 item 2: one entry `not_applicable` and the other `missing_input` give
      `not_applicable` with no `missing_any_of`; the order of the cross product and the removal of
      a repeated set; `permitted` listed once per pointer. A null amount without its entry is
@@ -1314,8 +1328,9 @@ amendment before the engine code (test first).
      780,000, total sources 1,680,000, the other changes as AC27; K7 names the adjustment
      "Minimum operating cash" for 2024 only (I7); no warning is added.
 - **AC30** (R39) — Unit test: the relation with two computed changes that differ returns
-  `FM-E012` naming `change_in_funds_invested_equals_change_in_sources`; the pair checks follow
-  the checks of every year, in pair order.
+  `FM-E012` naming `change_in_funds_invested_equals_change_in_sources`; the pair checks are
+  ordered by pointer with the checks of the years (SPEC-0013 R9), so they come first, in pair
+  order (decided on 2026-12-21).
 - **AC31** (R41, R24) — Unit tests: every convention K1 to K7 appears when it applies and only
   then; one step per change computed, in pair and table order, none for a change not computed;
   two runs give identical output; no boolean in the output schema of `changes`.
@@ -1418,8 +1433,9 @@ amendment before the engine code (test first).
     }
     ```
 
-    Each amount in currency units (`x-fairmark-unit` `amount`), signed, positive for an
-    increase, with a doc comment stating the amount it is the change of; the type derives
+    Each amount in currency units, stated in its description (output fields carry no
+    `x-fairmark-unit` mark, which classifies input fields only, SPEC-0014 R29; clarified on
+    2026-12-21), signed, positive for an increase, with a doc comment stating the amount it is the change of; the type derives
     `JsonSchema`; no boolean. Field order as above (R37), the three changes of I5 included.
   - Diagnostics: `diagnostics.not_computed` entries at `/value/changes/<p>/<field>` (R38); one
     relation per pair, `change_in_funds_invested_equals_change_in_sources` (R39). No new reason
