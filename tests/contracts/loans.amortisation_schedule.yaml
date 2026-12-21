@@ -70,3 +70,73 @@ conventions:
   expect:
   - 'amortisation type: bullet'
   - rounding does not change a bullet schedule
+# SPEC-0009 Amendment A, R29 and AC25: the rounding of every amount, the default of
+# `applies_to`, and the evaluation of the periodic rate of R27.
+- input:
+    principal: '50000'
+    rate: '0.05'
+    compounding: monthly
+    payment_frequency: monthly
+    number_of_instalments: 24
+    timing: ordinary
+    amortisation_type: french
+    rounding:
+      decimal_places: 2
+      mode: half_up
+      applies_to: every_amount
+  expect:
+  - 'rounding: 2 decimal places, half_up, applied to every amount: the instalment and the interest portion of each period; the last instalment absorbs the residual'
+  - 'the exact quotient 0.05 / 12, not the rounded periodic rate'
+  - 'rounded once to 2 decimal places, half_up'
+- input:
+    principal: '100000'
+    periodic_rate: '0.025'
+    number_of_instalments: 6
+    timing: ordinary
+    amortisation_type: bullet
+    rounding:
+      decimal_places: 2
+      mode: half_even
+      applies_to: every_amount
+  expect:
+  - 'applied to every amount: the interest portion of each period'
+  - 'the periodic rate as given (0.025)'
+- input:
+    principal: '60000'
+    rate: '0.06'
+    compounding: annual
+    payment_frequency: quarterly
+    number_of_instalments: 12
+    timing: ordinary
+    amortisation_type: fixed_amortisation_schedule
+    rounding:
+      decimal_places: 2
+      mode: half_up
+      applies_to: every_amount
+  expect:
+  - 'applied to every amount: the principal portion and the interest portion of each period'
+  - 'the periodic rate as the engine holds it'
+- input:
+    principal: '60000'
+    periodic_rate: '0.01'
+    number_of_instalments: 12
+    timing: ordinary
+    amortisation_type: french
+    rounding:
+      decimal_places: 2
+      mode: half_up
+  expect:
+  - 'default: `/rounding/applies_to` not given'
+  - 'rounding: 2 decimal places, half_up, applied to the instalment (applies_to: constant_amount, default)'
+- input:
+    principal: '60000'
+    periodic_rate: '0.01'
+    number_of_instalments: 12
+    timing: ordinary
+    amortisation_type: french
+    rounding:
+      decimal_places: 2
+      mode: half_up
+      applies_to: constant_amount
+  expect:
+  - 'rounding: 2 decimal places, half_up, applied to the instalment (applies_to: constant_amount, given)'

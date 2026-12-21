@@ -1,0 +1,58 @@
+method: loans.amortisation_schedule
+description: "Fixed amortisation schedule, 2 grace periods and a balloon of 15,000, every amount to the cent (AC19)"
+source: >
+  SPEC-0009 Amendment A AC19: 75,432.10 at 1.237% a period over 10 periods, principal portion
+  (75,432.10 - 15,000) / 8 = 7,554.0125, rounded half to even to 7,554.01 (R19), and the
+  interest of each period rounded half to even.
+  Independent exact reference, scripts/reference_loans.py, function schedule_every_amount
+  (Python fractions.Fraction, written from SPEC-0009 Amendment A R24 to R27 without reading
+  the Rust code; reference and engine change by the same author, so the independent check of
+  these values is the numerical audit of the pull request). Every value is a whole multiple of
+  0.01: compared exactly, tolerance 0.
+input: { principal: "75432.10", periodic_rate: "0.01237", number_of_instalments: 10, timing: "ordinary", amortisation_type: "fixed_amortisation_schedule", principal_grace_periods: 2, balloon_amount: "15000", rounding: { decimal_places: 2, mode: "half_even", applies_to: "every_amount" } }
+expect:
+  /rows/0/instalment: "933.1"
+  /rows/0/interest_portion: "933.1"
+  /rows/0/principal_portion: "0"
+  /rows/0/outstanding_balance: "75432.1"
+  /rows/1/instalment: "933.1"
+  /rows/1/interest_portion: "933.1"
+  /rows/1/principal_portion: "0"
+  /rows/1/outstanding_balance: "75432.1"
+  /rows/2/instalment: "8487.11"
+  /rows/2/interest_portion: "933.1"
+  /rows/2/principal_portion: "7554.01"
+  /rows/2/outstanding_balance: "67878.09"
+  /rows/3/instalment: "8393.66"
+  /rows/3/interest_portion: "839.65"
+  /rows/3/principal_portion: "7554.01"
+  /rows/3/outstanding_balance: "60324.08"
+  /rows/4/instalment: "8300.22"
+  /rows/4/interest_portion: "746.21"
+  /rows/4/principal_portion: "7554.01"
+  /rows/4/outstanding_balance: "52770.07"
+  /rows/5/instalment: "8206.78"
+  /rows/5/interest_portion: "652.77"
+  /rows/5/principal_portion: "7554.01"
+  /rows/5/outstanding_balance: "45216.06"
+  /rows/6/instalment: "8113.33"
+  /rows/6/interest_portion: "559.32"
+  /rows/6/principal_portion: "7554.01"
+  /rows/6/outstanding_balance: "37662.05"
+  /rows/7/instalment: "8019.89"
+  /rows/7/interest_portion: "465.88"
+  /rows/7/principal_portion: "7554.01"
+  /rows/7/outstanding_balance: "30108.04"
+  /rows/8/instalment: "7926.45"
+  /rows/8/interest_portion: "372.44"
+  /rows/8/principal_portion: "7554.01"
+  /rows/8/outstanding_balance: "22554.03"
+  /rows/9/instalment: "22833.02"
+  /rows/9/interest_portion: "278.99"
+  /rows/9/principal_portion: "22554.03"
+  /rows/9/outstanding_balance: "0"
+  /totals/instalments: "82146.66"
+  /totals/interest: "6714.56"
+  /totals/principal: "75432.1"
+  final_adjustment: "0.02"
+tolerance: "0"

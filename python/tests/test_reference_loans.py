@@ -13,6 +13,7 @@ import random
 import sys
 from decimal import ROUND_CEILING, Context, localcontext
 from decimal import Decimal as D
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
@@ -120,6 +121,70 @@ def test_schedules_match_the_reference_row_by_row(kind: str) -> None:
             ):
                 assert abs(row[field] - value) < REL * principal, (payload, row["period"], field)
         assert abs(got.final_adjustment - want.final_adjustment) < REL * principal, payload
+
+
+# ------------------------------------------- SPEC-0009 Amendment A (R24 to R27, R32)
+#
+# Every amount rounded, against the exact-rational reference `schedule_every_amount`: every
+# value is a whole multiple of 10^-d, so the comparison is exact.
+
+EVERY_AMOUNT_SEED = 20261221
+
+
+@pytest.mark.parametrize("kind", ["french", "fixed_amortisation_schedule", "bullet"])
+def test_every_amount_schedules_equal_the_exact_reference(kind: str) -> None:
+    rng = random.Random(EVERY_AMOUNT_SEED + len(kind))
+    compared = refused = 0
+    for _ in range(60):
+        places = rng.randrange(0, 4)
+        mode = rng.choice(["half_up", "half_even"])
+        principal = (D(rng.randrange(100, 100_000_000)) / 100).quantize(D(1).scaleb(-places))
+        n = rng.randrange(1, 241)
+        payload: dict[str, Any] = {
+            "principal": str(principal),
+            "number_of_instalments": n,
+            "timing": "ordinary",
+            "amortisation_type": kind,
+            "rounding": {"decimal_places": places, "mode": mode, "applies_to": "every_amount"},
+        }
+        if rng.random() < 0.5:
+            i = Fraction(rng.randrange(-50, 300), 10_000)
+            payload["periodic_rate"] = str(D(i.numerator) / i.denominator)
+        else:
+            rate = str(D(rng.randrange(0, 900)) / 10_000)
+            frequency = rng.choice(["monthly", "quarterly", "semi_annual"])
+            payload |= {"rate": rate, "compounding": frequency, "payment_frequency": frequency}
+            exact = ref.exact_periodic_rate(rate, frequency, frequency)
+            assert exact is not None
+            i = exact
+        grace, balloon = 0, Fraction(0)
+        if kind != "bullet":
+            grace = rng.randrange(0, min(n, 6))
+            amount = (principal * D(rng.randrange(0, 40)) / 100).quantize(D(1).scaleb(-places))
+            balloon = Fraction(amount)
+            payload |= {"principal_grace_periods": grace, "balloon_amount": str(amount)}
+        want = ref.schedule_every_amount(
+            Fraction(principal), i, n, kind, places, mode, grace, balloon
+        )
+        try:
+            got = fm.run("loans.amortisation_schedule", payload)
+        except fm.FairmarkError as err:
+            assert err.code == want.error, (payload, err.code, want.error)
+            refused += 1
+            continue
+        assert want.error is None, payload
+        compared += 1
+        for row, expected in zip(got.rows, want.rows, strict=True):
+            for name, value in (
+                ("instalment", expected.instalment),
+                ("interest_portion", expected.interest),
+                ("principal_portion", expected.principal),
+                ("outstanding_balance", expected.balance),
+            ):
+                assert Fraction(row[name]) == value, (payload, row["period"], name)
+        assert Fraction(got.final_adjustment) == want.final_adjustment, payload
+        assert Fraction(got.totals["interest"]) == want.total_interest, payload
+    assert compared >= 30, (compared, refused)
 
 
 # ------------------------------------------------------- SPEC-0015 R11, R12 (AC13, AC14)

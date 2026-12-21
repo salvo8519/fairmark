@@ -1,0 +1,16 @@
+method: loans.amortisation_schedule
+description: "Rounded french amount repays no principal in period 1 (AC26)"
+source: >
+  SPEC-0009 Amendment A R32 (decision A7) and AC26: with rounding, a principal portion
+  after the grace period and before the last period that is zero or negative is refused
+  with FM-E023 at /rounding/decimal_places, /number_of_instalments in pointers. The input of error-rounding-no-principal-french.yaml with applies_to every_amount: the
+  rounded instalment 10.00 equals the rounded interest of period 1, 10.00.
+  Confirmed by scripts/reference_loans.py (schedule and schedule_every_amount). Version 3
+  returned a schedule for this input.
+input: { principal: "1000", periodic_rate: "0.01", number_of_instalments: 1000, timing: "ordinary", amortisation_type: "french", rounding: { decimal_places: 2, mode: "half_up", applies_to: "every_amount" } }
+expect_error: FM-E023
+expect_error_report:
+  /pointer: /rounding/decimal_places
+  /reason: range
+  /pointers/0: /rounding/decimal_places
+  /pointers/1: /number_of_instalments

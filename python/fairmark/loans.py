@@ -19,6 +19,7 @@ PaymentFrequency = Literal[
 ]
 Timing = Literal["ordinary", "due"]
 RoundingMode = Literal["half_up", "half_even"]
+RoundingAppliesTo = Literal["constant_amount", "every_amount"]
 
 
 def _rate_form(
@@ -36,14 +37,20 @@ def _rate_form(
     return {k: v for k, v in fields.items() if v is not None}
 
 
-def _rounding(decimal_places: int | None, mode: RoundingMode | None) -> dict[str, Any]:
-    if decimal_places is None and mode is None:
+def _rounding(
+    decimal_places: int | None,
+    mode: RoundingMode | None,
+    applies_to: RoundingAppliesTo | None = None,
+) -> dict[str, Any]:
+    if decimal_places is None and mode is None and applies_to is None:
         return {}
     rounding: dict[str, Any] = {}
     if decimal_places is not None:
         rounding["decimal_places"] = decimal_places
     if mode is not None:
         rounding["mode"] = mode
+    if applies_to is not None:
+        rounding["applies_to"] = applies_to
     return {"rounding": rounding}
 
 
@@ -125,6 +132,7 @@ def amortisation_schedule(
     balloon_amount: Number | None = None,
     decimal_places: int | None = None,
     rounding_mode: RoundingMode | None = None,
+    rounding_applies_to: RoundingAppliesTo | None = None,
     number_format: str | None = None,
 ) -> Result:
     """Amortisation schedule: one row per period with instalment, interest portion, principal
@@ -132,8 +140,13 @@ def amortisation_schedule(
 
     ``amortisation_type`` is ``french`` (constant instalment), ``fixed_amortisation_schedule``
     (constant principal portion) or ``bullet`` (principal repaid with the last instalment).
-    Version 1 supports payments in arrears only: ``timing="ordinary"`` (``"due"`` is refused
+    The method supports payments in arrears only: ``timing="ordinary"`` (``"due"`` is refused
     with ``FM-E001``).
+
+    ``decimal_places`` and ``rounding_mode`` round the amount the type keeps constant;
+    ``rounding_applies_to="every_amount"`` also rounds the interest portion of each period,
+    the last instalment absorbing the residual (default ``"constant_amount"``, reported in
+    ``meta.defaults_applied``).
 
     Examples:
         >>> s = amortisation_schedule(120000, 8, periodic_rate="0.015", timing="ordinary",
@@ -147,7 +160,7 @@ def amortisation_schedule(
         "timing": timing,
         "amortisation_type": amortisation_type,
         **_rate_form(rate, compounding, payment_frequency, periodic_rate),
-        **_rounding(decimal_places, rounding_mode),
+        **_rounding(decimal_places, rounding_mode, rounding_applies_to),
     }
     if principal_grace_periods is not None:
         payload["principal_grace_periods"] = principal_grace_periods

@@ -7,7 +7,13 @@ available, with an optional initial interest-only period and an optional balloon
 it to feed the interest of each year and the outstanding debt into a business plan and the net
 financial position, or to reconcile a schedule with the bank's.
 
-Method version: 3. Version 3 takes the instalment of [`loans.instalment`](loans-instalment.md)
+Method version: 4. Version 4 adds `rounding.applies_to`: with `every_amount` the interest
+portion of each period is rounded too, so a schedule can be compared cent by cent with one
+that rounds every amount ([below](#matching-a-schedule-rounded-to-the-cent)). It also refuses
+a rounded instalment or principal portion that repays no principal before the last period
+(`FM-E023`), which version 3 returned as a schedule repaid by its last instalment. Every other
+input of version 3 gives the same `value`; when `rounding` is given without `applies_to`,
+`meta.defaults_applied` lists the default `constant_amount`. Version 3 takes the instalment of [`loans.instalment`](loans-instalment.md)
 version 3: the annuity factor, the present value of the balloon amount and, in form (a), the
 conversion of the rate are each computed exactly and rounded once, so the rows can move in their
 last digits. A periodic rate so close to −100% that the level instalment cannot be held is
@@ -62,8 +68,35 @@ arithmetic; with rounding it absorbs the accumulated rounding.
 
 **Rounding.** When chosen, rounding applies to the amount the type keeps constant, so the type
 keeps its meaning: the instalment of a French schedule, the principal portion of a fixed
-amortisation schedule. Interest portions are never rounded. A bullet schedule has no constant
-amount to round other than its interest, so rounding does not change it.
+amortisation schedule. With `applies_to` `constant_amount`, the default, interest portions are
+not rounded, and a bullet schedule, which has no constant amount other than its interest, is
+not changed by rounding.
+
+With `applies_to` `every_amount` the interest portion of each period is rounded as well, with
+the same decimal places $d$ and mode, and the amounts that follow from it change with it:
+
+$$
+I_k = \operatorname{round}_d\left(i\,D_{k-1}\right)
+$$
+
+Each interest portion is rounded once, from the exact product of the opening balance and the
+periodic rate: a value exactly half-way between two multiples of $10^{-d}$ is decided by the
+mode, never by the precision of the arithmetic. The periodic rate is the one given (form b);
+in form (a), when the compounding equals the payment frequency, the exact quotient of the
+annual rate and the payments per year (0.05 / 12, which has no finite decimal expansion);
+otherwise the periodic rate as the engine holds it, a correctly rounded decimal. The principal
+and the balloon amount must have at most $d$ decimal places, so every amount of every row and
+every total is a whole multiple of $10^{-d}$, and the row identities and the sum of the
+principal portions hold exactly. The last instalment absorbs the residual of all the
+roundings, reported in `final_adjustment`. For fixed amortisation and bullet schedules the
+balances do not depend on the interest, so their principal portions, balances and
+`final_adjustment` are the same under both values.
+
+**Rounding too coarse for the loan.** With rounding, every principal portion after the grace
+period and before the last period must be positive: a rounded instalment that does not exceed
+the interest of a period, or a rounded principal portion of zero, would leave the whole
+principal to the last instalment. Such a schedule is refused with `FM-E023`, naming the first
+such period and its amounts; round to more decimal places or use fewer instalments.
 
 Instalment $k$ is paid at the end of period $k$ (time $k$): this method version supports
 payments in arrears only.
@@ -112,6 +145,37 @@ assert grace.rows[-1]["balloon_amount"] == Decimal(20000)
 assert abs(grace.final_adjustment) < Decimal("1e-18")
 ```
 
+### Matching a schedule rounded to the cent
+
+The same loan with every amount rounded to the cent: the interest of each period is rounded,
+and the balances and the last instalment follow from it. Choose the value of `applies_to` that
+matches the schedule at hand: compare the interest of the first periods and the last
+instalment.
+
+```python
+from decimal import Decimal
+
+import fairmark as fm
+
+loan = fm.loans.amortisation_schedule(
+    50000, 6, rate="0.05", compounding="quarterly", payment_frequency="semi_annual",
+    amortisation_type="french", timing="ordinary", decimal_places=2, rounding_mode="half_up",
+    rounding_applies_to="every_amount",
+)
+assert [row["interest_portion"] for row in loan.rows] == [
+    Decimal("1257.81"), Decimal("1060.98"), Decimal("859.19"),
+    Decimal("652.33"), Decimal("440.27"), Decimal("222.87"),
+]
+assert loan.rows[2]["outstanding_balance"] == Decimal("25931.26")
+assert loan.rows[-1]["instalment"] == Decimal("9082.25")
+assert loan.final_adjustment == Decimal("0.01")
+assert loan.totals["interest"] == Decimal("4493.45")
+```
+
+With the default, `constant_amount`, the balance after period 3 is about 25,931.2662 and the
+last instalment about 9,082.2571: the balances differ by less than one cent in every period
+and the last instalment by about 0.0071.
+
 ## Inputs
 
 | Field | Meaning | Default |
@@ -124,7 +188,7 @@ assert abs(grace.final_adjustment) < Decimal("1e-18")
 | `amortisation_type` | `french`, `fixed_amortisation_schedule` or `bullet` | required |
 | `principal_grace_periods` | Interest-only periods at the start, lower than `number_of_instalments`; not with `bullet` | `0` |
 | `balloon_amount` | Principal repaid with the last instalment, $0 \le B < P$; not with `bullet` | `0` |
-| `rounding` | `decimal_places` (0 to 6) and `mode` (`half_up` or `half_even`), both required | none |
+| `rounding` | `decimal_places` (0 to 6) and `mode` (`half_up` or `half_even`), both required; `applies_to`, `constant_amount` or `every_amount` | none; `applies_to`: `constant_amount`, listed in `meta.defaults_applied` |
 
 The rate forms are described in [`loans.instalment`](loans-instalment.md).
 
@@ -147,24 +211,28 @@ The rate forms are described in [`loans.instalment`](loans-instalment.md).
 | Principal grace period | 0 to $n - 1$ interest-only periods | 0, reported as default |
 | Balloon amount | $0 \le B < P$, repaid with the last instalment | 0, reported as default |
 | Rounding | none, or 0 to 6 decimal places with `half_up` or `half_even`, on the instalment (`french`) or the principal portion (`fixed_amortisation_schedule`) | none |
-| Interest of a period | periodic rate × opening balance (compound interest), never rounded | fixed |
+| Rounding applies to | `constant_amount` (the amount above only) or `every_amount` (also the interest portion of each period; the last instalment absorbs the residual) | `constant_amount` when `rounding` is given, reported as default |
+| Interest of a period | periodic rate × opening balance (compound interest); not rounded, or with `every_amount` rounded once from the exact product (the exact quotient $r / m$ in form (a) when the compounding equals the payment frequency) | fixed, reported |
 | Final-period adjustment | last principal portion = opening balance of the last period | always applied, reported |
 | Arithmetic | at a rate other than zero, the level annuity factor of `french` and the present value of the balloon amount (and in form (a) the conversion of the rate) are each computed exactly and rounded once to a decimal, a tie to the even last digit | fixed, reported |
 
 The audit trail has a fixed number of steps whatever the term: the periodic rate, the regular
 amount and its rounding, the recurrence stated once, the first period (and the first period
 after the grace period) with the numbers substituted, the last period with the final
-adjustment, and the totals. The rows carry the numbers of every period.
+adjustment, and the totals. With `every_amount` the first periods show the interest before and
+after its rounding, and a last step gives the net rounding of interest,
+$\sum_k (I_k - i\,D_{k-1})$: how much the rounded interest differs from the unrounded interest
+on the same balances. The rows carry the numbers of every period.
 
 ## Errors
 
 | Code | When |
 | --- | --- |
-| `FM-E001` | Timing `due`, principal 0 or negative, `number_of_instalments` 0 or above 10000, an incomplete or double rate form, rounding without a mode or with more than 6 decimal places, or a field missing or unknown |
+| `FM-E001` | Timing `due`, principal 0 or negative, `number_of_instalments` 0 or above 10000, an incomplete or double rate form, rounding without a mode or with more than 6 decimal places, a field missing or unknown, or, with `every_amount`, a principal or balloon amount with more decimal places than `decimal_places` (at the amount, with `/rounding/decimal_places` in `pointers`) |
 | `FM-E003` | `periodic_rate` is −100% or lower, or `rate` is at or below −100% per compounding period ($r \le -m$, compared on the rate as given); the message names the field, `/periodic_rate` or `/rate` |
 | `FM-E020` | The balloon amount is negative, not lower than the principal, or given with `bullet` |
 | `FM-E022` | The grace period is not lower than the number of instalments, or is given with `bullet` |
-| `FM-E023` | With rounding, the balance would become negative before the last period, or the last principal portion or instalment would be negative (rounding too coarse for the loan) |
+| `FM-E023` | With rounding, the balance would become negative before the last period, the last principal portion or instalment would be negative, or a principal portion after the grace period and before the last period would be zero or negative (rounding too coarse for the loan; the last case at `/rounding/decimal_places` with `/number_of_instalments` in `pointers`, the message naming the period and its amounts). Round to more decimal places, or use fewer instalments |
 | `FM-E008` | With `reason` `range`, a field to change and a `fix` that names every field. A French schedule whose level instalment cannot be held, because the periodic rate is so close to −100% that the annuity factor exceeds the decimal range, about $7.9 \times 10^{28}$ (for example a continuous rate of −65 in form (a)), or whose balloon amount has a present value beyond the range: at the rate field given (`/rate` or `/periodic_rate`), with `/compounding` and `/payment_frequency` in form (a), `/number_of_instalments` and, for the balloon, `/balloon_amount` in `pointers`, as in [`loans.instalment`](loans-instalment.md#errors). A rate of form (a) that cannot be converted, as in [`rates.convert`](rates-convert.md#errors). An instalment, a row or a total beyond the range: at `/principal`, with the rate fields, `/number_of_instalments` and `/balloon_amount` when given; with `rounding`, when the same schedule without rounding fits, at `/rounding`, since a rounded amount moves the balance by its rounding error, compounded every period. The instalment is never returned as 0 |
 
 ## Accuracy
@@ -214,6 +282,13 @@ these bounds and this example, the 360-period case and the final adjustments abo
 The golden cases are checked to $10^{-20}$, or exactly where every value is a
 terminating decimal.
 
+With `every_amount` there is no arithmetic error to bound: every interest portion is rounded
+once from its exact value, and every other amount is a sum or a difference of whole multiples
+of $10^{-d}$, held exactly. The final adjustment then differs from the one of
+`constant_amount` by at most $\frac{1}{2}10^{-d}\sum_{m=0}^{n-g-1}(1+i)^m$ for a French
+schedule at a rate of zero or above (each rounding moves the balance by at most half a unit,
+compounded to the last period), and not at all for the two other types.
+
 ## Verified against
 
 - Two textbook worked examples, within half a cent: Valerie Watts, *Business and Financial
@@ -223,5 +298,10 @@ terminating decimal.
 - Golden cases in `tests/golden/loans.amortisation_schedule/`: the ECMA-376 worked examples of
   the principal portion and an independent 50-digit reference (`scripts/reference_loans.py`),
   which is also compared row by row on random loans of the three types.
+- With `every_amount`: the Watts loan re-derived to the cent, a synthetic monthly mortgage of
+  144 rows laid out as the amortisation table of the European Standardised Information Sheet
+  (declared synthetic in its golden case), and the tie cases of both modes, against an exact
+  rational reference (`scripts/reference_loans.py`, `fractions.Fraction`), also compared on
+  random loans. No published bank schedule has been verified against this option yet.
 - The interest-portion and principal-portion functions of `numpy_financial` for French
   schedules without rounding.

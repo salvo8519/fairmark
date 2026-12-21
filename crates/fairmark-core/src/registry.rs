@@ -3935,31 +3935,41 @@ mod tests {
             ("analysis.sensitivity", "3"),
             ("analysis.tornado", "3"),
         ];
+        // Versions published after SPEC-0015 by a later spec: the method is current at that
+        // version, and SPEC-0015's version stays in its history.
+        let later = [
+            // SPEC-0009 Amendment A (issue #498): `rounding.applies_to`.
+            ("loans.amortisation_schedule", "4"),
+        ];
         assert_eq!(moved.len(), 20);
         let mut failures = Vec::new();
         let mut check = |id: &str, earlier: Option<&str>, expected: &str| {
+            let current = later
+                .iter()
+                .find(|(m, _)| *m == id)
+                .map_or(expected, |(_, v)| *v);
             let registered = method(id).unwrap().version;
-            if registered != expected {
+            if registered != current {
                 failures.push(format!(
-                    "{id}: registry version {registered}, want {expected}"
+                    "{id}: registry version {registered}, want {current}"
                 ));
             }
             let entry = snapshot(&format!("{id}/history.json"));
-            if entry["current"] != expected {
+            if entry["current"] != current {
                 failures.push(format!(
-                    "{id}: schemas/{id}/history.json current {}, want {expected}",
+                    "{id}: schemas/{id}/history.json current {}, want {current}",
                     entry["current"]
                 ));
             }
-            for version in earlier.into_iter().chain([expected]) {
+            for version in earlier.into_iter().chain([expected, current]) {
                 if entry["versions"].get(version).is_none() {
                     failures.push(format!(
                         "{id}: schemas/{id}/history.json has no version {version}"
                     ));
                 }
             }
-            // One version only: nothing above the expected one.
-            let next = (expected.parse::<u32>().unwrap() + 1).to_string();
+            // One version only: nothing above the current one.
+            let next = (current.parse::<u32>().unwrap() + 1).to_string();
             if entry["versions"].get(&next).is_some() {
                 failures.push(format!(
                     "{id}: schemas/{id}/history.json has a version {next}"

@@ -1,0 +1,12 @@
+method: loans.amortisation_schedule
+description: "every_amount with a principal of more places than decimal_places (AC21)"
+source: >
+  SPEC-0009 Amendment A R26 (decision A3) and AC21: under every_amount a principal with more
+  decimal places than rounding.decimal_places is refused with FM-E001 at /principal,
+  /rounding/decimal_places in pointers. The error code is part of the specification.
+input: { principal: "1000.005", periodic_rate: "0.01", number_of_instalments: 12, timing: "ordinary", amortisation_type: "french", rounding: { decimal_places: 2, mode: "half_up", applies_to: "every_amount" } }
+expect_error: FM-E001
+expect_error_report:
+  /pointer: /principal
+  /pointers/0: /principal
+  /pointers/1: /rounding/decimal_places
