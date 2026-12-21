@@ -173,7 +173,7 @@ decisions I1 to I8).
 - [x] T35 [P] Golden `synthetic-oic10-two-years.yaml` (AC34): a synthetic two-year company on the
   structure of OIC 10 (December 2016), Appendix A, Schema 1, every number changed and the balance
   sheets balanced; replaces the anonymised practitioner case (I3)
-- [ ] T36 Rust tests: property tests of AC6 (sums over pairs, identities of R37 item 3); unit
+- [x] T36 Rust tests: property tests of AC6 (sums over pairs, identities of R37 item 3); unit
   tests of AC28 item 4, AC30 and AC31 (and the final AC13 for the method); contract test AC33;
   regression test AC32, which first lists the golden files on `origin/main` with two or more
   years that assert a count of `diagnostics.not_computed` or `diagnostics.checks` (if one would

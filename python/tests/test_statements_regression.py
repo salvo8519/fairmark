@@ -1,4 +1,5 @@
-"""SPEC-0005 R34, AC17, AC24: amendment H changes no existing result of `statements.reorganise`.
+"""SPEC-0005 R34, AC17, AC24: amendment H changes no existing result of `statements.reorganise`;
+R42, AC32: neither does amendment I (version 4), beyond what R42 item 4 adds.
 
 Every golden case of the method that exists on `origin/main` before amendment H, and every
 seeded call of `test_reference_statements.py` (which gives none of the new inputs), is run and
@@ -18,6 +19,11 @@ this test pass.
 
 The message and the accepted values (`expected`) of a refusal are not compared: an additive
 input lists its new field or value among those accepted, by construction (R34).
+
+Amendment I (R42 item 4) adds, for every input, `value.changes`, the relation and the outputs not
+computed of each pair (below `/value/changes`), the steps of the changes and the conventions K1 to
+K7; they are removed before the digest, so that every other part of the result is compared with
+the base unchanged (AC32).
 """
 
 from __future__ import annotations
@@ -45,6 +51,20 @@ CHANGED_CONVENTIONS = ("C17-bis is a net amount", "payables to group companies")
 # R34: the one step label that may change for an existing input, the part of C17-bis moved by a
 # `non_recurring` adjustment (R28 names the gain or the loss), written back as before.
 CHANGED_STEP = re.compile(r"C17-bis part of an exchange (gain|loss) to ")
+# R42 item 4 (c): the conventions K1 to K4 of amendment I, by their first words, and K5 to K7,
+# which end with their reference to R40.
+ADDED_CONVENTIONS = (
+    "changes between consecutive years (`changes`)",
+    "one year: `changes` is empty (R23)",
+    "capital expenditure is not estimated from the changes",
+    "the change in total funds invested equals the change in total sources",
+)
+ADDED_STEP = re.compile(
+    r"Change in (operating fixed assets|operating working capital|operating provisions|"
+    r"invested capital|non-operating assets|total funds invested|equity|quasi-equity items|"
+    r"net financial position|debt-like items|total sources) \(.+ to .+\)"
+)
+CHANGES = "/value/changes/"
 REPORT_FIELDS = ("code", "pointer", "pointers", "reason", "fix", "missing_any_of")
 
 
@@ -64,17 +84,25 @@ def outcome(sent: dict[str, Any]) -> dict[str, Any]:
         errors = [{k: err.get(k) for k in REPORT_FIELDS} for err in e.report["errors"]]
         return {"error": {k: e.report.get(k) for k in REPORT_FIELDS}, "errors": errors}
     conventions = [
-        c for c in raw["explain"]["conventions"] if not c.startswith(CHANGED_CONVENTIONS)
+        c
+        for c in raw["explain"]["conventions"]
+        if not c.startswith(CHANGED_CONVENTIONS + ADDED_CONVENTIONS)
+        and not c.endswith(("(R40)", "(R4, R40)"))
     ]
     steps = [
         {"label": CHANGED_STEP.sub("C17-bis part to ", st["label"]), "value": st["value"]}
         for st in raw["explain"]["steps"]
+        if not ADDED_STEP.fullmatch(st["label"])
     ]
+    value = {k: v for k, v in raw["value"].items() if k != "changes"}
+    diagnostics = raw["diagnostics"]
     return {
-        "value": raw["value"],
+        "value": value,
         "steps": steps,
-        "checks": raw["diagnostics"]["checks"],
-        "not_computed": raw["diagnostics"]["not_computed"],
+        "checks": [c for c in diagnostics["checks"] if not c["pointer"].startswith(CHANGES)],
+        "not_computed": [
+            e for e in diagnostics["not_computed"] if not e["pointer"].startswith(CHANGES)
+        ],
         "warnings": raw["diagnostics"]["warnings"],
         "defaults_applied": raw["meta"]["defaults_applied"],
         "conventions": conventions,
@@ -139,6 +167,25 @@ def test_no_seeded_reference_call_changes(seed: int, recorded: dict[str, Any]) -
         "the seeded generator changed: the base no longer applies"
     )
     assert digest(outcome(sent)) == entry["outcome"], f"R34: seed {seed} gives another result"
+
+
+def test_the_counts_asserted_by_golden_files_of_main_hold_under_version_4(
+    recorded: dict[str, Any],
+) -> None:
+    """R42 item 6, AC32: the golden files of main with two or more years that assert a count of
+    `diagnostics.not_computed` or `diagnostics.checks`, listed with their counts under version 4;
+    each count still holds, so none of them is edited."""
+    listed = {}
+    for name in recorded["golden"]:
+        case = load_case(GOLDEN / name)
+        counts = case.get("expect_counts") or {}
+        asserted = {k: v for k, v in counts.items() if k in ("not_computed", "checks")}
+        if "expect_error" in case or len(case["input"]["years"]) < 2 or not asserted:
+            continue
+        raw = fm.run_json("statements.reorganise", case["input"])
+        listed[name] = {k: str(len(raw["diagnostics"][k])) for k in asserted}
+        assert listed[name] == asserted, name
+    assert listed == {"reclassified-current-non-current.yaml": {"not_computed": "52"}}
 
 
 if __name__ == "__main__" and sys.argv[1:] == ["--write"]:
