@@ -1,0 +1,188 @@
+id: S03
+goal: Advance release 0.1.0 - statements.reorganise v4 with the changes between years, the specs of the cash flow statement and of bank rounding, and the core consolidation that prepares a real-use test
+start: 2026-12-24
+end: 2027-01-06
+# The issues span M1, M2 and M3, all shipped by release 0.1.0; the sprint is filed under the
+# milestone of the release.
+milestone: "M3 · Agent layer and v0.1 release"
+status: active
+# Maintainer decisions of 2026-12-21: #36 includes the additions of the practice audit
+# (changes of operating fixed assets, provisions and capital employed, and the check of the
+# sources of financing; SPEC-0011 Open question 12); error messages are unified by #402 (codes
+# and pointers unchanged; a golden case that asserts a text is named to the maintainer); the
+# implementation of #253 and the conformance audit #285 move to S04. Golden cases may be
+# synthetic examples re-derived from accredited sources (standing decision). #36 and #503 are
+# two pull requests in the same unreleased v4.
+lanes:
+  # Statements lane (approved by the maintainer on 2026-12-21).
+  # #36 first: amendment of SPEC-0005 (R23, changes between consecutive years, with or without
+  # the additions of the practice audit, SPEC-0011 Open question 12), then PR 3 of tasks.md
+  # (T32 to T41). It adds the always-present output field `changes`: additive by itself, no
+  # computed value changes. It opens statements.reorganise v4 (v3 was released in
+  # 0.1.0-alpha.2).
+  # #503 second, in the same v4 (still unreleased, so it may change until the release):
+  # numerical change (null becomes zero for a zero amount without split). Tier numerical change:
+  # code-reviewer and numerical-auditor; golden cases outside the approval named by the
+  # maintainer are a stop.
+  # This lane also owns the migration page: the rows of the other lanes' new method versions
+  # are added by this lane's last pull request (or by a sprint-file change).
+  - name: statements
+    issues: [36, 503]
+    paths:
+      - "specs/0005-statements-reclassification/"
+      - "crates/fairmark-core/src/statements/"
+      - "crates/fairmark-core/tests/statements*.rs"
+      - "crates/fairmark-core/tests/mutants_balance_sheet.rs"
+      - "python/fairmark/statements.py"
+      - "python/tests/test_statements*.py"
+      - "python/tests/test_reference_statements.py"
+      - "python/tests/fixtures/statements_*"
+      - "scripts/reference_statements.py"
+      - "tests/golden/statements.reorganise/"
+      - "tests/contracts/statements.reorganise.yaml"
+      - "tests/tool_examples/statements.reorganise.yaml"
+      - "python/fairmark/tool_examples/statements.reorganise.json"
+      - "schemas/statements.reorganise/"
+      - "docs/en/methods/statements-reorganise.md"
+      - "docs/it/methods/statements-reorganise.md"
+      - "docs/en/concepts/financial-statements.md"
+      - "docs/it/concepts/financial-statements.md"
+      - "docs/en/reference/migration.md"
+      - "docs/it/reference/migration.md"
+      - "i18n/"
+    generates: []
+  # Specs and loans lane (approved by the maintainer on 2026-12-21).
+  # #498 first: amendment of SPEC-0009 (optional rounding of the interest portion, decimal
+  # places and mode as the existing `rounding`), maintainer approval, then golden cases from an
+  # independent source and the implementation. The input change needs
+  # loans.amortisation_schedule v4 (v3 was released in 0.1.0-alpha.2). Tier substantial
+  # (additive, no existing result changes). Its implementation merges after #402 (core lane)
+  # and replaces the last copy of the periods and rate checks in loans.rs with the shared ones.
+  # #253: spec work only in this sprint. SPEC-0011 is Draft with open questions 2 to 5, 7, 9,
+  # 10, 12 and 16; it consumes R23 of SPEC-0005 as amended by #36. The spec-writer finishes it
+  # after the #36 amendment is approved; the maintainer approves it; the implementation goes to
+  # S04 in the statements lane, since it changes crates/fairmark-core/src/statements/ and
+  # depends on #36 being merged.
+  - name: specs-loans
+    issues: [498, 253]
+    paths:
+      - "specs/0009-loans-amortisation/"
+      - "specs/0011-cash-flow-statement/"
+      - "crates/fairmark-core/src/loans.rs"
+      - "crates/fairmark-core/tests/loans*.rs"
+      - "crates/fairmark-core/tests/mutants_loans.rs"
+      - "python/fairmark/loans.py"
+      - "python/tests/test_reference_loans.py"
+      - "python/tests/test_oracle_schedule.py"
+      - "scripts/reference_loans.py"
+      - "scripts/reference_schedule.py"
+      - "tests/golden/loans.amortisation_schedule/"
+      - "tests/contracts/loans.amortisation_schedule.yaml"
+      - "tests/tool_examples/loans.amortisation_schedule.yaml"
+      - "python/fairmark/tool_examples/loans.amortisation_schedule.json"
+      - "schemas/loans.amortisation_schedule/"
+      - "docs/en/methods/loans-amortisation-schedule.md"
+      - "docs/it/methods/loans-amortisation-schedule.md"
+    generates: []
+  # Core consolidation lane (approved by the maintainer on 2026-12-21): the work that prepares
+  # a real-use test.
+  # #402: one module of input checks, one MAX_PERIODS, FairmarkError::invalid; every copy
+  # replaced except loans.rs, which belongs to the specs-loans lane (#498 adopts the shared
+  # checks). Tier substantial; no computed number changes.
+  # #405: ErrorReport built by the core and used by the CLI; one adapter error helper in
+  # Python; the envelope snapshot stays identical. Tier substantial.
+  # #200: amendment of SPEC-0008 R9 (inner pointers prefixed with /base_input), then the
+  # change in analysis/. Tier substantial; whether it bumps the analysis methods is a decision.
+  # #216: warning when the zero-treatment tax shield is limited (dcf.fcfe, dcf.free_cash_flows),
+  # no change of values; needs a short SPEC-0001 amendment and a new warning code. Tier
+  # substantial. #200 and #216 do not touch the statements area; they are here because their
+  # files (analysis/, dcf/) are already in this lane for #402.
+  # #286 last: cross-adapter consistency tests on the final error shape of #405.
+  - name: core-consolidation
+    issues: [402, 405, 200, 216, 286]
+    paths:
+      - "crates/fairmark-core/src/analysis/"
+      - "crates/fairmark-core/src/dcf/"
+      - "crates/fairmark-core/src/dcf.rs"
+      - "crates/fairmark-core/src/tv/"
+      - "crates/fairmark-core/src/tvm/"
+      - "crates/fairmark-core/src/tvm.rs"
+      - "crates/fairmark-core/src/coc.rs"
+      - "crates/fairmark-core/src/rates.rs"
+      - "crates/fairmark-core/src/dates.rs"
+      - "crates/fairmark-core/src/series.rs"
+      - "crates/fairmark-core/src/frequency.rs"
+      - "crates/fairmark-core/src/error.rs"
+      - "crates/fairmark-core/src/diagnostics.rs"
+      - "crates/fairmark-core/src/codes.rs"
+      - "crates/fairmark-core/src/lib.rs"
+      - "crates/fairmark-core/src/registry.rs"
+      - "crates/fairmark-core/src/input_checks*.rs"
+      - "crates/fairmark-core/tests/common/"
+      - "crates/fairmark-core/tests/fixtures/"
+      - "crates/fairmark-core/tests/analysis_*.rs"
+      - "crates/fairmark-core/tests/codes_coverage.rs"
+      - "crates/fairmark-core/tests/contracts.rs"
+      - "crates/fairmark-core/tests/dcf_*.rs"
+      - "crates/fairmark-core/tests/diagnostics.rs"
+      - "crates/fairmark-core/tests/error_*.rs"
+      - "crates/fairmark-core/tests/input_checks*.rs"
+      - "crates/fairmark-core/tests/input_errors.rs"
+      - "crates/fairmark-core/tests/mutants_dcf_engine.rs"
+      - "crates/fairmark-core/tests/mutants_errors.rs"
+      - "crates/fairmark-core/tests/mutants_tvm.rs"
+      - "crates/fairmark-core/tests/rate_errors.rs"
+      - "crates/fairmark-core/tests/warning_catalogue.rs"
+      - "crates/fairmark-core/tests/warnings.rs"
+      - "crates/fairmark-core/tests/cross_adapter*.rs"
+      - "crates/fairmark-cli/"
+      - "python/fairmark/_core.py"
+      - "python/fairmark/tools.py"
+      - "python/fairmark/mcp_server.py"
+      - "python/fairmark/analysis.py"
+      - "python/fairmark/dcf.py"
+      - "python/tests/conftest.py"
+      - "python/tests/channels.py"
+      - "python/tests/test_api.py"
+      - "python/tests/test_codes_channels.py"
+      - "python/tests/test_cross_adapter*.py"
+      - "python/tests/test_envelope.py"
+      - "python/tests/test_error_report.py"
+      - "python/tests/test_mcp_server.py"
+      - "python/tests/test_tool_definitions.py"
+      - "python/tests/test_reference_analysis.py"
+      - "python/tests/test_reference_dcf*.py"
+      - "python/tests/test_reference_free_cash_flows.py"
+      - "scripts/reference_analysis.py"
+      - "scripts/reference_dcf.py"
+      - "scripts/reference_free_cash_flows.py"
+      - "specs/0001-dcf-complete/"
+      - "specs/0008-analysis-goal-seek-sensitivity-scenarios/"
+      - "tests/golden/analysis.*/"
+      - "tests/golden/dcf.fcfe/"
+      - "tests/golden/dcf.free_cash_flows/"
+      - "tests/mutants/"
+      - "schemas/envelope/"
+      - "schemas/codes/"
+      - "schemas/analysis.*/"
+      - "schemas/dcf.fcfe/"
+      - "schemas/dcf.free_cash_flows/"
+      - "tests/tool_examples/analysis.*.yaml"
+      - "tests/tool_examples/dcf.fcfe.yaml"
+      - "tests/tool_examples/dcf.free_cash_flows.yaml"
+      - "python/fairmark/tool_examples/analysis.*.json"
+      - "python/fairmark/tool_examples/dcf.fcfe.json"
+      - "python/fairmark/tool_examples/dcf.free_cash_flows.json"
+      - "docs/en/reference/errors.md"
+      - "docs/it/reference/errors.md"
+      - "docs/en/reference/warnings.md"
+      - "docs/it/reference/warnings.md"
+      - "docs/en/methods/analysis-*.md"
+      - "docs/it/methods/analysis-*.md"
+      - "docs/en/methods/dcf-fcfe.md"
+      - "docs/it/methods/dcf-fcfe.md"
+      - "docs/en/methods/dcf-free-cash-flows.md"
+      - "docs/it/methods/dcf-free-cash-flows.md"
+      - "docs/en/guides/cli.md"
+      - "docs/it/guides/cli.md"
+    generates: []
