@@ -199,9 +199,10 @@ name = "statement validation and partial statements"
 files = ["statements/validate.rs", "statements/partial.rs"]
 
 [[slice]]
-# 125 mutants (mod.rs 55, checks.rs 53, method.rs 17).
+# 167 mutants (mod.rs 55, checks.rs 53, changes.rs 42, method.rs 17): 2 parts of at most 84.
 name = "statements, checks and methods"
-files = ["statements/mod.rs", "statements/checks.rs", "method.rs"]
+files = ["statements/mod.rs", "statements/checks.rs", "statements/changes.rs", "method.rs"]
+parts = 2
 
 [[slice]]
 # 85 mutants.

@@ -79,7 +79,7 @@ def reorganise(
 
     Besides ``years``, the result gives ``changes``: one entry per pair of consecutive years,
     oldest first, with ``from_date``, ``to_date``, ``from_label``, ``to_label`` and eleven
-    changes of the balance sheet amounts, each the amount of the later year − that of the
+    changes of the balance sheet amounts, each the amount of the later year less that of the
     earlier year, in currency units (``None`` when an amount of either year is not computed,
     listed in ``result.diagnostics``); the list is empty for one year.
 
