@@ -216,7 +216,7 @@ def test_version_4_snapshots_are_those_of_r42() -> None:
     assert snapshots.classify("output", old, new, output=True) == []
     assert new["properties"].keys() - old["properties"].keys() == {"changes"}
     assert new["$defs"].keys() - old["$defs"].keys() == {"YearChange"}
-    history = read("history.json")
+    history = snapshots.schema_history()["methods"]["statements.reorganise"]
     assert history["current"] == "4"
     assert history["versions"]["4"]["introduced_in"] == "unreleased"
 

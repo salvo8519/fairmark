@@ -213,10 +213,18 @@ fn every_permutation_of_dated_years_gives_the_same_value() {
         );
         let rest: Vec<String> = conventions(&out).into_iter().filter(kept).collect();
         assert_eq!(rest, others, "order {order:?}");
-        // Pointers into the result use the chronological position.
+        // Pointers into the result use the chronological position: the years, then the pairs
+        // of consecutive years (SPEC-0005 R39, version 4).
+        let blocks = [
+            "/value/years/0",
+            "/value/years/1",
+            "/value/years/2",
+            "/value/changes/0",
+            "/value/changes/1",
+        ];
         for c in out["diagnostics"]["checks"].as_array().unwrap() {
             let at = c["pointer"].as_str().unwrap();
-            assert!(["/value/years/0", "/value/years/1", "/value/years/2"].contains(&at));
+            assert!(blocks.contains(&at), "{at}");
         }
     }
 }
