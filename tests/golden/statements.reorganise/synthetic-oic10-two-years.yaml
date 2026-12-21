@@ -1,0 +1,195 @@
+# Hand derivation (SPEC-0005 R37; amounts in currency units), 2024 to 2025:
+#   operating fixed assets 1330000 (80000 + 1250000) to 1375000 (65000 + 1310000): +45000
+#   operating working capital 530000 (420000 + 760000 + 15000 - 640000 - 25000)
+#     to 568000 (455000 + 805000 + 18000 - 680000 - 30000): +38000
+#   operating provisions 255000 (45000 + 210000) to 278000 (52000 + 226000): +23000
+#   invested capital 1605000 to 1665000: +60000; non-operating assets 50000 to 50000: 0
+#   total funds invested 1655000 to 1715000: +60000
+#   equity 1050000 to 1215000: +165000 (the profit of 2025, no dividend)
+#   net financial position 605000 (820000 - 185000 - 30000) to 500000 (760000 - 240000 - 20000):
+#     -105000
+#   total sources 1655000 to 1715000: +60000 = 165000 - 105000
+# Reading in the order of OIC 10 Schema 1 (indirect method), not asserted by this method:
+#   profit 165000 + change in provisions 23000 + depreciation 135000 (accumulated 70000 to 85000
+#   and 750000 to 870000) - change in operating working capital 38000 = 285000 from operations;
+#   capital expenditure -180000 (gross B.II 2000000 to 2180000); C.III +10000; financial debt
+#   -60000; change in cash C.IV 185000 to 240000 = +55000.
+method: statements.reorganise
+description: 'AC34 (R37, I3): a synthetic two-year company on the structure of OIC 10 Schema 1 (indirect method):
+  profit, provisions, depreciation, operating working capital, capital expenditure, financial debt and cash, every
+  number changed and both balance sheets balanced; the changes of operating fixed assets, operating working capital,
+  operating provisions, equity and net financial position match the reference and the hand derivation at the top
+  of the file'
+source: 'Synthetic company, every number invented for this file; not taken from any publication. Structure: OIC
+  10 Rendiconto finanziario, December 2016, Appendix A, Schema 1 (V13), as recorded by the practice audit of 2026-11-09
+  in SPEC-0011 (Sources); OIC 10 itself was not re-read for this file. Expected values from scripts/reference_statements.py
+  (with_changes; Python decimal, 50 digits, local context), written from R23 and R37 to R41 of amendment I, run
+  on the equivalent v2 input (years oldest first, each adjustment with its amounts per year), and the hand derivation
+  at the top of the file.'
+input:
+  years:
+  - label: '2024'
+    date: '2024-12-31'
+    statutory:
+      layout: ordinary
+      balance_sheet:
+        subscribed_capital_unpaid: '0'
+        intangible_assets:
+          total: '80000'
+          gross: '150000'
+          accumulated: '70000'
+        tangible_assets:
+          total: '1250000'
+          gross: '2000000'
+          accumulated: '750000'
+        financial_fixed_assets: '50000'
+        fixed_assets: '1380000'
+        inventories: '420000'
+        receivables:
+          total: '760000'
+          beyond_one_year: '0'
+          trade: '690000'
+        current_financial_assets: '30000'
+        cash: '185000'
+        current_assets: '1395000'
+        prepayments_and_accrued_income:
+          total: '15000'
+        total_assets: '2790000'
+        equity:
+          total: '1050000'
+          share_capital: '300000'
+          share_premium: '0'
+          revaluation_reserves: '0'
+          legal_reserve: '60000'
+          statutory_reserves: '0'
+          other_reserves: '410000'
+          cash_flow_hedge_reserve: '0'
+          retained_earnings: '140000'
+          profit_or_loss_for_the_year: '140000'
+          negative_reserve_for_own_shares: '0'
+        provisions:
+          total: '45000'
+        employee_severance_indemnity:
+          total: '210000'
+        payables:
+          total: '1460000'
+          beyond_one_year: '560000'
+          financial_debt:
+            total: '820000'
+            beyond_one_year: '560000'
+          shareholder_loans:
+            total: '0'
+          trade: '540000'
+        accruals_and_deferred_income:
+          total: '25000'
+        total_liabilities_and_equity: '2790000'
+      income_statement:
+        profit_or_loss_for_the_year: '140000'
+  - label: '2025'
+    date: '2025-12-31'
+    statutory:
+      layout: ordinary
+      balance_sheet:
+        subscribed_capital_unpaid: '0'
+        intangible_assets:
+          total: '65000'
+          gross: '150000'
+          accumulated: '85000'
+        tangible_assets:
+          total: '1310000'
+          gross: '2180000'
+          accumulated: '870000'
+        financial_fixed_assets: '50000'
+        fixed_assets: '1425000'
+        inventories: '455000'
+        receivables:
+          total: '805000'
+          beyond_one_year: '0'
+          trade: '730000'
+        current_financial_assets: '20000'
+        cash: '240000'
+        current_assets: '1520000'
+        prepayments_and_accrued_income:
+          total: '18000'
+        total_assets: '2963000'
+        equity:
+          total: '1215000'
+          share_capital: '300000'
+          share_premium: '0'
+          revaluation_reserves: '0'
+          legal_reserve: '67000'
+          statutory_reserves: '0'
+          other_reserves: '410000'
+          cash_flow_hedge_reserve: '0'
+          retained_earnings: '273000'
+          profit_or_loss_for_the_year: '165000'
+          negative_reserve_for_own_shares: '0'
+        provisions:
+          total: '52000'
+        employee_severance_indemnity:
+          total: '226000'
+        payables:
+          total: '1440000'
+          beyond_one_year: '500000'
+          financial_debt:
+            total: '760000'
+            beyond_one_year: '500000'
+          shareholder_loans:
+            total: '0'
+          trade: '575000'
+        accruals_and_deferred_income:
+          total: '30000'
+        total_liabilities_and_equity: '2963000'
+      income_statement:
+        profit_or_loss_for_the_year: '165000'
+  treatments:
+    financial_fixed_assets: non_operating
+    shareholder_loans: financial_debt
+expect:
+  /years/0/balance_sheet/operating/operating_fixed_assets: '1330000'
+  /years/0/balance_sheet/operating/operating_working_capital: '530000'
+  /years/0/balance_sheet/operating/operating_provisions: '255000'
+  /years/0/balance_sheet/operating/invested_capital: '1605000'
+  /years/0/balance_sheet/non_operating_assets_total: '50000'
+  /years/0/balance_sheet/total_funds_invested: '1655000'
+  /years/0/balance_sheet/sources/equity: '1050000'
+  /years/0/balance_sheet/sources/quasi_equity_items_total: '0'
+  /years/0/balance_sheet/sources/net_financial_position/total: '605000'
+  /years/0/balance_sheet/sources/debt_like_items_total: '0'
+  /years/0/balance_sheet/sources/total_sources: '1655000'
+  /years/0/form: statutory
+  /years/1/balance_sheet/operating/operating_fixed_assets: '1375000'
+  /years/1/balance_sheet/operating/operating_working_capital: '568000'
+  /years/1/balance_sheet/operating/operating_provisions: '278000'
+  /years/1/balance_sheet/operating/invested_capital: '1665000'
+  /years/1/balance_sheet/non_operating_assets_total: '50000'
+  /years/1/balance_sheet/total_funds_invested: '1715000'
+  /years/1/balance_sheet/sources/equity: '1215000'
+  /years/1/balance_sheet/sources/quasi_equity_items_total: '0'
+  /years/1/balance_sheet/sources/net_financial_position/total: '500000'
+  /years/1/balance_sheet/sources/debt_like_items_total: '0'
+  /years/1/balance_sheet/sources/total_sources: '1715000'
+  /years/1/form: statutory
+  /changes/0/from_date: '2024-12-31'
+  /changes/0/to_date: '2025-12-31'
+  /changes/0/from_label: '2024'
+  /changes/0/to_label: '2025'
+  /changes/0/change_in_operating_fixed_assets: '45000'
+  /changes/0/change_in_operating_working_capital: '38000'
+  /changes/0/change_in_operating_provisions: '23000'
+  /changes/0/change_in_invested_capital: '60000'
+  /changes/0/change_in_non_operating_assets: '0'
+  /changes/0/change_in_total_funds_invested: '60000'
+  /changes/0/change_in_equity: '165000'
+  /changes/0/change_in_quasi_equity_items: '0'
+  /changes/0/change_in_net_financial_position: '-105000'
+  /changes/0/change_in_debt_like_items: '0'
+  /changes/0/change_in_total_sources: '60000'
+tolerance: '0'
+expect_checks:
+  /value/changes/0 change_in_funds_invested_equals_change_in_sources:
+    /status: reconciled
+    /pointers#count: '0'
+expect_counts:
+  /changes: '1'
+  not_computed: '44'

@@ -170,7 +170,7 @@ decisions I1 to I8).
   Italian textbook with a worked OIC reclassification, read and recorded with edition and page
   before the file cites it, with Koller et al. (V25) for the operating and financing split; does
   not wait for V27 or for a source supplied by the maintainer
-- [ ] T35 [P] Golden `synthetic-oic10-two-years.yaml` (AC34): a synthetic two-year company on the
+- [x] T35 [P] Golden `synthetic-oic10-two-years.yaml` (AC34): a synthetic two-year company on the
   structure of OIC 10 (December 2016), Appendix A, Schema 1, every number changed and the balance
   sheets balanced; replaces the anonymised practitioner case (I3)
 - [ ] T36 Rust tests: property tests of AC6 (sums over pairs, identities of R37 item 3); unit
