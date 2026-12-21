@@ -525,7 +525,13 @@ day counts (out of scope of SPEC-0009).
   repays its principal only with the last instalment; version 3 stays unchanged (maintainer
   decision A7). No existing golden case changes: none of them meets the condition of R32
   (checked on the inputs of `tests/golden/loans.amortisation_schedule/` on 2026-12-21; the two
-  `error-rounding-too-coarse-*` cases keep `FM-E023` through R21).
+  `error-rounding-too-coarse-*` cases keep `FM-E023` through R21). Clarification of
+  2026-12-21 (no decision change): besides `meta.defaults_applied`, the envelope of such an
+  input also changes `meta.method_version` (4), the rounding convention of
+  `explain.conventions` (R29), and `meta.input_hash`, because the default `constant_amount` is
+  written into the canonical input (SPEC-0001 R31): a result saved with version 3 that gives
+  `rounding` does not pass `fairmark verify` against version 4, while its `value` is the same.
+  R32 applies under both values of `applies_to`, also when `applies_to` is not given (A7).
 - **R31** — `loans.instalment` and `loans.number_of_instalments` SHALL NOT accept `applies_to`
   (it is an unknown field there, `FM-E001`); their versions do not change.
 - **R32** — (Maintainer decision A7.) IF, with rounding, under either value of `applies_to`, the

@@ -9,11 +9,14 @@ financial position, or to reconcile a schedule with the bank's.
 
 Method version: 4. Version 4 adds `rounding.applies_to`: with `every_amount` the interest
 portion of each period is rounded too, so a schedule can be compared cent by cent with one
-that rounds every amount ([below](#matching-a-schedule-rounded-to-the-cent)). It also refuses
-a rounded instalment or principal portion that repays no principal before the last period
-(`FM-E023`), which version 3 returned as a schedule repaid by its last instalment. Every other
-input of version 3 gives the same `value`; when `rounding` is given without `applies_to`,
-`meta.defaults_applied` lists the default `constant_amount`. Version 3 takes the instalment of [`loans.instalment`](loans-instalment.md)
+that rounds every amount ([below](#matching-a-schedule-rounded-to-the-cent)). With rounding, also
+without `applies_to`, it refuses a rounded instalment or principal portion that repays no
+principal before the last period (`FM-E023`), which version 3 returned as a schedule repaid by
+its last instalment. Every other input of version 3 gives the same `value`; when `rounding` is
+given without `applies_to`, `meta.defaults_applied` lists the default `constant_amount`, which
+also enters `meta.input_hash` ([migration](../reference/migration.md#loansamortisation_schedule-version-4)).
+
+Version 3 takes the instalment of [`loans.instalment`](loans-instalment.md)
 version 3: the annuity factor, the present value of the balloon amount and, in form (a), the
 conversion of the rate are each computed exactly and rounded once, so the rows can move in their
 last digits. A periodic rate so close to −100% that the level instalment cannot be held is

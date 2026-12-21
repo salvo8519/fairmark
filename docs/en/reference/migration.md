@@ -35,7 +35,8 @@ format (ADR 0020). `schemas/index.json` is no longer kept on `main`.
 | `dcf.fcfe` | 1 | 3 | changed | changed (`discount_factor` of a period nullable) |
 | `dcf.fcff` | 3 | 5 | changed | changed (`discount_factor` of a period nullable) |
 | `dcf.free_cash_flows` | 2 | 3 | changed | unchanged |
-| `loans.amortisation_schedule`, `loans.instalment`, `loans.number_of_instalments` | 1 | 3 | changed | unchanged |
+| `loans.amortisation_schedule` | 1 | 4 | changed | unchanged (descriptions corrected) |
+| `loans.instalment`, `loans.number_of_instalments` | 1 | 3 | changed | unchanged |
 | `rates.convert` | 1 | 3 | changed | changed (`annual_growth_factor` nullable) |
 | `rates.real_nominal` | 1 | 2 | changed | unchanged |
 | `ratios.capital_structure`, `ratios.covenants`, `ratios.liquidity`, `ratios.profitability`, `ratios.working_capital` | 3 | 4 | changed | unchanged |
@@ -242,6 +243,30 @@ What to change: a client that reads one of the outputs above accepts `null` and 
 `not_computed` entry. A client that stores results of these methods to compare them later
 stores them again once. A result of these methods saved with 0.1.0-alpha.1 whose last digits
 moved does not pass `fairmark verify` against the new versions: verify it with the release that
+produced it.
+
+## `loans.amortisation_schedule` version 4
+
+Version 4 adds `rounding.applies_to` ([methodology](../methods/loans-amortisation-schedule.md)):
+`every_amount` also rounds the interest portion of each period; `constant_amount`, the default
+when `rounding` is given, keeps the values of version 3.
+
+- **Refusal of a rounding too coarse for the loan.** With `rounding`, also without
+  `applies_to`, a schedule whose principal portion is zero or negative in a period after the
+  grace period and before the last one is refused with `FM-E023`, naming the period. Version 3
+  returned such a schedule, with the whole principal left to the last instalment (or, when the
+  balance grew beyond the decimal range, `FM-E008` at `/rounding`). Every other input gives the
+  same `value`.
+- **Input hash.** When `rounding` is given without `applies_to`, the default
+  `constant_amount` is written into the input that `meta.input_hash` covers and listed in
+  `meta.defaults_applied`: the hash differs from the one of version 3, the `value` does not.
+  `meta.method_version` and the rounding convention of `explain.conventions` change too.
+- **Rust callers.** The type of `AmortisationScheduleInput.rounding` is now
+  `ScheduleRounding`, with the field `applies_to`; `loans.instalment` keeps `Rounding`.
+
+What to change: a client that relied on such a schedule rounds to more decimal places or uses
+fewer instalments. A result saved with version 3 that gives `rounding` does not pass
+`fairmark verify` against version 4, because its hash changed: verify it with the release that
 produced it.
 
 ## `statements.reorganise` version 3

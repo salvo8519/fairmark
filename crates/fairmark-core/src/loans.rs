@@ -22,7 +22,7 @@ use crate::num;
 use crate::present_value::{self, CompoundingFactor};
 use crate::rates::{self, BuildingBlocks, Compounding, ConvertInput};
 use crate::tvm::{self, AnnuityTiming, MAX_PERIODS};
-use crate::wide::{self, Exact, Series, Tie};
+use crate::wide::{self, Exact, Series, Tie, Wide};
 
 /// An exact number of periods within this distance of an integer is taken as that integer
 /// (`loans.number_of_instalments`): the logarithms are series approximations.
@@ -136,11 +136,14 @@ impl Rounding {
         if self.decimal_places > MAX_DECIMAL_PLACES {
             found.push(
                 FairmarkError::InvalidInput(format!(
-                    "`rounding.decimal_places` must be between 0 and 6 (got {})",
+                    "`rounding.decimal_places` must be between 0 and {MAX_DECIMAL_PLACES} (got {})",
                     self.decimal_places
                 ))
                 .at("/rounding/decimal_places", Reason::Range)
-                .expected(["a whole number from 0 to 6"]),
+                .expected([format!("a whole number from 0 to {MAX_DECIMAL_PLACES}")])
+                .fix(format!(
+                    "give `rounding.decimal_places` from 0 to {MAX_DECIMAL_PLACES}"
+                )),
             );
         }
         found.finish()
@@ -1280,7 +1283,8 @@ fn check_places(pointer: &'static str, amount: Decimal, places: u32) -> Result<(
     .between([pointer, "/rounding/decimal_places"])
     .reads([APPLIES_TO])
     .fix(format!(
-        "give `{}` to {places} decimal places, or raise `rounding.decimal_places` (up to 6)",
+        "give `{}` to {places} decimal places, or raise `rounding.decimal_places` (up to \
+         {MAX_DECIMAL_PLACES})",
         &pointer[1..]
     )))
 }
@@ -1503,8 +1507,8 @@ fn schedule(
             if rounded && (principal < Decimal::ZERO || instalment < Decimal::ZERO) {
                 return Err(FairmarkError::RoundingTooCoarse(format!(
                     "with `rounding` the last principal portion ({principal}) or instalment \
-                     ({instalment}) would be negative: raise `rounding.decimal_places` (up to 6) \
-                     or omit `rounding`",
+                     ({instalment}) would be negative: raise `rounding.decimal_places` (up to \
+                     {MAX_DECIMAL_PLACES}) or omit `rounding`",
                     principal = text(principal),
                     instalment = text(instalment)
                 )));
@@ -1518,11 +1522,10 @@ fn schedule(
                 },
                 opening,
             );
-            ex.step(
-                format!("Period {k}: interest portion"),
-                interest.formula(i, opening),
-                interest_amount,
-            );
+            // The last period is also the first one shown (one period, or one period after the
+            // grace period): its interest before rounding is shown, as in R29.
+            let first_shown = k == 1 || (g > 0 && k == g + 1);
+            interest.steps(&mut ex, k, i, opening, interest_amount, first_shown)?;
             ex.step(
                 format!("Period {k}: principal portion (the opening balance)"),
                 format!("{opening}", opening = text(opening)),
@@ -1566,8 +1569,8 @@ fn schedule(
             if rounded && closing < Decimal::ZERO {
                 return Err(FairmarkError::RoundingTooCoarse(format!(
                     "with `rounding` the outstanding balance would become negative ({closing}) in \
-                     period {k} of {n}: raise `rounding.decimal_places` (up to 6) or omit \
-                     `rounding`",
+                     period {k} of {n}: raise `rounding.decimal_places` (up to \
+                     {MAX_DECIMAL_PLACES}) or omit `rounding`",
                     closing = text(closing)
                 )));
             }
@@ -1658,7 +1661,8 @@ fn no_principal_repaid(
         FairmarkError::RoundingTooCoarse(format!(
             "with `rounding` the schedule repays no principal in period {k} of {n}: {what}, and \
              the last instalment would repay the principal left: raise \
-             `rounding.decimal_places` (up to 6) or lower `number_of_instalments`"
+             `rounding.decimal_places` (up to {MAX_DECIMAL_PLACES}) or lower \
+             `number_of_instalments`"
         ))
         .at("/rounding/decimal_places", Reason::Range)
         .between(["/rounding/decimal_places", "/number_of_instalments"])
@@ -1685,20 +1689,6 @@ impl InterestRule {
         }
     }
 
-    /// The interest portion on `opening` before its rounding, rounded once to a decimal for the
-    /// explain; `None` when the interest is not rounded.
-    fn unrounded(&self, opening: Decimal) -> Result<Option<Decimal>> {
-        match self {
-            Self::Unrounded => Ok(None),
-            Self::EveryAmount { rate, .. } => rate
-                .times(opening)
-                .round()
-                .value()
-                .map(Some)
-                .ok_or(FairmarkError::Overflow("interest portion")),
-        }
-    }
-
     /// The interest of the recurrence, stated once (R22, R29).
     fn recurrence(&self, i: Decimal) -> String {
         match self {
@@ -1711,24 +1701,50 @@ impl InterestRule {
         }
     }
 
-    /// The formula of the interest of the last period, with its numbers.
-    fn formula(&self, i: Decimal, opening: Decimal) -> String {
-        match self {
+    /// The steps of the interest portion of period `k`: the formula with its numbers; under
+    /// `every_amount`, with `before_rounding`, the unrounded interest first, then its rounding
+    /// (R29: the first period and the first period after the grace period).
+    fn steps(
+        &self,
+        ex: &mut Explain,
+        k: u32,
+        i: Decimal,
+        opening: Decimal,
+        interest: Decimal,
+        before_rounding: bool,
+    ) -> Result<()> {
+        let label = format!("Period {k}: interest portion");
+        let formula = match self {
             Self::Unrounded => format!("{i} × {opening}", i = text(i), opening = text(opening)),
+            Self::EveryAmount { rounding, rate } if before_rounding => {
+                let unrounded = rate.unrounded(opening)?;
+                ex.step(
+                    format!("{label} before rounding"),
+                    format!("{} × {opening}", rate.text, opening = text(opening)),
+                    unrounded,
+                );
+                format!(
+                    "round({unrounded}, {})",
+                    rounding.describe(),
+                    unrounded = text(unrounded)
+                )
+            }
             Self::EveryAmount { rounding, rate } => format!(
                 "round({} × {opening}, {})",
                 rate.text,
                 rounding.describe(),
                 opening = text(opening)
             ),
-        }
+        };
+        ex.step(label, formula, interest);
+        Ok(())
     }
 
     fn openings(&self) -> Openings {
         match self {
             Self::Unrounded => Openings::NotKept,
             Self::EveryAmount { rounding, .. } => Openings::Kept {
-                units: 0,
+                units: Wide::default(),
                 places: rounding.decimal_places,
             },
         }
@@ -1788,65 +1804,77 @@ impl ExactRate {
     fn times(&self, amount: Decimal) -> Exact {
         Exact::of(amount).mul(&self.value)
     }
+
+    /// The interest on `opening` before its rounding: the exact product rounded once to a
+    /// decimal, for the explain.
+    fn unrounded(&self, opening: Decimal) -> Result<Decimal> {
+        self.times(opening)
+            .round()
+            .value()
+            .ok_or(FairmarkError::Overflow("interest portion"))
+    }
 }
 
 /// The sum of the opening balances of the rows, in units of 10^-places, exact: under
-/// `every_amount` every balance is a whole multiple of that unit (R26).
+/// `every_amount` every balance is a whole multiple of that unit (R26) and none is negative
+/// (R21), so the sum is a wide unsigned integer, whatever the size of the principal and the
+/// number of periods.
 enum Openings {
     NotKept,
-    Kept { units: i128, places: u32 },
+    Kept { units: Wide, places: u32 },
 }
 
 impl Openings {
     fn add(&mut self, opening: Decimal) -> Result<()> {
         if let Self::Kept { units, places } = self {
-            let overflow = || FairmarkError::Overflow("sum of the opening balances");
-            let value = opening.normalize();
-            let scale = value.scale();
-            let shift = places.checked_sub(scale).ok_or(FairmarkError::Internal(
-                "an opening balance below the rounding unit",
-            ))?;
-            let these = 10i128
-                .checked_pow(shift)
-                .and_then(|f| value.mantissa().checked_mul(f))
-                .ok_or_else(overflow)?;
-            *units = units.checked_add(these).ok_or_else(overflow)?;
+            let (negative, mantissa, scale) = Wide::from_decimal(opening.normalize());
+            let shift =
+                places
+                    .checked_sub(scale)
+                    .filter(|_| !negative)
+                    .ok_or(FairmarkError::Internal(
+                        "an opening balance below zero or the rounding unit",
+                    ))?;
+            *units = units.add(&mantissa.mul(&Wide::from_u64(10).pow(shift)));
         }
         Ok(())
     }
 
     /// R29: Σ_k (I_k − i × D_{k−1}) = Σ I_k − i × Σ D_{k−1}, exact and rounded once, with its
-    /// formula.
+    /// formula. The sum of the balances is substituted when a decimal holds it.
     fn net_rounding(&self, rate: &ExactRate, interest: Decimal) -> Result<(String, Decimal)> {
-        let Self::Kept { units, places } = *self else {
+        let Self::Kept { units, places } = self else {
             return Err(FairmarkError::Internal("opening balances not kept"));
         };
         let overflow = || FairmarkError::Overflow("net rounding of interest");
-        let magnitude = units.unsigned_abs();
-        // The sum as an exact value: two halves of 64 bits, each a decimal.
-        let high = Exact::of(Decimal::from((magnitude >> 64) as u64));
-        let low = Exact::of(Decimal::from(magnitude as u64));
+        // The sum as an exact value: its limbs of 64 bits, each a decimal.
         let two_64 = Exact::of(Decimal::from(u64::MAX)).add(&Exact::one());
-        let mut sum = high.mul(&two_64).add(&low);
-        if units < 0 {
-            sum = sum.neg();
-        }
-        let sum = sum
-            .div(&Exact::of(Decimal::from(10u64.pow(places))))
+        let whole = units
+            .limbs()
+            .iter()
+            .rev()
+            .fold(Exact::of(Decimal::ZERO), |sum, limb| {
+                sum.mul(&two_64).add(&Exact::of(Decimal::from(*limb)))
+            });
+        let sum = whole
+            .div(&Exact::of(Decimal::from(10u64.pow(*places))))
             .ok_or_else(overflow)?;
         let net = Exact::of(interest)
             .sub(&sum.mul(&rate.value))
             .round()
             .value()
             .ok_or_else(overflow)?;
-        let shown = sum.round().value().ok_or_else(overflow)?;
+        let balances = match units.to_decimal(false, *places) {
+            Some(shown) => text(shown).to_string(),
+            None => "Σ opening balances (beyond the decimal range, held exactly)".to_owned(),
+        };
         Ok((
             format!(
-                "Σ_k (interest_k − {rate} × opening balance_k) = {interest} − {rate} × {shown}, \
-                 the rounded interest less the unrounded interest on the same balances",
+                "Σ_k (interest_k − {rate} × opening balance_k) = {interest} − {rate} × \
+                 {balances}, the rounded interest less the unrounded interest on the same \
+                 balances",
                 rate = rate.text,
                 interest = text(interest),
-                shown = text(shown)
             ),
             net,
         ))
@@ -1952,34 +1980,7 @@ fn first_period_steps(
         instalment,
         closing,
     } = *period;
-    match interest_rule.unrounded(opening)? {
-        Some(unrounded) => {
-            let InterestRule::EveryAmount { rounding, rate } = interest_rule else {
-                return Err(FairmarkError::Internal(
-                    "an unrounded interest without its rule",
-                ));
-            };
-            ex.step(
-                format!("Period {k}: interest portion before rounding"),
-                format!("{} × {opening}", rate.text, opening = text(opening)),
-                unrounded,
-            );
-            ex.step(
-                format!("Period {k}: interest portion"),
-                format!(
-                    "round({unrounded}, {})",
-                    rounding.describe(),
-                    unrounded = text(unrounded)
-                ),
-                interest,
-            );
-        }
-        None => ex.step(
-            format!("Period {k}: interest portion"),
-            format!("{i} × {opening}", i = text(i), opening = text(opening)),
-            interest,
-        ),
-    }
+    interest_rule.steps(ex, k, i, opening, interest, true)?;
     let (principal_formula, instalment_formula) = match regular {
         _ if in_grace => (
             "0 (grace period, interest only)".to_owned(),

@@ -1,6 +1,6 @@
 ---
 source: methods/loans-amortisation-schedule.md
-source_hash: f117ccf80384
+source_hash: 39dd3d598722
 ---
 # Piano di ammortamento (`loans.amortisation_schedule`)
 
@@ -14,11 +14,14 @@ netta, o per riconciliare un piano con quello della banca.
 Versione del metodo: 4. La versione 4 aggiunge `rounding.applies_to`: con `every_amount` anche
 la quota interessi di ogni periodo è arrotondata, così un piano può essere confrontato al
 centesimo con uno che arrotonda ogni importo ([sotto](#confronto-con-un-piano-arrotondato-al-centesimo)).
-Rifiuta inoltre una rata o una quota capitale arrotondata che non rimborsa capitale prima
-dell'ultimo periodo (`FM-E023`), che la versione 3 restituiva come un piano rimborsato
-dall'ultima rata. Ogni altro input della versione 3 dà lo stesso `value`; quando `rounding` è
-fornito senza `applies_to`, `meta.defaults_applied` riporta il default `constant_amount`. La
-versione 3 recepisce la rata di [`loans.instalment`](loans-instalment.md)
+Con l'arrotondamento, anche senza `applies_to`, rifiuta una rata o una quota capitale
+arrotondata che non rimborsa capitale prima dell'ultimo periodo (`FM-E023`), che la versione 3
+restituiva come un piano rimborsato dall'ultima rata. Ogni altro input della versione 3 dà lo
+stesso `value`; quando `rounding` è fornito senza `applies_to`, `meta.defaults_applied` riporta
+il default `constant_amount`, che entra anche in `meta.input_hash`
+([migrazione](../reference/migration.md#loansamortisation_schedule-versione-4)).
+
+La versione 3 recepisce la rata di [`loans.instalment`](loans-instalment.md)
 versione 3: il fattore di rendita, il valore attuale del balloon e, nella forma (a), la conversione
 del tasso sono ciascuno calcolati in modo esatto e arrotondati una sola volta, quindi le righe
 possono variare nelle ultime cifre. Un tasso periodico così vicino a −100% che la rata costante

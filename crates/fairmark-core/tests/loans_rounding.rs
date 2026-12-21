@@ -551,3 +551,81 @@ fn r32_a_growing_rounded_balance_is_refused_in_its_first_period() {
     );
     assert!(e.to_string().contains("period 1 of 10000"), "{e}");
 }
+
+/// Code review S1: the sum of the opening balances behind the net rounding of interest is held
+/// in wide integers. 5 × 10^28 at rate 0 over 10,000 instalments, rounded to 6 places, sums
+/// balances of about 2.5 × 10^32, 2.5 × 10^38 units of 10^-6: beyond an `i128`, and beyond a
+/// decimal, so the formula names the sum instead of substituting it. The net rounding is 0.
+#[test]
+fn s1_the_sum_of_large_balances_is_exact() {
+    let input = json!({"principal": "50000000000000000000000000000", "periodic_rate": "0",
+        "number_of_instalments": 10000, "timing": "ordinary",
+        "amortisation_type": "fixed_amortisation_schedule",
+        "rounding": {"decimal_places": 6, "mode": "half_even", "applies_to": "every_amount"}});
+    let out = schedule(&input).unwrap();
+    let net = step(&out, "Net rounding of interest");
+    assert_eq!(num(&net["value"]), Decimal::ZERO);
+    assert!(
+        net["formula"].as_str().unwrap().contains("held exactly"),
+        "{net}"
+    );
+}
+
+/// Code review S2, AC27 property: for every schedule returned with rounding, under
+/// `constant_amount` given or by default, every principal portion after the grace period and
+/// before the last period is positive.
+#[test]
+fn s2_constant_amount_schedules_repay_principal_in_every_period() {
+    let mut rng = Rng(0x0049_8a27);
+    let total = test_profile::count("ac27", 600, 60);
+    let mut returned = 0;
+    for case in 0..total {
+        let kind = KINDS[case % 2];
+        let (mut input, _) = random_input(&mut rng, kind, "constant_amount");
+        if case % 4 >= 2 {
+            input["rounding"]
+                .as_object_mut()
+                .unwrap()
+                .remove("applies_to");
+        }
+        let Ok(out) = schedule(&input) else {
+            continue;
+        };
+        returned += 1;
+        let grace = input["principal_grace_periods"].as_u64().unwrap_or(0) as usize;
+        let rows = rows(&out);
+        for (k, row) in rows.iter().enumerate().take(rows.len() - 1).skip(grace) {
+            assert!(
+                num(&row["principal_portion"]) > Decimal::ZERO,
+                "{input}: row {k}"
+            );
+        }
+    }
+    assert!(returned * 2 > total, "only {returned} of {total} returned");
+}
+
+/// Code review S6: when the first period shown is also the last (one instalment, or one after
+/// the grace period), the explain shows its interest before rounding.
+#[test]
+fn s6_a_first_period_that_is_also_the_last_shows_the_unrounded_interest() {
+    for (n, grace, k) in [(1u32, None, 1u32), (3, Some(2u32), 3)] {
+        let mut input = json!({"principal": "1001", "periodic_rate": "0.005",
+            "number_of_instalments": n, "timing": "ordinary", "amortisation_type": "french",
+            "rounding": {"decimal_places": 2, "mode": "half_up", "applies_to": "every_amount"}});
+        if let Some(g) = grace {
+            input["principal_grace_periods"] = json!(g);
+        }
+        let out = schedule(&input).unwrap();
+        let before = step(
+            &out,
+            &format!("Period {k}: interest portion before rounding"),
+        );
+        assert_eq!(num(&before["value"]), d("5.005"), "{before}");
+        let rounded = step(&out, &format!("Period {k}: interest portion"));
+        assert_eq!(
+            rounded["formula"],
+            "round(5.005, 2 decimal places, half_up)"
+        );
+        assert_eq!(num(&rounded["value"]), d("5.01"));
+    }
+}

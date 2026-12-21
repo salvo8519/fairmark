@@ -680,6 +680,13 @@ fn d27_loans_an_amount_beyond_the_range_names_the_principal() {
 /// whose unrounded schedule fits; the instalment rounded to the unit, half to even, lowers it by
 /// a fraction of a unit, the balances stay higher by up to 10,000 such fractions, and the total
 /// of the instalments leaves the range.
+///
+/// Found with the release binary (`cargo build --release -p fairmark-cli`) by bisection on the
+/// principal P between 10^20 and 2^96 − 1 of
+/// `echo '{"principal": "<P>", "periodic_rate": "0.0001", "number_of_instalments": 10000,
+/// "timing": "ordinary", "amortisation_type": "french"}' | target/release/fairmark run
+/// loans.amortisation_schedule --value-only`, keeping the largest P whose exit status is 0, then
+/// the same input with `"rounding": {"decimal_places": 0, "mode": "half_even"}` gives `FM-E008`.
 #[test]
 fn d27_loans_a_rounded_schedule_beyond_the_range_names_the_rounding() {
     let mut input = json!({
