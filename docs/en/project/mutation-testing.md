@@ -1,6 +1,6 @@
 ---
 title: Mutation testing
-description: How Fairmark checks that the tests of the core detect wrong results — cargo-mutants locally, once per ready pull request and on a weekly slice, within a measured time budget — and how missed mutants are triaged.
+description: How Fairmark checks that the tests of the core detect wrong results — cargo-mutants locally, advisory on ready pull requests, every night on main and on a weekly slice, within a measured time budget — and how missed mutants are triaged.
 ---
 
 # Mutation testing
@@ -36,37 +36,56 @@ holds all financial logic. Adapters translate and never compute, so they are not
 | Locally, one weekly slice | `uv run just mutants-slice 4` (no index: the slice of this week) | One slice of the rotation (below) | No |
 | Locally, the whole core | `uv run just mutants` | All of `fairmark-core` (4,402 mutants in December 2026; more than a day on 2 cores) | No |
 | Locally, before a pull request | `uv run just mutants-diff` | Lines of `crates/fairmark-core/src` changed since the merge base with `origin/main` | Exit 1 on a missed mutant not recorded as equivalent |
-| Every ready pull request | CI job *Mutation testing · changed lines of the core*, checked by the job *Mutation testing · gate* | Changed lines of `crates/fairmark-core/src` (`--in-diff`), in as many shards as the time budget needs; finishes in seconds when the core is not touched. Not run on drafts: marking the pull request ready starts it, and so does every later push | Yes, through the gate: it fails on a missed mutant not recorded as equivalent and on incomplete coverage (below) |
+| Every ready pull request | CI job *Mutation testing · changed lines of the core* | Changed lines of `crates/fairmark-core/src` (`--in-diff`), in as many shards as the time budget needs; finishes in seconds when the core is not touched. Not run on drafts: marking the pull request ready starts it, and so does every later push | No: advisory (amendment of 2026-12-21). The check fails on a missed mutant or incomplete coverage, but merging does not wait for it |
+| Every night, and on demand | Workflow *Mutation testing nightly* (`.github/workflows/mutants-nightly.yml`) | Lines of `crates/fairmark-core/src` changed on `main` since the head of the last successful nightly run (or the last release tag), with the budget of a pull request | Yes, after merge: a missed mutant fails the run and is listed in *Mutation survivors on main*, to fix at once; `release.py ready` requires clean nightly runs over every core change since the tag |
 | Weekly (Sunday) and on demand | Workflow *Mutation testing* (`.github/workflows/mutants.yml`) | One slice of the core per week; the whole core once per cycle of 33 weeks | Missed mutants do not fail the run; they are listed in the issue *Mutation survivors on main* and block the next release until a later run of the slice is clean (`release.py ready`, below). A scheduled run that fails (incomplete coverage, failing plan or baseline, tool failure) opens or updates its own issue labelled `maintenance` (*Weekly mutation testing report*), which the next green scheduled run closes. The gate on the missed mutants that predate mutation testing (`tests/mutants/triage.md`) is issue #283, for 1.0 |
 
-### Once per ready pull request, required through a gate
+### Advisory on pull requests, enforced every night and at release
 
-Mutation testing runs once a pull request is ready, not on every push (ADR 0021). CI listens to
-`ready_for_review` besides the usual pull request events; the job *Mutation testing · changed
-lines of the core* runs only when the pull request is not a draft. Its concurrency group is the
-one of `ci.yml` (`ci-<ref>`, cancelled in progress for pull requests): a newer push, or marking
-the pull request ready, cancels the older run, its shards included. A typical pull request that
-changes the core pays two runs: when it is marked ready, and after the round of fixes.
+Amendment of 2026-12-21 (ADR 0021): every pull request gets its automatic gate in under 10
+minutes, and the heavy checks run after merge and before a release, never weaker at release.
 
-The required check is the job *Mutation testing · gate*, never the mutation job itself. When a
-job that calls a reusable workflow is skipped (a draft), its inner jobs are never created, so a
-ruleset that required them would wait forever. The gate runs on every pull request run that is
-not cancelled, and it is fail-closed: green means only that mutation testing succeeded on this
-commit, which includes a ready pull request that changes no core file. Its script is inline bash
-in `ci.yml`, with no checkout, so no file of the pull request runs in it:
+On a pull request, mutation testing runs once the pull request is ready, not on every push. CI
+listens to `ready_for_review` besides the usual pull request events; the job *Mutation
+testing · changed lines of the core* runs only when the pull request is not a draft. Its
+concurrency group is the one of `ci.yml` (`ci-<ref>`, cancelled in progress for pull
+requests): a newer push, or marking the pull request ready, cancels the older run, its shards
+included. Its check is advisory: merging does not wait for it. When it finishes within the
+round, its missed mutants are fixed in that round (Triage rules, below); when it does not, the
+nightly run catches them.
+
+The ruleset still requires *Mutation testing · gate*, under the same name, so the ruleset and
+`.github/required-checks.txt` did not change. The gate no longer waits for the mutation job:
 
 | Pull request | Mutation job | Gate |
 | --- | --- | --- |
 | Draft | Skipped | Fails: "Draft: mark ready to run mutation testing." The expected state of a draft |
-| Ready, the core not changed | Succeeds in seconds (nothing to mutate) | Success |
-| Ready, the core changed | Succeeds or fails | Success only when the mutation job succeeded |
-| Any, run cancelled (a newer push) | Cancelled | Publishes nothing; the newer run decides |
+| Ready | Runs, advisory | Succeeds within seconds, and names the advisory check and the nightly run |
 
-Agents keep a pull request in draft while they iterate, so intermediate pushes cost no
-mutation run; `uv run just mutants-diff` stays available locally for a small diff.
+Its script is inline bash in `ci.yml`, with no checkout, so no file of the pull request runs
+in it.
 
-Local runs write to `target/mutants/`, `target/mutants-slice/` and `target/mutants-diff/`. Both
-CI paths use one reusable workflow, `.github/workflows/mutants-run.yml`: a plan job, the shards,
+### Every night on main
+
+The workflow *Mutation testing nightly* runs every night at 03:47 UTC, and by hand with an
+optional `base` (a commit or a tag). It tests the lines of `crates/fairmark-core/src` changed
+on `main` since the base: the head of the last successful nightly run, or the last release tag
+when there is none (`python scripts/mutants.py nightly-base`). It uses the plan, the shards and
+the headroom of a pull request (`[pr]` of `budget.toml`, at most 16 shards). A missed mutant not
+recorded as equivalent, or a shard that did not test every mutant, fails the run: a successful
+nightly run is a clean one, and the next starts at its head, so the clean runs cover `main`
+without a gap. A failed run is not a base: the next run tests the same lines again, with the
+new ones.
+
+Missed mutants of the nightly run open or update the issue *Mutation survivors on main*, in
+one section that each nightly run replaces and a clean one removes. They are fixed at once, in
+the next change, with no new issue (maintainer rule of 2026-12-20). Other failures of the run
+(base, plan, tool, runner) open the issue *Nightly mutation testing report*. Prepare release
+runs the same plan once more when a core line changed after the last clean nightly run
+(releases.md).
+
+Local runs write to `target/mutants/`, `target/mutants-slice/` and `target/mutants-diff/`. Every
+CI path uses one reusable workflow, `.github/workflows/mutants-run.yml`: a plan job, the shards,
 and a summary job that checks completeness and writes a table per module (caught, missed,
 equivalent, unviable, timeout) and the mean time per mutant to the job summary. Each shard
 uploads its `mutants.out` directory as an artifact (diffs and logs of every mutant).
@@ -295,10 +314,12 @@ through the GitHub REST API with the `actions: read` permission.
 
 On a pull request, triage is part of the review round (`AGENTS.md`, Review standards). The pull
 request is marked ready when its implementation is complete and `uv run just check` passes; the
-mutation run and the review by tier then run at the same time. Every missed mutant of that run
-is a finding of the same round, beside the review findings, and all fixes go in one push: the
-run of that push is the check of the round. A small pull request that changes the core follows
-the same rule without a review subagent: the orchestrator triages.
+mutation run and the review by tier then run at the same time. When the mutation run finishes
+within the round, every missed mutant is a finding of that round, beside the review findings,
+and all fixes go in one push. When it does not, the pull request is not held for it: the
+nightly run on `main` reports the missed mutants in *Mutation survivors on main*, and they are
+fixed at once, in the next change. A small pull request that changes the core follows the same
+rule without a review subagent: the orchestrator triages.
 
 Every missed mutant ends in exactly one of two ways:
 
@@ -357,21 +378,24 @@ more `mutants.out` directories (shards are merged) and the list of missed mutant
 line and function. `--gate` exits 1 when a missed mutant is not recorded as equivalent;
 `--stale-in <files>` reports stale equivalent entries of those files. `--json <file>` also
 writes the result of the run: slice index, label and files, commit, counts per outcome, the missed
-mutants not recorded as equivalent, and whether coverage was complete. The summary of a weekly
-run uploads it as the artifact `mutants-result` (90 days, the longest retention of a public
+mutants not recorded as equivalent, and whether coverage was complete; for a nightly run also
+its kind and its base commit. The summary of a weekly or nightly run uploads it as the artifact
+`mutants-result` (90 days, the longest retention of a public
 repository). `coverage` (one shard) and `completeness` (a whole run) report the mutants a run did
 not test.
 
-After a weekly run on `main`, scheduled or manual, the issue *Mutation survivors on main*
-(label `maintenance`, `python3 scripts/failure_issue.py survivors`) holds one section per slice
-whose latest run left missed mutants not recorded as equivalent or did not test every mutant. A
-clean run of the slice removes its section, and the issue is closed when no section is left. It
-is the tracking list for agents; `release.py ready` reads the results themselves:
+After a weekly or nightly run on `main`, the issue *Mutation survivors on main* (label
+`maintenance`, `python3 scripts/failure_issue.py survivors`) holds one section per weekly slice,
+and one for the nightly run, whose latest run left missed mutants not recorded as equivalent or
+did not test every mutant. A clean run removes its section, and the issue is closed when no
+section is left. It is the tracking list for agents; `release.py ready` reads the results
+themselves (releases.md, Readiness):
 
-- every pull request whose merge commit is not in the last tag (`git merge-base
-  --is-ancestor`) and that changed `crates/fairmark-core/src` has a successful *Mutation
-  testing · changed lines of the core / Summary* check, created by GitHub Actions, on its head
-  commit;
+- every nightly run since the last tag succeeded, or a later clean run covers it (a base not
+  newer and a head not older than its own);
+- the clean nightly runs, and the final run of Prepare release (`--nightly-result`), cover every
+  line of the core changed since the last tag: taken in order, a run extends the covered range
+  when its base is in it, and a core change after the covered range fails the release;
 - for every slice, the latest run on `main` since the last tag is complete and has no missed
   mutant that is not recorded as equivalent. The line reports how many runs and slices it read;
   no run since the tag fails. After a fix, re-run the slice by hand (workflow *Mutation
@@ -395,11 +419,12 @@ test output.
 
 The workflows run with `contents: read`, use no secrets, do not persist credentials and pin
 every action to a commit. The summary job also has `actions: read`, to read the jobs and logs
-of its own run. The only write permission is `issues: write`, on the report job of the weekly
-workflow on `main`: it opens, updates or closes the *Weekly mutation testing report* after a
-scheduled run and the *Mutation survivors on main* issue after every run on `main`, with the
-standard library only and the result file of its own run. The gate job has no checkout: it
-reads two values of the event in an inline script. Keep "Require approval for fork pull request
+of its own run; the base job of the nightly run has `actions: read` to find the last successful
+nightly run. The only write permission is `issues: write`, on the report jobs of the weekly and
+nightly workflows on `main`: they open, update or close their failure issue after a scheduled
+run and the *Mutation survivors on main* issue after every run on `main`, with the standard
+library only and the result file of their own run. The gate job has no checkout: it reads one
+value of the event in an inline script. Keep "Require approval for fork pull request
 workflows" enabled in the repository settings: the mutation job runs the tests of the pull
 request. The pull-request job runs the tests of the pull request, as the
 *Rust* job already does, with no more privileges than it.

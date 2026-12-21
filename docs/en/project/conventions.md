@@ -169,12 +169,14 @@ A failure on `main` is a defect, and defects are never deferred (`AGENTS.md`).
   (workflow *Failure issues*, `scripts/failure_issue.py`). A second failure updates the same
   issue; the next successful run closes it. Runs of pull requests, of other branches and of
   other events are ignored.
-- *Weekly maintenance*, *Mutation testing* and *Test health and pull request queue* report
-  through the same script in their own issue (*Weekly maintenance report* and
-  *Weekly mutation testing report*, labelled `maintenance`; *Test health report*, labelled
-  `test-health`), and their next green scheduled run closes it. *Mutation testing* also keeps
-  the issue *Mutation survivors on main* (label `maintenance`): one section per weekly slice
-  whose latest run left missed mutants, closed when every slice is clean again (ADR 0021).
+- *Weekly maintenance*, *Mutation testing*, *Mutation testing nightly* and *Test health and
+  pull request queue* report through the same script in their own issue (*Weekly maintenance
+  report*, *Weekly mutation testing report* and *Nightly mutation testing report*, labelled
+  `maintenance`; *Test health report*, labelled `test-health`), and their next green scheduled
+  run closes it. *Mutation testing* and *Mutation testing nightly* also keep the issue
+  *Mutation survivors on main* (label `maintenance`): one section per weekly slice and one for
+  the nightly run whose latest run left missed mutants, closed when every run is clean again
+  (ADR 0021).
 - The script edits and closes only issues that the automation opened (author
   `github-actions`); an issue opened by a person is never touched. A test checks that every
   workflow that runs on `main` or on a schedule reports its failures in exactly one way.

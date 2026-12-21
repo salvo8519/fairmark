@@ -19,7 +19,7 @@ reviews. For each pull request also read, with `gh api`:
 | Check | How |
 | --- | --- |
 | Conventions | `python scripts/conventions.py pr --title ... --branch ... --body ... --label ...` |
-| CI | all check runs green; name the failing jobs. A draft shows a failed *Mutation testing · gate* by design ("mark ready"): report it as not yet ready, not as a defect; the gate turns green only after the mutation run of a ready pull request succeeds (ADR 0021) |
+| CI | all check runs green; name the failing jobs. A draft shows a failed *Mutation testing · gate* by design ("mark ready"): report it as not yet ready, not as a defect. On a ready pull request the gate is green within seconds and the check *Mutation testing · changed lines of the core* is advisory: report its missed mutants as findings to fix in the round when it has finished, and do not hold the merge recommendation for a run still in progress (the nightly run on `main` enforces it). Windows and macOS jobs are skipped on ordinary pull requests and run on release pull requests (ADR 0021, amendment of 2026-12-21) |
 | Up to date | `mergeable_state` is not `behind` or `dirty` (conflicts) |
 | Linked issue | the issue exists, is open, is in the current milestone or sprint |
 | Spec | method changes cite an `Approved` spec (`specs/NNNN-*/spec.md`) |

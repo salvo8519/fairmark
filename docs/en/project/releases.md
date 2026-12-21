@@ -140,14 +140,23 @@ A method may be available only when all of the following hold:
   later version than the one released: when a code is planned for a milestone release and ships
   earlier, its `added_in` is set to the version that ships it;
 - `main` is green, no open pull request carries `numerical-change`, and the roadmap agrees with
-  GitHub. The CI of `main` includes the macOS tests, which ordinary pull requests do not run;
-- mutation testing since the last tag is clean (ADR 0021), read from results that already
-  exist, with no run started:
-  - every pull request merged after the last tag (its merge commit is not an ancestor of the
-    tag) that changed `crates/fairmark-core/src` has a successful *Mutation testing · changed
-    lines of the core / Summary* check, created by GitHub Actions, on its head commit (pull
-    requests, their files and check runs, from the GitHub REST API): this catches a merge that
-    bypassed the required gate;
+  GitHub;
+- the full OS matrix of CI is green on the release commit: the Python tests on Linux, Windows
+  and macOS of the CI run of the push of that commit (the job names are read from `ci.yml`).
+  Ordinary pull requests run the Python tests on Linux only (ADR 0021, amendment of
+  2026-12-21); Windows and macOS run after every merge on `main` and on the release pull
+  request;
+- mutation testing since the last tag is clean (ADR 0021 and its amendment of 2026-12-21).
+  Mutation testing of a pull request is advisory; the release gate is blocking:
+  - every nightly run of `main` since the last tag succeeded, or a later clean run covers it (a
+    base not newer and a head not older than its own);
+  - clean nightly runs cover every line of `crates/fairmark-core/src` changed since the last
+    tag: taken in order, a run extends the covered range when its base is in it, and a core
+    change after the covered range fails the release. Prepare release starts a final run, with
+    the plan of the nightly run, when a core line changed after the head of the last successful
+    nightly run, and passes its result with `--nightly-result`. A clean run whose result expired
+    is not counted: run the workflow *Mutation testing nightly* by hand with `base` set to the
+    last tag;
   - for every slice of the weekly rotation, the latest run on `main` since the last tag tested
     every mutant and left no missed mutant that is not recorded as equivalent (the artifact
     `mutants-result` of each run, kept 90 days). The line reports how many runs and slices it
@@ -195,8 +204,10 @@ the first release after 0.1.0-alpha.1; earlier versions are described in English
    language) and the technical changelog (`CHANGELOG.md`). The maintainer reviews every text in
    it: the English notes are the text of the GitHub Release, which links each translation at
    the tag (`scripts/release_notes.py`).
-   The release pull request also runs the macOS tests; the maintainer merges it only when they
-   are green.
+   The release pull request also runs the Windows and macOS tests (ordinary pull requests run
+   Linux only); the maintainer merges it only when they are green. The Windows jobs are required
+   checks, skipped as successful on ordinary pull requests and blocking on the release pull
+   request.
 3. The maintainer merges it and creates the tag `vX.Y.Z` on the merge commit, with the
    maintainer's own credentials. Agents and workflows never create, move or delete a release
    tag, and never merge the release pull request.

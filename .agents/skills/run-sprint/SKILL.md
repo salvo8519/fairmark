@@ -30,7 +30,8 @@ lane after the other. For each issue of the lane, in order:
    changed core lines starts. Review by tier at the same time ("Effort proportional to risk" in
    AGENTS.md): none for small pull requests, one `code-reviewer` pass for substantial ones, plus
    `numerical-auditor` for numerical changes and `security-reviewer` when dependencies or
-   workflows changed. Missed mutants are findings of the same round. Fix every finding in one
+   workflows changed. Missed mutants of the advisory run are findings of the same round when it
+   finishes in time; otherwise the nightly run on `main` reports them. Fix every finding in one
    push; a second pass only for a blocking logic defect, then escalate to the maintainer. Run
    at most three lanes at a time.
 7. Docs in sync (the Stop hook enforces it) and the checks of the round green.
