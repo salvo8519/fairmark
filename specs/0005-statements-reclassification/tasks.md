@@ -195,7 +195,7 @@ decisions I1 to I8).
 - [x] T39 [P] `python/tests/test_reference_statements.py` extended to several years, mixed forms
   and the changes, against T32 on seeded calls; Python helper docstring of `reorganise` mentions
   `changes`; concept page `docs/en/concepts/financial-statements.md`
-- [ ] T40 [P] Methodology page `docs/en/methods/statements-reorganise.md`: section "Changes
+- [x] T40 [P] Methodology page `docs/en/methods/statements-reorganise.md`: section "Changes
   between years", outputs, conventions, checks, R20 row, limitation of R40 item 4, "Method
   version: 4", "Verified against" (AC6, AC14, AC27 to AC29, AC34), sources of "Sources to verify"
   resolved or marked; `docs/en/reference/migration.md` section "`statements.reorganise` version

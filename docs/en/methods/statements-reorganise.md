@@ -13,10 +13,13 @@ maturities, debt-like items, and current and non-current amounts) and the reorga
 statement** by nature (value of production, value added, EBITDA, operating profit, investing
 result, profit before financing and taxes, non-recurring and financing results, profit before
 tax, income taxes and net income), with the reconciliation of its two IFRS 18 aligned subtotals
-with A − B. The exact changes between consecutive years come with a later build (see the
-[roadmap](../project/roadmap.md)).
+with A − B. Between consecutive years it returns the exact changes of the balance sheet amounts
+(`changes`, see [Changes between years](#changes-between-years)).
 
-Method version: 3. Version 3 asks for a date on every year when there is more than one, takes
+Method version: 4. Version 4 adds `changes` to the result, the relation of each pair of years
+to `diagnostics.checks` and the conventions and steps of the changes; the input is that of
+version 3 and no amount of a year changes. See the
+[migration](../reference/migration.md#statementsreorganise-version-4). Version 3 asks for a date on every year when there is more than one, takes
 the years in any order and returns them in chronological order; adjustments are one entry per
 adjustment and year, keyed by the year's date; a total may be written as one number; the
 optional `amounts_unit` states the unit of the amounts; and a reclassified year may give its
@@ -285,6 +288,74 @@ fix, when B10 c is read as none; for an adjustment, the amount of the entry it m
 example `/adjustments/0/payments` or `/adjustments/1/interest_cost`), and end at the
 subtotal, exactly. Profit before tax equals A − B ± C ± D and net income equals item 21, except
 for the lease difference, payments − depreciation − interest (E4).
+
+## Changes between years
+
+With two or more years, `changes` holds one entry per pair of consecutive years in
+chronological order: entry `p` compares `years[p]`, the earlier year, with `years[p + 1]`, the
+later year, so n years give n − 1 entries. With one year, `changes` is the empty list. Each
+entry gives `from_date` and `to_date` (the dates of the two years), `from_label` and
+`to_label` (their labels, `null` when not given) and eleven changes:
+
+$$
+\Delta x = x_{\text{later}} - x_{\text{earlier}}
+$$
+
+| Field | Amount of each year (below `balance_sheet`) | Side |
+| --- | --- | --- |
+| `change_in_operating_fixed_assets` | `operating.operating_fixed_assets` | funds invested |
+| `change_in_operating_working_capital` | `operating.operating_working_capital` | funds invested |
+| `change_in_operating_provisions` | `operating.operating_provisions` | funds invested (deducted) |
+| `change_in_invested_capital` | `operating.invested_capital` | funds invested |
+| `change_in_non_operating_assets` | `non_operating_assets_total` | funds invested |
+| `change_in_total_funds_invested` | `total_funds_invested` | funds invested |
+| `change_in_equity` | `sources.equity` | sources |
+| `change_in_quasi_equity_items` | `sources.quasi_equity_items_total` | sources |
+| `change_in_net_financial_position` | `sources.net_financial_position.total` | sources |
+| `change_in_debt_like_items` | `sources.debt_like_items_total` | sources |
+| `change_in_total_sources` | `sources.total_sources` | sources |
+
+- **Amounts as returned.** Each change subtracts the amounts the two years return in `years`,
+  after treatments, overrides, adjustments and defaults, whatever the form of each year. One
+  exact subtraction, no rounding, in the unit of the amounts.
+- **Sign.** A change has the sign of the difference itself: positive when the later amount is
+  larger. `change_in_operating_working_capital` is positive for an increase, the sign of
+  `change_in_net_working_capital` of [`dcf.free_cash_flows`](dcf-free-cash-flows.md);
+  `change_in_net_financial_position` is positive for more net debt;
+  `change_in_operating_provisions` is positive for an increase of the provisions, which the
+  free cash flow build-up adds back.
+- **No derivation between changes.** Each change is computed from its own two amounts, never
+  as a sum of other changes. The identities Δ invested capital = Δ operating fixed assets +
+  Δ operating working capital − Δ operating provisions, Δ total funds invested = Δ invested
+  capital + Δ non-operating assets and Δ total sources = Δ equity + Δ quasi-equity items +
+  Δ net financial position + Δ debt-like items hold because they hold in each year; they never
+  fill a change that is not computed.
+- **Best effort.** When an amount of either year is `null`, the change is `null` and listed in
+  `diagnostics.not_computed` at `/value/changes/<p>/<field>`, with the reason code, the missing
+  inputs and the permitted values of that amount. When both amounts are `null`, the reason is
+  `not_applicable` if either is, otherwise `choice_required` if either is, otherwise
+  `missing_input`; each set of `missing_any_of` joins one set of the earlier year with one set
+  of the later year, in that order, and `permitted` lists each treatment once.
+- **Check of the sources.** For each pair, `diagnostics.checks` lists
+  `change_in_funds_invested_equals_change_in_sources` at `/value/changes/<p>`, with no
+  pointers: `reconciled` when both changes are computed, `not_checked` otherwise. In each year
+  the funds invested equal the sources, so a difference is a defect (`FM-E012`). The checks of
+  the pairs follow those of every year.
+- **Years that differ.** A pair whose years differ in form (one statutory, one reclassified),
+  in layout, or in an override or an adjustment present in one year only is computed in the
+  same way; a convention states the difference and that each change includes its effect.
+- **Capital expenditure** is not estimated from the changes: disposals, write-downs and
+  revaluations are not in the aggregates.
+
+Each change computed has one step in `explain`, after the steps of every year, labelled
+"Change in <amount> (<earlier> to <later>)", with the two amounts substituted; a year is
+named by its label, or its date when it has none.
+
+Example (golden case `changes-two-years`, the company of the example below over 2023 and 2024,
+with a minimum operating cash of 40000 and 70000): operating working capital 720000 in 2023 and
+1430000 in 2024 give `change_in_operating_working_capital` 710000; the net financial position
+750000 and 1490000 give `change_in_net_financial_position` 740000; total funds invested and
+total sources both change by 1640000, so the relation is `reconciled`.
 
 ## Example
 
@@ -764,7 +835,9 @@ of the year in the input, `/years/<i>`), `form`, `layout`, then:
 | `assignments` | Each aggregate given: reference, `aggregate_pointer`, amount, destination, origin (`mapping` or `analyst`) |
 | `adjustments_applied` | Each adjustment of the year: `input_pointer` (its entry, `/adjustments/<k>`), kind, label, amount, reason, `source_pointer`, target; for a lease, one entry per amount with its `line` |
 
-At the root, beside `years`, `amounts_unit` echoes the unit given, `null` when none was given.
+At the root, beside `years`, `changes` holds one entry per pair of consecutive years (see
+[Changes between years](#changes-between-years)), empty for one year, and `amounts_unit` echoes
+the unit given, `null` when none was given.
 Pointers into the input keep the positions given (`/years/<i>`); pointers into the result use
 the chronological positions (`/value/years/<k>`).
 
@@ -773,8 +846,8 @@ the `diagnostics` block of the result.
 
 | Field | Meaning |
 | --- | --- |
-| `diagnostics.checks` | Each relation of each year: `{"id", "status", "pointer", "pointers"}`, `status` `reconciled` or `not_checked`, `pointer` the year's block at its chronological position (`/value/years/<k>`), `pointers` the inputs on both sides; ordered by year, then by id |
-| `diagnostics.not_computed` | Each output not computed, `{"pointer", "reason_code", "reason", "missing_any_of", "permitted"}`, ordered by pointer: `missing_input` with the missing inputs in `missing_any_of`, one set per way to compute the output, the total given before its parts (in a reclassified year, also the current and non-current block when it is not given); `choice_required` for a missing treatment, with `permitted` `[{"pointer", "values"}]` (the treatment and its permitted destinations); `not_applicable` for an output the form given cannot supply (the composition of the net financial position of a reclassified year) |
+| `diagnostics.checks` | Each relation of each year: `{"id", "status", "pointer", "pointers"}`, `status` `reconciled` or `not_checked`, `pointer` the year's block at its chronological position (`/value/years/<k>`), `pointers` the inputs on both sides; ordered by year, then by id; then the relation of each pair of years at `/value/changes/<p>`, in pair order |
+| `diagnostics.not_computed` | Each output not computed, `{"pointer", "reason_code", "reason", "missing_any_of", "permitted"}`, ordered by pointer: `missing_input` with the missing inputs in `missing_any_of`, one set per way to compute the output, the total given before its parts (in a reclassified year, also the current and non-current block when it is not given); `choice_required` for a missing treatment, with `permitted` `[{"pointer", "values"}]` (the treatment and its permitted destinations); `not_applicable` for an output the form given cannot supply (the composition of the net financial position of a reclassified year); a change between years not computed at `/value/changes/<p>/<field>`, with the entries of the amounts it needs |
 
 | Output | Feeds |
 | --- | --- |
@@ -786,6 +859,7 @@ the `diagnostics` block of the result.
 | `operating_profit` | `ebit` of `dcf.free_cash_flows`; `ebit` of `ratios.profitability` for ROI on invested capital (non-operating assets enter the bridge at their value and are outside invested capital) |
 | `profit_before_financing_and_taxes` | `ebit` of `ratios.debt_service` (interest covers) and of `ratios.profitability` for ROA on total assets |
 | `depreciation_and_amortisation` | `depreciation_and_amortisation` of `dcf.free_cash_flows` |
+| `changes[p].change_in_operating_working_capital` | `change_in_net_working_capital` of `dcf.free_cash_flows` for the later year of the pair, unchanged: both are positive for an increase |
 | `revenue`, `ebitda` with `ebitda_definition`, `net_income` | `ratios.profitability`; `ebitda` also `ratios.debt_service` |
 | `interest_and_other_financial_charges` | `interest` of `ratios.debt_service` |
 | `purchases` | `purchases` of `ratios.working_capital`; `cost_of_sales` is not returned (Decision 13): an income statement by nature does not contain it |
@@ -849,6 +923,11 @@ Fixed destinations are not defaults and are not listed.
 | Interest cost of the employee severance indemnity | in personnel costs (B9); with a debt-like indemnity and its `interest_cost`, in the financing result | in B9, stated when the indemnity is debt-like (P2) |
 | Leases | as reported; financial method by adjustment, no deferred taxes | as reported (Decision 9) |
 | Taxes | item 20 as given; no IRES, IRAP, deferred taxes or NOPAT | fixed |
+| Changes between years | amount of the later year − amount of the earlier year, as returned, signed as the amount (positive for an increase; net financial position: more net debt); one entry per pair of consecutive years; empty list for one year | fixed, stated |
+| Change not computed | `null`, listed with the reason, missing inputs and permitted values of the year amounts it needs | never zero, never derived from other changes |
+| Capital expenditure | not estimated from the changes | fixed, stated |
+| Funds invested and sources between years | Δ total funds invested = Δ total sources, listed as a relation; a difference is a defect | fixed, stated |
+| Pairs that differ in form, layout, overrides or adjustments | computed from the amounts as returned; the difference stated for the pair | fixed, stated |
 
 ## Checks
 
@@ -879,7 +958,9 @@ sources against their components, and total funds invested = total sources; EBIT
 before financing and taxes, profit before tax and net income against their derivation by
 Appendix B.2, and value added and operating profit against theirs; the total assets of the
 current and non-current block against fixed assets + current assets, and its inventories
-against those of the operating working capital, when both sides are given.
+against those of the operating working capital, when both sides are given. Between consecutive
+years: the change in total funds invested equals the change in total sources
+(`change_in_funds_invested_equals_change_in_sources`), checked when both are computed.
 
 The layers of the statutory income statement are built from the same items as its totals, so
 profit before tax equals A − B ± C ± D and net income equals item 21, apart from the lease
@@ -904,7 +985,7 @@ that the totals reconcile exactly.
 | `FM-E001` | Both forms in one entry; a year without a date when there is more than one (`missing`); two years with the same date (`conflict`); consecutive years, in date order, not one year apart; an adjustment entry whose `date` matches no year (`enum`), without a `date` when the years are dated (`missing`), with a `date` when the single year has none (`conflict`), or repeating the `kind`, `label` and `date` of another (`duplicate`); a negative amount where the layout has none (a lease amount and every amount of the current and non-current block included); an override of another aggregate; `beyond_one_year` on a `quasi_equity` part of a split; a blank label, reason or `related_non_operating_asset`; an adjustment on a reclassified entry; a `non_recurring` adjustment of D18 or D19; an `investing` adjustment of an aggregate other than A5 or B14; an `interest_cost` on a debt-like provision other than the employee severance indemnity; an `intercompany_financing` without `counterparty` or `maturity` (`missing`); a negative amount of a `non_recurring` adjustment of an aggregate other than C17-bis; a view of `net_financial_position_views` that is unknown (`enum`) or repeated (`duplicate`); an `esma_placements` entry without the ESMA view (`requires`), accrued interest placed in K, or shareholder loans or intercompany financing placed `excluded` (`enum`), or tax instalments due within one year placed in K (`conflict`); a `null` element of a list; an unknown field or value |
 | `FM-E008` | Arithmetic overflow (inputs far outside a realistic range) |
 | `FM-E009` | A date that does not exist or is outside 1900 to 2199 |
-| `FM-E012` | Defect: total funds invested differ from the sources of a statutory year with every item given; a reconciliation with A − B, or of the ESMA view, does not add up; the reorganised profit differs from the statutory one other than by the lease restatements |
+| `FM-E012` | Defect: total funds invested differ from the sources of a statutory year with every item given; a reconciliation with A − B, or of the ESMA view, does not add up; the reorganised profit differs from the statutory one other than by the lease restatements; the change in total funds invested differs from the change in total sources of a pair; a year amount of a change is `null` without its entry in `diagnostics.not_computed` |
 | `FM-E026` | A relation of the statements does not reconcile, the total assets and the inventories of a reclassified current and non-current block included; the funds invested of a statutory year differ from its sources once the separate lines taken as zero are counted (named in the message); an adjustment, or the interest cost of the employee severance indemnity, exceeds what remains in its source; B10 c, or without it B10 a and b, exceeds the B10 a to c group it belongs to; the current part of a lease liability exceeds the liability; an `intercompany_financing` entry exceeds what remains of its line, or a line of payables to group companies, or their sum, exceeds payables D; a `non_recurring` part of C17-bis has the opposite sign or a larger size than what remains of C17-bis, or exceeds what remains of the exchange gains or losses; exchange gains − exchange losses differ from C17-bis, or a derived part is negative; the hedging derivative assets exceed C.III, or a non-operating part of C.III exceeds C.III less them |
 
 ## Limitations and practice notes
@@ -940,6 +1021,10 @@ that the totals reconcile exactly.
   as for a missing C17-bis (R28, R35).
 - **Leases** are restated without deferred taxes (Decision 9): the tax effect of the
   restatement stays in item 20 as reported.
+- **Changes between years: framework and restated comparatives.** The engine cannot see the
+  accounting framework that produced a reclassified year, or whether a comparative year was
+  restated. It takes the amounts as given and compares them as returned: give the years on the
+  same basis, for example the comparative column of the later filing.
 
 ## Accuracy
 
@@ -981,6 +1066,22 @@ Additions and subtractions of decimals only, exact; no multiplication, division 
   changed after it (loans placed in K by their part beyond one year, the placement of
   intercompany financing) with no difference. No published ESMA table has been re-derived
   yet.
+- Amendment I (changes between years, version 4): golden cases of three years given out of
+  order, one year without a date, two years (the AC27 company), best effort, a missing
+  treatment, a year without a form, the reclassified form against the statutory form,
+  mixed forms, different layouts and an adjustment in one year only, whose expected values
+  are differences of expected values already audited, re-derived by hand in SPEC-0005 and
+  confirmed by the extended reference; a synthetic two-year company on the structure of
+  OIC 10, Appendix A, Schema 1 (`synthetic-oic10-two-years`), and a synthetic year with both
+  statements (`synthetic-company-one-year`), each re-derived by hand in the file. The worked
+  example of an Italian textbook (decision I8) is not yet re-derived: no textbook is cited
+  until its edition and page are recorded. Rust properties on random calls of two to four
+  years: each change is the later amount − the earlier one, the changes over the pairs add up
+  to the last amount − the first, and the identities between changes hold where their terms
+  are computed. A regression test finds every golden case of the method that existed before
+  version 4, and the 400 seeded calls, unchanged apart from the additions of version 4. The
+  reference extension and the engine of amendment I were written by the same author, so the
+  independent check is the numerical audit of the pull request.
 - Rust properties: total funds invested equal the sources; profit before financing and taxes
   equals operating profit + investing result; profit before tax equals A − B ± C ± D; net
   income equals item 21; the reconciliations add up; the treatment `operating` changes neither
@@ -991,4 +1092,4 @@ Additions and subtractions of decimals only, exact; no multiplication, division 
 
 ## Sources
 
-Civil Code art. 2424, 2425 and 2435-bis; IFRS 18; OIC 12; ESMA32-382-1138; Koller, Goedhart, Wessels, *Valuation*. The full list, with editions, sections and status, is in [SPEC-0005](https://github.com/salvo8519/fairmark/blob/main/specs/0005-statements-reclassification/spec.md#sources); the source of each golden case is in [`tests/golden/statements.reorganise/`](https://github.com/salvo8519/fairmark/tree/main/tests/golden/statements.reorganise).
+Civil Code art. 2424, 2425 and 2435-bis; IFRS 18; OIC 10; OIC 12; ESMA32-382-1138; Koller, Goedhart, Wessels, *Valuation*. The full list, with editions, sections and status, is in [SPEC-0005](https://github.com/salvo8519/fairmark/blob/main/specs/0005-statements-reclassification/spec.md#sources); the source of each golden case is in [`tests/golden/statements.reorganise/`](https://github.com/salvo8519/fairmark/tree/main/tests/golden/statements.reorganise).
