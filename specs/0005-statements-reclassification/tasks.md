@@ -192,7 +192,7 @@ decisions I1 to I8).
   [R42]
 
 ### Adapters and docs
-- [ ] T39 [P] `python/tests/test_reference_statements.py` extended to several years, mixed forms
+- [x] T39 [P] `python/tests/test_reference_statements.py` extended to several years, mixed forms
   and the changes, against T32 on seeded calls; Python helper docstring of `reorganise` mentions
   `changes`; concept page `docs/en/concepts/financial-statements.md`
 - [ ] T40 [P] Methodology page `docs/en/methods/statements-reorganise.md`: section "Changes
