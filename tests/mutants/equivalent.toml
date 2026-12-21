@@ -290,3 +290,11 @@ mutation = "replace default_compounding -> Option<Compounding> with Some(Default
 line = 705
 reason = "default_compounding returns Some(Compounding::Annual), and Compounding derives Default with #[default] on Annual (rates.rs), so Some(Default::default()) is the same value; the same case as end_of_period (approved by the maintainer on 2026-12-20)"
 reviewer = "salvo8519"
+
+[[equivalent]]
+file = "crates/fairmark-core/src/statements/esma.rs"
+function = "statutory"
+mutation = "replace && with || in statutory"
+line = 545
+reason = "when only one of H and L is missing, the fallback of M (every item of G and L whole, less D) is missing too, with the same pointers, and neither form writes a step for a line not computed, so no value, not_computed entry or explain changes (approved by the maintainer on 2026-12-20)"
+reviewer = "salvo8519"

@@ -1,0 +1,93 @@
+method: statements.reorganise
+description: 'R28: a non-recurring exchange loss of 1000 equal to C17-bis of -1000: accepted (equal passes);
+  non-recurring result -1000, C17-bis core 0'
+source: scripts/reference_statements.py (Python decimal, 50 digits, local context), extended for amendment
+  H from R25 to R36 and Appendix D of specs/0005-statements-reclassification/spec.md before the engine
+  code of the amendment existed, and agreeing with the figures re-derived by hand in its acceptance criteria
+  AC15 to AC19 and AC25; reference and engine change by the same author (2026-12-19), so the independent
+  check of these values is the next numerical audit of main.
+input:
+  years:
+  - label: '2024'
+    statutory:
+      balance_sheet:
+        subscribed_capital_unpaid: '0'
+        intangible_assets:
+          total: '120000'
+        tangible_assets:
+          total: '900000'
+        financial_fixed_assets: '150000'
+        inventories: '400000'
+        receivables:
+          total: '950000'
+          beyond_one_year: '50000'
+        current_financial_assets: '60000'
+        cash: '240000'
+        prepayments_and_accrued_income:
+          total: '30000'
+        equity:
+          total: '900000'
+        provisions:
+          total: '70000'
+          of_which_derivative_liabilities: '10000'
+        employee_severance_indemnity:
+          total: '180000'
+        payables:
+          total: '1650000'
+          beyond_one_year: '600000'
+          financial_debt:
+            total: '900000'
+            beyond_one_year: '550000'
+          shareholder_loans:
+            total: '100000'
+            beyond_one_year: '50000'
+          trade: '500000'
+        accruals_and_deferred_income:
+          total: '50000'
+      income_statement:
+        revenue: '5000000'
+        change_in_product_inventories: '40000'
+        own_work_capitalised: '10000'
+        other_revenue_and_income: '50000'
+        purchases: '2200000'
+        services: '1244000'
+        use_of_third_party_assets: '150000'
+        personnel_costs: '1000000'
+        depreciation_and_write_downs:
+          depreciation_and_amortisation: '180000'
+          write_downs_of_fixed_assets: '20000'
+          write_downs_of_receivables: '15000'
+        change_in_raw_material_inventories: '-30000'
+        provisions_for_risks: '10000'
+        other_provisions: '5000'
+        other_operating_expenses: '40000'
+        income_from_equity_investments: '12000'
+        other_financial_income: '3000'
+        interest_and_other_financial_charges: '60000'
+        exchange_gains_and_losses: '-1000'
+        revaluations_of_financial_assets: '2000'
+        write_downs_of_financial_assets: '8000'
+        income_taxes: '64000'
+        profit_or_loss_for_the_year: '150000'
+      layout: ordinary
+    date: '2024-12-31'
+  treatments:
+    financial_fixed_assets: non_operating
+    shareholder_loans: financial_debt
+    derivative_liabilities: financial_liability
+  adjustments:
+  - kind: non_recurring
+    label: Exchange loss on a one-off contract
+    reason: Stated in the notes to the accounts
+    aggregate: exchange_gains_and_losses
+    date: '2024-12-31'
+    amount: '-1000'
+expect:
+  /years/0/income_statement/non_recurring_result: '-1000'
+  /years/0/income_statement/financing_result: '-60000'
+  /years/0/income_statement/interest_and_other_financial_charges: '60000'
+  /years/0/income_statement/profit_before_financing_and_taxes: '275000'
+  /years/0/income_statement/profit_before_tax: '214000'
+  /years/0/income_statement/net_income: '150000'
+  /years/0/income_statement/operating_profit: '266000'
+tolerance: '0'

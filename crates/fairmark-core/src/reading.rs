@@ -1735,6 +1735,26 @@ fn number_error(
 /// a syntax error with a line and column although the text is JSON: the error at the field,
 /// with the values of the choice, or a plain wrong type.
 fn retype(tokens: &[String], value: &Value, walk: &UnknownKeys<'_>) -> FairmarkError {
+    // SPEC-0014 R4: a null element of an array is a value of the wrong kind, also in an array
+    // of choices (`net_financial_position_views` of `statements.reorganise`, SPEC-0005 R29),
+    // with the values of the choice as `expected`. Other arrays keep the path below.
+    let parent = tokens
+        .split_last()
+        .and_then(|(_, up)| value.pointer(&pointer(up).unwrap_or_default()));
+    if parent.is_some_and(Value::is_array)
+        && value.pointer(&pointer(tokens).unwrap_or_default()) == Some(&Value::Null)
+    {
+        if let Some(choices) = walk
+            .schema_at(tokens, value)
+            .and_then(|schema| walk.choice_values(&schema))
+        {
+            let list = one_of(&choices);
+            return at_error(tokens, format!("invalid type: null, {list}"))
+                .because(Reason::Type)
+                .expected(choices)
+                .fix("remove the null element, or use one of the values in `expected`");
+        }
+    }
     for depth in [tokens.len(), tokens.len().saturating_sub(1)] {
         let at = &tokens[..depth];
         let (Some(node), Some(schema)) = (

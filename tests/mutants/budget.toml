@@ -55,6 +55,10 @@ max_shards = 16
 # runners: at most 152 mutants a slice or part.
 run_minutes = 60
 max_shards = 4
+# Above this share of the 152 mutants a slice or part may hold, check-slices warns that the
+# slice has little room to grow (it fails only above 152), so a pull request that adds a few
+# lines to one of its files is not stopped; the warning asks for a rebalance.
+fill_percent = 95
 
 # Weekly rotation. The slice of a week is slices[w mod n], where w counts the ISO weeks
 # (Monday to Sunday, UTC) since Monday 5 January 1970 and n is the number of slices after
@@ -70,19 +74,13 @@ max_shards = 4
 # reports its stale equivalent entries. The slices were regrouped for the headroom of issue #504
 # (at most 152 mutants a slice or part): a large file is grouped with related files and split
 # into parts, so that parts stay close to the limit. Counts in the comments: cargo-mutants
-# 27.1.0, December 2026 (4,433 mutants, 34 weeks).
+# 27.1.0, December 2026 (4,580 mutants, 37 weeks).
 
 [[slice]]
 # reading.rs 611: 5 parts of at most 123 mutants.
 name = "reading"
 files = ["reading.rs"]
 parts = 5
-
-[[slice]]
-# 292 mutants (dcf/engine.rs 228, dcf/free_cash_flows.rs 64): 2 parts of 146.
-name = "dcf engine and free cash flows"
-files = ["dcf/engine.rs", "dcf/free_cash_flows.rs"]
-parts = 2
 
 [[slice]]
 # 243 mutants: 2 parts of at most 122.
@@ -154,31 +152,47 @@ files = [
 ]
 
 [[slice]]
-# 146 mutants.
-name = "income statement and statement checks"
-files = ["statements/income_statement.rs", "statements/checks.rs"]
-
-[[slice]]
-# 127 mutants.
-name = "balance sheet and statement input"
-files = ["statements/balance_sheet.rs", "statements/input.rs", "statements/reclassified.rs"]
-
-[[slice]]
-# 140 mutants.
-name = "statements and registry"
-files = ["statements/mod.rs", "registry.rs"]
-
-[[slice]]
-# 147 mutants.
-name = "statement validation, partial statements, methods and schemas"
-files = ["statements/validate.rs", "statements/partial.rs", "method.rs", "schema.rs"]
-
-[[slice]]
-# 152 mutants: 2 parts of 76, so that the slice keeps room to grow (a slice at exactly
-# the limit fails check-slices on the next line added to any of its files).
-name = "cost of capital and DCF methods"
-files = ["coc.rs", "dcf.rs", "dcf/bridge.rs", "dcf/fcfe.rs", "dcf/fcff.rs"]
+# 114 mutants a part (dcf/engine.rs 228).
+name = "dcf engine"
+files = ["dcf/engine.rs"]
 parts = 2
+
+[[slice]]
+# 216 mutants (coc.rs 94, dcf/free_cash_flows.rs 64, dcf/bridge.rs 28, dcf/fcfe.rs 16,
+# dcf/fcff.rs 14): 2 parts of 108.
+name = "cost of capital, free cash flows and DCF methods"
+files = ["coc.rs", "dcf.rs", "dcf/free_cash_flows.rs", "dcf/bridge.rs", "dcf/fcfe.rs", "dcf/fcff.rs"]
+parts = 2
+
+[[slice]]
+# 128 mutants.
+name = "income statement"
+files = ["statements/income_statement.rs"]
+
+[[slice]]
+# 122 mutants (balance_sheet.rs 92, schema.rs 28, reclassified.rs 2).
+name = "balance sheet, reclassified form and schemas"
+files = ["statements/balance_sheet.rs", "statements/reclassified.rs", "schema.rs"]
+
+[[slice]]
+# 131 mutants (esma.rs 73, input.rs 58).
+name = "statement input and ESMA view"
+files = ["statements/input.rs", "statements/esma.rs"]
+
+[[slice]]
+# 114 mutants (validate.rs 78, partial.rs 36).
+name = "statement validation and partial statements"
+files = ["statements/validate.rs", "statements/partial.rs"]
+
+[[slice]]
+# 125 mutants (mod.rs 55, checks.rs 53, method.rs 17).
+name = "statements, checks and methods"
+files = ["statements/mod.rs", "statements/checks.rs", "method.rs"]
+
+[[slice]]
+# 85 mutants.
+name = "registry"
+files = ["registry.rs"]
 
 [[slice]]
 # 248 mutants (tv/*.rs 152, dcf/terminal.rs 96): 2 parts of 124.

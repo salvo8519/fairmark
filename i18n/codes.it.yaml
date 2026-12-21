@@ -228,17 +228,22 @@ FM-E026:
     oppure di uno in forma civilistica una volta contate le voci separate considerate pari a zero (la
     voce A, e le voci D ed E esposte all''interno di C.II o di D; il messaggio le indica, mentre con tutte
     le voci fornite la differenza è `FM-E012`), una rettifica (o l''onere finanziario del trattamento
-    di fine rapporto) supera quanto resta nella sua voce di origine, oppure la parte corrente di una passività
-    per leasing supera la passività; il messaggio indica entrambi i lati con i JSON pointer delle voci
-    lette, i due importi e la differenza. Il confronto è esatto, senza tolleranza, e usa solo voci fornite
-    (una parte esposta all''interno di C.II o di D conta come fornita): una relazione con un lato mancante,
-    o che si basa sulla voce A o su una parte "di cui" considerate pari a zero, non è verificata ed è
-    riportata come `not_checked`'
+    di fine rapporto) supera quanto resta nella sua voce di origine, una rettifica `intercompany_financing`
+    supera quanto resta della voce di debiti verso imprese del gruppo che indica, una parte non ricorrente
+    di C17-bis ha segno opposto o dimensione maggiore di quanto resta di C17-bis o supera quanto resta
+    degli utili o delle perdite su cambi, gli utili su cambi meno le perdite su cambi differiscono da
+    C17-bis o una parte derivata da essi è negativa, una parte non operativa di C.III supera C.III meno
+    i derivati attivi di copertura in essa compresi, oppure la parte corrente di una passività per leasing
+    supera la passività; il messaggio indica entrambi i lati con i JSON pointer delle voci lette, i due
+    importi e la differenza. Il confronto è esatto, senza tolleranza, e usa solo voci fornite (una parte
+    esposta all''interno di C.II o di D conta come fornita): una relazione con un lato mancante, o che
+    si basa sulla voce A o su una parte "di cui" considerate pari a zero, non è verificata ed è riportata
+    come `not_checked`'
   fix: Correggere l'importo indicato dal messaggio, fornire la voce considerata pari a zero che non è
     zero, oppure omettere un lato della relazione per riceverla come non verificata; per i bilanci depositati
     in unità di euro, fornire la riserva da arrotondamento nelle altre riserve (A.VI) in modo che i totali
     quadrino
-  source: 89fa1590f735
+  source: 33ed2df22fa4
 FM-E027:
   meaning: 'Input sotto la soglia minima di un metodo (ADR 0014 G10.1; `ratios.*`, SPEC-0007 R12): nessun
     output ha tutti gli input che gli servono (per `ratios.covenants`, nessun covenant può essere verificato

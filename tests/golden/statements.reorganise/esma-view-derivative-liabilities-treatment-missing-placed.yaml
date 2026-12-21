@@ -1,0 +1,62 @@
+method: statements.reorganise
+description: 'Review S1: derivative liabilities placed as financial debt with their treatment missing
+  wait only in I + J (and L, M); K is computed'
+source: scripts/reference_statements.py (Python decimal, 50 digits, local context), extended for amendment
+  H from R25 to R36 and Appendix D of specs/0005-statements-reclassification/spec.md before the engine
+  code of the amendment existed, and agreeing with the figures re-derived by hand in its acceptance criteria
+  AC20 to AC23 and AC26; the reasons and pointers of the outputs not computed are those named by R30 and
+  R31; the placements are those declared, applied by R30 as amended on 2026-12-19; reference and engine
+  change by the same author (2026-12-19), so the independent check of these values is the next numerical
+  audit of main.
+input:
+  years:
+  - label: '2024'
+    statutory:
+      balance_sheet:
+        financial_fixed_assets: '0'
+        current_financial_assets: '60000'
+        cash: '240000'
+        payables:
+          financial_debt:
+            total: '900000'
+            beyond_one_year: '550000'
+          shareholder_loans:
+            total: '0'
+        provisions:
+          total: '10000'
+          of_which_derivative_liabilities: '10000'
+    date: '2024-12-31'
+  net_financial_position_views:
+  - esma
+  adjustments: []
+  treatments: {}
+  esma_placements:
+    derivative_liabilities: financial_debt
+expect:
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/cash: '240000'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/cash_equivalents: '0'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/other_current_financial_assets: '60000'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/liquidity: '300000'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/current_financial_indebtedness: '350000'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/net_current_financial_indebtedness: '50000'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/non_current_financial_debt_and_debt_instruments: 'null'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/non_current_trade_and_other_payables: '0'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/non_current_financial_indebtedness: 'null'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/total_financial_indebtedness: 'null'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/not_separable/0/esma_lines/0: E
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/not_separable/0/esma_lines/1: F
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/not_separable/0/reported_in: current_financial_indebtedness
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/not_separable/1/esma_lines/0: I
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/not_separable/1/esma_lines/1: J
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/not_separable/1/reported_in: non_current_financial_debt_and_debt_instruments
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/reconciliation: 'null'
+  /years/0/balance_sheet/sources/net_financial_position/total: 'null'
+  /years/0/balance_sheet/sources/net_financial_position/current: '50000'
+  /years/0/balance_sheet/sources/net_financial_position/non_current: 'null'
+tolerance: '0'
+expect_not_computed:
+  /value/years/0/balance_sheet/sources/net_financial_position/esma_view/non_current_financial_debt_and_debt_instruments:
+    /reason_code: choice_required
+    /missing_any_of/0/0: /treatments/derivative_liabilities
+expect_counts:
+  not_computed: '43'

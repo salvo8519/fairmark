@@ -54,6 +54,129 @@ pub struct ReorganiseInput {
     /// statutory entries only. Default: none.
     #[serde(default)]
     pub adjustments: Vec<Adjustment>,
+    /// Views of the net financial position returned besides the functional one of R13, each at
+    /// most once: `esma`, the ESMA table of net financial indebtedness (ESMA32-382-1138,
+    /// guideline 39, lines A to M), in `esma_view` of each year (SPEC-0005 R29). Not given, or
+    /// empty: the functional view only, which is also the only one that feeds `dcf.fcff` and
+    /// `ratios.*`; nothing is listed in `meta.defaults_applied`, because no number depends on it.
+    #[serde(default)]
+    pub net_financial_position_views: Vec<NetFinancialPositionView>,
+    /// Where the analyst places in the ESMA table five items whose line depends on facts the
+    /// statutory layout does not give (whether a loan bears interest) or that ESMA32-382-1138,
+    /// Guideline 39, does not address (maintainer decision of 2026-12-19 on T44), stated once for
+    /// the call and used only by the ESMA view. An item not zero in a year without its placement
+    /// leaves the lines it could enter not computed (`choice_required`). Default: none; requires
+    /// `net_financial_position_views` with `esma`.
+    #[serde(default)]
+    pub esma_placements: EsmaPlacements,
+}
+
+/// The ESMA line of an item that may be interest-bearing financial debt (paragraph 180) or a
+/// non-current non-interest-bearing debt with a significant financing component (paragraphs
+/// 183, 184), or neither.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum EsmaPlacement {
+    /// Financial debt: the current part in G (E + F), the non-current part in I + J.
+    FinancialDebt,
+    /// Line K, non-current trade and other payables.
+    NonCurrentTradeAndOtherPayables,
+    /// Left out of the table.
+    Excluded,
+}
+
+/// The ESMA line of a current item (accrued interest payable): line K is non-current.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CurrentEsmaPlacement {
+    /// Current financial debt, in G (E + F).
+    FinancialDebt,
+    /// Left out of the table.
+    Excluded,
+}
+
+/// The ESMA line of a loan (shareholder loans, intercompany financing): Guideline 39 places
+/// every loan, so it cannot be excluded (maintainer decision of 2026-12-19).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum LoanPlacement {
+    /// Interest-bearing: financial debt, the current part in G (E + F), the non-current part in
+    /// I + J (paragraph 180).
+    FinancialDebt,
+    /// Not interest-bearing: the part beyond one year in line K; the part within one year stays
+    /// outside the table, as a reconciling item (paragraph 183).
+    NonCurrentTradeAndOtherPayables,
+}
+
+/// The ESMA placements declared by the analyst (SPEC-0005 R30 as amended on 2026-12-19). A
+/// placement not given is omitted from the canonical input, so the default of the object holds
+/// no `null`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct EsmaPlacements {
+    /// Shareholder loans (D.3), whatever their functional treatment: `financial_debt` when
+    /// interest-bearing (paragraph 180), or `non_current_trade_and_other_payables` when not
+    /// (paragraph 183: the part beyond one year in K, the part within one year outside the
+    /// table). Not given: none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shareholder_loans: Option<LoanPlacement>,
+    /// The `intercompany_financing` entries (D.9 to D.11-bis moved to gross debt), placed as
+    /// shareholder loans are. Not given: none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub intercompany_financing: Option<LoanPlacement>,
+    /// Derivative liabilities treated `financial_liability` (non-current, D3), not addressed by
+    /// Guideline 39: `financial_debt` (I + J), `non_current_trade_and_other_payables` (K) or
+    /// `excluded`. Not given: none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub derivative_liabilities: Option<EsmaPlacement>,
+    /// Accrued interest moved by `accrued_interest` adjustments (current), not addressed by
+    /// Guideline 39: `financial_debt` (G) or `excluded`. Not given: none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accrued_interest: Option<CurrentEsmaPlacement>,
+    /// Tax payables moved by `tax_instalments` adjustments, not addressed by Guideline 39:
+    /// `financial_debt` (G or I + J by the entry's maturity),
+    /// `non_current_trade_and_other_payables` (K, non-current: refused, `FM-E001` `conflict`,
+    /// while an entry due within one year is not zero) or `excluded`. Not given: none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tax_instalments: Option<EsmaPlacement>,
+}
+
+impl EsmaPlacement {
+    pub(crate) fn id(self) -> &'static str {
+        match self {
+            Self::FinancialDebt => "financial_debt",
+            Self::NonCurrentTradeAndOtherPayables => "non_current_trade_and_other_payables",
+            Self::Excluded => "excluded",
+        }
+    }
+}
+
+impl From<LoanPlacement> for EsmaPlacement {
+    fn from(p: LoanPlacement) -> Self {
+        match p {
+            LoanPlacement::FinancialDebt => Self::FinancialDebt,
+            LoanPlacement::NonCurrentTradeAndOtherPayables => Self::NonCurrentTradeAndOtherPayables,
+        }
+    }
+}
+
+impl From<CurrentEsmaPlacement> for EsmaPlacement {
+    fn from(p: CurrentEsmaPlacement) -> Self {
+        match p {
+            CurrentEsmaPlacement::FinancialDebt => Self::FinancialDebt,
+            CurrentEsmaPlacement::Excluded => Self::Excluded,
+        }
+    }
+}
+
+/// A view of the net financial position returned besides the functional one (SPEC-0005 R29).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum NetFinancialPositionView {
+    /// The ESMA table of net financial indebtedness (ESMA32-382-1138, guideline 39, lines A to
+    /// M; Consob, Richiamo di attenzione n. 5/21), with its reconciliation with the functional
+    /// net financial position.
+    Esma,
 }
 
 /// Unit of the amounts of a call (R25): stated, echoed, never applied to a number.
@@ -429,6 +552,27 @@ pub struct Payables {
     /// Of which trade payables, in currency units; needed for `trade_working_capital`.
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub trade: Option<Decimal>,
+    /// Of which payables to subsidiaries (D.9), in currency units, zero or more; within the
+    /// total when both are given. They stay in operating working capital unless an
+    /// `intercompany_financing` adjustment with `counterparty` `subsidiaries` moves a part
+    /// (R25). Not given: no default; only that adjustment's check against the line is not
+    /// checked.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
+    pub to_subsidiaries: Option<Decimal>,
+    /// Of which payables to associates (D.10), in currency units, zero or more; as
+    /// `to_subsidiaries`, with `counterparty` `associates` (R25).
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
+    pub to_associates: Option<Decimal>,
+    /// Of which payables to parent companies (D.11), in currency units, zero or more; as
+    /// `to_subsidiaries`, with `counterparty` `parents` (R25).
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
+    pub to_parents: Option<Decimal>,
+    /// Of which payables to companies under the control of the parents (D.11-bis), in
+    /// currency units, zero or more; as `to_subsidiaries`, with `counterparty`
+    /// `sister_companies` (R25). The numbering D.9 to D.11-bis follows art. 2424 as amended by
+    /// D.Lgs. 139/2015, to verify against the published text; no number depends on it.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
+    pub to_sister_companies: Option<Decimal>,
     /// Of which accruals and deferred income (liabilities E presented within D,
     /// art. 2435-bis), in currency units; when given without a separate line E, that line is
     /// zero. Not given: none within D (D2), listed in `meta.defaults_applied`.
@@ -467,6 +611,14 @@ pub struct StatutoryBalanceSheet {
     /// currency units.
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub current_financial_assets: Option<Decimal>,
+    /// Of which hedging derivative assets presented within C.III (C.III.5), in currency units,
+    /// zero or more and at most `current_financial_assets` (R36). The functional net financial
+    /// position keeps them as their own current component, with the same total (D3); the ESMA
+    /// view leaves them out of line C, as a reconciling item; a `non_operating_asset` part of
+    /// C.III moves at most C.III less them. Not given: no default; the ESMA view takes none out
+    /// of line C and says so.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
+    pub hedging_derivative_assets_within_current_financial_assets: Option<Decimal>,
     /// C.IV cash and cash equivalents, in currency units.
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub cash: Option<Decimal>,
@@ -604,6 +756,17 @@ pub struct StatutoryIncomeStatement {
     /// C17-bis exchange gains and losses, in currency units, signed (positive for a net gain).
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub exchange_gains_and_losses: Option<Decimal>,
+    /// Of which exchange gains within C17-bis, in currency units, zero or more; C17-bis =
+    /// `exchange_gains` − `exchange_losses`, checked when all three are given (R35). With two of
+    /// the three given the third is derived and stated; one part alone is not used. Not given:
+    /// no default. With both parts known, a `non_recurring` part of C17-bis is checked against
+    /// them, so a one-off loss inside a net gain can be moved.
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
+    pub exchange_gains: Option<Decimal>,
+    /// Of which exchange losses within C17-bis, in currency units, zero or more (a loss is
+    /// given without sign); as `exchange_gains` (R35).
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
+    pub exchange_losses: Option<Decimal>,
     /// Total D, value adjustments of financial assets, in currency units, signed.
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub value_adjustments_of_financial_assets: Option<Decimal>,
@@ -996,7 +1159,7 @@ pub struct TreatmentOverrides {
     pub shareholder_loans: Option<ShareholderLoansOverride>,
 }
 
-/// Maturity of a financial receivable or of tax instalments.
+/// Maturity of a financial receivable, of tax instalments or of an intercompany financing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Maturity {
@@ -1004,6 +1167,15 @@ pub enum Maturity {
     WithinOneYear,
     /// Due beyond the next financial year (non-current).
     BeyondOneYear,
+}
+
+impl Maturity {
+    pub(crate) fn id(self) -> &'static str {
+        match self {
+            Self::WithinOneYear => "within_one_year",
+            Self::BeyondOneYear => "beyond_one_year",
+        }
+    }
 }
 
 /// Source of a `non_operating_asset` adjustment.
@@ -1018,6 +1190,63 @@ pub enum NonOperatingSource {
     Receivables,
     /// C.III.
     CurrentFinancialAssets,
+}
+
+/// The group companies an `intercompany_financing` adjustment names: the line of payables D it
+/// takes its amount from (R25, R26).
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum Counterparty {
+    /// Subsidiaries, D.9 (`payables.to_subsidiaries`).
+    Subsidiaries,
+    /// Associates, D.10 (`payables.to_associates`).
+    Associates,
+    /// Parent companies, D.11 (`payables.to_parents`).
+    Parents,
+    /// Companies under the control of the parents, D.11-bis (`payables.to_sister_companies`).
+    SisterCompanies,
+}
+
+impl Counterparty {
+    /// The field of the line within `payables`.
+    pub(crate) fn key(self) -> &'static str {
+        match self {
+            Self::Subsidiaries => "to_subsidiaries",
+            Self::Associates => "to_associates",
+            Self::Parents => "to_parents",
+            Self::SisterCompanies => "to_sister_companies",
+        }
+    }
+
+    /// The line of art. 2424 (numbering to verify against the published text, R25).
+    pub(crate) fn reference(self) -> &'static str {
+        match self {
+            Self::Subsidiaries => "D.9",
+            Self::Associates => "D.10",
+            Self::Parents => "D.11",
+            Self::SisterCompanies => "D.11-bis",
+        }
+    }
+
+    /// The amount of the line, when given.
+    pub(crate) fn line(self, payables: &Payables) -> Option<Decimal> {
+        match self {
+            Self::Subsidiaries => payables.to_subsidiaries,
+            Self::Associates => payables.to_associates,
+            Self::Parents => payables.to_parents,
+            Self::SisterCompanies => payables.to_sister_companies,
+        }
+    }
+
+    /// Every counterparty, in the order of art. 2424.
+    pub(crate) const ALL: [Counterparty; 4] = [
+        Self::Subsidiaries,
+        Self::Associates,
+        Self::Parents,
+        Self::SisterCompanies,
+    ];
 }
 
 /// Source of a `debt_like_provision` adjustment.
@@ -1084,9 +1313,14 @@ pub enum NonRecurringSource {
 /// as an amount (SPEC-0014 R29). The lease lists its seven amounts among its fields.
 macro_rules! adjustment {
     ($(#[$doc:meta])* $name:ident, amount, { $($fields:tt)* }) => {
+        adjustment!($(#[$doc])* $name, amount(
+            /// The amount moved for the year, in currency units, zero or more.
+        ), { $($fields)* });
+    };
+    ($(#[$doc:meta])* $name:ident, amount($(#[$adoc:meta])*), { $($fields:tt)* }) => {
         adjustment!(@entry $(#[$doc])* $name, {
             $($fields)*
-            /// The amount moved for the year, in currency units, zero or more.
+            $(#[$adoc])*
             #[schemars(extend("x-fairmark-unit" = "amount"))]
             amount: Decimal,
         });
@@ -1218,9 +1452,27 @@ adjustment!(
 adjustment!(
     /// Moves a labelled part of an income statement aggregate to the non-recurring result
     /// (Decision 7; art. 2427 n. 13).
-    NonRecurringAdjustment, amount, {
+    NonRecurringAdjustment, amount(
+        /// The amount moved for the year, in currency units: zero or more, except for C17-bis
+        /// (`exchange_gains_and_losses`), whose part is signed (R28): positive for a part of
+        /// the exchange gains, negative for a part of the exchange losses, checked against them
+        /// when given (R35), otherwise zero or with the sign of what remains of C17-bis and at
+        /// most its size.
+    ), {
         /// Source aggregate of Appendix A.2; D18 and D19 are not accepted (R17).
         aggregate: NonRecurringSource,
+    }
+);
+adjustment!(
+    /// Moves the financial part of the payables to a group company (D.9 to D.11-bis) into the
+    /// gross debt of the net financial position, with its maturity (R26).
+    IntercompanyFinancingAdjustment, amount, {
+        /// `subsidiaries`, `associates`, `parents` or `sister_companies`: the line of payables D
+        /// (R25) the amount is part of; required.
+        counterparty: Counterparty,
+        /// `within_one_year` (current) or `beyond_one_year` (non-current), as for
+        /// `financial_receivable`; required.
+        maturity: Maturity,
     }
 );
 
@@ -1250,6 +1502,8 @@ pub enum Adjustment {
     Investing(InvestingAdjustment),
     /// An income statement aggregate to the non-recurring result.
     NonRecurring(NonRecurringAdjustment),
+    /// Payables to a group company to the gross debt of the net financial position.
+    IntercompanyFinancing(IntercompanyFinancingAdjustment),
 }
 
 /// The values of `kind`, in the order of Appendix C.
@@ -1265,6 +1519,7 @@ pub(crate) const KINDS: &[&str] = &[
     "lease",
     "investing",
     "non_recurring",
+    "intercompany_financing",
 ];
 
 impl Adjustment {
@@ -1281,6 +1536,7 @@ impl Adjustment {
             Self::Lease(_) => KINDS[8],
             Self::Investing(_) => KINDS[9],
             Self::NonRecurring(_) => KINDS[10],
+            Self::IntercompanyFinancing(_) => KINDS[11],
         }
     }
 
@@ -1297,6 +1553,11 @@ impl Adjustment {
         self.common().0
     }
 
+    /// Whether the amount is signed: a `non_recurring` part of C17-bis (R28).
+    pub(crate) fn signed_amount(&self) -> bool {
+        matches!(self, Self::NonRecurring(a) if a.aggregate == NonRecurringSource::ExchangeGainsAndLosses)
+    }
+
     /// The amount of a kind that moves one amount; `None` for `lease`, whose amounts are
     /// fields of its own.
     pub(crate) fn amount(&self) -> Option<Decimal> {
@@ -1311,6 +1572,7 @@ impl Adjustment {
             Self::DividendsDeclared(a) => a.amount,
             Self::Investing(a) => a.amount,
             Self::NonRecurring(a) => a.amount,
+            Self::IntercompanyFinancing(a) => a.amount,
             Self::Lease(_) => return None,
         })
     }
@@ -1328,6 +1590,7 @@ impl Adjustment {
             Self::Lease(a) => (a.date, &a.label, &a.reason),
             Self::Investing(a) => (a.date, &a.label, &a.reason),
             Self::NonRecurring(a) => (a.date, &a.label, &a.reason),
+            Self::IntercompanyFinancing(a) => (a.date, &a.label, &a.reason),
         }
     }
 }
@@ -1409,6 +1672,7 @@ impl<'de> Deserialize<'de> for Adjustment {
                 }
                 read(rest).map(Self::NonRecurring)
             }
+            "intercompany_financing" => read(rest).map(Self::IntercompanyFinancing),
             other => {
                 let list: Vec<String> = KINDS.iter().map(|k| format!("`{k}`")).collect();
                 let message = format!(

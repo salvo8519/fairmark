@@ -348,6 +348,7 @@ pub(crate) fn reclassified(
                     None,
                     &statutory,
                 ),
+                esma_view: super::esma::reclassified(input, year, &mut out, ex),
             },
             debt_like_items: out.list(
                 b,
