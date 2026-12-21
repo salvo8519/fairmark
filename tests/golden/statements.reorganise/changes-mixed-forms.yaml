@@ -72,7 +72,8 @@ input:
     reclassified:
       balance_sheet:
         operating_fixed_assets: '2040000'
-        operating_working_capital: '1430000'
+        operating_working_capital:
+          total: '1430000'
         operating_provisions: '480000'
         invested_capital: '2990000'
         non_operating_assets:
@@ -109,7 +110,7 @@ expect:
   /years/0/balance_sheet/sources/total_sources: '1650000'
   /years/0/form: statutory
   /years/1/balance_sheet/operating/operating_fixed_assets: '2040000'
-  /years/1/balance_sheet/operating/operating_working_capital: 'null'
+  /years/1/balance_sheet/operating/operating_working_capital: '1430000'
   /years/1/balance_sheet/operating/operating_provisions: '480000'
   /years/1/balance_sheet/operating/invested_capital: '2990000'
   /years/1/balance_sheet/non_operating_assets_total: '300000'
@@ -125,7 +126,7 @@ expect:
   /changes/0/from_label: '2023'
   /changes/0/to_label: '2024'
   /changes/0/change_in_operating_fixed_assets: '1020000'
-  /changes/0/change_in_operating_working_capital: 'null'
+  /changes/0/change_in_operating_working_capital: '710000'
   /changes/0/change_in_operating_provisions: '240000'
   /changes/0/change_in_invested_capital: '1490000'
   /changes/0/change_in_non_operating_assets: '150000'
@@ -140,13 +141,6 @@ expect_checks:
   /value/changes/0 change_in_funds_invested_equals_change_in_sources:
     /status: reconciled
     /pointers#count: '0'
-expect_not_computed:
-  /value/changes/0/change_in_operating_working_capital:
-    /reason_code: missing_input
-    /missing_any_of#count: '1'
-    /missing_any_of/0#count: '1'
-    /missing_any_of/0/0: /years/1/reclassified/balance_sheet/operating_working_capital/total
-    /permitted#count: '0'
 expect_counts:
   /changes: '1'
-  not_computed: '57'
+  not_computed: '55'

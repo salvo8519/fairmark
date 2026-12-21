@@ -1,6 +1,8 @@
 method: statements.reorganise
-description: 'AC28 item 3 (R38, R39): three dated years, 2023 with no form: both entries of changes have every change
-  null, listed with the pointers of the 2023 year; both relations not_checked; 2022 and 2024 computed as in three-years'
+description: 'AC28 item 3 (R38, R39): three dated years, 2023 with no form: in both entries of changes every change
+  whose 2023 amount is not computed is null, listed with the pointers of the 2023 year; the year without a form
+  returns quasi-equity and debt-like items as zero (as in version 3), so those two changes are zero; both relations
+  not_checked; 2022 and 2024 computed as in three-years'
 source: scripts/reference_statements.py (with_changes; Python decimal, 50 digits, local context), written from R23
   and R37 to R41 of amendment I, run on the equivalent v2 input (years oldest first, each adjustment with its amounts
   per year); the year without a form lists every amount not computed (R6), and each change copies or combines those
