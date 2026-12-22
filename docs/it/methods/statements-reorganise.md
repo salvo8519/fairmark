@@ -1,6 +1,6 @@
 ---
 source: methods/statements-reorganise.md
-source_hash: e0f7424d5c0f
+source_hash: d8bd3ae5859f
 ---
 # Bilancio riclassificato (`statements.reorganise`)
 
@@ -88,18 +88,21 @@ Una parte oltre l'esercizio superiore a un importo pari a zero è `FM-E026`. Un 
 zero senza la sua ripartizione lascia ancora non calcolati gli output che ne hanno bisogno, con
 il puntatore del suo `beyond_one_year` come l'unico input da fornire.
 
-Le parti "di cui" dei debiti forniti pari a zero seguono lo stesso ragionamento (emendamento K,
-issue #503). Quando i debiti D sono forniti pari a zero e i debiti finanziari o i debiti verso
-soci per finanziamenti non sono forniti al loro interno, ogni parte non fornita è zero, con le
-sue parti entro e oltre l'esercizio pari a zero: le parti di D sono zero o più e insieme al
-massimo pari a D, quindi zero è il loro unico valore. La posizione finanziaria netta e
-l'operating working capital sono calcolati, e il risultato lo indica con una convenzione per
-esercizio e per parte. Non è un valore predefinito: nulla è elencato in `meta.defaults_applied`,
-le verifiche leggono solo le parti fornite, e nessun passo di assegnazione è scritto per una
-parte non fornita. I finanziamenti considerati pari a zero non richiedono un trattamento. Una
-parte fornita superiore a zero all'interno di un D pari a zero è `FM-E026` sotto
-`payables_of_which`. Le altre parti "di cui", come i debiti commerciali, non sono comprese e
-restano mancanti se non fornite.
+Le parti "di cui" dei crediti e dei debiti forniti pari a zero seguono lo stesso ragionamento
+(emendamento K, issue #503). Quando i debiti D sono forniti pari a zero e i debiti finanziari, i
+debiti verso soci per finanziamenti o i debiti commerciali non sono forniti al loro interno, ogni
+parte non fornita è zero; i debiti finanziari e i debiti verso soci per finanziamenti hanno anche
+le parti entro e oltre l'esercizio pari a zero. Quando i crediti C.II sono forniti pari a zero
+senza i crediti commerciali, anche questi sono zero. Le parti di un aggregato sono zero o più e
+insieme al massimo pari all'aggregato, quindi zero è il loro unico valore. La posizione
+finanziaria netta, l'operating working capital e il trade working capital sono calcolati, e il
+risultato lo indica con una convenzione per esercizio e per parte. Non è un valore predefinito:
+nulla è elencato in `meta.defaults_applied`, le verifiche leggono solo le parti fornite, e
+nessun passo di assegnazione è scritto per una parte non fornita. I finanziamenti considerati
+pari a zero non richiedono un trattamento. Una parte fornita superiore a zero all'interno di un
+aggregato pari a zero è `FM-E026` sotto `receivables_of_which` o `payables_of_which`. Un
+aggregato diverso da zero richiede ancora le sue parti: un output che ne attende una ne indica il
+puntatore, per esempio `receivables/trade`.
 
 ## Formula
 
@@ -712,8 +715,9 @@ scritture danno lo stesso `meta.input_hash`. Una parte di un nodo fornito come u
 `missing_any_of` (`/.../receivables/beyond_one_year`); per fornire quella parte, scrivere il nodo
 come oggetto. Un `beyond_one_year` non è necessario quando l'importo del suo nodo è zero: entrambe
 le parti sono allora zero; fornito oltre un importo pari a zero, è `FM-E026` (emendamento J).
-`payables.financial_debt` e `payables.shareholder_loans` non sono necessari quando
-`payables.total` è zero: sono allora zero (emendamento K). Gli importi sono zero o più, salvo
+`payables.financial_debt`, `payables.shareholder_loans` e `payables.trade` non sono necessari
+quando `payables.total` è zero, né `receivables.trade` quando `receivables.total` è zero: sono
+allora zero (emendamento K). Gli importi sono zero o più, salvo
 le voci con segno (patrimonio netto A.VI-A.IX e il suo totale, A.X zero o negativa; A2 e A3,
 B11, C17-bis, voci 20 e 21 e i totali che le contengono; i totali della forma riclassificata
 definiti come differenze).
@@ -1001,7 +1005,7 @@ Le destinazioni fisse non sono valori predefiniti e non sono elencate.
 | Voci del bridge | valore contabile, `book_value` | fisso |
 | Correnti e non correnti | importi esigibili oltre l'esercizio successivo di C.II e D, letti come dodici mesi; fondi e trattamento di fine rapporto non correnti, ratei e risconti correnti, salvo che sia fornita la loro parte oltre l'esercizio; non modificati dalle rettifiche | predefinito, ciascuno riportato |
 | Importo fornito pari a zero senza la parte oltre l'esercizio | entrambe le parti zero (una parte è zero o più e al massimo pari al suo importo); non è un valore predefinito, nulla in `meta.defaults_applied`; la verifica della parte resta `not_checked` | fisso, indicato per esercizio e per nodo (emendamento J) |
-| Debiti finanziari o debiti verso soci per finanziamenti non forniti all'interno di debiti D forniti pari a zero | zero, con entrambe le parti zero (le parti di D sono zero o più e al massimo pari a D); non è un valore predefinito, nulla in `meta.defaults_applied`; i finanziamenti non richiedono un trattamento | fisso, indicato per esercizio e per parte (emendamento K) |
+| Debiti finanziari, debiti verso soci per finanziamenti o debiti commerciali non forniti all'interno di debiti D forniti pari a zero; crediti commerciali non forniti all'interno di crediti C.II forniti pari a zero | zero, i debiti finanziari e i finanziamenti con entrambe le parti zero (le parti di un aggregato sono zero o più e al massimo pari all'aggregato); non è un valore predefinito, nulla in `meta.defaults_applied`; i finanziamenti non richiedono un trattamento | fisso, indicato per esercizio e per parte (emendamento K) |
 | Voce A non fornita | zero, lo stesso importo per patrimonio netto e totale attivo | predefinito, elencato (D1) |
 | Parti "di cui" non fornite | assenti nel loro aggregato, anche quando l'aggregato non è fornito | predefinito, elencato (D2) |
 | Derivati | passivi classificati come finanziari: non correnti nella posizione finanziaria netta; attivi secondo B.III (non correnti) o C.III (correnti) | fisso, indicato (D3) |
@@ -1206,9 +1210,12 @@ né rifiutata.
   `zero-payables-without-financial-parts` (lo stato patrimoniale dell'impresa di esempio con i
   debiti D forniti pari a zero: posizione finanziaria netta −290000, corrente −300000, non
   corrente 10000; passività correnti 50000, non correnti 250000) e il rifiuto
-  `error-zero-payables-financial-debt`; test in Rust delle parti mancanti di un D diverso da
-  zero, dei finanziamenti considerati pari a zero senza trattamento e di una loro ripartizione;
-  il confronto con semi dell'emendamento J raggiunge entrambe le parti. Nessun golden file di
+  `error-zero-payables-financial-debt`; il golden case
+  `zero-receivables-and-payables-without-trade` (C.II e D forniti pari a zero senza le parti
+  commerciali: trade working capital 400000); test in Rust delle parti mancanti di un aggregato
+  diverso da zero, del rifiuto di una parte commerciale superiore a un aggregato pari a zero, dei
+  finanziamenti considerati pari a zero senza trattamento e di una loro ripartizione; il
+  confronto con semi dell'emendamento J raggiunge ogni parte. Nessun golden file di
   `main` cambia. L'estensione del riferimento e il motore sono stati scritti dallo stesso
   autore, quindi la verifica indipendente è l'audit numerico della pull request.
 - Proprietà in Rust: total funds invested è uguale alle fonti; il reddito operativo aziendale è

@@ -74,16 +74,19 @@ of the part against its amount stays `not_checked`. A part beyond one year above
 is `FM-E026`. A non-zero amount without its split still leaves the outputs that need it not
 computed, with the pointer of its `beyond_one_year` as the one input to give.
 
-The "of which" parts of payables given as zero follow the same reasoning (amendment K, issue
-#503). When payables D are given as zero and financial debt or shareholder loans are not given
-within them, each part not given is zero, with its parts within and beyond one year zero: the
-parts of D are zero or more and together at most D, so zero is their only value. The net
-financial position and operating working capital are computed, and the result states it in one
-convention per year and part. It is not a default: nothing is listed in
-`meta.defaults_applied`, the checks read only the parts given, and no assignment step is written
-for a part not given. Loans taken as zero need no treatment. A part given above zero within a
-zero D is `FM-E026` under `payables_of_which`. Other "of which" parts, such as trade payables,
-are not covered and stay missing when not given.
+The "of which" parts of receivables and payables given as zero follow the same reasoning
+(amendment K, issue #503). When payables D are given as zero and financial debt, shareholder
+loans or trade payables are not given within them, each part not given is zero; financial debt
+and shareholder loans also have their parts within and beyond one year zero. When receivables
+C.II are given as zero without their trade receivables, those are zero too. The parts of an
+aggregate are zero or more and together at most the aggregate, so zero is their only value. The
+net financial position, operating working capital and trade working capital are computed, and
+the result states it in one convention per year and part. It is not a default: nothing is
+listed in `meta.defaults_applied`, the checks read only the parts given, and no assignment step
+is written for a part not given. Loans taken as zero need no treatment. A part given above zero
+within a zero aggregate is `FM-E026` under `receivables_of_which` or `payables_of_which`. An
+aggregate that is not zero still needs its parts: an output that waits for one names its
+pointer, for example `receivables/trade`.
 
 ## Formula
 
@@ -669,11 +672,12 @@ same `meta.input_hash`. A part of a node given as one decimal is still named by 
 inside the node, in `meta.defaults_applied` and in `missing_any_of`
 (`/.../receivables/beyond_one_year`); to give that part, write the node as an object. A
 `beyond_one_year` is not needed when the amount of its node is zero: both parts are then zero;
-given above a zero amount, it is `FM-E026` (amendment J). `payables.financial_debt` and
-`payables.shareholder_loans` are not needed when `payables.total` is zero: they are then zero
-(amendment K). Amounts are zero or more, except the signed items (equity A.VI to A.IX and its
-total, A.X zero or negative; A2 and A3, B11, C17-bis, items 20 and 21 and the totals that contain
-them; the totals of the reclassified form defined as differences).
+given above a zero amount, it is `FM-E026` (amendment J). `payables.financial_debt`,
+`payables.shareholder_loans` and `payables.trade` are not needed when `payables.total` is zero,
+nor `receivables.trade` when `receivables.total` is zero: they are then zero (amendment K). Amounts
+are zero or more, except the signed items (equity A.VI to A.IX and its total, A.X zero or negative;
+A2 and A3, B11, C17-bis, items 20 and 21 and the totals that contain them; the totals of the
+reclassified form defined as differences).
 
 ### Statutory balance sheet (Appendix A.1)
 
@@ -951,7 +955,7 @@ Fixed destinations are not defaults and are not listed.
 | Bridge items | carrying amount, `book_value` | fixed |
 | Current and non-current | statutory amounts beyond one year of C.II and D, read as twelve months; provisions and the employee severance indemnity non-current, prepayments and accruals current, unless their part beyond one year is given; not changed by the adjustments | default, each reported |
 | Amount given as zero without its part beyond one year | both parts zero (a part is zero or more and at most its amount); not a default, nothing in `meta.defaults_applied`; the check of the part stays `not_checked` | fixed, stated per year and node (amendment J) |
-| Financial debt or shareholder loans not given within payables D given as zero | zero, with both parts zero (the parts of D are zero or more and at most D); not a default, nothing in `meta.defaults_applied`; loans need no treatment | fixed, stated per year and part (amendment K) |
+| Financial debt, shareholder loans or trade payables not given within payables D given as zero; trade receivables not given within receivables C.II given as zero | zero, financial debt and loans with both parts zero (the parts of an aggregate are zero or more and at most the aggregate); not a default, nothing in `meta.defaults_applied`; loans need no treatment | fixed, stated per year and part (amendment K) |
 | Item A not given | zero, the same amount for equity and total assets | default, listed (D1) |
 | "Of which" parts not given | none within their aggregate, also when the aggregate is not given | default, listed (D2) |
 | Derivatives | liabilities treated as financial: non-current in the net financial position; assets follow B.III (non-current) or C.III (current) | fixed, stated (D3) |
@@ -1140,9 +1144,12 @@ A change between years whose difference exceeds the decimal range is not compute
   `zero-payables-without-financial-parts` (the balance sheet of the example company with
   payables D given as zero: net financial position −290000, current −300000, non-current 10000;
   current liabilities 50000, non-current 250000) and the refusal
-  `error-zero-payables-financial-debt`; Rust tests of the missing parts of a non-zero D, of
-  loans taken as zero without treatment and of a split of them; the seeded comparison of
-  amendment J reaches both parts. No golden file of `main` changes. The reference extension and
+  `error-zero-payables-financial-debt`; the golden case
+  `zero-receivables-and-payables-without-trade` (C.II and D given as zero without their trade
+  parts: trade working capital 400000); Rust tests of the missing parts of a non-zero
+  aggregate, of the refusal of a trade part above a zero aggregate, of loans taken as zero
+  without treatment and of a split of them; the seeded comparison of amendment J reaches every
+  part. No golden file of `main` changes. The reference extension and
   the engine were written by the same author, so the independent check is the numerical audit
   of the pull request.
 - Rust properties: total funds invested equal the sources; profit before financing and taxes
