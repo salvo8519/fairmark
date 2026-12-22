@@ -1767,12 +1767,14 @@ engine code (test first).
 - **AC42** (R48, R50) — Golden `zero-payables-without-financial-parts.yaml` (new file): the year
   of `example_company` of the reference (the company of the methodology page) with payables D
   given as `{total: 0, trade: 0}` and equity 2,550,000 (900,000 + 1,650,000, so that the balance
-  sheet balances at 2,850,000): net financial position total −300,000 (financial debt 0 +
-  shareholder loans 0 − C.III 60,000 − C.IV 240,000), `current` −300,000 and `non_current` 0;
+  sheet balances at 2,850,000): net financial position total −290,000 (financial debt 0 +
+  shareholder loans 0 − C.III 60,000 − C.IV 240,000 + derivative liabilities 10,000 within B,
+  treated `financial_liability`), `current` −300,000 and `non_current` 10,000;
   `current_non_current` `current_liabilities` 50,000 (liabilities E, read as current) and
   `non_current_liabilities` 250,000 (provisions B 70,000 and employee severance indemnity C
   180,000, read as non-current); no entry of `diagnostics.not_computed` at the net financial
-  position or at `current_non_current`; nothing in `meta.defaults_applied` for
+  position or at `current_non_current` (the one entry of the balance sheet is
+  `trade_working_capital`, for the trade receivables the company does not give); nothing in `meta.defaults_applied` for
   `payables/financial_debt` or `payables/shareholder_loans`; the conventions of R50 item 2 for
   financial debt and for shareholder loans, then that of R46 for payables (D).
 - **AC43** (R49) — Golden error case (new file) `error-zero-payables-financial-debt.yaml`:
@@ -1793,7 +1795,8 @@ engine code (test first).
   `FM-E026` under `shareholder_loans_split` naming `.../payables/total`. Also the case of
   example_company with payables `{total: 0, financial_debt: 0, shareholder_loans: 0, trade: 0}`
   (equity 2,550,000), given rather than taken as zero: `current_liabilities` 50,000,
-  `non_current_liabilities` 250,000, no entry of `diagnostics.not_computed`, the conventions
+  `non_current_liabilities` 250,000, no entry of `diagnostics.not_computed` at the net
+  financial position or at `current_non_current`, the conventions
   of R46 for financial debt, shareholder loans (treated `financial_debt`) and payables (D), and
   none of R50; the same case in the self-tests of the reference.
 - **AC45** (R50) — Properties and comparison: the random comparison with the reference of

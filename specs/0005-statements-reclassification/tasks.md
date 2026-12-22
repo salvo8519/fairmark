@@ -357,10 +357,10 @@ pass, and the full `just check` is the condition of T71 (maintainer decision of 
   `changes/it/503.numerical.md`
 
 ### Verification
-- [ ] T70 `numerical-auditor`: independent recomputation of AC36 to AC38 and of the two golden
+- [x] T70 `numerical-auditor`: independent recomputation of AC36 to AC38 and of the two golden
   files of T65; check that no other golden file of `statements.reorganise` changes and that two
   runs give identical output; findings fixed in the pull request
-- [ ] T71 `uv run just check` green; one `code-reviewer` pass on the whole branch, every finding
+- [x] T71 `uv run just check` green; one `code-reviewer` pass on the whole branch, every finding
   fixed; every AC36 to AC41 ticked in spec.md; tier, the reasoning of R47 and the authorisations
   of T65 stated in the pull request
 - [x] T72 Roadmap: task #503 set to `done` in this pull request, which closes the issue on merge
