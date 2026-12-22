@@ -52,3 +52,51 @@ parallel; tick a task only when `just check` passes.
   done, every blocking and should-fix finding resolved, all AC ticked in spec.md; recorded on
   pull request #129 (https://github.com/salvo8519/fairmark/pull/129#issuecomment-6714463167);
   ticked by maintainer decision of 2026-11-08
+
+## Amendment A: where the errors and warnings of the evaluated method point (issue #200)
+
+Status: Draft, waiting for the approval of Amendment A. Tier: substantial (contracts: error
+reports, output schemas, two method versions); one `code-reviewer` pass, no
+`numerical-auditor` (no value changes; AC32 checks it). Test first across tasks: the tests of
+A1 to A3 fail by design until A6 to A9; ticked when their own done condition holds and
+`just lint` and `just check-generated` pass (maintainer decision of 2026-12-16).
+
+### Tests (write first, they must fail)
+- [ ] A1 [P] Golden cases `analysis.goal_seek/error-bracket-end-refused.yaml`,
+  `analysis.tornado/error-variable-high-refused.yaml`,
+  `analysis.sensitivity/cell-error-pointers.yaml`,
+  `analysis.scenarios/scenario-error-pointers.yaml`,
+  `analysis.goal_seek/solved-warning-at-variable.yaml`, each with its source line (the rules of
+  R24 to R28 and the direct run of the inner method) (`test-engineer`) [AC22 to AC25, AC30]
+- [ ] A2 [P] Unit tests for AC26, AC27, AC28 in `analysis/sensitivity.rs`, `analysis/mod.rs`
+  [R9, R24, R26]
+- [ ] A3 [P] Property tests `crates/fairmark-core/tests/analysis_pointers.rs` [AC29, AC31]
+
+### Implementation
+- [ ] A4 `Written` (pairs, `locate`, `clause`) with its unit tests first, in
+  `analysis/mod.rs` [R24, R26]
+- [ ] A5 `FairmarkError::scoped`, the merge of identical entries in `canonical`, and
+  `map_pointers` driven by `Written`; `under("/base_input")` replaced, not kept beside [R25,
+  R26]
+- [ ] A6 `Inner::evaluate`, `evaluate_reported`, `check_input` take `&Written`; `with_values`
+  returns it; goal seek builds its pairs per point [R14, R24]
+- [ ] A7 Sensitivity, scenarios and tornado pass their pairs; `CompactErrorReport` gains
+  `pointer`, `pointers`, `reason` with doc comments [R16, R19, R21, R27]
+- [ ] A8 `Warning::nested`, `NotComputed::nested`, `Check::nested` take the locating function;
+  goal seek solved warnings at `/bracket`; clause on warnings and on the FM-W001 fix of #516
+  [R28]
+- [ ] A9 `analysis.goal_seek` and `analysis.tornado` version 4; `uv run just generate`
+  (snapshots, histories, tool examples); `schema_snapshots.py` classifies the sensitivity and
+  scenarios output change as additive [R29; AC32]
+
+### Adapters and docs
+- [ ] A10 [P] `docs/en/reference/errors.md`, `warnings.md`, `migration.md`, the four methodology
+  pages, ADR 0014 G5 line (after the maintainer's decision A7), SPEC-0012 R14 line
+  (`docs-writer`) [R30; AC33]
+- [ ] A11 [P] Release note `changes/200.improvement.md` and `changes/it/200.improvement.md`;
+  roadmap task #200 gains `spec: "0008"` (proposed with `/roadmap-update`)
+- [ ] A12 `/translate` for the Italian edition; `uv run just docs`
+
+### Verification
+- [ ] A13 `uv run just check`; every existing analysis golden case unchanged; `code-reviewer`
+  pass; every AC of Amendment A ticked

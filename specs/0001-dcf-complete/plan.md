@@ -626,3 +626,66 @@ release note `changes/165.feature.md`, `specs/method-evidence.yaml`, Italian met
 - **Damodaran FCFE illustration.** The source named by the spec (Illustration 14.5) could not
   be read in the implementation session; the golden case is added when its inputs and
   published values are checked against the text.
+
+## Issue #216 — Warning when the interest tax shield is limited (Draft)
+
+Status: Draft. This plan applies only once the maintainer approves the amendment of
+2026-12-23 (R32 to R35) and answers its open questions; it follows the recommended answers
+(B1 a, B2 a, B3 a, B4, B5 not in scope).
+
+### Design
+- **Declaration.** `diagnostics.rs`: `LimitedInterestTaxShield = "FM-W020"` after
+  `ZeroNetFlowAtEndDate`, with the meaning of R35 as its doc comment; root `Input` (the default
+  arm of `WarningCode::root`). `codes.rs`: one `CodeEntry` with the fix of R35,
+  `methods!(analyses, "dcf.fcfe", "dcf.free_cash_flows")`, `added_in: MILESTONE_ONE` (the
+  constant holds "0.1.0", which is also the release of M2 in `roadmap/roadmap.yaml`),
+  `unobserved` for the analyses not observed by AC22 with the reason `INHERITED`.
+- **Emission in `build_up`** (`dcf/free_cash_flows.rs`). In the branch `else if zero` (EBIT
+  ≥ 0) when `ebit < interest` and `shield_rate > 0`, and in the branch `zero && ebit < 0` when
+  `interest > 0` and `shield_rate > 0`, call `ex.warn(WarningCode::LimitedInterestTaxShield,
+  Some(at.pointer(i, "ebit")), message)`, the message of R32 written with `text()` of the given
+  inputs; `Location::pointer` already gives the pointer of a line field (`/periods/{i}/ebit`, or
+  `/stages/{s}/lines/{i}/ebit` in the engine) and `Location::period` the period number. The vectors `no_shield_periods` and `limited_shields` and the two conventions
+  built from them are removed (R33); the rule convention stays.
+- **`dcf.fcfe` engine** (`dcf/engine.rs`, the stage loop that calls `build_up` with its own
+  `Explain`): after copying the steps and the conventions, move the warnings of
+  `own.take_diagnostics().warnings` into `ex` with `ex.warn` (which writes the echo; the echo
+  already copied with the conventions is then skipped, so each warning is echoed once). One
+  helper, `Explain::absorb_warnings(&mut self, other: Diagnostics)`, if a second caller needs
+  it; otherwise inline. `dcf.fcff` never reaches the condition (financing lines refused).
+- **Analyses**: nothing to do; the base case reports inner warnings through `Warning::nested`
+  (SPEC-0008 R28, or today's `/base_input` prefix if #200 lands later).
+
+### Schema changes
+None for the methods (no input or output field; versions unchanged: `dcf.fcfe` 1,
+`dcf.free_cash_flows` 3). `uv run just generate` regenerates `schemas/codes/v2.json`
+(unreleased) with `FM-W020` in `$defs/WarningCode`, and the generated catalogue table of
+`docs/en/reference/warnings.md` (`scripts/codes_reference.py`).
+
+### Numerical approach
+None. The condition compares decimals already computed (`ebit < interest`, `interest > 0`,
+`shield_rate > 0`); the message uses the given values, no new number (so no new explain step).
+
+### Test strategy
+- Golden cases of AC17 and AC18 (`test-engineer`), source: the rule of R32 and
+  `scripts/reference_free_cash_flows.py` for the values.
+- Unit tests in `dcf/free_cash_flows.rs` and `dcf/fcfe.rs` for AC19 and AC21; the two existing
+  convention assertions move to the warning.
+- A test over the golden inputs of the three DCF methods and the analyses: `value` and
+  `meta.input_hash` byte-identical to `main` (AC20).
+- Catalogue tests in `codes.rs` and the emission-site test of the warning reference (AC23).
+- AC22 in `analysis/sensitivity.rs` (or a contract case of `analysis.sensitivity`).
+
+### Documentation
+`docs/en/methods/dcf-fcfe.md` (new section "Consistency with the discount rate", the text of
+`dcf-free-cash-flows.md` adapted to the cost of equity and Hamada relevering, naming `FM-W020`),
+`dcf-free-cash-flows.md` and `dcf-fcff.md` (one sentence naming the code), the "Where each
+warning points" row of `docs/en/reference/warnings.md`, release note fragment and its Italian
+translation, `/translate`.
+
+### Risks and alternatives
+- **Echo duplicated across stages.** The conventions of a stage are copied with de-duplication;
+  the echo of a warning must not be copied as a convention and again by `ex.warn`. Covered by
+  AC18 (no duplicate) and the SPEC-0012 test that every echo has its entry.
+- **Alternative rejected: one warning at `/negative_ebit`** (Open question B1 b): the periods
+  would be in the message only, which is not contract.

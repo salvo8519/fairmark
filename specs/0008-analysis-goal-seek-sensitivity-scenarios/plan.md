@@ -122,3 +122,86 @@ keys in `expect` (additive, existing cases unaffected).
   release-mode test records the target instead.
 - **Integer variables.** A pointer to `periods` passes the decimal check (it is a JSON number)
   and the inner method then rejects the string with `FM-E001`. Documented as out of scope.
+
+## Amendment A (issue #200) — Draft, written for review with the amendment
+
+Status: Draft. This plan applies only once the maintainer approves Amendment A of the spec and
+answers its open questions; it is written now so that the decisions can be judged with their
+cost. It follows the recommended answers (A1 b, A2 a, A3 a, A4 a, A5 a, A6 a, A7).
+
+### Design
+- **One rewriting function.** `FairmarkError::under(prefix)` is today
+  `map_pointers(|p| prefix + p)`. Add in `analysis/mod.rs` a value type
+  `Written { pairs: Vec<(String, String)> }` (inner pointer, analysis field) with one method
+  `locate(&self, inner: &str) -> String` (the pair's field on equality, `/base_input` + inner
+  otherwise, `/base_input` for `""`). Every place that calls `under("/base_input")` or
+  `nested("/base_input", ...)` calls the same function with the `Written` of its evaluation;
+  `Written::none()` gives today's behaviour. `Warning::nested`, `NotComputed::nested` and
+  `Check::nested` take `&dyn Fn(&str) -> String` instead of a prefix string (their callers are
+  the four analyses only). No second path is kept beside it (AGENTS.md, maintainer decision of
+  2026-12-16).
+- **`Inner` takes the pairs.** `Inner::evaluate`, `Inner::evaluate_reported` and
+  `Inner::check_input` gain a `&Written` argument. Each analysis builds it where it already
+  writes the values (`with_values`, `pointer::write_decimal`): sensitivity per cell, scenarios
+  per scenario, tornado per shock, goal seek per point (`/bracket/0` when x = low exactly,
+  `/bracket/1` when x = high, `/bracket` otherwise; the brent closure knows x, low and high).
+  `with_values` returns the input and its `Written`, so the pairs cannot drift from the values
+  written.
+- **Scope clause (R26).** `FairmarkError::map_message` already rewrites the text of `FM-E001`
+  and `FM-E018` only. Add `FairmarkError::scoped(clause)`, which prefixes the message of every
+  variant through `Detailed` (a new `Details::scope: Option<String>` read by `Display` and by
+  `ErrorEntry::new`), and the fix when it is `Some`. The clause text is built once by
+  `Written::clause(method_id)`. Warnings: `Warning::nested` prefixes `message`.
+- **Canonical order (R25).** The analysis error leaves through `registry::dispatch`, which
+  already applies `FairmarkError::canonical`; add the merge of identical entries to
+  `canonical` (an entry equal on every field to the previous one is dropped), with a unit test.
+- **Recorded error (R27).** `CompactErrorReport` gains `pointer: Option<String>`,
+  `pointers: Vec<String>` and `reason: Option<Reason>`, each with a doc comment (units: JSON
+  pointers from the root of the analysis input). `to_compact_report` fills them from
+  `to_report().first`. The comment that explains the schema name `ErrorReport` stays.
+- **FM-W001 fix (R28, #516).** `registry::base_input_reading_fix` prefixes the fix it returns
+  with `<method> on base_input: `.
+
+### Schema changes
+- `analysis.goal_seek` and `analysis.tornado`: `VERSION` "4"; `uv run just generate` writes
+  `v4.json` and `v4.output.json` and appends version 4 to `history.json` (`unreleased`).
+  Structure identical to version 3; descriptions of `variable_pointer`, `bracket` and
+  `variables[].low/high` state where an error of the evaluated method at that value points.
+- `analysis.sensitivity` and `analysis.scenarios`: version 3, `v3.output.json` regenerated
+  with the three new properties of `ErrorReport`; `history.json` gets the new `output_sha256`;
+  `scripts/schema_snapshots.py` must classify it as additive (a test of the script covers a new
+  property in a `$defs` object).
+- Input schemas: descriptions only. Envelope and codes: unchanged.
+
+### Numerical approach
+None: no value is computed differently. The canonical text of a value in the clause uses
+`num::text`, as the explain labels of the cells already do.
+
+### Test strategy
+- Golden cases of AC22 to AC25 and AC30, written from the spec, with the direct run of the
+  inner method as the independent check of code and reason (`test-engineer`).
+- Unit tests in `analysis/mod.rs`: `Written::locate` (equality, prefix, empty pointer, an
+  object above a written value), `Written::clause` (order of pairs, canonical decimals).
+- Property tests in `crates/fairmark-core/tests/` (AC29, AC31): random cells, scenarios,
+  shocks and brackets on the golden inputs; every reported input pointer resolves in the
+  request, and at a written value equals the refused decimal.
+- Regression: every existing analysis golden case passes unchanged (AC32); Python tests that
+  compare whole analysis messages are updated with the clause.
+
+### Documentation
+`docs/en/reference/errors.md` (introduction, `pointer` row, a short example with a tornado),
+`docs/en/reference/warnings.md` ("Warnings inside an analysis"), the four methodology pages
+(section on errors), `docs/en/concepts/analysis.md`, `docs/en/reference/migration.md`
+(section "Analyses: where the errors of the evaluated method point"), ADR 0014 G5 (maintainer
+decision line), SPEC-0012 R14 (one line), release note fragment and its Italian translation;
+`/translate` for the Italian edition.
+
+### Risks and alternatives
+- **Message wording in other tests.** The clause changes every message of an inner error; tests
+  that compare whole messages break by design. They are unit and Python tests, not golden
+  cases, and are updated in the same pull request.
+- **Saved results.** Sensitivity and scenarios results with failed entries no longer pass
+  `fairmark verify` against the new engine (stated in the migration page).
+- **Alternative rejected: a second field instead of rewriting `pointer`** (for example
+  `inner_pointer` beside `pointer`). It keeps two locations for one error, which ADR 0014 G5
+  avoids, and the stable `pointer` would still name the wrong field.
