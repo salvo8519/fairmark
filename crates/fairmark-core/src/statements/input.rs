@@ -404,6 +404,8 @@ macro_rules! with_maturity {
             #[schemars(extend("x-fairmark-unit" = "amount"))]
             pub total: Option<Decimal>,
             /// Of which due beyond the next financial year (non-current), in currency units.
+            /// Not needed when the total is zero: its parts within and beyond one year are
+            /// then zero (R43).
             #[schemars(extend("x-fairmark-unit" = "amount"))]
             pub beyond_one_year: Option<Decimal>,
         }
@@ -481,7 +483,8 @@ pub struct Receivables {
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub total: Option<Decimal>,
     /// Of which due beyond the next financial year, in currency units; needed for the current
-    /// and non-current block.
+    /// and non-current block, except when the total is zero: its parts within and beyond one
+    /// year are then zero (R43).
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub beyond_one_year: Option<Decimal>,
     /// Of which trade receivables, in currency units; needed for `trade_working_capital`.
@@ -547,7 +550,7 @@ pub struct Provisions {
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub total: Option<Decimal>,
     /// Of which due beyond the next financial year, in currency units. Not given: all
-    /// non-current, reported.
+    /// non-current, reported; when the total is zero, both parts are zero, reported (R43).
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub beyond_one_year: Option<Decimal>,
     /// Of which derivative liabilities (B.3), in currency units; needs the treatment
@@ -565,16 +568,19 @@ pub struct Payables {
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub total: Option<Decimal>,
     /// Of which due beyond the next financial year, in currency units; needed for the current
-    /// and non-current block.
+    /// and non-current block, except when the total is zero: its parts within and beyond one
+    /// year are then zero (R43).
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub beyond_one_year: Option<Decimal>,
     /// Of which financial debt (bonds, banks, other lenders: D.1, D.2, D.4, D.5), with its
-    /// part beyond one year; needed for the net financial position (Decision 4).
-    /// Or its total as one decimal (R24).
+    /// part beyond one year; needed for the net financial position (Decision 4); the part
+    /// beyond one year is not needed when the total is zero (R43). Or its total as one decimal
+    /// (R24).
     pub financial_debt: Option<TotalOrParts<WithMaturity>>,
     /// Of which shareholder loans (D.3), with its part beyond one year; needed for the net
-    /// financial position, and needs the treatment `shareholder_loans` when not zero. Or its
-    /// total as one decimal (R24).
+    /// financial position, and needs the treatment `shareholder_loans` when not zero; the part
+    /// beyond one year is not needed when the total is zero (R43). Or its total as one decimal
+    /// (R24).
     pub shareholder_loans: Option<TotalOrParts<WithMaturity>>,
     /// Of which trade payables, in currency units; needed for `trade_working_capital`.
     #[schemars(extend("x-fairmark-unit" = "amount"))]
@@ -665,7 +671,7 @@ pub struct StatutoryBalanceSheet {
     pub provisions: Option<TotalOrParts<Provisions>>,
     /// Liabilities C, employee severance indemnity (TFR), with the part beyond one year, or its
     /// total as one decimal (R24). The part beyond one year not given: all non-current,
-    /// reported.
+    /// reported; with a total of zero, both parts zero, reported (R43).
     pub employee_severance_indemnity: Option<TotalOrParts<WithMaturity>>,
     /// Liabilities D, payables, with their "of which" parts, or their total as one decimal
     /// (R24).
@@ -1149,7 +1155,8 @@ pub struct ShareholderLoansPart {
     /// What the part is, for example "Subordinated loan"; not blank.
     pub label: String,
     /// For a `financial_debt` part: of which due beyond the next financial year, in currency
-    /// units; needed for the current and non-current parts of the net financial position.
+    /// units; needed for the current and non-current parts of the net financial position,
+    /// except when `amount` is zero: both parts are then zero (R43).
     #[serde(default)]
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub beyond_one_year: Option<Decimal>,

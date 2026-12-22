@@ -887,7 +887,7 @@
           ]
         },
         "current": {
-          "description": "Part due within one year, in currency units, signed.",
+          "description": "Part due within one year, in currency units, signed; null when the maturity split of a\ncomponent is not given and its amount is not zero.",
           "pattern": "^-?\\d+(\\.\\d+)?$",
           "type": [
             "string",
@@ -906,7 +906,7 @@
           "description": "The ESMA table of net financial indebtedness (ESMA32-382-1138, guideline 39, lines A to\nM), present only when `net_financial_position_views` asks for `esma` (R29, R30); null for\na reclassified year, which has no composition (R31). Never fed to another method."
         },
         "non_current": {
-          "description": "Part due beyond one year, in currency units, signed.",
+          "description": "Part due beyond one year, in currency units, signed; null when the maturity split of a\ncomponent is not given and its amount is not zero.",
           "pattern": "^-?\\d+(\\.\\d+)?$",
           "type": [
             "string",
@@ -951,7 +951,7 @@
           "type": "string"
         },
         "current": {
-          "description": "Part due within one year, in currency units, signed; null when its maturity split is not\ngiven.",
+          "description": "Part due within one year, in currency units, signed; null when its maturity split is not\ngiven and its amount is not zero.",
           "pattern": "^-?\\d+(\\.\\d+)?$",
           "type": [
             "string",
@@ -963,7 +963,7 @@
           "type": "string"
         },
         "non_current": {
-          "description": "Part due beyond one year, in currency units, signed; null when its maturity split is not\ngiven.",
+          "description": "Part due beyond one year, in currency units, signed; null when its maturity split is not\ngiven and its amount is not zero.",
           "pattern": "^-?\\d+(\\.\\d+)?$",
           "type": [
             "string",
