@@ -70,6 +70,12 @@ RUN_SLICE = re.compile(r"slice\s*(\d+)\s*$")
 # Windows and macOS run on pull requests from branches with this prefix only (ci.yml); Prepare
 # release opens the release pull request from such a branch (prepare-release.yml).
 RELEASE_BRANCH_PREFIX = "release/"
+# The runs whose Python test jobs count on the release commit, as (workflow name, event): CI of
+# a push (Linux and Windows), CI run by hand (the full matrix) and Prepare release (macOS, ADR
+# 0021 amendment of 2026-12-22). A pull request run tests a merge commit, not this one.
+OS_MATRIX_RUNS = frozenset(
+    {("CI", "push"), ("CI", "workflow_dispatch"), ("Prepare release", "workflow_dispatch")}
+)
 Rotation = Callable[[str], list[Any]]  # commit -> the slices of tests/mutants/budget.toml there
 
 
@@ -325,8 +331,8 @@ def nightly_mutation_gaps(
 
 
 def python_matrix_jobs() -> list[str]:
-    """The names of the Python test jobs of CI on a push to main: every OS of the matrix
-    (read from ci.yml, the one source)."""
+    """The names of the Python test jobs of CI: every OS of the matrix (read from ci.yml, the
+    one source; the macOS job of prepare-release.yml has the same names)."""
     checks = load_script("required_checks")
     workflow = yaml.safe_load(CI_WORKFLOW.read_text(encoding="utf-8"))
     names = [
@@ -339,20 +345,25 @@ def python_matrix_jobs() -> list[str]:
 
 
 def os_matrix_gaps(api: Api, repo: str, sha: str) -> list[str]:
-    """Python test jobs of the CI run of a push on `sha` that did not succeed (Linux, Windows and
-    macOS: pull requests run Linux only, ADR 0021 amendment of 2026-12-21)."""
-    found = api(f"repos/{repo}/actions/runs?head_sha={sha}&event=push&per_page={PER_PAGE}")
-    ci = [r for r in found["workflow_runs"] if r.get("name") == "CI"]
-    if not ci:
-        return [f"no CI run of a push on {sha[:7]}"]
-    jobs = {
-        j["name"]: j.get("conclusion")
-        for j in pages(api, f"repos/{repo}/actions/runs/{ci[0]['id']}/jobs", "jobs")
-    }
+    """Python test jobs (Linux, Windows and macOS) that did not succeed in any run of
+    OS_MATRIX_RUNS on `sha`. Pull requests run Linux only (ADR 0021, amendment of 2026-12-21);
+    pushes to main add Windows, and macOS runs in Prepare release or in CI run by hand
+    (amendment of 2026-12-22). A job counts as green when it succeeded in one of those runs;
+    otherwise the conclusion of its newest run is reported."""
+    found = api(f"repos/{repo}/actions/runs?head_sha={sha}&per_page={PER_PAGE}")
+    runs = [r for r in found["workflow_runs"] if (r.get("name"), r.get("event")) in OS_MATRIX_RUNS]
+    if not runs:
+        return [f"no run of CI or Prepare release on {sha[:7]}"]
+    seen: dict[str, str] = {}  # job name -> "success", or the conclusion of its newest run
+    for run in runs:  # newest first
+        for job in pages(api, f"repos/{repo}/actions/runs/{run['id']}/jobs", "jobs"):
+            conclusion = job.get("conclusion") or "not finished"
+            if job["name"] not in seen or conclusion == "success":
+                seen[job["name"]] = conclusion
     return [
-        f"{name}: {jobs.get(name, 'not run')}"
+        f"{name}: {seen.get(name, 'not run')}"
         for name in python_matrix_jobs()
-        if jobs.get(name) != "success"
+        if seen.get(name) != "success"
     ]
 
 

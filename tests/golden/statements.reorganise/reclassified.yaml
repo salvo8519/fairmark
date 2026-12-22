@@ -1,0 +1,155 @@
+method: statements.reorganise
+description: 'AC3 (R5, R40 item 1): the AC1 company in the statutory form for 2023 and in the reclassified form
+  (the totals of reclassified-balance-sheet) for 2024 gives the same outputs in both years, each with its form,
+  and changes of zero between them'
+source: scripts/reference_statements.py (with_changes; Python decimal, 50 digits, local context), written from R23
+  and R37 to R41 of amendment I, run on the equivalent v2 input (years oldest first, each adjustment with its amounts
+  per year); the year amounts are those of balance-sheet-ordinary.yaml and reclassified-balance-sheet.yaml on origin/main,
+  so every change is zero by hand.
+input:
+  years:
+  - label: '2023'
+    date: '2023-12-31'
+    statutory:
+      layout: ordinary
+      balance_sheet:
+        subscribed_capital_unpaid: '0'
+        intangible_assets:
+          total: '120000'
+          gross: '200000'
+          accumulated: '80000'
+        tangible_assets:
+          total: '900000'
+          gross: '1500000'
+          accumulated: '600000'
+        financial_fixed_assets: '150000'
+        fixed_assets: '1170000'
+        inventories: '400000'
+        receivables:
+          total: '950000'
+          beyond_one_year: '50000'
+          trade: '800000'
+        current_financial_assets: '60000'
+        cash: '240000'
+        current_assets: '1650000'
+        prepayments_and_accrued_income:
+          total: '30000'
+        total_assets: '2850000'
+        equity:
+          total: '900000'
+          share_capital: '100000'
+          share_premium: '0'
+          revaluation_reserves: '0'
+          legal_reserve: '20000'
+          statutory_reserves: '0'
+          other_reserves: '380000'
+          cash_flow_hedge_reserve: '0'
+          retained_earnings: '250000'
+          profit_or_loss_for_the_year: '150000'
+          negative_reserve_for_own_shares: '0'
+        provisions:
+          total: '70000'
+          of_which_derivative_liabilities: '10000'
+        employee_severance_indemnity:
+          total: '180000'
+        payables:
+          total: '1650000'
+          beyond_one_year: '600000'
+          financial_debt:
+            total: '900000'
+            beyond_one_year: '550000'
+          shareholder_loans:
+            total: '100000'
+            beyond_one_year: '50000'
+          trade: '500000'
+        accruals_and_deferred_income:
+          total: '50000'
+        total_liabilities_and_equity: '2850000'
+      income_statement:
+        profit_or_loss_for_the_year: '150000'
+  - label: '2024'
+    date: '2024-12-31'
+    reclassified:
+      balance_sheet:
+        operating_fixed_assets: '1020000'
+        operating_working_capital:
+          total: '680000'
+          trade_receivables: '800000'
+          inventories: '400000'
+          other_operating_assets: '180000'
+          trade_payables: '500000'
+          other_operating_liabilities: '200000'
+        operating_provisions: '240000'
+        invested_capital: '1460000'
+        non_operating_assets:
+        - label: Financial fixed assets (B.III)
+          value: '150000'
+        total_funds_invested: '1610000'
+        equity: '900000'
+        quasi_equity_items: []
+        net_financial_position:
+          total: '710000'
+          position:
+            gross_debt: '1000000'
+            cash: '240000'
+            other_items:
+            - name: Current financial assets (C.III)
+              amount: '-60000'
+            - name: Derivative liabilities (B)
+              amount: '10000'
+          current: '100000'
+          non_current: '610000'
+        debt_like_items: []
+        total_sources: '1610000'
+  treatments:
+    financial_fixed_assets: non_operating
+    shareholder_loans: financial_debt
+    derivative_liabilities: financial_liability
+expect:
+  /years/0/balance_sheet/operating/operating_fixed_assets: '1020000'
+  /years/0/balance_sheet/operating/operating_working_capital: '680000'
+  /years/0/balance_sheet/operating/operating_provisions: '240000'
+  /years/0/balance_sheet/operating/invested_capital: '1460000'
+  /years/0/balance_sheet/non_operating_assets_total: '150000'
+  /years/0/balance_sheet/total_funds_invested: '1610000'
+  /years/0/balance_sheet/sources/equity: '900000'
+  /years/0/balance_sheet/sources/quasi_equity_items_total: '0'
+  /years/0/balance_sheet/sources/net_financial_position/total: '710000'
+  /years/0/balance_sheet/sources/debt_like_items_total: '0'
+  /years/0/balance_sheet/sources/total_sources: '1610000'
+  /years/0/form: statutory
+  /years/1/balance_sheet/operating/operating_fixed_assets: '1020000'
+  /years/1/balance_sheet/operating/operating_working_capital: '680000'
+  /years/1/balance_sheet/operating/operating_provisions: '240000'
+  /years/1/balance_sheet/operating/invested_capital: '1460000'
+  /years/1/balance_sheet/non_operating_assets_total: '150000'
+  /years/1/balance_sheet/total_funds_invested: '1610000'
+  /years/1/balance_sheet/sources/equity: '900000'
+  /years/1/balance_sheet/sources/quasi_equity_items_total: '0'
+  /years/1/balance_sheet/sources/net_financial_position/total: '710000'
+  /years/1/balance_sheet/sources/debt_like_items_total: '0'
+  /years/1/balance_sheet/sources/total_sources: '1610000'
+  /years/1/form: reclassified
+  /changes/0/from_date: '2023-12-31'
+  /changes/0/to_date: '2024-12-31'
+  /changes/0/from_label: '2023'
+  /changes/0/to_label: '2024'
+  /changes/0/change_in_operating_fixed_assets: '0'
+  /changes/0/change_in_operating_working_capital: '0'
+  /changes/0/change_in_operating_provisions: '0'
+  /changes/0/change_in_invested_capital: '0'
+  /changes/0/change_in_non_operating_assets: '0'
+  /changes/0/change_in_total_funds_invested: '0'
+  /changes/0/change_in_equity: '0'
+  /changes/0/change_in_quasi_equity_items: '0'
+  /changes/0/change_in_net_financial_position: '0'
+  /changes/0/change_in_debt_like_items: '0'
+  /changes/0/change_in_total_sources: '0'
+tolerance: '0'
+expect_checks:
+  /value/changes/0 change_in_funds_invested_equals_change_in_sources:
+    /status: reconciled
+    /pointers#count: '0'
+expect_counts:
+  /changes: '1'
+  not_computed: '49'

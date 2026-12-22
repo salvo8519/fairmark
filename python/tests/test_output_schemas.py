@@ -21,11 +21,14 @@ VALUE_CASES = [
 ]
 METHODS = [m["id"] for m in fm.methods()]
 # Fields of the golden results whose text looks like a number. `reference` is a statutory
-# reference of `statements.reorganise` assignments: "20" is item 20 of art. 2425 (income taxes).
+# reference of `statements.reorganise` assignments: "20" is item 20 of art. 2425 (income taxes);
+# `from_label` and `to_label` are the labels of the years of a pair of its `changes`.
 TEXT_FIELDS = {
     "technique_version",
     "method_version",
     "label",
+    "from_label",
+    "to_label",
     "name",
     "id",
     "version",

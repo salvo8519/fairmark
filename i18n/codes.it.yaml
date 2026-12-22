@@ -97,13 +97,15 @@ FM-E008:
     `ratios.debt_service` o `series.project` oltre l''intervallo di un decimale è localizzato sull''input
     che lo determina (`reason` `range`), con gli altri input indicati che ne determinano la grandezza
     in `pointers`: la segnalazione indica il campo da modificare; un fattore di sconto (`tvm.present_value`,
-    `tvm.xnpv`, `dcf.fcff`, `dcf.fcfe`), un indice (`ratios.debt_service`) o una crescita annua effettiva
-    (`series.project`) oltre l''intervallo è invece `null`, elencato in `diagnostics.not_computed` con
-    il codice di motivo `out_of_range` e gli input da modificare in `inputs_to_change_pointers`'
+    `tvm.xnpv`, `dcf.fcff`, `dcf.fcfe`), un indice (`ratios.debt_service`), una crescita annua effettiva
+    (`series.project`) o una variazione tra due esercizi consecutivi (`statements.reorganise`, dalla versione
+    4) oltre l''intervallo è invece `null`, elencato in `diagnostics.not_computed` con il codice di motivo
+    `out_of_range` e gli input da modificare in `inputs_to_change_pointers` (per una variazione, gli stati
+    patrimoniali dei due esercizi)'
   fix: 'Verifica unità e ordini di grandezza degli input: i tassi sono frazioni decimali e gli importi
     sono in unità di valuta; un decimale contiene al massimo circa 7,9 × 10^28. Per un errore localizzato
     su un tasso, modifica quel tasso come indicano `expected` e `fix`'
-  source: c4bc372467fd
+  source: bbef402b83a8
 FM-E009:
   meaning: 'Data non valida: malformata, inesistente (`2023-02-29`) o fuori dall''intervallo 1900-01-01
     - 2199-12-31; una data letta dall''input è indicata con il suo JSON Pointer, per esempio `/cash_flows/1/date`;

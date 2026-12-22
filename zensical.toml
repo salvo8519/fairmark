@@ -93,6 +93,7 @@ nav = [
     "concepts/audit-trail.md",
     "concepts/architecture.md",
     "concepts/analysis.md",
+    "concepts/financial-statements.md",
   ] },
   { "Reference" = [
     "reference/python.md",

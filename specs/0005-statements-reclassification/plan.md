@@ -128,8 +128,9 @@ provisions non-current) remain conventions, not defaults.
   `current_non_current`), each entry `{ output, missing, permitted? }` with JSON pointers,
   sorted by output pointer. Per-block lists keep the pointers of a block stable when another
   block gains outputs, which the golden cases rely on (see "Test strategy").
-- Once: `changes`, one entry per pair of consecutive years, labelled with labels or dates,
-  with the three changes of R23 and its own `not_computed` list.
+- Once: `changes`, one entry per pair of consecutive years, with the dates and labels of the
+  pair and the changes of R37 (amendment I; its outputs not computed are entries of
+  `diagnostics.not_computed`, see "Amendment I").
 - Every computed amount is a decimal; every amount that cannot be computed is null and listed
   (R6). A null is never replaced by zero.
 
@@ -181,7 +182,8 @@ Additive: one new method, `statements.reorganise` version 1, preview; snapshot
    `checks`. B10 c larger than the B10 a to c group it belongs to is `FM-E026`.
 7. **Reclassified form**: every total of Appendix B derivable from what is given; a given total
    that differs from its derived value is `FM-E026`.
-8. **Changes (R23)**: later minus earlier for each pair; missing on either side is not computed.
+8. **Changes (R23, R37 to R41)**: later minus earlier for each pair; missing on either side is
+   not computed, with the entries of the year amounts (R38); the relation of R39.
 
 Additions and subtractions of `rust_decimal` values are exact within 28 significant digits;
 statutory amounts in currency units are far inside that range, and an overflow is `FM-E008`.
@@ -247,7 +249,7 @@ checks the evidence of `specs/method-evidence.yaml`).
 | --- | --- | --- | --- | --- |
 | PR 1: input schema and balance sheet | Complete input schema; validation; best effort; checks; balance sheet in both forms; net financial position; bridge items; `current_non_current`; balance sheet adjustments; registry; Python helper; page and glossary for the balance sheet | R1 to R15, R22, R24 | #35 | T1 to T19 |
 | PR 2: income statement | Layers of B.2; write-downs and the `operating` option; A5 and B14; non-recurring and investing adjustments; `lease` (both statements); reclassified income statement; reconciliations | R16 to R21 | #236 | T20 to T31 |
-| PR 3: years, changes and independent sources | Changes between years; mixed forms; published and practitioner golden cases; concept page; final audit and review | R23; AC3, AC6, AC14 | #36 | T32 to T41 |
+| PR 3: years, changes and independent sources | Changes between years with the additions of amendment I; mixed forms; synthetic golden cases from accredited sources (I3); version 4; concept page; final audit and review | R20 (amended), R23, R37 to R42; AC3, AC6, AC14 (amended), AC27 to AC34 | #36 | T32 to T41, T60 (see "Amendment I") |
 
 **Behaviour between pull requests (unreleased).** After PR 1 the income statement inputs are
 parsed, validated and checked (R3, R7), and the output has no income statement block; a
@@ -367,6 +369,89 @@ the independent reference (T46) and are covered by the next scheduled audit of `
   names it, without blocking the merge.
 - **Snapshot script.** The fix must keep every other `oneOf` comparison as strict as today; its
   test covers an untagged `oneOf` (unchanged) and a tagged one (member added, removed, retagged).
+
+## Amendment I of 2026-12-21 (changes between years; issue #36; version 4)
+Approved by the maintainer on 2026-12-21 (spec.md, History, decisions I1 to I4; R23, R37 to
+R42), in full: Open questions 12 to 15 were decided the same day (I5 to I8): the three changes
+of non-operating assets, quasi-equity and debt-like items are returned; no detail of the net
+financial position or of trade working capital; a difference between the years of a pair is
+declared in K7 with no warning; T34 follows an Italian textbook with Koller et al. for the split.
+One pull request on branch
+`feat/36-statements-changes`, body `Closes #36`. Tier **Numerical change**: a method version is
+bumped (AGENTS.md), so `code-reviewer` and `numerical-auditor` both run before merge (T41). No
+computed value of an existing input changes (R42 item 3); the commit that sets the version
+carries the trailer `Numerical-change: statements.reorganise v3 -> v4`, and the pull request is
+labelled `numerical-change` only if a golden file on `origin/main` changes under R42 item 6, with
+the maintainer's approval. Commit scopes, all existing: `statements` for the method and its
+tests, `specs` for the spec, `schemas` for the snapshots, `docs` for the pages. #503 follows in
+its own pull request on version 4 (R42 item 5).
+
+### Design
+- **Where the code goes.** The module `statements/changes.rs` (already in the module layout
+  above) holds the whole amendment: the output type `YearChange`, one constant table of R37
+  (field name, words for the explain step, accessor of the year amount, pointer suffix below
+  `balance_sheet`), the pairing, the subtraction, the entries not computed of R38, the relation
+  of R39, the steps and the conventions K1 to K7. A later field of R37 is one row of that table
+  and one field of `YearChange`.
+- **Output.** `ReorganiseOutput` gains `changes: Vec<YearChange>`, serialized always (never
+  skipped), between `years` and `amounts_unit`. `YearChange` derives `Serialize` and
+  `JsonSchema`, every amount `Option<Decimal>` serialized as null when not computed, with a doc
+  comment stating its unit and the amount it is the change of; `from_date` and `to_date` are
+  `Date` (never null: R23); `from_label` and `to_label` `Option<String>`.
+- **Inputs of the module.** The finished `YearOutput`s in chronological order and, per year, the
+  `NotComputedEntry` list of its balance sheet block before it becomes diagnostics. Today
+  `years()` in `statements/mod.rs` converts those entries at once; it keeps them per year (keyed
+  by their output pointer relative to the year) until `changes::compute` has read them, then
+  converts both. No year computation changes, so R42 item 3 holds by construction.
+- **Best effort (R38).** A change reads its two `Option<Decimal>`. With one null, it copies the
+  entry of that amount; with two, it combines them as R38 item 2 says. A null without an entry
+  is `FM-E012` (`Internal`). `reason` stays `None`, so `into_diagnostic` uses the reason of the
+  code (I4). The combined `missing_any_of` uses `NotComputedEntry::missing` and `alternatives`
+  as they are: the first set of the change is the union of the two first sets.
+- **Relation (R39).** A `diagnostics::Check` with id
+  `change_in_funds_invested_equals_change_in_sources`, `pointer` `/value/changes/<p>`, empty
+  `pointers`, placed before the checks of the years by the pointer order of SPEC-0013 R9
+  (decided on 2026-12-21). A difference is `FM-E012`.
+- **Explain (R41).** Steps through `Explain::step`, after the loop over the years; year names
+  through `year_name`; conventions through `Explain::convention` (K1 to K4 once per call, K5 to K7
+  once per pair). K7 compares, for the two years of a pair, the set of `(kind, label)` of the
+  adjustment entries of each year and the `treatment_overrides` of each year.
+- **Version (R42).** `Reorganise::VERSION` becomes `"4"`; the module comment of
+  `statements/mod.rs` no longer says that the changes come later. `uv run just generate` writes
+  `schemas/statements.reorganise/v4.json` (content of `v3.json`), `v4.output.json` and the
+  history entry; nothing else that another method shares (ADR 0020).
+- **Reuse.** `crate::num` checked subtraction (`FM-E008`); `Explain`; `NotComputedEntry`;
+  `diagnostics::Check`; `year_name`; no new building block, no new error variant.
+
+### Schema changes
+Input: none (R42 item 1). Output: additive, one field `changes` and its item type (R42 item 2).
+Version 4, new snapshots; version 3 snapshots untouched; history entry `unreleased`.
+
+### Test strategy
+- **Reference first.** `scripts/reference_statements.py` is extended by the `test-engineer` from
+  R23 and R37 to R41, without reading the Rust code (T32): pairs, changes, the entries not
+  computed with the cross product and the precedence of R38, the relation of R39 and which
+  conventions apply.
+- **Golden cases** (new files only; none on `origin/main` is edited): AC6, AC27 to AC29 (T33);
+  AC14 as amended (T34); AC34 (T35). Their inputs reuse inputs already on main, so their expected
+  values are differences of expected values already audited.
+- **Existing results unchanged (AC32).** A test runs every golden case of the method on
+  `origin/main` and every seeded call of the Python reference test under version 4, and compares
+  `value.years`, `value.amounts_unit`, `meta.defaults_applied` and the per-year diagnostics with
+  version 3; it lists the golden files with two or more years that assert a count of
+  `diagnostics.not_computed` or `diagnostics.checks` (R42 item 6). If any such count changes, work
+  stops and the orchestrator asks the maintainer for that golden change.
+- **Properties** (Rust, `proptest`): AC6 (sum over pairs; the identities of R37 item 3).
+- **Unit and contract tests**: AC28 item 4, AC30, AC31; AC33 through `registry::evaluate`.
+
+### Risks
+- **Counts asserted by golden files.** Multi-year golden files that count `diagnostics` entries
+  would change; mitigated by the scan of AC32 before any code (T36), and by the approval path of
+  AGENTS.md if one is found.
+- **Source of T34 not yet read.** I8 names the kind of source; T34 cannot cite it until its
+  edition and page are recorded, which may delay T34, not the other tasks.
+- **Version 4 shared with #503.** If a release ships between the two pull requests, #503 opens
+  version 5 (R42 item 5); the release manager checks it.
 
 ## Decisions on the plan (maintainer, 2026-11-08)
 1. Mapping defaults of Appendix A are listed in `meta.defaults_applied` with pointer,

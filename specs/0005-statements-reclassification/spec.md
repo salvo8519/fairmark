@@ -2,8 +2,8 @@
 
 | | |
 | --- | --- |
-| Status | Implementing — approved 2026-11-08, revision 5 (best-effort input, optional dates, reclassified input form, IFRS 18 subtotals); maintainer decisions 1 to 18 recorded below. Amendment H of 2026-12-19 (H1 to H3, R25 to R36, AC15 to AC26; issues #245, #251, #267): approved by the maintainer on 2026-12-19, implementing since 2026-12-19 (draft pull request #497); open points 6 and 9 left to the implementation phase |
-| Milestone | M2 (release 0.1.0); epic #34; issues #35 and #36; amendment H: issues #245, #251 and #267 |
+| Status | Implementing — approved 2026-11-08, revision 5 (best-effort input, optional dates, reclassified input form, IFRS 18 subtotals); maintainer decisions 1 to 18 recorded below. Amendment H of 2026-12-19 (H1 to H3, R25 to R36, AC15 to AC26; issues #245, #251, #267): approved by the maintainer on 2026-12-19, implementing since 2026-12-19 (draft pull request #497); open points 6 and 9 left to the implementation phase. Amendment I of 2026-12-21 (R23 rewritten, R37 to R42, AC6 and AC14 amended, AC27 to AC34; issue #36; opens version 4): Approved 2026-12-21 by the maintainer (decisions in chat): decisions I1 to I4 and Open questions 12 to 15, all decided the same day |
+| Milestone | M2 (release 0.1.0); epic #34; issues #35 and #36; amendment H: issues #245, #251 and #267; amendment I: issue #36 (version 4 shared with issue #503) |
 | Owner | @salvo8519 |
 | Formula basis | The corporate-finance reorganisation of the financial statements into operating, investing and financing items (Koller, Goedhart, Wessels, *Valuation*, "Reorganizing the financial statements"; CFA Institute curriculum), with the subtotals of IFRS 18 (operating profit; profit before financing and income taxes) and of Italian credit analysis (MOL, reddito operativo, EBIT; OIC 12; art. 2427 n. 13; Banca d'Italia; EBA/GL/2020/06), applied to the aggregates of the statutory layouts (art. 2424, 2425, abridged art. 2435-bis) or to totals already reclassified; net financial position in the SPEC-0007 structure with ESMA32-382-1138 as reference; verified against an exact decimal reference script, published worked examples and practitioner cases (Decision 16). Amendment H: the ESMA table of net financial indebtedness (ESMA32-382-1138, guideline 39, lines A to M; Consob, Richiamo di attenzione n. 5/21) and the lines D and C17-bis of art. 2424 and 2425, checked against the same reference script extended before the code and the worked figures of AC15 to AC21; a filed ESMA table from a published prospectus or annual report, to be named by the maintainer, as the published example |
 | Related | SPEC-0001 (free cash flow build-up, NOPAT taxes, bridge types), SPEC-0003 (tax rates; no IRAP logic), SPEC-0007 (`NetFinancialPosition`, every ratio and margin); ADR 0001, ADR 0009, ADR 0012 |
@@ -247,6 +247,64 @@ Approved by the maintainer on 2026-11-08.
     open for the implementation phase under the rule of R30 that no value depends on an
     unverified placement; 4 and 7 (part a) keep their proposals, still to be confirmed.
 
+- **Amendment I of 2026-12-21 (issue #36). Approved 2026-12-21 by the maintainer (decisions in
+  chat)**, in full: the four decisions below and, later the same day, the decisions I5 to I8 on
+  Open questions 12 to 15.
+  - **I1, the additions of the practice audit.** R23 includes the additions recommended by the
+    practice audit of 2026-11-09 (section E.2; SPEC-0011, Open question 12): the changes between
+    consecutive years of operating fixed assets, operating provisions and invested capital, and a
+    check that the change of the funds invested equals the change of the sources, so that the
+    free cash flow build-up (SPEC-0001) and the OIC 10 cash flow statement (SPEC-0011) are built
+    from returned amounts, with no recomputation outside the engine. "Capital employed" in the
+    decision maps to `invested_capital` (glossary: capitale investito) for the change returned,
+    and to `total_funds_invested` for the check: only total funds invested equals the sources in
+    each year (R12), because invested capital excludes non-operating assets. The audit's
+    `implied_net_investment` is not added: R23 keeps "capital expenditure SHALL NOT be
+    estimated", and SPEC-0011 derives the investment with its own conventions. Requirements R23
+    (rewritten), R37 to R41.
+  - **I2, version 4.** This amendment opens `statements.reorganise` version 4 (version 3 was
+    released in 0.1.0-alpha.2). Issue #503 (a loan of zero without its maturity split, Open
+    question 11) joins version 4 in a separate pull request. Requirement R42.
+  - **I3, golden sources.** Golden cases may be synthetic examples re-derived from accredited
+    sources (standing decision of the maintainer). T34 and T35 no longer wait for a published
+    source (V27) or an anonymised practitioner case; Decision 16 and AC14 are amended
+    accordingly (AC14 as amended, AC34).
+  - **I4, messages.** Error and diagnostic texts are being unified by issue #402. This amendment
+    defines no new message text: an output not computed takes the reason of its code, and the one
+    new internal invariant (R39) is reported with `FM-E012` and the name of the relation.
+  - **I5, Open question 12 (decided 2026-12-21).** The changes of non-operating assets,
+    quasi-equity items and debt-like items are returned too, so that the check of the sources
+    reads item by item (R37).
+  - **I6, Open question 13 (decided 2026-12-21).** No detail of the net financial position
+    (gross debt, cash, other items, current and non-current) and no change of trade working
+    capital in this amendment.
+  - **I7, Open question 14 (decided 2026-12-21).** An override or an adjustment present in one
+    year of a pair only: the change is computed with its effect and the difference is declared in
+    the convention K7; no new warning (R40 item 3).
+  - **I8, Open question 15 (decided 2026-12-21; amended on 2026-12-22).** The synthetic examples
+    of AC14 follow the structure of CNDCEC and Confindustria, "La relazione sulla gestione", June
+    2018, pages 32 and 33 (income statement to MOL/EBITDA) and page 37 with its footnote on page
+    38 (net financial position) (maintainer decision of 2026-12-22: no public worked example on
+    the scheme of art. 2424 and 2425 exists; it replaces the Italian textbook of 2026-12-21); the
+    figures are synthetic and declared so; Koller, Goedhart, Wessels, *Valuation* (V25) is cited
+    for the operating and financing split, which that document does not give.
+  - **Decisions and clarifications of 2026-12-21, during the implementation** (maintainer,
+    through the coordinator): the checks of the pairs follow the shared order of SPEC-0013 R9,
+    by pointer, so they come before the checks of the years (R39, AC30; decided on 2026-12-21,
+    aligned to SPEC-0013 R9). Clarifications that change no decision: a year without a form
+    gives changes of 0 for quasi-equity and debt-like items (AC28 item 3, R42 item 3); output
+    fields carry no unit mark (Interfaces, SPEC-0014 R29); the two literal readings of K7 are
+    stated under R41. Decided on 2026-12-21 (audit F2 of #519): a change whose subtraction
+    leaves the decimal range is null and listed in `diagnostics.not_computed` with the reason
+    code `out_of_range` already used by the engine (SPEC-0015 R14), and the rest of the result
+    is returned; it is never `FM-E008`, so an input valid in version 3 is never refused by
+    version 4 (R37 item 2, R38 item 4, AC35; R42 items 3 and 4 unchanged and now true).
+  - **Decision of 2026-12-22 (maintainer, review of #519).** K7 names its two cases apart: an
+    override given in both years with different values "differs between the two years"; an
+    override given in one year only, or an adjustment that applies to one year only, "applies to
+    one year only"; both parts when both occur, singular or plural by the number of items
+    named (R41).
+
 ## Analysis
 
 ### What is on main today
@@ -315,7 +373,8 @@ and returns per year:
   profit before tax, taxes as given, net income;
 - the current and non-current block for SPEC-0007;
 - and, between consecutive years, the exact changes in operating working capital, net
-  financial position and equity.
+  financial position and equity (extended by amendment I to the operating fixed assets, operating
+  provisions, invested capital, total funds invested and the sources, R37).
 
 **Out of scope, owned elsewhere:** NOPAT taxes, FCFF and FCFE (SPEC-0001); tax rates, IRES and
 IRAP (SPEC-0003); ratios and margins (SPEC-0007).
@@ -493,7 +552,9 @@ IRAP (SPEC-0003); ratios and margins (SPEC-0007).
   `ratios.profitability`; `profit_before_financing_and_taxes` as `ebit` of the interest covers in
   `ratios.debt_service` and of ROA on total assets; `depreciation_and_amortisation`, `revenue`,
   `ebitda`, `net_income`, `purchases`, `invested_capital` under their own names. `cost_of_sales`
-  SHALL NOT be returned.
+  SHALL NOT be returned. (Amendment I.) `change_in_operating_working_capital` of each entry of
+  `changes` (R37) SHALL feed `change_in_net_working_capital` of `dcf.free_cash_flows` for the
+  later year of its pair, unchanged: both are positive for an increase.
 
 ### Adjustments affecting equity
 - **R21** — A `lease` adjustment (financial method, Decision 9) SHALL add the asset to operating
@@ -504,14 +565,17 @@ IRAP (SPEC-0003); ratios and margins (SPEC-0007).
   adjustment SHALL move its amount from equity to debt-like items (Decision 14).
 
 ### Changes between years
-- **R23** — For each pair of consecutive entries, THE ENGINE SHALL return, labelled with their
-  labels or dates, the exact changes from the earlier to the later entry:
-  `change_in_operating_working_capital` (positive for an increase, the sign of
-  `change_in_net_working_capital` in SPEC-0001), `change_in_net_financial_position` (positive
-  for more net debt) and `change_in_equity`, each the difference of the reorganised amounts with
-  both substituted in `explain`; a change whose amount is missing in either entry SHALL be not
-  computed (R6). With one entry, `changes` SHALL be empty and the convention SHALL say so.
-  Capital expenditure SHALL NOT be estimated.
+- **R23** — (Rewritten by amendment I of 2026-12-21; the text of revision 5 named three changes,
+  which R37 keeps with the same names and signs.) THE ENGINE SHALL return the field
+  `value.changes`, always present, a list with one entry per pair of consecutive years in
+  chronological order (SPEC-0014 R20): entry `p` compares `value.years[p]`, the earlier year,
+  with `value.years[p + 1]`, the later year, so that n years give n − 1 entries. Each entry
+  SHALL carry `from_date` and `to_date` (the dates of the two years), `from_label` and
+  `to_label` (their labels as given, null when not given) and the changes of R37. WHEN `years`
+  has one entry, `changes` SHALL be the empty list and the convention K2 of R41 SHALL say so.
+  Consecutive years are one financial year apart (R2; SPEC-0014 R19, R20): every change spans
+  one financial year, and a gap between two years stays `FM-E001`, so no change spans it.
+  Capital expenditure SHALL NOT be estimated (future extension 4).
 
 ### Errors and stability
 - **R24** — Every error SHALL name the field by its JSON pointer and state the fix, using
@@ -791,6 +855,162 @@ stated by `amounts_unit` and never scaled.
   an enumeration of those tags (member added: additive; removed or retyped: breaking),
   consistent with `releases.md` (Open question 2, decided by the orchestrator on 2026-12-19).
 
+### Amendment I of 2026-12-21 — changes between years (#36)
+Written against version 3 (SPEC-0014): with two or more years every year has a date, the years
+are returned in chronological order, pointers into the input keep the positions given
+(`/years/<i>`) and pointers into the result use the chronological positions
+(`/value/years/<j>`). "Later" and "earlier" are the two years of a pair; "the amount of a year"
+is the output of `value.years[<j>]` named in R37, as returned, after treatments, overrides,
+adjustments and defaults.
+
+- **R37** — Definitions. For each pair, THE ENGINE SHALL return each change as the amount of the
+  later year − the amount of the earlier year, in currency units (the unit of `amounts_unit`,
+  never scaled):
+
+  | Field of the entry | Amount of each year (below `/value/years/<j>/balance_sheet`) | Side |
+  | --- | --- | --- |
+  | `change_in_operating_fixed_assets` | `operating/operating_fixed_assets` | funds invested |
+  | `change_in_operating_working_capital` | `operating/operating_working_capital` | funds invested |
+  | `change_in_operating_provisions` | `operating/operating_provisions` | funds invested (deducted) |
+  | `change_in_invested_capital` | `operating/invested_capital` | funds invested |
+  | `change_in_non_operating_assets` | `non_operating_assets_total` | funds invested (I5) |
+  | `change_in_total_funds_invested` | `total_funds_invested` | funds invested |
+  | `change_in_equity` | `sources/equity` | sources |
+  | `change_in_quasi_equity_items` | `sources/quasi_equity_items_total` | sources (I5) |
+  | `change_in_net_financial_position` | `sources/net_financial_position/total` | sources |
+  | `change_in_debt_like_items` | `sources/debt_like_items_total` | sources (I5) |
+  | `change_in_total_sources` | `sources/total_sources` | sources |
+
+  1. **Sign.** Every change SHALL have the sign of the difference itself, positive when the
+     amount of the later year is larger, and SHALL never be returned with its sign reversed.
+     Hence `change_in_operating_working_capital` is positive for an increase, the sign of
+     `change_in_net_working_capital` of SPEC-0001 (R20); `change_in_net_financial_position` is
+     positive for more net debt (R13); `change_in_operating_provisions` is positive for an
+     increase of the provisions, which the free cash flow build-up adds back.
+  2. **Arithmetic.** One exact subtraction of two decimals (R24): no rounding, no tolerance, no
+     scaling. The result is formatted as every other amount of the result. A difference beyond
+     the decimal range (about 7.9 × 10^28) SHALL NOT be `FM-E008`: the change is not computed
+     (R38 item 4; decided on 2026-12-21).
+  3. **No derivation between changes.** Each change SHALL be computed from its own two amounts
+     only, never as a sum of other changes. The identities Δ `invested_capital` = Δ
+     `operating_fixed_assets` + Δ `operating_working_capital` − Δ `operating_provisions`,
+     Δ `total_funds_invested` = Δ `invested_capital` + Δ `non_operating_assets_total` and
+     Δ `total_sources` = Δ `equity` + Δ `quasi_equity_items_total` + Δ
+     `net_financial_position.total` + Δ `debt_like_items_total` follow from the identities of
+     each year (Appendix B.1) and are tested as properties (AC6); they SHALL NOT fill a change that
+     is not computed.
+  4. **Forms.** A change SHALL be computed in the same way whatever the form of each year
+     (statutory or reclassified, R40).
+- **R38** — Best effort. WHEN the amount of either year of a pair is null, THE ENGINE SHALL return
+  the change as null and list it in `diagnostics.not_computed` at `/value/changes/<p>/<field>`,
+  from the entries of the two amounts at `/value/years/<j>/balance_sheet/...` in the same result
+  (R6; SPEC-0012 R5), without any rule of its own about which inputs are missing:
+  1. one amount null: the entry SHALL take the `reason_code`, `missing_any_of` and `permitted` of
+     the entry of that amount;
+  2. both amounts null: `reason_code` SHALL be `not_applicable` when either entry is
+     `not_applicable`, otherwise `choice_required` when either is, otherwise `missing_input`;
+     `missing_any_of` SHALL be empty for `not_applicable`, otherwise, for each set of the earlier
+     year in its order and, within it, each set of the later year in its order, the sorted union
+     of the two sets, a set equal to an earlier one being dropped; `permitted` SHALL list the
+     entries of the earlier year, then those of the later year whose `pointer` is not already
+     listed;
+  3. `reason` SHALL be the reason of its code (I4): no new text.
+  4. Both amounts computed and their difference beyond the decimal range (decided on
+     2026-12-21): the change SHALL be null and listed with `reason_code` `out_of_range`, empty
+     `missing_any_of` and `permitted`, and `inputs_to_change_pointers` naming the balance sheet
+     input of each year of the pair (`/years/<i>/statutory/balance_sheet` or
+     `/years/<i>/reclassified/balance_sheet`), as every method lists a value beyond the range
+     (SPEC-0015 R14); its `reason` states the range; the other outputs SHALL be returned. The
+     relation of R39 is then `not_checked` when either of its changes is null.
+  A year with no form, a year that gives no balance sheet, and a statutory or reclassified year
+  that gives only some totals need no further rule: the entries of their amounts carry the
+  pointers. A null amount of a year without its entry in `diagnostics.not_computed` is a defect
+  (`FM-E012`), since R6 lists every null output.
+- **R39** — Check of the sources. For each pair, THE ENGINE SHALL list in `diagnostics.checks` the
+  relation `change_in_funds_invested_equals_change_in_sources`, with `pointer`
+  `/value/changes/<p>` and `pointers` empty (both sides are outputs, as for
+  `funds_invested_equals_sources` of a statutory year): `reconciled` when
+  `change_in_total_funds_invested` and `change_in_total_sources` are both computed and equal;
+  `not_checked` when either is null. The equality follows from R12 in each year, so a difference
+  SHALL be `FM-E012` naming the relation, never `FM-E026`. The checks of the pairs SHALL be
+  ordered with the checks of every year by the shared rule of SPEC-0013 R9 (by pointer, then
+  `id`), so they come before the checks of the years (`/value/changes/<p>` before
+  `/value/years/<j>`), in pair order (decided on 2026-12-21, aligned to SPEC-0013 R9).
+- **R40** — Years that differ in form, layout or choices. A pair SHALL be computed by R37 and R38
+  in every case below; the conventions of R41 SHALL state the difference.
+  1. **Forms.** One year statutory and the other reclassified (AC3): treatments and adjustments
+     apply to the statutory year only (R5), and each change compares the amounts as returned.
+  2. **Layouts.** Both years statutory with layouts given and different (`ordinary`,
+     `abridged`, `micro_entity`): no number depends on the layout (R4).
+  3. **Overrides and adjustments (I7).** Treatments are stated once and
+     apply to both years (R9). For a pair where a `treatment_overrides` entry is given for one
+     year only or differs between the years, or where an adjustment identified by `kind` and
+     `label` applies to one year only, the change SHALL be computed and include its effect, and
+     the convention K7 SHALL name each such override and adjustment with the year it applies to.
+     A different amount of the same adjustment in both years is not a difference under this item.
+  4. **Accounting framework and restated comparatives.** The engine cannot see the framework
+     that produced a reclassified year or whether a comparative was restated: it takes the
+     amounts as given, states no convention, and the methodology page states the limitation.
+- **R41** — Explain. For each change computed, THE ENGINE SHALL add one step, after the steps of
+  every year, pair by pair, in the order of the table of R37: label "Change in <amount in
+  words> (<earlier> to <later>)", formula "<amount in words> <later> − <amount in words>
+  <earlier> = <later amount> − <earlier amount>", value the change, where a year is named by its
+  label, or its date when it has none. A change not computed SHALL have no step. THE ENGINE SHALL
+  state these conventions, each only when it applies:
+  - K1 (two or more years): "changes between consecutive years (`changes`): one entry per pair of
+    consecutive years in chronological order; each change is the amount of the later year − the
+    amount of the earlier year, as reorganised and returned in `years`, signed as the amount
+    itself, positive for an increase (for the net financial position, more net debt); exact, no
+    rounding (R23, R37)";
+  - K2 (one year): "one year: `changes` is empty (R23)";
+  - K3 (two or more years): "capital expenditure is not estimated from the changes: disposals,
+    write-downs and revaluations are not in the aggregates (R23)";
+  - K4 (two or more years): "the change in total funds invested equals the change in total
+    sources, because in each year the funds invested equal the sources (R12); listed as
+    `change_in_funds_invested_equals_change_in_sources` (R39)";
+  - K5 (a pair of R40 item 1): "<earlier> to <later>: <earlier> in the <form> form, <later> in the
+    <form> form; treatments and adjustments apply only to the statutory year; each change
+    compares the amounts as returned (R40)";
+  - K6 (a pair of R40 item 2): "<earlier> to <later>: layout `<layout>` then `<layout>`; no
+    number depends on the layout (R4, R40)";
+  - K7 (a pair of R40 item 3, I7; two cases, decided on 2026-12-22): "<earlier> to <later>:
+    <list of the overrides given in both years with different values> differ between the two
+    years; <list of the overrides given in one year only and of the adjustments that apply to
+    one year only, each with the year it applies to> apply to one year only; each change
+    includes their effect (R40)", with only the part or parts that occur, and with the verb
+    ("differs", "applies") and "its effect" in the singular when one item is named. A pair of a
+    statutory and a reclassified year whose statutory year has an adjustment states both K5 and
+    K7 (clarified on 2026-12-21). An override given in both years differs when any of its values
+    differs, compared by value (`25000` equals `25000.00`), so a split whose amounts differ
+    between the years is named in K7 (clarified on 2026-12-21).
+- **R42** — Version and contract. THE ENGINE SHALL provide `statements.reorganise` version 4
+  (decision I2). Measured against `docs/en/project/releases.md`, "Method versions":
+  1. **Input: unchanged.** No input field, type, constraint, enumeration or default changes;
+     `schemas/statements.reorganise/v4.json` is the snapshot of the new version with the content
+     of `v3.json`.
+  2. **Output: additive.** One new field, `value.changes` (R23, R37), always present, and its item
+     type; `v4.output.json` is `v3.output.json` with that field. Nothing is removed, renamed,
+     retyped or made nullable.
+  3. **Values: unchanged.** For every input valid in version 3, every field of `value.years` and
+     `value.amounts_unit`, `meta.defaults_applied`, and the checks and outputs not computed of
+     each year are those of version 3. No numerical change.
+  4. **Not additive, exactly.** An input valid in version 3 also receives, beyond the new field:
+     (a) `meta.method_version` `"4"`; (b) with two or more years, one entry of
+     `diagnostics.checks` per pair (R39) and one entry of `diagnostics.not_computed` per change
+     not computed (R38), so that their counts change; (c) the steps of R41 and the conventions
+     K1 to K7 (K2 with one year). None of them is a numerical change or a breaking change under
+     `releases.md`; the version is opened by decision I2, so that issue #503, a numerical change,
+     ships in the same version and clients see one version step.
+  5. **Snapshots and history.** `v3.json` and `v3.output.json` are not edited;
+     `schemas/statements.reorganise/history.json` records version 4 as `unreleased`. While
+     version 4 is unreleased, #503 changes it in place; if a release ships version 4 before #503
+     is merged, #503 opens version 5 instead.
+  6. **Golden cases on `origin/main`.** None is edited. Every one runs under version 4 and keeps
+     its expected values; a file whose assertion would change (a count of item 4 (b)) stops the
+     work until the maintainer approves that golden change (AGENTS.md).
+  7. **Migration.** `docs/en/reference/migration.md` gains the section "`statements.reorganise`
+     version 4", listing items 1 to 5.
+
 ## Conventions and parameters
 
 | Convention | Options | Default | Source |
@@ -826,6 +1046,11 @@ stated by `amounts_unit` and never scaled.
 | ESMA lines B; C; E and F; I and J (H3) | B zero, C.IV in A; C.III less non-operating parts and hedging derivative assets in C; E and F reported as G, I and J as their sum, declared in `not_separable` | fixed, stated | Appendix D; Open questions 5 (decided), 7 |
 | ESMA placement of shareholder loans, derivative liabilities, accrued interest, tax instalments (H3) | `financial_debt`, `non_current_trade_and_other_payables` (not for accrued interest), `excluded`, declared in `esma_placements` | none: an item not zero without its placement leaves its lines `choice_required` | R30; Guideline 39 paragraphs 180, 183; Open question 6 (decided) |
 | Functional to ESMA reconciliation (H3) | operating cash, non-current financial assets, hedging derivative assets within C.III, shareholder loans treated as quasi-equity (once verified) | fixed, stated | R32; P4 |
+| Changes between years (I) | amount of the later year − amount of the earlier year, as returned, signed as the amount (positive for an increase; net financial position: more net debt); one entry per pair of consecutive years in chronological order; empty list for one year | fixed, stated (K1, K2) | R23, R37; sign of `change_in_net_working_capital` (SPEC-0001) |
+| Change not computed (I) | null, listed with the reason, missing inputs and permitted values of the year amounts it needs; beyond the decimal range, listed `out_of_range` with the balance sheet inputs of both years | never zero, never derived from other changes, never `FM-E008` | R6, R38 |
+| Capital expenditure (I) | not estimated from the changes | fixed, stated (K3) | R23; future extension 4 |
+| Funds invested and sources between years (I) | Δ total funds invested = Δ total sources, listed as a relation, `FM-E012` on a difference | fixed, stated (K4) | R12, R39 |
+| Pairs that differ in form, layout or choices (I) | computed as returned; the difference stated | fixed, stated (K5 to K7) | R40; I7 (K7, no warning) |
 
 ## Computability, defaults and checks (income statement)
 Added on 2026-11-09 from the template of #250 as documentation of the rules already decided
@@ -875,6 +1100,25 @@ inputs below `/years/<i>/statutory/balance_sheet`.
 | `esma_view` in a reclassified year | the composition, which a reclassified year does not give | null, `not_applicable` | none |
 | `esma_view` not requested | none | absent; nothing listed (R29) | none |
 
+### Computability, defaults and checks (amendment I, changes between years)
+Pointers of outputs are below `/value/changes/<p>`; the amounts they need are below
+`/value/years/<j>/balance_sheet` for the earlier year (`j = p`) and the later year
+(`j = p + 1`). No change has a default: no row of this table admits zero or any other value for
+a missing amount.
+
+| Output | Inputs it needs | When an input is missing | Checks it takes part in |
+| --- | --- | --- | --- |
+| `changes` | two or more years | one year: the empty list, stated (K2); never absent | none |
+| `from_date`, `to_date` | the dates of the two years | never missing: with two or more years every date is required (SPEC-0014 R19) | none |
+| `from_label`, `to_label` | the labels of the two years | null when not given; no number depends on them | none |
+| `change_in_operating_fixed_assets`, `change_in_operating_working_capital`, `change_in_operating_provisions`, `change_in_invested_capital` | the amount of the same name in both years (`operating/...`) | null, listed by R38 with the entries of the year amounts (a missing treatment gives `choice_required`) | none |
+| `change_in_non_operating_assets` (I5) | `non_operating_assets_total` of both years | as above | none |
+| `change_in_total_funds_invested` | `total_funds_invested` of both years | as above | `change_in_funds_invested_equals_change_in_sources` |
+| `change_in_equity`, `change_in_net_financial_position` | `sources/equity`, `sources/net_financial_position/total` of both years | as above | none |
+| `change_in_quasi_equity_items`, `change_in_debt_like_items` (I5) | `sources/quasi_equity_items_total`, `sources/debt_like_items_total` of both years | as above | none |
+| `change_in_total_sources` | `sources/total_sources` of both years | as above | `change_in_funds_invested_equals_change_in_sources` |
+| Relation `change_in_funds_invested_equals_change_in_sources` | the two changes above | `not_checked` when either is null | internal invariant: `FM-E012` on a difference (R39) |
+
 ## Acceptance criteria
 Every golden case compares exactly (tolerance 0).
 
@@ -894,9 +1138,19 @@ Every golden case compares exactly (tolerance 0).
   not one year apart or newest first; a negative unsigned amount; an override of provisions B;
   an `amounts` list of another length; a blank reason; an adjustment on a reclassified entry;
   `FM-E009` for an invalid date. Each message has a JSON pointer and the fix.
-- **AC6** (R2, R23) — Golden `three-years.yaml` returns two sets of changes, each the exact
-  difference of its two entries; property: their sum equals last minus first. Golden
-  `one-year-no-date.yaml` returns no changes and both conventions (order assumed, one year).
+- **AC6** (R2, R23; as amended by I) — Golden `three-years.yaml`, with the input of
+  `dates-out-of-order-three-years.yaml` (years given 2024, 2022, 2023), returns two entries:
+  `changes/0` from 2022-12-31 to 2023-12-31 and `changes/1` from 2023-12-31 to 2024-12-31, labels
+  "2022", "2023", "2024"; in each, operating fixed assets 1,020,000, operating working capital
+  680,000, operating provisions 240,000, invested capital 1,460,000, non-operating assets
+  150,000, total funds invested 1,610,000, equity 900,000, quasi-equity items 0, net financial
+  position 710,000, debt-like items 0, total sources 1,610,000 (the differences of the expected
+  values of that file, which come from the reference script); the relation of R39 `reconciled`
+  for both pairs. Properties (random valid inputs of three or more years): for every field, the
+  sum of the changes over the pairs equals the amount of the last year − the amount of the first
+  when every year computes it; the three identities of R37 item 3 hold for every pair where their
+  terms are computed. Golden `one-year-no-date.yaml` returns `changes` `[]` and the conventions
+  of the single year and K2.
   Entries 29 February 2024 and 28 February 2025 are consecutive; golden
   `end-of-month-dates.yaml`: entries 28 February 2023 and 29 February 2024 are consecutive
   (end-of-month closings), while 27 February 2023 and 29 February 2024 return `FM-E001`.
@@ -927,9 +1181,16 @@ Every golden case compares exactly (tolerance 0).
   error has a JSON pointer; no boolean in the schema; two runs give identical output; every
   `default` destination applied to a given aggregate, and the default of R17, appears in
   `meta.defaults_applied` with pointer, destination and reason (R8).
-- **AC14** (R12, R16) — At least one published worked example of the balance sheet and one of the
-  income statement, re-derived from printed aggregates, match at their published precision
-  (Decision 16).
+- **AC14** (R12, R16; as amended by I3) — At least one synthetic example of the balance sheet and
+  one of the income statement, each built on the structure of a worked example of an accredited
+  source named in the golden file with edition and chapter or page (I8 as amended on
+  2026-12-22: the structure of CNDCEC and Confindustria, "La relazione sulla gestione", June
+  2018, pages 32 and 33 for the income statement and page 37 with its footnote on page 38 for
+  the net financial position, the figures synthetic and declared so; Koller et al. for the
+  operating and financing split; each difference between that structure and the mapping of the
+  case stated in the file),
+  with every number changed, re-derived by hand in the file and by the reference script, match
+  exactly (Decision 16 as amended by I3).
 
 ### Acceptance criteria of amendment H
 Every new golden case compares exactly (tolerance 0). The worked figures of AC15 to AC19 and
@@ -1044,6 +1305,90 @@ from this amendment before the engine code (test first).
   `sign`: a negative hedging input. Without the input, the AC20 year states that no hedging
   derivative assets were taken out of line C.
 
+### Acceptance criteria of amendment I
+Every new golden case compares exactly (tolerance 0). The figures below are differences of
+expected values already on `origin/main` (`adjustments-flat-two-years.yaml`,
+`dates-out-of-order-three-years.yaml`, which come from `scripts/reference_statements.py`),
+re-derived by hand here; they SHALL be confirmed by the reference script extended from this
+amendment before the engine code (test first).
+
+- **AC27** (R23, R37, R39, R41) — Golden `changes-two-years.yaml`, with the input of
+  `adjustments-flat-two-years.yaml`: one entry, `from_date` 2023-12-31, `to_date` 2024-12-31,
+  `from_label` "2023", `to_label` "2024"; operating fixed assets 1,020,000 (2,040,000 −
+  1,020,000), operating working capital 710,000 (1,430,000 − 720,000), operating provisions
+  240,000, invested capital 1,490,000, non-operating assets 150,000, total funds invested
+  1,640,000, equity 900,000, quasi-equity items 0, net financial position 740,000 (1,490,000 −
+  750,000), debt-like items 0, total sources 1,640,000; the relation
+  `change_in_funds_invested_equals_change_in_sources` `reconciled` at `/value/changes/0` with
+  no pointers; the step of the operating working capital has the formula with 1430000 and
+  720000 substituted; no entry of `diagnostics.not_computed` below `/value/changes`.
+- **AC28** (R38) — Golden cases of best effort:
+  1. `changes-best-effort.yaml`: the AC27 input without `payables.financial_debt` in the 2023
+     year. The changes of operating fixed assets (1,020,000), operating provisions (240,000),
+     non-operating assets (150,000) and equity (900,000) are computed; those of operating working
+     capital, invested capital, total funds invested, net financial position and total sources
+     are null, each listed with the `reason_code` and `missing_any_of` of the 2023 amount it
+     needs in the same result; quasi-equity and debt-like items as the reference gives; the
+     relation of R39 `not_checked`.
+  2. `changes-choice-required.yaml`: the AC27 input without `treatments.financial_fixed_assets`
+     (B.III not zero in both years): the changes that need B.III are `choice_required`, with
+     `missing_any_of` built by R38 item 2 and `permitted` naming
+     `/treatments/financial_fixed_assets` once.
+  3. `changes-year-without-form.yaml`: three dated years, the middle one with no form: in both
+     entries of `changes` every change is null, listed with the pointers of the middle year,
+     except the changes of quasi-equity items and debt-like items, which are 0 because a year
+     without a form returns those totals as 0, as version 3 does (R42 item 3; clarified on
+     2026-12-21); both relations `not_checked`; the first and last years are computed as in AC6.
+  4. Unit tests of R38 item 2: one entry `not_applicable` and the other `missing_input` give
+     `not_applicable` with no `missing_any_of`; the order of the cross product and the removal of
+     a repeated set; `permitted` listed once per pointer. A null amount without its entry is
+     `FM-E012`.
+- **AC29** (R40, AC3) — Golden cases:
+  1. `changes-mixed-forms.yaml`: the AC27 input with the 2024 year given in the reclassified form
+     with the totals that the statutory 2024 year returns in AC27, and without the 2024
+     `operating_cash` entry (an adjustment on a reclassified year is `FM-E001`, R5; its effect is
+     already in those totals): the same changes as AC27, and the convention K5 for the pair.
+  2. `changes-layouts.yaml`: the AC27 input with the 2024 layout `abridged`: the same changes, and
+     K6.
+  3. `changes-adjustment-one-year.yaml`: the AC27 input without the 2023 `operating_cash` entry:
+     2023 operating working capital 680,000 and net financial position 710,000 (as the 2022 year
+     of `dates-out-of-order-three-years.yaml`, the same company), so operating working capital
+     750,000, invested capital 1,530,000, total funds invested 1,680,000, net financial position
+     780,000, total sources 1,680,000, the other changes as AC27; K7 names the adjustment
+     "Minimum operating cash" for 2024 only (I7); no warning is added.
+- **AC30** (R39) — Unit test: the relation with two computed changes that differ returns
+  `FM-E012` naming `change_in_funds_invested_equals_change_in_sources`; the pair checks are
+  ordered by pointer with the checks of the years (SPEC-0013 R9), so they come first, in pair
+  order (decided on 2026-12-21).
+- **AC31** (R41, R24) — Unit tests: every convention K1 to K7 appears when it applies and only
+  then; one step per change computed, in pair and table order, none for a change not computed;
+  two runs give identical output; no boolean in the output schema of `changes`.
+- **AC32** (R42) — Regression test: every golden case of the method on `origin/main`, and every
+  seeded call of `python/tests/test_reference_statements.py`, gives under version 4 the same
+  `value.years`, `value.amounts_unit`, `meta.defaults_applied`, checks of each year and outputs
+  not computed of each year as under version 3; the only differences are those of R42 item 4 and
+  the field `changes`. The golden files on `origin/main` that assert a count of
+  `diagnostics.not_computed` or `diagnostics.checks` with two or more years are listed in the pull
+  request with their counts under version 4. `scripts/schema_snapshots.py` reports
+  `v4.json` equal in content to `v3.json` and `v4.output.json` additive against
+  `v3.output.json`; `v3.json` and `v3.output.json` are unchanged; `history.json` lists version 4
+  `unreleased`.
+- **AC33** (R20) — Contract test through `registry::evaluate`: `change_in_operating_working_capital`
+  of `changes/0` of AC27 is accepted as `change_in_net_working_capital` of `dcf.free_cash_flows`
+  for the later year, unchanged, together with `operating_profit` and
+  `depreciation_and_amortisation` of that year (AC9).
+- **AC34** (R37, I3) — Golden `synthetic-oic10-two-years.yaml`: a synthetic two-year company built
+  on the structure of OIC 10 (December 2016), Appendix A, Schema 1 (indirect method), with every
+  number changed and the balance sheets balanced, so that it is not a copy; the file names the
+  source and states the changes. The changes of operating working capital, operating provisions,
+  operating fixed assets, equity and net financial position match the reference script and the
+  hand derivation in the file. It replaces the anonymised practitioner case of T35 (I3).
+- **AC35** (R37 item 2, R38 item 4, R42; decided on 2026-12-21) — Unit test: two reclassified
+  years with equity −79228162514264337593543950335 and +79228162514264337593543950335 return
+  both years as version 3 returns them, `change_in_equity` null with its entry `out_of_range`
+  at `/value/changes/0/change_in_equity` naming the two balance sheet inputs, no step for it,
+  the relation of R39 `not_checked`, and no error.
+
 ## Interfaces
 - **Method id:** `statements.reorganise` version 1, new, preview, listed under `"0005"` in
   `specs/method-evidence.yaml`.
@@ -1095,6 +1440,47 @@ from this amendment before the engine code (test first).
   - Building blocks reused: the adjustment machinery of R10 (what remains, checks), the
     composition of R13, `Maturity`, `NfpComponent`, the reconciliation shape of R19, `Explain`,
     `crate::num`.
+- **Amendment I.** Commit scope `statements` (existing; the spec itself uses `specs`, the
+  snapshots `schemas`). No new scope.
+  - Method version: 4 (R42); `meta.method_version` `"4"`.
+  - Input: unchanged (R42 item 1).
+  - Output, additive: `value.changes`, always present, a list; each item an object with every
+    field always present:
+
+    ```text
+    {
+      "from_date": "YYYY-MM-DD",            balance sheet date of the earlier year
+      "to_date": "YYYY-MM-DD",              balance sheet date of the later year
+      "from_label": string | null,          label of the earlier year as given
+      "to_label": string | null,            label of the later year as given
+      "change_in_operating_fixed_assets": decimal string | null,
+      "change_in_operating_working_capital": decimal string | null,
+      "change_in_operating_provisions": decimal string | null,
+      "change_in_invested_capital": decimal string | null,
+      "change_in_non_operating_assets": decimal string | null,
+      "change_in_total_funds_invested": decimal string | null,
+      "change_in_equity": decimal string | null,
+      "change_in_quasi_equity_items": decimal string | null,
+      "change_in_net_financial_position": decimal string | null,
+      "change_in_debt_like_items": decimal string | null,
+      "change_in_total_sources": decimal string | null
+    }
+    ```
+
+    Each amount in currency units, stated in its description (output fields carry no
+    `x-fairmark-unit` mark, which classifies input fields only, SPEC-0014 R29; clarified on
+    2026-12-21), signed, positive for an increase, with a doc comment stating the amount it is the change of; the type derives
+    `JsonSchema`; no boolean. Field order as above (R37), the three changes of I5 included.
+  - Diagnostics: `diagnostics.not_computed` entries at `/value/changes/<p>/<field>` (R38); one
+    relation per pair, `change_in_funds_invested_equals_change_in_sources` (R39). No new reason
+    code, no warning code.
+  - Errors: no new code and no new message text (I4). `FM-E012` (the relation of R39; a null
+    year amount without its entry). A change beyond the decimal range is not an error but an
+    entry `out_of_range` (R38 item 4).
+  - Building blocks reused: the year outputs and their entries not computed (`NotComputedEntry`,
+    `into_diagnostic`), `crate::num` checked subtraction, `Explain::step` and
+    `Explain::convention`, the year names of the conventions (`year_name`), the check entry of
+    `diagnostics.checks`.
 
 ## Documentation
 - Methodology page `docs/en/methods/statements-reorganise.md`: the two forms, best-effort rules,
@@ -1118,6 +1504,17 @@ from this amendment before the engine code (test first).
   issue; "Verified against" lists the new golden cases. Glossary entries for "net financial
   indebtedness" (indebitamento finanziario netto, ESMA and Consob) and the line names; Italian
   edition by the translator; one release note fragment per issue, with its Italian translation.
+- Amendment I: on the methodology page, the sentence "The exact changes between consecutive years
+  come with a later build" is replaced by a section "Changes between years" (R23, R37 to R41:
+  the table of fields, the sign rule, best effort, the relation of R39, pairs that differ, a
+  worked example from AC27); rows of the outputs, conventions and checks tables; the row of R20
+  for `change_in_operating_working_capital`; the limitation of R40 item 4 (framework and restated
+  comparatives taken as given); "Method version: 4" and the link to the new migration section;
+  "Verified against" lists the golden cases of AC6, AC14, AC27 to AC29 and AC34. Concept page
+  `docs/en/concepts/financial-statements.md` (T39). `docs/en/reference/migration.md`, section
+  "`statements.reorganise` version 4" (R42 item 7). Glossary entries of the "Terminology and
+  sources" rows of amendment I. Release note `changes/36.feature.md` with its Italian translation
+  in `changes/it/`. Italian edition by the translator.
 
 ## Terminology and sources
 "glossary" marks terms in `i18n/glossary.yaml`.
@@ -1138,6 +1535,8 @@ from this amendment before the engine code (test first).
 | Employee severance indemnity | `employee_severance_indemnity` | trattamento di fine rapporto (TFR) | IAS 19 (V22) | to verify |
 | Non-recurring items | `non_recurring_result` | componenti non ricorrenti | Art. 2427 n. 13 (V9); OIC 12 (V12) | verified |
 | Write-downs | `write_downs` | svalutazioni | Art. 2425 B10, D19; OIC 12 (V12) | verified |
+| Changes between years (I) | `changes`, `change_in_<amount>` | variazioni tra esercizi; variazione del (della) <amount> | glossary "change in net working capital: variazione del capitale circolante netto" (SPEC-0001) | glossary pattern; entries to add |
+| Total sources (I) | `total_sources`, `change_in_total_sources` | fonti di finanziamento (proposed) | Appendix B.1 of this spec; no external source yet | to verify before the glossary entry |
 
 ## Sources
 Every source used by `statements.reorganise` (ADR 0018). The methodology page carries one line
@@ -1160,6 +1559,9 @@ each item are in "Sources verified (2026-11-08)" and "Sources to verify" below, 
 | Consob, Richiamo di attenzione n. 5/21 (V15), for amendment H3 | the whole notice: application of the ESMA guidelines in Italy, "indebitamento finanziario netto" | the Italian term; the ESMA table as the reference presentation | verified as a source (V15); date and section to verify |
 | Civil Code art. 2424, liabilities D (V3), for amendment H1 | D.9 to D.11-bis, payables to subsidiaries, associates, parents and companies under the control of the parents, as amended by D.Lgs. 139/2015 | R25; Open question 1 | to verify (V3 is already to verify, item 2) |
 | Civil Code art. 2425, C17-bis (V5), for amendment H2 | exchange gains and losses as one net line; its gains and losses as "of which" parts (R35) | R28, R35 | to verify (item 2) |
+| SPEC-0001 R2 to R5 (`FreeCashFlowLines`), for amendment I | sign of `change_in_net_working_capital` (positive for an increase) | R20, R37 item 1, AC33 | approved spec |
+| SPEC-0011 (Draft), Open question 12 and Appendix B, for amendment I | the changes that the cash flow statement and the free cash flow identity consume; the practice audit of 2026-11-09, section E.2, that recommends them | I1, R37 | Draft spec; the audit is recorded there |
+| OIC 10 *Rendiconto finanziario*, December 2016, Appendix A, Schema 1 (V13), for amendment I | the structure of the synthetic two-year case of AC34 (indirect method) | AC34, T35 | verified by the practice audit of 2026-11-09 (SPEC-0011, Sources, with its URL); paragraph numbers other than 11 to verify |
 | This spec, SPEC-0007, SPEC-0001 | decisions 1 to 18; the maintainer's decisions D1 to D6 of 2026-11-08 and E1 to E7, P1 to P5 of 2026-11-09; SPEC-0007 (net financial position); SPEC-0001 Decision 21 (bridge items and `MeasurementBasis`) | every number and identifier | approved |
 
 ## Sources verified (2026-11-08)
@@ -1204,7 +1606,7 @@ that.
 | 5 | **V17** ESMA/2015/1415 (APM); **V18** Consob DEM/6064293 | citations | nothing |
 | 6 | **V19** Directive 2013/34/EU Annex III (English names); **V21** IFRS 16; **V22** IAS 19 | terminology; R21 | nothing |
 | 7 | **V24** Eurostat SBS definitions; **V25** Koller et al., 7th edition; **V26** CFA Institute | terminology (value added, invested capital, operating working capital) | nothing |
-| 8 | **V27** Italian textbooks with worked examples, edition and page to be named by the maintainer (candidates: Ferrero, Dezzani, Pisoni, Puddu; Caramiello, Di Lazzaro, Fiori; Teodori) | AC14; golden sources (Decision 16) | **T34** (published worked examples, AC14) |
+| 8 | **V27** Italian textbooks with worked examples, edition and page to be named by the maintainer (candidates: Ferrero, Dezzani, Pisoni, Puddu; Caramiello, Di Lazzaro, Fiori; Teodori) | the accredited source of the structure of the synthetic examples of AC14 (I8: one of these textbooks, edition and page recorded before a file cites it) | nothing since amendment I (I3): T34 uses a synthetic example built on an accredited source verified before the file cites it |
 | 9 | **V28** Bank reclassification schemes (Centrale dei Bilanci, now Cerved) | term "quasi-equity" | nothing |
 | 10 | **V30** (part) The Banca d'Italia publication and page | citations | nothing |
 | 11 | IFRS 18 paragraph numbers still marked "to verify" in "Terminology and sources" (V32) | terminology | nothing |
@@ -1216,6 +1618,10 @@ least one published worked example of the balance sheet and one of the income st
 by the maintainer (V27, task T34); and at least one anonymised practitioner case provided by the
 maintainer (task T35, which waits for that case). T34 and T35 block only the completion of the
 third implementation pull request and the numerical audit (T41), not the first two.
+Amended by I3 (2026-12-21): the published worked examples and the practitioner case are replaced
+by synthetic examples re-derived from accredited sources: T34 (AC14 as amended, source per Open
+question 15) and T35 (AC34, OIC 10 Schema 1). Neither waits for the maintainer to supply a
+source or a case.
 
 ## Decisions (maintainer, 2026-11-08)
 Approved by the maintainer on 2026-11-08: decisions 1 to 18, all of them. Decisions 1 to 3 and
@@ -1243,6 +1649,8 @@ approved directly.
 14. Subscribed capital unpaid deducted from equity; dividends declared by adjustment.
 15. Bridge items at carrying amount with `MeasurementBasis`.
 16. Golden sources: reference script, published examples, anonymised practitioner cases.
+    (Amended by I3 of 2026-12-21: synthetic examples re-derived from accredited sources take the
+    place of published examples and anonymised practitioner cases.)
 17. (Amended by E3 of 2026-11-09: the default of B10 d is `operating`, below EBITDA; `investing`
     stays selectable; D18, D19 and B10 c are unchanged.) Write-downs and revaluations (decided
     by the maintainer on 2026-11-08): they are
@@ -1324,7 +1732,74 @@ keep their proposal.
    `beyond_one_year` leaves the current and non-current parts of the net financial position
    not computed in version 3. Treating its parts as zero changes results of version 3, released
    in 0.1.0-alpha.2, so it is a numerical change with its own issue, spec amendment and
-   version decision, not part of this amendment (R34).
+   version decision, not part of this amendment (R34). Amendment I: it joins version 4 in a
+   separate pull request (decision I2, R42 item 5).
+
+Amendment I of 2026-12-21. All four points were decided by the maintainer on 2026-12-21, each as
+recommended (History, I5 to I8); the options are kept as the record of what was weighed.
+
+12. **Sources-side and non-operating changes (R37). Decided on 2026-12-21: option (a) (I5).**
+    Decision I1 names the changes of
+    operating fixed assets, operating provisions and invested capital, and the check of the
+    sources. The check compares two totals; whether the components of each side are also
+    returned is not decided.
+    - (a) Return `change_in_non_operating_assets`, `change_in_quasi_equity_items` and
+      `change_in_debt_like_items` beside `change_in_equity` and
+      `change_in_net_financial_position`, so that each side of the check is the sum of returned
+      changes (the audit's list, section E.2) and SPEC-0011 reads the change in non-operating
+      assets (investing) and in debt-like items (dividends declared, financing) without
+      recomputation.
+    - (b) Return only the totals of the check with the three changes of revision 5 and the three
+      of I1.
+    Recommendation: (a). Three fields, the same rules, no new choice; with (b) the reader of the
+    check cannot see which source moved, and SPEC-0011 recomputes them.
+13. **Detail of the change in the net financial position and of trade working capital. Decided on
+    2026-12-21: option (a), not now (I6).** FCFE takes `net_borrowing` = the change in gross debt (SPEC-0011 R19),
+    and OIC 10 ends with the change in cash.
+    - (a) Not in version 4: SPEC-0011 computes them inside its own method from the same years.
+    - (b) Add to each entry, additively, the changes of `position.gross_debt`, `position.cash`,
+      the other items, `current` and `non_current` of the net financial position, and of
+      `trade_working_capital`, under R37 and R38.
+    Recommendation: (a) now; (b) only in a later additive change, if a use without
+    `statements.cash_flows` is confirmed. Nothing in this amendment depends on it.
+14. **Overrides and adjustments present in one year of a pair only (R40 item 3, K7). Decided on
+    2026-12-21: option (a), no new warning (I7).**
+    Adjustments are entries per year and overrides per year (R9, SPEC-0014 R22), so a lease
+    restated, or operating cash taken out, in one year only puts its whole effect in the change.
+    - (a) Compute the change with that effect and name the difference in the convention K7.
+    - (b) Compute it and also return a warning in `diagnostics.warnings` with a new stable code.
+    - (c) Leave the changes affected not computed until the analyst gives the same adjustment
+      (zero where it does not apply) in both years.
+    Recommendation: (a). The change is still the exact difference of two returned amounts, the
+    effect is visible, and the analyst may intend it (an adjustment that starts in a year); (b)
+    adds a warning code while #402 unifies messages; (c) withholds numbers that are correct as
+    defined. K7 changes no number, so AC29 item 3 holds under every option except (c).
+15. **Accredited source of the synthetic examples of AC14 (T34). Decided on 2026-12-21: option
+    (b), with (a) cited for the operating and financing split (I8).** I3 lets the golden cases
+    be synthetic examples re-derived from accredited sources; none of the candidates is verified
+    for this use in this spec yet, so the textbook chosen is recorded with edition and page before
+    a golden file cites it.
+    - (a) Koller, Goedhart, Wessels, *Valuation*, 7th edition, "Reorganizing the financial
+      statements" (V25, edition to verify): the reorganisation into invested capital and its
+      financing, with the statutory aggregates of art. 2424 and 2425 as the layout.
+    - (b) An Italian textbook with a worked reclassification of an OIC statement (V27 candidates,
+      or V33, Modugno, Trieste, title and edition to complete).
+    - (c) The CFA Institute curriculum (V26), its reading on financial statement analysis.
+    Recommendation: (b) for the income statement by nature and the balance sheet (closest to art.
+    2424 and 2425 and to the Italian subtotals), with (a) cited for the operating and financing
+    split; whichever is chosen is read and recorded with edition and page before the golden file
+    cites it, and is "to verify" until then.
+    **Decided again on 2026-12-22 (maintainer; replaces option (b)):** no public worked example
+    on the scheme of art. 2424 and 2425 was found. The accredited source is the structure of
+    CNDCEC and Confindustria, "La relazione sulla gestione", June 2018: the income statement
+    reclassified to MOL/EBITDA by items of the Civil Code, pages 32 and 33, and the composition
+    of the net financial position, page 37 with its footnote on page 38. That document
+    reclassifies the balance sheet by the financial (liquidity) criterion only (pages 35 and 36):
+    the functional structure (capital employed, operating working capital, operating
+    provisions) is not in it and rests on the sources already decided (Koller et al., V25, for
+    the operating and financing split). The figures of the golden case stay synthetic and are
+    declared so; the golden file states every difference between that structure and its
+    mapping.
 
 Issue comments: on 2026-12-19 the coordinator read the comments of #245, #251 and #267 and
 confirmed that they match the decisions on which this amendment rests.

@@ -88,7 +88,7 @@ fill_percent = 95
 # reports its stale equivalent entries. The slices were regrouped for the headroom of issue #504
 # (at most 152 mutants a slice or part): a large file is grouped with related files and split
 # into parts, so that parts stay close to the limit. Counts in the comments: cargo-mutants
-# 27.1.0, December 2026 (4,613 mutants, 38 weeks).
+# 27.1.0, December 2026 (4,670 mutants, 39 weeks).
 
 [[slice]]
 # reading.rs 611: 5 parts of at most 123 mutants.
@@ -122,7 +122,7 @@ files = ["wide.rs", "present_value.rs", "present_value/*.rs"]
 parts = 5
 
 [[slice]]
-# 283 mutants (error.rs 228, diagnostics.rs 55): 2 parts of at most 142.
+# 285 mutants (error.rs and diagnostics.rs): 2 parts of at most 143.
 name = "errors and diagnostics"
 files = ["error.rs", "diagnostics.rs"]
 parts = 2
@@ -134,7 +134,7 @@ files = ["codes.rs", "number_format.rs"]
 parts = 2
 
 [[slice]]
-# 119 mutants.
+# 120 mutants.
 name = "numbers, explain, series and shared types"
 files = [
   "decimal_text.rs",
@@ -189,19 +189,20 @@ name = "balance sheet, reclassified form and schemas"
 files = ["statements/balance_sheet.rs", "statements/reclassified.rs", "schema.rs"]
 
 [[slice]]
-# 131 mutants (esma.rs 73, input.rs 58).
+# 133 mutants (esma.rs and input.rs).
 name = "statement input and ESMA view"
 files = ["statements/input.rs", "statements/esma.rs"]
 
 [[slice]]
-# 114 mutants (validate.rs 78, partial.rs 36).
+# 113 mutants (validate.rs and partial.rs).
 name = "statement validation and partial statements"
 files = ["statements/validate.rs", "statements/partial.rs"]
 
 [[slice]]
-# 125 mutants (mod.rs 55, checks.rs 53, method.rs 17).
+# 178 mutants (mod.rs, checks.rs, changes.rs and method.rs): 2 parts of at most 89.
 name = "statements, checks and methods"
-files = ["statements/mod.rs", "statements/checks.rs", "method.rs"]
+files = ["statements/mod.rs", "statements/checks.rs", "statements/changes.rs", "method.rs"]
+parts = 2
 
 [[slice]]
 # 113 mutants (registry.rs 85, analysis/goal_seek.rs 20, analysis/pointer.rs 8).

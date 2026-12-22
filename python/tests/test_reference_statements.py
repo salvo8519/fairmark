@@ -806,3 +806,144 @@ def test_the_amendment_h_calls_reach_every_outcome() -> None:
         "esma placement required",
     }
     assert expected <= outcomes, outcomes
+
+
+# ---------------------------------------------------------------- amendment I (R23, R37 to R41)
+CHANGES = "/value/changes/"
+# The conventions of a pair (R41), by the words that end each.
+PAIR_CONVENTIONS = {
+    "K5": "each change compares the amounts as returned (R40)",
+    "K6": "no number depends on the layout (R4, R40)",
+    "K7": ("includes its effect (R40)", "includes their effect (R40)"),
+}
+CALL_CONVENTIONS = {
+    "K1": "changes between consecutive years (`changes`)",
+    "K2": "one year: `changes` is empty (R23)",
+    "K3": "capital expenditure is not estimated from the changes",
+    "K4": "the change in total funds invested equals the change in total sources",
+}
+
+
+def engine_changes(raw: dict[str, Any]) -> dict[str, Any]:
+    """The changes of an engine result in the shape `ref.changes` writes."""
+    entries = [
+        {k: (None if v is None else v) for k, v in e.items()} for e in raw["value"]["changes"]
+    ]
+    not_computed = [
+        {
+            "output": e["pointer"].removeprefix("/value"),
+            "reason_code": e["reason_code"],
+            "missing_any_of": e["missing_any_of"],
+            "permitted": [(p["pointer"], p["values"]) for p in e["permitted"]],
+        }
+        for e in raw["diagnostics"]["not_computed"]
+        if e["pointer"].startswith(CHANGES)
+    ]
+    checks = [
+        (c["pointer"], c["id"], c["status"])
+        for c in raw["diagnostics"]["checks"]
+        if c["pointer"].startswith("/value/changes/")
+    ]
+    conventions = raw["explain"]["conventions"]
+    named = [
+        k for k, text in CALL_CONVENTIONS.items() if any(c.startswith(text) for c in conventions)
+    ]
+    for c in conventions:
+        named += [k for k, end in PAIR_CONVENTIONS.items() if c.endswith(end)]
+    return {"changes": entries, "not_computed": not_computed, "checks": checks, "names": named}
+
+
+def reference_changes(found: dict[str, Any], pointers: list[dict[str, str]]) -> dict[str, Any]:
+    """The changes of the reference, adjustment pointers written as in version 3."""
+    entries = [
+        {
+            k: (None if v is None else (str(v) if k.endswith(("_date", "_label")) else v))
+            for k, v in e.items()
+        }
+        for e in found["changes"]
+    ]
+    not_computed = []
+    for e in found["not_computed"]:
+        p = int(e["output"].split("/")[2])
+        names = pointers[p] | pointers[p + 1]
+        not_computed.append(
+            {
+                "output": e["output"],
+                "reason_code": e["reason_code"],
+                "missing_any_of": [sorted(renamed(w, names)) for w in e["missing_any_of"]],
+                "permitted": [(renamed(t, names), v) for t, v in e["permitted"]],
+            }
+        )
+    return {
+        "changes": entries,
+        "not_computed": not_computed,
+        "checks": found["checks"],
+        "names": [k for k, _ in found["conventions"]],
+    }
+
+
+def the_ways_of_the_reference(got: dict[str, Any], expected: dict[str, Any]) -> None:
+    """As `the_way_of_the_reference`: each set the reference writes must be one of the engine's
+    (the engine lists every way to compute an amount, the reference one), and only those are
+    compared."""
+    wanted = {e["output"]: e["missing_any_of"] for e in expected["not_computed"]}
+    for e in got["not_computed"]:
+        ways = [sorted(w) for w in e["missing_any_of"]]
+        reference = wanted.get(e["output"], [])
+        if all(w in ways for w in reference):
+            e["missing_any_of"] = reference
+
+
+@pytest.mark.parametrize("seed", range(400))
+def test_changes_match_the_reference(seed: int) -> None:
+    """R23, R37 to R41 on the seeded calls of one to three years, in both forms, with gaps,
+    overrides and adjustments: every change, every entry not computed of a change, the relation
+    of each pair and the conventions K1 to K7 that apply equal the reference."""
+    RNG.seed(20261108 + seed)
+    inp = call()
+    sent, pointers = version_3(inp)
+    try:
+        expected = ref.with_changes(copy.deepcopy(inp))
+    except ref.RefError:
+        return
+    got = engine_changes(fm.run_json("statements.reorganise", sent))
+    want = reference_changes(expected["changes"], pointers)
+    for e in want["changes"]:
+        p = want["changes"].index(e)
+        e["from_date"], e["to_date"] = sent["years"][p]["date"], sent["years"][p + 1]["date"]
+    the_ways_of_the_reference(got, want)
+    # The engine orders its conventions and outputs not computed; the names and entries compare
+    # as multisets.
+    for side in (got, want):
+        side["names"].sort()
+        side["not_computed"].sort(key=lambda e: e["output"])
+    assert normalise(got) == normalise(want)
+
+
+def test_the_changes_calls_reach_every_outcome() -> None:
+    """The seeded calls give computed and not computed changes (missing inputs and missing
+    treatments), both relation statuses, every convention of the call and K5 and both cases of
+    K7."""
+    outcomes = set()
+    for seed in range(400):
+        RNG.seed(20261108 + seed)
+        inp = call()
+        try:
+            r = ref.with_changes(copy.deepcopy(inp))["changes"]
+        except ref.RefError:
+            continue
+        outcomes |= {k for k, *_ in r["conventions"]}
+        for k, *detail in r["conventions"]:
+            if k == "K7":
+                _, differ, one_year = detail[0]
+                outcomes |= {"K7 differ"} if differ else set()
+                outcomes |= {"K7 one year"} if one_year else set()
+        outcomes |= {status for _, _, status in r["checks"]}
+        outcomes |= {e["reason_code"] for e in r["not_computed"]}
+        if any(v is not None for e in r["changes"] for k, v in e.items() if k.startswith("change")):
+            outcomes.add("computed")
+    # K6 needs two layouts and not_applicable a reclassified composition, which the seeded
+    # generator does not give: the golden cases and the Rust tests cover them.
+    expected = {"K1", "K2", "K3", "K4", "K5", "K7", "K7 differ", "K7 one year"}
+    expected |= {"reconciled", "not_checked", "computed", "missing_input", "choice_required"}
+    assert expected <= outcomes, outcomes

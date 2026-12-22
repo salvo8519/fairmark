@@ -1,6 +1,6 @@
 ---
 source: methods/statements-reorganise.md
-source_hash: 46654befb683
+source_hash: cb5c1e3ccad7
 ---
 # Bilancio riclassificato (`statements.reorganise`)
 
@@ -19,10 +19,13 @@ economico** per natura dell'art. 2425 riclassificato (valore della produzione, v
 margine operativo lordo, reddito operativo, investing result, reddito operativo aziendale,
 componenti non ricorrenti, financing result, risultato prima delle imposte, imposte sul reddito e
 utile netto), con la riconciliazione dei suoi due subtotali allineati a IFRS 18
-con A − B. Le variazioni esatte tra esercizi consecutivi arrivano con una versione successiva
-(si veda la [roadmap](https://salvo8519.github.io/fairmark/project/roadmap/), in inglese).
+con A − B. Tra esercizi consecutivi restituisce le variazioni esatte degli importi dello stato
+patrimoniale (`changes`, si veda [Variazioni tra esercizi](#variazioni-tra-esercizi)).
 
-Versione del metodo: 3. La versione 3 chiede una data per ogni esercizio quando ce n'è più di
+Versione del metodo: 4. La versione 4 aggiunge `changes` al risultato, la relazione di ogni
+coppia di esercizi a `diagnostics.checks` e le convenzioni e i passi delle variazioni; l'input è
+quello della versione 3 e nessun importo di un esercizio cambia. Vedi la
+[migrazione](../reference/migration.md#statementsreorganise-versione-4). La versione 3 chiede una data per ogni esercizio quando ce n'è più di
 uno, accetta gli esercizi in qualsiasi ordine e li restituisce in ordine cronologico; le
 rettifiche sono una voce per rettifica ed esercizio, identificata dalla data dell'esercizio; un
 totale può essere scritto come un solo numero; il campo facoltativo `amounts_unit` indica l'unità
@@ -315,6 +318,85 @@ quando B10 c è letta come assente; per una rettifica, l'importo della voce che 
 esempio `/adjustments/0/payments` o `/adjustments/1/interest_cost`), e arrivano al subtotale, in modo esatto. Il risultato prima delle imposte è
 uguale ad A − B ± C ± D e l'utile netto alla voce 21, salvo la differenza dei leasing, canoni −
 ammortamento − interessi (E4).
+
+## Variazioni tra esercizi
+
+Con due o più esercizi, `changes` contiene una voce per ogni coppia di esercizi consecutivi in
+ordine cronologico: la voce `p` confronta `years[p]`, l'esercizio precedente, con
+`years[p + 1]`, l'esercizio successivo, quindi n esercizi danno n − 1 voci. Con un solo
+esercizio, `changes` è la lista vuota. Ogni voce riporta `from_date` e `to_date` (le date dei due
+esercizi), `from_label` e `to_label` (le loro etichette, `null` se non fornite) e undici
+variazioni:
+
+$$
+\Delta x = x_{\text{successivo}} - x_{\text{precedente}}
+$$
+
+| Campo | Importo di ogni esercizio (sotto `balance_sheet`) | Lato |
+| --- | --- | --- |
+| `change_in_operating_fixed_assets` | `operating.operating_fixed_assets` | fondi investiti |
+| `change_in_operating_working_capital` | `operating.operating_working_capital` | fondi investiti |
+| `change_in_operating_provisions` | `operating.operating_provisions` | fondi investiti (in deduzione) |
+| `change_in_invested_capital` | `operating.invested_capital` | fondi investiti |
+| `change_in_non_operating_assets` | `non_operating_assets_total` | fondi investiti |
+| `change_in_total_funds_invested` | `total_funds_invested` | fondi investiti |
+| `change_in_equity` | `sources.equity` | fonti |
+| `change_in_quasi_equity_items` | `sources.quasi_equity_items_total` | fonti |
+| `change_in_net_financial_position` | `sources.net_financial_position.total` | fonti |
+| `change_in_debt_like_items` | `sources.debt_like_items_total` | fonti |
+| `change_in_total_sources` | `sources.total_sources` | fonti |
+
+- **Importi come restituiti.** Ogni variazione sottrae gli importi che i due esercizi
+  restituiscono in `years`, dopo classificazioni, override, rettifiche e valori predefiniti,
+  qualunque sia la forma di ciascun esercizio. Una sola sottrazione esatta, senza
+  arrotondamenti, nell'unità degli importi.
+- **Segno.** Una variazione ha il segno della differenza stessa: positiva quando l'importo
+  dell'esercizio successivo è maggiore. `change_in_operating_working_capital` è positiva per un
+  aumento, il segno di `change_in_net_working_capital` di
+  [`dcf.free_cash_flows`](dcf-free-cash-flows.md); `change_in_net_financial_position` è
+  positiva per un maggiore indebitamento netto; `change_in_operating_provisions` è positiva per
+  un aumento dei fondi, che la costruzione del flusso di cassa operativo somma.
+- **Nessuna derivazione tra variazioni.** Ogni variazione è calcolata dai suoi due importi, mai
+  come somma di altre variazioni. Le identità Δ capitale investito = Δ operating fixed assets +
+  Δ operating working capital − Δ operating provisions, Δ total funds invested = Δ capitale
+  investito + Δ attività non operative e Δ total sources = Δ patrimonio netto + Δ quasi-equity
+  items + Δ posizione finanziaria netta + Δ debt-like items valgono perché valgono in ogni
+  esercizio; non completano mai una variazione non calcolata.
+- **Calcolo sui dati disponibili.** Quando un importo di uno dei due esercizi è `null`, la
+  variazione è `null` ed è elencata in `diagnostics.not_computed` a
+  `/value/changes/<p>/<field>`, con il codice di motivo, gli input mancanti e i valori ammessi di
+  quell'importo. Quando entrambi gli importi sono `null`, il motivo è `not_applicable` se uno dei
+  due lo è, altrimenti `choice_required` se uno dei due lo è, altrimenti `missing_input`; ogni
+  insieme di `missing_any_of` unisce un insieme dell'esercizio precedente a uno dell'esercizio
+  successivo, in quest'ordine, e `permitted` elenca ogni classificazione una sola volta. Una
+  variazione i cui due importi sono calcolati ma la cui differenza supera l'intervallo dei
+  decimali (circa 7,9 × 10^28) è `null` con il motivo `out_of_range`, che indica come input da
+  modificare gli stati patrimoniali dei due esercizi; il resto del risultato è restituito.
+- **Verifica delle fonti.** Per ogni coppia, `diagnostics.checks` elenca
+  `change_in_funds_invested_equals_change_in_sources` a `/value/changes/<p>`, senza pointer:
+  `reconciled` quando entrambe le variazioni sono calcolate, `not_checked` altrimenti. In ogni
+  esercizio i fondi investiti sono uguali alle fonti, quindi una differenza è un difetto
+  (`FM-E012`). Come ogni lista di verifiche, sono in ordine di pointer, quindi le verifiche delle
+  coppie precedono quelle degli esercizi.
+- **Esercizi diversi.** Una coppia i cui esercizi differiscono per forma (uno civilistico, uno
+  riclassificato), per schema, per un override fornito in entrambi gli esercizi con valori
+  diversi (confrontati per valore: `25000` è uguale a `25000.00`), o per un override o una
+  rettifica presenti in un solo esercizio è calcolata allo stesso modo. Una convenzione indica la
+  differenza: gli override che differiscono tra i due esercizi, poi gli override e le rettifiche
+  che si applicano a un solo esercizio, ciascuno con il suo esercizio, e che ogni variazione ne
+  include l'effetto.
+- **Investimenti (capital expenditure)** non sono stimati dalle variazioni: cessioni,
+  svalutazioni e rivalutazioni non sono negli aggregati.
+
+Ogni variazione calcolata ha un passo in `explain`, dopo i passi di ogni esercizio, con
+etichetta "Change in <amount> (<earlier> to <later>)" e i due importi sostituiti; un esercizio è
+indicato dalla sua etichetta, o dalla sua data se non ne ha.
+
+Esempio (golden case `changes-two-years`, l'impresa dell'esempio seguente nel 2023 e nel 2024,
+con una cassa operativa minima di 40000 e 70000): l'operating working capital di 720000 nel 2023
+e di 1430000 nel 2024 dà `change_in_operating_working_capital` 710000; la posizione finanziaria
+netta di 750000 e 1490000 dà `change_in_net_financial_position` 740000; total funds invested e
+total sources variano entrambi di 1640000, quindi la relazione è `reconciled`.
 
 ## Esempio
 
@@ -802,8 +884,9 @@ dell'esercizio nell'input, `/years/<i>`), `form`, `layout`, poi:
 | `assignments` | Ogni aggregato fornito: riferimento, `aggregate_pointer`, importo, destinazione, origine (`mapping` o `analyst`) |
 | `adjustments_applied` | Ogni rettifica dell'esercizio: `input_pointer` (la sua voce, `/adjustments/<k>`), tipo, etichetta, importo, motivo, origine (`source_pointer`), destinazione; per un leasing, una voce per importo con la sua `line` |
 
-Alla radice, accanto a `years`, `amounts_unit` riporta l'unità fornita, `null` se non è stata
-fornita. I pointer nell'input mantengono le posizioni fornite (`/years/<i>`); i pointer nel
+Alla radice, accanto a `years`, `changes` contiene una voce per ogni coppia di esercizi
+consecutivi (si veda [Variazioni tra esercizi](#variazioni-tra-esercizi)), vuota per un solo
+esercizio, e `amounts_unit` riporta l'unità fornita, `null` se non è stata fornita. I pointer nell'input mantengono le posizioni fornite (`/years/<i>`); i pointer nel
 risultato usano le posizioni cronologiche (`/value/years/<k>`).
 
 I controlli e gli output non calcolati non sono in `value` (versione 2, SPEC-0012): sono nel
@@ -811,8 +894,8 @@ blocco `diagnostics` del risultato.
 
 | Campo | Significato |
 | --- | --- |
-| `diagnostics.checks` | Ogni relazione di ogni esercizio: `{"id", "status", "pointer", "pointers"}`, `status` `reconciled` o `not_checked`, `pointer` il blocco dell'esercizio nella sua posizione cronologica (`/value/years/<k>`), `pointers` gli input dei due lati; in ordine di esercizio, poi di identificativo |
-| `diagnostics.not_computed` | Ogni output non calcolato, `{"pointer", "reason_code", "reason", "missing_any_of", "permitted"}`, in ordine di pointer: `missing_input` con gli input mancanti in `missing_any_of`, un insieme per ogni modo di calcolare l'output, il totale fornito prima delle sue parti (in un esercizio riclassificato, anche il blocco degli importi correnti e non correnti quando non è fornito); `choice_required` per una classificazione mancante, con `permitted` `[{"pointer", "values"}]` (la classificazione e le destinazioni ammesse); `not_applicable` per un output che la forma fornita non può dare (la composizione della posizione finanziaria netta di un esercizio riclassificato) |
+| `diagnostics.checks` | Ogni relazione di ogni coppia di esercizi, a `/value/changes/<p>` in ordine di coppia, poi ogni relazione di ogni esercizio: `{"id", "status", "pointer", "pointers"}`, `status` `reconciled` o `not_checked`, `pointer` il blocco (`/value/changes/<p>`, oppure il blocco dell'esercizio nella sua posizione cronologica, `/value/years/<k>`), `pointers` gli input dei due lati (nessuno per una coppia); in ordine di pointer, poi di identificativo |
+| `diagnostics.not_computed` | Ogni output non calcolato, `{"pointer", "reason_code", "reason", "missing_any_of", "permitted"}`, in ordine di pointer: `missing_input` con gli input mancanti in `missing_any_of`, un insieme per ogni modo di calcolare l'output, il totale fornito prima delle sue parti (in un esercizio riclassificato, anche il blocco degli importi correnti e non correnti quando non è fornito); `choice_required` per una classificazione mancante, con `permitted` `[{"pointer", "values"}]` (la classificazione e le destinazioni ammesse); `not_applicable` per un output che la forma fornita non può dare (la composizione della posizione finanziaria netta di un esercizio riclassificato); una variazione tra esercizi non calcolata a `/value/changes/<p>/<field>`, con le voci degli importi di cui ha bisogno |
 
 | Output | Alimenta |
 | --- | --- |
@@ -824,6 +907,7 @@ blocco `diagnostics` del risultato.
 | `operating_profit` | `ebit` di `dcf.free_cash_flows`; `ebit` di `ratios.profitability` per il ROI sul capitale investito (le attività non operative entrano nel bridge al loro valore e sono escluse dal capitale investito) |
 | `profit_before_financing_and_taxes` | `ebit` di `ratios.debt_service` (coperture degli oneri finanziari) e di `ratios.profitability` per il ROA sul totale attivo |
 | `depreciation_and_amortisation` | `depreciation_and_amortisation` di `dcf.free_cash_flows` |
+| `changes[p].change_in_operating_working_capital` | `change_in_net_working_capital` di `dcf.free_cash_flows` per l'esercizio successivo della coppia, senza modifiche: entrambe sono positive per un aumento |
 | `revenue`, `ebitda` con `ebitda_definition`, `net_income` | `ratios.profitability`; `ebitda` anche `ratios.debt_service` |
 | `interest_and_other_financial_charges` | `interest` di `ratios.debt_service` |
 | `purchases` | `purchases` di `ratios.working_capital`; `cost_of_sales` non è restituito (Decision 13): un conto economico per natura non lo contiene |
@@ -891,6 +975,11 @@ Le destinazioni fisse non sono valori predefiniti e non sono elencate.
 | Rivalutazione del TFR (interest cost) | nei costi per il personale (B9); con il TFR debt-like e il suo `interest_cost`, nel financing result | in B9, indicato quando il TFR è debt-like (P2) |
 | Leasing | come esposti; metodo finanziario tramite rettifica, senza imposte differite | come esposti (Decision 9) |
 | Imposte | voce 20 come fornita; nessun calcolo di IRES, IRAP, imposte differite o NOPAT | fisso |
+| Variazioni tra esercizi | importo dell'esercizio successivo − importo del precedente, come restituiti, con il segno dell'importo (positiva per un aumento; posizione finanziaria netta: maggiore indebitamento netto); una voce per coppia di esercizi consecutivi; lista vuota per un solo esercizio | fisso, indicato |
+| Variazione non calcolata | `null`, elencata con il motivo, gli input mancanti e i valori ammessi degli importi di cui ha bisogno | mai zero, mai derivata da altre variazioni |
+| Investimenti (capital expenditure) | non stimati dalle variazioni | fisso, indicato |
+| Fondi investiti e fonti tra esercizi | Δ total funds invested = Δ total sources, elencata come relazione; una differenza è un difetto | fisso, indicato |
+| Coppie diverse per forma, schema, override o rettifiche | calcolate dagli importi come restituiti; la differenza indicata per la coppia | fisso, indicato |
 
 ## Verifiche
 
@@ -923,7 +1012,9 @@ reddito operativo aziendale, risultato prima delle imposte e utile netto rispett
 derivazione secondo l'Appendice B.2, e value added e reddito operativo rispetto alla loro; il
 totale attivo del blocco degli importi correnti e non correnti rispetto a immobilizzazioni +
 attivo corrente, e le sue rimanenze rispetto a quelle dell'operating working capital, quando
-entrambi i lati sono forniti.
+entrambi i lati sono forniti. Tra esercizi consecutivi: la variazione di total funds invested è
+uguale alla variazione di total sources (`change_in_funds_invested_equals_change_in_sources`),
+verificata quando entrambe sono calcolate.
 
 I livelli del conto economico civilistico sono costruiti con le stesse voci dei suoi totali,
 quindi il risultato prima delle imposte è uguale ad A − B ± C ± D e l'utile netto alla voce 21,
@@ -951,7 +1042,7 @@ riserve (A.VI), in modo che i totali quadrino esattamente.
 | `FM-E001` | Entrambe le forme in una voce; un esercizio senza data quando ce n'è più di uno (`missing`); due esercizi con la stessa data (`conflict`); esercizi consecutivi, in ordine di data, non distanti un esercizio; una voce di rettifica la cui `date` non corrisponde a nessun esercizio (`enum`), senza `date` quando gli esercizi sono datati (`missing`), con una `date` quando l'unico esercizio non ne ha (`conflict`), o che ripete `kind`, `label` e `date` di un'altra (`duplicate`); un importo negativo dove lo schema non lo prevede (compresi un importo di un leasing e ogni importo del blocco degli importi correnti e non correnti); un override di un altro aggregato; `beyond_one_year` su una parte `quasi_equity` di una ripartizione; un'etichetta, un motivo o un `related_non_operating_asset` vuoti; una rettifica su un esercizio riclassificato; una rettifica `non_recurring` di D18 o D19; una rettifica `investing` di un aggregato diverso da A5 o B14; un `interest_cost` su un fondo debt-like diverso dal TFR; una rettifica `intercompany_financing` senza `counterparty` o `maturity` (`missing`); un importo negativo di una rettifica `non_recurring` di un aggregato diverso da C17-bis; una vista di `net_financial_position_views` sconosciuta (`enum`) o ripetuta (`duplicate`); una voce di `esma_placements` senza la vista ESMA (`requires`), i ratei per interessi collocati in K, o debiti verso soci per finanziamenti o finanziamenti infragruppo collocati `excluded` (`enum`), o imposte rateizzate entro l'esercizio successivo collocate in K (`conflict`); un elemento `null` di una lista; un campo o un valore sconosciuti |
 | `FM-E008` | Overflow aritmetico (input molto al di fuori di un intervallo realistico) |
 | `FM-E009` | Una data inesistente o fuori dall'intervallo 1900-2199 |
-| `FM-E012` | Difetto: total funds invested diverso dalle fonti di un esercizio civilistico con tutte le voci fornite; una riconciliazione con A − B, o della vista ESMA, che non quadra; il risultato riclassificato diverso da quello civilistico per una causa diversa dai leasing |
+| `FM-E012` | Difetto: total funds invested diverso dalle fonti di un esercizio civilistico con tutte le voci fornite; una riconciliazione con A − B, o della vista ESMA, che non quadra; il risultato riclassificato diverso da quello civilistico per una causa diversa dai leasing; la variazione di total funds invested diversa da quella di total sources in una coppia; un importo di un esercizio usato da una variazione `null` senza la sua voce in `diagnostics.not_computed` |
 | `FM-E026` | Una relazione del bilancio non quadra, compresi il totale attivo e le rimanenze di un blocco riclassificato degli importi correnti e non correnti; total funds invested di un esercizio civilistico diverso dalle fonti una volta contate le voci separate considerate pari a zero (indicate nel messaggio); una rettifica, o la rivalutazione del TFR, supera quanto resta nella sua voce di origine; B10 c, o in sua assenza B10 a e b, supera il gruppo B10 a-c a cui appartiene; la parte corrente di una passività per leasing supera la passività; una rettifica `intercompany_financing` supera quanto resta della sua voce, o una voce di debiti verso imprese del gruppo, o la loro somma, supera i debiti D; una parte non ricorrente di C17-bis ha segno opposto o dimensione maggiore di quanto resta di C17-bis, o supera quanto resta degli utili o delle perdite su cambi; utili su cambi − perdite su cambi diversi da C17-bis, o una parte derivata negativa; gli strumenti finanziari derivati attivi di copertura superano C.III, o una parte non operativa di C.III supera C.III al netto di essi |
 
 ## Limiti e note di prassi
@@ -992,11 +1083,18 @@ riserve (A.VI), in modo che i totali quadrino esattamente.
   economico, che restano non calcolati come per un C17-bis mancante (R28, R35).
 - **Leasing** sono rappresentati senza imposte differite (Decision 9): l'effetto fiscale della
   rappresentazione resta nella voce 20 come esposta.
+- **Variazioni tra esercizi: principi contabili e comparativi rideterminati.** Il motore non può
+  sapere con quali principi è stato prodotto un esercizio riclassificato, né se un esercizio
+  comparativo è stato rideterminato. Prende gli importi come forniti e li confronta come
+  restituiti: fornire gli esercizi sulla stessa base, per esempio la colonna comparativa del
+  bilancio successivo.
 
 ## Accuratezza
 
 Solo addizioni e sottrazioni di decimali, esatte; nessuna moltiplicazione, divisione o
-arrotondamento.
+arrotondamento. Una variazione tra esercizi la cui differenza supera l'intervallo dei decimali
+non è calcolata (`out_of_range`) e il resto del risultato è restituito; non è mai arrotondata
+né rifiutata.
 
 ## Verificato con
 
@@ -1036,6 +1134,23 @@ arrotondamento.
   differenze le regole cambiate dopo di essa (finanziamenti collocati in K per la parte oltre
   l'esercizio successivo, la collocazione dei finanziamenti infragruppo). Nessuna tabella ESMA
   pubblicata è stata ancora ricostruita.
+- Emendamento I (variazioni tra esercizi, versione 4): golden case di tre esercizi forniti in
+  ordine sparso, un esercizio senza data, due esercizi (l'impresa dell'AC27), il calcolo sui
+  dati disponibili, una classificazione mancante, un esercizio senza forma, la forma
+  riclassificata rispetto a quella civilistica, forme miste, schemi diversi e una rettifica in
+  un solo esercizio, i cui valori attesi sono differenze di valori attesi già verificati,
+  ricostruite a mano in SPEC-0005 e confermate dal riferimento esteso; un'impresa sintetica di
+  due esercizi sulla struttura dell'OIC 10, Appendice A, Schema 1
+  (`synthetic-oic10-two-years`), e un esercizio sintetico con entrambi i prospetti
+  (`synthetic-company-one-year`), ciascuno ricostruito a mano nel file. L'esempio svolto di un
+  manuale italiano (decisione I8) non è ancora ricostruito: nessun manuale è citato finché non
+  ne sono registrate edizione e pagina. Proprietà in Rust su chiamate casuali di due-quattro
+  esercizi: ogni variazione è l'importo successivo − il precedente, le variazioni sulle coppie
+  sommano all'ultimo importo − il primo, e le identità tra variazioni valgono dove i loro
+  termini sono calcolati. Un test di regressione trova ogni golden case del metodo esistente
+  prima della versione 4, e le 400 chiamate con seme fisso, invariati salvo le aggiunte della
+  versione 4. L'estensione del riferimento e il motore dell'emendamento I sono stati scritti
+  dallo stesso autore, quindi la verifica indipendente è l'audit numerico della pull request.
 - Proprietà in Rust: total funds invested è uguale alle fonti; il reddito operativo aziendale è
   uguale a reddito operativo + investing result; il risultato prima delle imposte ad A − B ± C ±
   D; l'utile netto alla voce 21; le riconciliazioni quadrano; la classificazione `operating` non
@@ -1046,4 +1161,4 @@ arrotondamento.
 
 ## Fonti
 
-Codice civile, art. 2424, 2425 e 2435-bis; IFRS 18; OIC 12; ESMA32-382-1138; Koller, Goedhart, Wessels, *Valuation*. L'elenco completo, con edizioni, sezioni e stato, è in [SPEC-0005](https://github.com/salvo8519/fairmark/blob/main/specs/0005-statements-reclassification/spec.md#sources); la fonte di ogni caso di riferimento (golden case) è in [`tests/golden/statements.reorganise/`](https://github.com/salvo8519/fairmark/tree/main/tests/golden/statements.reorganise).
+Codice civile, art. 2424, 2425 e 2435-bis; IFRS 18; OIC 10; OIC 12; ESMA32-382-1138; Koller, Goedhart, Wessels, *Valuation*. L'elenco completo, con edizioni, sezioni e stato, è in [SPEC-0005](https://github.com/salvo8519/fairmark/blob/main/specs/0005-statements-reclassification/spec.md#sources); la fonte di ogni caso di riferimento (golden case) è in [`tests/golden/statements.reorganise/`](https://github.com/salvo8519/fairmark/tree/main/tests/golden/statements.reorganise).

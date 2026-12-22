@@ -87,9 +87,11 @@ jobs:
         os: [windows-latest]
     steps: [{run: "true"}]
   templated:
-    name: Python ${{ matrix.python }} · macos-latest
-    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'release/')
-    runs-on: macos-latest
+    name: Python ${{ matrix.python }} · macos-15
+    if: >-
+      github.event_name == 'workflow_dispatch'
+      || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'release/'))
+    runs-on: macos-15
     strategy:
       matrix:
         python: ["3.12"]
@@ -137,3 +139,11 @@ def test_comparison_with_the_ruleset() -> None:
 
 def test_the_committed_list_matches_the_workflows() -> None:
     assert rc.check(rc.required(), rc.produced_on_pull_requests()) == []
+
+
+def test_macos_is_never_a_required_check() -> None:
+    """ADR 0021, amendment of 2026-12-22 (#518): the macOS jobs run only on release pull
+    requests and on demand, with templated names: no pull request reports them, so the ruleset
+    cannot require them and an ordinary pull request never waits for a macOS runner."""
+    assert not [n for n in rc.produced_on_pull_requests() if "macos" in n]
+    assert not [n for n in rc.required() if "macos" in n]

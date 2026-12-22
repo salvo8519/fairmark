@@ -351,6 +351,17 @@ pub enum Layout {
     MicroEntity,
 }
 
+impl Layout {
+    /// The value as written in the input and the result.
+    pub(crate) fn id(self) -> &'static str {
+        match self {
+            Self::Ordinary => "ordinary",
+            Self::Abridged => "abridged",
+            Self::MicroEntity => "micro_entity",
+        }
+    }
+}
+
 /// A year in the statutory form.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
@@ -1097,7 +1108,7 @@ pub struct Treatments {
 }
 
 /// One part of a split of financial fixed assets for one year.
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FinancialFixedAssetsPart {
     /// Destination of this part.
@@ -1111,7 +1122,7 @@ pub struct FinancialFixedAssetsPart {
 }
 
 /// One part of a split of shareholder loans for one year.
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ShareholderLoansPart {
     /// Destination of this part.
@@ -1129,7 +1140,7 @@ pub struct ShareholderLoansPart {
 }
 
 /// Another treatment of financial fixed assets for one year: one destination, or a split.
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum FinancialFixedAssetsOverride {
     /// One destination for the whole of B.III this year.
@@ -1139,7 +1150,7 @@ pub enum FinancialFixedAssetsOverride {
 }
 
 /// Another treatment of shareholder loans for one year: one destination, or a split.
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ShareholderLoansOverride {
     /// One destination for the whole of the loans this year.

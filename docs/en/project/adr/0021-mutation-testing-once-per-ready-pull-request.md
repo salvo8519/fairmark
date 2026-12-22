@@ -7,7 +7,9 @@ is fail-closed (D2). Amended 2026-12-20 in #505: the plan keeps a headroom for s
 decision approved in chat; see "Amendment of 2026-12-21" at the end): a pull request gate
 within 10 minutes; mutation testing of a pull request becomes advisory and is enforced by a
 nightly run on `main` and by the release gate. D1 and the blocking part of D2 are superseded by
-that amendment; the earlier text is kept as history.
+that amendment; the earlier text is kept as history. Amended 2026-12-22 (maintainer decision,
+issue #518; see "Amendment of 2026-12-22" at the end): the macOS tests run only for a release,
+no longer after every merge on `main`.
 
 ## Context
 
@@ -452,3 +454,62 @@ No principle changes. VI is unchanged: tests that kill mutants keep independent 
 IX: the meaning of the gate and the advisory status are written in the job, the documentation
 and this record.
 
+## Amendment of 2026-12-22: macOS tests run only for a release
+
+Maintainer decision of 2026-12-22, issue #518. It changes A1 and A4 for macOS only; Linux and
+Windows are unchanged.
+
+### Context
+
+After the amendment of 2026-12-21 the jobs *Python 3.12 · macos-latest* and
+*Python 3.15 · macos-latest* ran on every push to `main`. GitHub repeatedly cancelled them after
+15 minutes ("The job was not acquired by Runner of type hosted even after multiple attempts"):
+the hosted macOS arm64 runners had no free capacity. CI on `main` turned red, the failure issue
+reopened and the maintainer received notifications, although no test failed. The signal was
+the runner capacity of GitHub, not the state of the code.
+
+### B1. When macOS runs
+
+- The macOS jobs of `ci.yml` run on release pull requests (`release/*`) and when CI is run by
+  hand (Run workflow, `workflow_dispatch`, any branch: the full matrix), never on a push to
+  `main`. Their runner label is `macos-15`, the fixed image that `release.yml` uses, not the
+  moving `macos-latest`.
+- Prepare release runs the same job on the release commit before the readiness check: same
+  name, matrix and steps (a test checks that they are equal). The Python test steps are defined
+  once, in the composite action `.github/actions/python-tests`, which every Python job of
+  `ci.yml` and the macOS job of `prepare-release.yml` use after their checkout. A reusable
+  workflow was not used: the check names of its jobs carry the name of the calling job as a
+  prefix, and a calling job skipped by its condition creates no inner check, so the required
+  Windows checks of A1 could wait forever.
+- The macOS jobs are not required checks (their names are templated, A1), so an ordinary pull
+  request never waits for a macOS runner.
+
+### B2. The release gate
+
+Check (d) of A4 becomes: every Python test job of the matrix of `ci.yml` (Linux, Windows,
+macOS) succeeded in at least one run on the release commit, among the CI run of its push, a CI
+run started by hand, and the run of Prepare release. A job cancelled or failed in one run and
+successful in another counts as green; with no success, the conclusion of its newest run is
+reported. Runs of pull requests do not count: they test a merge commit. The job names are still
+read from `ci.yml`, so they cannot drift.
+
+### Consequences of this amendment
+
++ `main` turns red only for a failing check, not for a missing runner; the failure issue and
+  its notifications mean a defect again.
++ The release gate keeps macOS: no version is released without the macOS tests green on its
+  commit, and the release pull request runs them once more before the tag.
+− A defect that only macOS shows is found when a release is prepared, not after the merge that
+  introduced it. It is mitigated by the macOS run of Prepare release, by the release pull
+  request, and by the smoke tests of `release.yml`, which install the wheels on `macos-15`
+  (Apple silicon) and `macos-15-intel` and run every golden case. The maintainer can run CI by
+  hand on any branch to test macOS earlier.
+− Prepare release takes longer: its readiness check waits for the macOS jobs. When GitHub
+  cancels one for lack of a runner, the check fails and names it, and re-running the failed
+  jobs of that run repeats it.
+
+### Constitution check of this amendment
+
+No principle changes. I (deterministic on every platform) stays verified on macOS before each
+release. IX: when and where macOS runs is written in the workflows, the documentation and this
+record.
