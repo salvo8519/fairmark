@@ -290,37 +290,112 @@ def test_no_core_change_since_the_tag_needs_no_nightly_run() -> None:
 
 # ---- the full OS matrix on the release commit
 
-CI_RUNS = "repos/o/r/actions/runs?head_sha=c9&event=push&per_page=100"
+CI_RUNS = "repos/o/r/actions/runs?head_sha=c9&per_page=100"
 
 
 def ci_jobs(run_id: int) -> str:
     return f"repos/o/r/actions/runs/{run_id}/jobs?per_page=100&page=1"
 
 
+def matrix_run(run_id: int, name: str = "CI", event: str = "push") -> dict[str, object]:
+    return {"id": run_id, "name": name, "event": event, "conclusion": "success"}
+
+
 def test_the_release_commit_needs_the_full_os_matrix_green() -> None:
     names = release.python_matrix_jobs()
-    assert "Python 3.12 · windows-latest" in names and "Python 3.15 · macos-latest" in names
+    assert "Python 3.12 · windows-latest" in names and "Python 3.15 · macos-15" in names
     jobs = [{"name": n, "conclusion": "success"} for n in names]
-    ok = RecordedApi(
-        {
-            CI_RUNS: {"workflow_runs": [{"id": 7, "name": "CI", "conclusion": "success"}]},
-            ci_jobs(7): {"jobs": jobs},
-        }
-    )
+    ok = RecordedApi({CI_RUNS: {"workflow_runs": [matrix_run(7)]}, ci_jobs(7): {"jobs": jobs}})
     assert release.os_matrix_gaps(ok, "o/r", "c9") == []
     jobs[0] = {"name": names[0], "conclusion": "skipped"}
     missing = RecordedApi(
-        {
-            CI_RUNS: {"workflow_runs": [{"id": 7, "name": "CI", "conclusion": "success"}]},
-            ci_jobs(7): {"jobs": jobs[:-1]},
-        }
+        {CI_RUNS: {"workflow_runs": [matrix_run(7)]}, ci_jobs(7): {"jobs": jobs[:-1]}}
     )
     assert release.os_matrix_gaps(missing, "o/r", "c9") == [
         f"{names[0]}: skipped",
         f"{names[-1]}: not run",
     ]
     none = RecordedApi({CI_RUNS: {"workflow_runs": []}})
-    assert release.os_matrix_gaps(none, "o/r", "c9") == ["no CI run of a push on c9"]
+    assert release.os_matrix_gaps(none, "o/r", "c9") == ["no run of CI or Prepare release on c9"]
+
+
+def test_macos_counts_from_prepare_release_or_a_manual_ci_run() -> None:
+    """ADR 0021, amendment of 2026-12-22 (#518): the push run of main has no macOS job; the
+    macOS jobs succeed in Prepare release, or in CI run by hand, on the same commit."""
+    names = release.python_matrix_jobs()
+    macos = [n for n in names if "macos" in n]
+    others = [n for n in names if n not in macos]
+    assert macos and others
+    push = [{"name": n, "conclusion": "success"} for n in others]
+    green = [{"name": n, "conclusion": "success"} for n in macos]
+    for source in (
+        matrix_run(8, "Prepare release", "workflow_dispatch"),
+        matrix_run(8, event="workflow_dispatch"),
+    ):
+        api = RecordedApi(
+            {
+                CI_RUNS: {"workflow_runs": [source, matrix_run(7)]},  # newest first
+                ci_jobs(8): {"jobs": green},
+                ci_jobs(7): {"jobs": push},
+            }
+        )
+        assert release.os_matrix_gaps(api, "o/r", "c9") == [], source
+    # Without the macOS run, each macOS job is reported as not run.
+    only_push = RecordedApi(
+        {CI_RUNS: {"workflow_runs": [matrix_run(7)]}, ci_jobs(7): {"jobs": push}}
+    )
+    assert release.os_matrix_gaps(only_push, "o/r", "c9") == [f"{n}: not run" for n in macos]
+
+
+def test_a_job_is_green_when_it_succeeded_in_any_counted_run() -> None:
+    names = release.python_matrix_jobs()
+    target = names[-1]
+    green = [{"name": n, "conclusion": "success"} for n in names]
+    cancelled = [{"name": target, "conclusion": "cancelled"}]
+    # A newer cancelled attempt does not hide an older success, and the reverse.
+    for newest, older in ((cancelled, green), (green, cancelled)):
+        api = RecordedApi(
+            {
+                CI_RUNS: {
+                    "workflow_runs": [matrix_run(9, event="workflow_dispatch"), matrix_run(7)]
+                },
+                ci_jobs(9): {"jobs": newest},
+                ci_jobs(7): {"jobs": older},
+            }
+        )
+        assert release.os_matrix_gaps(api, "o/r", "c9") == []
+    # With no success anywhere, the conclusion of the newest run is reported.
+    failing = RecordedApi(
+        {
+            CI_RUNS: {"workflow_runs": [matrix_run(9, event="workflow_dispatch"), matrix_run(7)]},
+            ci_jobs(9): {"jobs": cancelled},
+            ci_jobs(7): {"jobs": [{"name": target, "conclusion": "failure"}, *green[:-1]]},
+        }
+    )
+    assert release.os_matrix_gaps(failing, "o/r", "c9") == [f"{target}: cancelled"]
+    unfinished = RecordedApi(
+        {
+            CI_RUNS: {"workflow_runs": [matrix_run(7)]},
+            ci_jobs(7): {"jobs": [{"name": target, "conclusion": None}, *green[:-1]]},
+        }
+    )
+    assert release.os_matrix_gaps(unfinished, "o/r", "c9") == [f"{target}: not finished"]
+
+
+def test_pull_request_and_other_runs_do_not_count() -> None:
+    """A pull request run tests a merge commit, and other workflows have no Python matrix: their
+    jobs never count, even under a matching name."""
+    names = release.python_matrix_jobs()
+    green = [{"name": n, "conclusion": "success"} for n in names]
+    for run in (
+        matrix_run(7, event="pull_request"),
+        matrix_run(7, "Prepare release", "push"),
+        matrix_run(7, "Release", "workflow_dispatch"),
+    ):
+        api = RecordedApi({CI_RUNS: {"workflow_runs": [run]}, ci_jobs(7): {"jobs": green}})
+        assert release.os_matrix_gaps(api, "o/r", "c9") == [
+            "no run of CI or Prepare release on c9"
+        ], run
 
 
 # ---- weekly slices
@@ -623,3 +698,50 @@ def test_the_release_pull_request_comes_from_the_branch_the_os_matrix_runs_on() 
     condition = f"startsWith(github.head_ref, '{prefix}')"
     for job_id in ("python-windows-312", "python-windows-315", "python-macos"):
         assert condition in ci["jobs"][job_id]["if"], job_id
+
+
+def workflow(name: str) -> dict[str, Any]:
+    import yaml
+
+    data: dict[str, Any] = yaml.safe_load(
+        (ROOT / ".github/workflows" / name).read_text(encoding="utf-8")
+    )
+    return data
+
+
+def test_macos_runs_at_release_and_on_demand_never_on_pushes() -> None:
+    """ADR 0021, amendment of 2026-12-22 (#518): macOS runs on the release pull request, in CI
+    run by hand and in Prepare release, on the pinned macos-15 image; never on pushes to main,
+    where missing runner capacity turned main red with no failing test."""
+    ci = workflow("ci.yml")
+    assert "workflow_dispatch" in ci[True]  # PyYAML reads the key `on` as True
+    job = ci["jobs"]["python-macos"]
+    condition = " ".join(job["if"].split())
+    assert condition == (
+        "github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && "
+        f"startsWith(github.head_ref, '{release.RELEASE_BRANCH_PREFIX}'))"
+    )
+    assert job["strategy"]["matrix"]["os"] == ["macos-15"]
+    # The Windows jobs run on pushes to main as before, and by hand.
+    for job_id in ("python-windows-312", "python-windows-315"):
+        assert ci["jobs"][job_id]["if"].startswith("github.event_name != 'pull_request' ||")
+
+
+def test_prepare_release_runs_the_macos_job_of_ci_before_the_readiness_check() -> None:
+    """The macOS job of Prepare release is the job of CI: same name, matrix and steps, so the
+    readiness check finds it under the names it reads from ci.yml, and the steps are the one
+    definition in .github/actions/python-tests."""
+    ci = workflow("ci.yml")["jobs"]["python-macos"]
+    prepare = workflow("prepare-release.yml")["jobs"]
+    job = prepare["python-macos"]
+    for key in ("name", "runs-on", "strategy", "steps"):
+        assert job[key] == ci[key], key
+    assert job["if"] == "github.ref == 'refs/heads/main'"
+    assert job["permissions"] == {"contents": "read"} and "environment" not in job
+    assert "python-macos" in prepare["prepare"]["needs"]
+    uses = [step.get("uses", "") for step in job["steps"]]
+    assert "./.github/actions/python-tests" in uses
+    # Every Python job of CI uses the same steps.
+    for job_id, other in workflow("ci.yml")["jobs"].items():
+        if job_id.startswith("python"):
+            assert other["steps"] == ci["steps"], job_id

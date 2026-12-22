@@ -39,8 +39,9 @@ updates:
     ignore:
       - dependency-name: python
         update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
+  # "/" finds the workflows; the local composite actions are listed by their own directory.
   - package-ecosystem: github-actions
-    directory: "/"
+    directories: ["/", "/.github/actions/*"]
     labels: [dependencies, github_actions, "area:infra"]
     schedule: { interval: weekly }
     commit-message: { prefix: "ci", include: scope }

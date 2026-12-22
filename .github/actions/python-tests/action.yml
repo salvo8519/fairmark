@@ -1,0 +1,41 @@
+name: Python tests
+description: >-
+  Build the extension and run the Python test suite (golden cases, oracles, documentation
+  snippets) with one Python version, then upload the JUnit file. The one definition of the
+  Python test steps: the Python jobs of ci.yml and the macOS job of prepare-release.yml use it
+  after their checkout (issue #518).
+
+inputs:
+  python-version:
+    description: Python version to test, for example "3.12".
+    required: true
+  junit-artifact:
+    description: Name of the artifact that holds the JUnit file, junit-<os>-<python>.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      with:
+        toolchain: stable
+    - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        python-version: ${{ inputs.python-version }}
+        enable-cache: true
+    - run: uv sync --locked --all-extras --group oracles
+      shell: bash
+    - run: uv run pytest --junitxml=junit/pytest.xml
+      shell: bash
+      env:
+        # The oracle tests fail instead of skipping when an oracle cannot be imported.
+        FAIRMARK_REQUIRE_ORACLES: "1"
+    # Per-test outcomes, aggregated across runs by test-health.yml (#320).
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      if: ${{ !cancelled() }}
+      with:
+        name: ${{ inputs.junit-artifact }}
+        path: junit/pytest.xml
+        retention-days: 30
+        if-no-files-found: ignore

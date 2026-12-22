@@ -141,13 +141,20 @@ A method may be available only when all of the following hold:
   earlier, its `added_in` is set to the version that ships it;
 - `main` is green, no open pull request carries `numerical-change`, and the roadmap agrees with
   GitHub;
-- the full OS matrix of CI is green on the release commit: the Python tests on Linux, Windows
-  and macOS of the CI run of the push of that commit (the job names are read from `ci.yml`).
-  Ordinary pull requests run the Python tests on Linux only (ADR 0021, amendment of
-  2026-12-21); Windows and macOS run after every merge on `main` and on the release pull
-  request. Prepare release opens that pull request from `release/v<version>`, the branch prefix
-  on which the Windows and macOS jobs run (`RELEASE_BRANCH_PREFIX` of `scripts/release.py`; a
-  test checks that the workflow and the job conditions agree);
+- the full OS matrix of CI is green on the release commit: every Python test job on Linux,
+  Windows and macOS (the job names are read from `ci.yml`) succeeded in a run on that commit.
+  Linux and Windows come from the CI run of its push; macOS comes from the run of Prepare
+  release, which tests the commit on `macos-15` before this check, or from a CI run started by
+  hand (Run workflow) on that commit. Runs of pull requests do not count: they test a merge
+  commit. When GitHub cancels a macOS job of Prepare release for lack of a runner, the check
+  fails and names it: re-run the failed jobs of that run, which repeats the check. Ordinary pull requests run the Python tests on Linux only (ADR 0021, amendment of
+  2026-12-21); Windows runs after every merge on `main` and on the release pull request; macOS
+  runs on the release pull request, in Prepare release and on demand, never after a merge
+  (amendment of 2026-12-22: GitHub often had no macOS runner free and cancelled the job, which
+  turned `main` red with no failing test). Prepare release opens the release pull request from
+  `release/v<version>`, the branch prefix on which the Windows and macOS jobs run
+  (`RELEASE_BRANCH_PREFIX` of `scripts/release.py`; a test checks that the workflow and the job
+  conditions agree);
 - mutation testing since the last tag is clean (ADR 0021 and its amendment of 2026-12-21).
   Mutation testing of a pull request is advisory; the release gate is blocking:
   - every nightly run of `main` since the last tag succeeded, or a later clean run covers it (a
@@ -211,7 +218,9 @@ the first release after 0.1.0-alpha.1; earlier versions are described in English
    The release pull request also runs the Windows and macOS tests (ordinary pull requests run
    Linux only); the maintainer merges it only when they are green. The Windows jobs are required
    checks, skipped as successful on ordinary pull requests and blocking on the release pull
-   request.
+   request. The macOS jobs are not required checks (their names come from the matrix): check
+   them in the pull request before merging. When GitHub has no macOS runner free and cancels
+   them, re-run the failed jobs; a defect, not a missing runner, is fixed before the release.
 3. The maintainer merges it and creates the tag `vX.Y.Z` on the merge commit, with the
    maintainer's own credentials. Agents and workflows never create, move or delete a release
    tag, and never merge the release pull request.

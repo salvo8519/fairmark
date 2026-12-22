@@ -6,14 +6,18 @@ on:
   pull_request:
     # ready_for_review: marking a draft ready starts the mutation run (ADR 0021).
     types: [opened, synchronize, reopened, ready_for_review]
+  # Run workflow: the full OS matrix (Linux, Windows, macOS) on any branch, by hand (#518). A
+  # successful run on a commit counts for `release.py ready` like the run of its push.
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 # One run per pull request: a newer push, or marking the pull request ready, cancels the older
-# run, the mutation shards included.
+# run, the mutation shards included. A run started by hand has a group of its own, so it never
+# replaces a waiting run of a push on the same branch.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -118,36 +122,23 @@ jobs:
       fail-fast: false
       matrix:
         # Linux only on every pull request: the gate stays under 10 minutes (ADR 0021, amendment
-        # of 2026-12-21). Windows and macOS run in the jobs below, on pushes to main and on
-        # release pull requests; `release.py ready` requires them green on the release commit.
+        # of 2026-12-21). Windows runs in the jobs below on pushes to main and on release pull
+        # requests, macOS on release pull requests only (amendment of 2026-12-22); both run on
+        # demand. `release.py ready` requires them green on the release commit.
         os: [ubuntu-latest]
         # The supported floor and the newest stable Python (docs/en/project/dependencies.md).
         python: ["3.12", "3.15"]
+    # The test steps are defined once, in .github/actions/python-tests; the macOS job of
+    # prepare-release.yml uses the same two steps (a test checks that they are equal).
     steps: &python-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
-        with:
-          toolchain: stable
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      # The pinned actionlint (1.7.12) rejects the self-repository form $/ that zizmor suggests.
+      - uses: ./.github/actions/python-tests  # zizmor: ignore[self-repository]
         with:
           python-version: ${{ matrix.python }}
-          enable-cache: true
-      - run: uv sync --locked --all-extras --group oracles
-      - run: uv run pytest --junitxml=junit/pytest.xml
-        env:
-          # The oracle tests fail instead of skipping when an oracle cannot be imported.
-          FAIRMARK_REQUIRE_ORACLES: "1"
-      # Per-test outcomes, aggregated across runs by test-health.yml (#320).
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: ${{ !cancelled() }}
-        with:
-          name: junit-${{ matrix.os }}-${{ matrix.python }}
-          path: junit/pytest.xml
-          retention-days: 30
-          if-no-files-found: ignore
+          junit-artifact: junit-${{ matrix.os }}-${{ matrix.python }}
 
   # Windows: one job per Python version with a static name. The ruleset requires these names;
   # on an ordinary pull request the job is skipped by its condition, which GitHub reports as
@@ -174,15 +165,20 @@ jobs:
 
   python-macos:
     name: Python ${{ matrix.python }} · ${{ matrix.os }}
-    # After every merge on main, and on the release pull request: never required on ordinary
-    # pull requests. A failure on main opens the failure issue and keeps `release.py ready` red,
-    # so no version is released without macOS tests (docs/en/project/releases.md).
-    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'release/')
+    # On the release pull request and on demand (Run workflow), never on pushes to main: GitHub
+    # often has no macOS runner free and cancelled the job after 15 minutes, which turned main
+    # red with no failing test (ADR 0021, amendment of 2026-12-22, #518). Prepare release runs
+    # the same job on the release commit before `release.py ready`, which requires it green
+    # there (docs/en/project/releases.md). Not a required check: its name is templated.
+    # macos-15 as in release.yml: a fixed image, not the moving macos-latest label.
+    if: >-
+      github.event_name == 'workflow_dispatch'
+      || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'release/'))
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest]
+        os: [macos-15]
         python: ["3.12", "3.15"]
     steps: *python-steps
 
@@ -196,8 +192,9 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.7"
-      # Security audit of the workflows: injections, permissions, credentials, pins.
-      - run: uvx zizmor@1.32.0 --offline --min-severity low .github/workflows
+      # Security audit of the workflows and the local actions: injections, permissions,
+      # credentials, pins.
+      - run: uvx zizmor@1.32.0 --offline --min-severity low .github/workflows .github/actions
       # Workflow syntax, runner labels and shell scripts (shellcheck is on the runner).
       - run: uvx --from actionlint-py@1.7.12.25 actionlint
       - run: python3 scripts/pin_actions.py --check
@@ -285,7 +282,7 @@ jobs:
   mcp-protocol:
     name: MCP · protocol check with the Inspector
     # Protocol behaviour does not depend on the operating system: the engine is tested on
-    # Linux, macOS and Windows by the python job; this job speaks the protocol on Linux only.
+    # Linux, macOS and Windows by the Python jobs; this job speaks the protocol on Linux only.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

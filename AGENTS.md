@@ -228,8 +228,10 @@ follows risk. Classify every pull request before work starts and state the tier 
 Every pull request gets its automatic gate in under 10 minutes; the heavy checks run after
 merge and before a release (ADR 0021, amendment of 2026-12-21). On a ready pull request that
 changes `crates/fairmark-core/src`, the mutation run of its changed lines is advisory: merging
-does not wait for it. The nightly run on `main` and `release.py ready` enforce mutation testing,
-and the Python tests on Windows and macOS run after merge and on the release pull request.
+does not wait for it. The nightly run on `main` and `release.py ready` enforce mutation testing.
+The Python tests on Windows run after merge and on the release pull request; those on macOS run
+on the release pull request and on the release commit in Prepare release, never after merge
+(amendment of 2026-12-22).
 
 - **One review round.** Every finding is fixed; the orchestrator checks each fix against the
   list of findings. A second review pass is run only when the first found a blocking defect in

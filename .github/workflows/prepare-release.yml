@@ -66,10 +66,37 @@ jobs:
       base-ref: ${{ needs.final-mutation-base.outputs.base }}
       head-ref: ${{ needs.final-mutation-base.outputs.head }}
 
+  # The macOS tests on the release commit (ADR 0021, amendment of 2026-12-22, #518). CI no
+  # longer runs them on pushes to main, so they run here, before the readiness check, which
+  # requires them green on this commit. Name, matrix and steps are those of the job python-macos
+  # of ci.yml (a test checks it), so the readiness check finds them by the names it reads there.
+  # No environment, no write permission and no secret: it runs the project's tests only.
+  python-macos:
+    name: Python ${{ matrix.python }} · ${{ matrix.os }}
+    if: github.ref == 'refs/heads/main'
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15]
+        python: ["3.12", "3.15"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # The pinned actionlint (1.7.12) rejects the self-repository form $/ that zizmor suggests.
+      - uses: ./.github/actions/python-tests  # zizmor: ignore[self-repository]
+        with:
+          python-version: ${{ matrix.python }}
+          junit-artifact: junit-${{ matrix.os }}-${{ matrix.python }}
+
   prepare:
     name: Readiness check and release pull request
-    needs: [final-mutation-base, final-mutation]
-    # Runs after the final mutation run whatever its result: release.py ready reports it.
+    needs: [final-mutation-base, final-mutation, python-macos]
+    # Runs after the final mutation run and the macOS tests whatever their result: release.py
+    # ready reports them.
     if: "!cancelled() && github.ref == 'refs/heads/main' && needs.final-mutation-base.result == 'success'"
     runs-on: ubuntu-latest
     # The App key is a secret of this environment, limited to deployments from main.

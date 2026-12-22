@@ -77,3 +77,11 @@ def test_check_lists_unpinned_actions(monkeypatch: pytest.MonkeyPatch, tmp_path:
 
 def test_every_workflow_of_the_repository_is_pinned() -> None:
     assert pin_actions.unpinned() == []
+
+
+def test_local_composite_actions_are_checked_too() -> None:
+    """The Python test steps live in a local composite action (#518): its actions are pinned
+    like those of the workflows."""
+    names = {p.relative_to(pin_actions.ROOT).as_posix() for p in pin_actions.WORKFLOWS}
+    assert ".github/actions/python-tests/action.yml" in names
+    assert ".github/workflows/ci.yml" in names
