@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: b000f70e24f9
+source_hash: e4abbedb52a6
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -421,32 +421,48 @@ predefinito, e come è riportato, non cambia.
 
 La versione 4 segue la 0.1.0-alpha.2 e non è ancora rilasciata (`introduced_in` `unreleased`
 nella cronologia degli schemi). Aggiunge le variazioni esatte tra esercizi consecutivi
-(SPEC-0005, emendamento I). Non è una modifica incompatibile; la versione è aperta perché un
-client veda un solo passaggio di versione per questa aggiunta e per la modifica successiva del
-metodo.
+(SPEC-0005, emendamento I) e calcola le parti di un importo fornito pari a zero senza la sua
+ripartizione per scadenza (emendamento J, issue #503). Nessun campo di input o di output diventa
+incompatibile; l'emendamento J è una modifica numerica rispetto alla versione 3 per gli input a
+cui si applica, portata da questa versione non rilasciata (nessuna versione 5).
 
-- **Input: invariato.** `schemas/statements.reorganise/v4.json` ha il contenuto di `v3.json`;
-  nessun campo, tipo, vincolo, enumerazione o valore predefinito cambia.
+- **Input: invariato.** `schemas/statements.reorganise/v4.json` ha il contenuto di `v3.json`
+  salvo le descrizioni: i nove campi `beyond_one_year`, `financial_debt` e `shareholder_loans`
+  dicono che la parte oltre l'esercizio non è necessaria quando l'importo è zero. Nessun campo,
+  tipo, vincolo, enumerazione o valore predefinito cambia.
 - **Output: aggiuntivo.** Un nuovo campo, `value.changes`, sempre presente: una lista con una
   voce per ogni coppia di esercizi consecutivi in ordine cronologico, vuota per un solo
   esercizio. Ogni voce ha `from_date`, `to_date`, `from_label`, `to_label` e undici variazioni
   in unità di valuta, ciascuna pari all'importo dell'esercizio successivo − l'importo del
   precedente, `null` se non calcolata (si veda
   [Variazioni tra esercizi](../methods/statements-reorganise.md#variazioni-tra-esercizi)). Nulla
-  è rimosso, rinominato, ritipizzato o reso nullable.
-- **Valori: invariati.** Per ogni input valido nella versione 3, `value.years`,
-  `value.amounts_unit`, `meta.defaults_applied`, e le verifiche e gli output non calcolati di
-  ogni esercizio sono quelli della versione 3.
+  è rimosso, rinominato, ritipizzato o reso nullable. Le descrizioni di `current` e
+  `non_current` della posizione finanziaria netta e delle sue componenti dicono "null quando la
+  ripartizione per scadenza non è fornita e l'importo non è zero".
+- **Valori: invariati, con un'eccezione.** Per ogni input valido nella versione 3,
+  `value.years`, `value.amounts_unit`, `meta.defaults_applied`, e le verifiche e gli output non
+  calcolati di ogni esercizio sono quelli della versione 3, salvo dove un importo è fornito pari
+  a zero senza il suo `beyond_one_year` (emendamento J): debiti finanziari, debiti verso soci per
+  finanziamenti classificati `financial_debt` o una parte `financial_debt` della loro
+  ripartizione, C.II o D. La versione 3 lasciava `null` gli output che ne leggono le parti e li
+  elencava in `diagnostics.not_computed`; la versione 4 li calcola con entrambe le parti pari a
+  zero e toglie quelle voci. Per B, C, D dell'attivo ed E del passivo forniti pari a zero nessun
+  valore cambia. `meta.defaults_applied` e le verifiche non cambiano.
 - **Cos'altro vede un client.** `meta.method_version` è `"4"`. Con due o più esercizi,
   `diagnostics.checks` riceve una voce per coppia
   (`change_in_funds_invested_equals_change_in_sources` a `/value/changes/<p>`), prima delle
   verifiche degli esercizi (ordine di pointer), e `diagnostics.not_computed` riceve una voce per ogni variazione
   non calcolata, a `/value/changes/<p>/<field>`; un client che conta queste liste le conta di
   nuovo. `explain` riceve un passo per ogni variazione calcolata e le convenzioni delle
-  variazioni (con un solo esercizio, una riga che indica che `changes` è vuota).
+  variazioni (con un solo esercizio, una riga che indica che `changes` è vuota). Per ogni nodo
+  fornito pari a zero senza la parte oltre l'esercizio, una convenzione per esercizio indica che
+  entrambe le parti sono zero; per B, C, D dell'attivo ed E del passivo sostituisce la riga che
+  leggeva l'importo come non corrente o corrente.
 - **Snapshot.** `v3.json` e `v3.output.json` non sono modificati; la cronologia degli schemi
   registra la versione 4 come `unreleased`.
 
 Cosa cambiare: nulla, salvo che un client conti le voci di `diagnostics.checks` o di
-`diagnostics.not_computed` di una chiamata con due o più esercizi, o confronti `explain` riga per
-riga. Un client che calcolava le variazioni da `value.years` può leggere `value.changes`.
+`diagnostics.not_computed` di una chiamata con due o più esercizi o di una chiamata con un importo
+pari a zero senza la sua ripartizione, o confronti `explain` riga per riga. Un client che chiedeva
+all'utente la parte oltre l'esercizio di un finanziamento o di un debito pari a zero non ha più
+bisogno di farlo. Un client che calcolava le variazioni da `value.years` può leggere `value.changes`.
