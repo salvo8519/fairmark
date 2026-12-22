@@ -670,17 +670,31 @@ fn d27_loans_an_amount_beyond_the_range_names_the_principal() {
     }
 }
 
-/// Decision D27 (2), from the scan: a rounded regular amount moves the balance by its
-/// rounding error, compounded over the periods; beyond the range the report names the
-/// rounding first.
+/// Decision D27 (2): a rounded regular amount moves the balance by its rounding error,
+/// compounded over the periods; beyond the range the report names the rounding first.
+///
+/// From version 4 (SPEC-0009 R32) a rounding that lets the balance grow, the case of the scan
+/// (50,000 over 10,000 semi-annual instalments rounded to the cent), is refused with `FM-E023`
+/// before any amount leaves the range (`loans_rounding.rs`). The case here was found by
+/// bisection on the principal: at 0.01% a period over 10,000 periods, the largest principal
+/// whose unrounded schedule fits; the instalment rounded to the unit, half to even, lowers it by
+/// a fraction of a unit, the balances stay higher by up to 10,000 such fractions, and the total
+/// of the instalments leaves the range.
+///
+/// Found with the release binary (`cargo build --release -p fairmark-cli`) by bisection on the
+/// principal P between 10^20 and 2^96 − 1 of
+/// `echo '{"principal": "<P>", "periodic_rate": "0.0001", "number_of_instalments": 10000,
+/// "timing": "ordinary", "amortisation_type": "french"}' | target/release/fairmark run
+/// loans.amortisation_schedule --value-only`, keeping the largest P whose exit status is 0, then
+/// the same input with `"rounding": {"decimal_places": 0, "mode": "half_even"}` gives `FM-E008`.
 #[test]
 fn d27_loans_a_rounded_schedule_beyond_the_range_names_the_rounding() {
-    let input = json!({
-        "principal": "50000", "rate": "0.05", "compounding": "quarterly",
-        "payment_frequency": "semi_annual", "number_of_instalments": 10000,
-        "timing": "ordinary", "amortisation_type": "french",
-        "rounding": {"decimal_places": 2, "mode": "half_up"}
+    let mut input = json!({
+        "principal": "50080293103587675113970109883", "periodic_rate": "0.0001",
+        "number_of_instalments": 10000, "timing": "ordinary", "amortisation_type": "french"
     });
+    assert!(run("loans.amortisation_schedule", &input.to_string()).is_ok());
+    input["rounding"] = json!({"decimal_places": 0, "mode": "half_even"});
     let r = report("loans.amortisation_schedule", &input);
     assert_range_report(
         "loans.amortisation_schedule",
@@ -688,9 +702,7 @@ fn d27_loans_a_rounded_schedule_beyond_the_range_names_the_rounding() {
         &[
             "/rounding",
             "/principal",
-            "/rate",
-            "/compounding",
-            "/payment_frequency",
+            "/periodic_rate",
             "/number_of_instalments",
         ],
         RESULT_BEYOND_RANGE,

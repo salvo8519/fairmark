@@ -1,0 +1,25 @@
+method: loans.amortisation_schedule
+description: "Bullet, interest exactly 5.005 a period, rounded half_up (AC18)"
+source: >
+  SPEC-0009 Amendment A AC18: 1,001 x 0.005 = 5.005 exactly, a tie at the cent decided by
+  the mode (half_up).
+  Independent exact reference, scripts/reference_loans.py, function schedule_every_amount
+  (Python fractions.Fraction, written from SPEC-0009 Amendment A R24 to R27 without reading
+  the Rust code; reference and engine change by the same author, so the independent check of
+  these values is the numerical audit of the pull request). Every value is a whole multiple of
+  0.01: compared exactly, tolerance 0.
+input: { principal: "1001", periodic_rate: "0.005", number_of_instalments: 2, timing: "ordinary", amortisation_type: "bullet", rounding: { decimal_places: 2, mode: "half_up", applies_to: "every_amount" } }
+expect:
+  /rows/0/instalment: "5.01"
+  /rows/0/interest_portion: "5.01"
+  /rows/0/principal_portion: "0"
+  /rows/0/outstanding_balance: "1001"
+  /rows/1/instalment: "1006.01"
+  /rows/1/interest_portion: "5.01"
+  /rows/1/principal_portion: "1001"
+  /rows/1/outstanding_balance: "0"
+  /totals/instalments: "1011.02"
+  /totals/interest: "10.02"
+  /totals/principal: "1001"
+  final_adjustment: "0"
+tolerance: "0"

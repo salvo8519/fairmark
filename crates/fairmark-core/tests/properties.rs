@@ -1873,7 +1873,7 @@ fn within_ac14(value: i128, principal: i128) -> bool {
 #[test]
 fn schedule_principal_portions_sum_to_the_principal() {
     use fairmark_core::loans::{
-        AmortisationScheduleInput, AmortisationType, Rounding, RoundingMode,
+        AmortisationScheduleInput, AmortisationType, RoundingMode, ScheduleRounding,
     };
     let kind = prop_oneof![
         Just(AmortisationType::French),
@@ -1883,7 +1883,11 @@ fn schedule_principal_portions_sum_to_the_principal() {
     let rounding = prop_oneof![
         2 => Just(None),
         1 => (0u32..=6, prop_oneof![Just(RoundingMode::HalfUp), Just(RoundingMode::HalfEven)])
-            .prop_map(|(decimal_places, mode)| Some(Rounding { decimal_places, mode: Some(mode) })),
+            .prop_map(|(decimal_places, mode)| Some(ScheduleRounding {
+                decimal_places,
+                mode: Some(mode),
+                applies_to: None,
+            })),
     ];
     let strategy = (
         kind,

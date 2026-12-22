@@ -1,0 +1,27 @@
+method: loans.amortisation_schedule
+description: "Bullet, 121.20 x 0.05 / 12 = 0.505 exactly, rounded half_up (AC20)"
+source: >
+  SPEC-0009 Amendment A AC20 and R27: in form (a) with compounding equal to the payment
+  frequency the interest is the exact product of the balance and 0.05 / 12, 0.505, a tie
+  decided by the mode (half_up); a periodic rate held as a 28-place decimal
+  (0.0041666...667) would give 0.5050...004 and 0.51 under half_even.
+  Independent exact reference, scripts/reference_loans.py, function schedule_every_amount
+  (Python fractions.Fraction, written from SPEC-0009 Amendment A R24 to R27 without reading
+  the Rust code; reference and engine change by the same author, so the independent check of
+  these values is the numerical audit of the pull request). Every value is a whole multiple of
+  0.01: compared exactly, tolerance 0.
+input: { principal: "121.20", rate: "0.05", compounding: "monthly", payment_frequency: "monthly", number_of_instalments: 2, timing: "ordinary", amortisation_type: "bullet", rounding: { decimal_places: 2, mode: "half_up", applies_to: "every_amount" } }
+expect:
+  /rows/0/instalment: "0.51"
+  /rows/0/interest_portion: "0.51"
+  /rows/0/principal_portion: "0"
+  /rows/0/outstanding_balance: "121.2"
+  /rows/1/instalment: "121.71"
+  /rows/1/interest_portion: "0.51"
+  /rows/1/principal_portion: "121.2"
+  /rows/1/outstanding_balance: "0"
+  /totals/instalments: "122.22"
+  /totals/interest: "1.02"
+  /totals/principal: "121.2"
+  final_adjustment: "0"
+tolerance: "0"

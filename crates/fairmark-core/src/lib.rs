@@ -45,6 +45,7 @@ pub mod ratios;
 pub(crate) mod present_value;
 mod reading;
 pub mod registry;
+pub(crate) mod rounding;
 mod schema;
 pub mod series;
 pub mod solver;

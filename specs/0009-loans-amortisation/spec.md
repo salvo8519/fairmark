@@ -155,7 +155,18 @@ able to state which one applies and see it in the audit trail.
   portion; in a fixed amortisation schedule the instalment is the rounded principal portion
   plus the interest portion. A bullet schedule has no constant amount to round other than
   its interest, which is not rounded, so rounding does not change it. The outstanding balance
-  follows from the principal portions.
+  follows from the principal portions. Decision of 2026-12-22 (numerical audit of #516, F5):
+  the rounded amount is its exact value rounded once, never a 28-digit decimal rounded again
+  (1.0099999999999999999999999999 / 2 = 0.50499999999999999999999999995 rounds to 0.50, its
+  decimal 0.5050000000000000000000000000 to 0.51). Decision of 2026-12-22 (F8): the level
+  instalment of R6 is one exact rational, (P (1 + i)^n − B) i / ((1 + i)^n − 1), divided by
+  (1 + i) when due, (P − B) / n at a rate of zero, computed with exact powers and rounded once
+  to a decimal and, with rounding, once to the decimal places chosen; the principal portion of
+  R14 is the exact (P − B) / (n − g). `loans.instalment` version 4 and
+  `loans.amortisation_schedule` version 4. Review of 2026-12-22 (G performance): the expression
+  is evaluated by the fixed-width path with a proven error bound of ADR 0019 P2 and by the exact
+  rational only when that bound cannot decide a rounding, at 28 digits or at the places chosen;
+  the result is the exact rule's in every case, at the cost of version 3.
 - **R20** — THE ENGINE SHALL set the principal portion of the last period equal to the
   outstanding balance at its start (the balloon amount included), so that the final outstanding balance
   is exactly zero, and SHALL report the difference between the last instalment and the regular
@@ -488,7 +499,17 @@ day counts (out of scope of SPEC-0009).
   with the pointer of the amount, `/rounding/decimal_places` in `pointers`, and a fix that
   states both ways out (give the amount to d places, or raise `decimal_places`) (Open question
   A3). As a consequence every amount of every row and every total is a whole multiple of u,
-  and the row identities and the sum of the principal portions hold exactly.
+  and the row identities and the sum of the principal portions hold exactly. Decision of
+  2026-12-22 (numerical audit of #516, F6): the amounts are added and subtracted exactly in
+  units of u; IF an amount cannot be held exactly by a decimal at d places (its units above the
+  96-bit mantissa, about 7.9 × 10^28: a value above about 7.9 × 10^22 at d = 6, 7.9 × 10^26 at
+  d = 2; a total can cross it before the principal does), THEN THE ENGINE SHALL return
+  `FM-E008`, reason `range`, at `/principal` with `/rounding/decimal_places` and
+  `/number_of_instalments` in `pointers`, never a rounded amount. Decision of 2026-12-22 (F7):
+  the check applies to the principal and the balloon amount as read, after a rounding on reading
+  (warning `FM-W001`); that warning then names the field, the value given, the value used and
+  the fix (give the amount with at most d decimal places), and the conventions state the
+  principal used, so that the check is never a dead end.
 - **R27** — THE ENGINE SHALL round each interest portion once, from the exact value of the
   product of the opening balance and the periodic rate, with no intermediate rounding, so that
   a value exactly half-way between two multiples of u is resolved by the mode and never by the
@@ -500,9 +521,13 @@ day counts (out of scope of SPEC-0009).
   arithmetic inside the building block (ADR 0019); every value that enters or leaves it is a
   `Decimal` (Open question A2).
 - **R28** — THE ENGINE SHALL apply R21 (`FM-E023`) and R32 under both values of `applies_to`.
-  Under `every_amount` a principal portion before the last period is never negative, because
-  A_r = round(A) ≥ round(i × P) by the monotonicity of both modes and A > i × P for every
-  French schedule (also with a balloon), and C_r ≥ 0; it can be zero, which R32 refuses.
+  Under `every_amount` a principal portion before the last period can be zero, or negative
+  when the instalment, computed with the periodic rate as held (R19), is below the exact
+  interest of the period (for example 1,200.60 at 0.1 a year with monthly compounding and
+  payments over 8,000 instalments, d = 2, `half_up`: −0.01); C_r ≥ 0. R32 refuses both.
+  (Restated on 2026-12-21 after the numerical audit of #516, finding F2a: the first text
+  claimed a principal portion is never negative, from A > i × P, which holds for the exact
+  rate but not for the instalment computed with the rate as held.)
 - **R29** — THE ENGINE SHALL report in `explain.conventions` the rounding as "d decimal places,
   <mode>, applied to every amount: the <constant amount> and the interest portion of each
   period; the last instalment absorbs the residual" under `every_amount`, and the text of R19
@@ -522,12 +547,26 @@ day counts (out of scope of SPEC-0009).
   and not refused by R32 SHALL give in version 4 the same `value` bit for bit; the only
   difference in the envelope is the `meta.defaults_applied` entry of R23 when `rounding` is
   given without `applies_to`. An input refused by R32 returned in version 3 a schedule that
-  repays its principal only with the last instalment; version 3 stays unchanged (maintainer
+  repays its principal only with the last instalment, or `FM-E008` when the balance grew beyond
+  the decimal range; version 3 stays unchanged (maintainer
   decision A7). No existing golden case changes: none of them meets the condition of R32
   (checked on the inputs of `tests/golden/loans.amortisation_schedule/` on 2026-12-21; the two
-  `error-rounding-too-coarse-*` cases keep `FM-E023` through R21).
+  `error-rounding-too-coarse-*` cases keep `FM-E023` through R21). Clarification of
+  2026-12-21 (no decision change): besides `meta.defaults_applied`, the envelope of such an
+  input also changes `meta.method_version` (4), the rounding convention of
+  `explain.conventions` (R29), and `meta.input_hash`, because the default `constant_amount` is
+  written into the canonical input (SPEC-0001 R31): a result saved with version 3 that gives
+  `rounding` does not pass `fairmark verify` against version 4, while its `value` is the same.
+  R32 applies under both values of `applies_to`, also when `applies_to` is not given (A7).
+  Decision of 2026-12-22 (F5, F8): the level instalment of a French schedule, now one exact
+  rational (R19), can move in its last digit, and a rounded regular amount by one unit of the
+  last place chosen when its exact value lies next to a half; every other input not refused by
+  R32 gives the same value. Under
+  `every_amount` an amount that a decimal cannot hold to d places is refused (R26, F6).
 - **R31** — `loans.instalment` and `loans.number_of_instalments` SHALL NOT accept `applies_to`
-  (it is an unknown field there, `FM-E001`); their versions do not change.
+  (it is an unknown field there, `FM-E001`); their versions do not change for it. Clarification
+  of 2026-12-22: `loans.instalment` moves to version 4 for R19 as decided that day (the exact
+  instalment, rounded once), not for `applies_to`; `loans.number_of_instalments` is unchanged.
 - **R32** — (Maintainer decision A7.) IF, with rounding, under either value of `applies_to`, the
   principal portion of a period after the principal grace period and before the last period is
   zero or negative (the rounded instalment of a French schedule does not exceed the interest of
@@ -541,7 +580,8 @@ day counts (out of scope of SPEC-0009).
   does not repay its principal before the last period: one condition, one code, no new code.
   It applies from version 4; version 3 is unchanged. Before this amendment such a schedule was
   returned: its balance stayed constant or grew and the last instalment repaid the whole
-  principal as `final_adjustment`, a bullet the analyst had not asked for.
+  principal as `final_adjustment`, a bullet the analyst had not asked for; or, when the balance
+  grew beyond the decimal range, `FM-E008` was returned at `/rounding`.
 
 ### Conventions and parameters (additions)
 | Convention | Options | Default | Source |
@@ -594,7 +634,15 @@ multiple of u.
   (`fixed_amortisation_schedule`, a grace period of 2 and a balloon) matches the reference.
   Property, for random fixed amortisation and bullet schedules: balances, principal portions
   and `final_adjustment` are identical under `every_amount` and `constant_amount`; the interest
-  portions differ by at most u / 2 per period.
+  portions differ by at most u / 2 per period. Clarification of 2026-12-21 (no decision
+  change): in form (a) with `compounding` equal to `payment_frequency`, `constant_amount`
+  multiplies the periodic rate as held (the 28-place decimal of r / m) while `every_amount`
+  rounds the exact product (R27), so the bound is u / 2 + D_{k−1} × 5 × 10^−29 plus half a
+  unit of the last digit of the 28-digit product of `constant_amount` (the held rate is within
+  5 × 10^−29 of r / m); in form (b) it is u / 2 exactly. (Restated after the numerical audit of
+  #516, finding F1: the first clarification gave u / 2 + 10^−20, which fails for balances above
+  about 2 × 10^8, for example 1,200,000,001.20 at 0.05 monthly over 2 periods, `bullet`,
+  d = 2, `half_even`, by 4 × 10^−20.)
 - **AC20** (R27) — Golden `bullet-every-amount-exact-tie-form-a.yaml`: principal 121.20, `rate`
   0.05 with `compounding` and `payment_frequency` monthly, 2 instalments, `bullet`, d = 2,
   `half_even`. The exact interest is 121.20 × 0.05 / 12 = 0.505, a tie: interest 0.50 per period
@@ -616,6 +664,10 @@ multiple of u.
   identical `value`; `meta.defaults_applied` contains `/rounding/applies_to` exactly when
   `rounding` is given without it; `schemas/loans.amortisation_schedule/v3.json` and
   `v3.output.json` are unchanged and `v4.json` differs from `v3.json` only by the new field.
+  Clarification of 2026-12-21 (no decision change): the version 4 snapshots also correct the
+  three descriptions that stated that interest is never rounded, false under `every_amount`
+  (the `rounding` property and its definition in `v4.json`, `rows[].interest_portion` in
+  `v4.output.json`); the structure of the output schema is unchanged.
 - **AC24** (R24, R26) — Property, random schedules of the three types, grace periods and
   balloons under `every_amount`: every instalment, interest portion, principal portion, balance
   and total is a whole multiple of u; instalment = interest portion + principal portion and
@@ -704,6 +756,12 @@ multiple of u.
    coarse for the loan, so `FM-E023` is reused.
 8. The public page states the Italian bank practice only after a verified source; until then
    the practice stays a source to verify (Interfaces, "Public page"; Sources).
+9. **2026-12-22, numerical audits of #516** (maintainer decisions): F5, the rounded regular
+   amount is its exact value rounded once; F8, the level instalment is one exact rational
+   rounded once (R19), in `loans.amortisation_schedule` version 4 and in `loans.instalment`
+   version 4 (R30, R31); F6, under `every_amount` an amount a decimal cannot hold exactly is
+   refused with `FM-E008`; F7, the check of R26 applies to the value as read, with a warning
+   `FM-W001` that says how to give it (R26).
 
 ### Questions as asked (amendment)
 - [x] **A1. Shape and name of the choice.** (a) `rounding.applies_to` with `constant_amount` and

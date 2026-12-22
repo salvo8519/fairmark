@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: a32873f73303
+source_hash: b000f70e24f9
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -41,7 +41,9 @@ release, nello stesso formato (ADR 0020). `schemas/index.json` non è più mante
 | `dcf.fcfe` | 1 | 3 | modificato | modificato (`discount_factor` di un periodo può essere `null`) |
 | `dcf.fcff` | 3 | 5 | modificato | modificato (`discount_factor` di un periodo può essere `null`) |
 | `dcf.free_cash_flows` | 2 | 3 | modificato | invariato |
-| `loans.amortisation_schedule`, `loans.instalment`, `loans.number_of_instalments` | 1 | 3 | modificato | invariato |
+| `loans.amortisation_schedule` | 1 | 4 | modificato | invariato (descrizioni corrette) |
+| `loans.instalment` | 1 | 4 | modificato | invariato |
+| `loans.number_of_instalments` | 1 | 3 | modificato | invariato |
 | `rates.convert` | 1 | 3 | modificato | modificato (`annual_growth_factor` può essere `null`) |
 | `rates.real_nominal` | 1 | 2 | modificato | invariato |
 | `ratios.capital_structure`, `ratios.covenants`, `ratios.liquidity`, `ratios.profitability`, `ratios.working_capital` | 3 | 4 | modificato | invariato |
@@ -259,6 +261,47 @@ la voce di `not_computed`. Un client che salva i risultati di questi metodi per 
 seguito li salva di nuovo una volta. Un risultato di questi metodi salvato con la 0.1.0-alpha.1
 le cui ultime cifre sono cambiate non si verifica con `fairmark verify` rispetto alle nuove
 versioni: verificarlo con la release che lo ha prodotto.
+
+## `loans.amortisation_schedule` versione 4
+
+La versione 4 aggiunge `rounding.applies_to` ([metodologia](../methods/loans-amortisation-schedule.md)):
+`every_amount` arrotonda anche la quota interessi di ogni periodo; `constant_amount`, il default
+quando `rounding` è fornito, mantiene i valori della versione 3, salvo la modifica numerica qui
+sotto.
+
+- **Rifiuto di un arrotondamento troppo grossolano per il finanziamento.** Con `rounding`,
+  anche senza `applies_to`, un piano la cui quota capitale è pari a zero o negativa in un
+  periodo successivo al preammortamento e precedente l'ultimo è rifiutato con `FM-E023`, che
+  indica il periodo. La versione 3 restituiva un piano di questo tipo, lasciando l'intero
+  capitale all'ultima rata (oppure, quando il debito residuo cresceva oltre l'intervallo dei
+  decimali, `FM-E008` su `/rounding`). Ogni altro input dà lo stesso `value`, salvo la modifica numerica qui
+  sotto.
+- **Hash dell'input.** Quando `rounding` è fornito senza `applies_to`, il default
+  `constant_amount` è scritto nell'input coperto da `meta.input_hash` e riportato in
+  `meta.defaults_applied`: l'hash differisce da quello della versione 3, il `value` no.
+  Cambiano anche `meta.method_version` e la convenzione di arrotondamento in
+  `explain.conventions`.
+- **Chiamanti Rust.** Il tipo di `AmortisationScheduleInput.rounding` è ora
+  `ScheduleRounding`, con il campo `applies_to`; `loans.instalment` mantiene `Rounding`.
+
+Che cosa modificare: un client che si basava su un piano di questo tipo arrotonda a più
+decimali o usa meno rate. Un risultato salvato con la versione 3 che fornisce `rounding` non
+supera `fairmark verify` con la versione 4, perché il suo hash è cambiato: va verificato con la
+release che lo ha prodotto.
+
+## Rate esatte: `loans.instalment` versione 4
+
+La rata costante (`loans.instalment` e il piano alla francese) è un unico razionale esatto,
+$(P (1 + i)^n - B)\,i / ((1 + i)^n - 1)$, arrotondato una sola volta; la versione 3 divideva il
+capitale finanziato per il fattore di rendita arrotondato. Una rata arrotondata, o una quota
+capitale arrotondata di un piano all'italiana ($(P - B) / (n - g)$), è quel valore esatto
+arrotondato una sola volta ai decimali scelti, non più un decimale a 28 cifre arrotondato una
+seconda volta. Una rata non arrotondata può variare nella sua ultima cifra; una arrotondata di
+un'unità dell'ultima cifra scelta quando il suo valore esatto è vicino a una metà:
+1,0099999999999999999999999999 in 2 rate a tasso zero, arrotondata half up al centesimo, dà
+0,50, dove la versione 3 dava 0,51. `loans.instalment` passa alla versione 4 per questo motivo;
+`loans.amortisation_schedule` versione 4 lo comprende. Che cosa modificare: nulla; i risultati
+salvati con la versione 3 che cambiano non superano `fairmark verify`.
 
 ## `statements.reorganise` versione 3
 

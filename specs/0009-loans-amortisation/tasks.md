@@ -66,3 +66,22 @@ parallel; tick a task only when `just check` passes.
   findings applied, all AC ticked in spec.md; recorded in the description of pull request #156
   (https://github.com/salvo8519/fairmark/pull/156, section Verification); ticked by maintainer
   decision of 2026-11-08
+
+## Amendment A: rounding of every amount (issue #498)
+
+Test first: T24 to T26 were written before the engine change and failed on it.
+
+- [x] T24 Exact-rational reference `schedule_every_amount` in `scripts/reference_loans.py`
+  (`fractions.Fraction`, R24 to R27, R32), and R32 in the 50-digit `schedule` [R24 to R27, R32]
+- [x] T25 Golden cases from the reference: `french-every-amount-watts`,
+  `french-every-amount-bank-mortgage` (synthetic, ESIS layout, 144 rows), the tie pairs of AC18
+  and AC20, `fixed-grace-balloon-every-amount`, the errors of AC21 and AC26 [AC16 to AC21, AC26]
+- [x] T26 `crates/fairmark-core/tests/loans_rounding.rs` (AC19, AC22 to AC27, R31) and contract
+  cases of R29 [AC19, AC22 to AC27]
+- [x] T27 `loans.rs`: `rounding.applies_to` with its default in `meta.defaults_applied`, interest
+  rounded once from the exact product, R26 and R32, conventions and steps of R29; version 4,
+  `uv run just generate` [R23 to R32]
+- [x] T28 Python helper `rounding_applies_to`; seeded comparison with the exact reference
+  (`python/tests/test_reference_loans.py`) [AC24]
+- [x] T29 Methodology page (English and Italian), release notes `changes/498.*.md` and their
+  translations [R29, Interfaces]

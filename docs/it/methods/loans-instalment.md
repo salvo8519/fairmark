@@ -1,6 +1,6 @@
 ---
 source: methods/loans-instalment.md
-source_hash: 0a76d96bf980
+source_hash: fe485ed44606
 ---
 # Rata di un finanziamento (`loans.instalment`)
 
@@ -9,7 +9,16 @@ delle rate e dal momento di pagamento, con un balloon facoltativo rimborsato ins
 rata e un arrotondamento facoltativo della rata. Si usa per inserire un nuovo debito bancario
 in un business plan o per verificare la rata indicata da un finanziatore.
 
-Versione del metodo: 3. La versione 3 calcola il fattore di rendita, il valore attuale del balloon
+Versione del metodo: 4. La versione 4 calcola la rata come un unico numero razionale esatto,
+$(P (1 + i)^n - B)\,i / ((1 + i)^n - 1)$ (diviso per $1 + i$ con rate anticipate; $(P - B) / n$
+con un tasso pari a zero), e la arrotonda una sola volta: a un decimale e, quando `rounding` è
+fornito, ai decimali scelti. La versione 3 divideva il capitale finanziato per il fattore di
+rendita arrotondato, e arrotondava di nuovo quel quoziente a 28 cifre. La rata può quindi
+variare nella sua ultima cifra, e una rata arrotondata di un'unità dell'ultima cifra scelta
+quando il suo valore esatto è vicino a una metà (per esempio 1,0099999999999999999999999999 in 2
+rate a tasso zero, arrotondata half up al centesimo: 0,50, dove la versione 3 dava 0,51).
+
+La versione 3 calcola il fattore di rendita, il valore attuale del balloon
 e, nella forma (a), la conversione del tasso ciascuno in modo esatto e arrotondato una sola
 volta: la rata può variare nelle ultime cifre, verso il valore esatto, in particolare con tassi
 negativi. Un tasso periodico così vicino a −100% che il fattore di rendita o il valore attuale del
@@ -125,9 +134,9 @@ assert same.instalment == again.instalment
 | Tasso periodico (forma a) | tasso equivalente con capitalizzazione pari alla periodicità della rata, diviso il numero di rate all'anno | fissa |
 | Momento di pagamento | `ordinary`: rata $k$ alla fine del periodo $k$; `due`: all'inizio | nessuno: va scelto |
 | Balloon | pagato con l'ultima rata, alla fine del periodo $n$ per entrambi i momenti di pagamento | 0, riportato come default |
-| Arrotondamento | nessuno, oppure da 0 a 6 decimali con `half_up` (la metà si arrotonda per eccesso in valore assoluto) o `half_even` (la metà si arrotonda alla cifra pari) | nessuno |
+| Arrotondamento | nessuno, oppure da 0 a 6 decimali con `half_up` (la metà si arrotonda per eccesso in valore assoluto) o `half_even` (la metà si arrotonda alla cifra pari), applicato una sola volta alla rata esatta | nessuno |
 | Tasso zero | forma limite $(P - B) / n$, mostrata come passaggio separato | applicata quando $i = 0$ |
-| Aritmetica | con un tasso diverso da zero, il fattore di rendita e il valore attuale del balloon (e nella forma (a) la conversione del tasso) sono ciascuno calcolati in modo esatto e arrotondati una sola volta a un decimale, con le metà alla cifra pari | fissa, riportata |
+| Aritmetica | la rata è un unico razionale esatto arrotondato una sola volta; il fattore di rendita e il valore attuale del balloon mostrati (e nella forma (a) la conversione del tasso) sono ciascuno calcolati in modo esatto e arrotondati una sola volta a un decimale, con le metà alla cifra pari | fissa, riportata |
 
 Con l'arrotondamento, l'ultima rata di un piano effettivo differisce dalle altre per
 l'arrotondamento accumulato: [`loans.amortisation_schedule`](loans-amortisation-schedule.md)
@@ -159,11 +168,20 @@ modifica all'analista: aumentare il tasso periodico o ridurre il numero delle ra
 
 ## Precisione
 
-Il fattore di rendita e il valore attuale del balloon sono i valori correttamente arrotondati
-delle loro espressioni, al massimo mezza unità dell'ultima cifra dal valore esatto
-([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)). La
-rata è l'importo finanziato diviso per il fattore di rendita, entrambi come mostrati, in
-aritmetica decimale: ricalcolarla dall'explain dà le stesse cifre. Nella forma (a), quando la
+La rata è il valore correttamente arrotondato della sua espressione esatta, al massimo mezza
+unità della sua ultima cifra dal valore esatto
+([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati));
+lo sono anche il fattore di rendita e il valore attuale del balloon mostrati nell'explain, che non
+entrano nel calcolo della rata. È calcolata a una larghezza fissa di 256 bit con un limite dimostrato del suo errore, e in modo
+esatto solo quando quel limite non può decidere l'arrotondamento (ADR 0019): il risultato è in
+ogni caso quello esatto. Misurato con una build di release su 150.000 a un tasso periodico di 28
+decimali, una valutazione compreso l'avvio del processo: circa 4 ms a 360, 1.000 e 10.000
+periodi per `loans.instalment` (come prima della versione 4; circa 0,9 s a 10.000 periodi con il
+solo calcolo esatto), e 7 ms, 10 ms e 80 ms per un piano alla francese (8 ms, 13 ms e 98 ms
+nella versione 3). Il costo vale per ogni valutazione, quindi si moltiplica per le valutazioni
+di `analysis.goal_seek`, `analysis.sensitivity`, `analysis.scenarios` e `analysis.tornado`.
+
+Nella forma (a), quando la
 frequenza di capitalizzazione è un multiplo intero della periodicità della rata, il tasso
 periodico $(1 + r/m)^{k} - 1$ è calcolato in modo esatto dal tasso fornito e arrotondato una sola
 volta: il valore correttamente arrotondato. Quando altrimenti la capitalizzazione è diversa

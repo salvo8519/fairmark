@@ -85,6 +85,15 @@ pub trait Method {
         Ok((output, explain, defaults))
     }
 
+    /// What the caller can do about a value of the field at `pointer` that was rounded as it was
+    /// read (warning FM-W001), when the method needs that field to hold fewer places than a
+    /// decimal does: appended to the message of the warning, so that the result says what was
+    /// used and how to give it (maintainer principle of 2026-12-22: a check is never a dead
+    /// end). `input` is the input as read, with its defaults. `None` for most methods.
+    fn reading_fix(_input: &Self::Input, _pointer: &str) -> Option<String> {
+        None
+    }
+
     /// Id of the method this one evaluates through the registry (analysis methods, ADR 0010),
     /// so that the result reports its status in `meta.evaluated_method_status` (ADR 0012).
     /// `None` for every method that evaluates no other method.

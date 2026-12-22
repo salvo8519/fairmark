@@ -1,0 +1,21 @@
+method: loans.amortisation_schedule
+description: "french, the regular amount rounded from the exact quotient 1.0099999999999999999999999999 / 2 to 0.50 (version 4)"
+source: >
+  SPEC-0009, decision of 2026-12-22 (numerical audit of #516, F5): the rounded regular amount is
+  the exact quotient rounded once. At rate zero (P - B) / n = 1.0099999999999999999999999999 / 2
+  = 0.50499999999999999999999999995 rounds half_up to 0.50 (its 28-digit decimal would give
+  0.51); the last period repays the balance 0.5099999999999999999999999999 and the final
+  adjustment is 0.0099999999999999999999999999. Confirmed by scripts/reference_loans.py
+  (schedule, 50 digits). Exact values, tolerance 0.
+input: { principal: "1.0099999999999999999999999999", periodic_rate: "0", number_of_instalments: 2, timing: "ordinary", amortisation_type: "french", rounding: { decimal_places: 2, mode: "half_up" } }
+expect:
+  /rows/0/instalment: "0.5"
+  /rows/0/principal_portion: "0.5"
+  /rows/0/outstanding_balance: "0.5099999999999999999999999999"
+  /rows/1/instalment: "0.5099999999999999999999999999"
+  /rows/1/principal_portion: "0.5099999999999999999999999999"
+  /rows/1/outstanding_balance: "0"
+  /totals/instalments: "1.0099999999999999999999999999"
+  /totals/principal: "1.0099999999999999999999999999"
+  final_adjustment: "0.0099999999999999999999999999"
+tolerance: "0"

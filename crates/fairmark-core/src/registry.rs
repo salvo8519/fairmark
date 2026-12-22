@@ -162,6 +162,19 @@ macro_rules! registry {
             None
         }
 
+        /// The fix [`Method::reading_fix`] of method `id` gives for its field at `pointer`, on
+        /// `input` read with its defaults; `None` when `serde` does not read it (an analysis
+        /// asks the method it evaluates for a field of its `base_input`).
+        fn reading_fix_of(id: &str, input: &Value, pointer: &str) -> Option<String> {
+            $(if id == <$m as Method>::ID {
+                let mut typed: <$m as Method>::Input =
+                    serde_json::from_value(input.clone()).ok()?;
+                <$m as Method>::apply_defaults(&mut typed);
+                return <$m as Method>::reading_fix(&typed, pointer);
+            })+
+            None
+        }
+
         fn output_schema_of(id: &str) -> Option<Value> {
             $(if id == <$m as Method>::ID {
                 return Some(crate::schema::output::<<$m as Method>::Output>());
@@ -644,6 +657,13 @@ fn execute<M: Method>(input_json: &str, source: Source, options: &RunOptions) ->
         }
         let findings = read_findings(M::ID, input_json, format);
         for (pointer, message) in findings.rounded {
+            let fix = M::reading_fix(&input, &pointer).or_else(|| {
+                base_input_reading_fix(M::evaluated_method(&input), input_json, &pointer)
+            });
+            let message = match fix {
+                Some(fix) => format!("{message}; {fix}"),
+                None => message,
+            };
             explain.warn(WarningCode::RoundedOnReading, Some(pointer), message);
         }
         for (pointer, message) in findings.thousands_groups {
@@ -688,6 +708,18 @@ fn execute<M: Method>(input_json: &str, source: Source, options: &RunOptions) ->
         crate::decimal_text::canonicalise(&schema, &mut result);
     }
     Ok(result)
+}
+
+/// The fix of a field of the `base_input` of an analysis rounded as it was read (warning FM-W001):
+/// the one the evaluated method `method` gives for that field, its pointer taken from under
+/// `/base_input` (review of #516, G-S1). `None` outside an analysis or without a fix.
+fn base_input_reading_fix(method: Option<&str>, input_json: &str, pointer: &str) -> Option<String> {
+    let inner = pointer.strip_prefix("/base_input")?;
+    if !inner.starts_with('/') {
+        return None;
+    }
+    let input: Value = serde_json::from_str(input_json).ok()?;
+    reading_fix_of(method?, input.get("base_input")?, inner)
 }
 
 /// The canonical input of method `id` that `meta.input_hash` covers, as text: the typed
@@ -3935,31 +3967,43 @@ mod tests {
             ("analysis.sensitivity", "3"),
             ("analysis.tornado", "3"),
         ];
+        // Versions published after SPEC-0015 by a later spec: the method is current at that
+        // version, and SPEC-0015's version stays in its history.
+        let later = [
+            // SPEC-0009 Amendment A (issue #498): `rounding.applies_to`.
+            ("loans.amortisation_schedule", "4"),
+            // SPEC-0009, decision of 2026-12-22: the rounded instalment from its exact quotient.
+            ("loans.instalment", "4"),
+        ];
         assert_eq!(moved.len(), 20);
         let mut failures = Vec::new();
         let mut check = |id: &str, earlier: Option<&str>, expected: &str| {
+            let current = later
+                .iter()
+                .find(|(m, _)| *m == id)
+                .map_or(expected, |(_, v)| *v);
             let registered = method(id).unwrap().version;
-            if registered != expected {
+            if registered != current {
                 failures.push(format!(
-                    "{id}: registry version {registered}, want {expected}"
+                    "{id}: registry version {registered}, want {current}"
                 ));
             }
             let entry = snapshot(&format!("{id}/history.json"));
-            if entry["current"] != expected {
+            if entry["current"] != current {
                 failures.push(format!(
-                    "{id}: schemas/{id}/history.json current {}, want {expected}",
+                    "{id}: schemas/{id}/history.json current {}, want {current}",
                     entry["current"]
                 ));
             }
-            for version in earlier.into_iter().chain([expected]) {
+            for version in earlier.into_iter().chain([expected, current]) {
                 if entry["versions"].get(version).is_none() {
                     failures.push(format!(
                         "{id}: schemas/{id}/history.json has no version {version}"
                     ));
                 }
             }
-            // One version only: nothing above the expected one.
-            let next = (expected.parse::<u32>().unwrap() + 1).to_string();
+            // One version only: nothing above the current one.
+            let next = (current.parse::<u32>().unwrap() + 1).to_string();
             if entry["versions"].get(&next).is_some() {
                 failures.push(format!(
                     "{id}: schemas/{id}/history.json has a version {next}"

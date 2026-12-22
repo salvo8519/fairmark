@@ -1,0 +1,46 @@
+method: loans.amortisation_schedule
+description: "Textbook loan of Watts 6.1 with every amount rounded to the cent (AC16)"
+source: >
+  Published worked example re-derived: Valerie Watts, Business and Financial Mathematics,
+  Fanshawe College Pressbooks, section 6.1, the 50,000 business loan at 5% compounded
+  quarterly with six semi-annual payments, printed pages 543 to 545 (input and regular payment
+  9,082.24 as published; see textbook-watts-business-loan.yaml). The book prints
+  full-precision rows; the cent-by-cent rows below are derived, not printed, and agree with the
+  figures derived by hand in SPEC-0009 AC16 and noted in the source of the existing Watts case.
+  The periodic rate (1 + 0.05 / 4)^2 - 1 = 0.02515625 is exact.
+  Independent exact reference, scripts/reference_loans.py, function schedule_every_amount
+  (Python fractions.Fraction, written from SPEC-0009 Amendment A R24 to R27 without reading
+  the Rust code; reference and engine change by the same author, so the independent check of
+  these values is the numerical audit of the pull request). Every value is a whole multiple of
+  0.01: compared exactly, tolerance 0.
+input: { principal: "50000", rate: "0.05", compounding: "quarterly", payment_frequency: "semi_annual", number_of_instalments: 6, timing: "ordinary", amortisation_type: "french", rounding: { decimal_places: 2, mode: "half_up", applies_to: "every_amount" } }
+expect:
+  /rows/0/instalment: "9082.24"
+  /rows/0/interest_portion: "1257.81"
+  /rows/0/principal_portion: "7824.43"
+  /rows/0/outstanding_balance: "42175.57"
+  /rows/1/instalment: "9082.24"
+  /rows/1/interest_portion: "1060.98"
+  /rows/1/principal_portion: "8021.26"
+  /rows/1/outstanding_balance: "34154.31"
+  /rows/2/instalment: "9082.24"
+  /rows/2/interest_portion: "859.19"
+  /rows/2/principal_portion: "8223.05"
+  /rows/2/outstanding_balance: "25931.26"
+  /rows/3/instalment: "9082.24"
+  /rows/3/interest_portion: "652.33"
+  /rows/3/principal_portion: "8429.91"
+  /rows/3/outstanding_balance: "17501.35"
+  /rows/4/instalment: "9082.24"
+  /rows/4/interest_portion: "440.27"
+  /rows/4/principal_portion: "8641.97"
+  /rows/4/outstanding_balance: "8859.38"
+  /rows/5/instalment: "9082.25"
+  /rows/5/interest_portion: "222.87"
+  /rows/5/principal_portion: "8859.38"
+  /rows/5/outstanding_balance: "0"
+  /totals/instalments: "54493.45"
+  /totals/interest: "4493.45"
+  /totals/principal: "50000"
+  final_adjustment: "0.01"
+tolerance: "0"

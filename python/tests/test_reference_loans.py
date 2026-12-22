@@ -13,6 +13,7 @@ import random
 import sys
 from decimal import ROUND_CEILING, Context, localcontext
 from decimal import Decimal as D
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
@@ -120,6 +121,147 @@ def test_schedules_match_the_reference_row_by_row(kind: str) -> None:
             ):
                 assert abs(row[field] - value) < REL * principal, (payload, row["period"], field)
         assert abs(got.final_adjustment - want.final_adjustment) < REL * principal, payload
+
+
+# ------------------------------------------- SPEC-0009 Amendment A (R24 to R27, R32)
+#
+# Every amount rounded, against the exact-rational reference `schedule_every_amount`: every
+# value is a whole multiple of 10^-d, so the comparison is exact.
+
+EVERY_AMOUNT_SEED = 20261221
+
+
+@pytest.mark.parametrize("kind", ["french", "fixed_amortisation_schedule", "bullet"])
+def test_every_amount_schedules_equal_the_exact_reference(kind: str) -> None:
+    rng = random.Random(EVERY_AMOUNT_SEED + len(kind))
+    compared = refused = 0
+    for _ in range(60):
+        places = rng.randrange(0, 4)
+        mode = rng.choice(["half_up", "half_even"])
+        principal = (D(rng.randrange(100, 100_000_000)) / 100).quantize(D(1).scaleb(-places))
+        n = rng.randrange(1, 241)
+        payload: dict[str, Any] = {
+            "principal": str(principal),
+            "number_of_instalments": n,
+            "timing": "ordinary",
+            "amortisation_type": kind,
+            "rounding": {"decimal_places": places, "mode": mode, "applies_to": "every_amount"},
+        }
+        if rng.random() < 0.5:
+            i = Fraction(rng.randrange(-50, 300), 10_000)
+            payload["periodic_rate"] = str(D(i.numerator) / i.denominator)
+        else:
+            rate = str(D(rng.randrange(0, 900)) / 10_000)
+            frequency = rng.choice(["monthly", "quarterly", "semi_annual"])
+            payload |= {"rate": rate, "compounding": frequency, "payment_frequency": frequency}
+            exact = ref.exact_periodic_rate(rate, frequency, frequency)
+            assert exact is not None
+            i = exact
+        grace, balloon = 0, Fraction(0)
+        if kind != "bullet":
+            grace = rng.randrange(0, min(n, 6))
+            amount = (principal * D(rng.randrange(0, 40)) / 100).quantize(D(1).scaleb(-places))
+            balloon = Fraction(amount)
+            payload |= {"principal_grace_periods": grace, "balloon_amount": str(amount)}
+        want = ref.schedule_every_amount(
+            Fraction(principal), i, n, kind, places, mode, grace, balloon
+        )
+        try:
+            got = fm.run("loans.amortisation_schedule", payload)
+        except fm.FairmarkError as err:
+            assert err.code == want.error, (payload, err.code, want.error)
+            refused += 1
+            continue
+        assert want.error is None, payload
+        compared += 1
+        for row, expected in zip(got.rows, want.rows, strict=True):
+            for name, value in (
+                ("instalment", expected.instalment),
+                ("interest_portion", expected.interest),
+                ("principal_portion", expected.principal),
+                ("outstanding_balance", expected.balance),
+            ):
+                assert Fraction(row[name]) == value, (payload, row["period"], name)
+        assert Fraction(got.final_adjustment) == want.final_adjustment, payload
+        assert Fraction(got.totals["interest"]) == want.total_interest, payload
+    assert compared >= 30, (compared, refused)
+
+
+# Numerical audit of #516, F6: under `every_amount` an amount that a decimal cannot hold to d
+# places is refused with FM-E008 at /principal, never rounded. The exact reference shows, for
+# each input, an amount whose units of 10^-d exceed the 96-bit mantissa of a decimal.
+LARGEST_MANTISSA = 2**96 - 1
+
+F6_CASES = [
+    ("1000000000000000000000000", "0.0001", 3000, "french", 6),
+    ("5000000000000000000000000000", "0", 9999, "fixed_amortisation_schedule", 6),
+    ("700000000000000000000000000.01", "0.01", 120, "french", 2),
+]
+
+
+def needs_more_than_a_decimal(x: Fraction, places: int) -> bool:
+    """Whether x, a multiple of 10^-places, cannot be a decimal: its units, trailing zeros
+    dropped down to scale 0, exceed the mantissa."""
+    units = abs(x * 10**places)
+    assert units.denominator == 1
+    whole, scale = units.numerator, places
+    while whole > LARGEST_MANTISSA and scale > 0 and whole % 10 == 0:
+        whole, scale = whole // 10, scale - 1
+    return whole > LARGEST_MANTISSA
+
+
+@pytest.mark.parametrize(("principal", "rate", "n", "kind", "places"), F6_CASES)
+def test_f6_amounts_beyond_a_decimal_are_refused(
+    principal: str, rate: str, n: int, kind: str, places: int
+) -> None:
+    want = ref.schedule_every_amount(
+        Fraction(principal), Fraction(rate), n, kind, places, "half_up"
+    )
+    amounts = [want.total_instalments, want.total_interest, want.final_adjustment]
+    for row in want.rows:
+        amounts += [row.instalment, row.interest, row.principal, row.balance]
+    assert any(needs_more_than_a_decimal(x, places) for x in amounts), principal
+    payload = {
+        "principal": principal,
+        "periodic_rate": rate,
+        "number_of_instalments": n,
+        "timing": "ordinary",
+        "amortisation_type": kind,
+        "rounding": {"decimal_places": places, "mode": "half_up", "applies_to": "every_amount"},
+    }
+    with pytest.raises(fm.FairmarkError) as refused:
+        fm.run("loans.amortisation_schedule", payload)
+    report = refused.value.report
+    assert refused.value.code == "FM-E008"
+    assert report["pointer"] == "/principal"
+    assert report["pointers"] == [
+        "/principal",
+        "/rounding/decimal_places",
+        "/number_of_instalments",
+    ]
+
+
+def test_f6_large_amounts_within_a_decimal_are_exact() -> None:
+    """Just inside the threshold: 9 x 10^19 at 0.01% over 300 periods, 6 places; every amount
+    equals the exact reference."""
+    principal, rate, n = "90000000000000000000", "0.0001", 300
+    want = ref.schedule_every_amount(Fraction(principal), Fraction(rate), n, "french", 6, "half_up")
+    got = fm.run(
+        "loans.amortisation_schedule",
+        {
+            "principal": principal,
+            "periodic_rate": rate,
+            "number_of_instalments": n,
+            "timing": "ordinary",
+            "amortisation_type": "french",
+            "rounding": {"decimal_places": 6, "mode": "half_up", "applies_to": "every_amount"},
+        },
+    )
+    for row, expected in zip(got.rows, want.rows, strict=True):
+        assert Fraction(row["outstanding_balance"]) == expected.balance
+        assert Fraction(row["interest_portion"]) == expected.interest
+    assert Fraction(got.totals["instalments"]) == want.total_instalments
+    assert Fraction(got.final_adjustment) == want.final_adjustment
 
 
 # ------------------------------------------------------- SPEC-0015 R11, R12 (AC13, AC14)

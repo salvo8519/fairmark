@@ -23,6 +23,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Context, localcontext
 from decimal import Decimal as D
+from fractions import Fraction
 from functools import wraps
 from typing import Any
 
@@ -226,12 +227,174 @@ def schedule(
             principal_k = regular - interest
         else:
             principal_k = regular
+        if no_principal_repaid(kind, k, n, grace, principal_k, rounding):
+            out.error = "FM-E023"
+            return out
         balance -= principal_k
         if rounding is not None and balance < 0:
             out.error = "FM-E023"
             return out
         out.rows.append(Row(k, interest + principal_k, interest, principal_k, balance))
     return out
+
+
+def no_principal_repaid(
+    kind: str, k: int, n: int, grace: int, principal_k: D | Fraction, rounding: object
+) -> bool:
+    """R32 (version 4): with rounding, a period after the grace period and before the last whose
+    principal portion is zero or negative. Bullet schedules are not concerned."""
+    return rounding is not None and kind != "bullet" and grace < k < n and principal_k <= 0
+
+
+# ---------------------------------------------------------------- every amount (Amendment A)
+#
+# R23 to R27 and R32 of SPEC-0009 Amendment A, written from the spec with exact rationals
+# (`fractions.Fraction`): no precision enters any value, so a tie is decided by the mode alone.
+
+
+def round_fraction(x: Fraction, places: int, mode: str) -> Fraction:
+    """`x` rounded to `places` decimal places: `half_up` takes a tie away from zero,
+    `half_even` to the even last digit. Decided on the exact remainder."""
+    scale = 10**places
+    magnitude = abs(x) * scale
+    whole = magnitude.numerator // magnitude.denominator
+    rest = magnitude - whole
+    if rest > Fraction(1, 2) or (rest == Fraction(1, 2) and (mode == "half_up" or whole % 2 == 1)):
+        whole += 1
+    return Fraction(whole if x >= 0 else -whole, scale)
+
+
+def exact_periodic_rate(rate: str, compounding: str, payment_frequency: str) -> Fraction | None:
+    """R27, form (a): the exact quotient of the annual rate and the payments per year when the
+    compounding equals the payment frequency; None otherwise (the engine then uses the periodic
+    rate as it holds it, which the caller passes in form (b))."""
+    if compounding != payment_frequency:
+        return None
+    return Fraction(rate) / PER_YEAR[payment_frequency]
+
+
+@dataclass
+class ExactRow:
+    period: int
+    instalment: Fraction
+    interest: Fraction
+    principal: Fraction
+    balance: Fraction
+    unrounded_interest: Fraction
+
+
+@dataclass
+class ExactSchedule:
+    rows: list[ExactRow] = field(default_factory=list)
+    regular: Fraction = Fraction(0)
+    final_adjustment: Fraction = Fraction(0)
+    error: str | None = None
+    error_period: int | None = None
+
+    @property
+    def total_instalments(self) -> Fraction:
+        return sum((r.instalment for r in self.rows), Fraction(0))
+
+    @property
+    def total_interest(self) -> Fraction:
+        return sum((r.interest for r in self.rows), Fraction(0))
+
+    @property
+    def total_principal(self) -> Fraction:
+        return sum((r.principal for r in self.rows), Fraction(0))
+
+    @property
+    def net_interest_rounding(self) -> Fraction:
+        """R29: sum over the rows of I_k - i D_(k-1)."""
+        return sum((r.interest - r.unrounded_interest for r in self.rows), Fraction(0))
+
+
+def places_of(x: Fraction) -> int:
+    """Decimal places of a terminating decimal, trailing zeros removed."""
+    places = 0
+    while (x * 10**places).denominator != 1:
+        places += 1
+        if places > 28:
+            raise ValueError(f"{x} is not a terminating decimal of at most 28 places")
+    return places
+
+
+def schedule_every_amount(
+    principal: Fraction,
+    i: Fraction,
+    n: int,
+    kind: str,
+    places: int,
+    mode: str,
+    grace: int = 0,
+    balloon: Fraction = Fraction(0),
+) -> ExactSchedule:
+    """R24 to R27, R21 and R32 under `applies_to: every_amount`, in exact rationals.
+
+    The constant amount is the one of R19 rounded to `places` in `mode`, computed here from its
+    exact closed form; every interest portion is round(i x D_(k-1)) from the exact product; the
+    last period repays the opening balance (R25)."""
+    out = ExactSchedule()
+    if places_of(principal) > places or places_of(balloon) > places:
+        out.error = "FM-E001"
+        return out
+    m = n - grace
+    if kind == "french":
+        if i == 0:
+            exact = (principal - balloon) / m
+        else:
+            v_m = 1 / (1 + i) ** m
+            exact = (principal - balloon * v_m) * i / (1 - v_m)
+        regular = round_fraction(exact, places, mode)
+    elif kind == "fixed_amortisation_schedule":
+        regular = round_fraction((principal - balloon) / m, places, mode)
+    else:
+        regular = Fraction(0)
+    out.regular = regular
+    balance = principal
+    for k in range(1, n + 1):
+        unrounded = i * balance
+        interest = round_fraction(unrounded, places, mode)
+        if k == n:
+            principal_k = balance
+            pay = interest + principal_k
+            if kind == "french":
+                out.final_adjustment = pay - balloon - regular
+            elif kind == "fixed_amortisation_schedule":
+                out.final_adjustment = principal_k - balloon - regular
+            else:
+                out.final_adjustment = principal_k - principal
+            if principal_k < 0 or pay < 0:
+                out.error = "FM-E023"
+                return out
+            out.rows.append(ExactRow(k, pay, interest, principal_k, Fraction(0), unrounded))
+            break
+        if k <= grace or kind == "bullet":
+            principal_k = Fraction(0)
+        elif kind == "french":
+            principal_k = regular - interest
+        else:
+            principal_k = regular
+        if no_principal_repaid(kind, k, n, grace, principal_k, (places, mode)):
+            out.error, out.error_period = "FM-E023", k
+            return out
+        balance -= principal_k
+        if balance < 0:
+            out.error, out.error_period = "FM-E023", k
+            return out
+        out.rows.append(
+            ExactRow(k, interest + principal_k, interest, principal_k, balance, unrounded)
+        )
+    return out
+
+
+def decimal_text(x: Fraction) -> str:
+    """A terminating rational as the canonical decimal text of the engine (no trailing zeros)."""
+    places = places_of(x)
+    text = f"{D((x * 10**places).numerator).scaleb(-places):f}"
+    if "." in text:
+        text = text.rstrip("0").rstrip(".")
+    return "0" if text in ("-0", "") else text
 
 
 @at_50_digits

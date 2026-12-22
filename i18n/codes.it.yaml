@@ -195,11 +195,14 @@ FM-E022:
     fino all'ultima rata
   source: 21d82d2dd992
 FM-E023:
-  meaning: Con l'arrotondamento, il debito residuo diventerebbe negativo prima dell'ultimo periodo, oppure
-    la rettifica dell'ultima rata renderebbe negativa l'ultima quota capitale o l'ultima rata
-  fix: Arrotonda a più decimali, oppure verifica che il finanziamento sia abbastanza grande per l'arrotondamento
-    scelto
-  source: 02b121f880f7
+  meaning: Con l'arrotondamento, il debito residuo diventerebbe negativo prima dell'ultimo periodo, la
+    rettifica dell'ultima rata renderebbe negativa l'ultima quota capitale o l'ultima rata, oppure una
+    quota capitale dopo il preammortamento e prima dell'ultimo periodo sarebbe pari a zero o negativa
+    (la rata arrotondata non supera gli interessi di quel periodo, o la quota capitale arrotondata è zero),
+    quindi il piano rimborserebbe il capitale solo con l'ultima rata
+  fix: Arrotonda a più decimali, oppure usa meno rate; verifica che il finanziamento sia abbastanza grande
+    per l'arrotondamento scelto
+  source: af0e52878309
 FM-E024:
   meaning: I flussi di cassa e i tassi di attualizzazione di un DCF sono dichiarati in termini diversi
     (`nominal` e `real`) e non è fornita l'inflazione attesa
