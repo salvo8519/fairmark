@@ -2503,6 +2503,42 @@ mod tests {
         }
     }
 
+    /// Fifth audit of #516: the exact fallback runs, and is right, when the fixed-width interval
+    /// straddles a rounding boundary. 1.01 / 2 = 0.505 exactly, a tie at the cent: the bound of
+    /// the fixed width cannot decide it (`Bounded::round_to` is `None`), and the exact rational
+    /// gives 0.51 half up and 0.50 half to even.
+    #[test]
+    fn the_exact_fallback_decides_a_tie() {
+        let tie = Amount::Ratio {
+            p: d("1.01"),
+            b: Decimal::ZERO,
+            n: 2,
+        };
+        let q = Quotient::of(tie, String::new()).unwrap();
+        assert_eq!(q.value, d("0.505"));
+        for (mode, expected) in [(Tie::HalfUp, "0.51"), (Tie::HalfEven, "0.5")] {
+            let fast = tie.value::<Bounded>().unwrap();
+            assert_eq!(fast.round_to(2, mode), None, "{mode:?}");
+            assert_eq!(q.rounded(2, mode).unwrap(), d(expected), "{mode:?}");
+        }
+        // A level instalment with an exact half: P = 0.2525, i = 1, n = 1, no balloon gives
+        // A = (0.2525 × 2) × 1 / (2 − 1) = 0.505.
+        let level = Amount::Level {
+            p: d("0.2525"),
+            b: Decimal::ZERO,
+            i: Decimal::ONE,
+            n: 1,
+            due: false,
+        };
+        let q = Quotient::of(level, String::new()).unwrap();
+        assert_eq!(q.value, d("0.505"));
+        for (mode, expected) in [(Tie::HalfUp, "0.51"), (Tie::HalfEven, "0.5")] {
+            let fast = level.value::<Bounded>().unwrap();
+            assert_eq!(fast.round_to(2, mode), None, "{mode:?}");
+            assert_eq!(q.rounded(2, mode).unwrap(), d(expected), "{mode:?}");
+        }
+    }
+
     /// AC12a: form (a) and the equivalent periodic rate in form (b) give the same instalment.
     #[test]
     fn rate_forms_agree() {

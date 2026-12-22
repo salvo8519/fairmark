@@ -819,3 +819,25 @@ fn g_s1_an_analysis_gives_the_reading_fix_of_its_method() {
         "{message}"
     );
 }
+
+/// Mutation run of #516 (`held_exactly`): a regular amount that a decimal cannot hold to the
+/// places chosen is, under `every_amount`, the refusal of F6 at `/principal`; under
+/// `constant_amount` the report of decision D27 names the rounding first. The principal is the
+/// largest decimal, 2^96 − 1, and 11 does not divide it: (2^96 − 1) / 11 to 6 places needs 35
+/// significant digits.
+#[test]
+fn a_regular_amount_a_decimal_cannot_hold_is_reported_by_applies_to() {
+    for (applies_to, pointer) in [
+        ("every_amount", "/principal"),
+        ("constant_amount", "/rounding"),
+    ] {
+        let input = json!({"principal": "79228162514264337593543950335", "periodic_rate": "0",
+            "number_of_instalments": 11, "timing": "ordinary",
+            "amortisation_type": "fixed_amortisation_schedule",
+            "rounding": {"decimal_places": 6, "mode": "half_even", "applies_to": applies_to}});
+        let e = refused(METHOD, &input);
+        assert_eq!(e.code(), "FM-E008", "{applies_to}");
+        let report = serde_json::to_value(e.to_report()).unwrap();
+        assert_eq!(report["pointer"], pointer, "{applies_to}: {report}");
+    }
+}
