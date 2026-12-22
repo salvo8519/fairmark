@@ -144,38 +144,76 @@ request where every output they assert exists (`plan.md`, "Test strategy").
 - [ ] T31 `code-reviewer` review of the PR 2 diff and `numerical-auditor` recomputation of the
   PR 2 golden cases; findings applied
 
-## PR 3: years, changes and independent sources (closes #36)
+## PR 3: years, changes and independent sources (closes #36; amendment I, version 4)
+Refreshed on 2026-12-21 for amendment I (spec.md, R23 rewritten, R37 to R42; plan.md,
+"Amendment I"). Branch `feat/36-statements-changes`; tier Numerical change (version bumped).
+Test first across tasks: T32 to T36 fail by design until T37; each is ticked when its own done
+condition holds and `just lint` and `just check-generated` pass, and the full `just check` is the
+condition of T41 (maintainer decision of 2026-12-16). Amendment I is fully approved (2026-12-21,
+decisions I1 to I8).
 
 ### Tests (write first, they must fail)
-- [ ] T32 Reference: changes between consecutive entries added to
-  `scripts/reference_statements.py` [R23]
-- [ ] T33 [P] Golden cases `three-years.yaml`, `one-year-no-date.yaml` (AC6), `reclassified.yaml`
-  with the AC1 company and a statutory and reclassified mix (AC3); source: T32
-- [ ] T34 [P] Golden cases from published worked examples, one balance sheet and one income
-  statement, re-derived from printed aggregates, with edition and page (AC14). Waits for the
-  maintainer to name the source (V27)
-- [ ] T35 [P] Golden case from an anonymised practitioner statement (Decision 16). Waits for the
-  maintainer to provide the case
+- [x] T32 Reference `scripts/reference_statements.py`, by `test-engineer` without reading the
+  Rust code: pairs in chronological order with dates and labels; the eleven changes of R37 as
+  later − earlier of the year amounts; the entries not computed of R38 (copy of one side;
+  precedence and cross product of both sides; `permitted` once per pointer); the relation of R39;
+  which of K1 to K7 apply; self-tests with the hand figures of AC6, AC27 and AC29 item 3
+  [R23, R37 to R41]
+- [x] T33 [P] Golden cases, source T32 and the expected values on `origin/main` they difference:
+  `three-years.yaml` and `one-year-no-date.yaml` (AC6); `changes-two-years.yaml` (AC27);
+  `changes-best-effort.yaml`, `changes-choice-required.yaml`, `changes-year-without-form.yaml`
+  (AC28 items 1 to 3); `reclassified.yaml` with the AC1 company (AC3), `changes-mixed-forms.yaml`,
+  `changes-layouts.yaml`, `changes-adjustment-one-year.yaml` (AC29). New files only
+- [x] T34 [P] Golden cases, one balance sheet and one income statement, from a synthetic example
+  built on the structure of an accredited source, every number changed, re-derived by hand in
+  the file and by T32, with edition and chapter or page (AC14 as amended by I3). Source of I8: an
+  Italian textbook with a worked OIC reclassification, read and recorded with edition and page
+  before the file cites it, with Koller et al. (V25) for the operating and financing split; does
+  not wait for V27 or for a source supplied by the maintainer
+- [x] T35 [P] Golden `synthetic-oic10-two-years.yaml` (AC34): a synthetic two-year company on the
+  structure of OIC 10 (December 2016), Appendix A, Schema 1, every number changed and the balance
+  sheets balanced; replaces the anonymised practitioner case (I3)
+- [x] T36 Rust tests: property tests of AC6 (sums over pairs, identities of R37 item 3); unit
+  tests of AC28 item 4, AC30 and AC31 (and the final AC13 for the method); contract test AC33;
+  regression test AC32, which first lists the golden files on `origin/main` with two or more
+  years that assert a count of `diagnostics.not_computed` or `diagnostics.checks` (if one would
+  change, stop and report to the orchestrator for the maintainer's approval) [R20, R37 to R42]
 
 ### Implementation
-- [ ] T36 `statements/changes.rs`: changes per pair with labels, explain and `not_computed`;
-  empty `changes` and its convention for one entry [R23]
-- [ ] T37 Property test AC6 (sum of changes equals last minus first); final AC13 unit tests;
-  `uv run just generate` with the input schema hash unchanged
+- [x] T37 `statements/changes.rs` (new module, one table of R37) and `statements/mod.rs`:
+  `YearChange` and `ReorganiseOutput.changes`; entries not computed of each year kept until the
+  changes are computed; changes, entries of R38, relation of R39, steps and conventions K1 to K7
+  (K7 by I7, no warning); `FM-E012` for the invariant and for a null without its entry;
+  `VERSION` `"4"`; module comment updated. Commit trailer
+  `Numerical-change: statements.reorganise v3 -> v4` [R23, R37 to R42]
+- [x] T38 `uv run just generate`: `schemas/statements.reorganise/v4.json` (content of `v3.json`),
+  `v4.output.json` (additive against `v3.output.json`), `history.json` with version 4
+  `unreleased`; `v3.json` and `v3.output.json` unchanged; `scripts/schema_snapshots.py` green
+  [R42]
+
+- [x] T38a Audit of #519 (2026-12-21): F1, overrides of a pair compared by value (K7);
+  F2, a change beyond the decimal range is `out_of_range`, never `FM-E008` (decided on
+  2026-12-21: R37 item 2, R38 item 4, AC35); spec, reference, tests and pages
+  [R37, R38, R40, R42]
 
 ### Adapters and docs
-- [ ] T38 [P] `python/tests/test_reference_statements.py` extended to several years and mixed
-  forms
-- [ ] T39 [P] Concept page `docs/en/concepts/financial-statements.md`; methodology page completed
-  (example from a filed abridged statement, "Verified against", sources of "Sources to verify"
-  resolved or marked); Italian edition by `translator`; release note `changes/36.feature.md`
-- [ ] T40 Roadmap: #35, #36 and #236 done; `python scripts/roadmap.py render`
+- [x] T39 [P] `python/tests/test_reference_statements.py` extended to several years, mixed forms
+  and the changes, against T32 on seeded calls; Python helper docstring of `reorganise` mentions
+  `changes`; concept page `docs/en/concepts/financial-statements.md`
+- [x] T40 [P] Methodology page `docs/en/methods/statements-reorganise.md`: section "Changes
+  between years", outputs, conventions, checks, R20 row, limitation of R40 item 4, "Method
+  version: 4", "Verified against" (AC6, AC14, AC27 to AC29, AC34), sources of "Sources to verify"
+  resolved or marked; `docs/en/reference/migration.md` section "`statements.reorganise` version
+  4"; glossary entries of amendment I in `i18n/glossary.yaml`; release note `changes/36.feature.md`
+  and `changes/it/36.feature.md`; Italian edition by `translator`; `uv run just i18n` clean
 
 ### Verification
 - [ ] T41 `uv run just check` green; independent `numerical-auditor` audit of every golden case
   of `statements.reorganise` and of determinism, and full `code-reviewer` review of the method;
-  findings applied; every AC ticked in spec.md; recorded in the description of the PR 3 pull
-  request
+  findings applied; every AC ticked in spec.md (AC27 to AC34 included); tier and the reasoning
+  of R42 stated in the description of the PR 3 pull request
+- [ ] T60 Roadmap after the merge: #35, #36 and #236 done; `python scripts/roadmap.py render`
+  (formerly T40)
 
 ## Amendment H of 2026-12-19: intercompany financing, exchange losses, ESMA view (closes #245, #251, #267)
 Approved on 2026-12-19. One pull request, tier Substantial (`plan.md`, "Amendment H"). Test

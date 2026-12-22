@@ -1,9 +1,14 @@
 """The migration to one history per method changed no snapshot and no hash (ADR 0020 decision 8).
 
-`schemas/index.json` is read from the last commit that holds it, found with `git log`. While
-nothing under `schemas/` has changed since the commit that deleted it (the migration itself),
-the assembled history is that file byte for byte and every snapshot file is the same. Later,
-the history may differ from it only as the rules of `--diff-against` allow.
+`schemas/index.json` is read from the last commit that holds it, found with `git log`. The
+commit that deleted it (the migration itself) is checked as it was: its assembled history is
+that file byte for byte, and every snapshot file is the same. Before the migration (no commit
+has deleted the file yet) the working tree is checked the same way.
+
+Changes after the migration are not compared with that base: the rules of `--diff-against`
+hold between a pull request and its own base, not across many releases. An earlier version may
+have changed additively while it was current (ADR 0014 G8), and a later version makes it
+earlier; the `contracts` job checks every pull request against its own base.
 
 The test needs the full git history: CI runs it in the job that fetches it (`contracts` in
 `ci.yml`) with `FAIRMARK_REQUIRE_FULL_HISTORY=1`, which turns a missing history into a failure;
@@ -46,15 +51,6 @@ def migration() -> tuple[str, str]:
     return (f"{deleted}^" if deleted else "HEAD"), deleted
 
 
-def schemas_changed_since(commit: str) -> bool:
-    """Whether `schemas/` of the working tree differs from `commit`, untracked files included."""
-    changed = subprocess.run(
-        ["git", "diff", "--quiet", commit, "--", "schemas"], cwd=ROOT, check=False
-    ).returncode
-    untracked = git("ls-files", "--others", "--exclude-standard", "--", "schemas", cwd=ROOT)
-    return changed != 0 or bool(untracked.strip())
-
-
 def extract(commit: str, target: Path) -> Path:
     """`schemas/` of `commit`, written below `target`."""
     archive = subprocess.run(
@@ -68,18 +64,14 @@ def extract(commit: str, target: Path) -> Path:
     return target / "schemas"
 
 
-def test_the_history_and_the_snapshots_are_those_of_the_last_index(tmp_path: Path) -> None:
+def test_the_migration_changed_no_history_and_no_snapshot(tmp_path: Path) -> None:
     assert full_history(), "FAIRMARK_REQUIRE_FULL_HISTORY=1 but the clone has no full history"
     holder, deleted = migration()
-    base = extract(holder, tmp_path)
+    base = extract(holder, tmp_path / "before")
+    after = extract(deleted, tmp_path / "after") if deleted else snap.SCHEMAS
     old_text = (base / snap.LEGACY_INDEX).read_text(encoding="utf-8")
-    at_migration = not deleted or not schemas_changed_since(deleted)
-    if at_migration:
-        assert snap.dump_index(snap.schema_history()) == old_text
-        old_files = sorted(p.relative_to(base) for p in base.glob("*/v*.json"))
-        assert old_files, f"no snapshot in {holder}"
-        for rel in old_files:
-            assert (ROOT / "schemas" / rel).read_bytes() == (base / rel).read_bytes(), rel
-    # At the migration and after it: the rules of decision 4, with the legacy reader on the
-    # side of the base.
-    assert snap.diff_against(base) == 0
+    assert snap.dump_index(snap.schema_history(after)) == old_text
+    old_files = sorted(p.relative_to(base) for p in base.glob("*/v*.json"))
+    assert old_files, f"no snapshot in {holder}"
+    for rel in old_files:
+        assert (after / rel).read_bytes() == (base / rel).read_bytes(), rel

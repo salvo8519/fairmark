@@ -309,9 +309,11 @@ pub const CATALOGUE: &[CodeEntry] = &[
             range is located at the input that drives it (`reason` `range`), with the other \
             inputs given that set its size in `pointers`: the report names the field to change; \
             a discount factor (`tvm.present_value`, `tvm.xnpv`, `dcf.fcff`, `dcf.fcfe`), a ratio \
-            (`ratios.debt_service`) or an effective annual growth (`series.project`) beyond the \
+            (`ratios.debt_service`), an effective annual growth (`series.project`) or a change \
+            between two consecutive years (`statements.reorganise`, from version 4) beyond the \
             range is `null` instead, listed in `diagnostics.not_computed` with the reason code \
-            `out_of_range` and the inputs to change in `inputs_to_change_pointers`"
+            `out_of_range` and the inputs to change in `inputs_to_change_pointers` (for a change, \
+            the balance sheets of both years)"
         ),
         reasons: &[Reason::Range],
         fix: concat!(

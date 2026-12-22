@@ -38,16 +38,23 @@ const CHOICE_REQUIRED: &str =
 const NOT_APPLICABLE: &str = "no input supplies it in the form the year is given in";
 
 impl NotComputedEntry {
+    /// Why the output is not computed: `choice_required` when a treatment must be given,
+    /// `not_applicable` when no input could supply it in the form given (no missing input),
+    /// `missing_input` otherwise (SPEC-0012 R5).
+    pub(crate) fn reason_code(&self) -> ReasonCode {
+        match (self.permitted.is_empty(), self.missing.is_empty()) {
+            (false, _) => ReasonCode::ChoiceRequired,
+            (true, true) => ReasonCode::NotApplicable,
+            (true, false) => ReasonCode::MissingInput,
+        }
+    }
+
     /// The entry of `diagnostics.not_computed` (SPEC-0012 R5): `choice_required` when a
     /// treatment must be given (the treatment is also in `missing_any_of`), `not_applicable`
     /// when no input could supply it in the form given (no missing input), `missing_input`
     /// otherwise; the pointer from the envelope root.
     pub(crate) fn into_diagnostic(self) -> NotComputed {
-        let reason_code = match (self.permitted.is_empty(), self.missing.is_empty()) {
-            (false, _) => ReasonCode::ChoiceRequired,
-            (true, true) => ReasonCode::NotApplicable,
-            (true, false) => ReasonCode::MissingInput,
-        };
+        let reason_code = self.reason_code();
         let reason = self.reason.unwrap_or_else(|| {
             match reason_code {
                 ReasonCode::ChoiceRequired => CHOICE_REQUIRED,

@@ -41,7 +41,7 @@ format (ADR 0020). `schemas/index.json` is no longer kept on `main`.
 | `ratios.capital_structure`, `ratios.covenants`, `ratios.liquidity`, `ratios.profitability`, `ratios.working_capital` | 3 | 4 | changed | unchanged |
 | `ratios.debt_service` | 3 | 5 | changed | unchanged |
 | `series.project` | 1 | 3 | changed | unchanged |
-| `statements.reorganise` | 2 | 3 | changed (breaking) | changed (breaking) |
+| `statements.reorganise` | 2 | 3 (4 after 0.1.0-alpha.2, [below](#statementsreorganise-version-4)) | changed (breaking) | changed (breaking) |
 | `tv.compare` | 2 | 4 | changed | unchanged |
 | `tv.exit_multiple`, `tv.gordon`, `tv.h_model`, `tv.liquidation`, `tv.normalised_income`, `tv.value_driver` | 1 | 2 | changed | unchanged |
 | `tv.limited_horizon` | 1 | 3 | changed | unchanged |
@@ -351,3 +351,35 @@ reads `missing_input` and may give the block.
 `"default": "operating"`. The items taken as zero when not given (subscribed capital unpaid,
 the "of which" parts, and the separate lines D and E presented within another aggregate)
 publish `"default": "0"`. When each default applies, and how it is reported, does not change.
+
+## `statements.reorganise` version 4
+
+Version 4 follows 0.1.0-alpha.2 and is not yet released (`introduced_in` `unreleased` in the
+schema history). It adds the exact changes between consecutive years (SPEC-0005, amendment I).
+It is not a breaking change; the version is opened so that a client sees one version step for
+this addition and the next change of the method.
+
+- **Input: unchanged.** `schemas/statements.reorganise/v4.json` has the content of `v3.json`;
+  no field, type, constraint, enumeration or default changes.
+- **Output: additive.** One new field, `value.changes`, always present: a list with one entry
+  per pair of consecutive years in chronological order, empty for one year. Each entry has
+  `from_date`, `to_date`, `from_label`, `to_label` and eleven changes in currency units, each
+  the amount of the later year − the amount of the earlier year, `null` when not computed (see
+  [Changes between years](../methods/statements-reorganise.md#changes-between-years)). Nothing is
+  removed, renamed, retyped or made nullable.
+- **Values: unchanged.** For every input valid in version 3, `value.years`,
+  `value.amounts_unit`, `meta.defaults_applied`, and the checks and outputs not computed of
+  each year are those of version 3.
+- **What else a client sees.** `meta.method_version` is `"4"`. With two or more years,
+  `diagnostics.checks` gains one entry per pair (`change_in_funds_invested_equals_change_in_sources`
+  at `/value/changes/<p>`), before the checks of the years (pointer order), and `diagnostics.not_computed` gains
+  one entry per change not computed, at `/value/changes/<p>/<field>`; a client that counts these
+  lists counts them again. `explain` gains one step per change computed and the conventions of
+  the changes (with one year, one line saying that `changes` is empty).
+- **Snapshots.** `v3.json` and `v3.output.json` are not edited; the schema history records
+  version 4 as `unreleased`.
+
+What to change: nothing, unless a client counts the entries of `diagnostics.checks` or
+`diagnostics.not_computed` of a call with two or more years, or compares `explain` line by
+line. A client that computed the changes from `value.years` can read `value.changes`
+instead.

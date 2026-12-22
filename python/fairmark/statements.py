@@ -77,6 +77,12 @@ def reorganise(
     could enter not computed. No value is defaulted here beyond the
     engine's own defaults, listed in ``result.meta["defaults_applied"]``.
 
+    Besides ``years``, the result gives ``changes``: one entry per pair of consecutive years,
+    oldest first, with ``from_date``, ``to_date``, ``from_label``, ``to_label`` and eleven
+    changes of the balance sheet amounts, each the amount of the later year less that of the
+    earlier year, in currency units (``None`` when an amount of either year is not computed,
+    listed in ``result.diagnostics``); the list is empty for one year.
+
     Examples:
         >>> r = reorganise(
         ...     [{"label": "2024", "statutory": {"balance_sheet": {
@@ -116,6 +122,16 @@ def reorganise(
         >>> esma = r.years[0]["balance_sheet"]["sources"]["net_financial_position"]["esma_view"]
         >>> esma["liquidity"], esma["total_financial_indebtedness"]
         (Decimal('300000'), Decimal('600000'))
+        >>> def year(date, cash, equity):
+        ...     return {"date": date, "statutory": {"balance_sheet": {
+        ...         "financial_fixed_assets": "0", "current_financial_assets": "0",
+        ...         "cash": cash, "equity": {"total": equity}, "payables": {
+        ...             "financial_debt": {"total": "600", "beyond_one_year": "400"},
+        ...             "shareholder_loans": "0"}}}}
+        >>> r = reorganise([year("2023-12-31", "200", "800"), year("2024-12-31", "300", "900")])
+        >>> c = r.changes[0]
+        >>> c["change_in_net_financial_position"], c["change_in_equity"]
+        (Decimal('-100'), Decimal('100'))
     """
     payload: dict[str, Any] = {"years": [dict(y) for y in years]}
     if treatments is not None:

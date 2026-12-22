@@ -284,6 +284,16 @@ terms:
   operating fixed assets: operating fixed assets (immobilizzazioni operative)
   operating provisions: operating provisions (fondi per rischi e oneri e TFR classificati come operativi)
   carrying amount: valore contabile
+  # SPEC-0005 amendment I: changes between years (pattern "variazione del (della) <amount>",
+  # from "change in net working capital"); the amounts keep the terms above
+  changes between years: variazioni tra esercizi
+  consecutive years: esercizi consecutivi
+  change in operating fixed assets: variazione delle operating fixed assets (immobilizzazioni operative)
+  change in operating working capital: variazione dell'operating working capital (capitale circolante netto operativo)
+  change in operating provisions: variazione delle operating provisions (fondi classificati come operativi)
+  change in invested capital: variazione del capitale investito
+  change in non-operating assets: variazione delle attività non operative
+  change in net financial position: variazione della posizione finanziaria netta
   # SPEC-0005, income statement: captions of art. 2425 c.c. (as amended by D.Lgs. 139/2015)
   value of production: valore della produzione
   costs of production: costi della produzione

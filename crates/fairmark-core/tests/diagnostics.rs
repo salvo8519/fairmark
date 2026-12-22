@@ -210,9 +210,11 @@ fn statements_report_choices_checks_and_outputs_not_applicable() {
     );
 }
 
-/// R7: the checks of every year, ordered by year, then by relation id.
+/// R7: the checks ordered by result block (pointer), then by relation id: the relation of each
+/// pair of consecutive years (SPEC-0005 R39, `/value/changes/<p>`), then the checks of every
+/// year (SPEC-0013 R9).
 #[test]
-fn checks_are_ordered_by_year_then_id() {
+fn checks_are_ordered_by_pointer_then_id() {
     let out = run_golden("statements.reorganise/treatment-once-three-years.yaml");
     let checks: Vec<(String, String)> = out["diagnostics"]["checks"]
         .as_array()
@@ -225,10 +227,16 @@ fn checks_are_ordered_by_year_then_id() {
             )
         })
         .collect();
-    let years: std::collections::BTreeSet<&str> = checks.iter().map(|(p, _)| p.as_str()).collect();
+    let blocks: std::collections::BTreeSet<&str> = checks.iter().map(|(p, _)| p.as_str()).collect();
     assert_eq!(
-        years.into_iter().collect::<Vec<_>>(),
-        ["/value/years/0", "/value/years/1", "/value/years/2"]
+        blocks.into_iter().collect::<Vec<_>>(),
+        [
+            "/value/changes/0",
+            "/value/changes/1",
+            "/value/years/0",
+            "/value/years/1",
+            "/value/years/2"
+        ]
     );
     let mut sorted = checks.clone();
     sorted.sort();

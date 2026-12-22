@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: 86933224b51a
+source_hash: a32873f73303
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -47,7 +47,7 @@ release, nello stesso formato (ADR 0020). `schemas/index.json` non è più mante
 | `ratios.capital_structure`, `ratios.covenants`, `ratios.liquidity`, `ratios.profitability`, `ratios.working_capital` | 3 | 4 | modificato | invariato |
 | `ratios.debt_service` | 3 | 5 | modificato | invariato |
 | `series.project` | 1 | 3 | modificato | invariato |
-| `statements.reorganise` | 2 | 3 | modificato (modifica incompatibile) | modificato (modifica incompatibile) |
+| `statements.reorganise` | 2 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#statementsreorganise-versione-4)) | modificato (modifica incompatibile) | modificato (modifica incompatibile) |
 | `tv.compare` | 2 | 4 | modificato | invariato |
 | `tv.exit_multiple`, `tv.gordon`, `tv.h_model`, `tv.liquidation`, `tv.normalised_income`, `tv.value_driver` | 1 | 2 | modificato | invariato |
 | `tv.limited_horizon` | 1 | 3 | modificato | invariato |
@@ -373,3 +373,37 @@ legge `missing_input` e può fornire il blocco.
 soci per versamenti ancora dovuti, le parti "di cui" e le voci separate D ed E esposte
 all'interno di un altro aggregato) pubblicano `"default": "0"`. Quando si applica ciascun valore
 predefinito, e come è riportato, non cambia.
+
+## `statements.reorganise` versione 4
+
+La versione 4 segue la 0.1.0-alpha.2 e non è ancora rilasciata (`introduced_in` `unreleased`
+nella cronologia degli schemi). Aggiunge le variazioni esatte tra esercizi consecutivi
+(SPEC-0005, emendamento I). Non è una modifica incompatibile; la versione è aperta perché un
+client veda un solo passaggio di versione per questa aggiunta e per la modifica successiva del
+metodo.
+
+- **Input: invariato.** `schemas/statements.reorganise/v4.json` ha il contenuto di `v3.json`;
+  nessun campo, tipo, vincolo, enumerazione o valore predefinito cambia.
+- **Output: aggiuntivo.** Un nuovo campo, `value.changes`, sempre presente: una lista con una
+  voce per ogni coppia di esercizi consecutivi in ordine cronologico, vuota per un solo
+  esercizio. Ogni voce ha `from_date`, `to_date`, `from_label`, `to_label` e undici variazioni
+  in unità di valuta, ciascuna pari all'importo dell'esercizio successivo − l'importo del
+  precedente, `null` se non calcolata (si veda
+  [Variazioni tra esercizi](../methods/statements-reorganise.md#variazioni-tra-esercizi)). Nulla
+  è rimosso, rinominato, ritipizzato o reso nullable.
+- **Valori: invariati.** Per ogni input valido nella versione 3, `value.years`,
+  `value.amounts_unit`, `meta.defaults_applied`, e le verifiche e gli output non calcolati di
+  ogni esercizio sono quelli della versione 3.
+- **Cos'altro vede un client.** `meta.method_version` è `"4"`. Con due o più esercizi,
+  `diagnostics.checks` riceve una voce per coppia
+  (`change_in_funds_invested_equals_change_in_sources` a `/value/changes/<p>`), prima delle
+  verifiche degli esercizi (ordine di pointer), e `diagnostics.not_computed` riceve una voce per ogni variazione
+  non calcolata, a `/value/changes/<p>/<field>`; un client che conta queste liste le conta di
+  nuovo. `explain` riceve un passo per ogni variazione calcolata e le convenzioni delle
+  variazioni (con un solo esercizio, una riga che indica che `changes` è vuota).
+- **Snapshot.** `v3.json` e `v3.output.json` non sono modificati; la cronologia degli schemi
+  registra la versione 4 come `unreleased`.
+
+Cosa cambiare: nulla, salvo che un client conti le voci di `diagnostics.checks` o di
+`diagnostics.not_computed` di una chiamata con due o più esercizi, o confronti `explain` riga per
+riga. Un client che calcolava le variazioni da `value.years` può leggere `value.changes`.
