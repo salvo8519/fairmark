@@ -1160,3 +1160,24 @@ proptest! {
         }
     }
 }
+
+/// AC38, R44: a part beyond one year above a zero amount is refused with `FM-E026`, naming both
+/// pointers and the existing fix of its relation (no new code, no new text); the golden cases of
+/// AC38 assert the code and the pointers, this test the wording they may not assert.
+#[test]
+fn a_part_above_a_zero_amount_is_refused_with_the_existing_fix() {
+    const PART: &str = "a part cannot exceed its aggregate: correct the part or the aggregate";
+    const SPLIT_PART: &str =
+        "the amount beyond one year of a part cannot exceed the part: correct one of them";
+    for (name, fix) in [
+        ("error-zero-financial-debt-beyond-one-year", PART),
+        ("error-zero-shareholder-loans-beyond-one-year", PART),
+        ("error-zero-split-part-beyond-one-year", SPLIT_PART),
+    ] {
+        let e = fairmark_core::run(METHOD, &golden_input(name).to_string()).unwrap_err();
+        assert_eq!(e.code(), "FM-E026", "{name}");
+        let report = serde_json::to_value(e.to_report()).unwrap();
+        assert_eq!(report["fix"], fix, "{name}");
+        assert_eq!(report["pointers"].as_array().unwrap().len(), 2, "{name}");
+    }
+}
