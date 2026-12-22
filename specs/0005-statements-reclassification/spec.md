@@ -296,6 +296,11 @@ Approved by the maintainer on 2026-11-08.
     code `out_of_range` already used by the engine (SPEC-0015 R14), and the rest of the result
     is returned; it is never `FM-E008`, so an input valid in version 3 is never refused by
     version 4 (R37 item 2, R38 item 4, AC35; R42 items 3 and 4 unchanged and now true).
+  - **Decision of 2026-12-22 (maintainer, review of #519).** K7 names its two cases apart: an
+    override given in both years with different values "differs between the two years"; an
+    override given in one year only, or an adjustment that applies to one year only, "applies to
+    one year only"; both parts when both occur, singular or plural by the number of items
+    named (R41).
 
 ## Analysis
 
@@ -965,12 +970,16 @@ adjustments and defaults.
     compares the amounts as returned (R40)";
   - K6 (a pair of R40 item 2): "<earlier> to <later>: layout `<layout>` then `<layout>`; no
     number depends on the layout (R4, R40)";
-  - K7 (a pair of R40 item 3, I7): "<earlier> to <later>: <list of each
-    override and adjustment with the year it applies to> apply to one year only; each change
-    includes their effect (R40)". A pair of a statutory and a reclassified year whose statutory
-    year has an adjustment states both K5 and K7 (clarified on 2026-12-21). An override given in
-    both years differs when any of its values differs, so a split whose amounts differ between
-    the years is named in K7 (clarified on 2026-12-21).
+  - K7 (a pair of R40 item 3, I7; two cases, decided on 2026-12-22): "<earlier> to <later>:
+    <list of the overrides given in both years with different values> differ between the two
+    years; <list of the overrides given in one year only and of the adjustments that apply to
+    one year only, each with the year it applies to> apply to one year only; each change
+    includes their effect (R40)", with only the part or parts that occur, and with the verb
+    ("differs", "applies") and "its effect" in the singular when one item is named. A pair of a
+    statutory and a reclassified year whose statutory year has an adjustment states both K5 and
+    K7 (clarified on 2026-12-21). An override given in both years differs when any of its values
+    differs, compared by value (`25000` equals `25000.00`), so a split whose amounts differ
+    between the years is named in K7 (clarified on 2026-12-21).
 - **R42** — Version and contract. THE ENGINE SHALL provide `statements.reorganise` version 4
   (decision I2). Measured against `docs/en/project/releases.md`, "Method versions":
   1. **Input: unchanged.** No input field, type, constraint, enumeration or default changes;
