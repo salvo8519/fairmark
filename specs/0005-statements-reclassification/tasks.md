@@ -308,3 +308,58 @@ own done condition holds and `just lint` and `just check-generated` pass, and th
   the regression test of T49; if it fails, stop and take the numerical-change path. Every AC15
   to AC26 ticked in spec.md; tier and this reasoning stated in the pull request
 - [x] T59 Roadmap: #245, #251 and #267 done after the merge; `python scripts/roadmap.py render`
+
+## Amendment J of 2026-12-22: a zero amount needs no maturity split (closes #503)
+Draft: no task starts before the maintainer approves amendment J and decides Open questions 16
+to 20 (spec.md). One pull request, tier Numerical change (`plan.md`, "Amendment J"), branch
+`feat/503-zero-debt-no-split`. Test first across tasks: T62 to T64 fail by design until T66;
+each is ticked when its own done condition holds and `just lint` and `just check-generated`
+pass, and the full `just check` is the condition of T71 (maintainer decision of 2026-12-16).
+
+### Project
+- [ ] T61 Spec status line names amendment J as implementing when the pull request opens; roadmap
+  task #503 keeps `spec: "0005"`; `python scripts/roadmap.py check`
+
+### Tests (write first, they must fail)
+- [ ] T62 Reference `scripts/reference_statements.py`, by `test-engineer` without reading the Rust
+  code: R43 for the nine nodes, the conventions of R46, the unchanged relations of R44;
+  self-tests with the hand figures of AC36 and AC37; confirm the counts of R47 item 7 (44 to 40,
+  52 unchanged) and report them to the orchestrator [R43 to R46]
+- [ ] T63 [P] Golden cases, new files only, source T62: `zero-shareholder-loans-without-split.yaml`
+  (AC36, with the CNDCEC lines as the second source), `zero-financial-debt-esma-view.yaml`
+  (AC37), the error cases of AC38 [R43, R44, R45]
+- [ ] T64 [P] Rust tests in `crates/fairmark-core/tests/statements_v4.rs`: unit tests of AC38
+  (the functional entries of a non-zero debt without split) and AC39, properties of AC40; amend
+  `test_version_4_snapshots_are_those_of_r42` as AC41 says [R43 to R47]
+- [ ] T65 Golden files on `origin/main` (R47 item 7): the orchestrator asks the maintainer for
+  `synthetic-oic10-two-years.yaml` (count 44 to 40) and `synthetic-company-one-year.yaml` (comment,
+  and the two expected values if approved), with the reason and the effect; on each yes, the
+  orchestrator makes exactly that change with git and records the authorisation in the commit
+  and the pull request. A subagent stops and reports instead
+
+### Implementation
+- [ ] T66 `statements/balance_sheet.rs`: one helper for the split read by `Reader::part`,
+  `Reader::beyond_or` and the net financial position; the conventions of R46 in place of those
+  of R15 for a zero node; nothing else in the method changes. Commit trailer
+  `Numerical-change: statements.reorganise v3 -> v4` [R43, R45, R46]
+- [ ] T67 Doc comments of the nine `beyond_one_year` inputs and of the `current`, `non_current`
+  outputs; `uv run just generate`: `v4.json` and `v4.output.json` regenerated in place,
+  `v3.json` and `v3.output.json` unchanged, `history.json` version 4 `unreleased`;
+  `scripts/schema_snapshots.py` green [R47 items 4, 5]
+
+### Adapters and docs
+- [ ] T68 [P] Methodology page `docs/en/methods/statements-reorganise.md` (best effort, inputs,
+  conventions, net financial position) and `docs/en/reference/migration.md`, section
+  "`statements.reorganise` version 4" (R47 item 8), by `docs-writer`; Italian edition by
+  `translator`; `uv run just i18n` clean
+- [ ] T69 [P] Release note `changes/503.numerical.md` (type per Open question 20) and
+  `changes/it/503.numerical.md`
+
+### Verification
+- [ ] T70 `numerical-auditor`: independent recomputation of AC36 to AC38 and of the two golden
+  files of T65; check that no other golden file of `statements.reorganise` changes and that two
+  runs give identical output; findings fixed in the pull request
+- [ ] T71 `uv run just check` green; one `code-reviewer` pass on the whole branch, every finding
+  fixed; every AC36 to AC41 ticked in spec.md; tier, the reasoning of R47 and the authorisations
+  of T65 stated in the pull request
+- [ ] T72 Roadmap: #503 done after the merge; `python scripts/roadmap.py render`

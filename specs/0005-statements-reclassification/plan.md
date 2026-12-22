@@ -453,6 +453,73 @@ Version 4, new snapshots; version 3 snapshots untouched; history entry `unreleas
 - **Version 4 shared with #503.** If a release ships between the two pull requests, #503 opens
   version 5 (R42 item 5); the release manager checks it.
 
+## Amendment J of 2026-12-22 (a zero amount needs no maturity split; issue #503; version 4)
+Draft, written with the spec amendment at the orchestrator's request; no task starts before the
+maintainer approves amendment J and decides Open questions 16 to 20 (spec.md). One pull request
+on branch `feat/503-zero-debt-no-split`, body `Closes #503`. Tier **Numerical change**: the same
+input of version 3 gives values where it gave none (R47 item 6), so `code-reviewer` and
+`numerical-auditor` both run before merge, and the pull request is labelled `numerical-change`
+(two golden files on `origin/main` change, each with the maintainer's yes). Commit scopes, all
+existing: `specs`, `statements`, `schemas`, `docs`.
+
+### Design
+- **One helper for the nine splits.** Today the split is read in three places of
+  `statements/balance_sheet.rs`: `Reader::part` (C.II and D), `Reader::beyond_or` (B, C, assets
+  D, liabilities E) and the reading of `fd_beyond`, `sl_beyond` and the split parts before
+  `Component::split`. A new private helper of `Reader`, for example
+  `split_of(amount: &Partial, given_total: Option<Decimal>, beyond: Option<Decimal>, pointer)
+  -> Split`, returns the part beyond one year as given, or zero with a `ZeroWithoutSplit` mark
+  when the total is given and equal to zero and the split is absent, or the missing pointer as
+  today. The three places call it; no fourth copy of the rule exists, and a later split is one
+  call. The mark collects, per year, the nodes for the convention of R46.
+- **Conventions.** `statutory_conventions` (R15) skips a node whose total is zero and states
+  the convention of R46 instead, in the order of the table of R43; the conventions of the
+  financial debt, shareholder loans and split parts are stated where the net financial position
+  is built. Year names through `year_name`.
+- **Checks unchanged.** `statements/checks.rs` is not edited: the relations of R44 already
+  return `FM-E026` when a given part exceeds a zero total and `not_checked` when the part is
+  absent.
+- **ESMA view.** `statements/esma.rs` reads the parts of the tagged components, so it follows
+  without change; the test of AC37 proves it.
+- **Doc comments.** The nine `beyond_one_year` fields in `statements/input.rs` and the
+  `current`, `non_current` fields of `NfpComponent` and of the net financial position in
+  `statements/mod.rs` state the rule (R47 items 4 and 5); `uv run just generate` regenerates
+  `v4.json` and `v4.output.json` in place.
+- **Reuse.** `Partial`, `Component::split`, `Explain::convention`, `year_name`; no new error
+  variant, reason code, check or building block.
+
+### Schema changes
+Input and output: descriptions only (R47 items 4 and 5); version 4 snapshots regenerated in
+place while `history.json` lists version 4 `unreleased`; `v3.json` and `v3.output.json`
+untouched. `test_version_4_snapshots_are_those_of_r42` compares `v3.json` and `v4.json`
+without descriptions (AC41).
+
+### Test strategy
+- **Reference first.** `scripts/reference_statements.py` is extended by the `test-engineer` from
+  R43 to R46, without reading the Rust code: the rule for the nine nodes, the conventions, the
+  unchanged checks; self-tests with the hand figures of AC36 and AC37.
+- **Golden cases** (new files only): AC36, AC37, AC38. The two files of R47 item 7 are changed by
+  the orchestrator only after the maintainer's yes for each (AGENTS.md); until then the tests
+  that read them fail by design, and the task that needs them waits.
+- **Unit and property tests**: AC39 and AC40 in `crates/fairmark-core/tests/statements_v4.rs`.
+- **Regression (AC41).** `python/tests/test_statements_regression.py` runs unchanged against its
+  base; only its snapshot test is amended. A difference in the base is a stop, never a rewrite.
+
+### Review tier and audit
+Numerical change: one `code-reviewer` pass on the whole branch and the `numerical-auditor`
+recomputing AC36 to AC38 and the two changed golden files from the reference and by hand, and
+checking that no other golden file of the method changes (determinism and the search of R47
+item 7). Both before merge.
+
+### Risks
+- **A release ships version 4 first.** Then R47 item 3 applies: version 5, its snapshots and its
+  migration section; the release manager checks it before any release.
+- **A seeded call reaches R43.** Unlikely (an exact zero drawn); if it happens, the regression
+  test fails and the orchestrator reports it before anything else changes.
+- **Conventions compared line by line.** The regression test compares conventions; no base input
+  has a zero node without its split (search of 2026-12-22), so the replaced R15 conventions of
+  R43 items 6 to 9 do not reach it.
+
 ## Decisions on the plan (maintainer, 2026-11-08)
 1. Mapping defaults of Appendix A are listed in `meta.defaults_applied` with pointer,
    destination and reason, besides `assignments` and conventions (R8 clarified).
