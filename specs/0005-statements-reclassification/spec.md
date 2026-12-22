@@ -283,11 +283,11 @@ Approved by the maintainer on 2026-11-08.
     the convention K7; no new warning (R40 item 3).
   - **I8, Open question 15 (decided 2026-12-21; amended on 2026-12-22).** The synthetic examples
     of AC14 follow the structure of CNDCEC and Confindustria, "La relazione sulla gestione", June
-    2018, Allegato I, pages 31 to 36, and of IRDCEC Document 22, October 2013, section 3, for the
-    net financial position (maintainer decision of 2026-12-22: no public worked example on the
-    scheme of art. 2424 and 2425 exists; it replaces the Italian textbook of 2026-12-21); the
+    2018, pages 32 and 33 (income statement to MOL/EBITDA) and page 37 with its footnote on page
+    38 (net financial position) (maintainer decision of 2026-12-22: no public worked example on
+    the scheme of art. 2424 and 2425 exists; it replaces the Italian textbook of 2026-12-21); the
     figures are synthetic and declared so; Koller, Goedhart, Wessels, *Valuation* (V25) is cited
-    for the operating and financing split.
+    for the operating and financing split, which that document does not give.
   - **Decisions and clarifications of 2026-12-21, during the implementation** (maintainer,
     through the coordinator): the checks of the pairs follow the shared order of SPEC-0013 R9,
     by pointer, so they come before the checks of the years (R39, AC30; decided on 2026-12-21,
@@ -1185,10 +1185,10 @@ Every golden case compares exactly (tolerance 0).
   one of the income statement, each built on the structure of a worked example of an accredited
   source named in the golden file with edition and chapter or page (I8 as amended on
   2026-12-22: the structure of CNDCEC and Confindustria, "La relazione sulla gestione", June
-  2018, Allegato I, pages 31 to 36, and of IRDCEC Document 22, October 2013, section 3, for the
-  net financial position, the figures synthetic and declared so; Koller et al. for the operating
-  and financing split; each difference between that structure and the mapping of the case
-  stated in the file),
+  2018, pages 32 and 33 for the income statement and page 37 with its footnote on page 38 for
+  the net financial position, the figures synthetic and declared so; Koller et al. for the
+  operating and financing split; each difference between that structure and the mapping of the
+  case stated in the file),
   with every number changed, re-derived by hand in the file and by the reference script, match
   exactly (Decision 16 as amended by I3).
 
@@ -1791,14 +1791,15 @@ recommended (History, I5 to I8); the options are kept as the record of what was 
     cites it, and is "to verify" until then.
     **Decided again on 2026-12-22 (maintainer; replaces option (b)):** no public worked example
     on the scheme of art. 2424 and 2425 was found. The accredited source is the structure of
-    CNDCEC and Confindustria, "La relazione sulla gestione", June 2018, Allegato I, pages 31 to 36
-    (the income statement reclassified to MOL/EBITDA and the balance sheet to capital employed,
-    by items of the Civil Code), with IRDCEC Document 22, October 2013, "L'iscrizione degli
-    indicatori nella relazione sulla gestione: la posizione finanziaria netta", section 3, for the
-    composition of the net financial position. The figures of the golden case stay synthetic and
-    are declared so. The rule above still holds: the golden file cites these pages once their
-    structure has been compared item by item with the mapping of the case and any difference
-    is stated in the file.
+    CNDCEC and Confindustria, "La relazione sulla gestione", June 2018: the income statement
+    reclassified to MOL/EBITDA by items of the Civil Code, pages 32 and 33, and the composition
+    of the net financial position, page 37 with its footnote on page 38. That document
+    reclassifies the balance sheet by the financial (liquidity) criterion only (pages 35 and 36):
+    the functional structure (capital employed, operating working capital, operating
+    provisions) is not in it and rests on the sources already decided (Koller et al., V25, for
+    the operating and financing split). The figures of the golden case stay synthetic and are
+    declared so; the golden file states every difference between that structure and its
+    mapping.
 
 Issue comments: on 2026-12-19 the coordinator read the comments of #245, #251 and #267 and
 confirmed that they match the decisions on which this amendment rests.

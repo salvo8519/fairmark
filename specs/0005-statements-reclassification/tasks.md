@@ -164,7 +164,7 @@ decisions I1 to I8).
   `changes-best-effort.yaml`, `changes-choice-required.yaml`, `changes-year-without-form.yaml`
   (AC28 items 1 to 3); `reclassified.yaml` with the AC1 company (AC3), `changes-mixed-forms.yaml`,
   `changes-layouts.yaml`, `changes-adjustment-one-year.yaml` (AC29). New files only
-- [ ] T34 [P] Golden cases, one balance sheet and one income statement, from a synthetic example
+- [x] T34 [P] Golden cases, one balance sheet and one income statement, from a synthetic example
   built on the structure of an accredited source, every number changed, re-derived by hand in
   the file and by T32, with edition and chapter or page (AC14 as amended by I3). Source of I8: an
   Italian textbook with a worked OIC reclassification, read and recorded with edition and page
