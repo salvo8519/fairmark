@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import json
 from decimal import Decimal
+from typing import Any
 
 import pytest
 
 import fairmark as fm
-from fairmark import mcp_server, tools
+from fairmark import _core, mcp_server, tools
 
 BAD_LOAN = {
     "principal": "0",
@@ -120,3 +121,39 @@ def test_decimals_with_an_exponent_reach_the_engine_exactly(value: Decimal) -> N
             "npv"
         ]
     )
+
+
+def _shape(node: Any) -> Any:
+    """The shape of a report: its keys, with the JSON type of each value; lists of entries by
+    the shape of their entries."""
+    if isinstance(node, dict):
+        return {k: _shape(v) for k, v in node.items()}
+    if isinstance(node, list):
+        return [_shape(v) for v in node if isinstance(v, dict)]
+    return type(node).__name__
+
+
+def test_adapter_errors_have_the_shape_of_the_engine_report() -> None:
+    """Issue #405: an error the Python layer raises itself has the keys, the order and the value
+    types of the engine's own report of an error of the same kind (malformed JSON)."""
+    with pytest.raises(fm.FairmarkError) as caught:
+        _core._run_text("tvm.npv", "{")
+    engine = caught.value.report
+    assert engine["reason"] == "syntax"
+    adapter = _core._adapter_error(
+        "FM-E001", "m", reason="syntax", fix="send one JSON object"
+    ).report
+    assert list(adapter) == list(engine)
+    assert list(adapter["errors"][0]) == list(engine["errors"][0])
+    assert _shape(adapter) == _shape(engine)
+    dispatched = tools.dispatch(tools.tool_name("tvm.npv"), "{not json")["error"]
+    assert _shape(dispatched) == _shape(engine)
+    unknown = tools.dispatch("other_tool", {})["error"]
+    assert list(unknown) == list(engine)
+
+
+def test_adapter_error_refuses_a_field_outside_the_report() -> None:
+    with pytest.raises(TypeError, match="not_a_field"):
+        _core._adapter_error("FM-E001", "m", not_a_field=1)
+    with pytest.raises(TypeError, match="code"):
+        _core._adapter_error("FM-E001", "m", code="FM-E002")

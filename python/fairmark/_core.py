@@ -39,11 +39,14 @@ class FairmarkError(ValueError):
         super().__init__(f"{code}: {message}")
         self.code = code
         self.message = message
-        data: dict[str, Any] = (
-            dict(report) if report is not None else {"code": code, "message": message}
-        )
-        for key, default in _REPORT_DEFAULTS.items():
-            data.setdefault(key, copy.copy(default))
+        # A report of the engine is complete; one an adapter builds (`_adapter_error`) or a
+        # caller passes gets the empty value of every field it omits, in the engine's order.
+        data: dict[str, Any] = {
+            "code": code,
+            "message": message,
+            **_entry_defaults(),
+            **(report if report is not None else {}),
+        }
         if not data.get("errors"):
             data["errors"] = [{k: v for k, v in data.items() if k != "errors"}]
         self.report: dict[str, Any] = data
@@ -59,15 +62,44 @@ class FairmarkError(ValueError):
         ]
 
 
-# The fields of an error report that the engine always writes (ADR 0014 G5), for an error
-# raised by the Python layer itself (an unknown tool, a result that does not fit its schema).
-_REPORT_DEFAULTS: dict[str, Any] = {
-    "pointer": None,
-    "pointers": [],
-    "reason": None,
-    "expected": [],
-    "fix": None,
-}
+@functools.cache
+def _entry_shape() -> tuple[tuple[str, bool], ...]:
+    """The fields the engine always writes in an error entry besides ``code`` and ``message``,
+    in the engine's order, each with whether it is nullable. Read from the engine's schema of
+    the entry (``FairmarkErrorEntry``, the same in every method's result schema), so that the
+    shape of the report is defined once, by the core (ADR 0014 G5, issue #405)."""
+    method = json.loads(_engine.methods())[0]["id"]
+    entry = _schema("result", method)["$defs"]["FairmarkErrorEntry"]
+    shape = []
+    for name in entry["properties"]:
+        if name in ("code", "message") or name not in entry["required"]:
+            continue
+        node = entry["properties"][name]
+        kinds = _types(node) + [t for branch in node.get("anyOf", []) for t in _types(branch)]
+        if "null" not in kinds and "array" not in kinds:
+            # A required field with no empty value: an adapter cannot write it by default.
+            raise AssertionError(f"error report field {name!r} has no empty value")
+        shape.append((name, "null" in kinds))
+    return tuple(shape)
+
+
+def _entry_defaults() -> dict[str, Any]:
+    """The empty value of every field of `_entry_shape`: ``None``, or a new empty list."""
+    return {name: None if nullable else [] for name, nullable in _entry_shape()}
+
+
+def _adapter_error(code: str, message: str, **details: Any) -> FairmarkError:
+    """An error the Python layer raises itself (an unknown tool, arguments that are not JSON,
+    a result that does not fit its schema), in the shape of every report of the engine.
+
+    ``details`` sets fields of the report by name, for example ``reason="enum"`` and
+    ``expected=[...]``; every other field has its empty value. A name that is not a field of
+    the report, or ``code`` and ``message`` given twice, is a ``TypeError``.
+    """
+    unknown = sorted(set(details) - set(_entry_defaults()))
+    if unknown:
+        raise TypeError(f"not fields of an error report: {', '.join(unknown)}")
+    return FairmarkError(code, message, {"code": code, "message": message, **details})
 
 
 def _encode(obj: Any, decimal_separator: str = ".") -> Any:
@@ -361,7 +393,7 @@ def _decode_by(schema: dict[str, Any], node: Any, what: str) -> Any:
     try:
         return _Decoder(schema).decode(schema, node)
     except _Mismatch as err:
-        raise FairmarkError(
+        raise _adapter_error(
             "FM-E012",
             f"internal error: {what} does not match its schema at {err}; please report it",
         ) from None
@@ -452,7 +484,7 @@ def _raise(err: Exception) -> None:
         report = json.loads(str(err))
         code, message = str(report["code"]), str(report["message"])
     except (ValueError, KeyError, TypeError):
-        raise FairmarkError("FM-E001", str(err)) from None
+        raise _adapter_error("FM-E001", str(err)) from None
     raise FairmarkError(code, message, report) from None
 
 

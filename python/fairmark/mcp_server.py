@@ -32,7 +32,7 @@ from collections.abc import Iterable
 from typing import Any
 
 from . import ENGINE_VERSION, tools
-from ._core import FairmarkError, _number_format, codes, methods
+from ._core import FairmarkError, _adapter_error, _number_format, codes, methods
 from ._logging import configure, log_event
 
 INSTRUCTIONS = (
@@ -181,8 +181,7 @@ def _resource_filters(uri: str) -> tuple[str | None, str | None]:
         return None, segment
     expected = [CODES_URI, *(f"{CODES_URI}/{s}" for s in _KIND_RESOURCES), _CODE_TEMPLATE]
     message = f"unknown resource: {uri}"
-    report = {"code": "FM-E001", "message": message, "reason": "enum", "expected": expected}
-    raise FairmarkError("FM-E001", message, report)
+    raise _adapter_error("FM-E001", message, reason="enum", expected=expected)
 
 
 def read_resource(uri: str) -> Any:

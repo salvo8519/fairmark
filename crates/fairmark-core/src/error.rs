@@ -1686,25 +1686,7 @@ impl FairmarkError {
 
     /// The report of this error alone, without `errors`.
     fn entry(&self) -> ErrorEntry {
-        let Details {
-            pointer,
-            pointers,
-            reason,
-            expected,
-            fix,
-            missing_any_of,
-            reads: _,
-        } = self.details();
-        ErrorEntry {
-            code: self.code(),
-            message: self.to_string(),
-            pointer,
-            pointers,
-            reason,
-            expected,
-            fix,
-            missing_any_of,
-        }
+        ErrorEntry::new(self.code(), self.to_string(), self.details())
     }
 
     /// JSON-friendly representation used by every adapter (CLI, Python, MCP): every error found in
@@ -1782,6 +1764,53 @@ pub struct ErrorReport {
     /// during the computation stops it and is the only entry.
     #[schemars(length(min = 1))]
     pub errors: Vec<ErrorEntry>,
+}
+
+impl ErrorEntry {
+    /// The entry of an error: its code, its message and what its details say. The one place
+    /// that fills the fields of an entry, for the engine's errors and for an adapter's own.
+    fn new(code: &'static str, message: String, details: Details) -> Self {
+        let Details {
+            pointer,
+            pointers,
+            reason,
+            expected,
+            fix,
+            missing_any_of,
+            reads: _,
+        } = details;
+        Self {
+            code,
+            message,
+            pointer,
+            pointers,
+            reason,
+            expected,
+            fix,
+            missing_any_of,
+        }
+    }
+}
+
+impl ErrorReport {
+    /// The report of an error an adapter raises itself, before or after the engine runs (a
+    /// file the CLI cannot read, a saved result that is not JSON): one entry, in the shape of
+    /// every report of the engine (ADR 0014 G5), so that a client reads one shape and a new
+    /// field of the report is added here only (issue #405). `code` is an error code of the
+    /// catalogue; `details.reads` is not part of a report and is ignored.
+    pub fn adapter(code: &'static str, message: String, details: Details) -> Self {
+        debug_assert!(
+            crate::codes::CATALOGUE
+                .iter()
+                .any(|c| c.code == code && c.kind == crate::codes::CodeKind::Error),
+            "{code} is not an error code of the catalogue"
+        );
+        let entry = ErrorEntry::new(code, message, details);
+        Self {
+            first: entry.clone(),
+            errors: vec![entry],
+        }
+    }
 }
 
 /// What an adapter returns when a method fails: `{"error": <report>}`.
@@ -2081,16 +2110,44 @@ mod tests {
     use super::*;
 
     fn entry(pointer: Option<&str>, code: &'static str, message: &str) -> ErrorEntry {
-        ErrorEntry {
-            code,
-            message: message.to_owned(),
+        let details = Details {
             pointer: pointer.map(str::to_owned),
-            pointers: Vec::new(),
-            reason: None,
-            expected: Vec::new(),
-            fix: None,
-            missing_any_of: Vec::new(),
-        }
+            ..Details::default()
+        };
+        ErrorEntry::new(code, message.to_owned(), details)
+    }
+
+    /// Issue #405: the report an adapter raises itself is the engine's report of the same
+    /// error, field by field and in the same order; `missing_any_of` is omitted when empty.
+    #[test]
+    fn adapter_report_is_the_engine_report_of_the_same_error() {
+        let engine = FairmarkError::InvalidInput("m".to_owned());
+        let adapter = ErrorReport::adapter(engine.code(), engine.to_string(), engine.details());
+        assert_eq!(
+            serde_json::to_string(&adapter).unwrap(),
+            serde_json::to_string(&engine.to_report()).unwrap()
+        );
+        let details = Details {
+            reason: Some(Reason::Syntax),
+            expected: vec!["a JSON object".to_owned()],
+            fix: Some("send one JSON object".to_owned()),
+            reads: vec!["/ignored".to_owned()],
+            ..Details::default()
+        };
+        let report =
+            serde_json::to_value(ErrorReport::adapter("FM-E001", "m".to_owned(), details)).unwrap();
+        let entry = serde_json::json!({
+            "code": "FM-E001",
+            "message": "m",
+            "pointer": null,
+            "pointers": [],
+            "reason": "syntax",
+            "expected": ["a JSON object"],
+            "fix": "send one JSON object",
+        });
+        let mut expected = entry.clone();
+        expected["errors"] = serde_json::json!([entry]);
+        assert_eq!(report, expected);
     }
 
     /// Code review of #371, S4: the order of the entries of a report is total. No pointer

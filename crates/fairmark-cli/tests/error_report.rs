@@ -47,3 +47,49 @@ fn malformed_json_has_reason_syntax() {
     assert_eq!(report["error"]["reason"], "syntax");
     assert!(report["error"]["pointer"].is_null());
 }
+
+/// Issue #405: an error of the CLI itself (an input file it cannot read) is the report the core
+/// builds for an adapter, byte for byte, so a client reads one shape.
+#[test]
+fn cli_errors_are_the_core_adapter_report() {
+    use fairmark_core::error::{Details, ErrorReport, ErrorResponse, Reason};
+    let missing = std::env::temp_dir().join("fairmark-issue-405-no-such-file.json");
+    let output = Command::new(BIN)
+        .args(["run", "tvm.npv", "--input", missing.to_str().unwrap()])
+        .output()
+        .expect("run fairmark");
+    assert!(!output.status.success());
+    let printed: serde_json::Value = serde_json::from_slice(&output.stderr).expect("JSON");
+    let message = printed["error"]["message"].as_str().unwrap().to_owned();
+    let expected = ErrorResponse {
+        error: ErrorReport::adapter("FM-E001", message, Details::default()),
+    };
+    assert_eq!(printed, serde_json::to_value(expected).unwrap());
+
+    // A saved result that is not JSON: reason `syntax`.
+    let dir = std::env::temp_dir().join(format!("fairmark-issue-405-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let saved = dir.join("result.json");
+    std::fs::write(&saved, "{").unwrap();
+    let output = Command::new(BIN)
+        .args([
+            "verify",
+            saved.to_str().unwrap(),
+            "--input",
+            saved.to_str().unwrap(),
+        ])
+        .output()
+        .expect("run fairmark");
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(!output.status.success());
+    let printed: serde_json::Value = serde_json::from_slice(&output.stderr).expect("JSON");
+    let message = printed["error"]["message"].as_str().unwrap().to_owned();
+    let details = Details {
+        reason: Some(Reason::Syntax),
+        ..Details::default()
+    };
+    let expected = ErrorResponse {
+        error: ErrorReport::adapter("FM-E001", message, details),
+    };
+    assert_eq!(printed, serde_json::to_value(expected).unwrap());
+}

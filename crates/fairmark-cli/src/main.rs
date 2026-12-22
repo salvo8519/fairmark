@@ -5,6 +5,7 @@ use std::io::{ErrorKind, Read, Write};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
+use fairmark_core::error::{Details, ErrorReport, ErrorResponse, Reason};
 use serde_json::json;
 
 #[derive(Parser)]
@@ -112,25 +113,24 @@ fn io_error(e: std::io::Error) -> serde_json::Value {
     cli_error(e.to_string(), None)
 }
 
-/// An error of the CLI itself (a file it cannot read, a saved result that is not JSON), with
-/// the fields of every error report (ADR 0014 G5), so that a client reads one shape.
-fn cli_error(message: String, reason: Option<&str>) -> serde_json::Value {
-    let entry = json!({
-        "code": "FM-E001",
-        "message": message,
-        "pointer": null,
-        "pointers": [],
-        "reason": reason,
-        "expected": [],
-        "fix": null,
-    });
-    let mut report = entry.clone();
-    report["errors"] = json!([entry]);
-    json!({ "error": report })
+/// An error of the CLI itself (a file it cannot read, a saved result that is not JSON), in the
+/// shape the core gives every error report (ADR 0014 G5, issue #405), so that a client reads
+/// one shape.
+fn cli_error(message: String, reason: Option<Reason>) -> serde_json::Value {
+    let details = Details {
+        reason,
+        ..Details::default()
+    };
+    response(ErrorReport::adapter("FM-E001", message, details))
+}
+
+/// The document `{"error": <report>}` the CLI prints for every error.
+fn response(error: ErrorReport) -> serde_json::Value {
+    json!(ErrorResponse { error })
 }
 
 fn dispatch(cmd: Command) -> Result<serde_json::Value, serde_json::Value> {
-    let core = |e: fairmark_core::FairmarkError| json!({ "error": e.to_report() });
+    let core = |e: fairmark_core::FairmarkError| response(e.to_report());
 
     match cmd {
         Command::Methods => Ok(json!(fairmark_core::METHODS)),
@@ -178,7 +178,7 @@ fn dispatch(cmd: Command) -> Result<serde_json::Value, serde_json::Value> {
         Command::Verify { result, input } => {
             let saved: serde_json::Value =
                 serde_json::from_str(&std::fs::read_to_string(&result).map_err(io_error)?)
-                    .map_err(|e| cli_error(e.to_string(), Some("syntax")))?;
+                    .map_err(|e| cli_error(e.to_string(), Some(Reason::Syntax)))?;
             let method = saved["method"].as_str().unwrap_or_default().to_owned();
             // The input is read in the format the saved result records (SPEC-0014 R36,
             // decision P17); a result of envelope version 1 records none and was read in the
