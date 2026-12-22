@@ -16,7 +16,7 @@ use super::input::{
     Adjustment, Counterparty, DerivativeLiabilitiesDestination as Deriv, Equity,
     FinancialFixedAssetsDestination as Ffa, FinancialFixedAssetsOverride,
     IntercompanyFinancingAdjustment, Maturing, Maturity, NetFixedAsset, NonOperatingSource,
-    Payables, ProvisionSource, ReorganiseInput, ShareholderLoansDestination as Sl,
+    OfWhich, Payables, ProvisionSource, ReorganiseInput, ShareholderLoansDestination as Sl,
     ShareholderLoansOverride, StatutoryBalanceSheet, TotalOrParts, WithMaturity, TAKEN_AS_ZERO,
 };
 use super::partial::{total, Partial, Sign};
@@ -1186,15 +1186,16 @@ pub(crate) fn statutory(
             (Minus, "liabilities E operating", &rem(Source::Accruals)),
         ],
     )?;
+    // R48: a trade part not given within an aggregate given as zero is zero.
     let trade_rec = r.part(
         rec.is_some(),
-        rec.as_ref().and_then(|n| n.trade),
+        rec.as_ref().and_then(|n| n.of_which_amount(n.trade)),
         "receivables",
         "trade",
     );
     let trade_pay = r.part(
         pay.is_some(),
-        pay.as_ref().and_then(|n| n.trade),
+        pay.as_ref().and_then(|n| n.of_which_amount(n.trade)),
         "payables",
         "trade",
     );
@@ -2230,12 +2231,16 @@ fn statutory_conventions(
              within and beyond one year are zero (R43)"
         ));
     };
-    let taken_as_zero = |what: &str, ex: &mut Explain| {
+    // R50 item 2: a part of an aggregate given as zero, `zero` saying what is zero.
+    let part_taken_as_zero = |what: &str, aggregate: &str, zero: &str, ex: &mut Explain| {
         ex.convention(format!(
-            "year {year}: {what} is not given and payables (D) are given as zero: its amount \
-             and its parts within and beyond one year are zero (R48)"
+            "year {year}: {what} is not given and {aggregate} are given as zero: {zero} (R48)"
         ));
     };
+    const PAYABLES: &str = "payables (D)";
+    const WITH_PARTS: &str = "its amount and its parts within and beyond one year are zero";
+    let taken_as_zero =
+        |what: &str, ex: &mut Explain| part_taken_as_zero(what, PAYABLES, WITH_PARTS, ex);
     let pay = bs.payables.as_deref();
     let given_as_zero =
         |n: Option<&TotalOrParts<WithMaturity>>| n.is_some_and(|n| n.zero_without_split());
@@ -2261,15 +2266,30 @@ fn statutory_conventions(
             _ => {}
         }
     }
-    for (node, what) in [
+    // Items 4 and 5, each followed by its trade part taken as zero (R48, Open question 21).
+    let rec = bs.receivables.as_deref();
+    for (node, trade, what) in [
         (
-            bs.receivables.as_deref().map(Maturing::maturity),
+            rec.map(Maturing::maturity),
+            rec.is_some_and(|n| n.zero_without(n.trade)),
             "receivables (C.II)",
         ),
-        (pay.map(Maturing::maturity), "payables (D)"),
+        (
+            pay.map(Maturing::maturity),
+            pay.is_some_and(|n| n.zero_without(n.trade)),
+            PAYABLES,
+        ),
     ] {
         if node.is_some_and(|m| m.zero_without_split()) {
             zero(what, ex);
+        }
+        if trade {
+            part_taken_as_zero(
+                &format!("the trade part of {what}"),
+                what,
+                "its amount is zero",
+                ex,
+            );
         }
     }
     for (node, what, current) in [

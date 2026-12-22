@@ -1677,7 +1677,7 @@
           "x-fairmark-unit": "amount"
         },
         "trade": {
-          "description": "Of which trade payables, in currency units; needed for `trade_working_capital`.",
+          "description": "Of which trade payables, in currency units; needed for `trade_working_capital`, except\nwhen the total is zero: it is then zero (R48).",
           "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
@@ -1817,7 +1817,7 @@
           "x-fairmark-unit": "amount"
         },
         "trade": {
-          "description": "Of which trade receivables, in currency units; needed for `trade_working_capital`.",
+          "description": "Of which trade receivables, in currency units; needed for `trade_working_capital`, except\nwhen the total is zero: it is then zero (R48).",
           "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",

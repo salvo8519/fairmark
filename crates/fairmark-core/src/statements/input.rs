@@ -454,21 +454,34 @@ impl Maturing for ShareholderLoansPart {
     }
 }
 
-impl Payables {
-    /// R48 (amendment K): payables D are given as zero and the "of which" node `node` (financial
-    /// debt or shareholder loans) is not given. The part is then zero: the parts of D are zero or
-    /// more (R3) and together at most D (R7), so zero is its only value.
-    pub(crate) fn zero_without(&self, node: Option<&TotalOrParts<WithMaturity>>) -> bool {
-        node.is_none() && self.total.is_some_and(|t| t.is_zero())
+/// An aggregate with "of which" parts, receivables C.II or payables D, whose parts are read alike
+/// (R48, amendment K): one rule for every part, the trade parts, financial debt and shareholder
+/// loans.
+pub(crate) trait OfWhich {
+    /// The aggregate as given.
+    fn aggregate(&self) -> Option<Decimal>;
+
+    /// R48: the aggregate is given as zero and the "of which" part `part` is not given. The part
+    /// is then zero: the parts are zero or more (R3) and together at most their aggregate (R7),
+    /// so zero is its only value.
+    fn zero_without<T>(&self, part: Option<T>) -> bool {
+        part.is_none() && self.aggregate().is_some_and(|t| t.is_zero())
     }
 
-    /// An "of which" node of D (financial debt or shareholder loans) as the engine reads it: as
-    /// given; an amount of zero without its split when R48 applies, whose parts R43 then reads
-    /// as zero; otherwise not given. The checks of R7 read the input as given instead (R49).
-    pub(crate) fn of_which(
-        &self,
-        node: Option<&TotalOrParts<WithMaturity>>,
-    ) -> Option<WithMaturity> {
+    /// An "of which" amount (a trade part) as read: as given; zero when R48 applies; otherwise
+    /// not given. The checks of R7 read the input as given instead (R49).
+    fn of_which_amount(&self, part: Option<Decimal>) -> Option<Decimal> {
+        if self.zero_without(part) {
+            Some(Decimal::ZERO)
+        } else {
+            part
+        }
+    }
+
+    /// An "of which" node with its split (financial debt, shareholder loans) as read: as given;
+    /// an amount of zero without its split when R48 applies, whose parts R43 then reads as zero;
+    /// otherwise not given.
+    fn of_which(&self, node: Option<&TotalOrParts<WithMaturity>>) -> Option<WithMaturity> {
         if self.zero_without(node) {
             return Some(WithMaturity {
                 total: Some(Decimal::ZERO),
@@ -476,6 +489,18 @@ impl Payables {
             });
         }
         node.map(|n| WithMaturity::clone(n))
+    }
+}
+
+impl OfWhich for Payables {
+    fn aggregate(&self) -> Option<Decimal> {
+        self.total
+    }
+}
+
+impl OfWhich for Receivables {
+    fn aggregate(&self) -> Option<Decimal> {
+        self.total
     }
 }
 
@@ -522,7 +547,8 @@ pub struct Receivables {
     /// year are then zero (R43).
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub beyond_one_year: Option<Decimal>,
-    /// Of which trade receivables, in currency units; needed for `trade_working_capital`.
+    /// Of which trade receivables, in currency units; needed for `trade_working_capital`, except
+    /// when the total is zero: it is then zero (R48).
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub trade: Option<Decimal>,
     /// Of which subscribed capital unpaid (item A presented within C.II, art. 2435-bis), in
@@ -617,7 +643,8 @@ pub struct Payables {
     /// their parts (R48); needs the treatment `shareholder_loans` when not zero; the part beyond
     /// one year is not needed when the total is zero (R43). Or its total as one decimal (R24).
     pub shareholder_loans: Option<TotalOrParts<WithMaturity>>,
-    /// Of which trade payables, in currency units; needed for `trade_working_capital`.
+    /// Of which trade payables, in currency units; needed for `trade_working_capital`, except
+    /// when the total is zero: it is then zero (R48).
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub trade: Option<Decimal>,
     /// Of which payables to subsidiaries (D.9), in currency units, zero or more; within the
