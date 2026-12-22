@@ -1060,31 +1060,31 @@ def zero_call() -> dict[str, Any]:
 
 
 R46_END = "beyond one year are zero (R43)"
+R50_END = "beyond one year are zero (R48)"
 
 
 @pytest.mark.parametrize("seed", range(200))
 def test_amendment_j_matches_the_reference(seed: int) -> None:
-    """R43 to R46: every value, check, output not computed and default, and the conventions of
-    R46 in their order, equal the reference on calls with amounts given as zero."""
+    """R43 to R46 and R48 to R50 (amendment K): every value, check, output not computed and
+    default, and the conventions of R46 and R50 in their order, equal the reference on calls
+    with amounts given as zero."""
     J_RNG.seed(20261222 + seed)
     inp = zero_call()
     raw = assert_matches_the_reference(inp)
     if raw is None:
         return
     sent, _ = version_3(inp)
-    expected = [
-        ref.r46_convention(ref.year_label(y, i), what)
-        for i, y in enumerate(sent["years"])
-        for _, what in ref.zero_without_split_items(sent, i)
-    ]
-    got = [c for c in raw["explain"]["conventions"] if c.endswith(R46_END)]
+    expected = [c for i in range(len(sent["years"])) for c in ref.zero_conventions(sent, i)]
+    got = [c for c in raw["explain"]["conventions"] if c.endswith((R46_END, R50_END))]
     assert got == expected
 
 
 def test_the_amendment_j_calls_reach_every_item() -> None:
     """The generator of amendment J is not degenerate: it reaches every item of the table of
-    R43, and most of its calls are computed rather than refused."""
+    R43 and both parts of R48 (amendment K), and most of its calls are computed rather than
+    refused."""
     items: set[int] = set()
+    parts: set[int] = set()
     computed = 0
     for seed in range(200):
         J_RNG.seed(20261222 + seed)
@@ -1092,10 +1092,12 @@ def test_the_amendment_j_calls_reach_every_item() -> None:
         sent, _ = version_3(inp)
         for i in range(len(sent["years"])):
             items |= {k for k, _ in ref.zero_without_split_items(sent, i)}
+            parts |= {k for k, _ in ref.zero_payables_parts(sent, i)}
         try:
             ref.reorganise(copy.deepcopy(inp))
             computed += 1
         except ref.RefError:
             pass
     assert items == set(range(1, 10))
+    assert parts == {1, 2}
     assert computed > 150, computed

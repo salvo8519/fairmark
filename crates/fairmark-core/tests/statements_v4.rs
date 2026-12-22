@@ -907,9 +907,11 @@ fn zero_aggregates_without_their_splits_state_r46_instead_of_r15() {
 }
 
 /// AC39 (R43 items 1 and 5): payables D given as zero, with zero financial debt, gives the
-/// current and non-current amounts; a zero loan with no treatment states nothing.
+/// parts of the net financial position, and no output of the block waits for the split of D; a
+/// zero loan with no treatment states nothing. The year lacks equity, B, C and E, so the block
+/// itself is proved computed by `zero_payables_with_their_parts_given_compute_the_whole_block`.
 #[test]
-fn zero_payables_without_their_split_give_the_block() {
+fn zero_payables_without_their_split_no_longer_wait_for_it() {
     let out = run(&nfp_year(
         json!({"total": "0", "financial_debt": "0", "shareholder_loans": "0"}),
     ));
@@ -1161,23 +1163,274 @@ proptest! {
     }
 }
 
+/// The fix of the relations of R7 between a part and its aggregate (R44, R49).
+const FIX_PART: &str = "a part cannot exceed its aggregate: correct the part or the aggregate";
+
+/// The refusal `FM-E026` of `input`: its report (fix and pointers) and its two amounts and their
+/// difference, read from the reconciliation the error carries.
+fn refusal(input: &Value) -> (Value, Decimal, Decimal, Decimal) {
+    let e = fairmark_core::run(METHOD, &input.to_string()).unwrap_err();
+    assert_eq!(e.code(), "FM-E026", "{e}");
+    let report = serde_json::to_value(e.to_report()).unwrap();
+    let fairmark_core::FairmarkError::StatementsDoNotReconcile(r) = e else {
+        panic!("not a reconciliation: {e}");
+    };
+    (report, r.left, r.right, r.difference)
+}
+
 /// AC38, R44: a part beyond one year above a zero amount is refused with `FM-E026`, naming both
-/// pointers and the existing fix of its relation (no new code, no new text); the golden cases of
-/// AC38 assert the code and the pointers, this test the wording they may not assert.
+/// pointers, both amounts, the difference and the existing fix of its relation (no new code, no
+/// new text); the golden cases of AC38 assert the code and the pointers, this test what they may
+/// not assert.
 #[test]
 fn a_part_above_a_zero_amount_is_refused_with_the_existing_fix() {
-    const PART: &str = "a part cannot exceed its aggregate: correct the part or the aggregate";
     const SPLIT_PART: &str =
         "the amount beyond one year of a part cannot exceed the part: correct one of them";
-    for (name, fix) in [
-        ("error-zero-financial-debt-beyond-one-year", PART),
-        ("error-zero-shareholder-loans-beyond-one-year", PART),
-        ("error-zero-split-part-beyond-one-year", SPLIT_PART),
+    let ten_thousand = Decimal::from(10_000);
+    for (name, fix, part) in [
+        (
+            "error-zero-financial-debt-beyond-one-year",
+            FIX_PART,
+            ten_thousand,
+        ),
+        (
+            "error-zero-shareholder-loans-beyond-one-year",
+            FIX_PART,
+            ten_thousand,
+        ),
+        (
+            "error-zero-split-part-beyond-one-year",
+            SPLIT_PART,
+            Decimal::ONE,
+        ),
     ] {
-        let e = fairmark_core::run(METHOD, &golden_input(name).to_string()).unwrap_err();
-        assert_eq!(e.code(), "FM-E026", "{name}");
-        let report = serde_json::to_value(e.to_report()).unwrap();
+        let (report, left, right, difference) = refusal(&golden_input(name));
         assert_eq!(report["fix"], fix, "{name}");
         assert_eq!(report["pointers"].as_array().unwrap().len(), 2, "{name}");
+        assert_eq!(
+            (left, right, difference),
+            (part, Decimal::ZERO, part),
+            "{name}"
+        );
     }
+}
+
+// ---------------------------------------------------------------- amendment K (R48 to R50)
+
+/// R50 item 2: the words of the convention of a part of payables D taken as zero.
+fn r50(year: &str, what: &str) -> String {
+    format!(
+        "year {year}: {what} is not given and payables (D) are given as zero: its amount and its \
+         parts within and beyond one year are zero (R48)"
+    )
+}
+
+/// The conventions of R50 of a result, in order.
+fn r50_conventions(out: &Value) -> Vec<String> {
+    conventions(out)
+        .into_iter()
+        .filter(|c| c.ends_with("(R48)"))
+        .collect()
+}
+
+const CNC: &str = "/years/0/current_non_current";
+const DEBT: &str = "financial debt (D.1, D.2, D.4, D.5)";
+const LOANS: &str = "shareholder loans (D.3)";
+
+/// `example_company` with payables D replaced; equity takes up the 1650000 of D removed, so the
+/// balance sheet balances at 2850000.
+fn company_with_payables(payables: Value) -> Value {
+    let mut input = example_company();
+    let bs = &mut input["years"][0]["statutory"]["balance_sheet"];
+    bs["payables"] = payables;
+    bs["equity"] = json!({"total": (900_000 + 1_650_000).to_string()});
+    input
+}
+
+/// No output of the net financial position or of `current_non_current` waits for an input.
+fn nothing_of_the_block_waits(out: &Value) {
+    for entry in out["diagnostics"]["not_computed"].as_array().unwrap() {
+        let at = entry["pointer"].as_str().unwrap();
+        assert!(
+            !at.starts_with(&format!("/value{NFP}")) && !at.starts_with(&format!("/value{CNC}")),
+            "{at} not computed: {entry}"
+        );
+    }
+}
+
+/// AC44 (R43 items 1, 2 and 5): payables D given as zero with financial debt, shareholder loans
+/// and trade payables given as zero, on the company of the methodology page (equity, provisions,
+/// employee severance indemnity and liabilities E given): the current and non-current block is
+/// computed from them, nothing of it waits, and the conventions of R46 name financial debt, the
+/// loans (treated `financial_debt`) and payables D, with none of R50.
+#[test]
+fn zero_payables_with_their_parts_given_compute_the_whole_block() {
+    let out = run(&company_with_payables(
+        json!({"total": "0", "financial_debt": "0",
+        "shareholder_loans": "0", "trade": "0"}),
+    ));
+    let v = &out["value"];
+    assert_eq!(
+        v.pointer(&format!("{CNC}/current_liabilities")).unwrap(),
+        "50000"
+    );
+    assert_eq!(
+        v.pointer(&format!("{CNC}/non_current_liabilities"))
+            .unwrap(),
+        "250000"
+    );
+    assert_eq!(v.pointer(&format!("{NFP}/current")).unwrap(), "-300000");
+    assert_eq!(v.pointer(&format!("{NFP}/non_current")).unwrap(), "0");
+    nothing_of_the_block_waits(&out);
+    assert_eq!(
+        r46_conventions(&out),
+        vec![
+            r46("2024", DEBT),
+            r46("2024", LOANS),
+            r46("2024", "payables (D)")
+        ]
+    );
+    assert_eq!(r50_conventions(&out), Vec::<String>::new());
+}
+
+/// AC42 (R48, R50): payables D given as zero without financial debt or shareholder loans: both
+/// are zero, the conventions of R50 in the place of items 1 and 2 of R43, then that of R46 for
+/// payables D; nothing in `meta.defaults_applied` for the parts; their relations not checked; no
+/// assignment step for a part not given.
+#[test]
+fn zero_payables_without_their_financial_parts_take_them_as_zero() {
+    let out = run(&golden_input("zero-payables-without-financial-parts"));
+    nothing_of_the_block_waits(&out);
+    assert_eq!(
+        conventions(&out)
+            .into_iter()
+            .filter(|c| c.ends_with("(R48)") || c.ends_with("(R43)"))
+            .collect::<Vec<_>>(),
+        vec![
+            r50("2024", DEBT),
+            r50("2024", LOANS),
+            r46("2024", "payables (D)")
+        ]
+    );
+    for d in out["meta"]["defaults_applied"].as_array().unwrap() {
+        let at = d["pointer"].as_str().unwrap();
+        assert!(
+            !at.contains("payables/financial_debt") && !at.contains("payables/shareholder_loans"),
+            "{at}"
+        );
+    }
+    for id in [
+        "financial_debt_beyond_one_year",
+        "shareholder_loans_beyond_one_year",
+    ] {
+        assert_eq!(status(&out, id), "not_checked", "{id}");
+    }
+    assert_eq!(status(&out, "payables_of_which"), "reconciled");
+    let steps = out["explain"]["steps"].as_array().unwrap();
+    assert!(
+        steps.iter().all(|s| {
+            !s["label"].as_str().is_some_and(|l| {
+                l.starts_with("Assignment") && l.contains("liabilities D, financial")
+            })
+        }),
+        "an assignment step for financial debt not given"
+    );
+}
+
+/// AC43 (R49 item 1): a part given above a zero D is the existing refusal of `payables_of_which`,
+/// with both amounts, the difference and its fix.
+#[test]
+fn a_part_given_above_zero_payables_is_refused_with_the_existing_fix() {
+    let (report, left, right, difference) =
+        refusal(&golden_input("error-zero-payables-financial-debt"));
+    assert_eq!(report["fix"], FIX_PART);
+    let ten_thousand = Decimal::from(10_000);
+    assert_eq!(
+        (left, right, difference),
+        (ten_thousand, Decimal::ZERO, ten_thousand)
+    );
+}
+
+/// AC43 (R49 item 2, never a dead end): payables D not zero without financial debt and
+/// shareholder loans leave the position not computed, each entry naming the two parts to give,
+/// and nothing of R50 is stated.
+#[test]
+fn non_zero_payables_without_their_parts_name_the_parts_to_give() {
+    let mut input = company_with_payables(json!({"total": "1650000",
+        "beyond_one_year": "600000", "trade": "500000"}));
+    input["years"][0]["statutory"]["balance_sheet"]["equity"] = json!({"total": "900000"});
+    let out = run(&input);
+    let pay = format!("{BS}/payables");
+    for part in ["total", "current", "non_current"] {
+        let at = format!("{NFP}/{part}");
+        assert!(out["value"].pointer(&at).unwrap().is_null(), "{at}");
+        let entry = not_computed_at(&out, &format!("/value{at}")).expect("listed");
+        assert_eq!(entry["reason_code"], "missing_input");
+        assert_eq!(
+            entry["missing_any_of"],
+            json!([[
+                format!("{pay}/financial_debt"),
+                format!("{pay}/shareholder_loans")
+            ]]),
+            "{at}"
+        );
+    }
+    assert_eq!(r50_conventions(&out), Vec::<String>::new());
+}
+
+/// AC44 (R48 items 2 and 3, R50): payables D given as zero alone. With no treatment, the loans
+/// need none (R8) and the position is computed; with the treatment `financial_debt` their
+/// component is zero; a split of the zero loans is checked against them, its aggregate named by
+/// the pointer of payables D.
+#[test]
+fn zero_payables_alone_compute_the_position_and_check_a_split() {
+    let mut input = nfp_year(json!({"total": "0"}));
+    let out = run(&input);
+    let v = &out["value"];
+    assert_eq!(
+        (
+            v.pointer(&format!("{NFP}/total")).unwrap(),
+            v.pointer(&format!("{NFP}/current")).unwrap(),
+            v.pointer(&format!("{NFP}/non_current")).unwrap()
+        ),
+        (&json!("-300000"), &json!("-300000"), &json!("0"))
+    );
+    assert!(conventions(&out)
+        .contains(&"year 2024: shareholder loans (D) are zero: no treatment is needed".to_owned()));
+    assert_eq!(
+        r50_conventions(&out),
+        vec![r50("2024", DEBT), r50("2024", LOANS)]
+    );
+
+    input["treatments"] = json!({"shareholder_loans": "financial_debt"});
+    let out = run(&input);
+    let loans = out["value"]
+        .pointer(&format!("{NFP}/composition/1"))
+        .unwrap();
+    assert_eq!(loans["label"], "Shareholder loans (D)");
+    assert_eq!(
+        (&loans["amount"], &loans["current"], &loans["non_current"]),
+        (&json!("0"), &json!("0"), &json!("0"))
+    );
+    assert_eq!(
+        r50_conventions(&out),
+        vec![r50("2024", DEBT), r50("2024", LOANS)]
+    );
+
+    input["years"][0]["treatment_overrides"] = json!({"shareholder_loans": {"split": [
+        {"destination": "financial_debt", "amount": "0", "label": "Bridge loan"},
+        {"destination": "quasi_equity", "amount": "0", "label": "Subordinated loan"}]}});
+    let out = run(&input);
+    assert_eq!(status(&out, "shareholder_loans_split"), "reconciled");
+    input["years"][0]["treatment_overrides"]["shareholder_loans"]["split"][1]["amount"] =
+        json!("10000");
+    let (report, left, right, _) = refusal(&input);
+    assert!(
+        report["pointers"]
+            .as_array()
+            .unwrap()
+            .contains(&json!(format!("{BS}/payables/total"))),
+        "{report}"
+    );
+    assert_eq!((left, right), (Decimal::ZERO, Decimal::from(10_000)));
 }

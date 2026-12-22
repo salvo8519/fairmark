@@ -35,7 +35,12 @@ Independence from the engine, by construction:
   itself (its amount given and zero, its `beyond_one_year` absent) wherever a part beyond one
   year is read, so every output that waited for the split follows; the relations of R7 still
   read only the parts given (R44); `zero_without_split_items` lists the conventions of R46 by
-  item of the table of R43 for each year, and `r46_convention` writes their words.
+  item of the table of R43 for each year, and `r46_convention` writes their words;
+- amendment K (R48 to R50) is written from the spec: `of_which_node` reads financial debt and
+  shareholder loans within payables D, a part not given within a D given as zero being an
+  amount of zero without its split (so `zero_without_split` gives its parts); the relations of
+  R7 still read the input as given (R49); `zero_payables_parts` lists the conventions of R50 for
+  each year, and `r50_convention` writes their words.
 
 The reference returns the outputs as a nested dictionary with the same JSON pointers as the
 engine, so a golden case can be written from `pointers(result)`.
@@ -300,6 +305,26 @@ def zero_without_split(node: Any, amount: str = "total") -> bool:
         and dec(node[amount]) == 0
         and "beyond_one_year" not in node
     )
+
+
+def zero_payables_without(pay_node: Any, key: str) -> bool:
+    """R48 (amendment K): payables D are given as zero and their "of which" part `key`
+    (`financial_debt` or `shareholder_loans`) is not given. The part is then zero: the parts of D
+    are zero or more (R3) and together at most D (R7)."""
+    return (
+        isinstance(pay_node, dict)
+        and key not in pay_node
+        and "total" in pay_node
+        and dec(pay_node["total"]) == 0
+    )
+
+
+def of_which_node(pay_node: Any, key: str) -> Any:
+    """The "of which" node `key` of payables D as read: as given; an amount of zero without its
+    split when R48 applies (its parts are then zero by R43); otherwise None."""
+    if zero_payables_without(pay_node, key):
+        return {"total": "0"}
+    return get(pay_node, key)
 
 
 def net_node(bs: dict[str, Any] | None, base: str, key: str) -> Amt:
@@ -1068,8 +1093,14 @@ def statutory_balance_sheet(inp: dict[str, Any], i: int) -> dict[str, Any]:
     tfr = node_total(bs, base, "employee_severance_indemnity")
     pay = node_total(bs, base, "payables")
     pay_node = bs.get("payables")
-    fd = node_total(pay_node, f"{base}/payables", "financial_debt")
-    sl = node_total(pay_node, f"{base}/payables", "shareholder_loans")
+    # R48: the parts of payables D as read, a part not given within a zero D being zero.
+    pay_read = {
+        key: node
+        for key in ("financial_debt", "shareholder_loans")
+        if (node := of_which_node(pay_node, key)) is not None
+    }
+    fd = node_total(pay_read, f"{base}/payables", "financial_debt")
+    sl = node_total(pay_read, f"{base}/payables", "shareholder_loans")
     e_sep = separate(
         bs,
         base,
@@ -1301,7 +1332,7 @@ def statutory_balance_sheet(inp: dict[str, Any], i: int) -> dict[str, Any]:
 
     # Net financial position: signed components with their current and non-current parts.
     comps: list[tuple[str, str, Amt, Amt, Amt]] = []
-    fd_b = node_part(pay_node, f"{base}/payables", "financial_debt", fd)
+    fd_b = node_part(pay_read, f"{base}/payables", "financial_debt", fd)
     comps.append(
         (
             "Financial debt (D)",
@@ -1311,7 +1342,7 @@ def statutory_balance_sheet(inp: dict[str, Any], i: int) -> dict[str, Any]:
             fd_b,
         )
     )
-    sl_b = node_part(pay_node, f"{base}/payables", "shareholder_loans", sl)
+    sl_b = node_part(pay_read, f"{base}/payables", "shareholder_loans", sl)
     for s in sls:
         if s.dest != "financial_debt":
             continue
@@ -1944,7 +1975,10 @@ def zero_without_split_items(inp: dict[str, Any], i: int) -> list[tuple[int, str
     for item, path, what in R43_NODES:
         if item == 4:
             # Item 3, in the order of the table: the parts of a split override.
-            for p in (treatment or {}).get("split", []) if isinstance(treatment, dict) else []:
+            # Only where the loans are known: otherwise the part's amount waits for them (R6).
+            loans_known = get(of_which_node(bs.get("payables"), "shareholder_loans"), "total")
+            parts = (treatment or {}).get("split", []) if isinstance(treatment, dict) else []
+            for p in parts if loans_known is not None else []:
                 if p["destination"] == "financial_debt" and zero_without_split(p, "amount"):
                     out.append((3, f"shareholder loans part '{p['label']}'"))
         if not zero_without_split(get(bs, *path)):
@@ -1953,6 +1987,39 @@ def zero_without_split_items(inp: dict[str, Any], i: int) -> list[tuple[int, str
             continue
         out.append((item, what))
     return out
+
+
+# R50 (amendment K): the parts of payables D taken as zero by R48, in the order of the table of
+# R43 (items 1 and 2), with the words <what> of the convention.
+R48_PARTS = [
+    (1, "financial_debt", "financial debt (D.1, D.2, D.4, D.5)"),
+    (2, "shareholder_loans", "shareholder loans (D.3)"),
+]
+
+
+def zero_payables_parts(inp: dict[str, Any], i: int) -> list[tuple[int, str]]:
+    """R50 item 2: for statutory year `i`, each part of payables D taken as zero by R48, with the
+    item of the table of R43 whose place its convention takes and the words <what>, whatever
+    the treatment of the loans (the remainder of D reads their amount)."""
+    pay_node = get(inp["years"][i], "statutory", "balance_sheet", "payables")
+    return [(item, what) for item, key, what in R48_PARTS if zero_payables_without(pay_node, key)]
+
+
+def zero_conventions(inp: dict[str, Any], i: int) -> list[str]:
+    """The conventions of R46 and R50 of statutory year `i`, in the order of the table of R43
+    (a part of D is given or taken as zero by R48, never both)."""
+    year = year_label(inp["years"][i], i)
+    words = [(item, r46_convention(year, what)) for item, what in zero_without_split_items(inp, i)]
+    words += [(item, r50_convention(year, what)) for item, what in zero_payables_parts(inp, i)]
+    return [w for _, w in sorted(words, key=lambda iw: iw[0])]
+
+
+def r50_convention(year: str, what: str) -> str:
+    """The words of R50 item 2."""
+    return (
+        f"year {year}: {what} is not given and payables (D) are given as zero: its amount and its "
+        "parts within and beyond one year are zero (R48)"
+    )
 
 
 def r46_convention(year: str, what: str) -> str:
@@ -3592,6 +3659,140 @@ def _amendment_j_self_test() -> None:
     assert r[f"{nfp}/current"] == "-300000" and r[f"{nfp}/non_current"] == "0"
 
 
+def _amendment_k_self_test() -> None:
+    """The hand figures of AC42 to AC44 (spec.md, amendment K), and the case of AC44 with the
+    parts given as zero (amendment J)."""
+    nfp = "/years/0/balance_sheet/sources/net_financial_position"
+    cnc = "/years/0/current_non_current"
+
+    def refused(inp: dict[str, Any], code: str, relation: str) -> None:
+        try:
+            reorganise(inp)
+        except RefError as e:
+            assert (e.code, e.detail) == (code, relation), (e.code, e.detail)
+        else:
+            raise AssertionError(f"{code} expected")
+
+    def company(payables: dict[str, Any]) -> dict[str, Any]:
+        """`example_company` with payables D replaced; equity takes up the 1650000 removed."""
+        case = example_company()
+        bs = case["years"][0]["statutory"]["balance_sheet"]
+        bs["payables"] = payables
+        bs["equity"] = {"total": str(900000 + 1650000)}
+        return case
+
+    def only_trade_working_capital_waits(result: dict[str, Any]) -> bool:
+        """Nothing of the position or of the block waits: the one output not computed of the
+        balance sheet is trade working capital, for the trade receivables the company omits."""
+        nc = result["years"][0]["not_computed"]
+        return nc["current_non_current"] == [] and nc["balance_sheet"] == [
+            {
+                "output": "/years/0/balance_sheet/operating/trade_working_capital",
+                "missing": ["/years/0/statutory/balance_sheet/receivables/trade"],
+            }
+        ]
+
+    # AC44, the parts given as zero (amendment J): the block is computed, nothing waits.
+    case = company(
+        {
+            "total": "0",
+            "financial_debt": {"total": "0"},
+            "shareholder_loans": {"total": "0"},
+            "trade": "0",
+        }
+    )
+    result = reorganise(case)
+    r = pointers(result)
+    assert (r[f"{cnc}/current_liabilities"], r[f"{cnc}/non_current_liabilities"]) == (
+        "50000",
+        "250000",
+    )
+    assert only_trade_working_capital_waits(result), result["years"][0]["not_computed"]
+    assert [k for k, _ in zero_without_split_items(case, 0)] == [1, 2, 5]
+    assert zero_payables_parts(case, 0) == []
+
+    # AC42: payables D given as zero with no financial part: taken as zero (R48).
+    case = company({"total": "0", "trade": "0"})
+    result = reorganise(case)
+    r = pointers(result)
+    # Derivative liabilities 10000 within B, treated financial_liability, are non-current.
+    assert (r[f"{nfp}/total"], r[f"{nfp}/current"], r[f"{nfp}/non_current"]) == (
+        "-290000",
+        "-300000",
+        "10000",
+    )
+    assert (r[f"{cnc}/current_liabilities"], r[f"{cnc}/non_current_liabilities"]) == (
+        "50000",
+        "250000",
+    )
+    assert only_trade_working_capital_waits(result), result["years"][0]["not_computed"]
+    assert not any(
+        part in pointer
+        for pointer, _ in result["defaults_applied"]
+        for part in ("payables/financial_debt", "payables/shareholder_loans")
+    )
+    assert r["/years/0/checks/financial_debt_beyond_one_year"] == "not_checked"
+    assert r["/years/0/checks/shareholder_loans_beyond_one_year"] == "not_checked"
+    assert zero_payables_parts(case, 0) == [
+        (1, "financial debt (D.1, D.2, D.4, D.5)"),
+        (2, "shareholder loans (D.3)"),
+    ]
+    assert [c.split(": ")[1] for c in zero_conventions(case, 0)] == [
+        "financial debt (D.1, D.2, D.4, D.5) is not given and payables (D) are given as zero",
+        "shareholder loans (D.3) is not given and payables (D) are given as zero",
+        "payables (D) is given as zero without its part beyond one year",
+    ]
+    assert [k for k, _ in zero_without_split_items(case, 0)] == [5]
+    assert r50_convention("2024", "shareholder loans (D.3)") == (
+        "year 2024: shareholder loans (D.3) is not given and payables (D) are given as zero: its "
+        "amount and its parts within and beyond one year are zero (R48)"
+    )
+
+    # AC43: a part given above a zero D is FM-E026 under payables_of_which (R49 item 1); a D not
+    # zero without its parts waits for them, with their pointers (R49 item 2).
+    case = company({"total": "0", "financial_debt": {"total": "10000"}})
+    refused(case, "FM-E026", "payables_of_which")
+    case = company({"total": "1650000", "beyond_one_year": "600000", "trade": "500000"})
+    case["years"][0]["statutory"]["balance_sheet"]["equity"] = {"total": "900000"}
+    result = reorganise(case)
+    base = "/years/0/statutory/balance_sheet/payables"
+    missing = {
+        e["output"]: e["missing"] for e in result["years"][0]["not_computed"]["balance_sheet"]
+    }
+    for part in ("total", "current", "non_current"):
+        assert missing[f"{nfp}/{part}"] == [
+            f"{base}/financial_debt",
+            f"{base}/shareholder_loans",
+        ], missing[f"{nfp}/{part}"]
+    assert zero_payables_parts(case, 0) == []
+
+    # AC44: the year of AC20 with payables D given as zero and no treatment.
+    case = esma_year()
+    del case["net_financial_position_views"]
+    case["years"][0]["statutory"]["balance_sheet"]["payables"] = {"total": "0"}
+    case.pop("treatments", None)
+    r = pointers(reorganise(case))
+    assert (r[f"{nfp}/total"], r[f"{nfp}/current"], r[f"{nfp}/non_current"]) == (
+        "-300000",
+        "-300000",
+        "0",
+    )
+    # With the treatment financial_debt, the loans have a component of zero.
+    case["treatments"] = {"shareholder_loans": "financial_debt"}
+    r = pointers(reorganise(case))
+    loans = f"{nfp}/composition/1"
+    assert r[f"{loans}/amount"] == r[f"{loans}/current"] == r[f"{loans}/non_current"] == "0"
+    # A split of the zero loans: parts of zero reconcile, parts above zero are refused (R48 item 3).
+    parts = [
+        {"destination": "financial_debt", "amount": "0", "label": "Bridge loan"},
+        {"destination": "quasi_equity", "amount": "0", "label": "Subordinated loan"},
+    ]
+    case["years"][0]["treatment_overrides"] = {"shareholder_loans": {"split": parts}}
+    assert pointers(reorganise(case))["/years/0/checks/shareholder_loans_split"] == "reconciled"
+    parts[1]["amount"] = "10000"
+    refused(case, "FM-E026", "shareholder_loans_split")
+
+
 def _reclassified_block_self_test() -> None:
     """SPEC-0014 R26: the hand figures of the block of `reclassified-current-non-current.yaml`
     (2024): non-current assets 1220000 + current assets 1630000 = total assets 2850000."""
@@ -3655,6 +3856,7 @@ if __name__ == "__main__":
     _amendment_h_self_test()
     _amendment_i_self_test()
     _amendment_j_self_test()
+    _amendment_k_self_test()
     if len(sys.argv) > 1:
         with open(sys.argv[1], encoding="utf-8") as f:
             case = json.load(f)
@@ -3669,6 +3871,14 @@ if __name__ == "__main__":
                 r46_convention(year_label(y, i), what)
                 for i, y in enumerate(case["years"])
                 for _, what in zero_without_split_items(case, i)
+            ]
+        )
+        # R50: the conventions of amendment K, by year, in the words of the spec.
+        out["/diagnostics/zero_payables_parts"] = json.dumps(
+            [
+                r50_convention(year_label(y, i), what)
+                for i, y in enumerate(case["years"])
+                for _, what in zero_payables_parts(case, i)
             ]
         )
         print(json.dumps(out, indent=1))
