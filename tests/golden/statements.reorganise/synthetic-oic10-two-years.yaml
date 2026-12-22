@@ -192,4 +192,4 @@ expect_checks:
     /pointers#count: '0'
 expect_counts:
   /changes: '1'
-  not_computed: '44'
+  not_computed: '40'
