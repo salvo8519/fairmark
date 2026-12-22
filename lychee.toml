@@ -1,0 +1,18 @@
+# Configuration of the link checker (lychee), read from the repository root by the job
+# "Links in documentation" of the weekly maintenance workflow (.github/workflows/maintenance.yml).
+
+# The documentation assets live once in docs/_shared/ and scripts/docs.py copies them into each
+# language edition (docs/en/, docs/it/) at build time; the copies are not committed (.gitignore).
+# A page links to them as the built site sees them (for example assets/brand/mark.svg), so the
+# checker resolves those links against the shared source instead of reporting them missing.
+remap = [
+  "file://(.*)/docs/(en|it)/(assets|stylesheets|javascripts|vendor)/(.*) file://$1/docs/_shared/$3/$4",
+]
+
+# Hosts that answer automated clients with an error while the page exists for a reader in a
+# browser. Excluded by host, never by status code, so a dead link elsewhere still fails.
+exclude = [
+  # O'Reilly Learning returns 403 Forbidden to every client without a browser session (bot
+  # protection); the cited chapter (Koller, Goedhart, Wessels, Valuation, 7th edition) exists.
+  '^https://www\.oreilly\.com/',
+]

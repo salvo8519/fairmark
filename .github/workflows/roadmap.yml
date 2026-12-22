@@ -27,9 +27,11 @@ permissions:
   # Open pull requests that already resolve a difference make it a warning (pending).
   pull-requests: read
 
-concurrency:
-  group: roadmap-sync
-  cancel-in-progress: true
+# No concurrency group: each run is read-only and ends within its 5-minute timeout, so two
+# runs at once are harmless. A shared group cancelled runs that had nothing wrong: a squash merge
+# pushes roadmap/roadmap.yaml and closes its issues in the same second, and the issue run
+# cancelled the push run (with cancel-in-progress) or replaced the one waiting (without it, as
+# GitHub keeps one pending run per group). Each cancelled run sent a failure notification.
 
 jobs:
   drift:
