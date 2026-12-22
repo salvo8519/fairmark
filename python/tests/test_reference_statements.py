@@ -1021,8 +1021,10 @@ def zero_call() -> dict[str, Any]:
         elif J_RNG.random() < 0.8:
             payables["total"] = str(inner + 200_000)
             payables["beyond_one_year"] = str(inner_beyond + 50_000)
+        # Inventories, drawn by no seed, let trade working capital be computed (R48, trade parts).
         bs: dict[str, Any] = {
             "financial_fixed_assets": "0",
+            "inventories": "400000",
             "current_financial_assets": "60000",
             "cash": "240000",
             "payables": payables,
@@ -1060,7 +1062,7 @@ def zero_call() -> dict[str, Any]:
 
 
 R46_END = "beyond one year are zero (R43)"
-R50_END = "beyond one year are zero (R48)"
+R50_END = " zero (R48)"
 
 
 @pytest.mark.parametrize("seed", range(200))
@@ -1081,8 +1083,8 @@ def test_amendment_j_matches_the_reference(seed: int) -> None:
 
 def test_the_amendment_j_calls_reach_every_item() -> None:
     """The generator of amendment J is not degenerate: it reaches every item of the table of
-    R43 and both parts of R48 (amendment K), and most of its calls are computed rather than
-    refused."""
+    R43 and every part of R48 (amendment K, trade parts included), and most of its calls are
+    computed rather than refused."""
     items: set[int] = set()
     parts: set[int] = set()
     computed = 0
@@ -1092,12 +1094,12 @@ def test_the_amendment_j_calls_reach_every_item() -> None:
         sent, _ = version_3(inp)
         for i in range(len(sent["years"])):
             items |= {k for k, _ in ref.zero_without_split_items(sent, i)}
-            parts |= {k for k, _ in ref.zero_payables_parts(sent, i)}
+            parts |= {k for k, _ in ref.zero_of_which_parts(sent, i)}
         try:
             ref.reorganise(copy.deepcopy(inp))
             computed += 1
         except ref.RefError:
             pass
     assert items == set(range(1, 10))
-    assert parts == {1, 2}
+    assert parts == {(1, 0), (2, 0), (4, 1), (5, 1)}
     assert computed > 150, computed

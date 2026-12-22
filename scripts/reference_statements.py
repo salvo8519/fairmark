@@ -36,10 +36,11 @@ Independence from the engine, by construction:
   year is read, so every output that waited for the split follows; the relations of R7 still
   read only the parts given (R44); `zero_without_split_items` lists the conventions of R46 by
   item of the table of R43 for each year, and `r46_convention` writes their words;
-- amendment K (R48 to R50) is written from the spec: `of_which_node` reads financial debt and
-  shareholder loans within payables D, a part not given within a D given as zero being an
-  amount of zero without its split (so `zero_without_split` gives its parts); the relations of
-  R7 still read the input as given (R49); `zero_payables_parts` lists the conventions of R50 for
+- amendment K (R48 to R50) is written from the spec: `zero_aggregate_without` is the one rule for
+  every "of which" part of C.II or D given as zero; `of_which_node` reads financial debt and
+  shareholder loans with it, a part not given being an amount of zero without its split (so
+  `zero_without_split` gives its parts), and `of_which_part` the trade parts; the relations of
+  R7 still read the input as given (R49); `zero_of_which_parts` lists the conventions of R50 for
   each year, and `r50_convention` writes their words.
 
 The reference returns the outputs as a nested dictionary with the same JSON pointers as the
@@ -307,24 +308,30 @@ def zero_without_split(node: Any, amount: str = "total") -> bool:
     )
 
 
-def zero_payables_without(pay_node: Any, key: str) -> bool:
-    """R48 (amendment K): payables D are given as zero and their "of which" part `key`
-    (`financial_debt` or `shareholder_loans`) is not given. The part is then zero: the parts of D
-    are zero or more (R3) and together at most D (R7)."""
+def zero_aggregate_without(node: Any, key: str) -> bool:
+    """R48 (amendment K): the aggregate `node` (receivables C.II or payables D) is given as zero
+    and its "of which" part `key` (`trade`; for D also `financial_debt` or `shareholder_loans`)
+    is not given. The part is then zero: the parts are zero or more (R3) and together at most
+    their aggregate (R7)."""
     return (
-        isinstance(pay_node, dict)
-        and key not in pay_node
-        and "total" in pay_node
-        and dec(pay_node["total"]) == 0
+        isinstance(node, dict) and key not in node and "total" in node and dec(node["total"]) == 0
     )
 
 
 def of_which_node(pay_node: Any, key: str) -> Any:
     """The "of which" node `key` of payables D as read: as given; an amount of zero without its
     split when R48 applies (its parts are then zero by R43); otherwise None."""
-    if zero_payables_without(pay_node, key):
+    if zero_aggregate_without(pay_node, key):
         return {"total": "0"}
     return get(pay_node, key)
+
+
+def of_which_part(bs: dict[str, Any] | None, base: str, key: str, sub: str) -> Amt:
+    """An "of which" amount `sub` of the aggregate `key` (the trade parts) as read: as given;
+    zero when R48 applies; otherwise missing at its pointer, or the aggregate's."""
+    if zero_aggregate_without(get(bs, key), sub):
+        return known(ZERO)
+    return part(bs, base, key, sub)
 
 
 def net_node(bs: dict[str, Any] | None, base: str, key: str) -> Amt:
@@ -1291,9 +1298,9 @@ def statutory_balance_sheet(inp: dict[str, Any], i: int) -> dict[str, Any]:
         (-1, remaining["accruals"]),
     )
     twc = total(
-        (1, part(bs, base, "receivables", "trade")),
+        (1, of_which_part(bs, base, "receivables", "trade")),
         (1, c1),
-        (-1, part(bs, base, "payables", "trade")),
+        (-1, of_which_part(bs, base, "payables", "trade")),
     )
     op_prov = plus(remaining["provisions"], remaining["employee_severance_indemnity"])
     ic = total((1, ofa), (1, owc), (-1, op_prov))
@@ -1989,37 +1996,47 @@ def zero_without_split_items(inp: dict[str, Any], i: int) -> list[tuple[int, str
     return out
 
 
-# R50 (amendment K): the parts of payables D taken as zero by R48, in the order of the table of
-# R43 (items 1 and 2), with the words <what> of the convention.
+# R50 (amendment K): the "of which" parts taken as zero by R48, each with its place among the
+# conventions (financial debt and loans in the place of items 1 and 2 of the table of R43, a
+# trade part just after the item of its aggregate, 4 or 5), its aggregate, the words <what> and
+# <aggregate> of the convention, and what is zero.
+WITH_PARTS = "its amount and its parts within and beyond one year are zero"
 R48_PARTS = [
-    (1, "financial_debt", "financial debt (D.1, D.2, D.4, D.5)"),
-    (2, "shareholder_loans", "shareholder loans (D.3)"),
+    ((1, 0), "payables", "financial_debt", "financial debt (D.1, D.2, D.4, D.5)", WITH_PARTS),
+    ((2, 0), "payables", "shareholder_loans", "shareholder loans (D.3)", WITH_PARTS),
+    ((4, 1), "receivables", "trade", "the trade part of receivables (C.II)", "its amount is zero"),
+    ((5, 1), "payables", "trade", "the trade part of payables (D)", "its amount is zero"),
 ]
+AGGREGATE_WORDS = {"receivables": "receivables (C.II)", "payables": "payables (D)"}
 
 
-def zero_payables_parts(inp: dict[str, Any], i: int) -> list[tuple[int, str]]:
-    """R50 item 2: for statutory year `i`, each part of payables D taken as zero by R48, with the
-    item of the table of R43 whose place its convention takes and the words <what>, whatever
-    the treatment of the loans (the remainder of D reads their amount)."""
-    pay_node = get(inp["years"][i], "statutory", "balance_sheet", "payables")
-    return [(item, what) for item, key, what in R48_PARTS if zero_payables_without(pay_node, key)]
+def zero_of_which_parts(inp: dict[str, Any], i: int) -> list[tuple[tuple[int, int], str]]:
+    """R50 item 2: for statutory year `i`, each "of which" part taken as zero by R48, with its
+    place among the conventions and the words <what>, whatever the treatment of the loans (the
+    remainder of D reads their amount)."""
+    bs = get(inp["years"][i], "statutory", "balance_sheet")
+    return [
+        (place, what)
+        for place, aggregate, key, what, _ in R48_PARTS
+        if zero_aggregate_without(get(bs, aggregate), key)
+    ]
 
 
 def zero_conventions(inp: dict[str, Any], i: int) -> list[str]:
     """The conventions of R46 and R50 of statutory year `i`, in the order of the table of R43
-    (a part of D is given or taken as zero by R48, never both)."""
+    (a part is given or taken as zero by R48, never both)."""
     year = year_label(inp["years"][i], i)
-    words = [(item, r46_convention(year, what)) for item, what in zero_without_split_items(inp, i)]
-    words += [(item, r50_convention(year, what)) for item, what in zero_payables_parts(inp, i)]
-    return [w for _, w in sorted(words, key=lambda iw: iw[0])]
+    words = [
+        ((item, 0), r46_convention(year, what)) for item, what in zero_without_split_items(inp, i)
+    ]
+    words += [(place, r50_convention(year, what)) for place, what in zero_of_which_parts(inp, i)]
+    return [w for _, w in sorted(words, key=lambda pw: pw[0])]
 
 
 def r50_convention(year: str, what: str) -> str:
-    """The words of R50 item 2."""
-    return (
-        f"year {year}: {what} is not given and payables (D) are given as zero: its amount and its "
-        "parts within and beyond one year are zero (R48)"
-    )
+    """The words of R50 item 2, for the part named <what>."""
+    aggregate, zero = next((AGGREGATE_WORDS[a], z) for _, a, _, w, z in R48_PARTS if w == what)
+    return f"year {year}: {what} is not given and {aggregate} are given as zero: {zero} (R48)"
 
 
 def r46_convention(year: str, what: str) -> str:
@@ -3709,7 +3726,7 @@ def _amendment_k_self_test() -> None:
     )
     assert only_trade_working_capital_waits(result), result["years"][0]["not_computed"]
     assert [k for k, _ in zero_without_split_items(case, 0)] == [1, 2, 5]
-    assert zero_payables_parts(case, 0) == []
+    assert zero_of_which_parts(case, 0) == []
 
     # AC42: payables D given as zero with no financial part: taken as zero (R48).
     case = company({"total": "0", "trade": "0"})
@@ -3733,9 +3750,9 @@ def _amendment_k_self_test() -> None:
     )
     assert r["/years/0/checks/financial_debt_beyond_one_year"] == "not_checked"
     assert r["/years/0/checks/shareholder_loans_beyond_one_year"] == "not_checked"
-    assert zero_payables_parts(case, 0) == [
-        (1, "financial debt (D.1, D.2, D.4, D.5)"),
-        (2, "shareholder loans (D.3)"),
+    assert zero_of_which_parts(case, 0) == [
+        ((1, 0), "financial debt (D.1, D.2, D.4, D.5)"),
+        ((2, 0), "shareholder loans (D.3)"),
     ]
     assert [c.split(": ")[1] for c in zero_conventions(case, 0)] == [
         "financial debt (D.1, D.2, D.4, D.5) is not given and payables (D) are given as zero",
@@ -3747,6 +3764,37 @@ def _amendment_k_self_test() -> None:
         "year 2024: shareholder loans (D.3) is not given and payables (D) are given as zero: its "
         "amount and its parts within and beyond one year are zero (R48)"
     )
+
+    # AC46 (Open question 21, decided 2026-12-22): C.II and D given as zero without their trade
+    # parts; equity 2550000 - 950000 = 1600000. Trade working capital 0 + C.I 400000 - 0.
+    case = company({"total": "0"})
+    case["years"][0]["statutory"]["balance_sheet"]["receivables"] = {"total": "0"}
+    case["years"][0]["statutory"]["balance_sheet"]["equity"] = {"total": "1600000"}
+    result = reorganise(case)
+    r = pointers(result)
+    assert r["/years/0/balance_sheet/operating/trade_working_capital"] == "400000"
+    assert result["years"][0]["not_computed"]["balance_sheet"] == []
+    assert r["/years/0/checks/receivables_of_which"] == "not_checked"
+    assert r["/years/0/checks/payables_of_which"] == "not_checked"
+    assert not any("/trade" in pointer for pointer, _ in result["defaults_applied"])
+    assert [c.split(": ")[1] for c in zero_conventions(case, 0)] == [
+        "financial debt (D.1, D.2, D.4, D.5) is not given and payables (D) are given as zero",
+        "shareholder loans (D.3) is not given and payables (D) are given as zero",
+        "receivables (C.II) is given as zero without its part beyond one year",
+        "the trade part of receivables (C.II) is not given and receivables (C.II) are given as "
+        "zero",
+        "payables (D) is given as zero without its part beyond one year",
+        "the trade part of payables (D) is not given and payables (D) are given as zero",
+    ]
+    assert r50_convention("2024", "the trade part of payables (D)") == (
+        "year 2024: the trade part of payables (D) is not given and payables (D) are given as "
+        "zero: its amount is zero (R48)"
+    )
+    # A trade part above a zero aggregate is the existing refusal of its "of which" relation.
+    case["years"][0]["statutory"]["balance_sheet"]["receivables"]["trade"] = "1"
+    refused(case, "FM-E026", "receivables_of_which")
+    case = company({"total": "0", "trade": "1"})
+    refused(case, "FM-E026", "payables_of_which")
 
     # AC43: a part given above a zero D is FM-E026 under payables_of_which (R49 item 1); a D not
     # zero without its parts waits for them, with their pointers (R49 item 2).
@@ -3764,7 +3812,7 @@ def _amendment_k_self_test() -> None:
             f"{base}/financial_debt",
             f"{base}/shareholder_loans",
         ], missing[f"{nfp}/{part}"]
-    assert zero_payables_parts(case, 0) == []
+    assert zero_of_which_parts(case, 0) == []
 
     # AC44: the year of AC20 with payables D given as zero and no treatment.
     case = esma_year()
@@ -3874,11 +3922,11 @@ if __name__ == "__main__":
             ]
         )
         # R50: the conventions of amendment K, by year, in the words of the spec.
-        out["/diagnostics/zero_payables_parts"] = json.dumps(
+        out["/diagnostics/zero_of_which_parts"] = json.dumps(
             [
                 r50_convention(year_label(y, i), what)
                 for i, y in enumerate(case["years"])
-                for _, what in zero_payables_parts(case, i)
+                for _, what in zero_of_which_parts(case, i)
             ]
         )
         print(json.dumps(out, indent=1))

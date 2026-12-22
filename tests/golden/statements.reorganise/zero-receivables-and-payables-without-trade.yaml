@@ -1,0 +1,75 @@
+# AC46 (SPEC-0005 R48 as extended by the decision on Open question 21 of 2026-12-22, amendment K): the balance
+# sheet of the company of the methodology page (example_company of scripts/reference_statements.py) with
+# receivables C.II and payables D both given as zero and no "of which" part given; equity 2550000 - 950000 =
+# 1600000, so that total assets 1900000 equal total liabilities and equity. Hand derivation (amounts in currency
+# units):
+#   the trade parts of C.II and D, financial debt and shareholder loans are "of which" parts of an aggregate given
+#     as zero: each is zero (R48)
+#   trade working capital: trade receivables 0 + C.I 400000 - trade payables 0 = 400000
+#   operating working capital: C.I 400000 + C.II 0 + assets D 30000 - remainder of D 0 - liabilities E 50000
+#     = 380000; invested capital 1020000 + 380000 - 240000 = 1160000
+#   net financial position as AC42: -290000, current -300000, non-current 10000
+#   current and non-current: fixed assets B.I + B.II + B.III 1170000 (no part of C.II beyond one year); current
+#     assets C.I 400000 + C.III 60000 + C.IV 240000 + assets D 30000 = 730000; liabilities 50000 and 250000
+# Asserted elsewhere: the conventions of R50 and R46 in their order (crates/fairmark-core/tests/statements_v4.rs).
+method: statements.reorganise
+description: 'AC46 (R48, Open question 21): receivables C.II and payables D given as zero without their trade parts:
+  both trade parts zero, so trade working capital is 400000 (inventories only) and no output of the balance sheet
+  waits'
+source: scripts/reference_statements.py (Python decimal, 50 digits, local context), extended for amendment K from
+  R48 to R50 of specs/0005-statements-reclassification/spec.md, trade parts included, before the engine code, and
+  agreeing with the figures re-derived by hand in its acceptance criterion AC46; reference and engine changed by
+  the same author (2026-12-22), so the independent check of these values is the numerical audit of the pull
+  request.
+input:
+  years:
+  - label: '2024'
+    statutory:
+      balance_sheet:
+        subscribed_capital_unpaid: '0'
+        intangible_assets:
+          total: '120000'
+        tangible_assets:
+          total: '900000'
+        financial_fixed_assets: '150000'
+        inventories: '400000'
+        receivables:
+          total: '0'
+        current_financial_assets: '60000'
+        cash: '240000'
+        prepayments_and_accrued_income:
+          total: '30000'
+        equity:
+          total: '1600000'
+        provisions:
+          total: '70000'
+          of_which_derivative_liabilities: '10000'
+        employee_severance_indemnity:
+          total: '180000'
+        payables:
+          total: '0'
+        accruals_and_deferred_income:
+          total: '50000'
+    date: '2024-12-31'
+  adjustments: []
+  treatments:
+    financial_fixed_assets: non_operating
+    shareholder_loans: financial_debt
+    derivative_liabilities: financial_liability
+expect:
+  /years/0/balance_sheet/operating/operating_fixed_assets: '1020000'
+  /years/0/balance_sheet/operating/operating_working_capital: '380000'
+  /years/0/balance_sheet/operating/trade_working_capital: '400000'
+  /years/0/balance_sheet/operating/operating_provisions: '240000'
+  /years/0/balance_sheet/operating/invested_capital: '1160000'
+  /years/0/balance_sheet/sources/equity: '1600000'
+  /years/0/balance_sheet/sources/net_financial_position/total: '-290000'
+  /years/0/balance_sheet/sources/net_financial_position/current: '-300000'
+  /years/0/balance_sheet/sources/net_financial_position/non_current: '10000'
+  /years/0/balance_sheet/sources/total_sources: '1310000'
+  /years/0/current_non_current/fixed_assets: '1170000'
+  /years/0/current_non_current/current_assets: '730000'
+  /years/0/current_non_current/total_assets: '1900000'
+  /years/0/current_non_current/current_liabilities: '50000'
+  /years/0/current_non_current/non_current_liabilities: '250000'
+tolerance: '0'

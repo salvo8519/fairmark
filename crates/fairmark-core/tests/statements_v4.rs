@@ -1225,6 +1225,15 @@ fn r50(year: &str, what: &str) -> String {
     )
 }
 
+/// R50 item 2 for a trade part (Open question 21): the words of the convention of the trade part
+/// of `aggregate` taken as zero.
+fn r50_trade(year: &str, aggregate: &str) -> String {
+    format!(
+        "year {year}: the trade part of {aggregate} is not given and {aggregate} are given as \
+         zero: its amount is zero (R48)"
+    )
+}
+
 /// The conventions of R50 of a result, in order.
 fn r50_conventions(out: &Value) -> Vec<String> {
     conventions(out)
@@ -1378,8 +1387,9 @@ fn non_zero_payables_without_their_parts_name_the_parts_to_give() {
     assert_eq!(r50_conventions(&out), Vec::<String>::new());
 }
 
-/// AC44 (R48 items 2 and 3, R50): payables D given as zero alone. With no treatment, the loans
-/// need none (R8) and the position is computed; with the treatment `financial_debt` their
+/// AC44 (R48 items 2 and 3, R50): payables D given as zero alone, so financial debt, shareholder
+/// loans and the trade part are taken as zero. With no treatment, the loans need none (R8) and
+/// the position is computed; with the treatment `financial_debt` their
 /// component is zero; a split of the zero loans is checked against them, its aggregate named by
 /// the pointer of payables D.
 #[test]
@@ -1399,7 +1409,11 @@ fn zero_payables_alone_compute_the_position_and_check_a_split() {
         .contains(&"year 2024: shareholder loans (D) are zero: no treatment is needed".to_owned()));
     assert_eq!(
         r50_conventions(&out),
-        vec![r50("2024", DEBT), r50("2024", LOANS)]
+        vec![
+            r50("2024", DEBT),
+            r50("2024", LOANS),
+            r50_trade("2024", "payables (D)")
+        ]
     );
 
     input["treatments"] = json!({"shareholder_loans": "financial_debt"});
@@ -1414,7 +1428,11 @@ fn zero_payables_alone_compute_the_position_and_check_a_split() {
     );
     assert_eq!(
         r50_conventions(&out),
-        vec![r50("2024", DEBT), r50("2024", LOANS)]
+        vec![
+            r50("2024", DEBT),
+            r50("2024", LOANS),
+            r50_trade("2024", "payables (D)")
+        ]
     );
 
     input["years"][0]["treatment_overrides"] = json!({"shareholder_loans": {"split": [
@@ -1433,4 +1451,89 @@ fn zero_payables_alone_compute_the_position_and_check_a_split() {
         "{report}"
     );
     assert_eq!((left, right), (Decimal::ZERO, Decimal::from(10_000)));
+}
+
+/// AC46 (R48 for the trade parts, Open question 21 decided on 2026-12-22): receivables C.II and
+/// payables D given as zero without their trade parts give trade working capital and leave no
+/// output of the balance sheet waiting; the conventions of R46 and R50 come in the order of the
+/// table of R43, each trade part just after its aggregate; nothing in `meta.defaults_applied`.
+#[test]
+fn zero_receivables_and_payables_without_trade_give_trade_working_capital() {
+    let out = run(&golden_input("zero-receivables-and-payables-without-trade"));
+    assert_eq!(
+        out["value"]
+            .pointer("/years/0/balance_sheet/operating/trade_working_capital")
+            .unwrap(),
+        "400000"
+    );
+    for entry in out["diagnostics"]["not_computed"].as_array().unwrap() {
+        let at = entry["pointer"].as_str().unwrap();
+        assert!(
+            !at.starts_with("/value/years/0/balance_sheet")
+                && !at.starts_with(&format!("/value{CNC}")),
+            "{at} not computed: {entry}"
+        );
+    }
+    assert_eq!(
+        conventions(&out)
+            .into_iter()
+            .filter(|c| c.ends_with("(R48)") || c.ends_with("(R43)"))
+            .collect::<Vec<_>>(),
+        vec![
+            r50("2024", DEBT),
+            r50("2024", LOANS),
+            r46("2024", "receivables (C.II)"),
+            r50_trade("2024", "receivables (C.II)"),
+            r46("2024", "payables (D)"),
+            r50_trade("2024", "payables (D)"),
+        ]
+    );
+    for d in out["meta"]["defaults_applied"].as_array().unwrap() {
+        assert!(!d["pointer"].as_str().unwrap().ends_with("/trade"), "{d}");
+    }
+    for id in ["receivables_of_which", "payables_of_which"] {
+        assert_eq!(status(&out, id), "not_checked", "{id}");
+    }
+}
+
+/// AC47 (R49 for the trade parts): a trade part above zero within a zero aggregate is the existing
+/// refusal of its "of which" relation; a non-zero aggregate without its trade part leaves trade
+/// working capital not computed with the pointer of that part, and states no convention of R50.
+#[test]
+fn trade_parts_keep_the_existing_refusal_and_missing_input() {
+    let base = golden_input("zero-receivables-and-payables-without-trade");
+    for (aggregate, relation) in [
+        ("receivables", "receivables_of_which"),
+        ("payables", "payables_of_which"),
+    ] {
+        let mut input = base.clone();
+        input["years"][0]["statutory"]["balance_sheet"][aggregate]["trade"] = json!("1");
+        let (report, left, right, difference) = refusal(&input);
+        assert_eq!(report["fix"], FIX_PART, "{relation}");
+        assert_eq!(
+            report["pointers"],
+            json!([
+                format!("{BS}/{aggregate}/trade"),
+                format!("{BS}/{aggregate}/total")
+            ]),
+            "{relation}"
+        );
+        assert_eq!(
+            (left, right, difference),
+            (Decimal::ONE, Decimal::ZERO, Decimal::ONE),
+            "{relation}"
+        );
+    }
+    let out = run(&example_company());
+    let entry = not_computed_at(
+        &out,
+        "/value/years/0/balance_sheet/operating/trade_working_capital",
+    )
+    .expect("listed");
+    assert_eq!(entry["reason_code"], "missing_input");
+    assert_eq!(
+        entry["missing_any_of"],
+        json!([[format!("{BS}/receivables/trade")]])
+    );
+    assert_eq!(r50_conventions(&out), Vec::<String>::new());
 }
