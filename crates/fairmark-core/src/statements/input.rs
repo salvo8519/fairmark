@@ -426,12 +426,28 @@ pub(crate) trait Maturing {
     fn maturity(&self) -> WithMaturity;
 }
 
-impl Maturing for Provisions {
-    fn maturity(&self) -> WithMaturity {
-        WithMaturity {
-            total: self.total,
-            beyond_one_year: self.beyond_one_year,
+/// Implements `Maturing` for a node type with its own fields `total` and `beyond_one_year`.
+macro_rules! maturing {
+    ($($name:ident),+) => {$(
+        impl Maturing for $name {
+            fn maturity(&self) -> WithMaturity {
+                WithMaturity {
+                    total: self.total,
+                    beyond_one_year: self.beyond_one_year,
+                }
+            }
         }
+    )+};
+}
+
+maturing!(Provisions, Receivables, Payables);
+
+impl WithMaturity {
+    /// R43 (amendment J): the amount is given and zero by value, and its part beyond one year
+    /// is not given. Its parts within and beyond one year are then zero: a part is zero or
+    /// more (R3) and at most its amount (R7), so zero is its only value.
+    pub(crate) fn zero_without_split(&self) -> bool {
+        self.beyond_one_year.is_none() && self.total.is_some_and(|t| t.is_zero())
     }
 }
 
