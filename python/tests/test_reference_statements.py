@@ -814,7 +814,7 @@ CHANGES = "/value/changes/"
 PAIR_CONVENTIONS = {
     "K5": "each change compares the amounts as returned (R40)",
     "K6": "no number depends on the layout (R4, R40)",
-    "K7": "apply to one year only; each change includes their effect (R40)",
+    "K7": ("includes its effect (R40)", "includes their effect (R40)"),
 }
 CALL_CONVENTIONS = {
     "K1": "changes between consecutive years (`changes`)",
@@ -921,8 +921,9 @@ def test_changes_match_the_reference(seed: int) -> None:
 
 
 def test_the_changes_calls_reach_every_outcome() -> None:
-    """The seeded calls give computed and not computed changes, both relation statuses and the
-    conventions of the pairs."""
+    """The seeded calls give computed and not computed changes (missing inputs and missing
+    treatments), both relation statuses, every convention of the call and K5 and both cases of
+    K7."""
     outcomes = set()
     for seed in range(400):
         RNG.seed(20261108 + seed)
@@ -931,10 +932,18 @@ def test_the_changes_calls_reach_every_outcome() -> None:
             r = ref.with_changes(copy.deepcopy(inp))["changes"]
         except ref.RefError:
             continue
-        outcomes |= {k for k, _ in r["conventions"]}
+        outcomes |= {k for k, *_ in r["conventions"]}
+        for k, *detail in r["conventions"]:
+            if k == "K7":
+                _, differ, one_year = detail[0]
+                outcomes |= {"K7 differ"} if differ else set()
+                outcomes |= {"K7 one year"} if one_year else set()
         outcomes |= {status for _, _, status in r["checks"]}
         outcomes |= {e["reason_code"] for e in r["not_computed"]}
         if any(v is not None for e in r["changes"] for k, v in e.items() if k.startswith("change")):
             outcomes.add("computed")
-    expected = {"K1", "K2", "K5", "K7", "reconciled", "not_checked", "computed", "missing_input"}
+    # K6 needs two layouts and not_applicable a reclassified composition, which the seeded
+    # generator does not give: the golden cases and the Rust tests cover them.
+    expected = {"K1", "K2", "K3", "K4", "K5", "K7", "K7 differ", "K7 one year"}
+    expected |= {"reconciled", "not_checked", "computed", "missing_input", "choice_required"}
     assert expected <= outcomes, outcomes
