@@ -2755,20 +2755,45 @@ def reclassified_balance_sheet(inp: dict[str, Any], i: int) -> dict[str, Any]:
         },
         "excess_cash": excess,
     }
-    # SPEC-0014 R26, maintainer decision of 6 December 2026: the reclassified form can give the
-    # current and non-current block; without it, its outputs wait for the block (the calls of
-    # this reference never give it).
-    block = lacking(f"{base}/current_non_current")
-    cnc = {
-        "fixed_assets": block,
-        "current_assets": block,
-        "inventories": inventories,
-        "cash": block,
-        "total_assets": block,
-        "current_liabilities": block,
-        "non_current_liabilities": block,
-    }
-    return finish(balance_sheet, cnc, c, {}, i)
+    return finish(balance_sheet, reclassified_block(bs, base, inventories, c), c, {}, i)
+
+
+CNC_FIELDS = (
+    "fixed_assets",
+    "current_assets",
+    "inventories",
+    "cash",
+    "total_assets",
+    "current_liabilities",
+    "non_current_liabilities",
+)
+
+
+def reclassified_block(
+    bs: dict[str, Any], base: str, owc_inventories: Amt, c: dict[str, str]
+) -> dict[str, Amt]:
+    """SPEC-0014 R26 (maintainer decision of 6 December 2026): the current and non-current block
+    of a reclassified year. Without the block, its outputs other than inventories wait for it,
+    at the pointer where it would go, and inventories are those of the operating working
+    capital. With it, each amount as given (missing at its own pointer); total assets checked
+    against non-current + current assets, or derived from them when not given; inventories
+    checked against those of the operating working capital, or taken from them when the block
+    does not give them."""
+    node = bs.get("current_non_current")
+    if node is None:
+        block = lacking(f"{base}/current_non_current")
+        return {k: owc_inventories if k == "inventories" else block for k in CNC_FIELDS}
+    cnc = {k: leaf(node, f"{base}/current_non_current", k) for k in CNC_FIELDS}
+    derived = plus(cnc["fixed_assets"], cnc["current_assets"])
+    check(c, "current_non_current_total_assets_total", cnc["total_assets"], derived)
+    if not cnc["total_assets"].known:
+        # Derived from its parts, as every total not given in this reference.
+        cnc["total_assets"] = derived
+    if cnc["inventories"].known:
+        check(c, "current_non_current_inventories", cnc["inventories"], owc_inventories)
+    else:
+        cnc["inventories"] = owc_inventories
+    return cnc
 
 
 @at_50_digits
@@ -3567,8 +3592,66 @@ def _amendment_j_self_test() -> None:
     assert r[f"{nfp}/current"] == "-300000" and r[f"{nfp}/non_current"] == "0"
 
 
+def _reclassified_block_self_test() -> None:
+    """SPEC-0014 R26: the hand figures of the block of `reclassified-current-non-current.yaml`
+    (2024): non-current assets 1220000 + current assets 1630000 = total assets 2850000."""
+    block = {
+        "fixed_assets": "1220000",
+        "current_assets": "1630000",
+        "cash": "240000",
+        "current_liabilities": "1100000",
+        "non_current_liabilities": "850000",
+    }
+    bs: dict[str, Any] = {
+        "operating_working_capital": {"inventories": "400000"},
+        "current_non_current": block,
+    }
+    case = {"years": [{"label": "2024", "reclassified": {"balance_sheet": bs}}]}
+    cnc, checks = "/years/0/current_non_current", "/years/0/checks"
+
+    def run() -> dict[str, str]:
+        return pointers(reorganise(case))
+
+    r = run()
+    assert (r[f"{cnc}/total_assets"], r[f"{cnc}/inventories"]) == ("2850000", "400000")
+    assert r[f"{checks}/current_non_current_total_assets_total"] == "not_checked"
+    assert f"{checks}/current_non_current_inventories" not in r
+    block |= {"total_assets": "2850000", "inventories": "400000"}
+    r = run()
+    assert r[f"{checks}/current_non_current_total_assets_total"] == "reconciled"
+    assert r[f"{checks}/current_non_current_inventories"] == "reconciled"
+    for key, wrong in (("total_assets", "2850001"), ("inventories", "1")):
+        right, block[key] = block[key], wrong
+        try:
+            reorganise(case)
+        except RefError as e:
+            assert e.code == "FM-E026", e.code
+        else:
+            raise AssertionError(f"{key}: FM-E026 expected")
+        block[key] = right
+    # A part not given is missing at its own pointer; total assets then wait for it too.
+    del block["current_assets"], block["total_assets"]
+    result = reorganise(case)
+    missing = {
+        e["output"]: e["missing"] for e in result["years"][0]["not_computed"]["current_non_current"]
+    }
+    at = "/years/0/reclassified/balance_sheet/current_non_current"
+    assert missing == {
+        f"{cnc}/current_assets": [f"{at}/current_assets"],
+        f"{cnc}/total_assets": [f"{at}/current_assets"],
+    }, missing
+    # Without the block, every output but inventories waits for it.
+    del bs["current_non_current"]
+    result = reorganise(case)
+    missing = {
+        e["output"]: e["missing"] for e in result["years"][0]["not_computed"]["current_non_current"]
+    }
+    assert missing == {f"{cnc}/{k}": [at] for k in CNC_FIELDS if k != "inventories"}, missing
+
+
 if __name__ == "__main__":
     _self_test()
+    _reclassified_block_self_test()
     _amendment_h_self_test()
     _amendment_i_self_test()
     _amendment_j_self_test()

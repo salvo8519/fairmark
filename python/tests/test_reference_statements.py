@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import copy
 import importlib.util
+import json
 import random
 import sys
 from decimal import Decimal as D
@@ -19,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from golden_yaml import load_case
 
 import fairmark as fm
 
@@ -592,10 +594,9 @@ def normalise(node: Any) -> Any:
     return node
 
 
-@pytest.mark.parametrize("seed", range(400))
-def test_statements_match_the_reference(seed: int) -> None:
-    RNG.seed(20261108 + seed)
-    inp = call()
+def assert_matches_the_reference(inp: dict[str, Any]) -> dict[str, Any] | None:
+    """Runs a call of version 2 through the reference and its version 3 through the engine, and
+    asserts the same refusal code or the same result; returns the raw result when computed."""
     sent, pointers = version_3(inp)
     try:
         expected = ref.reorganise(copy.deepcopy(inp))
@@ -603,14 +604,23 @@ def test_statements_match_the_reference(seed: int) -> None:
         with pytest.raises(fm.FairmarkError) as err:
             fm.run("statements.reorganise", sent)
         assert err.value.code == e.code, (e.detail, err.value)
-        return
+        return None
     expected["years"] = [renamed(y, pointers[i]) for i, y in enumerate(expected["years"])]
-    got = engine_view(fm.run_json("statements.reorganise", sent))
+    raw = fm.run_json("statements.reorganise", sent)
+    got = engine_view(raw)
     # The reference lists its defaults in the order it fills them in; the result lists them in
     # input order (SPEC-0013 R9), which only reorders the same entries.
     expected["defaults_applied"].sort(key=lambda d: gs.input_order_key(INPUT_SCHEMA, d[0]))
     the_way_of_the_reference(got, expected)
     assert normalise(got) == normalise(expected)
+    return raw
+
+
+@pytest.mark.parametrize("seed", range(400))
+def test_statements_match_the_reference(seed: int) -> None:
+    RNG.seed(20261108 + seed)
+    inp = call()
+    assert_matches_the_reference(inp)
 
 
 def test_the_random_calls_reach_every_outcome() -> None:
@@ -755,19 +765,7 @@ def test_amendment_h_matches_the_reference(seed: int) -> None:
     RNG.seed(20261108 + seed)
     H_RNG.seed(20261219 + seed)
     inp = with_amendment_h(call())
-    sent, pointers = version_3(inp)
-    try:
-        expected = ref.reorganise(copy.deepcopy(inp))
-    except ref.RefError as e:
-        with pytest.raises(fm.FairmarkError) as err:
-            fm.run("statements.reorganise", sent)
-        assert err.value.code == e.code, (e.detail, err.value)
-        return
-    expected["years"] = [renamed(y, pointers[i]) for i, y in enumerate(expected["years"])]
-    got = engine_view(fm.run_json("statements.reorganise", sent))
-    expected["defaults_applied"].sort(key=lambda d: gs.input_order_key(INPUT_SCHEMA, d[0]))
-    the_way_of_the_reference(got, expected)
-    assert normalise(got) == normalise(expected)
+    assert_matches_the_reference(inp)
 
 
 def test_the_amendment_h_calls_reach_every_outcome() -> None:
@@ -947,3 +945,35 @@ def test_the_changes_calls_reach_every_outcome() -> None:
     expected = {"K1", "K2", "K3", "K4", "K5", "K7", "K7 differ", "K7 one year"}
     expected |= {"reconciled", "not_checked", "computed", "missing_input", "choice_required"}
     assert expected <= outcomes, outcomes
+
+
+# SPEC-0014 R26: the current and non-current block of a reclassified year, from the two years of
+# `reclassified-current-non-current.yaml` (the first without the block, the second with it).
+BLOCK_CASE = ROOT / "tests/golden/statements.reorganise/reclassified-current-non-current.yaml"
+BLOCK_VARIANTS = [
+    ("as given", {}),
+    ("total assets not given", {"total_assets": None}),
+    ("current assets not given", {"current_assets": None, "total_assets": None}),
+    ("inventories not given", {"inventories": None}),
+    ("cash and liabilities not given", {"cash": None, "current_liabilities": None}),
+    ("total assets differ", {"total_assets": "2850001"}),
+    ("inventories differ", {"inventories": "1"}),
+    ("negative cash", {"cash": "-1"}),
+    ("block not given", None),
+]
+
+
+@pytest.mark.parametrize(("name", "change"), BLOCK_VARIANTS, ids=[n for n, _ in BLOCK_VARIANTS])
+def test_reclassified_block_matches_the_reference(name: str, change: dict[str, Any] | None) -> None:
+    inp = load_case(BLOCK_CASE)["input"]
+    inp = json.loads(json.dumps(inp, default=str))
+    bs = inp["years"][1]["reclassified"]["balance_sheet"]
+    if change is None:
+        del bs["current_non_current"]
+    else:
+        for key, value in change.items():
+            if value is None:
+                del bs["current_non_current"][key]
+            else:
+                bs["current_non_current"][key] = value
+    assert_matches_the_reference(inp)
