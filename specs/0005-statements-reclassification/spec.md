@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Implementing — approved 2026-11-08, revision 5 (best-effort input, optional dates, reclassified input form, IFRS 18 subtotals); maintainer decisions 1 to 18 recorded below. Amendment H of 2026-12-19 (H1 to H3, R25 to R36, AC15 to AC26; issues #245, #251, #267): approved by the maintainer on 2026-12-19, implementing since 2026-12-19 (draft pull request #497); open points 6 and 9 left to the implementation phase. Amendment I of 2026-12-21 (R23 rewritten, R37 to R42, AC6 and AC14 amended, AC27 to AC34; issue #36; opens version 4): Approved 2026-12-21 by the maintainer (decisions in chat): decisions I1 to I4 and Open questions 12 to 15, all decided the same day. Amendment J of 2026-12-22 (R43 to R47, AC36 to AC41; issue #503; version 4, R42 items 1 to 4, 6 and 7 and AC32 amended by AC41): Approved 2026-12-22 by the maintainer (decisions in chat): Open questions 16 to 20 decided as recommended, and the two golden files of R47 item 7 authorised by name the same day, subject to the reference script confirming the figures; implementing since 2026-12-22 (draft pull request #525) |
+| Status | Implementing — approved 2026-11-08, revision 5 (best-effort input, optional dates, reclassified input form, IFRS 18 subtotals); maintainer decisions 1 to 18 recorded below. Amendment H of 2026-12-19 (H1 to H3, R25 to R36, AC15 to AC26; issues #245, #251, #267): approved by the maintainer on 2026-12-19, implementing since 2026-12-19 (draft pull request #497); open points 6 and 9 left to the implementation phase. Amendment I of 2026-12-21 (R23 rewritten, R37 to R42, AC6 and AC14 amended, AC27 to AC34; issue #36; opens version 4): Approved 2026-12-21 by the maintainer (decisions in chat): decisions I1 to I4 and Open questions 12 to 15, all decided the same day. Amendment J of 2026-12-22 (R43 to R47, AC36 to AC41; issue #503; version 4, R42 items 1 to 4, 6 and 7 and AC32 amended by AC41): Approved 2026-12-22 by the maintainer (decisions in chat): Open questions 16 to 20 decided as recommended, and the two golden files of R47 item 7 authorised by name the same day, subject to the reference script confirming the figures; implementing since 2026-12-22 in pull request #525, ready for review. Amendment K of 2026-12-22 (R48 to R50, AC42 to AC45; issue #503; version 4): new scope approved by the maintainer in chat on 2026-12-22 for the same pull request |
 | Milestone | M2 (release 0.1.0); epic #34; issues #35 and #36; amendment H: issues #245, #251 and #267; amendment I: issue #36 (version 4 shared with issue #503); amendment J: issue #503 (roadmap task #503, epic #34) |
 | Owner | @salvo8519 |
 | Formula basis | The corporate-finance reorganisation of the financial statements into operating, investing and financing items (Koller, Goedhart, Wessels, *Valuation*, "Reorganizing the financial statements"; CFA Institute curriculum), with the subtotals of IFRS 18 (operating profit; profit before financing and income taxes) and of Italian credit analysis (MOL, reddito operativo, EBIT; OIC 12; art. 2427 n. 13; Banca d'Italia; EBA/GL/2020/06), applied to the aggregates of the statutory layouts (art. 2424, 2425, abridged art. 2435-bis) or to totals already reclassified; net financial position in the SPEC-0007 structure with ESMA32-382-1138 as reference; verified against an exact decimal reference script, published worked examples and practitioner cases (Decision 16). Amendment H: the ESMA table of net financial indebtedness (ESMA32-382-1138, guideline 39, lines A to M; Consob, Richiamo di attenzione n. 5/21) and the lines D and C17-bis of art. 2424 and 2425, checked against the same reference script extended before the code and the worked figures of AC15 to AC21; a filed ESMA table from a published prospectus or annual report, to be named by the maintainer, as the published example. Amendment J: no new formula; the parts of a zero amount follow from R3 and R7, checked against the reference script extended first and the CNDCEC lines of the synthetic case of AC14 |
@@ -320,9 +320,27 @@ Approved by the maintainer on 2026-11-08.
     meaning in the method (Constitution IX).
   - **J3, version 4.** The change goes into version 4, unreleased; version 3, released in
     0.1.0-alpha.2, keeps its behaviour, and no version 5 is opened (R47; Open question 16).
-  - **J4, golden files.** One golden file on `origin/main` changes an expected count and one
-    changes a comment only; each needs the maintainer's yes for that named file (R47 item 6;
-    Open question 19).
+  - **J4, golden files.** Two golden files on `origin/main` change, each authorised by name by
+    the maintainer on 2026-12-22 (R47 item 7; Open question 19):
+    `synthetic-company-one-year.yaml`, its comment rewritten and the expected values `current` 0
+    and `non_current` 500,000 added; `synthetic-oic10-two-years.yaml`, the expected count
+    `not_computed` from 44 to 40 and, by a second authorisation the same day, the expected
+    values of 2024 `current` 45,000 and `non_current` 560,000 added.
+
+- **Amendment K of 2026-12-22 (issue #503, same pull request #525). New scope approved by the
+  maintainer in chat on 2026-12-22.** The rule of amendment J for the "of which" parts of
+  payables D.
+  - **K1, the rule.** When payables D are given as zero and financial debt or shareholder loans
+    are not given within them, each part not given is zero, with its parts within and beyond one
+    year zero: the "of which" parts of D are zero or more (R3) and together at most D (R7,
+    relation `payables_of_which`), so zero is their only value. The engine states it by a
+    convention, never a default, and computes the net financial position (R48, R50).
+  - **K2, errors and missing inputs unchanged.** A part given above zero within D given as zero
+    stays `FM-E026` under `payables_of_which`; a D not zero without its parts leaves the outputs
+    that need them not computed, `missing_input`, with the pointer of the part to give (R49).
+  - **K3, version 4 and golden files.** The change goes into version 4, unreleased, as amendment
+    J (R47). No golden file on `origin/main` changes: none gives payables D as zero (search of
+    2026-12-22, R50 item 5).
 
 ## Analysis
 
@@ -1034,7 +1052,8 @@ adjustments and defaults.
   2026-12-22).
 
 ### Amendment J of 2026-12-22 — a zero amount needs no maturity split (#503)
-Approved by the maintainer on 2026-12-22; implementing since 2026-12-22 (draft pull request #525).
+Approved by the maintainer on 2026-12-22; implementing since 2026-12-22 in pull request #525,
+ready for review.
 Written against version 4 as on `main` (amendment I merged, version 4 unreleased).
 Pointers into the input are `/years/<i>/statutory/balance_sheet/...`; pointers into the result
 are `/value/years/<j>/...` in chronological order. "Given as zero" means that the amount field
@@ -1053,7 +1072,7 @@ same node is absent.
   | # | Amount given as zero | Split not given | Outputs that read the parts | Today (version 4 on `main`) |
   | --- | --- | --- | --- | --- |
   | 1 | `payables.financial_debt` (`total`, or the one decimal of R24) | `payables.financial_debt.beyond_one_year` | `net_financial_position/current`, `non_current`; the `current` and `non_current` of its composition component; ESMA lines G, H, I + J and L (R30) | not computed, `missing_input` with the split pointer |
-  | 2 | `payables.shareholder_loans` (`total`, or the one decimal), with the destination `financial_debt` (treatment or override) or a placement in `esma_placements` | `payables.shareholder_loans.beyond_one_year` | as item 1; the ESMA lines of its placement, line K included (R30 item 1) | as item 1 |
+  | 2 | `payables.shareholder_loans` (`total`, or the one decimal), with the destination `financial_debt` (treatment or override) | `payables.shareholder_loans.beyond_one_year` | the functional view as item 1; no ESMA line, since a zero loan has no row in the ESMA view (R30) | as item 1 |
   | 3 | `amount` of a part of `treatment_overrides.shareholder_loans.split` with the destination `financial_debt` | `beyond_one_year` of that part | as item 2, for that part | not computed, with the pointer of the part's split |
   | 4 | `receivables.total` (C.II) | `receivables.beyond_one_year` | `current_non_current` outputs that read the part (R15) | not computed, `missing_input` with the split pointer |
   | 5 | `payables.total` (D) | `payables.beyond_one_year` | as item 4 | as item 4 |
@@ -1069,14 +1088,13 @@ same node is absent.
      replaces, for that node and year, the convention of R15 ("read as non-current: the part
      beyond one year is not given", or "read as current") by the convention of R46, because
      nothing is read as current or non-current when the amount is zero (Constitution IX).
-  3. Item 2 changes a value only where an output reads the parts of the zero loan: in the
-     functional view when it has the destination `financial_debt`, in the ESMA view when it is
-     placed (`financial_debt`, or `non_current_trade_and_other_payables`, whose line K reads its
-     part beyond one year, R30 item 1). With `quasi_equity` or with no treatment (R8: none is
-     needed for a zero amount), no part enters the functional view, already in version 4 on
-     `main`; in the ESMA view a zero loan needs no placement (R30 item 3 applies to an item
-     "given and not zero"). The convention of R46 is stated for item 2 only where an output
-     reads the parts.
+  3. Item 2 changes a value only in the functional view, and only when the zero loan has the
+     destination `financial_debt`: that is the one output that reads its parts. With
+     `quasi_equity` or with no treatment (R8: none is needed for a zero amount), no part enters
+     the functional view, already in version 4 on `main`. In the ESMA view a zero loan has no
+     row already in version 4 on `main`: the view gives a loan of zero no piece, whatever its
+     placement (R30), so nothing changes there and no convention is due for it. The convention
+     of R46 is stated for item 2 only with the destination `financial_debt`.
   4. Out of scope, unchanged: the `maturity` of the adjustment kinds `financial_receivable`,
      `tax_instalments` and `intercompany_financing` and `liability_current` of `lease`, which
      are required fields of an entry (`FM-E001` `missing` when absent) and not optional splits;
@@ -1088,7 +1106,10 @@ same node is absent.
   its `beyond_one_year` is given and greater than zero, THE ENGINE SHALL return `FM-E026`
   (`StatementsDoNotReconcile`, "statements do not reconcile") under the existing relation of R7
   that compares the part with its amount, naming both pointers, both amounts, the difference and
-  the existing fix ("a part cannot exceed its aggregate: correct the part or the aggregate"):
+  the existing fix of that relation; each relation keeps its own message. The relation of a
+  split part, `shareholder_loans_split_parts_beyond_one_year`, keeps "the amount beyond one year
+  of a part cannot exceed the part: correct one of them"; the other eight keep "a part cannot
+  exceed its aggregate: correct the part or the aggregate". The nine relations:
   `financial_debt_beyond_one_year`, `shareholder_loans_beyond_one_year`,
   `shareholder_loans_split_parts_beyond_one_year`, `receivables_beyond_one_year`,
   `payables_beyond_one_year`, `provisions_beyond_one_year`,
@@ -1173,12 +1194,15 @@ same node is absent.
        (the entries `/value/years/0/.../net_financial_position/current` and `non_current` and
        the same two of `/value/years/1` disappear: 2024 current 45,000 = 260,000 − 185,000 −
        30,000 and non-current 560,000; 2025 current 0 = 260,000 − 240,000 − 20,000 and
-       non-current 500,000). No asserted value changes.
+       non-current 500,000). No asserted value changes. Authorised by the maintainer on
+       2026-12-22: the count from 44 to 40; by a second authorisation the same day, the expected
+       values of 2024 `current` 45,000 and `non_current` 560,000 added.
      - `synthetic-company-one-year.yaml`: no asserted value or count changes (the file asserts
        neither part nor a count of `not_computed`); its comment lines 20 to 23, which state that
        the parts are not computed "because the shareholder loans, zero, are given without their
        part beyond one year (version 4 as of this file; issue #503)", become false and must be
-       rewritten (Constitution IX).
+       rewritten (Constitution IX). Authorised by the maintainer on 2026-12-22: the comment
+       rewritten and the expected values `current` 0 and `non_current` 500,000 added.
      - Unchanged, with the reason: `reclassified-current-non-current.yaml` (two reclassified
        years, no `beyond_one_year` input: its `not_computed` count stays 52, the only count of
        R42 item 6); every file with `shareholder_loans` `total: '0'` and no treatment
@@ -1190,6 +1214,82 @@ same node is absent.
   8. **R42 item 7, amended.** The migration section "`statements.reorganise` version 4" gains an
      item for this change and no longer says "Values: unchanged" without exception, nor "It is
      not a breaking change" without naming the numerical change.
+
+### Amendment K of 2026-12-22 — "of which" parts of payables given as zero (#503)
+New scope approved by the maintainer in chat on 2026-12-22, implemented in pull request #525 with
+amendment J. Pointers and "given as zero" as in amendment J. "Not given" means that the field
+`payables.financial_debt` or `payables.shareholder_loans` is absent from the payables node of the
+year (neither the object nor the one decimal of R24).
+
+- **R48** — The rule. WHEN `payables.total` (or `payables` as the one decimal of R24) is given
+  as zero and `payables.financial_debt` is not given, THE ENGINE SHALL take financial debt as
+  zero, with its parts within and beyond one year zero, and SHALL compute every output that
+  reads them exactly as if `financial_debt: {total: 0, beyond_one_year: 0}` had been given. The
+  same applies to `payables.shareholder_loans`. The reasoning is that of R43: an "of which" part
+  of D is zero or more (R3), the given parts together are at most D (R7, relation
+  `payables_of_which`), so zero is the only value of a part not given, and its part beyond one
+  year is then zero by R43.
+  1. Outputs that change: the net financial position (`total`, `current`, `non_current`, the
+     component of financial debt and, for loans with the destination `financial_debt`, their
+     component), its ESMA view (lines of financial debt), the remainder of payables D in
+     operating working capital (D less financial debt, shareholder loans and liabilities E
+     within D), and every output computed from them. An output that also lacks another input
+     stays null and listed, with the pointers of that input only.
+  2. Shareholder loans taken as zero by this rule need no treatment (R8: a treatment is needed
+     only for an amount not zero), and the convention of R8 "shareholder loans (D) are zero: no
+     treatment is needed" is stated as for loans given as zero. With the destination
+     `financial_debt` (treatment or override) their component has amount, `current` and
+     `non_current` zero. A zero loan has no row in the ESMA view (R30), whatever its origin.
+  3. A split override of the loans of that year (R9) is checked against the zero loans under
+     the existing relation `shareholder_loans_split`, whose side of the aggregate names the
+     pointer of payables D, `payables/total`, since the loans are not given: parts that sum to
+     zero reconcile; parts that sum to more are `FM-E026` with the existing fix of R9.
+  4. Out of scope, unchanged: the other "of which" parts of D (`trade`, `to_subsidiaries`,
+     `to_associates`, `to_parents`, `to_sister_companies`) and of C.II (`trade`), which stay
+     missing when not given (Open question 21); `accruals_and_deferred_income` within D, whose
+     absence is already the documented default D2; a payables node whose total is not given or
+     not zero.
+- **R49** — Errors and missing inputs unchanged.
+  1. WHEN payables D are given as zero and `financial_debt` or `shareholder_loans` is given with
+     an amount greater than zero, THE ENGINE SHALL return `FM-E026` under the existing relation
+     `payables_of_which` (the given "of which" parts against D), naming the pointers of the
+     parts and of `payables/total`, both amounts, the difference and its existing fix "a part
+     cannot exceed its aggregate: correct the part or the aggregate". No new code, no new text.
+  2. WHEN payables D are given and not zero and `financial_debt` (or `shareholder_loans`) is not
+     given, THE ENGINE SHALL leave the outputs that read it not computed, as today: each listed
+     with `reason_code` `missing_input` and, in `missing_any_of`, the pointer of the part to
+     give, `/years/<i>/statutory/balance_sheet/payables/financial_debt` (or
+     `.../shareholder_loans`). Never a dead end: the result names the one input to give.
+  3. A part taken as zero by R48 is not a side of a check: `payables_of_which` reads only the
+     parts given, and `financial_debt_beyond_one_year` and `shareholder_loans_beyond_one_year`
+     stay `not_checked`, as for a node not given. Every other check keeps its status, except
+     the relation of R48 item 3.
+- **R50** — Diagnostics, explain and version.
+  1. `diagnostics.not_computed` SHALL no longer list the outputs that R48 computes; the pointer
+     of the part SHALL no longer appear in any `missing_any_of`. `meta.defaults_applied` SHALL
+     be unchanged: the value is implied by R3 and R7, as in R45 item 3. `diagnostics.warnings`
+     gains nothing.
+  2. For each year and each part to which R48 applies, THE ENGINE SHALL state one convention, in
+     the place of items 1 and 2 of the table of R43 (a node is given or taken as zero by R48,
+     never both): "year <year>: <what> is not given and payables (D) are given as zero: its
+     amount and its parts within and beyond one year are zero (R48)", where <what> is
+     "financial debt (D.1, D.2, D.4, D.5)" or "shareholder loans (D.3)". The convention of the
+     loans is stated whatever their treatment, since the remainder of payables D reads their
+     amount. The convention of R46 is not stated for a part taken as zero by R48.
+  3. The steps that compute the net financial position and the remainder of payables D SHALL
+     show the zero substituted; no assignment step (R11) is written for a part not given, since
+     R11 lists the aggregates given.
+  4. Version and contract: the amendment is part of `statements.reorganise` version 4, as R47
+     items 1 to 3 say for amendment J. `v4.json` changes only in the descriptions of
+     `payables.financial_debt` and `payables.shareholder_loans`, which state that they are zero
+     when not given within payables D given as zero; `v4.output.json` does not change. The
+     commit that implements R48 carries the trailer
+     `Numerical-change: statements.reorganise v3 -> v4`.
+  5. Golden files on `origin/main`: none changes. Checked on 2026-12-22 by a search of
+     `tests/golden/statements.reorganise/` on `origin/main` for a payables node given as zero:
+     none occurs, so no file asserts an output that R48 computes.
+  6. The migration section "`statements.reorganise` version 4" and the release note
+     `changes/503.numerical.md` (and their Italian editions) name the rule.
 
 ## Conventions and parameters
 
@@ -1308,9 +1408,18 @@ Rows that amendment J changes. Pointers of outputs are below `/value/years/<j>`;
 | --- | --- | --- | --- |
 | `balance_sheet/sources/net_financial_position/current`, `non_current` | every component of the net financial position with its part beyond one year: `payables.financial_debt` and its `beyond_one_year`; shareholder loans with the destination `financial_debt` and their `beyond_one_year` (or of each split part); the other components as today | split not given and amount zero: the part is zero, stated (R43, R46); split not given and amount not zero: not computed, `missing_input` with the `beyond_one_year` pointer (unchanged); amount not given: not computed with the amount's pointer (unchanged) | `financial_debt_beyond_one_year`, `shareholder_loans_beyond_one_year`, `shareholder_loans_split_parts_beyond_one_year`: `FM-E026` when a given part exceeds a zero amount (R44); `not_checked` when the split is not given |
 | `current` and `non_current` of a component of `composition` | as above, for that component | as above; null only with an entry of the total or of the parts | as above |
-| `esma_view` lines G, H, I + J, L, and K for a loan placed in K | as R30, with the parts of the items above | as above; M as today | none new |
+| `esma_view` lines G, H, I + J, L | as R30, with the parts of financial debt (item 1) | as above; M as today; a zero shareholder loan has no row in the ESMA view already in version 4 (R30), so its lines do not change | none new |
 | `current_non_current` outputs that read C.II or D | `receivables.beyond_one_year`, `payables.beyond_one_year` | zero amount without split: parts zero, stated; otherwise as today | `receivables_beyond_one_year`, `payables_beyond_one_year` as above |
 | `current_non_current` outputs that read B, C, assets D, liabilities E | their `beyond_one_year` | zero amount without split: parts zero, the convention of R46 replaces that of R15 (same value); non-zero amount without split: R15 unchanged | the four `*_beyond_one_year` relations as above |
+
+### Computability, defaults and checks (amendment K)
+Rows that amendment K changes. Pointers as in amendment J; "zero" means given as zero.
+
+| Output | Inputs it needs | When an input is missing | Checks it takes part in |
+| --- | --- | --- | --- |
+| `balance_sheet/sources/net_financial_position/total`, `current`, `non_current` and the components of financial debt and of shareholder loans | `payables.financial_debt`; `payables.shareholder_loans` with its treatment when not zero; the other components as today | part not given and `payables.total` zero: the part is zero with zero parts, stated (R48, R50); part not given and `payables.total` not zero or not given: not computed, `missing_input` with the pointer of the part (unchanged, R49 item 2) | `payables_of_which`: `FM-E026` when a given part exceeds a zero D (R49 item 1); `financial_debt_beyond_one_year`, `shareholder_loans_beyond_one_year`: `not_checked` for a part not given; `shareholder_loans_split` against the zero loans, side `payables/total` (R48 item 3) |
+| `operating_working_capital` (remainder of payables D) and every output computed from it | `payables.total`, `financial_debt`, `shareholder_loans` | as above | as above |
+| `esma_view` lines of financial debt (G, H, I + J, L, M) | as R30, with financial debt taken as zero | as above | none new |
 
 ## Acceptance criteria
 Every golden case compares exactly (tolerance 0).
@@ -1608,8 +1717,8 @@ engine code (test first).
   ESMA A 240,000, B 0, C 60,000, D 300,000, G 50,000, H −250,000, I + J 50,000, K 0, L 50,000,
   M −200,000; reconciliation with no line, `start` = `end` = −200,000; the convention of R46 for
   financial debt.
-- **AC38** (R44, R45 item 4) — Golden error cases (new files), `FM-E026` naming both pointers and
-  the fix of R44: `payables.financial_debt` `{total: 0, beyond_one_year: 10000}` under
+- **AC38** (R44, R45 item 4) — Golden error cases (new files), `FM-E026` naming both pointers,
+  both amounts, the difference and the fix of its relation (R44): `payables.financial_debt` `{total: 0, beyond_one_year: 10000}` under
   `financial_debt_beyond_one_year`; `payables.shareholder_loans` `{total: 0, beyond_one_year:
   10000}` under `shareholder_loans_beyond_one_year`; a split part of amount 0 with
   `beyond_one_year` 1 under `shareholder_loans_split_parts_beyond_one_year`. `FM-E001` `sign`:
@@ -1635,17 +1744,63 @@ engine code (test first).
   No output of the net financial position or of `current_non_current` is null without an entry of
   `diagnostics.not_computed` (R6).
 - **AC41** (R47) — Regression: `python/tests/test_statements_regression.py` passes unchanged
-  against its base. Expected from a reading of the files on 2026-12-22, not yet from a run: no
-  golden file of the base gives a zero amount without its split, and the generator draws amounts
-  in [0, 800,000) or more and gives `beyond_one_year` with the zero loans it sets on purpose, so a
-  seed reaches R43 only by drawing an exact zero. If a seed does, work stops and the orchestrator
-  reports it; the base is not rewritten. Its count test keeps
+  against its base, confirmed by a run on 2026-12-22 (green): no golden file of the base gives a
+  zero amount without its split, and the generator draws amounts in [0, 800,000) or more and
+  gives `beyond_one_year` with the zero loans it sets on purpose, so a seed reaches R43 only by
+  drawing an exact zero. If a seed does, work stops and the orchestrator reports it; the base is
+  not rewritten. Its count test keeps
   `{"reclassified-current-non-current.yaml": {"not_computed": "52"}}`. `v3.json` and
   `v3.output.json` unchanged; `v4.json` and `v4.output.json` differ from them only as R47 items 4
   and 5 say, and `test_version_4_snapshots_are_those_of_r42` is amended to compare them without
   descriptions; `history.json` lists version 4 `unreleased`. The two golden files of R47 item 7
-  are changed only after the maintainer's yes for each, and then pass with the values stated
-  there.
+  were changed after the maintainer's yes for each on 2026-12-22, as stated there:
+  `synthetic-company-one-year.yaml`, the comment and the expected values `current` 0 and
+  `non_current` 500,000; `synthetic-oic10-two-years.yaml`, the count `not_computed` from 44 to
+  40 and, by a second authorisation the same day, the 2024 `current` 45,000 and `non_current`
+  560,000. Both pass with these values.
+
+### Acceptance criteria of amendment K
+Every new golden case compares exactly (tolerance 0). The figures are re-derived by hand here and
+SHALL be confirmed by `scripts/reference_statements.py`, extended from R48 to R50 before the
+engine code (test first).
+
+- **AC42** (R48, R50) — Golden `zero-payables-without-financial-parts.yaml` (new file): the year
+  of `example_company` of the reference (the company of the methodology page) with payables D
+  given as `{total: 0, trade: 0}` and equity 2,550,000 (900,000 + 1,650,000, so that the balance
+  sheet balances at 2,850,000): net financial position total −300,000 (financial debt 0 +
+  shareholder loans 0 − C.III 60,000 − C.IV 240,000), `current` −300,000 and `non_current` 0;
+  `current_non_current` `current_liabilities` 50,000 (liabilities E, read as current) and
+  `non_current_liabilities` 250,000 (provisions B 70,000 and employee severance indemnity C
+  180,000, read as non-current); no entry of `diagnostics.not_computed` at the net financial
+  position or at `current_non_current`; nothing in `meta.defaults_applied` for
+  `payables/financial_debt` or `payables/shareholder_loans`; the conventions of R50 item 2 for
+  financial debt and for shareholder loans, then that of R46 for payables (D).
+- **AC43** (R49) — Golden error case (new file) `error-zero-payables-financial-debt.yaml`:
+  payables `{total: 0, financial_debt: 10000}` is `FM-E026` under `payables_of_which`, with the
+  pointers `.../payables/financial_debt/total` and `.../payables/total`. Rust unit test: both
+  amounts (10,000 and 0), the difference 10,000 and the fix of R49 item 1. Rust unit test of R49
+  item 2: the year of `example_company` with payables `{total: 1650000, beyond_one_year:
+  600000, trade: 500000}` (no financial debt, no loans) keeps the net financial position total,
+  `current` and `non_current` null, each listed `missing_input` with
+  `.../payables/financial_debt` and `.../payables/shareholder_loans` in `missing_any_of`, and
+  no convention of R50.
+- **AC44** (R48 items 2 and 3, R50) — Rust unit tests through `registry::evaluate`: the year of
+  `nfp_year` with payables `{total: 0}` and no treatment computes the net financial position
+  total and its parts (−300,000, −300,000, 0) and states the convention of R8 for shareholder
+  loans and both conventions of R50; with the treatment `financial_debt` the component of the
+  loans has amount, `current` and `non_current` 0; a split override of the loans with two
+  parts of amount 0 reconciles `shareholder_loans_split`; a split whose parts sum to 10,000 is
+  `FM-E026` under `shareholder_loans_split` naming `.../payables/total`. Also the case of
+  example_company with payables `{total: 0, financial_debt: 0, shareholder_loans: 0, trade: 0}`
+  (equity 2,550,000), given rather than taken as zero: `current_liabilities` 50,000,
+  `non_current_liabilities` 250,000, no entry of `diagnostics.not_computed`, the conventions
+  of R46 for financial debt, shareholder loans (treated `financial_debt`) and payables (D), and
+  none of R50; the same case in the self-tests of the reference.
+- **AC45** (R50) — Properties and comparison: the random comparison with the reference of
+  amendment J (`python/tests/test_reference_statements.py`) reaches R48 for both parts, and the
+  conventions of R50 equal the reference in their order; the property of AC40 holds with
+  payables D given as zero and its parts absent. `python/tests/test_statements_regression.py`
+  passes unchanged against its base, and no golden file on `origin/main` changes (R50 item 5).
 
 ## Interfaces
 - **Method id:** `statements.reorganise` version 1, new, preview, listed under `"0005"` in
@@ -1795,6 +1950,10 @@ engine code (test first).
   `changes/503.numerical.md` (or the type the maintainer names; Open question 20) with its
   Italian translation in `changes/it/`. Italian edition by the translator. Concept page
   unchanged unless it states that the parts wait for the split.
+- Amendment K: on the methodology page, the rule of R48 beside that of R43 (best effort, the
+  inputs table, the conventions table and the net financial position section), and the
+  unchanged error of R49. The migration section "`statements.reorganise` version 4" and the
+  release note `changes/503.numerical.md`, with their Italian editions, name the rule.
 
 ## Terminology and sources
 "glossary" marks terms in `i18n/glossary.yaml`.
@@ -2140,6 +2299,16 @@ including both golden files of point 19 with the two expected values added to th
     trailer; the text says that a zero loan or debt without its maturity split now gives the
     current and non-current parts of the net financial position, and that version 3
     (0.1.0-alpha.2) still leaves them empty.
+
+Amendment K of 2026-12-22.
+
+21. **Other "of which" parts of a zero aggregate (R48 item 4). Open.** The maintainer approved
+    the rule for financial debt and shareholder loans within payables D given as zero. The same
+    reasoning holds for `payables.trade`, the lines of payables to group companies and
+    `receivables.trade`: when their aggregate is given as zero, zero is their only value, and
+    today `trade_working_capital` stays not computed for them. Proposal: apply R48 to them in a
+    later amendment, so that "an 'of which' part of a zero aggregate is zero" has one meaning in
+    the method (Constitution IX). Not decided; nothing in the code anticipates it.
 
 Issue comments: on 2026-12-19 the coordinator read the comments of #245, #251 and #267 and
 confirmed that they match the decisions on which this amendment rests.

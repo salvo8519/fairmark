@@ -311,7 +311,8 @@ own done condition holds and `just lint` and `just check-generated` pass, and th
 
 ## Amendment J of 2026-12-22: a zero amount needs no maturity split (closes #503)
 Approved by the maintainer on 2026-12-22 with Open questions 16 to 20 decided (spec.md);
-implementing in draft pull request #525. One pull request, tier Numerical change (`plan.md`, "Amendment J"), branch
+implementing in pull request #525, ready for review. One pull request, tier Numerical change
+(`plan.md`, "Amendment J"), branch
 `feat/503-zero-debt-no-split`. Test first across tasks: T62 to T64 fail by design until T66;
 each is ticked when its own done condition holds and `just lint` and `just check-generated`
 pass, and the full `just check` is the condition of T71 (maintainer decision of 2026-12-16).
@@ -338,8 +339,8 @@ pass, and the full `just check` is the condition of T71 (maintainer decision of 
   and the pull request. A subagent stops and reports instead
 
 ### Implementation
-- [x] T66 `statements/balance_sheet.rs`: one helper for the split read by `Reader::part`,
-  `Reader::beyond_or` and the net financial position; the conventions of R46 in place of those
+- [x] T66 `statements/balance_sheet.rs`: one helper, `beyond_one_year`, for the split read by
+  `Reader::beyond`, `Reader::beyond_or` and `shares_of`; the conventions of R46 in place of those
   of R15 for a zero node; nothing else in the method changes. Commit trailer
   `Numerical-change: statements.reorganise v3 -> v4` [R43, R45, R46]
 - [x] T67 Doc comments of the nine `beyond_one_year` inputs and of the `current`, `non_current`
@@ -362,4 +363,27 @@ pass, and the full `just check` is the condition of T71 (maintainer decision of 
 - [ ] T71 `uv run just check` green; one `code-reviewer` pass on the whole branch, every finding
   fixed; every AC36 to AC41 ticked in spec.md; tier, the reasoning of R47 and the authorisations
   of T65 stated in the pull request
-- [ ] T72 Roadmap: #503 done after the merge; `python scripts/roadmap.py render`
+- [x] T72 Roadmap: task #503 set to `done` in this pull request, which closes the issue on merge
+  (`Closes #503`); `python scripts/roadmap.py check` green
+
+## Amendment K of 2026-12-22: "of which" parts of payables given as zero (#503)
+New scope approved by the maintainer in chat on 2026-12-22, in pull request #525 with amendment J
+(`plan.md`, "Amendment K"). Test first: T74 to T76 fail until T77.
+
+- [x] T73 Spec: amendment K (R48 to R50, AC42 to AC45, Open question 21), with the search of
+  golden files on `origin/main` (none changes); plan and tasks
+- [x] T74 Reference `scripts/reference_statements.py`: `of_which_node`, `zero_payables_parts`,
+  the convention of R50, the side of `shareholder_loans_split`; self-tests of AC42 to AC44
+  [R48 to R50]
+- [x] T75 [P] Golden cases, new files only, source T74: `zero-payables-without-financial-parts.yaml`
+  (AC42), `error-zero-payables-financial-debt.yaml` (AC43) [R48, R49]
+- [x] T76 [P] Rust tests in `crates/fairmark-core/tests/statements_v4.rs` (AC43, AC44) and the
+  random comparison in `python/tests/test_reference_statements.py` (AC45) [R48 to R50]
+- [x] T77 Engine: `Payables::of_which` and `Payables::zero_without` in `statements/input.rs`, read
+  by `statements/balance_sheet.rs` and the convention of R8 in `statements/mod.rs`; the
+  conventions of R50; doc comments of `financial_debt` and `shareholder_loans`; `uv run just
+  generate`. Commit trailer `Numerical-change: statements.reorganise v3 -> v4` [R48 to R50]
+- [x] T78 [P] Methodology page and migration section, English and Italian; release note
+  `changes/503.numerical.md` and its Italian translation [R50 item 6]
+- [x] T79 `uv run just check` green in pieces; every finding of the review and of the audit of
+  amendment J fixed in the same push
