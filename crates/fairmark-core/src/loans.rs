@@ -497,29 +497,38 @@ fn level_blocks(i: Decimal) -> BuildingBlocks {
 }
 
 /// A regular amount of a loan (the level instalment, or the constant principal portion): its
-/// value as a decimal, and the exact quotient it is the decimal of, which a rounding chosen by
-/// the input rounds once (SPEC-0009 R19, decision of 2026-12-22): never the decimal, so that a
-/// quotient that needs more than 28 digits is not rounded twice.
+/// exact value, and that value rounded once to a decimal (SPEC-0009 R19 and decision of
+/// 2026-12-22): a rounding chosen by the input rounds the exact value once, so the amount shown
+/// unrounded and the amount rounded come from the same number.
 struct Quotient {
-    /// The quotient in decimal arithmetic, at 28 to 29 significant digits.
+    /// The exact value rounded once to a decimal (28 to 29 significant digits).
     value: Decimal,
-    /// The exact quotient of the dividend and the divisor, as held.
+    /// The exact value.
     exact: Exact,
-    /// The division with its numbers, for the step of the rounding.
+    /// The expression with its numbers, for the steps.
     formula: String,
 }
 
 impl Quotient {
-    /// `dividend / divisor`, given exactly, with its decimal value.
-    fn of(dividend: Exact, divisor: Decimal, value: Decimal, formula: String) -> Result<Self> {
-        let exact = dividend
-            .div(&Exact::of(divisor))
-            .ok_or(FairmarkError::Internal("a regular amount divided by zero"))?;
+    /// The amount of exact value `exact`, given by `formula`.
+    fn of(exact: Exact, formula: String) -> Result<Self> {
+        let value = exact
+            .round()
+            .value()
+            .ok_or(FairmarkError::Overflow("regular amount"))?;
         Ok(Self {
             value,
             exact,
             formula,
         })
+    }
+
+    /// `dividend / divisor`, exact.
+    fn of_division(dividend: Exact, divisor: Decimal, formula: String) -> Result<Self> {
+        let exact = dividend
+            .div(&Exact::of(divisor))
+            .ok_or(FairmarkError::Internal("a regular amount divided by zero"))?;
+        Self::of(exact, formula)
     }
 }
 
@@ -540,18 +549,20 @@ fn level_instalment(
     ex: &mut Explain,
 ) -> Result<Quotient> {
     if i.is_zero() {
-        let a = num::div(num::sub(p, b)?, Decimal::from(n))?;
         let formula = format!("({p} − {b}) / {n}", p = text(p), b = text(b));
-        ex.step("Instalment (rate zero, limit form)", formula.clone(), a);
-        return Quotient::of(
-            Exact::of(p).sub(&Exact::of(b)),
-            Decimal::from(n),
-            a,
-            formula,
+        let a = Quotient::of_division(Exact::of(p).sub(&Exact::of(b)), Decimal::from(n), formula)?;
+        ex.step(
+            "Instalment (rate zero, limit form)",
+            a.formula.clone(),
+            a.value,
         );
+        return Ok(a);
     }
-    // The factor first: the report of R19 does not depend on the balloon amount.
-    let (factor, steps) =
+    // The factor first: the report of R19 does not depend on the balloon amount. The factor and
+    // the present value of the balloon are the checks of R19 and of decision D26 of SPEC-0015
+    // and steps of the explain; the instalment is the exact rational below, which they do not
+    // enter.
+    let (_factor, steps) =
         tvm::annuity_factor(i, Decimal::ZERO, n, timing).map_err(|e| match e {
             FairmarkError::Overflow(_) => {
                 let (rate, others) = form.size_fields();
@@ -559,9 +570,7 @@ fn level_instalment(
             }
             other => other,
         })?;
-    let financed = if b.is_zero() {
-        p
-    } else {
+    if !b.is_zero() {
         // A balloon worth more at the start than a decimal holds is refused at the rate, with
         // the balloon among the fields to change (SPEC-0015 decision D26).
         let pv_b =
@@ -575,23 +584,66 @@ fn level_instalment(
                     other => other,
                 })?;
         present_value::step(ex, "Present value of the balloon amount", &pv_b);
-        let financed = num::sub(p, pv_b.value)?;
-        ex.step(
-            "Principal less the present value of the balloon amount",
-            format!("{p} − {pv_b}", p = text(p), pv_b = text(pv_b.value)),
-            financed,
-        );
-        financed
-    };
+    }
     ex.steps.extend(tvm::level_factor_steps(steps, i, n));
-    let a = num::div(financed, factor)?;
-    let formula = format!(
-        "{financed} / {factor}",
-        financed = text(financed),
-        factor = text(factor)
+    let a = exact_level_instalment(p, b, i, n, timing)?;
+    ex.convention(
+        "level instalment: the exact rational (P (1 + i)^n − B) × i / ((1 + i)^n − 1), divided \
+         by (1 + i) if due, rounded once to a decimal, and once to the decimal places of \
+         `rounding` when given; the annuity factor and the present value of the balloon amount \
+         shown are rounded values that do not enter it",
     );
-    ex.step("Instalment", formula.clone(), a);
-    Quotient::of(Exact::of(financed), factor, a, formula)
+    ex.step(
+        "Instalment (computed exactly and rounded once)",
+        a.formula.clone(),
+        a.value,
+    );
+    Ok(a)
+}
+
+/// The level instalment of R6 as one exact rational (decision of 2026-12-22, numerical audit of
+/// #516, F8): A = (P (1 + i)^n − B) i / ((1 + i)^n − 1), the form of R6 multiplied above and
+/// below by (1 + i)^n so that no power is inverted, divided by (1 + i) when due. The power is
+/// exact (`wide::Exact::powi`); the decimals shown in the steps before it (the annuity factor,
+/// the present value of the balloon) are rounded once each and do not enter it.
+fn exact_level_instalment(
+    p: Decimal,
+    b: Decimal,
+    i: Decimal,
+    n: u32,
+    timing: AnnuityTiming,
+) -> Result<Quotient> {
+    let one = Exact::one();
+    let base = one.add(&Exact::of(i));
+    // The exact power of `wide.rs` (decision D13 allows it; written as a path, so that it reads
+    // as the function of `wide` and not as a power of `rust_decimal`).
+    let growth = Exact::powi(&base, n);
+    let numerator = Exact::of(p)
+        .mul(&growth)
+        .sub(&Exact::of(b))
+        .mul(&Exact::of(i));
+    let unrounded = numerator
+        .div(&growth.sub(&one))
+        .ok_or(FairmarkError::Internal(
+            "a level instalment at a rate of zero",
+        ))?;
+    let (exact, due) = match timing {
+        AnnuityTiming::Ordinary => (unrounded, ""),
+        AnnuityTiming::Due => (
+            unrounded
+                .div(&base)
+                .ok_or(FairmarkError::Internal("a periodic rate of -100%"))?,
+            " / (1 + {i})",
+        ),
+    };
+    let formula = format!(
+        "({p} × (1 + {i})^{n} − {b}) × {i} / ((1 + {i})^{n} − 1){due}",
+        p = text(p),
+        b = text(b),
+        i = text(i),
+        due = due.replace("{i}", &text(i).to_string()),
+    );
+    Quotient::of(exact, formula)
 }
 
 fn rounding_convention(rounding: Option<&Rounding>, what: &str) -> String {
@@ -1281,7 +1333,8 @@ fn check_places(pointer: &'static str, amount: Decimal, places: u32) -> Result<(
         return Ok(());
     }
     Err(FairmarkError::invalid(format!(
-        "`{field}` ({amount}) has {given} decimal places, more than `rounding.decimal_places` \
+        "`{field}` ({amount}, as read) has {given} decimal places, more than \
+         `rounding.decimal_places` \
          ({places}): with `rounding.applies_to` `every_amount` every amount of the schedule is a \
          whole multiple of 10^-{places}; give `{field}` to {places} decimal places, or raise \
          `rounding.decimal_places`",
@@ -1399,6 +1452,13 @@ fn schedule(
             let rounding = r.places_and_mode();
             let rate = ExactRate::of(&form, i);
             ex.convention(every_amount_convention(&rounding, kind));
+            // F7: the amounts used, as read (after a rounding on reading, warning FM-W001).
+            ex.convention(format!(
+                "principal used: {p}, as read; with every_amount it has at most {d} decimal \
+                 places",
+                p = text(p),
+                d = r.decimal_places
+            ));
             ex.convention(format!(
                 "interest of a period = periodic rate × opening balance (compound interest \
                  regime), rounded once to {} from the exact product of the opening balance and \
@@ -1438,15 +1498,13 @@ fn schedule(
             )
         }
         AmortisationType::FixedAmortisationSchedule => {
-            let c = num::div(num::sub(p, b)?, Decimal::from(amortising))?;
             let formula = format!("({p} − {b}) / ({n} − {g})", p = text(p), b = text(b));
-            ex.step("Principal portion", formula.clone(), c);
-            let c = Quotient::of(
+            let c = Quotient::of_division(
                 Exact::of(p).sub(&Exact::of(b)),
                 Decimal::from(amortising),
-                c,
                 formula,
             )?;
+            ex.step("Principal portion", c.formula.clone(), c.value);
             Regular::PrincipalPortion(
                 round_regular(&c, rounding.as_ref(), "principal portion", &mut ex)
                     .map_err(|e| held_exactly(e, every.is_some()))?,
@@ -2130,8 +2188,8 @@ fn held_exactly(e: FairmarkError, every_amount: bool) -> FairmarkError {
 fn not_held() -> FairmarkError {
     FairmarkError::Overflow(
         "an amount of the schedule exactly: with `rounding.applies_to` `every_amount` every \
-         amount is a whole multiple of 10^-decimal_places, and a decimal holds about 28 \
-         significant digits",
+         amount is a whole multiple of 10^-decimal_places, and this one needs more than about \
+         28 significant digits at the chosen decimal places",
     )
     .at(PRINCIPAL, Reason::Range)
     .between([
@@ -2213,6 +2271,23 @@ impl Method for AmortisationSchedule {
             }
             _ => Vec::new(),
         }
+    }
+
+    /// Under `every_amount` the principal and the balloon amount hold at most `decimal_places`
+    /// places (R26): a value rounded as it was read is checked as read, and the warning says
+    /// how to give it (decision of 2026-12-22, numerical audit of #516, F7).
+    fn reading_fix(input: &Self::Input, pointer: &str) -> Option<String> {
+        let places = input
+            .rounding
+            .filter(ScheduleRounding::every_amount)?
+            .decimal_places;
+        [PRINCIPAL, "/balloon_amount"].contains(&pointer).then(|| {
+            format!(
+                "with `rounding.applies_to` `every_amount` the value used is checked against \
+                 `rounding.decimal_places`: give `{}` with at most {places} decimal places",
+                &pointer[1..]
+            )
+        })
     }
 
     fn compute_with_defaults(

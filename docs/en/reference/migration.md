@@ -250,14 +250,14 @@ produced it.
 
 Version 4 adds `rounding.applies_to` ([methodology](../methods/loans-amortisation-schedule.md)):
 `every_amount` also rounds the interest portion of each period; `constant_amount`, the default
-when `rounding` is given, keeps the values of version 3.
+when `rounding` is given, keeps the values of version 3, except the numerical change below.
 
 - **Refusal of a rounding too coarse for the loan.** With `rounding`, also without
   `applies_to`, a schedule whose principal portion is zero or negative in a period after the
   grace period and before the last one is refused with `FM-E023`, naming the period. Version 3
   returned such a schedule, with the whole principal left to the last instalment (or, when the
   balance grew beyond the decimal range, `FM-E008` at `/rounding`). Every other input gives the
-  same `value`.
+  same `value`, except the numerical change below.
 - **Input hash.** When `rounding` is given without `applies_to`, the default
   `constant_amount` is written into the input that `meta.input_hash` covers and listed in
   `meta.defaults_applied`: the hash differs from the one of version 3, the `value` does not.
@@ -270,16 +270,18 @@ fewer instalments. A result saved with version 3 that gives `rounding` does not 
 `fairmark verify` against version 4, because its hash changed: verify it with the release that
 produced it.
 
-## Rounded regular amounts: `loans.instalment` version 4
+## Exact instalments: `loans.instalment` version 4
 
-A rounded instalment (`loans.instalment`, and the French schedule) or principal portion (fixed
-amortisation schedule) is the exact quotient that defines it rounded once, no longer its
-28-digit decimal rounded again. Only a quotient that needs more than 28 significant digits can
-change, by one unit of the last place chosen: 1.0099999999999999999999999999 over 2 instalments
-at a rate of zero, rounded half up to the cent, gives 0.50, where version 3 gave 0.51.
-`loans.instalment` moves to version 4 for it; `loans.amortisation_schedule` version 4 includes
-it. What to change: nothing; results saved with version 3 that change do not pass
-`fairmark verify`.
+The level instalment (`loans.instalment`, and the French schedule) is one exact rational,
+$(P (1 + i)^n - B)\,i / ((1 + i)^n - 1)$, rounded once; version 3 divided the amount financed by
+the rounded annuity factor. A rounded instalment, or a rounded principal portion of a fixed
+amortisation schedule ($(P - B) / (n - g)$), is that exact value rounded once to the places
+chosen, no longer a 28-digit decimal rounded again. An unrounded instalment can move in its last
+digit; a rounded one by one unit of the last place chosen when its exact value lies next to a
+half: 1.0099999999999999999999999999 over 2 instalments at a rate of zero, rounded half up to the
+cent, gives 0.50, where version 3 gave 0.51. `loans.instalment` moves to version 4 for it;
+`loans.amortisation_schedule` version 4 includes it. What to change: nothing; results saved with
+version 3 that change do not pass `fairmark verify`.
 
 ## `statements.reorganise` version 3
 

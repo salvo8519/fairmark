@@ -5,11 +5,14 @@ instalments and the payment timing, with an optional balloon amount repaid with 
 instalment and an optional rounding of the instalment. Use it to put new bank debt into a
 business plan or to check the instalment quoted by a lender.
 
-Method version: 4. Version 4 rounds the instalment, when `rounding` is given, once from the
-exact quotient that defines it, not from its 28-digit decimal: an instalment whose quotient
-needs more digits can differ by one unit of the last place chosen (for example
-1.0099999999999999999999999999 over 2 instalments at a rate of zero, rounded half up to the
-cent: 0.50, where version 3 gave 0.51). Every other input gives the same value.
+Method version: 4. Version 4 computes the instalment as one exact rational,
+$(P (1 + i)^n - B)\,i / ((1 + i)^n - 1)$ (divided by $1 + i$ when due; $(P - B) / n$ at a rate of
+zero), and rounds it once: to a decimal, and, when `rounding` is given, to the decimal places
+chosen. Version 3 divided the amount financed by the rounded annuity factor, and rounded that
+28-digit quotient again. The instalment can therefore move in its last digit, and a rounded
+instalment by one unit of the last place chosen when its exact value lies next to a half (for
+example 1.0099999999999999999999999999 over 2 instalments at a rate of zero, rounded half up to
+the cent: 0.50, where version 3 gave 0.51).
 
 Version 3 computes the annuity factor, the present value of the balloon
 amount and, in form (a), the conversion of the rate each exactly and rounded once: the
@@ -122,9 +125,9 @@ assert same.instalment == again.instalment
 | Periodic rate (form a) | equivalent rate with compounding equal to the payment frequency, divided by the instalments per year | fixed |
 | Timing | `ordinary`: instalment $k$ at the end of period $k$; `due`: at the beginning | none: must be chosen |
 | Balloon amount | paid with the last instalment, at the end of period $n$ for both timings | 0, reported as default |
-| Rounding | none, or 0 to 6 decimal places with `half_up` (halves away from zero) or `half_even` (halves to the even digit), applied once to the exact quotient of the instalment | none |
+| Rounding | none, or 0 to 6 decimal places with `half_up` (halves away from zero) or `half_even` (halves to the even digit), applied once to the exact instalment | none |
 | Rate zero | limit form $(P - B) / n$, shown as a separate step | applied when $i = 0$ |
-| Arithmetic | at a rate other than zero, the annuity factor and the present value of the balloon amount (and in form (a) the conversion of the rate) are each computed exactly and rounded once to a decimal, a tie to the even last digit | fixed, reported |
+| Arithmetic | the instalment is one exact rational rounded once; the annuity factor and the present value of the balloon amount shown (and in form (a) the conversion of the rate) are each computed exactly and rounded once to a decimal, a tie to the even last digit | fixed, reported |
 
 With rounding, the last instalment of a real schedule differs from the others by the
 accumulated rounding: [`loans.amortisation_schedule`](loans-amortisation-schedule.md) computes
@@ -155,11 +158,12 @@ change to the analyst: raise the periodic rate or reduce the number of instalmen
 
 ## Accuracy
 
-The annuity factor and the present value of the balloon amount are the correctly rounded
-values of their expressions, at most half a unit of the last digit from the exact value
-([precision of computed values](../concepts/determinism.md#precision-of-computed-values)). The
-instalment is the amount financed divided by the annuity factor, both as shown, in decimal
-arithmetic: recomputing it from the explain gives the same digits. In form (a), when the
+The instalment is the correctly rounded value of its exact expression, at most half a unit of
+its last digit from the exact value
+([precision of computed values](../concepts/determinism.md#precision-of-computed-values)); so
+are the annuity factor and the present value of the balloon amount shown in the explain, which
+do not enter it. The exact power costs time at long horizons with a periodic rate of many
+digits: about 1 second at 10,000 periods with a rate of 28 decimal places. In form (a), when the
 compounding frequency is a whole multiple of the payment frequency, the periodic rate
 $(1 + r/m)^{k} - 1$ is computed exactly from the given rate and rounded once: the correctly
 rounded value. When the compounding differs from the payment frequency otherwise, the

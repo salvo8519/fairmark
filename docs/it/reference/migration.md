@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: e7d6128765ea
+source_hash: 5a0c6d5bb4c4
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -266,14 +266,16 @@ versioni: verificarlo con la release che lo ha prodotto.
 
 La versione 4 aggiunge `rounding.applies_to` ([metodologia](../methods/loans-amortisation-schedule.md)):
 `every_amount` arrotonda anche la quota interessi di ogni periodo; `constant_amount`, il default
-quando `rounding` è fornito, mantiene i valori della versione 3.
+quando `rounding` è fornito, mantiene i valori della versione 3, salvo la modifica numerica qui
+sotto.
 
 - **Rifiuto di un arrotondamento troppo grossolano per il finanziamento.** Con `rounding`,
   anche senza `applies_to`, un piano la cui quota capitale è pari a zero o negativa in un
   periodo successivo al preammortamento e precedente l'ultimo è rifiutato con `FM-E023`, che
   indica il periodo. La versione 3 restituiva un piano di questo tipo, lasciando l'intero
   capitale all'ultima rata (oppure, quando il debito residuo cresceva oltre l'intervallo dei
-  decimali, `FM-E008` su `/rounding`). Ogni altro input dà lo stesso `value`.
+  decimali, `FM-E008` su `/rounding`). Ogni altro input dà lo stesso `value`, salvo la modifica numerica qui
+  sotto.
 - **Hash dell'input.** Quando `rounding` è fornito senza `applies_to`, il default
   `constant_amount` è scritto nell'input coperto da `meta.input_hash` e riportato in
   `meta.defaults_applied`: l'hash differisce da quello della versione 3, il `value` no.
@@ -287,12 +289,15 @@ decimali o usa meno rate. Un risultato salvato con la versione 3 che fornisce `r
 supera `fairmark verify` con la versione 4, perché il suo hash è cambiato: va verificato con la
 release che lo ha prodotto.
 
-## Importi ordinari arrotondati: `loans.instalment` versione 4
+## Rate esatte: `loans.instalment` versione 4
 
-Una rata arrotondata (`loans.instalment` e il piano alla francese) o una quota capitale
-arrotondata (piano all'italiana) è il quoziente esatto che la definisce arrotondato una sola
-volta, non più il suo decimale a 28 cifre arrotondato una seconda volta. Può cambiare solo un
-quoziente che richiede più di 28 cifre significative, di un'unità dell'ultima cifra scelta:
+La rata costante (`loans.instalment` e il piano alla francese) è un unico razionale esatto,
+$(P (1 + i)^n - B)\,i / ((1 + i)^n - 1)$, arrotondato una sola volta; la versione 3 divideva il
+capitale finanziato per il fattore di rendita arrotondato. Una rata arrotondata, o una quota
+capitale arrotondata di un piano all'italiana ($(P - B) / (n - g)$), è quel valore esatto
+arrotondato una sola volta ai decimali scelti, non più un decimale a 28 cifre arrotondato una
+seconda volta. Una rata non arrotondata può variare nella sua ultima cifra; una arrotondata di
+un'unità dell'ultima cifra scelta quando il suo valore esatto è vicino a una metà:
 1,0099999999999999999999999999 in 2 rate a tasso zero, arrotondata half up al centesimo, dà
 0,50, dove la versione 3 dava 0,51. `loans.instalment` passa alla versione 4 per questo motivo;
 `loans.amortisation_schedule` versione 4 lo comprende. Che cosa modificare: nulla; i risultati

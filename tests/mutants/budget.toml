@@ -88,7 +88,7 @@ fill_percent = 95
 # reports its stale equivalent entries. The slices were regrouped for the headroom of issue #504
 # (at most 152 mutants a slice or part): a large file is grouped with related files and split
 # into parts, so that parts stay close to the limit. Counts in the comments: cargo-mutants
-# 27.1.0, December 2026 (4,542 mutants, 37 weeks).
+# 27.1.0, December 2026 (4,613 mutants, 38 weeks).
 
 [[slice]]
 # reading.rs 611: 5 parts of at most 123 mutants.
@@ -148,8 +148,8 @@ files = [
 ]
 
 [[slice]]
-# 317 mutants (loans.rs 219, ratios/covenants.rs 59, ratios/debt_service.rs 38, rounding.rs 1):
-# 3 parts of at most 106.
+# 333 mutants (loans.rs 235, ratios/covenants.rs 59, ratios/debt_service.rs 38, rounding.rs 1):
+# 3 parts of 111.
 name = "loans, covenants and debt service"
 files = ["loans.rs", "ratios/covenants.rs", "ratios/debt_service.rs", "rounding.rs"]
 parts = 3

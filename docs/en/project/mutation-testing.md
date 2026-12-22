@@ -34,7 +34,7 @@ holds all financial logic. Adapters translate and never compute, so they are not
 | --- | --- | --- | --- |
 | Locally, one module | `uv run just mutants tvm` (also `dcf/engine`, or a folder such as `tv`) | That module | No |
 | Locally, one weekly slice | `uv run just mutants-slice 4` (no index: the slice of this week) | One slice of the rotation (below) | No |
-| Locally, the whole core | `uv run just mutants` | All of `fairmark-core` (4,595 mutants in December 2026; more than a day on 2 cores) | No |
+| Locally, the whole core | `uv run just mutants` | All of `fairmark-core` (4,613 mutants in December 2026; more than a day on 2 cores) | No |
 | Locally, before a pull request | `uv run just mutants-diff` | Lines of `crates/fairmark-core/src` changed since the merge base with `origin/main` | Exit 1 on a missed mutant not recorded as equivalent |
 | Every ready pull request | CI job *Mutation testing · changed lines of the core* | Changed lines of `crates/fairmark-core/src` (`--in-diff`), in at most 6 shards (above 228 mutants a part, and the count left to the nightly run is printed); finishes in seconds when the core is not touched. Not run on drafts: marking the pull request ready starts it, and so does every later push | No: advisory (amendment of 2026-12-21). The check fails on a missed mutant or incomplete coverage, but merging does not wait for it |
 | Every night, and on demand | Workflow *Mutation testing nightly* (`.github/workflows/mutants-nightly.yml`) | Lines of `crates/fairmark-core/src` changed on `main` since the end of the contiguous chain of clean nightly runs that starts at the last release tag (`covered_to`), with up to 16 shards; above that, up to the last commit that fits, the rest declared | Yes, after merge: a missed mutant fails the run and is listed in *Mutation survivors on main*, to fix at once; `release.py ready` requires clean nightly runs over every core change since the tag |
@@ -227,7 +227,7 @@ of its slice, round-robin. The slice of a week is number w mod n, where w counts
 parts are expanded. Stale equivalent entries are reported for the files of the slice when it
 covers whole files, which is why parts are kept for the files that need them.
 
-Measured with cargo-mutants 27.1.0 in December 2026 (4,595 mutants), with the listing the plan
+Measured with cargo-mutants 27.1.0 in December 2026 (4,613 mutants), with the listing the plan
 of the weekly run uses (`cargo mutants --list` with the files of the slice and, for a part,
 `--shard k/m`):
 
@@ -241,7 +241,7 @@ of the weekly run uses (`cargo mutants --list` with the files of the slice and, 
 | errors and diagnostics | 283 | 2 | 142 | 4 |
 | error codes and number formats | 270 | 2 | 135 | 4 |
 | numbers, explain, series and shared types | 119 | 1 | 119 | 4 |
-| loans, covenants and debt service | 317 | 3 | 106 | 3 |
+| loans, covenants and debt service | 333 | 3 | 111 | 3 |
 | ratios | 116 | 1 | 116 | 4 |
 | dcf engine | 218 | 2 | 109 | 3 |
 | cost of capital, free cash flows and DCF methods | 193 | 2 | 97 | 3 |
@@ -249,7 +249,7 @@ of the weekly run uses (`cargo mutants --list` with the files of the slice and, 
 | balance sheet, reclassified form and schemas | 122 | 1 | 122 | 4 |
 | statement input and ESMA view | 131 | 1 | 131 | 4 |
 | statement validation and partial statements | 114 | 1 | 114 | 3 |
-| statements, checks and methods | 125 | 1 | 125 | 4 |
+| statements, checks and methods | 127 | 1 | 127 | 4 |
 | registry, goal seek and analysis pointers | 113 | 1 | 113 | 3 |
 | terminal value | 244 | 2 | 122 | 4 |
 | analyses | 116 | 1 | 116 | 4 |

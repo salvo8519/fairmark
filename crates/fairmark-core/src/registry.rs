@@ -644,6 +644,10 @@ fn execute<M: Method>(input_json: &str, source: Source, options: &RunOptions) ->
         }
         let findings = read_findings(M::ID, input_json, format);
         for (pointer, message) in findings.rounded {
+            let message = match M::reading_fix(&input, &pointer) {
+                Some(fix) => format!("{message}; {fix}"),
+                None => message,
+            };
             explain.warn(WarningCode::RoundedOnReading, Some(pointer), message);
         }
         for (pointer, message) in findings.thousands_groups {

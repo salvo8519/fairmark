@@ -12,7 +12,7 @@ portion of each period is rounded too, so a schedule can be compared cent by cen
 that rounds every amount ([below](#matching-a-schedule-rounded-to-the-cent)). With rounding, also
 without `applies_to`, it refuses a rounded instalment or principal portion that repays no
 principal before the last period (`FM-E023`), which version 3 returned as a schedule repaid by
-its last instalment, or as `FM-E008` when the balance grew beyond the decimal range. Every other input of version 3 gives the same `value`; when `rounding` is
+its last instalment, or as `FM-E008` when the balance grew beyond the decimal range. Every other input of version 3 gives the same `value`, except the last digits of a French instalment, now computed exactly (see the numerical change of version 4); when `rounding` is
 given without `applies_to`, `meta.defaults_applied` lists the default `constant_amount`, which
 also enters `meta.input_hash` ([migration](../reference/migration.md#loansamortisation_schedule-version-4)).
 
@@ -71,9 +71,9 @@ arithmetic; with rounding it absorbs the accumulated rounding.
 
 **Rounding.** When chosen, rounding applies to the amount the type keeps constant, so the type
 keeps its meaning: the instalment of a French schedule, the principal portion of a fixed
-amortisation schedule. The rounded amount is the exact quotient that defines it rounded once:
-$(P - B) / (n - g)$ for the principal portion and at a rate of zero, the amount financed
-divided by the annuity factor otherwise; never its 28-digit decimal rounded again. With
+amortisation schedule. The rounded amount is its exact value rounded once: the exact rational
+level instalment of [`loans.instalment`](loans-instalment.md), or $(P - B) / (n - g)$ for the
+principal portion; never a 28-digit decimal rounded again. With
 `applies_to` `constant_amount`, the default, interest portions are
 not rounded, and a bullet schedule, which has no constant amount other than its interest, is
 not changed by rounding.
@@ -220,7 +220,7 @@ The rate forms are described in [`loans.instalment`](loans-instalment.md).
 | Rounding applies to | `constant_amount` (the amount above only) or `every_amount` (also the interest portion of each period; the last instalment absorbs the residual) | `constant_amount` when `rounding` is given, reported as default |
 | Interest of a period | periodic rate × opening balance (compound interest); not rounded, or with `every_amount` rounded once from the exact product (the exact quotient $r / m$ in form (a) when the compounding equals the payment frequency) | fixed, reported |
 | Final-period adjustment | last principal portion = opening balance of the last period | always applied, reported |
-| Arithmetic | at a rate other than zero, the level annuity factor of `french` and the present value of the balloon amount (and in form (a) the conversion of the rate) are each computed exactly and rounded once to a decimal, a tie to the even last digit | fixed, reported |
+| Arithmetic | the level instalment of `french` is one exact rational rounded once; at a rate other than zero the annuity factor and the present value of the balloon amount shown (and in form (a) the conversion of the rate) are each computed exactly and rounded once to a decimal, a tie to the even last digit | fixed, reported |
 
 The audit trail has a fixed number of steps whatever the term: the periodic rate, the regular
 amount and its rounding, the recurrence stated once, the first period (and the first period
@@ -243,10 +243,10 @@ on the same balances. The rows carry the numbers of every period.
 
 ## Accuracy
 
-The level instalment of a French schedule is the one of `loans.instalment`: its annuity factor
-and the present value of the balloon are correctly rounded values of their expressions
-([precision of computed values](../concepts/determinism.md#precision-of-computed-values)), and
-the instalment is their quotient in decimal arithmetic.
+The level instalment of a French schedule is the one of `loans.instalment`: one exact rational,
+rounded once
+([precision of computed values](../concepts/determinism.md#precision-of-computed-values)). At
+10,000 periods with a periodic rate of 28 decimal places its exact power takes about 1 second.
 
 Each period uses one multiplication and two subtractions, each rounded at most once at the
 engine's 28 significant digits, so every row holds within $10^{-26}$ of the principal: instalment = interest portion + principal portion and

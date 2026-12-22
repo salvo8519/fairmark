@@ -1,6 +1,6 @@
 ---
 source: methods/loans-amortisation-schedule.md
-source_hash: 1fa352295b62
+source_hash: a6d08de119ea
 ---
 # Piano di ammortamento (`loans.amortisation_schedule`)
 
@@ -18,7 +18,8 @@ Con l'arrotondamento, anche senza `applies_to`, rifiuta una rata o una quota cap
 arrotondata che non rimborsa capitale prima dell'ultimo periodo (`FM-E023`), che la versione 3
 restituiva come un piano rimborsato dall'ultima rata, oppure come `FM-E008` quando il debito
 residuo cresceva oltre l'intervallo dei decimali. Ogni altro input della versione 3 dà lo
-stesso `value`; quando `rounding` è fornito senza `applies_to`, `meta.defaults_applied` riporta
+stesso `value`, salvo le ultime cifre di una rata alla francese, ora calcolata in modo esatto (vedi
+la modifica numerica della versione 4); quando `rounding` è fornito senza `applies_to`, `meta.defaults_applied` riporta
 il default `constant_amount`, che entra anche in `meta.input_hash`
 ([migrazione](../reference/migration.md#loansamortisation_schedule-versione-4)).
 
@@ -78,10 +79,10 @@ cifre dell'aritmetica; con l'arrotondamento assorbe l'arrotondamento accumulato.
 
 **Arrotondamento.** Quando è scelto, l'arrotondamento si applica all'importo che il tipo
 mantiene costante, così che il tipo conservi il suo significato: la rata di un piano alla
-francese, la quota capitale di un piano all'italiana. L'importo arrotondato è il quoziente
-esatto che lo definisce arrotondato una sola volta: $(P - B) / (n - g)$ per la quota capitale e
-con un tasso pari a zero, altrimenti il capitale finanziato diviso per il fattore di rendita; mai
-il suo decimale a 28 cifre arrotondato una seconda volta. Con `applies_to` pari a
+francese, la quota capitale di un piano all'italiana. L'importo arrotondato è il suo valore
+esatto arrotondato una sola volta: la rata razionale esatta di
+[`loans.instalment`](loans-instalment.md), oppure $(P - B) / (n - g)$ per la quota capitale; mai
+un decimale a 28 cifre arrotondato una seconda volta. Con `applies_to` pari a
 `constant_amount`, il default, le quote interessi non sono arrotondate e un piano bullet, che non
 ha importi costanti oltre ai propri interessi, non è modificato dall'arrotondamento.
 
@@ -230,7 +231,7 @@ Le forme del tasso sono descritte in [`loans.instalment`](loans-instalment.md).
 | Arrotondamento applicato a | `constant_amount` (solo l'importo sopra) o `every_amount` (anche la quota interessi di ogni periodo; l'ultima rata assorbe il residuo) | `constant_amount` quando `rounding` è fornito, riportato come default |
 | Interessi di un periodo | tasso periodico × debito residuo iniziale (regime di interesse composto); non arrotondati, oppure con `every_amount` arrotondati una sola volta dal prodotto esatto (il quoziente esatto $r / m$ nella forma (a) quando la capitalizzazione coincide con la periodicità della rata) | fissa, riportata |
 | Rettifica dell'ultima rata | ultima quota capitale = debito residuo iniziale dell'ultimo periodo | sempre applicata, riportata |
-| Aritmetica | con un tasso diverso da zero, il fattore di rendita di `french` e il valore attuale del balloon (e nella forma (a) la conversione del tasso) sono ciascuno calcolati in modo esatto e arrotondati una sola volta a un decimale, con le metà alla cifra pari | fissa, riportata |
+| Aritmetica | la rata costante di `french` è un unico razionale esatto arrotondato una sola volta; con un tasso diverso da zero il fattore di rendita e il valore attuale del balloon mostrati (e nella forma (a) la conversione del tasso) sono ciascuno calcolati in modo esatto e arrotondati una sola volta a un decimale, con le metà alla cifra pari | fissa, riportata |
 
 La tracciabilità del calcolo (audit trail) ha un numero fisso di passaggi qualunque sia la
 durata: il tasso periodico, l'importo ordinario e il suo arrotondamento, la ricorrenza
@@ -254,10 +255,10 @@ riportano i numeri di ogni periodo.
 
 ## Precisione
 
-La rata costante di un piano alla francese è quella di `loans.instalment`: il suo fattore di
-rendita e il valore attuale del balloon sono i valori correttamente arrotondati delle loro
-espressioni ([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)),
-e la rata è il loro quoziente in aritmetica decimale.
+La rata costante di un piano alla francese è quella di `loans.instalment`: un unico razionale
+esatto, arrotondato una sola volta
+([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)). A
+10.000 periodi con un tasso periodico di 28 decimali la sua potenza esatta richiede circa 1 secondo.
 
 Ogni periodo usa una moltiplicazione e due sottrazioni, ciascuna arrotondata al massimo una volta
 alle 28 cifre significative del motore, quindi ogni riga è esatta entro $10^{-26}$ del capitale:

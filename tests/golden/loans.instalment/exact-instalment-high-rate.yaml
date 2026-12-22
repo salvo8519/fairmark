@@ -1,0 +1,15 @@
+method: loans.instalment
+description: "Instalment as one exact rational: 83,637,169 at 239.35% a period over 187 periods, rounded half up to 3 places (version 4)"
+source: >
+  SPEC-0009 R19, decision of 2026-12-22 (numerical audit of #516, F8): the level instalment is
+  the exact rational A = P (1 + i)^n i / ((1 + i)^n - 1), rounded once. Computed with Python
+  fractions.Fraction from that formula (exact powers), then rounded half up to 3 places:
+  200185564.002, the auditor's reproduction; the 28-digit quotient of the rounded annuity factor
+  gave a different last place. Total paid 187 x 200185564.002, total interest that less the
+  principal. Exact values, tolerance 0.
+input: { principal: "83637169", periodic_rate: "2.3935", number_of_instalments: 187, timing: "ordinary", rounding: { decimal_places: 3, mode: "half_up" } }
+expect:
+  instalment: "200185564.002"
+  total_paid: "37434700468.374"
+  total_interest: "37351063299.374"
+tolerance: "0"

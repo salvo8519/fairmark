@@ -747,3 +747,45 @@ fn f6_amounts_a_decimal_cannot_hold_exactly_are_refused() {
         );
     }
 }
+
+/// Numerical audit F7 (maintainer decision of 2026-12-22): a principal with more digits than a
+/// decimal holds is read as rounded (warning FM-W001) and checked as read, never a dead end:
+/// 1.00000000000000000000000000001 is read as 1, which has no decimal place, so the schedule is
+/// returned; the warning names the field, the value given, the value used and the fix, and the
+/// conventions state the principal used.
+#[test]
+fn f7_a_principal_rounded_on_reading_is_checked_as_read() {
+    let input = json!({"principal": "1.00000000000000000000000000001", "periodic_rate": "0.01",
+        "number_of_instalments": 3, "timing": "ordinary", "amortisation_type": "french",
+        "rounding": {"decimal_places": 2, "mode": "half_up", "applies_to": "every_amount"}});
+    let out = schedule(&input).unwrap();
+    let warnings = out["diagnostics"]["warnings"].as_array().unwrap();
+    let w = warnings
+        .iter()
+        .find(|w| w["code"] == "FM-W001" && w["pointer"] == "/principal")
+        .unwrap_or_else(|| panic!("no FM-W001 at /principal: {warnings:?}"));
+    let message = w["message"].as_str().unwrap();
+    for part in [
+        "given \"1.00000000000000000000000000001\"",
+        "used 1",
+        "give `principal` with at most 2 decimal places",
+    ] {
+        assert!(message.contains(part), "{part}: {message}");
+    }
+    assert!(
+        conventions(&out).contains("principal used: 1, as read"),
+        "{}",
+        conventions(&out)
+    );
+    // Without every_amount the field needs no fix: the warning is the reading's own.
+    let mut constant = input.clone();
+    constant["rounding"]["applies_to"] = json!("constant_amount");
+    let out = schedule(&constant).unwrap();
+    let message = out["diagnostics"]["warnings"][0]["message"]
+        .as_str()
+        .unwrap();
+    assert!(
+        !message.contains("give `principal` with at most"),
+        "{message}"
+    );
+}
