@@ -346,8 +346,11 @@ $$
   of checks, they are ordered by pointer, so the checks of the pairs come before those of the
   years.
 - **Years that differ.** A pair whose years differ in form (one statutory, one reclassified),
-  in layout, or in an override or an adjustment present in one year only is computed in the
-  same way; a convention states the difference and that each change includes its effect.
+  in layout, in an override given in both years with different values (compared by value:
+  `25000` equals `25000.00`), or in an override or an adjustment present in one year only is
+  computed in the same way. A convention states the difference: the overrides that differ
+  between the two years, then the overrides and adjustments that apply to one year only, each
+  with its year, and that each change includes their effect.
 - **Capital expenditure** is not estimated from the changes: disposals, write-downs and
   revaluations are not in the aggregates.
 
@@ -1033,6 +1036,8 @@ that the totals reconcile exactly.
 ## Accuracy
 
 Additions and subtractions of decimals only, exact; no multiplication, division or rounding.
+A change between years whose difference exceeds the decimal range is not computed
+(`out_of_range`) and the rest of the result is returned; it is never rounded and never refused.
 
 ## Verified against
 

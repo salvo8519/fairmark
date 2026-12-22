@@ -214,8 +214,10 @@ fn the_conventions_of_a_pair_apply_only_when_the_years_differ() {
     let one = pair_conventions(&run(&golden_input("changes-adjustment-one-year")));
     assert_eq!(
         one,
-        ["2023 to 2024: the `operating_cash` adjustment \"Minimum operating cash\" (2024) apply \
-          to one year only; each change includes their effect (R40)"]
+        [
+            "2023 to 2024: the `operating_cash` adjustment \"Minimum operating cash\" (2024) \
+          applies to one year only; each change includes its effect (R40)"
+        ]
     );
     // A different amount of the same adjustment in both years is not a difference (R40 item 3).
     assert!(pair_conventions(&run(&golden_input("changes-two-years"))).is_empty());
@@ -228,7 +230,7 @@ fn the_conventions_of_a_pair_apply_only_when_the_years_differ() {
         k7,
         [
             "2023 to 2024: the override `/years/1/treatment_overrides/financial_fixed_assets` \
-          (2024) apply to one year only; each change includes their effect (R40)"
+          (2024) applies to one year only; each change includes its effect (R40)"
         ]
     );
     // The same override in both years is not a difference.
@@ -254,11 +256,45 @@ fn an_override_equal_in_value_is_no_difference() {
     input["years"][1]["treatment_overrides"] = split("30000", "20000");
     assert_eq!(
         pair_conventions(&run(&input)),
-        [
-            "2024 to 2025: the override `/years/0/treatment_overrides/financial_fixed_assets` \
-          (2024), the override `/years/1/treatment_overrides/financial_fixed_assets` (2025) \
-          apply to one year only; each change includes their effect (R40)"
-        ]
+        ["2024 to 2025: the override of `financial_fixed_assets` \
+          (`/years/0/treatment_overrides/financial_fixed_assets` for 2024, \
+          `/years/1/treatment_overrides/financial_fixed_assets` for 2025) differs between the \
+          two years; each change includes its effect (R40)"]
+    );
+}
+
+/// K7 (decided on 2026-12-22): both cases in one line, plural where more than one item is
+/// named; an adjustment in both years is no difference, one in one year only is.
+#[test]
+fn k7_names_both_cases_with_their_number() {
+    let split = |a: &str, b: &str| {
+        json!({"financial_fixed_assets": {"split": [
+            {"destination": "non_operating", "amount": a, "label": "Stake"},
+            {"destination": "financial_asset", "amount": b, "label": "Bonds"}]}})
+    };
+    let cash = |date: &str, amount: &str, label: &str| {
+        json!({"kind": "operating_cash", "label": label, "reason": "Operations",
+            "date": date, "amount": amount})
+    };
+    let mut input = golden_input("synthetic-oic10-two-years");
+    input["years"][0]["treatment_overrides"] = split("25000", "25000");
+    input["years"][1]["treatment_overrides"] = split("30000", "20000");
+    input["years"][1]["statutory"]["balance_sheet"]["payables"]["shareholder_loans"] = json!("0");
+    input["years"][1]["treatment_overrides"]["shareholder_loans"] =
+        json!({"destination": "financial_debt"});
+    input["adjustments"] = json!([
+        cash("2024-12-31", "10000", "Minimum cash"),
+        cash("2025-12-31", "12000", "Minimum cash"),
+        cash("2025-12-31", "5000", "Buffer"),
+    ]);
+    assert_eq!(
+        pair_conventions(&run(&input)),
+        ["2024 to 2025: the override of `financial_fixed_assets` \
+          (`/years/0/treatment_overrides/financial_fixed_assets` for 2024, \
+          `/years/1/treatment_overrides/financial_fixed_assets` for 2025) differs between the \
+          two years; the override `/years/1/treatment_overrides/shareholder_loans` (2025), the \
+          `operating_cash` adjustment \"Buffer\" (2025) apply to one year only; each change \
+          includes their effect (R40)"]
     );
 }
 

@@ -1,6 +1,6 @@
 ---
 source: methods/statements-reorganise.md
-source_hash: e8a3e442bde5
+source_hash: cb5c1e3ccad7
 ---
 # Bilancio riclassificato (`statements.reorganise`)
 
@@ -379,8 +379,11 @@ $$
   (`FM-E012`). Come ogni lista di verifiche, sono in ordine di pointer, quindi le verifiche delle
   coppie precedono quelle degli esercizi.
 - **Esercizi diversi.** Una coppia i cui esercizi differiscono per forma (uno civilistico, uno
-  riclassificato), per schema, o per un override o una rettifica presenti in un solo esercizio è
-  calcolata allo stesso modo; una convenzione indica la differenza e che ogni variazione ne
+  riclassificato), per schema, per un override fornito in entrambi gli esercizi con valori
+  diversi (confrontati per valore: `25000` è uguale a `25000.00`), o per un override o una
+  rettifica presenti in un solo esercizio è calcolata allo stesso modo. Una convenzione indica la
+  differenza: gli override che differiscono tra i due esercizi, poi gli override e le rettifiche
+  che si applicano a un solo esercizio, ciascuno con il suo esercizio, e che ogni variazione ne
   include l'effetto.
 - **Investimenti (capital expenditure)** non sono stimati dalle variazioni: cessioni,
   svalutazioni e rivalutazioni non sono negli aggregati.
@@ -1089,7 +1092,9 @@ riserve (A.VI), in modo che i totali quadrino esattamente.
 ## Accuratezza
 
 Solo addizioni e sottrazioni di decimali, esatte; nessuna moltiplicazione, divisione o
-arrotondamento.
+arrotondamento. Una variazione tra esercizi la cui differenza supera l'intervallo dei decimali
+non è calcolata (`out_of_range`) e il resto del risultato è restituito; non è mai arrotondata
+né rifiutata.
 
 ## Verificato con
 

@@ -2821,17 +2821,23 @@ def valued(node: Any) -> Any:
     return node
 
 
-def one_year_only(inp: dict[str, Any], a: int, b: int) -> list[tuple[str, int]]:
-    """R40 item 3 (I7), on the version 2 input: each override given for one year of the pair
-    only or different in the two, and each adjustment (by kind and label) with an amount in one
-    year only; each with the year it applies to."""
-    found: list[tuple[str, int]] = []
+def differences(inp: dict[str, Any], a: int, b: int) -> tuple[list[str], list[tuple[str, int]]]:
+    """R40 item 3 (I7) and the two cases of K7 decided on 2026-12-22, on the version 2 input:
+    the overrides given in both years with different values (they differ between the two
+    years), then the overrides given in one year only and the adjustments (by kind and label)
+    with an amount in one year only, each with the year it applies to."""
+    differ: list[str] = []
+    one_year: list[tuple[str, int]] = []
     years = inp["years"]
     for key in ("financial_fixed_assets", "shareholder_loans"):
         va = (years[a].get("treatment_overrides") or {}).get(key)
         vb = (years[b].get("treatment_overrides") or {}).get(key)
-        if valued(va) != valued(vb):
-            found += [(f"override {key}", i) for i, v in ((a, va), (b, vb)) if v is not None]
+        if valued(va) == valued(vb):
+            continue
+        if va is not None and vb is not None:
+            differ.append(f"override {key}")
+        else:
+            one_year.append((f"override {key}", a if va is not None else b))
     seen: dict[tuple[str, str], set[int]] = {}
     for adj in inp.get("adjustments") or []:
         amounts = adj["amounts"]
@@ -2841,8 +2847,8 @@ def one_year_only(inp: dict[str, Any], a: int, b: int) -> list[tuple[str, int]]:
                 seen.setdefault(ident, set()).add(i)
     for ident, where in seen.items():
         if len(where) == 1:
-            found.append((f"adjustment {ident[0]} {ident[1]}", next(iter(where))))
-    return found
+            one_year.append((f"adjustment {ident[0]} {ident[1]}", next(iter(where))))
+    return differ, one_year
 
 
 @at_50_digits
@@ -2904,10 +2910,10 @@ def changes(inp: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
         layouts = tuple((years[i].get("statutory") or {}).get("layout") for i in (p, p + 1))
         if None not in layouts and layouts[0] != layouts[1]:
             conventions.append(("K6", (names, layouts)))
-        differ = one_year_only(inp, p, p + 1)
-        if differ:
-            named = [(what, year_label(years[i], i)) for what, i in differ]
-            conventions.append(("K7", (names, named)))
+        differ, one_year = differences(inp, p, p + 1)
+        if differ or one_year:
+            named = [(what, year_label(years[i], i)) for what, i in one_year]
+            conventions.append(("K7", (names, differ, named)))
         out.append(entry)
     return {
         "changes": out,
@@ -3282,7 +3288,11 @@ def _amendment_i_self_test() -> None:
     assert [figures(e) for e in r["changes"]] == [ac29]
     assert r["conventions"][-1] == (
         "K7",
-        (("2023", "2024"), [("adjustment operating_cash Minimum operating cash", "2024")]),
+        (
+            ("2023", "2024"),
+            [],
+            [("adjustment operating_cash Minimum operating cash", "2024")],
+        ),
     )
     # R40 item 3: the same override written with another scale is no difference.
     split = [{"destination": "non_operating", "amount": "75000", "label": "Stake"}]
@@ -3291,7 +3301,9 @@ def _amendment_i_self_test() -> None:
     inp["years"][1]["treatment_overrides"] = {
         "financial_fixed_assets": {"split": [split[0] | {"amount": "75000.00"}]}
     }
-    assert one_year_only(inp, 0, 1) == []
+    assert differences(inp, 0, 1) == ([], [])
+    inp["years"][1]["treatment_overrides"]["financial_fixed_assets"]["split"][0]["amount"] = "1"
+    assert differences(inp, 0, 1) == (["override financial_fixed_assets"], [])
     # Decided on 2026-12-21: a change beyond the decimal range is not computed.
     big = {"reclassified": {"balance_sheet": {"equity": str(-DECIMAL_MAX)}}}
     r = with_changes(

@@ -1053,6 +1053,17 @@ pub(crate) fn effective_growth_not_computed_reason(period: u32) -> String {
     )
 }
 
+/// The reason of the `not_computed` entry of a change of `statements.reorganise` beyond the
+/// decimal range (SPEC-0005 R37 item 2, R38 item 4, decided on 2026-12-21): the amount of the
+/// later year − the amount of the earlier year exceeds it; the other outputs are returned.
+/// `words` names the amount, for example "equity".
+pub(crate) fn change_not_computed_reason(words: &str) -> String {
+    format!(
+        "the change in {words}, the later amount − the earlier amount, exceeds the decimal range \
+         ({DECIMAL_RANGE}); the other outputs are returned"
+    )
+}
+
 /// The convention line of the same entries: how many were left out and why.
 pub(crate) fn effective_growths_not_computed_convention(count: usize) -> String {
     let rates = if count == 1 {

@@ -11,9 +11,9 @@ use rust_decimal::Decimal;
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use super::{BalanceSheet, Form, Layout, NotComputedEntry, Permitted, ReorganiseInput, YearOutput};
+use super::{BalanceSheet, NotComputedEntry, Permitted, ReorganiseInput, YearOutput};
 use crate::dates::Date;
-use crate::diagnostics::{Check, CheckStatus, NotComputed};
+use crate::diagnostics::{Check, CheckStatus, NotComputed, ReasonCode};
 use crate::error::{FairmarkError, Result};
 use crate::explain::Explain;
 use crate::num::text;
@@ -193,20 +193,6 @@ const K4: &str = "the change in total funds invested equals the change in total 
     in each year the funds invested equal the sources (R12); listed as \
     `change_in_funds_invested_equals_change_in_sources` (R39)";
 
-/// The reason of the `not_computed` entry of a change beyond the decimal range (decided on
-/// 2026-12-21, R37 item 2, R38 item 4), in the form of the other values beyond the range
-/// (SPEC-0015 R14): what exceeds it, then what is returned.
-fn beyond_range_reason(words: &str) -> String {
-    format!(
-        concat!(
-            "the change in {}, the later amount − the earlier amount, exceeds the decimal range (",
-            crate::error::decimal_range!(),
-            "); the other outputs are returned"
-        ),
-        words
-    )
-}
-
 /// One year as the changes read it: its output, its position in the input, its name and the
 /// entries not computed of its balance sheet (output pointers below the year, `/balance_sheet/...`).
 pub(crate) struct YearRead<'a> {
@@ -258,8 +244,8 @@ pub(crate) fn compute(
                 let Some(change) = y.checked_sub(x) else {
                     beyond_range.push(NotComputed::out_of_range(
                         format!("/value/changes/{p}/{}", row.field),
-                        beyond_range_reason(row.words),
-                        &[&balance_sheet_of(input, a), &balance_sheet_of(input, b)],
+                        crate::error::change_not_computed_reason(row.words),
+                        &[&balance_sheet_of(input, a)?, &balance_sheet_of(input, b)?],
                     ));
                     continue;
                 };
@@ -299,16 +285,19 @@ pub(crate) fn compute(
 }
 
 /// The input of the balance sheet of a year, the inputs to change for a change beyond the
-/// decimal range: the node of its form, or the year itself when it gives none.
-fn balance_sheet_of(input: &ReorganiseInput, y: &YearRead<'_>) -> String {
+/// decimal range. Only a statutory or a reclassified year computes the amounts of a change, so
+/// a year without a form here is a defect (`FM-E012`).
+fn balance_sheet_of(input: &ReorganiseInput, y: &YearRead<'_>) -> Result<String> {
     let i = y.input;
     let year = &input.years[i];
     if year.statutory.is_some() {
-        format!("/years/{i}/statutory/balance_sheet")
+        Ok(format!("/years/{i}/statutory/balance_sheet"))
     } else if year.reclassified.is_some() {
-        format!("/years/{i}/reclassified/balance_sheet")
+        Ok(format!("/years/{i}/reclassified/balance_sheet"))
     } else {
-        format!("/years/{i}")
+        Err(FairmarkError::Internal(
+            "statements: a change beyond the decimal range in a year without a form",
+        ))
     }
 }
 
@@ -330,22 +319,6 @@ fn side<'a>(
         .ok_or(FairmarkError::Internal(
             "statements: a year amount of a change is null and not listed in not_computed",
         ))
-}
-
-/// Why an entry is not computed, as `NotComputedEntry::into_diagnostic` reads it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Code {
-    NotApplicable,
-    ChoiceRequired,
-    MissingInput,
-}
-
-fn code(e: &NotComputedEntry) -> Code {
-    match (e.permitted.is_empty(), e.missing.is_empty()) {
-        (false, _) => Code::ChoiceRequired,
-        (true, true) => Code::NotApplicable,
-        (true, false) => Code::MissingInput,
-    }
 }
 
 /// The sets of `missing_any_of` of an entry, in order.
@@ -389,8 +362,8 @@ fn not_computed_entry(
         }
         (None, None) => return empty(output),
     };
-    let codes = [code(a), code(b)];
-    if codes.contains(&Code::NotApplicable) {
+    let codes = [a.reason_code(), b.reason_code()];
+    if codes.contains(&ReasonCode::NotApplicable) {
         return empty(output);
     }
     let mut sets: Vec<Vec<String>> = Vec::new();
@@ -405,7 +378,7 @@ fn not_computed_entry(
         }
     }
     let mut permitted: Vec<Permitted> = Vec::new();
-    if codes.contains(&Code::ChoiceRequired) {
+    if codes.contains(&ReasonCode::ChoiceRequired) {
         for p in a.permitted.iter().chain(&b.permitted) {
             if !permitted.iter().any(|q| q.treatment == p.treatment) {
                 permitted.push(p.clone());
@@ -444,21 +417,6 @@ fn relation(entry: &YearChange, p: usize) -> Result<Check> {
     })
 }
 
-fn form_id(form: Form) -> &'static str {
-    match form {
-        Form::Statutory => "statutory",
-        Form::Reclassified => "reclassified",
-    }
-}
-
-fn layout_id(layout: Layout) -> &'static str {
-    match layout {
-        Layout::Ordinary => "ordinary",
-        Layout::Abridged => "abridged",
-        Layout::MicroEntity => "micro_entity",
-    }
-}
-
 /// K5 to K7 of R41 for the pair `a`, `b` (R40 items 1 to 3), each only when it applies.
 fn pair_conventions(input: &ReorganiseInput, a: &YearRead<'_>, b: &YearRead<'_>, ex: &mut Explain) {
     let pair = format!("{} to {}", a.name, b.name);
@@ -468,9 +426,9 @@ fn pair_conventions(input: &ReorganiseInput, a: &YearRead<'_>, b: &YearRead<'_>,
                 "{pair}: {} in the {} form, {} in the {} form; treatments and adjustments apply \
                  only to the statutory year; each change compares the amounts as returned (R40)",
                 a.name,
-                form_id(fa),
+                fa.id(),
                 b.name,
-                form_id(fb)
+                fb.id()
             ));
         }
     }
@@ -478,25 +436,24 @@ fn pair_conventions(input: &ReorganiseInput, a: &YearRead<'_>, b: &YearRead<'_>,
         if la != lb {
             ex.convention(format!(
                 "{pair}: layout `{}` then `{}`; no number depends on the layout (R4, R40)",
-                layout_id(la),
-                layout_id(lb)
+                la.id(),
+                lb.id()
             ));
         }
     }
-    let items = one_year_only(input, a, b);
-    if !items.is_empty() {
-        ex.convention(format!(
-            "{pair}: {} apply to one year only; each change includes their effect (R40)",
-            items.join(", ")
-        ));
+    if let Some(text) = differences(input, a, b) {
+        ex.convention(format!("{pair}: {text}"));
     }
 }
 
-/// R40 item 3 (I7): each `treatment_overrides` entry given for one year of the pair only or
-/// different in the two, then each adjustment, identified by kind and label, that applies to
-/// one year only, in the order of the input; each named with the year it applies to.
-fn one_year_only(input: &ReorganiseInput, a: &YearRead<'_>, b: &YearRead<'_>) -> Vec<String> {
-    let mut items = Vec::new();
+/// What K7 says of a pair (R40 item 3, I7; two cases decided on 2026-12-22): the overrides
+/// given in both years with different values "differ between the two years"; the overrides
+/// given in one year only and the adjustments, identified by kind and label, that apply to one
+/// year only "apply to one year only", each named with its year; in the order of the input,
+/// singular or plural by the number named. `None` when the years do not differ.
+fn differences(input: &ReorganiseInput, a: &YearRead<'_>, b: &YearRead<'_>) -> Option<String> {
+    let mut differ = Vec::new();
+    let mut one_year = Vec::new();
     // Compared by value (`PartialEq` of the input types, `Decimal` equality), never by their
     // text: "25000" and "25000.00" are the same amount (audit F1 of #519).
     let overrides = |y: &YearRead<'_>| input.years[y.input].treatment_overrides.as_ref();
@@ -504,37 +461,40 @@ fn one_year_only(input: &ReorganiseInput, a: &YearRead<'_>, b: &YearRead<'_>) ->
         |y: &YearRead<'_>| overrides(y).and_then(|o| o.financial_fixed_assets.as_ref()),
         |y: &YearRead<'_>| overrides(y).and_then(|o| o.shareholder_loans.as_ref()),
     );
-    for (key, different, given) in [
+    let at =
+        |y: &YearRead<'_>, key: &str| format!("`/years/{}/treatment_overrides/{key}`", y.input);
+    for (key, same, given) in [
         (
             "financial_fixed_assets",
-            ffa(a) != ffa(b),
+            ffa(a) == ffa(b),
             [ffa(a).is_some(), ffa(b).is_some()],
         ),
         (
             "shareholder_loans",
-            sl(a) != sl(b),
+            sl(a) == sl(b),
             [sl(a).is_some(), sl(b).is_some()],
         ),
     ] {
-        if !different {
-            continue;
-        }
-        for (year, given) in [a, b].into_iter().zip(given) {
-            if given {
-                items.push(format!(
-                    "the override `/years/{}/treatment_overrides/{key}` ({})",
-                    year.input, year.name
-                ));
+        match given {
+            _ if same => {}
+            [true, true] => differ.push(format!(
+                "the override of `{key}` ({} for {}, {} for {})",
+                at(a, key),
+                a.name,
+                at(b, key),
+                b.name
+            )),
+            _ => {
+                let year = if given[0] { a } else { b };
+                one_year.push(format!("the override {} ({})", at(year, key), year.name));
             }
         }
     }
     let applies = |kind: &str, label: &str, y: &YearRead<'_>| {
-        input.adjustments.iter().any(|e| {
-            e.kind() == kind
-                && e.label() == label
-                && e.date().is_some()
-                && e.date() == y.output.date
-        })
+        input
+            .adjustments
+            .iter()
+            .any(|e| e.kind() == kind && e.label() == label && e.date() == y.output.date)
     };
     let mut seen: Vec<(&str, &str)> = Vec::new();
     for e in &input.adjustments {
@@ -546,19 +506,46 @@ fn one_year_only(input: &ReorganiseInput, a: &YearRead<'_>, b: &YearRead<'_>) ->
         let (in_a, in_b) = (applies(id.0, id.1, a), applies(id.0, id.1, b));
         if in_a != in_b {
             let year = if in_a { a } else { b };
-            items.push(format!(
+            one_year.push(format!(
                 "the `{}` adjustment \"{}\" ({})",
                 id.0, id.1, year.name
             ));
         }
     }
-    items
+    let count = differ.len() + one_year.len();
+    if count == 0 {
+        return None;
+    }
+    let mut parts = Vec::new();
+    if !differ.is_empty() {
+        let verb = if differ.len() == 1 {
+            "differs"
+        } else {
+            "differ"
+        };
+        parts.push(format!(
+            "{} {verb} between the two years",
+            differ.join(", ")
+        ));
+    }
+    if !one_year.is_empty() {
+        let verb = if one_year.len() == 1 {
+            "applies"
+        } else {
+            "apply"
+        };
+        parts.push(format!("{} {verb} to one year only", one_year.join(", ")));
+    }
+    let effect = if count == 1 { "its" } else { "their" };
+    Some(format!(
+        "{}; each change includes {effect} effect (R40)",
+        parts.join("; ")
+    ))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::diagnostics::ReasonCode;
 
     fn change() -> YearChange {
         let d: Date = "2024-12-31".parse().unwrap();

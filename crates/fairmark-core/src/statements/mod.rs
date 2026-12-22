@@ -108,6 +108,16 @@ pub enum Destination {
     RemovedByRestatement,
 }
 
+impl Form {
+    /// The value as written in the result.
+    pub(crate) fn id(self) -> &'static str {
+        match self {
+            Self::Statutory => "statutory",
+            Self::Reclassified => "reclassified",
+        }
+    }
+}
+
 impl Destination {
     pub(crate) fn id(self) -> &'static str {
         match self {
@@ -954,13 +964,9 @@ fn years(
         });
         let layout = y.statutory.as_ref().and_then(|s| s.layout);
         if let Some(l) = layout {
-            let id = match l {
-                Layout::Ordinary => "ordinary",
-                Layout::Abridged => "abridged",
-                Layout::MicroEntity => "micro_entity",
-            };
             ex.convention(format!(
-                "year {name}: layout `{id}` echoed; no number depends on it"
+                "year {name}: layout `{}` echoed; no number depends on it",
+                l.id()
             ));
         }
         let (mut body, income) = match form {

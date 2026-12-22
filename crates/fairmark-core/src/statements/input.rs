@@ -351,6 +351,17 @@ pub enum Layout {
     MicroEntity,
 }
 
+impl Layout {
+    /// The value as written in the input and the result.
+    pub(crate) fn id(self) -> &'static str {
+        match self {
+            Self::Ordinary => "ordinary",
+            Self::Abridged => "abridged",
+            Self::MicroEntity => "micro_entity",
+        }
+    }
+}
+
 /// A year in the statutory form.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
