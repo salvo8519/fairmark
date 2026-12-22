@@ -14,11 +14,6 @@ on:  # zizmor: ignore[dangerous-triggers] runs main's own code; nothing of the t
 
 permissions: {}
 
-concurrency:
-  # One report at a time per workflow: two runs never open two issues for the same workflow.
-  group: failure-issue-${{ github.event.workflow_run.workflow_id }}
-  cancel-in-progress: false
-
 jobs:
   report:
     name: Open, update or close the failure issue
@@ -27,6 +22,13 @@ jobs:
     if: >-
       github.event.workflow_run.head_repository.full_name == github.repository
       && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'schedule')
+    # One report at a time per workflow: two runs never open two issues for the same workflow.
+    # On the job, not the workflow: a run whose job is skipped by the condition above (a pull
+    # request, an issue event) never enters the group, so it can no longer replace a waiting
+    # report; GitHub keeps one pending run per group and cancels the one it replaces.
+    concurrency:
+      group: failure-issue-${{ github.event.workflow_run.workflow_id }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

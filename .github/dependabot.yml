@@ -1,4 +1,6 @@
 # Titles follow docs/en/project/conventions.md: build(deps) for packages, ci(deps) for workflows.
+# The scope is written in the prefix, never added with `include: scope`: that option writes
+# `deps-dev` for a development dependency, which is not a scope of the conventions (#522).
 # Labels are set on every entry: without them Dependabot creates its own (rust, python:uv,
 # docker), which roadmap/roadmap.yaml does not declare (#17).
 version: 2
@@ -7,21 +9,29 @@ updates:
     directory: "/"
     labels: [dependencies, "area:core"]
     schedule: { interval: weekly }
-    commit-message: { prefix: "build", include: scope }
+    commit-message: { prefix: "build(deps)" }
     groups: { cargo-minor: { update-types: [minor, patch] } }
-  - package-ecosystem: pip
+  # uv, not pip: the uv ecosystem updates uv.lock with pyproject.toml. The pip ecosystem
+  # changed pyproject.toml only, and `uv sync --locked` then failed in every job (#522).
+  - package-ecosystem: uv
     directory: "/"
     labels: [dependencies, "area:python"]
     schedule: { interval: weekly }
-    commit-message: { prefix: "build", include: scope }
+    commit-message: { prefix: "build(deps)" }
     groups: { python-minor: { update-types: [minor, patch] } }
+    ignore:
+      # The oracle of the golden cases of dates.schedule (SPEC-0010), pinned exactly in the
+      # `oracles` group: the golden files record the version they were checked with. A new
+      # version is adopted by hand: the oracle is rerun, and the golden sources that name the
+      # version change only with the maintainer's approval (AGENTS.md).
+      - dependency-name: quantlib
   # Hashed requirements of the Release workflow (PyYAML for the smoke test, maturin for the
   # sdist build). maturin follows uv.lock: update it there and in this file together.
   - package-ecosystem: pip
     directory: "/.github/release"
     labels: [dependencies, "area:infra"]
     schedule: { interval: weekly }
-    commit-message: { prefix: "build", include: scope }
+    commit-message: { prefix: "build(deps)" }
     ignore:
       - dependency-name: maturin
   # Container images of the Release workflow, pinned by digest in the FROM line of
@@ -34,7 +44,7 @@ updates:
     directory: "/packaging/release-images"
     labels: [dependencies, "area:infra"]
     schedule: { interval: weekly }
-    commit-message: { prefix: "ci", include: scope }
+    commit-message: { prefix: "ci(deps)" }
     groups: { release-images: { patterns: ["*"] } }
     ignore:
       - dependency-name: python
@@ -44,7 +54,7 @@ updates:
     directories: ["/", "/.github/actions/*"]
     labels: [dependencies, github_actions, "area:infra"]
     schedule: { interval: weekly }
-    commit-message: { prefix: "ci", include: scope }
+    commit-message: { prefix: "ci(deps)" }
     # Minor and patch updates together; each major update in its own pull request
     # (docs/en/project/dependencies.md).
     groups: { actions: { patterns: ["*"], update-types: [minor, patch] } }
