@@ -691,3 +691,472 @@ fn the_change_in_operating_working_capital_feeds_free_cash_flows() {
         Decimal::from(285_000 - 77_000 + 135_000 - 180_000 - 38_000)
     );
 }
+
+// ---------------------------------------------------------------- amendment J (R43 to R47)
+
+/// R46: the words of the convention of a node given as zero without its part beyond one year.
+fn r46(year: &str, what: &str) -> String {
+    format!(
+        "year {year}: {what} is given as zero without its part beyond one year: its parts \
+         within and beyond one year are zero (R43)"
+    )
+}
+
+/// The conventions of R46 of a result, in order.
+fn r46_conventions(out: &Value) -> Vec<String> {
+    conventions(out)
+        .into_iter()
+        .filter(|c| c.ends_with("beyond one year are zero (R43)"))
+        .collect()
+}
+
+/// The conventions of R15 of a result, in order.
+fn r15_conventions(out: &Value) -> Vec<String> {
+    conventions(out)
+        .into_iter()
+        .filter(|c| c.ends_with("(R15)"))
+        .collect()
+}
+
+const NFP: &str = "/years/0/balance_sheet/sources/net_financial_position";
+const BS: &str = "/years/0/statutory/balance_sheet";
+
+/// The year of AC20 (C.III 60000, C.IV 240000) with the payables given, dated 2024-12-31.
+fn nfp_year(payables: Value) -> Value {
+    json!({"years": [{"label": "2024", "date": "2024-12-31", "statutory": {"balance_sheet": {
+        "financial_fixed_assets": "0", "current_financial_assets": "60000", "cash": "240000",
+        "payables": payables}}}], "adjustments": []})
+}
+
+/// The entry of `diagnostics.not_computed` at `pointer`, if any.
+fn not_computed_at<'a>(out: &'a Value, pointer: &str) -> Option<&'a Value> {
+    out["diagnostics"]["not_computed"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["pointer"] == pointer)
+}
+
+/// The status of the relation `id` of the first year.
+fn status(out: &Value, id: &str) -> Value {
+    out["diagnostics"]["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == id && c["pointer"] == "/value/years/0")
+        .map_or(Value::Null, |c| c["status"].clone())
+}
+
+/// AC36 (R43 item 2, R45, R46): a zero loan without its split, treated `financial_debt`, has its
+/// parts zero, stated by one convention; nothing in `meta.defaults_applied` for its split; the
+/// relation of R7 stays not checked; the steps of the parts show the zero.
+#[test]
+fn a_zero_loan_without_its_split_has_zero_parts_stated_and_no_default() {
+    let out = run(&golden_input("zero-shareholder-loans-without-split"));
+    let nfp = &out["value"]["years"][0]["balance_sheet"]["sources"]["net_financial_position"];
+    assert_eq!(
+        (&nfp["current"], &nfp["non_current"]),
+        (&json!("0"), &json!("500000"))
+    );
+    assert_eq!(
+        r46_conventions(&out),
+        vec![r46("2025", "shareholder loans (D.3)")]
+    );
+    let split = format!("{BS}/payables/shareholder_loans/beyond_one_year");
+    assert!(out["meta"]["defaults_applied"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|d| d["pointer"] != split.as_str()));
+    assert_eq!(
+        status(&out, "shareholder_loans_beyond_one_year"),
+        "not_checked"
+    );
+    assert!(not_computed_at(&out, &format!("/value{NFP}/current")).is_none());
+    // R46: the step of the current part names the loans with the zero substituted.
+    let steps = out["explain"]["steps"].as_array().unwrap();
+    assert!(
+        steps.iter().any(|s| s["value"] == "0"
+            && s["label"]
+                .as_str()
+                .is_some_and(|l| l.contains("current") && l.contains("2025"))),
+        "no step of the current part shows the zero"
+    );
+}
+
+/// AC37 (R43 item 1): financial debt given as the one decimal 0 states its convention once.
+#[test]
+fn zero_financial_debt_as_one_decimal_states_its_convention() {
+    let out = run(&golden_input("zero-financial-debt-esma-view"));
+    assert_eq!(
+        r46_conventions(&out),
+        vec![r46("2024", "financial debt (D.1, D.2, D.4, D.5)")]
+    );
+}
+
+/// AC38, R45 item 4 (never a dead end): a non-zero financial debt without its split keeps both
+/// parts null, each listed `missing_input` with the one pointer to give.
+#[test]
+fn a_non_zero_debt_without_its_split_names_the_one_input_to_give() {
+    let mut input = nfp_year(json!({"financial_debt": "900000", "shareholder_loans": "0"}));
+    input["treatments"] = json!({"shareholder_loans": "financial_debt"});
+    let out = run(&input);
+    let split = format!("{BS}/payables/financial_debt/beyond_one_year");
+    for part in ["current", "non_current"] {
+        let at = format!("{NFP}/{part}");
+        assert!(out["value"].pointer(&at).unwrap().is_null(), "{at}");
+        let entry = not_computed_at(&out, &format!("/value{at}")).expect("listed");
+        assert_eq!(entry["reason_code"], "missing_input");
+        assert_eq!(entry["missing_any_of"], json!([[split]]));
+    }
+    // The zero loans have their parts; only the debt waits for its split.
+    assert_eq!(
+        r46_conventions(&out),
+        vec![r46("2024", "shareholder loans (D.3)")]
+    );
+}
+
+/// AC39 (R43 item 3): a split part of amount zero treated `financial_debt`, without its split,
+/// has its component parts zero and the convention naming its label.
+#[test]
+fn a_zero_split_part_without_its_split_has_zero_parts() {
+    let mut input = nfp_year(json!({
+        "financial_debt": {"total": "900000", "beyond_one_year": "550000"},
+        "shareholder_loans": {"total": "40000", "beyond_one_year": "30000"}}));
+    input["years"][0]["treatment_overrides"] = json!({"shareholder_loans": {"split": [
+        {"destination": "financial_debt", "amount": "0", "label": "Bridge loan"},
+        {"destination": "quasi_equity", "amount": "40000", "label": "Subordinated loan"}]}});
+    let out = run(&input);
+    let v = &out["value"];
+    let part = v.pointer(&format!("{NFP}/composition/1")).unwrap();
+    assert_eq!(part["label"], "Bridge loan");
+    assert_eq!(
+        (&part["current"], &part["non_current"]),
+        (&json!("0"), &json!("0"))
+    );
+    assert_eq!(v.pointer(&format!("{NFP}/current")).unwrap(), "50000");
+    assert_eq!(v.pointer(&format!("{NFP}/non_current")).unwrap(), "550000");
+    assert_eq!(
+        r46_conventions(&out),
+        vec![r46("2024", "shareholder loans part 'Bridge loan'")]
+    );
+}
+
+/// The company of the methodology page (`example_company` of the reference): one statutory
+/// year, B.III non-operating, shareholder loans financial debt.
+fn example_company() -> Value {
+    json!({"years": [{"label": "2024", "date": "2024-12-31", "statutory": {"balance_sheet": {
+        "subscribed_capital_unpaid": "0",
+        "intangible_assets": {"total": "120000"}, "tangible_assets": {"total": "900000"},
+        "financial_fixed_assets": "150000", "inventories": "400000",
+        "receivables": {"total": "950000", "beyond_one_year": "50000"},
+        "current_financial_assets": "60000", "cash": "240000",
+        "prepayments_and_accrued_income": {"total": "30000"},
+        "equity": {"total": "900000"},
+        "provisions": {"total": "70000"},
+        "employee_severance_indemnity": {"total": "180000"},
+        "payables": {"total": "1650000", "beyond_one_year": "600000",
+            "financial_debt": {"total": "900000", "beyond_one_year": "550000"},
+            "shareholder_loans": {"total": "100000", "beyond_one_year": "50000"},
+            "trade": "500000"},
+        "accruals_and_deferred_income": {"total": "50000"}}}}],
+        "treatments": {"financial_fixed_assets": "non_operating",
+            "shareholder_loans": "financial_debt"},
+        "adjustments": []})
+}
+
+/// AC39 (R43 items 4 and 6 to 9, R46): C.II, B, C, assets D and liabilities E given as zero
+/// (written `0.00`) without their splits give the current and non-current amounts, one
+/// convention each in the order of the table, and no convention of R15 for them; a non-zero
+/// node without its split keeps the convention of R15.
+#[test]
+fn zero_aggregates_without_their_splits_state_r46_instead_of_r15() {
+    let mut input = example_company();
+    let bs = &mut input["years"][0]["statutory"]["balance_sheet"];
+    for key in [
+        "receivables",
+        "provisions",
+        "employee_severance_indemnity",
+        "prepayments_and_accrued_income",
+        "accruals_and_deferred_income",
+    ] {
+        bs[key] = json!({"total": "0.00"});
+    }
+    // Equity absorbs the amounts removed: C.II 950000 and D 30000 less B, C and E.
+    bs["equity"] = json!({"total": (900_000 - 950_000 - 30_000 + 70_000 + 180_000 + 50_000)
+        .to_string()});
+    let out = run(&input);
+    let cnc = &out["value"]["years"][0]["current_non_current"];
+    assert_eq!(cnc["fixed_assets"], "1170000");
+    assert_eq!(cnc["non_current_liabilities"], "600000");
+    assert_eq!(
+        r46_conventions(&out),
+        vec![
+            r46("2024", "receivables (C.II)"),
+            r46("2024", "provisions (B)"),
+            r46("2024", "employee severance indemnity (C)"),
+            r46("2024", "prepayments and accrued income (assets D)"),
+            r46("2024", "accruals and deferred income (liabilities E)"),
+        ]
+    );
+    assert_eq!(r15_conventions(&out), Vec::<String>::new());
+    // The non-zero nodes of the company keep the convention of R15.
+    let base = run(&example_company());
+    assert_eq!(r15_conventions(&base).len(), 4);
+    assert_eq!(r46_conventions(&base), Vec::<String>::new());
+}
+
+/// AC39 (R43 items 1 and 5): payables D given as zero, with zero financial debt, gives the
+/// current and non-current amounts; a zero loan with no treatment states nothing.
+#[test]
+fn zero_payables_without_their_split_give_the_block() {
+    let out = run(&nfp_year(
+        json!({"total": "0", "financial_debt": "0", "shareholder_loans": "0"}),
+    ));
+    let v = &out["value"];
+    assert_eq!(v.pointer(&format!("{NFP}/current")).unwrap(), "-300000");
+    assert_eq!(v.pointer(&format!("{NFP}/non_current")).unwrap(), "0");
+    assert!(not_computed_at(
+        &out,
+        "/value/years/0/current_non_current/current_liabilities"
+    )
+    .is_none_or(|e| !e["missing_any_of"]
+        .to_string()
+        .contains("payables/beyond_one_year")));
+    assert_eq!(
+        r46_conventions(&out),
+        vec![
+            r46("2024", "financial debt (D.1, D.2, D.4, D.5)"),
+            r46("2024", "payables (D)"),
+        ]
+    );
+}
+
+/// AC39 (R43 item 3 of the notes): a zero loan with no treatment or with `quasi_equity` has no
+/// part in the net financial position, so nothing is stated for it.
+#[test]
+fn a_zero_loan_not_in_the_position_states_nothing() {
+    for treatments in [json!({}), json!({"shareholder_loans": "quasi_equity"})] {
+        let mut input = nfp_year(json!({
+            "financial_debt": {"total": "900000", "beyond_one_year": "550000"},
+            "shareholder_loans": "0"}));
+        input["treatments"] = treatments.clone();
+        let out = run(&input);
+        assert_eq!(
+            out["value"].pointer(&format!("{NFP}/current")).unwrap(),
+            "50000",
+            "{treatments}"
+        );
+        assert_eq!(r46_conventions(&out), Vec::<String>::new(), "{treatments}");
+    }
+}
+
+/// The nine nodes of R43 (pointer below the balance sheet) and the relation of R7 of each.
+const R43_RELATIONS: [(&str, &str); 8] = [
+    ("payables/financial_debt", "financial_debt_beyond_one_year"),
+    (
+        "payables/shareholder_loans",
+        "shareholder_loans_beyond_one_year",
+    ),
+    ("receivables", "receivables_beyond_one_year"),
+    ("payables", "payables_beyond_one_year"),
+    ("provisions", "provisions_beyond_one_year"),
+    (
+        "employee_severance_indemnity",
+        "employee_severance_indemnity_beyond_one_year",
+    ),
+    (
+        "prepayments_and_accrued_income",
+        "prepayments_and_accrued_income_beyond_one_year",
+    ),
+    (
+        "accruals_and_deferred_income",
+        "accruals_and_deferred_income_beyond_one_year",
+    ),
+];
+
+/// A random statutory year for AC40: each node of R43 given as zero, or not zero with its
+/// split, or absent; a zero node is written as one decimal, `0` or `0.00`. `zero_split` adds a
+/// split of the loans with a part of amount zero.
+fn zero_year(pick: &[usize], zero_split: bool, treatment: usize) -> Value {
+    let zero = |k: usize| match k % 3 {
+        0 => json!("0"),
+        1 => json!({"total": "0"}),
+        _ => json!({"total": "0.00"}),
+    };
+    let node = |i: usize, total: i64, beyond: i64| match pick[i] % 4 {
+        0 | 1 => Some(zero(pick[i] / 4)),
+        2 => Some(json!({"total": total.to_string(), "beyond_one_year": beyond.to_string()})),
+        _ => None,
+    };
+    let mut payables = serde_json::Map::new();
+    let mut inner = 0;
+    let mut inner_beyond = 0;
+    for (i, key, total, beyond) in [
+        (0, "financial_debt", 900_000, 550_000),
+        (1, "shareholder_loans", 100_000, 50_000),
+    ] {
+        if let Some(v) = node(i, total, beyond) {
+            if v.get("beyond_one_year").is_some() {
+                inner += total;
+                inner_beyond += beyond;
+            }
+            payables.insert(key.into(), v);
+        }
+    }
+    if inner == 0 && pick[3] % 4 < 2 {
+        payables.insert("total".into(), json!("0"));
+    } else if pick[3] % 4 != 3 {
+        payables.insert("total".into(), (inner + 200_000).to_string().into());
+        payables.insert(
+            "beyond_one_year".into(),
+            (inner_beyond + 50_000).to_string().into(),
+        );
+    }
+    let mut bs = json!({"financial_fixed_assets": "0", "current_financial_assets": "60000",
+        "cash": "240000", "payables": payables});
+    for (i, key, total, beyond) in [
+        (2, "receivables", 500_000, 100_000),
+        (4, "provisions", 70_000, 20_000),
+        (5, "employee_severance_indemnity", 180_000, 150_000),
+        (6, "prepayments_and_accrued_income", 30_000, 5_000),
+        (7, "accruals_and_deferred_income", 50_000, 10_000),
+    ] {
+        if let Some(v) = node(i, total, beyond) {
+            bs[key] = v;
+        }
+    }
+    let mut year = json!({"label": "2024", "date": "2024-12-31",
+        "statutory": {"balance_sheet": bs}});
+    let loans = &year["statutory"]["balance_sheet"]["payables"]["shareholder_loans"];
+    if zero_split && loans.get("beyond_one_year").is_some() {
+        year["treatment_overrides"] = json!({"shareholder_loans": {"split": [
+            {"destination": "financial_debt", "amount": "0", "label": "Bridge loan"},
+            {"destination": "financial_debt", "amount": "100000", "label": "Term loan",
+                "beyond_one_year": "50000"}]}});
+    }
+    let treatments = match treatment % 3 {
+        0 => json!({}),
+        1 => json!({"shareholder_loans": "financial_debt"}),
+        _ => json!({"shareholder_loans": "quasi_equity"}),
+    };
+    json!({"years": [year], "adjustments": [], "treatments": treatments})
+}
+
+/// The same year with `beyond_one_year: 0` given on every node of R43 given as zero, and on
+/// every split part of amount zero.
+fn explicit(input: &Value) -> Value {
+    let mut out = input.clone();
+    let bs = &mut out["years"][0]["statutory"]["balance_sheet"];
+    for (path, _) in R43_RELATIONS {
+        let at = format!("/{path}");
+        let Some(node) = bs.pointer_mut(&at) else {
+            continue;
+        };
+        let amount = node
+            .as_str()
+            .map(str::to_owned)
+            .or_else(|| node["total"].as_str().map(str::to_owned));
+        let zero = amount.is_some_and(|a| Decimal::from_str(&a).unwrap().is_zero());
+        if zero && node.get("beyond_one_year").is_none() {
+            let mut object = if node.is_string() {
+                json!({"total": node.clone()})
+            } else {
+                node.clone()
+            };
+            object["beyond_one_year"] = json!("0");
+            *node = object;
+        }
+    }
+    if let Some(parts) = out
+        .pointer_mut("/years/0/treatment_overrides/shareholder_loans/split")
+        .and_then(Value::as_array_mut)
+    {
+        for part in parts {
+            if part["amount"] == "0" && part.get("beyond_one_year").is_none() {
+                part["beyond_one_year"] = json!("0");
+            }
+        }
+    }
+    out
+}
+
+/// R6: every null output of the net financial position and of `current_non_current` has its
+/// entry in `diagnostics.not_computed`.
+fn every_null_part_is_listed(out: &Value) {
+    let v = &out["value"]["years"][0];
+    let nfp = &v["balance_sheet"]["sources"]["net_financial_position"];
+    for (at, value) in [
+        (format!("/value{NFP}/current"), &nfp["current"]),
+        (format!("/value{NFP}/non_current"), &nfp["non_current"]),
+    ]
+    .into_iter()
+    .chain(
+        v["current_non_current"]
+            .as_object()
+            .unwrap()
+            .iter()
+            .map(|(k, value)| (format!("/value/years/0/current_non_current/{k}"), value)),
+    ) {
+        if value.is_null() {
+            assert!(
+                not_computed_at(out, &at).is_some(),
+                "{at} null and not listed"
+            );
+        }
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(128))]
+
+    /// AC40 (R43 to R45): giving `beyond_one_year: 0` on a node given as zero gives the same
+    /// value, outputs not computed and defaults as leaving it out; only the conventions of R46
+    /// and the status of the relations of R44 (`reconciled` instead of `not_checked`) differ;
+    /// no output of the net financial position or of `current_non_current` is null unlisted.
+    #[test]
+    fn a_zero_split_left_out_equals_a_zero_split_given(
+        pick in proptest::collection::vec(0usize..12, 8),
+        zero_split in any::<bool>(),
+        treatment in 0usize..3,
+    ) {
+        let implicit = zero_year(&pick, zero_split, treatment);
+        let given = explicit(&implicit);
+        let (a, b) = match (
+            fairmark_core::run(METHOD, &implicit.to_string()),
+            fairmark_core::run(METHOD, &given.to_string()),
+        ) {
+            (Ok(a), Ok(b)) => (a, b),
+            (Err(a), Err(b)) => {
+                prop_assert_eq!(a.code(), b.code());
+                return Ok(());
+            }
+            (a, b) => panic!("one refused: {:?} {:?}", a.err(), b.err()),
+        };
+        every_null_part_is_listed(&a);
+        prop_assert_eq!(&a["value"], &b["value"]);
+        prop_assert_eq!(&a["diagnostics"]["not_computed"], &b["diagnostics"]["not_computed"]);
+        prop_assert_eq!(&a["meta"]["defaults_applied"], &b["meta"]["defaults_applied"]);
+        let without_r46: Vec<String> = conventions(&a)
+            .into_iter()
+            .filter(|c| !c.ends_with("beyond one year are zero (R43)"))
+            .collect();
+        prop_assert_eq!(without_r46, conventions(&b));
+        prop_assert_eq!(r46_conventions(&b), Vec::<String>::new());
+        // R44: a relation whose part is not given is not checked; given as 0, it reconciles.
+        for (path, relation) in R43_RELATIONS {
+            let node = implicit["years"][0]["statutory"]["balance_sheet"]
+                .pointer(&format!("/{path}"));
+            let zero_without = node.is_some_and(|n| n.get("beyond_one_year").is_none())
+                && explicit(&implicit)["years"][0]["statutory"]["balance_sheet"]
+                    .pointer(&format!("/{path}/beyond_one_year"))
+                    .is_some();
+            if zero_without {
+                prop_assert_eq!(status(&a, relation), "not_checked", "{}", relation);
+                prop_assert_eq!(status(&b, relation), "reconciled", "{}", relation);
+            } else {
+                prop_assert_eq!(status(&a, relation), status(&b, relation), "{}", relation);
+            }
+        }
+    }
+}
