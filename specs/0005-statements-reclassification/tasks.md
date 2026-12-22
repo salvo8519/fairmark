@@ -387,3 +387,17 @@ New scope approved by the maintainer in chat on 2026-12-22, in pull request #525
   `changes/503.numerical.md` and its Italian translation [R50 item 6]
 - [x] T79 `uv run just check` green in pieces; every finding of the review and of the audit of
   amendment J fixed in the same push
+
+### Decisions of 2026-12-22 on amendment K (R48 items 2 and 3, R50 item 3 confirmed; Open question 21)
+- [x] T80 Spec: K4, R48 items 4 and 5, R49 and R50 for the trade parts, AC46 and AC47, Open
+  question 21 closed; the search of golden files on `origin/main` (none changes); plan
+- [x] T81 Reference: `zero_aggregate_without` for every "of which" part, `of_which_part` for the
+  trade parts, the conventions in the order of the table of R43; self-tests of AC46 and of the
+  refusals [R48 item 5, R49]
+- [x] T82 [P] Golden `zero-receivables-and-payables-without-trade.yaml` (AC46); Rust tests of AC46
+  and AC47; the random comparison reaches the trade parts (AC45)
+- [x] T83 Engine: the trait `OfWhich` for `Receivables` and `Payables` replaces the methods of
+  `Payables`; trade parts read through it; conventions; doc comments of the trade fields;
+  `uv run just generate` [R48 item 5, R50]
+- [x] T84 [P] Methodology page and migration section, English and Italian; release note and its
+  translation; `uv run just check` green in pieces

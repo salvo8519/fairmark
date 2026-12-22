@@ -525,31 +525,34 @@ item 7). Both before merge.
   has a zero node without its split (search of 2026-12-22), so the replaced R15 conventions of
   R43 items 6 to 9 do not reach it.
 
-## Amendment K of 2026-12-22 ("of which" parts of payables given as zero; issue #503; version 4)
+## Amendment K of 2026-12-22 ("of which" parts of receivables and payables given as zero; issue #503; version 4)
 New scope approved by the maintainer in chat on 2026-12-22, in the same pull request #525 and
 tier as amendment J (Numerical change). No golden file on `origin/main` changes (R50 item 5).
 
 ### Design
-- **One reading of the parts.** `Payables::of_which` (`statements/input.rs`) returns an "of
-  which" node of D as the engine reads it: as given; a `WithMaturity` of total zero without its
-  split when the node is not given and D is given as zero (`Payables::zero_without`, R48); or
-  nothing. The balance sheet reads financial debt and shareholder loans through it, so the rule
-  of amendment J (`beyond_one_year`) gives the zero parts with no new code path. The convention
-  of R8 in `statements/mod.rs` reads the loans through it too.
+- **One reading of the parts.** The trait `OfWhich` (`statements/input.rs`), implemented by
+  `Receivables` and `Payables`, holds the one rule of R48: `zero_without` (the aggregate given
+  as zero and the part not given), `of_which_amount` for an amount part (the trade parts) and
+  `of_which` for a part with its split (financial debt, shareholder loans: a `WithMaturity` of
+  total zero without its split, whose parts `beyond_one_year` of amendment J reads as zero).
+  The balance sheet reads every part through it, and so does the convention of R8 in
+  `statements/mod.rs`; no copy of the rule exists.
 - **Checks unchanged.** `statements/checks.rs` reads the input as given: `payables_of_which`
   counts the parts given, and the relations of the parts beyond one year stay `not_checked` for a
   part not given (R49 item 3). The one change is the side of the aggregate of
   `shareholder_loans_split` for loans taken as zero, which names `payables/total` (R48 item 3).
 - **Conventions.** `statutory_conventions` states the convention of R50 item 2 in the place of
-  items 1 and 2 of the table of R43; no assignment step for a part not given (R50 item 3).
+  items 1 and 2 of the table of R43, and that of a trade part just after item 4 or 5; no
+  assignment step for a part not given (R50 item 3).
 - **Reuse.** `beyond_one_year`, `WithMaturity::zero_without_split`, `shares_of`, `Partial`; no
   new error variant, reason code, check or building block.
 
 ### Test strategy
-- Reference first: `scripts/reference_statements.py` reads the parts through one function
-  (`of_which_node`) and lists the conventions of R50 (`zero_payables_parts`); self-tests with the
-  figures of AC42 to AC44.
-- Golden cases, new files only: AC42 and AC43. Rust unit tests of AC43 and AC44 in
+- Reference first: `scripts/reference_statements.py` reads the parts through one rule
+  (`zero_aggregate_without`, used by `of_which_node` and `of_which_part`) and lists the
+  conventions of R50 (`zero_of_which_parts`); self-tests with the figures of AC42 to AC44 and
+  AC46.
+- Golden cases, new files only: AC42, AC43 and AC46. Rust unit tests of AC43 and AC44 in
   `crates/fairmark-core/tests/statements_v4.rs`; the random comparison of amendment J reaches
   R48 and compares the conventions of R50 (AC45).
 
