@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import ast
 import json
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -157,3 +159,45 @@ def test_adapter_error_refuses_a_field_outside_the_report() -> None:
         _core._adapter_error("FM-E001", "m", not_a_field=1)
     with pytest.raises(TypeError, match="code"):
         _core._adapter_error("FM-E001", "m", code="FM-E002")
+
+
+def test_entry_shape_fails_loudly_without_the_schema(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Code review of #524, S1: a schema that cannot be read is an `AssertionError` naming the
+    cause, never a recursion through `FairmarkError` nor an `IndexError`."""
+
+    def refuse(method: str) -> str:
+        raise _core._engine.EngineError('{"code": "FM-E007", "message": "unknown method"}')
+
+    _core._entry_shape.cache_clear()
+    try:
+        monkeypatch.setattr(_core._engine, "result_schema", refuse)
+        with pytest.raises(AssertionError, match=r"error report schema unavailable: .*FM-E007"):
+            _core._adapter_error("FM-E001", "m")
+        monkeypatch.undo()
+        monkeypatch.setattr(_core._engine, "methods", lambda: "[]")
+        with pytest.raises(AssertionError, match=r"error report schema unavailable: .*no method"):
+            _core._adapter_error("FM-E001", "m")
+    finally:
+        monkeypatch.undo()
+        _core._entry_shape.cache_clear()
+    assert _core._adapter_error("FM-E001", "m").report["pointer"] is None
+
+
+def test_adapter_error_codes_are_error_codes_of_the_catalogue() -> None:
+    """Code review of #524, N2: every code the Python layer raises through `_adapter_error` is
+    an error code of the engine's catalogue."""
+    package = Path(_core.__file__).parent
+    found = set()
+    for path in package.glob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id == "_adapter_error"
+            ):
+                code = node.args[0]
+                assert isinstance(code, ast.Constant), f"{path.name}:{node.lineno}"
+                found.add(code.value)
+    catalogue = {e["code"] for e in fm.codes(kind="error")["entries"]}
+    assert found >= {"FM-E001", "FM-E007", "FM-E012"}, found
+    assert found <= catalogue, found - catalogue

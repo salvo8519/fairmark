@@ -68,8 +68,16 @@ def _entry_shape() -> tuple[tuple[str, bool], ...]:
     in the engine's order, each with whether it is nullable. Read from the engine's schema of
     the entry (``FairmarkErrorEntry``, the same in every method's result schema), so that the
     shape of the report is defined once, by the core (ADR 0014 G5, issue #405)."""
-    method = json.loads(_engine.methods())[0]["id"]
-    entry = _schema("result", method)["$defs"]["FairmarkErrorEntry"]
+    # The engine is called directly, never through `_schema` and `_raise`: those build a
+    # `FairmarkError`, which needs this shape, and a failure here would recurse.
+    catalogue = json.loads(_engine.methods())
+    if not catalogue:
+        raise AssertionError("error report schema unavailable: the engine lists no method")
+    try:
+        schema = json.loads(_engine.result_schema(catalogue[0]["id"]))
+    except _engine.EngineError as err:
+        raise AssertionError(f"error report schema unavailable: {err}") from None
+    entry = schema["$defs"]["FairmarkErrorEntry"]
     shape = []
     for name in entry["properties"]:
         if name in ("code", "message") or name not in entry["required"]:

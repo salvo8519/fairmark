@@ -2117,6 +2117,22 @@ mod tests {
         ErrorEntry::new(code, message.to_owned(), details)
     }
 
+    /// Code review of #524, N1: an adapter cannot report a warning code as an error.
+    #[cfg(debug_assertions)]
+    #[test]
+    #[should_panic(expected = "is not an error code of the catalogue")]
+    fn adapter_report_refuses_a_warning_code() {
+        let _ = ErrorReport::adapter("FM-W001", "m".to_owned(), Details::default());
+    }
+
+    /// Code review of #524, N1: an adapter cannot report a code outside the catalogue.
+    #[cfg(debug_assertions)]
+    #[test]
+    #[should_panic(expected = "is not an error code of the catalogue")]
+    fn adapter_report_refuses_a_code_outside_the_catalogue() {
+        let _ = ErrorReport::adapter("FM-E999", "m".to_owned(), Details::default());
+    }
+
     /// Issue #405: the report an adapter raises itself is the engine's report of the same
     /// error, field by field and in the same order; `missing_any_of` is omitted when empty.
     #[test]
