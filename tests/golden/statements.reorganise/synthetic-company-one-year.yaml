@@ -1,3 +1,31 @@
+# Comparison with the CNDCEC-Confindustria structure (June 2018), item by item; figures of this case:
+#   Income statement (pages 32 and 33):
+#   - Value of production: A1 + A2 + A3 + A4 + A5 = 3250000 in both; A5 and B14 hold no extraordinary component
+#     here, so the CNDCEC removal of extraordinary items moves nothing (Fairmark moves such parts only by a
+#     `non_recurring` adjustment).
+#   - Difference 1, value added: CNDCEC deducts B6 + B7 + B8 + B11 = 2095000, value added 1155000, and shows B14
+#     (22000) separately before MOL; this method counts B14 in external costs (E1), value added 1133000. MOL/EBITDA
+#     is 433000 in both.
+#   - B7 paid to collaborators: CNDCEC allows moving it to personnel costs; this method keeps B7 in external costs
+#     and the case has none to move.
+#   - Difference 2, below MOL: CNDCEC deducts B10 + B12 + B13 = 148000 as one line; this method splits it into
+#     depreciation and amortisation 135000 (B10 a, b) and other charges below EBITDA 13000 (B10 d 5000 + B12 8000),
+#     both below MOL in both structures. MON/EBIT (operating profit) is 285000 in both.
+#   - Difference 3, C16: CNDCEC puts (C15 + C16) - C17 = -43000 in the financial area; this method puts C15 and C16
+#     in the investing result (2000; P2, IFRS 18) and C17 and C17-bis in the financing result (-45000). Profit
+#     before tax 242000, taxes 77000 and net income 165000 are the same.
+#   Net financial position (page 37, footnote page 38):
+#   - C.IV 240000 and C.III 20000 deducted in both; financial debt 760000, of which 500000 beyond one year: current
+#     part 260000 (CNDCEC: current bank debt plus the current part of non-current debt, together equal to D4) and
+#     non-current 500000. Total 500000 in both. By the CNDCEC lines the current net financial indebtedness
+#     is 0 and the non-current 500000; this method returns the total only and leaves its current and
+#     non-current parts not computed, because the shareholder loans, zero, are given without their part beyond
+#     one year (version 4 as of this file; issue #503).
+#   - Difference 4: the case gives financial debt as one amount, so the CNDCEC lines D4, bonds D1 + D2 and other
+#     financial liabilities are not separated; the case has no current financial receivables within B.III (B.III.2;
+#     B.III is non-operating here) and no leases, so those CNDCEC lines are zero.
+#   Balance sheet: the CNDCEC document uses the liquidity criterion only; the functional blocks below follow
+#   Koller et al. (V25) and Appendix B.1 of SPEC-0005.
 # Hand derivation (SPEC-0005 Appendices A and B, default destinations; amounts in currency units).
 # Balance sheet 2025:
 #   operating fixed assets = B.I 65000 + B.II 1310000 = 1375000 (B.III 50000 non_operating)
@@ -22,11 +50,15 @@ method: statements.reorganise
 description: 'AC14 (R12, R16), synthetic part: one statutory year (ordinary layout) with a balance sheet and an
   income statement by nature, every total given and reconciled; the reorganised balance sheet and income statement
   match the reference and the hand derivation at the top of the file'
-source: 'Synthetic company, every number invented for this file; not taken from any publication. Not yet built on
-  the structure of the Italian textbook of I8: that textbook has not been read, so no edition or page is cited and
-  T34 stays open for it. Expected values from scripts/reference_statements.py (with_changes; Python decimal, 50
-  digits, local context), written from R23 and R37 to R41 of amendment I, run on the equivalent v2 input (years
-  oldest first, each adjustment with its amounts per year), and the hand derivation at the top of the file.'
+source: 'Structure: CNDCEC and Confindustria, "La relazione sulla gestione", June 2018, pages 32 and 33 (income
+  statement reclassified to MOL/EBITDA by items of the Civil Code) and page 37 with its footnote on page 38 (net financial
+  position), as read and recorded by the coordinator on 2026-12-22 (maintainer decision of 2026-12-22, I8 as amended);
+  the functional balance sheet (capital employed, operating working capital, operating provisions) is not in that
+  document, which reclassifies the balance sheet by the liquidity criterion only (pages 35 and 36), and rests on Koller,
+  Goedhart, Wessels, Valuation (V25) as decided in I8. Synthetic figures, every number invented for this file and
+  declared so; the differences from the CNDCEC structure are stated at the top of the file. Expected values from
+  scripts/reference_statements.py (Python decimal, 50 digits, local context), run on the equivalent v2 input, and the
+  hand derivation at the top of the file.'
 input:
   years:
   - label: '2025'
