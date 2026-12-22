@@ -60,7 +60,9 @@ Item A and the "of which" parts taken as zero never enter a check; a part presen
 or D counts as given: see [Checks](#checks).
 
 Financial debt and shareholder loans within payables are needed for the net financial position
-and for operating working capital (Decision 4): without them both are not computed.
+and for operating working capital (Decision 4): without them both are not computed, and each
+output not computed names `payables/financial_debt` or `payables/shareholder_loans` as the input
+to give. When payables D are given as zero, they are not needed (amendment K, below).
 
 A zero amount needs no maturity split (amendment J, issue #503). When an amount with a part
 beyond one year (financial debt, shareholder loans and the parts of their split, C.II, D, B, C,
@@ -71,6 +73,17 @@ year and node. It is not a default: nothing is listed in `meta.defaults_applied`
 of the part against its amount stays `not_checked`. A part beyond one year above a zero amount
 is `FM-E026`. A non-zero amount without its split still leaves the outputs that need it not
 computed, with the pointer of its `beyond_one_year` as the one input to give.
+
+The "of which" parts of payables given as zero follow the same reasoning (amendment K, issue
+#503). When payables D are given as zero and financial debt or shareholder loans are not given
+within them, each part not given is zero, with its parts within and beyond one year zero: the
+parts of D are zero or more and together at most D, so zero is their only value. The net
+financial position and operating working capital are computed, and the result states it in one
+convention per year and part. It is not a default: nothing is listed in
+`meta.defaults_applied`, the checks read only the parts given, and no assignment step is written
+for a part not given. Loans taken as zero need no treatment. A part given above zero within a
+zero D is `FM-E026` under `payables_of_which`. Other "of which" parts, such as trade payables,
+are not covered and stay missing when not given.
 
 ## Formula
 
@@ -109,7 +122,8 @@ with, for a statutory year (Appendix B.1 of SPEC-0005):
 The current and non-current parts of the net financial position are the sums of the parts of
 its components. A loan given as zero without its part beyond one year has both parts zero, so a
 year with zero shareholder loans treated `financial_debt` returns its current and non-current
-parts without their split (amendment J).
+parts without their split (amendment J). A year with payables D given as zero needs neither
+financial debt nor shareholder loans: both are zero (amendment K).
 
 **Against the ESMA table** (ESMA32-382-1138, guideline 39; decision P4 of 2026-11-09). The net
 financial position of Fairmark is the analyst measure of SPEC-0007, not the ESMA "total
@@ -655,8 +669,10 @@ same `meta.input_hash`. A part of a node given as one decimal is still named by 
 inside the node, in `meta.defaults_applied` and in `missing_any_of`
 (`/.../receivables/beyond_one_year`); to give that part, write the node as an object. A
 `beyond_one_year` is not needed when the amount of its node is zero: both parts are then zero;
-given above a zero amount, it is `FM-E026` (amendment J). Amounts are zero or more, except the signed items (equity A.VI to A.IX and its total,
-A.X zero or negative; A2 and A3, B11, C17-bis, items 20 and 21 and the totals that contain
+given above a zero amount, it is `FM-E026` (amendment J). `payables.financial_debt` and
+`payables.shareholder_loans` are not needed when `payables.total` is zero: they are then zero
+(amendment K). Amounts are zero or more, except the signed items (equity A.VI to A.IX and its
+total, A.X zero or negative; A2 and A3, B11, C17-bis, items 20 and 21 and the totals that contain
 them; the totals of the reclassified form defined as differences).
 
 ### Statutory balance sheet (Appendix A.1)
@@ -935,6 +951,7 @@ Fixed destinations are not defaults and are not listed.
 | Bridge items | carrying amount, `book_value` | fixed |
 | Current and non-current | statutory amounts beyond one year of C.II and D, read as twelve months; provisions and the employee severance indemnity non-current, prepayments and accruals current, unless their part beyond one year is given; not changed by the adjustments | default, each reported |
 | Amount given as zero without its part beyond one year | both parts zero (a part is zero or more and at most its amount); not a default, nothing in `meta.defaults_applied`; the check of the part stays `not_checked` | fixed, stated per year and node (amendment J) |
+| Financial debt or shareholder loans not given within payables D given as zero | zero, with both parts zero (the parts of D are zero or more and at most D); not a default, nothing in `meta.defaults_applied`; loans need no treatment | fixed, stated per year and part (amendment K) |
 | Item A not given | zero, the same amount for equity and total assets | default, listed (D1) |
 | "Of which" parts not given | none within their aggregate, also when the aggregate is not given | default, listed (D2) |
 | Derivatives | liabilities treated as financial: non-current in the net financial position; assets follow B.III (non-current) or C.III (current) | fixed, stated (D3) |
@@ -1119,6 +1136,15 @@ A change between years whose difference exceeds the decimal range is not compute
   outputs not computed and defaults as giving it as 0. The reference extension and the engine
   were written by the same author, so the independent check is the numerical audit of the pull
   request.
+- Amendment K ("of which" parts of payables given as zero): the golden case
+  `zero-payables-without-financial-parts` (the balance sheet of the example company with
+  payables D given as zero: net financial position −290000, current −300000, non-current 10000;
+  current liabilities 50000, non-current 250000) and the refusal
+  `error-zero-payables-financial-debt`; Rust tests of the missing parts of a non-zero D, of
+  loans taken as zero without treatment and of a split of them; the seeded comparison of
+  amendment J reaches both parts. No golden file of `main` changes. The reference extension and
+  the engine were written by the same author, so the independent check is the numerical audit
+  of the pull request.
 - Rust properties: total funds invested equal the sources; profit before financing and taxes
   equals operating profit + investing result; profit before tax equals A − B ± C ± D; net
   income equals item 21; the reconciliations add up; the treatment `operating` changes neither

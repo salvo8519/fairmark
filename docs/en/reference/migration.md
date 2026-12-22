@@ -396,13 +396,16 @@ publish `"default": "0"`. When each default applies, and how it is reported, doe
 Version 4 follows 0.1.0-alpha.2 and is not yet released (`introduced_in` `unreleased` in the
 schema history). It adds the exact changes between consecutive years (SPEC-0005, amendment I),
 and computes the parts of an amount given as zero without its maturity split (amendment J,
-issue #503). No input or output field breaks; amendment J is a numerical change against
-version 3 for the inputs it applies to, carried by this unreleased version (no version 5).
+issue #503) and the financial debt and shareholder loans not given within payables D given as
+zero (amendment K, issue #503). No input or output field breaks; amendments J and K are a
+numerical change against version 3 for the inputs they apply to, carried by this unreleased
+version (no version 5).
 
 - **Input: unchanged.** `schemas/statements.reorganise/v4.json` has the content of `v3.json`
   except descriptions: the nine `beyond_one_year` fields, `financial_debt` and
-  `shareholder_loans` say that the part beyond one year is not needed when the amount is zero.
-  No field, type, constraint, enumeration or default changes.
+  `shareholder_loans` say that the part beyond one year is not needed when the amount is zero,
+  and `financial_debt` and `shareholder_loans` that they are zero when not given within payables
+  D given as zero. No field, type, constraint, enumeration or default changes.
 - **Output: additive.** One new field, `value.changes`, always present: a list with one entry
   per pair of consecutive years in chronological order, empty for one year. Each entry has
   `from_date`, `to_date`, `from_label`, `to_label` and eleven changes in currency units, each
@@ -418,22 +421,28 @@ version 3 for the inputs it applies to, carried by this unreleased version (no v
   `financial_debt` or a `financial_debt` part of their split, C.II or D. Version 3 left the
   outputs that read its parts `null` and listed them in `diagnostics.not_computed`; version 4
   computes them with both parts zero and drops those entries. For B, C, assets D and
-  liabilities E given as zero no value changes. `meta.defaults_applied` and the checks do not
+  liabilities E given as zero no value changes. Where payables D are given as zero and
+  financial debt or shareholder loans are not given (amendment K), version 3 left the net
+  financial position and operating working capital `null`, waiting for those parts; version 4
+  takes the parts as zero and computes them. `meta.defaults_applied` and the checks do not
   change.
 - **What else a client sees.** `meta.method_version` is `"4"`. With two or more years,
-  `diagnostics.checks` gains one entry per pair (`change_in_funds_invested_equals_change_in_sources`
-  at `/value/changes/<p>`), before the checks of the years (pointer order), and `diagnostics.not_computed` gains
-  one entry per change not computed, at `/value/changes/<p>/<field>`; a client that counts these
-  lists counts them again. `explain` gains one step per change computed and the conventions of
+  `diagnostics.checks` gains one entry per pair
+  (`change_in_funds_invested_equals_change_in_sources` at `/value/changes/<p>`), before the
+  checks of the years (pointer order), and `diagnostics.not_computed` gains one entry per change
+  not computed, at `/value/changes/<p>/<field>`; a client that counts these lists counts them
+  again. `explain` gains one step per change computed and the conventions of
   the changes (with one year, one line saying that `changes` is empty). For each node given as
   zero without its part beyond one year, one convention per year says that both parts are
   zero; for B, C, assets D and liabilities E it replaces the line that read the amount as
-  non-current or current.
+  non-current or current. For each part of payables D taken as zero, one convention per year
+  says so, and no assignment step is written for it.
 - **Snapshots.** `v3.json` and `v3.output.json` are not edited; the schema history records
   version 4 as `unreleased`.
 
 What to change: nothing, unless a client counts the entries of `diagnostics.checks` or
 `diagnostics.not_computed` of a call with two or more years or of a call with a zero amount
 without its split, or compares `explain` line by line. A client that asked the user for the
-part beyond one year of a zero loan or debt no longer needs to. A client that computed the changes from `value.years` can read `value.changes`
-instead.
+part beyond one year of a zero loan or debt, or for the financial debt and shareholder loans of
+zero payables, no longer needs to. A client that computed the changes from `value.years` can
+read `value.changes` instead.
