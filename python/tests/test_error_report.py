@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import ast
 import json
 from decimal import Decimal
+from pathlib import Path
+from typing import Any
 
 import pytest
 
 import fairmark as fm
-from fairmark import mcp_server, tools
+from fairmark import _core, mcp_server, tools
 
 BAD_LOAN = {
     "principal": "0",
@@ -120,3 +123,81 @@ def test_decimals_with_an_exponent_reach_the_engine_exactly(value: Decimal) -> N
             "npv"
         ]
     )
+
+
+def _shape(node: Any) -> Any:
+    """The shape of a report: its keys, with the JSON type of each value; lists of entries by
+    the shape of their entries."""
+    if isinstance(node, dict):
+        return {k: _shape(v) for k, v in node.items()}
+    if isinstance(node, list):
+        return [_shape(v) for v in node if isinstance(v, dict)]
+    return type(node).__name__
+
+
+def test_adapter_errors_have_the_shape_of_the_engine_report() -> None:
+    """Issue #405: an error the Python layer raises itself has the keys, the order and the value
+    types of the engine's own report of an error of the same kind (malformed JSON)."""
+    with pytest.raises(fm.FairmarkError) as caught:
+        _core._run_text("tvm.npv", "{")
+    engine = caught.value.report
+    assert engine["reason"] == "syntax"
+    adapter = _core._adapter_error(
+        "FM-E001", "m", reason="syntax", fix="send one JSON object"
+    ).report
+    assert list(adapter) == list(engine)
+    assert list(adapter["errors"][0]) == list(engine["errors"][0])
+    assert _shape(adapter) == _shape(engine)
+    dispatched = tools.dispatch(tools.tool_name("tvm.npv"), "{not json")["error"]
+    assert _shape(dispatched) == _shape(engine)
+    unknown = tools.dispatch("other_tool", {})["error"]
+    assert list(unknown) == list(engine)
+
+
+def test_adapter_error_refuses_a_field_outside_the_report() -> None:
+    with pytest.raises(TypeError, match="not_a_field"):
+        _core._adapter_error("FM-E001", "m", not_a_field=1)
+    with pytest.raises(TypeError, match="code"):
+        _core._adapter_error("FM-E001", "m", code="FM-E002")
+
+
+def test_entry_shape_fails_loudly_without_the_schema(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Code review of #524, S1: a schema that cannot be read is an `AssertionError` naming the
+    cause, never a recursion through `FairmarkError` nor an `IndexError`."""
+
+    def refuse(method: str) -> str:
+        raise _core._engine.EngineError('{"code": "FM-E007", "message": "unknown method"}')
+
+    _core._entry_shape.cache_clear()
+    try:
+        monkeypatch.setattr(_core._engine, "result_schema", refuse)
+        with pytest.raises(AssertionError, match=r"error report schema unavailable: .*FM-E007"):
+            _core._adapter_error("FM-E001", "m")
+        monkeypatch.undo()
+        monkeypatch.setattr(_core._engine, "methods", lambda: "[]")
+        with pytest.raises(AssertionError, match=r"error report schema unavailable: .*no method"):
+            _core._adapter_error("FM-E001", "m")
+    finally:
+        monkeypatch.undo()
+        _core._entry_shape.cache_clear()
+    assert _core._adapter_error("FM-E001", "m").report["pointer"] is None
+
+
+def test_adapter_error_codes_are_error_codes_of_the_catalogue() -> None:
+    """Code review of #524, N2: every code the Python layer raises through `_adapter_error` is
+    an error code of the engine's catalogue."""
+    package = Path(_core.__file__).parent
+    found = set()
+    for path in package.glob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id == "_adapter_error"
+            ):
+                code = node.args[0]
+                assert isinstance(code, ast.Constant), f"{path.name}:{node.lineno}"
+                found.add(code.value)
+    catalogue = {e["code"] for e in fm.codes(kind="error")["entries"]}
+    assert found >= {"FM-E001", "FM-E007", "FM-E012"}, found
+    assert found <= catalogue, found - catalogue

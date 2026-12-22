@@ -53,6 +53,7 @@ from typing import Any
 
 from ._core import (
     FairmarkError,
+    _adapter_error,
     _codes_json,
     _codes_request_schema,
     _number_format,
@@ -95,13 +96,7 @@ def method_id(name: str) -> str:
     if name not in by_name:
         # The tool names are the accepted values (ADR 0014 G5); the name is not an argument,
         # so there is no pointer.
-        report = {
-            "code": "FM-E007",
-            "message": message,
-            "reason": "enum",
-            "expected": sorted(by_name),
-        }
-        raise FairmarkError("FM-E007", message, report)
+        raise _adapter_error("FM-E007", message, reason="enum", expected=sorted(by_name))
     return by_name[name]
 
 
@@ -381,7 +376,7 @@ def examples(method: str) -> list[dict[str, Any]]:
     against the method's schema and run through the engine by the test suite.
     """
     if method not in {m["id"] for m in methods()}:
-        raise FairmarkError("FM-E007", f"unknown method: {method}")
+        raise _adapter_error("FM-E007", f"unknown method: {method}")
     entry = _examples().get(method, {})
     return [entry[k]["input"] for k in ("minimal", "maximal") if k in entry]
 
@@ -815,15 +810,10 @@ def dispatch(
     except FairmarkError as err:
         return {"error": err.report}
     except json.JSONDecodeError as err:
-        return {
-            "error": FairmarkError(
-                "FM-E001",
-                f"arguments are not valid JSON: {err}",
-                {
-                    "code": "FM-E001",
-                    "message": f"arguments are not valid JSON: {err}",
-                    "reason": "syntax",
-                    "fix": "send the arguments as one well-formed JSON object",
-                },
-            ).report
-        }
+        refusal = _adapter_error(
+            "FM-E001",
+            f"arguments are not valid JSON: {err}",
+            reason="syntax",
+            fix="send the arguments as one well-formed JSON object",
+        )
+        return {"error": refusal.report}
