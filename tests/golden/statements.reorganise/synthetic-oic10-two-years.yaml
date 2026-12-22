@@ -155,6 +155,8 @@ expect:
   /years/0/balance_sheet/sources/equity: '1050000'
   /years/0/balance_sheet/sources/quasi_equity_items_total: '0'
   /years/0/balance_sheet/sources/net_financial_position/total: '605000'
+  /years/0/balance_sheet/sources/net_financial_position/current: '45000'
+  /years/0/balance_sheet/sources/net_financial_position/non_current: '560000'
   /years/0/balance_sheet/sources/debt_like_items_total: '0'
   /years/0/balance_sheet/sources/total_sources: '1655000'
   /years/0/form: statutory
