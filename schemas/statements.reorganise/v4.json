@@ -1600,7 +1600,7 @@
               "type": "null"
             }
           ],
-          "description": "Of which financial debt (bonds, banks, other lenders: D.1, D.2, D.4, D.5), with its\npart beyond one year; needed for the net financial position (Decision 4); the part\nbeyond one year is not needed when the total is zero (R43). Or its total as one decimal\n(R24)."
+          "description": "Of which financial debt (bonds, banks, other lenders: D.1, D.2, D.4, D.5), with its\npart beyond one year; needed for the net financial position (Decision 4), except when\npayables D are given as zero: it is then zero, with its parts (R48); the part beyond one\nyear is not needed when the total is zero (R43). Or its total as one decimal (R24)."
         },
         "shareholder_loans": {
           "anyOf": [
@@ -1624,7 +1624,7 @@
               "type": "null"
             }
           ],
-          "description": "Of which shareholder loans (D.3), with its part beyond one year; needed for the net\nfinancial position, and needs the treatment `shareholder_loans` when not zero; the part\nbeyond one year is not needed when the total is zero (R43). Or its total as one decimal\n(R24)."
+          "description": "Of which shareholder loans (D.3), with its part beyond one year; needed for the net\nfinancial position, except when payables D are given as zero: they are then zero, with\ntheir parts (R48); needs the treatment `shareholder_loans` when not zero; the part beyond\none year is not needed when the total is zero (R43). Or its total as one decimal (R24)."
         },
         "to_associates": {
           "description": "Of which payables to associates (D.10), in currency units, zero or more; as\n`to_subsidiaries`, with `counterparty` `associates` (R25).",

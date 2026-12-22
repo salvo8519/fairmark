@@ -444,6 +444,41 @@ macro_rules! maturing {
 
 maturing!(Provisions, Receivables, Payables);
 
+impl Maturing for ShareholderLoansPart {
+    /// The part's amount as its total, with its own part beyond one year (R43 item 3).
+    fn maturity(&self) -> WithMaturity {
+        WithMaturity {
+            total: Some(self.amount),
+            beyond_one_year: self.beyond_one_year,
+        }
+    }
+}
+
+impl Payables {
+    /// R48 (amendment K): payables D are given as zero and the "of which" node `node` (financial
+    /// debt or shareholder loans) is not given. The part is then zero: the parts of D are zero or
+    /// more (R3) and together at most D (R7), so zero is its only value.
+    pub(crate) fn zero_without(&self, node: Option<&TotalOrParts<WithMaturity>>) -> bool {
+        node.is_none() && self.total.is_some_and(|t| t.is_zero())
+    }
+
+    /// An "of which" node of D (financial debt or shareholder loans) as the engine reads it: as
+    /// given; an amount of zero without its split when R48 applies, whose parts R43 then reads
+    /// as zero; otherwise not given. The checks of R7 read the input as given instead (R49).
+    pub(crate) fn of_which(
+        &self,
+        node: Option<&TotalOrParts<WithMaturity>>,
+    ) -> Option<WithMaturity> {
+        if self.zero_without(node) {
+            return Some(WithMaturity {
+                total: Some(Decimal::ZERO),
+                beyond_one_year: None,
+            });
+        }
+        node.map(|n| WithMaturity::clone(n))
+    }
+}
+
 impl WithMaturity {
     /// R43 (amendment J): the amount is given and zero by value, and its part beyond one year
     /// is not given. Its parts within and beyond one year are then zero: a part is zero or
@@ -573,14 +608,14 @@ pub struct Payables {
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub beyond_one_year: Option<Decimal>,
     /// Of which financial debt (bonds, banks, other lenders: D.1, D.2, D.4, D.5), with its
-    /// part beyond one year; needed for the net financial position (Decision 4); the part
-    /// beyond one year is not needed when the total is zero (R43). Or its total as one decimal
-    /// (R24).
+    /// part beyond one year; needed for the net financial position (Decision 4), except when
+    /// payables D are given as zero: it is then zero, with its parts (R48); the part beyond one
+    /// year is not needed when the total is zero (R43). Or its total as one decimal (R24).
     pub financial_debt: Option<TotalOrParts<WithMaturity>>,
     /// Of which shareholder loans (D.3), with its part beyond one year; needed for the net
-    /// financial position, and needs the treatment `shareholder_loans` when not zero; the part
-    /// beyond one year is not needed when the total is zero (R43). Or its total as one decimal
-    /// (R24).
+    /// financial position, except when payables D are given as zero: they are then zero, with
+    /// their parts (R48); needs the treatment `shareholder_loans` when not zero; the part beyond
+    /// one year is not needed when the total is zero (R43). Or its total as one decimal (R24).
     pub shareholder_loans: Option<TotalOrParts<WithMaturity>>,
     /// Of which trade payables, in currency units; needed for `trade_working_capital`.
     #[schemars(extend("x-fairmark-unit" = "amount"))]

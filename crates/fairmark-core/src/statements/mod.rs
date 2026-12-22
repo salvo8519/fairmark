@@ -1085,10 +1085,11 @@ fn zero_treatment_conventions(input: &ReorganiseInput, i: usize, name: &str, ex:
             "year {name}: financial fixed assets (B.III) are zero: no treatment is needed"
         ));
     }
+    // R48 item 2: loans taken as zero within payables D given as zero need no treatment either.
     let sl = bs
         .payables
         .as_ref()
-        .and_then(|p| p.shareholder_loans.as_ref())
+        .and_then(|p| p.of_which(p.shareholder_loans.as_ref()))
         .and_then(|n| n.total);
     if zero(sl)
         && input.treatments.shareholder_loans.is_none()
