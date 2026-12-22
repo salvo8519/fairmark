@@ -1,6 +1,6 @@
 ---
 source: methods/loans-instalment.md
-source_hash: 0a76d96bf980
+source_hash: e29bbe1fcc15
 ---
 # Rata di un finanziamento (`loans.instalment`)
 
@@ -9,7 +9,13 @@ delle rate e dal momento di pagamento, con un balloon facoltativo rimborsato ins
 rata e un arrotondamento facoltativo della rata. Si usa per inserire un nuovo debito bancario
 in un business plan o per verificare la rata indicata da un finanziatore.
 
-Versione del metodo: 3. La versione 3 calcola il fattore di rendita, il valore attuale del balloon
+Versione del metodo: 4. La versione 4 arrotonda la rata, quando `rounding` è fornito, una sola
+volta dal quoziente esatto che la definisce, non dal suo decimale a 28 cifre: una rata il cui
+quoziente richiede più cifre può differire di un'unità dell'ultima cifra scelta (per esempio
+1,0099999999999999999999999999 in 2 rate a tasso zero, arrotondata half up al centesimo: 0,50,
+dove la versione 3 dava 0,51). Ogni altro input dà lo stesso valore.
+
+La versione 3 calcola il fattore di rendita, il valore attuale del balloon
 e, nella forma (a), la conversione del tasso ciascuno in modo esatto e arrotondato una sola
 volta: la rata può variare nelle ultime cifre, verso il valore esatto, in particolare con tassi
 negativi. Un tasso periodico così vicino a −100% che il fattore di rendita o il valore attuale del
@@ -125,7 +131,7 @@ assert same.instalment == again.instalment
 | Tasso periodico (forma a) | tasso equivalente con capitalizzazione pari alla periodicità della rata, diviso il numero di rate all'anno | fissa |
 | Momento di pagamento | `ordinary`: rata $k$ alla fine del periodo $k$; `due`: all'inizio | nessuno: va scelto |
 | Balloon | pagato con l'ultima rata, alla fine del periodo $n$ per entrambi i momenti di pagamento | 0, riportato come default |
-| Arrotondamento | nessuno, oppure da 0 a 6 decimali con `half_up` (la metà si arrotonda per eccesso in valore assoluto) o `half_even` (la metà si arrotonda alla cifra pari) | nessuno |
+| Arrotondamento | nessuno, oppure da 0 a 6 decimali con `half_up` (la metà si arrotonda per eccesso in valore assoluto) o `half_even` (la metà si arrotonda alla cifra pari), applicato una sola volta al quoziente esatto della rata | nessuno |
 | Tasso zero | forma limite $(P - B) / n$, mostrata come passaggio separato | applicata quando $i = 0$ |
 | Aritmetica | con un tasso diverso da zero, il fattore di rendita e il valore attuale del balloon (e nella forma (a) la conversione del tasso) sono ciascuno calcolati in modo esatto e arrotondati una sola volta a un decimale, con le metà alla cifra pari | fissa, riportata |
 

@@ -3940,6 +3940,8 @@ mod tests {
         let later = [
             // SPEC-0009 Amendment A (issue #498): `rounding.applies_to`.
             ("loans.amortisation_schedule", "4"),
+            // SPEC-0009, decision of 2026-12-22: the rounded instalment from its exact quotient.
+            ("loans.instalment", "4"),
         ];
         assert_eq!(moved.len(), 20);
         let mut failures = Vec::new();

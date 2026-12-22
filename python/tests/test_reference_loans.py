@@ -187,6 +187,83 @@ def test_every_amount_schedules_equal_the_exact_reference(kind: str) -> None:
     assert compared >= 30, (compared, refused)
 
 
+# Numerical audit of #516, F6: under `every_amount` an amount that a decimal cannot hold to d
+# places is refused with FM-E008 at /principal, never rounded. The exact reference shows, for
+# each input, an amount whose units of 10^-d exceed the 96-bit mantissa of a decimal.
+LARGEST_MANTISSA = 2**96 - 1
+
+F6_CASES = [
+    ("1000000000000000000000000", "0.0001", 3000, "french", 6),
+    ("5000000000000000000000000000", "0", 9999, "fixed_amortisation_schedule", 6),
+    ("700000000000000000000000000.01", "0.01", 120, "french", 2),
+]
+
+
+def needs_more_than_a_decimal(x: Fraction, places: int) -> bool:
+    """Whether x, a multiple of 10^-places, cannot be a decimal: its units, trailing zeros
+    dropped down to scale 0, exceed the mantissa."""
+    units = abs(x * 10**places)
+    assert units.denominator == 1
+    whole, scale = units.numerator, places
+    while whole > LARGEST_MANTISSA and scale > 0 and whole % 10 == 0:
+        whole, scale = whole // 10, scale - 1
+    return whole > LARGEST_MANTISSA
+
+
+@pytest.mark.parametrize(("principal", "rate", "n", "kind", "places"), F6_CASES)
+def test_f6_amounts_beyond_a_decimal_are_refused(
+    principal: str, rate: str, n: int, kind: str, places: int
+) -> None:
+    want = ref.schedule_every_amount(
+        Fraction(principal), Fraction(rate), n, kind, places, "half_up"
+    )
+    amounts = [want.total_instalments, want.total_interest, want.final_adjustment]
+    for row in want.rows:
+        amounts += [row.instalment, row.interest, row.principal, row.balance]
+    assert any(needs_more_than_a_decimal(x, places) for x in amounts), principal
+    payload = {
+        "principal": principal,
+        "periodic_rate": rate,
+        "number_of_instalments": n,
+        "timing": "ordinary",
+        "amortisation_type": kind,
+        "rounding": {"decimal_places": places, "mode": "half_up", "applies_to": "every_amount"},
+    }
+    with pytest.raises(fm.FairmarkError) as refused:
+        fm.run("loans.amortisation_schedule", payload)
+    report = refused.value.report
+    assert refused.value.code == "FM-E008"
+    assert report["pointer"] == "/principal"
+    assert report["pointers"] == [
+        "/principal",
+        "/rounding/decimal_places",
+        "/number_of_instalments",
+    ]
+
+
+def test_f6_large_amounts_within_a_decimal_are_exact() -> None:
+    """Just inside the threshold: 9 x 10^19 at 0.01% over 300 periods, 6 places; every amount
+    equals the exact reference."""
+    principal, rate, n = "90000000000000000000", "0.0001", 300
+    want = ref.schedule_every_amount(Fraction(principal), Fraction(rate), n, "french", 6, "half_up")
+    got = fm.run(
+        "loans.amortisation_schedule",
+        {
+            "principal": principal,
+            "periodic_rate": rate,
+            "number_of_instalments": n,
+            "timing": "ordinary",
+            "amortisation_type": "french",
+            "rounding": {"decimal_places": 6, "mode": "half_up", "applies_to": "every_amount"},
+        },
+    )
+    for row, expected in zip(got.rows, want.rows, strict=True):
+        assert Fraction(row["outstanding_balance"]) == expected.balance
+        assert Fraction(row["interest_portion"]) == expected.interest
+    assert Fraction(got.totals["instalments"]) == want.total_instalments
+    assert Fraction(got.final_adjustment) == want.final_adjustment
+
+
 # ------------------------------------------------------- SPEC-0015 R11, R12 (AC13, AC14)
 #
 # Annuities and future values at the limits, against the payment-by-payment sums of

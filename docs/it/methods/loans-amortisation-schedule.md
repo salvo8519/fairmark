@@ -1,6 +1,6 @@
 ---
 source: methods/loans-amortisation-schedule.md
-source_hash: e95c389b3883
+source_hash: 1fa352295b62
 ---
 # Piano di ammortamento (`loans.amortisation_schedule`)
 
@@ -78,7 +78,10 @@ cifre dell'aritmetica; con l'arrotondamento assorbe l'arrotondamento accumulato.
 
 **Arrotondamento.** Quando è scelto, l'arrotondamento si applica all'importo che il tipo
 mantiene costante, così che il tipo conservi il suo significato: la rata di un piano alla
-francese, la quota capitale di un piano all'italiana. Con `applies_to` pari a
+francese, la quota capitale di un piano all'italiana. L'importo arrotondato è il quoziente
+esatto che lo definisce arrotondato una sola volta: $(P - B) / (n - g)$ per la quota capitale e
+con un tasso pari a zero, altrimenti il capitale finanziato diviso per il fattore di rendita; mai
+il suo decimale a 28 cifre arrotondato una seconda volta. Con `applies_to` pari a
 `constant_amount`, il default, le quote interessi non sono arrotondate e un piano bullet, che non
 ha importi costanti oltre ai propri interessi, non è modificato dall'arrotondamento.
 
@@ -247,7 +250,7 @@ riportano i numeri di ogni periodo.
 | `FM-E020` | Il balloon è negativo, non inferiore al capitale, oppure indicato con `bullet` |
 | `FM-E022` | Il preammortamento non è inferiore al numero delle rate, oppure è indicato con `bullet` |
 | `FM-E023` | Con l'arrotondamento, il debito residuo diventerebbe negativo prima dell'ultimo periodo, l'ultima quota capitale o l'ultima rata sarebbe negativa, oppure una quota capitale dopo il preammortamento e prima dell'ultimo periodo sarebbe pari a zero o negativa (arrotondamento troppo grossolano per il finanziamento; l'ultimo caso su `/rounding/decimal_places` con `/number_of_instalments` in `pointers`, con il messaggio che indica il periodo e i suoi importi). Arrotondare a più decimali, oppure usare meno rate |
-| `FM-E008` | Con `reason` `range`, un campo da modificare e un `fix` che indica ogni campo. Un piano alla francese la cui rata costante non può essere rappresentata, perché il tasso periodico è così vicino a −100% che il fattore di rendita supera l'intervallo dei decimali, circa $7{,}9 \times 10^{28}$ (per esempio un tasso continuo di −65 nella forma (a)), o il cui balloon ha un valore attuale oltre l'intervallo: sul campo del tasso fornito (`/rate` o `/periodic_rate`), con `/compounding` e `/payment_frequency` nella forma (a), `/number_of_instalments` e, per il balloon, `/balloon_amount` in `pointers`, come in [`loans.instalment`](loans-instalment.md#errori). Un tasso della forma (a) che non può essere convertito, come in [`rates.convert`](rates-convert.md#errori). Una rata, una riga o un totale oltre l'intervallo: su `/principal`, con i campi del tasso, `/number_of_instalments` e `/balloon_amount` quando forniti; con `rounding`, quando lo stesso piano senza arrotondamento rientra nell'intervallo, su `/rounding`, perché un importo arrotondato sposta il debito residuo del suo errore di arrotondamento, capitalizzato a ogni periodo. La rata non è mai restituita pari a 0 |
+| `FM-E008` | Con `reason` `range`, un campo da modificare e un `fix` che indica ogni campo. Un piano alla francese la cui rata costante non può essere rappresentata, perché il tasso periodico è così vicino a −100% che il fattore di rendita supera l'intervallo dei decimali, circa $7{,}9 \times 10^{28}$ (per esempio un tasso continuo di −65 nella forma (a)), o il cui balloon ha un valore attuale oltre l'intervallo: sul campo del tasso fornito (`/rate` o `/periodic_rate`), con `/compounding` e `/payment_frequency` nella forma (a), `/number_of_instalments` e, per il balloon, `/balloon_amount` in `pointers`, come in [`loans.instalment`](loans-instalment.md#errori). Un tasso della forma (a) che non può essere convertito, come in [`rates.convert`](rates-convert.md#errori). Una rata, una riga o un totale oltre l'intervallo: su `/principal`, con i campi del tasso, `/number_of_instalments` e `/balloon_amount` quando forniti; con `rounding`, quando lo stesso piano senza arrotondamento rientra nell'intervallo, su `/rounding`, perché un importo arrotondato sposta il debito residuo del suo errore di arrotondamento, capitalizzato a ogni periodo. La rata non è mai restituita pari a 0. Con `every_amount`, un importo che un decimale non può contenere esattamente con `decimal_places` decimali (vedi [Precisione](#precisione)): su `/principal`, con `/rounding/decimal_places` e `/number_of_instalments` in `pointers` |
 
 ## Precisione
 
@@ -297,7 +300,11 @@ tutti i valori sono decimali finiti.
 
 Con `every_amount` non c'è errore aritmetico da limitare: ogni quota interessi è arrotondata una
 sola volta dal suo valore esatto, e ogni altro importo è una somma o una differenza di multipli
-interi di $10^{-d}$, rappresentata esattamente. La rettifica dell'ultima rata differisce allora
+interi di $10^{-d}$, calcolata esattamente in unità di $10^{-d}$. Un decimale contiene un importo di questo tipo finché il suo valore per $10^d$ è al massimo
+circa $7{,}9 \times 10^{28}$: circa $7{,}9 \times 10^{22}$ con $d = 6$, $7{,}9 \times 10^{26}$ con
+$d = 2$. Un totale può superare il limite prima del capitale. Oltre il limite il piano è
+rifiutato con `FM-E008` su `/principal`, con `/rounding/decimal_places` e
+`/number_of_instalments` in `pointers`, mai arrotondato. La rettifica dell'ultima rata differisce allora
 da quella di `constant_amount` al massimo di $\frac{1}{2}10^{-d}\sum_{m=0}^{n-g-1}(1+i)^m$ per
 un piano alla francese con un tasso pari a zero o superiore (ogni arrotondamento sposta il debito
 residuo al massimo di mezza unità, capitalizzata fino all'ultimo periodo), e per niente negli

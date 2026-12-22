@@ -36,7 +36,8 @@ format (ADR 0020). `schemas/index.json` is no longer kept on `main`.
 | `dcf.fcff` | 3 | 5 | changed | changed (`discount_factor` of a period nullable) |
 | `dcf.free_cash_flows` | 2 | 3 | changed | unchanged |
 | `loans.amortisation_schedule` | 1 | 4 | changed | unchanged (descriptions corrected) |
-| `loans.instalment`, `loans.number_of_instalments` | 1 | 3 | changed | unchanged |
+| `loans.instalment` | 1 | 4 | changed | unchanged |
+| `loans.number_of_instalments` | 1 | 3 | changed | unchanged |
 | `rates.convert` | 1 | 3 | changed | changed (`annual_growth_factor` nullable) |
 | `rates.real_nominal` | 1 | 2 | changed | unchanged |
 | `ratios.capital_structure`, `ratios.covenants`, `ratios.liquidity`, `ratios.profitability`, `ratios.working_capital` | 3 | 4 | changed | unchanged |
@@ -268,6 +269,17 @@ What to change: a client that relied on such a schedule rounds to more decimal p
 fewer instalments. A result saved with version 3 that gives `rounding` does not pass
 `fairmark verify` against version 4, because its hash changed: verify it with the release that
 produced it.
+
+## Rounded regular amounts: `loans.instalment` version 4
+
+A rounded instalment (`loans.instalment`, and the French schedule) or principal portion (fixed
+amortisation schedule) is the exact quotient that defines it rounded once, no longer its
+28-digit decimal rounded again. Only a quotient that needs more than 28 significant digits can
+change, by one unit of the last place chosen: 1.0099999999999999999999999999 over 2 instalments
+at a rate of zero, rounded half up to the cent, gives 0.50, where version 3 gave 0.51.
+`loans.instalment` moves to version 4 for it; `loans.amortisation_schedule` version 4 includes
+it. What to change: nothing; results saved with version 3 that change do not pass
+`fairmark verify`.
 
 ## `statements.reorganise` version 3
 

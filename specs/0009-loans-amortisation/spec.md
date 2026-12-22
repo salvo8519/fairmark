@@ -155,7 +155,13 @@ able to state which one applies and see it in the audit trail.
   portion; in a fixed amortisation schedule the instalment is the rounded principal portion
   plus the interest portion. A bullet schedule has no constant amount to round other than
   its interest, which is not rounded, so rounding does not change it. The outstanding balance
-  follows from the principal portions.
+  follows from the principal portions. Decision of 2026-12-22 (numerical audit of #516, F5):
+  the rounded amount is the exact quotient that defines it rounded once: (P − B) / (n − g) for
+  the principal portion and at a rate of zero, the amount financed divided by the annuity factor
+  as held otherwise; never its 28-digit decimal, which a quotient that needs more digits would
+  have rounded twice (1.0099999999999999999999999999 / 2 = 0.50499999999999999999999999995
+  rounds to 0.50, its decimal 0.5050000000000000000000000000 to 0.51). `loans.instalment`
+  version 4 and `loans.amortisation_schedule` version 4.
 - **R20** — THE ENGINE SHALL set the principal portion of the last period equal to the
   outstanding balance at its start (the balloon amount included), so that the final outstanding balance
   is exactly zero, and SHALL report the difference between the last instalment and the regular
@@ -488,7 +494,13 @@ day counts (out of scope of SPEC-0009).
   with the pointer of the amount, `/rounding/decimal_places` in `pointers`, and a fix that
   states both ways out (give the amount to d places, or raise `decimal_places`) (Open question
   A3). As a consequence every amount of every row and every total is a whole multiple of u,
-  and the row identities and the sum of the principal portions hold exactly.
+  and the row identities and the sum of the principal portions hold exactly. Decision of
+  2026-12-22 (numerical audit of #516, F6): the amounts are added and subtracted exactly in
+  units of u; IF an amount cannot be held exactly by a decimal at d places (its units above the
+  96-bit mantissa, about 7.9 × 10^28: a value above about 7.9 × 10^22 at d = 6, 7.9 × 10^26 at
+  d = 2; a total can cross it before the principal does), THEN THE ENGINE SHALL return
+  `FM-E008`, reason `range`, at `/principal` with `/rounding/decimal_places` and
+  `/number_of_instalments` in `pointers`, never a rounded amount.
 - **R27** — THE ENGINE SHALL round each interest portion once, from the exact value of the
   product of the opening balance and the periodic rate, with no intermediate rounding, so that
   a value exactly half-way between two multiples of u is resolved by the mode and never by the
@@ -537,6 +549,10 @@ day counts (out of scope of SPEC-0009).
   written into the canonical input (SPEC-0001 R31): a result saved with version 3 that gives
   `rounding` does not pass `fairmark verify` against version 4, while its `value` is the same.
   R32 applies under both values of `applies_to`, also when `applies_to` is not given (A7).
+  Decision of 2026-12-22 (F5): an input whose rounded regular amount comes from a quotient that
+  needs more than 28 significant digits can give a different value in version 4, the one of R19
+  as decided that day; every other input not refused by R32 gives the same value. Under
+  `every_amount` an amount that a decimal cannot hold to d places is refused (R26, F6).
 - **R31** — `loans.instalment` and `loans.number_of_instalments` SHALL NOT accept `applies_to`
   (it is an unknown field there, `FM-E001`); their versions do not change.
 - **R32** — (Maintainer decision A7.) IF, with rounding, under either value of `applies_to`, the
@@ -728,6 +744,10 @@ multiple of u.
    coarse for the loan, so `FM-E023` is reused.
 8. The public page states the Italian bank practice only after a verified source; until then
    the practice stays a source to verify (Interfaces, "Public page"; Sources).
+9. **2026-12-22, numerical audit of #516** (maintainer decision): F5, the rounded regular amount
+   comes from its exact quotient in `loans.amortisation_schedule` version 4, and
+   `loans.instalment` moves to version 4 for the same rule (R19, R30); F6, under
+   `every_amount` an amount a decimal cannot hold exactly is refused with `FM-E008` (R26).
 
 ### Questions as asked (amendment)
 - [x] **A1. Shape and name of the choice.** (a) `rounding.applies_to` with `constant_amount` and

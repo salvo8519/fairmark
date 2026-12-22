@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: ea04dea08600
+source_hash: e7d6128765ea
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -42,7 +42,8 @@ release, nello stesso formato (ADR 0020). `schemas/index.json` non è più mante
 | `dcf.fcff` | 3 | 5 | modificato | modificato (`discount_factor` di un periodo può essere `null`) |
 | `dcf.free_cash_flows` | 2 | 3 | modificato | invariato |
 | `loans.amortisation_schedule` | 1 | 4 | modificato | invariato (descrizioni corrette) |
-| `loans.instalment`, `loans.number_of_instalments` | 1 | 3 | modificato | invariato |
+| `loans.instalment` | 1 | 4 | modificato | invariato |
+| `loans.number_of_instalments` | 1 | 3 | modificato | invariato |
 | `rates.convert` | 1 | 3 | modificato | modificato (`annual_growth_factor` può essere `null`) |
 | `rates.real_nominal` | 1 | 2 | modificato | invariato |
 | `ratios.capital_structure`, `ratios.covenants`, `ratios.liquidity`, `ratios.profitability`, `ratios.working_capital` | 3 | 4 | modificato | invariato |
@@ -285,6 +286,17 @@ Che cosa modificare: un client che si basava su un piano di questo tipo arrotond
 decimali o usa meno rate. Un risultato salvato con la versione 3 che fornisce `rounding` non
 supera `fairmark verify` con la versione 4, perché il suo hash è cambiato: va verificato con la
 release che lo ha prodotto.
+
+## Importi ordinari arrotondati: `loans.instalment` versione 4
+
+Una rata arrotondata (`loans.instalment` e il piano alla francese) o una quota capitale
+arrotondata (piano all'italiana) è il quoziente esatto che la definisce arrotondato una sola
+volta, non più il suo decimale a 28 cifre arrotondato una seconda volta. Può cambiare solo un
+quoziente che richiede più di 28 cifre significative, di un'unità dell'ultima cifra scelta:
+1,0099999999999999999999999999 in 2 rate a tasso zero, arrotondata half up al centesimo, dà
+0,50, dove la versione 3 dava 0,51. `loans.instalment` passa alla versione 4 per questo motivo;
+`loans.amortisation_schedule` versione 4 lo comprende. Che cosa modificare: nulla; i risultati
+salvati con la versione 3 che cambiano non superano `fairmark verify`.
 
 ## `statements.reorganise` versione 3
 

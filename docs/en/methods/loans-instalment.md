@@ -5,7 +5,13 @@ instalments and the payment timing, with an optional balloon amount repaid with 
 instalment and an optional rounding of the instalment. Use it to put new bank debt into a
 business plan or to check the instalment quoted by a lender.
 
-Method version: 3. Version 3 computes the annuity factor, the present value of the balloon
+Method version: 4. Version 4 rounds the instalment, when `rounding` is given, once from the
+exact quotient that defines it, not from its 28-digit decimal: an instalment whose quotient
+needs more digits can differ by one unit of the last place chosen (for example
+1.0099999999999999999999999999 over 2 instalments at a rate of zero, rounded half up to the
+cent: 0.50, where version 3 gave 0.51). Every other input gives the same value.
+
+Version 3 computes the annuity factor, the present value of the balloon
 amount and, in form (a), the conversion of the rate each exactly and rounded once: the
 instalment can move in its last digits, towards the exact value, in particular at negative
 rates. A periodic rate so close to −100% that the annuity factor or the present value of the
@@ -116,7 +122,7 @@ assert same.instalment == again.instalment
 | Periodic rate (form a) | equivalent rate with compounding equal to the payment frequency, divided by the instalments per year | fixed |
 | Timing | `ordinary`: instalment $k$ at the end of period $k$; `due`: at the beginning | none: must be chosen |
 | Balloon amount | paid with the last instalment, at the end of period $n$ for both timings | 0, reported as default |
-| Rounding | none, or 0 to 6 decimal places with `half_up` (halves away from zero) or `half_even` (halves to the even digit) | none |
+| Rounding | none, or 0 to 6 decimal places with `half_up` (halves away from zero) or `half_even` (halves to the even digit), applied once to the exact quotient of the instalment | none |
 | Rate zero | limit form $(P - B) / n$, shown as a separate step | applied when $i = 0$ |
 | Arithmetic | at a rate other than zero, the annuity factor and the present value of the balloon amount (and in form (a) the conversion of the rate) are each computed exactly and rounded once to a decimal, a tie to the even last digit | fixed, reported |
 

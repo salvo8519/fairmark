@@ -71,7 +71,10 @@ arithmetic; with rounding it absorbs the accumulated rounding.
 
 **Rounding.** When chosen, rounding applies to the amount the type keeps constant, so the type
 keeps its meaning: the instalment of a French schedule, the principal portion of a fixed
-amortisation schedule. With `applies_to` `constant_amount`, the default, interest portions are
+amortisation schedule. The rounded amount is the exact quotient that defines it rounded once:
+$(P - B) / (n - g)$ for the principal portion and at a rate of zero, the amount financed
+divided by the annuity factor otherwise; never its 28-digit decimal rounded again. With
+`applies_to` `constant_amount`, the default, interest portions are
 not rounded, and a bullet schedule, which has no constant amount other than its interest, is
 not changed by rounding.
 
@@ -236,7 +239,7 @@ on the same balances. The rows carry the numbers of every period.
 | `FM-E020` | The balloon amount is negative, not lower than the principal, or given with `bullet` |
 | `FM-E022` | The grace period is not lower than the number of instalments, or is given with `bullet` |
 | `FM-E023` | With rounding, the balance would become negative before the last period, the last principal portion or instalment would be negative, or a principal portion after the grace period and before the last period would be zero or negative (rounding too coarse for the loan; the last case at `/rounding/decimal_places` with `/number_of_instalments` in `pointers`, the message naming the period and its amounts). Round to more decimal places, or use fewer instalments |
-| `FM-E008` | With `reason` `range`, a field to change and a `fix` that names every field. A French schedule whose level instalment cannot be held, because the periodic rate is so close to −100% that the annuity factor exceeds the decimal range, about $7.9 \times 10^{28}$ (for example a continuous rate of −65 in form (a)), or whose balloon amount has a present value beyond the range: at the rate field given (`/rate` or `/periodic_rate`), with `/compounding` and `/payment_frequency` in form (a), `/number_of_instalments` and, for the balloon, `/balloon_amount` in `pointers`, as in [`loans.instalment`](loans-instalment.md#errors). A rate of form (a) that cannot be converted, as in [`rates.convert`](rates-convert.md#errors). An instalment, a row or a total beyond the range: at `/principal`, with the rate fields, `/number_of_instalments` and `/balloon_amount` when given; with `rounding`, when the same schedule without rounding fits, at `/rounding`, since a rounded amount moves the balance by its rounding error, compounded every period. The instalment is never returned as 0 |
+| `FM-E008` | With `reason` `range`, a field to change and a `fix` that names every field. A French schedule whose level instalment cannot be held, because the periodic rate is so close to −100% that the annuity factor exceeds the decimal range, about $7.9 \times 10^{28}$ (for example a continuous rate of −65 in form (a)), or whose balloon amount has a present value beyond the range: at the rate field given (`/rate` or `/periodic_rate`), with `/compounding` and `/payment_frequency` in form (a), `/number_of_instalments` and, for the balloon, `/balloon_amount` in `pointers`, as in [`loans.instalment`](loans-instalment.md#errors). A rate of form (a) that cannot be converted, as in [`rates.convert`](rates-convert.md#errors). An instalment, a row or a total beyond the range: at `/principal`, with the rate fields, `/number_of_instalments` and `/balloon_amount` when given; with `rounding`, when the same schedule without rounding fits, at `/rounding`, since a rounded amount moves the balance by its rounding error, compounded every period. The instalment is never returned as 0. With `every_amount`, an amount that a decimal cannot hold exactly to `decimal_places` (see [Accuracy](#accuracy)): at `/principal`, with `/rounding/decimal_places` and `/number_of_instalments` in `pointers` |
 
 ## Accuracy
 
@@ -287,7 +290,11 @@ terminating decimal.
 
 With `every_amount` there is no arithmetic error to bound: every interest portion is rounded
 once from its exact value, and every other amount is a sum or a difference of whole multiples
-of $10^{-d}$, held exactly. The final adjustment then differs from the one of
+of $10^{-d}$, computed exactly in units of $10^{-d}$. A decimal holds such an amount while its
+value times $10^d$ is at most about $7.9 \times 10^{28}$: about $7.9 \times 10^{22}$ at
+$d = 6$, $7.9 \times 10^{26}$ at $d = 2$. A total can cross that limit before the principal
+does. Beyond it the schedule is refused with `FM-E008` at `/principal`, with
+`/rounding/decimal_places` and `/number_of_instalments` in `pointers`, never rounded. The final adjustment then differs from the one of
 `constant_amount` by at most $\frac{1}{2}10^{-d}\sum_{m=0}^{n-g-1}(1+i)^m$ for a French
 schedule at a rate of zero or above (each rounding moves the balance by at most half a unit,
 compounded to the last period), and not at all for the two other types. The interest

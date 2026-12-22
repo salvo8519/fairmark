@@ -710,3 +710,40 @@ fn the_last_interest_step_states_its_formula() {
         assert_eq!(num(&last["value"]), d("5"), "{applies_to}");
     }
 }
+
+/// Numerical audit F6: under `every_amount`, an amount that a decimal cannot hold to d places
+/// (its units of 10^-d beyond the 96-bit mantissa) is refused with `FM-E008` at `/principal`,
+/// never rounded. The amounts are shown beyond a decimal by the exact reference in
+/// `python/tests/test_reference_loans.py` (`test_f6_amounts_beyond_a_decimal_are_refused`).
+#[test]
+fn f6_amounts_a_decimal_cannot_hold_exactly_are_refused() {
+    for (principal, rate, n, kind, places) in [
+        ("1000000000000000000000000", "0.0001", 3000, "french", 6),
+        (
+            "5000000000000000000000000000",
+            "0",
+            9999,
+            "fixed_amortisation_schedule",
+            6,
+        ),
+        ("700000000000000000000000000.01", "0.01", 120, "french", 2),
+    ] {
+        let input = json!({"principal": principal, "periodic_rate": rate,
+            "number_of_instalments": n, "timing": "ordinary", "amortisation_type": kind,
+            "rounding": {"decimal_places": places, "mode": "half_up",
+                         "applies_to": "every_amount"}});
+        let e = refused(METHOD, &input);
+        assert_eq!(e.code(), "FM-E008", "{principal}");
+        let report = serde_json::to_value(e.to_report()).unwrap();
+        assert_eq!(report["pointer"], "/principal", "{principal}");
+        assert_eq!(
+            report["pointers"],
+            json!([
+                "/principal",
+                "/rounding/decimal_places",
+                "/number_of_instalments"
+            ]),
+            "{principal}"
+        );
+    }
+}

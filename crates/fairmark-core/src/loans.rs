@@ -154,11 +154,10 @@ impl Rounding {
         found.finish()
     }
 
-    /// `x` rounded to the decimal places in the mode, decided on its exact value by the rounding
-    /// of `wide.rs` with the one tie rule of the mode (`rounding::HalfRule`).
-    fn apply(&self, x: Decimal) -> Result<Decimal> {
-        Exact::of(x)
-            .round_to(self.decimal_places, self.tie())
+    /// The exact value `x` rounded once to the decimal places in the mode, by the rounding of
+    /// `wide.rs` with the one tie rule of the mode (`rounding::HalfRule`).
+    fn apply(&self, x: &Exact) -> Result<Decimal> {
+        x.round_to(self.decimal_places, self.tie())
             .ok_or(FairmarkError::Overflow("rounding"))
     }
 
@@ -497,6 +496,33 @@ fn level_blocks(i: Decimal) -> BuildingBlocks {
     }
 }
 
+/// A regular amount of a loan (the level instalment, or the constant principal portion): its
+/// value as a decimal, and the exact quotient it is the decimal of, which a rounding chosen by
+/// the input rounds once (SPEC-0009 R19, decision of 2026-12-22): never the decimal, so that a
+/// quotient that needs more than 28 digits is not rounded twice.
+struct Quotient {
+    /// The quotient in decimal arithmetic, at 28 to 29 significant digits.
+    value: Decimal,
+    /// The exact quotient of the dividend and the divisor, as held.
+    exact: Exact,
+    /// The division with its numbers, for the step of the rounding.
+    formula: String,
+}
+
+impl Quotient {
+    /// `dividend / divisor`, given exactly, with its decimal value.
+    fn of(dividend: Exact, divisor: Decimal, value: Decimal, formula: String) -> Result<Self> {
+        let exact = dividend
+            .div(&Exact::of(divisor))
+            .ok_or(FairmarkError::Internal("a regular amount divided by zero"))?;
+        Ok(Self {
+            value,
+            exact,
+            formula,
+        })
+    }
+}
+
 /// The constant instalment of R6, unrounded, with its steps: the present value at the periodic
 /// rate `i` of `n` instalments and of `b` at the end of period `n` equals `p`.
 ///
@@ -512,15 +538,17 @@ fn level_instalment(
     timing: AnnuityTiming,
     form: &RateForm,
     ex: &mut Explain,
-) -> Result<Decimal> {
+) -> Result<Quotient> {
     if i.is_zero() {
         let a = num::div(num::sub(p, b)?, Decimal::from(n))?;
-        ex.step(
-            "Instalment (rate zero, limit form)",
-            format!("({p} − {b}) / {n}", p = text(p), b = text(b)),
+        let formula = format!("({p} − {b}) / {n}", p = text(p), b = text(b));
+        ex.step("Instalment (rate zero, limit form)", formula.clone(), a);
+        return Quotient::of(
+            Exact::of(p).sub(&Exact::of(b)),
+            Decimal::from(n),
             a,
+            formula,
         );
-        return Ok(a);
     }
     // The factor first: the report of R19 does not depend on the balloon amount.
     let (factor, steps) =
@@ -557,16 +585,13 @@ fn level_instalment(
     };
     ex.steps.extend(tvm::level_factor_steps(steps, i, n));
     let a = num::div(financed, factor)?;
-    ex.step(
-        "Instalment",
-        format!(
-            "{financed} / {factor}",
-            financed = text(financed),
-            factor = text(factor)
-        ),
-        a,
+    let formula = format!(
+        "{financed} / {factor}",
+        financed = text(financed),
+        factor = text(factor)
     );
-    Ok(a)
+    ex.step("Instalment", formula.clone(), a);
+    Quotient::of(Exact::of(financed), factor, a, formula)
 }
 
 fn rounding_convention(rounding: Option<&Rounding>, what: &str) -> String {
@@ -708,17 +733,9 @@ pub fn instalment(input: &InstalmentInput) -> Result<(InstalmentOutput, Explain)
     // decision D27); the reports of R19 and of the balloon are kept.
     let fields = amount_fields(&form, PRINCIPAL, input.balloon_amount.is_some());
     let beyond = error::locate_overflow(fields[0], &fields[1..]);
-    let mut a = level_instalment(input.principal, b, i, n, input.timing, &form, &mut ex)
+    let level = level_instalment(input.principal, b, i, n, input.timing, &form, &mut ex)
         .map_err(&beyond)?;
-    if let Some(r) = &input.rounding {
-        let rounded = r.apply(a)?;
-        ex.step(
-            "Rounded instalment",
-            format!("round({a}, {})", r.describe(), a = text(a)),
-            rounded,
-        );
-        a = rounded;
-    }
+    let a = round_regular(&level, input.rounding.as_ref(), "instalment", &mut ex)?;
     let total_paid = num::mul(a, Decimal::from(n))
         .and_then(|paid| num::add(paid, b))
         .map_err(&beyond)?;
@@ -1415,21 +1432,25 @@ fn schedule(
     let regular = match kind {
         AmortisationType::French => {
             let a = level_instalment(p, b, i, amortising, AnnuityTiming::Ordinary, &form, &mut ex)?;
-            Regular::Instalment(round_regular(a, rounding.as_ref(), "instalment", &mut ex)?)
+            Regular::Instalment(
+                round_regular(&a, rounding.as_ref(), "instalment", &mut ex)
+                    .map_err(|e| held_exactly(e, every.is_some()))?,
+            )
         }
         AmortisationType::FixedAmortisationSchedule => {
             let c = num::div(num::sub(p, b)?, Decimal::from(amortising))?;
-            ex.step(
-                "Principal portion",
-                format!("({p} − {b}) / ({n} − {g})", p = text(p), b = text(b)),
+            let formula = format!("({p} − {b}) / ({n} − {g})", p = text(p), b = text(b));
+            ex.step("Principal portion", formula.clone(), c);
+            let c = Quotient::of(
+                Exact::of(p).sub(&Exact::of(b)),
+                Decimal::from(amortising),
                 c,
-            );
-            Regular::PrincipalPortion(round_regular(
-                c,
-                rounding.as_ref(),
-                "principal portion",
-                &mut ex,
-            )?)
+                formula,
+            )?;
+            Regular::PrincipalPortion(
+                round_regular(&c, rounding.as_ref(), "principal portion", &mut ex)
+                    .map_err(|e| held_exactly(e, every.is_some()))?,
+            )
         }
         AmortisationType::Bullet => Regular::InterestOnly,
     };
@@ -1455,6 +1476,14 @@ fn schedule(
     );
 
     let rounded = rounding.is_some();
+    // Under `every_amount` every amount is a whole multiple of 10^-d (R26): added and subtracted
+    // in integer units, and refused when a decimal cannot hold it exactly.
+    let amounts = match every {
+        Some(r) => Amounts::Exact {
+            places: r.decimal_places,
+        },
+        None => Amounts::Decimal,
+    };
     let mut rows = Vec::with_capacity(n as usize);
     let mut balance = p;
     let mut final_adjustment = Decimal::ZERO;
@@ -1467,10 +1496,10 @@ fn schedule(
         let in_grace = k <= g;
         let row = if k == n {
             let principal = opening;
-            let instalment = num::add(interest_amount, principal)?;
+            let instalment = amounts.add(interest_amount, principal)?;
             let (adjustment, formula) = match regular {
                 Regular::Instalment(a) => (
-                    num::sub(num::sub(instalment, b)?, a)?,
+                    amounts.sub(amounts.sub(instalment, b)?, a)?,
                     format!(
                         "{instalment} − {b} − {a}",
                         instalment = text(instalment),
@@ -1479,7 +1508,7 @@ fn schedule(
                     ),
                 ),
                 Regular::PrincipalPortion(c) => (
-                    num::sub(num::sub(principal, b)?, c)?,
+                    amounts.sub(amounts.sub(principal, b)?, c)?,
                     format!(
                         "({principal} − {b}) − {c}, the principal portion above the regular one",
                         principal = text(principal),
@@ -1488,7 +1517,7 @@ fn schedule(
                     ),
                 ),
                 Regular::InterestOnly => (
-                    num::sub(principal, p)?,
+                    amounts.sub(principal, p)?,
                     format!(
                         "{principal} − {p}, the principal repaid as scheduled",
                         principal = text(principal),
@@ -1541,14 +1570,14 @@ fn schedule(
                 interest_portion: interest_amount,
                 principal_portion: principal,
                 balloon_amount: Some(b),
-                outstanding_balance: num::sub(opening, principal)?,
+                outstanding_balance: amounts.sub(opening, principal)?,
             }
         } else {
             let (principal, instalment) = match regular {
                 _ if in_grace => (Decimal::ZERO, interest_amount),
                 Regular::InterestOnly => (Decimal::ZERO, interest_amount),
-                Regular::Instalment(a) => (num::sub(a, interest_amount)?, a),
-                Regular::PrincipalPortion(c) => (c, num::add(c, interest_amount)?),
+                Regular::Instalment(a) => (amounts.sub(a, interest_amount)?, a),
+                Regular::PrincipalPortion(c) => (c, amounts.add(c, interest_amount)?),
             };
             // R32: after the grace period and before the last period, a rounded regular amount
             // repays principal in every period; bullet repays none before the last by design.
@@ -1557,7 +1586,7 @@ fn schedule(
                     return Err(e);
                 }
             }
-            let closing = num::sub(opening, principal)?;
+            let closing = amounts.sub(opening, principal)?;
             if rounded && closing < Decimal::ZERO {
                 return Err(FairmarkError::RoundingTooCoarse(format!(
                     "with `rounding` the outstanding balance would become negative ({closing}) in \
@@ -1594,9 +1623,9 @@ fn schedule(
         rows.push(row);
     }
     let totals = ScheduleTotals {
-        instalments: sum(rows.iter().map(|r| r.instalment))?,
-        interest: sum(rows.iter().map(|r| r.interest_portion))?,
-        principal: sum(rows.iter().map(|r| r.principal_portion))?,
+        instalments: amounts.sum(rows.iter().map(|r| r.instalment))?,
+        interest: amounts.sum(rows.iter().map(|r| r.interest_portion))?,
+        principal: amounts.sum(rows.iter().map(|r| r.principal_portion))?,
     };
     ex.step(
         "Total instalments",
@@ -1678,7 +1707,7 @@ impl InterestRule {
             Self::EveryAmount { rounding, rate } => rate
                 .times(opening)
                 .round_to(rounding.decimal_places, rounding.tie())
-                .ok_or(FairmarkError::Overflow("interest portion")),
+                .ok_or_else(not_held),
         }
     }
 
@@ -1942,23 +1971,25 @@ fn every_amount_convention(rounding: &Rounding, kind: AmortisationType) -> Strin
     )
 }
 
+/// The regular amount `x`, rounded once from its exact quotient when the input chooses a
+/// rounding (R19), with its step; its decimal value otherwise.
 fn round_regular(
-    x: Decimal,
+    x: &Quotient,
     rounding: Option<&Rounding>,
     what: &str,
     ex: &mut Explain,
 ) -> Result<Decimal> {
     match rounding {
         Some(r) => {
-            let rounded = r.apply(x)?;
+            let rounded = r.apply(&x.exact)?;
             ex.step(
                 format!("Rounded {what}"),
-                format!("round({x}, {})", r.describe(), x = text(x)),
+                format!("round({}, {})", x.formula, r.describe()),
                 rounded,
             );
             Ok(rounded)
         }
-        None => Ok(x),
+        None => Ok(x.value),
     }
 }
 
@@ -2019,8 +2050,97 @@ fn first_period_steps(
     Ok(())
 }
 
-fn sum(mut values: impl Iterator<Item = Decimal>) -> Result<Decimal> {
-    values.try_fold(Decimal::ZERO, num::add)
+/// The additions and subtractions of the amounts of a schedule: in decimal arithmetic, or,
+/// under `every_amount`, exactly in integer units of 10^-places (R26, AC24).
+#[derive(Clone, Copy)]
+enum Amounts {
+    Decimal,
+    Exact { places: u32 },
+}
+
+impl Amounts {
+    fn add(self, a: Decimal, b: Decimal) -> Result<Decimal> {
+        match self {
+            Self::Decimal => num::add(a, b),
+            Self::Exact { places } => {
+                let sum = units(a, places)?.checked_add(units(b, places)?);
+                sum.map_or_else(|| Err(not_held()), |u| from_units(u, places))
+            }
+        }
+    }
+
+    fn sub(self, a: Decimal, b: Decimal) -> Result<Decimal> {
+        match self {
+            Self::Decimal => num::sub(a, b),
+            Self::Exact { places } => {
+                let difference = units(a, places)?.checked_sub(units(b, places)?);
+                difference.map_or_else(|| Err(not_held()), |u| from_units(u, places))
+            }
+        }
+    }
+
+    fn sum(self, mut values: impl Iterator<Item = Decimal>) -> Result<Decimal> {
+        values.try_fold(Decimal::ZERO, |total, x| self.add(total, x))
+    }
+}
+
+/// `x`, a whole multiple of 10^-places, as an integer number of those units.
+fn units(x: Decimal, places: u32) -> Result<i128> {
+    let x = x.normalize();
+    let shift = places
+        .checked_sub(x.scale())
+        .ok_or(FairmarkError::Internal(
+            "an amount with more places than the rounding",
+        ))?;
+    10i128
+        .checked_pow(shift)
+        .and_then(|f| x.mantissa().checked_mul(f))
+        .ok_or_else(not_held)
+}
+
+/// The decimal of `units` × 10^-places, exactly; trailing zeros are dropped to fit the 96 bits
+/// of a mantissa, and a value that still does not fit is refused ([`not_held`]).
+fn from_units(mut units: i128, places: u32) -> Result<Decimal> {
+    let mut scale = places;
+    loop {
+        if let Ok(x) = Decimal::try_from_i128_with_scale(units, scale) {
+            return Ok(x);
+        }
+        if scale == 0 || units % 10 != 0 {
+            return Err(not_held());
+        }
+        units /= 10;
+        scale -= 1;
+    }
+}
+
+/// Under `every_amount`, a regular amount that a decimal cannot hold at the places chosen is
+/// [`not_held`]; any other error is returned unchanged.
+fn held_exactly(e: FairmarkError, every_amount: bool) -> FairmarkError {
+    match e {
+        FairmarkError::Overflow(_) if every_amount => not_held(),
+        other => other,
+    }
+}
+
+/// `FM-E008` (`range`) at `/principal` (numerical audit of #516, F6): under `every_amount` an
+/// amount of the schedule needs more significant digits at `rounding.decimal_places` than a
+/// decimal holds (its value × 10^decimal_places above about 7.9 × 10^28), so it cannot be a
+/// whole multiple of 10^-decimal_places; it is refused, never rounded.
+fn not_held() -> FairmarkError {
+    FairmarkError::Overflow(
+        "an amount of the schedule exactly: with `rounding.applies_to` `every_amount` every \
+         amount is a whole multiple of 10^-decimal_places, and a decimal holds about 28 \
+         significant digits",
+    )
+    .at(PRINCIPAL, Reason::Range)
+    .between([
+        PRINCIPAL,
+        "/rounding/decimal_places",
+        "/number_of_instalments",
+    ])
+    .expected(["amounts whose value × 10^decimal_places is at most about 7.9 × 10^28"])
+    .fix("give a smaller principal or fewer `rounding.decimal_places`, or use fewer instalments")
 }
 
 // ---------------------------------------------------------------- method registrations
@@ -2034,9 +2154,11 @@ impl Method for Instalment {
     const DESCRIPTION: &'static str =
         "Constant instalment of a loan from its principal, rate, number of instalments and \
         timing, with an optional balloon amount and an explicit rounding.";
+    // Version 4 (SPEC-0009, decision of 2026-12-22): a rounded instalment is rounded once from
+    // the exact quotient, not from its 28-digit decimal.
     // Version 3 (SPEC-0015 R5, R12, R19): the exact annuity factor, rounded once, and the
     // balloon divided by its compounding factor in the shared function.
-    const VERSION: &'static str = "3";
+    const VERSION: &'static str = "4";
     type Input = InstalmentInput;
     type Output = InstalmentOutput;
 
