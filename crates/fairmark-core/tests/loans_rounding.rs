@@ -789,3 +789,33 @@ fn f7_a_principal_rounded_on_reading_is_checked_as_read() {
         "{message}"
     );
 }
+
+/// Review of #516, G-S1: inside an analysis, a field of `base_input` rounded as it was read gets
+/// the fix of the method the analysis evaluates (`Method::reading_fix` of that method, its
+/// pointer under `/base_input`).
+#[test]
+fn g_s1_an_analysis_gives_the_reading_fix_of_its_method() {
+    let input = json!({
+        "method": METHOD,
+        "base_input": {"principal": "1000.000000000000000000000000049",
+            "periodic_rate": "0.01", "number_of_instalments": 12, "timing": "ordinary",
+            "amortisation_type": "french",
+            "rounding": {"decimal_places": 2, "mode": "half_up",
+                         "applies_to": "every_amount"}},
+        "variable_pointer": "/periodic_rate",
+        "output_pointer": "/totals/interest",
+        "target": "60",
+        "bracket": ["0.001", "0.05"]
+    });
+    let out = run("analysis.goal_seek", &input.to_string()).unwrap();
+    let warnings = out["diagnostics"]["warnings"].as_array().unwrap();
+    let w = warnings
+        .iter()
+        .find(|w| w["code"] == "FM-W001" && w["pointer"] == "/base_input/principal")
+        .unwrap_or_else(|| panic!("no FM-W001 at /base_input/principal: {warnings:?}"));
+    let message = w["message"].as_str().unwrap();
+    assert!(
+        message.contains("give `principal` with at most 2 decimal places"),
+        "{message}"
+    );
+}

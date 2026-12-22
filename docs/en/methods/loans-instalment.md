@@ -162,8 +162,16 @@ The instalment is the correctly rounded value of its exact expression, at most h
 its last digit from the exact value
 ([precision of computed values](../concepts/determinism.md#precision-of-computed-values)); so
 are the annuity factor and the present value of the balloon amount shown in the explain, which
-do not enter it. The exact power costs time at long horizons with a periodic rate of many
-digits: about 1 second at 10,000 periods with a rate of 28 decimal places. In form (a), when the
+do not enter it. It is computed at a fixed width of 256 bits with a proven bound of its error, and exactly only
+when that bound cannot decide the rounding (ADR 0019): the result is the exact one in every
+case. Measured in a release build on 150,000 at a periodic rate of 28 decimal places, one
+evaluation including the start of the process: about 4 ms at 360, 1,000 and 10,000 periods for
+`loans.instalment` (as before version 4; about 0.9 s at 10,000 periods by the exact path
+alone), and 7 ms, 10 ms and 80 ms for a French schedule (8 ms, 13 ms and 98 ms in version 3).
+The cost applies to every evaluation, so it is multiplied by the evaluations of
+`analysis.goal_seek`, `analysis.sensitivity`, `analysis.scenarios` and `analysis.tornado`.
+
+In form (a), when the
 compounding frequency is a whole multiple of the payment frequency, the periodic rate
 $(1 + r/m)^{k} - 1$ is computed exactly from the given rate and rounded once: the correctly
 rounded value. When the compounding differs from the payment frequency otherwise, the

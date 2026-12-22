@@ -1337,6 +1337,35 @@ impl Series {
         let high = at(self.mantissa.add(&margin));
         (low == high).then_some(low)
     }
+
+    /// [`Exact::round_to`] of every real number within `2^-bits` of the value held, in
+    /// relative terms, when it is the same decimal for all of them; `None` when it is not, or
+    /// when an end does not fit a decimal.
+    ///
+    /// As in [`Series::round_within`], the two ends of an interval that contains all those
+    /// numbers are rounded. The rounding to `places` decimal places never decreases when its
+    /// argument grows: it is the nearest integer of `x × 10^places`, a tie decided by `tie`,
+    /// divided by `10^places`, and the trailing zeros it drops to fit a mantissa do not change
+    /// its value. Two equal ends therefore give that same decimal for every number between
+    /// them.
+    pub(crate) fn round_to_within(&self, bits: u64, places: u32, tie: Tie) -> Option<Decimal> {
+        if self.mantissa.is_zero() {
+            return Some(Decimal::ZERO);
+        }
+        let margin = self.mantissa.shr(bits).add(&Wide::from_u64(1));
+        let at = |mantissa: Wide| {
+            Series {
+                negative: self.negative,
+                mantissa,
+                exponent: self.exponent,
+            }
+            .to_exact()?
+            .round_to(places, tie)
+        };
+        let low = at(self.mantissa.checked_sub(&margin)?)?;
+        let high = at(self.mantissa.add(&margin))?;
+        (low == high).then_some(low)
+    }
 }
 
 /// The operations of a rational expression: sums, differences, products, quotients and
@@ -1503,6 +1532,15 @@ impl Bounded {
     /// only when the one rounding gives that decimal for all of them.
     pub(crate) fn round(&self) -> Option<Rounded> {
         self.value.round_within(self.error_bits()?)
+    }
+
+    /// [`Exact::round_to`] of the exact value to `places` decimal places, a tie decided by
+    /// `tie`, when the bound decides it; `None` otherwise.
+    ///
+    /// Guarantee: a result of `Some` is the result of [`Exact::round_to`] on the exact value,
+    /// by the argument of [`Bounded::round`] with [`Series::round_to_within`].
+    pub(crate) fn round_to(&self, places: u32, tie: Tie) -> Option<Decimal> {
+        self.value.round_to_within(self.error_bits()?, places, tie)
     }
 
     fn sum(&self, other: &Self) -> Self {

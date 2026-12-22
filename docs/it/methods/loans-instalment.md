@@ -1,6 +1,6 @@
 ---
 source: methods/loans-instalment.md
-source_hash: 1cdc063f0e8d
+source_hash: fe485ed44606
 ---
 # Rata di un finanziamento (`loans.instalment`)
 
@@ -172,8 +172,16 @@ La rata è il valore correttamente arrotondato della sua espressione esatta, al 
 unità della sua ultima cifra dal valore esatto
 ([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati));
 lo sono anche il fattore di rendita e il valore attuale del balloon mostrati nell'explain, che non
-entrano nel calcolo della rata. La potenza esatta richiede tempo con orizzonti lunghi e un tasso
-periodico con molte cifre: circa 1 secondo a 10.000 periodi con un tasso di 28 decimali. Nella forma (a), quando la
+entrano nel calcolo della rata. È calcolata a una larghezza fissa di 256 bit con un limite dimostrato del suo errore, e in modo
+esatto solo quando quel limite non può decidere l'arrotondamento (ADR 0019): il risultato è in
+ogni caso quello esatto. Misurato con una build di release su 150.000 a un tasso periodico di 28
+decimali, una valutazione compreso l'avvio del processo: circa 4 ms a 360, 1.000 e 10.000
+periodi per `loans.instalment` (come prima della versione 4; circa 0,9 s a 10.000 periodi con il
+solo calcolo esatto), e 7 ms, 10 ms e 80 ms per un piano alla francese (8 ms, 13 ms e 98 ms
+nella versione 3). Il costo vale per ogni valutazione, quindi si moltiplica per le valutazioni
+di `analysis.goal_seek`, `analysis.sensitivity`, `analysis.scenarios` e `analysis.tornado`.
+
+Nella forma (a), quando la
 frequenza di capitalizzazione è un multiplo intero della periodicità della rata, il tasso
 periodico $(1 + r/m)^{k} - 1$ è calcolato in modo esatto dal tasso fornito e arrotondato una sola
 volta: il valore correttamente arrotondato. Quando altrimenti la capitalizzazione è diversa

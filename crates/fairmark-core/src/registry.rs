@@ -162,6 +162,19 @@ macro_rules! registry {
             None
         }
 
+        /// The fix [`Method::reading_fix`] of method `id` gives for its field at `pointer`, on
+        /// `input` read with its defaults; `None` when `serde` does not read it (an analysis
+        /// asks the method it evaluates for a field of its `base_input`).
+        fn reading_fix_of(id: &str, input: &Value, pointer: &str) -> Option<String> {
+            $(if id == <$m as Method>::ID {
+                let mut typed: <$m as Method>::Input =
+                    serde_json::from_value(input.clone()).ok()?;
+                <$m as Method>::apply_defaults(&mut typed);
+                return <$m as Method>::reading_fix(&typed, pointer);
+            })+
+            None
+        }
+
         fn output_schema_of(id: &str) -> Option<Value> {
             $(if id == <$m as Method>::ID {
                 return Some(crate::schema::output::<<$m as Method>::Output>());
@@ -644,7 +657,10 @@ fn execute<M: Method>(input_json: &str, source: Source, options: &RunOptions) ->
         }
         let findings = read_findings(M::ID, input_json, format);
         for (pointer, message) in findings.rounded {
-            let message = match M::reading_fix(&input, &pointer) {
+            let fix = M::reading_fix(&input, &pointer).or_else(|| {
+                base_input_reading_fix(M::evaluated_method(&input), input_json, &pointer)
+            });
+            let message = match fix {
                 Some(fix) => format!("{message}; {fix}"),
                 None => message,
             };
@@ -692,6 +708,18 @@ fn execute<M: Method>(input_json: &str, source: Source, options: &RunOptions) ->
         crate::decimal_text::canonicalise(&schema, &mut result);
     }
     Ok(result)
+}
+
+/// The fix of a field of the `base_input` of an analysis rounded as it was read (warning FM-W001):
+/// the one the evaluated method `method` gives for that field, its pointer taken from under
+/// `/base_input` (review of #516, G-S1). `None` outside an analysis or without a fix.
+fn base_input_reading_fix(method: Option<&str>, input_json: &str, pointer: &str) -> Option<String> {
+    let inner = pointer.strip_prefix("/base_input")?;
+    if !inner.starts_with('/') {
+        return None;
+    }
+    let input: Value = serde_json::from_str(input_json).ok()?;
+    reading_fix_of(method?, input.get("base_input")?, inner)
 }
 
 /// The canonical input of method `id` that `meta.input_hash` covers, as text: the typed

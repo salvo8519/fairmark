@@ -24,7 +24,7 @@ use crate::present_value::{self, CompoundingFactor};
 use crate::rates::{self, BuildingBlocks, Compounding, ConvertInput};
 use crate::rounding::{HalfRule, MAX_DECIMAL_PLACES};
 use crate::tvm::{self, AnnuityTiming};
-use crate::wide::{self, Exact, Series, Tie, Wide};
+use crate::wide::{self, round_once, Bounded, Exact, Expression, Rational, Series, Tie, Wide};
 
 /// An exact number of periods within this distance of an integer is taken as that integer
 /// (`loans.number_of_instalments`): the logarithms are series approximations.
@@ -154,11 +154,10 @@ impl Rounding {
         found.finish()
     }
 
-    /// The exact value `x` rounded once to the decimal places in the mode, by the rounding of
-    /// `wide.rs` with the one tie rule of the mode (`rounding::HalfRule`).
-    fn apply(&self, x: &Exact) -> Result<Decimal> {
-        x.round_to(self.decimal_places, self.tie())
-            .ok_or(FairmarkError::Overflow("rounding"))
+    /// The regular amount `x` rounded once from its exact value to the decimal places in the
+    /// mode, with the one tie rule of the mode (`rounding::HalfRule`).
+    fn apply(&self, x: &Quotient) -> Result<Decimal> {
+        x.rounded(self.decimal_places, self.tie())
     }
 
     /// The rule of a tie of the mode, for a rounding decided on an exact value.
@@ -496,39 +495,95 @@ fn level_blocks(i: Decimal) -> BuildingBlocks {
     }
 }
 
-/// A regular amount of a loan (the level instalment, or the constant principal portion): its
-/// exact value, and that value rounded once to a decimal (SPEC-0009 R19 and decision of
-/// 2026-12-22): a rounding chosen by the input rounds the exact value once, so the amount shown
-/// unrounded and the amount rounded come from the same number.
+/// The expression of a regular amount of a loan (SPEC-0009 R19, decisions of 2026-12-22), written
+/// once over [`Rational`] and evaluated by the fast path of ADR 0019 P2 (a fixed width with a
+/// proven error bound), with the exact rational as its fallback ([`round_once`]).
+#[derive(Debug, Clone, Copy)]
+enum Amount {
+    /// The level instalment of R6: (P (1 + i)^n − B) i / ((1 + i)^n − 1), divided by (1 + i)
+    /// when due.
+    Level {
+        p: Decimal,
+        b: Decimal,
+        i: Decimal,
+        n: u32,
+        due: bool,
+    },
+    /// (P − B) / n: the level instalment at a rate of zero, the principal portion of R14.
+    Ratio { p: Decimal, b: Decimal, n: u32 },
+}
+
+impl Expression for Amount {
+    fn value<T: Rational>(&self) -> Option<T> {
+        match *self {
+            Self::Ratio { p, b, n } => T::of(p).sub(&T::of(b)).div(&T::of(Decimal::from(n))),
+            Self::Level { p, b, i, n, due } => {
+                let one = T::of(Decimal::ONE);
+                let base = one.add(&T::of(i));
+                // The power of `wide.rs`, at the fixed width or exact (decision D13 allows it;
+                // written as a path, so that it reads as the power of `Rational`).
+                let growth = Rational::powi(&base, n);
+                let level = T::of(p)
+                    .mul(&growth)
+                    .sub(&T::of(b))
+                    .mul(&T::of(i))
+                    .div(&growth.sub(&one))?;
+                if due {
+                    level.div(&base)
+                } else {
+                    Some(level)
+                }
+            }
+        }
+    }
+}
+
+/// A regular amount of a loan: its expression, its exact value rounded once to a decimal, and
+/// the expression with its numbers for the steps. A rounding chosen by the input rounds the
+/// exact value once ([`Quotient::rounded`]), so the amount shown unrounded and the amount
+/// rounded come from the same number.
 struct Quotient {
+    amount: Amount,
     /// The exact value rounded once to a decimal (28 to 29 significant digits).
     value: Decimal,
-    /// The exact value.
-    exact: Exact,
-    /// The expression with its numbers, for the steps.
     formula: String,
 }
 
 impl Quotient {
-    /// The amount of exact value `exact`, given by `formula`.
-    fn of(exact: Exact, formula: String) -> Result<Self> {
-        let value = exact
-            .round()
+    fn of(amount: Amount, formula: String) -> Result<Self> {
+        let (rounded, _) = round_once(&amount)
+            .ok_or(FairmarkError::Internal("a regular amount divided by zero"))?;
+        let value = rounded
             .value()
             .ok_or(FairmarkError::Overflow("regular amount"))?;
         Ok(Self {
+            amount,
             value,
-            exact,
             formula,
         })
     }
 
-    /// `dividend / divisor`, exact.
-    fn of_division(dividend: Exact, divisor: Decimal, formula: String) -> Result<Self> {
-        let exact = dividend
-            .div(&Exact::of(divisor))
-            .ok_or(FairmarkError::Internal("a regular amount divided by zero"))?;
-        Self::of(exact, formula)
+    /// The exact value rounded once to `places` decimal places, a tie decided by `tie`: at the
+    /// fixed width when its bound decides, exactly otherwise (the result is the exact one in
+    /// both cases).
+    fn rounded(&self, places: u32, tie: Tie) -> Result<Decimal> {
+        if let Some(fast) = self
+            .amount
+            .value::<Bounded>()
+            .and_then(|fast| fast.round_to(places, tie))
+        {
+            return Ok(fast);
+        }
+        self.rounded_exactly(places, tie)
+    }
+
+    /// [`Quotient::rounded`] by the exact rational alone: the reference of the fast path.
+    fn rounded_exactly(&self, places: u32, tie: Tie) -> Result<Decimal> {
+        self.amount
+            .value::<Exact>()
+            .ok_or(FairmarkError::Internal("a regular amount divided by zero"))?
+            .round_to(places, tie)
+            .ok_or(FairmarkError::Overflow("rounding"))
     }
 }
 
@@ -550,7 +605,7 @@ fn level_instalment(
 ) -> Result<Quotient> {
     if i.is_zero() {
         let formula = format!("({p} − {b}) / {n}", p = text(p), b = text(b));
-        let a = Quotient::of_division(Exact::of(p).sub(&Exact::of(b)), Decimal::from(n), formula)?;
+        let a = Quotient::of(Amount::Ratio { p, b, n }, formula)?;
         ex.step(
             "Instalment (rate zero, limit form)",
             a.formula.clone(),
@@ -613,37 +668,19 @@ fn exact_level_instalment(
     n: u32,
     timing: AnnuityTiming,
 ) -> Result<Quotient> {
-    let one = Exact::one();
-    let base = one.add(&Exact::of(i));
-    // The exact power of `wide.rs` (decision D13 allows it; written as a path, so that it reads
-    // as the function of `wide` and not as a power of `rust_decimal`).
-    let growth = Exact::powi(&base, n);
-    let numerator = Exact::of(p)
-        .mul(&growth)
-        .sub(&Exact::of(b))
-        .mul(&Exact::of(i));
-    let unrounded = numerator
-        .div(&growth.sub(&one))
-        .ok_or(FairmarkError::Internal(
-            "a level instalment at a rate of zero",
-        ))?;
-    let (exact, due) = match timing {
-        AnnuityTiming::Ordinary => (unrounded, ""),
-        AnnuityTiming::Due => (
-            unrounded
-                .div(&base)
-                .ok_or(FairmarkError::Internal("a periodic rate of -100%"))?,
-            " / (1 + {i})",
-        ),
-    };
+    let due = timing == AnnuityTiming::Due;
     let formula = format!(
         "({p} × (1 + {i})^{n} − {b}) × {i} / ((1 + {i})^{n} − 1){due}",
         p = text(p),
         b = text(b),
         i = text(i),
-        due = due.replace("{i}", &text(i).to_string()),
+        due = if due {
+            format!(" / (1 + {})", text(i))
+        } else {
+            String::new()
+        },
     );
-    Quotient::of(exact, formula)
+    Quotient::of(Amount::Level { p, b, i, n, due }, formula)
 }
 
 fn rounding_convention(rounding: Option<&Rounding>, what: &str) -> String {
@@ -1499,9 +1536,12 @@ fn schedule(
         }
         AmortisationType::FixedAmortisationSchedule => {
             let formula = format!("({p} − {b}) / ({n} − {g})", p = text(p), b = text(b));
-            let c = Quotient::of_division(
-                Exact::of(p).sub(&Exact::of(b)),
-                Decimal::from(amortising),
+            let c = Quotient::of(
+                Amount::Ratio {
+                    p,
+                    b,
+                    n: amortising,
+                },
                 formula,
             )?;
             ex.step("Principal portion", c.formula.clone(), c.value);
@@ -2039,7 +2079,7 @@ fn round_regular(
 ) -> Result<Decimal> {
     match rounding {
         Some(r) => {
-            let rounded = r.apply(&x.exact)?;
+            let rounded = r.apply(x)?;
             ex.step(
                 format!("Rounded {what}"),
                 format!("round({}, {})", x.formula, r.describe()),
@@ -2358,6 +2398,108 @@ mod tests {
             timing,
             balloon_amount: None,
             rounding: None,
+        }
+    }
+
+    /// Review of #516: the fast path of a regular amount (the fixed width with its bound) gives
+    /// the result of the exact rational in every case it decides, at 28 digits and at the
+    /// places of a rounding; it falls back to the exact rational otherwise. Checked on the
+    /// near-tie cases of the numerical audits, at 10,000 periods and on a seeded sample.
+    #[test]
+    fn the_fast_path_equals_the_exact_path() {
+        let modes = [Tie::HalfUp, Tie::HalfEven];
+        let check = |amount: Amount, places: u32| {
+            let q = Quotient::of(amount, String::new()).unwrap();
+            let exact = amount.value::<Exact>().unwrap();
+            assert_eq!(Some(q.value), exact.round().value(), "{amount:?}");
+            for tie in modes {
+                assert_eq!(
+                    q.rounded(places, tie).ok(),
+                    exact.round_to(places, tie),
+                    "{amount:?} {places} {tie:?}"
+                );
+            }
+        };
+        let level = |p: &str, b: &str, i: &str, n: u32, due: bool| Amount::Level {
+            p: d(p),
+            b: d(b),
+            i: d(i),
+            n,
+            due,
+        };
+        // The near ties of the numerical audits of #516 (F5, F8).
+        check(level("83637169", "0", "2.3935", 187, false), 3);
+        check(
+            level("38780.88077336188052893302069", "0", "0.08379", 418, false),
+            1,
+        );
+        check(
+            Amount::Ratio {
+                p: d("1.0099999999999999999999999999"),
+                b: Decimal::ZERO,
+                n: 2,
+            },
+            2,
+        );
+        // Long horizons, rates of 28 places, both timings, a balloon (the exact path takes
+        // seconds at 10,000 periods in a debug build: one case there).
+        check(
+            level(
+                "150000",
+                "10000",
+                "0.0123456789012345678901234567",
+                10_000,
+                false,
+            ),
+            2,
+        );
+        // The fast path decides there, so the long horizon costs no exact power at run time.
+        let long = level(
+            "150000",
+            "10000",
+            "0.0123456789012345678901234567",
+            10_000,
+            false,
+        );
+        assert!(long
+            .value::<Bounded>()
+            .and_then(|fast| fast.round_to(2, Tie::HalfUp))
+            .is_some());
+        for due in [false, true] {
+            check(
+                level(
+                    "150000",
+                    "10000",
+                    "0.0041666666666666666666666667",
+                    1_000,
+                    due,
+                ),
+                2,
+            );
+        }
+        // A seeded sample: principals, balloons and rates of many digits, 0 to 6 places.
+        let mut state: u64 = 0x0049_8f88;
+        let mut next = |high: u64| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state % high
+        };
+        for _ in 0..crate::test_profile::count("fast path", 300, 30) {
+            let p = Decimal::new(next(10_000_000_000) as i64 + 1, 2);
+            let b = Decimal::new(next(1_000_000_000) as i64, 4).min(p / Decimal::TWO);
+            let i = Decimal::new(next(500_000_000_000) as i64 + 1, 13);
+            let n = next(600) as u32 + 1;
+            check(
+                level(
+                    &p.to_string(),
+                    &b.to_string(),
+                    &i.to_string(),
+                    n,
+                    next(2) == 1,
+                ),
+                next(7) as u32,
+            );
         }
     }
 

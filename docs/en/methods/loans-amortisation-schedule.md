@@ -12,8 +12,10 @@ portion of each period is rounded too, so a schedule can be compared cent by cen
 that rounds every amount ([below](#matching-a-schedule-rounded-to-the-cent)). With rounding, also
 without `applies_to`, it refuses a rounded instalment or principal portion that repays no
 principal before the last period (`FM-E023`), which version 3 returned as a schedule repaid by
-its last instalment, or as `FM-E008` when the balance grew beyond the decimal range. Every other input of version 3 gives the same `value`, except the last digits of a French instalment, now computed exactly (see the numerical change of version 4); when `rounding` is
-given without `applies_to`, `meta.defaults_applied` lists the default `constant_amount`, which
+its last instalment, or as `FM-E008` when the balance grew beyond the decimal range. Every
+other input of version 3 gives the same `value`, except the last digits of a French instalment
+and of the rows that follow from it, now computed exactly (see the numerical change of version
+4); when `rounding` is given without `applies_to`, `meta.defaults_applied` lists the default `constant_amount`, which
 also enters `meta.input_hash` ([migration](../reference/migration.md#loansamortisation_schedule-version-4)).
 
 Version 3 takes the instalment of [`loans.instalment`](loans-instalment.md)
@@ -245,8 +247,15 @@ on the same balances. The rows carry the numbers of every period.
 
 The level instalment of a French schedule is the one of `loans.instalment`: one exact rational,
 rounded once
-([precision of computed values](../concepts/determinism.md#precision-of-computed-values)). At
-10,000 periods with a periodic rate of 28 decimal places its exact power takes about 1 second.
+([precision of computed values](../concepts/determinism.md#precision-of-computed-values)).
+It is computed at a fixed width of 256 bits with a proven bound of its error, and exactly only
+when that bound cannot decide the rounding (ADR 0019): the result is the exact one in every
+case. Measured in a release build on 150,000 at a periodic rate of 28 decimal places, one
+evaluation including the start of the process: about 4 ms at 360, 1,000 and 10,000 periods for
+`loans.instalment` (as before version 4; about 0.9 s at 10,000 periods by the exact path
+alone), and 7 ms, 10 ms and 80 ms for a French schedule (8 ms, 13 ms and 98 ms in version 3).
+The cost applies to every evaluation, so it is multiplied by the evaluations of
+`analysis.goal_seek`, `analysis.sensitivity`, `analysis.scenarios` and `analysis.tornado`.
 
 Each period uses one multiplication and two subtractions, each rounded at most once at the
 engine's 28 significant digits, so every row holds within $10^{-26}$ of the principal: instalment = interest portion + principal portion and

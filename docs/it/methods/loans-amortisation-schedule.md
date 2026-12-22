@@ -1,6 +1,6 @@
 ---
 source: methods/loans-amortisation-schedule.md
-source_hash: a6d08de119ea
+source_hash: 683c39499585
 ---
 # Piano di ammortamento (`loans.amortisation_schedule`)
 
@@ -18,9 +18,9 @@ Con l'arrotondamento, anche senza `applies_to`, rifiuta una rata o una quota cap
 arrotondata che non rimborsa capitale prima dell'ultimo periodo (`FM-E023`), che la versione 3
 restituiva come un piano rimborsato dall'ultima rata, oppure come `FM-E008` quando il debito
 residuo cresceva oltre l'intervallo dei decimali. Ogni altro input della versione 3 dà lo
-stesso `value`, salvo le ultime cifre di una rata alla francese, ora calcolata in modo esatto (vedi
-la modifica numerica della versione 4); quando `rounding` è fornito senza `applies_to`, `meta.defaults_applied` riporta
-il default `constant_amount`, che entra anche in `meta.input_hash`
+stesso `value`, salvo le ultime cifre di una rata alla francese e delle righe che ne derivano,
+ora calcolata in modo esatto (vedi la modifica numerica della versione 4); quando `rounding` è
+fornito senza `applies_to`, `meta.defaults_applied` riporta il default `constant_amount`, che entra anche in `meta.input_hash`
 ([migrazione](../reference/migration.md#loansamortisation_schedule-versione-4)).
 
 La versione 3 recepisce la rata di [`loans.instalment`](loans-instalment.md)
@@ -257,8 +257,15 @@ riportano i numeri di ogni periodo.
 
 La rata costante di un piano alla francese è quella di `loans.instalment`: un unico razionale
 esatto, arrotondato una sola volta
-([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)). A
-10.000 periodi con un tasso periodico di 28 decimali la sua potenza esatta richiede circa 1 secondo.
+([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)).
+È calcolata a una larghezza fissa di 256 bit con un limite dimostrato del suo errore, e in modo
+esatto solo quando quel limite non può decidere l'arrotondamento (ADR 0019): il risultato è in
+ogni caso quello esatto. Misurato con una build di release su 150.000 a un tasso periodico di 28
+decimali, una valutazione compreso l'avvio del processo: circa 4 ms a 360, 1.000 e 10.000
+periodi per `loans.instalment` (come prima della versione 4; circa 0,9 s a 10.000 periodi con il
+solo calcolo esatto), e 7 ms, 10 ms e 80 ms per un piano alla francese (8 ms, 13 ms e 98 ms
+nella versione 3). Il costo vale per ogni valutazione, quindi si moltiplica per le valutazioni
+di `analysis.goal_seek`, `analysis.sensitivity`, `analysis.scenarios` e `analysis.tornado`.
 
 Ogni periodo usa una moltiplicazione e due sottrazioni, ciascuna arrotondata al massimo una volta
 alle 28 cifre significative del motore, quindi ogni riga è esatta entro $10^{-26}$ del capitale:
@@ -271,7 +278,8 @@ $10^{-26}$ del capitale, e non esattamente: su 512 piani con seme fisso (i tre t
 balloon e arrotondamento, fino a 120 periodi) la somma esatta delle quote capitale riportate
 differisce dal capitale in 246 casi, al massimo di $2{,}2 \times 10^{-27}$ del capitale (verificato
 da `crates/fairmark-core/tests/properties.rs`); nel caso a 360 periodi, di $5{,}6 \times 10^{-23}$
-in unità di valuta, $3{,}7 \times 10^{-28}$ del capitale. `totals.principal` rispetta lo stesso limite. Il debito residuo finale dell'ultima riga è sempre
+in unità di valuta, $3{,}7 \times 10^{-28}$ del capitale. `totals.principal` rispetta lo stesso
+limite. Il debito residuo finale dell'ultima riga è sempre
 esattamente zero, per costruzione: l'ultimo periodo rimborsa il debito residuo iniziale.
 
 La rata è memorizzata con 28-29 cifre significative. L'ultimo periodo paga il debito residuo
@@ -301,7 +309,8 @@ tutti i valori sono decimali finiti.
 
 Con `every_amount` non c'è errore aritmetico da limitare: ogni quota interessi è arrotondata una
 sola volta dal suo valore esatto, e ogni altro importo è una somma o una differenza di multipli
-interi di $10^{-d}$, calcolata esattamente in unità di $10^{-d}$. Un decimale contiene un importo di questo tipo finché il suo valore per $10^d$ è al massimo
+interi di $10^{-d}$, calcolata esattamente in unità di $10^{-d}$. Un decimale contiene un importo
+di questo tipo finché il suo valore per $10^d$ è al massimo
 circa $7{,}9 \times 10^{28}$: circa $7{,}9 \times 10^{22}$ con $d = 6$, $7{,}9 \times 10^{26}$ con
 $d = 2$. Un totale può superare il limite prima del capitale. Oltre il limite il piano è
 rifiutato con `FM-E008` su `/principal`, con `/rounding/decimal_places` e

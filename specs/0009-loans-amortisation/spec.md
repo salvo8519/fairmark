@@ -163,7 +163,10 @@ able to state which one applies and see it in the audit trail.
   (1 + i) when due, (P − B) / n at a rate of zero, computed with exact powers and rounded once
   to a decimal and, with rounding, once to the decimal places chosen; the principal portion of
   R14 is the exact (P − B) / (n − g). `loans.instalment` version 4 and
-  `loans.amortisation_schedule` version 4.
+  `loans.amortisation_schedule` version 4. Review of 2026-12-22 (G performance): the expression
+  is evaluated by the fixed-width path with a proven error bound of ADR 0019 P2 and by the exact
+  rational only when that bound cannot decide a rounding, at 28 digits or at the places chosen;
+  the result is the exact rule's in every case, at the cost of version 3.
 - **R20** — THE ENGINE SHALL set the principal portion of the last period equal to the
   outstanding balance at its start (the balloon amount included), so that the final outstanding balance
   is exactly zero, and SHALL report the difference between the last instalment and the regular
