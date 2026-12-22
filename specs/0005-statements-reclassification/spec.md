@@ -2,10 +2,10 @@
 
 | | |
 | --- | --- |
-| Status | Implementing — approved 2026-11-08, revision 5 (best-effort input, optional dates, reclassified input form, IFRS 18 subtotals); maintainer decisions 1 to 18 recorded below. Amendment H of 2026-12-19 (H1 to H3, R25 to R36, AC15 to AC26; issues #245, #251, #267): approved by the maintainer on 2026-12-19, implementing since 2026-12-19 (draft pull request #497); open points 6 and 9 left to the implementation phase. Amendment I of 2026-12-21 (R23 rewritten, R37 to R42, AC6 and AC14 amended, AC27 to AC34; issue #36; opens version 4): Approved 2026-12-21 by the maintainer (decisions in chat): decisions I1 to I4 and Open questions 12 to 15, all decided the same day. Amendment J of 2026-12-22 (R43 to R47, AC36 to AC41; issue #503; version 4, R42 items 1 to 4, 6 and 7 and AC32 amended by AC41): Draft, for the maintainer's approval; Open questions 16 to 20 open |
+| Status | Implementing — approved 2026-11-08, revision 5 (best-effort input, optional dates, reclassified input form, IFRS 18 subtotals); maintainer decisions 1 to 18 recorded below. Amendment H of 2026-12-19 (H1 to H3, R25 to R36, AC15 to AC26; issues #245, #251, #267): approved by the maintainer on 2026-12-19, implementing since 2026-12-19 (draft pull request #497); open points 6 and 9 left to the implementation phase. Amendment I of 2026-12-21 (R23 rewritten, R37 to R42, AC6 and AC14 amended, AC27 to AC34; issue #36; opens version 4): Approved 2026-12-21 by the maintainer (decisions in chat): decisions I1 to I4 and Open questions 12 to 15, all decided the same day. Amendment J of 2026-12-22 (R43 to R47, AC36 to AC41; issue #503; version 4, R42 items 1 to 4, 6 and 7 and AC32 amended by AC41): Approved 2026-12-22 by the maintainer (decisions in chat): Open questions 16 to 20 decided as recommended, and the two golden files of R47 item 7 authorised by name the same day, subject to the reference script confirming the figures |
 | Milestone | M2 (release 0.1.0); epic #34; issues #35 and #36; amendment H: issues #245, #251 and #267; amendment I: issue #36 (version 4 shared with issue #503); amendment J: issue #503 (roadmap task #503, epic #34) |
 | Owner | @salvo8519 |
-| Formula basis | The corporate-finance reorganisation of the financial statements into operating, investing and financing items (Koller, Goedhart, Wessels, *Valuation*, "Reorganizing the financial statements"; CFA Institute curriculum), with the subtotals of IFRS 18 (operating profit; profit before financing and income taxes) and of Italian credit analysis (MOL, reddito operativo, EBIT; OIC 12; art. 2427 n. 13; Banca d'Italia; EBA/GL/2020/06), applied to the aggregates of the statutory layouts (art. 2424, 2425, abridged art. 2435-bis) or to totals already reclassified; net financial position in the SPEC-0007 structure with ESMA32-382-1138 as reference; verified against an exact decimal reference script, published worked examples and practitioner cases (Decision 16). Amendment H: the ESMA table of net financial indebtedness (ESMA32-382-1138, guideline 39, lines A to M; Consob, Richiamo di attenzione n. 5/21) and the lines D and C17-bis of art. 2424 and 2425, checked against the same reference script extended before the code and the worked figures of AC15 to AC21; a filed ESMA table from a published prospectus or annual report, to be named by the maintainer, as the published example. Amendment J (Draft): no new formula; the parts of a zero amount follow from R3 and R7, checked against the reference script extended first and the CNDCEC lines of the synthetic case of AC14 |
+| Formula basis | The corporate-finance reorganisation of the financial statements into operating, investing and financing items (Koller, Goedhart, Wessels, *Valuation*, "Reorganizing the financial statements"; CFA Institute curriculum), with the subtotals of IFRS 18 (operating profit; profit before financing and income taxes) and of Italian credit analysis (MOL, reddito operativo, EBIT; OIC 12; art. 2427 n. 13; Banca d'Italia; EBA/GL/2020/06), applied to the aggregates of the statutory layouts (art. 2424, 2425, abridged art. 2435-bis) or to totals already reclassified; net financial position in the SPEC-0007 structure with ESMA32-382-1138 as reference; verified against an exact decimal reference script, published worked examples and practitioner cases (Decision 16). Amendment H: the ESMA table of net financial indebtedness (ESMA32-382-1138, guideline 39, lines A to M; Consob, Richiamo di attenzione n. 5/21) and the lines D and C17-bis of art. 2424 and 2425, checked against the same reference script extended before the code and the worked figures of AC15 to AC21; a filed ESMA table from a published prospectus or annual report, to be named by the maintainer, as the published example. Amendment J: no new formula; the parts of a zero amount follow from R3 and R7, checked against the reference script extended first and the CNDCEC lines of the synthetic case of AC14 |
 | Related | SPEC-0001 (free cash flow build-up, NOPAT taxes, bridge types), SPEC-0003 (tax rates; no IRAP logic), SPEC-0007 (`NetFinancialPosition`, every ratio and margin); ADR 0001, ADR 0009, ADR 0012 |
 
 Approved by the maintainer on 2026-11-08.
@@ -305,8 +305,8 @@ Approved by the maintainer on 2026-11-08.
     one year only"; both parts when both occur, singular or plural by the number of items
     named (R41).
 
-- **Amendment J of 2026-12-22 (issue #503; roadmap task #503 under epic #34). Draft, for the
-  maintainer's approval.** It closes Open question 11, which the maintainer moved to #503 on
+- **Amendment J of 2026-12-22 (issue #503; roadmap task #503 under epic #34). Approved by the
+  maintainer on 2026-12-22.** It closes Open question 11, which the maintainer moved to #503 on
   2026-12-20 and which decision I2 placed in version 4.
   - **J1, the rule.** An amount with a maturity split that is given as zero needs no split: its
     part beyond one year is zero, because R3 (zero or more) and R7 (a part at most its
@@ -1030,8 +1030,8 @@ adjustments and defaults.
   7. **Migration.** `docs/en/reference/migration.md` gains the section "`statements.reorganise`
      version 4", listing items 1 to 5.
 
-  Amendment J (Draft) amends items 1 to 4, 6 and 7 for issue #503; R47 states how. Until it is
-  approved, the text above stands.
+  Amendment J amends items 1 to 4, 6 and 7 for issue #503; R47 states how (approved
+  2026-12-22).
 
 ### Amendment J of 2026-12-22 — a zero amount needs no maturity split (#503)
 Draft. Written against version 4 as on `main` (amendment I merged, version 4 unreleased).
@@ -1299,7 +1299,7 @@ a missing amount.
 | `change_in_total_sources` | `sources/total_sources` of both years | as above | `change_in_funds_invested_equals_change_in_sources` |
 | Relation `change_in_funds_invested_equals_change_in_sources` | the two changes above | `not_checked` when either is null | internal invariant: `FM-E012` on a difference (R39) |
 
-### Computability, defaults and checks (amendment J, Draft)
+### Computability, defaults and checks (amendment J)
 Rows that amendment J changes. Pointers of outputs are below `/value/years/<j>`; inputs below
 `/years/<i>/statutory/balance_sheet`. "Zero" means given as zero (R43).
 
@@ -1581,7 +1581,7 @@ amendment before the engine code (test first).
   at `/value/changes/0/change_in_equity` naming the two balance sheet inputs, no step for it,
   the relation of R39 `not_checked`, and no error.
 
-### Acceptance criteria of amendment J (Draft)
+### Acceptance criteria of amendment J
 Every new golden case compares exactly (tolerance 0). The figures are re-derived by hand here and
 SHALL be confirmed by `scripts/reference_statements.py`, extended from R43 to R46 before the
 engine code (test first).
@@ -1738,7 +1738,7 @@ engine code (test first).
     `into_diagnostic`), `crate::num` checked subtraction, `Explain::step` and
     `Explain::convention`, the year names of the conventions (`year_name`), the check entry of
     `diagnostics.checks`.
-- **Amendment J (Draft).** Commit scope `specs` for the spec; `statements` for the method and its
+- **Amendment J.** Commit scope `specs` for the spec; `statements` for the method and its
   tests, `schemas` for the snapshots, `docs` for the pages; all existing, no new scope.
   - Method version: 4, unchanged (R47); `meta.method_version` `"4"`.
   - Input: no field, type, constraint, enumeration or default changes; descriptions of the
@@ -1786,7 +1786,7 @@ engine code (test first).
   "`statements.reorganise` version 4" (R42 item 7). Glossary entries of the "Terminology and
   sources" rows of amendment I. Release note `changes/36.feature.md` with its Italian translation
   in `changes/it/`. Italian edition by the translator.
-- Amendment J (Draft): on the methodology page, the rule of R43 in the best-effort section and in
+- Amendment J: on the methodology page, the rule of R43 in the best-effort section and in
   the table of inputs (a zero amount needs no split; a part above a zero amount is `FM-E026`),
   the row of the conventions table, and a sentence in the net financial position section that
   its current and non-current parts are computed for a zero loan without its split. The
@@ -2015,7 +2015,7 @@ keep their proposal.
    not computed in version 3. Treating its parts as zero changes results of version 3, released
    in 0.1.0-alpha.2, so it is a numerical change with its own issue, spec amendment and
    version decision, not part of this amendment (R34). Amendment I: it joins version 4 in a
-   separate pull request (decision I2, R42 item 5). Amendment J (Draft) answers it with R43 to
+   separate pull request (decision I2, R42 item 5). Amendment J answers it with R43 to
    R47; its own decisions are Open questions 16 to 20.
 
 Amendment I of 2026-12-21. All four points were decided by the maintainer on 2026-12-21, each as
@@ -2084,8 +2084,8 @@ recommended (History, I5 to I8); the options are kept as the record of what was 
     declared so; the golden file states every difference between that structure and its
     mapping.
 
-Amendment J of 2026-12-22 (Draft). Each point has a recommendation; the requirements are written
-to the recommendation and change if the maintainer decides otherwise.
+Amendment J of 2026-12-22. Decided by the maintainer on 2026-12-22: every point as recommended,
+including both golden files of point 19 with the two expected values added to the second.
 
 16. **Version (R47).**
     - (a) Version 4, in place, while it is unreleased (R42 item 5 and decision I2 foresaw it);
