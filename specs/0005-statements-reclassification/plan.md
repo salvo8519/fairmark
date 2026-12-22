@@ -454,8 +454,8 @@ Version 4, new snapshots; version 3 snapshots untouched; history entry `unreleas
   version 5 (R42 item 5); the release manager checks it.
 
 ## Amendment J of 2026-12-22 (a zero amount needs no maturity split; issue #503; version 4)
-Draft, written with the spec amendment at the orchestrator's request; no task starts before the
-maintainer approves amendment J and decides Open questions 16 to 20 (spec.md). One pull request
+Written with the spec amendment at the orchestrator's request; approved by the maintainer on
+2026-12-22 with Open questions 16 to 20 decided (spec.md); implementing in draft pull request #525. One pull request
 on branch `feat/503-zero-debt-no-split`, body `Closes #503`. Tier **Numerical change**: the same
 input of version 3 gives values where it gave none (R47 item 6), so `code-reviewer` and
 `numerical-auditor` both run before merge, and the pull request is labelled `numerical-change`
