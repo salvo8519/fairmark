@@ -30,7 +30,12 @@ Independence from the engine, by construction:
   the reference result year by year, field by field from its own table, and builds the entries
   not computed of the changes from the reference entries of the year amounts, with the
   precedence and the cross product of R38 written out; the conventions that apply are listed by
-  their names K1 to K7, not by their text.
+  their names K1 to K7, not by their text;
+- amendment J (R43 to R46) is written from the spec: `zero_without_split` reads the input node
+  itself (its amount given and zero, its `beyond_one_year` absent) wherever a part beyond one
+  year is read, so every output that waited for the split follows; the relations of R7 still
+  read only the parts given (R44); `zero_without_split_items` lists the conventions of R46 by
+  item of the table of R43 for each year, and `r46_convention` writes their words.
 
 The reference returns the outputs as a nested dictionary with the same JSON pointers as the
 engine, so a golden case can be written from `pointers(result)`.
@@ -280,7 +285,21 @@ def part(bs: dict[str, Any] | None, base: str, key: str, sub: str) -> Amt:
         return lacking(f"{base}/{key}")
     if sub in node:
         return known(dec(node[sub]))
+    if sub == "beyond_one_year" and zero_without_split(node):
+        return known(ZERO)  # R43: a zero amount has no part but zero
     return lacking(f"{base}/{key}/{sub}")
+
+
+def zero_without_split(node: Any, amount: str = "total") -> bool:
+    """R43 (amendment J): the amount of `node` is given and zero by value, and its part beyond one
+    year is not given. Its parts within and beyond one year are then zero: the part is zero or
+    more (R3) and at most its amount (R7)."""
+    return (
+        isinstance(node, dict)
+        and amount in node
+        and dec(node[amount]) == 0
+        and "beyond_one_year" not in node
+    )
 
 
 def net_node(bs: dict[str, Any] | None, base: str, key: str) -> Amt:
@@ -387,11 +406,12 @@ def shares_of(
         on_split(value.value, sum((dec(p["amount"]) for p in parts), ZERO))
     shares = []
     for j, p in enumerate(parts):
-        beyond = (
-            known(dec(p["beyond_one_year"]))
-            if "beyond_one_year" in p
-            else lacking(f"{split_pointer}/{j}/beyond_one_year")
-        )
+        if "beyond_one_year" in p:
+            beyond = known(dec(p["beyond_one_year"]))
+        elif zero_without_split(p, "amount"):
+            beyond = known(ZERO)  # R43 item 3: a part of amount zero
+        else:
+            beyond = lacking(f"{split_pointer}/{j}/beyond_one_year")
         amount = known(dec(p["amount"])) if value.known else value
         shares.append(Share(p["destination"], p["label"], amount, beyond))
     return shares, {}
@@ -1885,7 +1905,62 @@ def beyond_or(bs: dict[str, Any], key: str, whole: Amt, rule: str) -> Amt:
     v = get(bs, key, "beyond_one_year")
     if v is not None:
         return known(dec(v))
+    if zero_without_split(get(bs, key)):
+        return known(ZERO)  # R43 items 6 to 9: the same zero, stated by R46 instead of R15
     return known(ZERO) if rule == ZERO_IF_ABSENT else whole
+
+
+# R43 and R46 (amendment J): the nodes of the table of R43 in its order, by item, with the words
+# of R46. Items 2 and 3 are listed only where an output reads the parts (R43 item 3).
+R43_NODES = [
+    (1, ("payables", "financial_debt"), "financial debt (D.1, D.2, D.4, D.5)"),
+    (2, ("payables", "shareholder_loans"), "shareholder loans (D.3)"),
+    (4, ("receivables",), "receivables (C.II)"),
+    (5, ("payables",), "payables (D)"),
+    (6, ("provisions",), "provisions (B)"),
+    (7, ("employee_severance_indemnity",), "employee severance indemnity (C)"),
+    (8, ("prepayments_and_accrued_income",), "prepayments and accrued income (assets D)"),
+    (9, ("accruals_and_deferred_income",), "accruals and deferred income (liabilities E)"),
+]
+
+
+def zero_without_split_items(inp: dict[str, Any], i: int) -> list[tuple[int, str]]:
+    """R46: for statutory year `i`, the items of the table of R43 to which the rule applies, in
+    the order of the table, each with the words <what> of its convention. Written from the spec
+    only: item 2 needs the whole loans treated `financial_debt` (treatment or override), the
+    only output that reads the parts of a zero loan (a zero loan has no piece in the ESMA view
+    and needs no treatment, R8, R30 item 3); item 3 is each part of a split override with the
+    destination `financial_debt` and amount zero without its own part beyond one year."""
+    y = inp["years"][i]
+    bs = get(y, "statutory", "balance_sheet")
+    if bs is None:
+        return []
+    override = (y.get("treatment_overrides") or {}).get("shareholder_loans")
+    treatment = (
+        override if override is not None else (inp.get("treatments") or {}).get("shareholder_loans")
+    )
+    whole = treatment.get("destination") if isinstance(treatment, dict) else treatment
+    out: list[tuple[int, str]] = []
+    for item, path, what in R43_NODES:
+        if item == 4:
+            # Item 3, in the order of the table: the parts of a split override.
+            for p in (treatment or {}).get("split", []) if isinstance(treatment, dict) else []:
+                if p["destination"] == "financial_debt" and zero_without_split(p, "amount"):
+                    out.append((3, f"shareholder loans part '{p['label']}'"))
+        if not zero_without_split(get(bs, *path)):
+            continue
+        if item == 2 and whole != "financial_debt":
+            continue
+        out.append((item, what))
+    return out
+
+
+def r46_convention(year: str, what: str) -> str:
+    """The words of R46."""
+    return (
+        f"year {year}: {what} is given as zero without its part beyond one year: its parts "
+        "within and beyond one year are zero (R43)"
+    )
 
 
 def finish(
@@ -3336,10 +3411,167 @@ def _amendment_i_self_test() -> None:
     assert both_missing(ch, ch)["permitted"] == [("/t", ["x", "y"])]
 
 
+def _amendment_j_self_test() -> None:
+    """The hand figures of AC36 to AC39 (spec.md, amendment J)."""
+    nfp = "/years/0/balance_sheet/sources/net_financial_position"
+    esma = f"{nfp}/esma_view"
+
+    def refused(inp: dict[str, Any], code: str) -> None:
+        try:
+            reorganise(inp)
+        except RefError as e:
+            assert e.code == code, (e.code, code)
+        else:
+            raise AssertionError(f"{code} expected")
+
+    # AC36, reduced to the net financial position of the CNDCEC case: financial debt 760000 of
+    # which 500000 beyond one year, C.IV 240000, C.III 20000, shareholder loans zero without
+    # their split, treated financial_debt.
+    case = esma_year()
+    del case["net_financial_position_views"]
+    bs = case["years"][0]["statutory"]["balance_sheet"]
+    bs |= {"current_financial_assets": "20000", "cash": "240000"}
+    bs["payables"]["financial_debt"] = {"total": "760000", "beyond_one_year": "500000"}
+    case["treatments"] = {"shareholder_loans": "financial_debt"}
+    result = reorganise(case)
+    r = pointers(result)
+    assert (r[f"{nfp}/total"], r[f"{nfp}/current"], r[f"{nfp}/non_current"]) == (
+        "500000",
+        "0",
+        "500000",
+    )
+    loans = f"{nfp}/composition/1"
+    assert r[f"{loans}/amount"] == r[f"{loans}/current"] == r[f"{loans}/non_current"] == "0"
+    outputs = [e["output"] for e in result["years"][0]["not_computed"]["balance_sheet"]]
+    assert f"{nfp}/current" not in outputs and f"{nfp}/non_current" not in outputs
+    assert r["/years/0/checks/shareholder_loans_beyond_one_year"] == "not_checked"
+    assert not any("shareholder_loans" in pointer for pointer, _ in result["defaults_applied"])
+    assert zero_without_split_items(case, 0) == [(2, "shareholder loans (D.3)")]
+    assert r46_convention("2024", "shareholder loans (D.3)") == (
+        "year 2024: shareholder loans (D.3) is given as zero without its part beyond one year: "
+        "its parts within and beyond one year are zero (R43)"
+    )
+    # A non-zero loan without its split still waits for it, with that one pointer (R45 item 4).
+    bs["payables"]["shareholder_loans"] = {"total": "10000"}
+    bs["payables"]["financial_debt"]["total"] = "750000"
+    result = reorganise(case)
+    split = "/years/0/statutory/balance_sheet/payables/shareholder_loans/beyond_one_year"
+    missing = {
+        e["output"]: e["missing"] for e in result["years"][0]["not_computed"]["balance_sheet"]
+    }
+    assert missing[f"{nfp}/current"] == missing[f"{nfp}/non_current"] == [split]
+    assert zero_without_split_items(case, 0) == []
+    # With quasi_equity, or with no treatment, no part of a zero loan is read: nothing stated.
+    bs["payables"]["shareholder_loans"] = {"total": "0"}
+    bs["payables"]["financial_debt"]["total"] = "760000"
+    for treatments in ({"shareholder_loans": "quasi_equity"}, {}):
+        case["treatments"] = treatments
+        assert pointers(reorganise(case))[f"{nfp}/current"] == "0"
+        assert zero_without_split_items(case, 0) == []
+
+    # AC37: financial debt given as zero; shareholder loans 100000, 50000 beyond one year,
+    # treated and placed financial_debt.
+    case = esma_year()
+    pay = case["years"][0]["statutory"]["balance_sheet"]["payables"]
+    pay["financial_debt"] = {"total": "0"}
+    pay["shareholder_loans"] = {"total": "100000", "beyond_one_year": "50000"}
+    case["treatments"] = {"shareholder_loans": "financial_debt"}
+    case["esma_placements"] = {"shareholder_loans": "financial_debt"}
+    r = pointers(reorganise(case))
+    assert (r[f"{nfp}/total"], r[f"{nfp}/current"], r[f"{nfp}/non_current"]) == (
+        "-200000",
+        "-250000",
+        "50000",
+    )
+    lines = {
+        A: "240000",
+        B: "0",
+        C: "60000",
+        D_LINE: "300000",
+        G: "50000",
+        H_LINE: "-250000",
+        IJ: "50000",
+        K: "0",
+        L: "50000",
+        M: "-200000",
+    }
+    for line, value in lines.items():
+        assert r[f"{esma}/{line}"] == value, (line, r[f"{esma}/{line}"])
+    assert r[f"{esma}/reconciliation/start"] == r[f"{esma}/reconciliation/end"] == "-200000"
+    assert not any(k.startswith(f"{esma}/reconciliation/lines/") for k in r)
+    assert zero_without_split_items(case, 0) == [(1, "financial debt (D.1, D.2, D.4, D.5)")]
+
+    # AC38: a part beyond one year above a zero amount is FM-E026; a negative one FM-E001.
+    for key in ("financial_debt", "shareholder_loans"):
+        case = esma_year()
+        case["years"][0]["statutory"]["balance_sheet"]["payables"][key] = {
+            "total": "0",
+            "beyond_one_year": "10000",
+        }
+        refused(case, "FM-E026")
+        case["years"][0]["statutory"]["balance_sheet"]["payables"][key]["beyond_one_year"] = "-1"
+        refused(case, "FM-E001")
+
+    # AC39: a split part of amount zero treated financial_debt, without its split.
+    case = esma_year()
+    del case["net_financial_position_views"]
+    pay = case["years"][0]["statutory"]["balance_sheet"]["payables"]
+    pay["shareholder_loans"] = {"total": "40000", "beyond_one_year": "30000"}
+    parts = [
+        {"destination": "financial_debt", "amount": "0", "label": "Bridge loan"},
+        {"destination": "quasi_equity", "amount": "40000", "label": "Subordinated loan"},
+    ]
+    case["years"][0]["treatment_overrides"] = {"shareholder_loans": {"split": parts}}
+    result = reorganise(case)
+    r = pointers(result)
+    assert r[f"{nfp}/composition/1/current"] == r[f"{nfp}/composition/1/non_current"] == "0"
+    assert (r[f"{nfp}/current"], r[f"{nfp}/non_current"]) == ("50000", "550000")
+    assert zero_without_split_items(case, 0) == [(3, "shareholder loans part 'Bridge loan'")]
+    parts[0]["beyond_one_year"] = "1"
+    refused(case, "FM-E026")
+    # AC39: C.II 950000, B 70000, C 180000, assets D 30000 and liabilities E 50000 given as zero
+    # (written 0.00), none with its part beyond one year.
+    case = example_company()
+    bs = case["years"][0]["statutory"]["balance_sheet"]
+    for key in (
+        "receivables",
+        "provisions",
+        "employee_severance_indemnity",
+        "prepayments_and_accrued_income",
+        "accruals_and_deferred_income",
+    ):
+        bs[key] = {"total": "0.00"}
+    # Equity absorbs the amounts removed: assets C.II and D less liabilities B, C and E.
+    bs["equity"] = {"total": str(900000 - 950000 - 30000 + 70000 + 180000 + 50000)}
+    del case["treatments"]["derivative_liabilities"]
+    items = zero_without_split_items(case, 0)
+    assert [k for k, _ in items] == [4, 6, 7, 8, 9], items
+    r = pointers(reorganise(case))
+    cnc = "/years/0/current_non_current"
+    # Fixed assets 1170000 (B.I, B.II, B.III) and no part of C.II or D beyond one year;
+    # non-current liabilities: payables D beyond one year 600000 only.
+    assert (r[f"{cnc}/fixed_assets"], r[f"{cnc}/non_current_liabilities"]) == (
+        "1170000",
+        "600000",
+    )
+    # Payables D given as zero too: its part beyond one year is zero.
+    case = esma_year()
+    case["years"][0]["statutory"]["balance_sheet"]["payables"] = {
+        "total": "0",
+        "financial_debt": {"total": "0"},
+        "shareholder_loans": {"total": "0"},
+    }
+    items = zero_without_split_items(case, 0)
+    assert [k for k, _ in items] == [1, 5], items
+    r = pointers(reorganise(case))
+    assert r[f"{nfp}/current"] == "-300000" and r[f"{nfp}/non_current"] == "0"
+
+
 if __name__ == "__main__":
     _self_test()
     _amendment_h_self_test()
     _amendment_i_self_test()
+    _amendment_j_self_test()
     if len(sys.argv) > 1:
         with open(sys.argv[1], encoding="utf-8") as f:
             case = json.load(f)
@@ -3348,6 +3580,14 @@ if __name__ == "__main__":
         result["changes"] = found.pop("changes")
         out = pointers(result)
         out |= {f"/diagnostics/{key}": json.dumps(v, default=plain) for key, v in found.items()}
+        # R46: the conventions of amendment J, by year, in the words of the spec.
+        out["/diagnostics/zero_without_split"] = json.dumps(
+            [
+                r46_convention(year_label(y, i), what)
+                for i, y in enumerate(case["years"])
+                for _, what in zero_without_split_items(case, i)
+            ]
+        )
         print(json.dumps(out, indent=1))
     else:
         print("reference_statements: self-tests passed")
