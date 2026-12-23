@@ -179,6 +179,26 @@ def build_up_json(case_input: Mapping[str, Any]) -> list[Period]:
     )
 
 
+@at_50_digits
+def limited_shield_periods(case_input: Mapping[str, Any]) -> list[int]:
+    """SPEC-0001 R32: the indices of the periods whose interest tax shield applied is below
+    t x interest, which raise warning FM-W020: the rate form with `zero` and the financing lines
+    only. Derived from the shield of each period, not from the condition EBIT < interest that
+    the engine tests, so that the two cross-check each other."""
+    if case_input.get("negative_ebit") != "zero" or "notional_tax_rate" not in case_input:
+        return []
+    rate = D(str(case_input["notional_tax_rate"]))
+    out = []
+    for k, (lines, period) in enumerate(
+        zip(case_input["periods"], build_up_json(case_input), strict=True)
+    ):
+        if period.interest_tax_shield is None:
+            return []
+        if period.interest_tax_shield < rate * D(str(lines["interest_expense"])):
+            out.append(k)
+    return out
+
+
 def stages_with_flows(dcf_input: Mapping[str, Any]) -> dict[str, Any]:
     """SPEC-0001 R7: a `dcf.fcff` input whose `given` stages carry `lines`, with the lines
     replaced by the FCFF built up here, so that `scripts/reference_dcf.py` values it."""
@@ -546,6 +566,18 @@ CASES: dict[str, dict[str, Any]] = {
     },
 }
 
+# SPEC-0001 AC17: the three single-period cases under `zero` in one plan, so that the warning of
+# R32 is raised for the second and the third period only.
+CASES["warning-shield-limited-zero"] = {
+    "notional_tax_rate": "0.279",
+    "negative_ebit": "zero",
+    "periods": [
+        *CASES["shield-ebit-above-interest-zero"]["periods"],
+        *CASES["shield-ebit-below-interest-zero"]["periods"],
+        *CASES["shield-negative-ebit-zero"]["periods"],
+    ],
+}
+
 
 def main() -> None:
     for name, case in CASES.items():
@@ -564,6 +596,9 @@ def main() -> None:
                         lines, D(case["notional_tax_rate"]), case["negative_ebit"]
                     )
                     print(f"    net-income route {route}")
+        limited = limited_shield_periods(case)
+        if limited:
+            print(f"  FM-W020 at {', '.join(f'/periods/{k}/ebit' for k in limited)}")
     with localcontext(CONTEXT):
         boeing = D(1753) * (1 - D("0.35"))
     print(f"Boeing: 1,753 x (1 - 0.35) = {boeing}; published EBIT (1 - t) 1,138")

@@ -1,6 +1,6 @@
 ---
 source: reference/warnings.md
-source_hash: 241f3d1fc457
+source_hash: 128d3a5c4107
 ---
 # Codici delle avvertenze
 
@@ -75,6 +75,7 @@ Il motore espone queste voci su ogni canale, insieme ai codici di errore, come
 | `FM-W017` | Un valore dell'input è arrivato all'adapter come numero in virgola mobile binaria: un `float` Python dato all'SDK, o un numero JSON che una libreria client ha letto come float, quindi le cifre oltre circa 17 possono essere perse; segnalato su ogni canale Python (l'SDK, il function calling, il server MCP e LangChain) | tutti i metodi | `input` | Invia i decimali come stringhe, o come numeri JSON che nessuna libreria converte in float; in Python usa `Decimal` o stringhe | 0.1.0-alpha.1 |
 | `FM-W018` | Una stringa decimale di un campo di importo è scritta come un solo gruppo di migliaia in formato italiano (per esempio `12.500`): è letta con il punto come separatore decimale (dodici e mezzo, `12.5`), come la legge il formato numerico standard, e l'avvertenza indica il valore che darebbe una lettura italiana (12500); tassi, beta, multipli, fattori e conteggi non la generano mai | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `dcf.fcfe`, `dcf.fcff`, `dcf.free_cash_flows`, `loans.amortisation_schedule`, `loans.instalment`, `loans.number_of_instalments`, `ratios.capital_structure`, `ratios.covenants`, `ratios.debt_service`, `ratios.liquidity`, `ratios.profitability`, `ratios.working_capital`, `statements.reorganise`, `tv.compare`, `tv.exit_multiple`, `tv.gordon`, `tv.h_model`, `tv.limited_horizon`, `tv.liquidation`, `tv.normalised_income`, `tv.value_driver`, `tvm.annuity`, `tvm.equivalent_annual_annuity`, `tvm.future_value`, `tvm.irr`, `tvm.mirr`, `tvm.npv`, `tvm.payback`, `tvm.perpetuity`, `tvm.present_value`, `tvm.profitability_index`, `tvm.xirr`, `tvm.xmirr`, `tvm.xnpv` | `input` | Scrivi l'importo senza separatore delle migliaia (12500) oppure, se è inteso così come è scritto, con i decimali che ha (12.5); oppure dichiara il formato numerico `number_format` `it` per leggere i numeri scritti in formato italiano | 0.1.0-alpha.2 |
 | `FM-W019` | I flussi della prima o dell'ultima data di `tvm.xmirr` si compensano a zero: la data fissa comunque l'origine dei tempi o l'orizzonte, come un periodo iniziale o finale a zero in `tvm.mirr`, e allunga il tempo su cui il tasso è misurato, spostando lo XMIRR verso il tasso di finanziamento (un'origine anticipata) o verso il tasso di reinvestimento (un orizzonte posticipato) | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `tvm.xmirr` | `input` | Elimina la data i cui flussi si compensano a zero per misurare dal primo e fino all'ultimo flusso diverso da zero, oppure mantienila quando il periodo dell'investimento inizia o finisce davvero in quella data | 0.1.0 |
+| `FM-W020` | Con il trattamento `zero` lo scudo fiscale sugli oneri finanziari di un periodo è inferiore a t × oneri finanziari (EBIT inferiore agli oneri finanziari, o negativo), mentre un tasso di attualizzazione costruito con lo scudo fiscale pieno (Kd × (1 − t), un beta con relevering con (1 − t)) lo presuppone in ogni periodo | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `dcf.fcfe`, `dcf.free_cash_flows` | `input` | Rifletti lo scudo fiscale limitato nel tasso di attualizzazione dei periodi indicati, per esempio con tassi per periodo (`wacc_per_period` o `cost_of_equity_per_period`) costruiti con l'aliquota effettiva sugli oneri finanziari di quei periodi, oppure motiva perché si presuppone lo scudo fiscale pieno; usa `credit` quando il risparmio d'imposta di una perdita è disponibile (metodologia: coerenza con il tasso di attualizzazione) | 0.1.0 |
 <!-- generated:codes:end -->
 
 ## Dove punta ogni avvertenza
@@ -102,6 +103,7 @@ La tabella indica la radice di ogni pointer; il campo che nomina è:
 | `FM-W017` | input: il campo |
 | `FM-W018` | input: il campo |
 | `FM-W019` | input: il primo flusso della data i cui flussi si compensano a zero, `/cash_flows/k` |
+| `FM-W020` | input: l'EBIT del periodo, `/periods/{k}/ebit` in `dcf.free_cash_flows`, `/stages/{i}/lines/{k}/ebit` in `dcf.fcfe`; un'avvertenza per periodo |
 
 ## I float su ogni canale Python (FM-W017)
 

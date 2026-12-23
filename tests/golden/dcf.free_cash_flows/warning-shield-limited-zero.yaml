@@ -1,0 +1,27 @@
+method: dcf.free_cash_flows
+description: "Three periods under the zero treatment with t 0.279: EBIT 310.8 above the interest 47.25 (full shield, no warning), EBIT 42.5 below the interest 61.75 (shield limited to EBIT) and EBIT -37.6 with interest 22.4 (no shield); one FM-W020 at the EBIT of each period where the shield applied is below t x interest (SPEC-0001 R32, AC17; Decision 22)"
+source: "Rule of SPEC-0001 R32 applied to the inputs by hand: a warning where t > 0, interest > 0 and EBIT < interest, that is periods 2 (42.5 < 61.75) and 3 (-37.6 < 22.4), none in period 1 (310.8 >= 47.25); confirmed by limited_shield_periods of scripts/reference_free_cash_flows.py, which compares the shield of each period with t x interest. Values: independent 50-digit reference, scripts/reference_free_cash_flows.py (case warning-shield-limited-zero, build_up_json, run on 2026-12-23), each period equal to the single-period cases shield-ebit-above-interest-zero.yaml, shield-ebit-below-interest-zero.yaml and shield-negative-ebit-zero.yaml (same lines)"
+input: {"notional_tax_rate": "0.279", "negative_ebit": "zero", "periods": [{"ebit": "310.8", "depreciation_and_amortisation": "64.3", "capital_expenditure": "88.9", "change_in_net_working_capital": "11.6", "interest_expense": "47.25", "net_borrowing": "-25"}, {"ebit": "42.5", "depreciation_and_amortisation": "18", "capital_expenditure": "25.4", "change_in_net_working_capital": "3.1", "interest_expense": "61.75", "net_borrowing": "12"}, {"ebit": "-37.6", "depreciation_and_amortisation": "14.2", "capital_expenditure": "9.5", "change_in_net_working_capital": "-4.05", "interest_expense": "22.4", "net_borrowing": "30"}]}
+expect:
+  negative_ebit: "zero"
+  /periods/0/interest_tax_rate: "0.279"
+  /periods/0/operating_taxes: "86.7132"
+  /periods/0/free_cash_flow_to_firm: "187.8868"
+  /periods/0/interest_tax_shield: "13.18275"
+  /periods/0/free_cash_flow_to_equity: "128.81955"
+  /periods/1/interest_tax_rate: "0.279"
+  /periods/1/operating_taxes: "11.8575"
+  /periods/1/free_cash_flow_to_firm: "20.1425"
+  /periods/1/interest_tax_shield: "11.8575"
+  /periods/1/free_cash_flow_to_equity: "-17.7500"
+  /periods/2/interest_tax_rate: "0"
+  /periods/2/operating_taxes: "0"
+  /periods/2/free_cash_flow_to_firm: "-28.85"
+  /periods/2/interest_tax_shield: "0.000"
+  /periods/2/free_cash_flow_to_equity: "-21.250"
+tolerance: "0"
+expect_warnings:
+  FM-W020 /periods/1/ebit: {}
+  FM-W020 /periods/2/ebit: {}
+expect_counts:
+  warnings: "2"

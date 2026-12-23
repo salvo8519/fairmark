@@ -1,0 +1,42 @@
+method: dcf.fcfe
+description: "Two given stages of FCFE built up from line items under the zero treatment with t 0.25: the interest tax shield is limited in period 2 (EBIT 50 below the interest 90, second line of the first stage) and absent in period 4 (EBIT -25, first line of the second stage); one FM-W020 for each, at the EBIT of the stage's line, no duplicate; Gordon on the last flow grown (SPEC-0001 R32, R34, AC18; Decision 22)"
+source: >
+  Rule of SPEC-0001 R32 applied to the inputs by hand: a warning where t > 0, interest > 0 and
+  EBIT < interest, that is period 2 (50 < 90) and period 4 (-25 < 88), none in periods 1, 3
+  and 5 (EBIT 400, 300 and 350 above the interest). Values: independent 50-digit references
+  composed, run on 2026-12-23: scripts/reference_free_cash_flows.py builds the FCFE of the
+  stages with lines (equity_stages_with_flows), scripts/reference_dcf.py values the resulting
+  flows (dcf_fcfe); neither shares code with the engine. Period 2: taxes 0.25 x 50 = 12.50,
+  FCFF = 50 - 12.50 + 125 - 140 + 6 = 28.50, shield 0.25 x min(90, 50) = 12.50 (not
+  0.25 x 90 = 22.50), FCFE = 28.50 - 77.50 + 60 = 11.00. Period 4: no tax and no shield,
+  FCFF = -25 + 130 - 120 + 4 = -11, FCFE = -11 - 88 + 75 = -24.00.
+input:
+  stages: [{"periods": 3, "projection": "given", "lines": [{"ebit": "400", "depreciation_and_amortisation": "120", "capital_expenditure": "150", "change_in_net_working_capital": "15", "interest_expense": "80", "net_borrowing": "20"}, {"ebit": "50", "depreciation_and_amortisation": "125", "capital_expenditure": "140", "change_in_net_working_capital": "-6", "interest_expense": "90", "net_borrowing": "60"}, {"ebit": "300", "depreciation_and_amortisation": "128", "capital_expenditure": "135", "change_in_net_working_capital": "10", "interest_expense": "85", "net_borrowing": "0"}]}, {"periods": 2, "projection": "given", "lines": [{"ebit": "-25", "depreciation_and_amortisation": "130", "capital_expenditure": "120", "change_in_net_working_capital": "-4", "interest_expense": "88", "net_borrowing": "75"}, {"ebit": "350", "depreciation_and_amortisation": "132", "capital_expenditure": "138", "change_in_net_working_capital": "12", "interest_expense": "82", "net_borrowing": "-30"}]}]
+  notional_tax_rate: "0.25"
+  negative_ebit: "zero"
+  cash_flow_terms: "nominal"
+  discount_rate_terms: "nominal"
+  cost_of_equity: "0.11"
+  timing: "end_of_period"
+  terminal: {"tv.gordon": {"growth": "0.02", "first_flow": "last_flow_grown"}}
+expect:
+  /periods/0/flow: "215.00"
+  /periods/0/present_value: "193.6936936936936936936936937"
+  /periods/1/flow: "11.00"
+  /periods/1/present_value: "8.927846765684603522441360279"
+  /periods/2/flow: "144.25"
+  /periods/2/present_value: "105.4743567526620850214714349"
+  /periods/3/flow: "-24.00"
+  /periods/3/present_value: "-15.80954337948000712298976962"
+  /periods/4/flow: "153.00"
+  /periods/4/present_value: "90.79805319295950036852232555"
+  /pv_explicit_period: "383.0844070255198754831390448"
+  /terminal/terminal_value: "1734.00"
+  /terminal/present_value: "1029.044602853541004176586356"
+  /equity_value: "1412.129009879060879659725401"
+tolerance: "0.00000000000000000001"
+expect_warnings:
+  FM-W020 /stages/0/lines/1/ebit: {}
+  FM-W020 /stages/1/lines/0/ebit: {}
+expect_counts:
+  warnings: "2"

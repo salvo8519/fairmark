@@ -14,7 +14,7 @@ use rust_decimal::Decimal;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::diagnostics::{NotComputed, WarningCode};
+use crate::diagnostics::{is_warning_text, NotComputed, Warning, WarningCode};
 use crate::error::{self, locate_overflow, FairmarkError, Found, Reason, Result};
 use crate::explain::{DefaultApplied, Explain};
 use crate::input_checks::{check_converted_rate, check_growth, check_rate, MAX_PERIODS};
@@ -1950,6 +1950,8 @@ fn stage_lines(
     let mut running = 1u32;
     let mut any = false;
     let mut conventions: Vec<String> = Vec::new();
+    // SPEC-0001 R34: the warnings of the build-up of every stage, in the order of the periods.
+    let mut warnings: Vec<Warning> = Vec::new();
     let mut found = Found::new();
     for (n, s) in stages.iter_mut().enumerate() {
         let (i, first, earlier) = match positions {
@@ -2015,6 +2017,7 @@ fn stage_lines(
             // A flow built up beyond the decimal range names the line items (decision D27).
             let out =
                 build_up(lines, taxes, at, &mut own).map_err(locate_overflow(&pointer, &[]))?;
+            warnings.extend(own.take_diagnostics().warnings);
             for step in own.steps {
                 ex.step(
                     format!("Build-up: {}", step.label),
@@ -2022,8 +2025,9 @@ fn stage_lines(
                     step.value,
                 );
             }
+            // The echo of a warning is written again by `ex.warn` below, once.
             for c in own.conventions {
-                if !conventions.contains(&c) {
+                if !is_warning_text(&c) && !conventions.contains(&c) {
                     conventions.push(c);
                 }
             }
@@ -2056,6 +2060,9 @@ fn stage_lines(
         });
         for c in conventions {
             ex.convention(format!("free cash flow build-up ({source}): {c}"));
+        }
+        for w in warnings {
+            ex.warn(w.code, w.pointer, w.message);
         }
         return Ok(());
     }

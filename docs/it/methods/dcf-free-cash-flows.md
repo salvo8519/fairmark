@@ -1,6 +1,6 @@
 ---
 source: methods/dcf-free-cash-flows.md
-source_hash: 1854381753b4
+source_hash: e8f41fa4c7fe
 ---
 # Costruzione dei flussi di cassa disponibili (`dcf.free_cash_flows`)
 
@@ -79,7 +79,14 @@ pieno sugli oneri finanziari sia ottenuto ogni anno. Con `zero`, negli anni con 
 o nullo il beneficio è minore: l'aliquota alla base del costo del debito di quegli anni dovrebbe
 essere quella effettiva più bassa che lo scudo limitato implica, per esempio con tassi per
 periodo nel DCF, oppure la relazione dovrebbe motivare l'ipotesi di scudo pieno. Fairmark non
-rettifica il tasso di attualizzazione.
+rettifica il tasso di attualizzazione. Ogni periodo in cui lo scudo applicato è inferiore a
+$t \times INT_t$ (oneri finanziari positivi con un EBIT inferiore, compreso un EBIT negativo o
+nullo) emette l'avvertenza `FM-W020` in `diagnostics.warnings`, sull'EBIT del periodo
+(`/periods/{k}/ebit`). Il messaggio confronta lo scudo applicato con lo scudo pieno, entrambi
+scritti con gli input forniti, per esempio "0.24 × 30 (EBIT) instead of 0.24 × 50 (interest)".
+L'avvertenza riguarda solo la forma ad aliquota con `zero` e le voci finanziarie: con `credit`
+lo scudo pieno si applica per definizione, e la forma a importi applica $\tau \times INT_t$ in
+ogni periodo.
 
 ## Esempio
 
@@ -129,7 +136,9 @@ plan = fm.dcf.free_cash_flows(
 )
 assert plan.free_cash_flows_to_firm == [Decimal("777.00"), Decimal("-125")]
 assert plan.free_cash_flows_to_equity == [Decimal("566.20"), Decimal("-55")]
-print(plan.conventions[-1])  # no interest tax shield in period 2 (negative EBIT, treatment zero)
+warning = plan.warnings[0]
+assert (warning["code"], warning["pointer"]) == ("FM-W020", "/periods/1/ebit")
+print(warning["message"])  # no interest tax shield in period 2 (treatment zero, EBIT (-250) ...
 ```
 
 ## Input
@@ -170,7 +179,7 @@ Si fornisce `notional_tax_rate` oppure `operating_taxes` in ogni periodo, mai en
 | EBIT negativo (forma ad aliquota) | `credit`, `zero` | nessuno: va scelto |
 | Tax loss carry-forward | non modellato | fisso |
 | Aliquota dello scudo fiscale sugli oneri finanziari | l'aliquota sull'EBIT (forma ad aliquota), o `interest_tax_rate` (forma a importi); 0 in un periodo con EBIT negativo e trattamento `zero` | fissata dalla forma delle imposte e dal trattamento |
-| Scudo fiscale sugli oneri finanziari con `zero` | limitato al reddito imponibile disponibile, aliquota × min(oneri finanziari, max(EBIT, 0)); ogni periodo in cui il limite opera è riportato con i suoi valori | fissato dal trattamento |
+| Scudo fiscale sugli oneri finanziari con `zero` | limitato al reddito imponibile disponibile, aliquota × min(oneri finanziari, max(EBIT, 0)); ogni periodo in cui il limite opera è riportato con i suoi valori dall'avvertenza `FM-W020` | fissato dal trattamento |
 | Segno delle imposte sull'EBIT (forma a importi) | positivo per un'imposta pagata, sottratto; negativo per un credito d'imposta | fisso |
 | Segno della variazione del capitale circolante netto | positivo per un aumento, sottratto | fisso |
 | Segno del net borrowing | positivo per nuovi finanziamenti, sommato | fisso |

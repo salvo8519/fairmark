@@ -212,7 +212,7 @@ milestones:
           - { issue: 165, title: "Free cash flow to equity on the shared DCF engine (dcf.fcfe)", spec: "0001", status: done }
           - { issue: 166, title: "Nominal and real terms in the DCF: basis check and rate conversion", spec: "0001", status: done }
           - { issue: 198, title: "Interest tax shield limited to positive EBIT under the zero treatment", spec: "0001", status: done }
-          - { issue: 216, title: "Warning when the zero-treatment tax shield is limited", tags: [parallel], spec: "0001", status: open }
+          - { issue: 216, title: "Warning when the zero-treatment tax shield is limited", tags: [parallel], spec: "0001", status: done }
       - title: "Cost of capital"
         issue: 39
         labels: ["area:core", "method:dcf"]

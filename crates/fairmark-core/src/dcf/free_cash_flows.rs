@@ -14,6 +14,7 @@ use rust_decimal::Decimal;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::diagnostics::WarningCode;
 use crate::error::{FairmarkError, Found, Reason, Result};
 use crate::explain::Explain;
 use crate::input_checks::{check_fraction_below_one, check_not_empty};
@@ -239,6 +240,19 @@ fn term(v: Decimal) -> String {
         text(v).to_string()
     }
 }
+
+/// The full interest tax shield of a period written with the given inputs, for the message of
+/// `FM-W020`: "t × interest (interest)".
+fn full_shield(rate: Decimal, interest: Decimal) -> String {
+    format!("{} × {} (interest)", text(rate), term(interest))
+}
+
+/// The consistency `FM-W020` concerns (SPEC-0001 R32): the discount rates that assume the full
+/// shield, after-tax cost of debt in a WACC (SPEC-0003 R4, R5) and a beta relevered with
+/// Hamada's formula (SPEC-0003 R2).
+const FULL_SHIELD_RATE: &str = "a discount rate that assumes the full shield in every period, \
+    such as a WACC with Kd × (1 − t) or a cost of equity from a beta relevered with Hamada's \
+    formula, is not consistent with the flow of this period";
 
 /// R5: D&A, capex and interest are amounts of zero or more.
 fn check_not_negative(value: Decimal, at: &Location, index: usize, field: &str) -> Result<()> {
@@ -609,8 +623,9 @@ pub fn build_up(
 
     let mut periods = Vec::with_capacity(lines.len());
     let mut negative = Vec::new();
-    let mut no_shield_periods: Vec<String> = Vec::new();
-    let mut limited_shields: Vec<String> = Vec::new();
+    // R32: `(pointer, message)` of every period whose shield is below t × interest, warned
+    // after the loop, in the order of the periods.
+    let mut limited_shields: Vec<(String, String)> = Vec::new();
     for (i, l) in lines.iter().enumerate() {
         let n = at.period(i)?;
         let ebit = l.ebit;
@@ -695,7 +710,17 @@ pub fn build_up(
                     let zero = matches!(taxes, Taxes::Rate(_, NegativeEbit::Zero));
                     let (t, tax_shield) = if zero && ebit < Decimal::ZERO {
                         // Amendment 14: no shield where the `zero` treatment applies.
-                        no_shield_periods.push(n.to_string());
+                        if interest > Decimal::ZERO && shield_rate > Decimal::ZERO {
+                            limited_shields.push((
+                                at.pointer(i, "ebit"),
+                                format!(
+                                    "no interest tax shield in period {n} (treatment zero, EBIT \
+                                     {} negative) instead of {}",
+                                    term(ebit),
+                                    full_shield(shield_rate, interest)
+                                ),
+                            ));
+                        }
                         ex.step(
                             format!("Interest tax shield, period {n}"),
                             format!(
@@ -720,15 +745,16 @@ pub fn build_up(
                             ),
                             tax_shield,
                         );
-                        if ebit < interest {
-                            limited_shields.push(format!(
-                                "interest tax shield limited to the taxable income in period {n} \
-                                 (EBIT {} below interest {}, treatment zero): shield = \
-                                 {shield_rate} × {}",
-                                term(ebit),
-                                term(interest),
-                                term(ebit),
-                                shield_rate = text(shield_rate)
+                        if ebit < interest && shield_rate > Decimal::ZERO {
+                            limited_shields.push((
+                                at.pointer(i, "ebit"),
+                                format!(
+                                    "interest tax shield of period {n} limited to the taxable \
+                                     income (treatment zero): {} × {} (EBIT) instead of {}",
+                                    text(shield_rate),
+                                    term(ebit),
+                                    full_shield(shield_rate, interest)
+                                ),
                             ));
                         }
                         (shield_rate, tax_shield)
@@ -791,14 +817,14 @@ pub fn build_up(
         }
     }
 
-    if !no_shield_periods.is_empty() {
-        ex.convention(format!(
-            "no interest tax shield in period {} (negative EBIT, treatment zero)",
-            no_shield_periods.join(", ")
-        ));
-    }
-    for limited in limited_shields {
-        ex.convention(limited);
+    // R32, R33: each period where the limit binds is a warning, whose echo replaces the
+    // per-period conventions; the rule convention above states the limit once.
+    for (pointer, message) in limited_shields {
+        ex.warn(
+            WarningCode::LimitedInterestTaxShield,
+            Some(pointer),
+            format!("{message}; {FULL_SHIELD_RATE}"),
+        );
     }
 
     let fcff: Vec<Decimal> = periods.iter().map(|p| p.free_cash_flow_to_firm).collect();
@@ -831,7 +857,8 @@ impl Method for FreeCashFlows {
         amortisation, capital expenditure, change in net working capital and labelled \
         adjustments; FCFE when interest expense and net borrowing are given. Not discounted.";
     // Version 2: the interest tax shield of the `zero` treatment is limited to the taxable income
-    // available (SPEC-0001 Decision 22).
+    // available (SPEC-0001 Decision 22). Version 3: the contract window of SPEC-0014, no value
+    // changed.
     const VERSION: &'static str = "3";
     type Input = FreeCashFlowsInput;
     type Output = FreeCashFlowsOutput;
@@ -1116,10 +1143,20 @@ mod tests {
         assert_eq!(p.interest_after_taxes, Some(d("50")));
         // Net income −170 + 10 − 12 − 3 + 20.
         assert_eq!(p.free_cash_flow_to_equity, Some(d("-155")));
-        assert!(ex
+        // R32, R33 (AC21): the period is reported by `FM-W020`, no longer by a convention.
+        let message = "no interest tax shield in period 1 (treatment zero, EBIT (-120) \
+                       negative) instead of 0.24 × 50 (interest); a discount rate that assumes \
+                       the full shield in every period, such as a WACC with Kd × (1 − t) or a \
+                       cost of equity from a beta relevered with Hamada's formula, is not \
+                       consistent with the flow of this period";
+        assert_eq!(
+            limited_shield_warnings(&ex),
+            [("/periods/0/ebit".to_owned(), message.to_owned())]
+        );
+        assert!(!ex
             .conventions
             .iter()
-            .any(|c| c == "no interest tax shield in period 1 (negative EBIT, treatment zero)"));
+            .any(|c| c.starts_with("no interest tax shield in period")));
         let (credit, _) = free_cash_flows(&rate_form(vec![l], NegativeEbit::Credit)).unwrap();
         assert_eq!(credit.periods[0].interest_tax_rate, Some(d("0.24")));
         assert_eq!(credit.periods[0].interest_tax_shield, Some(d("12.00")));
@@ -1131,6 +1168,146 @@ mod tests {
         l.interest_expense = Some(d(interest));
         l.net_borrowing = Some(d("0"));
         l
+    }
+
+    /// `(pointer, message)` of every `FM-W020` of `ex`, in order, after checking that each has
+    /// its echo in the conventions, once.
+    fn limited_shield_warnings(ex: &Explain) -> Vec<(String, String)> {
+        ex.diagnostics()
+            .warnings
+            .iter()
+            .filter(|w| w.code == WarningCode::LimitedInterestTaxShield)
+            .map(|w| {
+                let echo = format!("warning FM-W020: {}", w.message);
+                assert_eq!(
+                    ex.conventions.iter().filter(|c| **c == echo).count(),
+                    1,
+                    "{echo}: {:?}",
+                    ex.conventions
+                );
+                (w.pointer.clone().unwrap_or_default(), w.message.clone())
+            })
+            .collect()
+    }
+
+    /// AC19: no `FM-W020` where the shield applied equals t × interest, or where the condition
+    /// is out of scope (`credit`, the amounts form).
+    #[test]
+    fn no_limited_shield_warning_where_the_full_shield_applies() {
+        let none = |input: FreeCashFlowsInput| {
+            let (_, ex) = free_cash_flows(&input).unwrap();
+            assert!(
+                limited_shield_warnings(&ex).is_empty(),
+                "{:?}",
+                ex.conventions
+            );
+            assert!(
+                ex.diagnostics().warnings.is_empty(),
+                "{:?}",
+                ex.diagnostics()
+            );
+        };
+        // `credit`: the full shield by definition, EBIT below the interest or negative.
+        none(rate_form(
+            vec![financed("30", "50"), financed("-30", "50")],
+            NegativeEbit::Credit,
+        ));
+        // EBIT equal to the interest, interest zero (EBIT positive, zero or negative).
+        none(rate_form(
+            vec![
+                financed("50", "50"),
+                financed("30", "0"),
+                financed("0", "0"),
+                financed("-30", "0"),
+            ],
+            NegativeEbit::Zero,
+        ));
+        // t = 0: no shield to limit.
+        let mut zero_rate = rate_form(
+            vec![financed("30", "50"), financed("-30", "50")],
+            NegativeEbit::Zero,
+        );
+        zero_rate.notional_tax_rate = Some(Decimal::ZERO);
+        none(zero_rate);
+        // No financing lines: no FCFE, nothing to compare.
+        none(rate_form(
+            vec![lines("-30"), lines("0")],
+            NegativeEbit::Zero,
+        ));
+        // The amounts form: the shield is t × interest in every period (Open question B5).
+        let mut amounts = financed("-30", "50");
+        amounts.operating_taxes = Some(Decimal::ZERO);
+        none(FreeCashFlowsInput {
+            periods: vec![amounts],
+            notional_tax_rate: None,
+            negative_ebit: None,
+            interest_tax_rate: Some(d("0.24")),
+        });
+    }
+
+    /// AC17, AC21: one `FM-W020` per period where the limit binds, in the order of the periods,
+    /// at the EBIT of the period; the rule convention once, no per-period convention.
+    #[test]
+    fn limited_shield_warnings_follow_the_periods() {
+        let (_, ex) = free_cash_flows(&rate_form(
+            vec![
+                financed("80", "50"),
+                financed("30", "50"),
+                financed("0", "35"),
+                financed("-40", "104"),
+            ],
+            NegativeEbit::Zero,
+        ))
+        .unwrap();
+        let tail = "; a discount rate that assumes the full shield in every period, such as a \
+                    WACC with Kd × (1 − t) or a cost of equity from a beta relevered with \
+                    Hamada's formula, is not consistent with the flow of this period";
+        assert_eq!(
+            limited_shield_warnings(&ex),
+            [
+                (
+                    "/periods/1/ebit".to_owned(),
+                    format!(
+                        "interest tax shield of period 2 limited to the taxable income \
+                         (treatment zero): 0.24 × 30 (EBIT) instead of 0.24 × 50 (interest){tail}"
+                    )
+                ),
+                (
+                    "/periods/2/ebit".to_owned(),
+                    format!(
+                        "interest tax shield of period 3 limited to the taxable income \
+                         (treatment zero): 0.24 × 0 (EBIT) instead of 0.24 × 35 (interest){tail}"
+                    )
+                ),
+                (
+                    "/periods/3/ebit".to_owned(),
+                    format!(
+                        "no interest tax shield in period 4 (treatment zero, EBIT (-40) \
+                         negative) instead of 0.24 × 104 (interest){tail}"
+                    )
+                ),
+            ]
+        );
+        assert_eq!(ex.diagnostics().warnings.len(), 3);
+        assert_eq!(
+            ex.conventions
+                .iter()
+                .filter(|c| c.starts_with(
+                    "interest tax shield at the tax rate on EBIT 0.24, limited to the taxable \
+                     income available (treatment zero)"
+                ))
+                .count(),
+            1,
+            "{:?}",
+            ex.conventions
+        );
+        assert!(
+            !ex.conventions.iter().any(|c| c
+                .starts_with("interest tax shield limited to the taxable income in period")
+                || c.starts_with("no interest tax shield in period")),
+            "{:?}",
+            ex.conventions
+        );
     }
 
     /// Decision 22: under `zero` the shield is t × min(interest, max(EBIT, 0)), so the total
@@ -1163,10 +1340,23 @@ mod tests {
              available)"
         );
         assert_eq!(formula("Interest after taxes, period 1"), "50 − 7.2");
+        // R32, R33 (AC21): the limit is reported by `FM-W020`, no longer by a convention.
+        assert_eq!(
+            limited_shield_warnings(&ex),
+            [(
+                "/periods/0/ebit".to_owned(),
+                "interest tax shield of period 1 limited to the taxable income (treatment \
+                 zero): 0.24 × 30 (EBIT) instead of 0.24 × 50 (interest); a discount rate that \
+                 assumes the full shield in every period, such as a WACC with Kd × (1 − t) or a \
+                 cost of equity from a beta relevered with Hamada's formula, is not consistent \
+                 with the flow of this period"
+                    .to_owned()
+            )]
+        );
         assert!(
-            ex.conventions.iter().any(|c| c
-                == "interest tax shield limited to the taxable income in period 1 (EBIT 30 \
-                    below interest 50, treatment zero): shield = 0.24 × 30"),
+            !ex.conventions
+                .iter()
+                .any(|c| c.starts_with("interest tax shield limited to the taxable income in")),
             "{:?}",
             ex.conventions
         );
@@ -1188,6 +1378,7 @@ mod tests {
             "{:?}",
             ex.conventions
         );
+        assert!(limited_shield_warnings(&ex).is_empty());
 
         // EBIT at or above the interest: the full shield under both treatments.
         for treatment in [NegativeEbit::Credit, NegativeEbit::Zero] {
@@ -1196,10 +1387,10 @@ mod tests {
                     free_cash_flows(&rate_form(vec![financed(ebit, "50")], treatment)).unwrap();
                 assert_eq!(out.periods[0].interest_tax_shield, Some(d("12.00")));
                 assert_eq!(out.periods[0].interest_after_taxes, Some(d("38.00")));
-                assert!(!ex
-                    .conventions
-                    .iter()
-                    .any(|c| c.contains("limited to the taxable income in")));
+                assert!(
+                    limited_shield_warnings(&ex).is_empty(),
+                    "{ebit} {treatment:?}"
+                );
             }
         }
 
@@ -1215,10 +1406,7 @@ mod tests {
             free_cash_flows(&rate_form(vec![financed("30", "0")], NegativeEbit::Zero)).unwrap();
         assert_eq!(out.periods[0].interest_tax_shield, Some(Decimal::ZERO));
         assert_eq!(out.periods[0].interest_after_taxes, Some(Decimal::ZERO));
-        assert!(!ex
-            .conventions
-            .iter()
-            .any(|c| c.contains("limited to the taxable income in")));
+        assert!(limited_shield_warnings(&ex).is_empty());
     }
 
     /// Decision 22: the total taxes are never below zero under `zero`, for any EBIT and
@@ -1306,6 +1494,39 @@ mod tests {
         assert!(
             msg.contains("`/stages/1/lines/1/other_adjustments`"),
             "{msg}"
+        );
+    }
+
+    /// R32: inside a stage the warning points at the EBIT of the stage's line and names the
+    /// period of the explicit horizon.
+    #[test]
+    fn limited_shield_warning_reports_the_location_of_the_line() {
+        let choice = TaxChoice {
+            notional_tax_rate: Some(d("0.24")),
+            negative_ebit: Some(NegativeEbit::Zero),
+            interest_tax_rate: None,
+        };
+        let at = Location {
+            pointer_prefix: "/stages/1/lines",
+            first_period: 6,
+        };
+        let mut ex = Explain::new("");
+        build_up(
+            &[financed("100", "50"), financed("20", "50")],
+            &choice,
+            at,
+            &mut ex,
+        )
+        .unwrap();
+        let found = limited_shield_warnings(&ex);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].0, "/stages/1/lines/1/ebit");
+        assert!(
+            found[0]
+                .1
+                .starts_with("interest tax shield of period 7 limited"),
+            "{}",
+            found[0].1
         );
     }
 

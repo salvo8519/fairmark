@@ -140,3 +140,42 @@ fn warnings_are_ordered_method_first_then_reading() {
         ]
     );
 }
+
+/// SPEC-0001 AC22 (R32, SPEC-0008 R28): a one-way sensitivity on `/cost_of_equity` of the input
+/// of `dcf.fcfe/stage-with-build-up-lines-ebit-below-interest-zero.yaml` reports the `FM-W020`
+/// of its base evaluation once per period, under `/base_input`, whatever the number of cells.
+#[test]
+fn a_table_reports_the_limited_shield_warnings_of_its_base_evaluation_once() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(
+        "../../tests/golden/dcf.fcfe/stage-with-build-up-lines-ebit-below-interest-zero.yaml",
+    );
+    let case: Value = serde_norway::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    for values in [vec!["0.12"], vec!["0.10", "0.11", "0.12", "0.13", "0.14"]] {
+        let out = run(
+            "analysis.sensitivity",
+            &json!({"method": "dcf.fcfe", "base_input": case["input"],
+                    "output_pointer": "/equity_value",
+                    "rows": {"variable_pointer": "/cost_of_equity", "values": values}}),
+        );
+        let pointers: Vec<&str> = warnings(&out)
+            .iter()
+            .filter(|w| w["code"] == "FM-W020")
+            .map(|w| w["pointer"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            pointers,
+            [
+                "/base_input/stages/0/lines/1/ebit",
+                "/base_input/stages/0/lines/2/ebit"
+            ],
+            "{values:?}"
+        );
+        let echoes = out["explain"]["conventions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|c| c.as_str().unwrap().starts_with("warning FM-W020: "))
+            .count();
+        assert_eq!(echoes, 2, "{values:?}");
+    }
+}
