@@ -639,6 +639,165 @@ fn absent_bridge_lists_are_reported_defaults() {
     );
 }
 
+// ---------------------------------------------------------------- R53
+
+/// One period of build-up lines without `other_adjustments`.
+fn lines_without_adjustments(ebit: &str) -> Value {
+    json!({"ebit": ebit, "depreciation_and_amortisation": "10", "capital_expenditure": "12",
+           "change_in_net_working_capital": "3"})
+}
+
+/// AC46 (G3, R53): `other_adjustments` not given is the documented default `[]`, reported once
+/// per period of the build-up and per line of a stage, in input order, with no warning; a list
+/// given as `[]` is not a default; the value and the hash are those of `[]`.
+#[test]
+fn absent_other_adjustments_are_reported_defaults() {
+    let build_up = json!({"notional_tax_rate": "0.25", "negative_ebit": "zero",
+        "periods": [lines_without_adjustments("100"), lines_without_adjustments("120")]});
+    let out = ok("dcf.free_cash_flows", &build_up);
+    assert_eq!(
+        defaults(&out),
+        [
+            "/periods/0/other_adjustments",
+            "/periods/1/other_adjustments"
+        ]
+    );
+    for d in out["meta"]["defaults_applied"].as_array().unwrap() {
+        assert_eq!(d["value"], json!([]), "{d}");
+        assert_eq!(
+            d["reason"],
+            "not given: no adjustment, the sum of the adjustments is 0"
+        );
+    }
+    assert!(warnings(&out).is_empty(), "{:?}", warnings(&out));
+    // FCFF = 100 − 25 + 10 − 12 − 3 = 70 and 120 − 30 + 10 − 12 − 3 = 85 (hand computation).
+    assert_eq!(out["value"]["free_cash_flows_to_firm"], json!(["70", "85"]));
+    assert_eq!(out["value"]["periods"][0]["other_adjustments_total"], "0");
+    let mut given = build_up.clone();
+    for p in given["periods"].as_array_mut().unwrap() {
+        p["other_adjustments"] = json!([]);
+    }
+    let given = ok("dcf.free_cash_flows", &given);
+    assert!(defaults(&given).is_empty(), "{:?}", defaults(&given));
+    assert_eq!(out["value"], given["value"]);
+    assert_eq!(out["meta"]["input_hash"], given["meta"]["input_hash"]);
+
+    let stage = json!({"stages": [{"lines": [lines_without_adjustments("100"),
+            lines_without_adjustments("120")]}],
+        "notional_tax_rate": "0.25", "negative_ebit": "zero", "wacc": "0.1",
+        "terminal": {"none": {}}, "net_financial_position": {"gross_debt": "0", "cash": "0",
+            "other_items": []},
+        "non_operating_assets": [], "debt_like_items": [], "non_controlling_interests": []});
+    let out = ok("dcf.fcff", &stage);
+    let got = defaults(&out);
+    let at = |p: &str| got.iter().position(|x| x == p);
+    let (first, second) = (
+        at("/stages/0/lines/0/other_adjustments"),
+        at("/stages/0/lines/1/other_adjustments"),
+    );
+    assert!(first.is_some() && first < second, "{got:?}");
+    assert!(!warnings(&out).iter().any(|(_, p)| p
+        .as_deref()
+        .is_some_and(|p| p.ends_with("other_adjustments"))));
+}
+
+/// AC47 (G3, R53): the schema of `other_adjustments` states the default `[]` and how it is
+/// reported, in every method that reads the lines.
+#[test]
+fn other_adjustments_schema_states_the_reported_default() {
+    for id in ["dcf.fcff", "dcf.fcfe", "dcf.free_cash_flows"] {
+        let schema = input_schema(id).unwrap();
+        let field = &def(&schema, "FreeCashFlowLines")["properties"]["other_adjustments"];
+        assert_eq!(field["default"], json!([]), "{id}: {field}");
+        let d = field["description"].as_str().unwrap();
+        assert!(d.contains("`meta.defaults_applied`"), "{id}: {d}");
+    }
+}
+
+// ---------------------------------------------------------------- R54
+
+/// AC48 (G3, R54): the `other_items` of a net financial position not given are the documented
+/// default `[]`, reported with no warning: in `dcf.fcff` and in a reclassified year of
+/// `statements.reorganise`, the two methods that read the type; a list given as `[]` is not a
+/// default; the value and the hash are those of `[]`.
+#[test]
+fn absent_other_items_of_the_net_financial_position_are_reported_defaults() {
+    let base = json!({"stages": [{"flows": ["100", "110"]}], "wacc": "0.1",
+        "net_financial_position": {"gross_debt": "50", "cash": "20"}});
+    let out = ok("dcf.fcff", &base);
+    let entry = out["meta"]["defaults_applied"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["pointer"] == "/net_financial_position/other_items")
+        .unwrap_or_else(|| panic!("{}", out["meta"]["defaults_applied"]));
+    assert_eq!(entry["value"], json!([]));
+    assert_eq!(
+        entry["reason"],
+        "no other items of the net financial position given: none, the net financial position \
+         is gross debt less cash"
+    );
+    let got = defaults(&out);
+    let at = |p: &str| got.iter().position(|x| x == p).unwrap();
+    assert!(
+        at("/net_financial_position/other_items") < at("/non_operating_assets"),
+        "{got:?}"
+    );
+    assert!(!warnings(&out)
+        .iter()
+        .any(|(c, _)| c == "FM-W012" || c == "FM-W013"));
+    // 50 − 20 = 30 (hand computation).
+    assert_eq!(out["value"]["bridge"]["net_financial_position"], "30");
+    let mut given = base.clone();
+    given["net_financial_position"]["other_items"] = json!([]);
+    let given = ok("dcf.fcff", &given);
+    assert!(!defaults(&given).iter().any(|p| p.ends_with("other_items")));
+    assert_eq!(out["value"], given["value"]);
+    assert_eq!(out["meta"]["input_hash"], given["meta"]["input_hash"]);
+
+    let year = |position: Value| {
+        json!({"years": [{"label": "2024", "date": "2024-12-31", "reclassified": {
+            "balance_sheet": {"net_financial_position": {"position": position}}}}]})
+    };
+    let pointer = "/years/0/reclassified/balance_sheet/net_financial_position/position/other_items";
+    let out = ok(
+        "statements.reorganise",
+        &year(json!({"gross_debt": "1000", "cash": "240"})),
+    );
+    assert!(
+        defaults(&out).contains(&pointer.to_owned()),
+        "{:?}",
+        defaults(&out)
+    );
+    assert!(!warnings(&out).iter().any(|(c, _)| c == "FM-W013"));
+    let given = ok(
+        "statements.reorganise",
+        &year(json!({"gross_debt": "1000", "cash": "240", "other_items": []})),
+    );
+    assert!(!defaults(&given).contains(&pointer.to_owned()));
+    assert_eq!(out["value"], given["value"]);
+    assert_eq!(out["meta"]["input_hash"], given["meta"]["input_hash"]);
+}
+
+/// AC49 (R54, review of #539): the description of `other_items` states the reported default,
+/// never "Default: none", in every schema that carries the type.
+#[test]
+fn other_items_schema_states_the_reported_default() {
+    for id in ["dcf.fcff", "dcf.fcfe", "statements.reorganise"] {
+        let mut schemas = vec![input_schema(id).unwrap()];
+        if id == "statements.reorganise" {
+            schemas.push(output_schema(id).unwrap());
+        }
+        for schema in schemas {
+            let field = &def(&schema, "NetFinancialPosition")["properties"]["other_items"];
+            let d = field["description"].as_str().unwrap();
+            assert!(!d.contains("Default: none"), "{id}: {d}");
+            assert!(d.contains("`meta.defaults_applied`"), "{id}: {d}");
+            assert_eq!(field["default"], json!([]), "{id}: {field}");
+        }
+    }
+}
+
 // ---------------------------------------------------------------- R48, R50, R52
 
 /// The definition `name` of the `$defs` of a schema.
@@ -758,9 +917,8 @@ fn descriptions(v: &Value, path: &str, out: &mut Vec<(String, String)>) {
 }
 
 /// AC39 (review S7, S8): no description states a method version; the projection of a stage
-/// has no schema default; no field of the DCF without a default says "Default: none". The
-/// net financial position is the type of SPEC-0007, shared with `ratios.*`, and is not part of
-/// this check.
+/// has no schema default; no field of the DCF says "Default: none", the type of the net
+/// financial position shared with `statements.reorganise` included (R54).
 #[test]
 fn schema_descriptions_state_no_version() {
     for id in ["dcf.fcff", "dcf.fcfe", "dcf.free_cash_flows"] {
@@ -768,11 +926,6 @@ fn schema_descriptions_state_no_version() {
             let mut all = Vec::new();
             descriptions(&schema, "", &mut all);
             for (path, d) in all {
-                if path.starts_with("/$defs/NetFinancialPosition")
-                    || path.starts_with("/$defs/NetFinancialPositionItem")
-                {
-                    continue;
-                }
                 let lower = d.to_lowercase();
                 let versioned = lower
                     .match_indices("version ")

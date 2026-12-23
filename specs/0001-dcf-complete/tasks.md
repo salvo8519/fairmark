@@ -414,7 +414,7 @@ J8; ticked when their own done condition holds and `just lint` and `just check-g
   [AC45]
 
 ### Maintainer decisions of 2026-12-23 (Decisions 31 and 32)
-- [ ] J13 Tests first: `dcf_promotion.rs` tests of R53 and R54, the description check of AC39
+- [x] J13 Tests first: `dcf_promotion.rs` tests of R53 and R54, the description check of AC39
   extended to the net financial position [AC46 to AC49]
 - [ ] J14 `other_adjustments` and the `other_items` of the net financial position as reported
   defaults `[]` in `dcf.free_cash_flows`, `dcf.fcff`, `dcf.fcfe` (lines) and
