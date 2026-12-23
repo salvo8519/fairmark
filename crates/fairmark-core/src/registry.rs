@@ -712,14 +712,21 @@ fn execute<M: Method>(input_json: &str, source: Source, options: &RunOptions) ->
 
 /// The fix of a field of the `base_input` of an analysis rounded as it was read (warning FM-W001):
 /// the one the evaluated method `method` gives for that field, its pointer taken from under
-/// `/base_input` (review of #516, G-S1). `None` outside an analysis or without a fix.
+/// `/base_input` (review of #516, G-S1), after the clause `<method> on base_input: `, since it
+/// names the field in the terms of that method (SPEC-0008 R28). `None` outside an analysis or
+/// without a fix.
 fn base_input_reading_fix(method: Option<&str>, input_json: &str, pointer: &str) -> Option<String> {
     let inner = pointer.strip_prefix("/base_input")?;
     if !inner.starts_with('/') {
         return None;
     }
+    let method = method?;
     let input: Value = serde_json::from_str(input_json).ok()?;
-    reading_fix_of(method?, input.get("base_input")?, inner)
+    let fix = reading_fix_of(method, input.get("base_input")?, inner)?;
+    Some(format!(
+        "{}{fix}",
+        crate::analysis::Written::none().clause(method)
+    ))
 }
 
 /// The canonical input of method `id` that `meta.input_hash` covers, as text: the typed

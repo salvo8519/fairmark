@@ -196,7 +196,7 @@ pub fn sensitivity(input: &SensitivityInput) -> Result<(SensitivityOutput, Expla
         inner.info().version
     ));
     inner.warn_if_preview(&mut ex);
-    report_base_warnings(&mut ex, &base_diagnostics);
+    report_base_warnings(&mut ex, &inner, &base_diagnostics);
     ex.convention(format!("each cell reports {}", input.output));
     ex.convention(
         "evaluation order: base case, then the cells row by row (row-major), columns in the \

@@ -852,8 +852,9 @@ fn every_golden_error_names_its_pointer_in_the_report() {
         top_level_is_the_first_entry(&r);
         let message = r["message"].as_str().unwrap();
         let names_a_pointer = message.contains("`/");
-        // Inside an analysis, the pointer of an inner error is under `/base_input`, while the
-        // message keeps the inner pointer.
+        // Inside an analysis, the pointer of an inner error is the field of the request that gave
+        // the value refused, or under `/base_input`, while the message keeps the inner pointer
+        // (SPEC-0008 R24, R26).
         let analysis = method.starts_with("analysis.");
         // `FM-E027` names its inputs in `missing_any_of`, not in `pointer`.
         let below_minimum = r["code"] == "FM-E027";
@@ -870,10 +871,12 @@ fn every_golden_error_names_its_pointer_in_the_report() {
             failures.push(format!("{}: no pointer for: {message}", file.display()));
         }
         if let Some(p) = r["pointer"].as_str() {
-            let inner = p
-                .strip_prefix("/base_input")
-                .filter(|_| analysis)
-                .unwrap_or(p);
+            let written = analysis.then(|| written_at(&case["input"], p)).flatten();
+            let inner = written.as_deref().unwrap_or_else(|| {
+                p.strip_prefix("/base_input")
+                    .filter(|_| analysis)
+                    .unwrap_or(p)
+            });
             if names_a_pointer && !message.contains(inner) {
                 failures.push(format!("{}: pointer {p} not in: {message}", file.display()));
             }
@@ -886,6 +889,26 @@ fn every_golden_error_names_its_pointer_in_the_report() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// The pointer within `base_input` of the value an analysis wrote from the field `field` of its
+/// request `input` (SPEC-0008 R24): the variable of a goal seek bracket end, of a tornado low or
+/// high, of a table axis value, the pointer of a scenario override. `None` for any other field.
+fn written_at(input: &Value, field: &str) -> Option<String> {
+    let tokens: Vec<&str> = field.split('/').skip(1).collect();
+    let pointer = match tokens[..] {
+        ["bracket", "0" | "1"] => &input["variable_pointer"],
+        ["variables", k, "low" | "high"] => {
+            &input["variables"][k.parse::<usize>().ok()?]["variable_pointer"]
+        }
+        [axis @ ("rows" | "columns"), "values", _] => &input[axis]["variable_pointer"],
+        ["scenarios", k, "overrides", m, "value"] => {
+            &input["scenarios"][k.parse::<usize>().ok()?]["overrides"][m.parse::<usize>().ok()?]
+                ["pointer"]
+        }
+        _ => return None,
+    };
+    pointer.as_str().map(str::to_owned)
 }
 
 // ------------------------------------------------- SPEC-0015 R13: results beyond the range

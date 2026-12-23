@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::{
-    base_value, check_output, check_variable, checked, output, sorted, BaseInput, Inner,
-    InnerMethod, Written,
+    base_value, check_output, check_variable, checked, output, report_warnings, sorted, BaseInput,
+    Inner, InnerMethod, Written,
 };
 use crate::diagnostics::Diagnostics;
 use crate::error::{FairmarkError, Found, Result};
@@ -255,23 +255,19 @@ pub fn goal_seek(input: &GoalSeekInput) -> Result<(GoalSeekOutput, Explain)> {
     inner.warn_if_preview(&mut ex);
     // SPEC-0012 R14, decision 9: the diagnostics of the solved evaluation, reported once, input
     // pointers under `/base_input`, result pointers under `/value/inner_value`.
-    let (solved, _) = solved;
-    for w in &solved.warnings {
-        let w = w.nested("/base_input", Some(INNER_VALUE));
-        ex.warn(w.code, w.pointer, w.message);
-    }
+    // The solved evaluation wrote the variable: an input pointer at the variable is located at
+    // the bracket field that gave it (SPEC-0008 R24, R28), never at `/base_input/<variable>`,
+    // whose value goal seek does not use.
+    let (solved, written) = solved;
+    report_warnings(&mut ex, &inner, &solved, &written, Some(INNER_VALUE));
+    let locate = |p: &str| written.locate(p);
     ex.not_computed(
         solved
             .not_computed
             .iter()
-            .map(|e| e.nested("/base_input", INNER_VALUE)),
+            .map(|e| e.nested(&locate, INNER_VALUE)),
     );
-    ex.checks(
-        solved
-            .checks
-            .iter()
-            .map(|c| c.nested("/base_input", INNER_VALUE)),
-    );
+    ex.checks(solved.checks.iter().map(|c| c.nested(&locate, INNER_VALUE)));
     ex.convention(
         "root finding: Brent's method (inverse quadratic interpolation, secant, bisection)",
     );

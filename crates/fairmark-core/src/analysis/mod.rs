@@ -467,12 +467,26 @@ pub(crate) fn base_case(
 }
 
 /// SPEC-0012 R14, decision 9: the warnings of the evaluation of `base_input`, reported once by
-/// the analysis, input pointers under `/base_input`; a pointer into the inner result is null,
-/// since the analysis does not return that result (catalogue, FM-W007 and FM-W011). The cells
-/// of a table keep their compact errors and report no diagnostics.
-pub(crate) fn report_base_warnings(ex: &mut Explain, base: &Diagnostics) {
-    for w in &base.warnings {
-        let w = w.nested("/base_input", None);
+/// the analysis, input pointers under `/base_input` (the base case writes no value, SPEC-0008
+/// R24), each message after the clause `<method> on base_input: ` (R26, R28); a pointer into the
+/// inner result is null, since the analysis does not return that result (catalogue, FM-W007 and
+/// FM-W011). The cells of a table keep their compact errors and report no diagnostics.
+pub(crate) fn report_base_warnings(ex: &mut Explain, inner: &Inner, base: &Diagnostics) {
+    report_warnings(ex, inner, base, &Written::none(), None);
+}
+
+/// The warnings of the evaluation an analysis reports, written by `written` (SPEC-0008 R28):
+/// input pointers located by R24, messages scoped by R26, result pointers under `result`.
+pub(crate) fn report_warnings(
+    ex: &mut Explain,
+    inner: &Inner,
+    reported: &Diagnostics,
+    written: &Written,
+    result: Option<&str>,
+) {
+    let clause = written.clause(inner.id());
+    for w in &reported.warnings {
+        let w = w.nested(&|p| written.locate(p), &clause, result);
         ex.warn(w.code, w.pointer, w.message);
     }
 }

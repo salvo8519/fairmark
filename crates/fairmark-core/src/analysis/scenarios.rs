@@ -275,7 +275,7 @@ pub fn scenarios(input: &ScenariosInput) -> Result<(ScenariosOutput, Explain)> {
         inner.info().version
     ));
     inner.warn_if_preview(&mut ex);
-    report_base_warnings(&mut ex, &base_diagnostics);
+    report_base_warnings(&mut ex, &inner, &base_diagnostics);
     ex.convention("evaluation order: base case, then the scenarios in the order given");
     ex.convention("inputs a scenario does not change keep their base value");
     ex.convention("relative delta is null when the base output is zero");

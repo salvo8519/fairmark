@@ -82,7 +82,7 @@ A1 to A3 fail by design until A6 to A9; ticked when their own done condition hol
   returns it; goal seek builds its pairs per point [R14, R24]
 - [x] A7 Sensitivity, scenarios and tornado pass their pairs; `CompactErrorReport` gains
   `pointer`, `pointers`, `reason` with doc comments [R16, R19, R21, R27]
-- [ ] A8 `Warning::nested`, `NotComputed::nested`, `Check::nested` take the locating function;
+- [x] A8 `Warning::nested`, `NotComputed::nested`, `Check::nested` take the locating function;
   goal seek solved warnings at `/bracket`; clause on warnings and on the FM-W001 fix of #516
   [R28]
 - [ ] A9 `analysis.goal_seek` and `analysis.tornado` version 4; `uv run just generate`
