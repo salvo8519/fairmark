@@ -471,8 +471,18 @@ version 3 except descriptions; `v3.json` and `v3.output.json` are not edited.
   scenario gains `pointer`, `pointers` and `reason` beside `code` and `message`: the first entry
   of the report of the evaluated method, its pointers located the same way (`/rows/values/i`,
   `/columns/values/j`, `/scenarios/k/overrides/m/value`, otherwise under `/base_input`). When
-  a cell has several inner errors, the one recorded is the first in the canonical order of the
-  located pointers. The top-level errors of these two methods come from the base input and the
+  a cell or a scenario has several inner errors, the one recorded is the first in the canonical
+  order of the located pointers (R25, R27), so the recorded error, its code included, can differ
+  from version 3, which recorded the first in the order of the pointers within `base_input`. The
+  order follows the request: entries are ordered by their located pointer, so an error at a
+  field under `/base_input` comes before one at a value the analysis wrote, the overrides of a
+  scenario in the order given, and in a table the column value (`/columns/values/j`) before the
+  row value (`/rows/values/i`); which variable is on the rows and which on the columns decides
+  which error is recorded. For example, `tvm.perpetuity` with `base_input`
+  `{payment: 100, rate: 0.05, growth: 0.01, timing: ordinary}`, rows `/growth` `["-1"]` and
+  columns `/rate` `["-1"]`: both values are refused; version 3 recorded `FM-E001` (the growth),
+  version 4 records `FM-E003` at `/columns/values/0` (the rate). Only the first error is
+  recorded; the others are one direct run of the method away. The top-level errors of these two methods come from the base input and the
   base case, which write no value, so their pointers do not change. The v4 output schemas gain
   the three properties (and the definition of `reason`); the output of version 3 stays as it
   was published.

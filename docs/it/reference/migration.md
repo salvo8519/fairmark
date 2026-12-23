@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: db03d0c8ef98
+source_hash: 05b9bd502099
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -502,8 +502,20 @@ descrizioni; `v3.json` e `v3.output.json` non sono modificati.
   uno scenario in errore acquisisce `pointer`, `pointers` e `reason` accanto a `code` e
   `message`: la prima voce del report del metodo valutato, con i pointer collocati nello stesso
   modo (`/rows/values/i`, `/columns/values/j`, `/scenarios/k/overrides/m/value`, altrimenti sotto
-  `/base_input`). Quando una cella ha più errori interni, quello registrato è il primo
-  nell'ordine canonico dei pointer collocati. Gli errori di primo livello di questi due metodi
+  `/base_input`). Quando una cella o uno scenario ha più errori interni, quello registrato è il
+  primo nell'ordine canonico dei pointer collocati (R25, R27), quindi l'errore registrato, codice
+  compreso, può differire dalla versione 3, che registrava il primo nell'ordine dei pointer
+  interni a `base_input`. L'ordine segue la richiesta: le voci sono ordinate per pointer
+  collocato, quindi un errore su un campo sotto `/base_input` viene prima di uno su un valore
+  scritto dall'analisi, gli input modificati di uno scenario nell'ordine indicato, e in una
+  tabella il valore di colonna (`/columns/values/j`) prima del valore di riga
+  (`/rows/values/i`); quale variabile sta sulle righe e quale sulle colonne decide quale errore è
+  registrato. Per esempio,
+  `tvm.perpetuity` con `base_input` `{payment: 100, rate: 0.05, growth: 0.01, timing: ordinary}`,
+  righe `/growth` `["-1"]` e colonne `/rate` `["-1"]`: entrambi i valori sono rifiutati; la
+  versione 3 registrava `FM-E001` (la crescita), la versione 4 registra `FM-E003` su
+  `/columns/values/0` (il tasso). Solo il primo errore è registrato; gli altri si ottengono con
+  un'esecuzione diretta del metodo. Gli errori di primo livello di questi due metodi
   vengono dall'input di base e dal caso base, che non scrivono valori, quindi i loro pointer non
   cambiano. Gli schemi di output della v4 acquisiscono le tre proprietà (e la definizione di
   `reason`); l'output della versione 3 resta com'è stato pubblicato.
