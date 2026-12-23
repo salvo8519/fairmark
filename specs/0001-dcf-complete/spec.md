@@ -1121,10 +1121,10 @@ Decided by the maintainer on 2026-12-23: every question as recommended.
 
 Status: **Approved by the maintainer on 2026-12-23** (issue #539, roadmap task in the M2 epic
 "Free cash flows"). The text above stays Approved. This amendment records the maintainer
-decisions 27 to 30 and the defects found by the promotion review and the promotion audit of
+decisions 27 to 32 and the defects found by the promotion review and the promotion audit of
 `dcf.fcff` version 5, `dcf.fcfe` version 3 and `dcf.free_cash_flows` version 3 (commit
 c17b4d2), so that the three methods can be promoted from preview to available with stable
-contracts. It adds R37 to R52 and AC26 to AC45 and amends R3, R9, R11, R12, R19, R25, R29 and
+contracts. It adds R37 to R54 and AC26 to AC49 and amends R3, R9, R11, R12, R19, R25, R29 and
 AC13 where stated. Tier: numerical change (the three versions move: `dcf.fcff` 5 → 6,
 `dcf.fcfe` 3 → 4, `dcf.free_cash_flows` 3 → 4). Commit scope: `dcf`.
 
@@ -1164,6 +1164,16 @@ arithmetic allows, and code duplicated between the two bases.
   (`/terminal_wacc`, `/terminal_cost_of_equity`) when the terminal value uses one (R42). The
   approved golden change is `tests/golden/dcf.fcfe/error-no-cost-of-equity.yaml` (commit
   a4d29d7).
+
+- [x] **Decision 31 (ADR 0014 G3, test 4). No warning for an absent list.** A bridge list not
+  given is reported in `meta.defaults_applied` and raises no warning: an empty list adds and
+  subtracts nothing (R47). The deviation is declared under "Interfaces (changes)". The same
+  decision sets two defects of G3 to fix in this amendment: `other_adjustments` not given is a
+  reported default like the bridge lists (R53), and the `other_items` of the net financial
+  position never read "Default: none" (R54).
+- [x] **Decision 32. Limits of the interest tax shield stated.** The methodology pages and the
+  limits of this spec say that the shield models neither the Italian limit on the deduction of
+  net interest expense (article 96 TUIR) nor tax loss carry-forwards.
 
 ### Requirements (EARS)
 - **R37** (Decision 27; amends R3 and the output of amendment 14) — WHEN the financing lines are
@@ -1278,6 +1288,29 @@ arithmetic allows, and code duplicated between the two bases.
   fields stay in the schema of `dcf.fcff` (maintainer, 2026-12-23: public surface is not
   removed), so that the refusal names the fix.
 
+- **R53** (R2, R4; ADR 0014 G3; Decision 31) — `other_adjustments` of the build-up lines SHALL be
+  optional with the documented default `[]` (no adjustment), declared in the schema `default`
+  keyword and, when the list is absent, filled in and listed in `meta.defaults_applied`
+  (`pointer` the list: `/periods/{i}/other_adjustments` in `dcf.free_cash_flows`,
+  `/stages/{s}/lines/{i}/other_adjustments` in `dcf.fcff` and `dcf.fcfe`; `value` `[]`; reason
+  "not given: no adjustment, the sum of the adjustments is 0") and in `explain.conventions`, in
+  input order, with no warning (Decision 31). A list given, even `[]`, SHALL produce no entry;
+  `meta.input_hash` and every value SHALL be those of `[]`.
+- **R54** (R23; SPEC-0007 R6, R13; ADR 0014 G3; Decision 31) — The `other_items` of the net
+  financial position (the SPEC-0007 type read by `dcf.fcff` and by a reclassified year of
+  `statements.reorganise`) SHALL be optional with the documented default `[]` (none), declared in
+  the schema `default` keyword and described as such, never "Default: none". WHEN a net
+  financial position is given without `other_items`, the method that reads it SHALL list the
+  default in `meta.defaults_applied` (`pointer` the list: `/net_financial_position/other_items`
+  in `dcf.fcff`, `/years/{i}/reclassified/balance_sheet/net_financial_position/position/other_items`
+  in `statements.reorganise`; `value` `[]`; the reason of SPEC-0007 R13, "no other items of the
+  net financial position given: none, the net financial position is gross debt less cash") and
+  in `explain.conventions`, with no warning (Decision 31). A list given, even `[]`, SHALL
+  produce no entry; `meta.input_hash` and every value SHALL be those of `[]`. `dcf.fcfe` refuses
+  a net financial position (R43), so it lists no such default. The `ratios.*` methods read their
+  own type (`NfpComposition`) and keep `FM-W013` (SPEC-0007 R13): no `ratios.*` schema or result
+  changes.
+
 ### Conventions and parameters (changes)
 | Convention | Options | Default | Source |
 | --- | --- | --- | --- |
@@ -1286,6 +1319,8 @@ arithmetic allows, and code duplicated between the two bases.
 | Implied growth of the last given period | step F_N / F_(N−1) − 1, or a convention that it is not defined | fixed (Decision 29) | R11 |
 | Terminal rate | used, required and reported only when the terminal value uses it | fixed (R42) | R12, Decision 16 |
 | Bridge lists not given | `[]`, listed in `meta.defaults_applied` | `[]` (R47) | ADR 0014 G3 |
+| `other_adjustments` not given | `[]`, listed in `meta.defaults_applied` | `[]` (R53) | ADR 0014 G3 |
+| `other_items` of the net financial position not given | `[]`, listed in `meta.defaults_applied` | `[]` (R54) | SPEC-0007 R13; ADR 0014 G3 |
 
 ### Computability, defaults and checks (changes)
 | Output | Inputs it needs | When an input is missing | Checks it takes part in |
@@ -1295,6 +1330,8 @@ arithmetic allows, and code duplicated between the two bases.
 | `terminal_value_weight` | a non-zero denominator | `null`, `not_computed` `not_defined` (R46) | none |
 | `terminal.rate` | a terminal technique or a shift that uses it | `null`, `not_computed` `not_applicable` (R42, R46) | none |
 | Bridge totals | the bridge lists | default `[]`, reported (R47) | none |
+| FCFF of a period | the lines of the period | `other_adjustments` absent: default `[]`, reported (R53) | none |
+| Net financial position of the bridge | gross debt, cash | `other_items` absent: default `[]`, reported (R54) | none |
 
 ### Acceptance criteria (continued)
 Expected values come from the rules above applied by hand to the inputs, checked against the
@@ -1366,12 +1403,29 @@ which share no code with the engine.
   `dcf.free_cash_flows` 4; `schemas/<method>/history.json` lists the earlier versions unchanged;
   `docs/en/reference/migration.md` gives the migration of each version.
 - **AC43** (every golden case) — Every golden case of `dcf.*` and `analysis.*` passes; besides the
-  seven files approved in commit a4d29d7 no golden file changes.
+  seven files approved in commit a4d29d7 and the two descriptions approved in commit 2a2e92e
+  no golden file changes.
 - **AC44** (R1) — The seeded random comparison of `python/tests/test_reference_dcf.py`,
   `test_reference_dcf_fcfe.py` and the build-up tests against the references passes.
 - **AC45** (evidence) — `specs/method-evidence.yaml` lists `dcf.fcff`, `dcf.fcfe` and
   `dcf.free_cash_flows` under `"0001"` with the task ids of the promotion audit and review;
   `scripts/method_status.py` finds every task id once in `tasks.md`.
+- **AC46** (R53) — Unit test: a build-up of two periods without `other_adjustments` lists
+  `/periods/0/other_adjustments` and `/periods/1/other_adjustments`, each with value `[]`, and
+  no warning; FCFF 70 and 85 (hand computation: 100 − 25 + 10 − 12 − 3 and
+  120 − 30 + 10 − 12 − 3); the same input with `[]` in every period lists none and has the same
+  value and `meta.input_hash`; a `dcf.fcff` stage of lines lists its defaults in line order.
+- **AC47** (R53) — Schema test: `other_adjustments` has the `default` `[]` and a description that
+  names `meta.defaults_applied`, in the three schemas that carry the lines.
+- **AC48** (R54) — Unit test: `dcf.fcff` with a net financial position of gross debt 50 and cash
+  20 and no `other_items` lists `/net_financial_position/other_items` (value `[]`, the reason of
+  SPEC-0007 R13) before the bridge lists, with no `FM-W012` and no `FM-W013`, and subtracts 30;
+  `[]` given lists none, with the same value and hash; a reclassified year of
+  `statements.reorganise` likewise at its pointer.
+- **AC49** (R54) — Schema test: in the input schemas of `dcf.fcff`, `dcf.fcfe` and
+  `statements.reorganise` and the output schema of `statements.reorganise`, `other_items` has the
+  `default` `[]` and a description that names `meta.defaults_applied` and does not contain
+  "Default: none".
 
 ### Golden cases on `main`
 Changed, approved by the maintainer on 2026-12-23 and made by the orchestrator in commit
@@ -1379,9 +1433,12 @@ a4d29d7: `dcf.free_cash_flows/negative-ebit-zero.yaml`, `shield-negative-ebit-ze
 `shield-zero-interest-zero.yaml`, `negative-ebit-zero-net-income-route.yaml` and
 `warning-shield-limited-zero.yaml` (Decision 27, one value each: the rate given in place of 0);
 `dcf.fcfe/error-no-cost-of-equity.yaml` (Decision 30, `FM-E001` → `FM-E027`);
-`dcf.fcff/entry-price-irr-two-rates.yaml` (R46, `not_computed` 6 → 11). No other golden file
+`dcf.fcff/entry-price-irr-two-rates.yaml` (R46, `not_computed` 6 → 11). The descriptions (line
+2) of `dcf.fcff/net-financial-position-default-minimal.yaml` and
+`net-financial-position-default-explicit.yaml`, approved by the maintainer on 2026-12-23 and
+made in commit 2a2e92e (R47: the bridge lists are now listed too). No other golden file
 changes. Every other value, error code and count of `tests/golden/` is unchanged; results gain
-only diagnostics (R38 to R40, R46), defaults (R47) and steps (R40).
+only diagnostics (R38 to R40, R46), defaults (R47, R53, R54) and steps (R40).
 
 ### Interfaces (changes)
 - Method versions: `dcf.fcff` 5 → 6, `dcf.fcfe` 3 → 4, `dcf.free_cash_flows` 3 → 4: an output
@@ -1401,6 +1458,20 @@ only diagnostics (R38 to R40, R46), defaults (R47) and steps (R40).
   deferred, Decision 11), so a key would be the period number, which the position already is;
   every list is checked against the horizon (`FM-E025`, R7, R12, R16), so a misaligned list is
   refused, never read by guesswork. A dated time axis, when added, keys the periods by date.
+- **Declared deviation from ADR 0014 G3, test 4 (Decision 31).** G3 asks for a warning when a
+  default determines a headline result. The defaults `[]` of the bridge lists (R47), of
+  `other_adjustments` (R53) and of the `other_items` of the net financial position (R54) raise
+  none: an empty list adds and subtracts nothing, so the result is the value of the inputs
+  given, and the default is reported in `meta.defaults_applied` and in `explain.conventions`.
+  The default of zero of a net financial position not given keeps its warning `FM-W012`
+  (Decision 25): there the absence changes the reading of the equity value. The `ratios.*`
+  methods keep `FM-W013` for their own type (SPEC-0007 R13), unchanged.
+- **Known limit of the interest tax shield (Decision 32).** The interest tax shield is t × I_t,
+  limited only to the taxable income of the period under the `zero` treatment (Decision 22). It
+  does not model the Italian limit of article 96 TUIR (net interest expense deductible up to
+  30 percent of the gross operating result, ROL, with carry-forwards of the excess interest and
+  of the unused capacity), nor tax loss carry-forwards; the analyst supplies interest expense,
+  taxes and rates consistent with them.
 - Out of scope: the examples of ADR 0014 G1 in the input schemas (issue #540).
 
 ### Sources (amendment)

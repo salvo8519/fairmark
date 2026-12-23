@@ -372,7 +372,7 @@ ticked when their own done condition holds and `just lint` and `just check-gener
 
 ## Issue #539 — Ready for promotion: findings of the promotion review and audit
 
-Status: Approved on 2026-12-23 with the amendment (R37 to R52, Decisions 27 to 30). Tier:
+Status: Approved on 2026-12-23 with the amendment (R37 to R54, Decisions 27 to 32). Tier:
 numerical change (`dcf.fcff` 6, `dcf.fcfe` 4, `dcf.free_cash_flows` 4); `code-reviewer` and
 `numerical-auditor` before merge. Test first across tasks: J1 and J2 fail by design until J3 to
 J8; ticked when their own done condition holds and `just lint` and `just check-generated` pass.
@@ -412,6 +412,16 @@ J8; ticked when their own done condition holds and `just lint` and `just check-g
   [AC33, AC41, AC42]
 - [x] J11 `specs/method-evidence.yaml`: entry `"0001"` with the three methods, T26 and T27
   [AC45]
+
+### Maintainer decisions of 2026-12-23 (Decisions 31 and 32)
+- [ ] J13 Tests first: `dcf_promotion.rs` tests of R53 and R54, the description check of AC39
+  extended to the net financial position [AC46 to AC49]
+- [ ] J14 `other_adjustments` and the `other_items` of the net financial position as reported
+  defaults `[]` in `dcf.free_cash_flows`, `dcf.fcff`, `dcf.fcfe` (lines) and
+  `statements.reorganise`; `uv run just generate` [R53, R54]
+- [ ] J15 The declared deviation from ADR 0014 G3 test 4 and the limit of the interest tax
+  shield (article 96 TUIR, tax loss carry-forwards) in this spec, the methodology pages and the
+  Italian edition [Decisions 31, 32]
 
 ### Verification
 - [x] J12 Every golden case and the seeded random comparisons with the references pass;
