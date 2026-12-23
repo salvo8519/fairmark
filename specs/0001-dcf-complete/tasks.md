@@ -353,5 +353,5 @@ ticked when their own done condition holds and `just lint` and `just check-gener
 - [x] H8 `/translate` for the Italian edition; `uv run just docs`
 
 ### Verification
-- [ ] H9 `uv run just check`; every golden case unchanged; `code-reviewer` pass; every AC of
+- [x] H9 `uv run just check`; every golden case unchanged; `code-reviewer` pass; every AC of
   the amendment ticked
