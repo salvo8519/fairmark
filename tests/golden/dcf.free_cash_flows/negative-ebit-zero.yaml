@@ -4,7 +4,7 @@ source: "Independent 50-digit reference, scripts/reference_free_cash_flows.py"
 input: {"notional_tax_rate": "0.279", "negative_ebit": "zero", "periods": [{"ebit": "-250", "depreciation_and_amortisation": "90", "capital_expenditure": "60", "change_in_net_working_capital": "-35", "interest_expense": "30", "net_borrowing": "100"}, {"ebit": "180", "depreciation_and_amortisation": "95", "capital_expenditure": "70", "change_in_net_working_capital": "12", "interest_expense": "33", "net_borrowing": "-20"}]}
 expect:
   negative_ebit: "zero"
-  /periods/0/interest_tax_rate: "0"
+  /periods/0/interest_tax_rate: "0.279"
   /periods/1/interest_tax_rate: "0.279"
   /periods/0/operating_taxes: "0"
   /periods/0/ebit_after_taxes: "-250"

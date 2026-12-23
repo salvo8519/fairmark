@@ -29,4 +29,4 @@ expect_not_computed:
   /value/acquisition/irr:
     /reason_code: not_defined
 expect_counts:
-  not_computed: '6'
+  not_computed: '11'

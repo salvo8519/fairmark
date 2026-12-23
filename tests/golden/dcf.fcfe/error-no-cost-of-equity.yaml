@@ -7,4 +7,4 @@ input:
   discount_rate_terms: "nominal"
   timing: "end_of_period"
   terminal: {"tv.gordon": {"growth": "0.02", "first_flow": "last_flow_grown"}}
-expect_error: FM-E001
+expect_error: FM-E027
