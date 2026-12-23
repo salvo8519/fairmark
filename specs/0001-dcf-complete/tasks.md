@@ -316,3 +316,36 @@ Decision 25 (maintainer, 2026-11-09). Additive to `dcf.fcff` version 3: no numbe
 
 ### Verification
 - [x] G5 Every golden case unchanged; schema snapshots additive against main
+
+## Issue #216 — Warning when the interest tax shield is limited
+
+Status: Approved on 2026-12-23 with the amendment (R32 to R35). Tier:
+substantial (the envelope gains a warning code; no number, schema of a method or version
+changes); one `code-reviewer` pass. Test first across tasks: H1 to H3 fail by design until H5;
+ticked when their own done condition holds and `just lint` and `just check-generated` pass.
+
+### Tests (write first, they must fail)
+- [ ] H1 [P] Golden cases `dcf.free_cash_flows/warning-shield-limited-zero.yaml` and
+  `dcf.fcfe/warning-shield-limited-zero.yaml`, with their source lines (`test-engineer`)
+  [R32, R34; AC17, AC18]
+- [ ] H2 [P] Unit tests: no warning in the cases of AC19; conventions of AC21; the analysis
+  case of AC22 [R32, R33]
+- [ ] H3 [P] Regression test: `value` and `meta.input_hash` of every golden case of
+  `dcf.free_cash_flows`, `dcf.fcfe`, `dcf.fcff` and `analysis.*` equal to `main` [AC20]
+
+### Implementation
+- [ ] H4 `FM-W020` declared in `diagnostics.rs` and `codes.rs`; `uv run just generate`
+  (`schemas/codes/v2.json`, catalogue table of `warnings.md`) [R35; AC23]
+- [ ] H5 `build_up` emits `FM-W020` per period and drops the two per-period conventions; the
+  `dcf.fcfe` engine carries the warnings of each stage once [R32, R33, R34]
+
+### Adapters and docs
+- [ ] H6 [P] `docs/en/methods/dcf-fcfe.md` (new section), `dcf-free-cash-flows.md`,
+  `dcf-fcff.md`, `docs/en/reference/warnings.md` pointer row (`docs-writer`) [AC24]
+- [ ] H7 [P] Release note `changes/216.improvement.md` and `changes/it/216.improvement.md`;
+  roadmap task #216 gains `spec: "0001"` (proposed with `/roadmap-update`)
+- [ ] H8 `/translate` for the Italian edition; `uv run just docs`
+
+### Verification
+- [ ] H9 `uv run just check`; every golden case unchanged; `code-reviewer` pass; every AC of
+  the amendment ticked
