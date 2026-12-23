@@ -17,10 +17,15 @@
 use std::collections::BTreeMap;
 
 use super::balance_sheet::{Component, Outputs};
-use super::input::{EsmaPlacement, Maturity, NetFinancialPositionView, ReorganiseInput};
+use super::input::{
+    AdjustmentKind, EsmaPlacement, Maturity, NetFinancialPositionView, ReorganiseInput,
+};
 use super::partial::{reconcile, total, Partial, Sign};
 use super::validate;
-use super::{EsmaReconciliation, EsmaReconciliationLine, EsmaView, NotSeparable};
+use super::{
+    EsmaLineLetter, EsmaReconciliation, EsmaReconciliationLine, EsmaSumField, EsmaView,
+    NotSeparable,
+};
 use crate::error::Result;
 use crate::explain::Explain;
 
@@ -94,6 +99,17 @@ impl Item {
             Self::DerivativeLiabilities => "derivative_liabilities",
             Self::AccruedInterest => "accrued_interest",
             Self::TaxInstalments => "tax_instalments",
+        }
+    }
+
+    /// The adjustment kind whose entries hold the item; `None` for the items of the balance
+    /// sheet (shareholder loans, derivative liabilities).
+    fn kind(self) -> Option<AdjustmentKind> {
+        match self {
+            Self::IntercompanyFinancing => Some(AdjustmentKind::IntercompanyFinancing),
+            Self::AccruedInterest => Some(AdjustmentKind::AccruedInterest),
+            Self::TaxInstalments => Some(AdjustmentKind::TaxInstalments),
+            Self::ShareholderLoans | Self::DerivativeLiabilities => None,
         }
     }
 
@@ -265,14 +281,14 @@ const PLACEMENTS: &str = "ESMA placements (Appendix D; ESMA32-382-1138, Guidelin
 /// Lines E and F, I and J: reported as their sums (R30, Open question 5).
 const NOT_SEPARABLE: [NotSeparable; 2] = [
     NotSeparable {
-        esma_lines: ["E", "F"],
-        reported_in: "current_financial_indebtedness",
+        esma_lines: [EsmaLineLetter::E, EsmaLineLetter::F],
+        reported_in: EsmaSumField::CurrentFinancialIndebtedness,
         reason: "the statutory payables D.4 and D.5 do not separate the current portion of \
                  non-current debt (F) from current financial debt (E)",
     },
     NotSeparable {
-        esma_lines: ["I", "J"],
-        reported_in: "non_current_financial_debt_and_debt_instruments",
+        esma_lines: [EsmaLineLetter::I, EsmaLineLetter::J],
+        reported_in: EsmaSumField::NonCurrentFinancialDebtAndDebtInstruments,
         reason: "bonds (D.1, D.2) are within financial_debt with bank and other loans (D.4, \
                  D.5): debt instruments (J) are not separable from non-current financial debt (I)",
     },
@@ -369,7 +385,7 @@ pub(crate) fn statutory(
     }
     let of = |line: Line| f.components.iter().filter(move |c| c.esma == line);
     let named = |c: &Component, what: &str| format!("{}{what} `{}`", c.label, c.source);
-    let entry_not_zero = |kind: &str| {
+    let entry_not_zero = |kind: AdjustmentKind| {
         input
             .adjustments_of(i)
             .any(|(_, a)| a.kind() == kind && a.amount().is_some_and(|v| !v.is_zero()))
@@ -388,7 +404,7 @@ pub(crate) fn statutory(
                 Item::ShareholderLoans | Item::DerivativeLiabilities => pieces
                     .iter()
                     .any(|p| p.amount.value().is_some_and(|v| !v.is_zero())),
-                _ => entry_not_zero(item.key()),
+                _ => item.kind().is_some_and(entry_not_zero),
             };
             let waiting: Vec<(String, Partial)> = if needs {
                 permits.insert(item.pointer(), item.permitted(input));
@@ -477,11 +493,17 @@ pub(crate) fn statutory(
     }
     let a = step(ex, Field::A, &terms)?;
     let b = Partial::ZERO;
-    ex.step(
-        format!("ESMA line B, cash_equivalents ({year})"),
-        "zero: the statutory layout presents cash equivalents within C.IV and C.III",
-        rust_decimal::Decimal::ZERO,
-    );
+    // R52: a year without a balance sheet has no line B to state, though D reads it as zero.
+    let b_line = if f.balance_sheet.1 {
+        ex.step(
+            format!("ESMA line B, cash_equivalents ({year})"),
+            "zero: the statutory layout presents cash equivalents within C.IV and C.III",
+            rust_decimal::Decimal::ZERO,
+        );
+        b.clone()
+    } else {
+        Partial::lacking(f.balance_sheet.0.clone())
+    };
     let terms: Terms = of(Line::OtherCurrentFinancialAssets)
         .map(|c| Ok((Plus, named(c, ""), c.amount.negated()?)))
         .collect::<Result<_>>()?;
@@ -572,7 +594,7 @@ pub(crate) fn statutory(
         terms.push((Minus, "D".into(), d.clone()));
         step(ex, Field::M, &terms)?
     };
-    let values = [a, b, c, d, g_line, h, ij_line, k_line, l, m.clone()];
+    let values = [a, b_line, c, d, g_line, h, ij_line, k_line, l, m.clone()];
     let lines = Field::ALL.into_iter().zip(values).collect();
     let reconciliation = reconciliation(year, f, functional, &m, recon, ex)?;
     Ok(Some(Lines {

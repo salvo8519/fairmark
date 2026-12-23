@@ -1,0 +1,32 @@
+method: statements.reorganise
+description: 'AC49, R52 (decision L2, audit M3): a statutory year that gives a balance sheet and no income
+  statement, with financial fixed assets treated non_operating: every output of the income statement is
+  null, and income_from_operating_investments, zero before amendment L, is listed with the pointer of the
+  income statement'
+source: 'By hand from R52 of specs/0005-statements-reclassification/spec.md (amendment L): the year gives
+  no income statement, so no layer of it has a value; income_from_operating_investments, which version 4
+  before amendment L gave as zero because B.III is not operating, is not computed, with /years/0/statutory/income_statement
+  to give. Operating fixed assets 120000 + 900000 = 1020000, B.III 150000 non-operating (Appendix B.1).'
+input:
+  years:
+  - label: '2024'
+    date: '2024-12-31'
+    statutory:
+      balance_sheet:
+        intangible_assets: '120000'
+        tangible_assets: '900000'
+        financial_fixed_assets: '150000'
+  treatments:
+    financial_fixed_assets: non_operating
+expect:
+  /years/0/balance_sheet/operating/operating_fixed_assets: '1020000'
+  /years/0/balance_sheet/non_operating_assets_total: '150000'
+  /years/0/income_statement/income_from_operating_investments: 'null'
+  /years/0/income_statement/operating_profit: 'null'
+  /years/0/income_statement/non_recurring_result: 'null'
+tolerance: '0'
+expect_not_computed:
+  /value/years/0/income_statement/income_from_operating_investments:
+    /reason_code: missing_input
+    /missing_any_of#count: '1'
+    /missing_any_of/0/0: /years/0/statutory/income_statement

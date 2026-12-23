@@ -1,0 +1,45 @@
+method: statements.reorganise
+description: 'AC49, R52 (decision L2, audit M3, review S12): a statutory year that gives an income statement
+  and no balance sheet, with financial fixed assets treated operating, shareholder loans treated as financial
+  debt and the ESMA view requested: non-operating assets, quasi-equity items, debt-like items and line B of
+  the ESMA view are null, listed with the pointer of the balance sheet; income from operating investments
+  stays zero (D2-IS)'
+source: 'By hand from R52 of specs/0005-statements-reclassification/spec.md (amendment L): the year gives
+  no balance sheet, so no list or total of the balance sheet has a value, and each that was zero is listed
+  with /years/0/statutory/balance_sheet to give. income_from_operating_investments: B.III is treated operating
+  but not given, so there is no operating investment and C15 stays in the investing result (D2-IS): 0.'
+input:
+  years:
+  - label: '2024'
+    date: '2024-12-31'
+    statutory:
+      income_statement:
+        income_from_equity_investments: '12000'
+  treatments:
+    financial_fixed_assets: operating
+    shareholder_loans: financial_debt
+  net_financial_position_views:
+  - esma
+expect:
+  /years/0/balance_sheet/non_operating_assets: 'null'
+  /years/0/balance_sheet/non_operating_assets_total: 'null'
+  /years/0/balance_sheet/sources/quasi_equity_items: 'null'
+  /years/0/balance_sheet/sources/quasi_equity_items_total: 'null'
+  /years/0/balance_sheet/sources/debt_like_items: 'null'
+  /years/0/balance_sheet/sources/debt_like_items_total: 'null'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/cash_equivalents: 'null'
+  /years/0/income_statement/income_from_operating_investments: '0'
+tolerance: '0'
+expect_not_computed:
+  /value/years/0/balance_sheet/non_operating_assets_total:
+    /reason_code: missing_input
+    /missing_any_of/0/0: /years/0/statutory/balance_sheet
+  /value/years/0/balance_sheet/sources/quasi_equity_items_total:
+    /reason_code: missing_input
+    /missing_any_of/0/0: /years/0/statutory/balance_sheet
+  /value/years/0/balance_sheet/sources/debt_like_items_total:
+    /reason_code: missing_input
+    /missing_any_of/0/0: /years/0/statutory/balance_sheet
+  /value/years/0/balance_sheet/sources/net_financial_position/esma_view/cash_equivalents:
+    /reason_code: missing_input
+    /missing_any_of/0/0: /years/0/statutory/balance_sheet

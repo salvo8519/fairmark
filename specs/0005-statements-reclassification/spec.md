@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Implementing — approved 2026-11-08, revision 5 (best-effort input, optional dates, reclassified input form, IFRS 18 subtotals); maintainer decisions 1 to 18 recorded below. Amendment H of 2026-12-19 (H1 to H3, R25 to R36, AC15 to AC26; issues #245, #251, #267): approved by the maintainer on 2026-12-19, implementing since 2026-12-19 (draft pull request #497); open points 6 and 9 left to the implementation phase. Amendment I of 2026-12-21 (R23 rewritten, R37 to R42, AC6 and AC14 amended, AC27 to AC34; issue #36; opens version 4): Approved 2026-12-21 by the maintainer (decisions in chat): decisions I1 to I4 and Open questions 12 to 15, all decided the same day. Amendment J of 2026-12-22 (R43 to R47, AC36 to AC41; issue #503; version 4, R42 items 1 to 4, 6 and 7 and AC32 amended by AC41): Approved 2026-12-22 by the maintainer (decisions in chat): Open questions 16 to 20 decided as recommended, and the two golden files of R47 item 7 authorised by name the same day, subject to the reference script confirming the figures; implementing since 2026-12-22 in pull request #525, ready for review. Amendment K of 2026-12-22 (R48 to R50, AC42 to AC47; issue #503; version 4): new scope approved by the maintainer in chat on 2026-12-22 for the same pull request; R48 items 2 and 3 and R50 item 3 confirmed, and Open question 21 decided (the trade parts), by the maintainer the same day |
+| Status | Implementing — approved 2026-11-08, revision 5 (best-effort input, optional dates, reclassified input form, IFRS 18 subtotals); maintainer decisions 1 to 18 recorded below. Amendment H of 2026-12-19 (H1 to H3, R25 to R36, AC15 to AC26; issues #245, #251, #267): approved by the maintainer on 2026-12-19, implementing since 2026-12-19 (draft pull request #497); open points 6 and 9 left to the implementation phase. Amendment I of 2026-12-21 (R23 rewritten, R37 to R42, AC6 and AC14 amended, AC27 to AC34; issue #36; opens version 4): Approved 2026-12-21 by the maintainer (decisions in chat): decisions I1 to I4 and Open questions 12 to 15, all decided the same day. Amendment J of 2026-12-22 (R43 to R47, AC36 to AC41; issue #503; version 4, R42 items 1 to 4, 6 and 7 and AC32 amended by AC41): Approved 2026-12-22 by the maintainer (decisions in chat): Open questions 16 to 20 decided as recommended, and the two golden files of R47 item 7 authorised by name the same day, subject to the reference script confirming the figures; implementing since 2026-12-22 in pull request #525, ready for review. Amendment K of 2026-12-22 (R48 to R50, AC42 to AC47; issue #503; version 4): new scope approved by the maintainer in chat on 2026-12-22 for the same pull request; R48 items 2 and 3 and R50 item 3 confirmed, and Open question 21 decided (the trade parts), by the maintainer the same day. Amendment L of 2026-12-23 (R51 to R62, AC48 to AC57; issue #543; version 4 in place): Approved by the maintainer on 2026-12-23 (decisions L1 to L5; Open questions 9 and 10 closed); implementing since 2026-12-23 in pull request #545. No question of this spec is open |
 | Milestone | M2 (release 0.1.0); epic #34; issues #35 and #36; amendment H: issues #245, #251 and #267; amendment I: issue #36 (version 4 shared with issue #503); amendment J: issue #503 (roadmap task #503, epic #34) |
 | Owner | @salvo8519 |
 | Formula basis | The corporate-finance reorganisation of the financial statements into operating, investing and financing items (Koller, Goedhart, Wessels, *Valuation*, "Reorganizing the financial statements"; CFA Institute curriculum), with the subtotals of IFRS 18 (operating profit; profit before financing and income taxes) and of Italian credit analysis (MOL, reddito operativo, EBIT; OIC 12; art. 2427 n. 13; Banca d'Italia; EBA/GL/2020/06), applied to the aggregates of the statutory layouts (art. 2424, 2425, abridged art. 2435-bis) or to totals already reclassified; net financial position in the SPEC-0007 structure with ESMA32-382-1138 as reference; verified against an exact decimal reference script, published worked examples and practitioner cases (Decision 16). Amendment H: the ESMA table of net financial indebtedness (ESMA32-382-1138, guideline 39, lines A to M; Consob, Richiamo di attenzione n. 5/21) and the lines D and C17-bis of art. 2424 and 2425, checked against the same reference script extended before the code and the worked figures of AC15 to AC21; a filed ESMA table from a published prospectus or annual report, to be named by the maintainer, as the published example. Amendment J: no new formula; the parts of a zero amount follow from R3 and R7, checked against the reference script extended first and the CNDCEC lines of the synthetic case of AC14 |
@@ -455,8 +455,10 @@ IRAP (SPEC-0003); ratios and margins (SPEC-0007).
 ## Requirements (EARS)
 
 ### Input
-- **R1** — THE ENGINE SHALL provide the method `statements.reorganise` version 1, status preview
-  (ADR 0012), taking either input form and returning one output structure (Decision 1).
+- **R1** — THE ENGINE SHALL provide the method `statements.reorganise`, status preview
+  (ADR 0012), taking either input form and returning one output structure (Decision 1). Version 1
+  was its first version; the current version is 4 (amendments I to L), and each version keeps
+  its snapshots under `schemas/statements.reorganise/`.
 - **R2** — THE ENGINE SHALL take a list `years` of one or more entries, oldest first, each with an
   optional `label` (for example "2024"), an optional `date` (ISO 8601 balance sheet date;
   `FM-E009` when invalid) and exactly one form, `statutory` or `reclassified` (`FM-E001` when
@@ -520,7 +522,13 @@ IRAP (SPEC-0003); ratios and margins (SPEC-0007).
   label, a reason (not blank) and `amounts`, a list with one entry per year in the order of
   `years` (null where it does not apply, reported). A list of another length, a blank reason or
   a source not permitted for the kind SHALL be `FM-E001`; an amount larger than what remains in
-  its source SHALL be `FM-E026`.
+  its source SHALL be `FM-E026`. (Version 3 replaced `amounts` by one flat entry per adjustment
+  and year, keyed by the year's `date`, with `amount`: SPEC-0014 R22 to R24.) WHEN the source of
+  an adjustment is not given for a year, or what remains of it is not computed, the adjustment
+  SHALL NOT be applied to that year: the outputs its destination reaches SHALL be not computed
+  (R6) with the pointer of the source in `missing_any_of`, and a convention SHALL name the
+  adjustment and its source; the amount is never taken as zero and the check above is not made
+  (R56, amendment L).
 - **R11** — THE ENGINE SHALL report in `explain` one step per aggregate (reference, pointer,
   amount, destination, origin `mapping` or `analyst`), one step per adjustment and year (kind,
   label, amount, reason, source, target), and every total with its components substituted.
@@ -704,7 +712,8 @@ stated by `amounts_unit` and never scaled.
   exceeds what remains in its source", one condition, one code), naming
   `/adjustments/<k>/amount` and `/years/<i>/statutory/income_statement/exchange_gains_and_losses`,
   both amounts and the fix ("give the part with the sign of C17-bis, at most its size"). WHEN
-  C17-bis is not given, the existing rule of R10 for a missing source applies unchanged. A
+  C17-bis is not given, the rule of R10 for a missing source applies unchanged (as completed by
+  R56); C17-bis derived from its parts counts as given (R53). A
   negative `amount` on any other aggregate, and on any other kind, SHALL stay `FM-E001` `sign`.
   The arithmetic is unchanged: core C17-bis = C17-bis − amount, and the amount enters
   `non_recurring_result` with its sign as income (a loss lowers it); `profit_before_tax` and
@@ -1150,7 +1159,8 @@ same node is absent.
 - **R46** — Explain. For each year and each node of R43 to which the rule applies, THE ENGINE
   SHALL state one convention, in the order of the table of R43:
   "year <year>: <what> is given as zero without its part beyond one year: its parts within and
-  beyond one year are zero (R43)", where <year> is named as in R41 and <what> is, by item:
+  beyond one year are zero (R43)", with "are", "their" for a plural <what> (R60 item 2), where
+  <year> is named as in R41 and <what> is, by item:
   "financial debt (D.1, D.2, D.4, D.5)", "shareholder loans (D.3)", "shareholder loans part
   '<label>'", "receivables (C.II)", "payables (D)", "provisions (B)", "employee severance
   indemnity (C)", "prepayments and accrued income (assets D)", "accruals and deferred income
@@ -1294,8 +1304,9 @@ year (neither the object nor the one decimal of R24).
   2. For each year and each part to which R48 applies, THE ENGINE SHALL state one convention, in
      the place of items 1 and 2 of the table of R43 (a node is given or taken as zero by R48,
      never both): "year <year>: <what> is not given and payables (D) are given as zero: its
-     amount and its parts within and beyond one year are zero (R48)", where <what> is
-     "financial debt (D.1, D.2, D.4, D.5)" or "shareholder loans (D.3)". The convention of the
+     amount and its parts within and beyond one year are zero (R48)", with "are", "their" for
+     shareholder loans (R60 item 2), where <what> is "financial debt (D.1, D.2, D.4, D.5)" or
+     "shareholder loans (D.3)". The convention of the
      loans is stated whatever their treatment, since the remainder of payables D reads their
      amount. The convention of R46 is not stated for a part taken as zero by R48. For a trade
      part (item 5), one convention just after that of item 4 (C.II) or 5 (D) of the table of
@@ -1318,6 +1329,166 @@ year (neither the object nor the one decimal of R24).
   6. The migration section "`statements.reorganise` version 4" and the release note
      `changes/503.numerical.md` (and their Italian editions) name the rule.
 
+### Amendment L of 2026-12-23 — promotion review and audit (#543)
+Approved by the maintainer on 2026-12-23, issue #543: decisions L1 to L5 below, and the findings
+of the promotion review and of the promotion numerical audit of version 4, fixed in the same pull
+request. Written against version 4 as on `main` (amendments I to K merged, version 4
+`unreleased` in `schemas/statements.reorganise/history.json`), so version 4 changes in place
+(R47 items 1 to 3 apply unchanged). Pointers as in amendment J.
+
+Decisions of the maintainer of 2026-12-23:
+- **L1** (D1) — An absent item and a zero given are different. The items that the schema of
+  version 4 publishes with `"default": "0"` lose the keyword; an absent item is taken as zero
+  and reported in the conventions, as in amendments J and K; a zero given is a datum that
+  enters the checks. The decision names the five fields `subscribed_capital_unpaid`,
+  `receivables.subscribed_capital_unpaid`, `receivables.prepayments_and_accrued_income`,
+  `provisions.of_which_derivative_liabilities` and `payables.accruals_and_deferred_income`; the
+  schema publishes the keyword on two more, `prepayments_and_accrued_income.total` and
+  `accruals_and_deferred_income.total` (the separate lines D and E, zero when presented within
+  C.II or D, M2), which are the same rule (`TAKEN_AS_ZERO` in the engine) and follow it.
+- **L2** (D2) — A year without an income statement or without a balance sheet gives null, with
+  its reason in `diagnostics.not_computed`, for every output of the statement it lacks,
+  including `income_from_operating_investments`, the debt-like items, the quasi-equity items and
+  their changes; never a zero (audit M3, review S12).
+- **L3** (D3) — C17-bis derived from its parts (exchange gains less exchange losses, R35) enters
+  the financing result, like every other total derived from its parts (review S5).
+- **L4** (D4) — Open question 9: the independent source of the ESMA view is the reference written
+  from this spec alone by the numerical audit; it is recorded in the `source` field of the ESMA
+  golden cases added after this decision, and the ESMA golden files on `origin/main` are left
+  unchanged and listed for the maintainer. Open question 10: the ESMA lines keep their English
+  names in code and schema; Italian labels appear only in the Italian documentation and in
+  `i18n/glossary.yaml`. Both questions are closed.
+- **L5** (D5) — Every `FM-E026` inconsistency between totals and parts is reported in one call,
+  in the canonical order of ADR 0014 G5 (review F2: one per call before, and with two years
+  wrong only one appeared).
+
+- **R51** — Items taken as zero (L1). The seven fields of L1 SHALL declare no `default` in the
+  input schema of version 4.
+  1. WHEN one of them is not given (for the separate lines D and E: not given while the part
+     within C.II or D is given), THE ENGINE SHALL take it as zero wherever it enters a number,
+     exactly as before (D1, D2, M2: no value changes), SHALL NOT list it in
+     `meta.defaults_applied`, and SHALL state one convention per year and item, in the order of
+     art. 2424: "year <year>: subscribed capital unpaid (assets A) is not given: taken as zero
+     (D1); give it to have total assets checked"; "year <year>: the "of which" part <what> is not
+     given: none within <aggregate> (D2)", where <what> and <aggregate> are subscribed capital
+     unpaid and receivables (C.II), prepayments and accrued income and receivables (C.II),
+     derivative liabilities and provisions (B), accruals and deferred income and payables (D);
+     "year <year>: assets D are presented within receivables (C.II): no separate line D, taken
+     as zero (M2)" and the same for liabilities E within payables (D).
+  2. WHEN one of them is given, zero included, it is a datum: it enters every relation of R7 it
+     belongs to, as before, and no convention of item 1 is stated for it.
+  3. An item taken as zero is never a side of a relation of R7 (unchanged), and an error never
+     names it in `pointer` or `pointers` (unchanged); the `FM-E026` of R12 (M1) names it in its
+     message and fix only.
+  4. No number changes. `meta.defaults_applied` loses the entries of these items, and
+     `v4.json` loses the seven keywords, in place (version 4 unreleased).
+- **R52** — Statements not given (L2). WHEN a year gives no income statement, every output of
+  its `income_statement` SHALL be null and listed in `diagnostics.not_computed` with
+  `reason_code` `missing_input`; WHEN a year gives no balance sheet, the same holds for every
+  output of its `balance_sheet` and `current_non_current`. The outputs that version 4 returned
+  as zero or as an empty list in such a year SHALL instead be listed with the pointer of the
+  statement not given (`/years/<i>/statutory/income_statement`, `/years/<i>/statutory/
+  balance_sheet`, or the same below `reclassified`) in `missing_any_of`:
+  `income_from_operating_investments`; `non_operating_assets`, `non_operating_assets_total`,
+  `quasi_equity_items`, `quasi_equity_items_total`, `debt_like_items`, `debt_like_items_total`
+  and line B (`cash_equivalents`) of the ESMA view. Every other output keeps its entry and its
+  pointers unchanged. The changes of R37 that read these outputs follow R38 unchanged (null,
+  listed with the entries of the year). A year that gives an income statement without a balance
+  sheet keeps the rule of D2-IS for `income_from_operating_investments` (zero when B.III is not
+  operating, not given, zero or absent with its balance sheet). Numerical change in place:
+  outputs that were zero become null and listed.
+- **R53** — C17-bis derived from its parts (L3). WHEN C17-bis is not given and both
+  `exchange_gains` and `exchange_losses` are given, THE ENGINE SHALL derive C17-bis = exchange
+  gains − exchange losses (R35 item 1, its step unchanged) and SHALL use it wherever C17-bis
+  enters a number or a relation: the financing result, profit before tax and net income, the
+  relations `financial_income_and_charges_total` and those computed from total C, and what
+  remains of C17-bis for R28. The convention of R35 item 1 for a derived C17-bis SHALL read
+  "year <year>: C17-bis derived as <amount> from the exchange gains less the exchange losses
+  (R35): it enters the financing result as a total derived from its parts (R53)". Numerical
+  change in place: outputs that were null become computed.
+- **R54** — Every inconsistency in one call (L5). THE ENGINE SHALL compute every year before it
+  returns an error, and SHALL return every input error found while computing the years in one
+  report, in the canonical order of ADR 0014 G5 (maintainer decision of 2026-11-17).
+  1. Within a statutory year, every relation between totals and parts (the relations of R7 in
+     `checks`, the relations of the splits of R9 and R44, the parts of payables to group
+     companies of R25, the relation of R36 and the parts of C17-bis of R35) SHALL be checked
+     before any output of the year is computed; WHEN one or more differ, each is `FM-E026` and
+     the year computes nothing more. Within a reclassified year, every relation of R5, R7 and R12
+     SHALL be checked, the given total prevailing as before, and every difference is
+     `FM-E026`.
+  2. The other `FM-E026` conditions (an adjustment larger than what remains in its source, R10,
+     R26, R28, R35 item 2) are found while the year is computed: each stops that year, and the
+     other years are still computed and their errors collected.
+  3. WHEN any year has an error, `changes` are not computed and the call returns the errors. A
+     computation error (`FM-E008`, `FM-E012`) is reported alone only when no input error is
+     found (ADR 0014 G5).
+  4. One condition, one entry: a relation is checked once per year.
+- **R55** — Parts beyond one year given without their total (audit M2). WHEN `beyond_one_year`
+  of provisions (B), of the employee severance indemnity (C), of prepayments and accrued income
+  (assets D) or of accruals and deferred income (liabilities E) is given and the total of its
+  node is not, THE ENGINE SHALL read the non-current part as given, as it does for C.II and D
+  (R15), so that `non_current_liabilities` and `fixed_assets` are computed when their other
+  terms are; the outputs that read the total (`current_liabilities`, `current_assets`,
+  `total_assets` when it is derived) SHALL stay not computed with the pointer of the total in
+  `missing_any_of`, and no output SHALL list the total when it does not read it. The relation
+  `*_beyond_one_year` stays `not_checked`. Numerical change in place.
+- **R56** — An adjustment whose source is missing (audit M4, review S11). R10 is completed by:
+  "WHEN the source of an adjustment is not given for a year, or what remains of it is not
+  computed, the adjustment SHALL NOT be applied to that year: the outputs its destination
+  reaches SHALL be not computed (R6) with the pointer of the source in `missing_any_of`, and a
+  convention SHALL name the adjustment and its source; the amount is never taken as zero and the
+  check of R10 is not made". R28 refers to this rule.
+- **R57** — Year labels (review S4). A `label` that is blank (empty or spaces only) SHALL be
+  `FM-E001` `blank` at `/years/<i>/label`; two years with the same label SHALL be `FM-E001`
+  `duplicate` at the later entry, naming both. Labels name years in messages and conventions
+  (R41), so one label names one year (Constitution IX).
+- **R58** — Overrides of a year without a form (review S6). `treatment_overrides` given for a
+  year with neither `statutory` nor `reclassified` SHALL be `FM-E001` `requires` at
+  `/years/<i>/treatment_overrides`, as for a reclassified year (R9).
+- **R59** — Closed lists of the output (review S7). `adjustments_applied[*].kind` SHALL be an
+  enumeration of the kinds of Appendix C, `adjustments_applied[*].line` an enumeration of the
+  amounts of a `lease` and `interest_cost`, `esma_view.not_separable[*].esma_lines` an array of
+  the ESMA line letters and `reported_in` an enumeration of the fields of `esma_view` that hold
+  a sum, each documented in `v4.output.json`; the values written are unchanged. The serde name
+  of every adjustment kind SHALL equal the kind the engine reports, tested.
+- **R60** — Text of the contract (review S1 to S3, S8, nits N1, N5 to N10).
+  1. Requirement references in code and schema name their spec when it is not SPEC-0005:
+     "SPEC-0014 Rnn"; a bare "Rnn" is a requirement of SPEC-0005.
+  2. The conventions of R46 and R50 agree in number with their subject: a plural item
+     (shareholder loans, receivables, payables, provisions, prepayments and accrued income,
+     accruals and deferred income) takes "are", "their"; a singular one "is", "its".
+  3. Naming rule of the "of which" parts: an "of which" part is named after its item (`trade`,
+     `financial_debt`, `shareholder_loans`, `subscribed_capital_unpaid`, …); the derivative part
+     of provisions keeps `of_which_derivative_liabilities`, whose bare name would read as a
+     separate item. No field is renamed.
+  4. The fix of the `FM-E026` of R12 (M1) names `total_assets` and
+     `total_liabilities_and_equity`, whose relation of R7 locates the item that differs; the
+     relation `shareholder_loans_split_parts_beyond_one_year` reported `not_checked` names the
+     `beyond_one_year` pointer of each `financial_debt` part that does not give it.
+  5. The methodology page states that amendments J, K and L change amounts (numerical change of
+     version 4, the migration guide), names the equity items A.I to A.X and `basis_note` of the
+     bridge items (null: the carrying amount needs no note).
+- **R61** — Promotion checks (review S10). `scripts/method_status.py` SHALL report a spec whose
+  section "Open questions" holds an item marked open (its bold title says "Open") as missing
+  evidence for promotion, with a test.
+- **R62** — Numbering of the payables to group companies (nit N11). The numbering D.9 to
+  D.11-bis of art. 2424 is stated "to verify" until it is checked against the official text
+  (Normattiva or Gazzetta Ufficiale); the reservation is removed, with the source, only when
+  verified. On 2026-12-23 neither site could be read from the implementation environment, so
+  the reservation stays.
+
+### Computability, defaults and checks (amendment L)
+Rows that amendment L changes. Pointers of outputs below `/value/years/<j>`; inputs below
+`/years/<i>`.
+
+| Output | Inputs it needs | When an input is missing | Checks it takes part in |
+| --- | --- | --- | --- |
+| Every output of `income_statement` | the income statement of the year | not computed, `missing_input`; `income_from_operating_investments`, zero before, with `/years/<i>/statutory/income_statement` (or `reclassified`) (R52) | none |
+| Every output of `balance_sheet` and `current_non_current` | the balance sheet of the year | not computed, `missing_input`; the lists of non-operating assets, quasi-equity and debt-like items, their totals and line B of the ESMA view, zero or empty before, with `/years/<i>/<form>/balance_sheet` (R52) | none |
+| `financing_result` and the layers below it | C17-bis, or both exchange parts (R53) | not computed with the pointer of C17-bis when neither is given | `financial_income_and_charges_total` with C17-bis derived (R53) |
+| `current_non_current/non_current_liabilities`, `fixed_assets` | the parts beyond one year of B, C, assets D, liabilities E, given with or without their totals (R55) | not computed with the `beyond_one_year` or the total pointer of the node that gives neither | `*_beyond_one_year`: `not_checked` without the total |
+| Items of R51 not given | none | taken as zero, stated (R51); not in `meta.defaults_applied` | not a side of a relation |
+
 ## Conventions and parameters
 
 | Convention | Options | Default | Source |
@@ -1325,14 +1496,15 @@ year (neither the object nor the one decimal of R24).
 | Years | oldest first; dates optional, checked when consecutive entries have them; month-end closings one year apart are consecutive | order assumed and reported when a date is missing | Art. 2423-ter (V2); end-of-month rule of SPEC-0010 |
 | Defaults | every `default` destination and the defaults of the two write-down treatments (R17, A4) listed in `meta.defaults_applied` | fixed | R8; SPEC-0001 Decision 24 |
 | Input form per year | `statutory`, `reclassified` | one per year | Decision 1, revision 5 |
-| Missing input | output null, listed in `not_computed` | never zero, never an error | Revision 5 |
+| Missing input | output null, listed in `not_computed`; a statement not given leaves every output of that statement null (R52) | never zero, never an error | Revision 5; R52 |
 | Checks | exact, only when both sides are given | not checked otherwise, reported | Decision 2 |
 | Layout (statutory) | `ordinary`, `abridged`, `micro_entity` | optional, echoed; no number depends on it | Art. 2424, 2425, 2435-bis, 2435-ter |
 | Signs | as presented in the statutory layouts | fixed | Decision 3; OIC 12 (V12) |
 | Treatments; adjustments | stated once; adjustment amounts per year; overrides for B.III and shareholder loans | fixed | Revision 4 |
 | Provisions B, TFR C | `operating_provision`; `debt_like` by adjustment | default | Decision 5; ESMA32-382-1138 guideline 39 (V15) |
-| Item A not given | zero, listed in `meta.defaults_applied` | default | D1 |
-| "Of which" parts not given (A and D within C.II, E within D, derivatives within B) | none, listed in `meta.defaults_applied`; separate lines D and E taken as zero when prepayments or accruals are presented within C.II or D, also listed | default | D2; M2 |
+| Item A not given | taken as zero, stated per year in the conventions (R51); not a default of the schema, nothing in `meta.defaults_applied` | fixed, stated | D1; L1 |
+| "Of which" parts not given (A and D within C.II, E within D, derivatives within B) | none, stated per year in the conventions; separate lines D and E taken as zero when prepayments or accruals are presented within C.II or D, also stated (R51) | fixed, stated | D2; M2; L1 |
+| C17-bis not given with both exchange parts (L3) | derived as gains − losses and used as given (R53) | fixed, stated | R35; R53 |
 | Derivatives | liabilities treated as financial: non-current in the NFP; assets follow B.III (non-current) or C.III (current) | fixed, stated | D3 |
 | B.III; shareholder loans; derivatives in B | required treatment when given and not zero | none | Decisions 5, 6, 10 |
 | Net financial position | SPEC-0007 structure; C.III and C.IV inside; operating cash by adjustment | default | Decision 11; ESMA (V15) |
@@ -1346,7 +1518,7 @@ year (neither the object nor the one decimal of R24).
 | Leases | as reported; financial method by adjustment | as reported | Decision 9; art. 2427 n. 22 |
 | Taxes | item 20 as given | no IRES, IRAP or NOPAT | SPEC-0003; SPEC-0001 |
 | Bridge items | carrying amount | fixed | Decision 15; SPEC-0001 Decision 21 |
-| Payables to group companies (D.9 to D.11-bis) (H1) | operating working capital; financial part to gross debt of the net financial position by `intercompany_financing`, with its maturity | operating working capital, stated | D6; art. 2424 D (V3, numbering to verify) |
+| Payables to group companies (D.9 to D.11-bis) (H1) | operating working capital; financial part to gross debt of the net financial position by `intercompany_financing`, with its maturity | operating working capital, stated | D6; art. 2424 D (V3, numbering to verify, R62) |
 | C17-bis in a `non_recurring` adjustment (H2) | signed part; within exchange gains or losses when given (R35), otherwise with the sign of C17-bis, at most its size | fixed | E7; art. 2425 C17-bis (V5) |
 | Hedging derivative assets within C.III (H3, R36) | functional: in the net financial position, own component (D3); ESMA: out of line C, reconciling item | none taken out when not given, stated | D3; P4 |
 | Views of the net financial position (H3) | functional (R13); `esma` added on request | functional only | P4; ESMA32-382-1138 guideline 39 (V15) |
@@ -1375,7 +1547,7 @@ round 2; it adds no other rule. Pointers are below
 | `value_added`, `ebitda` | as above, and B9 | not computed | reclassified `value_added_total`, `ebitda_total` |
 | `depreciation_and_amortisation` | B10 a, b (or the B10 a to c group less its B10 c part); B10 c when `operating` (P1), given or derived as the group − B10 a, b (D1-IS); lease depreciation | not computed; B10 a to c grouped with neither part: all of it with `operating`, read as depreciation with `investing` (Decision 8, stated) | `value_adjustments_of_fixed_assets_total`, `value_adjustments_of_fixed_assets_of_which` |
 | `other_charges_below_ebitda` (E2) | B12, B13, and B10 d when `operating` (E3) | not computed | reclassified `operating_profit_total` |
-| `income_from_operating_investments` (P2) | C15, when B.III is given, not zero and wholly `operating` for the year | not computed with the treatment pointer when C15 and B.III are given and not zero and the treatment is missing (R8, A3); not computed with the C15 pointer when C15 is not given and B.III is operating or its treatment missing; zero when B.III is not `operating`, given as zero, not given or the year has no balance sheet (D2-IS, with a convention when the treatment is `operating`); zero with a convention under a split | none |
+| `income_from_operating_investments` (P2) | C15, when B.III is given, not zero and wholly `operating` for the year | not computed with the treatment pointer when C15 and B.III are given and not zero and the treatment is missing (R8, A3); not computed with the C15 pointer when C15 is not given and B.III is operating or its treatment missing; zero when B.III is not `operating`, given as zero, not given or the year has no balance sheet (D2-IS, with a convention when the treatment is `operating`); zero with a convention under a split; not computed with the pointer of the income statement when the year gives none (R52) | none |
 | `operating_profit` | the outputs above | not computed | reclassified `operating_profit_total`; reconciliation with A − B (internal invariant) |
 | `investing_result` | investing parts of A5 and B14, C15 (unless operating, P2), C16, D18 − D19 (or total D), B10 c and B10 d when `investing` | not computed (C15 waits for the B.III treatment as above) | totals of C and D (R7) |
 | `profit_before_financing_and_taxes` | operating profit, investing result | not computed | reclassified relation; reconciliation with A − B |
@@ -1853,16 +2025,82 @@ engine code (test first).
   `trade_working_capital` not computed, `missing_input` with `.../receivables/trade`, and no
   convention of R50.
 
+### Acceptance criteria of amendment L
+Every new golden case compares exactly (tolerance 0). Its `source` is the audit reference written
+from this spec alone by the promotion numerical audit of 2026-12-23 (L4; issue #543) for the
+values it computes, otherwise a derivation by hand written in the file. The engine and the
+repository reference `scripts/reference_statements.py` are changed by the same author in this
+amendment, so the independent check of every value is the audit reference and the hand
+derivations, not that script.
+
+- **AC48** (R51) — Rust tests in `crates/fairmark-core/tests/statements_v4.rs`: the input of
+  `not-checked-funds-invested-equals-sources-statutory.yaml` (assets A not given) gives the same
+  values as before, no entry of `meta.defaults_applied` at `.../subscribed_capital_unpaid`, and
+  the convention "year 2024: subscribed capital unpaid (assets A) is not given: taken as zero
+  (D1); give it to have total assets checked"; with `subscribed_capital_unpaid: "0"` given the
+  convention is absent and `total_assets_total` is `reconciled`; the abridged company with
+  assets D within C.II states the conventions of R51 item 1 for the "of which" parts not given
+  and for the separate line D, in the order of art. 2424. Unit test: no field of the
+  statutory balance sheet declares `default` in the published input schema. The property that
+  an error never names an item taken as zero holds unchanged (AC of #279).
+- **AC49** (R52) — Golden `year-without-income-statement.yaml` (new file): a statutory year with
+  only a balance sheet and B.III treated `operating`: every output of `income_statement` null,
+  `income_from_operating_investments` included, each in `diagnostics.not_computed` with
+  `/years/0/statutory/income_statement` in `missing_any_of`. Golden
+  `year-without-balance-sheet.yaml` (new file): a statutory year with only an income statement,
+  B.III treated `operating` and shareholder loans `financial_debt`:
+  `non_operating_assets_total`, `quasi_equity_items_total`, `debt_like_items_total` and the
+  ESMA line B null, each listed with `/years/0/statutory/balance_sheet`; the income statement
+  computed as before, `income_from_operating_investments` 0 (D2-IS).
+- **AC50** (R53) — Golden `c17-bis-derived-from-parts.yaml` (new file): an income statement with
+  C17 40,000, exchange gains 5,000 and exchange losses 3,000, C17-bis not given: C17-bis
+  derived 2,000, `financing_result` −38,000 (2,000 − 40,000), profit before tax and net income
+  computed by hand in the file; `exchange_gains_and_losses_of_which` `not_checked`.
+- **AC51** (R54) — Golden error case `error-every-reconciliation-two-years.yaml` (new file): two
+  dated years, the first with total B 1,170,001 against B.I + B.II + B.III 1,170,000, the second
+  with equity total 900,000 against A.I to A.X 899,999: two entries of `FM-E026` in
+  `error.errors`, one per year, in the canonical order (the pointers of `/years/0` first). Rust
+  test: one year with two relations that differ (total C and the profit of A.IX) gives both
+  entries; an adjustment larger than its source in one year and a total that differs in the
+  other give both.
+- **AC52** (R55) — Golden `provisions-beyond-one-year-without-total.yaml` (new file): the input
+  of `not-checked-provisions-beyond-one-year.yaml`: `non_current_liabilities` 860,000 (80,000 +
+  180,000 + 600,000 + 0), `current_liabilities` null with `.../provisions/total` in
+  `missing_any_of`; the seeds 20261448, 20261460, 20261584, 7350508, 7350658 and 7350770 of the
+  audit's random comparison give no difference on `current_non_current`.
+- **AC53** (R56) — Rust test: an `operating_cash` adjustment in a year without C.IV is not
+  applied: `invested_capital` null with `.../cash` in `missing_any_of`, the convention naming the
+  adjustment and `.../cash`, and no `FM-E026`.
+- **AC54** (R57, R58) — Golden error cases (new files) `error-blank-year-label.yaml` (`FM-E001`
+  `blank` at `/years/0/label`), `error-duplicate-year-labels.yaml` (`FM-E001` `duplicate` at
+  `/years/1/label`) and `error-override-without-form.yaml` (`FM-E001` `requires` at
+  `/years/0/treatment_overrides`).
+- **AC55** (R59) — Unit tests: `v4.output.json` declares `enum` for `kind`, `line` and
+  `reported_in` and for the items of `esma_lines`; the serde name of every variant of
+  `Adjustment` equals its `kind()` and the list `KINDS`.
+- **AC56** (R60 to R62) — The texts of R60 in code, schema, page and spec; a test of
+  `scripts/method_status.py` with an open question; `scripts/method_status.py check` green on
+  this spec once questions 9 and 10 are closed.
+- **AC57** — Regression: every golden case of `statements.reorganise` and the audit's random
+  comparison (seeds 20261400 to 20261699 and 7350500 to 7350799) are rerun after every fix
+  round; a difference from the audit reference is only one that L1 to L5 or R55 decide, each
+  listed in the pull request; the golden files on `origin/main` whose expectations these
+  decisions change are listed for the maintainer, with file, line, old and new value, and are
+  not edited by the implementation.
+
 ## Interfaces
-- **Method id:** `statements.reorganise` version 1, new, preview, listed under `"0005"` in
-  `specs/method-evidence.yaml`.
+- **Method id:** `statements.reorganise`, preview, listed under `"0005"` in
+  `specs/method-evidence.yaml`; version 1 at its introduction, version 4 after amendments I to
+  L (R1).
 - **Input:** `years`: list, oldest first, of `{label?, date?, statutory? | reclassified?,
   treatment_overrides?}`, with `statutory = {layout?, balance_sheet?, income_statement?}`;
   `treatments` (once): one destination per aggregate of R9, and optionally
   `write_downs_of_receivables` (`operating` by default after E3, or `investing`; R17) and
   `write_downs_of_fixed_assets` (`operating` by default, or `investing`; P1);
   `adjustments` (once):
-  `{kind, label, reason, amounts: [one per year or null], ...}`.
+  `{kind, label, reason, amounts: [one per year or null], ...}` in versions 1 and 2; from
+  version 3 one flat entry per adjustment and year, `{kind, label, reason, date, amount, ...}`
+  (SPEC-0014 R22 to R24).
 - **Output:** per year, the blocks of Appendix B, `net_financial_position` with composition and
   current and non-current parts, `non_operating_assets`, `debt_like_items`, `quasi_equity_items`,
   `current_non_current`, the reconciliations, the assignments and adjustments applied, and
@@ -2200,10 +2438,11 @@ keep their proposal.
    accrued interest and tax instalments is therefore declared by the analyst in
    `esma_placements`, restricted where the text decides (R30); without it the lines wait
    (`choice_required`). Lease liabilities are placed by paragraph 180 (P3).
-10. **Italian labels of the ESMA lines (H3). Open.** The official Italian edition of
-   ESMA32-382-1138 could not be read from the implementation environment; a secondary source
-   (an article of RSM Italy) gives labels that are not verified. The Italian documentation keeps
-   the English line names and the letters until the official text is verified.
+10. **Italian labels of the ESMA lines (H3). Decided by the maintainer on 2026-12-23 (L4);
+   closed.** The official Italian edition of ESMA32-382-1138 could not be read from the
+   implementation environment; a secondary source (an article of RSM Italy) gives labels that
+   are not verified. The ESMA lines keep their English names in code and schema; Italian labels
+   appear only in the Italian documentation and in `i18n/glossary.yaml`.
 7. **Line B and C.III (H3).** Part b, hedging derivative assets within C.III: **decided by the
    maintainer on 2026-12-19**, the optional input of R36, checked against C.III, reported in
    `explain` and the conventions; the functional view keeps them as their own component (D3), the
@@ -2214,12 +2453,14 @@ keep their proposal.
    limit is covered, not declared: the optional "of which" inputs `exchange_gains` and
    `exchange_losses` (R35), both zero or more, summing to C17-bis when given, let a one-off loss
    inside a net gain be moved; without them the rule of R28 applies.
-9. **Published example for the ESMA view (H3, Constitution VI). Open for the implementation
-   phase, to verify.** Besides the reference script, a golden case should re-derive a published
-   ESMA table from the filed statements of the same company: one Italian issuer's prospectus or
-   annual report with the table and its statutory (OIC) accounts, named and verified before it
-   is cited. Until then AC20 to AC22 rest on the reference script and the figures re-derived by
-   hand in this spec.
+9. **Published example for the ESMA view (H3, Constitution VI). Decided by the maintainer on
+   2026-12-23 (L4); closed.** No published ESMA table with its statutory (OIC) accounts was
+   verified for this use. The independent source of the ESMA view is the reference written from
+   this spec alone by the promotion numerical audit of 2026-12-23, recorded in the `source` of
+   the ESMA golden cases added after the decision; the ESMA golden files already on `main` keep
+   their source and are listed for the maintainer (issue #543). AC20 to AC22 rest on that
+   reference, the repository reference script and the figures re-derived by hand in this
+   spec.
 11. **A loan of zero without its maturity split. Moved to issue #503 by the maintainer on
    2026-12-20.** `payables.financial_debt` or `payables.shareholder_loans` of zero without
    `beyond_one_year` leaves the current and non-current parts of the net financial position
@@ -2443,15 +2684,16 @@ when given and not zero. "NFP": component of the net financial position.
   in the reclassified form, the amount as given, which includes B10 c when operating.
 - `other_charges_below_ebitda` = B12 + B13 (+ B10 d when operating), each core (E2).
 - `income_from_operating_investments` = C15 when B.III is given, not zero and wholly
-  `operating` for the year; zero otherwise (P2).
+  `operating` for the year; zero otherwise (P2); null when the year gives no income statement
+  (R52).
 - `operating_profit` = `ebitda` − `depreciation_and_amortisation` − `other_charges_below_ebitda`
   + `income_from_operating_investments` (signed).
 - `investing_result` = A5 (investing) − B14 (investing) + C15 (unless operating) + C16 + D18 −
   D19 − B10 c and − B10 d (each only with the treatment `investing`) (signed).
 - `profit_before_financing_and_taxes` = `operating_profit` + `investing_result`.
 - `non_recurring_result` = Σ non-recurring income − Σ non-recurring expense.
-- `financing_result` = C17-bis − C17 − the interest cost of a debt-like employee severance
-  indemnity, when given (P2) (signed); `interest_and_other_financial_charges` = C17 + lease
+- `financing_result` = C17-bis (given, or derived from its parts, R53) − C17 − the interest
+  cost of a debt-like employee severance indemnity, when given (P2) (signed); `interest_and_other_financial_charges` = C17 + lease
   interest, without the interest cost.
 - `profit_before_tax` = `profit_before_financing_and_taxes` + `non_recurring_result` +
   `financing_result` (signed); equals A − B ± C ± D.
@@ -2460,8 +2702,11 @@ when given and not zero. "NFP": component of the net financial position.
 - Lease adjustment: B8 less the lease payments; depreciation added; interest added to C17.
 
 ## Appendix C — Adjustment kinds
-Each adjustment is stated once: `kind`, `label`, `reason`, the fields listed and `amounts`, one
-entry per year (null where it does not apply; for `lease`, its amount fields).
+Each adjustment is an entry per year (SPEC-0014 R22): `kind`, `label`, `reason`, the `date` of
+its year, the fields listed and `amount` (for `lease`, its amount fields). Versions 1 and 2 took
+one entry per adjustment with `amounts`, one per year. The aggregates an income statement
+adjustment may move are those of the column "Adjustments" of table A.2, which this table
+summarises.
 
 | Kind | Source | Target | Fields |
 | --- | --- | --- | --- |
@@ -2475,7 +2720,7 @@ entry per year (null where it does not apply; for `lease`, its amount fields).
 | `dividends_declared` | equity | debt-like items | none |
 | `lease` | double entry (R21) | operating fixed assets, NFP, equity; B8, B10, C17 | asset, liability with current part, prepayment, payments, depreciation, interest |
 | `investing` | A5, B14 | investing result | aggregate; optional related non-operating asset |
-| `non_recurring` | any income statement aggregate except D18, D19 | non-recurring result | aggregate; signed amount for C17-bis (H2) |
+| `non_recurring` | A1, A5, B6, B7, B8, B9, B10 a and b, B10 c, B10 d, B12, B13, B14, C15, C16, C17, C17-bis (table A.2); not A2 and A3, A4, B11, D18, D19, 20 or 21 | non-recurring result | aggregate; signed amount for C17-bis (H2) |
 | `intercompany_financing` (H1) | payables D (remainder), within the named line D.9, D.10, D.11 or D.11-bis | NFP gross debt | counterparty, maturity |
 
 ## Appendix D — ESMA view of the net financial position (amendment H3)

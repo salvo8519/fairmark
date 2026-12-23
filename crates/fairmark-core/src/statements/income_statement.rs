@@ -18,9 +18,9 @@ use super::checks::{
     given_or_derived, Check, CheckStatus, Checks, Derivation, ExchangeParts, Side,
 };
 use super::input::{
-    Adjustment, FinancialFixedAssetsDestination, FinancialFixedAssetsOverride, InvestingSource,
-    NonRecurringSource, ProvisionSource, ReorganiseInput, StatutoryIncomeStatement,
-    WriteDownsOfFixedAssets, WriteDownsOfReceivables,
+    Adjustment, AdjustmentLine, FinancialFixedAssetsDestination, FinancialFixedAssetsOverride,
+    InvestingSource, NonRecurringSource, ProvisionSource, ReorganiseInput,
+    StatutoryIncomeStatement, WriteDownsOfFixedAssets, WriteDownsOfReceivables,
 };
 use super::partial::{reconcile, total, Partial, Sign};
 use super::{
@@ -295,6 +295,25 @@ fn b10(is: &StatutoryIncomeStatement, base: &str) -> Result<B10> {
     })
 }
 
+/// C17-bis of a statutory year (R53): as given; derived as exchange gains − exchange losses when
+/// it is not given and both are (R35 item 1), with `true`; otherwise missing with its pointer.
+fn c17_bis(is: &StatutoryIncomeStatement, base: &str) -> Result<(Partial, bool)> {
+    Ok(
+        match (
+            is.exchange_gains_and_losses,
+            is.exchange_gains,
+            is.exchange_losses,
+        ) {
+            (Some(v), _, _) => (Partial::Known(v), false),
+            (None, Some(g), Some(l)) => (Partial::Known(crate::num::sub(g, l)?), true),
+            (None, _, _) => (
+                Partial::lacking(format!("{base}/exchange_gains_and_losses")),
+                false,
+            ),
+        },
+    )
+}
+
 /// A − B of the statutory statement (R19): given, or from the totals A and B given, or from
 /// their items given (the reading of the checks of R7). Not computed, it lists every way, each
 /// total given before its items (SPEC-0014 audit N1).
@@ -396,6 +415,10 @@ struct Year<'a> {
     stated: Stated,
     /// Where C15 goes, following financial fixed assets (B.III) of the year (P2).
     c15: C15Place,
+    /// C17-bis as given, or derived from the exchange gains and losses when it is not (R53).
+    c17_bis: Partial,
+    /// Whether C17-bis is derived from its parts (R53).
+    c17_bis_derived: bool,
 }
 
 /// Where C15 goes for one year, following the treatment of B.III (P2, A3, D2-IS).
@@ -490,7 +513,8 @@ impl Year<'_> {
             Agg::IncomeFromEquityInvestments => is.income_from_equity_investments,
             Agg::OtherFinancialIncome => is.other_financial_income,
             Agg::InterestAndOtherFinancialCharges => is.interest_and_other_financial_charges,
-            Agg::ExchangeGainsAndLosses => is.exchange_gains_and_losses,
+            // R53: given, or derived from its parts.
+            Agg::ExchangeGainsAndLosses => return self.c17_bis.clone(),
         };
         self.leaf(value, agg.key())
     }
@@ -500,6 +524,9 @@ impl Year<'_> {
         match agg {
             Agg::DepreciationAndAmortisation => self.b10.ab_read.clone(),
             Agg::WriteDownsOfFixedAssets => self.b10.c_read.clone(),
+            Agg::ExchangeGainsAndLosses if self.c17_bis_derived => {
+                vec![self.p("exchange_gains"), self.p("exchange_losses")]
+            }
             other => vec![self.p(other.key())],
         }
     }
@@ -1021,7 +1048,10 @@ fn adjustments(
 ) -> Result<Moves> {
     let mut checks = Checks::new(y.name);
     // R35: the exchange gains and losses of C17-bis, as checked with the statutory relations.
-    let mut exchange = match super::checks::exchange_parts(&mut checks, &y.is, &y.base)? {
+    let parts = super::checks::exchange_parts(&mut checks, &y.is, &y.base)?;
+    // R54: the relations of R35 were already checked with the year's balance sheet relations.
+    checks.stop()?;
+    let mut exchange = match parts {
         ExchangeParts::Known {
             gains,
             losses,
@@ -1060,8 +1090,8 @@ fn adjustments(
                 ex.convention(if field == "exchange_gains_and_losses" {
                     format!(
                         "year {}: C17-bis derived as {} from the exchange gains less the \
-                         exchange losses, for the explain only: it does not enter the layers of \
-                         the income statement, which treat C17-bis as not given (R28, R35)",
+                         exchange losses (R35): it enters the financing result as a total \
+                         derived from its parts (R53)",
                         y.name,
                         text(value)
                     )
@@ -1200,9 +1230,9 @@ fn adjustments(
                 )),
             }
             let line = if lease {
-                Some("payments")
+                Some(AdjustmentLine::Payments)
             } else {
-                interest_cost.then_some("interest_cost")
+                interest_cost.then_some(AdjustmentLine::InterestCost)
             };
             // R28: a part of C17-bis says whether it is a gain or a loss.
             let part = match (
@@ -1211,7 +1241,7 @@ fn adjustments(
             ) {
                 (true, true) => "part of an exchange loss",
                 (true, false) => "part of an exchange gain",
-                _ => line.unwrap_or("part"),
+                _ => line.map_or("part", AdjustmentLine::id),
             };
             let mut formula = format!("as given; reason: {}", adj.reason());
             if let Some(r) = &related {
@@ -1220,7 +1250,7 @@ fn adjustments(
             ex.step(
                 format!(
                     "Adjustment {k} {} '{}' ({}): {} {} to {}",
-                    adj.kind(),
+                    adj.kind().id(),
                     adj.label(),
                     y.name,
                     agg.reference(),
@@ -1230,14 +1260,20 @@ fn adjustments(
                 formula,
                 amount,
             );
-            mv.applied.push(AppliedAdjustment::new(
-                k,
-                adj,
-                amount,
-                read[0].clone(),
-                target,
-                line,
-            ));
+            // R53: a part of a C17-bis derived from its parts comes from the exchange gains
+            // (positive) or the exchange losses (negative).
+            let source = match read.as_slice() {
+                [_, losses]
+                    if agg == Agg::ExchangeGainsAndLosses
+                        && amount.is_sign_negative()
+                        && !amount.is_zero() =>
+                {
+                    losses.clone()
+                }
+                _ => read[0].clone(),
+            };
+            mv.applied
+                .push(AppliedAdjustment::new(k, adj, amount, source, target, line));
             Partial::Known(amount)
         } else {
             notes.convention(if lease {
@@ -1283,17 +1319,22 @@ fn adjustments(
                 let at = format!("/adjustments/{k}");
                 for (line, v, target) in [
                     (
-                        "depreciation",
+                        AdjustmentLine::Depreciation,
                         la.depreciation,
                         Destination::DepreciationAndAmortisation,
                     ),
-                    ("interest", la.interest, Destination::FinancingResult),
+                    (
+                        AdjustmentLine::Interest,
+                        la.interest,
+                        Destination::FinancingResult,
+                    ),
                 ] {
                     ex.step(
                         format!(
-                            "Adjustment {k} lease '{}' ({}): {line} to {}",
+                            "Adjustment {k} lease '{}' ({}): {} to {}",
                             adj.label(),
                             y.name,
+                            line.id(),
                             target.id()
                         ),
                         format!("as given; reason: {}", adj.reason()),
@@ -1303,7 +1344,7 @@ fn adjustments(
                         k,
                         adj,
                         v,
-                        format!("{at}/{line}"),
+                        format!("{at}/{}", line.id()),
                         target,
                         Some(line),
                     ));
@@ -1960,11 +2001,14 @@ pub(crate) fn statutory(
     let base = format!("/years/{i}/statutory/income_statement");
     let is = given.clone().unwrap_or_default();
     let b10 = b10(&is, &base)?;
+    let (c17_bis, c17_bis_derived) = c17_bis(&is, &base)?;
     let y = Year {
         b10,
         is,
         base,
         name,
+        c17_bis,
+        c17_bis_derived,
         given: given.is_some(),
         operating_wdr: input.treatments.write_downs_of_receivables
             != Some(WriteDownsOfReceivables::Investing),
@@ -2001,13 +2045,7 @@ pub(crate) fn statutory(
     let assignments = assignments(&y, ex);
     let mv = adjustments(&y, input, i, ex, notes)?;
     let l = layers(&y, &mv, ex)?;
-    statutory_identity(
-        &y.is,
-        &y.base,
-        &l.profit_before_tax,
-        &l.net_income,
-        &mv.leases,
-    )?;
+    statutory_identity(&y, &l.profit_before_tax, &l.net_income, &mv.leases)?;
     let [op, pbft] = reconciliations(&y, &mv, &l, ex)?;
 
     let mut permits = BTreeMap::new();
@@ -2039,10 +2077,16 @@ pub(crate) fn statutory(
             "other_charges_below_ebitda",
             &l.other_charges_below_ebitda,
         ),
+        // R52: a year without an income statement has no income from operating investments;
+        // the layers keep reading it as before, so their entries do not change.
         income_from_operating_investments: out.amount(
             b,
             "income_from_operating_investments",
-            &l.income_from_operating_investments,
+            &if y.given || !l.income_from_operating_investments.is_known() {
+                l.income_from_operating_investments.clone()
+            } else {
+                Partial::lacking(y.base.clone())
+            },
         ),
         operating_profit: out.amount(b, "operating_profit", &l.operating_profit),
         investing_result: out.amount(b, "investing_result", &l.investing_result),
@@ -2120,12 +2164,12 @@ fn reconciliation(
 /// interest). The layers are built from the same items as the statutory totals, which R7 has
 /// checked, so a difference is a defect (`FM-E012`).
 fn statutory_identity(
-    is: &StatutoryIncomeStatement,
-    base: &str,
+    y: &Year,
     pbt: &Partial,
     net_income: &Partial,
     leases: &[LeaseLines],
 ) -> Result<()> {
+    let (is, base) = (&y.is, y.base.as_str());
     let mut effect = Partial::ZERO;
     for l in leases {
         effect = Partial::sum(&[
@@ -2157,10 +2201,7 @@ fn statutory_identity(
                     "interest_and_other_financial_charges",
                 ),
             ),
-            (
-                Plus,
-                &leaf(is.exchange_gains_and_losses, "exchange_gains_and_losses"),
-            ),
+            (Plus, &y.c17_bis),
         ])?,
     };
     let d = match is.value_adjustments_of_financial_assets {
@@ -2426,6 +2467,8 @@ pub(crate) fn reclassified(
             ),
         },
     };
+    // R54: every relation of the year that differs, in one error.
+    checks.stop()?;
     Ok(IncomeStatementBody {
         income_statement,
         assignments: Vec::new(),

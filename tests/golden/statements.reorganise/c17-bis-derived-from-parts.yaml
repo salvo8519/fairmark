@@ -1,0 +1,49 @@
+method: statements.reorganise
+description: 'AC50, R53 (decision L3, review S5): an income statement whose C17-bis is not given and whose
+  exchange gains (5000) and losses (3000) are: C17-bis is derived as 2000 and enters the financing result,
+  profit before tax and net income'
+source: 'By hand from R16, R35 and R53 of specs/0005-statements-reclassification/spec.md (amendment L):
+  C17-bis = 5000 - 3000 = 2000; A - B = 1000000 - (400000 + 200000 + 250000 + 50000) = 100000; EBITDA = 1000000
+  - 400000 - 200000 - 250000 = 150000; operating profit = 150000 - 50000 = 100000; investing result 0; financing
+  result = 2000 - 40000 = -38000; profit before tax = 100000 + 0 - 38000 = 62000 = A - B + C (0 + 0 - 40000
+  + 2000) + D 0; net income = 62000 - 30000 = 32000.'
+input:
+  years:
+  - label: '2024'
+    date: '2024-12-31'
+    statutory:
+      income_statement:
+        revenue: '1000000'
+        change_in_product_inventories: '0'
+        own_work_capitalised: '0'
+        other_revenue_and_income: '0'
+        purchases: '400000'
+        services: '200000'
+        use_of_third_party_assets: '0'
+        personnel_costs: '250000'
+        depreciation_and_write_downs:
+          depreciation_and_amortisation: '50000'
+          write_downs_of_fixed_assets: '0'
+          write_downs_of_receivables: '0'
+        change_in_raw_material_inventories: '0'
+        provisions_for_risks: '0'
+        other_provisions: '0'
+        other_operating_expenses: '0'
+        income_from_equity_investments: '0'
+        other_financial_income: '0'
+        interest_and_other_financial_charges: '40000'
+        exchange_gains: '5000'
+        exchange_losses: '3000'
+        revaluations_of_financial_assets: '0'
+        write_downs_of_financial_assets: '0'
+        income_taxes: '30000'
+expect:
+  /years/0/income_statement/operating_profit: '100000'
+  /years/0/income_statement/interest_and_other_financial_charges: '40000'
+  /years/0/income_statement/financing_result: '-38000'
+  /years/0/income_statement/profit_before_tax: '62000'
+  /years/0/income_statement/net_income: '32000'
+tolerance: '0'
+expect_checks:
+  /value/years/0 exchange_gains_and_losses_of_which:
+    /status: not_checked

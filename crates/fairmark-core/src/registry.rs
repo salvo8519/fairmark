@@ -3814,11 +3814,9 @@ mod tests {
             }
         }
         assert!(checked.len() > pick(10, 3), "{checked:?}");
-        // The statements items taken as zero and the write-down treatments are covered.
-        for path in [
-            "statements.reorganise /years/*/statutory/balance_sheet/subscribed_capital_unpaid",
-            "statements.reorganise /treatments/write_downs_of_receivables",
-        ] {
+        // The write-down treatments of the statements are covered; the items taken as zero are
+        // not defaults of the schema (SPEC-0005 R51).
+        for path in ["statements.reorganise /treatments/write_downs_of_receivables"] {
             assert!(checked.contains(path), "{path} not checked: {checked:?}");
         }
         assert!(

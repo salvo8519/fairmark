@@ -374,6 +374,8 @@ pub(crate) fn reclassified(
             &block.non_current_liabilities,
         ),
     };
+    // R54: every relation of the year that differs, in one error.
+    checks.stop()?;
     Ok(YearBody {
         balance_sheet,
         current_non_current,
@@ -419,7 +421,7 @@ fn current_non_current(
         ex.convention(format!(
             "year {year}: the current and non-current block is not given (`{}`): its outputs \
              other than inventories are not computed; inventories are those of the operating \
-             working capital (R26)",
+             working capital (SPEC-0014 R26)",
             p("current_non_current")
         ));
         let none = Partial::lacking(p("current_non_current"));
@@ -472,7 +474,7 @@ fn current_non_current(
             // Constitution IX (audit S4): the source of a value the block does not give.
             ex.convention(format!(
                 "year {year}: inventories not given in `{}`: those of the operating working \
-                 capital, `{}` (R26)",
+                 capital, `{}` (SPEC-0014 R26)",
                 at("inventories"),
                 p("operating_working_capital/inventories")
             ));
@@ -480,8 +482,8 @@ fn current_non_current(
         }
     };
     ex.convention(format!(
-        "year {year}: the amounts given in `{}` are the current and non-current amounts (R26); \
-         total assets are non-current + current assets",
+        "year {year}: the amounts given in `{}` are the current and non-current amounts \
+         (SPEC-0014 R26); total assets are non-current + current assets",
         p("current_non_current")
     ));
     Ok(Block {

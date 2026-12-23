@@ -50,10 +50,13 @@ impl Side {
 }
 
 /// The checks of one year, by relation id (sorted, so that a relation added later never
-/// moves another in the result).
+/// moves another in the result), and the relations found to differ: every one is reported, not
+/// only the first (R54, decision L5).
 pub(crate) struct Checks {
     pub map: BTreeMap<&'static str, Check>,
     year: String,
+    /// The `FM-E026` of the relations that differ, in the order found.
+    found: Vec<FairmarkError>,
 }
 
 impl Checks {
@@ -61,7 +64,27 @@ impl Checks {
         Self {
             map: BTreeMap::new(),
             year: year.to_owned(),
+            found: Vec::new(),
         }
+    }
+
+    /// Records a relation that differs; the checks go on, and [`Checks::stop`] reports it.
+    pub(crate) fn refuse(&mut self, error: FairmarkError) {
+        self.found.push(error);
+    }
+
+    /// R54: every relation that differs, in one error in the canonical order of ADR 0014 G5;
+    /// `Ok` when none does. Called once the relations between totals and parts of the year are
+    /// checked, before any output that reads them.
+    pub(crate) fn stop(&mut self) -> Result<()> {
+        if self.found.is_empty() {
+            return Ok(());
+        }
+        let mut found = crate::error::Found::new();
+        for e in self.found.drain(..) {
+            found.push(e);
+        }
+        found.finish()
     }
 
     fn record(&mut self, relation: &'static str, status: CheckStatus, a: &Side, b: &Side) {
@@ -113,7 +136,9 @@ impl Checks {
         match (left.value, right.value) {
             (Some(l), Some(r)) => {
                 if !holds(l, r) {
-                    return Err(self.error(&left, l, &right, r, fix)?);
+                    let error = self.error(&left, l, &right, r, fix)?;
+                    self.refuse(error);
+                    return Ok(());
                 }
                 self.record(relation, CheckStatus::Reconciled, &left, &right);
             }
@@ -368,7 +393,8 @@ pub(crate) fn balance_sheet(
         eq_parts.side("A.I + … + A.X"),
         FIX_TOTAL,
     )?;
-    // Item A as given only: taken as zero by default (D1) it never enters a check. Assets D
+    // Item A as given only: taken as zero when not given (D1, R51), it never enters a check;
+    // given, zero included, it does. Assets D
     // and liabilities E as separate lines: as given, or zero when their part is presented
     // within C.II or D, which the user gave (M2): that part is inside C or D already.
     let a = item("subscribed_capital_unpaid", bs.subscribed_capital_unpaid);
@@ -614,7 +640,8 @@ fn group_payables(c: &mut Checks, payables: &Payables, p: &dyn Fn(&str) -> Strin
         );
         if let Some(t) = payables.total {
             if *v > t {
-                return Err(c.error(&line, *v, &total, t, FIX_PART)?);
+                let error = c.error(&line, *v, &total, t, FIX_PART)?;
+                c.refuse(error);
             }
             status = CheckStatus::Reconciled;
         }
@@ -636,7 +663,8 @@ fn group_payables(c: &mut Checks, payables: &Payables, p: &dyn Fn(&str) -> Strin
                 pointers.clone(),
                 Some(sum),
             );
-            return Err(c.error(&side, sum, &total, t, FIX_PART)?);
+            let error = c.error(&side, sum, &total, t, FIX_PART)?;
+            c.refuse(error);
         }
     }
     pointers.push(p("payables/total"));
@@ -832,10 +860,7 @@ pub(crate) fn income_statement(
                 is.interest_and_other_financial_charges,
             ),
         ),
-        (
-            1,
-            &item("exchange_gains_and_losses", is.exchange_gains_and_losses),
-        ),
+        (1, &exchange_gains_and_losses(is, &p)?),
     ])?;
     let c_given = item(
         "financial_income_and_charges",
@@ -902,6 +927,24 @@ pub(crate) fn income_statement(
     exchange_parts(c, is, base).map(|_| ())
 }
 
+/// C17-bis as read by the relations (R53): as given, or the exchange gains less the exchange
+/// losses when it is not given and both are, as every other total derived from its parts.
+fn exchange_gains_and_losses(
+    is: &StatutoryIncomeStatement,
+    p: &dyn Fn(&str) -> String,
+) -> Result<Read> {
+    let given = Read::item(p("exchange_gains_and_losses"), is.exchange_gains_and_losses);
+    let parts = Read::sum(&[
+        (1, &Read::item(p("exchange_gains"), is.exchange_gains)),
+        (-1, &Read::item(p("exchange_losses"), is.exchange_losses)),
+    ])?;
+    Ok(if parts.value.is_some() {
+        given.or(parts)
+    } else {
+        given
+    })
+}
+
 /// The id of the relation of R35, listed only for a year that gives a part.
 pub(crate) const EXCHANGE_PARTS: &str = "exchange_gains_and_losses_of_which";
 
@@ -951,8 +994,8 @@ pub(crate) fn exchange_parts(
     }
     let derived = match (gains, losses, net) {
         (Some(g), Some(l), net) => {
-            // With C17-bis missing it is derived for the explain only (R28, R35.3): it does not
-            // enter the layers, which treat C17-bis as missing (orchestrator, 2026-12-19).
+            // With C17-bis missing it is derived, and the layers and the relations read it as
+            // given (R53, decision L3 of 2026-12-23, which replaces the reading of 2026-12-19).
             let derived = match net {
                 Some(_) => None,
                 None => Some(("exchange_gains_and_losses", num::sub(g, l)?)),
@@ -979,7 +1022,7 @@ pub(crate) fn exchange_parts(
     };
     let (field, value, read) = derived;
     if value.is_sign_negative() && !value.is_zero() {
-        return Err(c.error(
+        let error = c.error(
             &Side::new(
                 format!(
                     "{} derived from the two amounts given",
@@ -993,7 +1036,10 @@ pub(crate) fn exchange_parts(
             Decimal::ZERO,
             "exchange gains and exchange losses are zero or more (R35): correct C17-bis or the \
              part given",
-        )?);
+        )?;
+        // R54: reported with the other relations of the year, which stops before the layers.
+        c.refuse(error);
+        return Ok(ExchangeParts::None);
     }
     let (g, l) = if field == "exchange_losses" {
         (gains.unwrap_or_default(), value)

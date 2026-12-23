@@ -13,11 +13,12 @@ use rust_decimal::Decimal;
 use super::checks::{self, Checks, Side};
 use super::esma::{self, Item, Line as EsmaLine, Reconciling};
 use super::input::{
-    Adjustment, Counterparty, DerivativeLiabilitiesDestination as Deriv, Equity,
-    FinancialFixedAssetsDestination as Ffa, FinancialFixedAssetsOverride,
-    IntercompanyFinancingAdjustment, Maturing, Maturity, NetFixedAsset, NonOperatingSource,
-    OfWhich, Payables, ProvisionSource, ReorganiseInput, ShareholderLoansDestination as Sl,
-    ShareholderLoansOverride, StatutoryBalanceSheet, TotalOrParts, WithMaturity, TAKEN_AS_ZERO,
+    Adjustment, AdjustmentKind, AdjustmentKind as K, AdjustmentLine, Counterparty,
+    DerivativeLiabilitiesDestination as Deriv, Equity, FinancialFixedAssetsDestination as Ffa,
+    FinancialFixedAssetsOverride, IntercompanyFinancingAdjustment, Maturing, Maturity,
+    NetFixedAsset, NonOperatingSource, OfWhich, Payables, ProvisionSource, ReorganiseInput,
+    ShareholderLoansDestination as Sl, ShareholderLoansOverride, StatutoryBalanceSheet,
+    TotalOrParts, WithMaturity, TAKEN_AS_ZERO,
 };
 use super::partial::{total, Partial, Sign};
 use super::{
@@ -218,7 +219,8 @@ fn split_maturities(
     match node_beyond {
         Some(_) if every_part => checks.equal(SUM, parts_side, node_side, fix)?,
         Some(node) if sum > node => {
-            return Err(checks.error(&parts_side, sum, &node_side, node, fix)?);
+            let error = checks.error(&parts_side, sum, &node_side, node, fix)?;
+            checks.refuse(error);
         }
         _ => {
             let mut pointers = given;
@@ -279,7 +281,7 @@ impl Source {
 /// An adjustment applied to one year.
 struct Moved {
     index: usize,
-    kind: &'static str,
+    kind: AdjustmentKind,
     label: String,
     amount: Partial,
     maturity: Option<Maturity>,
@@ -420,14 +422,18 @@ impl Reader {
         }
     }
 
-    /// The non-current part of a node with a default maturity (R15): given, zero for an
-    /// amount given as zero (R43), or by the rule.
+    /// The non-current part of a node with a default maturity (R15): given, also without the
+    /// total of its node (R55, audit M2), as for C.II and D; zero for an amount given as zero
+    /// (R43); otherwise by the rule, which reads the total.
     fn beyond_or<N: Maturing>(
         &self,
         node: Option<&N>,
         whole: &Partial,
         whole_if_absent: bool,
     ) -> Partial {
+        if let Some(v) = node.and_then(|n| n.maturity().beyond_one_year) {
+            return Partial::Known(v);
+        }
         if !whole.is_known() {
             return whole.clone();
         }
@@ -456,6 +462,17 @@ pub(crate) fn statutory(
     let y = &input.years[i];
     let st = y.statutory.clone().unwrap_or_default();
     let bs = st.balance_sheet.clone().unwrap_or_default();
+    // R52: in a year without a balance sheet, an output that would be zero or an empty list
+    // for want of items is not computed, with the pointer of the balance sheet; the amounts
+    // that other outputs read are unchanged, so their entries are too.
+    let given = st.balance_sheet.is_some();
+    let absent = |p: &Partial| {
+        if !given && p.is_known() {
+            Partial::lacking(format!("/years/{i}/statutory/balance_sheet"))
+        } else {
+            p.clone()
+        }
+    };
     let is = st.income_statement.clone().unwrap_or_default();
     let base = format!("/years/{i}/statutory/balance_sheet");
     let is_base = format!("/years/{i}/statutory/income_statement");
@@ -477,7 +494,7 @@ pub(crate) fn statutory(
     let d_within = rec.as_ref().and_then(|n| n.prepayments_and_accrued_income);
     let e_within = pay.as_ref().and_then(|n| n.accruals_and_deferred_income);
     // D1, D2: item A and its part within C.II are zero when not given, the same zero wherever
-    // they enter a number (listed in `meta.defaults_applied`).
+    // they enter a number (stated in the conventions, R51).
     let a_within_v = Partial::Known(a_within.unwrap_or_default());
     let a_sep = Partial::Known(bs.subscribed_capital_unpaid.unwrap_or_default());
     let a_total = total(
@@ -707,6 +724,9 @@ pub(crate) fn statutory(
         "derivative_liabilities_split",
         &mut permits,
     )?;
+    // R54: every relation between totals and parts of the year is checked; one or more that
+    // differ stop the year here, before any output reads them.
+    checks.stop()?;
     statutory_conventions(&bs, &sls, year, ex);
 
     // Assignments (R11): every aggregate given, with its destination and origin.
@@ -1027,12 +1047,13 @@ pub(crate) fn statutory(
                 Source::Equity,
                 Partial::sum(&[(Plus, &equity_now), (Plus, &effect)])?,
             );
-            let mut line = |line: &'static str, amount: &Partial, source: String, target| {
+            let mut line = |line: AdjustmentLine, amount: &Partial, source: String, target| {
                 if let Some(v) = amount.value() {
                     ex.step(
                         format!(
-                            "Adjustment {k} lease '{}' ({year}): {line} to {}",
+                            "Adjustment {k} lease '{}' ({year}): {} to {}",
                             adj.label(),
+                            line.id(),
                             Destination::id(target)
                         ),
                         format!("as given; reason: {}", adj.reason()),
@@ -1049,26 +1070,31 @@ pub(crate) fn statutory(
                 }
             };
             line(
-                "asset",
+                AdjustmentLine::Asset,
                 &asset,
                 format!("{at}/asset"),
                 Destination::OperatingFixedAssets,
             );
             line(
-                "liability",
+                AdjustmentLine::Liability,
                 &Partial::Known(la.liability),
                 format!("{at}/liability"),
                 Destination::NetFinancialPositionGrossDebt,
             );
             if let Some(source) = prepayment_source {
                 line(
-                    "prepayment",
+                    AdjustmentLine::Prepayment,
                     &prepayment,
                     r.p(source.key()),
                     Destination::Equity,
                 );
             }
-            line("equity_effect", &effect, at.clone(), Destination::Equity);
+            line(
+                AdjustmentLine::EquityEffect,
+                &effect,
+                at.clone(),
+                Destination::Equity,
+            );
             if !prepayment.is_known() {
                 notes.convention(format!(
                     "adjustment {k} '{}' not applied to {year}: its source `{}` is missing; the \
@@ -1118,7 +1144,7 @@ pub(crate) fn statutory(
                 ex.step(
                     format!(
                         "Adjustment {k} {} '{}' ({year}): {} to {}",
-                        adj.kind(),
+                        adj.kind().id(),
                         adj.label(),
                         source.key(),
                         target.id()
@@ -1157,8 +1183,9 @@ pub(crate) fn statutory(
     }
     group.record(&mut checks);
     let rem = |s: Source| remaining[&s].clone();
-    let of_kind = |kind: &str| -> Vec<&Moved> { moved.iter().filter(|m| m.kind == kind).collect() };
-    let op_cash = Partial::plus_all(of_kind("operating_cash").iter().map(|m| &m.amount))?;
+    let of_kind =
+        |kind: AdjustmentKind| -> Vec<&Moved> { moved.iter().filter(|m| m.kind == kind).collect() };
+    let op_cash = Partial::plus_all(of_kind(K::OperatingCash).iter().map(|m| &m.amount))?;
 
     // Operating block (B.1).
     let ffa_op = dest_sum(&ffa, Destination::OperatingFixedAssets)?;
@@ -1237,7 +1264,7 @@ pub(crate) fn statutory(
         .map(|s| (s.label.clone(), s.amount.clone()))
         .collect();
     noa_lines.extend(
-        of_kind("non_operating_asset")
+        of_kind(K::NonOperatingAsset)
             .iter()
             .map(|m| (m.label.clone(), m.amount.clone())),
     );
@@ -1272,7 +1299,7 @@ pub(crate) fn statutory(
             text(eq.value().unwrap_or_default()),
             text(a_total.value().unwrap_or_default()),
             text(
-                Partial::plus_all(of_kind("dividends_declared").iter().map(|m| &m.amount))?
+                Partial::plus_all(of_kind(K::DividendsDeclared).iter().map(|m| &m.amount))?
                     .value()
                     .unwrap_or_default()
             )
@@ -1308,7 +1335,7 @@ pub(crate) fn statutory(
         .filter(|m| {
             matches!(
                 m.kind,
-                "debt_like_provision" | "tax_instalments" | "dividends_declared"
+                K::DebtLikeProvision | K::TaxInstalments | K::DividendsDeclared
             )
         })
         .collect();
@@ -1390,7 +1417,7 @@ pub(crate) fn statutory(
             EsmaLine::Outside(Reconciling::HedgingDerivativeAssets),
         ));
     }
-    for m in of_kind("financial_receivable") {
+    for m in of_kind(K::FinancialReceivable) {
         let neg = m.amount.negated()?;
         other.push((m.label.clone(), neg.clone()));
         let at = format!("/adjustments/{}", m.index);
@@ -1434,7 +1461,7 @@ pub(crate) fn statutory(
     for m in &moved {
         let at = format!("/adjustments/{}", m.index);
         match m.kind {
-            "accrued_interest" => {
+            K::AccruedInterest => {
                 other.push((m.label.clone(), m.amount.clone()));
                 comps.push(Component::current(
                     &m.label,
@@ -1443,7 +1470,7 @@ pub(crate) fn statutory(
                     EsmaLine::Declared(Item::AccruedInterest),
                 ));
             }
-            "non_current_trade_payables" => {
+            K::NonCurrentTradePayables => {
                 other.push((m.label.clone(), m.amount.clone()));
                 comps.push(Component::non_current(
                     &m.label,
@@ -1452,7 +1479,7 @@ pub(crate) fn statutory(
                     EsmaLine::NonCurrentTradePayables,
                 ));
             }
-            "intercompany_financing" => {
+            K::IntercompanyFinancing => {
                 // R26, R27: gross debt with its maturity, sourced at the amount of the entry.
                 let at = format!("{at}/amount");
                 let line = EsmaLine::Declared(Item::IntercompanyFinancing);
@@ -1463,7 +1490,7 @@ pub(crate) fn statutory(
                     _ => Component::non_current(&m.label, at, &m.amount, line),
                 });
             }
-            "lease" => {
+            K::Lease => {
                 // R21, P3: the lease liability, gross debt with its current part
                 // (ESMA32-382-1138 paragraph 180).
                 let current = Partial::Known(m.current.unwrap_or_default());
@@ -1488,7 +1515,7 @@ pub(crate) fn statutory(
     gross_terms.extend(
         moved
             .iter()
-            .filter(|m| matches!(m.kind, "lease" | "intercompany_financing"))
+            .filter(|m| matches!(m.kind, K::Lease | K::IntercompanyFinancing))
             .map(|m| (Plus, m.label.as_str(), &m.amount)),
     );
     let gross = total(ex, &format!("Gross debt ({year})"), &gross_terms)?;
@@ -1572,8 +1599,8 @@ pub(crate) fn statutory(
                 return Err(identity_error(&bs, &base, year, uses, sources)?);
             }
             // Both sides are outputs computed from every item of the year, not inputs, so the
-            // relation names no pointer; its status counts the items taken as zero listed in
-            // `meta.defaults_applied` (D1, M2), as the computation does.
+            // relation names no pointer; its status counts the items taken as zero stated in the
+            // conventions (D1, M2, R51), as the computation does.
             checks.map.insert(
                 "funds_invested_equals_sources",
                 checks::Check {
@@ -1754,11 +1781,11 @@ pub(crate) fn statutory(
         year,
         &esma::Statutory {
             components: &comps,
-            operating_cash: of_kind("operating_cash")
+            operating_cash: of_kind(K::OperatingCash)
                 .into_iter()
                 .map(|m| (m.index, m.label.as_str(), &m.amount))
                 .collect(),
-            tax_instalments: of_kind("tax_instalments")
+            tax_instalments: of_kind(K::TaxInstalments)
                 .into_iter()
                 .map(|m| (m.index, m.label.as_str(), &m.amount, m.maturity))
                 .collect(),
@@ -1783,13 +1810,31 @@ pub(crate) fn statutory(
             operating_provisions: out.amount(bsb, "operating/operating_provisions", &op_prov),
             invested_capital: out.amount(bsb, "operating/invested_capital", &ic),
         },
-        non_operating_assets: out.list(bsb, "non_operating_assets", noa, &noa_total),
-        non_operating_assets_total: out.amount(bsb, "non_operating_assets_total", &noa_total),
+        non_operating_assets: out.list(
+            bsb,
+            "non_operating_assets",
+            noa.filter(|_| given),
+            &absent(&noa_total),
+        ),
+        non_operating_assets_total: out.amount(
+            bsb,
+            "non_operating_assets_total",
+            &absent(&noa_total),
+        ),
         total_funds_invested: out.amount(bsb, "total_funds_invested", &tfi),
         sources: Sources {
             equity: out.amount(bsb, "sources/equity", &equity),
-            quasi_equity_items: out.list(bsb, "sources/quasi_equity_items", qe, &q_total),
-            quasi_equity_items_total: out.amount(bsb, "sources/quasi_equity_items_total", &q_total),
+            quasi_equity_items: out.list(
+                bsb,
+                "sources/quasi_equity_items",
+                qe.filter(|_| given),
+                &absent(&q_total),
+            ),
+            quasi_equity_items_total: out.amount(
+                bsb,
+                "sources/quasi_equity_items_total",
+                &absent(&q_total),
+            ),
             net_financial_position: NetFinancialPositionBlock {
                 position: out.list(
                     bsb,
@@ -1812,8 +1857,17 @@ pub(crate) fn statutory(
                 ),
                 esma_view: esma_lines.and_then(|l| l.output(&mut out)),
             },
-            debt_like_items: out.list(bsb, "sources/debt_like_items", dl, &dl_total),
-            debt_like_items_total: out.amount(bsb, "sources/debt_like_items_total", &dl_total),
+            debt_like_items: out.list(
+                bsb,
+                "sources/debt_like_items",
+                dl.filter(|_| given),
+                &absent(&dl_total),
+            ),
+            debt_like_items_total: out.amount(
+                bsb,
+                "sources/debt_like_items_total",
+                &absent(&dl_total),
+            ),
             total_sources: out.amount(bsb, "sources/total_sources", &total_sources),
         },
         excess_cash: out.amount(bsb, "excess_cash", &excess_cash),
