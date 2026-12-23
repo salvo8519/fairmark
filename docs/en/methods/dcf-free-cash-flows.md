@@ -68,7 +68,19 @@ WACC or in the cost of equity assumes that the full interest tax shield is earne
 Under `zero`, the years with a limited or no shield earn less: the tax rate behind the cost of
 debt of those years should be the lower effective rate the limited shield implies, for example
 through rates per period in the DCF, or the report should say why the full shield is assumed.
-Fairmark does not adjust the discount rate.
+Fairmark does not adjust the discount rate. Each period where the shield applied is below
+$\tau \times INT_t$ (a positive interest with an EBIT below it, a negative or zero EBIT included)
+raises warning `FM-W020` in `diagnostics.warnings`, at the EBIT of the period
+(`/periods/{k}/ebit`). Its message compares the shield applied with the full shield, both
+written with the given inputs, for example "0.24 × 30 (EBIT) instead of 0.24 × 50 (interest)".
+The warning concerns the rate form with `zero` and the financing lines only: under `credit` the
+full shield applies by definition, and the amounts form applies $\tau \times INT_t$ in every
+period. This method takes no discount rate, so it always raises the warning; its way out is in
+the DCF that discounts the flows. The equity DCF [`dcf.fcfe`](dcf-fcfe.md) with the cost of
+equity given per period (`cost_of_equity_per_period`), each rate reflecting the shield applied
+in its period, raises no `FM-W020`: one convention per period states the shield applied and the
+full shield and takes the rate of that period as consistent with the shield applied, so the
+deduction stays visible.
 
 ## Example
 
@@ -118,7 +130,9 @@ plan = fm.dcf.free_cash_flows(
 )
 assert plan.free_cash_flows_to_firm == [Decimal("777.00"), Decimal("-125")]
 assert plan.free_cash_flows_to_equity == [Decimal("566.20"), Decimal("-55")]
-print(plan.conventions[-1])  # no interest tax shield in period 2 (negative EBIT, treatment zero)
+warning = plan.warnings[0]
+assert (warning["code"], warning["pointer"]) == ("FM-W020", "/periods/1/ebit")
+print(warning["message"])  # no interest tax shield in period 2 (treatment zero, EBIT (-250) ...
 ```
 
 ## Inputs
@@ -159,7 +173,7 @@ Give either `notional_tax_rate` or `operating_taxes` in every period, never both
 | Negative EBIT (rate form) | `credit`, `zero` | none: must be chosen |
 | Tax loss carry-forward | not modelled | fixed |
 | Rate of the interest tax shield | the tax rate on EBIT (rate form), or `interest_tax_rate` (amounts form); 0 in a period with a negative EBIT under `zero` | fixed by the tax form and the treatment |
-| Interest tax shield under `zero` | limited to the taxable income available, rate × min(interest, max(EBIT, 0)); each period where the limit binds is reported with its values | fixed by the treatment |
+| Interest tax shield under `zero` | limited to the taxable income available, rate × min(interest, max(EBIT, 0)); each period where the limit binds is reported with its values by warning `FM-W020` | fixed by the treatment |
 | Sign of the taxes on EBIT (amounts form) | positive for a tax paid, subtracted; negative for a tax credit | fixed |
 | Sign of the change in net working capital | positive for an increase, subtracted | fixed |
 | Sign of net borrowing | positive for new borrowing, added | fixed |
