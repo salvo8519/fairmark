@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: 38b145cea09d
+source_hash: 798b3d698704
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -32,8 +32,8 @@ release, nello stesso formato (ADR 0020). `schemas/index.json` non è più mante
 | Metodo | 0.1.0-alpha.1 | Ora | Input | Output |
 | --- | --- | --- | --- | --- |
 | `analysis.goal_seek` | 2 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#analisi-dove-puntano-gli-errori-del-metodo-valutato)) | modificato | invariato |
-| `analysis.scenarios` | 2 | 3 | modificato | modificato (vincolo sul codice; dopo la 0.1.0-alpha.2 l'errore registrato acquisisce `pointer`, `pointers` e `reason`, [sotto](#analisi-dove-puntano-gli-errori-del-metodo-valutato)) |
-| `analysis.sensitivity` | 2 | 3 | modificato | modificato (vincolo sul codice; dopo la 0.1.0-alpha.2 l'errore registrato acquisisce `pointer`, `pointers` e `reason`, [sotto](#analisi-dove-puntano-gli-errori-del-metodo-valutato)) |
+| `analysis.scenarios` | 2 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#analisi-dove-puntano-gli-errori-del-metodo-valutato)) | modificato | modificato (vincolo sul codice) |
+| `analysis.sensitivity` | 2 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#analisi-dove-puntano-gli-errori-del-metodo-valutato)) | modificato | modificato (vincolo sul codice) |
 | `analysis.tornado` | 2 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#analisi-dove-puntano-gli-errori-del-metodo-valutato)) | modificato | invariato |
 | `coc.beta_peers`, `coc.beta_relever`, `coc.cost_of_debt`, `coc.cost_of_equity`, `coc.wacc` | 1 | 2 | modificato | invariato |
 | `dates.schedule` | 1 | 2 | invariato | invariato |
@@ -482,9 +482,11 @@ da `value.years` può leggere `value.changes`.
 ## Analisi: dove puntano gli errori del metodo valutato
 
 Questa modifica segue la 0.1.0-alpha.2 e non è ancora rilasciata (issue #200, SPEC-0008
-Amendment A). `analysis.goal_seek` e `analysis.tornado` passano alla versione 4 (`introduced_in`
-`unreleased`); `analysis.sensitivity` e `analysis.scenarios` restano alla versione 3 con una
-modifica additiva dell'output. Nessun valore cambia: non è una modifica numerica.
+Amendment A). I quattro metodi di analisi passano alla versione 4 (`introduced_in`
+`unreleased`): una versione di un metodo dà sempre lo stesso output, bit per bit, in ogni rilascio
+(decisione del maintainer del 2026-12-23). Nessun valore calcolato cambia: non è una modifica
+numerica. Gli schemi di input della v4 sono uguali a quelli della versione 3 salvo le
+descrizioni; `v3.json` e `v3.output.json` non sono modificati.
 
 - **Pointer di un errore interno (ricerca obiettivo e tornado versione 4).** Un errore o
   un'avvertenza del metodo valutato su un valore scritto dall'analisi punta ora al campo della
@@ -494,18 +496,17 @@ modifica additiva dell'output. Nessun valore cambia: non è una modifica numeric
   valore rifiutato. Ogni altro campo resta sotto `/base_input`. Per esempio, la ricerca
   obiettivo su `tvm.npv` con `bracket` `["-2", "0.5"]` su `/rate` è rifiutata con `FM-E003` su
   `/bracket/0`, dove la versione 3 diceva `/base_input/rate`. Il `pointer` e i `pointers` di un
-  report sono stabili tra un rilascio e l'altro (ADR 0014 G5), da qui le nuove versioni. Gli
-  schemi di input e di output della v4 sono uguali a quelli della versione 3 salvo le
-  descrizioni; `v3.json` e `v3.output.json` non sono modificati.
-- **Errori registrati (sensitività e scenari versione 3).** L'errore contenuto in una cella o in
+  report sono stabili tra un rilascio e l'altro (ADR 0014 G5). Gli schemi di output della v4
+  di questi due metodi sono uguali a quelli della versione 3 salvo le descrizioni.
+- **Errori registrati (sensitività e scenari versione 4).** L'errore contenuto in una cella o in
   uno scenario in errore acquisisce `pointer`, `pointers` e `reason` accanto a `code` e
   `message`: la prima voce del report del metodo valutato, con i pointer collocati nello stesso
   modo (`/rows/values/i`, `/columns/values/j`, `/scenarios/k/overrides/m/value`, altrimenti sotto
   `/base_input`). Quando una cella ha più errori interni, quello registrato è il primo
   nell'ordine canonico dei pointer collocati. Gli errori di primo livello di questi due metodi
   vengono dall'input di base e dal caso base, che non scrivono valori, quindi i loro pointer non
-  cambiano. Gli snapshot dell'output v3 acquisiscono le tre proprietà, una modifica additiva
-  (ADR 0014 G8).
+  cambiano. Gli schemi di output della v4 acquisiscono le tre proprietà (e la definizione di
+  `reason`); l'output della versione 3 resta com'è stato pubblicato.
 - **Messaggi.** Il messaggio e la correzione di un errore interno, e il messaggio di
   un'avvertenza del metodo valutato, iniziano con una premessa che indica l'input a cui si
   riferiscono: `<method> on base_input: `, oppure `<method> on base_input with <p> = <v>, ...: `
@@ -523,7 +524,9 @@ Un client che analizzava il messaggio di una cella o di uno scenario in errore p
 campo legge invece `pointer`. `fairmark verify`: un risultato di `analysis.sensitivity` o
 `analysis.scenarios` salvato prima di questa modifica con almeno una cella o uno scenario in
 errore non passa la verifica con il nuovo motore, perché il suo errore registrato acquisisce
-campi e il suo messaggio la premessa; verificalo con il rilascio che lo ha prodotto. I risultati
+campi e il suo messaggio la premessa; il suo report indica la versione del metodo salvata e
+quella attuale, dice quali campi di `value` differiscono e indica il rilascio da installare per
+verificarlo ([riga di comando](../guides/cli.md#verificare-un-risultato-salvato)). I risultati
 senza voci in errore, e ogni risultato della ricerca obiettivo e del tornado, mantengono `value`
-e `meta.input_hash`, quindi passano `fairmark verify` con il nuovo motore, che confronta quei due
-e non `meta.method_version`.
+e `meta.input_hash`, quindi passano `fairmark verify` con il nuovo motore; il report dice
+comunque che la versione del metodo è cambiata.

@@ -4036,8 +4036,10 @@ mod tests {
             // SPEC-0009, decision of 2026-12-22: the rounded instalment from its exact quotient.
             ("loans.instalment", "4"),
             // SPEC-0008 Amendment A (issue #200): the pointers of an error of the evaluated
-            // method at a value the analysis wrote.
+            // method at a value the analysis wrote, and the fields of a recorded error.
             ("analysis.goal_seek", "4"),
+            ("analysis.scenarios", "4"),
+            ("analysis.sensitivity", "4"),
             ("analysis.tornado", "4"),
         ];
         assert_eq!(moved.len(), 20);

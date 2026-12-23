@@ -24,6 +24,8 @@ pub struct Axis {
     #[serde(rename = "variable_pointer")]
     pub variable: String,
     /// Values of the variable, in the variable's units, in the order of the table; at least one.
+    /// An error of the method at the variable set to a value points here (`/rows/values/i`,
+    /// `/columns/values/j`).
     pub values: Vec<Decimal>,
 }
 
@@ -238,7 +240,7 @@ impl Method for Sensitivity {
     const DESCRIPTION: &'static str =
         "One output of any method across a one-way or two-way table of input values, with the \
         base case; a combination the method refuses is recorded in its cell.";
-    const VERSION: &'static str = "3";
+    const VERSION: &'static str = "4";
     type Input = SensitivityInput;
     type Output = SensitivityOutput;
 

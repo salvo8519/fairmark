@@ -22,7 +22,8 @@ pub struct Override {
     /// RFC 6901 JSON Pointer to a decimal input of the inner method, for example
     /// `/terminal_growth`.
     pub pointer: String,
-    /// Value of that input in this scenario, in its units.
+    /// Value of that input in this scenario, in its units. An error of the method at the input
+    /// set to this value points here (`/scenarios/k/overrides/m/value`).
     pub value: Decimal,
 }
 
@@ -320,7 +321,7 @@ impl Method for Scenarios {
     const DESCRIPTION: &'static str =
         "Outputs of any method under named sets of input changes, with deltas and relative \
         deltas against the base case; a scenario the method refuses is recorded.";
-    const VERSION: &'static str = "3";
+    const VERSION: &'static str = "4";
     type Input = ScenariosInput;
     type Output = ScenariosOutput;
 

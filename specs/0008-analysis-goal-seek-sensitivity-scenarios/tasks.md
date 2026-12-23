@@ -88,6 +88,8 @@ A1 to A3 fail by design until A6 to A9; ticked when their own done condition hol
 - [x] A9 `analysis.goal_seek` and `analysis.tornado` version 4; `uv run just generate`
   (snapshots, histories, tool examples); `schema_snapshots.py` classifies the sensitivity and
   scenarios output change as additive [R29; AC32]
+- [x] A9b Clarification of 2026-12-23: `analysis.sensitivity` and `analysis.scenarios` version
+  4 as well, their v3 snapshots restored as on `main` [R29; AC32]
 
 ### Adapters and docs
 - [x] A10 [P] `docs/en/reference/errors.md`, `warnings.md`, `migration.md`, the four methodology
@@ -96,6 +98,9 @@ A1 to A3 fail by design until A6 to A9; ticked when their own done condition hol
 - [x] A11 [P] Release note `changes/200.improvement.md` and `changes/it/200.improvement.md`;
   roadmap task #200 gains `spec: "0008"` (proposed with `/roadmap-update`)
 - [x] A12 `/translate` for the Italian edition; `uv run just docs`
+
+- [ ] A14 `fairmark verify` explains a mismatch (clarification of 2026-12-23): CLI tests first,
+  then the report and `docs/en/guides/cli.md` with its Italian edition [R31; AC34]
 
 ### Verification
 - [ ] A13 `uv run just check`; every existing analysis golden case unchanged; `code-reviewer`

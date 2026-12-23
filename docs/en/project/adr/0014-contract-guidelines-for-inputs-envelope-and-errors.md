@@ -275,8 +275,10 @@ report keeps the canonical order of item 1 of the decision of 2026-11-17 on the 
 pointers, two entries made equal
 being one. The message and the fix keep the pointers within `base_input` after the clause
 `<method> on base_input: ` or `<method> on base_input with <p> = <v>, ...: `. The structure of
-the report does not change, so no new ADR: `analysis.goal_seek` and `analysis.tornado`, whose
-pointers change for the same input, take a new version (SPEC-0008 R29).
+the report does not change, so no new ADR. The four analyses take version 4 (SPEC-0008 R29,
+clarified on 2026-12-23): goal seek and tornado because their pointers change for the same
+input, sensitivity and scenarios because the error recorded in a cell or a scenario gains
+fields; one method version gives the same output in every release.
 
 A new meaning gets a new code; a new location keeps the code of its condition (ADR 0013).
 Python, the CLI, MCP and function calling pass the whole report. The cells of an analysis table

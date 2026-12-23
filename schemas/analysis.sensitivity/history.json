@@ -1,5 +1,5 @@
 {
-  "current": "3",
+  "current": "4",
   "format": 1,
   "versions": {
     "1": {
@@ -20,8 +20,15 @@
       "file": "analysis.sensitivity/v3.json",
       "introduced_in": "0.1.0-alpha.2",
       "output_file": "analysis.sensitivity/v3.output.json",
-      "output_sha256": "9650872425aac0f554f71199754a8ef761622a0b63d43ad9cad6c22213ae7e10",
+      "output_sha256": "a3cf18fcc46fe02b5f99bede805cc0e0cb420e72ab4c58f57e15ee4c21bc837c",
       "sha256": "607119fda1c165b295a87717b0b3d61a190c3ee7336eb92df2b83fff889c78df"
+    },
+    "4": {
+      "file": "analysis.sensitivity/v4.json",
+      "introduced_in": "unreleased",
+      "output_file": "analysis.sensitivity/v4.output.json",
+      "output_sha256": "1fda73ed6322ebbebb3375d9e53b11cf47ae3af39a72223a069e7912be7fe6a4",
+      "sha256": "80511d3f077a03a0fc0458bb1529c8a5a8b4397b130ab1636a28c994857981ad"
     }
   }
 }

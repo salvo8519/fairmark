@@ -1,5 +1,5 @@
 {
-  "current": "3",
+  "current": "4",
   "format": 1,
   "versions": {
     "1": {
@@ -20,8 +20,15 @@
       "file": "analysis.scenarios/v3.json",
       "introduced_in": "0.1.0-alpha.2",
       "output_file": "analysis.scenarios/v3.output.json",
-      "output_sha256": "277b15b7f62a9b80303e239d9a856579f7099beeeddeb968aff77975e9d27ebd",
+      "output_sha256": "1567da702de3d934a2af786a1090e4fa751eedc1bcb65bf970f04db2f88d2a4e",
       "sha256": "89434d7ab410697a49fd673c88eaf2bf3331f7e65b531c6840c82199fa1d583c"
+    },
+    "4": {
+      "file": "analysis.scenarios/v4.json",
+      "introduced_in": "unreleased",
+      "output_file": "analysis.scenarios/v4.output.json",
+      "output_sha256": "6aea7691fbc3676639542084d69e237b825eaf4606f19242e0c866d44a798235",
+      "sha256": "f6c6327519b0bba693062db944141510da53d2aaaab900a9dddd367e49b168d7"
     }
   }
 }
