@@ -31,7 +31,22 @@ to the model as the tool result so it can fix its parameters. The report
 ([error codes](../reference/errors.md#the-error-report)) names the argument to correct by its
 JSON pointer (`pointer`), the sub-kind (`reason`, for example `missing`, `unknown_field`,
 `enum` or `sign`), the accepted values (`expected`) and the fix (`fix`), and lists every
-input error found in `errors`, so the model corrects them all in one round:
+input error found in `errors`, so the model corrects them all in one round.
+
+Arguments given as JSON text go to the engine unchanged: the engine alone reads the JSON, so
+text that is not well formed, a key written twice or arguments that are not one object come
+back with the engine's own report, the same as from the CLI and the MCP server. A Python value
+that is not a mapping is not turned into one: the engine refuses it in the same way. The test
+suite checks on every change that the core, the SDK, the MCP server and `dispatch` give the same
+result or error report for every golden case and a seeded set of malformed inputs, and the CLI
+for a seeded sample of them.
+
+```python
+fm.tools.dispatch("fairmark_tvm_npv", '[["rate", "0.1"]]')["error"]["message"]
+# 'invalid input: an array is given where an object is expected; give the fields by name'
+```
+
+For example, with two errors:
 
 ```python
 out = fm.tools.dispatch("fairmark_loans_instalment",

@@ -549,8 +549,10 @@ def _run_text(
     else:
         found = float_pointers(inputs)
         separator = _number_format(number_format or _STANDARD)["decimal_separator"]
+        # A value that is not a mapping (a list of pairs, None) is sent as it is, never turned
+        # into an object: the engine refuses it with its own report (issue #286).
         payload = json.dumps(
-            _non_finite_as_text(dict(inputs)),
+            _non_finite_as_text(inputs),
             default=functools.partial(_encode, decimal_separator=separator),
         )
     pointers = list(dict.fromkeys([*binary_floats, *found]))

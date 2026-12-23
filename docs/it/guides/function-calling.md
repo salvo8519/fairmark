@@ -1,6 +1,6 @@
 ---
 source: guides/function-calling.md
-source_hash: e05230dd62aa
+source_hash: e394955ab518
 ---
 # Function calling
 
@@ -37,7 +37,22 @@ rimandare al modello come risultato del tool perché corregga i parametri. Il re
 correggere con il suo JSON Pointer (`pointer`), il sottotipo (`reason`, per esempio `missing`,
 `unknown_field`, `enum` o `sign`), i valori ammessi (`expected`) e la correzione (`fix`), ed
 elenca in `errors` tutti gli errori dell'input trovati, così il modello li corregge tutti in
-un solo passaggio:
+un solo passaggio.
+
+Gli argomenti dati come testo JSON arrivano al motore senza modifiche: solo il motore legge il
+JSON, quindi un testo non ben formato, una chiave scritta due volte o argomenti che non sono un
+unico oggetto tornano con il report del motore stesso, lo stesso della CLI e del server MCP. Un
+valore Python che non è una mappa non viene trasformato in una: il motore lo rifiuta allo stesso
+modo. La suite di test verifica a ogni modifica che il core, l'SDK, il server MCP e `dispatch`
+diano lo stesso risultato o lo stesso report di errore per ogni caso di riferimento (golden
+case) e per un insieme seminato di input malformati, e la CLI per un campione seminato di essi.
+
+```python
+fm.tools.dispatch("fairmark_tvm_npv", '[["rate", "0.1"]]')["error"]["message"]
+# 'invalid input: an array is given where an object is expected; give the fields by name'
+```
+
+Per esempio, con due errori:
 
 ```python
 out = fm.tools.dispatch("fairmark_loans_instalment",
