@@ -426,17 +426,6 @@ mod tests {
             let bad = bad.as_str().unwrap();
             assert_eq!(Release::parse(bad), None, "{bad:?}");
         }
-        // Stricter than the regular expression of the script: the number of a pre-release is
-        // digits, and nothing follows it.
-        for bad in [
-            "1.0.0-alpha.x",
-            "1.0.0-alpha.1.2",
-            "1.0.0-alpha.",
-            "1.0.0-",
-            "1..0",
-        ] {
-            assert_eq!(Release::parse(bad), None, "{bad}");
-        }
     }
 
     #[test]

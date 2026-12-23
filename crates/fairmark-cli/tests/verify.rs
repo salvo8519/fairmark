@@ -274,3 +274,19 @@ fn a_result_without_its_input_hash_is_said_not_to_record_it() {
         "{why}"
     );
 }
+
+/// Audit of #532, finding 2: an engine version given but not as a string is not a release
+/// version; it is not said to be missing.
+#[test]
+fn an_engine_version_that_is_not_a_string_is_not_a_release() {
+    for value in [json!(1), json!(0.1), json!(true), json!(["0.1.0"]), json!({"v": "0.1.0"})] {
+        let (mut stored, input) = saved_by_an_earlier_release();
+        stored["meta"]["engine_version"] = value.clone();
+        let (_, report) = verify("not-a-string", &stored, &input);
+        let how = report["how_to_verify"].as_str().unwrap();
+        assert!(how.contains("not a release version"), "{value}: {how}");
+        assert!(!how.contains("records no meta.engine_version"), "{value}: {how}");
+        assert_eq!(report["release"], Value::Null, "{value}");
+        assert_eq!(report["install"], Value::Null, "{value}");
+    }
+}
