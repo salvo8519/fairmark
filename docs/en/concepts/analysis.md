@@ -100,11 +100,25 @@ that differ only in key order have the same hash. See [the determinism contract]
 
 ## Errors of the inner method
 
-An error raised by the inner method keeps its own code. In goal seek and in tornado any such
-error stops the request, because the search or the ranking is not defined without that value.
+An error raised by the inner method keeps its own code and `reason`; its `expected` too, written
+in words where it would quote a field by its pointer. In goal seek
+and in tornado any such error stops the request, because the search or the ranking is not
+defined without that value.
+
+Its pointers are located in the request you sent (SPEC-0008 R24): a value the analysis wrote is
+named by the field that gave it (`/bracket/0`, `/bracket/1` or `/bracket` for the goal seek
+variable, `/rows/values/i` and `/columns/values/j` for a cell, `/scenarios/k/overrides/m/value`
+for an override, `/variables/k/low` or `/variables/k/high` for a tornado shock), so the pointer
+names the value to correct; every other field is named under `/base_input`, and the base case,
+which writes nothing, is named under `/base_input` only. The message and the fix keep the
+pointers of the inner method after a clause that names the input, for example
+`dcf.fcff on base_input with /wacc = 0.07, /terminal/tv.gordon/growth = 0.08: `. The
+[error codes](../reference/errors.md#errors-of-the-method-an-analysis-evaluates) give the full
+rule.
 
 In sensitivity tables and scenarios the errors are per cell: a failing cell or scenario holds
-`{"error": {"code", "message"}}` in place of its value, the others are still returned, and the
+`{"error": {"code", "message", "pointer", "pointers", "reason"}}` in place of its value, the
+first entry of the report of the inner method once located, the others are still returned, and the
 result counts them in `failed_cells` or `failed_scenarios`. A WACC × g table naturally contains
 cells where growth is not below the discount rate (`FM-E004`), and a spreadsheet data table
 shows an error in those cells too. Two errors still stop the request: an error on the base case,

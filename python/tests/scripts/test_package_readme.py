@@ -314,7 +314,9 @@ def test_a_stale_file_is_reported(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     for name in (package_readme.SOURCE, "pyproject.toml", "zensical.toml", "Cargo.toml"):
         (tmp_path / name).write_bytes((ROOT / name).read_bytes())
     (tmp_path / "scripts").mkdir()
-    (tmp_path / "scripts" / "version.py").write_bytes((ROOT / "scripts/version.py").read_bytes())
+    # version.py reads the grammar of release versions from _common.py beside it.
+    for script in ("version.py", "_common.py"):
+        (tmp_path / "scripts" / script).write_bytes((ROOT / "scripts" / script).read_bytes())
     for line in package_readme.linked_paths((ROOT / package_readme.SOURCE).read_text("utf-8")):
         path = tmp_path / line
         if (ROOT / line).is_dir():

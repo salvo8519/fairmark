@@ -335,12 +335,6 @@ pub(crate) fn pointer_cmp(a: &str, b: &str) -> Ordering {
     a.split('/').map(key).cmp(b.split('/').map(key))
 }
 
-/// `pointer` written under `prefix`: an input pointer of an evaluated method under
-/// `/base_input`, a result pointer under `/value/inner_value` (R14).
-fn under(prefix: &str, pointer: &str) -> String {
-    format!("{prefix}{pointer}")
-}
-
 /// True when `pointer` is from the root of the result envelope: `/value` or a pointer starting
 /// with `/value/` (not `/values`).
 pub(crate) fn is_result_pointer(pointer: &str) -> bool {
@@ -357,21 +351,28 @@ fn rebased(pointer: &str, inner: &str) -> Option<String> {
 
 impl Warning {
     /// The warning of an evaluated method as reported by the analysis that evaluated it (R14):
-    /// an input pointer under `input` (`/base_input`); a result pointer under `result`
+    /// an input pointer located by `input` (SPEC-0008 R24: the field of the analysis that gave
+    /// the value, otherwise under `/base_input`); a result pointer under `result`
     /// (`/value/inner_value`) when the analysis returns the inner value, otherwise null, as the
-    /// catalogue states for the codes whose root is the result.
-    pub(crate) fn nested(&self, input: &str, result: Option<&str>) -> Self {
+    /// catalogue states for the codes whose root is the result. The message gains `clause`, which
+    /// names the input it refers to (SPEC-0008 R26, R28).
+    pub(crate) fn nested(
+        &self,
+        input: &dyn Fn(&str) -> String,
+        clause: &str,
+        result: Option<&str>,
+    ) -> Self {
         let pointer = self
             .pointer
             .as_deref()
             .and_then(|p| match self.code.root() {
-                PointerRoot::Input => Some(under(input, p)),
+                PointerRoot::Input => Some(input(p)),
                 PointerRoot::Envelope => result.and_then(|r| rebased(p, r)),
             });
         Self {
             code: self.code,
             pointer,
-            message: self.message.clone(),
+            message: format!("{clause}{}", self.message),
         }
     }
 }
@@ -453,9 +454,9 @@ impl NotComputed {
         }
     }
 
-    /// The entry of an evaluated method, result pointer under `result`, input pointers under
-    /// `input` (R14).
-    pub(crate) fn nested(&self, input: &str, result: &str) -> Self {
+    /// The entry of an evaluated method, result pointer under `result`, input pointers located
+    /// by `input` (R14; SPEC-0008 R24).
+    pub(crate) fn nested(&self, input: &dyn Fn(&str) -> String, result: &str) -> Self {
         Self {
             pointer: rebased(&self.pointer, result).unwrap_or_else(|| self.pointer.clone()),
             reason_code: self.reason_code,
@@ -463,34 +464,34 @@ impl NotComputed {
             missing_any_of: self
                 .missing_any_of
                 .iter()
-                .map(|set| set.iter().map(|p| under(input, p)).collect())
+                .map(|set| set.iter().map(|p| input(p)).collect())
                 .collect(),
             permitted: self
                 .permitted
                 .iter()
                 .map(|p| Permitted {
-                    pointer: under(input, &p.pointer),
+                    pointer: input(&p.pointer),
                     values: p.values.clone(),
                 })
                 .collect(),
             inputs_to_change_pointers: self
                 .inputs_to_change_pointers
                 .iter()
-                .map(|p| under(input, p))
+                .map(|p| input(p))
                 .collect(),
         }
     }
 }
 
 impl Check {
-    /// The check of an evaluated method, result pointer under `result`, input pointers under
-    /// `input` (R14).
-    pub(crate) fn nested(&self, input: &str, result: &str) -> Self {
+    /// The check of an evaluated method, result pointer under `result`, input pointers located
+    /// by `input` (R14; SPEC-0008 R24).
+    pub(crate) fn nested(&self, input: &dyn Fn(&str) -> String, result: &str) -> Self {
         Self {
             id: self.id.clone(),
             status: self.status,
             pointer: rebased(&self.pointer, result).unwrap_or_else(|| self.pointer.clone()),
-            pointers: self.pointers.iter().map(|p| under(input, p)).collect(),
+            pointers: self.pointers.iter().map(|p| input(p)).collect(),
         }
     }
 }
@@ -579,24 +580,27 @@ mod tests {
 
     #[test]
     fn nested_pointers_are_rebased() {
+        let base = |p: &str| format!("/base_input{p}");
         let input = Warning {
             code: WarningCode::NoNetFinancialPosition,
             pointer: Some("/net_financial_position".into()),
             message: "m".into(),
         };
+        let nested = input.nested(&base, "dcf.fcff on base_input: ", None);
         assert_eq!(
-            input.nested("/base_input", None).pointer.as_deref(),
+            nested.pointer.as_deref(),
             Some("/base_input/net_financial_position")
         );
+        assert_eq!(nested.message, "dcf.fcff on base_input: m");
         let result = Warning {
             code: WarningCode::NegativeEquityValue,
             pointer: Some("/value/equity_value".into()),
             message: "m".into(),
         };
-        assert_eq!(result.nested("/base_input", None).pointer, None);
+        assert_eq!(result.nested(&base, "", None).pointer, None);
         assert_eq!(
             result
-                .nested("/base_input", Some("/value/inner_value"))
+                .nested(&base, "", Some("/value/inner_value"))
                 .pointer
                 .as_deref(),
             Some("/value/inner_value/equity_value")

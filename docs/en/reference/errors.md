@@ -6,9 +6,11 @@ Codes are stable: once released, a code never changes meaning. Every adapter (Py
 function calling) reports an error as the same report, described below: the code, the message
 and the fields a client needs to correct the input without reading the message. Messages name
 the field to correct by its JSON pointer (RFC 6901), for example `/stages/0/flows/1`, and state
-the fix. For a method evaluated by an analysis, the message keeps the pointer within
-`base_input`, while the `pointer` of the report starts at the root of the analysis input, under
-`/base_input` (for example `/base_input/wacc`).
+the fix. For a method evaluated by an analysis, the `pointer` of the report starts at the root
+of the analysis input: at the field of the analysis that gave the value refused (a bracket end,
+an axis value, an override, a low or high value), otherwise under `/base_input` (for example
+`/base_input/wacc`); the message keeps the pointer within `base_input`, after a clause that
+names that input (see [Errors of the method an analysis evaluates](#errors-of-the-method-an-analysis-evaluates)).
 
 ## The error report
 
@@ -39,7 +41,7 @@ A refused call returns `{"error": <report>}` (ADR 0014 G5):
 | --- | --- |
 | `code` | The stable code of the table below. |
 | `message` | What is wrong and, where known, how to fix it, in English. The same text as before the report gained the other fields. |
-| `pointer` | JSON pointer of the field to correct, always from the root of the input you sent (inside an analysis, under `/base_input`); `""` (the empty pointer) for the input as a whole, for example an input that is not an object. It is `null` only for a text that is not JSON (`reason` `syntax`, the message gives the line and column), for an error raised during the computation that no single field causes (for example `FM-E005`, an `FM-E008` of a value beyond the range in a method that does not locate it (listed under "A value beyond the decimal range" below), `FM-E012`, or an `FM-E026` whose message names only items taken as zero by default), for `FM-E027`, which names its inputs in `missing_any_of`, for an `FM-E001` `duplicate` of a member `params`, `name` or `arguments` written twice in an MCP request (the request is not the input), and for `FM-E007` when the method id is not part of the input (the method argument of the CLI, of `fairmark.run` or of a tool call; inside an analysis it is `/method`). |
+| `pointer` | JSON pointer of the field to correct, always from the root of the input you sent (inside an analysis, the field of the analysis that gave the value refused, otherwise under `/base_input`, [below](#errors-of-the-method-an-analysis-evaluates)); `""` (the empty pointer) for the input as a whole, for example an input that is not an object. It is `null` only for a text that is not JSON (`reason` `syntax`, the message gives the line and column), for an error raised during the computation that no single field causes (for example `FM-E005`, an `FM-E008` of a value beyond the range in a method that does not locate it (listed under "A value beyond the decimal range" below), `FM-E012`, or an `FM-E026` whose message names only items taken as zero by default), for `FM-E027`, which names its inputs in `missing_any_of`, for an `FM-E001` `duplicate` of a member `params`, `name` or `arguments` written twice in an MCP request (the request is not the input), for `FM-E029`, an MCP transport that does not deliver the request text (the call is not an input), and for `FM-E007` when the method id is not part of the input (the method argument of the CLI, of `fairmark.run` or of a tool call; inside an analysis it is `/method`). |
 | `pointers` | Every field of a relation: both sides of an `FM-E026` reconciliation, both fields of a conflict, a value and the field its domain depends on (a nominal `/rate` and its `/compounding`, when given, or `/from`, a technique of another basis and `/basis`, `metric_value` and `metric` of an exit multiple), a missing field and the misspelt key that stands for it; empty when the error concerns one field. Every field that `pointer` and `pointers` name is in the input you sent, or is a field to give (`reason` `missing` or `requires`, for example `/inflation` of `FM-E024`), defined by the input schema; a `requires` entry is located at a field you sent. A field left to its default (a `compounding`, `timing`, `terminal` or terms field not given, an item of the statements taken as zero) is never named, though the message may say which default was used, and a conflict names only the fields given. |
 | `reason` | The sub-kind of the error (values below), which tells apart the conditions that share a code, above all `FM-E001`; `null` when the code has one meaning only. |
 | `expected` | A list of strings. When the accepted values form a closed list, the literal values: the values of an enumeration (`reason` `enum`, and the method ids of `FM-E007`), the fields an object accepts (`unknown_field`, the tag of an internally tagged object included), the keys of a choice written as an object with one key (`length`, `unknown_field`). Otherwise short descriptions of the accepted form in plain words, for example `"an amount greater than 0"` or `"a whole number of 0 or more"`, never a Rust type name. Empty when not known. When the message also quotes accepted values, `expected`, not the message, is the complete list. |
@@ -127,7 +129,8 @@ hide a refused terminal growth, a refused `principal` does not hide a rate out o
   [`FM-W001`](warnings.md) of `diagnostics.warnings` names the field, the value given and the
   value used, echoed in the conventions as ``warning FM-W001: `/rate` has more digits than a
   decimal holds: given "0.009166666666666666666666666667", used 0.0091666666666666666666666667,
-  ...``; for an analysis the field is under `/base_input`.
+  ...``; for an analysis the field is under `/base_input`, and a fix of the evaluated method
+  added to the message starts with `<method> on base_input: `.
   `meta.input_hash` is computed on the value used. A number Fairmark outputs always fits, so a
   result fed back as an input is read unchanged. A value too large for a decimal (more than 28
   to 29 digits before the point) is not rounded: it is refused as `type` at its field.
@@ -148,11 +151,14 @@ hide a refused terminal growth, a refused `principal` does not hide a rate out o
 - **Analyses.** The fields of the analysis and its `base_input` are checked in one pass:
   `base_input` is checked by the method it names, through the validation alone of that method
   (every check of its input, nothing computed), and its input errors are reported under
-  `/base_input`, also when the analysis input itself cannot be read. Checking `base_input`
+  `/base_input` (or at the field that gave a value the analysis wrote, as stated in
+  [Errors of the method an analysis evaluates](#errors-of-the-method-an-analysis-evaluates)),
+  also when the analysis input itself cannot be read. Checking `base_input`
   adds no evaluation: an analysis evaluates the inner method only for its results.
   `analysis.goal_seek` checks `base_input` with the variable set at the low end of the
   bracket, the first value it evaluates, also when the analysis input itself cannot be read, so
-  the value the variable replaces is never refused. A variable or an override that points to a
+  the value the variable replaces is never refused; an error of the method at that value is
+  located at `/bracket/0`. A variable or an override that points to a
   field taking a whole number is `FM-E015` at its own field. A variable or an override that
   points to a value `base_input` refuses as it is read (a value of the wrong type, a missing
   field, a field a misspelt key stands for), or to a field within it, is not checked: the
@@ -177,8 +183,62 @@ hide a refused terminal growth, a refused `principal` does not hide a rate out o
 
 The schema of the report is part of every result schema (`fairmark schema <method>
 --envelope`, `fairmark.result_schema(method)`): `$defs/FairmarkErrorResponse`, named at the
-root by `x-fairmark-error`. The cells of an analysis table keep their own compact report,
-`{"code", "message"}`, which is part of the output of the analysis methods.
+root by `x-fairmark-error`. The cells of an analysis table and the scenarios keep their own compact report,
+`{"code", "message", "pointer", "pointers", "reason"}`, which is part of the output of the
+analysis methods.
+
+### Errors of the method an analysis evaluates
+
+An analysis (`analysis.*`) evaluates another method on `base_input` with values it writes: the
+variable of goal seek at each point, the row and column values of a table cell, the overrides
+of a scenario, the low or high value of a tornado variable. An error or a warning of the method
+evaluated is located from the root of the request you sent (SPEC-0008 R24 to R28):
+
+- A pointer that names a value the analysis wrote points at the field of the request that gave
+  that value, so that you correct the value refused, not the base case:
+
+  | Evaluation | Field named |
+  | --- | --- |
+  | Goal seek, the variable at the low end of the bracket | `/bracket/0` |
+  | Goal seek, the variable at the high end | `/bracket/1` |
+  | Goal seek, the variable at a point inside the bracket (the solved evaluation included) | `/bracket` |
+  | Sensitivity, cell (i, j) | `/rows/values/i`, `/columns/values/j` |
+  | Scenario k, override m | `/scenarios/k/overrides/m/value` |
+  | Tornado, variable k at its low or high value | `/variables/k/low`, `/variables/k/high` |
+
+- At a point inside the bracket, the value goal seek evaluated is the iterate of Brent's
+  method, a number your request does not contain: the pointer is `/bracket`, and the value
+  appears only in the clause of the message (`... with <variable> = <value>: `). The report has
+  no other field for it.
+- Any other pointer is under `/base_input`, including a pointer to an object that holds a value
+  written. The base case of sensitivity, scenarios and tornado writes nothing: its errors and
+  warnings are all under `/base_input`.
+- Code and `reason` are those of the method evaluated, and so is `expected`, except that an
+  `expected` quoting a field by its pointer is written in words, since that pointer would not
+  resolve in your request (`FM-E004` of a terminal value or a perpetuity: "a growth lower than
+  the discount rate"); a direct call keeps the pointer. The message and the fix keep
+  the pointers within `base_input`, after a clause that names the input they refer to:
+  `<method> on base_input: ` when no value was written, `<method> on base_input with <p> = <v>, ...: `
+  otherwise, the values in canonical decimal text. The clause is guidance, as the message is;
+  the pointers are what a client reads.
+- The entries are in the canonical order of their located pointers, and two entries that become
+  equal are one.
+
+For example, a tornado on `dcf.fcff` whose growth variable (the third) has `high` `0.12`, above
+a `wacc` of `0.09`:
+
+```json
+{"error": {
+  "code": "FM-E004",
+  "message": "dcf.fcff on base_input with /terminal/tv.gordon/growth = 0.12: `/terminal/tv.gordon/growth` (0.12) must be lower than the discount rate `/wacc` (0.09): ...",
+  "pointer": "/variables/2/high",
+  "pointers": ["/variables/2/high", "/base_input/wacc"],
+  "reason": "range", ...}}
+```
+
+A cell of a table or a scenario that fails records the first entry of that report as
+`{code, message, pointer, pointers, reason}`, located the same way; `pointer` is `null` and
+`pointers` empty when the error names no field (deltas of a scenario beyond the decimal range).
 
 ### Reasons
 
@@ -483,4 +543,5 @@ Codes are never reused or renumbered.
 | `FM-E026` | The financial statements do not reconcile (`statements.reorganise`): a total given differs from the sum of its components, a net amount from gross less accumulated, total assets from total liabilities and equity, the profit of equity item A.IX from item 21 of the income statement, an "of which" part (B10 c, or B10 a and b without it, within B10 a to c included) or an amount beyond one year exceeds its aggregate, a split of an override does not sum to the year's aggregate, the amounts beyond one year of the parts of a split of shareholder loans exceed a part or differ from the loans', a total of the reclassified form differs from its value derived by Appendix B, total funds invested differ from the sources of a reclassified balance sheet, or of a statutory one once the separate lines taken as zero are counted (item A, and lines D and E presented within C.II or D; the message names them, while with every item given the difference is `FM-E012`), an adjustment (or the interest cost of the employee severance indemnity) exceeds what remains in its source, an `intercompany_financing` entry exceeds what remains of the line of payables to group companies it names, a non-recurring part of C17-bis has the opposite sign or a larger size than what remains of C17-bis or exceeds what remains of the exchange gains or losses, exchange gains less exchange losses differ from C17-bis or a part derived from them is negative, a non-operating part of C.III exceeds C.III less the hedging derivative assets within it, or the current part of a lease liability exceeds the liability; the message names both sides by the JSON pointers of the items read and gives both amounts and the difference. The comparison is exact, with no tolerance, and uses only items given (a part presented within C.II or D counts as given): a relation with a side missing, or resting on item A or an "of which" part taken as zero, is not checked and reported as `not_checked` | `reconcile` | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `statements.reorganise` | Correct the amount the message names, give the item taken as zero that is not zero, or leave out one side of the relation to have it reported as not checked; for statements filed in euro units, give the rounding reserve within other reserves (A.VI) so that the totals reconcile | 0.1.0-alpha.1 |
 | `FM-E027` | Below the minimum input of a method (ADR 0014 G10.1; `ratios.*`, SPEC-0007 R12): no output has every input it needs (for `ratios.covenants`, no covenant can be tested or decided by its rule), so the result would be made only of nulls; the message names the method and lists the alternative sets of inputs, any one of which is enough, for example ``give at least one of these sets of inputs: [`/closing/cash`] or [`/closing/current_assets`]`` | `missing` | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `ratios.capital_structure`, `ratios.covenants`, `ratios.debt_service`, `ratios.liquidity`, `ratios.profitability`, `ratios.working_capital` | Give every input of one of the sets listed; the method choices alone compute nothing | 0.1.0-alpha.1 |
 | `FM-E028` | Unknown catalogue code: a single code was requested that the catalogue does not hold; the codes it holds are listed in `expected` | `enum` | no method | Use one of the codes listed in `expected`, or leave out the code to read the whole catalogue | 0.1.0-alpha.2 |
+| `FM-E029` | Unsupported MCP transport: a tool call reached the MCP server through a transport that does not deliver the text of the request (the in-memory transport of the MCP SDK, ADR 0022); nothing was computed | `null` | no method | Call the MCP server over stdio (`fairmark-mcp`) or Streamable HTTP (`fairmark-mcp --http`), or call the Python SDK directly (`fairmark.run`, the same results) | 0.1.0 |
 <!-- generated:codes:end -->

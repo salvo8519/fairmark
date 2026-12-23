@@ -3,6 +3,9 @@
 //! minimum sets of `FM-E027` (`missing_any_of`), and every input error a validation finds
 //! (`errors`). Codes and messages are those reported before the report gained these fields.
 
+#[allow(dead_code)]
+mod common;
+
 use std::path::{Path, PathBuf};
 
 use fairmark_core::run;
@@ -852,8 +855,9 @@ fn every_golden_error_names_its_pointer_in_the_report() {
         top_level_is_the_first_entry(&r);
         let message = r["message"].as_str().unwrap();
         let names_a_pointer = message.contains("`/");
-        // Inside an analysis, the pointer of an inner error is under `/base_input`, while the
-        // message keeps the inner pointer.
+        // Inside an analysis, the pointer of an inner error is the field of the request that gave
+        // the value refused, or under `/base_input`, while the message keeps the inner pointer
+        // (SPEC-0008 R24, R26).
         let analysis = method.starts_with("analysis.");
         // `FM-E027` names its inputs in `missing_any_of`, not in `pointer`.
         let below_minimum = r["code"] == "FM-E027";
@@ -870,12 +874,37 @@ fn every_golden_error_names_its_pointer_in_the_report() {
             failures.push(format!("{}: no pointer for: {message}", file.display()));
         }
         if let Some(p) = r["pointer"].as_str() {
-            let inner = p
-                .strip_prefix("/base_input")
-                .filter(|_| analysis)
-                .unwrap_or(p);
+            let written = analysis
+                .then(|| common::written_inner(method, &case["input"], p))
+                .flatten();
+            let inner = written.as_deref().unwrap_or_else(|| {
+                p.strip_prefix("/base_input")
+                    .filter(|_| analysis)
+                    .unwrap_or(p)
+            });
             if names_a_pointer && !message.contains(inner) {
                 failures.push(format!("{}: pointer {p} not in: {message}", file.display()));
+            }
+        }
+        // SPEC-0008 R26 (maintainer decision of 2026-12-23): inside an analysis `expected` names
+        // no pointer, which would not resolve in its request; in a direct call a pointer it
+        // quotes resolves in the request.
+        for entry in r["errors"].as_array().unwrap() {
+            for text in entry["expected"].as_array().unwrap() {
+                let text = text.as_str().unwrap();
+                for quoted in quoted_pointers(text) {
+                    if analysis {
+                        failures.push(format!(
+                            "{}: expected names a pointer: {text}",
+                            file.display()
+                        ));
+                    } else if case["input"].pointer(&quoted).is_none() {
+                        failures.push(format!(
+                            "{}: expected quotes {quoted}, not in the request",
+                            file.display()
+                        ));
+                    }
+                }
             }
         }
         if r["code"] == "FM-E001" && r["reason"].is_null() {
@@ -886,6 +915,39 @@ fn every_golden_error_names_its_pointer_in_the_report() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// The JSON pointers a text quotes between backticks, or the text itself when it is one.
+fn quoted_pointers(text: &str) -> Vec<String> {
+    let mut out: Vec<String> = text
+        .split('`')
+        .skip(1)
+        .step_by(2)
+        .filter(|t| t.starts_with('/'))
+        .map(str::to_owned)
+        .collect();
+    if text.starts_with('/') {
+        out.push(text.to_owned());
+    }
+    out
+}
+
+/// SPEC-0008 R26 (maintainer decision of 2026-12-23): the full error report of `FM-E004` in a
+/// direct call of `dcf.fcff`, `dcf.fcfe` and `tvm.perpetuity` is the one `origin/main` gives
+/// (captured with its CLI in `fixtures/fm_e004_direct_reports.json`): `expected` quotes the
+/// rate by its pointer, which resolves in the request.
+#[test]
+fn a_direct_fm_e004_report_is_the_one_of_main() {
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fm_e004_direct_reports.json");
+    let cases: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let cases = cases["cases"].as_array().unwrap();
+    assert_eq!(cases.len(), 3);
+    for case in cases {
+        let method = case["method"].as_str().unwrap();
+        let got = report(method, &case["input"]);
+        assert_eq!(got, case["report"], "{method}");
+    }
 }
 
 // ------------------------------------------------- SPEC-0015 R13: results beyond the range

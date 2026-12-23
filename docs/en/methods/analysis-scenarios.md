@@ -9,7 +9,10 @@ the other cases are still returned.
 Scenarios is an analysis method: it evaluates another method through the registry (see
 [Analysis methods](../concepts/analysis.md)). It cannot evaluate another analysis method.
 
-Method version: 3. Version 3 changes the contract, not the numbers: `null` is read as not given,
+Method version: 4. Version 4 changes the output, not the numbers: the error of a failed scenario
+carries `pointer`, `pointers` and `reason` beside its code and message, and its message names
+the input it refers to ([migration](../reference/migration.md#analyses-where-the-errors-of-the-evaluated-method-point)).
+Version 3 changed the contract, not the numbers: `null` is read as not given,
 decimal strings follow the number grammar published in the input schema, `meta.input_hash` is
 computed on the values of `base_input` as read and the `code` of a cell is constrained to the
 pattern of an error or warning code. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
@@ -72,6 +75,12 @@ assert abs(downside["value"] - Decimal("1114.1421730452534359371324059528")) < D
 upside = r.scenarios[1]["value"][0]
 assert abs(upside["value"] - Decimal("2248.6986924572658454688633015108")) < Decimal("1e-9")
 assert abs(upside["relative_delta"] - Decimal("0.259115192902181230325447937")) < Decimal("1e-9")
+# The error names the override refused, and the rate it must stay below under base_input.
+assert r.scenarios[2]["error"]["pointer"] == "/scenarios/2/overrides/0/value"
+assert r.scenarios[2]["error"]["pointers"] == [
+    "/scenarios/2/overrides/0/value",
+    "/base_input/wacc",
+]
 # The delta is exactly the scenario value minus the base value.
 assert downside["delta"] == downside["value"] - r.base[1]["value"]
 
@@ -137,7 +146,7 @@ In Python, `cases` maps each scenario name to `{pointer: value}`; the mapping ke
 | --- | --- |
 | `inner_method` | `id` and `version` of the method evaluated, at the version this engine ran |
 | `base` | One `{output_pointer, value}` per output pointer: the outputs of `base_input` unchanged, in the output's units |
-| `scenarios` | One entry per scenario, in the order given: `{name, value: [...]}`, or `{name, error: {code, message}}` when the inner method refused the case |
+| `scenarios` | One entry per scenario, in the order given: `{name, value: [...]}`, or `{name, error: {code, message, pointer, pointers, reason}}` when the inner method refused the case or its deltas overflow |
 | `scenarios[].value[]` | Per output: `output_pointer`, `value` (output's units), `delta` (`value − base`, output's units), `relative_delta` (`delta / base`, decimal fraction, `null` when the base is zero) |
 | `failed_scenarios` | Number of scenarios refused by the inner method or whose deltas overflow |
 
@@ -146,9 +155,9 @@ scenario, with the overrides, the value, the delta and the relative delta substi
 
 Version 2 (SPEC-0012) names every field that holds a pointer with the suffix `_pointer` or
 `_pointers`, in the input and in the output. The warnings of the evaluation of `base_input` are
-reported once in `diagnostics.warnings`, their input pointers under `/base_input`, with the
-warning FM-W016 when the evaluated method is preview; a cell keeps its compact error and adds no
-diagnostics.
+reported once in `diagnostics.warnings`, their input pointers under `/base_input`, each message
+after the clause `<method> on base_input: `, with the warning FM-W016 when the evaluated method
+is preview; a scenario keeps its compact error and adds no diagnostics.
 
 ## Conventions (explicit, reported in `explain.conventions`)
 
@@ -159,7 +168,7 @@ diagnostics.
 | Evaluation order | base case, then the scenarios in the order given | fixed |
 | Inputs not overridden | keep their base value | fixed |
 | Relative delta when the base output is zero | `null` | fixed |
-| Failed scenarios | a scenario the inner method refuses, or whose deltas overflow the decimal range, holds its error code and message and the others go on; `FM-E012` (a defect in Fairmark) aborts the request | fixed |
+| Failed scenarios | a scenario the inner method refuses, or whose deltas overflow the decimal range, holds its error (code, message, reason, and the pointer of the override that caused it) and the others go on; `FM-E012` (a defect in Fairmark) aborts the request | fixed |
 | Override encoding | written into the inner input as decimal strings | fixed |
 
 The last convention reported is the number of evaluations of the inner method and the number of
@@ -178,9 +187,17 @@ failed scenarios. A request needs one evaluation per scenario plus the base case
 Override pointers, the syntax of the outputs and `base_input` are checked before any
 evaluation, `base_input` by the validation alone of the inner method (every check of its input,
 nothing computed, its input errors reported under `/base_input`); the outputs
-are resolved on the base case. An error of the inner method on the base case is returned
-unchanged, with its own code. An error of the inner method in a scenario is recorded in that
-scenario, except `FM-E012`, which aborts the request.
+are resolved on the base case. An error of the inner method on the base case ends the request
+with its own code and `reason`, its pointers under `/base_input` (the base case
+writes no value). An error of the inner method in a scenario is recorded in that scenario as
+`{code, message, pointer, pointers, reason}`, except `FM-E012`, which aborts the request. Its
+pointers name the override that gave the value refused, `/scenarios/k/overrides/m/value`, and
+any other field under `/base_input`; its message starts with the overrides of the scenario, for
+example `dcf.fcff on base_input with /terminal/tv.gordon/growth = 0.12: ` (see the
+[error codes](../reference/errors.md#errors-of-the-method-an-analysis-evaluates)). Deltas beyond the decimal range are recorded as `FM-E008` with `pointer` `null` and
+`pointers` empty. In the example above, the scenario `impossible` has `pointer`
+`/scenarios/2/overrides/0/value` and `pointers` `["/scenarios/2/overrides/0/value",
+"/base_input/wacc"]`.
 
 ## Accuracy
 

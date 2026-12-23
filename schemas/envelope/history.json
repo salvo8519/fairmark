@@ -10,7 +10,7 @@
     "2": {
       "file": "envelope/v2.json",
       "introduced_in": "0.1.0-alpha.2",
-      "sha256": "12252c28774a2fb00365e4fd79d122192b4070bb30df0beb006ed89da4cc429b"
+      "sha256": "2d3af4f23f2408151212e9f9f3f6790f7163d1076e853c5cc7486aa4636d89c5"
     }
   }
 }

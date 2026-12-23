@@ -1,6 +1,6 @@
 ---
 source: methods/analysis-goal-seek.md
-source_hash: a0bc9290d7a3
+source_hash: 5a3567ed7a10
 ---
 # Ricerca obiettivo (`analysis.goal_seek`)
 
@@ -16,7 +16,11 @@ La ricerca obiettivo (goal seek) è un metodo di analisi: valuta un altro metodo
 registro (vedi [Metodi di analisi](../concepts/analysis.md)). Non può valutare un altro metodo
 di analisi.
 
-Versione del metodo: 3. La versione 3 modifica il contratto, non i numeri: `null` è letto come
+Versione del metodo: 4. La versione 4 cambia dove punta un errore o un'avvertenza del metodo
+interno, non i numeri: sulla variabile indica il campo dell'intervallo di ricerca che ha fornito
+il valore valutato (`/bracket/0`, `/bracket/1` o `/bracket`), non più `/base_input/<variabile>`
+([migrazione](../reference/migration.md#analisi-dove-puntano-gli-errori-del-metodo-valutato)).
+La versione 3 ha modificato il contratto, non i numeri: `null` è letto come
 non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
 input, lo schema di input pubblica i valori predefiniti e `meta.input_hash` è calcolato sui
 valori di `base_input` così come letti. Vedi la [migrazione dalla
@@ -177,8 +181,12 @@ il residuo sostituiti, seguita da un passaggio finale `Solution`.
 La versione 2 (SPEC-0012) chiama i campi pointer `variable_pointer` e `output_pointer`. La
 diagnostica della valutazione risolta (quella che dà `inner_value`) è riportata una sola volta:
 `diagnostics.not_computed`, `warnings` e `checks`, con i pointer del risultato sotto
-`/value/inner_value` e quelli degli input sotto `/base_input`; insieme all'avvertenza FM-W016 quando
-il metodo valutato è in anteprima.
+`/value/inner_value` e quelli degli input sotto `/base_input`, tranne un pointer sulla
+variabile, che indica il campo dell'intervallo di ricerca che ha fornito la soluzione
+(`/bracket` all'interno dell'intervallo, `/bracket/0` o `/bracket/1` a un estremo); ogni
+messaggio di avvertenza del metodo interno inizia con
+`<method> on base_input with <variabile> = <soluzione>: `; insieme all'avvertenza FM-W016
+quando il metodo valutato è in anteprima.
 
 ## Convenzioni (esplicite, riportate in `explain.conventions`)
 
@@ -213,16 +221,24 @@ L'ultima convenzione riportata è il numero di valutazioni del metodo interno.
 `variable_pointer` è verificato prima di qualsiasi valutazione, `output_pointer` alla prima. Anche `base_input`
 è verificato prima di qualsiasi valutazione, con la variabile all'estremo inferiore
 dell'intervallo, dalla sola validazione del metodo interno (ogni controllo del suo input,
-nessun calcolo); i suoi errori di input sono riportati sotto `/base_input` con gli altri
-errori della richiesta. Il valore della variabile in `base_input` è sostituito e mai usato: un
+nessun calcolo); i suoi errori di input sono riportati con gli altri errori della richiesta,
+sotto `/base_input`, oppure su `/bracket/0` quando è rifiutato l'estremo inferiore stesso. Il valore della variabile in `base_input` è sostituito e mai usato: un
 decimale con più cifre di quante un decimale ne contenga non dà lì nessuna avvertenza di
 arrotondamento, mentre ogni altro campo di `base_input` la dà (vedi il riferimento degli
 errori, grammatica dei numeri). Un errore del
-metodo interno in qualsiasi valutazione è restituito invariato, con il proprio codice: ad
-esempio `FM-E004` quando un tasso di attualizzazione nell'intervallo di ricerca è pari o
-inferiore al tasso di crescita di lungo periodo di `dcf.fcff`. La ricerca di una radice su una
-funzione definita solo in parte non è definita: scegli un intervallo di ricerca sul quale il
-metodo interno sia valido.
+metodo interno in qualsiasi valutazione interrompe la richiesta con il proprio codice e
+`reason`: ad esempio `FM-E004` quando un tasso di attualizzazione nell'intervallo di
+ricerca è pari o inferiore al tasso di crescita di lungo periodo di `dcf.fcff`. Il suo pointer
+sulla variabile indica il campo dell'intervallo di ricerca che ha fornito il valore rifiutato:
+`/bracket/0` all'estremo inferiore, `/bracket/1` all'estremo superiore, `/bracket` in un punto
+interno; ogni altro campo è sotto `/base_input`. In un punto interno, il valore rifiutato è il
+punto valutato dal metodo di Brent, non un numero della richiesta: compare solo nella premessa
+del messaggio. Il messaggio e la correzione iniziano con
+`<method> on base_input with <variabile> = <valore>: ` (vedi i [codici di errore](../reference/errors.md#errori-del-metodo-valutato)). Ad esempio,
+`tvm.npv` con `bracket` `["-2", "0.5"]` su `/rate` è rifiutato con `FM-E003` su `/bracket/0`,
+con un messaggio che inizia con `tvm.npv on base_input with /rate = -2: `. La ricerca di una
+radice su una funzione definita solo in parte non è definita: scegli un intervallo di ricerca
+sul quale il metodo interno sia valido.
 
 ## Precisione
 

@@ -23,7 +23,8 @@ Not used by these scripts, each for a reason:
 - the reference oracles `scripts/reference_*.py` stay independent of every other file of the
   repository (constitution VI);
 - `scripts/smoke_wheel.py`, and `scripts/version.py` which it loads, run under `python -I`,
-  which keeps the scripts directory out of `sys.path`.
+  which keeps the scripts directory out of `sys.path`; `version.py` loads this module by its
+  path for `SEMVER` alone, so that the grammar of release versions is one.
 
 `scripts/schema_snapshots.py` takes the `schemas/` directory it reads as an argument
 (`schema_history(schemas)`): a worktree of the base branch or a tag is read by the script of
@@ -56,16 +57,31 @@ REPO = os.environ.get("GITHUB_REPOSITORY", "salvo8519/fairmark")
 
 # ---- release versions
 
-# X.Y.Z or X.Y.Z-(alpha|beta|rc).N. `scripts/version.py` keeps its own pattern: it runs under
-# `python -I` (see above) and reads any pre-release Cargo accepts.
-SEMVER = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:-((?:alpha|beta|rc)\.\d+))?\Z")
+# The one grammar of a release version of this project: X.Y.Z, optionally followed by a
+# pre-release alpha, beta or rc with an optional .N; every number without leading zeros and of
+# at most 9 digits, so that a command built from a version is valid for cargo and pip. Used by
+# `scripts/version.py` (loaded by its path, since it runs under `python -I`), `release.py` and
+# `schema_snapshots.py`; `fairmark verify` reads the same grammar
+# (crates/fairmark-cli/src/verify.rs), and both are pinned by the cases of
+# crates/fairmark-cli/tests/fixtures/release_versions.json.
+_NUMBER = r"(?:0|[1-9]\d{0,8})"
+SEMVER = re.compile(
+    rf"^({_NUMBER})\.({_NUMBER})\.({_NUMBER})(?:-((?:alpha|beta|rc)(?:\.{_NUMBER})?))?\Z"
+)
+
+
+def is_release(version: str) -> bool:
+    """A version this project tags and stamps: `SEMVER`, with the number of a pre-release
+    written (`1.0.0-rc.1`, never `1.0.0-rc`), a stricter check on top of the one grammar."""
+    m = SEMVER.match(version)
+    return m is not None and (m.group(4) is None or "." in m.group(4))
 
 
 def release_key(version: str) -> tuple[int, int, int, int, str]:
-    """Order of release versions: a pre-release comes before its release. A version that does
-    not match `SEMVER` raises `ValueError`."""
+    """Order of release versions: a pre-release comes before its release. A version that is not
+    a release (`is_release`) raises `ValueError`."""
     m = SEMVER.match(version)
-    if not m:
+    if not m or not is_release(version):
         raise ValueError(version)
     major, minor, patch, pre = m.groups()
     return (int(major), int(minor), int(patch), 0 if pre else 1, pre or "")

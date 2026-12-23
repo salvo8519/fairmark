@@ -28,6 +28,7 @@ import argparse
 import contextlib
 import contextvars
 import dataclasses
+import functools
 import io
 import json
 import logging
@@ -337,7 +338,38 @@ def _same(written: Any, delivered: Any) -> bool:
     return type(written) is type(delivered) and written == delivered
 
 
-async def _arguments_text(ctx: Any, name: str) -> str:
+# The attribute of a server built by `_build_server` that names the Fairmark transport serving
+# it: set by `serve_stdio` and `_http_app`, absent when the server was given to any other
+# transport (the in-memory transport of the MCP SDK, or `server.run` with streams of its own).
+_SERVED_BY = "_fairmark_transport"
+
+
+def _served(server: Any, transport: str) -> Any:
+    """``server``, marked as served by the Fairmark ``transport`` (``stdio`` or ``http``)."""
+    setattr(server, _SERVED_BY, transport)
+    return server
+
+
+@functools.cache
+def _catalogue_fix(code: str) -> str:
+    """The fix of ``code`` in the engine's catalogue, written once there."""
+    fix: str = codes(code=code)["entries"][0]["fix"]
+    return fix
+
+
+def _unsupported_transport() -> FairmarkError:
+    """``FM-E029``: the transport delivered no text of the request because it is not one of
+    Fairmark's (ADR 0022, maintainer decision of 2026-12-23). Its fix names the supported
+    routes: stdio, Streamable HTTP, the Python SDK."""
+    return _adapter_error(
+        "FM-E029",
+        "unsupported MCP transport: the transport did not deliver the text of the request "
+        "(for example the in-memory transport of the MCP SDK); nothing was computed",
+        fix=_catalogue_fix("FM-E029"),
+    )
+
+
+async def _arguments_text(ctx: Any, name: str, served_by: str | None = None) -> str:
     """The text of the arguments of the call that ``ctx`` serves (ADR 0022, decisions 1 and 3).
 
     Fail closed: the text is used only when the id, method and tool name of the message text
@@ -346,6 +378,11 @@ async def _arguments_text(ctx: Any, name: str) -> str:
     ``FM-E001`` ``duplicate``, pointer ``null`` (the envelope is not the input)."""
     message = await _message_text(getattr(ctx, "request", None))
     if message is None:
+        # The condition the server observes: whether one of its own transports serves it. A
+        # Fairmark transport always delivers the text, so its absence there is a defect (an SDK
+        # change, FM-E012); any other transport is not supported (FM-E029).
+        if served_by is None:
+            raise _unsupported_transport()
         raise _not_kept("no text reached the handler")
     try:
         call = _call_text(message)
@@ -592,7 +629,7 @@ def _build_server(
         # `params.arguments` is never used, so a broken pairing is a refusal, not a result.
         started = time.perf_counter()
         try:
-            text = await _arguments_text(ctx, params.name)
+            text = await _arguments_text(ctx, params.name, getattr(server, _SERVED_BY, None))
         except FairmarkError as err:
             return _tool_result(params.name, {"error": err.report}, started)
         return call_tool(params.name, text, number_format)
@@ -606,7 +643,7 @@ def _build_server(
     async def on_read_resource(ctx: Any, params: Any) -> Any:
         return read_resource(params.uri)
 
-    return Server(
+    server = Server(
         "fairmark",
         version=ENGINE_VERSION,
         instructions=INSTRUCTIONS,
@@ -617,6 +654,7 @@ def _build_server(
         on_list_resource_templates=on_list_resource_templates,
         on_read_resource=on_read_resource,
     )
+    return server
 
 
 async def serve_stdio(
@@ -635,7 +673,7 @@ async def serve_stdio(
     device. Nothing reads it: the handlers never read stdin and the core performs no I/O."""
     from mcp.server.stdio import stdio_server
 
-    server = _build_server(areas, compact, number_format)
+    server = _served(_build_server(areas, compact, number_format), "stdio")
     lines = _RecordingStdin(stdin if stdin is not None else _lines_of_stdin())
     async with stdio_server(stdin=lines, stdout=stdout) as (read_stream, write_stream):  # type: ignore[arg-type]
         await server.run(
@@ -645,7 +683,7 @@ async def serve_stdio(
 
 def _http_app(server: Any, host: str = "127.0.0.1") -> Any:
     """The ASGI app of the Streamable HTTP transport of ``server``, at ``/mcp``."""
-    return server.streamable_http_app(streamable_http_path="/mcp", host=host)
+    return _served(server, "http").streamable_http_app(streamable_http_path="/mcp", host=host)
 
 
 def serve_http(

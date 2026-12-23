@@ -1,6 +1,6 @@
 ---
 source: methods/analysis-sensitivity.md
-source_hash: 134752a50389
+source_hash: 0d529c43b55b
 ---
 # Tabella di sensitività (`analysis.sensitivity`)
 
@@ -15,7 +15,10 @@ La tabella di sensitività è un metodo di analisi: valuta un altro metodo trami
 (vedi [Metodi di analisi](../concepts/analysis.md)). Non può valutare un altro metodo di
 analisi.
 
-Versione del metodo: 3. La versione 3 modifica il contratto, non i numeri: `null` è letto come
+Versione del metodo: 4. La versione 4 modifica l'output, non i numeri: l'errore di una cella in
+errore porta `pointer`, `pointers` e `reason` accanto a codice e messaggio, e il suo messaggio
+indica l'input a cui si riferisce ([migrazione](../reference/migration.md#analisi-dove-puntano-gli-errori-del-metodo-valutato)).
+La versione 3 ha modificato il contratto, non i numeri: `null` è letto come
 non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
 input, `meta.input_hash` è calcolato sui valori di `base_input` così come letti e il `code` di
 una cella è vincolato al pattern di un codice di errore o di avvertenza. Vedi la [migrazione
@@ -78,6 +81,10 @@ expected = {
 for (i, j), value in expected.items():
     assert abs(table.cells[i][j]["value"] - Decimal(value)) < Decimal("0.000000001")
 assert table.cells[0][2]["error"]["code"] == "FM-E004"
+# L'errore indica i valori degli assi della sua cella: la crescita rifiutata, poi il tasso.
+assert table.cells[0][2]["error"]["pointer"] == "/columns/values/2"
+assert table.cells[0][2]["error"]["pointers"] == ["/columns/values/2", "/rows/values/0"]
+assert table.cells[0][2]["error"]["reason"] == "range"
 assert table.cells[1][1]["value"] == table.base
 
 # Una tabella a una variabile è uguale alla colonna corrispondente della tabella a due variabili.
@@ -135,9 +142,10 @@ corrisponde all'8%), unità monetarie per un importo. In Python, `rows` e `colum
 
 La versione 2 (SPEC-0012) dà a ogni campo che contiene un pointer il suffisso `_pointer` o
 `_pointers`, nell'input e nell'output. Le avvertenze della valutazione di `base_input` sono riportate
-una sola volta in `diagnostics.warnings`, con i pointer degli input sotto `/base_input`, insieme
-all'avvertenza FM-W016 quando il metodo valutato è in anteprima; una cella mantiene il suo errore
-compatto e non aggiunge diagnostica.
+una sola volta in `diagnostics.warnings`, con i pointer degli input sotto `/base_input`, ogni
+messaggio dopo la premessa `<method> on base_input: `, insieme all'avvertenza FM-W016 quando il
+metodo valutato è in anteprima; una cella mantiene il suo errore compatto e non aggiunge
+diagnostica.
 
 ## Convenzioni (esplicite, riportate in `explain.conventions`)
 
@@ -147,7 +155,7 @@ compatto e non aggiunge diagnostica.
 | Stato del metodo interno | se il metodo interno è in anteprima, "Evaluated method <id> is preview"; lo stato è anche in `meta.evaluated_method_status` | riportato |
 | Output | puntatore riportato in ogni cella | obbligatorio |
 | Ordine di valutazione | caso base, poi le celle riga per riga, con le colonne nell'ordine indicato | fisso |
-| Celle in errore | una cella rifiutata dal metodo interno contiene il codice e il messaggio di errore e la tabella prosegue; `FM-E012` (un difetto di Fairmark) interrompe la richiesta | fisso |
+| Celle in errore | una cella rifiutata dal metodo interno contiene il suo errore (codice, messaggio, reason e il pointer del valore dell'asse che lo ha causato) e la tabella prosegue; `FM-E012` (un difetto di Fairmark) interrompe la richiesta | fisso |
 | Codifica delle variabili | scritte nell'input del metodo interno come stringhe decimali | fissa |
 
 L'ultima convenzione riportata è il numero di valutazioni del metodo interno e il numero di
@@ -166,11 +174,18 @@ il limite di 10.000 consente al massimo 9.999 celle.
 
 I puntatori delle variabili, la sintassi di `output_pointer` e `base_input` sono verificati prima di
 qualsiasi valutazione, `base_input` con la sola validazione del metodo interno (ogni controllo del suo input,
-nessun calcolo, i suoi errori di input riportati sotto `/base_input`); `output_pointer` è risolto sul caso base. Un errore del metodo interno sul caso base è
-restituito invariato, con il proprio codice: senza caso base la tabella non ha un riferimento.
-Un errore del metodo interno in una cella (ad esempio `FM-E004` in `dcf.fcff`, oppure `FM-E001`
-quando un valore è fuori dall'intervallo accettato dal metodo interno) è registrato in quella
-cella, salvo `FM-E012`, che interrompe la richiesta.
+nessun calcolo, i suoi errori di input riportati sotto `/base_input`); `output_pointer` è risolto sul caso base. Un errore del metodo interno sul caso base interrompe
+la richiesta con il proprio codice e `reason`, con i pointer sotto `/base_input`
+(il caso base non scrive valori): senza caso base la tabella non ha un riferimento. Un errore
+del metodo interno in una cella (ad esempio `FM-E004` in `dcf.fcff`, oppure `FM-E001` quando un
+valore è fuori dall'intervallo accettato dal metodo interno) è registrato in quella cella come
+`{code, message, pointer, pointers, reason}`, salvo `FM-E012`, che interrompe la richiesta. I
+suoi pointer indicano il valore dell'asse che ha fornito il valore rifiutato, `/rows/values/i` o
+`/columns/values/j`, e ogni altro campo sotto `/base_input`; il suo messaggio inizia con i
+valori della cella, per esempio
+`dcf.fcff on base_input with /wacc = 0.07, /terminal/tv.gordon/growth = 0.08: ` (vedi i
+[codici di errore](../reference/errors.md#errori-del-metodo-valutato)). Nell'esempio sopra, la cella all'8% e all'8% ha `pointer` `/columns/values/2` e
+`pointers` `["/columns/values/2", "/rows/values/0"]`.
 
 ## Precisione
 

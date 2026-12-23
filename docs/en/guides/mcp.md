@@ -122,8 +122,12 @@ financial values.
   written twice in the request itself is refused with `FM-E001` `duplicate`, pointer `null` (the
   request is not the input). Absent `arguments` means no arguments (`{}`); `"arguments": null`
   is given to the engine, which refuses it as the CLI refuses `null`. The server never uses the
-  arguments as the MCP library parsed them: when the text of a call cannot be paired with the
-  call, the call is refused with `FM-E012` and nothing runs; please report it.
+  arguments as the MCP library parsed them: on the server that `fairmark-mcp` starts (stdio or
+  Streamable HTTP), when the text of a call cannot be paired with the call, the call is refused
+  with `FM-E012` and nothing runs; please report it. A transport that does not deliver the
+  request text, such as the in-memory transport of the MCP SDK, is not supported: the call is
+  refused with `FM-E029`, nothing is computed, and the fix names the supported routes (stdio,
+  Streamable HTTP, or `fairmark.run` in Python, with the same results).
 - Limits that belong to the MCP library, not to Fairmark. An `arguments` value that is not an
   object (an array, a number, malformed JSON) is refused by the library before Fairmark sees it:
   a JSON-RPC error (`-32602` invalid params, or a parse error); on stdio the library drops a

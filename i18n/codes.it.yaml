@@ -262,6 +262,13 @@ FM-E028:
     i codici che contiene sono elencati in `expected`'
   fix: Usa uno dei codici elencati in `expected`, oppure ometti il codice per leggere l'intero catalogo
   source: bd9a83a47b88
+FM-E029:
+  meaning: 'Trasporto MCP non supportato: una chiamata di tool è arrivata al server MCP attraverso un
+    trasporto che non consegna il testo della richiesta (il trasporto in memoria dell''SDK MCP, ADR 0022);
+    nulla è stato calcolato'
+  fix: Chiama il server MCP su stdio (`fairmark-mcp`) o Streamable HTTP (`fairmark-mcp --http`), oppure
+    chiama direttamente l'SDK Python (`fairmark.run`, con gli stessi risultati)
+  source: 534c5edb614a
 FM-W001:
   meaning: Un decimale dell'input ha più cifre di quante un decimale ne contenga ed è arrotondato alla
     lettura (ADR 0014 G7)

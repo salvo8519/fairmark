@@ -44,11 +44,11 @@ is compared on, and what is removed before the comparison:
   entry, and for every method one malformed input and one fixed text of the corpus, chosen with
   a fixed seed per entry (:func:`mcp_selection`, :func:`selection_seed`) printed at the end of
   the pytest output and in every failure. The error codes no golden case expects
-  (``NO_ERROR_GOLDEN_CASE``: FM-E005, FM-E006, FM-E007, FM-E012, FM-E016, FM-E028) do not cross
-  the MCP transports here. An input that cannot be
-  the value of ``arguments`` (not JSON, or JSON that is not an object or ``null``) is refused by
-  the SDK at the protocol level, before Fairmark: the test asserts that JSON-RPC error (on
-  stdio the SDK drops a line that is not JSON without an answer) and that no tool ran.
+  (``NO_ERROR_GOLDEN_CASE``: FM-E005, FM-E006, FM-E007, FM-E012, FM-E016, FM-E028, FM-E029)
+  do not cross the MCP transports here. An input that cannot be the value of ``arguments``
+  (not JSON, or JSON that is not an object or ``null``) is refused by the SDK at the protocol
+  level, before Fairmark: the test asserts that JSON-RPC error (on stdio the SDK drops a line
+  that is not JSON without an answer) and that no tool ran.
 - CLI: ``fairmark run <method>`` with the text on stdin, as a process; stdout when the exit
   status is 0, stderr otherwise, and the status must be 0 exactly when the core accepted the
   input.
@@ -761,8 +761,17 @@ def test_mcp_matches_the_core(transport: str, index: int) -> None:
 # The error codes no golden case expects, and why: they do not cross the MCP transports in this
 # module. FM-E005, FM-E006 and FM-E016 are method conditions covered by the core's own tests;
 # FM-E007 and FM-E028 name an unknown method, tool or catalogue code, not an input of a method;
-# FM-E012 is a defect, which no valid input raises.
-NO_ERROR_GOLDEN_CASE = {"FM-E005", "FM-E006", "FM-E007", "FM-E012", "FM-E016", "FM-E028"}
+# FM-E012 is a defect, which no valid input raises; FM-E029 refuses an MCP transport, not an
+# input, and has tests of its own in this module.
+NO_ERROR_GOLDEN_CASE = {
+    "FM-E005",
+    "FM-E006",
+    "FM-E007",
+    "FM-E012",
+    "FM-E016",
+    "FM-E028",
+    "FM-E029",
+}
 
 
 def test_every_error_code_expected_by_a_golden_case_crosses_each_http_entry() -> None:
@@ -1175,10 +1184,10 @@ def test_two_calls_in_flight_on_stdio_keep_their_own_text(monkeypatch: pytest.Mo
     first_done = anyio.Event()
     holding: dict[str, StdioClient] = {}
 
-    async def held(ctx: Any, name: str) -> str:
+    async def held(ctx: Any, name: str, served_by: str | None = None) -> str:
         if ctx.request_id == 1:  # the first call waits until the second has been answered
             await holding["client"].arrived(2).wait()
-        text = await original(ctx, name)
+        text = await original(ctx, name, served_by)
         if ctx.request_id == 1:
             first_done.set()
         return text
@@ -1295,9 +1304,10 @@ def test_absent_and_null_arguments(transport: str) -> None:
 def test_a_text_that_does_not_match_the_call_is_refused(
     request_text: str | None, request_id: Any, why: str
 ) -> None:
-    """Fail closed (ADR 0022, decision 3): when the text is missing or holds another id, method
-    or tool name than the call delivered, the call is refused with FM-E012 and nothing runs;
-    the parsed arguments are never used."""
+    """Fail closed (ADR 0022, decision 3): on a server that one of Fairmark's transports serves,
+    when the text is missing (an SDK change) or holds another id, method or tool name than the
+    call delivered, the call is refused with FM-E012 and nothing runs; the parsed arguments are
+    never used."""
     from types import SimpleNamespace
 
     texts = {
@@ -1306,7 +1316,8 @@ def test_a_text_that_does_not_match_the_call_is_refused(
         "LIST_1": call_message(1, NPV_TOOL, NPV_TEXT).replace("tools/call", "tools/list"),
         "OTHER_TOOL_1": call_message(1, tools.tool_name("tvm.irr"), NPV_TEXT),
     }
-    entry = mcp_server._build_server().get_request_handler("tools/call")
+    served = mcp_server._served(mcp_server._build_server(), "stdio")
+    entry = served.get_request_handler("tools/call")
     params = entry.params_type.model_validate({"name": NPV_TOOL, "arguments": json.loads(NPV_TEXT)})
     ctx = SimpleNamespace(
         request=texts.get(request_text or "", request_text),
@@ -1326,11 +1337,12 @@ def test_a_text_that_does_not_match_the_call_is_refused(
     assert why in error["message"] and "was not run" in error["message"]
 
 
-def test_the_sdk_in_memory_transport_is_refused() -> None:
-    """The SDK's in-memory transport (`mcp.Client(server)`) passes parsed messages and no text:
-    a tool call through it is refused with FM-E012 and nothing runs, never computed on the
-    parsed arguments (fail closed). Tests reach the server in process over Streamable HTTP
-    (`channels.mcp_in_process`)."""
+def test_the_sdk_in_memory_transport_is_refused_as_unsupported() -> None:
+    """The SDK's in-memory transport (`mcp.Client(server)`) passes parsed messages and no text,
+    and no Fairmark transport serves the server: the call is refused with FM-E029 (unsupported
+    transport, nothing computed), never computed on the parsed arguments; the report has no
+    pointer and its fix names the supported routes (maintainer decision of 2026-12-23). Tests
+    reach the server in process over Streamable HTTP (`channels.mcp_in_process`)."""
     from mcp import Client
 
     async def call() -> Any:
@@ -1340,7 +1352,36 @@ def test_the_sdk_in_memory_transport_is_refused() -> None:
     with _Counting() as counting:
         result = anyio.run(call)
     assert counting.calls == 0
-    assert result.is_error and result.structured_content["error"]["code"] == "FM-E012"
+    assert result.is_error
+    error = result.structured_content["error"]
+    assert (error["code"], error["pointer"]) == ("FM-E029", None)
+    assert "nothing was computed" in error["message"]
+    assert error["fix"] == fm.codes(code="FM-E029")["entries"][0]["fix"]
+    for route in ("`fairmark-mcp`", "`fairmark-mcp --http`", "`fairmark.run`"):
+        assert route in error["fix"]
+
+
+def test_a_missing_text_is_fm_e012_only_on_a_fairmark_transport() -> None:
+    """The two refusals are told apart by what the server observes: no text on a server that
+    `serve_stdio` or the HTTP app serves is a defect (FM-E012); on a server that neither
+    serves, the transport is not supported (FM-E029)."""
+    from types import SimpleNamespace
+
+    ctx = SimpleNamespace(request=None, request_id=1, method="tools/call")
+    built = mcp_server._build_server()
+
+    async def code(server: Any) -> str:
+        entry = server.get_request_handler("tools/call")
+        params = entry.params_type.model_validate({"name": NPV_TOOL, "arguments": {}})
+        result = await entry.handler(ctx, params)
+        out: str = result.structured_content["error"]["code"]
+        return out
+
+    assert anyio.run(code, built) == "FM-E029"
+    for transport in ("stdio", "http"):
+        assert (
+            anyio.run(code, mcp_server._served(mcp_server._build_server(), transport)) == "FM-E012"
+        )
 
 
 def _random_json(rng: random.Random, depth: int = 0, kind: int | None = None) -> str:

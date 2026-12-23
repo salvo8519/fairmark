@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     base_case, base_value, check_output, check_variable, checked, output, recorded,
-    report_base_warnings, unique, with_values, BaseInput, Inner, InnerMethod, Outcome,
+    report_base_warnings, unique, BaseInput, Inner, InnerMethod, Outcome, Written,
 };
 use crate::error::{FairmarkError, Found, Result};
 use crate::explain::Explain;
@@ -22,7 +22,8 @@ pub struct Override {
     /// RFC 6901 JSON Pointer to a decimal input of the inner method, for example
     /// `/terminal_growth`.
     pub pointer: String,
-    /// Value of that input in this scenario, in its units.
+    /// Value of that input in this scenario, in its units. An error of the method at the input
+    /// set to this value points here (`/scenarios/k/overrides/m/value`).
     pub value: Decimal,
 }
 
@@ -81,8 +82,11 @@ pub struct ScenarioOutput {
 pub struct ScenarioResult {
     /// The scenario name.
     pub name: String,
-    /// The outputs as `{"value": [...]}`, or `{"error": {"code", "message"}}` when the inner
-    /// method refused the scenario or its deltas overflow.
+    /// The outputs as `{"value": [...]}`, or `{"error": {"code", "message", "pointer",
+    /// "pointers", "reason"}}` when the inner method refused the scenario or its deltas
+    /// overflow; the pointers name the override that gave the value refused
+    /// (`/scenarios/k/overrides/m/value`), any other field under `/base_input`, and are `null`
+    /// and empty for deltas beyond the decimal range.
     #[serde(flatten)]
     pub result: Outcome<Vec<ScenarioOutput>>,
 }
@@ -151,7 +155,12 @@ fn check(input: &ScenariosInput) -> Result<Inner> {
         |k| format!("/scenarios/{k}/name"),
     ));
     if let Some(inner) = &inner {
-        inner.check_input(&base, input.scenarios.len() as u64 + 1, &mut found);
+        inner.check_input(
+            &base,
+            &Written::NONE,
+            input.scenarios.len() as u64 + 1,
+            &mut found,
+        );
     }
     checked(found, inner)
 }
@@ -178,17 +187,24 @@ pub fn scenarios(input: &ScenariosInput) -> Result<(ScenariosOutput, Explain)> {
 
     let mut results = Vec::with_capacity(input.scenarios.len());
     let mut failed = 0u64;
-    for s in &input.scenarios {
-        let set: Vec<(&str, Decimal)> = s
+    for (k, s) in input.scenarios.iter().enumerate() {
+        // R24: every override, with the field of the request that gives its value.
+        let written = s
             .overrides
             .iter()
-            .map(|o| (o.pointer.as_str(), o.value))
-            .collect();
-        let candidate = with_values(&base, &set)?;
+            .enumerate()
+            .fold(Written::NONE, |w, (m, o)| {
+                w.and(
+                    &o.pointer,
+                    format!("/scenarios/{k}/overrides/{m}/value"),
+                    o.value,
+                )
+            });
+        let candidate = written.input(&base)?;
         // An inner error, or a delta that cannot be computed (overflow), is recorded in the
         // scenario and the others go on (R19); an output pointer that does not resolve is a
         // wrong request and ends it (R3).
-        let result = match recorded(inner.evaluate(&candidate))? {
+        let result = match recorded(inner.evaluate(&candidate, &written))? {
             Outcome::Value { value } => {
                 let values = input
                     .outputs
@@ -224,11 +240,7 @@ pub fn scenarios(input: &ScenariosInput) -> Result<(ScenariosOutput, Explain)> {
         };
         match &result {
             Outcome::Value { value } => {
-                let changes = set
-                    .iter()
-                    .map(|(p, v)| format!("{p} = {v}", v = text(v)))
-                    .collect::<Vec<_>>()
-                    .join(", ");
+                let changes = written.values();
                 for (o, base_value) in value.iter().zip(&base_outputs) {
                     let relative = o
                         .relative_delta
@@ -264,13 +276,14 @@ pub fn scenarios(input: &ScenariosInput) -> Result<(ScenariosOutput, Explain)> {
         inner.info().version
     ));
     inner.warn_if_preview(&mut ex);
-    report_base_warnings(&mut ex, &base_diagnostics);
+    report_base_warnings(&mut ex, &inner, &base_diagnostics);
     ex.convention("evaluation order: base case, then the scenarios in the order given");
     ex.convention("inputs a scenario does not change keep their base value");
     ex.convention("relative delta is null when the base output is zero");
     ex.convention(
-        "a scenario the inner method refuses, or whose deltas overflow, holds its error code and \
-        message and the others go on; a defect in Fairmark (FM-E012) aborts the request",
+        "a scenario the inner method refuses, or whose deltas overflow, holds its error (code, \
+        message, reason, and the pointer of the override that caused it) and the others go on; \
+        a defect in Fairmark (FM-E012) aborts the request",
     );
     ex.convention("the overrides are written into the inner input as decimal strings");
     ex.convention(format!(
@@ -308,7 +321,7 @@ impl Method for Scenarios {
     const DESCRIPTION: &'static str =
         "Outputs of any method under named sets of input changes, with deltas and relative \
         deltas against the base case; a scenario the method refuses is recorded.";
-    const VERSION: &'static str = "3";
+    const VERSION: &'static str = "4";
     type Input = ScenariosInput;
     type Output = ScenariosOutput;
 
@@ -361,7 +374,8 @@ mod tests {
         assert_eq!(v["failed_scenarios"], json!(1));
     }
 
-    /// R9, AC18: a base case the inner method refuses returns its error unchanged.
+    /// R9, AC18: a base case the inner method refuses returns its error with its code (located
+    /// and scoped by SPEC-0008 R24, R26).
     #[test]
     fn a_failing_base_case_returns_its_error() {
         let mut r = request();
@@ -384,8 +398,37 @@ mod tests {
         });
         let v = run(&r).unwrap()["value"].clone();
         assert_eq!(v["scenarios"][0]["error"]["code"], "FM-E008");
+        // R27: an error of the analysis itself names no field; an `FM-E008` raised by the
+        // computation and located at no input has no reason (errors reference, Reasons).
+        assert_eq!(v["scenarios"][0]["error"]["pointer"], json!(null));
+        assert_eq!(v["scenarios"][0]["error"]["pointers"], json!([]));
+        assert_eq!(v["scenarios"][0]["error"]["reason"], json!(null));
         assert!(v["scenarios"][1]["value"][0]["value"].is_string());
         assert_eq!(v["failed_scenarios"], json!(1));
+    }
+
+    /// An `tvm.npv` base input of 1000 values (SPEC-0008 R5: every value counts one, containers
+    /// included: the object, `rate`, the array and 997 flows).
+    fn npv_of_size_1000() -> Value {
+        json!({"rate": "0.05", "cash_flows": vec!["1"; 997]})
+    }
+
+    /// R5 at the bound, in the validation alone (mutation run of #532): `k` scenarios need
+    /// `k + 1` evaluations (the base case), so 1000 scenarios of an input of 1000 values need
+    /// 1001 × 1000 = 1,001,000 units of work, over 1,000,000: `FM-E016` before any evaluation;
+    /// 999 scenarios need exactly 1,000,000 and are accepted.
+    #[test]
+    fn the_validation_counts_the_base_case() {
+        let request = |k: usize| {
+            json!({
+                "method": "tvm.npv", "base_input": npv_of_size_1000(), "output_pointers": ["/npv"],
+                "scenarios": (0..k).map(|i| json!({"name": format!("s{i}"),
+                    "overrides": [{"pointer": "/rate", "value": "0.06"}]})).collect::<Vec<_>>()
+            })
+        };
+        let validate = |k: usize| crate::registry::validate("analysis.scenarios", &request(k));
+        assert_eq!(validate(1000).unwrap_err().code(), "FM-E016");
+        validate(999).unwrap();
     }
 
     #[test]

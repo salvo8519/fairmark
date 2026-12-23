@@ -1,5 +1,5 @@
 {
-  "current": "3",
+  "current": "4",
   "format": 1,
   "versions": {
     "1": {
@@ -22,6 +22,13 @@
       "output_file": "analysis.goal_seek/v3.output.json",
       "output_sha256": "89a995f213564a9f01172b5c02c1278bc8d014fa77c133498eb729982011fe36",
       "sha256": "56215630aaa32d13537b860f726deb010c4a7d486d1e09abc028e06cfcb0ec53"
+    },
+    "4": {
+      "file": "analysis.goal_seek/v4.json",
+      "introduced_in": "unreleased",
+      "output_file": "analysis.goal_seek/v4.output.json",
+      "output_sha256": "f524162f844a4f00b6a25c8d5e22c674c7bd213cf205667c02504db75464d962",
+      "sha256": "17fef4d988e72fa760aed9e068d93ecf8e83824ed42488d62742fcd7cc50f111"
     }
   }
 }

@@ -1,6 +1,6 @@
 ---
 source: concepts/analysis.md
-source_hash: eb98f21da821
+source_hash: 241a96c64cf9
 ---
 # Metodi di analisi
 
@@ -111,12 +111,25 @@ richieste che differiscono solo per l'ordine delle chiavi hanno lo stesso hash. 
 
 ## Errori del metodo interno
 
-Un errore sollevato dal metodo interno mantiene il proprio codice. Nella ricerca obiettivo e nel
-tornado qualsiasi errore di questo tipo interrompe la richiesta, perché la ricerca o
-l'ordinamento non sono definiti senza quel valore.
+Un errore sollevato dal metodo interno mantiene il proprio codice e `reason`; anche il suo
+`expected`, scritto in parole dove indicherebbe un campo con il suo pointer. Nella
+ricerca obiettivo e nel tornado qualsiasi errore di questo tipo interrompe la richiesta, perché
+la ricerca o l'ordinamento non sono definiti senza quel valore.
+
+I suoi pointer sono collocati nella richiesta inviata (SPEC-0008 R24): un valore scritto
+dall'analisi è indicato dal campo che lo ha fornito (`/bracket/0`, `/bracket/1` o `/bracket` per
+la variabile della ricerca obiettivo, `/rows/values/i` e `/columns/values/j` per una cella,
+`/scenarios/k/overrides/m/value` per un input modificato, `/variables/k/low` o
+`/variables/k/high` per uno shock del tornado), così il pointer indica il valore da correggere;
+ogni altro campo è indicato sotto `/base_input`, e il caso base, che non scrive nulla, solo
+sotto `/base_input`. Il messaggio e la correzione mantengono i pointer del metodo interno dopo
+una premessa che indica l'input, per esempio
+`dcf.fcff on base_input with /wacc = 0.07, /terminal/tv.gordon/growth = 0.08: `. I
+[codici di errore](../reference/errors.md#errori-del-metodo-valutato) danno la regola completa.
 
 Nelle tabelle di sensitività e negli scenari gli errori sono per cella: una cella o uno scenario
-in errore contiene `{"error": {"code", "message"}}` al posto del valore, gli altri sono comunque
+in errore contiene `{"error": {"code", "message", "pointer", "pointers", "reason"}}` al posto del
+valore, la prima voce del report del metodo interno una volta collocata, gli altri sono comunque
 restituiti e il risultato li conta in `failed_cells` o `failed_scenarios`. Una tabella WACC × g
 contiene naturalmente celle in cui la crescita non è inferiore al tasso di attualizzazione
 (`FM-E004`), e anche una tabella dati di un foglio di calcolo mostra un errore in quelle celle.

@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     base_case, base_value, check_output, check_variable, checked, output, report_base_warnings,
-    unique, with_values, BaseInput, Inner, InnerMethod,
+    unique, BaseInput, Inner, InnerMethod, Written,
 };
 use crate::error::{FairmarkError, Found, Result};
 use crate::explain::Explain;
@@ -23,9 +23,11 @@ pub struct TornadoVariable {
     /// `/discount_rate`. Variables do not repeat.
     #[serde(rename = "variable_pointer")]
     pub variable: String,
-    /// Low value of the input, in its units; lower than `high`.
+    /// Low value of the input, in its units; lower than `high`. An error of the method at the
+    /// input set to this value points here (`/variables/k/low`).
     pub low: Decimal,
-    /// High value of the input, in its units.
+    /// High value of the input, in its units. An error of the method at the input set to this
+    /// value points here (`/variables/k/high`).
     pub high: Decimal,
 }
 
@@ -117,7 +119,12 @@ fn check(input: &TornadoInput) -> Result<Inner> {
     }
     found.check(check_output(&input.output, "/output_pointer"));
     if let Some(inner) = &inner {
-        inner.check_input(&base, 2 * input.variables.len() as u64 + 1, &mut found);
+        inner.check_input(
+            &base,
+            &Written::NONE,
+            2 * input.variables.len() as u64 + 1,
+            &mut found,
+        );
     }
     checked(found, inner)
 }
@@ -143,14 +150,16 @@ pub fn tornado(input: &TornadoInput) -> Result<(TornadoOutput, Explain)> {
     );
 
     let mut bars = Vec::with_capacity(input.variables.len());
-    for v in &input.variables {
+    for (k, v) in input.variables.iter().enumerate() {
         // R21: a failed evaluation leaves the ranking undefined, so its error is returned.
-        let mut at = |x: Decimal| -> Result<Decimal> {
-            let value = inner.evaluate(&with_values(&base, &[(v.variable.as_str(), x)])?)?;
+        let mut at = |side: &str, x: Decimal| -> Result<Decimal> {
+            // R24: the variable at this value, given by its low or high field.
+            let written = Written::NONE.and(&v.variable, format!("/variables/{k}/{side}"), x);
+            let value = inner.evaluate(&written.input(&base)?, &written)?;
             output(&value, &input.output).map_err(|e| e.located("/output_pointer"))
         };
-        let output_low = at(v.low)?;
-        let output_high = at(v.high)?;
+        let output_low = at("low", v.low)?;
+        let output_high = at("high", v.high)?;
         let swing = sub(output_high, output_low)?;
         ex.step(
             format!("{} at low", v.variable),
@@ -204,7 +213,7 @@ pub fn tornado(input: &TornadoInput) -> Result<(TornadoOutput, Explain)> {
         inner.info().version
     ));
     inner.warn_if_preview(&mut ex);
-    report_base_warnings(&mut ex, &base_diagnostics);
+    report_base_warnings(&mut ex, &inner, &base_diagnostics);
     ex.convention(format!("the bars measure {}", input.output));
     ex.convention("each variable is varied alone; the other inputs keep their base values");
     ex.convention("low and high values are given explicitly; no percentage shocks");
@@ -244,7 +253,7 @@ impl Method for Tornado {
     const DESCRIPTION: &'static str =
         "Which inputs move one output of any method the most: each input varied alone between \
         explicit low and high values, ranked by the absolute swing of the output.";
-    const VERSION: &'static str = "3";
+    const VERSION: &'static str = "4";
     type Input = TornadoInput;
     type Output = TornadoOutput;
 
@@ -309,12 +318,34 @@ mod tests {
         );
     }
 
-    /// R9, AC18: a base case the inner method refuses returns its error unchanged.
+    /// R9, AC18: a base case the inner method refuses returns its error with its code (located
+    /// and scoped by SPEC-0008 R24, R26).
     #[test]
     fn a_failing_base_case_returns_its_error() {
         let mut r = request();
         r["base_input"]["terminal"]["tv.gordon"]["growth"] = json!("0.3");
         assert_eq!(run(&r).unwrap_err().code(), "FM-E004");
+    }
+
+    /// R5 at the bound, in the validation alone (mutation run of #532): `n` variables need
+    /// `2n + 1` evaluations (low and high of each, and the base case). On a `tvm.npv` input of
+    /// 1000 values (the object, `rate`, the array and 997 flows), 500 variables need
+    /// 1001 × 1000 = 1,001,000 units of work, over 1,000,000: `FM-E016` before any evaluation;
+    /// on an input of 999 values they need 999,999 and are accepted.
+    #[test]
+    fn the_validation_counts_both_shocks_and_the_base_case() {
+        let request = |flows: usize| {
+            json!({
+                "method": "tvm.npv", "base_input": {"rate": "0.05", "cash_flows": vec!["1"; flows]},
+                "output_pointer": "/npv",
+                "variables": (0..500).map(|k| json!({"variable_pointer": format!("/cash_flows/{k}"),
+                    "low": "0", "high": "2"})).collect::<Vec<_>>()
+            })
+        };
+        let validate =
+            |flows: usize| crate::registry::validate("analysis.tornado", &request(flows));
+        assert_eq!(validate(997).unwrap_err().code(), "FM-E016");
+        validate(996).unwrap();
     }
 
     #[test]

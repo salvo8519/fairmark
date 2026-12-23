@@ -202,8 +202,8 @@ Option (a2).
   own, printed in the test output so that a failure is reproduced locally (maintainer decision
   of 2026-12-23, which keeps every golden case on each entry, as the fallback of this section).
   Every error code expected by a golden case therefore crosses each HTTP entry; FM-E005,
-  FM-E006, FM-E007, FM-E012, FM-E016 and FM-E028 are expected by no golden case and are covered
-  by their own tests.
+  FM-E006, FM-E007, FM-E012, FM-E016, FM-E028 and FM-E029 are expected by no golden case and are
+  covered by their own tests.
   `FAIRMARK_FULL_ADAPTER_MATRIX=1`, set by `.github/actions/python-tests` in every other run
   (pushes to `main`, runs by hand, Prepare release, release pull requests), sends every input
   through both HTTP entries; unset, the subset is the default. `scripts/release.py ready`

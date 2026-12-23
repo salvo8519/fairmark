@@ -169,7 +169,7 @@
           "type": "array"
         },
         "pointer": {
-          "description": "JSON pointer (RFC 6901) of the field to correct, always from the root of the input the\nclient sent: an error of the method evaluated by an analysis is under `/base_input`,\nwhile its message keeps the pointer within `base_input`. `null` only for a text that is\nnot JSON (`reason` `syntax`) and for an error raised during the computation that no\nsingle field causes (and for `FM-E027`, which names its inputs in `missing_any_of`).",
+          "description": "JSON pointer (RFC 6901) of the field to correct, always from the root of the input the\nclient sent: an error of the method evaluated by an analysis is at the field of the\nanalysis that gave the value refused (a bracket end, an axis value, an override, a low or\nhigh value), otherwise under `/base_input`, while its message keeps the pointer within\n`base_input` after a clause that names that input. `null` only for a text that is\nnot JSON (`reason` `syntax`) and for an error raised during the computation that no\nsingle field causes (and for `FM-E027`, which names its inputs in `missing_any_of`).",
           "type": [
             "string",
             "null"
@@ -321,7 +321,7 @@
           "type": "array"
         },
         "pointer": {
-          "description": "JSON pointer (RFC 6901) of the field to correct, always from the root of the input the\nclient sent: an error of the method evaluated by an analysis is under `/base_input`,\nwhile its message keeps the pointer within `base_input`. `null` only for a text that is\nnot JSON (`reason` `syntax`) and for an error raised during the computation that no\nsingle field causes (and for `FM-E027`, which names its inputs in `missing_any_of`).",
+          "description": "JSON pointer (RFC 6901) of the field to correct, always from the root of the input the\nclient sent: an error of the method evaluated by an analysis is at the field of the\nanalysis that gave the value refused (a bracket end, an axis value, an override, a low or\nhigh value), otherwise under `/base_input`, while its message keeps the pointer within\n`base_input` after a clause that names that input. `null` only for a text that is\nnot JSON (`reason` `syntax`) and for an error raised during the computation that no\nsingle field causes (and for `FM-E027`, which names its inputs in `missing_any_of`).",
           "type": [
             "string",
             "null"

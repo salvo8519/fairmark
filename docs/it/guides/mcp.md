@@ -1,6 +1,6 @@
 ---
 source: guides/mcp.md
-source_hash: 3128a216fe7b
+source_hash: 5eb961295d58
 ---
 # Server MCP
 
@@ -135,9 +135,13 @@ finanziari.
   rifiutato con `FM-E001` `duplicate`, pointer `null` (la richiesta non è l'input). Se
   `arguments` è assente significa nessun argomento (`{}`); `"arguments": null` è passato al
   motore, che lo rifiuta come la CLI rifiuta `null`. Il server non usa mai gli argomenti così
-  come li ha interpretati la libreria MCP: se il testo di una chiamata non può essere associato
-  alla chiamata, questa è rifiutata con `FM-E012` e nulla viene eseguito; in quel caso va
-  segnalato.
+  come li ha interpretati la libreria MCP: sul server avviato da `fairmark-mcp` (stdio o
+  Streamable HTTP), se il testo di una chiamata non può essere associato alla chiamata, questa
+  è rifiutata con `FM-E012` e nulla viene eseguito; in quel caso va segnalato. Un trasporto che
+  non consegna il testo della richiesta, come il trasporto in memoria dell'SDK MCP, non è
+  supportato: la chiamata è rifiutata con `FM-E029`, nulla viene calcolato, e la correzione
+  indica le vie supportate (stdio, Streamable HTTP, oppure `fairmark.run` in Python, con gli
+  stessi risultati).
 - Limiti che appartengono alla libreria MCP, non a Fairmark. Un valore di `arguments` che non è
   un oggetto (un array, un numero, JSON malformato) è rifiutato dalla libreria prima che
   Fairmark lo veda: un errore JSON-RPC (`-32602` parametri non validi, o un errore di parsing);
