@@ -568,38 +568,41 @@ No financial source is involved: the amendment changes where a report points, no
 computed.
 
 ### Open questions (amendment)
-- [ ] **A1. Where a refused value that the analysis wrote is located.** (a) Always
+
+Decided by the maintainer on 2026-12-23: every question as recommended.
+
+- [x] **A1. Where a refused value that the analysis wrote is located.** (a) Always
   `/base_input` + p, as `main` does today: no version bump, the amendment reduces to the spec
   text, the clause of R26 and the fields of R27. (b) The analysis field that supplied the
   value, otherwise `/base_input` + p (proposed, R24). Recommendation: (b). G5 defines `pointer`
   as the field to correct; under (a) it names a field whose value in the request is valid,
   and correcting it fails again or breaks the base case: the opposite fix that #200 reports.
   (b) costs one map per evaluation, already known to the analysis, and two version bumps.
-- [ ] **A2. The goal seek variable.** (a) `/bracket/0`, `/bracket/1` at an end, `/bracket`
+- [x] **A2. The goal seek variable.** (a) `/bracket/0`, `/bracket/1` at an end, `/bracket`
   inside (proposed); (b) `/variable_pointer`, whose value is a pointer, not the value refused;
   (c) `/base_input` + p, a value goal seek never uses. Recommendation: (a): the bracket is the
   only field of the request that decides the points evaluated.
-- [ ] **A3. Versions.** (a) `analysis.goal_seek` and `analysis.tornado` to 4, sensitivity and
+- [x] **A3. Versions.** (a) `analysis.goal_seek` and `analysis.tornado` to 4, sensitivity and
   scenarios stay at 3 with an additive output change (proposed, R29); (b) all four to 4, one
   migration line for clients; (c) none, treated as a defect fix of the alpha. Recommendation:
   (a). The rule "code, pointer and reason do not change between releases" makes the pointer
   part of the contract of a released version, and only goal seek and tornado change it;
   bumping the two others would signal a change their top-level reports do not have. (c) would
   break that rule silently.
-- [ ] **A4. Fields of a recorded error.** (a) `code`, `message`, `pointer`, `pointers`, `reason`
+- [x] **A4. Fields of a recorded error.** (a) `code`, `message`, `pointer`, `pointers`, `reason`
   (proposed); (b) the full entry, adding `expected`, `fix` and `missing_any_of`; (c) code and
   message only (today). Recommendation: (a): enough to locate and classify the error without
   the message; the fix of a refused combination is the table design, and `expected` repeated
   in up to 10,000 cells weighs on the result. (b) is additive later.
-- [ ] **A5. Several inner errors in one cell.** (a) the top-level entry only, after R24 and R25
+- [x] **A5. Several inner errors in one cell.** (a) the top-level entry only, after R24 and R25
   (proposed); (b) the whole `errors` list. Recommendation: (a): a cell holds one outcome; the
   validation of a candidate input rarely finds more than the value the cell set, and the full
   list is one direct run away.
-- [ ] **A6. Clause on warnings and on the fix of #516.** (a) the clause of R26 also before the
+- [x] **A6. Clause on warnings and on the fix of #516.** (a) the clause of R26 also before the
   message of a warning of the reported evaluation and before the fix that #516 appends to
   `FM-W001` (proposed, R28); (b) errors only. Recommendation: (a), so that every text that names
   a field of the evaluated method says so, in errors and warnings alike (constitution IX).
-- [ ] **A7. ADR 0014 G5.** The sentence "an error of the method evaluated by an analysis is
+- [x] **A7. ADR 0014 G5.** The sentence "an error of the method evaluated by an analysis is
   located under `/base_input`, while its message keeps the pointer within `base_input`" becomes
   "an error of the method evaluated by an analysis is located by SPEC-0008 R24: at the field of
   the analysis that supplied the value refused, otherwise under `/base_input`; its message keeps

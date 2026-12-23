@@ -1042,21 +1042,24 @@ changes; the methodology pages explain how to reflect it."
 | A. Damodaran, *Investment Valuation*, 2nd edition, chapter on the cost of capital (after-tax cost of debt and the tax benefit of interest when operating income is below the interest) | section to locate | the statement that the tax benefit of debt is lower when the taxable income does not cover the interest | to verify: not read in this session; the methodology page keeps its present wording, which cites no source, until it is verified |
 
 ### Open questions (amendment)
-- [ ] **B1. One warning per period or one per result.** (a) One per period, at the period's
+
+Decided by the maintainer on 2026-12-23: every question as recommended.
+
+- [x] **B1. One warning per period or one per result.** (a) One per period, at the period's
   `ebit` (proposed, R32), as `FM-W003` is raised once per period; (b) one per result at
   `/negative_ebit`, the message listing the periods. Recommendation: (a). The pointer is
   contract and the message is not (warning reference): with (b) an agent learns the periods only
   by parsing text, which is what this issue wants to avoid. The cost is one entry per loss
   period, bounded by the explicit horizon.
-- [ ] **B2. The per-period conventions.** (a) Replaced by the warnings, the rule convention kept
+- [x] **B2. The per-period conventions.** (a) Replaced by the warnings, the rule convention kept
   (proposed, R33); (b) kept beside the warnings. Recommendation: (a): one condition reported
   once; the echo of each warning is already in `explain.conventions` with the same values.
-- [ ] **B3. A negative or zero EBIT.** (a) Included: the shield is zero, below t × I_t
+- [x] **B3. A negative or zero EBIT.** (a) Included: the shield is zero, below t × I_t
   (proposed); (b) only 0 < EBIT < I. Recommendation: (a): Decision 22 is one rule for both
   cases, and the rate is inconsistent with the flow in both.
-- [ ] **B4. Code.** `FM-W020`, new. Reusing a code was checked and rejected: no warning of the
+- [x] **B4. Code.** `FM-W020`, new. Reusing a code was checked and rejected: no warning of the
   catalogue has this meaning, and a code never takes a second meaning.
-- [ ] **B5. The amounts form.** When the given operating taxes are lower than t × I_t, the full
+- [x] **B5. The amounts form.** When the given operating taxes are lower than t × I_t, the full
   shield implies a tax credit (methodology note of `dcf.free_cash_flows`). A warning for it
   would be new scope. Recommendation: not in this amendment; open an issue only if the
   maintainer wants it.
