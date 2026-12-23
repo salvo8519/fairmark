@@ -762,6 +762,18 @@ pub const CATALOGUE: &[CodeEntry] = &[
         added_in: MILESTONE_ONE,
         ..warning(WarningCode::ZeroNetFlowAtEndDate)
     },
+    CodeEntry {
+        fix: "Give the discount rates per period (`cost_of_equity_per_period` in `dcf.fcfe`, \
+            which discounts these flows), each reflecting the shield applied in its period, for \
+            example built with the effective tax rate on interest of that period: the warning is \
+            then not raised and a convention of each period named states the shield applied and \
+            the full shield; use `credit` when the tax saving of a loss is available \
+            (methodology: consistency with the discount rate)",
+        methods: methods!(analyses, "dcf.fcfe", "dcf.free_cash_flows"),
+        unobserved: &[("analysis.*", INHERITED)],
+        added_in: MILESTONE_ONE,
+        ..warning(WarningCode::LimitedInterestTaxShield)
+    },
 ];
 
 /// The version of the catalogue schema, snapshotted as `schemas/codes/v<N>.json` (R18, decision
@@ -1142,8 +1154,36 @@ mod tests {
     #[test]
     fn the_code_of_spec_0016_is_added_in_the_first_milestone() {
         assert_eq!(entry("FM-W019").unwrap().added_in, "0.1.0");
-        assert_eq!(CATALOGUE.len(), 47);
         assert_eq!(CODES_SCHEMA_VERSION, 2);
+    }
+
+    /// SPEC-0001 R35 (AC23): `FM-W020` ships with milestone M2, in 0.1.0, for the methods that
+    /// build up FCFE and the analyses that evaluate them; 48 codes in all, still in version 2 of
+    /// the catalogue schema, which is unreleased.
+    #[test]
+    fn the_limited_shield_warning_is_added_in_0_1_0() {
+        let found = entry("FM-W020").unwrap();
+        assert_eq!(found.added_in, "0.1.0");
+        assert_eq!(found.pointer_root, Some(PointerRoot::Input));
+        assert_eq!(
+            found.methods,
+            Methods::Listed(&[
+                "analysis.goal_seek",
+                "analysis.scenarios",
+                "analysis.sensitivity",
+                "analysis.tornado",
+                "dcf.fcfe",
+                "dcf.free_cash_flows"
+            ])
+        );
+        assert_eq!(CATALOGUE.len(), 48);
+        assert_eq!(CODES_SCHEMA_VERSION, 2);
+        let schema = codes_schema();
+        assert!(schema["$defs"]["WarningCode"]["enum"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c == "FM-W020"));
     }
 
     /// True when `schema` marks a field as an amount anywhere ([`crate::reading::UNIT_ANNOTATION`]

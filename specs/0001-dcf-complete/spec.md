@@ -850,7 +850,9 @@ None: every question of the draft was resolved by the maintainer on 2026-11-08 (
 ## Amendment of 2026-12-23 — Warning when the interest tax shield is limited (issue #216)
 
 Status: **Approved** by the maintainer on 2026-12-23 (in chat), Decision 26: open questions B1 to B5 decided as recommended. The text above stays
-Approved. This amendment adds R32 to R35 and acceptance criteria AC17 to AC24. It changes no
+Approved. This amendment adds R32 to R36 and acceptance criteria AC17 to AC25 (R36 and AC25 by
+the maintainer's decision of 2026-12-23 that Decision 26 includes, "Decision 26: rates per
+period" in R36). It changes no
 number: no method version changes. It is written against `dcf.fcfe` version 1 and
 `dcf.free_cash_flows` version 3 (the build-up of Decision 22). Commit scope: `dcf`. Roadmap
 task: issue #216 in the M2 epic "Free cash flows" (issue #37, `roadmap/roadmap.yaml`), which
@@ -903,7 +905,9 @@ rate; tax loss carry-forwards (R4).
   - "interest tax shield of period 2 limited to the taxable income (treatment zero):
     0.279 × 42.5 (EBIT) instead of 0.279 × 61.75 (interest); a discount rate that assumes the
     full shield in every period, such as a WACC with Kd × (1 − t) or a cost of equity from a beta
-    relevered with Hamada's formula, is not consistent with the flow of this period";
+    relevered with Hamada's formula, is not consistent with the flow of this period; to resolve
+    it, give the discount rates per period (`cost_of_equity_per_period` in `dcf.fcfe`)
+    reflecting the shield applied";
   - "no interest tax shield in period 3 (treatment zero, EBIT −40 negative) instead of
     0.24 × 104 (interest); a discount rate that assumes the full shield ...".
   The warnings are in the order of the periods. A period where EBIT ≥ I_t, I_t = 0 or t = 0
@@ -914,7 +918,11 @@ rate; tax loss carry-forwards (R4).
   warnings of R32, whose echoes carry the same values, and keep the convention that states the
   rule ("interest tax shield at the tax rate on EBIT t, limited to the taxable income available
   (treatment zero) ..."). R3 ("a period where the limit binds SHALL be reported with its
-  values") is met by the warning (Open question B2).
+  values") is met by the warning (Open question B2), or by the convention of R36 when the rates
+  are given per period. The per-period conventions are dropped in every period, also where R32
+  raises no warning (I_t = 0 or t = 0 with a negative EBIT): there the shield applied equals
+  t × I_t, and the step of the period and the convention "negative EBIT in period n: treatment
+  zero applied" still report the treatment.
 - **R34** — `dcf.fcfe` builds the flows of each stage with lines in its own explain and copies
   them (engine, `build_up`): THE ENGINE SHALL carry the warnings of R32 of every stage into the
   result, once each, in the order of the periods, as it carries the steps and conventions today.
@@ -922,18 +930,36 @@ rate; tax loss carry-forwards (R4).
   `codes.rs`): meaning "Under the `zero` treatment the interest tax shield of a period is below
   t × interest expense (EBIT below the interest, or negative), while a discount rate built with a
   full shield (Kd × (1 − t), a beta relevered with (1 − t)) assumes it in every period"; pointer
-  root `input`; methods `analysis.*`, `dcf.fcfe`, `dcf.free_cash_flows`; fix "Reflect the
-  limited shield in the discount rate of the periods named, for example with rates per period
-  (`wacc_per_period` or `cost_of_equity_per_period`) built with the effective tax rate on
-  interest of those periods, or state why the full shield is assumed; use `credit` when the tax
-  saving of a loss is available (methodology: consistency with the discount rate)"; added in
+  root `input`; methods `analysis.*`, `dcf.fcfe`, `dcf.free_cash_flows`; fix "Give the discount
+  rates per period (`cost_of_equity_per_period` in `dcf.fcfe`, which discounts these flows), each
+  reflecting the shield applied in its period, for example built with the effective tax rate on
+  interest of that period: the warning is then not raised and a convention of each period named
+  states the shield applied and the full shield; use `credit` when the tax saving of a loss is
+  available (methodology: consistency with the discount rate)" (text of R36); added in
   0.1.0 (the release of milestone M2). The codes schema version 2, still unreleased, gains the
   code (`CODES_SCHEMA_VERSION` unchanged).
+- **R36** (Decision 26: rates per period, maintainer, 2026-12-23) — A warning is never a dead
+  end for an agent or an analyst. WHEN the discount rates are given per period
+  (`cost_of_equity_per_period` in `dcf.fcfe`, the only method that discounts flows built up with
+  the financing lines), THE ENGINE SHALL NOT raise `FM-W020`; for every period where R32 holds it
+  SHALL instead add one convention that states the shield applied and the full shield with the
+  given inputs only, as the warning does, and takes the rate given for that period as consistent
+  with the shield applied there, for example "interest tax shield of period 2 limited to the
+  taxable income (treatment zero): 0.24 × 30 (EBIT) instead of 0.24 × 50 (interest); the rate
+  of period 2 given in `cost_of_equity_per_period` is taken as consistent with the shield
+  applied in that period" (in `dcf.fcfe` prefixed, as every convention of the build-up, by
+  "free cash flow build-up (dcf.free_cash_flows v3): "). The deduction stays visible. WHEN the
+  rates are not given per period (one `cost_of_equity`, or `dcf.free_cash_flows`, which takes no
+  discount rate), `FM-W020` is raised as in R32, and its message and its fix (R35) name the rates
+  per period as the way to resolve it. `dcf.fcff` and `wacc_per_period` are not concerned:
+  `dcf.fcff` refuses the financing lines, so no shield is computed there. No value, step,
+  `not_computed` entry or check changes, and `meta.input_hash` is unchanged.
 
 ### Conventions and parameters (additions)
 | Convention | Options | Default | Source |
 | --- | --- | --- | --- |
 | Warning on a limited shield | one `FM-W020` per period where S_t < t × I_t, at the period's EBIT | fixed, under `zero` with the rate form and the financing lines | Decision 22; SPEC-0003 R2, R4, R5; Open questions B1, B3 |
+| Rate of a period with a limited shield | rates given per period: one convention per period, the rate taken as consistent with the shield applied, no warning; one rate: the warning | fixed by the form of the rates the analyst gives (R36) | Decision 26: rates per period (maintainer, 2026-12-23) |
 
 The warning reports; it changes no number, so the conventions table of the base text is
 unchanged except the per-period texts R33 replaces.
@@ -941,7 +967,7 @@ unchanged except the per-period texts R33 replaces.
 ### Computability, defaults and checks (additions)
 | Output | Inputs it needs | When an input is missing | Checks it takes part in |
 | --- | --- | --- | --- |
-| `FM-W020` of period t | `notional_tax_rate`, `negative_ebit` `zero`, `periods[t].ebit` (or the stage line), `interest_expense` and `net_borrowing` of every line | financing lines not given: no FCFE and no warning (not applicable, nothing to compare); amounts form or `credit`: not applicable; no default is involved: `negative_ebit` has none (R4) | none |
+| `FM-W020` of period t, or the convention of R36 | `notional_tax_rate`, `negative_ebit` `zero`, `periods[t].ebit` (or the stage line), `interest_expense` and `net_borrowing` of every line | financing lines not given: no FCFE and no warning (not applicable, nothing to compare); amounts form or `credit`: not applicable; no default is involved: `negative_ebit` has none (R4); the rates per period are given or not, never defaulted (R36) | none |
 
 No output becomes not computable and no default is added.
 
@@ -970,7 +996,10 @@ Expected values come from the rule of R32 applied to the inputs, written by hand
 - **AC20** (R32) — Every golden case of `dcf.free_cash_flows`, `dcf.fcfe`, `dcf.fcff` and
   `analysis.*` gives the same `value` and `meta.input_hash` as on `main`, byte for byte; only
   `diagnostics.warnings` and `explain.conventions` differ, and only for the eight inputs listed
-  in "Golden cases on main" below.
+  in "Golden cases on main" below, which gain FM-W020, and for
+  dcf.free_cash_flows/shield-zero-interest-zero.yaml, whose period 2 (EBIT −20, interest 0)
+  loses the per-period convention "no interest tax shield in period 2 (negative EBIT, treatment
+  zero)" of R33 and gains no warning (I_t = 0: the shield applied equals t × I_t).
 - **AC21** (R33) — Unit tests: under `zero` the conventions no longer contain the per-period
   texts of R33; they contain the rule convention once and one echo `warning FM-W020: ...` per
   period of R32; the existing assertions of `zero_treatment_removes_the_interest_tax_shield`
@@ -987,6 +1016,16 @@ Expected values come from the rule of R32 applied to the inputs, written by hand
 - **AC24** (R35) — `docs/en/methods/dcf-fcfe.md` has the section "Consistency with the discount
   rate" (as `dcf-free-cash-flows.md` has), naming `FM-W020`; `dcf-free-cash-flows.md` names the
   code in its note; `scripts/docs_sync.py` and `scripts/i18n.py check` pass.
+- **AC25** (R36) — Unit and integration tests: the input of
+  `dcf.fcfe/stage-with-build-up-lines-ebit-below-interest-zero.yaml` with
+  `cost_of_equity_per_period` 0.12 in each of the five periods and `terminal_cost_of_equity`
+  0.12 raises no `FM-W020` and carries one convention for period 2 (0.24 × 60 (EBIT) instead of
+  0.24 × 100 (interest)) and one for period 3 (EBIT −40, 0.24 × 104 (interest)), each taking the
+  rate of its period as consistent with the shield applied; its equity value equals the one of
+  the golden case (one rate 0.12), which keeps its two warnings; `build_up` without rates per
+  period raises the warnings with the same steps and flows. No golden input on `main` gives the
+  rates per period with lines under `zero` (checked on 2026-12-23), so the list of AC20 is
+  unchanged.
 
 ### Golden cases on `main`
 None changes. No file of `tests/golden/dcf.fcfe/`, `tests/golden/dcf.free_cash_flows/` or
@@ -1005,6 +1044,14 @@ results gain `FM-W020` without any expectation changing:
 | `dcf.free_cash_flows/shield-negative-ebit-zero.yaml` | 1 (EBIT −37.6, interest 22.4) |
 | `dcf.fcfe/stage-with-build-up-lines-ebit-below-interest-zero.yaml` | 2 and 3 |
 | `dcf.fcfe/stage-with-build-up-lines-interest-and-net-borrowing.yaml` | 2 (EBIT −60, interest 125) |
+
+The per-period conventions are dropped in every period, also where R32 raises no warning
+(I_t = 0 or t = 0 with a negative EBIT): there the shield applied equals t × I_t, and the step
+of the period and the convention "negative EBIT in period n: treatment zero applied" still
+report the treatment. On `main` this concerns `dcf.free_cash_flows/shield-zero-interest-zero.yaml`
+(period 2, EBIT −20, interest 0), whose result loses one convention and gains no warning; the
+file asserts no convention, so it does not change. None of the eight inputs gives the rates per
+period, so R36 changes none of them.
 
 The contract case of `tests/contracts/dcf.fcfe.yaml` with lines under `zero` lists conventions
 it must contain, not the whole list, so it passes with the echo added.

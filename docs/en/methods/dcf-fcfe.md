@@ -101,6 +101,36 @@ belongs in the net borrowing. This is a documentation note: the engine does not 
 Every step of the build-up is in the explain, prefixed "Build-up:", and the period table says
 the flow was built up from line items.
 
+## Consistency with the discount rate
+
+The cost of equity usually rests on a full interest tax shield in every period. A beta
+relevered with Hamada's formula, $\beta_L = \beta_U [1 + (1 - t) D/E]$, applies the tax rate t
+to the whole interest every year, as does an after-tax cost of debt $K_d \times (1 - t)$ in a
+WACC. Under `zero`, a period whose EBIT is below the interest, or negative, earns a smaller
+shield, or none: in that period the FCFE and the cost of equity rest on two different tax
+benefits of debt, and the value of the period is overstated.
+
+Each such period raises warning `FM-W020` in `diagnostics.warnings`, one per period, at the EBIT
+of the stage's line (`/stages/{i}/lines/{k}/ebit`), with the period numbered on the explicit
+horizon. Its message compares the shield applied with the full shield, both written with the
+given inputs, for example "0.24 × 60 (EBIT) instead of 0.24 × 100 (interest)", and its echo is
+in `explain.conventions`. The warning concerns the rate form with `zero` only: under `credit`
+the full shield applies by definition, and the amounts form applies `interest_tax_rate` to the
+whole interest in every period.
+
+Fairmark does not adjust the cost of equity. The warning is resolved by giving the cost of
+equity per period, `cost_of_equity_per_period`, each rate reflecting the shield applied in its
+period, for example from a beta relevered with the effective tax rate on interest of that
+period. With rates per period `FM-W020` is not raised: the engine takes the rate given for each
+such period as consistent with the shield applied there, and states it in one convention per
+period, with the shield applied and the full shield written with the given inputs, for example
+"free cash flow build-up (dcf.free_cash_flows v3): interest tax shield of period 2 limited to
+the taxable income (treatment zero): 0.24 × 60 (EBIT) instead of 0.24 × 100 (interest); the rate
+of period 2 given in `cost_of_equity_per_period` is taken as consistent with the shield applied
+in that period". The deduction stays visible in the explain; whether the rates reflect it is
+the analyst's judgement, which the engine does not check. Use `credit` when the tax saving of a
+loss is available.
+
 ## Terminal techniques on the equity basis
 
 The `terminal` object names exactly one technique by its method id, as in
@@ -318,8 +348,10 @@ the equity value of `dcf.fcff` without a net financial position, to the last dig
 
 The warnings of `dcf.fcff` apply unchanged (growth on a negative flow, growth discontinuity,
 terminal discounting time under mid-period timing, perpetual growth below inflation, no
-terminal value, a negative given terminal value), and a negative equity value is reported as a
-warning, never floored at zero.
+terminal value, a negative given terminal value), a negative equity value is reported as a
+warning, never floored at zero, and a period of line items whose interest tax shield is limited
+under `zero` raises `FM-W020` unless the cost of equity is given per period (see
+"Consistency with the discount rate").
 
 ## Errors
 

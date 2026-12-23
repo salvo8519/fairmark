@@ -122,13 +122,15 @@ per period with `ebit`, `depreciation_and_amortisation`, `capital_expenditure`,
 expense and net borrowing are refused: FCFF is before financing; the equity DCF
 [`dcf.fcfe`](dcf-fcfe.md) takes them and discounts the FCFE at the cost of equity. Every step
 of the build-up is in the explain, prefixed "Build-up:", and its conventions name the version
-of the build-up (`dcf.free_cash_flows v2`). Under `zero`, version 2 limits the interest tax
-shield to the taxable income available; the FCFF excludes the interest, so the flows and values
-of `dcf.fcff` do not change. The WACC carries the tax benefit of debt instead: a cost of debt
-Kd × (1 − t) assumes the full shield every year. In years with a negative or low EBIT under
-`zero` the effective tax rate on interest is lower, so give `wacc_per_period` with a WACC that
-reflects it in those years, or state why the full shield is assumed; Fairmark does not adjust
-the rate.
+of the build-up (`dcf.free_cash_flows v3`). Under `zero`, the build-up limits the interest tax
+shield to the taxable income available (since its version 2); the FCFF excludes the interest, so
+the flows and values of `dcf.fcff` do not change. The WACC carries the tax benefit of debt
+instead: a cost of debt Kd × (1 − t) assumes the full shield every year. In years with a negative
+or low EBIT under `zero` the effective tax rate on interest is lower, so give `wacc_per_period`
+with a WACC that reflects it in those years, or state why the full shield is assumed; Fairmark
+does not adjust the rate. `dcf.fcff` refuses the interest expense, so it cannot see those years
+and raises no warning: [`dcf.free_cash_flows`](dcf-free-cash-flows.md) with the financing lines
+reports each of them with warning `FM-W020`.
 
 Under mid-period timing the flow of period k is discounted half a period earlier,
 $DF_k = DF_{k-1} (1 + r_k)^{-0.5}$. The terminal value $TV_N$ is computed by the terminal

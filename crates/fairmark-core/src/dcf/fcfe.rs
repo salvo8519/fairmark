@@ -765,6 +765,167 @@ mod tests {
         );
     }
 
+    /// Two `given` stages with lines under `zero`, the limit binding in period 2 (EBIT 30 below
+    /// the interest 50) and period 4 (EBIT −20).
+    fn two_stages_limited() -> Value {
+        let line = |ebit: &str, interest: &str| {
+            json!({"ebit": ebit, "depreciation_and_amortisation": "10",
+                   "capital_expenditure": "12", "change_in_net_working_capital": "3",
+                   "interest_expense": interest, "net_borrowing": "5"})
+        };
+        with(base(), |m| {
+            m.insert(
+                "stages".into(),
+                json!([
+                    {"periods": 3, "projection": "given",
+                     "lines": [line("100", "8"), line("30", "50"), line("90", "8")]},
+                    {"periods": 2, "projection": "given",
+                     "lines": [line("-20", "8"), line("100", "8")]}
+                ]),
+            );
+            m.insert("notional_tax_rate".into(), json!("0.24"));
+            m.insert("negative_ebit".into(), json!("zero"));
+        })
+    }
+
+    /// `(pointer, message)` of every `FM-W020` of a result.
+    fn limited_shields(o: &Value) -> Vec<(String, String)> {
+        o["diagnostics"]["warnings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|w| w["code"] == "FM-W020")
+            .map(|w| {
+                (
+                    w["pointer"].as_str().unwrap().to_owned(),
+                    w["message"].as_str().unwrap().to_owned(),
+                )
+            })
+            .collect()
+    }
+
+    /// R32, R34 (AC18): the engine carries the warnings of the build-up of every stage, once
+    /// each, in the order of the periods, with the pointer of the stage's line and the period
+    /// of the explicit horizon; each echo is in the conventions once, never as a convention of
+    /// the build-up.
+    #[test]
+    fn limited_shield_warnings_of_every_stage_are_carried_once() {
+        let o = out(&two_stages_limited());
+        let found = limited_shields(&o);
+        let pointers: Vec<&str> = found.iter().map(|(p, _)| p.as_str()).collect();
+        assert_eq!(
+            pointers,
+            ["/stages/0/lines/1/ebit", "/stages/1/lines/0/ebit"]
+        );
+        assert!(
+            found[0]
+                .1
+                .starts_with("interest tax shield of period 2 limited to the taxable income"),
+            "{}",
+            found[0].1
+        );
+        assert!(
+            found[1]
+                .1
+                .starts_with("no interest tax shield in period 4 (treatment zero"),
+            "{}",
+            found[1].1
+        );
+        for (_, message) in &found {
+            assert!(message.contains("Hamada"), "{message}");
+        }
+        let conventions: Vec<String> =
+            serde_json::from_value(o["explain"]["conventions"].clone()).unwrap();
+        for (_, message) in &found {
+            let echo = format!("warning FM-W020: {message}");
+            assert_eq!(
+                conventions.iter().filter(|c| **c == echo).count(),
+                1,
+                "{conventions:?}"
+            );
+        }
+        assert!(
+            !conventions
+                .iter()
+                .any(|c| c.contains("FM-W020") && !c.starts_with("warning")),
+            "{conventions:?}"
+        );
+        // The rule convention of the build-up stays, once.
+        assert_eq!(
+            conventions
+                .iter()
+                .filter(|c| c.contains("limited to the taxable income available (treatment zero)"))
+                .count(),
+            1,
+            "{conventions:?}"
+        );
+        // FCFE of period 2: 30 − 7.2 + 10 − 12 − 3 − 42.8 + 5 = −20.
+        assert_eq!(d(&o, "/periods/1/flow"), "-20".parse().unwrap());
+        // Decision 26 (2026-12-23): the message names the way to resolve it.
+        for (_, message) in &found {
+            assert!(
+                message.ends_with(
+                    "; to resolve it, give the discount rates per period \
+                     (`cost_of_equity_per_period` in `dcf.fcfe`) reflecting the shield applied"
+                ),
+                "{message}"
+            );
+        }
+    }
+
+    /// R36 (Decision 26, 2026-12-23; AC25): with `cost_of_equity_per_period` no `FM-W020` is
+    /// raised; one convention per period where the limit binds states the shield applied and
+    /// the full shield and takes the rate of that period as consistent with it. Same flows and
+    /// value as with the single rate 0.11.
+    #[test]
+    fn cost_of_equity_per_period_replaces_the_limited_shield_warning_by_a_convention() {
+        let single = out(&two_stages_limited());
+        let v = with(two_stages_limited(), |m| {
+            m.remove("cost_of_equity");
+            m.insert(
+                "cost_of_equity_per_period".into(),
+                json!(["0.11", "0.11", "0.11", "0.11", "0.11"]),
+            );
+            m.insert("terminal_cost_of_equity".into(), json!("0.11"));
+        });
+        let o = out(&v);
+        assert!(limited_shields(&o).is_empty(), "{o}");
+        assert_eq!(limited_shields(&single).len(), 2);
+        assert_eq!(d(&o, "/equity_value"), d(&single, "/equity_value"));
+        let conventions: Vec<String> =
+            serde_json::from_value(o["explain"]["conventions"].clone()).unwrap();
+        let consistent: Vec<&String> = conventions
+            .iter()
+            .filter(|c| c.contains("taken as consistent"))
+            .collect();
+        assert_eq!(
+            consistent,
+            [
+                "free cash flow build-up (dcf.free_cash_flows v3): interest tax shield of period \
+                 2 limited to the taxable income (treatment zero): 0.24 × 30 (EBIT) instead of \
+                 0.24 × 50 (interest); the rate of period 2 given in `cost_of_equity_per_period` \
+                 is taken as consistent with the shield applied in that period",
+                "free cash flow build-up (dcf.free_cash_flows v3): no interest tax shield in \
+                 period 4 (treatment zero, EBIT (-20) negative) instead of 0.24 × 8 (interest); \
+                 the rate of period 4 given in `cost_of_equity_per_period` is taken as \
+                 consistent with the shield applied in that period",
+            ]
+        );
+        assert!(
+            !conventions.iter().any(|c| c.contains("FM-W020")),
+            "{conventions:?}"
+        );
+    }
+
+    /// AC19: `dcf.fcfe` under `credit` with the same lines raises no `FM-W020`.
+    #[test]
+    fn no_limited_shield_warning_under_credit() {
+        let v = with(two_stages_limited(), |m| {
+            m.insert("negative_ebit".into(), json!("credit"));
+        });
+        assert!(limited_shields(&out(&v)).is_empty());
+    }
+
     /// R26: a negative equity value is a warning, reported and never floored at zero.
     #[test]
     fn negative_equity_value_is_a_warning() {
