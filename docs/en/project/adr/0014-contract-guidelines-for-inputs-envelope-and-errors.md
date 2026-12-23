@@ -157,8 +157,10 @@ Every refusal is reported as `{code, message, pointer, pointers, reason, expecte
 with `missing_any_of` for `FM-E027` and `errors` at the top level:
 
 - `pointer` is the field to correct, always from the root of the input the client sent: an
-  error of the method evaluated by an analysis is located under `/base_input`, while its
-  message keeps the pointer within `base_input`. The input as a whole is the empty pointer
+  error of the method evaluated by an analysis is located by SPEC-0008 R24: at the field of the
+  analysis that supplied the value refused, otherwise under `/base_input`; its message keeps the
+  pointer within `base_input` after a clause that names that input (maintainer decision of
+  2026-12-23 below). The input as a whole is the empty pointer
   `""`. `pointer` is `null` only for a text that is not JSON (`reason` `syntax`, the message
   keeps the line and column), for an error raised during the computation that no single field
   causes, for `FM-E027`, whose inputs are in `missing_any_of`, and for `FM-E007` when the
@@ -258,9 +260,28 @@ checks; item 2 was approved later the same day, with the review of the pull requ
    that compares a field with a refused one is skipped, also when the refusal comes from another
    check of the same method (the shared rate of `tv.compare`).
 
+#### Maintainer decision of 2026-12-23
+Recorded with issue #200 (SPEC-0008 Amendment A, open question A7, decided as recommended).
+
+**Where an error of the evaluated method points (amends G5).** An analysis writes values into
+`base_input` (the goal seek variable at each point, the axis values of a table cell, the
+overrides of a scenario, the low or high value of a tornado variable). An input pointer that
+the evaluated method reports at a value the analysis wrote names the field of the analysis
+that supplied it (`/bracket/0`, `/bracket/1` or `/bracket`; `/rows/values/i`,
+`/columns/values/j`; `/scenarios/k/overrides/m/value`; `/variables/k/low` or
+`/variables/k/high`); any other pointer is under `/base_input`. The rule applies to the
+report (`pointer`, `pointers`, `missing_any_of`), to warnings, `not_computed` and checks; the
+report keeps the canonical order of item 1 of the decision of 2026-11-17 on the located
+pointers, two entries made equal
+being one. The message and the fix keep the pointers within `base_input` after the clause
+`<method> on base_input: ` or `<method> on base_input with <p> = <v>, ...: `. The structure of
+the report does not change, so no new ADR: `analysis.goal_seek` and `analysis.tornado`, whose
+pointers change for the same input, take a new version (SPEC-0008 R29).
+
 A new meaning gets a new code; a new location keeps the code of its condition (ADR 0013).
 Python, the CLI, MCP and function calling pass the whole report. The cells of an analysis table
-keep their compact `{code, message}`, which is part of the output of the analysis methods.
+and the scenarios keep their compact `{code, message, pointer, pointers, reason}`, the first
+entry of the located report, which is part of the output of the analysis methods.
 
 ### G6. Shapes that language models fill well
 Flat objects, at most four levels below the root. A choice among options is an enum field

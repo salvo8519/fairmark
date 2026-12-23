@@ -277,7 +277,9 @@ WORDING = ("message", "fix")
 
 def new_case_rules(case: dict[str, Any]) -> None:
     """Decision 4: asserted entries of errors, warnings and outputs not computed come with their
-    count. Decision 2: no wording (`message`, `fix`, or `reason` outside an error)."""
+    count. Decision 2: no wording (`message`, `fix`, or `reason` outside an error). The error
+    recorded in a cell or a scenario of an analysis (`.../error/reason`, SPEC-0008 R27) is an
+    error: its `reason` is the sub-kind of the report, not wording."""
     for section, name in COUNTED_SECTIONS.items():
         if case.get(section):
             counts = case.get("expect_counts", {})
@@ -290,7 +292,8 @@ def new_case_rules(case: dict[str, Any]) -> None:
             keys += [(section, k) for k in entry or {}]
     for section, key in keys:
         last = key.rsplit("/", 1)[-1]
-        error = section in ("expect_errors", "expect_error_report")
+        recorded = key.split("/")[-2:-1] == ["error"]
+        error = section in ("expect_errors", "expect_error_report") or recorded
         assert last not in WORDING and (last != "reason" or error), (
             f"{section} {key}: wording is not asserted (SPEC-0013 decision 2)"
         )

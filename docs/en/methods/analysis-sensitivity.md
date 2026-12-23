@@ -13,6 +13,9 @@ Method version: 3. Version 3 changes the contract, not the numbers: `null` is re
 decimal strings follow the number grammar published in the input schema, `meta.input_hash` is
 computed on the values of `base_input` as read and the `code` of a cell is constrained to the
 pattern of an error or warning code. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
+The error of a failed cell carries `pointer`, `pointers` and `reason` beside its code and message
+since issue #200, an additive change of version 3
+([migration](../reference/migration.md#analyses-where-the-errors-of-the-evaluated-method-point)).
 
 ## Formula
 
@@ -69,6 +72,10 @@ expected = {
 for (i, j), value in expected.items():
     assert abs(table.cells[i][j]["value"] - Decimal(value)) < Decimal("0.000000001")
 assert table.cells[0][2]["error"]["code"] == "FM-E004"
+# The error names the axis values of its cell: the growth refused, then the rate.
+assert table.cells[0][2]["error"]["pointer"] == "/columns/values/2"
+assert table.cells[0][2]["error"]["pointers"] == ["/columns/values/2", "/rows/values/0"]
+assert table.cells[0][2]["error"]["reason"] == "range"
 assert table.cells[1][1]["value"] == table.base
 
 # A one-way table equals the matching column of the two-way table.
@@ -125,9 +132,9 @@ currency units for an amount. In Python, `rows` and `columns` are `(pointer, val
 
 Version 2 (SPEC-0012) names every field that holds a pointer with the suffix `_pointer` or
 `_pointers`, in the input and in the output. The warnings of the evaluation of `base_input` are
-reported once in `diagnostics.warnings`, their input pointers under `/base_input`, with the
-warning FM-W016 when the evaluated method is preview; a cell keeps its compact error and adds no
-diagnostics.
+reported once in `diagnostics.warnings`, their input pointers under `/base_input`, each message
+after the clause `<method> on base_input: `, with the warning FM-W016 when the evaluated method
+is preview; a cell keeps its compact error and adds no diagnostics.
 
 ## Conventions (explicit, reported in `explain.conventions`)
 
@@ -137,7 +144,7 @@ diagnostics.
 | Inner method status | when the inner method is preview, "Evaluated method <id> is preview"; the status is also in `meta.evaluated_method_status` | reported |
 | Output | the pointer reported in each cell | required |
 | Evaluation order | base case, then the cells row by row (row-major), columns in the order given | fixed |
-| Failed cells | a cell the inner method refuses holds its error code and message and the table goes on; `FM-E012` (a defect in Fairmark) aborts the request | fixed |
+| Failed cells | a cell the inner method refuses holds its error (code, message, reason, and the pointer of the axis value that caused it) and the table goes on; `FM-E012` (a defect in Fairmark) aborts the request | fixed |
 | Variable encoding | written into the inner input as decimal strings | fixed |
 
 The last convention reported is the number of evaluations of the inner method and the number of
@@ -157,10 +164,17 @@ of 10,000 allows at most 9,999 cells.
 Variable pointers, the syntax of `output_pointer` and `base_input` are checked before any evaluation,
 `base_input` by the validation alone of the inner method (every check of its input, nothing
 computed, its input errors reported under `/base_input`); `output_pointer` is
-resolved on the base case. An error of the inner method on the base case is returned unchanged,
-with its own code: without a base case the table has no reference. An error of the inner method
-in a cell (for example `FM-E004` in `dcf.fcff`, or `FM-E001` when a value is outside the range
-the inner method accepts) is recorded in that cell, except `FM-E012`, which aborts the request.
+resolved on the base case. An error of the inner method on the base case ends the request with
+its own code, `reason` and `expected`, its pointers under `/base_input` (the base case writes no
+value): without a base case the table has no reference. An error of the inner method in a cell
+(for example `FM-E004` in `dcf.fcff`, or `FM-E001` when a value is outside the range the inner
+method accepts) is recorded in that cell as `{code, message, pointer, pointers, reason}`, except
+`FM-E012`, which aborts the request. Its pointers name the axis value that gave the value
+refused, `/rows/values/i` or `/columns/values/j`, and any other field under `/base_input`; its
+message starts with the values of the cell, for example
+`dcf.fcff on base_input with /wacc = 0.07, /terminal/tv.gordon/growth = 0.08: ` (see the
+[error codes](../reference/errors.md#errors-of-the-method-an-analysis-evaluates)). In the example above, the cell at 8% and 8% has `pointer`
+`/columns/values/2` and `pointers` `["/columns/values/2", "/rows/values/0"]`.
 
 ## Accuracy
 

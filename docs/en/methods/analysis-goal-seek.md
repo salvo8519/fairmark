@@ -9,7 +9,11 @@ reported, and the result carries the inner input at the solution so that anyone 
 Goal seek is an analysis method: it evaluates another method through the registry (see
 [Analysis methods](../concepts/analysis.md)). It cannot evaluate another analysis method.
 
-Method version: 3. Version 3 changes the contract, not the numbers: `null` is read as not given,
+Method version: 4. Version 4 changes where an error or a warning of the inner method points,
+not the numbers: at the variable, it names the bracket field that gave the value evaluated
+(`/bracket/0`, `/bracket/1` or `/bracket`), no longer `/base_input/<variable>`
+([migration](../reference/migration.md#analyses-where-the-errors-of-the-evaluated-method-point)).
+Version 3 changed the contract, not the numbers: `null` is read as not given,
 decimal strings follow the number grammar published in the input schema, the input schema
 publishes the defaults and `meta.input_hash` is computed on the values of `base_input` as read.
 See the [migration from 0.1.0-alpha.1](../reference/migration.md).
@@ -160,7 +164,10 @@ residual substituted, then a final `Solution` step.
 Version 2 (SPEC-0012) names the pointer fields `variable_pointer` and `output_pointer`. The
 diagnostics of the solved evaluation (the one that gives `inner_value`) are reported once:
 `diagnostics.not_computed`, `warnings` and `checks`, their result pointers under
-`/value/inner_value`, their input pointers under `/base_input`; with the warning FM-W016 when the
+`/value/inner_value`, their input pointers under `/base_input`, except a pointer at the variable,
+which names the bracket field that gave the solution (`/bracket` inside the bracket, `/bracket/0`
+or `/bracket/1` at an end); each warning message of the inner method starts with
+`<method> on base_input with <variable> = <solution>: `; with the warning FM-W016 when the
 evaluated method is preview.
 
 ## Conventions (explicit, reported in `explain.conventions`)
@@ -196,14 +203,21 @@ The last convention reported is the number of evaluations of the inner method.
 `variable_pointer` is checked before any evaluation, `output_pointer` on the first one. `base_input` is also
 checked before any evaluation, with the variable at the low end of the bracket, by the
 validation alone of the inner method (every check of its input, nothing computed); its input
-errors are reported under `/base_input` with the other errors of the request. The value of the
+errors are reported with the other errors of the request, under `/base_input`, or at
+`/bracket/0` when the low end itself is refused. The value of the
 variable in `base_input` is replaced and never used: a decimal there with more digits than a
 decimal holds carries no rounding warning, while any other field of `base_input` does (see the
 errors reference, number grammar). An error of the inner
-method at any evaluation is returned unchanged, with its own code: for example `FM-E004` when a
-discount rate in the bracket is at or below the terminal growth of `dcf.fcff`. A root search
-over a partly undefined function is not defined, so choose a bracket on which the inner method
-is valid.
+method at any evaluation ends the request with its own code, `reason` and `expected`: for
+example `FM-E004` when a discount rate in the bracket is at or below the terminal growth of
+`dcf.fcff`. Its pointer at the variable names the bracket field that gave the value refused:
+`/bracket/0` at the low end, `/bracket/1` at the high end, `/bracket` at a point inside; any
+other field is under `/base_input`. The message and the fix start with
+`<method> on base_input with <variable> = <value>: ` (see the [error codes](../reference/errors.md#errors-of-the-method-an-analysis-evaluates)). For example,
+`tvm.npv` with `bracket` `["-2", "0.5"]` on `/rate` is refused with `FM-E003` at `/bracket/0`,
+whose message starts with `tvm.npv on base_input with /rate = -2: `. A root search over a
+partly undefined function is not defined, so choose a bracket on which the inner method is
+valid.
 
 ## Accuracy
 
