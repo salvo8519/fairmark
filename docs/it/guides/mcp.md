@@ -1,6 +1,6 @@
 ---
 source: guides/mcp.md
-source_hash: e7cbd11ca41a
+source_hash: 3128a216fe7b
 ---
 # Server MCP
 
@@ -143,7 +143,11 @@ finanziari.
   Fairmark lo veda: un errore JSON-RPC (`-32602` parametri non validi, o un errore di parsing);
   su stdio la libreria scarta senza risposta una riga che non è JSON. Un messaggio su stdio non
   ha limiti di dimensione; su Streamable HTTP la libreria risponde con HTTP 413 a un corpo della
-  richiesta oltre 4 MiB. Su stdio il server dà alla libreria un proprio lettore dello standard
+  richiesta oltre 4 MiB. Byte che non sono UTF-8: su stdio ciascuno è sostituito da U+FFFD
+  prima che Fairmark veda il testo, che il motore poi legge (un nome di campo o una stringa con
+  quel carattere); su Streamable HTTP la libreria risponde alla richiesta con l'errore JSON-RPC
+  `-32700` (errore di parsing) e nessun tool viene eseguito. Fairmark non può distinguere un
+  U+FFFD che ha sostituito un byte da uno inviato dal client. Su stdio il server dà alla libreria un proprio lettore dello standard
   input, quindi lo standard input non è rediretto sul dispositivo nullo mentre il server è in
   esecuzione: l'output estraneo non può comunque raggiungere il flusso del protocollo, e nulla in
   Fairmark legge lo standard input.

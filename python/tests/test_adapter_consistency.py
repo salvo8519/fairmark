@@ -39,11 +39,13 @@ is compared on, and what is removed before the comparison:
   refused the input. stdio takes every golden case and every corpus input. Each HTTP entry
   takes them all when ``FAIRMARK_FULL_ADAPTER_MATRIX=1``, which CI sets on pushes to ``main``,
   runs by hand, Prepare release and release pull requests, and which ``release.py ready``
-  requires; otherwise (the default, and the pull request gate) a sample with a fixed seed per
-  entry (:func:`mcp_selection`, :func:`selection_seed`, printed at the end of the pytest
-  output and in every failure): two golden cases of every method, one error golden case for
-  every error code no sampled case expects (every error code crosses each entry once), and one
-  malformed input and one fixed text of the corpus for every method. An input that cannot be
+  requires; otherwise (the default, and the pull request gate; maintainer decision of
+  2026-12-23) every golden case, so every error code expected by a golden case crosses each
+  entry, and for every method one malformed input and one fixed text of the corpus, chosen with
+  a fixed seed per entry (:func:`mcp_selection`, :func:`selection_seed`) printed at the end of
+  the pytest output and in every failure. The error codes no golden case expects
+  (``NO_ERROR_GOLDEN_CASE``: FM-E005, FM-E006, FM-E007, FM-E012, FM-E016, FM-E028) do not cross
+  the MCP transports here. An input that cannot be
   the value of ``arguments`` (not JSON, or JSON that is not an object or ``null``) is refused by
   the SDK at the protocol level, before Fairmark: the test asserts that JSON-RPC error (on
   stdio the SDK drops a line that is not JSON without an answer) and that no tool ran.
@@ -58,14 +60,13 @@ range), derived from the method's first value case, plus fixed malformed texts (
 an object, a duplicate key, a number beyond the decimal range).
 
 Split, for the 10-minute gate: every golden case and every corpus input goes through every
-in-process adapter and through the three MCP transports; a process per input is slow (about
-25 ms), so the CLI runs a seeded sample: one value case and one error case of every method, the
-fixed texts of one method, one corpus input of every method and 32 further golden cases. One
-end-to-end test runs `fairmark-mcp` as a process on stdio. Measured on a developer machine on
-2026-12-23: with the full matrix the module took about 88 s, against 56 s on `main` before ADR
-0022 (both runs include about 14 s in which cargo checks the CLI binary), and its three MCP
-transports took about 19 s (stdio 4 s, the HTTP session entry 8 s, the entry of the newer
-protocol revision 7 s); with the pull request subset it takes about 36 s, the binary built.
+in-process adapter and through stdio; each HTTP entry takes every input with the full matrix
+and the subset above otherwise; a process per input is slow (about 25 ms), so the CLI runs a
+seeded sample: one value case and one error case of every method, the fixed texts of one
+method, one corpus input of every method and 32 further golden cases. One end-to-end test runs
+`fairmark-mcp` as a process on stdio. Measured on the same developer machine on 2026-12-23,
+the CLI binary already built: the module takes about 37 s with the pull request subset and 51 s
+with the full matrix, against 23 s on `main` before ADR 0022.
 """
 
 from __future__ import annotations
@@ -692,32 +693,19 @@ def selection_seed(transport: str) -> str:
 @functools.cache
 def mcp_selection(transport: str) -> list[int]:
     """The indices of `INPUTS` sent through `transport`. stdio takes every input. Each HTTP
-    entry takes every input with the full matrix; otherwise, with the fixed seed of
-    :func:`selection_seed`: two golden cases of every method, then for every error code that no
-    case so far expects one error golden case that expects it (every error code crosses each
-    entry once), and for every method one malformed input and one fixed text of the corpus."""
+    entry takes every input with the full matrix; otherwise every golden case and, for every
+    method, one malformed input and one fixed text of the corpus, chosen with the fixed seed of
+    :func:`selection_seed`, one per entry, so the two entries cover different corpus inputs
+    (maintainer decision of 2026-12-23)."""
     if transport == "stdio" or full_adapter_matrix():
         return list(range(len(INPUTS)))
     rng = random.Random(selection_seed(transport))
     count = len(golden())
-    codes = golden_error_codes()
-    by_method: dict[str, list[int]] = {}
-    for index, (_, method, _, _) in enumerate(golden()):
-        by_method.setdefault(method, []).append(index)
-    chosen = {
-        i for _, group in sorted(by_method.items()) for i in rng.sample(group, min(2, len(group)))
-    }
-    covered = {codes[INPUTS[i][0]] for i in chosen if INPUTS[i][0] in codes}
-    by_code: dict[str, list[int]] = {}
-    for index, (case_id, _, _, _) in enumerate(golden()):
-        if case_id in codes:
-            by_code.setdefault(codes[case_id], []).append(index)
-    chosen |= {rng.choice(group) for code, group in sorted(by_code.items()) if code not in covered}
     groups: dict[tuple[str, bool], list[int]] = {}
     for index, (case_id, method, _) in enumerate(INPUTS[count:], start=count):
         groups.setdefault((method, "/text-" in case_id), []).append(index)
-    chosen |= {rng.choice(group) for _, group in sorted(groups.items())}
-    return sorted(chosen)
+    sample = [rng.choice(group) for _, group in sorted(groups.items())]
+    return list(range(count)) + sorted(sample)
 
 
 def selection_summary() -> str:
@@ -726,7 +714,9 @@ def selection_summary() -> str:
     if full_adapter_matrix():
         return f"{FULL_ADAPTER_MATRIX}=1: every input through every MCP transport"
     parts = [
-        f"{t} {len(mcp_selection(t))} inputs, seed {selection_seed(t)!r}" for t in TRANSPORTS[1:]
+        f"{t} {len(mcp_selection(t))} inputs (every golden case, corpus sample with seed "
+        f"{selection_seed(t)!r})"
+        for t in TRANSPORTS[1:]
     ]
     return (
         f"MCP pull request subset ({FULL_ADAPTER_MATRIX} unset or 0): stdio every input; "
@@ -768,15 +758,23 @@ def test_mcp_matches_the_core(transport: str, index: int) -> None:
     assert differences(reference, answers) == [], (seed, reference)
 
 
-def test_every_error_code_crosses_each_http_entry() -> None:
-    """The pull request subset of each HTTP entry holds an error golden case of every error code
-    the golden cases expect, and two golden cases of every method."""
+# The error codes no golden case expects, and why: they do not cross the MCP transports in this
+# module. FM-E005, FM-E006 and FM-E016 are method conditions covered by the core's own tests;
+# FM-E007 and FM-E028 name an unknown method, tool or catalogue code, not an input of a method;
+# FM-E012 is a defect, which no valid input raises.
+NO_ERROR_GOLDEN_CASE = {"FM-E005", "FM-E006", "FM-E007", "FM-E012", "FM-E016", "FM-E028"}
+
+
+def test_every_error_code_expected_by_a_golden_case_crosses_each_http_entry() -> None:
+    """Each HTTP entry takes, on a pull request too, an error golden case of every error code
+    that a golden case expects; the other codes of the catalogue are those of
+    NO_ERROR_GOLDEN_CASE."""
     codes = golden_error_codes()
+    catalogue = {entry["code"] for entry in fm.codes(kind="error")["entries"]}
+    assert catalogue - set(codes.values()) == NO_ERROR_GOLDEN_CASE
     for transport in TRANSPORTS[1:]:
         chosen = {INPUTS[i][0] for i in mcp_selection(transport)}
         assert {codes[c] for c in chosen if c in codes} == set(codes.values()), transport
-        methods = {m for i, m, _, _ in golden() if i in chosen}
-        assert methods == {m for _, m, _, _ in golden()}, transport
 
 
 def test_mcp_reads_a_fractional_number_exactly() -> None:
@@ -1447,16 +1445,18 @@ def test_message_size_on_each_transport() -> None:
     assert anyio.run(over_http).status_code == 413
 
 
+# A field name with a byte that is not UTF-8 (0xFF), as the raw bytes of `arguments`.
+NOT_UTF8 = b'{"rate": "0.1", "cash_flows": [-100, 110], "r\xffx": 1}'
+
+
 def test_the_fairmark_mcp_process_reads_the_arguments_text() -> None:
     """End to end: `fairmark-mcp` as a process on stdio (the real stdin path), with a repeated
-    key, `0.1` and a number of 30 significant digits: the CLI's document for each."""
+    key, `0.1` and a number of 30 significant digits: the CLI's document for each. A byte that
+    is not UTF-8 reaches the engine as U+FFFD, replaced by the stdin reader (docs/en/guides/
+    mcp.md): the field is refused as unknown, under its replaced name."""
     calls = [READER_INPUTS[label] for label in ("repeated key", "0.1", "30 digits")]
     process = subprocess.Popen(
-        MCP_COMMAND,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
-        encoding="utf-8",
+        MCP_COMMAND, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
     )
     watchdog = threading.Timer(60, process.kill)
     watchdog.start()
@@ -1464,11 +1464,12 @@ def test_the_fairmark_mcp_process_reads_the_arguments_text() -> None:
         assert process.stdin is not None and process.stdout is not None
         lines = [json.dumps(INITIALIZE), INITIALIZED]
         lines += [call_message(i, tools.tool_name(m), t) for i, (m, t) in enumerate(calls)]
-        process.stdin.write("\n".join(lines) + "\n")
+        raw = call_message("bytes", NPV_TOOL, "ARGS").encode().replace(b"ARGS", NOT_UTF8)
+        process.stdin.write("\n".join(lines).encode() + b"\n" + raw + b"\n")
         process.stdin.flush()
         responses: dict[Any, Any] = {}
-        while len(responses) < 1 + len(calls):
-            line = process.stdout.readline()
+        while len(responses) < 2 + len(calls):
+            line = process.stdout.readline().decode("utf-8")
             assert line, "the server closed stdout"
             responses[json.loads(line)["id"]] = _read(line)
         process.stdin.close()
@@ -1481,3 +1482,26 @@ def test_the_fairmark_mcp_process_reads_the_arguments_text() -> None:
         is_error, answers = tool_answers(responses[index])
         assert is_error == (not succeeded)
         assert differences(reference, answers) == [], text
+    replaced = NOT_UTF8.decode("utf-8", errors="replace")
+    assert "\ufffd" in replaced
+    _, answers = tool_answers(responses["bytes"])
+    assert differences(core("tvm.npv", replaced)[1], answers) == []
+
+
+@pytest.mark.parametrize("entry", ["http-session", "http-modern"])
+def test_a_body_that_is_not_utf8_is_refused_by_the_sdk_on_http(entry: str) -> None:
+    """On Streamable HTTP the SDK answers a body that is not UTF-8 with the JSON-RPC parse error
+    -32700, before any handler: no tool runs (docs/en/guides/mcp.md)."""
+
+    async def run(counting: _Counting) -> Any:
+        async with http_session(entry) as client:
+            body = call_message(1, NPV_TOOL, "ARGS", modern=entry == "http-modern").encode()
+            headers = {"mcp-protocol-version": LATEST_MODERN_VERSION, "mcp-method": "tools/call"}
+            extra = {**headers, "mcp-name": NPV_TOOL} if entry == "http-modern" else {}
+            return await client.post(body.replace(b"ARGS", NOT_UTF8), **extra)
+
+    with _Counting() as counting:
+        answer = anyio.run(run, counting)
+    assert counting.calls == 0
+    assert answer.status_code == 400
+    assert json.loads(answer.text)["error"]["code"] == -32700

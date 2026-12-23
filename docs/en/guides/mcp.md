@@ -128,7 +128,11 @@ financial values.
   object (an array, a number, malformed JSON) is refused by the library before Fairmark sees it:
   a JSON-RPC error (`-32602` invalid params, or a parse error); on stdio the library drops a
   line that is not JSON without an answer. A message on stdio has no size limit; on Streamable
-  HTTP the library answers a request body above 4 MiB with HTTP 413. On stdio the server gives
+  HTTP the library answers a request body above 4 MiB with HTTP 413. Bytes that are not UTF-8:
+  on stdio each is replaced by U+FFFD before Fairmark sees the text, which the engine then reads
+  (a field name or a string with that character); on Streamable HTTP the library answers the
+  request with the JSON-RPC error `-32700` (parse error) and no tool runs. Fairmark cannot tell a
+  U+FFFD that replaced a byte from one the client sent. On stdio the server gives
   the library its own reader of standard input, so standard input is not redirected to the null
   device while the server runs: stray output still cannot reach the protocol stream, and nothing
   in Fairmark reads standard input.

@@ -83,9 +83,11 @@ Rotation = Callable[[str], list[Any]]  # commit -> the slices of tests/mutants/b
 # clarification of 2026-12-23). The readiness check requires the line, unchanged.
 PYTHON_TESTS_ACTION = ROOT / ".github" / "actions" / "python-tests" / "action.yml"
 FULL_ADAPTER_MATRIX = "FAIRMARK_FULL_ADAPTER_MATRIX"
+# Built from RELEASE_BRANCH_PREFIX, so the release branches of Prepare release and the full
+# matrix of their pull requests cannot drift apart.
 FULL_ADAPTER_MATRIX_EXPRESSION = (
-    "${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'release/'))"
-    " && '1' || '0' }}"
+    "${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, "
+    f"'{RELEASE_BRANCH_PREFIX}')) && '1' || '0' }}}}"
 )
 
 

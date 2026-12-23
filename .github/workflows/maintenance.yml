@@ -35,6 +35,10 @@ jobs:
           uv lock --upgrade 2>&1 | tee uv-upgrade.txt
       - run: cargo test --workspace --locked
       - run: uv sync --all-extras --group dev && uv run pytest -q
+        env:
+          # The first run with the newest compatible SDK patches (`mcp` 2.3.x): every input of
+          # test_adapter_consistency.py through every MCP transport (ADR 0022).
+          FAIRMARK_FULL_ADAPTER_MATRIX: "1"
 
   audit:
     name: Security advisories

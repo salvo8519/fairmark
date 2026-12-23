@@ -101,7 +101,6 @@ def via_langchain(number_format: str, inputs: dict[str, Any]) -> Answer:
 
 
 def via_mcp_in_process(number_format: str, inputs: dict[str, Any]) -> Answer:
-
     async def call() -> Any:
         async with mcp_in_process(mcp_server._build_server(number_format=number_format)) as client:
             return await client.call_tool(TOOL, inputs)

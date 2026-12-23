@@ -140,6 +140,15 @@ Option (a2).
    environment could resolve a newer, untested 2.x: decision 3 would then refuse every call, a
    safe failure but an outage the analyst did not choose. The cost is one Dependabot pull
    request per minor version, decided by CI (maintainer decision of 2026-12-23).
+   Clarified on 2026-12-23: the pin holds the minor version only. A patch version `2.3.x`
+   reaches users as soon as it is published, since `>=2.3,<2.4` admits it; the weekly
+   maintenance run (`maintenance.yml`, lock files upgraded, every input on every MCP transport)
+   tries it within a week, and a break of the hook shows there as a refusal (decision 3). A new
+   minor version waits for the Dependabot pull request and its CI. Dependabot's documentation
+   lists `uv` among the ecosystems of `versioning-strategy`, whose default (`auto`) increases the
+   requirement for an application and widens it for a library; it does not show the result for
+   a range with an upper bound such as `<2.4`, so the change that pull request proposes to
+   `pyproject.toml` is reviewed when it comes.
 6. **FM-W017.** MCP arguments no longer arrive as binary floats, so the MCP server no longer
    emits `FM-W017`. Function calling with a mapping, LangChain and the Python SDK given a
    `float` still emit it. This is stated as: "The code and its meaning stay the same; the set of
@@ -188,11 +197,13 @@ Option (a2).
   the pull request.
 - Clarified on 2026-12-23 (orchestrator, under the maintainer's rule of 2026-12-21: pull request
   gates under 10 minutes, the complete checks after merge and before a release): on an ordinary
-  pull request stdio takes every input, and each HTTP entry a sample with a fixed seed of its
-  own, printed in the test output so that a failure is reproduced locally: two golden cases of
-  every method, one error golden case for every error code no sampled case expects (every error
-  code crosses each entry once), and one malformed input and one fixed text of the corpus for
-  every method.
+  pull request stdio takes every input, and each HTTP entry every golden case plus, for every
+  method, one malformed input and one fixed text of the corpus, chosen with a fixed seed of its
+  own, printed in the test output so that a failure is reproduced locally (maintainer decision
+  of 2026-12-23, which keeps every golden case on each entry, as the fallback of this section).
+  Every error code expected by a golden case therefore crosses each HTTP entry; FM-E005,
+  FM-E006, FM-E007, FM-E012, FM-E016 and FM-E028 are expected by no golden case and are covered
+  by their own tests.
   `FAIRMARK_FULL_ADAPTER_MATRIX=1`, set by `.github/actions/python-tests` in every other run
   (pushes to `main`, runs by hand, Prepare release, release pull requests), sends every input
   through both HTTP entries; unset, the subset is the default. `scripts/release.py ready`

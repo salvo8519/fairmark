@@ -327,6 +327,8 @@ async def _message_text(request: Any) -> str | None:
         data = await body()
         return data.decode("utf-8") if isinstance(data, bytes) else None
     except (UnicodeDecodeError, RuntimeError):
+        # Fail closed. Both HTTP entries of the SDK answer a body that is not UTF-8 with the
+        # JSON-RPC error -32700 before any handler runs, so a handler never sees one today.
         return None
 
 
@@ -441,7 +443,11 @@ class _UnownedText(io.TextIOWrapper):
 
 
 async def _lines_of_stdin() -> AsyncIterator[str]:
-    """The lines of the process's stdin, read as the SDK reads them: UTF-8, ``errors="replace"``."""
+    """The lines of the process's stdin, read as the SDK reads them: UTF-8, ``errors="replace"``.
+
+    A byte that is not UTF-8 becomes U+FFFD before Fairmark sees the text, as in the SDK's own
+    reader; the engine then reads the replaced text. Fairmark cannot tell such a U+FFFD from one
+    the client sent, so it does not try (docs/en/guides/mcp.md, limits of the MCP library)."""
     import anyio
 
     async for line in anyio.wrap_file(
