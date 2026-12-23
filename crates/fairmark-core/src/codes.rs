@@ -241,7 +241,8 @@ pub const CATALOGUE: &[CodeEntry] = &[
         fix: "The Gordon model needs g < r; for a converted terminal rate, also check the \
             expected inflation",
         methods: methods!(analyses, "dcf.fcfe", "dcf.fcff", "tv.compare", "tv.gordon", "tv.h_model", "tv.normalised_income", "tv.value_driver", "tvm.perpetuity"),
-        unobserved: &[("analysis.*", INHERITED)],
+        // Observed in every analysis by the golden cases of SPEC-0008 Amendment A (a cell, a
+        // scenario, a tornado shock, a goal seek of dcf.fcff).
         ..error("FM-E004")
     },
     CodeEntry {

@@ -1168,12 +1168,13 @@ mod tests {
                 .unwrap()
                 .contains(&Value::from("errors")));
         }
-        // The compact report of an analysis cell keeps its name and shape.
+        // The compact report of an analysis cell keeps its name, and its shape is the top-level
+        // entry without `expected`, `fix` and `missing_any_of` (SPEC-0008 R27).
         let sensitivity = result_schema("analysis.sensitivity").unwrap();
         let cell = &sensitivity["$defs"]["ErrorReport"]["properties"];
         assert_eq!(
             cell.as_object().unwrap().keys().collect::<Vec<_>>(),
-            ["code", "message"]
+            ["code", "message", "pointer", "pointers", "reason"]
         );
     }
 
