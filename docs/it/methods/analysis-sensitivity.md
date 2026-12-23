@@ -1,6 +1,6 @@
 ---
 source: methods/analysis-sensitivity.md
-source_hash: 995acb6704f1
+source_hash: 0d529c43b55b
 ---
 # Tabella di sensitività (`analysis.sensitivity`)
 
@@ -175,7 +175,7 @@ il limite di 10.000 consente al massimo 9.999 celle.
 I puntatori delle variabili, la sintassi di `output_pointer` e `base_input` sono verificati prima di
 qualsiasi valutazione, `base_input` con la sola validazione del metodo interno (ogni controllo del suo input,
 nessun calcolo, i suoi errori di input riportati sotto `/base_input`); `output_pointer` è risolto sul caso base. Un errore del metodo interno sul caso base interrompe
-la richiesta con il proprio codice, `reason` ed `expected`, con i pointer sotto `/base_input`
+la richiesta con il proprio codice e `reason`, con i pointer sotto `/base_input`
 (il caso base non scrive valori): senza caso base la tabella non ha un riferimento. Un errore
 del metodo interno in una cella (ad esempio `FM-E004` in `dcf.fcff`, oppure `FM-E001` quando un
 valore è fuori dall'intervallo accettato dal metodo interno) è registrato in quella cella come

@@ -1,6 +1,6 @@
 ---
 source: reference/errors.md
-source_hash: 4f5738160add
+source_hash: 187fab511e81
 ---
 # Codici di errore
 
@@ -231,7 +231,11 @@ inviata (SPEC-0008 R24-R28):
 - Ogni altro pointer è sotto `/base_input`, compreso un pointer a un oggetto che contiene un
   valore scritto. Il caso base di sensitività, scenari e tornado non scrive nulla: i suoi errori
   e le sue avvertenze sono tutti sotto `/base_input`.
-- Codice, `reason` ed `expected` sono quelli del metodo valutato. Il messaggio e la correzione
+- Codice e `reason` sono quelli del metodo valutato, e così `expected`, salvo che un `expected`
+  che indica un campo con il suo pointer è scritto in parole, perché quel pointer non si
+  risolverebbe nella richiesta (`FM-E004` di un terminal value o di una rendita perpetua: "a
+  growth lower than the discount rate"); una chiamata diretta mantiene il pointer. Il messaggio e
+  la correzione
   mantengono i pointer interni a `base_input`, dopo una premessa che indica l'input a cui si
   riferiscono: `<method> on base_input: ` quando nessun valore è stato scritto,
   `<method> on base_input with <p> = <v>, ...: ` altrimenti, con i valori nel testo canonico dei

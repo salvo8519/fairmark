@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: 05b9bd502099
+source_hash: 2e73c4b9dfdf
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -525,10 +525,10 @@ descrizioni; `v3.json` e `v3.output.json` non sono modificati.
   con i valori scritti dall'analisi; il resto è invariato. La correzione che `FM-W001` aggiunge
   dal metodo valutato per un campo di `base_input` inizia con `<method> on base_input: `.
   Messaggi e correzioni sono indicazioni, non contratto.
-- **`expected` in parole.** L'`expected` di `FM-E004` per una crescita non inferiore al tasso
-  di attualizzazione nel terminal value di `dcf.fcff` e `dcf.fcfe`, e in `tvm.perpetuity`, dice "a growth lower than the discount
-  rate", in ogni chiamata: indicava il tasso con il suo pointer, che non si risolverebbe nella
-  richiesta di un'analisi. Codice, pointer e reason non cambiano.
+- **`expected` dentro un'analisi.** Un `expected` del metodo valutato che indica un campo con il
+  suo pointer è scritto in parole dentro le quattro analisi, dove quel pointer non si
+  risolverebbe nella richiesta: l'`FM-E004` di `dcf.fcff`, `dcf.fcfe` e `tvm.perpetuity` vi dice
+  "a growth lower than the discount rate"; una chiamata diretta di qualsiasi metodo non cambia.
 - **Convenzioni.** La regola per cella della sensitività e la regola per scenario degli scenari
   dicono che una voce in errore contiene il suo codice, messaggio, reason e il pointer del valore
   che lo ha causato.

@@ -1,6 +1,6 @@
 ---
 source: concepts/analysis.md
-source_hash: 14066a315eec
+source_hash: 241a96c64cf9
 ---
 # Metodi di analisi
 
@@ -111,7 +111,8 @@ richieste che differiscono solo per l'ordine delle chiavi hanno lo stesso hash. 
 
 ## Errori del metodo interno
 
-Un errore sollevato dal metodo interno mantiene il proprio codice, `reason` ed `expected`. Nella
+Un errore sollevato dal metodo interno mantiene il proprio codice e `reason`; anche il suo
+`expected`, scritto in parole dove indicherebbe un campo con il suo pointer. Nella
 ricerca obiettivo e nel tornado qualsiasi errore di questo tipo interrompe la richiesta, perché
 la ricerca o l'ordinamento non sono definiti senza quel valore.
 

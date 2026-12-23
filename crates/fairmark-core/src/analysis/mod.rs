@@ -185,12 +185,14 @@ impl Written {
     }
 
     /// An error of the evaluated method `method` as the analysis reports it: every pointer
-    /// located by R24, the message and the fix scoped by R26, the entries in the canonical order
-    /// of their new pointers with equal entries merged (R25). Code, reason and `expected` are
-    /// unchanged.
+    /// located by R24, the message and the fix scoped by R26, an `expected` that quotes a field
+    /// by its pointer written in words (R26; the pointer would not resolve in the request), the
+    /// entries in the canonical order of their new pointers with equal entries merged (R25).
+    /// Code and reason are unchanged.
     pub(crate) fn error(&self, method: &str, e: FairmarkError) -> FairmarkError {
         e.map_pointers(&|p| self.locate(p))
             .scoped(&self.clause(method))
+            .with_expected_in_words()
             .canonical()
     }
 }

@@ -165,8 +165,7 @@ Variable pointers, low and high, the syntax of `output_pointer` and `base_input`
 evaluation, `base_input` by the validation alone of the inner method (every check of its input,
 nothing computed, its input errors reported under `/base_input`);
 `output_pointer` is resolved on the base case. Unlike tables and scenarios, an error of the inner method
-at any evaluation, base case included, ends the request with its own code, `reason` and
-`expected`: a ranking with a missing bar is not defined. Its pointer at the variable shocked
+at any evaluation, base case included, ends the request with its own code and `reason`: a ranking with a missing bar is not defined. Its pointer at the variable shocked
 names the field that gave the value refused, `/variables/k/low` or `/variables/k/high`; any other
 field, and every field of the base case, is under `/base_input`. The message and the fix start
 with `<method> on base_input with <variable> = <value>: ` (see the [error codes](../reference/errors.md#errors-of-the-method-an-analysis-evaluates)). For example, a

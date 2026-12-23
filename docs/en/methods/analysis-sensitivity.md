@@ -165,7 +165,7 @@ Variable pointers, the syntax of `output_pointer` and `base_input` are checked b
 `base_input` by the validation alone of the inner method (every check of its input, nothing
 computed, its input errors reported under `/base_input`); `output_pointer` is
 resolved on the base case. An error of the inner method on the base case ends the request with
-its own code, `reason` and `expected`, its pointers under `/base_input` (the base case writes no
+its own code and `reason`, its pointers under `/base_input` (the base case writes no
 value): without a base case the table has no reference. An error of the inner method in a cell
 (for example `FM-E004` in `dcf.fcff`, or `FM-E001` when a value is outside the range the inner
 method accepts) is recorded in that cell as `{code, message, pointer, pointers, reason}`, except

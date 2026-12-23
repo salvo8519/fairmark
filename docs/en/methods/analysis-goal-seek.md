@@ -208,7 +208,7 @@ errors are reported with the other errors of the request, under `/base_input`, o
 variable in `base_input` is replaced and never used: a decimal there with more digits than a
 decimal holds carries no rounding warning, while any other field of `base_input` does (see the
 errors reference, number grammar). An error of the inner
-method at any evaluation ends the request with its own code, `reason` and `expected`: for
+method at any evaluation ends the request with its own code and `reason`: for
 example `FM-E004` when a discount rate in the bracket is at or below the terminal growth of
 `dcf.fcff`. Its pointer at the variable names the bracket field that gave the value refused:
 `/bracket/0` at the low end, `/bracket/1` at the high end, `/bracket` at a point inside; any

@@ -379,9 +379,9 @@ New requirements:
   of a decimal (ADR 0019 C6). A fix that is `null` stays `null`. `expected` is unchanged: it
   holds literal values (the values of an enumeration, or the keys an object accepts, relative
   to the object at `pointer`) or descriptions in plain words, never a pointer (ADR 0014 G5), so
-  it needs no clause. (Clarified on 2026-12-23, see the clarification below: the check of that
-  day missed one text, the `expected` of `FM-E004` in the DCF, "a growth lower than
-  `<rate field>`", now written in words.)
+  it needs no clause. (Clarified on 2026-12-23, see the clarification below: one `expected`
+  quotes a pointer, that of `FM-E004` for a growth not below the rate of a terminal value or a
+  perpetuity; inside an analysis it is written in words, in a direct call it is unchanged.)
   The fix can name fields, in the terms of the evaluated method (for example the fix of #516
   names `principal`), hence the clause. The wording is guidance, not
   contract (ADR 0014 G5); the clause is what makes the text unambiguous to a human reader, the
@@ -623,13 +623,15 @@ Decided by the maintainer during the implementation of this amendment.
    version always tells the truth: the same version gives the same output, bit for bit, across
    releases (constitution I). The v3 snapshots stay as published; R29 and AC32 above state the
    rule as clarified.
-2. **`expected` in words (R26 corrected).** Every report must let an agent and an analyst
-   correct themselves (maintainer principle of 2026-12-23). `expected` is not located by R24,
-   so a pointer in it would not resolve in the request of an analysis: the `expected` of
-   `FM-E004` for a terminal growth not below the discount rate of the DCF becomes "a growth
-   lower than the discount rate", as the other `FM-E004` already writes; its pointer, code and
-   reason do not change. A property test asserts that no `expected` of an analysis report, and
-   no `expected` of a golden or contract error of any method, contains a JSON pointer.
+2. **`expected` in words inside an analysis (R26 corrected).** The output of a published
+   method version does not change (maintainer decision of 2026-12-23): in a direct call of any
+   method `expected` stays as on `main`, and may quote a pointer, which resolves in that request;
+   inside the four analyses, at version 4, the relocation of R24 to R27 writes in words an
+   `expected` that quotes a pointer, which would not resolve in the request (for `FM-E004`, "a
+   growth lower than the discount rate"). Tests: no `expected` of an analysis report names a
+   pointer; a pointer quoted by the `expected` of a direct golden error resolves in its request;
+   the full `FM-E004` reports of direct calls of `dcf.fcff`, `dcf.fcfe` and `tvm.perpetuity`
+   equal those of `main`.
 3. **Goal seek inside the bracket.** The value written at a point inside the bracket is the
    iterate of Brent's method, a number the request does not contain: it appears only in the
    clause of R26 (`... with <variable> = <value>: `), and the pointer is `/bracket`. No field is

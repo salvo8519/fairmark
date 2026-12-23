@@ -1,6 +1,6 @@
 ---
 source: methods/analysis-tornado.md
-source_hash: 020cc0267b88
+source_hash: 1d2ab92907b0
 ---
 # Tornado (`analysis.tornado`)
 
@@ -174,7 +174,7 @@ I puntatori delle variabili, i valori basso e alto, la sintassi di `output_point
 verificati prima di qualsiasi valutazione, `base_input` con la sola validazione del metodo interno (ogni controllo del suo input,
 nessun calcolo, i suoi errori di input riportati sotto `/base_input`); `output_pointer` è risolto sul caso base. A differenza delle tabelle di
 sensitività e dell'analisi di scenario, un errore del metodo interno in qualsiasi valutazione,
-compreso il caso base, interrompe la richiesta con il proprio codice, `reason` ed `expected`:
+compreso il caso base, interrompe la richiesta con il proprio codice e `reason`:
 un ordinamento con una barra mancante non è definito. Il suo pointer sulla variabile soggetta a
 shock indica il campo che ha fornito il valore rifiutato, `/variables/k/low` o
 `/variables/k/high`; ogni altro campo, e ogni campo del caso base, è sotto `/base_input`. Il

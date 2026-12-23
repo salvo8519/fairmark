@@ -472,8 +472,8 @@ mod tests {
     }
 
     /// SPEC-0008 R24, review S2: the high end of the bracket refused is located at `/bracket/1`,
-    /// with the code, reason and `expected` of a direct run of the method at that value, and the
-    /// rate it must stay below under `/base_input`.
+    /// with the code and reason of a direct run of the method at that value, its `expected` in
+    /// words, and the rate it must stay below under `/base_input`.
     #[test]
     fn a_refused_high_end_is_located_at_bracket_1() {
         let base = json!({
@@ -496,9 +496,12 @@ mod tests {
         let mut evaluated = base.clone();
         evaluated["terminal"]["tv.gordon"]["growth"] = json!("0.12");
         let direct = report("dcf.fcff", &evaluated);
-        for field in ["code", "reason", "expected"] {
+        for field in ["code", "reason"] {
             assert_eq!(got[field], direct[field], "{field}");
         }
+        // The direct call quotes the rate by its pointer, which resolves there; inside the
+        // analysis it is written in words (SPEC-0008 R26, maintainer decision of 2026-12-23).
+        assert_eq!(direct["expected"], json!(["a growth lower than `/wacc`"]));
         assert_eq!(got["code"], "FM-E004");
         assert_eq!(got["pointer"], "/bracket/1");
         assert_eq!(got["pointers"], json!(["/bracket/1", "/base_input/wacc"]));

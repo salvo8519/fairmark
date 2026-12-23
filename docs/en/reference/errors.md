@@ -213,7 +213,10 @@ evaluated is located from the root of the request you sent (SPEC-0008 R24 to R28
 - Any other pointer is under `/base_input`, including a pointer to an object that holds a value
   written. The base case of sensitivity, scenarios and tornado writes nothing: its errors and
   warnings are all under `/base_input`.
-- Code, `reason` and `expected` are those of the method evaluated. The message and the fix keep
+- Code and `reason` are those of the method evaluated, and so is `expected`, except that an
+  `expected` quoting a field by its pointer is written in words, since that pointer would not
+  resolve in your request (`FM-E004` of a terminal value or a perpetuity: "a growth lower than
+  the discount rate"); a direct call keeps the pointer. The message and the fix keep
   the pointers within `base_input`, after a clause that names the input they refer to:
   `<method> on base_input: ` when no value was written, `<method> on base_input with <p> = <v>, ...: `
   otherwise, the values in canonical decimal text. The clause is guidance, as the message is;

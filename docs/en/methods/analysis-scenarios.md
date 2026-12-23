@@ -188,7 +188,7 @@ Override pointers, the syntax of the outputs and `base_input` are checked before
 evaluation, `base_input` by the validation alone of the inner method (every check of its input,
 nothing computed, its input errors reported under `/base_input`); the outputs
 are resolved on the base case. An error of the inner method on the base case ends the request
-with its own code, `reason` and `expected`, its pointers under `/base_input` (the base case
+with its own code and `reason`, its pointers under `/base_input` (the base case
 writes no value). An error of the inner method in a scenario is recorded in that scenario as
 `{code, message, pointer, pointers, reason}`, except `FM-E012`, which aborts the request. Its
 pointers name the override that gave the value refused, `/scenarios/k/overrides/m/value`, and

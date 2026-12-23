@@ -100,7 +100,8 @@ that differ only in key order have the same hash. See [the determinism contract]
 
 ## Errors of the inner method
 
-An error raised by the inner method keeps its own code, `reason` and `expected`. In goal seek
+An error raised by the inner method keeps its own code and `reason`; its `expected` too, written
+in words where it would quote a field by its pointer. In goal seek
 and in tornado any such error stops the request, because the search or the ranking is not
 defined without that value.
 

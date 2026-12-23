@@ -1,6 +1,6 @@
 ---
 source: methods/analysis-goal-seek.md
-source_hash: 6a4af69cf956
+source_hash: 5a3567ed7a10
 ---
 # Ricerca obiettivo (`analysis.goal_seek`)
 
@@ -226,8 +226,8 @@ sotto `/base_input`, oppure su `/bracket/0` quando è rifiutato l'estremo inferi
 decimale con più cifre di quante un decimale ne contenga non dà lì nessuna avvertenza di
 arrotondamento, mentre ogni altro campo di `base_input` la dà (vedi il riferimento degli
 errori, grammatica dei numeri). Un errore del
-metodo interno in qualsiasi valutazione interrompe la richiesta con il proprio codice, `reason`
-ed `expected`: ad esempio `FM-E004` quando un tasso di attualizzazione nell'intervallo di
+metodo interno in qualsiasi valutazione interrompe la richiesta con il proprio codice e
+`reason`: ad esempio `FM-E004` quando un tasso di attualizzazione nell'intervallo di
 ricerca è pari o inferiore al tasso di crescita di lungo periodo di `dcf.fcff`. Il suo pointer
 sulla variabile indica il campo dell'intervallo di ricerca che ha fornito il valore rifiutato:
 `/bracket/0` all'estremo inferiore, `/bracket/1` all'estremo superiore, `/bracket` in un punto

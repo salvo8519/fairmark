@@ -1391,6 +1391,36 @@ impl FairmarkError {
         }
     }
 
+    /// The `expected` of this condition written in words, for a condition whose `expected` quotes
+    /// a field by its pointer; `None` for every other condition. An analysis reports it in place
+    /// of the quoted pointer, which does not resolve in its request (SPEC-0008 R26, maintainer
+    /// decision of 2026-12-23): a direct call keeps the pointer, which resolves there.
+    fn expected_in_words(&self) -> Option<Vec<String>> {
+        match self.kind() {
+            Self::GrowthNotBelowTerminalRate { .. } => Some(vec![GROWTH_BELOW_RATE.to_owned()]),
+            _ => None,
+        }
+    }
+
+    /// This error, and every error of `Several`, with its `expected` in words where the condition
+    /// quotes a field by its pointer ([`FairmarkError::expected_in_words`]): the `expected` of an
+    /// error of the method an analysis evaluates (SPEC-0008 R26).
+    pub(crate) fn with_expected_in_words(self) -> Self {
+        match self {
+            Self::Several(several) => Self::Several(Box::new(Several(
+                several
+                    .0
+                    .into_iter()
+                    .map(Self::with_expected_in_words)
+                    .collect(),
+            ))),
+            error => match error.expected_in_words() {
+                Some(words) => error.with(|d| d.expected = words),
+                None => error,
+            },
+        }
+    }
+
     /// This error, and every error of `Several`, with `clause` before its message and before
     /// its fix when it has one (SPEC-0008 R26): the clause names the input the text refers to.
     /// The code, the pointers, the reason and `expected` are unchanged; a fix that is `None`
@@ -1596,7 +1626,7 @@ impl FairmarkError {
             },
             Self::GrowthNotBelowRate { .. } => Details {
                 reason: Some(range),
-                expected: vec!["a growth lower than the discount rate".to_owned()],
+                expected: vec![GROWTH_BELOW_RATE.to_owned()],
                 ..Details::default()
             },
             Self::GrowthNotBelowTerminalRate {
@@ -1611,10 +1641,9 @@ impl FairmarkError {
                     pointer: Some(growth_field.clone()),
                     pointers,
                     reason: Some(range),
-                    // In words, never a pointer: `expected` is not located (SPEC-0008 R26,
-                    // clarification of 2026-12-23), so a pointer in it would not resolve in the
-                    // request of an analysis.
-                    expected: vec!["a growth lower than the discount rate".to_owned()],
+                    // The rate by its pointer, which resolves in a direct request; inside an
+                    // analysis it is written in words (`expected_in_words`).
+                    expected: vec![format!("a growth lower than `{rate_field}`")],
                     fix: Some(format!(
                         "lower `{growth_field}` below the discount rate, or check `{rate_field}`"
                     )),
@@ -1977,6 +2006,9 @@ impl CustomRefusal {
 }
 
 pub type Result<T> = std::result::Result<T, FairmarkError>;
+
+/// The `expected` of a growth that must stay below the discount rate, in words.
+const GROWTH_BELOW_RATE: &str = "a growth lower than the discount rate";
 
 #[cfg(test)]
 pub(crate) mod samples {

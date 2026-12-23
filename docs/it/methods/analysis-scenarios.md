@@ -1,6 +1,6 @@
 ---
 source: methods/analysis-scenarios.md
-source_hash: bcc7f090d795
+source_hash: 8b59560651f0
 ---
 # Analisi di scenario (`analysis.scenarios`)
 
@@ -200,7 +200,7 @@ scenari in errore. Una richiesta esegue una valutazione per scenario più il cas
 I puntatori delle sostituzioni, la sintassi degli output e `base_input` sono verificati prima
 di qualsiasi valutazione, `base_input` con la sola validazione del metodo interno (ogni controllo del suo input,
 nessun calcolo, i suoi errori di input riportati sotto `/base_input`); gli output sono risolti sul caso base. Un errore del metodo interno sul caso base interrompe la
-richiesta con il proprio codice, `reason` ed `expected`, con i pointer sotto `/base_input` (il
+richiesta con il proprio codice e `reason`, con i pointer sotto `/base_input` (il
 caso base non scrive valori). Un errore del metodo interno in uno scenario è registrato in quello
 scenario come `{code, message, pointer, pointers, reason}`, salvo `FM-E012`, che interrompe la
 richiesta. I suoi pointer indicano la sostituzione che ha fornito il valore rifiutato,
