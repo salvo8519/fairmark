@@ -70,7 +70,7 @@ A1 to A3 fail by design until A6 to A9; ticked when their own done condition hol
   R24 to R28 and the direct run of the inner method) (`test-engineer`) [AC22 to AC25, AC30]
 - [x] A2 [P] Unit tests for AC26, AC27, AC28 in `analysis/sensitivity.rs`, `analysis/mod.rs`
   [R9, R24, R26]
-- [ ] A3 [P] Property tests `crates/fairmark-core/tests/analysis_pointers.rs` [AC29, AC31]
+- [x] A3 [P] Property tests `crates/fairmark-core/tests/analysis_pointers.rs` [AC29, AC31]
 
 ### Implementation
 - [ ] A4 `Written` (pairs, `locate`, `clause`) with its unit tests first, in
