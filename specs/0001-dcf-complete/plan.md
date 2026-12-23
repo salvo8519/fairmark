@@ -627,10 +627,9 @@ release note `changes/165.feature.md`, `specs/method-evidence.yaml`, Italian met
   be read in the implementation session; the golden case is added when its inputs and
   published values are checked against the text.
 
-## Issue #216 — Warning when the interest tax shield is limited (Draft)
+## Issue #216 — Warning when the interest tax shield is limited
 
-Status: Draft. This plan applies only once the maintainer approves the amendment of
-2026-12-23 (R32 to R35) and answers its open questions; it follows the recommended answers
+Status: Approved with the amendment of 2026-12-23 (R32 to R35); it follows the recommended answers
 (B1 a, B2 a, B3 a, B4, B5 not in scope).
 
 ### Design

@@ -849,7 +849,7 @@ None: every question of the draft was resolved by the maintainer on 2026-11-08 (
 
 ## Amendment of 2026-12-23 — Warning when the interest tax shield is limited (issue #216)
 
-Status: **Draft**, for the maintainer's approval (proposed Decision 26). The text above stays
+Status: **Approved** by the maintainer on 2026-12-23 (in chat), Decision 26: open questions B1 to B5 decided as recommended. The text above stays
 Approved. This amendment adds R32 to R35 and acceptance criteria AC17 to AC24. It changes no
 number: no method version changes. It is written against `dcf.fcfe` version 1 and
 `dcf.free_cash_flows` version 3 (the build-up of Decision 22). Commit scope: `dcf`. Roadmap

@@ -319,7 +319,7 @@ Decision 25 (maintainer, 2026-11-09). Additive to `dcf.fcff` version 3: no numbe
 
 ## Issue #216 — Warning when the interest tax shield is limited
 
-Status: Draft, waiting for the approval of the amendment of 2026-12-23 (R32 to R35). Tier:
+Status: Approved on 2026-12-23 with the amendment (R32 to R35). Tier:
 substantial (the envelope gains a warning code; no number, schema of a method or version
 changes); one `code-reviewer` pass. Test first across tasks: H1 to H3 fail by design until H5;
 ticked when their own done condition holds and `just lint` and `just check-generated` pass.

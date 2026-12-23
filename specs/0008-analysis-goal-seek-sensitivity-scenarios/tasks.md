@@ -55,7 +55,7 @@ parallel; tick a task only when `just check` passes.
 
 ## Amendment A: where the errors and warnings of the evaluated method point (issue #200)
 
-Status: Draft, waiting for the approval of Amendment A. Tier: substantial (contracts: error
+Status: Approved on 2026-12-23 with Amendment A. Tier: substantial (contracts: error
 reports, output schemas, two method versions); one `code-reviewer` pass, no
 `numerical-auditor` (no value changes; AC32 checks it). Test first across tasks: the tests of
 A1 to A3 fail by design until A6 to A9; ticked when their own done condition holds and

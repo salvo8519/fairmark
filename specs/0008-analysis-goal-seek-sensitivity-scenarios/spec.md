@@ -258,7 +258,7 @@ scenario (R19), and the spreadsheet table of AC6 replaced by the property test o
 
 ## Amendment A of 2026-12-23 — Where the errors and warnings of the evaluated method point (issue #200)
 
-Status: **Draft**, for the maintainer's approval. The base text above stays Approved. This
+Status: **Approved** by the maintainer on 2026-12-23 (in chat): every open question decided as recommended (A1 to A7). The base text above stays Approved. This
 amendment rewrites R9, R14, R16, R19 and R21 where they say that an inner error is returned or
 recorded "unchanged" (their new wording is given below, the rest of each requirement is
 unchanged), adds R24 to R30 and acceptance criteria AC22 to AC33. It is written against the

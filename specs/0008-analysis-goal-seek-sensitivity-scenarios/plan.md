@@ -123,11 +123,10 @@ keys in `expect` (additive, existing cases unaffected).
 - **Integer variables.** A pointer to `periods` passes the decimal check (it is a JSON number)
   and the inner method then rejects the string with `FM-E001`. Documented as out of scope.
 
-## Amendment A (issue #200) — Draft, written for review with the amendment
+## Amendment A (issue #200)
 
-Status: Draft. This plan applies only once the maintainer approves Amendment A of the spec and
-answers its open questions; it is written now so that the decisions can be judged with their
-cost. It follows the recommended answers (A1 b, A2 a, A3 a, A4 a, A5 a, A6 a, A7).
+Status: Approved with Amendment A on 2026-12-23; the open questions were decided as
+recommended. It follows the recommended answers (A1 b, A2 a, A3 a, A4 a, A5 a, A6 a, A7).
 
 ### Design
 - **One rewriting function.** `FairmarkError::under(prefix)` is today
