@@ -349,11 +349,12 @@ FM-W016:
 FM-W017:
   meaning: 'Un valore dell''input è arrivato all''adapter come numero in virgola mobile binaria: un `float`
     Python dato all''SDK, o un numero JSON che una libreria client ha letto come float, quindi le cifre
-    oltre circa 17 possono essere perse; segnalato su ogni canale Python (l''SDK, il function calling,
-    il server MCP e LangChain)'
+    oltre circa 17 possono essere perse; segnalato su ogni canale Python che riceve valori Python (l''SDK,
+    il function calling con un dizionario e LangChain); il server MCP legge i suoi argomenti dal testo
+    della richiesta e non riceve mai un float (ADR 0022)'
   fix: Invia i decimali come stringhe, o come numeri JSON che nessuna libreria converte in float; in Python
     usa `Decimal` o stringhe
-  source: 63b914ab3154
+  source: bb3e95aff848
 FM-W018:
   meaning: 'Una stringa decimale di un campo di importo è scritta come un solo gruppo di migliaia in formato
     italiano (per esempio `12.500`): è letta con il punto come separatore decimale (dodici e mezzo, `12.5`),

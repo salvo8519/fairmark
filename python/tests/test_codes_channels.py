@@ -23,8 +23,7 @@ import fairmark as fm
 from fairmark import tools
 
 pytest.importorskip("mcp")
-from channels import canonical, cli, cli_binary
-from mcp import Client
+from channels import canonical, cli, cli_binary, mcp_in_process
 from mcp.shared.exceptions import MCPError
 
 from fairmark import mcp_server
@@ -84,7 +83,7 @@ def via_tool_text(kind: str | None, code: str | None) -> Answer | None:
 
 def via_mcp_tool(kind: str | None, code: str | None) -> Answer | None:
     async def call() -> Any:
-        async with Client(mcp_server._build_server()) as client:
+        async with mcp_in_process(mcp_server._build_server()) as client:
             return await client.call_tool("fairmark_codes", _arguments(kind, code))
 
     result = anyio.run(call)
@@ -107,7 +106,7 @@ def resource_uri(kind: str | None, code: str | None) -> str | None:
 async def read_resource(uri: str) -> Any:
     """The result of reading `uri` through an MCP client, or the `MCPError` it raised: the
     client raises it inside its task group, so it is caught before the client closes."""
-    async with Client(mcp_server._build_server()) as client:
+    async with mcp_in_process(mcp_server._build_server()) as client:
         try:
             return await client.read_resource(uri)
         except MCPError as err:
@@ -318,7 +317,7 @@ def test_the_mcp_server_lists_the_tool_whatever_areas_select() -> None:
 
 def test_the_mcp_server_lists_the_four_resources() -> None:
     async def listed() -> tuple[Any, Any]:
-        async with Client(mcp_server._build_server(areas=["tvm"])) as client:
+        async with mcp_in_process(mcp_server._build_server(areas=["tvm"])) as client:
             return await client.list_resources(), await client.list_resource_templates()
 
     resources, templates = anyio.run(listed)

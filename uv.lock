@@ -479,7 +479,7 @@ oracles = [
 [package.metadata]
 requires-dist = [
     { name = "langchain-core", marker = "extra == 'langchain'", specifier = ">=0.3" },
-    { name = "mcp", marker = "extra == 'mcp'", specifier = ">=2.3,<3" },
+    { name = "mcp", marker = "extra == 'mcp'", specifier = ">=2.3,<2.4" },
 ]
 provides-extras = ["langchain", "mcp"]
 

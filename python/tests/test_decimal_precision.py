@@ -43,7 +43,7 @@ def test_the_sdk_reports_the_rounding(rate: object) -> None:
     assert result.value["future_value"] == Decimal(FUTURE_VALUE)
 
 
-def test_function_calling_and_mcp_report_the_rounding() -> None:
+def test_function_calling_and_call_tool_report_the_rounding() -> None:
     name = tools.tool_name("tvm.future_value")
     out = tools.dispatch(name, _inputs(LONG))
     assert _warnings(out["explain"]["conventions"]) == [WARNING]
@@ -109,8 +109,10 @@ def test_tool_examples_follow_the_string_schema() -> None:
             assert '"rate": 0' not in json.dumps(sample), d["name"]
 
 
-# Finding 9: a float argument reaching the MCP server is reported (finding 6 (c)), by the engine
-# as warning FM-W017 (SPEC-0012, decision 15): the adapter passes the pointer, never a text.
+# Finding 9: a float in a mapping given to `mcp_server.call_tool`, the entry point for callers in
+# Python, is reported (finding 6 (c)), by the engine as warning FM-W017 (SPEC-0012, decision 15):
+# the adapter passes the pointer, never a text. MCP clients reach the server through the request
+# text, which is read exactly (ADR 0022).
 FLOAT_WARNING = (
     "`/rate` arrived as a binary floating-point number (0.009166666666666667), which may have "
     'lost digits before Fairmark read it; send decimals as strings, for example "0.095", or in '
@@ -118,7 +120,7 @@ FLOAT_WARNING = (
 )
 
 
-def test_mcp_reports_a_float_argument() -> None:
+def test_call_tool_given_a_mapping_reports_a_float_argument() -> None:
     name = tools.tool_name("tvm.future_value")
     arguments = {"payment": "2000", "rate": float(LONG), "periods": 35, "timing": "due"}
     result = mcp_server.call_tool(name, arguments)
@@ -128,7 +130,7 @@ def test_mcp_reports_a_float_argument() -> None:
     assert out["diagnostics"]["warnings"] == [
         {"code": "FM-W017", "pointer": "/rate", "message": FLOAT_WARNING}
     ]
-    # Function calling with a dict (LangChain) reports it alike; the MCP result is its envelope.
+    # Function calling with a dict (LangChain) reports it alike; the result is its envelope.
     assert tools.dispatch(name, arguments) == out
     # The engine's envelope, unchanged: the same as the core run with the same option.
     assert out == fm.run_json(

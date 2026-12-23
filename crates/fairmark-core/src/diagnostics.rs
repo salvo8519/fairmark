@@ -226,8 +226,9 @@ warning_codes! {
     EvaluatedMethodPreview = "FM-W016",
     /// A value of the input arrived at the adapter as a binary floating-point number: a Python
     /// `float` given to the SDK, or a JSON number a client library read as a float, so digits
-    /// beyond about 17 may be lost; reported on every Python channel (the SDK, function
-    /// calling, the MCP server and LangChain)
+    /// beyond about 17 may be lost; reported on every Python channel given Python values (the
+    /// SDK, function calling given a mapping, and LangChain); the MCP server reads its
+    /// arguments from the request text and never receives a float (ADR 0022)
     ArrivedAsBinaryFloat = "FM-W017",
     /// A decimal string of an amount field is written as one Italian thousands group (for
     /// example `12.500`): it is read with the point as the decimal separator (12.5), as the

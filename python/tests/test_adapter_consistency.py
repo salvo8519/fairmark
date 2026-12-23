@@ -26,19 +26,20 @@ is compared on, and what is removed before the comparison:
   `fairmark.dcf`) is not compared here; its own tests cover it.
 - Function calling: ``tools.dispatch(name, text)`` and ``tools.dispatch(name, mapping)``.
   Nothing is removed: the result is the envelope or ``{"error": <report>}``. The mapping forms
-  (here and in the SDK) are compared for every input a JSON reader keeps unchanged, as for MCP.
-- MCP server: the tool call is parsed by the MCP SDK's own request model from the JSON-RPC
-  ``params`` text, handled in process by the registered ``tools/call`` handler of the server
-  (no transport) and written by the SDK's model as it goes on the wire. The transport wrapper
-  is removed: ``structuredContent`` and the text of ``content[0]`` are each compared, and
-  ``isError`` must be true exactly when the core refused the input. Only the inputs the MCP SDK
-  reads unchanged are sent (:func:`mcp_safe`): a JSON object, with no fractional or exponent
-  number, no ``-0``, no repeated key and no ``NaN``. The SDK reads the JSON before Fairmark sees
-  it: a fractional number becomes a binary float, which the engine reports as warning FM-W017
-  by design (SPEC-0014 R33, its own test below); ``-0`` becomes ``0``, a repeated key keeps its
-  last value, ``NaN`` is accepted and ``1e400`` becomes infinity (sent as ``10**400``). These
-  are limits of the transport's JSON reader, not of the adapter (``docs/en/guides/mcp.md``).
-  Every golden input is sent.
+  (here and in the SDK) are compared for every input a JSON reader keeps unchanged
+  (:func:`reads_unchanged`): a mapping is what a client builds after reading the text.
+- MCP server (ADR 0022): driven through its real transports in process, each with one session
+  for every input: stdio through ``serve_stdio`` with injected in-memory streams (an
+  ``initialize`` exchange, then one ``tools/call`` line per input), and Streamable HTTP through
+  the ASGI app with ``httpx2.ASGITransport`` (``httpx2`` is the HTTP client of the MCP SDK), on
+  the session entry (initialize handshake) and on the entry of the newer protocol revision (one
+  POST per call). The arguments text of each call
+  is the input text, unchanged. The transport wrapper is removed: ``structuredContent`` and the
+  text of ``content[0]`` are each compared, and ``isError`` must be true exactly when the core
+  refused the input. Every golden case and every corpus input is sent. An input that cannot be
+  the value of ``arguments`` (not JSON, or JSON that is not an object or ``null``) is refused by
+  the SDK at the protocol level, before Fairmark: the test asserts that JSON-RPC error (on
+  stdio the SDK drops a line that is not JSON without an answer) and that no tool ran.
 - CLI: ``fairmark run <method>`` with the text on stdin, as a process; stdout when the exit
   status is 0, stderr otherwise, and the status must be 0 exactly when the core accepted the
   input.
@@ -50,30 +51,37 @@ range), derived from the method's first value case, plus fixed malformed texts (
 an object, a duplicate key, a number beyond the decimal range).
 
 Split, for the 10-minute gate: every golden case and every corpus input goes through every
-in-process adapter; a process per input is slow (about 25 ms), so the CLI runs a seeded
-sample: one value case and one error case of every method, the fixed texts of one method, one
-corpus input of every method and 32 further golden cases. Measured on a developer machine, the
-module takes about 40 s (35 s for the in-process adapters, 5 s for the CLI), against 530 s for
-the whole Python suite there; the suite takes about 250 s in CI, so the module adds about 20 s.
+in-process adapter and through the three MCP transports; a process per input is slow (about
+25 ms), so the CLI runs a seeded sample: one value case and one error case of every method, the
+fixed texts of one method, one corpus input of every method and 32 further golden cases. One
+end-to-end test runs `fairmark-mcp` as a process on stdio. Measured on a developer machine on
+2026-12-23, the module takes about 88 s, against 56 s before the MCP transports were driven for
+every input (ADR 0022); the three MCP transports take about 19 s of it (stdio 4 s, the HTTP
+session entry 8 s, the entry of the newer protocol revision 7 s).
 """
 
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import copy
 import functools
 import importlib
 import inspect
 import json
 import random
-from collections.abc import Callable, Iterator
+import subprocess
+import threading
+from collections.abc import AsyncIterator, Callable, Iterator
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 import anyio
 import pytest
-from channels import cli_raw
+from channels import MCP_COMMAND, cli_raw
 from golden_yaml import load_case
+from mcp.types.version import LATEST_HANDSHAKE_VERSION, LATEST_MODERN_VERSION
 
 import fairmark as fm
 from fairmark import _engine, mcp_server, tools
@@ -179,35 +187,251 @@ def sdk_mapping(method: str, text: str) -> dict[str, str]:
     }
 
 
+# ---- the MCP server through its transports (ADR 0022)
+
+TRANSPORTS = ("stdio", "http-session", "http-modern")
+INITIALIZE = {
+    "jsonrpc": "2.0",
+    "id": "initialize",
+    "method": "initialize",
+    "params": {
+        "protocolVersion": LATEST_HANDSHAKE_VERSION,
+        "capabilities": {},
+        "clientInfo": {"name": "fairmark-tests", "version": "1"},
+    },
+}
+INITIALIZED = '{"jsonrpc": "2.0", "method": "notifications/initialized"}'
+MODERN_META = {
+    "io.modelcontextprotocol/protocolVersion": LATEST_MODERN_VERSION,
+    "io.modelcontextprotocol/clientCapabilities": {},
+}
+# The Host of a local server: the SDK refuses any other (DNS-rebinding protection).
+BASE_URL = "http://127.0.0.1:8765"
+
+
+def call_message(request_id: Any, name: str, arguments: str | None, *, modern: bool = False) -> str:
+    """The text of a `tools/call` request whose arguments text is `arguments`, unchanged
+    (`None`: no member `arguments`)."""
+    params = ('"_meta": ' + json.dumps(MODERN_META) + ", ") if modern else ""
+    params += '"name": ' + json.dumps(name)
+    if arguments is not None:
+        params += ', "arguments": ' + arguments
+    head = '{"jsonrpc": "2.0", "id": ' + json.dumps(request_id) + ', "method": "tools/call", '
+    return head + '"params": {' + params + "}}"
+
+
+def _read(text: str) -> Any:
+    """A JSON-RPC message as written on the wire, with its number literals."""
+    return json.loads(text, parse_float=_Number, parse_int=_Number)
+
+
+class StdioClient:
+    """The client side of `serve_stdio` in process: it feeds the server's stdin line by line and
+    is the server's stdout, collecting each response by id in the order they are written."""
+
+    def __init__(self) -> None:
+        self._send, self._receive = anyio.create_memory_object_stream[str](1024)
+        self.written: list[tuple[Any, Any]] = []
+        self._arrived: dict[Any, anyio.Event] = {}
+
+    async def lines(self) -> AsyncIterator[str]:
+        async with self._receive:
+            async for line in self._receive:
+                yield line
+
+    async def write(self, text: str) -> None:
+        # The id as JSON reads it (`_read` keeps number literals as text).
+        request_id = json.loads(text).get("id")
+        self.written.append((request_id, _read(text)))
+        self.arrived(request_id).set()
+
+    async def flush(self) -> None:
+        pass
+
+    def arrived(self, request_id: Any) -> anyio.Event:
+        return self._arrived.setdefault(request_id, anyio.Event())
+
+    async def send(self, line: str) -> None:
+        await self._send.send(line)
+
+    async def request(self, text: str, request_id: Any) -> Any:
+        """Send one request line and wait for the response with its id."""
+        self._arrived.pop(request_id, None)
+        await self.send(text + "\n")
+        with anyio.fail_after(30):
+            await self.arrived(request_id).wait()
+        return next(m for i, m in reversed(self.written) if _same_id(i, request_id))
+
+    async def call(self, request_id: Any, name: str, arguments: str | None) -> Any:
+        """One tool call: the response, or `None` when the SDK answered nothing (a line that is
+        not JSON), established by a `ping` sent after it."""
+        if _json_message(call_message(request_id, name, arguments)):
+            return await self.request(call_message(request_id, name, arguments), request_id)
+        await self.send(call_message(request_id, name, arguments) + "\n")
+        barrier = f"barrier-{request_id}"
+        await self.request(json.dumps({"jsonrpc": "2.0", "id": barrier, "method": "ping"}), barrier)
+        return next((m for i, m in self.written if _same_id(i, request_id)), None)
+
+    def close(self) -> None:
+        self._send.close()
+
+
+def _same_id(written: Any, sent: Any) -> bool:
+    return type(written) is type(sent) and written == sent
+
+
+def _json_message(text: str) -> bool:
+    """Whether a JSON reader that accepts NaN and Infinity, as the SDK's do, reads `text`."""
+    try:
+        json.loads(text)
+    except ValueError:
+        return False
+    return True
+
+
+@contextlib.asynccontextmanager
+async def stdio_session() -> AsyncIterator[StdioClient]:
+    """`serve_stdio` with injected streams, initialized."""
+    client = StdioClient()
+    async with anyio.create_task_group() as group:
+        group.start_soon(
+            functools.partial(mcp_server.serve_stdio, stdin=client.lines(), stdout=client)
+        )
+        await client.request(json.dumps(INITIALIZE), "initialize")
+        await client.send(INITIALIZED + "\n")
+        try:
+            yield client
+        finally:
+            client.close()
+
+
+def _response(answer: Any) -> Any:
+    """The JSON-RPC response of an HTTP answer: its JSON body, or the last message of its
+    server-sent events."""
+    if answer.headers.get("content-type", "").startswith("application/json"):
+        return _read(answer.text)
+    events = [line[5:] for line in answer.text.splitlines() if line.startswith("data:")]
+    messages = [_read(event) for event in events if event.strip()]
+    return messages[-1] if messages else None
+
+
+class HttpClient:
+    """A client of the ASGI app of Streamable HTTP, on the session entry (an initialize
+    handshake, then the session headers) or on the entry of the newer protocol revision (each
+    call alone, its envelope in `_meta` and in the headers)."""
+
+    def __init__(self, client: Any, modern: bool) -> None:
+        self.client, self.modern = client, modern
+        self.headers = {"accept": "application/json, text/event-stream"}
+        self.headers["content-type"] = "application/json"
+
+    async def initialize(self) -> None:
+        answer = await self.client.post(
+            "/mcp", headers=self.headers, content=json.dumps(INITIALIZE)
+        )
+        self.headers["mcp-session-id"] = answer.headers["mcp-session-id"]
+        self.headers["mcp-protocol-version"] = LATEST_HANDSHAKE_VERSION
+        await self.post(INITIALIZED)
+
+    async def post(self, text: str | bytes, **headers: str) -> Any:
+        return await self.client.post("/mcp", headers=self.headers | headers, content=text)
+
+    async def call(self, request_id: Any, name: str, arguments: str | None) -> Any:
+        text = call_message(request_id, name, arguments, modern=self.modern)
+        if not self.modern:
+            return _response(await self.post(text))
+        headers = {"mcp-protocol-version": LATEST_MODERN_VERSION, "mcp-method": "tools/call"}
+        return _response(await self.post(text, **headers, **{"mcp-name": name}))
+
+
+@contextlib.asynccontextmanager
+async def http_session(entry: str, server: Any = None) -> AsyncIterator[HttpClient]:
+    """The ASGI app of `server` (default: the Fairmark server), its lifespan running."""
+    import httpx2
+
+    app = mcp_server._http_app(server if server is not None else mcp_server._build_server())
+    async with app.router.lifespan_context(app):
+        transport = httpx2.ASGITransport(app=app)
+        async with httpx2.AsyncClient(transport=transport, base_url=BASE_URL) as client:
+            session = HttpClient(client, modern=entry == "http-modern")
+            if entry == "http-session":
+                await session.initialize()
+            yield session
+
+
+def session(transport: str) -> Any:
+    return stdio_session() if transport == "stdio" else http_session(transport)
+
+
+class _Counting:
+    """`tools.dispatch`, counting its calls: a tool ran when it was called."""
+
+    def __init__(self) -> None:
+        self.calls = 0
+        self.original = tools.dispatch
+
+    def __call__(self, *args: Any, **kwargs: Any) -> Any:
+        self.calls += 1
+        return self.original(*args, **kwargs)
+
+    def __enter__(self) -> _Counting:
+        tools.dispatch = self
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        tools.dispatch = self.original
+
+
+def mcp_calls(transport: str, calls: list[tuple[str, str | None]]) -> list[tuple[Any, int]]:
+    """Each call `(method, arguments text)` sent in turn through one session of `transport`:
+    (the JSON-RPC response or `None`, the number of tools it ran)."""
+
+    async def run(counting: _Counting) -> list[tuple[Any, int]]:
+        out = []
+        async with session(transport) as client:
+            for index, (method, text) in enumerate(calls):
+                before = counting.calls
+                response = await client.call(index, tools.tool_name(method), text)
+                out.append((response, counting.calls - before))
+        return out
+
+    with _Counting() as counting:
+        return anyio.run(run, counting)
+
+
 @functools.cache
-def _mcp_handler() -> Any:
-    return mcp_server._build_server().get_request_handler("tools/call")
+def mcp_answers(transport: str) -> list[tuple[Any, int]]:
+    """Every input through `transport`, in one session."""
+    return mcp_calls(transport, [(method, text) for _, method, text in INPUTS])
 
 
-def mcp(method: str, text: str) -> tuple[bool, dict[str, str]]:
-    """The MCP server in process: (isError, the structured content and the text content)."""
-    entry = _mcp_handler()
-    params = entry.params_type.model_validate_json(
-        '{"name":' + json.dumps(tools.tool_name(method)) + ',"arguments":' + text + "}"
-    )
+def arguments_value(text: str) -> bool:
+    """Whether `text` can be the value of `arguments` for the SDK: JSON (NaN and Infinity
+    included, as the SDK's readers accept them) that is an object or `null`."""
+    try:
+        value = json.loads(text)
+    except ValueError:
+        return False
+    return value is None or isinstance(value, dict)
 
-    async def call() -> Any:
-        return await entry.handler(None, params)
 
-    # The result as the SDK writes it on the stdio transport: dumped by its runner
-    # (`exclude_none`), put in a JSON-RPC response and written with `exclude_unset`; read back
-    # with its number literals.
-    from mcp import types
-
-    result = anyio.run(call).model_dump(by_alias=True, mode="json", exclude_none=True)
-    response = types.JSONRPCResponse(jsonrpc="2.0", id=1, result=result)
-    written = response.model_dump_json(by_alias=True, exclude_unset=True)
-    sent = json.loads(written, parse_float=_Number, parse_int=_Number)["result"]
-    assert [c["type"] for c in sent["content"]] == ["text"]
-    return bool(sent.get("isError", False)), {
-        "mcp structuredContent": to_text(sent["structuredContent"]),
-        "mcp content[0].text": sent["content"][0]["text"],
+def tool_answers(response: Any) -> tuple[bool, dict[str, str]]:
+    """A tool result as written on the wire: (isError, the structured content and the text
+    content)."""
+    result = response["result"]
+    assert [c["type"] for c in result["content"]] == ["text"]
+    return bool(result.get("isError", False)), {
+        "mcp structuredContent": to_text(result["structuredContent"]),
+        "mcp content[0].text": result["content"][0]["text"],
     }
+
+
+def mcp(transport: str, method: str, text: str | None) -> tuple[bool, dict[str, str]]:
+    """One tool call through `transport`: (isError, the structured content and the text
+    content)."""
+    [(response, ran)] = mcp_calls(transport, [(method, text)])
+    assert ran == 1, response
+    return tool_answers(response)
 
 
 def cli(method: str, text: str) -> tuple[bool, str]:
@@ -221,9 +445,10 @@ def differences(reference: str, answers: dict[str, str]) -> list[str]:
     return [name for name, text in answers.items() if wire(text) != want]
 
 
-def mcp_safe(text: str) -> bool:
-    """Whether the MCP SDK reads `text` without changing it: a JSON object, with no fractional
-    or exponent number (read as a binary float), no `-0`, no duplicate key and no `NaN`."""
+def reads_unchanged(text: str) -> bool:
+    """Whether a JSON reader that builds a Python mapping keeps `text` unchanged: a JSON object,
+    with no fractional or exponent number (read as a binary float), no `-0`, no duplicate key
+    and no `NaN`. The mapping forms of the SDK and of function calling are compared on these."""
     try:
         node = json.loads(text, parse_float=_Number, parse_int=_Number, parse_constant=_refuse)
         pairs = json.loads(text, object_pairs_hook=_no_duplicates)
@@ -416,38 +641,44 @@ def test_sdk_and_function_calling_match_the_core(method: str, text: str) -> None
     answers = sdk_text(method, text)
     # The mapping a client builds: the same text read exactly, when it is an object a JSON
     # reader keeps unchanged.
-    if mcp_safe(text):
+    if reads_unchanged(text):
         answers |= sdk_mapping(method, text)
     assert differences(reference, answers) == [], reference
 
 
-MCP_INPUTS = [item for item in INPUTS if mcp_safe(item[2])]
-
-
-@pytest.mark.parametrize(
-    ("method", "text"), [(m, t) for _, m, t in MCP_INPUTS], ids=[i for i, _, _ in MCP_INPUTS]
-)
-def test_mcp_matches_the_core(method: str, text: str) -> None:
-    """Every golden case and every corpus input the MCP SDK reads unchanged."""
+@pytest.mark.parametrize("transport", TRANSPORTS)
+@pytest.mark.parametrize("index", range(len(INPUTS)), ids=[i for i, _, _ in INPUTS])
+def test_mcp_matches_the_core(transport: str, index: int) -> None:
+    """Every golden case and every corpus input, through each MCP transport (ADR 0022)."""
+    _, method, text = INPUTS[index]
+    response, ran = mcp_answers(transport)[index]
+    if not arguments_value(text):
+        # Refused by the SDK before Fairmark: a JSON-RPC error (on stdio, no answer to a line
+        # that is not JSON), and no tool ran.
+        assert ran == 0
+        assert (
+            response is None
+            if transport == "stdio" and not _json_message(text)
+            else (response is not None and "error" in response and "result" not in response)
+        ), response
+        return
     accepted, reference = core(method, text)
-    is_error, answers = mcp(method, text)
+    assert ran == 1
+    is_error, answers = tool_answers(response)
     assert is_error == (not accepted)
     assert differences(reference, answers) == [], reference
 
 
-def test_the_mcp_comparison_covers_the_golden_cases() -> None:
-    """Every golden input is an object of strings and integers: none is skipped for MCP."""
-    assert all(mcp_safe(text) for _, _, text, _ in golden())
-
-
-def test_mcp_reports_a_fractional_number_as_a_binary_float() -> None:
-    """The one designed difference: the MCP SDK reads `0.1` as a float, which the engine reports
-    as FM-W017 at its pointer (SPEC-0014 R33); the envelope is the core's for that option."""
+def test_mcp_reads_a_fractional_number_exactly() -> None:
+    """MCP arguments are read from the request text (ADR 0022): `0.1` is the decimal 0.1, with
+    no FM-W017 (SPEC-0014 R33 as amended); the envelope is the core's for the same text."""
     text = '{"rate": 0.1, "cash_flows": [-100, 60, 60.5]}'
-    is_error, answers = mcp("tvm.npv", text)
-    assert not is_error
-    reference = _engine.run("tvm.npv", text, ["/rate", "/cash_flows/2"], None)
-    assert differences(reference, answers) == []
+    reference = _engine.run("tvm.npv", text, [], None)
+    assert "FM-W017" not in reference
+    for transport in TRANSPORTS:
+        is_error, answers = mcp(transport, "tvm.npv", text)
+        assert not is_error
+        assert differences(reference, answers) == [], transport
 
 
 # ---- the area helpers
@@ -665,21 +896,478 @@ def test_an_infinite_float_gets_the_engine_range_report(sign: int) -> None:
     assert caught.value.pointer == "/rate"
 
 
-def test_the_mcp_transport_limits_are_as_documented() -> None:
-    """The limits of the MCP SDK's JSON reader, as `docs/en/guides/mcp.md` states them: a
-    repeated key runs with its last value; NaN, Infinity and 1e400 are refused with FM-E001 at
-    the pointer; -0 is read as 0; a fractional number gives FM-W017."""
-    is_error, answers = mcp("tvm.npv", '{"rate": "0.9", "rate": "0.1", "cash_flows": [-100, 110]}')
-    assert not is_error
-    assert json.loads(answers["mcp content[0].text"]) == fm.run_json("tvm.npv", NPV)
-    for number in ("NaN", "Infinity", "-Infinity", "1e400"):
-        is_error, answers = mcp("tvm.npv", '{"rate": ' + number + ', "cash_flows": [1]}')
-        error = json.loads(answers["mcp content[0].text"])["error"]
-        assert is_error and (error["code"], error["pointer"]) == ("FM-E001", "/rate"), number
-    loan = '{"principal": "1000", "periodic_rate": "0.01", "timing": "ordinary", '
-    _, answers = mcp("loans.instalment", loan + '"number_of_instalments": -0}')
-    zero = json.loads(core("loans.instalment", loan + '"number_of_instalments": 0}')[1])
-    assert json.loads(answers["mcp content[0].text"]) == zero
-    _, answers = mcp("tvm.npv", '{"rate": 0.1, "cash_flows": [-100, 110]}')
-    warnings = json.loads(answers["mcp content[0].text"])["diagnostics"]["warnings"]
-    assert [(w["code"], w["pointer"]) for w in warnings] == [("FM-W017", "/rate")]
+# Inputs that the SDK's JSON reader used to change before Fairmark saw them (ADR 0022, Context).
+READER_INPUTS = {
+    "repeated key": ("tvm.npv", '{"rate": "0.9", "rate": "0.1", "cash_flows": [-100, 110]}'),
+    "NaN": ("tvm.npv", '{"rate": NaN, "cash_flows": [1]}'),
+    "Infinity": ("tvm.npv", '{"rate": Infinity, "cash_flows": [1]}'),
+    "-Infinity": ("tvm.npv", '{"rate": -Infinity, "cash_flows": [1]}'),
+    "1e400": ("tvm.npv", '{"rate": 1e400, "cash_flows": [1]}'),
+    "-0": (
+        "loans.instalment",
+        '{"principal": "1000", "periodic_rate": "0.01", "timing": "ordinary", '
+        '"number_of_instalments": -0}',
+    ),
+    "0.1": ("tvm.npv", '{"rate": 0.1, "cash_flows": [-100, 110]}'),
+    "30 digits": (
+        "tvm.npv",
+        '{"rate": 0.123456789012345678901234567890, "cash_flows": [-100, 110]}',
+    ),
+}
+
+
+@pytest.mark.parametrize("transport", TRANSPORTS)
+def test_mcp_equals_the_cli_where_the_sdk_reader_differs(transport: str) -> None:
+    """A repeated key, NaN, Infinity, 1e400, -0, 0.1 and a number of 30 significant digits: the
+    MCP server gives the CLI's document for each, as the CLI's exit status says (ADR 0022)."""
+    answers = mcp_calls(transport, list(READER_INPUTS.values()))
+    for (label, (method, text)), (response, ran) in zip(
+        READER_INPUTS.items(), answers, strict=True
+    ):
+        succeeded, reference = cli(method, text)
+        assert ran == 1, label
+        is_error, documents = tool_answers(response)
+        assert is_error == (not succeeded), label
+        assert differences(reference, documents) == [], label
+    warnings = json.loads(cli(*READER_INPUTS["30 digits"])[1])["diagnostics"]["warnings"]
+    assert [w["code"] for w in warnings] == ["FM-W001"]  # more digits than a decimal holds
+    assert "FM-W017" not in cli(*READER_INPUTS["0.1"])[1]
+
+
+# ---- the MCP hook (ADR 0022): each SDK behaviour it relies on, and each case, pinned
+
+
+NPV_TEXT = '{"rate": "0.1", "cash_flows": [-100, 110]}'
+NPV_TOOL = tools.tool_name("tvm.npv")
+
+
+def test_sdk_stdio_sends_each_line_with_the_context_of_its_reader() -> None:
+    """SDK behaviour 1 of the hook in `mcp_server.py`: one item per line read (a message, or the
+    parse exception of a blank line), each received with the `contextvars` context of the
+    reader task as it was when the line had been read, even when the consumer is slow."""
+    from mcp.server.stdio import stdio_server
+    from mcp.shared.message import SessionMessage
+
+    marker: contextvars.ContextVar[str | None] = contextvars.ContextVar("line", default=None)
+    lines = [
+        json.dumps({"jsonrpc": "2.0", "id": 1, "method": "ping"}) + "\n",
+        "\n",
+        json.dumps({"jsonrpc": "2.0", "id": 2, "method": "ping"}) + "\n",
+        json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}) + "\n",
+    ]
+
+    class Stdin:
+        def __init__(self) -> None:
+            self.lines = iter(lines)
+
+        def __aiter__(self) -> Stdin:
+            return self
+
+        async def __anext__(self) -> str:
+            await anyio.sleep(0)
+            line = next(self.lines, None)
+            if line is None:
+                raise StopAsyncIteration
+            marker.set(line)
+            return line
+
+    async def run() -> list[tuple[Any, str | None]]:
+        out: list[tuple[Any, str | None]] = []
+        async with stdio_server(stdin=Stdin(), stdout=StdioClient()) as (read, write):  # type: ignore[arg-type]
+            with anyio.fail_after(10):
+                async for item in read:
+                    await anyio.sleep(0.01)  # the reader is free to read ahead
+                    out.append((item, read.last_context.get(marker)))
+            await write.aclose()
+        return out
+
+    received = anyio.run(run)
+    assert [line for _, line in received] == lines
+    assert [type(item) is SessionMessage for item, _ in received] == [True, False, True, True]
+    assert all(item.metadata is None for item, _ in received if isinstance(item, SessionMessage))
+
+
+def _probe_server(seen: list[Any]) -> Any:
+    """A minimal SDK server whose tool returns, as text, the body of the HTTP request or the
+    request context it was given, and records `ctx.request`."""
+    from mcp import types
+    from mcp.server.lowlevel import Server
+
+    async def on_call_tool(ctx: Any, params: Any) -> Any:
+        seen.append(ctx.request)
+        body = getattr(ctx.request, "body", None)
+        text = (await body()).decode() if body is not None else str(ctx.request)
+        return types.CallToolResult(content=[types.TextContent(text=text)])
+
+    return Server("probe", on_call_tool=on_call_tool)
+
+
+def test_sdk_gives_the_request_context_to_the_handler() -> None:
+    """SDK behaviour 2 of the hook: `ServerMessageMetadata.request_context` of a message is
+    `ctx.request` of its handler."""
+    from mcp import types
+    from mcp.shared._context_streams import create_context_streams
+    from mcp.shared.message import ServerMessageMetadata, SessionMessage
+
+    seen: list[Any] = []
+    server = _probe_server(seen)
+
+    def message(text: str, context: Any = None) -> SessionMessage:
+        parsed = types.jsonrpc_message_adapter.validate_json(text, by_name=False)
+        return SessionMessage(parsed, metadata=ServerMessageMetadata(request_context=context))
+
+    async def run() -> None:
+        to_server, read = create_context_streams[SessionMessage | Exception](8)
+        write, from_server = create_context_streams[SessionMessage](8)
+        async with anyio.create_task_group() as group:
+            group.start_soon(server.run, read, write, server.create_initialization_options())
+            await to_server.send(message(json.dumps(INITIALIZE)))
+            await from_server.receive()
+            await to_server.send(message(INITIALIZED))
+            await to_server.send(message(call_message(1, "probe", "{}"), "the request context"))
+            with anyio.fail_after(10):
+                await from_server.receive()
+            group.cancel_scope.cancel()
+
+    anyio.run(run)
+    assert seen == ["the request context"]
+
+
+@pytest.mark.parametrize("entry", ["http-session", "http-modern"])
+def test_sdk_http_keeps_the_body_on_the_request(entry: str) -> None:
+    """SDK behaviour 3 of the hook: on both HTTP entries `ctx.request` is the Starlette request
+    of the POST, and its body, already read by the SDK, is read again unchanged."""
+    seen: list[Any] = []
+    arguments = '{"a": 0.1000000000000000000001, "a": NaN}'
+
+    async def run() -> Any:
+        async with http_session(entry, _probe_server(seen)) as client:
+            return await client.call(5, "probe", arguments)
+
+    response = anyio.run(run)
+    sent = call_message(5, "probe", arguments, modern=entry == "http-modern")
+    assert response["result"]["content"][0]["text"] == sent
+    assert type(seen[0]).__name__ == "Request"
+
+
+def _stdio(script: Callable[[StdioClient], Any]) -> Any:
+    """`script` run against a stdio session, with `tools.dispatch` counted."""
+
+    async def run(counting: _Counting) -> Any:
+        async with stdio_session() as client:
+            return await script(client), counting.calls
+
+    with _Counting() as counting:
+        return anyio.run(run, counting)
+
+
+def test_two_calls_in_flight_on_stdio_keep_their_own_text(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Two calls in flight, the second finishing first: each is run on its own text."""
+    original = mcp_server._arguments_text
+    first_done = anyio.Event()
+    holding: dict[str, StdioClient] = {}
+
+    async def held(ctx: Any, name: str) -> str:
+        if ctx.request_id == 1:  # the first call waits until the second has been answered
+            await holding["client"].arrived(2).wait()
+        text = await original(ctx, name)
+        if ctx.request_id == 1:
+            first_done.set()
+        return text
+
+    monkeypatch.setattr(mcp_server, "_arguments_text", held)
+    texts = {
+        1: '{"rate": "0.1", "cash_flows": [-100, 110]}',
+        2: '{"rate": "0.2", "cash_flows": [1]}',
+    }
+
+    async def script(client: StdioClient) -> list[Any]:
+        holding["client"] = client
+        for request_id, text in texts.items():
+            await client.send(call_message(request_id, NPV_TOOL, text) + "\n")
+        with anyio.fail_after(30):
+            await first_done.wait()
+            await client.arrived(1).wait()
+        return [message for _, message in client.written[1:]]
+
+    written, ran = _stdio(script)
+    assert ran == 2
+    assert [m["id"] for m in written] == ["2", "1"]  # the second finished first
+    for message in written:
+        _, answers = tool_answers(message)
+        reference = core("tvm.npv", texts[int(message["id"])])[1]
+        assert differences(reference, answers) == [], message["id"]
+
+
+@pytest.mark.parametrize("transport", TRANSPORTS)
+def test_a_reused_id_gets_the_result_of_its_own_text(transport: str) -> None:
+    """The client chooses ids, and may reuse one: each call is run on its own text."""
+    texts = [NPV_TEXT, '{"rate": "0.2", "cash_flows": [-100, 130]}']
+
+    async def run() -> list[Any]:
+        async with session(transport) as client:
+            return [await client.call(7, NPV_TOOL, text) for text in texts]
+
+    for text, response in zip(texts, anyio.run(run), strict=True):
+        assert differences(core("tvm.npv", text)[1], tool_answers(response)[1]) == []
+
+
+def test_a_blank_line_before_a_call_on_stdio() -> None:
+    """A blank line is one parse exception for the SDK, answered with nothing; the call after
+    it is run on its own text."""
+
+    async def script(client: StdioClient) -> Any:
+        await client.send("\n")
+        return await client.request(call_message(3, NPV_TOOL, NPV_TEXT), 3)
+
+    response, ran = _stdio(script)
+    assert ran == 1
+    assert differences(core("tvm.npv", NPV_TEXT)[1], tool_answers(response)[1]) == []
+
+
+@pytest.mark.parametrize(
+    ("member", "message"),
+    [
+        (
+            "params",
+            '{"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "NAME"}, '
+            '"params": {"name": "NAME", "arguments": ARGS}}',
+        ),
+        (
+            "name",
+            '{"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "NAME", '
+            '"name": "NAME", "arguments": ARGS}}',
+        ),
+        (
+            "arguments",
+            '{"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "NAME", '
+            '"arguments": {"rate": "0.9"}, "arguments": ARGS}}',
+        ),
+    ],
+)
+def test_a_member_of_the_envelope_written_twice_is_refused(member: str, message: str) -> None:
+    """A member `params`, `name` or `arguments` written twice: FM-E001 `duplicate`, pointer null
+    (the envelope is not the input), and nothing is run."""
+    text = message.replace("NAME", NPV_TOOL).replace("ARGS", NPV_TEXT)
+
+    async def script(client: StdioClient) -> Any:
+        return await client.request(text, 4)
+
+    response, ran = _stdio(script)
+    assert ran == 0
+    is_error, answers = tool_answers(response)
+    error = json.loads(answers["mcp content[0].text"])["error"]
+    assert is_error
+    assert (error["code"], error["reason"], error["pointer"]) == ("FM-E001", "duplicate", None)
+    assert f"`{member}`" in error["message"]
+
+
+@pytest.mark.parametrize("transport", TRANSPORTS)
+def test_absent_and_null_arguments(transport: str) -> None:
+    """Absent `arguments` is the text `{}` (MCP: no arguments); `null` is given to the engine,
+    which refuses it as the CLI does."""
+    for given, engine_text in ((None, "{}"), ("null", "null")):
+        is_error, answers = mcp(transport, "tvm.npv", given)
+        accepted, reference = core("tvm.npv", engine_text)
+        assert is_error and not accepted
+        assert differences(reference, answers) == [], given
+
+
+@pytest.mark.parametrize(
+    ("request_text", "request_id", "why"),
+    [
+        (None, 1, "no text reached the handler"),
+        ("{", 1, "the text is not a JSON-RPC request"),
+        ("NAME_CALL_2", 1, "its id or method differs"),
+        ("NAME_CALL_1_AS_TEXT_ID", 1, "its id or method differs"),
+        ("LIST_1", 1, "its id or method differs"),
+        ("OTHER_TOOL_1", 1, "its tool name differs"),
+    ],
+)
+def test_a_text_that_does_not_match_the_call_is_refused(
+    request_text: str | None, request_id: Any, why: str
+) -> None:
+    """Fail closed (ADR 0022, decision 3): when the text is missing or holds another id, method
+    or tool name than the call delivered, the call is refused with FM-E012 and nothing runs;
+    the parsed arguments are never used."""
+    from types import SimpleNamespace
+
+    texts = {
+        "NAME_CALL_2": call_message(2, NPV_TOOL, NPV_TEXT),
+        "NAME_CALL_1_AS_TEXT_ID": call_message("1", NPV_TOOL, NPV_TEXT),
+        "LIST_1": call_message(1, NPV_TOOL, NPV_TEXT).replace("tools/call", "tools/list"),
+        "OTHER_TOOL_1": call_message(1, tools.tool_name("tvm.irr"), NPV_TEXT),
+    }
+    entry = mcp_server._build_server().get_request_handler("tools/call")
+    params = entry.params_type.model_validate({"name": NPV_TOOL, "arguments": json.loads(NPV_TEXT)})
+    ctx = SimpleNamespace(
+        request=texts.get(request_text or "", request_text),
+        request_id=request_id,
+        method="tools/call",
+    )
+
+    async def call() -> Any:
+        return await entry.handler(ctx, params)
+
+    with _Counting() as counting:
+        result = anyio.run(call)
+    assert counting.calls == 0
+    assert result.is_error
+    error = result.structured_content["error"]
+    assert error["code"] == "FM-E012"
+    assert why in error["message"] and "was not run" in error["message"]
+
+
+def test_the_sdk_in_memory_transport_is_refused() -> None:
+    """The SDK's in-memory transport (`mcp.Client(server)`) passes parsed messages and no text:
+    a tool call through it is refused with FM-E012 and nothing runs, never computed on the
+    parsed arguments (fail closed). Tests reach the server in process over Streamable HTTP
+    (`channels.mcp_in_process`)."""
+    from mcp import Client
+
+    async def call() -> Any:
+        async with Client(mcp_server._build_server()) as client:
+            return await client.call_tool(NPV_TOOL, json.loads(NPV_TEXT))
+
+    with _Counting() as counting:
+        result = anyio.run(call)
+    assert counting.calls == 0
+    assert result.is_error and result.structured_content["error"]["code"] == "FM-E012"
+
+
+def _random_json(rng: random.Random, depth: int = 0, kind: int | None = None) -> str:
+    """A JSON value as text, with the characters a lexical scan must not misread: quotes,
+    escapes, braces and brackets inside strings, whitespace, literals a JSON reader of the SDK
+    accepts (NaN, Infinity) and numbers of any length."""
+    pieces = ['"{"', '"}"', '"["', '"]"', '"\\""', '"\\\\"', '"a\\\\\\"}"', '"\\u007b"', '","']
+    if kind is None:
+        kind = rng.randrange(8 if depth < 4 else 4)
+    if kind == 0:
+        return rng.choice(pieces)
+    if kind == 1:
+        return rng.choice(["0", "-0", "1e400", "0.1", "-12.5E-3", "1" * 40, "NaN", "Infinity"])
+    if kind == 2:
+        return rng.choice(["true", "false", "null"])
+    if kind == 3:
+        return json.dumps("".join(rng.choice('ab{}[],:"\\ é\n') for _ in range(rng.randrange(6))))
+
+    def space() -> str:
+        return rng.choice(["", " ", "\n", "\t ", "\r\n"])
+
+    items = [space() + _random_json(rng, depth + 1) + space() for _ in range(rng.randrange(4))]
+    if kind in (4, 5):
+        return "[" + ",".join(items) + "]"
+    keys = [rng.choice([*pieces, '"arguments"', '"name"', '"params"']) for _ in items]
+    return (
+        "{" + ",".join(f"{space()}{k}{space()}:{v}" for k, v in zip(keys, items, strict=True)) + "}"
+    )
+
+
+def test_the_scanner_returns_exactly_the_arguments_text() -> None:
+    """Property, on seeded generated envelopes: `call_text` returns exactly the arguments text
+    inserted (nested strings holding braces, escapes, whitespace, members before and after),
+    and the id, method and name of the envelope."""
+    rng = random.Random(f"{SEED}:scanner")
+    for _ in range(2000):
+        arguments = _random_json(rng, kind=6) if rng.random() < 0.9 else "null"
+        request_id = rng.choice([0, 17, -3, 10**30, "x", 'a\\"}b', ""])
+        name = rng.choice(["fairmark_tvm_npv", 'n"}{', "é"])
+        before, after = _random_json(rng), _random_json(rng)
+        params = [
+            f'"name": {json.dumps(name)}',
+            f'"arguments":{rng.choice(["", " ", chr(10)])}{arguments}',
+        ]
+        params.insert(rng.randrange(3), f'"_meta": {before}')
+        rng.shuffle(params)
+        members = [
+            '"jsonrpc": "2.0"',
+            f'"id": {json.dumps(request_id)}',
+            '"method": "tools/call"',
+            f'"params": {{{", ".join(params)}}}',
+            f'"extra": {after}',
+        ]
+        rng.shuffle(members)
+        text = rng.choice(["", " ", "\n"]) + "{" + ", ".join(members) + "}" + rng.choice(["", "\n"])
+        found = mcp_server._call_text(text)
+        assert found.arguments == arguments, text
+        assert (found.id, found.method, found.name, found.duplicate) == (
+            request_id,
+            "tools/call",
+            name,
+            None,
+        ), text
+
+
+def test_the_scanner_refuses_a_text_that_is_not_a_request() -> None:
+    for text in ("", "{", "[]", '{"id": 1,}', '{"params": [1]}', '{"id": 1} x', '{"a": "b'):
+        with pytest.raises(ValueError):
+            mcp_server._call_text(text)
+
+
+def test_the_tool_schemas_the_sdk_checks_are_the_listed_ones() -> None:
+    """The newer protocol revision checks the `Mcp-Param-*` headers of a call against its
+    tool's input schema: the lookup the server gives the SDK returns the listed schema of every
+    tool, for every option, and nothing for a tool that is not listed."""
+    every: list[dict[str, Any]] = [{}, {"compact": True}, {"areas": ["tvm"], "number_format": "it"}]
+    for options in every:
+        server = mcp_server._build_server(**options)
+        listed = anyio.run(functools.partial(mcp_server.list_tools, **options))
+        for tool in listed:
+            assert server.get_tool_input_schema(tool.name) == tool.input_schema
+        assert server.get_tool_input_schema("fairmark_unknown") is None
+
+
+def test_message_size_on_each_transport() -> None:
+    """Message size: stdio takes a line of any size; the SDK's HTTP transport answers a body
+    above 4 MiB with HTTP 413 before reading it (docs/en/guides/mcp.md)."""
+    big = '{"rate": "0.1", "cash_flows": [-100, 110], "note": "' + "x" * (5 * 2**20) + '"}'
+
+    async def over_stdio(client: StdioClient) -> Any:
+        return await client.request(call_message(1, NPV_TOOL, big), 1)
+
+    response, ran = _stdio(over_stdio)
+    assert ran == 1
+    error = json.loads(tool_answers(response)[1]["mcp content[0].text"])["error"]
+    assert (error["code"], error["reason"]) == ("FM-E001", "unknown_field")
+
+    async def over_http() -> Any:
+        async with http_session("http-modern") as client:
+            return await client.post(call_message(1, NPV_TOOL, big, modern=True))
+
+    assert anyio.run(over_http).status_code == 413
+
+
+def test_the_fairmark_mcp_process_reads_the_arguments_text() -> None:
+    """End to end: `fairmark-mcp` as a process on stdio (the real stdin path), with a repeated
+    key, `0.1` and a number of 30 significant digits: the CLI's document for each."""
+    calls = [READER_INPUTS[label] for label in ("repeated key", "0.1", "30 digits")]
+    process = subprocess.Popen(
+        MCP_COMMAND,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        encoding="utf-8",
+    )
+    watchdog = threading.Timer(60, process.kill)
+    watchdog.start()
+    try:
+        assert process.stdin is not None and process.stdout is not None
+        lines = [json.dumps(INITIALIZE), INITIALIZED]
+        lines += [call_message(i, tools.tool_name(m), t) for i, (m, t) in enumerate(calls)]
+        process.stdin.write("\n".join(lines) + "\n")
+        process.stdin.flush()
+        responses: dict[Any, Any] = {}
+        while len(responses) < 1 + len(calls):
+            line = process.stdout.readline()
+            assert line, "the server closed stdout"
+            responses[json.loads(line)["id"]] = _read(line)
+        process.stdin.close()
+        assert process.wait(timeout=30) == 0
+    finally:
+        watchdog.cancel()
+        process.kill()
+    for index, (method, text) in enumerate(calls):
+        succeeded, reference = cli(method, text)
+        is_error, answers = tool_answers(responses[index])
+        assert is_error == (not succeeded)
+        assert differences(reference, answers) == [], text

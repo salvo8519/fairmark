@@ -77,6 +77,30 @@ async def mcp_stdio(*options: str) -> AsyncIterator[Any]:
         yield client
 
 
+@asynccontextmanager
+async def mcp_in_process(server: Any) -> AsyncIterator[Any]:
+    """An MCP client of `server` (a server of `fairmark.mcp_server._build_server`) in process,
+    over the real Streamable HTTP transport through ASGI. The SDK's in-memory transport carries
+    no message text, which the server reads its arguments from: a tool call through it is
+    refused with FM-E012 (ADR 0022)."""
+    import httpx2
+    from mcp import Client
+    from mcp.client.streamable_http import streamable_http_client
+
+    from fairmark import mcp_server
+
+    app = mcp_server._http_app(server)
+    # The Host of a local server: the SDK refuses any other (DNS-rebinding protection).
+    url = "http://127.0.0.1:8765"
+    async with app.router.lifespan_context(app):
+        transport = httpx2.ASGITransport(app=app)
+        async with (
+            httpx2.AsyncClient(transport=transport, base_url=url) as http,
+            Client(streamable_http_client(f"{url}/mcp", http_client=http)) as client,
+        ):
+            yield client
+
+
 def _free_port() -> int:
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))

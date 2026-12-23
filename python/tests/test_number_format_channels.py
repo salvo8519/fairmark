@@ -22,7 +22,7 @@ import fairmark as fm
 from fairmark import tools
 
 pytest.importorskip("mcp")
-from channels import canonical, cli, mcp_answer, mcp_http, mcp_stdio
+from channels import canonical, cli, mcp_answer, mcp_http, mcp_in_process, mcp_stdio
 
 from fairmark import mcp_server
 
@@ -101,10 +101,9 @@ def via_langchain(number_format: str, inputs: dict[str, Any]) -> Answer:
 
 
 def via_mcp_in_process(number_format: str, inputs: dict[str, Any]) -> Answer:
-    from mcp import Client
 
     async def call() -> Any:
-        async with Client(mcp_server._build_server(number_format=number_format)) as client:
+        async with mcp_in_process(mcp_server._build_server(number_format=number_format)) as client:
             return await client.call_tool(TOOL, inputs)
 
     return mcp_answer(anyio.run(call))

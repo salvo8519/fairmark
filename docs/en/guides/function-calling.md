@@ -39,12 +39,11 @@ back with the engine's own report, the same as from the CLI. A Python mapping, o
 with `keys()` and `[]` such as `sqlite3.Row`, is read as an object; any other value (a list of
 pairs, `None`) is not turned into one: the engine refuses it in the same way, and a value with
 no JSON form (`d.items()`, a `set`) is refused with `FM-E001` `type` at its pointer. The MCP
-server receives arguments already read by the JSON reader of the MCP library, which changes
-some inputs before Fairmark sees them (see [MCP server](mcp.md#what-the-client-gets)). The test
-suite checks on every change that the core, the SDK and `dispatch` give the same result or
-error report for every golden case and a seeded set of malformed inputs, the MCP server for
-every one of them that the MCP library reads unchanged (every golden case included), and the
-CLI for a seeded sample.
+server takes the text of the arguments from each request and gives it to `dispatch`, so it
+behaves as the CLI (see [MCP server](mcp.md#what-the-client-gets)). The test suite checks on
+every change that the core, the SDK and `dispatch` give the same result or error report for
+every golden case and a seeded set of malformed inputs, the MCP server for every one of them
+through stdio and both entries of Streamable HTTP, and the CLI for a seeded sample.
 
 ```python
 fm.tools.dispatch("fairmark_tvm_npv", '[["rate", "0.1"]]')["error"]["message"]
@@ -120,8 +119,9 @@ Inspector, which reports no portability problem.
 Send decimals as strings. The engine also accepts JSON numbers, but most client libraries read
 a JSON number in tool arguments as a binary float, which keeps about 17 significant digits:
 the digits beyond are lost before Fairmark sees the value, and no warning can recover them.
-`fm.tools.dispatch` reads arguments given as JSON text exactly. Given a dict already parsed by
-the client library (LangChain, the MCP server), it passes to the engine the pointer of every
+`fm.tools.dispatch` reads arguments given as JSON text exactly; the MCP server gives it the
+text of the arguments as the client sent them (see [the MCP server](mcp.md)). Given a dict
+already parsed by the client library (LangChain, for example), it passes to the engine the pointer of every
 value that arrived as a Python float, and the engine reports each as warning `FM-W017` in
 `diagnostics.warnings`; the envelope is the engine's, unchanged. The SDK reports a float in the
 same way, through the same function, so a value gives the same warnings on every Python channel
