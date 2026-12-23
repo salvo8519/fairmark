@@ -1,6 +1,6 @@
 ---
 source: reference/warnings.md
-source_hash: b7bee6c47d58
+source_hash: bc3f5bf8fb10
 ---
 # Codici delle avvertenze
 
@@ -115,7 +115,10 @@ dall'analista (`0.095` resta `0.095`), quindi il risultato e `meta.input_hash` s
 stesso input scritto come testo; l'avvertenza dice che le cifre oltre quelle di un float non
 potevano essere verificate. Un `int`, un `Decimal` o una stringa non generano nulla: per importi
 e tassi passare `Decimal` o stringhe, soprattutto per i valori calcolati. Un float NaN o
-infinito non è un numero: è rifiutato con `FM-E001` `type` al suo pointer.
+infinito non è un numero: è rifiutato con `FM-E001` `type` al suo pointer. Un infinito è inviato
+al motore come un numero oltre l'intervallo dei decimali (10^400), quindi il report è quello
+del motore stesso per un numero simile; un NaN è inviato come testo `"nan"`, rifiutato come
+valore fuori dalla grammatica dei numeri.
 
 ## Gruppi di migliaia italiani negli importi (FM-W018)
 

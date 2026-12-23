@@ -141,6 +141,7 @@ nav = [
       "project/adr/0019-canonical-decimal-text-and-precision-of-present-values.md",
       "project/adr/0020-schema-history-per-method.md",
       "project/adr/0021-mutation-testing-once-per-ready-pull-request.md",
+      "project/adr/0022-mcp-arguments-read-by-the-engine-from-the-request-text.md",
     ] },
   ] },
 ]

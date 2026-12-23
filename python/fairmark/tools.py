@@ -46,7 +46,6 @@ from __future__ import annotations
 import json
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from decimal import Decimal
 from functools import cache
 from importlib import resources
 from typing import Any
@@ -798,22 +797,14 @@ def dispatch(
                 value = dict(arguments) if isinstance(arguments, Mapping) else arguments
                 text = json.dumps(value, default=str)
             return _codes_json(text)
-        # A JSON number in text arguments is read exactly (ADR 0014 G7), never as a binary float.
-        if isinstance(arguments, str):
-            arguments = json.loads(arguments, parse_float=Decimal)
-            return run_json(method_id(name), arguments, number_format=number_format)
+        # Text arguments go to the engine unchanged, as for the code catalogue: the engine alone
+        # reads the JSON, so a JSON number is read exactly (ADR 0014 G7) and malformed text, a
+        # repeated key or an array is refused with the core's own report (issue #286).
         # Arguments already parsed by a client library (MCP, LangChain): a Python float is a
         # JSON number read as a binary float. `run_json` passes its pointer to the engine
         # (`float_pointers`, SPEC-0014 R33), which reports it as warning FM-W017; the envelope
-        # is passed through unchanged.
-        return run_json(method_id(name), dict(arguments), number_format=number_format)
+        # is passed through unchanged. A value that is not a mapping is sent as it is, and the
+        # engine refuses it.
+        return run_json(method_id(name), arguments, number_format=number_format)
     except FairmarkError as err:
         return {"error": err.report}
-    except json.JSONDecodeError as err:
-        refusal = _adapter_error(
-            "FM-E001",
-            f"arguments are not valid JSON: {err}",
-            reason="syntax",
-            fix="send the arguments as one well-formed JSON object",
-        )
-        return {"error": refusal.report}
