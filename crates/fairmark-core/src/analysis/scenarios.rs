@@ -373,7 +373,8 @@ mod tests {
         assert_eq!(v["failed_scenarios"], json!(1));
     }
 
-    /// R9, AC18: a base case the inner method refuses returns its error unchanged.
+    /// R9, AC18: a base case the inner method refuses returns its error with its code (located
+    /// and scoped by SPEC-0008 R24, R26).
     #[test]
     fn a_failing_base_case_returns_its_error() {
         let mut r = request();
@@ -396,6 +397,11 @@ mod tests {
         });
         let v = run(&r).unwrap()["value"].clone();
         assert_eq!(v["scenarios"][0]["error"]["code"], "FM-E008");
+        // R27: an error of the analysis itself names no field; an `FM-E008` raised by the
+        // computation and located at no input has no reason (errors reference, Reasons).
+        assert_eq!(v["scenarios"][0]["error"]["pointer"], json!(null));
+        assert_eq!(v["scenarios"][0]["error"]["pointers"], json!([]));
+        assert_eq!(v["scenarios"][0]["error"]["reason"], json!(null));
         assert!(v["scenarios"][1]["value"][0]["value"].is_string());
         assert_eq!(v["failed_scenarios"], json!(1));
     }

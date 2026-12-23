@@ -318,7 +318,8 @@ mod tests {
         );
     }
 
-    /// R9, AC18: a base case the inner method refuses returns its error unchanged.
+    /// R9, AC18: a base case the inner method refuses returns its error with its code (located
+    /// and scoped by SPEC-0008 R24, R26).
     #[test]
     fn a_failing_base_case_returns_its_error() {
         let mut r = request();

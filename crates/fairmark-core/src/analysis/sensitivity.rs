@@ -361,7 +361,8 @@ mod tests {
         assert!(err.to_string().contains("units of work"), "{err}");
     }
 
-    /// R9: the base case runs first and its error is returned unchanged.
+    /// R9: the base case runs first and its error is returned with its code (located and scoped
+    /// by SPEC-0008 R24, R26).
     #[test]
     fn a_failing_base_case_returns_its_error() {
         let mut t = table();

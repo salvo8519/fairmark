@@ -258,10 +258,10 @@ pub fn goal_seek(input: &GoalSeekInput) -> Result<(GoalSeekOutput, Explain)> {
     ));
     inner.warn_if_preview(&mut ex);
     // SPEC-0012 R14, decision 9: the diagnostics of the solved evaluation, reported once, input
-    // pointers under `/base_input`, result pointers under `/value/inner_value`.
-    // The solved evaluation wrote the variable: an input pointer at the variable is located at
-    // the bracket field that gave it (SPEC-0008 R24, R28), never at `/base_input/<variable>`,
-    // whose value goal seek does not use.
+    // pointers under `/base_input`, result pointers under `/value/inner_value`. The solved
+    // evaluation wrote the variable: an input pointer at the variable is located at the bracket
+    // field that gave it (SPEC-0008 R24, R28), never at `/base_input/<variable>`, whose value
+    // goal seek does not use.
     let (solved, written) = solved;
     report_warnings(&mut ex, &inner, &solved, &written, Some(INNER_VALUE));
     let locate = |p: &str| written.locate(p);
