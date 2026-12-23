@@ -471,6 +471,47 @@ mod tests {
         assert_eq!(run(strings).unwrap()["value"], numbers["value"]);
     }
 
+    /// SPEC-0008 R24, review S2: the high end of the bracket refused is located at `/bracket/1`,
+    /// with the code, reason and `expected` of a direct run of the method at that value, and the
+    /// rate it must stay below under `/base_input`.
+    #[test]
+    fn a_refused_high_end_is_located_at_bracket_1() {
+        let base = json!({
+            "stages": [{"periods": 2, "projection": "given", "flows": ["100", "110"]}],
+            "cash_flow_terms": "nominal", "discount_rate_terms": "nominal", "wacc": "0.09",
+            "timing": "end_of_period",
+            "terminal": {"tv.gordon": {"growth": "0.02", "first_flow": "last_flow_grown"}},
+            "net_financial_position": {"gross_debt": "0", "cash": "0"}
+        });
+        let request = json!({
+            "method": "dcf.fcff", "base_input": base,
+            "variable_pointer": "/terminal/tv.gordon/growth",
+            "output_pointer": "/enterprise_value", "target": "1500", "bracket": ["0", "0.12"]
+        });
+        let report = |id: &str, input: &Value| {
+            serde_json::to_value(crate::run(id, &input.to_string()).unwrap_err().to_report())
+                .unwrap()
+        };
+        let got = report("analysis.goal_seek", &request);
+        let mut evaluated = base.clone();
+        evaluated["terminal"]["tv.gordon"]["growth"] = json!("0.12");
+        let direct = report("dcf.fcff", &evaluated);
+        for field in ["code", "reason", "expected"] {
+            assert_eq!(got[field], direct[field], "{field}");
+        }
+        assert_eq!(got["code"], "FM-E004");
+        assert_eq!(got["pointer"], "/bracket/1");
+        assert_eq!(got["pointers"], json!(["/bracket/1", "/base_input/wacc"]));
+        assert_eq!(
+            got["expected"],
+            json!(["a growth lower than the discount rate"])
+        );
+        assert!(got["message"]
+            .as_str()
+            .unwrap()
+            .starts_with("dcf.fcff on base_input with /terminal/tv.gordon/growth = 0.12: "));
+    }
+
     /// AC5 with the tolerance of AC1: two bracket ends, one labelled step per iteration, then
     /// the solution.
     #[test]

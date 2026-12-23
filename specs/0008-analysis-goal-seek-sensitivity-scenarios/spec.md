@@ -378,8 +378,10 @@ New requirements:
   of R24 (rows before columns, overrides in the order given), each value in the canonical text
   of a decimal (ADR 0019 C6). A fix that is `null` stays `null`. `expected` is unchanged: it
   holds literal values (the values of an enumeration, or the keys an object accepts, relative
-  to the object at `pointer`) or descriptions in plain words, never a pointer (ADR 0014 G5; no
-  `expected` text of the core quotes a pointer, checked on 2026-12-23), so it needs no clause.
+  to the object at `pointer`) or descriptions in plain words, never a pointer (ADR 0014 G5), so
+  it needs no clause. (Clarified on 2026-12-23, see the clarification below: the check of that
+  day missed one text, the `expected` of `FM-E004` in the DCF, "a growth lower than
+  `<rate field>`", now written in words.)
   The fix can name fields, in the terms of the evaluated method (for example the fix of #516
   names `principal`), hence the clause. The wording is guidance, not
   contract (ADR 0014 G5); the clause is what makes the text unambiguous to a human reader, the
@@ -621,7 +623,18 @@ Decided by the maintainer during the implementation of this amendment.
    version always tells the truth: the same version gives the same output, bit for bit, across
    releases (constitution I). The v3 snapshots stay as published; R29 and AC32 above state the
    rule as clarified.
-2. **A verification that explains itself.** New requirement:
+2. **`expected` in words (R26 corrected).** Every report must let an agent and an analyst
+   correct themselves (maintainer principle of 2026-12-23). `expected` is not located by R24,
+   so a pointer in it would not resolve in the request of an analysis: the `expected` of
+   `FM-E004` for a terminal growth not below the discount rate of the DCF becomes "a growth
+   lower than the discount rate", as the other `FM-E004` already writes; its pointer, code and
+   reason do not change. A property test asserts that no `expected` of an analysis report, and
+   no `expected` of a golden or contract error of any method, contains a JSON pointer.
+3. **Goal seek inside the bracket.** The value written at a point inside the bracket is the
+   iterate of Brent's method, a number the request does not contain: it appears only in the
+   clause of R26 (`... with <variable> = <value>: `), and the pointer is `/bracket`. No field is
+   added to the report for it.
+4. **A verification that explains itself.** New requirement:
    - **R31** — WHEN `fairmark verify` finds that a saved result does not match a new run, THE
      CLI SHALL say why, as comparison and reporting only (no financial value is computed by
      the adapter): whether the input hash and the value match; the stored and current

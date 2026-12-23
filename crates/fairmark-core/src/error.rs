@@ -345,8 +345,18 @@ fn in_canonical_order(errors: Vec<FairmarkError>) -> Vec<FairmarkError> {
         errors.into_iter().map(|e| (e.entry(), e)).collect();
     keyed.sort_by(|a, b| entry_cmp(&a.0, &b.0));
     // The order is total over the fields of an entry: equal entries are adjacent, and one is
-    // kept (SPEC-0008 R25).
-    keyed.dedup_by(|b, a| entry_cmp(&a.0, &b.0).is_eq());
+    // kept (SPEC-0008 R25). Equal entries have equal messages, so equal scopes (the scope is
+    // part of the message); the fields the dropped one read are added to those of the one kept,
+    // so that a check that skips an error depending on a refused field sees them all.
+    keyed.dedup_by(|later, kept| {
+        if entry_cmp(&kept.0, &later.0).is_ne() {
+            return false;
+        }
+        let reads = later.1.details().reads;
+        let error = std::mem::replace(&mut kept.1, FairmarkError::Internal("merged"));
+        kept.1 = error.reads(reads);
+        true
+    });
     keyed.into_iter().map(|(_, e)| e).collect()
 }
 
@@ -1601,7 +1611,10 @@ impl FairmarkError {
                     pointer: Some(growth_field.clone()),
                     pointers,
                     reason: Some(range),
-                    expected: vec![format!("a growth lower than `{rate_field}`")],
+                    // In words, never a pointer: `expected` is not located (SPEC-0008 R26,
+                    // clarification of 2026-12-23), so a pointer in it would not resolve in the
+                    // request of an analysis.
+                    expected: vec!["a growth lower than the discount rate".to_owned()],
                     fix: Some(format!(
                         "lower `{growth_field}` below the discount rate, or check `{rate_field}`"
                     )),
@@ -2167,9 +2180,13 @@ mod tests {
             .map(|e| e.pointer)
             .collect();
         assert_eq!(pointers, [Some("/a".to_owned()), Some("/b".to_owned())]);
-        let one = several(vec![at("/a"), at("/a")]).canonical();
+        let one = several(vec![at("/a").reads(["/x"]), at("/a").reads(["/y"])]).canonical();
         assert!(!matches!(one, FairmarkError::Several(_)));
         assert_eq!(one.details().pointer.as_deref(), Some("/a"));
+        // The fields both entries read are kept.
+        let mut reads = one.details().reads;
+        reads.sort();
+        assert_eq!(reads, ["/x", "/y"]);
     }
 
     /// SPEC-0014 R24: `rename_pointers` rewrites every text of a reconciliation that can name a
