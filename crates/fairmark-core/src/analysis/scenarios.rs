@@ -157,7 +157,7 @@ fn check(input: &ScenariosInput) -> Result<Inner> {
     if let Some(inner) = &inner {
         inner.check_input(
             &base,
-            &Written::none(),
+            &Written::NONE,
             input.scenarios.len() as u64 + 1,
             &mut found,
         );
@@ -193,7 +193,7 @@ pub fn scenarios(input: &ScenariosInput) -> Result<(ScenariosOutput, Explain)> {
             .overrides
             .iter()
             .enumerate()
-            .fold(Written::none(), |w, (m, o)| {
+            .fold(Written::NONE, |w, (m, o)| {
                 w.and(
                     &o.pointer,
                     format!("/scenarios/{k}/overrides/{m}/value"),
@@ -405,6 +405,30 @@ mod tests {
         assert_eq!(v["scenarios"][0]["error"]["reason"], json!(null));
         assert!(v["scenarios"][1]["value"][0]["value"].is_string());
         assert_eq!(v["failed_scenarios"], json!(1));
+    }
+
+    /// An `tvm.npv` base input of 1000 values (SPEC-0008 R5: every value counts one, containers
+    /// included: the object, `rate`, the array and 997 flows).
+    fn npv_of_size_1000() -> Value {
+        json!({"rate": "0.05", "cash_flows": vec!["1"; 997]})
+    }
+
+    /// R5 at the bound, in the validation alone (mutation run of #532): `k` scenarios need
+    /// `k + 1` evaluations (the base case), so 1000 scenarios of an input of 1000 values need
+    /// 1001 × 1000 = 1,001,000 units of work, over 1,000,000: `FM-E016` before any evaluation;
+    /// 999 scenarios need exactly 1,000,000 and are accepted.
+    #[test]
+    fn the_validation_counts_the_base_case() {
+        let request = |k: usize| {
+            json!({
+                "method": "tvm.npv", "base_input": npv_of_size_1000(), "output_pointers": ["/npv"],
+                "scenarios": (0..k).map(|i| json!({"name": format!("s{i}"),
+                    "overrides": [{"pointer": "/rate", "value": "0.06"}]})).collect::<Vec<_>>()
+            })
+        };
+        let validate = |k: usize| crate::registry::validate("analysis.scenarios", &request(k));
+        assert_eq!(validate(1000).unwrap_err().code(), "FM-E016");
+        validate(999).unwrap();
     }
 
     #[test]

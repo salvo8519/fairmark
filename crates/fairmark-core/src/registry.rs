@@ -742,7 +742,7 @@ fn base_input_reading_fix(method: Option<&str>, input_json: &str, pointer: &str)
     let fix = reading_fix_of(method, input.get("base_input")?, inner)?;
     Some(format!(
         "{}{fix}",
-        crate::analysis::Written::none().clause(method)
+        crate::analysis::Written::NONE.clause(method)
     ))
 }
 

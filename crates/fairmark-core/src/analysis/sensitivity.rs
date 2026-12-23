@@ -117,7 +117,7 @@ fn check(input: &SensitivityInput) -> Result<Inner> {
         let n_cols = input.columns.as_ref().map_or(1, |c| c.values.len() as u64);
         inner.check_input(
             &base,
-            &Written::none(),
+            &Written::NONE,
             n_rows.saturating_mul(n_cols).saturating_add(1),
             &mut found,
         );
@@ -156,7 +156,7 @@ pub fn sensitivity(input: &SensitivityInput) -> Result<(SensitivityOutput, Expla
         let mut row = Vec::with_capacity(n_cols as usize);
         for j in 0..n_cols as usize {
             // R24: the values of the cell, each with the axis value that gives it.
-            let mut written = Written::none().and(
+            let mut written = Written::NONE.and(
                 &input.rows.variable,
                 format!("/rows/values/{i}"),
                 *row_value,

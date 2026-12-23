@@ -107,7 +107,7 @@ fn at_point(input: &GoalSeekInput, x: Decimal) -> Written {
     } else {
         "/bracket"
     };
-    Written::none().and(&input.variable, field, x)
+    Written::NONE.and(&input.variable, field, x)
 }
 
 /// Every check of the request and of its base input, before any evaluation (ADR 0014 G5):
@@ -165,7 +165,7 @@ fn check(input: &GoalSeekInput) -> Result<Inner> {
         }
         // The base input refuses the value the variable names: it is reported as given.
         (Some(inner), Some(false)) => {
-            inner.check_input(&base, &Written::none(), needed, &mut found);
+            inner.check_input(&base, &Written::NONE, needed, &mut found);
         }
         _ => {}
     }
@@ -183,7 +183,7 @@ pub fn goal_seek(input: &GoalSeekInput) -> Result<(GoalSeekOutput, Explain)> {
     let mut values: Vec<(Decimal, Value)> = Vec::new();
     // The diagnostics of the last evaluation, the solved one (SPEC-0012 R14), and the value it
     // wrote (SPEC-0008 R24, R28).
-    let mut solved = (Diagnostics::default(), Written::none());
+    let mut solved = (Diagnostics::default(), Written::NONE);
     let root = brent(
         |x| {
             let written = at_point(input, x);

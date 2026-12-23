@@ -119,9 +119,9 @@ struct WrittenValue {
 
 impl Written {
     /// An evaluation that writes nothing: the base case, and the validation of the base input.
-    pub(crate) fn none() -> Self {
-        Self::default()
-    }
+    /// A constant rather than a function, so that no mutation of a constructor body can leave it
+    /// equal to itself (mutation run of #532).
+    pub(crate) const NONE: Self = Self { pairs: Vec::new() };
 
     /// These values and `value`, written at `inner` and given by the field `field` of the
     /// request. The analyses keep the inner pointers of one evaluation distinct (R15, R18, one
@@ -463,7 +463,7 @@ pub(crate) fn base_case(
     outputs: &[&str],
     fields: impl Fn(usize) -> String,
 ) -> Result<(Vec<Decimal>, Diagnostics)> {
-    let (value, diagnostics) = inner.evaluate_reported(base, &Written::none())?;
+    let (value, diagnostics) = inner.evaluate_reported(base, &Written::NONE)?;
     let outputs = outputs
         .iter()
         .enumerate()
@@ -478,7 +478,7 @@ pub(crate) fn base_case(
 /// inner result is null, since the analysis does not return that result (catalogue, FM-W007 and
 /// FM-W011). The cells of a table keep their compact errors and report no diagnostics.
 pub(crate) fn report_base_warnings(ex: &mut Explain, inner: &Inner, base: &Diagnostics) {
-    report_warnings(ex, inner, base, &Written::none(), None);
+    report_warnings(ex, inner, base, &Written::NONE, None);
 }
 
 /// The warnings of the evaluation an analysis reports, written by `written` (SPEC-0008 R28):
@@ -667,7 +667,7 @@ mod tests {
     /// pointer, the inner input as a whole, is `/base_input`.
     #[test]
     fn a_written_value_is_located_at_its_field() {
-        let written = Written::none()
+        let written = Written::NONE
             .and("/wacc", "/rows/values/1", decimal("0.07"))
             .and(
                 "/terminal/tv.gordon/growth",
@@ -686,18 +686,15 @@ mod tests {
         assert_eq!(written.locate("/wacc/0"), "/base_input/wacc/0");
         assert_eq!(written.locate("/waccx"), "/base_input/waccx");
         assert_eq!(written.locate(""), "/base_input");
-        assert_eq!(Written::none().locate("/wacc"), "/base_input/wacc");
+        assert_eq!(Written::NONE.locate("/wacc"), "/base_input/wacc");
     }
 
     /// R26: the clause names the method and the values written, in the order written, each in
     /// canonical decimal text.
     #[test]
     fn the_clause_names_the_values_written_in_order() {
-        assert_eq!(
-            Written::none().clause("dcf.fcff"),
-            "dcf.fcff on base_input: "
-        );
-        let written = Written::none()
+        assert_eq!(Written::NONE.clause("dcf.fcff"), "dcf.fcff on base_input: ");
+        let written = Written::NONE
             .and("/wacc", "/rows/values/0", decimal("0.0700"))
             .and(
                 "/terminal/tv.gordon/growth",
@@ -709,7 +706,7 @@ mod tests {
             "dcf.fcff on base_input with /wacc = 0.07, /terminal/tv.gordon/growth = 0.08: "
         );
         assert_eq!(
-            Written::none()
+            Written::NONE
                 .and("/rate", "/bracket/0", decimal("-2"))
                 .clause("tvm.npv"),
             "tvm.npv on base_input with /rate = -2: "
@@ -721,7 +718,7 @@ mod tests {
     #[test]
     fn the_input_holds_the_values_written() {
         let base = npv();
-        let input = Written::none()
+        let input = Written::NONE
             .and("/rate", "/bracket/1", decimal("0.5"))
             .and("/cash_flows/0", "/x", decimal("-900"))
             .input(&base)
@@ -730,8 +727,8 @@ mod tests {
             input,
             serde_json::json!({"rate": "0.5", "cash_flows": ["-900", 300, 400, 500]})
         );
-        assert_eq!(Written::none().input(&base).unwrap(), base);
-        let refused = Written::none()
+        assert_eq!(Written::NONE.input(&base).unwrap(), base);
+        let refused = Written::NONE
             .and("/missing", "/x", Decimal::ONE)
             .input(&base);
         assert_eq!(refused.unwrap_err().code(), "FM-E015");

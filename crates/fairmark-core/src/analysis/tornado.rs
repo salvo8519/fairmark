@@ -121,7 +121,7 @@ fn check(input: &TornadoInput) -> Result<Inner> {
     if let Some(inner) = &inner {
         inner.check_input(
             &base,
-            &Written::none(),
+            &Written::NONE,
             2 * input.variables.len() as u64 + 1,
             &mut found,
         );
@@ -154,7 +154,7 @@ pub fn tornado(input: &TornadoInput) -> Result<(TornadoOutput, Explain)> {
         // R21: a failed evaluation leaves the ranking undefined, so its error is returned.
         let mut at = |side: &str, x: Decimal| -> Result<Decimal> {
             // R24: the variable at this value, given by its low or high field.
-            let written = Written::none().and(&v.variable, format!("/variables/{k}/{side}"), x);
+            let written = Written::NONE.and(&v.variable, format!("/variables/{k}/{side}"), x);
             let value = inner.evaluate(&written.input(&base)?, &written)?;
             output(&value, &input.output).map_err(|e| e.located("/output_pointer"))
         };
@@ -325,6 +325,27 @@ mod tests {
         let mut r = request();
         r["base_input"]["terminal"]["tv.gordon"]["growth"] = json!("0.3");
         assert_eq!(run(&r).unwrap_err().code(), "FM-E004");
+    }
+
+    /// R5 at the bound, in the validation alone (mutation run of #532): `n` variables need
+    /// `2n + 1` evaluations (low and high of each, and the base case). On a `tvm.npv` input of
+    /// 1000 values (the object, `rate`, the array and 997 flows), 500 variables need
+    /// 1001 × 1000 = 1,001,000 units of work, over 1,000,000: `FM-E016` before any evaluation;
+    /// on an input of 999 values they need 999,999 and are accepted.
+    #[test]
+    fn the_validation_counts_both_shocks_and_the_base_case() {
+        let request = |flows: usize| {
+            json!({
+                "method": "tvm.npv", "base_input": {"rate": "0.05", "cash_flows": vec!["1"; flows]},
+                "output_pointer": "/npv",
+                "variables": (0..500).map(|k| json!({"variable_pointer": format!("/cash_flows/{k}"),
+                    "low": "0", "high": "2"})).collect::<Vec<_>>()
+            })
+        };
+        let validate =
+            |flows: usize| crate::registry::validate("analysis.tornado", &request(flows));
+        assert_eq!(validate(997).unwrap_err().code(), "FM-E016");
+        validate(996).unwrap();
     }
 
     #[test]
