@@ -73,9 +73,9 @@ A1 to A3 fail by design until A6 to A9; ticked when their own done condition hol
 - [x] A3 [P] Property tests `crates/fairmark-core/tests/analysis_pointers.rs` [AC29, AC31]
 
 ### Implementation
-- [ ] A4 `Written` (pairs, `locate`, `clause`) with its unit tests first, in
+- [x] A4 `Written` (pairs, `locate`, `clause`) with its unit tests first, in
   `analysis/mod.rs` [R24, R26]
-- [ ] A5 `FairmarkError::scoped`, the merge of identical entries in `canonical`, and
+- [x] A5 `FairmarkError::scoped`, the merge of identical entries in `canonical`, and
   `map_pointers` driven by `Written`; `under("/base_input")` replaced, not kept beside [R25,
   R26]
 - [ ] A6 `Inner::evaluate`, `evaluate_reported`, `check_input` take `&Written`; `with_values`

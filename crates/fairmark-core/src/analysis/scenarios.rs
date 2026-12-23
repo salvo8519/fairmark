@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     base_case, base_value, check_output, check_variable, checked, output, recorded,
-    report_base_warnings, unique, with_values, BaseInput, Inner, InnerMethod, Outcome,
+    report_base_warnings, unique, BaseInput, Inner, InnerMethod, Outcome, Written,
 };
 use crate::error::{FairmarkError, Found, Result};
 use crate::explain::Explain;
@@ -178,13 +178,20 @@ pub fn scenarios(input: &ScenariosInput) -> Result<(ScenariosOutput, Explain)> {
 
     let mut results = Vec::with_capacity(input.scenarios.len());
     let mut failed = 0u64;
-    for s in &input.scenarios {
-        let set: Vec<(&str, Decimal)> = s
+    for (k, s) in input.scenarios.iter().enumerate() {
+        // R24: every override, with the field of the request that gives its value.
+        let written = s
             .overrides
             .iter()
-            .map(|o| (o.pointer.as_str(), o.value))
-            .collect();
-        let candidate = with_values(&base, &set)?;
+            .enumerate()
+            .fold(Written::none(), |w, (m, o)| {
+                w.and(
+                    &o.pointer,
+                    format!("/scenarios/{k}/overrides/{m}/value"),
+                    o.value,
+                )
+            });
+        let candidate = written.input(&base)?;
         // An inner error, or a delta that cannot be computed (overflow), is recorded in the
         // scenario and the others go on (R19); an output pointer that does not resolve is a
         // wrong request and ends it (R3).
@@ -224,11 +231,7 @@ pub fn scenarios(input: &ScenariosInput) -> Result<(ScenariosOutput, Explain)> {
         };
         match &result {
             Outcome::Value { value } => {
-                let changes = set
-                    .iter()
-                    .map(|(p, v)| format!("{p} = {v}", v = text(v)))
-                    .collect::<Vec<_>>()
-                    .join(", ");
+                let changes = written.values();
                 for (o, base_value) in value.iter().zip(&base_outputs) {
                     let relative = o
                         .relative_delta

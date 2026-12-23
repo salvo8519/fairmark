@@ -19,6 +19,7 @@ use serde_json::{Map, Value};
 use crate::diagnostics::{Diagnostics, WarningCode};
 use crate::error::{CompactErrorReport, FairmarkError, Found, Reason, Result};
 use crate::explain::Explain;
+use crate::num::text;
 use crate::registry;
 
 /// Most inner evaluations one analysis request may perform (ADR 0010).
@@ -94,6 +95,100 @@ pub struct InnerMethod {
     pub id: String,
     /// Method version run by this engine.
     pub version: String,
+}
+
+/// The values an analysis wrote into `base_input` for one evaluation of the method it names,
+/// each with the field of the request that gave it (SPEC-0008 R24): the pairs that locate what
+/// the evaluated method reports, and the clause that names the input its text refers to (R26).
+///
+/// The input evaluated is built from the same pairs ([`Written::input`]), so a location can never
+/// drift from the value written.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Written {
+    pairs: Vec<WrittenValue>,
+}
+
+/// One value an analysis wrote: at `inner`, a pointer within `base_input`, the decimal `value`
+/// given by `field`, a pointer from the root of the request.
+#[derive(Debug, Clone)]
+struct WrittenValue {
+    inner: String,
+    field: String,
+    value: Decimal,
+}
+
+impl Written {
+    /// An evaluation that writes nothing: the base case, and the validation of the base input.
+    pub(crate) fn none() -> Self {
+        Self::default()
+    }
+
+    /// These values and `value`, written at `inner` and given by the field `field` of the
+    /// request. The analyses keep the inner pointers of one evaluation distinct (R15, R18, one
+    /// variable per tornado or goal seek evaluation), so each pair is a function.
+    pub(crate) fn and(mut self, inner: &str, field: impl Into<String>, value: Decimal) -> Self {
+        self.pairs.push(WrittenValue {
+            inner: inner.to_owned(),
+            field: field.into(),
+            value,
+        });
+        self
+    }
+
+    /// `base` with every value written at its pointer as a decimal string (R4).
+    pub(crate) fn input(&self, base: &Value) -> Result<Value> {
+        let mut input = base.clone();
+        for pair in &self.pairs {
+            pointer::write_decimal(&mut input, &pair.inner, pair.value)?;
+        }
+        Ok(input)
+    }
+
+    /// R24: an input pointer `inner` of what the evaluated method reports, from the root of the
+    /// request. The field that gave the value when `inner` is the pointer of a value written
+    /// (RFC 6901 gives each location one text, so equality is equality of the strings);
+    /// otherwise `inner` under `/base_input`, where the empty pointer, the inner input as a
+    /// whole, is `/base_input` itself.
+    pub(crate) fn locate(&self, inner: &str) -> String {
+        self.pairs
+            .iter()
+            .find(|pair| pair.inner == inner)
+            .map_or_else(
+                || format!("/{}{inner}", crate::reading::BASE_INPUT),
+                |pair| pair.field.clone(),
+            )
+    }
+
+    /// R26: the clause put before a text the evaluated method `method` wrote, which names the
+    /// input that text refers to: `<method> on base_input: `, or, when values were written,
+    /// `<method> on base_input with <p1> = <v1>, <p2> = <v2>: `, in the order the values were
+    /// written, each in canonical decimal text (ADR 0019 C6).
+    pub(crate) fn clause(&self, method: &str) -> String {
+        if self.pairs.is_empty() {
+            return format!("{method} on base_input: ");
+        }
+        format!("{method} on base_input with {}: ", self.values())
+    }
+
+    /// The values written, `<p1> = <v1>, <p2> = <v2>`, in the order written, each in canonical
+    /// decimal text: the clause of R26 and the labels of the explain steps.
+    pub(crate) fn values(&self) -> String {
+        self.pairs
+            .iter()
+            .map(|pair| format!("{} = {}", pair.inner, text(pair.value)))
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+
+    /// An error of the evaluated method `method` as the analysis reports it: every pointer
+    /// located by R24, the message and the fix scoped by R26, the entries in the canonical order
+    /// of their new pointers with equal entries merged (R25). Code, reason and `expected` are
+    /// unchanged.
+    pub(crate) fn error(&self, method: &str, e: FairmarkError) -> FairmarkError {
+        e.map_pointers(&|p| self.locate(p))
+            .scoped(&self.clause(method))
+            .canonical()
+    }
 }
 
 /// Evaluates one inner method and counts the evaluations against the limit.
@@ -191,10 +286,10 @@ impl Inner {
                 "an analysis exceeded its reserved evaluations",
             ));
         }
-        // The inner input is `base_input` (or a variant of it): its errors are located under
-        // `/base_input`, from the root of the analysis input (ADR 0014 G5).
+        // The inner input is `base_input` (or a variant of it): its errors are located from the
+        // root of the analysis input and name that input (ADR 0014 G5, SPEC-0008 R24, R26).
         let mut envelope =
-            registry::evaluate(self.id, input).map_err(|e| e.under("/base_input"))?;
+            registry::evaluate(self.id, input).map_err(|e| Written::none().error(self.id, e))?;
         Ok(envelope["value"].take())
     }
 
@@ -208,7 +303,7 @@ impl Inner {
             ));
         }
         let mut envelope =
-            registry::evaluate(self.id, input).map_err(|e| e.under("/base_input"))?;
+            registry::evaluate(self.id, input).map_err(|e| Written::none().error(self.id, e))?;
         let diagnostics = serde_json::from_value(envelope["diagnostics"].take()).map_err(|_| {
             FairmarkError::Internal("the diagnostics of an evaluation are unreadable")
         })?;
@@ -231,7 +326,7 @@ impl Inner {
             return;
         }
         if let Err(e) = registry::validate(self.id, input) {
-            for e in e.under("/base_input").into_errors() {
+            for e in Written::none().error(self.id, e).into_errors() {
                 found.push(e);
             }
         }
@@ -334,15 +429,6 @@ pub(crate) fn base_value(base: &BaseInput) -> Value {
 /// The decimal at `pointer` in an inner result `value`.
 pub(crate) fn output(value: &Value, pointer: &str) -> Result<Decimal> {
     pointer::read_decimal(value, pointer)
-}
-
-/// `base` with each `(pointer, value)` written as a decimal string (R4).
-pub(crate) fn with_values(base: &Value, values: &[(&str, Decimal)]) -> Result<Value> {
-    let mut input = base.clone();
-    for (pointer, value) in values {
-        pointer::write_decimal(&mut input, pointer, *value)?;
-    }
-    Ok(input)
 }
 
 /// R9: the base case, `base_input` unchanged, the selected outputs of its result and its
@@ -534,6 +620,85 @@ mod tests {
                 assert_eq!(n, 0, "{id} on {method} computed the inner method");
             }
         }
+    }
+
+    fn decimal(text: &str) -> Decimal {
+        text.parse().unwrap()
+    }
+
+    /// R24: a value written is located at its field, by equality of the pointer text; any other
+    /// pointer, an object above a value written included, under `/base_input`; the empty
+    /// pointer, the inner input as a whole, is `/base_input`.
+    #[test]
+    fn a_written_value_is_located_at_its_field() {
+        let written = Written::none()
+            .and("/wacc", "/rows/values/1", decimal("0.07"))
+            .and(
+                "/terminal/tv.gordon/growth",
+                "/columns/values/4",
+                decimal("0.08"),
+            );
+        assert_eq!(written.locate("/wacc"), "/rows/values/1");
+        assert_eq!(
+            written.locate("/terminal/tv.gordon/growth"),
+            "/columns/values/4"
+        );
+        assert_eq!(
+            written.locate("/terminal/tv.gordon"),
+            "/base_input/terminal/tv.gordon"
+        );
+        assert_eq!(written.locate("/wacc/0"), "/base_input/wacc/0");
+        assert_eq!(written.locate("/waccx"), "/base_input/waccx");
+        assert_eq!(written.locate(""), "/base_input");
+        assert_eq!(Written::none().locate("/wacc"), "/base_input/wacc");
+    }
+
+    /// R26: the clause names the method and the values written, in the order written, each in
+    /// canonical decimal text.
+    #[test]
+    fn the_clause_names_the_values_written_in_order() {
+        assert_eq!(
+            Written::none().clause("dcf.fcff"),
+            "dcf.fcff on base_input: "
+        );
+        let written = Written::none()
+            .and("/wacc", "/rows/values/0", decimal("0.0700"))
+            .and(
+                "/terminal/tv.gordon/growth",
+                "/columns/values/4",
+                decimal("8E-2"),
+            );
+        assert_eq!(
+            written.clause("dcf.fcff"),
+            "dcf.fcff on base_input with /wacc = 0.07, /terminal/tv.gordon/growth = 0.08: "
+        );
+        assert_eq!(
+            Written::none()
+                .and("/rate", "/bracket/0", decimal("-2"))
+                .clause("tvm.npv"),
+            "tvm.npv on base_input with /rate = -2: "
+        );
+    }
+
+    /// R4: the input evaluated holds every value written as a decimal string, the rest of the
+    /// base input unchanged; a pointer that names no decimal is refused.
+    #[test]
+    fn the_input_holds_the_values_written() {
+        let base = npv();
+        let input = Written::none()
+            .and("/rate", "/bracket/1", decimal("0.5"))
+            .and("/cash_flows/0", "/x", decimal("-900"))
+            .input(&base)
+            .unwrap();
+        assert_eq!(
+            input,
+            serde_json::json!({"rate": "0.5", "cash_flows": ["-900", 300, 400, 500]})
+        );
+        assert_eq!(Written::none().input(&base).unwrap(), base);
+        let refused = Written::none()
+            .and("/missing", "/x", Decimal::ONE)
+            .input(&base);
+        assert_eq!(refused.unwrap_err().code(), "FM-E015");
     }
 
     /// The error report of `id` on `request`, as JSON.

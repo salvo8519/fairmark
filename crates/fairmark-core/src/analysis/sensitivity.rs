@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     base_case, base_value, check_output, check_variable, checked, output, recorded,
-    report_base_warnings, with_values, BaseInput, Inner, InnerMethod, Outcome,
+    report_base_warnings, BaseInput, Inner, InnerMethod, Outcome, Written,
 };
 use crate::error::{FairmarkError, Found, Result};
 use crate::explain::Explain;
@@ -150,11 +150,20 @@ pub fn sensitivity(input: &SensitivityInput) -> Result<(SensitivityOutput, Expla
     for (i, row_value) in input.rows.values.iter().enumerate() {
         let mut row = Vec::with_capacity(n_cols as usize);
         for j in 0..n_cols as usize {
-            let mut set = vec![(input.rows.variable.as_str(), *row_value)];
+            // R24: the values of the cell, each with the axis value that gives it.
+            let mut written = Written::none().and(
+                &input.rows.variable,
+                format!("/rows/values/{i}"),
+                *row_value,
+            );
             if let Some(columns) = &input.columns {
-                set.push((columns.variable.as_str(), columns.values[j]));
+                written = written.and(
+                    &columns.variable,
+                    format!("/columns/values/{j}"),
+                    columns.values[j],
+                );
             }
-            let candidate = with_values(&base, &set)?;
+            let candidate = written.input(&base)?;
             // An inner error is recorded in the cell (R16); an output pointer that does not
             // resolve is a wrong request, not a refused combination, so it ends it (R3).
             let cell = match recorded(inner.evaluate(&candidate))? {
@@ -164,11 +173,7 @@ pub fn sensitivity(input: &SensitivityInput) -> Result<(SensitivityOutput, Expla
                 },
                 Outcome::Error { error } => Outcome::Error { error },
             };
-            let label = set
-                .iter()
-                .map(|(p, v)| format!("{p} = {v}", v = text(v)))
-                .collect::<Vec<_>>()
-                .join(", ");
+            let label = written.values();
             match &cell {
                 Outcome::Value { value } => ex.step(
                     format!("Cell ({}, {}): {label}", i + 1, j + 1),

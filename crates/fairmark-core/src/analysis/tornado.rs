@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     base_case, base_value, check_output, check_variable, checked, output, report_base_warnings,
-    unique, with_values, BaseInput, Inner, InnerMethod,
+    unique, BaseInput, Inner, InnerMethod, Written,
 };
 use crate::error::{FairmarkError, Found, Result};
 use crate::explain::Explain;
@@ -143,14 +143,16 @@ pub fn tornado(input: &TornadoInput) -> Result<(TornadoOutput, Explain)> {
     );
 
     let mut bars = Vec::with_capacity(input.variables.len());
-    for v in &input.variables {
+    for (k, v) in input.variables.iter().enumerate() {
         // R21: a failed evaluation leaves the ranking undefined, so its error is returned.
-        let mut at = |x: Decimal| -> Result<Decimal> {
-            let value = inner.evaluate(&with_values(&base, &[(v.variable.as_str(), x)])?)?;
+        let mut at = |side: &str, x: Decimal| -> Result<Decimal> {
+            // R24: the variable at this value, given by its low or high field.
+            let written = Written::none().and(&v.variable, format!("/variables/{k}/{side}"), x);
+            let value = inner.evaluate(&written.input(&base)?)?;
             output(&value, &input.output).map_err(|e| e.located("/output_pointer"))
         };
-        let output_low = at(v.low)?;
-        let output_high = at(v.high)?;
+        let output_low = at("low", v.low)?;
+        let output_high = at("high", v.high)?;
         let swing = sub(output_high, output_low)?;
         ex.step(
             format!("{} at low", v.variable),
