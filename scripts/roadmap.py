@@ -76,6 +76,15 @@ def tasks(data: dict[str, Any]) -> list[tuple[dict[str, Any], dict[str, Any], di
     return [(m, e, t) for m in data["milestones"] for e in m["epics"] for t in e["tasks"]]
 
 
+def epics_with_issue(data: dict[str, Any]) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+    """(milestone, epic) for every epic that has a parent issue, in file order.
+
+    An epic issue belongs to the milestone of the epic in the file, like its tasks: moving an
+    epic moves its issue too, and a difference is reported, never left silent.
+    """
+    return [(m, e) for m in data["milestones"] for e in m["epics"] if e.get("issue") is not None]
+
+
 # ---- canonical file
 
 
@@ -335,9 +344,22 @@ def differences(
                     f"#{t['issue']}: milestone '{on_github}' on GitHub, '{m['title']}' here",
                 )
             )
-    for e in (e for m in data["milestones"] for e in m["epics"]):
-        if e.get("issue") is not None:
-            planned.add(e["issue"])
+    for m, e in epics_with_issue(data):
+        planned.add(e["issue"])
+        issue = issues.get(e["issue"])
+        if issue is None:
+            drift.append(
+                (e["issue"], f"#{e['issue']} (epic {e['title']}): no such issue on GitHub")
+            )
+            continue
+        on_github = (issue.get("milestone") or {}).get("title")
+        if issue["state"] == "open" and on_github != m["title"]:
+            drift.append(
+                (
+                    e["issue"],
+                    f"#{e['issue']} (epic): milestone '{on_github}' on GitHub, '{m['title']}' here",
+                )
+            )
     untriaged = []
     for n, issue in sorted(issues.items()):
         if n in planned or issue["state"] != "open":
@@ -411,14 +433,16 @@ def sync(write: bool, apply_milestones: bool) -> int:
     drift, untriaged = differences(data, issues)
     if apply_milestones:
         milestones = github_milestones()
-        for m, _epic, t in tasks(data):
-            issue = issues.get(t["issue"])
+        targets = [(m, t["issue"]) for m, _epic, t in tasks(data)]
+        targets += [(m, e["issue"]) for m, e in epics_with_issue(data)]
+        for m, number in targets:
+            issue = issues.get(number)
             if issue is None or (issue.get("milestone") or {}).get("title") == m["title"]:
                 continue
             if m["title"] not in milestones:
                 sys.exit(f"milestone '{m['title']}' does not exist on GitHub")
             gh_api(
-                f"repos/{REPO}/issues/{t['issue']}",
+                f"repos/{REPO}/issues/{number}",
                 "PATCH",
                 payload={"milestone": milestones[m["title"]]},
             )

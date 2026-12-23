@@ -139,6 +139,13 @@ def github_view(d: dict[str, Any]) -> dict[int, dict[str, Any]]:
             "state_reason": "not_planned" if status == "dropped" else "completed",
             "milestone": {"title": m["title"]},
         }
+    for m, e in roadmap.epics_with_issue(d):
+        issues[e["issue"]] = {
+            "number": e["issue"],
+            "title": e["title"],
+            "state": "open",
+            "milestone": {"title": m["title"]},
+        }
     return issues
 
 
@@ -146,6 +153,30 @@ def test_sync_agrees_with_a_matching_github() -> None:
     d = data()
     drift, untriaged = roadmap.differences(copy.deepcopy(d), github_view(d))
     assert drift == [] and untriaged == []
+
+
+def test_an_epic_in_another_milestone_on_github_is_a_difference() -> None:
+    # Moving an epic in the file moves its issue too: an epic left behind on GitHub is reported.
+    d = data()
+    issues = github_view(d)
+    m, epic = roadmap.epics_with_issue(d)[0]
+    other = next(x["title"] for x in d["milestones"] if x["title"] != m["title"])
+    issues[epic["issue"]]["milestone"] = {"title": other}
+    drift, _ = roadmap.differences(copy.deepcopy(d), issues)
+    assert [n for n, _ in drift] == [epic["issue"]]
+    assert "(epic)" in drift[0][1]
+    # A closed epic keeps the milestone it was closed in.
+    issues[epic["issue"]]["state"] = "closed"
+    assert roadmap.differences(copy.deepcopy(d), issues)[0] == []
+
+
+def test_an_epic_without_its_issue_on_github_is_a_difference() -> None:
+    d = data()
+    issues = github_view(d)
+    _m, epic = roadmap.epics_with_issue(d)[0]
+    del issues[epic["issue"]]
+    drift, _ = roadmap.differences(copy.deepcopy(d), issues)
+    assert [n for n, _ in drift] == [epic["issue"]]
 
 
 def test_new_issue_is_pending_while_its_pull_request_is_open() -> None:
