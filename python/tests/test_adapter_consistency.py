@@ -39,12 +39,14 @@ is compared on, and what is removed before the comparison:
   refused the input. stdio takes every golden case and every corpus input. Each HTTP entry
   takes them all when ``FAIRMARK_FULL_ADAPTER_MATRIX=1``, which CI sets on pushes to ``main``,
   runs by hand, Prepare release and release pull requests, and which ``release.py ready``
-  requires; otherwise (the default, and the pull request gate) every golden case plus one
-  malformed input and one fixed text of the corpus for every method, with a seed per entry
-  (:func:`mcp_selection`). An input that cannot be the value of ``arguments`` (not JSON, or
-  JSON that is not an object or ``null``) is refused by the SDK at the protocol level, before
-  Fairmark: the test asserts that JSON-RPC error (on stdio the SDK drops a line that is not
-  JSON without an answer) and that no tool ran.
+  requires; otherwise (the default, and the pull request gate) a sample with a fixed seed per
+  entry (:func:`mcp_selection`, :func:`selection_seed`, printed at the end of the pytest
+  output and in every failure): two golden cases of every method, one error golden case for
+  every error code no sampled case expects (every error code crosses each entry once), and one
+  malformed input and one fixed text of the corpus for every method. An input that cannot be
+  the value of ``arguments`` (not JSON, or JSON that is not an object or ``null``) is refused by
+  the SDK at the protocol level, before Fairmark: the test asserts that JSON-RPC error (on
+  stdio the SDK drops a line that is not JSON without an answer) and that no tool ran.
 - CLI: ``fairmark run <method>`` with the text on stdin, as a process; stdout when the exit
   status is 0, stderr otherwise, and the status must be 0 exactly when the core accepted the
   input.
@@ -63,7 +65,7 @@ end-to-end test runs `fairmark-mcp` as a process on stdio. Measured on a develop
 2026-12-23: with the full matrix the module took about 88 s, against 56 s on `main` before ADR
 0022 (both runs include about 14 s in which cargo checks the CLI binary), and its three MCP
 transports took about 19 s (stdio 4 s, the HTTP session entry 8 s, the entry of the newer
-protocol revision 7 s); with the pull request subset it takes about 40 s, the binary built.
+protocol revision 7 s); with the pull request subset it takes about 36 s, the binary built.
 """
 
 from __future__ import annotations
@@ -671,20 +673,65 @@ def full_adapter_matrix() -> bool:
 
 
 @functools.cache
+def golden_error_codes() -> dict[str, str]:
+    """The error code each error golden case expects, by case id."""
+    out = {}
+    for path in GOLDEN:
+        case = load_case(path)
+        if "expect_error" in case:
+            out[f"{path.parent.name}/{path.stem}"] = str(case["expect_error"])
+    return out
+
+
+def selection_seed(transport: str) -> str:
+    """The fixed seed of the pull request subset of `transport`, printed at the end of the
+    pytest output (`conftest.py`) and in every failure, so a failure is reproduced locally."""
+    return f"{SEED}:{transport}"
+
+
+@functools.cache
 def mcp_selection(transport: str) -> list[int]:
     """The indices of `INPUTS` sent through `transport`. stdio takes every input. Each HTTP
-    entry takes every input with the full matrix; otherwise every golden case and, for every
-    method, one malformed input and one fixed text of the corpus, chosen with a seed of its
-    own, so the two entries cover different corpus inputs."""
+    entry takes every input with the full matrix; otherwise, with the fixed seed of
+    :func:`selection_seed`: two golden cases of every method, then for every error code that no
+    case so far expects one error golden case that expects it (every error code crosses each
+    entry once), and for every method one malformed input and one fixed text of the corpus."""
     if transport == "stdio" or full_adapter_matrix():
         return list(range(len(INPUTS)))
-    rng = random.Random(f"{SEED}:{transport}")
+    rng = random.Random(selection_seed(transport))
     count = len(golden())
+    codes = golden_error_codes()
+    by_method: dict[str, list[int]] = {}
+    for index, (_, method, _, _) in enumerate(golden()):
+        by_method.setdefault(method, []).append(index)
+    chosen = {
+        i for _, group in sorted(by_method.items()) for i in rng.sample(group, min(2, len(group)))
+    }
+    covered = {codes[INPUTS[i][0]] for i in chosen if INPUTS[i][0] in codes}
+    by_code: dict[str, list[int]] = {}
+    for index, (case_id, _, _, _) in enumerate(golden()):
+        if case_id in codes:
+            by_code.setdefault(codes[case_id], []).append(index)
+    chosen |= {rng.choice(group) for code, group in sorted(by_code.items()) if code not in covered}
     groups: dict[tuple[str, bool], list[int]] = {}
     for index, (case_id, method, _) in enumerate(INPUTS[count:], start=count):
         groups.setdefault((method, "/text-" in case_id), []).append(index)
-    sample = [rng.choice(group) for _, group in sorted(groups.items())]
-    return list(range(count)) + sorted(sample)
+    chosen |= {rng.choice(group) for _, group in sorted(groups.items())}
+    return sorted(chosen)
+
+
+def selection_summary() -> str:
+    """One line for the end of the pytest output: the matrix and, for a subset, its seeds and
+    sizes."""
+    if full_adapter_matrix():
+        return f"{FULL_ADAPTER_MATRIX}=1: every input through every MCP transport"
+    parts = [
+        f"{t} {len(mcp_selection(t))} inputs, seed {selection_seed(t)!r}" for t in TRANSPORTS[1:]
+    ]
+    return (
+        f"MCP pull request subset ({FULL_ADAPTER_MATRIX} unset or 0): stdio every input; "
+        + "; ".join(parts)
+    )
 
 
 MCP_CASES = [(t, i) for t in TRANSPORTS for i in mcp_selection(t)]
@@ -698,21 +745,38 @@ def test_mcp_matches_the_core(transport: str, index: int) -> None:
     input with the full matrix, or the subset of `mcp_selection` on a pull request (ADR 0022)."""
     _, method, text = INPUTS[index]
     response, ran = mcp_answers(transport)[index]
+    # Reproduce a failure of the subset with the same seed: selection_seed(transport).
+    seed = (
+        "full matrix"
+        if transport == "stdio" or full_adapter_matrix()
+        else selection_seed(transport)
+    )
     if not arguments_value(text):
         # Refused by the SDK before Fairmark: a JSON-RPC error (on stdio, no answer to a line
         # that is not JSON), and no tool ran.
-        assert ran == 0
+        assert ran == 0, seed
         assert (
             response is None
             if transport == "stdio" and not _json_message(text)
             else (response is not None and "error" in response and "result" not in response)
-        ), response
+        ), (seed, response)
         return
     accepted, reference = core(method, text)
-    assert ran == 1
+    assert ran == 1, seed
     is_error, answers = tool_answers(response)
-    assert is_error == (not accepted)
-    assert differences(reference, answers) == [], reference
+    assert is_error == (not accepted), seed
+    assert differences(reference, answers) == [], (seed, reference)
+
+
+def test_every_error_code_crosses_each_http_entry() -> None:
+    """The pull request subset of each HTTP entry holds an error golden case of every error code
+    the golden cases expect, and two golden cases of every method."""
+    codes = golden_error_codes()
+    for transport in TRANSPORTS[1:]:
+        chosen = {INPUTS[i][0] for i in mcp_selection(transport)}
+        assert {codes[c] for c in chosen if c in codes} == set(codes.values()), transport
+        methods = {m for i, m, _, _ in golden() if i in chosen}
+        assert methods == {m for _, m, _, _ in golden()}, transport
 
 
 def test_mcp_reads_a_fractional_number_exactly() -> None:

@@ -10,7 +10,9 @@ date, so a quarantine never becomes permanent by neglect.
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
@@ -38,3 +40,11 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
         reason = quarantined.get(node)
         if reason:
             item.add_marker(pytest.mark.xfail(reason=reason, strict=False))
+
+
+def pytest_terminal_summary(terminalreporter: Any) -> None:
+    """The MCP inputs of test_adapter_consistency.py, with the seeds of the pull request subset,
+    so a failure is reproduced locally with the same selection (ADR 0022)."""
+    module = sys.modules.get("test_adapter_consistency")
+    if module is not None:
+        terminalreporter.write_line(module.selection_summary())
