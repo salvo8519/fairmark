@@ -1,6 +1,6 @@
 ---
 source: guides/mcp.md
-source_hash: 891c7727da32
+source_hash: 2c4d549874df
 ---
 # Server MCP
 
@@ -130,3 +130,11 @@ finanziari.
   ``warning FM-W017: `/rate` arrived as a binary floating-point number (…)``; il server non
   modifica mai il risultato. L'SDK, il function calling e LangChain segnalano i float allo
   stesso modo.
+- Argomenti letti dal lettore JSON della libreria MCP, non dal motore: il server li riceve già
+  interpretati, quindi alcuni input arrivano a Fairmark modificati. Una chiave scritta due volte
+  viene eseguita con il suo ultimo valore, senza errore. `NaN`, `Infinity` e `1e400` sono
+  rifiutati con `FM-E001` al pointer dell'argomento; la CLI rifiuta `NaN` e `Infinity` come
+  testo che non è JSON, senza pointer, e il suo report per `1e400` in un campo intero cita il
+  numero come scritto. `-0` è letto come `0`. Un numero frazionario è un float binario e dà
+  `FM-W017`, come sopra. Ogni altro input dà lo stesso risultato o lo stesso report di errore
+  della CLI e dell'SDK.
