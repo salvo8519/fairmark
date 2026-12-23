@@ -3941,9 +3941,9 @@ mod tests {
     /// SPEC-0014 AC12 (R18, R31, decision P3): the warning code, the code of an error report and
     /// the code of a cell of `analysis.sensitivity` and `analysis.scenarios` carry the pattern
     /// of their kind and the annotation naming the catalogue, in the schemas the engine builds
-    /// and in the snapshots `envelope/v2.json`, `analysis.sensitivity/v3.output.json` and
-    /// `analysis.scenarios/v3.output.json`; the error document embedded in every result schema
-    /// and the error schema alike.
+    /// and in the snapshots `envelope/v2.json` and the `v3.output.json` and `v4.output.json` of
+    /// `analysis.sensitivity` and `analysis.scenarios` (version 4, SPEC-0008 R29); the error
+    /// document embedded in every result schema and the error schema alike.
     #[test]
     fn code_fields_carry_their_pattern_and_the_catalogue() {
         let mut failures = Vec::new();
@@ -3964,7 +3964,7 @@ mod tests {
             &snapshot("envelope/v2.json"),
         ));
         for id in ["analysis.sensitivity", "analysis.scenarios"] {
-            assert_eq!(method(id).unwrap().version, "3");
+            assert_eq!(method(id).unwrap().version, "4");
             let cell =
                 |schema: &Value| schema["$defs"]["ErrorReport"]["properties"]["code"].clone();
             failures.extend(code_failures(
@@ -3972,11 +3972,14 @@ mod tests {
                 &cell(&output_schema(id).unwrap()),
                 "^FM-E[0-9]{3}$",
             ));
-            failures.extend(code_failures(
-                &format!("{id}/v3.output.json"),
-                &cell(&snapshot(&format!("{id}/v3.output.json"))),
-                "^FM-E[0-9]{3}$",
-            ));
+            for version in ["v3", "v4"] {
+                let file = format!("{id}/{version}.output.json");
+                failures.extend(code_failures(
+                    &file,
+                    &cell(&snapshot(&file)),
+                    "^FM-E[0-9]{3}$",
+                ));
+            }
         }
         assert!(
             failures.is_empty(),
