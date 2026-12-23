@@ -359,6 +359,7 @@ milestones:
           - { issue: 476, title: "Package pages on PyPI and crates.io show a broken banner and raw diagrams", status: done }
           - { issue: 485, title: "Mutation budget restored and weekly rotation that fits its budget", status: done }
           - { issue: 504, title: "Mutation testing once per ready pull request (ADR 0021)", status: done }
+          - { issue: 544, title: "Nightly mutation run fits its time budget after the slower test suite", status: done }
 
   - title: "M4 · Traditional European methods"
     gate: "Golden cases green for every method."

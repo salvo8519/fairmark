@@ -20,20 +20,22 @@
 [estimate]
 # Mean time of one mutant (incremental build and test run, mutants test profile) on a
 # GitHub-hosted ubuntu-latest runner, rounded up. Unviable mutants (build only) are faster.
-# Measured on the pull request of SPEC-0015 (December 2026): about 61 s a mutant with the
-# per-mutant test timeouts included (57 to 64 mutants tested in a shard of 60 minutes); 61 s
-# and 62 s on pull requests #496 and #497 (20 December 2026).
-seconds_per_mutant = 65
-# Time reserved for slow runners, in percent of seconds_per_mutant. Runners differ: on #496
-# and #497 the shards that completed took 42 s to 67 s a mutant, while the 6 shards that
-# reached the 30-minute budget (18 mutants untested) ran on slow runners at 75 s to 83 s a
-# mutant, with baselines of 141 s to 164 s. Filling a shard to the mean overran on those.
-# 65 s × 1.35 = 87.75 s, about 5 % above the slowest measured (83 s): a 30-minute shard takes
-# 18 mutants, 164 s + 18 × 83 s = 1658 s of 1800 s on the slowest runner measured.
-headroom_percent = 35
-# Unmutated baseline in the scratch directory: full build and one test run. 78 s to 164 s
-# measured on #496 and #497 (the slow runners above): 3 minutes covers the slowest.
-baseline_minutes = 3
+# Measured on the nightly run 51314900802 (commit 4928376, 23 December 2026, 253 of its 256
+# mutants tested in 15 shards): 69 s a mutant on average (build 25 s, test 44 s), up from
+# about 54 s before #516, #519 and #525 added tests to the core. Earlier: about 61 s on the
+# pull request of SPEC-0015, 61 s and 62 s on #496 and #497 (December 2026).
+seconds_per_mutant = 70
+# Time reserved for slow runners, in percent of seconds_per_mutant. Runners differ: in run
+# 51314900802 shard 10 ran at about 115 s a mutant and reached the 30-minute budget with 3 of
+# its 17 mutants untested (baseline 186 s, then 14 mutants in 1612 s). 70 s × 1.75 = 122.5 s,
+# about 6 % above the slowest measured (115 s): a 30-minute shard takes 12 mutants,
+# 186 s + 12 × 115 s = 1566 s of 1800 s on the slowest runner measured, 2 minutes or more
+# before the stop; a 60-minute shard takes 27, 186 s + 27 × 115 s = 3291 s of 3600 s. A
+# headroom of 70 % (13 mutants, 1681 s) would leave less than those 2 minutes.
+headroom_percent = 75
+# Unmutated baseline in the scratch directory: full build and one test run. Up to 186 s in run
+# 51314900802 (78 s to 164 s on #496 and #497): 4 minutes covers the slowest.
+baseline_minutes = 4
 # Checkout, toolchain, cargo-mutants and the upload of the results.
 setup_minutes = 10
 
@@ -41,9 +43,9 @@ setup_minutes = 10
 # Job "Mutation testing · changed lines of the core" in ci.yml: the mutants of the lines a
 # pull request changes in crates/fairmark-core/src. Advisory (ADR 0021, amendment of
 # 2026-12-21), so it must not take the runners that the gates of pull requests need: at most 6
-# shards. Shards of run_minutes first (18 mutants each, 108 in 6 shards); shards of
-# long_run_minutes when more would be needed (38 mutants each, 228 in 6 shards). Above that
-# (partial = true) the run tests the first 6 of the round-robin shards of at most 38 mutants,
+# shards. Shards of run_minutes first (12 mutants each, 72 in 6 shards); shards of
+# long_run_minutes when more would be needed (27 mutants each, 162 in 6 shards). Above that
+# (partial = true) the run tests the first 6 of the round-robin shards of at most 27 mutants,
 # prints the count left untested and marks its coverage partial; the nightly run on main tests
 # the rest. With 6 shards, two pull requests at once leave 8 of the 20 Linux jobs of the
 # account for their gates.
@@ -55,8 +57,8 @@ partial = true
 [nightly]
 # Workflow "Mutation testing nightly" (mutants-nightly.yml) and the final run of Prepare
 # release: the lines of the core changed on main since the base, with the full scaling. Shards
-# of run_minutes first (18 mutants each, 288 in 16 shards), then of long_run_minutes (38 each,
-# 608 in 16 shards); above that the run fails: run it by hand with an intermediate base. 16
+# of run_minutes first (12 mutants each, 192 in 16 shards), then of long_run_minutes (27 each,
+# 432 in 16 shards); above that the run fails: run it by hand with an intermediate base. 16
 # shards leave 4 of the 20 Linux jobs of the account for the other jobs; more would queue
 # without adding throughput.
 long_run_minutes = 60
@@ -65,12 +67,13 @@ max_shards = 16
 
 [weekly]
 # Workflow "Mutation testing" (mutants.yml): one slice of the core per week, on main only.
-# 60 minutes a shard (38 mutants with the headroom), within the job limit of GitHub-hosted
-# runners: at most 152 mutants a slice or part.
+# 60 minutes a shard (27 mutants with the headroom), within the job limit of GitHub-hosted
+# runners: at most 162 mutants a slice or part in 6 shards (issue #544; 4 shards would hold
+# 108, less than the largest parts).
 run_minutes = 60
-max_shards = 4
-# Above this share of the 152 mutants a slice or part may hold, check-slices warns that the
-# slice has little room to grow (it fails only above 152), so a pull request that adds a few
+max_shards = 6
+# Above this share of the 162 mutants a slice or part may hold, check-slices warns that the
+# slice has little room to grow (it fails only above 162), so a pull request that adds a few
 # lines to one of its files is not stopped; the warning asks for a rebalance.
 fill_percent = 95
 
@@ -87,11 +90,11 @@ fill_percent = 95
 # Parts are used where whole files do not fit the weekly budget: a slice of whole files also
 # reports its stale equivalent entries. The slices were regrouped for the headroom of issue #504
 # (at most 152 mutants a slice or part): a large file is grouped with related files and split
-# into parts, so that parts stay close to the limit. Counts in the comments: cargo-mutants
-# 27.1.0, December 2026 (4,683 mutants, 39 weeks).
+# into parts, so that parts stay close to the limit; issue #544 raised the limit to 162. Counts
+# in the comments: cargo-mutants 27.1.0, 23 December 2026 (4,755 mutants, 39 weeks).
 
 [[slice]]
-# reading.rs 611: 5 parts of at most 123 mutants.
+# reading.rs 613: 5 parts of at most 123 mutants.
 name = "reading"
 files = ["reading.rs"]
 parts = 5
@@ -122,13 +125,13 @@ files = ["wide.rs", "present_value.rs", "present_value/*.rs"]
 parts = 5
 
 [[slice]]
-# 285 mutants (error.rs and diagnostics.rs): 2 parts of at most 143.
+# 293 mutants (error.rs 240, diagnostics.rs 53): 2 parts of at most 147.
 name = "errors and diagnostics"
 files = ["error.rs", "diagnostics.rs"]
 parts = 2
 
 [[slice]]
-# 270 mutants (codes.rs 211, number_format.rs 59): 2 parts of 135.
+# 276 mutants (codes.rs 217, number_format.rs 59): 2 parts of 138.
 name = "error codes and number formats"
 files = ["codes.rs", "number_format.rs"]
 parts = 2
@@ -155,7 +158,7 @@ files = ["loans.rs", "ratios/covenants.rs", "ratios/debt_service.rs", "rounding.
 parts = 3
 
 [[slice]]
-# 116 mutants.
+# 116 mutants (ratios/mod.rs 91, the other four files 25).
 name = "ratios"
 files = [
   "ratios/mod.rs",
@@ -166,14 +169,14 @@ files = [
 ]
 
 [[slice]]
-# At most 109 mutants a part (dcf/engine.rs 218).
+# 220 mutants: 2 parts of 110.
 name = "dcf engine"
 files = ["dcf/engine.rs"]
 parts = 2
 
 [[slice]]
-# 193 mutants (coc.rs 81, dcf/free_cash_flows.rs 54, dcf/bridge.rs 28, dcf/fcfe.rs 16,
-# dcf/fcff.rs 14): 2 parts of at most 97.
+# 206 mutants (coc.rs 81, dcf/free_cash_flows.rs 67, dcf/bridge.rs 28, dcf/fcfe.rs 16,
+# dcf/fcff.rs 14): 2 parts of 103.
 name = "cost of capital, free cash flows and DCF methods"
 files = ["coc.rs", "dcf.rs", "dcf/free_cash_flows.rs", "dcf/bridge.rs", "dcf/fcfe.rs", "dcf/fcff.rs"]
 parts = 2
@@ -184,28 +187,28 @@ name = "income statement"
 files = ["statements/income_statement.rs"]
 
 [[slice]]
-# 122 mutants (balance_sheet.rs 92, schema.rs 28, reclassified.rs 2).
+# 136 mutants (balance_sheet.rs 106, schema.rs 28, reclassified.rs 2).
 name = "balance sheet, reclassified form and schemas"
 files = ["statements/balance_sheet.rs", "statements/reclassified.rs", "schema.rs"]
 
 [[slice]]
-# 133 mutants (esma.rs and input.rs).
+# 147 mutants (input.rs 74, esma.rs 73).
 name = "statement input and ESMA view"
 files = ["statements/input.rs", "statements/esma.rs"]
 
 [[slice]]
-# 113 mutants (validate.rs and partial.rs).
+# 113 mutants (validate.rs 77, partial.rs 36).
 name = "statement validation and partial statements"
 files = ["statements/validate.rs", "statements/partial.rs"]
 
 [[slice]]
-# 178 mutants (mod.rs, checks.rs, changes.rs and method.rs): 2 parts of at most 89.
+# 180 mutants (mod.rs 57, checks.rs 53, changes.rs 51, method.rs 19): 2 parts of 90.
 name = "statements, checks and methods"
 files = ["statements/mod.rs", "statements/checks.rs", "statements/changes.rs", "method.rs"]
 parts = 2
 
 [[slice]]
-# 113 mutants (registry.rs 85, analysis/goal_seek.rs 20, analysis/pointer.rs 8).
+# 122 mutants (registry.rs 91, analysis/goal_seek.rs 23, analysis/pointer.rs 8).
 name = "registry, goal seek and analysis pointers"
 files = ["registry.rs", "analysis/goal_seek.rs", "analysis/pointer.rs"]
 
@@ -216,7 +219,7 @@ files = ["tv/*.rs", "dcf/terminal.rs"]
 parts = 2
 
 [[slice]]
-# 116 mutants (analysis/mod.rs 74, tornado.rs 16, scenarios.rs 15, sensitivity.rs 11).
+# 126 mutants (analysis/mod.rs 84, tornado.rs 16, scenarios.rs 15, sensitivity.rs 11).
 name = "analyses"
 files = [
   "analysis/mod.rs",

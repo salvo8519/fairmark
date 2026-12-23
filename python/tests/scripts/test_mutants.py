@@ -337,10 +337,11 @@ def test_headroom_reserves_time_for_slow_runners() -> None:
     b = mt.Budget(30, 3, 10, 45, 4, headroom_percent=50)
     assert b.per_shard == 56  # floor((45 - 3) x 60 x 100 / (30 x 150))
     committed = mt.load_budget("pr")
-    # floor((30 - 3) x 60 x 100 / (65 x 135)) = 18: 164 s of baseline and 18 mutants at 83 s,
-    # the slowest runner measured on #496 and #497, take 1658 s of the 1800 s of a shard.
-    assert (committed.headroom_percent, committed.per_shard) == (35, 18)
-    assert 164 + committed.per_shard * 83 <= 30 * 60 - 120
+    # Issue #544: floor((30 - 4) x 60 x 100 / (70 x 175)) = 12: 186 s of baseline and 12 mutants
+    # at 115 s, the slowest runner measured (shard 10 of the nightly run 51314900802), take
+    # 1566 s of the 1800 s of a shard.
+    assert (committed.headroom_percent, committed.per_shard) == (75, 12)
+    assert 186 + committed.per_shard * 115 <= 30 * 60 - 120
 
 
 @pytest.mark.parametrize("value", ["-1", "101", "true", '"35"'])
@@ -400,15 +401,15 @@ def test_plan_sizes_the_shards_and_refuses_more_than_the_budget(
         == 0
     )
     plan = json.loads(capsys.readouterr().out)
-    # floor((60 - 3) x 60 x 100 / (65 x 135)) = 38 mutants a shard with the budget of
-    # tests/mutants/budget.toml, so 100 mutants need 3 shards: shard j of part 1 of 3 is shard
-    # 3 j + 1 of 9.
-    assert (plan["mutants"], plan["shards"], plan["per_shard"]) == (100, 3, 38)
-    assert [m["shard"] for m in plan["matrix"]] == ["1/9", "4/9", "7/9"]
-    assert "shards=3" in out.read_text(encoding="utf-8")
-    assert (tmp_path / "s.txt").read_text(encoding="utf-8") == "0 1/9\n1 4/9\n2 7/9\n"
-    # 153 mutants need 5 shards of 38, one more than the 4 of the weekly budget.
-    listed.write_text("".join(name(i) + "\n" for i in range(153)), encoding="utf-8")
+    # floor((60 - 4) x 60 x 100 / (70 x 175)) = 27 mutants a shard with the budget of
+    # tests/mutants/budget.toml, so 100 mutants need 4 shards: shard j of part 1 of 3 is shard
+    # 3 j + 1 of 12.
+    assert (plan["mutants"], plan["shards"], plan["per_shard"]) == (100, 4, 27)
+    assert [m["shard"] for m in plan["matrix"]] == ["1/12", "4/12", "7/12", "10/12"]
+    assert "shards=4" in out.read_text(encoding="utf-8")
+    assert (tmp_path / "s.txt").read_text(encoding="utf-8") == "0 1/12\n1 4/12\n2 7/12\n3 10/12\n"
+    # 163 mutants need 7 shards of 27, one more than the 6 of the weekly budget.
+    listed.write_text("".join(name(i) + "\n" for i in range(163)), encoding="utf-8")
     assert mt.main(["plan", "--kind", "weekly", "--list", str(listed)]) == 1
     assert "Split this slice" in capsys.readouterr().err
     empty = tmp_path / "none.txt"
@@ -418,9 +419,9 @@ def test_plan_sizes_the_shards_and_refuses_more_than_the_budget(
 
 
 # ADR 0021 D3 and its amendment of 2026-12-21: the advisory run of a pull request takes 30-minute
-# shards up to 6, then 60-minute shards up to 6 (228 mutants); above that it tests the first 6
+# shards up to 6, then 60-minute shards up to 6 (162 mutants); above that it tests the first 6
 # of the 60-minute shards and leaves the rest to the nightly run, never silently. Budget of
-# tests/mutants/budget.toml: 18 mutants a 30-minute shard, 38 a 60-minute shard.
+# tests/mutants/budget.toml (issue #544): 12 mutants a 30-minute shard, 27 a 60-minute shard.
 
 
 @pytest.mark.parametrize(
@@ -428,10 +429,10 @@ def test_plan_sizes_the_shards_and_refuses_more_than_the_budget(
     [
         (0, 0, 30),
         (1, 1, 30),
-        (108, 6, 30),  # 6 shards of 18: the last count of 30-minute shards
-        (109, 3, 60),  # 7 shards of 18 would exceed 6: 3 shards of 38
-        (179, 5, 60),  # pull request #497
-        (228, 6, 60),  # 6 shards of 38: the capacity of the advisory run
+        (72, 6, 30),  # 6 shards of 12: the last count of 30-minute shards
+        (73, 3, 60),  # 7 shards of 12 would exceed 6: 3 shards of 27
+        (135, 5, 60),  # 5 shards of 27
+        (162, 6, 60),  # 6 shards of 27: the capacity of the advisory run
     ],
 )
 def test_pr_plan_scales_to_long_shards_before_it_fails(
@@ -450,7 +451,7 @@ def test_pr_plan_scales_to_long_shards_before_it_fails(
     plan = json.loads(capsys.readouterr().out)
     assert (plan["mutants"], plan["shards"], plan["run_minutes"]) == (mutants, shards, run_minutes)
     assert plan["timeout_minutes"] == run_minutes + 10
-    assert plan["per_shard"] == (18 if run_minutes == 30 else 38)
+    assert plan["per_shard"] == (12 if run_minutes == 30 else 27)
     written = out.read_text(encoding="utf-8")
     assert f"run_minutes={run_minutes}\n" in written
     assert f"timeout_minutes={run_minutes + 10}\n" in written
@@ -459,8 +460,8 @@ def test_pr_plan_scales_to_long_shards_before_it_fails(
 def test_pr_plan_above_the_capacity_tests_a_part_and_says_so(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Pull request #496 (232 mutants): 7 round-robin shards of at most 38 would be needed; the
-    advisory run takes the first 6 (199 mutants) and leaves 33 to the nightly run."""
+    """Pull request #496 (232 mutants): 9 round-robin shards of at most 27 would be needed; the
+    advisory run takes the first 6 (156 mutants) and leaves 76 to the nightly run."""
     listed = tmp_path / "all.txt"
     listed.write_text("".join(name(i) + "\n" for i in range(232)), encoding="utf-8")
     out = tmp_path / "out"
@@ -472,30 +473,30 @@ def test_pr_plan_above_the_capacity_tests_a_part_and_says_so(
         232,
         6,
         60,
-        38,
+        27,
     )
-    assert (plan["tested"], plan["untested"]) == (199, 33)
-    assert [m["shard"] for m in plan["matrix"]] == [f"{j}/7" for j in range(6)]
-    assert "untested=33\n" in out.read_text(encoding="utf-8")
+    assert (plan["tested"], plan["untested"]) == (156, 76)
+    assert [m["shard"] for m in plan["matrix"]] == [f"{j}/9" for j in range(6)]
+    assert "untested=76\n" in out.read_text(encoding="utf-8")
     assert (
-        "Partial run: 232 mutants need 7 shards of 38 (60 minutes each), more than the 6 of the "
-        "pr budget; this run tests 199 in 6 shards, and the 33 others are left to the nightly run "
+        "Partial run: 232 mutants need 9 shards of 27 (60 minutes each), more than the 6 of the "
+        "pr budget; this run tests 156 in 6 shards, and the 76 others are left to the nightly run "
         "on main."
     ) in captured.err
-    # A shard of the partial run holds at most 38 mutants (round-robin over 7).
-    sizes = [232 // 7 + (1 if j < 232 % 7 else 0) for j in range(6)]
-    assert max(sizes) <= 38 and sum(sizes) == 199
+    # A shard of the partial run holds at most 27 mutants (round-robin over 9).
+    sizes = [232 // 9 + (1 if j < 232 % 9 else 0) for j in range(6)]
+    assert max(sizes) <= 27 and sum(sizes) == 156
 
 
 def test_nightly_plan_above_its_capacity_asks_to_split(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     listed = tmp_path / "all.txt"
-    listed.write_text("".join(name(i) + "\n" for i in range(609)), encoding="utf-8")
+    listed.write_text("".join(name(i) + "\n" for i in range(433)), encoding="utf-8")
     assert mt.main(["plan", "--kind", "nightly", "--list", str(listed)]) == 1
     err = capsys.readouterr().err
-    assert "609 mutants need 17 shards of 38 mutants (60 minutes each)" in err
-    assert "more than the 16 of the nightly budget (608 mutants, tests/mutants/budget.toml)" in err
+    assert "433 mutants need 17 shards of 27 mutants (60 minutes each)" in err
+    assert "more than the 16 of the nightly budget (432 mutants, tests/mutants/budget.toml)" in err
     assert "first commit after the covered range" in err
 
 
@@ -549,11 +550,11 @@ def test_long_run_minutes_is_for_pull_requests_and_longer_than_the_run(tmp_path:
 def test_committed_budgets_of_pull_requests_and_nightly_runs() -> None:
     pr = mt.load_budget("pr")
     assert (pr.run_minutes, pr.long_run_minutes, pr.max_shards, pr.partial) == (30, 60, 6, True)
-    assert mt.shard_plan(228, pr) is not None and mt.shard_plan(229, pr) is None
+    assert mt.shard_plan(162, pr) is not None and mt.shard_plan(163, pr) is None
     nightly = mt.load_budget("nightly")
     assert (nightly.run_minutes, nightly.long_run_minutes, nightly.max_shards) == (30, 60, 16)
     assert nightly.partial is False
-    assert mt.shard_plan(608, nightly) is not None and mt.shard_plan(609, nightly) is None
+    assert mt.shard_plan(432, nightly) is not None and mt.shard_plan(433, nightly) is None
 
 
 def test_partial_is_for_pull_requests_only(tmp_path: Path) -> None:
@@ -677,7 +678,7 @@ def test_summary_writes_the_result_of_a_nightly_run(tmp_path: Path) -> None:
     assert (data["slice_label"], data["files"], data["unexplained"]) == ("nightly", [RATES], [])
 
 
-@pytest.mark.parametrize(("mutants", "shards"), [(18, 1), (288, 16), (289, 8), (608, 16)])
+@pytest.mark.parametrize(("mutants", "shards"), [(12, 1), (192, 16), (193, 8), (432, 16)])
 def test_nightly_plan_keeps_the_full_scaling(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], mutants: int, shards: int
 ) -> None:
@@ -685,7 +686,7 @@ def test_nightly_plan_keeps_the_full_scaling(
     listed.write_text("".join(name(i) + "\n" for i in range(mutants)), encoding="utf-8")
     assert mt.main(["plan", "--kind", "nightly", "--list", str(listed)]) == 0
     assert json.loads(capsys.readouterr().out)["shards"] == shards
-    listed.write_text("".join(name(i) + "\n" for i in range(609)), encoding="utf-8")
+    listed.write_text("".join(name(i) + "\n" for i in range(433)), encoding="utf-8")
     assert mt.main(["plan", "--kind", "nightly", "--list", str(listed)]) == 1
     assert "first commit after the covered range" in capsys.readouterr().err
 
@@ -1083,11 +1084,46 @@ def test_a_shard_killed_after_its_budget_is_a_timeout(
     expected.write_text(name(1) + "\n", encoding="utf-8")
     out = tmp_path / "out"
     args = ["coverage", str(expected), str(out), "--run-minutes", "45", "--exit-status", "137"]
-    assert mt.main(args) == 1
+    assert mt.main([*args, "--elapsed-ms", str(47 * 60_000 + 5)]) == 1
     text = capsys.readouterr().out
-    assert "timeout: the time budget of 45 minutes was reached and cargo-mutants did not" in text
-    assert "within 2 minutes of it (killed)" in text
+    assert (
+        "timeout: the time budget of 45 minutes was reached and cargo-mutants ended by SIGKILL "
+        "(exit status 137) after 2820 s: it did not stop within 2 minutes of the budget"
+    ) in text
     assert mt.stop_reason(1, 45).startswith("tool failure")
+
+
+def test_status_137_reports_only_the_observed_time() -> None:
+    """Issue #544: in the nightly run 51314900802 shard 10 ended with status 137 0.03 s after its
+    30-minute budget, and the reason said that cargo-mutants did not stop within 2 minutes.
+    Status 137 says only that SIGKILL ended it; the reason states the measured time."""
+    assert mt.stop_reason(137, 30, 30 * 60_000 + 30) == (
+        "timeout: the time budget of 30 minutes was reached and cargo-mutants ended by SIGKILL "
+        "(exit status 137) after 1800 s"
+    )
+    # 1 ms short of the 2 minutes of --kill-after: no claim that it did not stop.
+    assert "did not stop" not in mt.stop_reason(137, 30, 32 * 60_000 - 1)
+    assert mt.stop_reason(137, 30, 32 * 60_000).endswith(
+        "after 1920 s: it did not stop within 2 minutes of the budget"
+    )
+    assert mt.stop_reason(137, 30, 30 * 60_000 - 1) == (
+        "killed: cargo-mutants ended by SIGKILL (exit status 137) after 1799 s, before the time "
+        "budget of 30 minutes"
+    )
+    assert mt.stop_reason(137, 30) == (
+        "killed: cargo-mutants ended by SIGKILL (exit status 137); the elapsed time was not "
+        "measured, so whether the time budget of 30 minutes was reached is unknown"
+    )
+    assert "within" not in mt.stop_reason(137, 30)
+
+
+def test_the_shard_step_passes_its_elapsed_time_to_coverage() -> None:
+    """Issue #544: the shard job measures the command it stops and gives the time to the
+    coverage step, which otherwise could not say whether the budget was reached."""
+    text = (ROOT / ".github/workflows/mutants-run.yml").read_text(encoding="utf-8")
+    assert 'echo "elapsed_ms=$(( $(date +%s%3N) - start ))" >> "$GITHUB_OUTPUT"' in text
+    assert "ELAPSED_MS: ${{ steps.run.outputs.elapsed_ms }}" in text
+    assert '--elapsed-ms "$ELAPSED_MS"' in text
 
 
 def test_jobs_are_read_from_every_page(tmp_path: Path) -> None:
