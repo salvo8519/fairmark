@@ -1,6 +1,6 @@
 ---
 source: guides/cli.md
-source_hash: 5367b05917e4
+source_hash: 7d594d9b117d
 ---
 # Riga di comando
 
@@ -71,6 +71,41 @@ letto nel formato standard. I decimali del valore salvato sono confrontati nel l
 [testo canonico](../concepts/audit-trail.md#un-solo-testo-per-un-decimale): un risultato
 salvato con zeri finali, come li scriveva 0.1.0-alpha.1, risulta verificato quando i suoi
 numeri sono gli stessi; un'etichetta o un id è confrontato come è salvato.
+
+### Verificare un risultato salvato
+
+`fairmark verify` stampa un report JSON, su stdout quando il risultato è verificato (uscita `0`)
+e su stderr quando non lo è (uscita `1`). Il report confronta e spiega; non calcola da sé alcun
+valore finanziario (SPEC-0008 R31):
+
+| Campo | Contenuto |
+| --- | --- |
+| `verified` | `true` quando `same_input_hash` e `same_value` sono entrambi veri |
+| `same_input_hash`, `same_value` | Se `meta.input_hash` e `value` sono uguali a quelli di una nuova esecuzione (decimali nel testo canonico) |
+| `engine_version` | La versione del motore che ha eseguito la nuova esecuzione |
+| `stored`, `current` | `{engine_version, method_version, envelope_version}` del risultato salvato e della nuova esecuzione; `null` dove il risultato salvato non lo registra |
+| `method_version_differs`, `envelope_version_differs` | Se il risultato salvato è stato prodotto con un'altra versione del metodo o dell'envelope |
+| `value_differences` | `{leaves_compared, leaves_equal, different, only_stored, only_current}`: le foglie di `value` presenti da entrambe le parti, quante sono uguali, e i JSON pointer delle foglie che differiscono, che ha solo il risultato salvato o solo la nuova esecuzione; ogni lista contiene al massimo 50 pointer (`lists_truncated` dice quando ce ne sono di più) |
+| `explanation` | Perché il risultato è verificato o no, in parole semplici, con le versioni e i primi pointer che differiscono |
+| `how_to_verify` | Che cosa fare, oppure `null` quando il risultato è verificato con le stesse versioni del metodo e dell'envelope |
+
+Quando la versione del metodo o dell'envelope è diversa, `how_to_verify` indica il rilascio che
+ha prodotto il risultato, letto da `meta.engine_version` del risultato salvato, e come
+installarlo: `cargo install fairmark-cli --version <versione> --locked` per questa riga di
+comando, oppure `pip install fairmark==<versione>` per l'SDK Python (la versione nella grafia di
+Python, per esempio `0.1.0a2` per `0.1.0-alpha.2`), poi eseguire il metodo sullo stesso input con
+quel rilascio. Un risultato salvato senza `meta.engine_version` non può indicare il suo rilascio:
+il report dice che servirebbe quel campo e propone di conservare il `meta` completo che
+`fairmark run` scrive con ogni risultato salvato. Con le stesse versioni, una differenza significa
+che l'input indicato non è quello del risultato salvato, oppure che il risultato salvato è stato
+modificato dopo essere stato prodotto: `how_to_verify` chiede di controllare il file indicato con
+`--input`.
+
+Per esempio, un risultato di `analysis.sensitivity` versione 3 con una cella in errore,
+verificato con un motore che esegue la versione 4, riporta `method_version_differs` `true`, le
+versioni salvata e attuale, le foglie dell'errore registrato che differiscono
+(`/cells/0/4/error/message` in `different`, `/cells/0/4/error/pointer` in `only_current`), e i
+comandi che installano il rilascio che lo ha prodotto.
 
 Esempio di input:
 

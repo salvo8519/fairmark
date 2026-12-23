@@ -99,7 +99,7 @@ A1 to A3 fail by design until A6 to A9; ticked when their own done condition hol
   roadmap task #200 gains `spec: "0008"` (proposed with `/roadmap-update`)
 - [x] A12 `/translate` for the Italian edition; `uv run just docs`
 
-- [ ] A14 `fairmark verify` explains a mismatch (clarification of 2026-12-23): CLI tests first,
+- [x] A14 `fairmark verify` explains a mismatch (clarification of 2026-12-23): CLI tests first,
   then the report and `docs/en/guides/cli.md` with its Italian edition [R31; AC34]
 
 ### Verification

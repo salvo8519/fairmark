@@ -66,6 +66,40 @@ standard format. The decimals of the saved value are compared in their
 trailing zeros, as 0.1.0-alpha.1 wrote them, verifies when its numbers are the same; a label
 or an id is compared as it is saved.
 
+### Verifying a saved result
+
+`fairmark verify` prints one JSON report, on stdout when the result verifies (exit `0`) and on
+stderr when it does not (exit `1`). The report compares and explains; it computes no financial
+value itself (SPEC-0008 R31):
+
+| Field | Content |
+| --- | --- |
+| `verified` | `true` when `same_input_hash` and `same_value` are both true |
+| `same_input_hash`, `same_value` | Whether `meta.input_hash` and `value` equal those of a new run (decimals in canonical text) |
+| `engine_version` | The engine version that ran the new run |
+| `stored`, `current` | `{engine_version, method_version, envelope_version}` of the saved result and of the new run; `null` where the saved result records none |
+| `method_version_differs`, `envelope_version_differs` | Whether the saved result was produced with another method version or envelope version |
+| `value_differences` | `{leaves_compared, leaves_equal, different, only_stored, only_current}`: the leaves of `value` present on both sides, how many of them are equal, and the JSON pointers of the leaves that differ, that only the saved result has or that only the new run has; each list holds at most 50 pointers (`lists_truncated` says when more exist) |
+| `explanation` | Why the result verifies or not, in plain words, with the versions and the first pointers that differ |
+| `how_to_verify` | What to do next, or `null` when the result verifies with the same method and envelope versions |
+
+When the method or envelope version differs, `how_to_verify` names the release that produced the
+result, read from `meta.engine_version` of the saved result, and how to install it:
+`cargo install fairmark-cli --version <version> --locked` for this command line, or
+`pip install fairmark==<version>` for the Python SDK (the version in Python's spelling, for
+example `0.1.0a2` for `0.1.0-alpha.2`), then run the method on the same input with that release.
+A saved result without `meta.engine_version` cannot name its release: the report says that this
+field would be needed, and proposes to keep the full `meta` that `fairmark run` writes with every
+result saved. With the same versions, a mismatch means that the input given is not the one of the
+saved result, or that the saved result was edited after it was produced: `how_to_verify` asks to
+check the file given with `--input`.
+
+For example, a result of `analysis.sensitivity` version 3 with a failed cell, verified with an
+engine that runs version 4, reports `method_version_differs` `true`, the stored and current
+versions, the leaves of the recorded error that differ (`/cells/0/4/error/message` in
+`different`, `/cells/0/4/error/pointer` in `only_current`), and the commands that install the
+release that produced it.
+
 Example input:
 
 ```json
