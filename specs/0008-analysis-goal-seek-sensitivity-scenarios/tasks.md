@@ -80,7 +80,7 @@ A1 to A3 fail by design until A6 to A9; ticked when their own done condition hol
   R26]
 - [x] A6 `Inner::evaluate`, `evaluate_reported`, `check_input` take `&Written`; `with_values`
   returns it; goal seek builds its pairs per point [R14, R24]
-- [ ] A7 Sensitivity, scenarios and tornado pass their pairs; `CompactErrorReport` gains
+- [x] A7 Sensitivity, scenarios and tornado pass their pairs; `CompactErrorReport` gains
   `pointer`, `pointers`, `reason` with doc comments [R16, R19, R21, R27]
 - [ ] A8 `Warning::nested`, `NotComputed::nested`, `Check::nested` take the locating function;
   goal seek solved warnings at `/bracket`; clause on warnings and on the FM-W001 fix of #516

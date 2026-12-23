@@ -81,8 +81,11 @@ pub struct ScenarioOutput {
 pub struct ScenarioResult {
     /// The scenario name.
     pub name: String,
-    /// The outputs as `{"value": [...]}`, or `{"error": {"code", "message"}}` when the inner
-    /// method refused the scenario or its deltas overflow.
+    /// The outputs as `{"value": [...]}`, or `{"error": {"code", "message", "pointer",
+    /// "pointers", "reason"}}` when the inner method refused the scenario or its deltas
+    /// overflow; the pointers name the override that gave the value refused
+    /// (`/scenarios/k/overrides/m/value`), any other field under `/base_input`, and are `null`
+    /// and empty for deltas beyond the decimal range.
     #[serde(flatten)]
     pub result: Outcome<Vec<ScenarioOutput>>,
 }
@@ -277,8 +280,9 @@ pub fn scenarios(input: &ScenariosInput) -> Result<(ScenariosOutput, Explain)> {
     ex.convention("inputs a scenario does not change keep their base value");
     ex.convention("relative delta is null when the base output is zero");
     ex.convention(
-        "a scenario the inner method refuses, or whose deltas overflow, holds its error code and \
-        message and the others go on; a defect in Fairmark (FM-E012) aborts the request",
+        "a scenario the inner method refuses, or whose deltas overflow, holds its error (code, \
+        message, reason, and the pointer of the override that caused it) and the others go on; \
+        a defect in Fairmark (FM-E012) aborts the request",
     );
     ex.convention("the overrides are written into the inner input as decimal strings");
     ex.convention(format!(

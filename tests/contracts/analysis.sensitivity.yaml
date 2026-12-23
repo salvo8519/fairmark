@@ -22,5 +22,5 @@ conventions:
   - inner method tvm.npv version 4
   - each cell reports /npv
   - row-major
-  - holds its error code and message and the table goes on
+  - holds its error (code, message, reason, and the pointer of the axis value that caused it) and the table goes on
   - the variables are written into the inner input as decimal strings

@@ -64,7 +64,9 @@ pub struct SensitivityOutput {
     pub columns: Option<Axis>,
     /// `cells[i][j]`: the output with the row variable at `rows.values[i]` and the column
     /// variable at `columns.values[j]` (one column in a one-way table), as `{"value": ...}`, or
-    /// `{"error": {"code", "message"}}` when the inner method refused that combination.
+    /// `{"error": {"code", "message", "pointer", "pointers", "reason"}}` when the inner method
+    /// refused that combination; the pointers name the axis value that gave the value refused
+    /// (`/rows/values/i`, `/columns/values/j`), any other field under `/base_input`.
     pub cells: Vec<Vec<Outcome<Decimal>>>,
     /// Number of cells holding an error.
     pub failed_cells: u64,
@@ -201,8 +203,9 @@ pub fn sensitivity(input: &SensitivityInput) -> Result<(SensitivityOutput, Expla
         order given",
     );
     ex.convention(
-        "a cell the inner method refuses holds its error code and message and the table goes \
-        on; a defect in Fairmark (FM-E012) aborts the request",
+        "a cell the inner method refuses holds its error (code, message, reason, and the pointer \
+        of the axis value that caused it) and the table goes on; a defect in Fairmark (FM-E012) \
+        aborts the request",
     );
     ex.convention("the variables are written into the inner input as decimal strings");
     ex.convention(format!(

@@ -488,13 +488,15 @@ pub enum Outcome<T: Serialize> {
     },
     /// The inner method returned this error; the rest of the request went on.
     Error {
-        /// Code and message of the inner method's error.
+        /// Code, message, pointers and reason of the inner method's error, its pointers from
+        /// the root of the analysis input (SPEC-0008 R24, R27).
         error: CompactErrorReport,
     },
 }
 
 /// R16: an error of the inner method is recorded and the request goes on, except `FM-E012`
-/// (a defect in Fairmark), which aborts the request.
+/// (a defect in Fairmark), which aborts the request. The error recorded is the top-level entry
+/// of its report (R27), already located and scoped by the evaluation (R24 to R26).
 pub(crate) fn recorded<T: Serialize>(result: Result<T>) -> Result<Outcome<T>> {
     match result {
         Ok(value) => Ok(Outcome::Value { value }),

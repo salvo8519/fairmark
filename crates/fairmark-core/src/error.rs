@@ -1729,12 +1729,24 @@ impl FairmarkError {
         }
     }
 
-    /// The code and the message only: the error recorded in a cell of an analysis table,
-    /// whose shape is part of the output of the analysis methods.
+    /// The top-level entry of the report, without `expected`, `fix` and `missing_any_of`: the
+    /// error recorded in a cell of an analysis table or in a scenario, whose shape is part of
+    /// the output of the analysis methods (SPEC-0008 R27).
     pub fn to_compact_report(&self) -> CompactErrorReport {
+        let ErrorEntry {
+            code,
+            message,
+            pointer,
+            pointers,
+            reason,
+            ..
+        } = self.to_report().first;
         CompactErrorReport {
-            code: self.code(),
-            message: self.to_string(),
+            code,
+            message,
+            pointer,
+            pointers,
+            reason,
         }
     }
 }
@@ -1861,6 +1873,17 @@ pub struct CompactErrorReport {
     pub code: &'static str,
     /// What is wrong and, where known, how to fix it.
     pub message: String,
+    /// JSON pointer (RFC 6901) of the field to correct, from the root of the analysis input:
+    /// the axis value or the override that gave the value refused, otherwise a field under
+    /// `/base_input` (SPEC-0008 R24). `null` when the error names no field, for example deltas
+    /// beyond the decimal range.
+    pub pointer: Option<String>,
+    /// JSON pointers of every field of a relation, located as `pointer` (for a growth not
+    /// below the rate: the growth, then the rate); empty when the error concerns one field.
+    pub pointers: Vec<String>,
+    /// The sub-kind of the error, which tells apart the conditions that share a code; `null`
+    /// when the code has one meaning only.
+    pub reason: Option<Reason>,
 }
 
 /// A refusal raised by one of the engine's own readers as a `serde` custom error. `serde`
