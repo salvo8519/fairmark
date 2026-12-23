@@ -2197,6 +2197,33 @@ mod tests {
         assert_eq!(scoped.code(), "FM-E001");
     }
 
+    /// Mutation run of #532: the details of a growth not below the rate, as `origin/main`
+    /// reports them (its CLI on `tv.gordon` with growth 0.10 above a rate of 0.09) and as the
+    /// catalogue declares the reasons of `FM-E004` (`range`): `expected` in words, with no
+    /// pointer, the same text that an analysis writes for the condition of a terminal value.
+    #[test]
+    fn a_growth_not_below_the_rate_has_its_reason_and_expected() {
+        let e = FairmarkError::GrowthNotBelowRate {
+            growth: rust_decimal::Decimal::ONE,
+            rate: rust_decimal::Decimal::ZERO,
+        };
+        let d = e.details();
+        assert_eq!(d.reason, Some(Reason::Range));
+        assert_eq!(d.expected, ["a growth lower than the discount rate"]);
+        let terminal = FairmarkError::GrowthNotBelowTerminalRate {
+            growth: rust_decimal::Decimal::ONE,
+            rate: rust_decimal::Decimal::ZERO,
+            growth_field: "/terminal/tv.gordon/growth".to_owned(),
+            rate_field: "/wacc".to_owned(),
+            converted_with: None,
+        };
+        assert_eq!(terminal.details().expected, ["a growth lower than `/wacc`"]);
+        assert_eq!(
+            terminal.with_expected_in_words().details().expected,
+            d.expected
+        );
+    }
+
     /// SPEC-0008 R25: entries that become equal are merged, the rest kept in canonical order;
     /// one entry left is that error alone.
     #[test]
