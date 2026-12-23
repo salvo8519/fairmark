@@ -30,7 +30,7 @@ dependencies = []
 
 [project.optional-dependencies]
 # User-facing extra: pip install "fairmark[mcp]"
-mcp = ["mcp>=2.3,<2.4"]
+mcp = ["mcp>=2.3,<2.5"]
 langchain = ["langchain-core>=0.3"]
 
 # Development-only dependencies (PEP 735). Installed by `uv sync`, never shipped to users.
