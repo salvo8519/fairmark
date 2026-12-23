@@ -68,7 +68,7 @@ A1 to A3 fail by design until A6 to A9; ticked when their own done condition hol
   `analysis.scenarios/scenario-error-pointers.yaml`,
   `analysis.goal_seek/solved-warning-at-variable.yaml`, each with its source line (the rules of
   R24 to R28 and the direct run of the inner method) (`test-engineer`) [AC22 to AC25, AC30]
-- [ ] A2 [P] Unit tests for AC26, AC27, AC28 in `analysis/sensitivity.rs`, `analysis/mod.rs`
+- [x] A2 [P] Unit tests for AC26, AC27, AC28 in `analysis/sensitivity.rs`, `analysis/mod.rs`
   [R9, R24, R26]
 - [ ] A3 [P] Property tests `crates/fairmark-core/tests/analysis_pointers.rs` [AC29, AC31]
 

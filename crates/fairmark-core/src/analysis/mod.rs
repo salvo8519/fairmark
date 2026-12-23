@@ -536,6 +536,45 @@ mod tests {
         }
     }
 
+    /// The error report of `id` on `request`, as JSON.
+    fn report(id: &str, request: &Value) -> Value {
+        let error = crate::run(id, &request.to_string()).unwrap_err();
+        serde_json::to_value(error.to_report()).unwrap()
+    }
+
+    /// AC22, AC28 (R24, R26): goal seek on `tvm.npv` whose low bracket end is refused. The
+    /// error points at `/bracket/0`; its message is the message of a direct run of the method
+    /// on the input evaluated, after the clause that names that input; the fix likewise.
+    #[test]
+    fn a_refused_bracket_end_is_located_and_scoped() {
+        use serde_json::json;
+        let base = json!({"rate": "0.1", "cash_flows": ["-100", "60", "60"]});
+        let mut request = json!({"method": "tvm.npv", "base_input": base,
+            "variable_pointer": "/rate", "output_pointer": "/npv", "target": "0",
+            "bracket": ["-2", "0.5"]});
+        let got = report("analysis.goal_seek", &request);
+        let mut evaluated = base.clone();
+        evaluated["rate"] = json!("-2");
+        let direct = report("tvm.npv", &evaluated);
+        assert_eq!(got["code"], direct["code"]);
+        assert_eq!(got["reason"], direct["reason"]);
+        assert_eq!(got["expected"], direct["expected"]);
+        assert_eq!(got["pointer"], "/bracket/0");
+        let clause = "tvm.npv on base_input with /rate = -2: ";
+        assert_eq!(
+            got["message"],
+            format!("{clause}{}", direct["message"].as_str().unwrap())
+        );
+        assert_eq!(
+            got["fix"],
+            format!("{clause}{}", direct["fix"].as_str().unwrap())
+        );
+        assert!(!got.to_string().contains("/base_input/rate"), "{got}");
+        // A bracket the method accepts is solved, as before.
+        request["bracket"] = json!(["0.01", "0.5"]);
+        crate::run("analysis.goal_seek", &request.to_string()).unwrap();
+    }
+
     /// The validate-only path of every method computes nothing, valid input or not.
     #[test]
     fn validation_alone_computes_nothing() {

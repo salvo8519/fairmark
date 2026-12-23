@@ -363,6 +363,67 @@ mod tests {
         );
     }
 
+    /// AC26 (R24): a field the cell did not write stays under `/base_input`. A row value of
+    /// `wacc` 0.01, below the growth 0.02 of the base input, is refused at the growth, which the
+    /// table did not write, and names the row value as the other side of the relation.
+    #[test]
+    fn a_field_the_cell_did_not_write_stays_under_base_input() {
+        let t = json!({
+            "method": "dcf.fcff", "base_input": dcf(), "output_pointer": "/enterprise_value",
+            "rows": {"variable_pointer": "/wacc", "values": ["0.07", "0.01", "0.09"]}
+        });
+        let out = run("analysis.sensitivity", &t).unwrap()["value"].clone();
+        let error = &out["cells"][1][0]["error"];
+        assert_eq!(error["code"], "FM-E004");
+        assert_eq!(error["pointer"], "/base_input/terminal/tv.gordon/growth");
+        assert_eq!(
+            error["pointers"],
+            json!(["/base_input/terminal/tv.gordon/growth", "/rows/values/1"])
+        );
+        assert_eq!(error["reason"], "range");
+        assert_eq!(out["failed_cells"], json!(1));
+    }
+
+    /// AC27 (R9, R24): the base case writes nothing, so its error names only fields of
+    /// `base_input`, never an axis value, and its message names the input it refers to.
+    #[test]
+    fn the_base_case_writes_nothing() {
+        let mut t = table();
+        t["base_input"]["terminal"]["tv.gordon"]["growth"] = json!("0.2");
+        let report = run("analysis.sensitivity", &t).unwrap_err().to_report();
+        let report = serde_json::to_value(report).unwrap();
+        assert_eq!(report["code"], "FM-E004");
+        assert_eq!(report["pointer"], "/base_input/terminal/tv.gordon/growth");
+        let pointers = report["pointers"].as_array().unwrap();
+        assert!(pointers.contains(&json!("/base_input/wacc")), "{report}");
+        let all = report.to_string();
+        assert!(
+            !all.contains("/rows/values") && !all.contains("/columns/values"),
+            "{report}"
+        );
+        assert!(
+            report["message"]
+                .as_str()
+                .unwrap()
+                .starts_with("dcf.fcff on base_input: "),
+            "{report}"
+        );
+    }
+
+    /// AC28 (R26): the message of a failed cell names the input of that cell, its values in
+    /// the order of the pairs (rows before columns), each in canonical decimal text.
+    #[test]
+    fn a_cell_message_names_the_values_of_its_cell() {
+        let out = run("analysis.sensitivity", &table()).unwrap()["value"].clone();
+        let message = out["cells"][0][1]["error"]["message"].as_str().unwrap();
+        assert!(
+            message.starts_with(
+                "dcf.fcff on base_input with /wacc = 0.07, /terminal/tv.gordon/growth = 0.08: "
+            ),
+            "{message}"
+        );
+    }
+
     /// AC14: reruns are byte-identical; key order in base_input changes neither value nor hash.
     #[test]
     fn deterministic_and_independent_of_key_order() {
