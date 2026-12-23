@@ -155,6 +155,18 @@ A method may be available only when all of the following hold:
   `release/v<version>`, the branch prefix on which the Windows and macOS jobs run
   (`RELEASE_BRANCH_PREFIX` of `scripts/release.py`; a test checks that the workflow and the job
   conditions agree);
+- the counted Python test jobs ran the full adapter matrix: every golden case and every corpus
+  input of `python/tests/test_adapter_consistency.py` through each MCP transport. The Python test
+  steps (`.github/actions/python-tests`) set `FAIRMARK_FULL_ADAPTER_MATRIX=1` in every run but an
+  ordinary pull request, so pushes to `main`, runs by hand, Prepare release and release pull
+  requests take it. An ordinary pull request, to keep the gate under 10 minutes, sends every
+  input through stdio and, through each HTTP entry, every golden case (so every error code
+  expected by a golden case crosses each entry) and, for every method, one malformed input and
+  one fixed text of the corpus, chosen with a fixed seed printed in the test output (maintainer
+  decision of 2026-12-23; ADR 0022, clarification of the same date). The error codes no golden
+  case expects (FM-E005, FM-E006, FM-E007, FM-E012, FM-E016, FM-E028, FM-E029) do not cross the
+  MCP transports in that module: their own tests cover them. The check reads the line of the
+  action and fails when it changes or when a counted run is a pull request;
 - mutation testing since the last tag is clean (ADR 0021 and its amendment of 2026-12-21).
   Mutation testing of a pull request is advisory; the release gate is blocking:
   - every nightly run of `main` since the last tag succeeded, or a later clean run covers it (a

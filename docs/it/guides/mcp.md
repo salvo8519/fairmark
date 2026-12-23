@@ -1,6 +1,6 @@
 ---
 source: guides/mcp.md
-source_hash: 2c4d549874df
+source_hash: 5eb961295d58
 ---
 # Server MCP
 
@@ -122,19 +122,36 @@ finanziari.
   trovati (`errors`), così il modello può correggere la chiamata in un solo passaggio (vedi
   [il report di errore](../reference/errors.md#il-report-di-errore)).
 - Decimali dichiarati come stringhe in ogni schema dei tool (vedi
-  [function calling](function-calling.md#gli-schemi-visti-dal-modello)). Un client che invia
-  un numero JSON con più di 17 cifre significative perde cifre nella libreria MCP, che lo legge
-  come numero in virgola mobile binaria prima che Fairmark lo veda. Il server passa al motore il
-  puntatore di ogni argomento arrivato in virgola mobile, e il motore lo segnala con l'avvertenza
-  `FM-W017` in `diagnostics.warnings`, a quel puntatore, riportato nelle convenzioni come
-  ``warning FM-W017: `/rate` arrived as a binary floating-point number (…)``; il server non
-  modifica mai il risultato. L'SDK, il function calling e LangChain segnalano i float allo
-  stesso modo.
-- Argomenti letti dal lettore JSON della libreria MCP, non dal motore: il server li riceve già
-  interpretati, quindi alcuni input arrivano a Fairmark modificati. Una chiave scritta due volte
-  viene eseguita con il suo ultimo valore, senza errore. `NaN`, `Infinity` e `1e400` sono
-  rifiutati con `FM-E001` al pointer dell'argomento; la CLI rifiuta `NaN` e `Infinity` come
-  testo che non è JSON, senza pointer, e il suo report per `1e400` in un campo intero cita il
-  numero come scritto. `-0` è letto come `0`. Un numero frazionario è un float binario e dà
-  `FM-W017`, come sopra. Ogni altro input dà lo stesso risultato o lo stesso report di errore
-  della CLI e dell'SDK.
+  [function calling](function-calling.md#gli-schemi-visti-dal-modello)). Il motore accetta anche
+  numeri JSON, e li legge in modo esatto.
+- Argomenti letti dal motore così come il client li ha inviati (ADR 0022): il server prende dalla
+  richiesta il testo di `params.arguments` e lo passa al motore invariato, su stdio e su entrambi
+  gli ingressi di Streamable HTTP. Lo stesso testo degli argomenti dà lo stesso risultato o lo
+  stesso report di errore della CLI. Una chiave scritta due volte è rifiutata con `FM-E001`
+  `duplicate`; `NaN` e `Infinity` sono rifiutati come testo che non è JSON, senza pointer, come
+  dalla CLI; ogni numero è letto in modo esatto, e uno con più cifre di quante un decimale ne
+  contenga è arrotondato e segnalato con `FM-W001`. `FM-W017` non compare mai in un risultato
+  MCP. Un membro `params`, `name` o `arguments` scritto due volte nella richiesta stessa è
+  rifiutato con `FM-E001` `duplicate`, pointer `null` (la richiesta non è l'input). Se
+  `arguments` è assente significa nessun argomento (`{}`); `"arguments": null` è passato al
+  motore, che lo rifiuta come la CLI rifiuta `null`. Il server non usa mai gli argomenti così
+  come li ha interpretati la libreria MCP: sul server avviato da `fairmark-mcp` (stdio o
+  Streamable HTTP), se il testo di una chiamata non può essere associato alla chiamata, questa
+  è rifiutata con `FM-E012` e nulla viene eseguito; in quel caso va segnalato. Un trasporto che
+  non consegna il testo della richiesta, come il trasporto in memoria dell'SDK MCP, non è
+  supportato: la chiamata è rifiutata con `FM-E029`, nulla viene calcolato, e la correzione
+  indica le vie supportate (stdio, Streamable HTTP, oppure `fairmark.run` in Python, con gli
+  stessi risultati).
+- Limiti che appartengono alla libreria MCP, non a Fairmark. Un valore di `arguments` che non è
+  un oggetto (un array, un numero, JSON malformato) è rifiutato dalla libreria prima che
+  Fairmark lo veda: un errore JSON-RPC (`-32602` parametri non validi, o un errore di parsing);
+  su stdio la libreria scarta senza risposta una riga che non è JSON. Un messaggio su stdio non
+  ha limiti di dimensione; su Streamable HTTP la libreria risponde con HTTP 413 a un corpo della
+  richiesta oltre 4 MiB. Byte che non sono UTF-8: su stdio ciascuno è sostituito da U+FFFD
+  prima che Fairmark veda il testo, che il motore poi legge (un nome di campo o una stringa con
+  quel carattere); su Streamable HTTP la libreria risponde alla richiesta con l'errore JSON-RPC
+  `-32700` (errore di parsing) e nessun tool viene eseguito. Fairmark non può distinguere un
+  U+FFFD che ha sostituito un byte da uno inviato dal client. Su stdio il server dà alla libreria un proprio lettore dello standard
+  input, quindi lo standard input non è rediretto sul dispositivo nullo mentre il server è in
+  esecuzione: l'output estraneo non può comunque raggiungere il flusso del protocollo, e nulla in
+  Fairmark legge lo standard input.

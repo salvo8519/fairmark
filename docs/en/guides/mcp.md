@@ -110,17 +110,33 @@ financial values.
   values (`expected`), the fix and every input error found (`errors`), so the model can
   correct its call in one round (see [the error report](../reference/errors.md#the-error-report)).
 - Decimals declared as strings in every tool schema (see
-  [function calling](function-calling.md#schemas-the-model-sees)). A client that sends a JSON
-  number with more than 17 significant digits loses digits in the MCP library, which reads it
-  as a binary float before Fairmark sees it. The server passes the pointer of every argument
-  that arrived as a float to the engine, which reports it as warning `FM-W017` in
-  `diagnostics.warnings`, at that pointer, echoed in the conventions as
-  ``warning FM-W017: `/rate` arrived as a binary floating-point number (…)``; the server never
-  changes the result. The SDK, function calling and LangChain report floats in the same way.
-- Arguments read by the JSON reader of the MCP library, not by the engine: the server receives
-  them already parsed, so a few inputs reach Fairmark changed. A key written twice runs with
-  its last value, without an error. `NaN`, `Infinity` and `1e400` are refused with `FM-E001`
-  at the pointer of the argument; the CLI refuses `NaN` and `Infinity` as text that is not JSON,
-  with no pointer, and its report for `1e400` in a whole-number field quotes the number as
-  written. `-0` is read as `0`. A fractional number is a binary float and gives `FM-W017`, as
-  above. Every other input gives the same result or error report as the CLI and the SDK.
+  [function calling](function-calling.md#schemas-the-model-sees)). The engine also accepts JSON
+  numbers, and reads them exactly.
+- Arguments read by the engine as the client sent them (ADR 0022): the server takes the text of
+  `params.arguments` from the request and gives it to the engine unchanged, on stdio and on both
+  entries of Streamable HTTP. The same arguments text gives the same result or the same error
+  report as the CLI. A key written twice is refused with `FM-E001` `duplicate`; `NaN` and
+  `Infinity` are refused as text that is not JSON, with no pointer, as on the CLI; every number
+  is read exactly, and one with more digits than a decimal holds is rounded and reported as
+  `FM-W001`. `FM-W017` never appears in an MCP result. A member `params`, `name` or `arguments`
+  written twice in the request itself is refused with `FM-E001` `duplicate`, pointer `null` (the
+  request is not the input). Absent `arguments` means no arguments (`{}`); `"arguments": null`
+  is given to the engine, which refuses it as the CLI refuses `null`. The server never uses the
+  arguments as the MCP library parsed them: on the server that `fairmark-mcp` starts (stdio or
+  Streamable HTTP), when the text of a call cannot be paired with the call, the call is refused
+  with `FM-E012` and nothing runs; please report it. A transport that does not deliver the
+  request text, such as the in-memory transport of the MCP SDK, is not supported: the call is
+  refused with `FM-E029`, nothing is computed, and the fix names the supported routes (stdio,
+  Streamable HTTP, or `fairmark.run` in Python, with the same results).
+- Limits that belong to the MCP library, not to Fairmark. An `arguments` value that is not an
+  object (an array, a number, malformed JSON) is refused by the library before Fairmark sees it:
+  a JSON-RPC error (`-32602` invalid params, or a parse error); on stdio the library drops a
+  line that is not JSON without an answer. A message on stdio has no size limit; on Streamable
+  HTTP the library answers a request body above 4 MiB with HTTP 413. Bytes that are not UTF-8:
+  on stdio each is replaced by U+FFFD before Fairmark sees the text, which the engine then reads
+  (a field name or a string with that character); on Streamable HTTP the library answers the
+  request with the JSON-RPC error `-32700` (parse error) and no tool runs. Fairmark cannot tell a
+  U+FFFD that replaced a byte from one the client sent. On stdio the server gives
+  the library its own reader of standard input, so standard input is not redirected to the null
+  device while the server runs: stray output still cannot reach the protocol stream, and nothing
+  in Fairmark reads standard input.

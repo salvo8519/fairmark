@@ -1,6 +1,6 @@
 ---
 source: guides/function-calling.md
-source_hash: 3b8a7199a125
+source_hash: c8de271fff5f
 ---
 # Function calling
 
@@ -45,13 +45,12 @@ unico oggetto tornano con il report del motore stesso, lo stesso della CLI. Una 
 un oggetto con `keys()` e `[]` come `sqlite3.Row`, è letta come oggetto; ogni altro valore (una
 lista di coppie, `None`) non viene trasformato in un oggetto: il motore lo rifiuta allo stesso
 modo, e un valore senza forma JSON (`d.items()`, un `set`) è rifiutato con `FM-E001` `type` al
-suo pointer. Il server MCP riceve argomenti già letti dal lettore JSON della libreria MCP, che
-modifica alcuni input prima che Fairmark li veda (vedi [server MCP](mcp.md#che-cosa-riceve-il-client)).
+suo pointer. Il server MCP prende da ogni richiesta il testo degli argomenti e lo passa a
+`dispatch`, quindi si comporta come la CLI (vedi [server MCP](mcp.md#che-cosa-riceve-il-client)).
 La suite di test verifica a ogni modifica che il core, l'SDK e `dispatch` diano lo stesso
 risultato o lo stesso report di errore per ogni caso di riferimento (golden case) e per un
-insieme di input malformati generati con seme fisso, il server MCP per ciascuno di essi che la
-libreria MCP legge senza modifiche (tutti i casi di riferimento compresi) e la CLI per un
-campione con seme fisso.
+insieme di input malformati generati con seme fisso, il server MCP per ciascuno di essi su stdio
+e su entrambi gli ingressi di Streamable HTTP, e la CLI per un campione con seme fisso.
 
 ```python
 fm.tools.dispatch("fairmark_tvm_npv", '[["rate", "0.1"]]')["error"]["message"]
@@ -136,8 +135,9 @@ Invia i decimali come stringhe. Il motore accetta anche i numeri JSON, ma la mag
 delle librerie client legge un numero JSON negli argomenti di un tool come un numero in
 virgola mobile binaria, che conserva circa 17 cifre significative: le cifre oltre si perdono
 prima che Fairmark veda il valore, e nessuna avvertenza può recuperarle. `fm.tools.dispatch` legge
-in modo esatto gli argomenti dati come testo JSON. Con un dizionario già letto dalla libreria
-client (LangChain, il server MCP), passa al motore il puntatore di ogni valore arrivato come
+in modo esatto gli argomenti dati come testo JSON; il server MCP gli passa il testo degli
+argomenti così come il client li ha inviati (vedi [il server MCP](mcp.md)). Con un dizionario già
+letto dalla libreria client (LangChain, per esempio), passa al motore il puntatore di ogni valore arrivato come
 float Python, e il motore segnala ciascuno di essi con l'avvertenza `FM-W017` in `diagnostics.warnings`;
 l'envelope è quello del motore, invariato. L'SDK segnala un float allo stesso modo, con la
 stessa funzione, quindi un valore dà le stesse avvertenze su ogni canale Python (vedi

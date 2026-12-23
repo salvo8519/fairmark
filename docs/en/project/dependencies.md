@@ -71,6 +71,11 @@ updates both lines of a tool together, in one `ci(deps)` pull request.
 | Rust toolchain for the MSRV | Only on purpose, with `rust-version` in `Cargo.toml` and the CI job together | `build(deps)` pull request with the reason |
 | Python versions | Support follows the [Python release status](https://devguide.python.org/versions/): add a version once its first release is out, drop it at end of life | `build(py)` pull request |
 
+One exception to these rules: the `mcp` extra pins its minor version (`mcp>=2.3,<2.4`, ADR 0022
+decision 5), because the MCP server relies on behaviours of the SDK that are not a documented
+interface. Patch versions still reach users at once and are tried by the weekly maintenance
+run; a new minor version is adopted only through its Dependabot pull request, after CI.
+
 A release is never made with an open security alert, a red weekly maintenance run or a
 dependency pull request older than one month.
 

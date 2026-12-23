@@ -278,6 +278,14 @@ pub enum FairmarkError {
     /// R16); the argument is not part of an input, so the report has no pointer.
     #[error("unknown catalogue code '{0}'")]
     UnknownCode(String),
+
+    /// A tool call reached the MCP server through a transport that does not deliver the text
+    /// of the request, such as the in-memory transport of the MCP SDK (ADR 0022): the
+    /// transport is not supported and nothing was computed. Raised by the MCP adapter, never
+    /// by a method; the call is not part of an input, so the report has no pointer. The text
+    /// says what the transport did not deliver.
+    #[error("unsupported MCP transport: {0}")]
+    UnsupportedTransport(String),
 }
 
 /// An error and the details of its report (`FairmarkError::Detailed`).
@@ -1162,6 +1170,7 @@ impl FairmarkError {
             Self::StatementsDoNotReconcile(_) => "FM-E026",
             Self::BelowMinimumInput(_) => "FM-E027",
             Self::UnknownCode(_) => "FM-E028",
+            Self::UnsupportedTransport(_) => "FM-E029",
             // Carriers: the code of the error carried, of the first error found.
             Self::Detailed(d) => d.error.code(),
             Self::Several(s) => s.first().code(),
@@ -1660,6 +1669,12 @@ impl FairmarkError {
                 fix: Some(crate::codes::fix_of("FM-E028").to_owned()),
                 ..Details::default()
             },
+            Self::UnsupportedTransport(_) => Details {
+                // The fix of the catalogue entry names the supported routes (stdio, Streamable
+                // HTTP, the Python SDK), written once.
+                fix: Some(crate::codes::fix_of("FM-E029").to_owned()),
+                ..Details::default()
+            },
             Self::UnknownMethod(_) => Details {
                 reason: Some(Reason::Enum),
                 expected: crate::registry::METHODS
@@ -2153,6 +2168,7 @@ pub(crate) mod samples {
             found.into_error()
         },
         FairmarkError::UnknownCode(_) => FairmarkError::UnknownCode(text()),
+        FairmarkError::UnsupportedTransport(_) => FairmarkError::UnsupportedTransport(text()),
     }
 
     fn text() -> String {
@@ -2453,7 +2469,8 @@ mod tests {
                 | FairmarkError::CountMismatch(_)
                 | FairmarkError::StatementsDoNotReconcile(_)
                 | FairmarkError::BelowMinimumInput(_)
-                | FairmarkError::UnknownCode(_) => true,
+                | FairmarkError::UnknownCode(_)
+                | FairmarkError::UnsupportedTransport(_) => true,
                 FairmarkError::Detailed(d) => input_condition(&d.error),
                 FairmarkError::Several(s) => input_condition(s.first()),
             }

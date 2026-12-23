@@ -52,7 +52,10 @@ What the SDK provides, verified in 2.3.0:
   refused).
 - Requests are handled concurrently (`start_soon` per request). JSON-RPC ids are chosen by the
   client and can repeat.
-- Neither transport limits the size of a message.
+- Message size (clarified on 2026-12-23, verified in `mcp` 2.3.0): stdio does not limit it;
+  the Streamable HTTP app refuses a request body above 4 MiB with HTTP 413
+  (`RequestBodyLimitMiddleware`, the default of `max_request_body_size`), before the message is
+  read.
 
 ## Options
 
@@ -137,6 +140,15 @@ Option (a2).
    environment could resolve a newer, untested 2.x: decision 3 would then refuse every call, a
    safe failure but an outage the analyst did not choose. The cost is one Dependabot pull
    request per minor version, decided by CI (maintainer decision of 2026-12-23).
+   Clarified on 2026-12-23: the pin holds the minor version only. A patch version `2.3.x`
+   reaches users as soon as it is published, since `>=2.3,<2.4` admits it; the weekly
+   maintenance run (`maintenance.yml`, lock files upgraded, every input on every MCP transport)
+   tries it within a week, and a break of the hook shows there as a refusal (decision 3). A new
+   minor version waits for the Dependabot pull request and its CI. Dependabot's documentation
+   lists `uv` among the ecosystems of `versioning-strategy`, whose default (`auto`) increases the
+   requirement for an application and widens it for a library; it does not show the result for
+   a range with an upper bound such as `<2.4`, so the change that pull request proposes to
+   `pyproject.toml` is reviewed when it comes.
 6. **FM-W017.** MCP arguments no longer arrive as binary floats, so the MCP server no longer
    emits `FM-W017`. Function calling with a mapping, LangChain and the Python SDK given a
    `float` still emit it. This is stated as: "The code and its meaning stay the same; the set of
@@ -167,13 +179,14 @@ Option (a2).
   (the line-to-item pairing of the stdio reader, the cached HTTP body). Decision 3 turns a break
   into a visible refusal; the tests find it on the update pull request.
 − On stdio, fd 0 is no longer diverted to the null device while the server runs.
-− One extra copy of each message in flight. Message size stays unlimited, as today in the SDK.
+− One extra copy of each message in flight. Message size stays as the SDK sets it: unlimited on
+  stdio, at most 4 MiB on Streamable HTTP (HTTP 413 above; clarified on 2026-12-23).
 
 ## Tests
 
 - `test_adapter_consistency.py`: `mcp()` drives the real transports in process. stdio through
   `serve_stdio` with injected in-memory streams (an `initialize` exchange, then one
-  `tools/call` line per input); HTTP through the ASGI app with `httpx.ASGITransport`, on the
+  `tools/call` line per input); HTTP through the ASGI app with `httpx2.ASGITransport`, on the
   session entry and on the entry of the newer protocol revision. `mcp_safe` is removed: every
   golden case and every corpus input is sent. An input whose text cannot be the value of
   `arguments` (not JSON, or not an object) is refused by the SDK at the protocol level; the test
@@ -182,6 +195,22 @@ Option (a2).
   refused the input. If the module exceeds its share of the 10-minute gate, the HTTP entries run
   every golden case and a seeded corpus sample; stdio runs every input. The time is measured in
   the pull request.
+- Clarified on 2026-12-23 (orchestrator, under the maintainer's rule of 2026-12-21: pull request
+  gates under 10 minutes, the complete checks after merge and before a release): on an ordinary
+  pull request stdio takes every input, and each HTTP entry every golden case plus, for every
+  method, one malformed input and one fixed text of the corpus, chosen with a fixed seed of its
+  own, printed in the test output so that a failure is reproduced locally (maintainer decision
+  of 2026-12-23, which keeps every golden case on each entry, as the fallback of this section).
+  Every error code expected by a golden case therefore crosses each HTTP entry; FM-E005,
+  FM-E006, FM-E007, FM-E012, FM-E016, FM-E028 and FM-E029 are expected by no golden case and are
+  covered by their own tests.
+  `FAIRMARK_FULL_ADAPTER_MATRIX=1`, set by `.github/actions/python-tests` in every other run
+  (pushes to `main`, runs by hand, Prepare release, release pull requests), sends every input
+  through both HTTP entries; unset, the subset is the default. `scripts/release.py ready`
+  checks that the Python test jobs it counts on the release commit set it.
+- Clarified on 2026-12-23: the HTTP tests use `httpx2.ASGITransport`. `httpx2` is the HTTP
+  client the `mcp` extra depends on (`mcp` 2.3.0); `httpx` reaches the environment only through
+  `langchain-core`, so a test written with it would depend on another extra.
 - `test_the_mcp_transport_limits_are_as_documented` becomes a test that MCP equals the CLI for
   a repeated key, `NaN`, `Infinity`, `1e400`, `-0`, `0.1` (no `FM-W017`) and a number of 30
   significant digits (`FM-W001`, as the CLI).
@@ -240,5 +269,7 @@ Decided by the maintainer on 2026-12-23: 1, 2 and 4 as recommended; 3 as written
    changes, although MCP results change for numbers longer than about 17 significant digits.
 3. SDK version: decided on 2026-12-23: pin the minor version (`mcp>=2.3,<2.4`), as decision 5
    states, for stability for both users of the server (agents, analysts' scripts).
-4. Message size: today unlimited in the SDK on both transports. Either documented as a limit in
-   this change (recommended), or a maximum size added as a separate task.
+4. Message size: either documented as a limit in this change (recommended), or a maximum size
+   added as a separate task. Clarified on 2026-12-23: the SDK does not limit it on stdio and
+   refuses an HTTP body above 4 MiB with HTTP 413; `mcp.md` documents both and a test pins
+   them.
