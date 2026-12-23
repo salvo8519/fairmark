@@ -71,7 +71,12 @@ def test_net_financial_position_given_as_zero_is_a_true_zero() -> None:
     assert "/net_financial_position" not in [
         d["pointer"] for d in r.meta.get("defaults_applied", [])
     ]
-    assert not any("net financial position given" in c for c in r.conventions)
+    # No default of zero and no FM-W012; only the default `[]` of its other items (R54).
+    assert not any("net financial position not given" in c for c in r.conventions)
+    assert "FM-W012" not in [w["code"] for w in r.warnings]
+    assert "/net_financial_position/other_items" in [
+        d["pointer"] for d in r.meta.get("defaults_applied", [])
+    ]
     assert r.equity_value == r.enterprise_value
 
 
