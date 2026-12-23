@@ -116,11 +116,13 @@ ones, are collected before the v0.1 release: one version bump per method").
   (`fairmark.run`, `fairmark.run_json`, the method helpers), at any depth of the input and in an
   array element too, THE SDK SHALL pass its pointer to the core in the run option
   `binary_floats`, and THE ENGINE SHALL add warning `FM-W017` at that pointer, as it does for
-  function calling, MCP and LangChain. THE value SHALL still be read from its shortest decimal
+  function calling given a mapping and LangChain. THE value SHALL still be read from its shortest decimal
   text, so no computed number changes. A Python `int`, a `Decimal` and a `str` SHALL raise
   nothing. (Numbered R33 so that the ids R1 to R32 stay stable; it belongs to section A,
   "no floats in money paths" of #266. This settles the point that ADR 0014 left open under
-  "Not decided here".)
+  "Not decided here".) Amended on 2026-12-23 under ADR 0022 (decision 21): the MCP server
+  reads its arguments from the request text and no longer emits `FM-W017`. The code and its
+  meaning stay the same; the set of channels that can emit it narrows.
 - **R34** — THE ENGINE SHALL accept a run option `number_format`, which is not a field of any
   method schema, with the values `standard` (the default: the G7 grammar) and `it` (Italian).
   The core SHALL read the option once for every channel. THE Python SDK (`fairmark.run(...,
@@ -466,8 +468,10 @@ These points could look like numerical changes. Each one is left to the maintain
   `value` of each result equals the `value` for the same input given as the float's shortest
   decimal text, and `meta.input_hash` is the same.
 - [x] **AC25** (R33) — Cross-channel test: the same input with the same floats gives identical
-  `diagnostics.warnings` and `explain.conventions` through the Python SDK, function calling, the
-  MCP server and LangChain.
+  `diagnostics.warnings` and `explain.conventions` through the Python SDK, function calling given
+  a mapping and LangChain. Amended on 2026-12-23 under ADR 0022 (decision 21): the MCP server is
+  no longer among these channels; its arguments reach the engine as text, and a JSON number in
+  them raises no `FM-W017`.
 - [x] **AC26** (R35) — With `number_format` `it`: `"12.500"` = 12500, `"1.000,5"` = 1000.5,
   `"0,10"` = 0.10, `"-1.234,56"` = -1234.56, `"1000"` = 1000, each without a warning. The
   conventions contain the Italian-format line. `"1,000.5"`, `"0.095"`, `"12.50"` and `"1e-3"`
@@ -654,6 +658,12 @@ text (R33).
     beta, a multiple, a factor or a count. The new input schemas mark amount fields with
     `x-fairmark-unit: "amount"`, written by the schema generator from one classification held
     in the core (R29, AC20, AC34).
+21. **Amended on 2026-12-23 under ADR 0022, approved by the maintainer: FM-W017 no longer from
+    MCP.** The MCP server reads tool arguments from the request text and gives that text to the
+    engine, as the CLI does, so its arguments never arrive as binary floats. R33 and AC25 no
+    longer name it among the channels that emit `FM-W017`. The code and its meaning stay the
+    same; the set of channels that can emit it narrows. No method version, schema, envelope or
+    golden case changes.
 
 The two sources marked "to verify" (Unicode CLDR locale `it`; IFRS 18 and IAS 1 paragraphs)
 remain flagged. They are confirmed before any public page cites them (ADR 0018).

@@ -585,6 +585,17 @@ pub const CATALOGUE: &[CodeEntry] = &[
         ..error("FM-E028")
     },
     CodeEntry {
+        meaning: "Unsupported MCP transport: a tool call reached the MCP server through a \
+            transport that does not deliver the text of the request (the in-memory transport \
+            of the MCP SDK, ADR 0022); nothing was computed",
+        fix: "Call the MCP server over stdio (`fairmark-mcp`) or Streamable HTTP \
+            (`fairmark-mcp --http`), or call the Python SDK directly (`fairmark.run`, the same \
+            results)",
+        // Raised by the MCP adapter, never by a method: no `methods`.
+        added_in: MILESTONE_ONE,
+        ..error("FM-E029")
+    },
+    CodeEntry {
         fix: "Give the value with at most 28 decimal places and 28 significant digits, or use \
             the rounded value the warning reports",
         methods: methods!(every),
@@ -1176,7 +1187,8 @@ mod tests {
                 "dcf.free_cash_flows"
             ])
         );
-        assert_eq!(CATALOGUE.len(), 48);
+        // 48 codes with FM-W020; 49 with FM-E029 (ADR 0022), in the same unreleased version.
+        assert_eq!(CATALOGUE.len(), 49);
         assert_eq!(CODES_SCHEMA_VERSION, 2);
         let schema = codes_schema();
         assert!(schema["$defs"]["WarningCode"]["enum"]
@@ -1184,6 +1196,30 @@ mod tests {
             .unwrap()
             .iter()
             .any(|c| c == "FM-W020"));
+    }
+
+    /// ADR 0022 (maintainer decision of 2026-12-23): `FM-E029`, an MCP transport that does not
+    /// deliver the request text, ships in 0.1.0 with no method, in the error enum of the codes
+    /// schema; its report has no pointer and the fix of the catalogue names the supported routes.
+    #[test]
+    fn the_unsupported_transport_error_is_fm_e029() {
+        let found = entry("FM-E029").unwrap();
+        assert_eq!(found.added_in, "0.1.0");
+        assert_eq!(found.methods, Methods::Listed(&[]));
+        let schema = codes_schema();
+        assert!(schema["$defs"]["ErrorCode"]["enum"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c == "FM-E029"));
+        let error = FairmarkError::UnsupportedTransport("no request text".to_owned());
+        assert_eq!(error.code(), "FM-E029");
+        let report = report(error);
+        assert_eq!(report["pointer"], serde_json::Value::Null);
+        assert_eq!(report["fix"], fix_of("FM-E029"));
+        for route in ["`fairmark-mcp`", "`fairmark-mcp --http`", "`fairmark.run`"] {
+            assert!(fix_of("FM-E029").contains(route), "{route}");
+        }
     }
 
     /// True when `schema` marks a field as an amount anywhere ([`crate::reading::UNIT_ANNOTATION`]

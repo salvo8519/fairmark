@@ -224,8 +224,9 @@ def _decimals_as_strings(node: Any, number_format: str = STANDARD) -> Any:
     """Every decimal (a JSON number or a string in the input schema) declared as a string with
     the pattern of ``number_format``, read from the engine (``number_formats()``), and its
     description ending with the format. A JSON number in tool arguments is read by most client
-    libraries, and by the MCP library, as a binary float, which keeps about 17 significant
-    digits; a string reaches the engine exactly. The engine still accepts JSON numbers."""
+    libraries as a binary float, which keeps about 17 significant digits; a string reaches the
+    engine exactly. The engine still accepts JSON numbers, and reads them exactly when it is
+    given the arguments text (the CLI, ``dispatch(name, text)``, the MCP server)."""
     pattern = _number_format(number_format)["pattern"]
     hint = _decimal_hint(number_format)
 
@@ -800,11 +801,11 @@ def dispatch(
         # Text arguments go to the engine unchanged, as for the code catalogue: the engine alone
         # reads the JSON, so a JSON number is read exactly (ADR 0014 G7) and malformed text, a
         # repeated key or an array is refused with the core's own report (issue #286).
-        # Arguments already parsed by a client library (MCP, LangChain): a Python float is a
-        # JSON number read as a binary float. `run_json` passes its pointer to the engine
-        # (`float_pointers`, SPEC-0014 R33), which reports it as warning FM-W017; the envelope
-        # is passed through unchanged. A value that is not a mapping is sent as it is, and the
-        # engine refuses it.
+        # Arguments already parsed by a client library (LangChain, for example; the MCP server
+        # gives the text, ADR 0022): a Python float is a JSON number read as a binary float.
+        # `run_json` passes its pointer to the engine (`float_pointers`, SPEC-0014 R33), which
+        # reports it as warning FM-W017; the envelope is passed through unchanged. A value that
+        # is not a mapping is sent as it is, and the engine refuses it.
         return run_json(method_id(name), arguments, number_format=number_format)
     except FairmarkError as err:
         return {"error": err.report}

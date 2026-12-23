@@ -2,8 +2,9 @@
 
 A float given to `fairmark.run`, `fairmark.run_json` or a method helper is read from its
 shortest decimal text, as before, and its JSON pointer reaches the engine in the run option
-`binary_floats`: the engine adds warning FM-W017 there, as it does for function calling, MCP and
-LangChain. An `int`, a `Decimal` and a `str` raise nothing.
+`binary_floats`: the engine adds warning FM-W017 there, as it does for function calling given a
+mapping and LangChain (the MCP server reads the arguments text, ADR 0022). An `int`, a
+`Decimal` and a `str` raise nothing.
 """
 
 from __future__ import annotations
@@ -195,16 +196,6 @@ def by_dispatch(inputs: dict[str, Any]) -> dict[str, Any]:
     return tools.dispatch(tools.tool_name(METHOD), inputs)
 
 
-def by_mcp(inputs: dict[str, Any]) -> dict[str, Any]:
-    pytest.importorskip("mcp")
-    from fairmark import mcp_server
-
-    result = mcp_server.call_tool(tools.tool_name(METHOD), inputs)
-    assert not result.is_error
-    out: dict[str, Any] = result.structured_content
-    return out
-
-
 def by_langchain(inputs: dict[str, Any]) -> dict[str, Any]:
     pytest.importorskip("langchain_core")
     tool = {t.name: t for t in tools.langchain()}[tools.tool_name(METHOD)]
@@ -212,8 +203,11 @@ def by_langchain(inputs: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-CHANNELS = [by_dispatch, by_mcp, by_langchain]
-CHANNEL_IDS = ["function-calling", "mcp", "langchain"]
+# The MCP server is not among them: it reads its arguments from the request text, so a JSON
+# number reaches the engine exactly and no float arrives (ADR 0022; SPEC-0014 AC25 as amended;
+# `test_mcp_reads_a_fractional_number_exactly` in test_adapter_consistency.py).
+CHANNELS = [by_dispatch, by_langchain]
+CHANNEL_IDS = ["function-calling", "langchain"]
 
 
 @pytest.mark.parametrize("channel", CHANNELS, ids=CHANNEL_IDS)

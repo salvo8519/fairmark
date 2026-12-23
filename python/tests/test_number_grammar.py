@@ -26,8 +26,7 @@ import fairmark as fm
 from fairmark import _engine, tools
 
 pytest.importorskip("mcp")
-from channels import cli
-from mcp import Client
+from channels import cli, mcp_in_process
 
 from fairmark import mcp_server
 
@@ -166,7 +165,7 @@ def via_mcp(number_format: str, texts: list[str]) -> list[bool]:
 
     async def calls() -> list[bool]:
         server = mcp_server._build_server(number_format=number_format)
-        async with Client(server) as client:
+        async with mcp_in_process(server) as client:
             out = []
             for text in texts:
                 result = await client.call_tool(TOOL, arguments(text))

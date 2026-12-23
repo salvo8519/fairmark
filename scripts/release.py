@@ -87,6 +87,18 @@ OS_MATRIX_RUNS = frozenset(
     {("CI", "push"), ("CI", "workflow_dispatch"), ("Prepare release", "workflow_dispatch")}
 )
 Rotation = Callable[[str], list[Any]]  # commit -> the slices of tests/mutants/budget.toml there
+# The Python test steps of every job counted above (.github/actions/python-tests) set this
+# variable with this expression: `1`, both HTTP entries of the MCP server take every input of
+# python/tests/test_adapter_consistency.py, in every run but an ordinary pull request (ADR 0022,
+# clarification of 2026-12-23). The readiness check requires the line, unchanged.
+PYTHON_TESTS_ACTION = ROOT / ".github" / "actions" / "python-tests" / "action.yml"
+FULL_ADAPTER_MATRIX = "FAIRMARK_FULL_ADAPTER_MATRIX"
+# Built from RELEASE_BRANCH_PREFIX, so the release branches of Prepare release and the full
+# matrix of their pull requests cannot drift apart.
+FULL_ADAPTER_MATRIX_EXPRESSION = (
+    "${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, "
+    f"'{RELEASE_BRANCH_PREFIX}')) && '1' || '0' }}}}"
+)
 
 
 def run(*cmd: str) -> tuple[bool, str]:
@@ -354,6 +366,26 @@ def python_matrix_jobs() -> list[str]:
     return sorted(set(names))
 
 
+def full_adapter_matrix_gaps(action: Path = PYTHON_TESTS_ACTION) -> list[str]:
+    """Why the Python test jobs counted on the release commit might not run the full adapter
+    matrix: the pytest step of the action must set FULL_ADAPTER_MATRIX with
+    FULL_ADAPTER_MATRIX_EXPRESSION, which is `1` for every event of OS_MATRIX_RUNS (none is a
+    pull request)."""
+    gaps = [
+        f"{name} counts a pull request run"
+        for name, event in OS_MATRIX_RUNS
+        if event == "pull_request"
+    ]
+    steps = yaml.safe_load(action.read_text(encoding="utf-8"))["runs"]["steps"]
+    pytest_steps = [s for s in steps if "pytest" in str(s.get("run", ""))]
+    if len(pytest_steps) != 1:
+        return [*gaps, f"{action.name}: {len(pytest_steps)} pytest steps, expected 1"]
+    value = (pytest_steps[0].get("env") or {}).get(FULL_ADAPTER_MATRIX)
+    if value != FULL_ADAPTER_MATRIX_EXPRESSION:
+        gaps.append(f"{action.name}: {FULL_ADAPTER_MATRIX} is {value!r}, not the full matrix")
+    return gaps
+
+
 def os_matrix_gaps(api: Api, repo: str, sha: str) -> list[str]:
     """Python test jobs (Linux, Windows and macOS) that did not succeed in any run of
     OS_MATRIX_RUNS on `sha`. Pull requests run Linux only (ADR 0021, amendment of 2026-12-21);
@@ -497,6 +529,13 @@ def ready(version: str, offline: bool, nightly_local: list[dict[str, Any]] | Non
     ]:
         ok, last_line = run(sys.executable, *cmd[1:])
         record(ok, f"{label}" + ("" if ok else f": {last_line}"))
+
+    matrix = full_adapter_matrix_gaps()
+    record(
+        not matrix,
+        "the counted Python test jobs run every input on every MCP transport "
+        f"({FULL_ADAPTER_MATRIX}=1)" + (f": {'; '.join(matrix)}" if matrix else ""),
+    )
 
     misdated = misdated_schema_versions(version)
     record(

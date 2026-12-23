@@ -768,3 +768,28 @@ def test_prepare_release_runs_the_macos_job_of_ci_before_the_readiness_check() -
     for job_id, other in workflow("ci.yml")["jobs"].items():
         if job_id.startswith("python"):
             assert other["steps"] == ci["steps"], job_id
+
+
+def test_the_counted_python_jobs_run_the_full_adapter_matrix() -> None:
+    """The Python test jobs counted on the release commit set FAIRMARK_FULL_ADAPTER_MATRIX to 1:
+    the action holds the expression, and no counted run is a pull request (ADR 0022,
+    clarification of 2026-12-23)."""
+    assert release.full_adapter_matrix_gaps() == []
+    assert all(event != "pull_request" for _, event in release.OS_MATRIX_RUNS)
+
+
+@pytest.mark.parametrize(
+    ("line", "found"),
+    [("      FAIRMARK_FULL_ADAPTER_MATRIX: '0'\n", "'0'"), ("", "None")],
+)
+def test_a_changed_full_adapter_matrix_line_fails_the_readiness(
+    tmp_path: Path, line: str, found: str
+) -> None:
+    action = tmp_path / "action.yml"
+    action.write_text(
+        "runs:\n  using: composite\n  steps:\n    - run: uv run pytest\n      shell: bash\n"
+        "      env:\n        OTHER: '1'\n" + line.replace("      F", "        F"),
+        encoding="utf-8",
+    )
+    gaps = release.full_adapter_matrix_gaps(action)
+    assert gaps == [f"action.yml: FAIRMARK_FULL_ADAPTER_MATRIX is {found}, not the full matrix"]
