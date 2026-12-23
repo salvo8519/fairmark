@@ -1,6 +1,6 @@
 ---
 source: methods/dcf-fcff.md
-source_hash: 0134e7d6cef9
+source_hash: 61b7bd10436f
 ---
 # DCF, flussi di cassa operativi (`dcf.fcff`)
 
@@ -66,11 +66,16 @@ volta, prima del calcolo:
 | `terminal` | `none`: nessun valore terminale | il valore copre soltanto i flussi forniti; fornire un valore terminale per aggiungerlo |
 | `net_financial_position` | zero, con un'avvertenza | la valutazione è sempre calcolata; fornire la posizione finanziaria netta per valutare l'equity |
 | `non_operating_assets`, `debt_like_items`, `non_controlling_interests` | `[]`, nessuna voce | una lista non fornita non ha voci; fornire le voci per sommarle o sottrarle |
+| `net_financial_position.other_items` | `[]`, nessuna voce | una posizione fornita come debito lordo e cassa non ha altre voci; fornire le voci per sommarle |
+| `stages[].lines[].other_adjustments` | `[]`, nessuna rettifica | una voce senza rettifiche non ne aggiunge; fornirle per sommarle |
 
 Ogni valore predefinito applicato è elencato in `meta.defaults_applied` (il JSON pointer del
 campo, il valore assegnato e il motivo), nell'ordine dell'input (in una fase, `periods` prima di
 `projection`), e indicato per primo in `explain.conventions`, con il
-prefisso "default:". Un campo fornito esplicitamente prevale sempre e non è elencato. Il valore
+prefisso "default:". I valori predefiniti `[]` delle liste non generano avvertenze: una lista
+vuota non somma né sottrae nulla, quindi il risultato è il valore degli input forniti (SPEC-0001
+Decision 31); la posizione finanziaria netta non fornita mantiene la sua avvertenza. Un campo
+fornito esplicitamente prevale sempre e non è elencato. Il valore
 predefinito si ottiene omettendo il campo oppure indicandolo come `null`, che equivale
 all'assenza (ADR 0014 G3). Senza
 valore terminale la valutazione copre soltanto i flussi forniti, un periodo di detenzione pari
@@ -129,14 +134,14 @@ nell'ultimo periodo: "dal 10% al 3% in 5 anni" dà 8,6%, 7,2%, 5,8%, 4,4% e 3,0%
 
 Uno stage `given` può ricevere i flussi come voci invece che come importi: `lines` contiene un
 oggetto per periodo con `ebit`, `depreciation_and_amortisation`, `capital_expenditure`,
-`change_in_net_working_capital`, `other_adjustments` facoltative e, nella forma a importi,
-`operating_taxes`. Il FCFF di ogni periodo è costruito come in
+`change_in_net_working_capital`, `other_adjustments` facoltative (valore predefinito `[]`,
+elencato in `meta.defaults_applied`) e, nella forma a importi, `operating_taxes`. Il FCFF di ogni periodo è costruito come in
 [`dcf.free_cash_flows`](dcf-free-cash-flows.md), con le operating taxes (imposte sull'EBIT) da
 `notional_tax_rate` e `negative_ebit`, oppure da `operating_taxes` in ogni voce. Oneri
 finanziari e net borrowing sono rifiutati: il FCFF è prima dei flussi finanziari; il DCF
 equity side [`dcf.fcfe`](dcf-fcfe.md) li accetta e attualizza il FCFE al costo del capitale
 proprio. Ogni passo della costruzione è nell'explain, con il prefisso "Build-up:", e le sue
-convenzioni indicano la versione della costruzione (`dcf.free_cash_flows v3`). Con `zero` la
+convenzioni indicano la versione della costruzione (`dcf.free_cash_flows v4`). Con `zero` la
 costruzione limita lo scudo fiscale sugli oneri finanziari al reddito imponibile disponibile
 (dalla sua versione 2); il FCFF esclude gli oneri finanziari, quindi flussi e valori di
 `dcf.fcff` non cambiano. Il beneficio fiscale del debito è invece nel WACC: un costo del debito
@@ -146,6 +151,10 @@ trattamento `zero` l'aliquota effettiva sugli oneri finanziari è più bassa, qu
 scudo pieno; Fairmark non rettifica il tasso. `dcf.fcff` rifiuta gli oneri finanziari, quindi
 non vede quegli anni e non emette avvertenze: [`dcf.free_cash_flows`](dcf-free-cash-flows.md)
 con le voci finanziarie segnala ciascuno di essi con l'avvertenza `FM-W020`.
+**Limiti dello scudo.** Lo scudo fiscale sugli oneri finanziari non modella il limite italiano
+dell'articolo 96 TUIR (interessi passivi netti deducibili fino al 30 per cento del risultato
+operativo lordo, ROL, con i riporti) né il riporto delle perdite fiscali: fornisci oneri
+finanziari, imposte e aliquote coerenti con essi.
 
 Con la convenzione di metà periodo il flusso del periodo k è attualizzato mezzo periodo prima,
 $DF_k = DF_{k-1} (1 + r_k)^{-0.5}$. Il valore terminale $TV_N$ è calcolato dalla tecnica
@@ -523,7 +532,7 @@ print(r.terminal["output"]["implied_growth"])  # 0.1 − 260 / 3075 = 0.01544...
 | `timing` | `end_of_period` oppure `mid_period` | `end_of_period`, riportato |
 | `terminal_discount_time` | `horizon` (t = N) oppure `mid_period` (t = N − 0.5) | obbligatorio con `mid_period` e un valore terminale; rifiutato con `end_of_period` e senza valore terminale |
 | `terminal` | Una tecnica indicata con l'identificativo del suo metodo, per esempio `{"tv.gordon": {"growth", "first_flow", "normalised_next_flow", "growth_cap"}}`, un importo fornito `{"given": {"value"}}`, oppure `{"none": {}}`; si veda "Tecniche del valore terminale" | `none`, riportato con un'avvertenza |
-| `net_financial_position` | `{"gross_debt", "cash", "other_items"}` come in [`ratios.debt_service`](ratios-debt-service.md), positiva per indebitamento netto | nessuna, riportato |
+| `net_financial_position` | `{"gross_debt", "cash", "other_items"}` come in [`ratios.debt_service`](ratios-debt-service.md), positiva per indebitamento netto | zero sottratto, riportato con un'avvertenza; `other_items` non fornite: `[]`, elencato in `meta.defaults_applied` |
 | `non_operating_assets` | Lista di `{"label", "value"}`, valori pari a zero o positivi | `[]`, elencato in `meta.defaults_applied` |
 | `debt_like_items` | Lista di `{"label", "value", "measurement_basis", "basis_note"}`, valori pari a zero o positivi, sottratti dall'enterprise value; `measurement_basis` obbligatorio, `basis_note` obbligatorio con `other` | `[]`, elencato in `meta.defaults_applied` |
 | `non_controlling_interests` | Partecipazioni di minoranza: lista di `{"label", "value", "measurement_basis", "basis_note"}`, valori pari a zero o positivi, sottratte dall'enterprise value; `measurement_basis` obbligatorio, `basis_note` obbligatorio con `other` | `[]`, elencato in `meta.defaults_applied` |

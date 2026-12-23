@@ -1,6 +1,6 @@
 ---
 source: methods/dcf-free-cash-flows.md
-source_hash: 745d1e8c9176
+source_hash: 86814de286f6
 ---
 # Costruzione dei flussi di cassa disponibili (`dcf.free_cash_flows`)
 
@@ -76,6 +76,11 @@ di un EBIT negativo appartiene solo alla forma ad aliquota. Quando le imposte fo
 inferiori allo scudo, lo scudo implica un credito d'imposta (imposte complessive sotto zero); se
 quel credito non è disponibile, si fornisca un `interest_tax_rate` più basso, o si usi la forma
 ad aliquota con `zero`.
+
+**Limiti dello scudo.** Lo scudo fiscale sugli oneri finanziari non modella il limite italiano
+dell'articolo 96 TUIR (interessi passivi netti deducibili fino al 30 per cento del risultato
+operativo lordo, ROL, con i riporti) né il riporto delle perdite fiscali: fornisci oneri
+finanziari, imposte e aliquote coerenti con essi.
 
 **Coerenza con il tasso di attualizzazione.** Un costo del debito dopo le imposte
 $K_d \times (1 - t)$ nel WACC o nel costo del capitale proprio presuppone che lo scudo fiscale
@@ -161,7 +166,7 @@ print(warning["message"])  # no interest tax shield in period 2 (treatment zero,
 | `periods[].depreciation_and_amortisation` | Ammortamenti, zero o più, sommati | obbligatorio |
 | `periods[].capital_expenditure` | Investimenti in immobilizzazioni (capex), zero o più, sottratti | obbligatorio |
 | `periods[].change_in_net_working_capital` | Variazione del capitale circolante netto: positiva per un aumento, che assorbe cassa | obbligatorio |
-| `periods[].other_adjustments` | Importi con etichetta `{label, value}`, positivi per un'entrata | nessuno |
+| `periods[].other_adjustments` | Importi con etichetta `{label, value}`, positivi per un'entrata | `[]`, nessuna rettifica, elencato in `meta.defaults_applied` (nessuna avvertenza: una lista vuota non aggiunge nulla) |
 | `periods[].interest_expense` | Oneri finanziari, zero o più; con `net_borrowing`, per tutti i periodi o per nessuno. I proventi finanziari sulla liquidità non sono oneri finanziari negativi: si valuta la liquidità fruttifera tra le attività non operative del DCF. Negli stage di `dcf.fcff` è rifiutato, perché il DCF asset side attualizza il FCFF, prima della gestione finanziaria | nessuno: senza di esso nessun FCFE |
 | `periods[].net_borrowing` | Net borrowing: positivo per nuovi finanziamenti, negativo per rimborsi netti; rifiutato negli stage di `dcf.fcff`, come `interest_expense` | nessuno: senza di esso nessun FCFE |
 | `notional_tax_rate` | Aliquota fiscale sull'EBIT, frazione decimale da 0 a meno di 1 (forma ad aliquota) | nessuno |

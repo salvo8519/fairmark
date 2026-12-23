@@ -416,10 +416,10 @@ J8; ticked when their own done condition holds and `just lint` and `just check-g
 ### Maintainer decisions of 2026-12-23 (Decisions 31 and 32)
 - [x] J13 Tests first: `dcf_promotion.rs` tests of R53 and R54, the description check of AC39
   extended to the net financial position [AC46 to AC49]
-- [ ] J14 `other_adjustments` and the `other_items` of the net financial position as reported
+- [x] J14 `other_adjustments` and the `other_items` of the net financial position as reported
   defaults `[]` in `dcf.free_cash_flows`, `dcf.fcff`, `dcf.fcfe` (lines) and
   `statements.reorganise`; `uv run just generate` [R53, R54]
-- [ ] J15 The declared deviation from ADR 0014 G3 test 4 and the limit of the interest tax
+- [x] J15 The declared deviation from ADR 0014 G3 test 4 and the limit of the interest tax
   shield (article 96 TUIR, tax loss carry-forwards) in this spec, the methodology pages and the
   Italian edition [Decisions 31, 32]
 

@@ -1,6 +1,6 @@
 ---
 source: methods/dcf-fcfe.md
-source_hash: dd1e71d50d38
+source_hash: 188569b00387
 ---
 # DCF, flussi di cassa disponibili per gli azionisti (`dcf.fcfe`)
 
@@ -88,8 +88,8 @@ flow $CF_0$ (il FCFE del periodo base) oppure costruiti dalle voci.
 
 Uno stage `given` può ricevere i flussi come voci in `lines`, un oggetto per periodo, con
 `ebit`, `depreciation_and_amortisation`, `capital_expenditure`,
-`change_in_net_working_capital`, `other_adjustments` facoltative e, nella forma a importi,
-`operating_taxes`, più le voci finanziarie `interest_expense` (oneri finanziari) e
+`change_in_net_working_capital`, `other_adjustments` facoltative (valore predefinito `[]`,
+elencato in `meta.defaults_applied`) e, nella forma a importi, `operating_taxes`, più le voci finanziarie `interest_expense` (oneri finanziari) e
 `net_borrowing` (positivo per nuovi finanziamenti) in ogni voce. Il FCFE di ogni periodo è
 costruito come in [`dcf.free_cash_flows`](dcf-free-cash-flows.md):
 
@@ -104,6 +104,11 @@ costruito come in [`dcf.free_cash_flows`](dcf-free-cash-flows.md):
   il calcolo dall'utile netto in ogni periodo;
 - con `operating_taxes` in ogni voce, l'aliquota dello scudo fiscale è il campo obbligatorio
   `interest_tax_rate` e gli oneri finanziari sono interamente deducibili.
+
+**Limiti dello scudo.** Lo scudo fiscale sugli oneri finanziari non modella il limite italiano
+dell'articolo 96 TUIR (interessi passivi netti deducibili fino al 30 per cento del risultato
+operativo lordo, ROL, con i riporti) né il riporto delle perdite fiscali: fornisci oneri
+finanziari, imposte e aliquote coerenti con essi.
 
 `dcf.fcfe` applica questa regola fin dalla versione 1, attraverso `dcf.free_cash_flows`
 versione 2.
@@ -139,7 +144,7 @@ sugli oneri finanziari di quel periodo. Con i tassi per periodo `FM-W020` non è
 motore considera il tasso fornito per ciascuno di questi periodi coerente con lo scudo applicato
 in quel periodo, e lo riporta in una convenzione per periodo, con lo scudo applicato e lo scudo
 pieno scritti con gli input forniti, per esempio "free cash flow build-up (dcf.free_cash_flows
-v3): interest tax shield of period 2 limited to the taxable income (treatment zero): 0.24 × 60
+v4): interest tax shield of period 2 limited to the taxable income (treatment zero): 0.24 × 60
 (EBIT) instead of 0.24 × 100 (interest); the rate of period 2 given in
 `cost_of_equity_per_period` is taken as consistent with the shield applied in that period". La
 deduzione resta visibile nell'explain; se i tassi ne tengano conto è un giudizio dell'analista,

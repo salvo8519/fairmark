@@ -285,6 +285,11 @@ other changes are contract changes, listed with what a client changes.
   `meta.defaults_applied`; `meta.input_hash` and `value` are unchanged. The schema of
   `stages[].projection` no longer states `default`, because its default applies only to a stage
   with `flows` or `lines`.
+- **Other lists not given.** `other_adjustments` not given, in the lines of a stage and in the
+  periods of `dcf.free_cash_flows`, and the `other_items` of a net financial position given
+  without them are the documented default `[]`, listed in `meta.defaults_applied` with no
+  warning; `meta.input_hash` and `value` are unchanged. The same `other_items` entry appears in
+  `statements.reorganise` for the `position` of a reclassified year.
 - **Warnings.** `FM-W021` for a `linear_decline` stage whose growth rises; `FM-W007` also for a
   negative terminal value of any option and a terminal value weight outside 0 to 1, with the
   terminal value and the weight in its message. `FM-W008` still compares the perpetual growth

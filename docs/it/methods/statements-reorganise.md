@@ -1,6 +1,6 @@
 ---
 source: methods/statements-reorganise.md
-source_hash: d8bd3ae5859f
+source_hash: e35e8badade2
 ---
 # Bilancio riclassificato (`statements.reorganise`)
 
@@ -755,7 +755,8 @@ importi correnti e non correnti li usa al posto delle componenti mancanti.
 `inventories`, `other_operating_assets`, `trade_payables`, `other_operating_liabilities`),
 `operating_provisions`, `invested_capital`, `non_operating_assets` (importi etichettati),
 `total_funds_invested`, `equity`, `quasi_equity_items`, `net_financial_position` (`total`,
-`position` nel tipo di SPEC-0007, `current`, `non_current`), `debt_like_items` (il tipo di
+`position` nel tipo di SPEC-0007, con le `other_items` non fornite pari al valore predefinito
+`[]`, elencato in `meta.defaults_applied`; `current`, `non_current`), `debt_like_items` (il tipo di
 `dcf.fcff`, con `measurement_basis`) e `total_sources`. Ogni totale che la sua formula consente
 è derivato da ciò che è fornito; un totale fornito è verificato rispetto al valore derivato. Il
 totale della posizione finanziaria netta è, in quest'ordine, il totale fornito, il totale di

@@ -96,7 +96,7 @@
         },
         "other_adjustments": {
           "default": [],
-          "description": "Other labelled adjustments, each positive for an inflow and negative for an outflow.\nOptional: not given, or `[]`, means no adjustment, and the sum of the adjustments is 0.",
+          "description": "Other labelled adjustments, each positive for an inflow and negative for an outflow;\n`[]` means none. Default: `[]`, no adjustment (the sum of the adjustments is 0), listed\nin `meta.defaults_applied` when the list is not given.",
           "items": {
             "$ref": "#/$defs/Adjustment"
           },

@@ -507,6 +507,12 @@ pub fn apply_defaults(d: Defaultable<'_>) -> Vec<DefaultApplied> {
                 "a stage with flows or lines is a stage of given flows",
             ));
         }
+        // R53: the `other_adjustments` not given of each line of the stage.
+        if let Some(lines) = s.lines.as_mut() {
+            out.extend(super::free_cash_flows::adjustment_defaults(lines, |k| {
+                format!("/stages/{i}/lines/{k}")
+            }));
+        }
         if let (None, Some(Projection::Given), Some((n, what))) = (s.periods, s.projection, amounts)
         {
             if let Ok(n) = u32::try_from(n) {

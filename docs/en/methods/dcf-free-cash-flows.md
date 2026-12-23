@@ -67,6 +67,11 @@ only. When the given operating taxes are lower than the shield, the shield impli
 (total taxes below zero); if no such credit is available, give a lower `interest_tax_rate`, or
 use the rate form with `zero`.
 
+**Limits of the shield.** The interest tax shield does not model the Italian limit of article 96
+TUIR (net interest expense deductible up to 30 percent of the gross operating result, ROL, with
+carry-forwards) nor tax loss carry-forwards: supply interest expense, taxes and rates consistent
+with them.
+
 **Consistency with the discount rate.** An after-tax cost of debt $K_d \times (1 - t)$ in the
 WACC or in the cost of equity assumes that the full interest tax shield is earned every year.
 Under `zero`, the years with a limited or no shield earn less: the tax rate behind the cost of
@@ -149,7 +154,7 @@ print(warning["message"])  # no interest tax shield in period 2 (treatment zero,
 | `periods[].depreciation_and_amortisation` | Depreciation and amortisation, zero or more, added back | required |
 | `periods[].capital_expenditure` | Capital expenditure, zero or more, subtracted | required |
 | `periods[].change_in_net_working_capital` | Change in net working capital: positive for an increase, which absorbs cash | required |
-| `periods[].other_adjustments` | Labelled amounts `{label, value}`, positive for an inflow | none |
+| `periods[].other_adjustments` | Labelled amounts `{label, value}`, positive for an inflow | `[]`, no adjustment, listed in `meta.defaults_applied` (no warning: an empty list adds nothing) |
 | `periods[].interest_expense` | Interest expense, zero or more; with `net_borrowing`, for every period or for none. Interest income on cash is not a negative interest expense: value the interest-bearing cash among the non-operating assets of the DCF. In the stages of `dcf.fcff` it is refused, because the enterprise DCF discounts the FCFF, before financing | none: without it no FCFE |
 | `periods[].net_borrowing` | Net borrowing: positive for new borrowing, negative for net repayment; refused in the stages of `dcf.fcff`, as `interest_expense` | none: without it no FCFE |
 | `notional_tax_rate` | Tax rate on EBIT, decimal fraction from 0 to below 1 (rate form) | none |

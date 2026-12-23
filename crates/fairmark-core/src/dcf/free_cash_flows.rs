@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::diagnostics::{NotComputed, WarningCode};
 use crate::error::{locate_overflow, FairmarkError, Found, Reason, Result};
-use crate::explain::Explain;
+use crate::explain::{DefaultApplied, Explain};
 use crate::input_checks::{check_fraction_below_one, check_not_empty};
 use crate::method::Method;
 use crate::num::{add, mul, sub, text};
@@ -57,10 +57,12 @@ pub struct FreeCashFlowLines {
     /// increase, which absorbs cash and is subtracted; negative for a decrease.
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub change_in_net_working_capital: Decimal,
-    /// Other labelled adjustments, each positive for an inflow and negative for an outflow.
-    /// Optional: not given, or `[]`, means no adjustment, and the sum of the adjustments is 0.
-    #[serde(default)]
-    pub other_adjustments: Vec<Adjustment>,
+    /// Other labelled adjustments, each positive for an inflow and negative for an outflow;
+    /// `[]` means none. Default: `[]`, no adjustment (the sum of the adjustments is 0), listed
+    /// in `meta.defaults_applied` when the list is not given.
+    #[serde(default, serialize_with = "crate::types::list_or_empty")]
+    #[schemars(with = "Vec<Adjustment>", extend("default" = []))]
+    pub other_adjustments: Option<Vec<Adjustment>>,
     /// Interest expense of the period, in currency units, zero or more. Give it with
     /// `net_borrowing`, for every period or for none, to obtain the FCFE. Optional, no default:
     /// without it no FCFE is computed. `dcf.fcff` refuses it: the enterprise DCF discounts the
@@ -75,6 +77,37 @@ pub struct FreeCashFlowLines {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub net_borrowing: Option<Decimal>,
+}
+
+impl FreeCashFlowLines {
+    /// The labelled adjustments of the period; none when the list is not given (R53).
+    pub fn adjustments(&self) -> &[Adjustment] {
+        self.other_adjustments.as_deref().unwrap_or_default()
+    }
+}
+
+/// The reason of the default `[]` of `other_adjustments` not given (R53).
+const NO_ADJUSTMENT: &str = "not given: no adjustment, the sum of the adjustments is 0";
+
+/// SPEC-0001 R53 (ADR 0014 G3): the `other_adjustments` of each line not given take their
+/// documented default `[]`, filled in and listed in line order at `{at(i)}/other_adjustments`;
+/// a list given, even `[]`, is left as it is.
+pub(crate) fn adjustment_defaults(
+    lines: &mut [FreeCashFlowLines],
+    at: impl Fn(usize) -> String,
+) -> Vec<DefaultApplied> {
+    let mut out = Vec::new();
+    for (i, l) in lines.iter_mut().enumerate() {
+        if l.other_adjustments.is_none() {
+            l.other_adjustments = Some(Vec::new());
+            out.push(DefaultApplied::new(
+                format!("{}/other_adjustments", at(i)),
+                serde_json::json!([]),
+                NO_ADJUSTMENT,
+            ));
+        }
+    }
+    out
 }
 
 /// Tax on a negative EBIT when the taxes are computed from a rate (SPEC-0001 R4).
@@ -409,7 +442,7 @@ fn validate(
         if let Some(interest) = lines.interest_expense {
             found.check(check_not_negative(interest, at, i, "interest_expense"));
         }
-        for (k, a) in lines.other_adjustments.iter().enumerate() {
+        for (k, a) in lines.adjustments().iter().enumerate() {
             if a.label.trim().is_empty() {
                 found.push(
                     FairmarkError::invalid(format!(
@@ -730,7 +763,7 @@ pub fn build_up(
             after,
         );
         let mut adjustments = Decimal::ZERO;
-        for a in &l.other_adjustments {
+        for a in l.adjustments() {
             ex.step(
                 format!("Adjustment, period {n}: {}", a.label),
                 format!("{} (given)", term(a.value)),
@@ -738,8 +771,8 @@ pub fn build_up(
             );
             adjustments = add(adjustments, a.value)?;
         }
-        if l.other_adjustments.len() > 1 {
-            let terms: Vec<String> = l.other_adjustments.iter().map(|a| term(a.value)).collect();
+        if l.adjustments().len() > 1 {
+            let terms: Vec<String> = l.adjustments().iter().map(|a| term(a.value)).collect();
             ex.step(
                 format!("Adjustments, period {n}"),
                 terms.join(" + "),
@@ -867,7 +900,7 @@ pub fn build_up(
             depreciation_and_amortisation: da,
             capital_expenditure: capex,
             change_in_net_working_capital: dnwc,
-            other_adjustments: l.other_adjustments.clone(),
+            other_adjustments: l.adjustments().to_vec(),
             other_adjustments_total: adjustments,
             free_cash_flow_to_firm: fcff,
             // `validate` has checked that every period or none carries the financing lines.
@@ -944,7 +977,7 @@ impl Method for FreeCashFlows {
     type Input = FreeCashFlowsInput;
     type Output = FreeCashFlowsOutput;
 
-    fn validate(input: &Self::Input, _defaults: &[crate::explain::DefaultApplied]) -> Result<()> {
+    fn validate(input: &Self::Input, _defaults: &[DefaultApplied]) -> Result<()> {
         let choice = TaxChoice {
             notional_tax_rate: input.notional_tax_rate,
             negative_ebit: input.negative_ebit,
@@ -959,6 +992,10 @@ impl Method for FreeCashFlows {
 
     fn compute(input: &Self::Input) -> Result<(Self::Output, Explain)> {
         free_cash_flows(input)
+    }
+
+    fn apply_defaults(input: &mut Self::Input) -> Vec<DefaultApplied> {
+        adjustment_defaults(&mut input.periods, |i| format!("/periods/{i}"))
     }
 }
 
@@ -978,7 +1015,7 @@ mod tests {
             depreciation_and_amortisation: d("10"),
             capital_expenditure: d("12"),
             change_in_net_working_capital: d("3"),
-            other_adjustments: Vec::new(),
+            other_adjustments: None,
             interest_expense: None,
             net_borrowing: None,
         }
@@ -996,7 +1033,7 @@ mod tests {
     #[test]
     fn fcff_formula_with_every_component() {
         let mut l = lines("100");
-        l.other_adjustments = vec![
+        l.other_adjustments = Some(vec![
             Adjustment {
                 label: "Disposal".into(),
                 value: d("7"),
@@ -1005,7 +1042,7 @@ mod tests {
                 label: "Provision".into(),
                 value: d("-2"),
             },
-        ];
+        ]);
         let (out, ex) = free_cash_flows(&rate_form(vec![l], NegativeEbit::Credit)).unwrap();
         // 100 − 24 + 10 − 12 − 3 + 5
         assert_eq!(out.free_cash_flows_to_firm, [d("76")]);
@@ -1155,10 +1192,10 @@ mod tests {
         i.periods.push(lines("1"));
         cases.push(i);
         let mut i = base();
-        i.periods[0].other_adjustments = vec![Adjustment {
+        i.periods[0].other_adjustments = Some(vec![Adjustment {
             label: String::new(),
             value: d("1"),
-        }];
+        }]);
         cases.push(i);
         let amounts = || {
             let mut l = lines("100");

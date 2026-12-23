@@ -298,12 +298,15 @@ impl Method for Fcff {
         let mut defaults = input.apply_defaults();
         // Decision 25: the default is reported, not written into the input, so the hash is
         // unchanged and a given zero (no warning) stays distinct from it.
-        if input.net_financial_position.is_none() {
-            defaults.push(DefaultApplied::new(
+        match &input.net_financial_position {
+            None => defaults.push(DefaultApplied::new(
                 NFP_POINTER,
                 serde_json::json!("0"),
                 "net financial position not given",
-            ));
+            )),
+            // R54: its `other_items` not given are none, reported and not written into the
+            // input, so the hash of an absent list equals that of `[]`.
+            Some(p) => defaults.extend(p.other_items_default(NFP_POINTER)),
         }
         // R47: the bridge lists not given, in input order after the net financial position.
         defaults.extend(bridge::list_defaults(
@@ -1026,8 +1029,8 @@ mod tests {
         });
         let given = run("dcf.fcff", &zero.to_string()).unwrap();
         let absent = run("dcf.fcff", &base().to_string()).unwrap();
-        // Only the defaults `[]` of the bridge lists not given (R47): no default for the net
-        // financial position.
+        // Only the defaults `[]` of the lists not given, `other_items` (R54) and the bridge
+        // lists (R47): no default of zero for the net financial position.
         let pointers: Vec<&str> = given["meta"]["defaults_applied"]
             .as_array()
             .unwrap()
@@ -1037,6 +1040,7 @@ mod tests {
         assert_eq!(
             pointers,
             [
+                "/net_financial_position/other_items",
                 "/non_operating_assets",
                 "/debt_like_items",
                 "/non_controlling_interests"
@@ -1048,8 +1052,10 @@ mod tests {
         );
         assert_eq!(given["value"]["bridge"]["net_financial_position"], "0");
         let c = conventions(&zero);
-        assert!(!c.iter().any(|c| c.contains("net financial position given")
-            || c.contains("no net financial position")));
+        assert!(!c
+            .iter()
+            .any(|c| c.contains("net financial position not given")
+                || c.contains("no net financial position")));
         assert_ne!(given["meta"]["input_hash"], absent["meta"]["input_hash"]);
     }
 

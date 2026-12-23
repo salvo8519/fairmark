@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: dd1dc0b17d40
+source_hash: 76f2d1d25644
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -302,6 +302,12 @@ client cambia.
   elencato in `meta.defaults_applied`; `meta.input_hash` e `value` non cambiano. Lo schema di
   `stages[].projection` non indica più `default`, perché il suo valore predefinito si applica
   solo a uno stage con `flows` o `lines`.
+- **Altre liste non fornite.** `other_adjustments` non fornite, nelle voci di uno stage e nei
+  periodi di `dcf.free_cash_flows`, e le `other_items` di una posizione finanziaria netta fornita
+  senza di esse assumono il valore predefinito documentato `[]`, elencato in
+  `meta.defaults_applied` senza avvertenza; `meta.input_hash` e `value` non cambiano. La stessa
+  voce per `other_items` compare in `statements.reorganise` per la `position` di un anno
+  riclassificato.
 - **Avvertenze.** `FM-W021` per uno stage `linear_decline` la cui crescita sale; `FM-W007` anche
   per un valore terminale negativo con qualunque opzione e per un peso del valore terminale
   fuori dall'intervallo da 0 a 1, con il valore terminale e il peso nel messaggio. `FM-W008`

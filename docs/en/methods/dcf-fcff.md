@@ -59,10 +59,14 @@ calculation:
 | `terminal` | `none`: no terminal value | the value covers the given flows only; give a terminal value to add one |
 | `net_financial_position` | zero, with a warning | the valuation is always computed; give the net financial position to value the equity |
 | `non_operating_assets`, `debt_like_items`, `non_controlling_interests` | `[]`, none | a list not given has no item; give the items to add or subtract them |
+| `net_financial_position.other_items` | `[]`, none | a position given as gross debt and cash has no other item; give the items to add them |
+| `stages[].lines[].other_adjustments` | `[]`, no adjustment | a line without adjustments adds none; give them to add them |
 
 Each default applied is listed in `meta.defaults_applied` (the field's JSON pointer, the value
 filled in and the reason), in input order (within a stage, `periods` before `projection`), and
-stated first in `explain.conventions`, starting with "default:".
+stated first in `explain.conventions`, starting with "default:". The defaults `[]` of the lists
+raise no warning: an empty list adds and subtracts nothing, so the result is the value of the
+inputs given (SPEC-0001 Decision 31); the net financial position not given keeps its warning.
 A field given explicitly always prevails and is not listed. A default is asked for by leaving
 the field out or by giving it as `null`, which is the same as absent (ADR 0014 G3). With no
 terminal value the
@@ -121,14 +125,14 @@ stage and $g_{to}$ is reached in the last period: "from 10% to 3% over 5 years" 
 
 A `given` stage can take its flows as line items instead of amounts: `lines` holds one object
 per period with `ebit`, `depreciation_and_amortisation`, `capital_expenditure`,
-`change_in_net_working_capital`, optional `other_adjustments` and, in the amounts form,
-`operating_taxes`. The FCFF of each period is built up as in
+`change_in_net_working_capital`, optional `other_adjustments` (default `[]`, listed in
+`meta.defaults_applied`) and, in the amounts form, `operating_taxes`. The FCFF of each period is built up as in
 [`dcf.free_cash_flows`](dcf-free-cash-flows.md), with the taxes on EBIT from
 `notional_tax_rate` and `negative_ebit`, or from `operating_taxes` in every line. Interest
 expense and net borrowing are refused: FCFF is before financing; the equity DCF
 [`dcf.fcfe`](dcf-fcfe.md) takes them and discounts the FCFE at the cost of equity. Every step
 of the build-up is in the explain, prefixed "Build-up:", and its conventions name the version
-of the build-up (`dcf.free_cash_flows v3`). Under `zero`, the build-up limits the interest tax
+of the build-up (`dcf.free_cash_flows v4`). Under `zero`, the build-up limits the interest tax
 shield to the taxable income available (since its version 2); the FCFF excludes the interest, so
 the flows and values of `dcf.fcff` do not change. The WACC carries the tax benefit of debt
 instead: a cost of debt Kd × (1 − t) assumes the full shield every year. In years with a negative
@@ -137,6 +141,10 @@ with a WACC that reflects it in those years, or state why the full shield is ass
 does not adjust the rate. `dcf.fcff` refuses the interest expense, so it cannot see those years
 and raises no warning: [`dcf.free_cash_flows`](dcf-free-cash-flows.md) with the financing lines
 reports each of them with warning `FM-W020`.
+**Limits of the shield.** The interest tax shield does not model the Italian limit of article 96
+TUIR (net interest expense deductible up to 30 percent of the gross operating result, ROL, with
+carry-forwards) nor tax loss carry-forwards: supply interest expense, taxes and rates consistent
+with them.
 
 Under mid-period timing the flow of period k is discounted half a period earlier,
 $DF_k = DF_{k-1} (1 + r_k)^{-0.5}$. The terminal value $TV_N$ is computed by the terminal
@@ -502,7 +510,7 @@ print(r.terminal["output"]["implied_growth"])  # 0.1 − 260 / 3075 = 0.01544...
 | `timing` | `end_of_period` or `mid_period` | `end_of_period`, reported |
 | `terminal_discount_time` | `horizon` (t = N) or `mid_period` (t = N − 0.5) | required with `mid_period` timing and a terminal value; refused with `end_of_period` and with no terminal value |
 | `terminal` | One technique written with its method id, for example `{"tv.gordon": {"growth", "first_flow", "normalised_next_flow", "growth_cap"}}`, a given amount `{"given": {"value"}}`, or `{"none": {}}`; see "Terminal techniques" | `none`, reported with a warning |
-| `net_financial_position` | `{"gross_debt", "cash", "other_items"}` as in [`ratios.debt_service`](ratios-debt-service.md), positive for net debt | none, reported |
+| `net_financial_position` | `{"gross_debt", "cash", "other_items"}` as in [`ratios.debt_service`](ratios-debt-service.md), positive for net debt | zero subtracted, reported with a warning; `other_items` not given: `[]`, listed in `meta.defaults_applied` |
 | `non_operating_assets` | List of `{"label", "value"}`, values zero or more | `[]`, listed in `meta.defaults_applied` |
 | `debt_like_items` | List of `{"label", "value", "measurement_basis", "basis_note"}`, values zero or more, subtracted from enterprise value; `measurement_basis` required, `basis_note` required with `other` | `[]`, listed in `meta.defaults_applied` |
 | `non_controlling_interests` | List of `{"label", "value", "measurement_basis", "basis_note"}`, values zero or more, subtracted from enterprise value; `measurement_basis` required, `basis_note` required with `other` | `[]`, listed in `meta.defaults_applied` |

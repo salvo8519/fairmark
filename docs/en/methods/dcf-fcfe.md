@@ -79,8 +79,8 @@ period), or built up from line items.
 
 A `given` stage can take its flows as line items in `lines`, one object per period, with
 `ebit`, `depreciation_and_amortisation`, `capital_expenditure`,
-`change_in_net_working_capital`, optional `other_adjustments` and, in the amounts form,
-`operating_taxes`, plus the financing lines `interest_expense` and `net_borrowing` (positive
+`change_in_net_working_capital`, optional `other_adjustments` (default `[]`, listed in
+`meta.defaults_applied`) and, in the amounts form, `operating_taxes`, plus the financing lines `interest_expense` and `net_borrowing` (positive
 for new borrowing) in every line. The FCFE of each period is built up as in
 [`dcf.free_cash_flows`](dcf-free-cash-flows.md):
 
@@ -94,6 +94,11 @@ for new borrowing) in every line. The FCFE of each period is built up as in
   period;
 - with `operating_taxes` in every line, the rate of the interest tax shield is the required
   `interest_tax_rate` and the whole interest expense is deductible.
+
+**Limits of the shield.** The interest tax shield does not model the Italian limit of article 96
+TUIR (net interest expense deductible up to 30 percent of the gross operating result, ROL, with
+carry-forwards) nor tax loss carry-forwards: supply interest expense, taxes and rates consistent
+with them.
 
 `dcf.fcfe` applies this rule from version 1, through `dcf.free_cash_flows` version 2.
 
@@ -127,7 +132,7 @@ period, for example from a beta relevered with the effective tax rate on interes
 period. With rates per period `FM-W020` is not raised: the engine takes the rate given for each
 such period as consistent with the shield applied there, and states it in one convention per
 period, with the shield applied and the full shield written with the given inputs, for example
-"free cash flow build-up (dcf.free_cash_flows v3): interest tax shield of period 2 limited to
+"free cash flow build-up (dcf.free_cash_flows v4): interest tax shield of period 2 limited to
 the taxable income (treatment zero): 0.24 × 60 (EBIT) instead of 0.24 × 100 (interest); the rate
 of period 2 given in `cost_of_equity_per_period` is taken as consistent with the shield applied
 in that period". The deduction stays visible in the explain; whether the rates reflect it is
