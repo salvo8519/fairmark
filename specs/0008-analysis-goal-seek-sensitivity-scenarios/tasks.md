@@ -93,7 +93,7 @@ A1 to A3 fail by design until A6 to A9; ticked when their own done condition hol
 - [x] A10 [P] `docs/en/reference/errors.md`, `warnings.md`, `migration.md`, the four methodology
   pages, ADR 0014 G5 line (after the maintainer's decision A7), SPEC-0012 R14 line
   (`docs-writer`) [R30; AC33]
-- [ ] A11 [P] Release note `changes/200.improvement.md` and `changes/it/200.improvement.md`;
+- [x] A11 [P] Release note `changes/200.improvement.md` and `changes/it/200.improvement.md`;
   roadmap task #200 gains `spec: "0008"` (proposed with `/roadmap-update`)
 - [ ] A12 `/translate` for the Italian edition; `uv run just docs`
 
