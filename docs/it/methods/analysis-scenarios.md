@@ -1,6 +1,6 @@
 ---
 source: methods/analysis-scenarios.md
-source_hash: 6f86dbb24859
+source_hash: d44707c62217
 ---
 # Analisi di scenario (`analysis.scenarios`)
 
@@ -18,7 +18,9 @@ Versione del metodo: 3. La versione 3 modifica il contratto, non i numeri: `null
 non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
 input, `meta.input_hash` è calcolato sui valori di `base_input` così come letti e il `code` di
 una cella è vincolato al pattern di un codice di errore o di avvertenza. Vedi la [migrazione
-dalla 0.1.0-alpha.1](../reference/migration.md).
+dalla 0.1.0-alpha.1](../reference/migration.md). Dalla issue #200 l'errore di uno scenario in
+errore porta `pointer`, `pointers` e `reason` accanto a codice e messaggio, una modifica additiva
+della versione 3 ([migrazione](../reference/migration.md#analisi-dove-puntano-gli-errori-del-metodo-valutato)).
 
 ## Formula
 
@@ -81,6 +83,12 @@ assert abs(downside["value"] - Decimal("1114.1421730452534359371324059528")) < D
 upside = r.scenarios[1]["value"][0]
 assert abs(upside["value"] - Decimal("2248.6986924572658454688633015108")) < Decimal("1e-9")
 assert abs(upside["relative_delta"] - Decimal("0.259115192902181230325447937")) < Decimal("1e-9")
+# L'errore indica la sostituzione rifiutata, e il tasso sotto cui deve restare sotto base_input.
+assert r.scenarios[2]["error"]["pointer"] == "/scenarios/2/overrides/0/value"
+assert r.scenarios[2]["error"]["pointers"] == [
+    "/scenarios/2/overrides/0/value",
+    "/base_input/wacc",
+]
 # Lo scostamento è esattamente il valore dello scenario meno il valore del caso base.
 assert downside["delta"] == downside["value"] - r.base[1]["value"]
 
@@ -148,7 +156,7 @@ mantenuto.
 | --- | --- |
 | `inner_method` | `id` e `version` del metodo valutato, nella versione eseguita da questo motore |
 | `base` | Un `{output_pointer, value}` per ogni puntatore di output: gli output di `base_input` senza modifiche, nell'unità di misura dell'output |
-| `scenarios` | Una voce per scenario, nell'ordine indicato: `{name, value: [...]}`, oppure `{name, error: {code, message}}` quando il metodo interno ha rifiutato lo scenario |
+| `scenarios` | Una voce per scenario, nell'ordine indicato: `{name, value: [...]}`, oppure `{name, error: {code, message, pointer, pointers, reason}}` quando il metodo interno ha rifiutato lo scenario o i suoi scostamenti superano l'intervallo dei decimali |
 | `scenarios[].value[]` | Per ogni output: `output_pointer`, `value` (unità di misura dell'output), `delta` (`value − base`, unità di misura dell'output), `relative_delta` (`delta / base`, frazione decimale, `null` quando il caso base è zero) |
 | `failed_scenarios` | Numero di scenari rifiutati dal metodo interno o i cui scostamenti superano l'intervallo dei decimali |
 
@@ -158,9 +166,10 @@ scostamento relativo sostituiti.
 
 La versione 2 (SPEC-0012) dà a ogni campo che contiene un pointer il suffisso `_pointer` o
 `_pointers`, nell'input e nell'output. Le avvertenze della valutazione di `base_input` sono riportate
-una sola volta in `diagnostics.warnings`, con i pointer degli input sotto `/base_input`, insieme
-all'avvertenza FM-W016 quando il metodo valutato è in anteprima; una cella mantiene il suo errore
-compatto e non aggiunge diagnostica.
+una sola volta in `diagnostics.warnings`, con i pointer degli input sotto `/base_input`, ogni
+messaggio dopo la premessa `<method> on base_input: `, insieme all'avvertenza FM-W016 quando il
+metodo valutato è in anteprima; uno scenario mantiene il suo errore compatto e non aggiunge
+diagnostica.
 
 ## Convenzioni (esplicite, riportate in `explain.conventions`)
 
@@ -171,7 +180,7 @@ compatto e non aggiunge diagnostica.
 | Ordine di valutazione | caso base, poi gli scenari nell'ordine indicato | fisso |
 | Input non modificati | mantengono il valore del caso base | fisso |
 | Scostamento relativo quando l'output del caso base è zero | `null` | fisso |
-| Scenari in errore | uno scenario rifiutato dal metodo interno, o i cui scostamenti superano l'intervallo dei decimali, contiene il codice e il messaggio di errore e gli altri proseguono; `FM-E012` (un difetto di Fairmark) interrompe la richiesta | fisso |
+| Scenari in errore | uno scenario rifiutato dal metodo interno, o i cui scostamenti superano l'intervallo dei decimali, contiene il suo errore (codice, messaggio, reason e il pointer della sostituzione che lo ha causato) e gli altri proseguono; `FM-E012` (un difetto di Fairmark) interrompe la richiesta | fisso |
 | Codifica delle sostituzioni | scritte nell'input del metodo interno come stringhe decimali | fissa |
 
 L'ultima convenzione riportata è il numero di valutazioni del metodo interno e il numero di
@@ -189,9 +198,18 @@ scenari in errore. Una richiesta esegue una valutazione per scenario più il cas
 
 I puntatori delle sostituzioni, la sintassi degli output e `base_input` sono verificati prima
 di qualsiasi valutazione, `base_input` con la sola validazione del metodo interno (ogni controllo del suo input,
-nessun calcolo, i suoi errori di input riportati sotto `/base_input`); gli output sono risolti sul caso base. Un errore del metodo interno sul caso base è
-restituito invariato, con il proprio codice. Un errore del metodo interno in uno scenario è
-registrato in quello scenario, salvo `FM-E012`, che interrompe la richiesta.
+nessun calcolo, i suoi errori di input riportati sotto `/base_input`); gli output sono risolti sul caso base. Un errore del metodo interno sul caso base interrompe la
+richiesta con il proprio codice, `reason` ed `expected`, con i pointer sotto `/base_input` (il
+caso base non scrive valori). Un errore del metodo interno in uno scenario è registrato in quello
+scenario come `{code, message, pointer, pointers, reason}`, salvo `FM-E012`, che interrompe la
+richiesta. I suoi pointer indicano la sostituzione che ha fornito il valore rifiutato,
+`/scenarios/k/overrides/m/value`, e ogni altro campo sotto `/base_input`; il suo messaggio
+inizia con le sostituzioni dello scenario, per esempio
+`dcf.fcff on base_input with /terminal/tv.gordon/growth = 0.12: ` (vedi i [codici di errore](../reference/errors.md#errori-del-metodo-valutato)). Gli
+scostamenti oltre l'intervallo dei decimali sono registrati come `FM-E008` con `pointer` `null` e
+`pointers` vuoto. Nell'esempio sopra, lo scenario `impossible` ha `pointer`
+`/scenarios/2/overrides/0/value` e `pointers` `["/scenarios/2/overrides/0/value",
+"/base_input/wacc"]`.
 
 ## Precisione
 

@@ -1,6 +1,6 @@
 ---
 source: methods/analysis-tornado.md
-source_hash: c7e65ee6cdd9
+source_hash: 020cc0267b88
 ---
 # Tornado (`analysis.tornado`)
 
@@ -13,7 +13,10 @@ sull'equity value.
 Il tornado è un metodo di analisi: valuta un altro metodo tramite il registro (vedi
 [Metodi di analisi](../concepts/analysis.md)). Non può valutare un altro metodo di analisi.
 
-Versione del metodo: 3. La versione 3 modifica il contratto, non i numeri: `null` è letto come
+Versione del metodo: 4. La versione 4 cambia dove punta un errore del metodo interno su un
+valore di shock, non i numeri: indica il campo `low` o `high` che ha fornito il valore, non più
+`/base_input/<variabile>` ([migrazione](../reference/migration.md#analisi-dove-puntano-gli-errori-del-metodo-valutato)).
+La versione 3 ha modificato il contratto, non i numeri: `null` è letto come
 non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
 input e `meta.input_hash` è calcolato sui valori di `base_input` così come letti. Vedi la
 [migrazione dalla 0.1.0-alpha.1](../reference/migration.md).
@@ -136,9 +139,9 @@ l'ordine è mantenuto.
 
 La versione 2 (SPEC-0012) dà a ogni campo che contiene un pointer il suffisso `_pointer` o
 `_pointers`, nell'input e nell'output. Le avvertenze della valutazione di `base_input` sono riportate
-una sola volta in `diagnostics.warnings`, con i pointer degli input sotto `/base_input`, insieme
-all'avvertenza FM-W016 quando il metodo valutato è in anteprima; una cella mantiene il suo errore
-compatto e non aggiunge diagnostica.
+una sola volta in `diagnostics.warnings`, con i pointer degli input sotto `/base_input`, ogni
+messaggio dopo la premessa `<method> on base_input: `, insieme all'avvertenza FM-W016 quando il
+metodo valutato è in anteprima.
 
 ## Convenzioni (esplicite, riportate in `explain.conventions`)
 
@@ -171,10 +174,15 @@ I puntatori delle variabili, i valori basso e alto, la sintassi di `output_point
 verificati prima di qualsiasi valutazione, `base_input` con la sola validazione del metodo interno (ogni controllo del suo input,
 nessun calcolo, i suoi errori di input riportati sotto `/base_input`); `output_pointer` è risolto sul caso base. A differenza delle tabelle di
 sensitività e dell'analisi di scenario, un errore del metodo interno in qualsiasi valutazione,
-compreso il caso base, interrompe la richiesta ed è restituito invariato con il proprio codice:
-un ordinamento con una barra mancante non è definito. Ad esempio, un valore alto del tasso di
-crescita di lungo periodo pari o superiore al tasso di attualizzazione di `dcf.fcff` restituisce
-`FM-E004`; scegli valori basso e alto per i quali il metodo interno sia valido.
+compreso il caso base, interrompe la richiesta con il proprio codice, `reason` ed `expected`:
+un ordinamento con una barra mancante non è definito. Il suo pointer sulla variabile soggetta a
+shock indica il campo che ha fornito il valore rifiutato, `/variables/k/low` o
+`/variables/k/high`; ogni altro campo, e ogni campo del caso base, è sotto `/base_input`. Il
+messaggio e la correzione iniziano con `<method> on base_input with <variabile> = <valore>: `
+(vedi i [codici di errore](../reference/errors.md#errori-del-metodo-valutato)). Ad esempio, un valore alto 0,12 del tasso di crescita di lungo periodo,
+terza delle variabili, sopra il tasso di attualizzazione 0,09 di `dcf.fcff` restituisce
+`FM-E004` con `pointer` `/variables/2/high` e `pointers` `["/variables/2/high",
+"/base_input/wacc"]`; scegli valori basso e alto per i quali il metodo interno sia valido.
 
 ## Precisione
 

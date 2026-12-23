@@ -95,7 +95,7 @@ A1 to A3 fail by design until A6 to A9; ticked when their own done condition hol
   (`docs-writer`) [R30; AC33]
 - [x] A11 [P] Release note `changes/200.improvement.md` and `changes/it/200.improvement.md`;
   roadmap task #200 gains `spec: "0008"` (proposed with `/roadmap-update`)
-- [ ] A12 `/translate` for the Italian edition; `uv run just docs`
+- [x] A12 `/translate` for the Italian edition; `uv run just docs`
 
 ### Verification
 - [ ] A13 `uv run just check`; every existing analysis golden case unchanged; `code-reviewer`

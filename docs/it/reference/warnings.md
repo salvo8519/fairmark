@@ -1,6 +1,6 @@
 ---
 source: reference/warnings.md
-source_hash: 241f3d1fc457
+source_hash: b7bee6c47d58
 ---
 # Codici delle avvertenze
 
@@ -24,7 +24,8 @@ Ogni avvertenza è una voce di `diagnostics.warnings` nella busta (envelope) del
   nuova condizione prende il primo codice libero, ed è una modifica additiva dell'envelope. Un
   client accetta i codici che non conosce.
 - **`pointer`** è un JSON pointer RFC 6901 al campo cui si riferisce l'avvertenza, dalla radice
-  indicata nella tabella: l'**input** inviato dal client (in un'analisi, sotto `/base_input`) o
+  indicata nella tabella: l'**input** inviato dal client (in un'analisi, il campo dell'analisi
+  che ha fornito il valore, altrimenti sotto `/base_input`, vedi "Avvertenze in un'analisi") o
   l'**envelope** del risultato (allora è `/value` o un pointer che inizia con `/value/`). È
   `null` solo dove la tabella lo
   indica.
@@ -142,13 +143,24 @@ Per leggere i numeri scritti in formato italiano, dichiarare l'opzione di esecuz
 Un'analisi (`analysis.*`) riporta le avvertenze della valutazione di `base_input` una sola volta,
 qualunque sia il numero di celle, scenari o barre, con i pointer dell'input sotto `/base_input`,
 dopo la propria `FM-W016`. `analysis.goal_seek` riporta invece le avvertenze della valutazione
-risolta, con i pointer del suo risultato sotto `/value/inner_value`. Una cella, uno scenario o
-una barra che fallisce mantiene il suo errore compatto `{code, message}` e non aggiunge
-avvertenze.
+risolta, con i pointer del suo risultato sotto `/value/inner_value`; un'avvertenza sulla
+variabile che ha risolto è collocata sul campo dell'intervallo di ricerca che ha fornito il
+valore (`/bracket` per una soluzione interna all'intervallo, `/bracket/0` o `/bracket/1` a un
+estremo), mai su `/base_input/<variabile>`, il cui valore il goal seek non usa (SPEC-0008 R28).
+Per esempio, una crescita perpetua risolta sotto l'inflazione genera `FM-W004` su `/bracket`. La
+stessa regola colloca i pointer dell'input delle voci di `not_computed` e dei controlli della
+valutazione risolta. Ogni messaggio di un'avvertenza del metodo valutato inizia con una premessa
+che indica l'input a cui si riferisce, `<method> on base_input: ` o
+`<method> on base_input with <p> = <v>: `, come per gli errori
+([codici di errore](errors.md#errori-del-metodo-valutato)). Una cella, uno scenario o una barra
+che fallisce mantiene il suo errore compatto `{code, message, pointer, pointers, reason}` e non
+aggiunge avvertenze.
 
 Le avvertenze sull'input così come è stato letto (`FM-W001`, `FM-W018`, `FM-W017`) indicano i
 valori di `base_input` con i loro pointer, tranne il valore che il goal seek sostituisce con la
-sua variabile: quel valore non è mai usato, quindi non porta avvertenze. I valori che
+sua variabile: quel valore non è mai usato, quindi non porta avvertenze. La correzione del metodo
+valutato che `FM-W001` aggiunge per un campo di `base_input` inizia con
+`<method> on base_input: `, perché indica il campo nei termini di quel metodo. I valori che
 un'analisi indica per un altro campo (i valori di `rows` e `columns`, i valori degli override,
 `low` e `high` del tornado, `target` e `bracket` del goal seek) prendono l'unità di quel campo
 e non sono classificati come importi: non generano mai `FM-W018`.
