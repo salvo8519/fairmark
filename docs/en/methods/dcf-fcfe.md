@@ -7,7 +7,9 @@ interests. Debt is already in the flows, through interest and net borrowing, so 
 financial position is subtracted. Every choice that changes the value is an explicit input, as
 in [`dcf.fcff`](dcf-fcff.md), which shares the same engine.
 
-Method version: 3. Version 3 takes the changes of the engine of [`dcf.fcff`](dcf-fcff.md)
+Method version: 4. Version 4 takes the changes of `dcf.fcff` version 6 (see the
+[migration guide](../reference/migration.md#dcf-methods-ready-for-promotion)); a net financial position is refused with the other refusals of the
+input. Version 3 takes the changes of the engine of [`dcf.fcff`](dcf-fcff.md)
 version 5: every present value and every reported discount factor is computed from the exact
 compounding factor and rounded once, so results can move in their last digits, towards the
 exact value; with a rate per period the explain is a chain of cumulative growths; a discount
@@ -36,7 +38,8 @@ In JSON: `{"stages": [{"flows": ["80", "85", "92", "96", "101"]}], "cost_of_equi
 The documented defaults are those of [`dcf.fcff`](dcf-fcff.md#minimal-input), applied by the
 same engine and reported in the same way: a stage with flows is `given` and has as many
 periods as flows, the terms are `nominal`, the timing is `end_of_period` and there is no
-terminal value (`none`, with a warning). A terminal value can be given by the analyst as an
+terminal value (`none`, with a warning); the bridge lists not given are `[]`. A terminal value
+can be given by the analyst as an
 amount at N on the equity basis, `{"given": {"value": "1500"}}`: the equity value at N, of any
 sign, discounted like the value of a technique.
 
@@ -166,8 +169,8 @@ claim on the operating flows. Three kinds of lines complete the equity value:
 
 The lines and their measurement bases work as in [`dcf.fcff`](dcf-fcff.md#from-value-of-operations-to-enterprise-value-and-equity-value):
 every amount is measured at the valuation date and taken as given, each debt-like item and
-non-controlling interest states its `measurement_basis`, and lists not given are reported as
-"none given". The result has no value of operations and no enterprise value.
+non-controlling interest states its `measurement_basis`, and a list not given takes the
+documented default `[]`, listed in `meta.defaults_applied` and reported as "none given". The result has no value of operations and no enterprise value.
 
 How each item is treated on the equity basis:
 
@@ -207,8 +210,9 @@ a value of zero:
   the DCF computed at its own rate, never recomputed at a trial rate.
 
 The other reading of the return, the discount rate at which the DCF value with its terminal
-value recomputed equals the price, is [`analysis.goal_seek`](analysis-goal-seek.md) on
-`/cost_of_equity`; the conventions say so, and, when `cash_flow_terms` and `discount_rate_terms`
+value recomputed equals the price, is [`analysis.goal_seek`](analysis-goal-seek.md) on the
+cost of equity given (`/cost_of_equity`, or `/cost_of_equity_per_period`); the conventions
+name that field, and, when `cash_flow_terms` and `discount_rate_terms`
 differ, that it gives a rate in the terms of `discount_rate_terms`. The solver is that of [`tvm.irr`](tvm-irr.md) (fixed grid,
 Newton's method, bisection, tolerance $10^{-18}$, 200 iterations, uniqueness rule); at end of
 period the IRR equals that of `tvm.irr` on the same flows, digit for digit; its starting point,
@@ -311,9 +315,9 @@ the equity value of `dcf.fcff` without a net financial position, to the last dig
 | `terminal_discount_time` | `horizon` (t = N) or `mid_period` (t = N − 0.5) | required with `mid_period` timing and a terminal value; refused with `end_of_period` and with no terminal value |
 | `terminal` | One technique on the equity basis written with its method id, a given amount `{"given": {"value"}}` (the equity value at N), or `{"none": {}}` | `none`, reported with a warning |
 | `net_financial_position` | Refused with `FM-E019`: debt is in the FCFE | not accepted |
-| `non_operating_assets` | List of `{"label", "value"}`, values zero or more, added | none, reported |
-| `debt_like_items` | List of `{"label", "value", "measurement_basis", "basis_note"}`, values zero or more, subtracted | none, reported |
-| `non_controlling_interests` | List of `{"label", "value", "measurement_basis", "basis_note"}`, values zero or more, subtracted | none, reported |
+| `non_operating_assets` | List of `{"label", "value"}`, values zero or more, added | `[]`, listed in `meta.defaults_applied` |
+| `debt_like_items` | List of `{"label", "value", "measurement_basis", "basis_note"}`, values zero or more, subtracted | `[]`, listed in `meta.defaults_applied` |
+| `non_controlling_interests` | List of `{"label", "value", "measurement_basis", "basis_note"}`, values zero or more, subtracted | `[]`, listed in `meta.defaults_applied` |
 | `entry_price` | Price of the equity at the valuation date, in currency units, greater than 0 | none: no `acquisition` |
 | `entry_price_basis` | `equity`; `enterprise` is refused; requires `entry_price` | `equity` with a price, reported |
 
@@ -324,12 +328,12 @@ the equity value of `dcf.fcff` without a net financial position, to the last dig
 | `basis` | `equity` |
 | `equity_value` | Present value of the explicit FCFE and of the terminal value, plus the non-operating assets, minus the debt-like items and the non-controlling interests |
 | `pv_explicit_period` | Present value of the explicit FCFE |
-| `terminal_value_weight` | Present value of the terminal value divided by the present value of the explicit FCFE plus the present value of the terminal value; `null` when that sum is zero |
+| `terminal_value_weight` | Present value of the terminal value divided by the present value of the explicit FCFE plus the present value of the terminal value; `null` when that sum is zero, listed in `diagnostics.not_computed` (`not_defined`) |
 | `periods` | Per period, as in `dcf.fcff`: stage, projection, growth applied, flow, discount rate given, rate used, inflation used, discount factor (`null` when it exceeds the decimal range), present value |
 | `terms` | Terms of the flows and of the rates, the conversion, terminal rate given and used, perpetual growth in both terms |
-| `terminal` | Technique and its method version, terminal rate, value at N, discounting time, factor, present value, the technique's own output |
+| `terminal` | Technique (an enumeration, as in `dcf.fcff`) and its method version, terminal rate, value at N, discounting time, factor, present value, the technique's own output with its discriminant `technique`; a field that does not apply is `null` and listed in `diagnostics.not_computed`; the terminal rate is used only when the terminal value uses it, as in `dcf.fcff` |
 | `bridge` | `pv_explicit_and_terminal`, every non-operating asset, debt-like item and non-controlling interest with its label and basis, the total of each list, and `equity_value` |
-| `acquisition` | With `entry_price`: the price, its basis, the value compared, the NPV and the IRR of the acquisition and the solver fields (`uniqueness_verified`, `npv_at_irr`, `solver`, `iterations`, `tolerance`); `null` without a price; a field not computed is `null` and listed in `diagnostics.not_computed` |
+| `acquisition` | With `entry_price`: the price, its basis, the value compared, the NPV and the IRR of the acquisition and the solver fields (`uniqueness_verified`, `npv_at_irr`, `solver`, one of `newton`, `bisection` or `grid_exact_root`, `iterations`, `tolerance`); `null` without a price; a field not computed is `null` and listed in `diagnostics.not_computed` |
 
 ## Conventions (explicit, reported in `explain.conventions`)
 
@@ -340,16 +344,19 @@ the equity value of `dcf.fcff` without a net financial position, to the last dig
 | Interest tax shield | t × deductible interest, t the tax rate on EBIT or `interest_tax_rate`; the deductible interest is the whole interest under `credit` and in the amounts form, and min(interest, max(EBIT, 0)) under `zero` (Decision 22) | fixed |
 | Stages, discount rate, terms, inflation, timing, terminal discounting time | as in [`dcf.fcff`](dcf-fcff.md), with the cost of equity as the discount rate | as in `dcf.fcff`: the stages and the discount rate required; given flows, `nominal` terms and `end_of_period` timing by default |
 | Terminal option | a technique on the equity basis, at the terminal cost of equity; `given`, an amount at N on the equity basis; `none` | `none` |
-| Bridge items | measured at the valuation date as given; none given means none | none |
+| Bridge items | measured at the valuation date as given; a list not given is none | `[]`, listed in `meta.defaults_applied` |
 | Bridge signs | non-operating assets added; debt-like items and non-controlling interests subtracted | fixed |
 | Measurement basis of debt-like items and non-controlling interests | `book_value`, `market_value`, `fair_value`, `present_value`, `other` (with `basis_note`); reported, not used in the calculation | required per item |
 | Entry price | the price of the equity, compared with the equity value | `equity`, listed in `meta.defaults_applied` |
 | IRR of the acquisition | the price and the bridge lines at $t = 0$, each flow at its discounting time, the terminal value a fixed inflow; the other reading is `analysis.goal_seek` | fixed |
 
-The warnings of `dcf.fcff` apply unchanged (growth on a negative flow, growth discontinuity,
-terminal discounting time under mid-period timing, perpetual growth below inflation, no
-terminal value, a negative given terminal value), a negative equity value is reported as a
-warning, never floored at zero, and a period of line items whose interest tax shield is limited
+The warnings of `dcf.fcff` apply unchanged, in `diagnostics.warnings` with their echo in
+`explain.conventions` (growth on a negative flow, a `linear_decline` whose growth rises,
+growth discontinuity of a generated last stage, terminal discounting time under mid-period
+timing, perpetual growth below inflation, no terminal value, a negative given terminal value,
+a terminal value weight that is not meaningful); for given flows the explain reports the
+implied growth of the last given period instead of comparing it, as in `dcf.fcff`. A negative
+equity value is reported as a warning, never floored at zero, and a period of line items whose interest tax shield is limited
 under `zero` raises `FM-W020` unless the cost of equity is given per period (see
 "Consistency with the discount rate").
 
@@ -362,9 +369,10 @@ under `zero` raises `FM-W020` unless the cost of equity is given per period (see
 | `FM-E004` | The perpetual growth is equal to or greater than the terminal cost of equity in the terms of the cash flows |
 | `FM-E008` | A value beyond the decimal range, about $7.9 \times 10^{28}$, located as in [`dcf.fcff`](dcf-fcff.md#errors), with the cost of equity given (`/cost_of_equity` or `/cost_of_equity_per_period`) as the discount rate. A discount factor beyond the range while the present value fits is `null`, listed in `diagnostics.not_computed` with the reason code `out_of_range` |
 | `FM-E018` | A term of the terminal technique outside its domain, as in `dcf.fcff` |
-| `FM-E019` | A `net_financial_position` is given; or the terminal technique is on the enterprise basis: an exit multiple on `ebitda`, `ebit` or `revenue`, a normalised income or a liquidation with `basis` enterprise, or `tv.value_driver`, whose NOPAT and RONIC are firm-level quantities (Decision 23) |
+| `FM-E019` | A `net_financial_position` is given (reported with every other refusal of the input); or the terminal technique is on the enterprise basis: an exit multiple on `ebitda`, `ebit` or `revenue`, a normalised income or a liquidation with `basis` enterprise, or `tv.value_driver`, whose NOPAT and RONIC are firm-level quantities (Decision 23) |
 | `FM-E024` | `cash_flow_terms` and `discount_rate_terms` differ and no expected inflation is given; the message says when one of them took its default |
-| `FM-E025` | A count does not match the stages: flows or lines, costs of equity or inflation per period, or a misplaced base flow |
+| `FM-E025` | A count does not match the stages: flows or lines, costs of equity or inflation per period, or a misplaced base flow, reported with every other refusal |
+| `FM-E027` | No cost of equity: neither `cost_of_equity` nor `cost_of_equity_per_period`; `missing_any_of` lists `["/cost_of_equity"]` and `["/cost_of_equity_per_period"]`, with `/terminal_cost_of_equity` in the second set when the terminal value uses a terminal rate |
 | `FM-E001` | `entry_price` zero or negative (`reason` `range`), or `entry_price_basis` without `entry_price` (`reason` `requires`) |
 | `FM-E019` | `entry_price_basis` is `enterprise`: `dcf.fcfe` values the equity only |
 

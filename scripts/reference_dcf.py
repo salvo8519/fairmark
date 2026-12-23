@@ -221,9 +221,16 @@ def discounted(
     mid = inp["timing"] == "mid_period"
     technique, terms = next(iter(inp["terminal"].items()))
     at_mid = mid and inp.get("terminal_discount_time") == "mid_period"
-    # Decision 24: the terminal rate is used by a technique, or by the half-period shift of a
-    # given terminal value; never with no terminal value.
-    uses_terminal_rate = technique.startswith("tv.") or (technique == "given" and at_mid)
+    # Decision 24 and R42 (SPEC-0001, amendment of 2026-12-23): the terminal rate is used by a
+    # technique that computes with it (every technique but a liquidation and an exit multiple
+    # without the flow at N + 1), or by the half-period shift of a value that takes none (a
+    # given value, a liquidation, an exit multiple without that flow); never with no terminal
+    # value.
+    takes_rate = technique.startswith("tv.") and not (
+        technique == "tv.liquidation"
+        or (technique == "tv.exit_multiple" and "next_flow" not in terms)
+    )
+    uses_terminal_rate = takes_rate or (technique != "none" and at_mid)
     if single in inp:
         given = [_d(inp[single])] * n
         terminal_given = _d(inp[single]) if uses_terminal_rate else None

@@ -250,13 +250,14 @@ FM-E026:
     quadrino
   source: 33ed2df22fa4
 FM-E027:
-  meaning: 'Input sotto la soglia minima di un metodo (ADR 0014 G10.1; `ratios.*`, SPEC-0007 R12): nessun
-    output ha tutti gli input che gli servono (per `ratios.covenants`, nessun covenant può essere verificato
-    o deciso dalla sua regola), quindi il risultato sarebbe fatto solo di null; il messaggio indica il
-    metodo ed elenca gli insiemi alternativi di input, ciascuno dei quali basta, per esempio ``give at
-    least one of these sets of inputs: [`/closing/cash`] or [`/closing/current_assets`]``'
+  meaning: 'Input sotto la soglia minima di un metodo (ADR 0014 G10.1; `ratios.*`, SPEC-0007 R12; `dcf.fcff`
+    e `dcf.fcfe` senza un tasso di attualizzazione, SPEC-0001 Decision 30): nessun output ha tutti gli
+    input che gli servono (per `ratios.covenants`, nessun covenant può essere verificato o deciso dalla
+    sua regola), quindi il risultato sarebbe fatto solo di null; il messaggio indica il metodo ed elenca
+    gli insiemi alternativi di input, ciascuno dei quali basta, per esempio ``give at least one of these
+    sets of inputs: [`/closing/cash`] or [`/closing/current_assets`]``'
   fix: Fornire tutti gli input di uno degli insiemi elencati; le sole scelte di metodo non calcolano nulla
-  source: c0695e48d6f4
+  source: 12eb2afca50c
 FM-E028:
   meaning: 'Codice del catalogo sconosciuto: è stato richiesto un singolo codice che il catalogo non contiene;
     i codici che contiene sono elencati in `expected`'
@@ -293,11 +294,13 @@ FM-W006:
     come un costo di smantellamento
   source: f43cff8f06ee
 FM-W007:
-  meaning: Il valore terminale è negativo, quindi il suo peso non è significativo; dentro un'analisi diversa
-    dal goal seek il pointer è `null`, perché il risultato che indica non è restituito
+  meaning: Il valore terminale è negativo, oppure il suo peso è fuori dall'intervallo da 0 a 1, quindi
+    il peso non è significativo come quota del valore; dentro un'analisi diversa dal goal seek il pointer
+    è `null`, perché il risultato che indica non è restituito
   fix: 'Nulla da correggere: considera il peso del valore terminale non significativo; il valore terminale
-    e il valore sono riportati come calcolati'
-  source: 1338ca68992e
+    e il valore sono riportati come calcolati. Un peso fuori dall''intervallo da 0 a 1 nasce da un valore
+    attuale negativo dei flussi espliciti: controllane i segni'
+  source: f491b1fe760d
 FM-W008:
   meaning: La crescita dell'ultimo periodo esplicito è diversa dalla crescita perpetua
   fix: Allinea la crescita dell'ultimo periodo esplicito alla crescita perpetua, oppure estendi l'orizzonte
@@ -384,3 +387,10 @@ FM-W020:
     fiscale pieno; usa `credit` quando il risparmio d''imposta di una perdita è disponibile (metodologia:
     coerenza con il tasso di attualizzazione)'
   source: 3fa5d671f7bf
+FM-W021:
+  meaning: 'Una fase `linear_decline` ha una crescita che sale (`to_growth` superiore a `from_growth`):
+    è calcolata come fornita'
+  fix: Correggi `to_growth` o `from_growth` della fase in modo che la crescita diminuisca (`to_growth`
+    non superiore a `from_growth`), oppure usa `constant_growth`; una crescita che deve salire è calcolata
+    come fornita
+  source: 05cde7d683eb

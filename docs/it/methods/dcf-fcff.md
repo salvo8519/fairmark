@@ -1,6 +1,6 @@
 ---
 source: methods/dcf-fcff.md
-source_hash: d163735f8f6d
+source_hash: 0134e7d6cef9
 ---
 # DCF, flussi di cassa operativi (`dcf.fcff`)
 
@@ -13,7 +13,13 @@ dei tassi, la collocazione temporale dei flussi, il valore terminale e il moment
 viene attualizzato. Una scelta non fornita assume un valore predefinito documentato, riportato
 nel risultato.
 
-Versione del metodo: 5. La versione 5 calcola ogni valore attuale e ogni fattore di sconto
+Versione del metodo: 6. La versione 6 corregge i rilievi della review e dell'audit di
+promozione: nessun tasso di attualizzazione è `FM-E027`; un tasso terminale è accettato solo
+quando il valore terminale lo usa; `terminal.technique` e `acquisition.solver` sono enumerazioni
+e `terminal.output` indica la sua tecnica; ogni campo `null` di `terminal` e un peso del valore
+terminale non definito sono elencati in `diagnostics.not_computed`; le liste del bridge non
+fornite sono valori predefiniti riportati; nuove avvertenze `FM-W021` e un `FM-W007` più ampio
+(vedi la [guida alla migrazione](../reference/migration.md#metodi-dcf-pronti-per-la-promozione)). La versione 5 calcola ogni valore attuale e ogni fattore di sconto
 riportato dal fattore di capitalizzazione esatto, arrotondato una sola volta: il valore
 correttamente arrotondato a ogni orizzonte, anche dove la divisione precedente perdeva cifre
 (orizzonti lunghi, tassi negativi, convenzione di metà periodo). I risultati possono variare
@@ -59,6 +65,7 @@ volta, prima del calcolo:
 | `timing` | `end_of_period` | ogni flusso alla fine del suo periodo, come in [`tvm.npv`](tvm-npv.md) |
 | `terminal` | `none`: nessun valore terminale | il valore copre soltanto i flussi forniti; fornire un valore terminale per aggiungerlo |
 | `net_financial_position` | zero, con un'avvertenza | la valutazione è sempre calcolata; fornire la posizione finanziaria netta per valutare l'equity |
+| `non_operating_assets`, `debt_like_items`, `non_controlling_interests` | `[]`, nessuna voce | una lista non fornita non ha voci; fornire le voci per sommarle o sottrarle |
 
 Ogni valore predefinito applicato è elencato in `meta.defaults_applied` (il JSON pointer del
 campo, il valore assegnato e il motivo), nell'ordine dell'input (in una fase, `periods` prima di
@@ -171,14 +178,19 @@ nulla all'interno di `terminal` è riportato (ADR 0014 G5, decisione del maintai
 | Opzione | Forma | Valore terminale in N |
 | --- | --- | --- |
 | Una tecnica | `{"tv.gordon": {...}}` e le altre indicate sotto | calcolato dalla tecnica |
-| Fornito dall'analista | `{"given": {"value": "2000"}}` | l'importo come fornito: il value of operations in N, con approccio asset side, nei termini dei flussi di cassa; di qualunque segno, un importo negativo (per esempio un costo di smantellamento) è riportato come avvertenza, con una seconda avvertenza che il `terminal_value_weight` non è allora significativo |
+| Fornito dall'analista | `{"given": {"value": "2000"}}` | l'importo come fornito: il value of operations in N, con approccio asset side, nei termini dei flussi di cassa; di qualunque segno, un importo negativo (per esempio un costo di smantellamento) è riportato come avvertenza (`FM-W006`), con una seconda avvertenza che il `terminal_value_weight` non è allora significativo (`FM-W007`) |
 | Nessuno | `{"none": {}}`, il valore predefinito | zero; il valore copre soltanto i flussi espliciti, con un'avvertenza; nulla è attualizzato, quindi momento e fattore di attualizzazione sono `null` |
 
 Un valore terminale fornito è attualizzato come quello di una tecnica: con il fattore $DF_N$,
 oppure, con la convenzione di metà periodo, in N − 0.5 con lo spostamento di mezzo periodo al
 tasso terminale quando `terminal_discount_time` è `mid_period`. Il tasso terminale serve quindi
-soltanto a una tecnica o a quello spostamento: negli altri casi `terminal_wacc` e
-`terminal_inflation` sono rifiutati e il tasso terminale è riportato come `null`. Senza valore
+soltanto a una tecnica che calcola con esso, o a quello spostamento: `tv.liquidation` e
+`tv.exit_multiple` senza `next_flow` non prendono alcun tasso, come un valore fornito. Quando
+non è usato alcun tasso terminale, `terminal_wacc` e `terminal_inflation` sono rifiutati, e
+`terminal.rate` e i tassi terminali di `terms` sono `null`, ciascuno elencato in
+`diagnostics.not_computed` con la sua ragione; lo sono anche gli altri campi di `terminal` che
+non si applicano (la versione e l'output di un valore fornito; con `none`, anche il momento e il
+fattore di attualizzazione). Senza valore
 terminale è rifiutato anche `terminal_discount_time`, perché non c'è nulla da attualizzare. Un
 valore terminale fornito attualizzato in N − 0.5 riceve la stessa avvertenza di un multiplo di
 uscita: è il valore terminale dell'analista all'orizzonte N, anticipato di mezzo periodo.
@@ -330,7 +342,9 @@ Il campo facoltativo `basis_note` precisa il criterio, per esempio "net of tax" 
 book value of equity of the subsidiary"; con `other` è obbligatorio. Il criterio e la nota sono
 riportati accanto all'importo in `explain` e non sono mai usati nel calcolo. Una voce già inclusa tra le `other_items` della posizione finanziaria netta (per
 esempio i debiti per leasing) non va ripetuta in `debt_like_items`: il motore non controlla i
-doppi conteggi. Le liste non fornite sono riportate come "none given". Una posizione
+doppi conteggi. Una lista non fornita assume il valore predefinito documentato `[]`, nessuna
+voce, elencato in `meta.defaults_applied` e riportato come "none given"; una lista fornita come
+`[]` non è un valore predefinito. Una posizione
 finanziaria netta non fornita è considerata pari a zero, un valore predefinito documentato
 riportato in `meta.defaults_applied` con un'avvertenza (si veda [Input minimo](#input-minimo)).
 Ogni voce è un passo di
@@ -386,7 +400,8 @@ hanno valore zero:
 
 L'altra lettura del rendimento, il tasso di attualizzazione al quale il valore del DCF con il
 valore terminale ricalcolato è pari al prezzo, è [`analysis.goal_seek`](analysis-goal-seek.md)
-su `/wacc`; le convenzioni lo dicono e, quando `cash_flow_terms` e `discount_rate_terms`
+sul tasso di attualizzazione fornito (`/wacc`, oppure `/wacc_per_period`, i cui periodi fa
+variare uno per uno); le convenzioni indicano quel campo e, quando `cash_flow_terms` e `discount_rate_terms`
 differiscono, dicono che dà un tasso nei termini di `discount_rate_terms`. Il risolutore è quello di [`tvm.irr`](tvm-irr.md)
 (griglia fissa, metodo di Newton, bisezione, tolleranza $10^{-18}$, 200 iterazioni, regola di
 unicità); a fine periodo il TIR è uguale a quello di `tvm.irr` sugli stessi flussi, cifra per
@@ -424,6 +439,8 @@ Un piano con tre anni di flussi forniti, poi quattro anni in cui la crescita si 
 lineare dal 12% al 3%, poi una crescita stabile del 3%:
 
 ```python
+from decimal import Decimal
+
 import fairmark as fm
 
 r = fm.dcf.fcff(
@@ -444,7 +461,10 @@ print(r.value_of_operations)    # 1985.96014516242602644247722...
 print(r.enterprise_value)       # value of operations + 60
 print(r.equity_value)           # enterprise value − (500 − 120)
 print(r.terminal_value_weight)  # share of the value of operations from the terminal value
-assert r.enterprise_value - r.value_of_operations == 60
+# Each value is rounded once to 28 significant digits: the difference equals the sum of the
+# non-operating assets up to the last digit of the enterprise value (here exactly 60).
+step = Decimal(1).scaleb(r.enterprise_value.adjusted() - 27)
+assert abs(r.enterprise_value - r.value_of_operations - 60) <= step
 ```
 
 Con un tasso per periodo, si forniscono `wacc_per_period` (un tasso per ogni periodo
@@ -504,9 +524,9 @@ print(r.terminal["output"]["implied_growth"])  # 0.1 − 260 / 3075 = 0.01544...
 | `terminal_discount_time` | `horizon` (t = N) oppure `mid_period` (t = N − 0.5) | obbligatorio con `mid_period` e un valore terminale; rifiutato con `end_of_period` e senza valore terminale |
 | `terminal` | Una tecnica indicata con l'identificativo del suo metodo, per esempio `{"tv.gordon": {"growth", "first_flow", "normalised_next_flow", "growth_cap"}}`, un importo fornito `{"given": {"value"}}`, oppure `{"none": {}}`; si veda "Tecniche del valore terminale" | `none`, riportato con un'avvertenza |
 | `net_financial_position` | `{"gross_debt", "cash", "other_items"}` come in [`ratios.debt_service`](ratios-debt-service.md), positiva per indebitamento netto | nessuna, riportato |
-| `non_operating_assets` | Lista di `{"label", "value"}`, valori pari a zero o positivi | nessuna, riportato |
-| `debt_like_items` | Lista di `{"label", "value", "measurement_basis", "basis_note"}`, valori pari a zero o positivi, sottratti dall'enterprise value; `measurement_basis` obbligatorio, `basis_note` obbligatorio con `other` | nessuno, riportato |
-| `non_controlling_interests` | Partecipazioni di minoranza: lista di `{"label", "value", "measurement_basis", "basis_note"}`, valori pari a zero o positivi, sottratte dall'enterprise value; `measurement_basis` obbligatorio, `basis_note` obbligatorio con `other` | nessuna, riportato |
+| `non_operating_assets` | Lista di `{"label", "value"}`, valori pari a zero o positivi | `[]`, elencato in `meta.defaults_applied` |
+| `debt_like_items` | Lista di `{"label", "value", "measurement_basis", "basis_note"}`, valori pari a zero o positivi, sottratti dall'enterprise value; `measurement_basis` obbligatorio, `basis_note` obbligatorio con `other` | `[]`, elencato in `meta.defaults_applied` |
+| `non_controlling_interests` | Partecipazioni di minoranza: lista di `{"label", "value", "measurement_basis", "basis_note"}`, valori pari a zero o positivi, sottratte dall'enterprise value; `measurement_basis` obbligatorio, `basis_note` obbligatorio con `other` | `[]`, elencato in `meta.defaults_applied` |
 | `entry_price` | Prezzo dell'acquisizione alla data di valutazione, in unità di valuta, maggiore di 0 | nessuno: nessun `acquisition` |
 | `entry_price_basis` | `enterprise` o `equity`: che cosa compra il prezzo; richiede `entry_price` | nessuno: il VAN e il TIR dell'acquisizione lo attendono |
 
@@ -518,12 +538,12 @@ print(r.terminal["output"]["implied_growth"])  # 0.1 − 260 / 3075 = 0.01544...
 | `enterprise_value` | Value of operations più le attività non operative |
 | `equity_value` | Enterprise value meno la posizione finanziaria netta, i debt-like items e le partecipazioni di minoranza |
 | `pv_explicit_period` | Valore attuale dei FCFF espliciti |
-| `terminal_value_weight` | Valore attuale del valore terminale diviso per il value of operations |
+| `terminal_value_weight` | Valore attuale del valore terminale diviso per il value of operations; `null` quando il value of operations è zero, elencato in `diagnostics.not_computed` (`not_defined`) |
 | `periods` | Per periodo: stage, proiezione, crescita applicata, flusso, tasso di attualizzazione fornito, tasso usato (nei termini dei flussi di cassa), inflazione usata per convertirlo (`null` senza conversione), fattore di sconto (`null` quando supera l'intervallo dei decimali, vedi Errori), valore attuale |
 | `terms` | Termini dei flussi e dei tassi, conversione (`none`, `to_real`, `to_nominal`), tasso terminale fornito e usato, inflazione della fase terminale, crescita perpetua nei termini dei flussi e negli altri termini |
-| `terminal` | Tecnica (`given` o `none` per le altre opzioni; con `none` momento e fattore di attualizzazione sono `null`) e versione del suo metodo, tasso terminale, valore in N, momento di attualizzazione, fattore, valore attuale, output proprio della tecnica (per esempio la crescita implicita di un multiplo di uscita); versione, tasso e output sono `null` quando non si applicano |
+| `terminal` | Tecnica (un'enumerazione: l'id del metodo, oppure `given` o `none` per le altre opzioni; con `none` momento e fattore di attualizzazione sono `null`) e versione del suo metodo, tasso terminale, valore in N, momento di attualizzazione, fattore, valore attuale, output proprio della tecnica con il suo discriminante `technique` (per esempio la crescita implicita di un multiplo di uscita); versione, tasso e output sono `null` quando non si applicano, ciascuno elencato in `diagnostics.not_computed` (`not_applicable`); le avvertenze, le voci di `not_computed` e i controlli del metodo proprio della tecnica sono riportati nel risultato |
 | `bridge` | Ogni voce dal value of operations all'equity value, con le descrizioni e i criteri di valutazione, e il totale di ciascuna lista |
-| `acquisition` | Con `entry_price`: il prezzo, la sua base, il valore confrontato, il VAN e il TIR dell'acquisizione e i campi del risolutore (`uniqueness_verified`, `npv_at_irr`, `solver`, `iterations`, `tolerance`); `null` senza prezzo; un campo non calcolato è `null` ed elencato in `diagnostics.not_computed` |
+| `acquisition` | Con `entry_price`: il prezzo, la sua base, il valore confrontato, il VAN e il TIR dell'acquisizione e i campi del risolutore (`uniqueness_verified`, `npv_at_irr`, `solver`, uno tra `newton`, `bisection` e `grid_exact_root`, `iterations`, `tolerance`); `null` senza prezzo; un campo non calcolato è `null` ed elencato in `diagnostics.not_computed` |
 
 ## Convenzioni (esplicite, riportate in `explain.conventions`)
 
@@ -542,18 +562,24 @@ print(r.terminal["output"]["implied_growth"])  # 0.1 − 260 / 3075 = 0.01544...
 | Terminal discounting time (momento di attualizzazione del valore terminale) | `horizon`, `mid_period` (solo con la convenzione di metà periodo; il mezzo periodo al tasso terminale) | obbligatorio con un valore terminale e la convenzione di metà periodo |
 | Opzione del valore terminale | `tv.gordon`, `tv.h_model`, `tv.value_driver`, `tv.exit_multiple`, `tv.limited_horizon`, `tv.normalised_income`, `tv.liquidation`, al tasso terminale, con approccio asset side; `given`, un importo in N con approccio asset side; `none` | `none` |
 | Primo flusso terminale (`tv.gordon`, `tv.h_model`) | ultimo flusso fatto crescere; oppure flusso normalizzato in N + 1 (`tv.gordon`), flusso base normalizzato in N (`tv.h_model`) | obbligatorio |
-| Voci del passaggio all'equity value | misurate alla data di valutazione come fornite; una lista non fornita significa nessuna voce | nessuna |
+| Voci del passaggio all'equity value | misurate alla data di valutazione come fornite; una lista non fornita è nessuna voce | `[]`, elencato in `meta.defaults_applied` |
 | Posizione finanziaria netta | come fornita, positiva per un indebitamento netto | zero, elencato in `meta.defaults_applied`, con un'avvertenza |
 | Segni delle voci del passaggio all'equity value | attività non operative aggiunte; posizione finanziaria netta (positiva per un indebitamento netto), debt-like items e partecipazioni di minoranza sottratti | fissi |
 | Criterio di valutazione dei debt-like items e delle partecipazioni di minoranza | `book_value`, `market_value`, `fair_value`, `present_value`, `other` (con `basis_note`); dichiarato dall'analista, riportato, non usato nel calcolo | obbligatorio per ogni voce |
 | Prezzo di ingresso | confrontato con l'enterprise value o con l'equity value, come indica `entry_price_basis` | nessuno: una scelta |
 | TIR dell'acquisizione | il prezzo e le voci del bridge a $t = 0$, ogni flusso al suo tempo di attualizzazione, il valore terminale come entrata fissa; l'altra lettura è `analysis.goal_seek` | fissa |
 
-Le avvertenze sono riportate in `explain.conventions` e non comportano mai il rifiuto
-dell'input: una crescita applicata a un flusso negativo; una crescita dell'ultimo periodo
-esplicito diversa dalla crescita perpetua del valore terminale (`growth`, oppure
-`long_term_growth` per `tv.h_model`; la crescita implicita in un multiplo di uscita è riportata,
-non confrontata); con la convenzione di metà periodo, un valore terminale a crescita perpetua
+Le avvertenze sono riportate in `diagnostics.warnings`, ciascuna con il suo codice e il suo
+pointer e ripetuta in `explain.conventions` ([riferimento delle avvertenze](../reference/warnings.md)),
+e non comportano mai il rifiuto dell'input: una crescita applicata a un flusso negativo
+(`FM-W003`); uno stage `linear_decline` la cui crescita sale (`to_growth` superiore a
+`from_growth`, `FM-W021`), calcolato come fornito; una crescita di un ultimo stage generato
+diversa dalla crescita perpetua del valore terminale (`growth`, oppure `long_term_growth` per
+`tv.h_model`; `FM-W008`). Per i flussi forniti `FM-W008` non è generata: l'explain riporta la
+crescita implicita dell'ultimo periodo fornito, $F_N / F_{N-1} - 1$, come passo "Implied growth
+of the last given period", oppure una convenzione che dice perché non è definita (un flusso
+precedente pari a zero o negativo, un solo periodo); la crescita implicita in un multiplo di
+uscita è riportata, non confrontata. Con la convenzione di metà periodo, un valore terminale a crescita perpetua
 (`tv.gordon`, `tv.h_model`, `tv.value_driver`, `tv.normalised_income`) attualizzato all'orizzonte N,
 mentre la prassi lo attualizza di solito in N − 0.5; con la convenzione di metà periodo, un
 multiplo di uscita, una liquidazione, un orizzonte finito o un valore terminale fornito
@@ -565,21 +591,25 @@ terminale (una diminuzione in termini reali); una posizione finanziaria netta no
 per cui l'equity value coincide con l'enterprise value (al netto dei debt-like items e delle
 partecipazioni di minoranza forniti); un equity value negativo, riportato come calcolato e mai riportato a zero; l'assenza del valore terminale (`none`), con il
 valore che copre soltanto i flussi espliciti; un valore terminale negativo fornito
-dall'analista, attualizzato come fornito. Un `terminal_value_weight` elevato segnala che la
-valutazione dipende soprattutto dalle ipotesi di lungo periodo.
+dall'analista, attualizzato come fornito (`FM-W006`); un valore terminale negativo con qualunque
+opzione, o un peso del valore terminale fuori dall'intervallo da 0 a 1 (il valore attuale dei
+flussi espliciti è allora negativo), il cui peso non è significativo come quota del valore
+(`FM-W007`). Un `terminal_value_weight` elevato segnala che la valutazione dipende soprattutto
+dalle ipotesi di lungo periodo.
 
 ## Errori
 
 | Codice | Quando |
 | --- | --- |
-| `FM-E001` | Un campo è mancante (o indicato come `null` quando è obbligatorio), sconosciuto o non usato dall'opzione scelta; sia `inflation` sia `inflation_per_period`, `inflation_per_period` senza `terminal_inflation`, `terminal_inflation` senza `inflation_per_period`, `terminal_inflation` insieme a `inflation`; nessuno stage o più di tre; stage che sommano più di 10.000 periodi; una crescita pari o inferiore a −100%; un tasso terminale insieme a un unico tasso, oppure nessuno con tassi per periodo quando il valore terminale lo usa; un tasso terminale o un'inflazione terminale quando il valore terminale non usa alcun tasso terminale; un momento di attualizzazione del valore terminale mancante con la convenzione di metà periodo e un valore terminale, oppure fornito con quella di fine periodo o senza valore terminale; nessuna opzione del valore terminale o più di una (per esempio `given` insieme a una tecnica); uno stage senza proiezione e senza `flows` o `lines`; uno stage generato senza `periods`; un `normalised_base_flow` di `tv.h_model` mancante con `first_flow` = `normalised_base_flow` o fornito negli altri casi; un limite alla crescita di un multiplo di uscita senza `next_flow`; una liquidazione senza attività o con una voce senza descrizione; un'attività non operativa negativa o con descrizione vuota; un debt-like item o una partecipazione di minoranza negativi, o con descrizione vuota; un criterio di valutazione mancante o diverso dalle opzioni previste; `other` senza `basis_note`, o un `basis_note` vuoto (per esempio `/non_controlling_interests/0/basis_note`); uno stage `given` con entrambi o nessuno tra `flows` e `lines`, `lines` in uno stage generato, campi fiscali senza `lines`, oneri finanziari o net borrowing in `lines` (il messaggio indica solo i campi forniti, ciascuno con il suo puntatore), e ogni rifiuto di [`dcf.free_cash_flows`](dcf-free-cash-flows.md) sulle voci, indicato con il suo pointer (ad esempio `/stages/0/lines/2/capital_expenditure`) |
+| `FM-E001` | Un campo è mancante (o indicato come `null` quando è obbligatorio), sconosciuto o non usato dall'opzione scelta; sia `inflation` sia `inflation_per_period`, `inflation_per_period` senza `terminal_inflation`, `terminal_inflation` senza `inflation_per_period`, `terminal_inflation` insieme a `inflation`; nessuno stage o più di tre; stage che sommano più di 10.000 periodi; una crescita pari o inferiore a −100%; un tasso terminale insieme a un unico tasso, oppure nessuno con tassi per periodo quando il valore terminale lo usa; un tasso terminale o un'inflazione terminale quando il valore terminale non usa alcun tasso terminale (nessun valore terminale, un valore fornito, `tv.liquidation` o `tv.exit_multiple` senza `next_flow`, attualizzati in N); un momento di attualizzazione del valore terminale mancante con la convenzione di metà periodo e un valore terminale, oppure fornito con quella di fine periodo o senza valore terminale; nessuna opzione del valore terminale o più di una (per esempio `given` insieme a una tecnica); uno stage senza proiezione e senza `flows` o `lines`; uno stage generato senza `periods`; un `normalised_base_flow` di `tv.h_model` mancante con `first_flow` = `normalised_base_flow` o fornito negli altri casi; un limite alla crescita di un multiplo di uscita senza `next_flow`; una liquidazione senza attività o con una voce senza descrizione; un'attività non operativa negativa o con descrizione vuota; un debt-like item o una partecipazione di minoranza negativi, o con descrizione vuota; un criterio di valutazione mancante o diverso dalle opzioni previste; `other` senza `basis_note`, o un `basis_note` vuoto (per esempio `/non_controlling_interests/0/basis_note`); uno stage `given` con entrambi o nessuno tra `flows` e `lines`, `lines` in uno stage generato, campi fiscali senza `lines`, oneri finanziari o net borrowing in `lines` (il messaggio indica solo i campi forniti, ciascuno con il suo puntatore; i campi sono nello schema delle voci, condiviso con `dcf.fcfe`, e `dcf.fcff` li rifiuta perché attualizza il FCFF, prima della gestione finanziaria: si forniscono le voci finanziarie a `dcf.fcfe`), e ogni rifiuto di [`dcf.free_cash_flows`](dcf-free-cash-flows.md) sulle voci, indicato con il suo pointer (ad esempio `/stages/0/lines/2/capital_expenditure`) |
 | `FM-E003` | Un tasso di attualizzazione, fornito o convertito, oppure un'inflazione attesa è pari o inferiore a −100%; il messaggio indica il campo e il periodo (lo stesso codice di [`rates.real_nominal`](rates-real-nominal.md) per lo stesso valore) |
 | `FM-E004` | La crescita perpetua (`growth`, oppure `long_term_growth` per `tv.h_model`) è pari o superiore al tasso terminale nei termini dei flussi di cassa (dopo la conversione, se i termini sono diversi) |
 | `FM-E008` | Un valore oltre l'intervallo dei decimali, circa $7{,}9 \times 10^{28}$, con `reason` `range` e gli input da modificare in `pointers`: un valore attuale di un flusso sul tasso di attualizzazione fornito (`/wacc` o `/wacc_per_period`), poi l'input del flusso; il valore attuale dei flussi espliciti, il value of operations, l'enterprise value e l'equity value sul tasso di attualizzazione, con `/stages`, il valore terminale e le voci del bridge fornite; un valore terminale di una tecnica sul tasso terminale, poi i campi della tecnica; un tasso la cui base $1 + r$ supera l'intervallo dei decimali, sul tasso |
 | `FM-E018` | Un parametro della tecnica del valore terminale è fuori dal suo dominio: rendimento del nuovo capitale investito, multiplo o grandezza di riferimento pari a zero o negativi, un tasso terminale pari a zero o negativo con `tv.normalised_income`, orizzonte finito fuori dall'intervallo da 1 a 10.000 periodi, H negativo, voce di liquidazione o imposte sulle plusvalenze negative |
 | `FM-E019` | La tecnica del valore terminale segue l'approccio equity side: un multiplo di uscita su `earnings` (P/E) o `book_value` (P/BV), oppure un reddito normalizzato o una liquidazione con `basis` equity |
 | `FM-E024` | `cash_flow_terms` e `discount_rate_terms` sono diversi e non è fornita l'inflazione attesa; il messaggio indica entrambe le correzioni e, quando uno dei due termini non è stato fornito, che ha assunto il valore predefinito (`nominal`) e come indicarlo |
-| `FM-E025` | Uno stage `given` con più o meno flussi o voci dei suoi periodi, tassi o inflazione attesa per periodo non uno per periodo, un base flow mancante per un primo stage generato o fornito per uno `given` |
+| `FM-E025` | Uno stage `given` con più o meno flussi o voci dei suoi periodi, tassi o inflazione attesa per periodo non uno per periodo, un base flow mancante per un primo stage generato o fornito per uno `given`; un base flow fuori posto è riportato con ogni altro rifiuto, compreso il conteggio dei tassi per periodo |
+| `FM-E027` | Nessun tasso di attualizzazione: né `wacc` né `wacc_per_period`; `missing_any_of` elenca `["/wacc"]` e `["/wacc_per_period"]`, con `/terminal_wacc` nel secondo insieme quando il valore terminale usa un tasso terminale |
 | `FM-E001` | `entry_price` pari a zero o negativo (`reason` `range`), o `entry_price_basis` senza `entry_price` (`reason` `requires`) |
 
 Ogni errore indica il campo con il suo JSON Pointer, per esempio `/stages/1/flows`, e la

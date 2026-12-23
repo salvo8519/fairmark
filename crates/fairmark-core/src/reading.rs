@@ -1288,14 +1288,23 @@ fn rename_of(error: &FairmarkError) -> Option<Rename> {
     })
 }
 
+/// True when `d` is the missing entry of the field `target` that a misspelt key stands for:
+/// an error at the field, or an input below the minimum of its method (`FM-E027`) one of whose
+/// sets is that field alone (SPEC-0001 Decision 30: no discount rate).
+fn misses(d: &crate::error::Details, target: &str) -> bool {
+    d.reason == Some(Reason::Missing)
+        && (d.pointer.as_deref() == Some(target)
+            || (d.pointer.is_none()
+                && d.missing_any_of
+                    .iter()
+                    .any(|set| matches!(set.as_slice(), [only] if only == target))))
+}
+
 /// A missing field that a misspelt key stands for: at the field and the key, with the rename
 /// as its fix, so that the key is renamed rather than the field added beside it.
 fn renamed(error: FairmarkError, renames: &[Rename]) -> FairmarkError {
     let d = error.details();
-    match renames
-        .iter()
-        .find(|r| d.reason == Some(Reason::Missing) && d.pointer.as_deref() == Some(&r.target))
-    {
+    match renames.iter().find(|r| misses(&d, &r.target)) {
         Some(r) => error
             .between([r.target.clone(), r.key.clone()])
             .fix(r.fix.clone()),
@@ -1342,11 +1351,7 @@ fn method_errors(
         .filter(|e| {
             let d = e.details();
             // The missing entry of a field a misspelt key stands for is kept, with the rename.
-            if d.reason == Some(Reason::Missing)
-                && renames
-                    .iter()
-                    .any(|r| d.pointer.as_deref() == Some(&r.target))
-            {
+            if renames.iter().any(|r| misses(&d, &r.target)) {
                 return true;
             }
             let declared = d.declared();

@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-from decimal import Decimal
 from typing import Any, Literal
 
 from ._core import Result, run
+from ._types import Number
 from .dates import Frequency
 
-Number = Decimal | int | str | float
 BasePeriod = Literal["period_0", "period_1"]
 GrowthBasis = Literal["per_period", "annual_compound", "annual_simple"]
 Timing = Literal["end_of_period", "beginning_of_period"]

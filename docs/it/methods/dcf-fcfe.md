@@ -1,6 +1,6 @@
 ---
 source: methods/dcf-fcfe.md
-source_hash: ee2cdb5a1bad
+source_hash: dd1e71d50d38
 ---
 # DCF, flussi di cassa disponibili per gli azionisti (`dcf.fcfe`)
 
@@ -13,7 +13,9 @@ finanziamenti al netto dei rimborsi), quindi non si sottrae alcuna posizione fin
 Ogni scelta che modifica il valore è un input esplicito, come in [`dcf.fcff`](dcf-fcff.md), che
 usa lo stesso motore.
 
-Versione del metodo: 3. La versione 3 recepisce le modifiche del motore di [`dcf.fcff`](dcf-fcff.md)
+Versione del metodo: 4. La versione 4 recepisce le modifiche di `dcf.fcff` versione 6 (vedi la
+[guida alla migrazione](../reference/migration.md#metodi-dcf-pronti-per-la-promozione)); una posizione finanziaria netta è rifiutata insieme agli altri
+rifiuti dell'input. La versione 3 recepisce le modifiche del motore di [`dcf.fcff`](dcf-fcff.md)
 versione 5: ogni valore attuale e ogni fattore di sconto riportato è calcolato dal fattore di
 capitalizzazione esatto e arrotondato una sola volta, quindi i risultati possono variare nelle
 ultime cifre, verso il valore esatto; con un tasso per periodo l'explain è una catena di crescite
@@ -43,7 +45,8 @@ In JSON: `{"stages": [{"flows": ["80", "85", "92", "96", "101"]}], "cost_of_equi
 I valori predefiniti documentati sono quelli di [`dcf.fcff`](dcf-fcff.md#input-minimo),
 applicati dallo stesso motore e riportati allo stesso modo: uno stage con flussi è `given` e ha
 tanti periodi quanti flussi, i termini sono `nominal`, la collocazione temporale dei flussi è
-`end_of_period` e non c'è valore terminale (`none`, con un'avvertenza). Un valore terminale può
+`end_of_period` e non c'è valore terminale (`none`, con un'avvertenza); le liste del passaggio
+all'equity value non fornite sono `[]`. Un valore terminale può
 essere fornito dall'analista come importo in N con approccio equity side,
 `{"given": {"value": "1500"}}`: l'equity value in N, di qualunque segno, attualizzato come
 quello di una tecnica.
@@ -181,8 +184,9 @@ azionisti sui flussi operativi. Tre tipi di voci completano l'equity value:
 Le voci e i loro criteri di valutazione funzionano come in
 [`dcf.fcff`](dcf-fcff.md#dal-value-of-operations-allenterprise-value-e-allequity-value): ogni
 importo è misurato alla data di valutazione e preso come fornito, ogni debt-like item e ogni
-partecipazione di minoranza dichiara il proprio `measurement_basis`, e le liste non fornite
-sono riportate come "none given". Il risultato non contiene né il value of operations né
+partecipazione di minoranza dichiara il proprio `measurement_basis`, e una lista non fornita
+assume il valore predefinito documentato `[]`, elencato in `meta.defaults_applied` e riportato
+come "none given". Il risultato non contiene né il value of operations né
 l'enterprise value.
 
 Come si tratta ogni voce con l'approccio equity side:
@@ -226,7 +230,8 @@ hanno valore zero:
 
 L'altra lettura del rendimento, il tasso di attualizzazione al quale il valore del DCF con il
 valore terminale ricalcolato è pari al prezzo, è [`analysis.goal_seek`](analysis-goal-seek.md)
-su `/cost_of_equity`; le convenzioni lo dicono e, quando `cash_flow_terms` e `discount_rate_terms`
+sul costo del capitale proprio fornito (`/cost_of_equity`, oppure `/cost_of_equity_per_period`);
+le convenzioni indicano quel campo e, quando `cash_flow_terms` e `discount_rate_terms`
 differiscono, dicono che dà un tasso nei termini di `discount_rate_terms`. Il risolutore è quello di [`tvm.irr`](tvm-irr.md)
 (griglia fissa, metodo di Newton, bisezione, tolleranza $10^{-18}$, 200 iterazioni, regola di
 unicità); a fine periodo il TIR è uguale a quello di `tvm.irr` sugli stessi flussi, cifra per
@@ -330,9 +335,9 @@ cifra.
 | `terminal_discount_time` | `horizon` (t = N) oppure `mid_period` (t = N − 0.5) | obbligatorio con `mid_period` e un valore terminale; rifiutato con `end_of_period` e senza valore terminale |
 | `terminal` | Una tecnica con approccio equity side indicata con l'identificativo del suo metodo, un importo fornito `{"given": {"value"}}` (l'equity value in N), oppure `{"none": {}}` | `none`, riportato con un'avvertenza |
 | `net_financial_position` | Rifiutata con `FM-E019`: il debito è nei FCFE | non accettata |
-| `non_operating_assets` | Lista di `{"label", "value"}`, valori pari a zero o positivi, aggiunte | nessuna, riportato |
-| `debt_like_items` | Lista di `{"label", "value", "measurement_basis", "basis_note"}`, valori pari a zero o positivi, sottratti | nessuno, riportato |
-| `non_controlling_interests` | Partecipazioni di minoranza: lista di `{"label", "value", "measurement_basis", "basis_note"}`, valori pari a zero o positivi, sottratte | nessuna, riportato |
+| `non_operating_assets` | Lista di `{"label", "value"}`, valori pari a zero o positivi, aggiunte | `[]`, elencato in `meta.defaults_applied` |
+| `debt_like_items` | Lista di `{"label", "value", "measurement_basis", "basis_note"}`, valori pari a zero o positivi, sottratti | `[]`, elencato in `meta.defaults_applied` |
+| `non_controlling_interests` | Partecipazioni di minoranza: lista di `{"label", "value", "measurement_basis", "basis_note"}`, valori pari a zero o positivi, sottratte | `[]`, elencato in `meta.defaults_applied` |
 | `entry_price` | Prezzo dell'equity alla data di valutazione, in unità di valuta, maggiore di 0 | nessuno: nessun `acquisition` |
 | `entry_price_basis` | `equity`; `enterprise` è rifiutato; richiede `entry_price` | `equity` con un prezzo, riportato |
 
@@ -343,12 +348,12 @@ cifra.
 | `basis` | `equity` |
 | `equity_value` | Valore attuale dei FCFE espliciti e del valore terminale, più le attività non operative, meno i debt-like items e le partecipazioni di minoranza |
 | `pv_explicit_period` | Valore attuale dei FCFE espliciti |
-| `terminal_value_weight` | Valore attuale del valore terminale diviso per la somma del valore attuale dei FCFE espliciti e del valore attuale del valore terminale; `null` quando la somma è zero |
+| `terminal_value_weight` | Valore attuale del valore terminale diviso per la somma del valore attuale dei FCFE espliciti e del valore attuale del valore terminale; `null` quando la somma è zero, elencato in `diagnostics.not_computed` (`not_defined`) |
 | `periods` | Per periodo, come in `dcf.fcff`: stage, proiezione, crescita applicata, flusso, tasso di attualizzazione fornito, tasso usato, inflazione usata, fattore di sconto (`null` quando supera l'intervallo dei decimali), valore attuale |
 | `terms` | Termini dei flussi e dei tassi, conversione, tasso terminale fornito e usato, crescita perpetua in entrambi i termini |
-| `terminal` | Tecnica e versione del suo metodo, tasso terminale, valore in N, momento di attualizzazione, fattore, valore attuale, output proprio della tecnica |
+| `terminal` | Tecnica (un'enumerazione, come in `dcf.fcff`) e versione del suo metodo, tasso terminale, valore in N, momento di attualizzazione, fattore, valore attuale, output proprio della tecnica con il suo discriminante `technique`; un campo che non si applica è `null` ed elencato in `diagnostics.not_computed`; il tasso terminale è usato solo quando il valore terminale lo usa, come in `dcf.fcff` |
 | `bridge` | `pv_explicit_and_terminal`, ogni attività non operativa, debt-like item e partecipazione di minoranza con la sua descrizione e il suo criterio di valutazione, il totale di ciascuna lista ed `equity_value` |
-| `acquisition` | Con `entry_price`: il prezzo, la sua base, il valore confrontato, il VAN e il TIR dell'acquisizione e i campi del risolutore (`uniqueness_verified`, `npv_at_irr`, `solver`, `iterations`, `tolerance`); `null` senza prezzo; un campo non calcolato è `null` ed elencato in `diagnostics.not_computed` |
+| `acquisition` | Con `entry_price`: il prezzo, la sua base, il valore confrontato, il VAN e il TIR dell'acquisizione e i campi del risolutore (`uniqueness_verified`, `npv_at_irr`, `solver`, uno tra `newton`, `bisection` e `grid_exact_root`, `iterations`, `tolerance`); `null` senza prezzo; un campo non calcolato è `null` ed elencato in `diagnostics.not_computed` |
 
 ## Convenzioni (esplicite, riportate in `explain.conventions`)
 
@@ -359,17 +364,20 @@ cifra.
 | Scudo fiscale sugli oneri finanziari | t × oneri finanziari deducibili, con t l'aliquota sull'EBIT o `interest_tax_rate`; gli oneri deducibili sono l'intero importo con `credit` e nella forma a importi, e min(oneri finanziari, max(EBIT, 0)) con `zero` (Decision 22) | fisso |
 | Stage, tasso di attualizzazione, termini, inflazione, collocazione temporale dei flussi, momento di attualizzazione del valore terminale | come in [`dcf.fcff`](dcf-fcff.md), con il costo del capitale proprio come tasso di attualizzazione | come in `dcf.fcff`: stage e tasso di attualizzazione obbligatori; per impostazione predefinita flussi forniti, termini `nominal` e collocazione `end_of_period` |
 | Opzione del valore terminale | una tecnica con approccio equity side, al costo del capitale proprio della fase terminale; `given`, un importo in N con approccio equity side; `none` | `none` |
-| Voci del passaggio all'equity value | misurate alla data di valutazione come fornite; nessuna voce significa nessuna | nessuna |
+| Voci del passaggio all'equity value | misurate alla data di valutazione come fornite; una lista non fornita è nessuna voce | `[]`, elencato in `meta.defaults_applied` |
 | Segni delle voci | attività non operative aggiunte; debt-like items e partecipazioni di minoranza sottratti | fissi |
 | Criterio di valutazione dei debt-like items e delle partecipazioni di minoranza | `book_value`, `market_value`, `fair_value`, `present_value`, `other` (con `basis_note`); riportato, non usato nel calcolo | obbligatorio per ogni voce |
 | Prezzo di ingresso | il prezzo dell'equity, confrontato con l'equity value | `equity`, elencato in `meta.defaults_applied` |
 | TIR dell'acquisizione | il prezzo e le voci del bridge a $t = 0$, ogni flusso al suo tempo di attualizzazione, il valore terminale come entrata fissa; l'altra lettura è `analysis.goal_seek` | fissa |
 
-Le avvertenze di `dcf.fcff` si applicano invariate (crescita su un flusso negativo, crescita
-discontinua, momento di attualizzazione del valore terminale con la convenzione di metà
-periodo, crescita perpetua inferiore all'inflazione, assenza del valore terminale, valore
-terminale fornito negativo), un equity value negativo è riportato come avvertenza, mai
-riportato a zero, e un periodo di voci il cui scudo fiscale sugli oneri finanziari è limitato
+Le avvertenze di `dcf.fcff` si applicano invariate, in `diagnostics.warnings` con la loro eco in
+`explain.conventions` (crescita su un flusso negativo, un `linear_decline` la cui crescita sale,
+crescita discontinua di un ultimo stage generato, momento di attualizzazione del valore
+terminale con la convenzione di metà periodo, crescita perpetua inferiore all'inflazione,
+assenza del valore terminale, valore terminale fornito negativo, un peso del valore terminale
+non significativo); per i flussi forniti l'explain riporta la crescita implicita dell'ultimo
+periodo fornito invece di confrontarla, come in `dcf.fcff`. Un equity value negativo è
+riportato come avvertenza, mai riportato a zero, e un periodo di voci il cui scudo fiscale sugli oneri finanziari è limitato
 con `zero` emette `FM-W020`, salvo che il costo del capitale proprio sia fornito per periodo
 (si veda "Coerenza con il tasso di attualizzazione").
 
@@ -382,9 +390,10 @@ con `zero` emette `FM-W020`, salvo che il costo del capitale proprio sia fornito
 | `FM-E004` | La crescita perpetua è pari o superiore al costo del capitale proprio della fase terminale nei termini dei flussi di cassa |
 | `FM-E008` | Un valore oltre l'intervallo dei decimali, circa $7{,}9 \times 10^{28}$, localizzato come in [`dcf.fcff`](dcf-fcff.md#errori), con il costo del capitale proprio fornito (`/cost_of_equity` o `/cost_of_equity_per_period`) come tasso di attualizzazione. Un fattore di sconto oltre l'intervallo mentre il valore attuale vi rientra è `null`, elencato in `diagnostics.not_computed` con il codice di motivo `out_of_range` |
 | `FM-E018` | Un parametro della tecnica del valore terminale è fuori dal suo dominio, come in `dcf.fcff` |
-| `FM-E019` | È fornita una `net_financial_position`; oppure la tecnica del valore terminale segue l'approccio asset side: un multiplo di uscita su `ebitda`, `ebit` o `revenue`, un reddito normalizzato o una liquidazione con `basis` enterprise, oppure `tv.value_driver`, il cui NOPAT e il cui RONIC sono grandezze a livello d'impresa (Decision 23) |
+| `FM-E019` | È fornita una `net_financial_position` (riportata con ogni altro rifiuto dell'input); oppure la tecnica del valore terminale segue l'approccio asset side: un multiplo di uscita su `ebitda`, `ebit` o `revenue`, un reddito normalizzato o una liquidazione con `basis` enterprise, oppure `tv.value_driver`, il cui NOPAT e il cui RONIC sono grandezze a livello d'impresa (Decision 23) |
 | `FM-E024` | `cash_flow_terms` e `discount_rate_terms` sono diversi e non è fornita l'inflazione attesa; il messaggio indica quando uno dei due ha assunto il valore predefinito |
-| `FM-E025` | Un conteggio non corrisponde agli stage: flussi o voci, costi del capitale proprio o inflazione per periodo, oppure un base flow fuori posto |
+| `FM-E025` | Un conteggio non corrisponde agli stage: flussi o voci, costi del capitale proprio o inflazione per periodo, oppure un base flow fuori posto, riportato con ogni altro rifiuto |
+| `FM-E027` | Nessun costo del capitale proprio: né `cost_of_equity` né `cost_of_equity_per_period`; `missing_any_of` elenca `["/cost_of_equity"]` e `["/cost_of_equity_per_period"]`, con `/terminal_cost_of_equity` nel secondo insieme quando il valore terminale usa un tasso terminale |
 | `FM-E001` | `entry_price` pari a zero o negativo (`reason` `range`), o `entry_price_basis` senza `entry_price` (`reason` `requires`) |
 | `FM-E019` | `entry_price_basis` è `enterprise`: `dcf.fcfe` valuta solo l'equity |
 

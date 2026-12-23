@@ -10,12 +10,10 @@ the names of the input fields of the analyses (version 2, SPEC-0012): ``variable
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from decimal import Decimal
 from typing import Any
 
 from ._core import Result, run
-
-Number = Decimal | int | str | float
+from ._types import Number
 
 
 def goal_seek(

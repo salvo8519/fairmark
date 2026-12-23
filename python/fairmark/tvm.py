@@ -12,13 +12,12 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from datetime import date
-from decimal import Decimal
 from typing import Any, Literal
 
 from ._core import Result, run
+from ._types import Number
 from .dates import Compounding
 
-Number = Decimal | int | str | float
 DateLike = date | str
 DayCount = Literal["act_365_fixed", "act_360", "act_act_isda", "thirty_360", "thirty_e_360"]
 PeriodTiming = Literal["end_of_period", "mid_period", "beginning_of_period"]

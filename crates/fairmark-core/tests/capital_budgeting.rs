@@ -1105,8 +1105,9 @@ fn r19_versions_and_status() {
         assert_eq!(m.version, "1", "{id}");
         assert_eq!(format!("{:?}", m.status).to_lowercase(), "preview", "{id}");
     }
-    assert_eq!(fairmark_core::method("dcf.fcff").unwrap().version, "5");
-    assert_eq!(fairmark_core::method("dcf.fcfe").unwrap().version, "3");
+    // Moved since by SPEC-0001, amendment of 2026-12-23 (issue #539).
+    assert_eq!(fairmark_core::method("dcf.fcff").unwrap().version, "6");
+    assert_eq!(fairmark_core::method("dcf.fcfe").unwrap().version, "4");
 }
 
 // ---------------------------------------------------------------- code review of #496

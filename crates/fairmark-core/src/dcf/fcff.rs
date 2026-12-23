@@ -1,24 +1,23 @@
-//! `dcf.fcff` version 3: enterprise DCF, free cash flows to the firm discounted at the WACC
-//! over explicit stages and a terminal value, then value of operations, enterprise value and
-//! equity value (SPEC-0001 R1, R6 to R15, R19 to R23, R25, R26).
+//! `dcf.fcff`: enterprise DCF, free cash flows to the firm discounted at the WACC over
+//! explicit stages and a terminal value, then value of operations, enterprise value and equity
+//! value (SPEC-0001 R1, R6 to R15, R19 to R23, R25, R26).
 
 use rust_decimal::Decimal;
 use schemars::JsonSchema;
 use serde::Serialize;
 
 use super::acquisition::{self, Acquisition, EntryPriceBasis};
-use super::bridge::{self, BridgeClaim};
-use super::engine::{self, dcf_input, DiscountedValue, EngineOutput};
-use crate::diagnostics::WarningCode;
-use crate::error::{locate_overflow, Found, Result};
+use super::bridge::{self, BridgeClaim, BridgeInput};
+use super::engine::{self, dcf_input, DiscountedValue};
+use crate::error::Result;
 use crate::explain::{DefaultApplied, Explain};
 use crate::method::Method;
-use crate::num::{add, sub, text};
-use crate::ratios::{NetFinancialPosition, NFP_CONVENTION};
+use crate::num::{add, text};
+use crate::ratios::NetFinancialPosition;
 use crate::tv::{Line, TerminalBasis};
 
 dcf_input! {
-    /// Input of `dcf.fcff` (version 3). The minimal input is a vector of FCFF and one WACC,
+    /// Input of `dcf.fcff`. The minimal input is a vector of FCFF and one WACC,
     /// `{"stages": [{"flows": [...]}], "wacc": "0.09"}`; every other choice is required or has
     /// a default documented on its field, reported in the result (R29, Decision 24).
     pub struct DcfFcffInput {
@@ -33,7 +32,7 @@ dcf_input! {
         base_flow,
         /// For stages with `lines`: tax rate applied to EBIT, decimal fraction from 0 to below 1
         /// (0.24 = 24%). Give this, or `operating_taxes` in every line, not both; refused when no
-        /// stage has `lines`. Default: none.
+        /// stage has `lines`. Optional, no default.
         notional_tax_rate,
         /// For stages with `lines` and `notional_tax_rate`: treatment of a negative EBIT, `credit`
         /// (taxes = rate × EBIT) or `zero` (no tax); required with `notional_tax_rate`, no default.
@@ -43,10 +42,13 @@ dcf_input! {
             /// (0.09 = 9%), greater than -1. Give this or `wacc_per_period`, not both.
             wacc,
             /// One WACC per period of the explicit horizon, decimal fractions, exactly N of them,
-            /// each greater than -1; requires `terminal_wacc`. Give this or `wacc`, not both.
+            /// each greater than -1, in the order of the periods; with `terminal_wacc` when the
+            /// terminal value uses a terminal rate. Give this or `wacc`, not both.
             wacc_per_period,
             /// WACC of the terminal phase, decimal fraction per period, greater than -1; required
-            /// with `wacc_per_period`, refused with `wacc`.
+            /// with `wacc_per_period` when the terminal value uses a terminal rate (a technique
+            /// that computes with it, or a terminal value discounted at N − 0.5), refused
+            /// otherwise and with `wacc`.
             terminal_wacc,
         },
         /// The terminal option, an object with exactly one key: a technique by its method id,
@@ -66,24 +68,31 @@ dcf_input! {
             #[serde(default, skip_serializing_if = "Option::is_none")]
             pub net_financial_position: Option<NetFinancialPosition>,
             /// Non-operating assets at the valuation date, each a label and a value in currency units
-            /// (zero or more), added to the value of operations. Default: none, reported.
-            #[serde(default, skip_serializing_if = "Vec::is_empty")]
-            pub non_operating_assets: Vec<Line>,
+            /// (zero or more), added to the value of operations. Default: `[]`, none, listed in
+            /// `meta.defaults_applied` when the list is not given.
+            #[serde(default, skip_serializing_if = "crate::dcf::bridge::absent_or_empty")]
+            #[schemars(with = "Vec<Line>", extend("default" = []))]
+            pub non_operating_assets: Option<Vec<Line>>,
             /// Debt-like items (debt equivalents) at the valuation date, for example unfunded pension
             /// obligations or provisions, each a label, a value in currency units (zero or more) and
             /// its measurement basis, subtracted from enterprise value. Do not repeat an item
-            /// already among the `other_items` of the net financial position. Default: none, reported.
-            #[serde(default, skip_serializing_if = "Vec::is_empty")]
-            pub debt_like_items: Vec<BridgeClaim>,
+            /// already among the `other_items` of the net financial position. Default: `[]`,
+            /// none, listed in `meta.defaults_applied` when the list is not given.
+            #[serde(default, skip_serializing_if = "crate::dcf::bridge::absent_or_empty")]
+            #[schemars(with = "Vec<BridgeClaim>", extend("default" = []))]
+            pub debt_like_items: Option<Vec<BridgeClaim>>,
             /// Non-controlling interests (minority interests) at the valuation date, each a label, a
             /// value in currency units (zero or more) and its measurement basis (for example
-            /// `book_value` or `fair_value`), subtracted from enterprise value. Default: none, reported.
-            #[serde(default, skip_serializing_if = "Vec::is_empty")]
-            pub non_controlling_interests: Vec<BridgeClaim>,
+            /// `book_value` or `fair_value`), subtracted from enterprise value. Default: `[]`,
+            /// none, listed in `meta.defaults_applied` when the list is not given.
+            #[serde(default, skip_serializing_if = "crate::dcf::bridge::absent_or_empty")]
+            #[schemars(with = "Vec<BridgeClaim>", extend("default" = []))]
+            pub non_controlling_interests: Option<Vec<BridgeClaim>>,
             /// Price of the acquisition at the valuation date, in currency units, greater than 0:
             /// the price of the enterprise or of the equity, as `entry_price_basis` states. With
             /// it the result adds `acquisition`, the NPV and the IRR of buying at that price,
-            /// beside the value and never in place of it. Default: none, no `acquisition`.
+            /// beside the value and never in place of it. Optional, no default: without it there
+            /// is no `acquisition`.
             #[serde(default, skip_serializing_if = "Option::is_none")]
             #[schemars(extend("x-fairmark-unit" = "amount"))]
             pub entry_price: Option<Decimal>,
@@ -123,7 +132,7 @@ pub struct FcffBridge {
     pub equity_value: Decimal,
 }
 
-/// Output of `dcf.fcff` (version 3).
+/// Output of `dcf.fcff`.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct DcfFcffOutput {
     /// `enterprise`: FCFF discounted at the WACC.
@@ -162,27 +171,23 @@ pub fn fcff(input: &DcfFcffInput) -> Result<(DcfFcffOutput, Explain)> {
 /// The validate-only path: every check of [`fcff_with_defaults`], no calculation.
 fn validate_fcff(input: &DcfFcffInput, defaults: &[DefaultApplied]) -> Result<()> {
     let engine_input = input.engine_input(defaults)?;
-    engine::validate(&engine_input, bridge_lines(input))
+    engine::validate(&engine_input, bridge_input(input).check())
 }
 
-/// The bridge lines checked, every refusal kept for the engine to report with its own.
-fn bridge_lines(input: &DcfFcffInput) -> Found {
-    let mut found = Found::new();
-    bridge::check_lines(
-        &input.non_operating_assets,
-        &input.debt_like_items,
-        &input.non_controlling_interests,
-        "a non-operating asset is zero or more (obligations belong in the net financial \
-         position)",
-        &mut found,
-    );
-    acquisition::check(
-        &mut found,
-        input.entry_price,
-        input.entry_price_basis,
-        TerminalBasis::Enterprise,
-    );
-    found
+/// The bridge fields of `input`, its lists after their defaults (R47).
+fn bridge_input(input: &DcfFcffInput) -> BridgeInput<'_> {
+    BridgeInput {
+        basis: TerminalBasis::Enterprise,
+        net_financial_position: input.net_financial_position.as_ref(),
+        non_operating_assets: input.non_operating_assets.as_deref().unwrap_or_default(),
+        debt_like_items: input.debt_like_items.as_deref().unwrap_or_default(),
+        non_controlling_interests: input
+            .non_controlling_interests
+            .as_deref()
+            .unwrap_or_default(),
+        entry_price: input.entry_price,
+        entry_price_basis: input.entry_price_basis,
+    }
 }
 
 /// The calculation on an input whose defaults were filled in; `defaults` names them, for the
@@ -194,9 +199,9 @@ fn fcff_with_defaults(
     let mut ex = Explain::new(FORMULA);
     ex.convention("basis: enterprise, free cash flows to the firm (FCFF) discounted at the WACC");
     let engine_input = input.engine_input(defaults)?;
+    let lines = bridge_input(input);
     // Bridge items are checked before any calculation, like every other input.
-    let found = bridge_lines(input);
-    let out = engine::run(&engine_input, &mut ex, found)?;
+    let out = engine::run(&engine_input, &mut ex, lines.check())?;
 
     let pv_tv = out.terminal.present_value;
     let value_of_operations = add(out.pv_explicit, pv_tv).map_err(out.beyond_range(&[]))?;
@@ -205,10 +210,16 @@ fn fcff_with_defaults(
         format!("{} + {pv_tv}", text(out.pv_explicit), pv_tv = text(pv_tv)),
         value_of_operations,
     );
-    let bridge = bridge(&mut ex, input, value_of_operations, &out)?;
+    let bridged = lines.apply(&mut ex, value_of_operations, &out)?;
+    let enterprise_value =
+        bridged
+            .enterprise_value
+            .ok_or(crate::error::FairmarkError::Internal(
+                "enterprise bridge without enterprise value",
+            ))?;
     let weight = engine::terminal_weight(
         &mut ex,
-        pv_tv,
+        &out.terminal,
         value_of_operations,
         "the value of operations is zero",
     )?;
@@ -219,147 +230,44 @@ fn fcff_with_defaults(
             input.entry_price_basis,
             defaults,
             &acquisition::Dcf {
-                rate_field: "/wacc",
-                enterprise_value: Some(bridge.enterprise_value),
-                equity_value: bridge.equity_value,
+                rate_field: &out.rate_field,
+                enterprise_value: Some(enterprise_value),
+                equity_value: bridged.equity_value,
                 discounted: value_of_operations,
                 periods: &out.periods,
                 terminal: &out.terminal,
                 timing: engine_input.timing,
                 cash_flow_terms: engine_input.cash_flow_terms,
                 discount_rate_terms: engine_input.discount_rate_terms,
-                lines: given_lines(input),
+                lines: lines.given_lines(),
             },
         )?),
         None => None,
+    };
+    let bridge = FcffBridge {
+        value_of_operations,
+        non_operating_assets: lines.non_operating_assets.to_vec(),
+        non_operating_assets_total: bridged.non_operating_assets_total,
+        enterprise_value,
+        net_financial_position: bridged.net_financial_position,
+        debt_like_items: lines.debt_like_items.to_vec(),
+        debt_like_items_total: bridged.debt_like_items_total,
+        non_controlling_interests: lines.non_controlling_interests.to_vec(),
+        non_controlling_interests_total: bridged.non_controlling_interests_total,
+        equity_value: bridged.equity_value,
     };
     Ok((
         DcfFcffOutput {
             basis: TerminalBasis::Enterprise,
             value_of_operations,
-            enterprise_value: bridge.enterprise_value,
-            equity_value: bridge.equity_value,
+            enterprise_value,
+            equity_value: bridged.equity_value,
             discounted: out.discounted(weight),
             bridge,
             acquisition,
         },
         ex,
     ))
-}
-
-/// R23, R25: value of operations + non-operating assets = enterprise value; enterprise value −
-/// net financial position − debt-like items − non-controlling interests = equity value. Every
-/// line echoed in `explain`. A value beyond the decimal range names the inputs of the engine,
-/// then the lines given that it adds (SPEC-0015 decision D27).
-fn bridge(
-    ex: &mut Explain,
-    input: &DcfFcffInput,
-    value_of_operations: Decimal,
-    out: &EngineOutput,
-) -> Result<FcffBridge> {
-    ex.convention("bridge items measured at the valuation date, as given");
-    ex.convention(
-        "bridge signs: non-operating assets added to the value of operations; net financial \
-         position (positive for net debt), debt-like items and non-controlling interests \
-         subtracted from enterprise value; every debt-like item and non-controlling interest \
-         is zero or more",
-    );
-    let total = bridge::non_operating_assets_total(ex, &input.non_operating_assets)?;
-    let assets: &[&str] = if input.non_operating_assets.is_empty() {
-        &[]
-    } else {
-        &[bridge::NON_OPERATING_ASSETS]
-    };
-    let enterprise_value = add(value_of_operations, total).map_err(out.beyond_range(assets))?;
-    ex.step(
-        "Enterprise value",
-        format!(
-            "{value_of_operations} + {total}",
-            value_of_operations = text(value_of_operations),
-            total = text(total)
-        ),
-        enterprise_value,
-    );
-    let nfp = match &input.net_financial_position {
-        Some(p) => {
-            ex.convention(NFP_CONVENTION);
-            Some(
-                p.total(ex, "valuation date")
-                    .map_err(locate_overflow(NFP_POINTER, &[]))?,
-            )
-        }
-        None => None,
-    };
-    let debt_like = bridge::claims_total(
-        ex,
-        &input.debt_like_items,
-        bridge::DEBT_LIKE_ITEMS,
-        "Debt-like item",
-        "Debt-like items",
-    )?;
-    let non_controlling = bridge::claims_total(
-        ex,
-        &input.non_controlling_interests,
-        bridge::NON_CONTROLLING_INTERESTS,
-        "Non-controlling interest",
-        "Non-controlling interests",
-    )?;
-    if nfp.is_none() {
-        // Decision 25: zero, the documented default reported in `meta.defaults_applied`.
-        // Name only the claims actually given.
-        let rest = match (
-            input.debt_like_items.is_empty(),
-            input.non_controlling_interests.is_empty(),
-        ) {
-            (true, true) => "",
-            (false, true) => " less the debt-like items given",
-            (true, false) => " less the non-controlling interests given",
-            (false, false) => " less the debt-like items and non-controlling interests given",
-        };
-        ex.warn(
-            WarningCode::NoNetFinancialPosition,
-            Some(NFP_POINTER.to_owned()),
-            format!(
-                "no net financial position given (`{NFP_POINTER}`): zero is subtracted, so the \
-                 equity value equals the enterprise value{rest}; give the net financial \
-                 position to value the equity"
-            ),
-        );
-    }
-    let nfp_subtracted = nfp.unwrap_or(Decimal::ZERO);
-    let lines = given_lines(input).equity();
-    let equity_value = sub(enterprise_value, nfp_subtracted)
-        .and_then(|v| sub(v, debt_like))
-        .and_then(|v| sub(v, non_controlling))
-        .map_err(out.beyond_range(&lines))?;
-    bridge::warn_if_negative(
-        ex,
-        equity_value,
-        "the claims subtracted exceed the enterprise value",
-    );
-    ex.step(
-        "Equity value",
-        format!(
-            "{enterprise_value} − {nfp_subtracted} − {debt_like} − {non_controlling}",
-            enterprise_value = text(enterprise_value),
-            nfp_subtracted = text(nfp_subtracted),
-            debt_like = text(debt_like),
-            non_controlling = text(non_controlling)
-        ),
-        equity_value,
-    );
-    Ok(FcffBridge {
-        value_of_operations,
-        non_operating_assets: input.non_operating_assets.clone(),
-        non_operating_assets_total: total,
-        enterprise_value,
-        net_financial_position: nfp,
-        debt_like_items: input.debt_like_items.clone(),
-        debt_like_items_total: debt_like,
-        non_controlling_interests: input.non_controlling_interests.clone(),
-        non_controlling_interests_total: non_controlling,
-        equity_value,
-    })
 }
 
 /// `dcf.fcff`: see the methodology page.
@@ -375,7 +283,10 @@ impl Method for Fcff {
         growth, H-model, value driver, exit multiple, finite horizon, normalised income, \
         liquidation), given as an amount, or none. The minimal input is a list of FCFF and \
         one WACC; the defaults applied are reported. Returns every period and step for audit.";
-    const VERSION: &'static str = "5";
+    // Version 6 (SPEC-0001 amendment of 2026-12-23, issue #539): the terminal rate only when
+    // used, FM-E027 without a discount rate, enumerations of the terminal technique and of the
+    // solver, the discriminant of the technique output, the defaults of the bridge lists.
+    const VERSION: &'static str = "6";
     type Input = DcfFcffInput;
     type Output = DcfFcffOutput;
 
@@ -394,6 +305,12 @@ impl Method for Fcff {
                 "net financial position not given",
             ));
         }
+        // R47: the bridge lists not given, in input order after the net financial position.
+        defaults.extend(bridge::list_defaults(
+            &mut input.non_operating_assets,
+            &mut input.debt_like_items,
+            &mut input.non_controlling_interests,
+        ));
         defaults
     }
 
@@ -406,16 +323,6 @@ impl Method for Fcff {
 
     fn validate(input: &Self::Input, defaults: &[DefaultApplied]) -> Result<()> {
         validate_fcff(input, defaults)
-    }
-}
-
-/// The bridge lines `input` gives.
-fn given_lines(input: &DcfFcffInput) -> bridge::GivenLines {
-    bridge::GivenLines {
-        non_operating_assets: !input.non_operating_assets.is_empty(),
-        net_financial_position: input.net_financial_position.is_some(),
-        debt_like_items: !input.debt_like_items.is_empty(),
-        non_controlling_interests: !input.non_controlling_interests.is_empty(),
     }
 }
 
@@ -486,7 +393,7 @@ mod tests {
             .iter()
             .any(|s| s["label"] == "Build-up: FCFF, period 2"));
         assert!(conventions(&built).iter().any(|c| c.starts_with(
-            "free cash flow build-up (dcf.free_cash_flows v3): tax form: rate on EBIT"
+            "free cash flow build-up (dcf.free_cash_flows v4): tax form: rate on EBIT"
         )));
         let mut bad = built.clone();
         bad["stages"][0]["lines"][1]["capital_expenditure"] = json!("-1");
@@ -631,7 +538,8 @@ mod tests {
                 with(base(), |m| {
                     m.remove("wacc");
                 }),
-                "FM-E001",
+                // SPEC-0001 Decision 30: no discount rate is below the minimum input.
+                "FM-E027",
                 "/wacc",
             ),
             (
@@ -905,10 +813,16 @@ mod tests {
         let c = conventions(&v);
         let warnings: Vec<&String> = c.iter().filter(|c| c.starts_with("warning ")).collect();
         // Two negative-flow warnings, the growth discontinuity, the net financial position not
-        // given (Decision 25) and (R26) the negative equity value that these flows produce.
-        assert_eq!(warnings.len(), 5, "{c:?}");
+        // given (Decision 25), (R26) the negative equity value that these flows produce and
+        // (Decision 29) the terminal value weight above 1 of a negative value of the flows.
+        assert_eq!(warnings.len(), 6, "{c:?}");
         assert!(warnings[3].contains("no net financial position given"));
         assert!(warnings[4].contains("equity value is negative"));
+        assert!(
+            warnings[5].starts_with("warning FM-W007"),
+            "{}",
+            warnings[5]
+        );
         assert!(warnings[0].contains("period 2") && warnings[0].contains("negative flow"));
         assert!(warnings[2].contains("differs from the perpetual growth"));
     }
@@ -1026,14 +940,16 @@ mod tests {
     fn net_financial_position_not_given_is_a_reported_default() {
         let out = run("dcf.fcff", &base().to_string()).unwrap();
         let defaults = out["meta"]["defaults_applied"].as_array().unwrap();
+        // Followed by the defaults `[]` of the bridge lists not given (R47).
         assert_eq!(
-            defaults.as_slice(),
-            [json!({
+            defaults[0],
+            json!({
                 "pointer": "/net_financial_position",
                 "value": "0",
                 "reason": "net financial position not given"
-            })]
+            })
         );
+        assert_eq!(defaults.len(), 4, "{defaults:?}");
         let c: Vec<String> = serde_json::from_value(out["explain"]["conventions"].clone()).unwrap();
         assert_eq!(
             c[0],
@@ -1110,7 +1026,22 @@ mod tests {
         });
         let given = run("dcf.fcff", &zero.to_string()).unwrap();
         let absent = run("dcf.fcff", &base().to_string()).unwrap();
-        assert_eq!(given["meta"]["defaults_applied"], json!([]));
+        // Only the defaults `[]` of the bridge lists not given (R47): no default for the net
+        // financial position.
+        let pointers: Vec<&str> = given["meta"]["defaults_applied"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|d| d["pointer"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            pointers,
+            [
+                "/non_operating_assets",
+                "/debt_like_items",
+                "/non_controlling_interests"
+            ]
+        );
         assert_eq!(
             given["value"]["equity_value"],
             absent["value"]["equity_value"]
@@ -1361,8 +1292,7 @@ mod tests {
                 "non_controlling_interests",
                 claim("Minority", "-1", "book_value"),
                 "`/non_controlling_interests/0/value`",
-                "a non-controlling interest is zero or more (SPEC-0001 R25); give zero or a \
-                 positive amount",
+                "a non-controlling interest is zero or more; give zero or a positive amount",
             ),
             (
                 "debt_like_items",
@@ -1475,5 +1405,34 @@ mod tests {
             );
         });
         assert_eq!(err(&v).code(), "FM-E001");
+    }
+
+    /// SPEC-0001 R43 (AC32, audit F1): with a base flow given beside a `given` first stage, the
+    /// validate-only path and the run report the same refusals, the checks that need the
+    /// horizon included.
+    #[test]
+    fn misplaced_base_flow_is_reported_alike_by_validate_and_run() {
+        let v = json!({"stages": [{"flows": ["10", "20"]}], "base_flow": "5",
+                       "wacc_per_period": ["0.1", "0.1", "0.1"], "notional_tax_rate": "0.2",
+                       "negative_ebit": "zero"});
+        let report = |e: crate::error::FairmarkError| serde_json::to_value(e.to_report()).unwrap();
+        let ran = report(run("dcf.fcff", &v.to_string()).unwrap_err());
+        let validated = report(crate::registry::validate("dcf.fcff", &v).unwrap_err());
+        assert_eq!(ran, validated);
+        let pointers: Vec<&str> = ran["errors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["pointer"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            pointers,
+            [
+                "/base_flow",
+                "/negative_ebit",
+                "/notional_tax_rate",
+                "/wacc_per_period"
+            ]
+        );
     }
 }

@@ -18,19 +18,16 @@ Rates and growths are decimal fractions per period (``"0.09"`` = 9%); one period
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
-from decimal import Decimal
 from typing import Any, Literal
 
 from ._core import Result, run
+from ._types import Basis, Metric, Number
 
-Number = Decimal | int | str | float
 Timing = Literal["end_of_period", "mid_period"]
 Terms = Literal["nominal", "real"]
 TerminalDiscountTime = Literal["horizon", "mid_period"]
 FirstFlow = Literal["last_flow_grown", "normalised_next_flow"]
 NegativeEbit = Literal["credit", "zero"]
-Metric = Literal["ebitda", "ebit", "revenue", "earnings", "book_value"]
-Basis = Literal["enterprise", "equity"]
 MeasurementBasis = Literal["book_value", "market_value", "fair_value", "present_value", "other"]
 EntryPriceBasis = Basis  # what an entry price buys: the same two values
 
@@ -332,8 +329,10 @@ def fcff(
     (``book_value``, ``market_value``, ``fair_value``, ``present_value`` or ``other`` with a
     note) is stated by the analyst and reported, never used in the calculation. Without
     ``net_financial_position`` zero is subtracted as a documented default, with a warning in
-    ``result.conventions``: the equity value then equals the enterprise value (less the
-    claims given). A net financial position given as zero carries no default and no warning.
+    ``result.warnings`` (FM-W012): the equity value then equals the enterprise
+    value (less the claims given). A net financial position given as zero carries no default
+    and no warning. A bridge list not given is the documented default ``[]``, listed in
+    ``result.meta["defaults_applied"]``.
 
     With ``entry_price`` (the price of the enterprise or of the equity, greater than 0) and
     ``entry_price_basis`` (``"enterprise"`` or ``"equity"``), ``result.value["acquisition"]``

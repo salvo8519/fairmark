@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: 2e73c4b9dfdf
+source_hash: dd1dc0b17d40
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -38,9 +38,9 @@ release, nello stesso formato (ADR 0020). `schemas/index.json` non è più mante
 | `coc.beta_peers`, `coc.beta_relever`, `coc.cost_of_debt`, `coc.cost_of_equity`, `coc.wacc` | 1 | 2 | modificato | invariato |
 | `dates.schedule` | 1 | 2 | invariato | invariato |
 | `dates.year_fraction` | 1 | 2 | invariato | invariato |
-| `dcf.fcfe` | 1 | 3 | modificato | modificato (`discount_factor` di un periodo può essere `null`) |
-| `dcf.fcff` | 3 | 5 | modificato | modificato (`discount_factor` di un periodo può essere `null`) |
-| `dcf.free_cash_flows` | 2 | 3 | modificato | invariato |
+| `dcf.fcfe` | 1 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#metodi-dcf-pronti-per-la-promozione)) | modificato | modificato (`discount_factor` di un periodo può essere `null`) |
+| `dcf.fcff` | 3 | 5 (6 dopo la 0.1.0-alpha.2, [sotto](#metodi-dcf-pronti-per-la-promozione)) | modificato | modificato (`discount_factor` di un periodo può essere `null`) |
+| `dcf.free_cash_flows` | 2 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#metodi-dcf-pronti-per-la-promozione)) | modificato | invariato |
 | `loans.amortisation_schedule` | 1 | 4 | modificato | invariato (descrizioni corrette) |
 | `loans.instalment` | 1 | 4 | modificato | invariato |
 | `loans.number_of_instalments` | 1 | 3 | modificato | invariato |
@@ -261,6 +261,60 @@ la voce di `not_computed`. Un client che salva i risultati di questi metodi per 
 seguito li salva di nuovo una volta. Un risultato di questi metodi salvato con la 0.1.0-alpha.1
 le cui ultime cifre sono cambiate non si verifica con `fairmark verify` rispetto alle nuove
 versioni: verificarlo con la release che lo ha prodotto.
+
+## Metodi DCF pronti per la promozione
+
+`dcf.fcff` versione 6, `dcf.fcfe` versione 4 e `dcf.free_cash_flows` versione 4 (SPEC-0001,
+emendamento del 2026-12-23, issue #539) correggono ogni rilievo della review e dell'audit di
+promozione, perché i tre metodi possano uscire dall'anteprima con contratti stabili. Cambia un
+solo valore di output; le altre modifiche sono modifiche del contratto, elencate con ciò che un
+client cambia.
+
+- **Aliquota dello scudo fiscale per periodo (numerica).** In `dcf.free_cash_flows`,
+  `periods[].interest_tax_rate` ripete ora l'aliquota t fornita in ogni periodo (l'aliquota
+  sull'EBIT, o `interest_tax_rate` con la forma a importi). La versione 3 scriveva 0 in un
+  periodo in cui il trattamento `zero` si applica a un EBIT negativo. Lo scudo applicato è
+  `interest_tax_shield`, come prima; nessun FCFF o FCFE cambia. Cosa cambiare: leggere lo scudo
+  applicato in `interest_tax_shield`, non dall'aliquota.
+- **Nessun tasso di attualizzazione: `FM-E027`.** `dcf.fcff` senza `wacc` e `wacc_per_period`,
+  e `dcf.fcfe` senza `cost_of_equity` e `cost_of_equity_per_period`, restituiscono `FM-E027` con
+  `missing_any_of` (la lista per periodo con il suo tasso terminale quando il valore terminale
+  ne usa uno), al posto di `FM-E001` in `/wacc` o `/cost_of_equity`. Cosa cambiare: un client
+  che riconosceva `FM-E001` per un tasso mancante riconosce `FM-E027`.
+- **Tasso terminale solo quando è usato.** `tv.liquidation`, e `tv.exit_multiple` senza
+  `next_flow`, non prendono alcun tasso: attualizzati all'orizzonte N, non richiedono più, e ora
+  rifiutano (`FM-E001` in `/terminal_wacc` o `/terminal_cost_of_equity`), un tasso terminale
+  accanto ai tassi per periodo, e `terminal.rate`, `terms.terminal_rate_given`,
+  `terms.terminal_rate_used` e `terms.terminal_inflation` sono `null`, anche con un solo tasso.
+  Attualizzati in N − 0.5 lo spostamento di mezzo periodo usa il tasso terminale, che resta
+  obbligatorio. Cosa cambiare: togliere il tasso terminale da un input di questo tipo.
+- **Enumerazioni.** `terminal.technique` e `acquisition.solver` sono enumerazioni; il valore
+  "grid (exact root)" del risolutore si scrive `grid_exact_root`. `terminal.output` riceve la
+  chiave `technique`, l'id del metodo della tecnica. Cosa cambiare: un client che confronta il
+  testo del risolutore legge `grid_exact_root`; un client che confronta `terminal.output` con
+  l'output del metodo `tv.*` eseguito da solo toglie prima la chiave `technique`.
+- **Output `null` spiegati.** `diagnostics.not_computed` riceve una voce per ogni campo `null`
+  di `terminal` (`not_applicable`), per un `terminal_value_weight` con denominatore zero
+  (`not_defined`) e, in `dcf.free_cash_flows` senza le voci finanziarie, per ogni output del
+  FCFE (`missing_input`, con gli oneri finanziari e il net borrowing di ogni periodo).
+- **Liste del bridge non fornite.** `non_operating_assets`, `debt_like_items` e
+  `non_controlling_interests` non forniti assumono il valore predefinito documentato `[]`,
+  elencato in `meta.defaults_applied`; `meta.input_hash` e `value` non cambiano. Lo schema di
+  `stages[].projection` non indica più `default`, perché il suo valore predefinito si applica
+  solo a uno stage con `flows` o `lines`.
+- **Avvertenze.** `FM-W021` per uno stage `linear_decline` la cui crescita sale; `FM-W007` anche
+  per un valore terminale negativo con qualunque opzione e per un peso del valore terminale
+  fuori dall'intervallo da 0 a 1, con il valore terminale e il peso nel messaggio. `FM-W008`
+  confronta ancora la crescita perpetua solo con un ultimo stage generato; per i flussi forniti
+  l'explain riporta come passo la crescita implicita dell'ultimo periodo fornito.
+- **Convalida in un solo passaggio.** Una posizione finanziaria netta fornita a `dcf.fcfe`
+  (`FM-E019`) e un base flow fornito con un primo stage `given` (`FM-E025`) sono riportati con
+  ogni altro rifiuto dell'input.
+- **Overflow localizzato.** Un valore di `dcf.free_cash_flows` oltre l'intervallo dei decimali è
+  `FM-E008` in `/periods`, con `expected` e una correzione.
+
+I risultati salvati con le versioni precedenti conservano il proprio `meta.method_version`; si
+verificano con la release che li ha prodotti.
 
 ## `loans.amortisation_schedule` versione 4
 

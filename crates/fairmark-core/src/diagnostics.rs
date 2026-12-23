@@ -200,8 +200,9 @@ warning_codes! {
     NoTerminalValue = "FM-W005",
     /// A given terminal value is negative
     NegativeGivenTerminalValue = "FM-W006",
-    /// The terminal value is negative, so its weight is not meaningful; inside an analysis other
-    /// than goal seek the pointer is `null`, because the result it names is not returned
+    /// The terminal value is negative, or its weight falls outside 0 to 1, so the weight is not
+    /// meaningful as a share of the value; inside an analysis other than goal seek the pointer
+    /// is `null`, because the result it names is not returned
     TerminalValueWeightNotMeaningful = "FM-W007",
     /// The growth of the last explicit period differs from the perpetual growth
     LastGrowthDiffersFromPerpetualGrowth = "FM-W008",
@@ -243,6 +244,9 @@ warning_codes! {
     /// expense (EBIT below the interest, or negative), while a discount rate built with a full
     /// shield (Kd × (1 − t), a beta relevered with (1 − t)) assumes it in every period
     LimitedInterestTaxShield = "FM-W020",
+    /// A `linear_decline` stage has a growth that rises (`to_growth` above `from_growth`): it is
+    /// computed as given
+    GrowthRisesInLinearDecline = "FM-W021",
 }
 
 impl WarningCode {

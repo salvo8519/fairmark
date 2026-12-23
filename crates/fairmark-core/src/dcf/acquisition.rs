@@ -77,12 +77,37 @@ pub struct Acquisition {
     pub uniqueness_verified: Option<bool>,
     /// Value of the flows of the acquisition at the IRR, in currency units (about zero).
     pub npv_at_irr: Option<Decimal>,
-    /// "newton", "bisection" or "grid (exact root)".
-    pub solver: Option<String>,
+    /// The solver that produced the IRR: `newton`, `bisection` or `grid_exact_root`.
+    pub solver: Option<IrrSolver>,
     /// Iterations of the solver that produced the rate (0 for an exact grid root).
     pub iterations: Option<u32>,
     /// Stopping tolerance on the rate step, decimal fraction (1e-18).
     pub tolerance: Option<Decimal>,
+}
+
+/// The solver that produced the IRR of the acquisition (SPEC-0001 R48). Values may be added
+/// later, never renamed (ADR 0014 G8): a client accepts a value it does not know.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum IrrSolver {
+    /// Newton's method from the fixed starting point.
+    Newton,
+    /// Bisection on a bracket where the value of the flows changes sign.
+    Bisection,
+    /// A point of the grid of rates where the value of the flows is exactly zero.
+    GridExactRoot,
+}
+
+impl IrrSolver {
+    /// The solver named by the shared IRR solver of `tvm`.
+    fn of(name: &str) -> Result<Self> {
+        match name {
+            "newton" => Ok(Self::Newton),
+            "bisection" => Ok(Self::Bisection),
+            "grid (exact root)" => Ok(Self::GridExactRoot),
+            _ => Err(FairmarkError::Internal("unknown IRR solver")),
+        }
+    }
 }
 
 /// The solver fields of [`Acquisition`], `null` with the IRR.
@@ -103,7 +128,7 @@ pub(crate) fn check(
     dcf_basis: crate::tv::TerminalBasis,
 ) {
     if let Some(p) = price {
-        if p.is_sign_negative() || p.is_zero() {
+        if p <= Decimal::ZERO {
             found.push(
                 FairmarkError::InvalidInput(format!(
                     "`{ENTRY_PRICE}` is {}: a price paid is greater than 0",
@@ -141,8 +166,9 @@ pub(crate) fn check(
 
 /// What the DCF computed, for the acquisition.
 pub(crate) struct Dcf<'a> {
-    /// `/wacc` or `/cost_of_equity`: the rate of the other reading (R15).
-    pub rate_field: &'static str,
+    /// The discount rate field given, for example `/wacc` or `/wacc_per_period`: the rate of
+    /// the other reading (R15, SPEC-0001 R49).
+    pub rate_field: &'a str,
     pub enterprise_value: Option<Decimal>,
     pub equity_value: Decimal,
     /// Present value of the explicit flows plus that of the terminal value.
@@ -495,7 +521,7 @@ pub(crate) fn evaluate(
             out.irr = Some(sol.rate);
             out.uniqueness_verified = Some(sol.unique);
             out.npv_at_irr = Some(npv_at);
-            out.solver = Some(sol.solver.to_owned());
+            out.solver = Some(IrrSolver::of(sol.solver)?);
             out.iterations = Some(sol.iterations);
             out.tolerance = Some(IRR_TOLERANCE);
         }

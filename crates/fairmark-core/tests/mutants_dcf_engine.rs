@@ -476,12 +476,13 @@ fn d27_the_terminal_rate_is_named_only_when_the_half_period_shift_uses_it() {
 
 /// SPEC-0015 decision D27: a terminal value beyond the decimal range names the terminal rate
 /// first only when the technique uses it. A liquidation adds up its assets without any rate,
-/// so two assets of 5 × 10^28 name the technique alone, not `/terminal_wacc`.
+/// so two assets of 5 × 10^28 name the technique alone, not the rate; since SPEC-0001 R42 a
+/// liquidation at the horizon takes no terminal rate at all.
 #[test]
 fn d27_a_liquidation_beyond_the_range_names_no_terminal_rate() {
     let asset = |label: &str| json!({"label": label, "value": "50000000000000000000000000000"});
     let input = json!({"stages": [{"flows": ["100", "110"]}],
-                       "wacc_per_period": ["0.1", "0.1"], "terminal_wacc": "0.08",
+                       "wacc_per_period": ["0.1", "0.1"],
                        "terminal": {"tv.liquidation": {
                            "assets": [asset("Plant"), asset("Land")], "liabilities": [],
                            "liquidation_costs": [], "tax_on_gains": "0",

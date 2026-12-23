@@ -224,12 +224,14 @@ fn unknown_fields_are_found_at_every_depth() {
             ("/stages/0/flow", "rename `flow` to `flows`"),
             ("/terminal/tv.gordon/growht", "rename `growht` to `growth`"),
             ("/wac", "rename `wac` to `wacc`"),
-            // The method's own check (round 5, audit 1): no rate is given under its name. The
-            // misspelt key stands for it (round 6): the same fix, at both.
+            // The method's own check (round 5, audit 1): no rate is given under its name, the
+            // minimum input of dcf.fcff (SPEC-0001 Decision 30, FM-E027). The misspelt key
+            // stands for the rate (round 6): the same fix, at both.
             ("/wacc", "rename `wac` to `wacc`"),
         ]
     );
     let wacc = &r["errors"][4];
+    assert_eq!(wacc["code"], "FM-E027");
     assert_eq!(wacc["reason"], "missing");
     assert_eq!(wacc["pointers"], json!(["/wacc", "/wac"]));
 }

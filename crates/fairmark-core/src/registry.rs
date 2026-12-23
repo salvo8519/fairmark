@@ -3701,7 +3701,19 @@ mod tests {
 
     /// The defaults applied without a `default` keyword, each with its reason. ADR 0014 G3: the
     /// keyword is the real default or is absent.
-    const DEFAULTS_WITHOUT_KEYWORD: [(&str, &str, &str); 4] = [
+    const DEFAULTS_WITHOUT_KEYWORD: [(&str, &str, &str); 6] = [
+        (
+            "dcf.fcfe",
+            "/stages/*/projection",
+            "the default applies only to a stage with `flows` or `lines` (SPEC-0001 R50): a \
+             schema default would state it for every stage",
+        ),
+        (
+            "dcf.fcff",
+            "/stages/*/projection",
+            "the default applies only to a stage with `flows` or `lines` (SPEC-0001 R50): a \
+             schema default would state it for every stage",
+        ),
         (
             "dcf.fcfe",
             "/entry_price_basis",
@@ -4044,6 +4056,9 @@ mod tests {
             ("analysis.scenarios", "4"),
             ("analysis.sensitivity", "4"),
             ("analysis.tornado", "4"),
+            // SPEC-0001, amendment of 2026-12-23 (issue #539): ready for promotion.
+            ("dcf.fcff", "6"),
+            ("dcf.fcfe", "4"),
         ];
         assert_eq!(moved.len(), 20);
         let mut failures = Vec::new();
