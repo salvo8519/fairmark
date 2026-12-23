@@ -40,17 +40,24 @@ def cli_binary() -> Path:
     return Path(json.loads(metadata.stdout)["target_directory"]) / "debug" / "fairmark"
 
 
-def cli(*args: str, stdin: str | None = None) -> tuple[str, Any]:
-    """`fairmark <args>`: ("ok", the JSON of stdout) or ("error", the `error` of stderr)."""
+def cli_raw(*args: str, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
+    """`fairmark <args>` as a process, stdin given and stdout and stderr captured as text; stopped
+    after 60 s, so that a hung process fails the test instead of the job."""
     # The CLI writes UTF-8 on every platform; the locale encoding of Windows (cp1252 before
     # Python 3.15) would misread a character such as the minus sign.
-    done = subprocess.run(
+    return subprocess.run(
         [str(cli_binary()), *args],
         input=stdin,
         capture_output=True,
         encoding="utf-8",
         check=False,
+        timeout=60,
     )
+
+
+def cli(*args: str, stdin: str | None = None) -> tuple[str, Any]:
+    """`fairmark <args>`: ("ok", the JSON of stdout) or ("error", the `error` of stderr)."""
+    done = cli_raw(*args, stdin=stdin)
     if done.returncode == 0:
         return "ok", json.loads(done.stdout)
     return "error", json.loads(done.stderr)["error"]

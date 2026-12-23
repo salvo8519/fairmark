@@ -108,7 +108,9 @@ value is read from the shortest decimal text of the float, the literal the analy
 as text; the warning says that the digits beyond those of a float could not be checked. An
 `int`, a `Decimal` or a string raises nothing: pass `Decimal` or strings for amounts and rates,
 above all for computed values. A NaN or an infinite float is not a number: it is refused with
-`FM-E001` `type` at its pointer.
+`FM-E001` `type` at its pointer. An infinity is sent to the engine as a number beyond the
+decimal range (10^400), so the report is the engine's own for such a number; a NaN is sent as
+the text `"nan"`, refused as a value outside the number grammar.
 
 ## Italian thousands groups on amounts (FM-W018)
 

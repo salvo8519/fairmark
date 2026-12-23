@@ -347,7 +347,7 @@ milestones:
         labels: []
         tasks:
           - { issue: 285, title: "Conformity audit of every method against ADR 0014", status: open }
-          - { issue: 286, title: "Cross-adapter consistency tests", status: open }
+          - { issue: 286, title: "Cross-adapter consistency tests", status: done }
           - { issue: 287, title: "Performance budgets and scalability benchmarks", status: open }
           - { issue: 288, title: "Documentation accuracy review", status: done }
           - { issue: 292, title: "Close the open Dependabot alerts in the dev tools", status: done }
