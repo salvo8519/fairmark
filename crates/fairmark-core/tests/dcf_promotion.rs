@@ -1,0 +1,842 @@
+//! SPEC-0001, amendment of 2026-12-23 (issue #539): the findings of the promotion review and
+//! the promotion audit of `dcf.fcff`, `dcf.fcfe` and `dcf.free_cash_flows`, one test per
+//! acceptance criterion (AC27 to AC42) and per defect. Expected values are written by hand
+//! from the rules of the amendment (R37 to R52), never read from the engine.
+
+use std::str::FromStr;
+
+use fairmark_core::{input_schema, method, output_schema, run};
+use rust_decimal::Decimal;
+use serde_json::{json, Value};
+
+fn ok(id: &str, input: &Value) -> Value {
+    run(id, &input.to_string()).unwrap_or_else(|e| panic!("{id}: {} {e}", e.code()))
+}
+
+/// The error report of a refused input.
+fn refused(id: &str, input: &Value) -> Value {
+    match run(id, &input.to_string()) {
+        Ok(out) => panic!("{id}: accepted, want an error: {}", out["value"]),
+        Err(e) => serde_json::to_value(e.to_report()).unwrap(),
+    }
+}
+
+/// `(code, pointer)` of every entry of an error report.
+fn entries(report: &Value) -> Vec<(String, Option<String>)> {
+    report["errors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| {
+            (
+                e["code"].as_str().unwrap().to_owned(),
+                e["pointer"].as_str().map(str::to_owned),
+            )
+        })
+        .collect()
+}
+
+fn has_entry(report: &Value, code: &str, pointer: Option<&str>) -> bool {
+    entries(report)
+        .iter()
+        .any(|(c, p)| c == code && p.as_deref() == pointer)
+}
+
+/// `(code, pointer)` of every warning of a result.
+fn warnings(out: &Value) -> Vec<(String, Option<String>)> {
+    out["diagnostics"]["warnings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|w| {
+            (
+                w["code"].as_str().unwrap().to_owned(),
+                w["pointer"].as_str().map(str::to_owned),
+            )
+        })
+        .collect()
+}
+
+fn count_code(out: &Value, code: &str) -> usize {
+    warnings(out).iter().filter(|(c, _)| c == code).count()
+}
+
+fn warning_message<'a>(out: &'a Value, code: &str) -> &'a str {
+    out["diagnostics"]["warnings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|w| w["code"] == code)
+        .and_then(|w| w["message"].as_str())
+        .unwrap_or_else(|| panic!("no {code}"))
+}
+
+fn conventions(out: &Value) -> Vec<String> {
+    serde_json::from_value(out["explain"]["conventions"].clone()).unwrap()
+}
+
+fn step<'a>(out: &'a Value, label: &str) -> Option<&'a Value> {
+    out["explain"]["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["label"] == label)
+}
+
+/// `pointer -> reason_code` of every entry of `diagnostics.not_computed`.
+fn not_computed(out: &Value) -> Vec<(String, String)> {
+    out["diagnostics"]["not_computed"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| {
+            (
+                n["pointer"].as_str().unwrap().to_owned(),
+                n["reason_code"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect()
+}
+
+fn defaults(out: &Value) -> Vec<String> {
+    out["meta"]["defaults_applied"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .map(|d| d["pointer"].as_str().unwrap().to_owned())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+// ---------------------------------------------------------------- R37, Decision 27
+
+/// AC26: the rate of the interest tax shield of every period repeats the rate given, also in
+/// a period where the `zero` treatment applies to a negative EBIT; the shield applied is in
+/// `interest_tax_shield` (zero there).
+#[test]
+fn interest_tax_rate_of_every_period_repeats_the_rate_given() {
+    let input = json!({
+        "notional_tax_rate": "0.25",
+        "negative_ebit": "zero",
+        "periods": [
+            {"ebit": "-40", "depreciation_and_amortisation": "10", "capital_expenditure": "5",
+             "change_in_net_working_capital": "0", "interest_expense": "8", "net_borrowing": "0"},
+            {"ebit": "60", "depreciation_and_amortisation": "10", "capital_expenditure": "5",
+             "change_in_net_working_capital": "0", "interest_expense": "8", "net_borrowing": "0"}
+        ]
+    });
+    let out = ok("dcf.free_cash_flows", &input);
+    let v = &out["value"];
+    assert_eq!(v["interest_tax_rate"], "0.25");
+    for k in 0..2 {
+        assert_eq!(
+            v["periods"][k]["interest_tax_rate"],
+            "0.25",
+            "period {}",
+            k + 1
+        );
+    }
+    // Shield applied: 0 under zero with EBIT −40; 0.25 × min(8, 60) = 2 in period 2.
+    assert_eq!(v["periods"][0]["interest_tax_shield"], "0");
+    assert_eq!(v["periods"][1]["interest_tax_shield"], "2");
+}
+
+// ---------------------------------------------------------------- R38, Decision 28
+
+fn linear_decline(from: &str, to: &str) -> Value {
+    json!({
+        "stages": [{"periods": 2, "projection": "linear_decline", "from_growth": from,
+                    "to_growth": to}],
+        "base_flow": "100",
+        "wacc": "0.1"
+    })
+}
+
+/// AC27: a rising growth in a `linear_decline` stage is computed as given, with one FM-W021
+/// at `/stages/0/to_growth` whose message names the field. Hand computation: g_1 = 0.03 +
+/// (0.05 − 0.03) × 1 / 2 = 0.04, g_2 = 0.05; CF_1 = 100 × 1.04 = 104, CF_2 = 104 × 1.05 = 109.2.
+#[test]
+fn a_rising_linear_decline_is_computed_with_a_warning() {
+    let out = ok("dcf.fcff", &linear_decline("0.03", "0.05"));
+    let periods = &out["value"]["periods"];
+    assert_eq!(periods[0]["growth"], "0.04");
+    assert_eq!(periods[1]["growth"], "0.05");
+    assert_eq!(periods[0]["flow"], "104");
+    assert_eq!(periods[1]["flow"], "109.2");
+    assert!(
+        warnings(&out).contains(&("FM-W021".to_owned(), Some("/stages/0/to_growth".to_owned())))
+    );
+    assert_eq!(count_code(&out, "FM-W021"), 1);
+    assert!(warning_message(&out, "FM-W021").contains("to_growth"));
+    for (from, to) in [("0.04", "0.04"), ("0.05", "0.03")] {
+        let out = ok("dcf.fcff", &linear_decline(from, to));
+        assert_eq!(count_code(&out, "FM-W021"), 0, "{from} to {to}");
+    }
+}
+
+// ---------------------------------------------------------------- R39, Decision 29
+
+/// AC28: FM-W007 when the terminal value is negative or its weight leaves 0 to 1, once, for
+/// every terminal option; none for a weight inside 0 to 1.
+#[test]
+fn terminal_value_weight_warning_covers_every_unusual_weight() {
+    // A negative given terminal value: FM-W006 and one FM-W007.
+    let given = ok(
+        "dcf.fcff",
+        &json!({"stages": [{"flows": ["100", "110"]}], "wacc": "0.1",
+                "terminal": {"given": {"value": "-100"}}}),
+    );
+    assert_eq!(count_code(&given, "FM-W006"), 1);
+    assert_eq!(count_code(&given, "FM-W007"), 1);
+    // Negative explicit flows and a positive terminal value: the weight is above 1.
+    let above = ok(
+        "dcf.fcff",
+        &json!({"stages": [{"flows": ["-100", "-50"]}], "wacc": "0.1",
+                "terminal": {"given": {"value": "1000"}}}),
+    );
+    let weight =
+        Decimal::from_str(above["value"]["terminal_value_weight"].as_str().unwrap()).unwrap();
+    assert!(weight > Decimal::ONE, "{weight}");
+    assert_eq!(count_code(&above, "FM-W007"), 1);
+    assert!(warnings(&above).contains(&(
+        "FM-W007".to_owned(),
+        Some("/value/terminal_value_weight".to_owned())
+    )));
+    // A technique with a negative terminal value: a liquidation whose liabilities exceed the
+    // assets, 100 − 300 = −200.
+    let liquidation = ok(
+        "dcf.fcff",
+        &json!({"stages": [{"flows": ["100", "110"]}], "wacc": "0.1",
+                "terminal": {"tv.liquidation": {
+                    "assets": [{"label": "Plant", "value": "100"}],
+                    "liabilities": [{"label": "Payables", "value": "300"}],
+                    "liquidation_costs": [], "tax_on_gains": "0", "basis": "enterprise"}}}),
+    );
+    assert_eq!(liquidation["value"]["terminal"]["terminal_value"], "-200");
+    assert_eq!(count_code(&liquidation, "FM-W007"), 1);
+    // A weight inside 0 to 1: no warning.
+    let usual = ok(
+        "dcf.fcff",
+        &json!({"stages": [{"flows": ["100", "110"]}], "wacc": "0.1",
+                "terminal": {"given": {"value": "1000"}}}),
+    );
+    assert_eq!(count_code(&usual, "FM-W007"), 0);
+}
+
+// ---------------------------------------------------------------- R40, Decision 29
+
+fn gordon_on(flows: Value) -> Value {
+    json!({"stages": [{"flows": flows}], "wacc": "0.1",
+           "terminal": {"tv.gordon": {"growth": "0.02", "first_flow": "last_flow_grown"}}})
+}
+
+/// AC29: the implied growth of the last given period is a step with the flows substituted,
+/// or a convention that says why it is not defined; FM-W008 is never raised for given flows.
+#[test]
+fn implied_growth_of_the_last_given_period_is_reported_not_compared() {
+    let out = ok("dcf.fcff", &gordon_on(json!(["100", "110"])));
+    let s = step(&out, "Implied growth of the last given period").expect("the step");
+    assert_eq!(s["value"], "0.1");
+    assert_eq!(s["formula"], "110 / 100 − 1");
+    assert_eq!(count_code(&out, "FM-W008"), 0);
+    assert!(conventions(&out)
+        .iter()
+        .any(|c| c
+            .contains("FM-W008 compares the perpetual growth only with a generated last stage")));
+
+    for (flows, reason) in [
+        (json!(["-24", "153"]), "zero or below"),
+        (json!(["100"]), "single period"),
+    ] {
+        let out = ok("dcf.fcff", &gordon_on(flows.clone()));
+        assert!(step(&out, "Implied growth of the last given period").is_none());
+        assert!(
+            conventions(&out).iter().any(|c| c
+                .starts_with("implied growth of the last given period not defined")
+                && c.contains(reason)),
+            "{flows}: {:?}",
+            conventions(&out)
+        );
+        assert_eq!(count_code(&out, "FM-W008"), 0);
+    }
+
+    // A generated last stage keeps FM-W008 when its growth differs from the perpetual growth.
+    let generated = ok(
+        "dcf.fcff",
+        &json!({"stages": [{"flows": ["100"]},
+                           {"periods": 2, "projection": "constant_growth", "growth": "0.05"}],
+                "wacc": "0.1",
+                "terminal": {"tv.gordon": {"growth": "0.02", "first_flow": "last_flow_grown"}}}),
+    );
+    assert_eq!(count_code(&generated, "FM-W008"), 1);
+    assert!(step(&generated, "Implied growth of the last given period").is_none());
+}
+
+// ---------------------------------------------------------------- R41, Decision 30
+
+/// AC30: no discount rate is below the minimum input (FM-E027), its sets naming the forms of
+/// the rate, the terminal rate when the terminal value uses one; reported with the other
+/// refusals of the input.
+#[test]
+fn no_discount_rate_is_below_the_minimum_input() {
+    let gordon = refused(
+        "dcf.fcff",
+        &json!({"stages": [{"flows": ["100", "110"]}],
+                "terminal": {"tv.gordon": {"growth": "0.02", "first_flow": "last_flow_grown"}}}),
+    );
+    assert_eq!(gordon["code"], "FM-E027");
+    assert_eq!(gordon["pointer"], Value::Null);
+    assert_eq!(
+        gordon["missing_any_of"],
+        json!([["/wacc"], ["/wacc_per_period", "/terminal_wacc"]])
+    );
+    let none = refused("dcf.fcff", &json!({"stages": [{"flows": ["100", "110"]}]}));
+    assert_eq!(
+        none["missing_any_of"],
+        json!([["/wacc"], ["/wacc_per_period"]])
+    );
+    let equity = refused("dcf.fcfe", &json!({"stages": [{"flows": ["100", "110"]}]}));
+    assert_eq!(
+        equity["missing_any_of"],
+        json!([["/cost_of_equity"], ["/cost_of_equity_per_period"]])
+    );
+    // With another refusal: both in one report.
+    let both = refused(
+        "dcf.fcff",
+        &json!({"stages": [{"periods": 2, "projection": "constant_growth", "growth": "-1"}],
+                "base_flow": "100"}),
+    );
+    assert!(has_entry(&both, "FM-E027", None), "{both}");
+    assert!(
+        has_entry(&both, "FM-E001", Some("/stages/0/growth")),
+        "{both}"
+    );
+}
+
+// ---------------------------------------------------------------- R42
+
+fn liquidation() -> Value {
+    json!({"tv.liquidation": {
+        "assets": [{"label": "Plant", "value": "900"}],
+        "liabilities": [{"label": "Payables", "value": "100"}],
+        "liquidation_costs": [], "tax_on_gains": "0", "basis": "enterprise"}})
+}
+
+fn exit_without_next_flow() -> Value {
+    json!({"tv.exit_multiple": {"multiple": "7", "metric": "ebitda", "metric_value": "100"}})
+}
+
+/// AC31: a terminal rate only when the terminal value uses it: not required, refused and
+/// reported as `null` for a liquidation and an exit multiple without a next flow at the
+/// horizon; required for both at N − 0.5.
+#[test]
+fn terminal_rate_is_required_only_when_used() {
+    for terminal in [liquidation(), exit_without_next_flow()] {
+        let input = json!({"stages": [{"flows": ["100", "110"]}],
+                           "wacc_per_period": ["0.1", "0.09"], "terminal": terminal});
+        let out = ok("dcf.fcff", &input);
+        let v = &out["value"];
+        assert_eq!(v["terminal"]["rate"], Value::Null, "{terminal}");
+        assert_eq!(v["terms"]["terminal_rate_given"], Value::Null);
+        assert_eq!(v["terms"]["terminal_rate_used"], Value::Null);
+        assert_eq!(v["terms"]["terminal_inflation"], Value::Null);
+
+        let mut with_rate = input.clone();
+        with_rate["terminal_wacc"] = json!("0.08");
+        let report = refused("dcf.fcff", &with_rate);
+        assert!(
+            has_entry(&report, "FM-E001", Some("/terminal_wacc")),
+            "{report}"
+        );
+
+        let mut shifted = input.clone();
+        shifted["timing"] = json!("mid_period");
+        shifted["terminal_discount_time"] = json!("mid_period");
+        let report = refused("dcf.fcff", &shifted);
+        assert!(
+            has_entry(&report, "FM-E001", Some("/terminal_wacc")),
+            "{report}"
+        );
+        shifted["terminal_wacc"] = json!("0.08");
+        let out = ok("dcf.fcff", &shifted);
+        assert_eq!(out["value"]["terminal"]["rate"], "0.08");
+    }
+    // One rate with a liquidation at the horizon: the rate is not reported as a terminal rate.
+    let one = ok(
+        "dcf.fcff",
+        &json!({"stages": [{"flows": ["100", "110"]}], "wacc": "0.1", "terminal": liquidation()}),
+    );
+    assert_eq!(one["value"]["terminal"]["rate"], Value::Null);
+}
+
+// ---------------------------------------------------------------- R43
+
+/// AC32 (review B1): the net financial position of `dcf.fcfe` is refused with the other
+/// refusals of the input, in one report.
+#[test]
+fn net_financial_position_of_fcfe_is_validated_in_one_pass() {
+    let report = refused(
+        "dcf.fcfe",
+        &json!({"stages": [{"flows": ["100", "110"]}], "cost_of_equity": "-1",
+                "net_financial_position": {"gross_debt": "500", "cash": "80"}}),
+    );
+    assert!(
+        has_entry(&report, "FM-E019", Some("/net_financial_position")),
+        "{report}"
+    );
+    assert!(
+        has_entry(&report, "FM-E003", Some("/cost_of_equity")),
+        "{report}"
+    );
+}
+
+/// AC32 (audit F1): a base flow given with a given first stage keeps the horizon, so the
+/// count of the rates and the tax fields without lines are checked too.
+#[test]
+fn misplaced_base_flow_does_not_hide_the_other_checks() {
+    let input = json!({"stages": [{"flows": ["10", "20"]}], "base_flow": "5",
+                       "wacc_per_period": ["0.1", "0.1", "0.1"], "notional_tax_rate": "0.2",
+                       "negative_ebit": "zero"});
+    let report = refused("dcf.fcff", &input);
+    for (code, pointer) in [
+        ("FM-E025", "/base_flow"),
+        ("FM-E025", "/wacc_per_period"),
+        ("FM-E001", "/notional_tax_rate"),
+        ("FM-E001", "/negative_ebit"),
+    ] {
+        assert!(
+            has_entry(&report, code, Some(pointer)),
+            "{code} {pointer}: {report}"
+        );
+    }
+}
+
+// ---------------------------------------------------------------- R44
+
+/// AC33 (audit F2): a value of the build-up beyond the decimal range is located at the lines.
+#[test]
+fn free_cash_flows_beyond_the_range_name_the_lines() {
+    let max = "79228162514264337593543950335";
+    let report = refused(
+        "dcf.free_cash_flows",
+        &json!({"periods": [{"ebit": max, "operating_taxes": "0",
+                             "depreciation_and_amortisation": max, "capital_expenditure": "0",
+                             "change_in_net_working_capital": "0"}]}),
+    );
+    assert_eq!(report["code"], "FM-E008");
+    assert_eq!(report["pointer"], "/periods");
+    assert_eq!(report["reason"], "range");
+    assert!(!report["expected"].as_array().unwrap().is_empty());
+    assert!(report["fix"].is_string());
+}
+
+// ---------------------------------------------------------------- R45
+
+fn lines_with(field: &str, value: &str) -> Value {
+    let mut line = json!({"ebit": "100", "operating_taxes": "24",
+                          "depreciation_and_amortisation": "10", "capital_expenditure": "12",
+                          "change_in_net_working_capital": "3", "interest_expense": "5",
+                          "net_borrowing": "0"});
+    line[field] = json!(value);
+    json!({"interest_tax_rate": "0.24", "periods": [line]})
+}
+
+/// AC34 (review S2): a negative interest expense is not sent to `other_adjustments`.
+#[test]
+fn negative_interest_hint_names_the_non_operating_assets() {
+    let report = refused("dcf.free_cash_flows", &lines_with("interest_expense", "-5"));
+    let message = report["message"].as_str().unwrap();
+    assert!(message.contains("from zero up"), "{message}");
+    assert!(message.contains("non-operating assets"), "{message}");
+    assert!(!message.contains("other_adjustments"), "{message}");
+    let capex = refused(
+        "dcf.free_cash_flows",
+        &lines_with("capital_expenditure", "-5"),
+    );
+    assert!(capex["message"]
+        .as_str()
+        .unwrap()
+        .contains("other_adjustments"));
+}
+
+// ---------------------------------------------------------------- R46
+
+/// AC35 (review S3): every `null` field of `terminal` has its entry.
+#[test]
+fn null_terminal_fields_have_their_entries() {
+    let none = ok(
+        "dcf.fcff",
+        &json!({"stages": [{"flows": ["100", "110"]}], "wacc": "0.1"}),
+    );
+    let entries = not_computed(&none);
+    for field in [
+        "technique_version",
+        "rate",
+        "discount_time",
+        "discount_factor",
+        "output",
+    ] {
+        assert!(
+            entries.contains(&(
+                format!("/value/terminal/{field}"),
+                "not_applicable".to_owned()
+            )),
+            "none, {field}: {entries:?}"
+        );
+    }
+    let given = ok(
+        "dcf.fcff",
+        &json!({"stages": [{"flows": ["100", "110"]}], "wacc": "0.1",
+                "terminal": {"given": {"value": "500"}}}),
+    );
+    let entries = not_computed(&given);
+    for field in ["technique_version", "output", "rate"] {
+        assert!(
+            entries.contains(&(
+                format!("/value/terminal/{field}"),
+                "not_applicable".to_owned()
+            )),
+            "given, {field}: {entries:?}"
+        );
+    }
+    assert_eq!(entries.len(), 3, "{entries:?}");
+    let liquidation = ok(
+        "dcf.fcff",
+        &json!({"stages": [{"flows": ["100", "110"]}], "wacc": "0.1", "terminal": liquidation()}),
+    );
+    assert_eq!(
+        not_computed(&liquidation),
+        [(
+            "/value/terminal/rate".to_owned(),
+            "not_applicable".to_owned()
+        )]
+    );
+    let gordon = ok("dcf.fcff", &gordon_on(json!(["100", "110"])));
+    assert!(not_computed(&gordon).is_empty());
+}
+
+/// AC35: a terminal value weight with a zero denominator is `null` and `not_defined`.
+#[test]
+fn undefined_terminal_value_weight_has_its_entry() {
+    let out = ok(
+        "dcf.fcff",
+        &json!({"stages": [{"flows": ["0", "0"]}], "wacc": "0.1"}),
+    );
+    assert_eq!(out["value"]["terminal_value_weight"], Value::Null);
+    assert!(not_computed(&out).contains(&(
+        "/value/terminal_value_weight".to_owned(),
+        "not_defined".to_owned()
+    )));
+}
+
+/// AC35: the FCFE fields of the build-up without the financing lines, each `missing_input`
+/// with the interest expense and the net borrowing of every period.
+#[test]
+fn free_cash_flows_without_financing_list_the_missing_inputs() {
+    let line = json!({"ebit": "100", "operating_taxes": "24",
+                      "depreciation_and_amortisation": "10", "capital_expenditure": "12",
+                      "change_in_net_working_capital": "3"});
+    let out = ok(
+        "dcf.free_cash_flows",
+        &json!({"periods": [line.clone(), line]}),
+    );
+    let entries = out["diagnostics"]["not_computed"].as_array().unwrap();
+    let mut want = vec![
+        "/value/free_cash_flows_to_equity".to_owned(),
+        "/value/interest_tax_rate".to_owned(),
+    ];
+    for k in 0..2 {
+        for f in [
+            "free_cash_flow_to_equity",
+            "interest_after_taxes",
+            "interest_tax_rate",
+            "interest_tax_shield",
+        ] {
+            want.push(format!("/value/periods/{k}/{f}"));
+        }
+    }
+    let mut got: Vec<String> = entries
+        .iter()
+        .map(|e| e["pointer"].as_str().unwrap().to_owned())
+        .collect();
+    got.sort();
+    want.sort();
+    assert_eq!(got, want);
+    let set = json!([[
+        "/periods/0/interest_expense",
+        "/periods/0/net_borrowing",
+        "/periods/1/interest_expense",
+        "/periods/1/net_borrowing"
+    ]]);
+    for e in entries {
+        assert_eq!(e["reason_code"], "missing_input");
+        assert_eq!(e["missing_any_of"], set);
+    }
+}
+
+// ---------------------------------------------------------------- R47
+
+/// AC36 (review S9, ADR 0014 G3): an absent bridge list is the documented default `[]`,
+/// reported in input order; a list given as `[]` is not a default; the hash is unchanged.
+#[test]
+fn absent_bridge_lists_are_reported_defaults() {
+    let minimal = json!({"stages": [{"flows": ["100", "110"]}], "wacc": "0.1"});
+    let out = ok("dcf.fcff", &minimal);
+    let got = defaults(&out);
+    let tail: Vec<&str> = got.iter().rev().take(4).rev().map(String::as_str).collect();
+    assert_eq!(
+        tail,
+        [
+            "/net_financial_position",
+            "/non_operating_assets",
+            "/debt_like_items",
+            "/non_controlling_interests"
+        ]
+    );
+    for d in out["meta"]["defaults_applied"].as_array().unwrap() {
+        let list = [
+            "/non_operating_assets",
+            "/debt_like_items",
+            "/non_controlling_interests",
+        ];
+        if list.contains(&d["pointer"].as_str().unwrap()) {
+            assert_eq!(d["value"], json!([]), "{d}");
+            assert_eq!(
+                d["reason"], "not given: no item of this kind enters the bridge",
+                "{d}"
+            );
+        }
+    }
+    let mut empty = minimal.clone();
+    for list in [
+        "non_operating_assets",
+        "debt_like_items",
+        "non_controlling_interests",
+    ] {
+        empty[list] = json!([]);
+    }
+    let given = ok("dcf.fcff", &empty);
+    assert!(!defaults(&given)
+        .iter()
+        .any(|p| p.contains("non_") || p.contains("debt_like")));
+    assert_eq!(out["meta"]["input_hash"], given["meta"]["input_hash"]);
+    assert_eq!(out["value"], given["value"]);
+
+    let equity = ok(
+        "dcf.fcfe",
+        &json!({"stages": [{"flows": ["100", "110"]}], "cost_of_equity": "0.1"}),
+    );
+    let got = defaults(&equity);
+    let tail: Vec<&str> = got.iter().rev().take(3).rev().map(String::as_str).collect();
+    assert_eq!(
+        tail,
+        [
+            "/non_operating_assets",
+            "/debt_like_items",
+            "/non_controlling_interests"
+        ]
+    );
+}
+
+// ---------------------------------------------------------------- R48, R50, R52
+
+/// The definition `name` of the `$defs` of a schema.
+fn def<'a>(schema: &'a Value, name: &str) -> &'a Value {
+    &schema["$defs"][name]
+}
+
+/// The values of an enumeration schema: `enum`, or `oneOf` of `const` each with a
+/// description; panics when a value has no description.
+fn enum_values(schema: &Value) -> Vec<String> {
+    if let Some(values) = schema["enum"].as_array() {
+        assert!(schema["description"].is_string(), "{schema}");
+        return values
+            .iter()
+            .map(|v| v.as_str().unwrap().to_owned())
+            .collect();
+    }
+    schema["oneOf"]
+        .as_array()
+        .unwrap_or_else(|| panic!("not an enumeration: {schema}"))
+        .iter()
+        .map(|v| {
+            assert!(
+                v["description"].is_string(),
+                "value without a description: {v}"
+            );
+            v["const"].as_str().unwrap().to_owned()
+        })
+        .collect()
+}
+
+/// The schema a property refers to, through `$ref`, `anyOf` with null, or inline.
+fn resolve<'a>(schema: &'a Value, property: &'a Value) -> &'a Value {
+    if let Some(r) = property["$ref"].as_str() {
+        return def(schema, r.trim_start_matches("#/$defs/"));
+    }
+    if let Some(any) = property["anyOf"].as_array() {
+        for p in any {
+            if p["type"] != "null" {
+                return resolve(schema, p);
+            }
+        }
+    }
+    property
+}
+
+/// AC37: `terminal.technique` and `acquisition.solver` are documented enumerations, and every
+/// branch of `terminal.output` requires its constant discriminant `technique`.
+#[test]
+fn terminal_technique_and_solver_are_enumerations() {
+    for id in ["dcf.fcff", "dcf.fcfe"] {
+        let schema = output_schema(id).unwrap();
+        let terminal = def(&schema, "TerminalOutput");
+        let technique = resolve(&schema, &terminal["properties"]["technique"]);
+        let values = enum_values(technique);
+        assert_eq!(
+            values,
+            [
+                "tv.gordon",
+                "tv.h_model",
+                "tv.value_driver",
+                "tv.exit_multiple",
+                "tv.limited_horizon",
+                "tv.normalised_income",
+                "tv.liquidation",
+                "given",
+                "none"
+            ],
+            "{id}"
+        );
+        let output = resolve(&schema, &terminal["properties"]["output"]);
+        let branches = output["oneOf"]
+            .as_array()
+            .unwrap_or_else(|| panic!("{output}"));
+        assert_eq!(branches.len(), 7);
+        for b in branches {
+            // The branch states the discriminant beside the `$ref` of the technique's output.
+            let required: Vec<&str> = b["required"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|r| r.as_str().unwrap())
+                .collect();
+            assert!(required.contains(&"technique"), "{b}");
+            assert!(b["properties"]["technique"]["const"].is_string(), "{b}");
+        }
+        let acquisition = def(&schema, "Acquisition");
+        let solver = resolve(&schema, &acquisition["properties"]["solver"]);
+        assert_eq!(
+            enum_values(solver),
+            ["newton", "bisection", "grid_exact_root"]
+        );
+    }
+}
+
+/// Every `description` of a schema, with its path.
+fn descriptions(v: &Value, path: &str, out: &mut Vec<(String, String)>) {
+    match v {
+        Value::Object(m) => {
+            for (k, x) in m {
+                if k == "description" {
+                    if let Some(d) = x.as_str() {
+                        out.push((path.to_owned(), d.to_owned()));
+                    }
+                } else {
+                    descriptions(x, &format!("{path}/{k}"), out);
+                }
+            }
+        }
+        Value::Array(a) => {
+            for (i, x) in a.iter().enumerate() {
+                descriptions(x, &format!("{path}/{i}"), out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// AC39 (review S7, S8): no description states a method version; the projection of a stage
+/// has no schema default; no field of the DCF without a default says "Default: none". The
+/// net financial position is the type of SPEC-0007, shared with `ratios.*`, and is not part of
+/// this check.
+#[test]
+fn schema_descriptions_state_no_version() {
+    for id in ["dcf.fcff", "dcf.fcfe", "dcf.free_cash_flows"] {
+        for schema in [input_schema(id).unwrap(), output_schema(id).unwrap()] {
+            let mut all = Vec::new();
+            descriptions(&schema, "", &mut all);
+            for (path, d) in all {
+                if path.starts_with("/$defs/NetFinancialPosition")
+                    || path.starts_with("/$defs/NetFinancialPositionItem")
+                {
+                    continue;
+                }
+                let lower = d.to_lowercase();
+                let versioned = lower
+                    .match_indices("version ")
+                    .any(|(i, _)| lower[i + 8..].starts_with(|c: char| c.is_ascii_digit()));
+                assert!(!versioned, "{id} {path}: {d}");
+                assert!(!d.contains("Default: none"), "{id} {path}: {d}");
+            }
+        }
+    }
+    for id in ["dcf.fcff", "dcf.fcfe"] {
+        let schema = input_schema(id).unwrap();
+        let projection = &def(&schema, "Stage")["properties"]["projection"];
+        assert!(projection.get("default").is_none(), "{id}: {projection}");
+    }
+}
+
+/// AC41 (review nit, R52): the financing lines say that `dcf.fcff` refuses them.
+#[test]
+fn financing_lines_state_the_refusal_of_fcff() {
+    for id in ["dcf.fcff", "dcf.fcfe", "dcf.free_cash_flows"] {
+        let schema = input_schema(id).unwrap();
+        let lines = def(&schema, "FreeCashFlowLines");
+        for field in ["interest_expense", "net_borrowing"] {
+            let d = lines["properties"][field]["description"].as_str().unwrap();
+            assert!(
+                d.contains("dcf.fcff") && d.contains("refuse"),
+                "{id} {field}: {d}"
+            );
+            assert!(d.contains("dcf.fcfe"), "{id} {field}: {d}");
+        }
+    }
+}
+
+// ---------------------------------------------------------------- R49
+
+/// AC38 (review S12): the convention of the acquisition names the rate field given.
+#[test]
+fn acquisition_convention_names_the_rate_field_given() {
+    let fcff = ok(
+        "dcf.fcff",
+        &json!({"stages": [{"flows": ["100", "110"]}], "wacc_per_period": ["0.1", "0.1"],
+                "entry_price": "150", "entry_price_basis": "enterprise"}),
+    );
+    assert!(conventions(&fcff)
+        .iter()
+        .any(|c| c.starts_with("IRR of the acquisition")
+            && c.contains("analysis.goal_seek on /wacc_per_period")));
+    let fcfe = ok(
+        "dcf.fcfe",
+        &json!({"stages": [{"flows": ["100", "110"]}],
+                "cost_of_equity_per_period": ["0.1", "0.1"], "entry_price": "150"}),
+    );
+    assert!(conventions(&fcfe)
+        .iter()
+        .any(|c| c.starts_with("IRR of the acquisition")
+            && c.contains("analysis.goal_seek on /cost_of_equity_per_period")));
+}
+
+// ---------------------------------------------------------------- versions
+
+/// AC42: the three versions move by one.
+#[test]
+fn versions_of_the_promotion() {
+    assert_eq!(method("dcf.fcff").unwrap().version, "6");
+    assert_eq!(method("dcf.fcfe").unwrap().version, "4");
+    assert_eq!(method("dcf.free_cash_flows").unwrap().version, "4");
+}
