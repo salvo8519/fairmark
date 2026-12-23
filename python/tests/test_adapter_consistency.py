@@ -28,18 +28,23 @@ is compared on, and what is removed before the comparison:
   Nothing is removed: the result is the envelope or ``{"error": <report>}``. The mapping forms
   (here and in the SDK) are compared for every input a JSON reader keeps unchanged
   (:func:`reads_unchanged`): a mapping is what a client builds after reading the text.
-- MCP server (ADR 0022): driven through its real transports in process, each with one session
-  for every input: stdio through ``serve_stdio`` with injected in-memory streams (an
+- MCP server (ADR 0022): driven through its real transports in process, one session each:
+  stdio through ``serve_stdio`` with injected in-memory streams (an
   ``initialize`` exchange, then one ``tools/call`` line per input), and Streamable HTTP through
   the ASGI app with ``httpx2.ASGITransport`` (``httpx2`` is the HTTP client of the MCP SDK), on
   the session entry (initialize handshake) and on the entry of the newer protocol revision (one
   POST per call). The arguments text of each call
   is the input text, unchanged. The transport wrapper is removed: ``structuredContent`` and the
   text of ``content[0]`` are each compared, and ``isError`` must be true exactly when the core
-  refused the input. Every golden case and every corpus input is sent. An input that cannot be
-  the value of ``arguments`` (not JSON, or JSON that is not an object or ``null``) is refused by
-  the SDK at the protocol level, before Fairmark: the test asserts that JSON-RPC error (on
-  stdio the SDK drops a line that is not JSON without an answer) and that no tool ran.
+  refused the input. stdio takes every golden case and every corpus input. Each HTTP entry
+  takes them all when ``FAIRMARK_FULL_ADAPTER_MATRIX=1``, which CI sets on pushes to ``main``,
+  runs by hand, Prepare release and release pull requests, and which ``release.py ready``
+  requires; otherwise (the default, and the pull request gate) every golden case plus one
+  malformed input and one fixed text of the corpus for every method, with a seed per entry
+  (:func:`mcp_selection`). An input that cannot be the value of ``arguments`` (not JSON, or
+  JSON that is not an object or ``null``) is refused by the SDK at the protocol level, before
+  Fairmark: the test asserts that JSON-RPC error (on stdio the SDK drops a line that is not
+  JSON without an answer) and that no tool ran.
 - CLI: ``fairmark run <method>`` with the text on stdin, as a process; stdout when the exit
   status is 0, stderr otherwise, and the status must be 0 exactly when the core accepted the
   input.
@@ -55,9 +60,10 @@ in-process adapter and through the three MCP transports; a process per input is 
 25 ms), so the CLI runs a seeded sample: one value case and one error case of every method, the
 fixed texts of one method, one corpus input of every method and 32 further golden cases. One
 end-to-end test runs `fairmark-mcp` as a process on stdio. Measured on a developer machine on
-2026-12-23, the module takes about 88 s, against 56 s before the MCP transports were driven for
-every input (ADR 0022); the three MCP transports take about 19 s of it (stdio 4 s, the HTTP
-session entry 8 s, the entry of the newer protocol revision 7 s).
+2026-12-23: with the full matrix the module took about 88 s, against 56 s on `main` before ADR
+0022 (both runs include about 14 s in which cargo checks the CLI binary), and its three MCP
+transports took about 19 s (stdio 4 s, the HTTP session entry 8 s, the entry of the newer
+protocol revision 7 s); with the pull request subset it takes about 40 s, the binary built.
 """
 
 from __future__ import annotations
@@ -69,6 +75,7 @@ import functools
 import importlib
 import inspect
 import json
+import os
 import random
 import subprocess
 import threading
@@ -400,9 +407,11 @@ def mcp_calls(transport: str, calls: list[tuple[str, str | None]]) -> list[tuple
 
 
 @functools.cache
-def mcp_answers(transport: str) -> list[tuple[Any, int]]:
-    """Every input through `transport`, in one session."""
-    return mcp_calls(transport, [(method, text) for _, method, text in INPUTS])
+def mcp_answers(transport: str) -> dict[int, tuple[Any, int]]:
+    """The inputs of `mcp_selection(transport)` through `transport`, in one session, by index."""
+    chosen = mcp_selection(transport)
+    answers = mcp_calls(transport, [(INPUTS[i][1], INPUTS[i][2]) for i in chosen])
+    return dict(zip(chosen, answers, strict=True))
 
 
 def arguments_value(text: str) -> bool:
@@ -646,10 +655,47 @@ def test_sdk_and_function_calling_match_the_core(method: str, text: str) -> None
     assert differences(reference, answers) == [], reference
 
 
-@pytest.mark.parametrize("transport", TRANSPORTS)
-@pytest.mark.parametrize("index", range(len(INPUTS)), ids=[i for i, _, _ in INPUTS])
+FULL_ADAPTER_MATRIX = "FAIRMARK_FULL_ADAPTER_MATRIX"
+"""`1`: both HTTP entries take every input. Unset or `0`: the pull request subset. CI sets it
+in `.github/actions/python-tests` (pushes to `main`, runs by hand, Prepare release and release
+pull requests); `scripts/release.py ready` checks that the runs it counts set it."""
+
+
+def full_adapter_matrix() -> bool:
+    """Whether `FAIRMARK_FULL_ADAPTER_MATRIX` asks for every input on every transport. Any value
+    other than `0` and `1` stops the run: a misspelt value never selects a subset silently."""
+    value = os.environ.get(FULL_ADAPTER_MATRIX, "0")
+    if value not in ("0", "1"):
+        raise RuntimeError(f"{FULL_ADAPTER_MATRIX} must be 0 or 1, not {value!r}")
+    return value == "1"
+
+
+@functools.cache
+def mcp_selection(transport: str) -> list[int]:
+    """The indices of `INPUTS` sent through `transport`. stdio takes every input. Each HTTP
+    entry takes every input with the full matrix; otherwise every golden case and, for every
+    method, one malformed input and one fixed text of the corpus, chosen with a seed of its
+    own, so the two entries cover different corpus inputs."""
+    if transport == "stdio" or full_adapter_matrix():
+        return list(range(len(INPUTS)))
+    rng = random.Random(f"{SEED}:{transport}")
+    count = len(golden())
+    groups: dict[tuple[str, bool], list[int]] = {}
+    for index, (case_id, method, _) in enumerate(INPUTS[count:], start=count):
+        groups.setdefault((method, "/text-" in case_id), []).append(index)
+    sample = [rng.choice(group) for _, group in sorted(groups.items())]
+    return list(range(count)) + sorted(sample)
+
+
+MCP_CASES = [(t, i) for t in TRANSPORTS for i in mcp_selection(t)]
+
+
+@pytest.mark.parametrize(
+    ("transport", "index"), MCP_CASES, ids=[f"{INPUTS[i][0]}-{t}" for t, i in MCP_CASES]
+)
 def test_mcp_matches_the_core(transport: str, index: int) -> None:
-    """Every golden case and every corpus input, through each MCP transport (ADR 0022)."""
+    """Every golden case and every corpus input through stdio; through each HTTP entry, every
+    input with the full matrix, or the subset of `mcp_selection` on a pull request (ADR 0022)."""
     _, method, text = INPUTS[index]
     response, ran = mcp_answers(transport)[index]
     if not arguments_value(text):

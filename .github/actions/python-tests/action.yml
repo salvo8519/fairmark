@@ -31,6 +31,11 @@ runs:
       env:
         # The oracle tests fail instead of skipping when an oracle cannot be imported.
         FAIRMARK_REQUIRE_ORACLES: "1"
+        # Both HTTP entries of the MCP server take every input of test_adapter_consistency.py
+        # in every run but an ordinary pull request (the 10-minute gate, ADR 0021 amendment of
+        # 2026-12-21): pushes to main, runs by hand, Prepare release and release pull requests.
+        # scripts/release.py ready reads this line (FULL_ADAPTER_MATRIX_EXPRESSION).
+        FAIRMARK_FULL_ADAPTER_MATRIX: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'release/')) && '1' || '0' }}
     # Per-test outcomes, aggregated across runs by test-health.yml (#320).
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
       if: ${{ !cancelled() }}

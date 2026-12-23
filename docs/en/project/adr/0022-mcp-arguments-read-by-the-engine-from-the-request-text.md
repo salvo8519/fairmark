@@ -186,6 +186,14 @@ Option (a2).
   refused the input. If the module exceeds its share of the 10-minute gate, the HTTP entries run
   every golden case and a seeded corpus sample; stdio runs every input. The time is measured in
   the pull request.
+- Clarified on 2026-12-23 (orchestrator, under the maintainer's rule of 2026-12-21: pull request
+  gates under 10 minutes, the complete checks after merge and before a release): on an ordinary
+  pull request stdio takes every input and the two HTTP entries every golden case plus, for
+  every method, one malformed input and one fixed text of the corpus, with a seed per entry.
+  `FAIRMARK_FULL_ADAPTER_MATRIX=1`, set by `.github/actions/python-tests` in every other run
+  (pushes to `main`, runs by hand, Prepare release, release pull requests), sends every input
+  through both HTTP entries; unset, the subset is the default. `scripts/release.py ready`
+  checks that the Python test jobs it counts on the release commit set it.
 - Clarified on 2026-12-23: the HTTP tests use `httpx2.ASGITransport`. `httpx2` is the HTTP
   client the `mcp` extra depends on (`mcp` 2.3.0); `httpx` reaches the environment only through
   `langchain-core`, so a test written with it would depend on another extra.
