@@ -30,6 +30,11 @@ the contract; CI enforces it on every commit.
 5. **No silent defaults.** Defaults exist only where documented in the input schema. Unknown
    fields are rejected (`FM-E001`), so a typo never falls back to a default. A default that
    the engine fills in is reported in `meta.defaults_applied` and in `explain.conventions`.
+   An item not given and an item given as zero are different: a value that a method reads as
+   zero because an item is not given, without a default in the schema (for example item A or an
+   "of which" part of a statutory balance sheet in `statements.reorganise`), is stated in
+   `explain.conventions`, not in `meta.defaults_applied`, and never enters a check; a zero
+   given is a datum, and enters every check it belongs to.
 6. **Fingerprinting.** `meta.input_hash` is the SHA-256 of the canonical parsed input, with
    its documented defaults filled in: an input that omits a field and the same input with
    the default written out have the same hash and the same value. One default is reported

@@ -1088,7 +1088,9 @@ pub struct ReclassifiedIncomeStatement {
     /// Non-recurring result, in currency units, signed.
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub non_recurring_result: Option<Decimal>,
-    /// Financing result, C17-bis − C17, in currency units, signed.
+    /// Financing result: C17-bis − C17, less lease interest and the interest cost of a debt-like
+    /// employee severance indemnity when the statement was restated for them (Appendix B.2), as
+    /// reclassified, in currency units, signed (negative for a net charge).
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub financing_result: Option<Decimal>,
     /// Interest and other financial charges (C17), in currency units.

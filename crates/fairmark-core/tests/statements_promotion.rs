@@ -415,3 +415,80 @@ fn the_closed_lists_of_the_output_are_enumerations() {
         ]
     );
 }
+
+// ---------------------------------------------------------------- R60 items 2 and 4 (nits)
+
+/// R60 item 4 (nit N9): when the funds invested differ from the sources because an item taken
+/// as zero is not zero, the fix names the totals of the balance sheet not given, whose
+/// relations would locate the amount that differs; it names neither when both are given.
+#[test]
+fn the_fix_of_the_identity_names_the_totals_not_given() {
+    let mut input = golden_input("reconcile-funds-invested-equals-sources-statutory");
+    let given = refused(&input);
+    assert!(
+        !given["fix"].as_str().unwrap().contains("total_liabilities_and_equity`"),
+        "{given}"
+    );
+    let bs = input["years"][0]["statutory"]["balance_sheet"]
+        .as_object_mut()
+        .unwrap();
+    bs.remove("total_assets");
+    bs.remove("total_liabilities_and_equity");
+    let report = refused(&input);
+    assert_eq!(report["code"], "FM-E026");
+    let fix = report["fix"].as_str().unwrap();
+    assert!(
+        fix.ends_with(&format!(
+            "; give `{BS}/total_assets` and `{BS}/total_liabilities_and_equity`, whose \
+             relations of R7 locate the amount that differs"
+        )),
+        "{fix}"
+    );
+}
+
+/// R60 item 4 (nit N10): the relation of the parts of a split of shareholder loans reported as
+/// not checked names the `beyond_one_year` of each `financial_debt` part that does not give it.
+#[test]
+fn a_split_part_without_its_maturity_is_named_by_the_relation_not_checked() {
+    let mut input = example_company();
+    input["years"][0]["treatment_overrides"] = json!({"shareholder_loans": {"split": [
+        {"destination": "financial_debt", "label": "Bridge loan", "amount": "60000",
+            "beyond_one_year": "30000"},
+        {"destination": "financial_debt", "label": "Term loan", "amount": "40000"}]}});
+    let out = run(&input);
+    let check = out["diagnostics"]["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == "shareholder_loans_split_parts_beyond_one_year")
+        .unwrap()
+        .clone();
+    assert_eq!(check["status"], "not_checked");
+    let split = "/years/0/treatment_overrides/shareholder_loans/split";
+    assert_eq!(
+        check["pointers"],
+        json!([
+            format!("{split}/0/beyond_one_year"),
+            format!("{split}/1/beyond_one_year")
+        ])
+    );
+}
+
+/// R60 item 2 (nit N1): the conventions of R46 agree in number with their item.
+#[test]
+fn the_conventions_of_a_zero_amount_agree_in_number() {
+    let mut input = example_company();
+    let bs = &mut input["years"][0]["statutory"]["balance_sheet"];
+    bs["provisions"] = json!({"total": "0", "of_which_derivative_liabilities": "0"});
+    bs["employee_severance_indemnity"] = json!({"total": "0"});
+    bs["equity"] = json!({"total": "1150000"});
+    let conv = conventions(&run(&input));
+    for text in [
+        "year 2024: provisions (B) are given as zero without their part beyond one year: their \
+         parts within and beyond one year are zero (R43)",
+        "year 2024: employee severance indemnity (C) is given as zero without its part beyond \
+         one year: its parts within and beyond one year are zero (R43)",
+    ] {
+        assert!(conv.contains(&text.to_owned()), "missing {text}: {conv:?}");
+    }
+}

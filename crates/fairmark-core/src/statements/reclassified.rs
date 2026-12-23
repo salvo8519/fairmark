@@ -14,6 +14,7 @@ use super::{
 };
 use crate::error::Result;
 use crate::explain::Explain;
+use crate::ratios::NetFinancialPosition;
 
 use Sign::{Minus, Plus};
 
@@ -23,6 +24,108 @@ const BY: Derivation = Derivation {
     fix: "correct the total or its components so that the reclassified statement adds up, or \
         leave out the total to have it derived",
 };
+
+/// The net financial position of a reclassified year: its SPEC-0007 object, its total (given,
+/// from the object, or from its current and non-current parts) with the pointers it was read
+/// from, its parts, and why the object is missing (R5, R13).
+struct Nfp {
+    position: Option<NetFinancialPosition>,
+    total: Partial,
+    used: Vec<String>,
+    current: Partial,
+    non_current: Partial,
+    position_why: Partial,
+}
+
+/// R5: the net financial position as given or derived, with the relations of its total.
+fn net_financial_position(
+    bs: &ReclassifiedBalanceSheet,
+    p: &dyn Fn(&str) -> String,
+    checks: &mut Checks,
+    year: &str,
+    ex: &mut Explain,
+) -> Result<Nfp> {
+    let nfp_at = p("net_financial_position");
+    let (position, total_, used, current, non_current, position_why) =
+        match &bs.net_financial_position {
+            None => {
+                let m = Partial::lacking(nfp_at.clone());
+                (
+                    None,
+                    m.clone(),
+                    vec![nfp_at.clone()],
+                    m.clone(),
+                    m.clone(),
+                    m,
+                )
+            }
+            Some(n) => {
+                let from_position = match &n.position {
+                    Some(pos) => Partial::Known(pos.total(ex, year)?),
+                    None => Partial::lacking(format!("{nfp_at}/position")),
+                };
+                let (independent, independent_used) = given_or_derived(
+                    checks,
+                    &BY,
+                    "net_financial_position_total",
+                    "net financial position",
+                    (n.total, format!("{nfp_at}/total")),
+                    &from_position,
+                    vec![format!("{nfp_at}/position")],
+                )?;
+                let current = Partial::of(n.current, || format!("{nfp_at}/current"));
+                let non_current = Partial::of(n.non_current, || format!("{nfp_at}/non_current"));
+                let parts_used = vec![format!("{nfp_at}/current"), format!("{nfp_at}/non_current")];
+                let (nfp_total, nfp_used) = if independent.is_known() {
+                    let parts = Partial::sum(&[(Plus, &current), (Plus, &non_current)])?;
+                    checks.equal(
+                        "net_financial_position_maturity",
+                        Side::new(
+                            "net financial position",
+                            independent_used.clone(),
+                            independent.value(),
+                        ),
+                        Side::new("its current + non-current parts", parts_used, parts.value()),
+                        BY.fix,
+                    )?;
+                    (independent, independent_used)
+                } else {
+                    // R5: the total derived from its parts; comparing it with them would compare
+                    // it with itself, so the maturity relation is not checked.
+                    checks.not_checked("net_financial_position_maturity", parts_used.clone());
+                    let parts = total(
+                        ex,
+                        &format!("Net financial position from its parts ({year})"),
+                        &[
+                            (Plus, "current", &current),
+                            (Plus, "non-current", &non_current),
+                        ],
+                    )?;
+                    if parts.is_known() {
+                        (parts, parts_used)
+                    } else {
+                        (independent, independent_used)
+                    }
+                };
+                (
+                    n.position.clone(),
+                    nfp_total,
+                    nfp_used,
+                    current,
+                    non_current,
+                    from_position,
+                )
+            }
+        };
+    Ok(Nfp {
+        position,
+        total: total_,
+        used,
+        current,
+        non_current,
+        position_why,
+    })
+}
 
 /// The reorganised balance sheet of a reclassified year `i`.
 pub(crate) fn reclassified(
@@ -184,78 +287,14 @@ pub(crate) fn reclassified(
         "debt_like_items",
         "Debt-like items",
     )?;
-    let nfp_at = p("net_financial_position");
-    let (position, nfp_total, nfp_used, current, non_current, position_why) =
-        match &bs.net_financial_position {
-            None => {
-                let m = Partial::lacking(nfp_at.clone());
-                (
-                    None,
-                    m.clone(),
-                    vec![nfp_at.clone()],
-                    m.clone(),
-                    m.clone(),
-                    m,
-                )
-            }
-            Some(n) => {
-                let from_position = match &n.position {
-                    Some(pos) => Partial::Known(pos.total(ex, year)?),
-                    None => Partial::lacking(format!("{nfp_at}/position")),
-                };
-                let (independent, independent_used) = given_or_derived(
-                    &mut checks,
-                    &BY,
-                    "net_financial_position_total",
-                    "net financial position",
-                    (n.total, format!("{nfp_at}/total")),
-                    &from_position,
-                    vec![format!("{nfp_at}/position")],
-                )?;
-                let current = Partial::of(n.current, || format!("{nfp_at}/current"));
-                let non_current = Partial::of(n.non_current, || format!("{nfp_at}/non_current"));
-                let parts_used = vec![format!("{nfp_at}/current"), format!("{nfp_at}/non_current")];
-                let (nfp_total, nfp_used) = if independent.is_known() {
-                    let parts = Partial::sum(&[(Plus, &current), (Plus, &non_current)])?;
-                    checks.equal(
-                        "net_financial_position_maturity",
-                        Side::new(
-                            "net financial position",
-                            independent_used.clone(),
-                            independent.value(),
-                        ),
-                        Side::new("its current + non-current parts", parts_used, parts.value()),
-                        BY.fix,
-                    )?;
-                    (independent, independent_used)
-                } else {
-                    // R5: the total derived from its parts; comparing it with them would compare
-                    // it with itself, so the maturity relation is not checked.
-                    checks.not_checked("net_financial_position_maturity", parts_used.clone());
-                    let parts = total(
-                        ex,
-                        &format!("Net financial position from its parts ({year})"),
-                        &[
-                            (Plus, "current", &current),
-                            (Plus, "non-current", &non_current),
-                        ],
-                    )?;
-                    if parts.is_known() {
-                        (parts, parts_used)
-                    } else {
-                        (independent, independent_used)
-                    }
-                };
-                (
-                    n.position.clone(),
-                    nfp_total,
-                    nfp_used,
-                    current,
-                    non_current,
-                    from_position,
-                )
-            }
-        };
+    let Nfp {
+        position,
+        total: nfp_total,
+        used: nfp_used,
+        current,
+        non_current,
+        position_why,
+    } = net_financial_position(&bs, &p, &mut checks, year, ex)?;
     let ts_derived = total(
         ex,
         &format!("Total sources ({year})"),

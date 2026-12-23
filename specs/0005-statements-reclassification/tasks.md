@@ -412,7 +412,7 @@ audit's reference and the hand derivations of the golden files.
   superseded texts of R1, R10, R28, Interfaces and Appendix C rewritten, Status; tasks
 - [ ] T86 [P] Golden cases, new files only (AC49 to AC52, AC54), sources noted in each file
   [R52, R53, R54, R55, R57, R58]
-- [ ] T87 [P] Rust tests in `crates/fairmark-core/tests/statements_v4.rs` and unit tests (AC48,
+- [ ] T87 [P] Rust tests in `crates/fairmark-core/tests/statements_promotion.rs` and unit tests (AC48,
   AC51, AC53, AC55) [R51, R54, R56, R59]
 - [ ] T88 [P] Test of `scripts/method_status.py` for an open question (AC56) [R61]
 - [ ] T89 Engine, L1: no `default` keyword on the items taken as zero; conventions of R51

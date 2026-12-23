@@ -2033,7 +2033,7 @@ repository reference `scripts/reference_statements.py` are changed by the same a
 amendment, so the independent check of every value is the audit reference and the hand
 derivations, not that script.
 
-- **AC48** (R51) — Rust tests in `crates/fairmark-core/tests/statements_v4.rs`: the input of
+- **AC48** (R51) — Rust tests in `crates/fairmark-core/tests/statements_promotion.rs`: the input of
   `not-checked-funds-invested-equals-sources-statutory.yaml` (assets A not given) gives the same
   values as before, no entry of `meta.defaults_applied` at `.../subscribed_capital_unpaid`, and
   the convention "year 2024: subscribed capital unpaid (assets A) is not given: taken as zero

@@ -1036,22 +1036,18 @@ fn assignments(y: &Year, ex: &mut Explain) -> Vec<Assignment> {
     out
 }
 
-/// The `investing`, `non_recurring` and `lease` adjustments of year `i`, in the order given
-/// (R10): each moves at most what remains in its source (`FM-E026` otherwise); a source missing
-/// leaves the part moved missing, and the conventions say so.
-fn adjustments(
+/// R35: the exchange gains and losses of C17-bis of a statutory year, as checked with the
+/// statutory relations, with the step and the convention of a part derived; `None` when they are
+/// not both known.
+fn exchange_of_year(
+    checks: &mut Checks,
     y: &Year,
-    input: &ReorganiseInput,
-    i: usize,
     ex: &mut Explain,
-    notes: &mut Notes,
-) -> Result<Moves> {
-    let mut checks = Checks::new(y.name);
-    // R35: the exchange gains and losses of C17-bis, as checked with the statutory relations.
-    let parts = super::checks::exchange_parts(&mut checks, &y.is, &y.base)?;
+) -> Result<Option<(Decimal, Decimal)>> {
+    let parts = super::checks::exchange_parts(checks, &y.is, &y.base)?;
     // R54: the relations of R35 were already checked with the year's balance sheet relations.
     checks.stop()?;
-    let mut exchange = match parts {
+    Ok(match parts {
         ExchangeParts::Known {
             gains,
             losses,
@@ -1116,7 +1112,21 @@ fn adjustments(
             None
         }
         ExchangeParts::None => None,
-    };
+    })
+}
+
+/// The `investing`, `non_recurring` and `lease` adjustments of year `i`, in the order given
+/// (R10): each moves at most what remains in its source (`FM-E026` otherwise); a source missing
+/// leaves the part moved missing, and the conventions say so.
+fn adjustments(
+    y: &Year,
+    input: &ReorganiseInput,
+    i: usize,
+    ex: &mut Explain,
+    notes: &mut Notes,
+) -> Result<Moves> {
+    let mut checks = Checks::new(y.name);
+    let mut exchange = exchange_of_year(&mut checks, y, ex)?;
     let mut mv = Moves {
         remaining: Agg::ALL.iter().map(|a| (*a, y.given(*a))).collect(),
         investing: Vec::new(),
@@ -1194,25 +1204,7 @@ fn adjustments(
             }
         }
         if interest_cost {
-            // D3-IS: only this check needs B9; the interest cost moves without it.
-            let status = match (left, mv.checks.get(INTEREST_COST_CHECK)) {
-                (_, Some(c)) if c.status == CheckStatus::NotChecked => CheckStatus::NotChecked,
-                (Some(_), _) => CheckStatus::Reconciled,
-                (None, _) => CheckStatus::NotChecked,
-            };
-            let mut pointers = mv
-                .checks
-                .get(INTEREST_COST_CHECK)
-                .map(|c| c.pointers.clone())
-                .unwrap_or_default();
-            pointers.push(at.clone());
-            for p in &read {
-                if !pointers.contains(p) {
-                    pointers.push(p.clone());
-                }
-            }
-            mv.checks
-                .insert(INTEREST_COST_CHECK, Check { status, pointers });
+            interest_cost_check(&mut mv, left, &at, &read);
         }
         let took = if left.is_some() || interest_cost {
             match left {
@@ -1295,72 +1287,110 @@ fn adjustments(
             });
             rem
         };
-        let label = adj.label().to_owned();
-        match adj {
-            Adjustment::Investing(_) => mv.investing.push(Move {
-                index: k,
-                label,
-                agg,
-                amount: took,
-            }),
-            Adjustment::NonRecurring(_) => mv.non_recurring.push(Move {
-                index: k,
-                label,
-                agg,
-                amount: took,
-            }),
-            Adjustment::DebtLikeProvision(_) => mv.interest_costs.push(Move {
-                index: k,
-                label,
-                agg,
-                amount: took,
-            }),
-            Adjustment::Lease(la) => {
-                let at = format!("/adjustments/{k}");
-                for (line, v, target) in [
-                    (
-                        AdjustmentLine::Depreciation,
-                        la.depreciation,
-                        Destination::DepreciationAndAmortisation,
-                    ),
-                    (
-                        AdjustmentLine::Interest,
-                        la.interest,
-                        Destination::FinancingResult,
-                    ),
-                ] {
-                    ex.step(
-                        format!(
-                            "Adjustment {k} lease '{}' ({}): {} to {}",
-                            adj.label(),
-                            y.name,
-                            line.id(),
-                            target.id()
-                        ),
-                        format!("as given; reason: {}", adj.reason()),
-                        v,
-                    );
-                    mv.applied.push(AppliedAdjustment::new(
-                        k,
-                        adj,
-                        v,
-                        format!("{at}/{}", line.id()),
-                        target,
-                        Some(line),
-                    ));
-                }
-                mv.leases.push(LeaseLines {
-                    index: k,
-                    label,
-                    payments: took,
-                    depreciation: Partial::Known(la.depreciation),
-                    interest: Partial::Known(la.interest),
-                });
-            }
-            _ => {}
-        }
+        record_move(&mut mv, k, adj, agg, took, y, ex);
     }
     Ok(mv)
+}
+
+/// D3-IS: the check of the interest costs of the year within what remains of B9, updated with
+/// one more entry: `not_checked` once any entry finds B9 missing.
+fn interest_cost_check(mv: &mut Moves, left: Option<Decimal>, at: &str, read: &[String]) {
+    // D3-IS: only this check needs B9; the interest cost moves without it.
+    let status = match (left, mv.checks.get(INTEREST_COST_CHECK)) {
+        (_, Some(c)) if c.status == CheckStatus::NotChecked => CheckStatus::NotChecked,
+        (Some(_), _) => CheckStatus::Reconciled,
+        (None, _) => CheckStatus::NotChecked,
+    };
+    let mut pointers = mv
+        .checks
+        .get(INTEREST_COST_CHECK)
+        .map(|c| c.pointers.clone())
+        .unwrap_or_default();
+    pointers.push(at.to_owned());
+    for p in read {
+        if !pointers.contains(p) {
+            pointers.push(p.clone());
+        }
+    }
+    mv.checks
+        .insert(INTEREST_COST_CHECK, Check { status, pointers });
+}
+
+/// One adjustment of the year applied: its part moved, recorded by kind; a lease also adds its
+/// depreciation and interest, each a step and an entry of `adjustments_applied` (R21).
+fn record_move(
+    mv: &mut Moves,
+    k: usize,
+    adj: &Adjustment,
+    agg: Agg,
+    took: Partial,
+    y: &Year,
+    ex: &mut Explain,
+) {
+    let label = adj.label().to_owned();
+    match adj {
+        Adjustment::Investing(_) => mv.investing.push(Move {
+            index: k,
+            label,
+            agg,
+            amount: took,
+        }),
+        Adjustment::NonRecurring(_) => mv.non_recurring.push(Move {
+            index: k,
+            label,
+            agg,
+            amount: took,
+        }),
+        Adjustment::DebtLikeProvision(_) => mv.interest_costs.push(Move {
+            index: k,
+            label,
+            agg,
+            amount: took,
+        }),
+        Adjustment::Lease(la) => {
+            let at = format!("/adjustments/{k}");
+            for (line, v, target) in [
+                (
+                    AdjustmentLine::Depreciation,
+                    la.depreciation,
+                    Destination::DepreciationAndAmortisation,
+                ),
+                (
+                    AdjustmentLine::Interest,
+                    la.interest,
+                    Destination::FinancingResult,
+                ),
+            ] {
+                ex.step(
+                    format!(
+                        "Adjustment {k} lease '{}' ({}): {} to {}",
+                        adj.label(),
+                        y.name,
+                        line.id(),
+                        target.id()
+                    ),
+                    format!("as given; reason: {}", adj.reason()),
+                    v,
+                );
+                mv.applied.push(AppliedAdjustment::new(
+                    k,
+                    adj,
+                    v,
+                    format!("{at}/{}", line.id()),
+                    target,
+                    Some(line),
+                ));
+            }
+            mv.leases.push(LeaseLines {
+                index: k,
+                label,
+                payments: took,
+                depreciation: Partial::Known(la.depreciation),
+                interest: Partial::Known(la.interest),
+            });
+        }
+        _ => {}
+    }
 }
 
 /// R28, R35: a signed part of C17-bis moves at most what remains of the exchange gains (a
@@ -1495,7 +1525,70 @@ impl Moves {
 }
 
 /// The layers of Appendix B.2 (R16 to R18, E1, E2, E6), each a step.
-fn layers(y: &Year, mv: &Moves, ex: &mut Explain) -> Result<Layers> {
+/// Interest and other financial charges (C17 with lease interest) and the financing result:
+/// C17-bis, given or derived from its parts (R53), less them and less the interest cost of a
+/// debt-like employee severance indemnity (R16, P2).
+fn financing_layers(y: &Year, mv: &Moves, ex: &mut Explain) -> Result<(Partial, Partial)> {
+    let name = y.name;
+    let c17 = mv.core_step(
+        y,
+        ex,
+        Agg::InterestAndOtherFinancialCharges,
+        "Interest and other financial charges (C17)",
+    )?;
+    let interest = if mv.leases.is_empty() {
+        c17
+    } else {
+        let mut terms = vec![t(Plus, "C17", &c17)];
+        terms.extend(
+            mv.leases
+                .iter()
+                .map(|l| t(Plus, &format!("{} (lease interest)", l.label), &l.interest)),
+        );
+        step(
+            ex,
+            format!("Interest and other financial charges ({name})"),
+            &terms,
+        )?
+    };
+    let c17_bis = mv.core_step(
+        y,
+        ex,
+        Agg::ExchangeGainsAndLosses,
+        "Exchange gains and losses",
+    )?;
+    let mut fin_terms = vec![
+        t(Plus, "C17-bis", &c17_bis),
+        t(Minus, "interest and other financial charges", &interest),
+    ];
+    fin_terms.extend(mv.interest_costs.iter().map(|m| {
+        t(
+            Minus,
+            &format!(
+                "{} (interest cost of the employee severance indemnity, P2)",
+                m.label
+            ),
+            &m.amount,
+        )
+    }));
+    let financing_result = step(ex, format!("Financing result ({name})"), &fin_terms)?;
+    Ok((interest, financing_result))
+}
+
+/// The layers of Appendix B.2 down to EBITDA (R16, R18, E1).
+struct Upper {
+    revenue: Partial,
+    value_of_production: Partial,
+    purchases: Partial,
+    materials_consumed: Partial,
+    external_costs: Partial,
+    value_added: Partial,
+    personnel_costs: Partial,
+    ebitda: Partial,
+}
+
+/// Value of production, external costs, value added and EBITDA, each a step (R16, R18, E1).
+fn upper_layers(y: &Year, mv: &Moves, ex: &mut Explain) -> Result<Upper> {
     let name = y.name;
     let is = &y.is;
     let revenue = mv.core_step(y, ex, Agg::Revenue, "Revenue")?;
@@ -1574,6 +1667,32 @@ fn layers(y: &Year, mv: &Moves, ex: &mut Explain) -> Result<Layers> {
             t(Minus, "B9", &personnel_costs),
         ],
     )?;
+    Ok(Upper {
+        revenue,
+        value_of_production,
+        purchases,
+        materials_consumed,
+        external_costs,
+        value_added,
+        personnel_costs,
+        ebitda,
+    })
+}
+
+fn layers(y: &Year, mv: &Moves, ex: &mut Explain) -> Result<Layers> {
+    let name = y.name;
+    let is = &y.is;
+    let Upper {
+        revenue,
+        value_of_production,
+        purchases,
+        materials_consumed,
+        external_costs,
+        value_added,
+        personnel_costs,
+        ebitda,
+    } = upper_layers(y, mv, ex)?;
+    let a5_inv = mv.moved(true, &[Agg::OtherRevenueAndIncome]);
     let ab = mv.core_step(
         y,
         ex,
@@ -1738,48 +1857,7 @@ fn layers(y: &Year, mv: &Moves, ex: &mut Explain) -> Result<Layers> {
         let nr = Partial::sum(&borrowed)?;
         Partial::sum(&[(Plus, &nr), (Plus, &Partial::lacking(y.base.clone()))])?
     };
-    let c17 = mv.core_step(
-        y,
-        ex,
-        Agg::InterestAndOtherFinancialCharges,
-        "Interest and other financial charges (C17)",
-    )?;
-    let interest = if mv.leases.is_empty() {
-        c17
-    } else {
-        let mut terms = vec![t(Plus, "C17", &c17)];
-        terms.extend(
-            mv.leases
-                .iter()
-                .map(|l| t(Plus, &format!("{} (lease interest)", l.label), &l.interest)),
-        );
-        step(
-            ex,
-            format!("Interest and other financial charges ({name})"),
-            &terms,
-        )?
-    };
-    let c17_bis = mv.core_step(
-        y,
-        ex,
-        Agg::ExchangeGainsAndLosses,
-        "Exchange gains and losses",
-    )?;
-    let mut fin_terms = vec![
-        t(Plus, "C17-bis", &c17_bis),
-        t(Minus, "interest and other financial charges", &interest),
-    ];
-    fin_terms.extend(mv.interest_costs.iter().map(|m| {
-        t(
-            Minus,
-            &format!(
-                "{} (interest cost of the employee severance indemnity, P2)",
-                m.label
-            ),
-            &m.amount,
-        )
-    }));
-    let financing_result = step(ex, format!("Financing result ({name})"), &fin_terms)?;
+    let (interest, financing_result) = financing_layers(y, mv, ex)?;
     let profit_before_tax = step(
         ex,
         format!("Profit before tax ({name})"),

@@ -1,6 +1,6 @@
 ---
 source: concepts/determinism.md
-source_hash: c33fbd6b94d1
+source_hash: 6c7f516b2f64
 ---
 # Il contratto di determinismo
 
@@ -38,7 +38,12 @@ metodo. Questo documento è il contratto; la CI lo verifica a ogni commit.
 5. **Nessun valore predefinito implicito.** I default esistono solo dove documentati nello
    schema di input. I campi sconosciuti sono rifiutati (`FM-E001`): un refuso non ricade mai
    su un valore predefinito. Un valore predefinito assegnato dal motore è riportato in
-   `meta.defaults_applied` e in `explain.conventions`.
+   `meta.defaults_applied` e in `explain.conventions`. Una voce non fornita e una voce fornita
+   pari a zero sono diverse: un valore che un metodo legge come zero perché una voce non è
+   fornita, senza un valore predefinito nello schema (per esempio la voce A o una parte "di cui"
+   di uno stato patrimoniale civilistico in `statements.reorganise`), è indicato in
+   `explain.conventions`, non in `meta.defaults_applied`, e non entra mai in una verifica; uno
+   zero fornito è un dato, ed entra in ogni verifica di cui fa parte.
 6. **Impronta dell'input.** `meta.input_hash` è lo SHA-256 dell'input canonico, con i valori
    predefiniti documentati già assegnati: un input che omette un campo e lo stesso input con il
    valore predefinito scritto per esteso hanno lo stesso hash e lo stesso valore. Un valore

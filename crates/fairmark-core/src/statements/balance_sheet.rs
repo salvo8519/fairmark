@@ -171,6 +171,9 @@ fn split_maturities(
         return Ok(());
     };
     let mut given = Vec::new();
+    // R60 item 4 (nit N10): the `beyond_one_year` of each `financial_debt` part that does not
+    // give it, named while the relation is not checked.
+    let mut to_give = Vec::new();
     let mut sum = Decimal::ZERO;
     let mut complete = true;
     for (j, part) in parts.iter().enumerate() {
@@ -180,6 +183,7 @@ fn split_maturities(
         }
         let Some(beyond) = part.beyond_one_year else {
             complete = false;
+            to_give.push(format!("{split}/{j}/beyond_one_year"));
             continue;
         };
         let at = format!("{split}/{j}/beyond_one_year");
@@ -206,7 +210,7 @@ fn split_maturities(
             },
         );
     } else {
-        checks.not_checked(PARTS, given.clone());
+        checks.not_checked(PARTS, given.iter().chain(&to_give).cloned().collect());
     }
     let parts_side = Side::new("the parts beyond one year", given.clone(), Some(sum));
     let node_side = Side::new(
@@ -974,213 +978,23 @@ pub(crate) fn statutory(
             Partial::Known(d_within.unwrap_or_default()),
         ),
     ]);
-    let mut moved = Vec::new();
     let mut applied = Vec::new();
-    let mut leases: Vec<LeaseMove> = Vec::new();
     let mut group = GroupLines::default();
-    for (k, adj) in input.adjustments_of(i) {
-        if let Adjustment::IntercompanyFinancing(a) = adj {
-            let took = intercompany(
-                &mut remaining,
-                &checks,
-                &mut group,
-                (k, adj, a),
-                pay.as_deref(),
-                &r,
-                year,
-                ex,
-                notes,
-                &mut applied,
-            )?;
-            moved.push(Moved {
-                index: k,
-                kind: adj.kind(),
-                label: adj.label().to_owned(),
-                amount: took,
-                maturity: Some(a.maturity),
-                current: None,
-            });
-            continue;
-        }
-        if let Adjustment::Lease(la) = adj {
-            // R21, balance sheet side: the prepayment leaves assets D (the separate line when
-            // given, otherwise the part presented within C.II, which also leaves C.II); the
-            // asset joins operating fixed assets, the liability the net financial position, and
-            // asset − liability − prepayment is the equity effect.
-            let at = format!("/adjustments/{k}");
-            let mut take_from = |source: Source| {
-                take(
-                    &mut remaining,
-                    &checks,
-                    source,
-                    la.prepayment,
-                    (k, adj.label(), format!("{at}/prepayment")),
-                    &r,
-                )
-            };
-            let (prepayment, prepayment_source) = if la.prepayment.is_zero() {
-                (Partial::ZERO, None)
-            } else if bs.prepayments_and_accrued_income.is_none() && d_within.is_some() {
-                let p = take_from(Source::PrepaymentsWithin)?;
-                if p.is_known() {
-                    take_from(Source::Receivables)?;
-                }
-                (p, Some(Source::PrepaymentsWithin))
-            } else {
-                (take_from(Source::Prepayments)?, Some(Source::Prepayments))
-            };
-            let asset = Partial::Known(la.asset);
-            let effect = total(
-                ex,
-                &format!(
-                    "Lease equity effect, adjustment {k} '{}' ({year})",
-                    adj.label()
-                ),
-                &[
-                    (Plus, "right-of-use asset", &asset),
-                    (Minus, "lease liability", &Partial::Known(la.liability)),
-                    (Minus, "prepayment removed", &prepayment),
-                ],
-            )?;
-            let equity_now = remaining[&Source::Equity].clone();
-            remaining.insert(
-                Source::Equity,
-                Partial::sum(&[(Plus, &equity_now), (Plus, &effect)])?,
-            );
-            let mut line = |line: AdjustmentLine, amount: &Partial, source: String, target| {
-                if let Some(v) = amount.value() {
-                    ex.step(
-                        format!(
-                            "Adjustment {k} lease '{}' ({year}): {} to {}",
-                            adj.label(),
-                            line.id(),
-                            Destination::id(target)
-                        ),
-                        format!("as given; reason: {}", adj.reason()),
-                        v,
-                    );
-                    applied.push(AppliedAdjustment::new(
-                        k,
-                        adj,
-                        v,
-                        source,
-                        target,
-                        Some(line),
-                    ));
-                }
-            };
-            line(
-                AdjustmentLine::Asset,
-                &asset,
-                format!("{at}/asset"),
-                Destination::OperatingFixedAssets,
-            );
-            line(
-                AdjustmentLine::Liability,
-                &Partial::Known(la.liability),
-                format!("{at}/liability"),
-                Destination::NetFinancialPositionGrossDebt,
-            );
-            if let Some(source) = prepayment_source {
-                line(
-                    AdjustmentLine::Prepayment,
-                    &prepayment,
-                    r.p(source.key()),
-                    Destination::Equity,
-                );
-            }
-            line(
-                AdjustmentLine::EquityEffect,
-                &effect,
-                at.clone(),
-                Destination::Equity,
-            );
-            if !prepayment.is_known() {
-                notes.convention(format!(
-                    "adjustment {k} '{}' not applied to {year}: its source `{}` is missing; the \
-                     outputs it reaches are not computed",
-                    adj.label(),
-                    r.p(Source::Prepayments.key())
-                ));
-            }
-            moved.push(Moved {
-                index: k,
-                kind: adj.kind(),
-                label: adj.label().to_owned(),
-                amount: Partial::Known(la.liability),
-                maturity: None,
-                current: Some(la.liability_current),
-            });
-            leases.push(LeaseMove {
-                label: adj.label().to_owned(),
-                asset,
-                effect,
-            });
-            continue;
-        }
-        // The income statement kinds are applied with the income statement.
-        let Some((source, target, maturity)) = route(adj) else {
-            continue;
-        };
-        let Some(amount) = adj.amount() else {
-            continue;
-        };
-        let rem = remaining
-            .get(&source)
-            .cloned()
-            .ok_or(FairmarkError::Internal(
-                "statements: unknown adjustment source",
-            ))?;
-        let took = match rem.value() {
-            Some(_) => {
-                take(
-                    &mut remaining,
-                    &checks,
-                    source,
-                    amount,
-                    (k, adj.label(), format!("/adjustments/{k}/amount")),
-                    &r,
-                )?;
-                ex.step(
-                    format!(
-                        "Adjustment {k} {} '{}' ({year}): {} to {}",
-                        adj.kind().id(),
-                        adj.label(),
-                        source.key(),
-                        target.id()
-                    ),
-                    format!("as given; reason: {}", adj.reason()),
-                    amount,
-                );
-                applied.push(AppliedAdjustment::new(
-                    k,
-                    adj,
-                    amount,
-                    r.p(source.key()),
-                    target,
-                    None,
-                ));
-                Partial::Known(amount)
-            }
-            None => {
-                notes.convention(format!(
-                    "adjustment {k} '{}' not applied to {year}: its source `{}` is missing; the \
-                     outputs it reaches are not computed",
-                    adj.label(),
-                    r.p(source.key())
-                ));
-                rem
-            }
-        };
-        moved.push(Moved {
-            index: k,
-            kind: adj.kind(),
-            label: adj.label().to_owned(),
-            amount: took,
-            maturity,
-            current: None,
-        });
-    }
+    let (moved, leases) = apply_adjustments(
+        Applying {
+            input,
+            i,
+            bs: &bs,
+            r: &r,
+            checks: &checks,
+            year,
+        },
+        &mut remaining,
+        &mut group,
+        &mut applied,
+        ex,
+        notes,
+    )?;
     group.record(&mut checks);
     let rem = |s: Source| remaining[&s].clone();
     let of_kind =
@@ -1614,166 +1428,23 @@ pub(crate) fn statutory(
     let excess_cash = total(ex, &format!("Excess cash ({year})"), &cash_terms)?;
 
     // Current and non-current (R15).
-    let rec_b = r.beyond(rec.as_deref(), "receivables");
-    let pay_b = r.beyond(pay.as_deref(), "payables");
-    let d_b = r.beyond_or(bs.prepayments_and_accrued_income.as_deref(), &d_sep, false);
-    let e_b = r.beyond_or(bs.accruals_and_deferred_income.as_deref(), &e_sep, false);
-    let prov_nc = r.beyond_or(prov_node.as_deref(), &prov, true);
-    let tfr_nc = r.beyond_or(bs.employee_severance_indemnity.as_deref(), &tfr, true);
-    // Review of PR 1 (item 10): totals given (B, C, total assets) stand in for their
-    // components; R7 has checked them against the components when both are given.
-    let b_given = bs.fixed_assets.map(Partial::Known);
-    let mut fixed_terms: Vec<(Sign, &str, &Partial)> = match &b_given {
-        Some(b) => vec![(Plus, "total B", b)],
-        None => vec![
-            (Plus, "B.I", &b1),
-            (Plus, "B.II", &b2),
-            (Plus, "B.III", &b3),
-        ],
-    };
-    fixed_terms.extend([
-        (Plus, "C.II beyond one year", &rec_b),
-        (Plus, "assets D beyond one year", &d_b),
-    ]);
-    let fixed = total(ex, &format!("Non-current assets ({year})"), &fixed_terms)?;
-    let c_given = bs.current_assets.map(Partial::Known);
-    let mut current_terms: Vec<(Sign, &str, &Partial)> = match &c_given {
-        Some(c) => vec![(Plus, "total C", c)],
-        None => vec![
-            (Plus, "C.I", &c1),
-            (Plus, "C.II", &c2),
-            (Plus, "C.III", &c3),
-            (Plus, "C.IV", &c4),
-        ],
-    };
-    current_terms.extend([
-        (Minus, "C.II beyond one year", &rec_b),
-        (Minus, "assets A within C.II", &a_within_v),
-        (Plus, "assets D", &d_sep),
-        (Minus, "assets D beyond one year", &d_b),
-    ]);
-    let current = total(ex, &format!("Current assets ({year})"), &current_terms)?;
-    let cur_liab = total(
-        ex,
-        &format!("Current liabilities ({year})"),
-        &[
-            (Plus, "provisions B", &prov),
-            (Minus, "provisions B non-current", &prov_nc),
-            (Plus, "employee severance indemnity C", &tfr),
-            (Minus, "employee severance indemnity C non-current", &tfr_nc),
-            (Plus, "payables D", &payables),
-            (Minus, "payables D beyond one year", &pay_b),
-            (Plus, "liabilities E", &e_sep),
-            (Minus, "liabilities E beyond one year", &e_b),
-        ],
-    )?;
-    let nc_liab = total(
-        ex,
-        &format!("Non-current liabilities ({year})"),
-        &[
-            (Plus, "provisions B non-current", &prov_nc),
-            (Plus, "employee severance indemnity C non-current", &tfr_nc),
-            (Plus, "payables D beyond one year", &pay_b),
-            (Plus, "liabilities E beyond one year", &e_b),
-        ],
-    )?;
-    let ta_given = bs.total_assets.map(Partial::Known);
-    let total_assets = total(
-        ex,
-        &format!("Total assets less subscribed capital unpaid ({year})"),
-        &match &ta_given {
-            Some(ta) => vec![
-                (Plus, "total assets", ta),
-                (Minus, "assets A", &a_sep),
-                (Minus, "assets A within C.II", &a_within_v),
-            ],
-            // B + C + D − A within C.II: the parts beyond one year of C.II and D cancel out, so
-            // the total does not wait for them (audit F of review round 2), and equals the
-            // total given less item A whenever both exist.
-            None => {
-                let mut terms = match &b_given {
-                    Some(b) => vec![(Plus, "total B", b)],
-                    None => vec![
-                        (Plus, "B.I", &b1),
-                        (Plus, "B.II", &b2),
-                        (Plus, "B.III", &b3),
-                    ],
-                };
-                match &c_given {
-                    Some(c) => terms.push((Plus, "total C", c)),
-                    None => terms.extend([
-                        (Plus, "C.I", &c1),
-                        (Plus, "C.II", &c2),
-                        (Plus, "C.III", &c3),
-                        (Plus, "C.IV", &c4),
-                    ]),
-                }
-                terms.extend([
-                    (Plus, "assets D", &d_sep),
-                    (Minus, "assets A within C.II", &a_within_v),
-                ]);
-                terms
-            }
+    let cnc = current_non_current(
+        &r,
+        &bs,
+        &CncItems {
+            b: [&b1, &b2, &b3],
+            c: [&c1, &c2, &c3, &c4],
+            d: &d_sep,
+            a: &a_sep,
+            a_within: &a_within_v,
+            provisions: &prov,
+            severance: &tfr,
+            payables: &payables,
+            e: &e_sep,
         },
+        year,
+        ex,
     )?;
-    // SPEC-0014 audit N1: a total of the block not computed lists every way to compute it, the
-    // total given (B, C, total assets) first, then its components. Only what is missing
-    // changes; the amounts and their steps are those above.
-    let b_way = match &b_given {
-        Some(b) => b.clone(),
-        None => Partial::or_derived(
-            &Partial::lacking(r.p("fixed_assets")),
-            &Partial::plus_all([&b1, &b2, &b3])?,
-        ),
-    };
-    let c_way = match &c_given {
-        Some(c) => c.clone(),
-        None => Partial::or_derived(
-            &Partial::lacking(r.p("current_assets")),
-            &Partial::plus_all([&c1, &c2, &c3, &c4])?,
-        ),
-    };
-    let ways = |amount: Partial, terms: &[(Sign, &Partial)]| -> Result<Partial> {
-        Ok(if amount.is_known() {
-            amount
-        } else {
-            Partial::sum(terms)?
-        })
-    };
-    let fixed = ways(fixed, &[(Plus, &b_way), (Plus, &rec_b), (Plus, &d_b)])?;
-    let current = ways(
-        current,
-        &[
-            (Plus, &c_way),
-            (Minus, &rec_b),
-            (Minus, &a_within_v),
-            (Plus, &d_sep),
-            (Minus, &d_b),
-        ],
-    )?;
-    let derived_assets = Partial::sum(&[
-        (Plus, &b_way),
-        (Plus, &c_way),
-        (Plus, &d_sep),
-        (Minus, &a_within_v),
-    ])?;
-    let total_assets = match ta_given {
-        Some(_) => total_assets,
-        None => ways(
-            total_assets,
-            &[(
-                Plus,
-                &Partial::or_derived(
-                    &Partial::sum(&[
-                        (Plus, &Partial::lacking(r.p("total_assets"))),
-                        (Minus, &a_sep),
-                        (Minus, &a_within_v),
-                    ])?,
-                    &derived_assets,
-                ),
-            )],
-        )?,
-    };
 
     let esma_lines = esma::statutory(
         input,
@@ -1873,13 +1544,17 @@ pub(crate) fn statutory(
         excess_cash: out.amount(bsb, "excess_cash", &excess_cash),
     };
     let current_non_current = CurrentNonCurrent {
-        fixed_assets: out.amount(cncb, "fixed_assets", &fixed),
-        current_assets: out.amount(cncb, "current_assets", &current),
+        fixed_assets: out.amount(cncb, "fixed_assets", &cnc.fixed),
+        current_assets: out.amount(cncb, "current_assets", &cnc.current),
         inventories: out.amount(cncb, "inventories", &c1),
         cash: out.amount(cncb, "cash", &c4),
-        total_assets: out.amount(cncb, "total_assets", &total_assets),
-        current_liabilities: out.amount(cncb, "current_liabilities", &cur_liab),
-        non_current_liabilities: out.amount(cncb, "non_current_liabilities", &nc_liab),
+        total_assets: out.amount(cncb, "total_assets", &cnc.total_assets),
+        current_liabilities: out.amount(cncb, "current_liabilities", &cnc.current_liabilities),
+        non_current_liabilities: out.amount(
+            cncb,
+            "non_current_liabilities",
+            &cnc.non_current_liabilities,
+        ),
     };
     Ok(YearBody {
         balance_sheet,
@@ -1888,6 +1563,445 @@ pub(crate) fn statutory(
         adjustments_applied: applied,
         checks: checks.map,
         not_computed: out.finish(),
+    })
+}
+
+/// What applying the balance sheet adjustments of a year reads.
+struct Applying<'a> {
+    input: &'a ReorganiseInput,
+    i: usize,
+    bs: &'a StatutoryBalanceSheet,
+    r: &'a Reader,
+    checks: &'a Checks,
+    year: &'a str,
+}
+
+/// The balance sheet adjustments of year `i`, in the order given (R10, R21, R26): each takes at
+/// most what remains in its source (`FM-E026` otherwise); a source missing leaves the part moved
+/// missing, and a convention says so (R56). Returns the parts moved and the lease restatements.
+fn apply_adjustments(
+    ctx: Applying,
+    remaining: &mut BTreeMap<Source, Partial>,
+    group: &mut GroupLines,
+    applied: &mut Vec<AppliedAdjustment>,
+    ex: &mut Explain,
+    notes: &mut Notes,
+) -> Result<(Vec<Moved>, Vec<LeaseMove>)> {
+    let year = ctx.year;
+    let mut moved = Vec::new();
+    let mut leases: Vec<LeaseMove> = Vec::new();
+    for (k, adj) in ctx.input.adjustments_of(ctx.i) {
+        if let Adjustment::IntercompanyFinancing(a) = adj {
+            let took = intercompany(
+                remaining,
+                ctx.checks,
+                group,
+                (k, adj, a),
+                ctx.bs.payables.as_deref(),
+                ctx.r,
+                year,
+                ex,
+                notes,
+                applied,
+            )?;
+            moved.push(Moved {
+                index: k,
+                kind: adj.kind(),
+                label: adj.label().to_owned(),
+                amount: took,
+                maturity: Some(a.maturity),
+                current: None,
+            });
+            continue;
+        }
+        if let Adjustment::Lease(la) = adj {
+            // R21, balance sheet side: the prepayment leaves assets D (the separate line when
+            // given, otherwise the part presented within C.II, which also leaves C.II); the
+            // asset joins operating fixed assets, the liability the net financial position, and
+            // asset − liability − prepayment is the equity effect.
+            let at = format!("/adjustments/{k}");
+            let mut take_from = |source: Source| {
+                take(
+                    remaining,
+                    ctx.checks,
+                    source,
+                    la.prepayment,
+                    (k, adj.label(), format!("{at}/prepayment")),
+                    ctx.r,
+                )
+            };
+            let (prepayment, prepayment_source) = if la.prepayment.is_zero() {
+                (Partial::ZERO, None)
+            } else if ctx.bs.prepayments_and_accrued_income.is_none()
+                && ctx
+                    .bs
+                    .receivables
+                    .as_ref()
+                    .is_some_and(|n| n.prepayments_and_accrued_income.is_some())
+            {
+                let p = take_from(Source::PrepaymentsWithin)?;
+                if p.is_known() {
+                    take_from(Source::Receivables)?;
+                }
+                (p, Some(Source::PrepaymentsWithin))
+            } else {
+                (take_from(Source::Prepayments)?, Some(Source::Prepayments))
+            };
+            let asset = Partial::Known(la.asset);
+            let effect = total(
+                ex,
+                &format!(
+                    "Lease equity effect, adjustment {k} '{}' ({year})",
+                    adj.label()
+                ),
+                &[
+                    (Plus, "right-of-use asset", &asset),
+                    (Minus, "lease liability", &Partial::Known(la.liability)),
+                    (Minus, "prepayment removed", &prepayment),
+                ],
+            )?;
+            let equity_now = remaining[&Source::Equity].clone();
+            remaining.insert(
+                Source::Equity,
+                Partial::sum(&[(Plus, &equity_now), (Plus, &effect)])?,
+            );
+            let mut line = |line: AdjustmentLine, amount: &Partial, source: String, target| {
+                if let Some(v) = amount.value() {
+                    ex.step(
+                        format!(
+                            "Adjustment {k} lease '{}' ({year}): {} to {}",
+                            adj.label(),
+                            line.id(),
+                            Destination::id(target)
+                        ),
+                        format!("as given; reason: {}", adj.reason()),
+                        v,
+                    );
+                    applied.push(AppliedAdjustment::new(
+                        k,
+                        adj,
+                        v,
+                        source,
+                        target,
+                        Some(line),
+                    ));
+                }
+            };
+            line(
+                AdjustmentLine::Asset,
+                &asset,
+                format!("{at}/asset"),
+                Destination::OperatingFixedAssets,
+            );
+            line(
+                AdjustmentLine::Liability,
+                &Partial::Known(la.liability),
+                format!("{at}/liability"),
+                Destination::NetFinancialPositionGrossDebt,
+            );
+            if let Some(source) = prepayment_source {
+                line(
+                    AdjustmentLine::Prepayment,
+                    &prepayment,
+                    ctx.r.p(source.key()),
+                    Destination::Equity,
+                );
+            }
+            line(
+                AdjustmentLine::EquityEffect,
+                &effect,
+                at.clone(),
+                Destination::Equity,
+            );
+            if !prepayment.is_known() {
+                notes.convention(format!(
+                    "adjustment {k} '{}' not applied to {year}: its source `{}` is missing; the \
+                     outputs it reaches are not computed",
+                    adj.label(),
+                    ctx.r.p(Source::Prepayments.key())
+                ));
+            }
+            moved.push(Moved {
+                index: k,
+                kind: adj.kind(),
+                label: adj.label().to_owned(),
+                amount: Partial::Known(la.liability),
+                maturity: None,
+                current: Some(la.liability_current),
+            });
+            leases.push(LeaseMove {
+                label: adj.label().to_owned(),
+                asset,
+                effect,
+            });
+            continue;
+        }
+        // The income statement kinds are applied with the income statement.
+        let Some((source, target, maturity)) = route(adj) else {
+            continue;
+        };
+        let Some(amount) = adj.amount() else {
+            continue;
+        };
+        let rem = remaining
+            .get(&source)
+            .cloned()
+            .ok_or(FairmarkError::Internal(
+                "statements: unknown adjustment source",
+            ))?;
+        let took = match rem.value() {
+            Some(_) => {
+                take(
+                    remaining,
+                    ctx.checks,
+                    source,
+                    amount,
+                    (k, adj.label(), format!("/adjustments/{k}/amount")),
+                    ctx.r,
+                )?;
+                ex.step(
+                    format!(
+                        "Adjustment {k} {} '{}' ({year}): {} to {}",
+                        adj.kind().id(),
+                        adj.label(),
+                        source.key(),
+                        target.id()
+                    ),
+                    format!("as given; reason: {}", adj.reason()),
+                    amount,
+                );
+                applied.push(AppliedAdjustment::new(
+                    k,
+                    adj,
+                    amount,
+                    ctx.r.p(source.key()),
+                    target,
+                    None,
+                ));
+                Partial::Known(amount)
+            }
+            None => {
+                notes.convention(format!(
+                    "adjustment {k} '{}' not applied to {year}: its source `{}` is missing; the \
+                     outputs it reaches are not computed",
+                    adj.label(),
+                    ctx.r.p(source.key())
+                ));
+                rem
+            }
+        };
+        moved.push(Moved {
+            index: k,
+            kind: adj.kind(),
+            label: adj.label().to_owned(),
+            amount: took,
+            maturity,
+            current: None,
+        });
+    }
+    Ok((moved, leases))
+}
+
+/// The items of a statutory balance sheet that the current and non-current block reads (R15).
+struct CncItems<'a> {
+    /// B.I, B.II, B.III.
+    b: [&'a Partial; 3],
+    /// C.I, C.II, C.III, C.IV.
+    c: [&'a Partial; 4],
+    /// Assets D as a separate line.
+    d: &'a Partial,
+    /// Item A as a separate line, and within C.II.
+    a: &'a Partial,
+    a_within: &'a Partial,
+    /// Provisions B, the employee severance indemnity C and payables D, in total.
+    provisions: &'a Partial,
+    severance: &'a Partial,
+    payables: &'a Partial,
+    /// Liabilities E as a separate line.
+    e: &'a Partial,
+}
+
+/// The amounts of the current and non-current block of a statutory year (R15).
+struct CurrentNonCurrentAmounts {
+    fixed: Partial,
+    current: Partial,
+    total_assets: Partial,
+    current_liabilities: Partial,
+    non_current_liabilities: Partial,
+}
+
+/// R15, R55: the current and non-current block from the statutory split of C.II and D, read as
+/// twelve months, and the parts beyond one year of B, C, assets D and liabilities E, given or by
+/// the rule; each total with its steps, and every way to compute it when it is not computed.
+fn current_non_current(
+    r: &Reader,
+    bs: &StatutoryBalanceSheet,
+    items: &CncItems,
+    year: &str,
+    ex: &mut Explain,
+) -> Result<CurrentNonCurrentAmounts> {
+    let [b1, b2, b3] = items.b;
+    let [c1, c2, c3, c4] = items.c;
+    let (d_sep, e_sep, a_sep, a_within_v) = (items.d, items.e, items.a, items.a_within);
+    let (prov, tfr, payables) = (items.provisions, items.severance, items.payables);
+    let rec_b = r.beyond(bs.receivables.as_deref(), "receivables");
+    let pay_b = r.beyond(bs.payables.as_deref(), "payables");
+    let d_b = r.beyond_or(bs.prepayments_and_accrued_income.as_deref(), d_sep, false);
+    let e_b = r.beyond_or(bs.accruals_and_deferred_income.as_deref(), e_sep, false);
+    let prov_nc = r.beyond_or(bs.provisions.as_deref(), prov, true);
+    let tfr_nc = r.beyond_or(bs.employee_severance_indemnity.as_deref(), tfr, true);
+    // Review of PR 1 (item 10): totals given (B, C, total assets) stand in for their
+    // components; R7 has checked them against the components when both are given.
+    let b_given = bs.fixed_assets.map(Partial::Known);
+    let mut fixed_terms: Vec<(Sign, &str, &Partial)> = match &b_given {
+        Some(b) => vec![(Plus, "total B", b)],
+        None => vec![(Plus, "B.I", b1), (Plus, "B.II", b2), (Plus, "B.III", b3)],
+    };
+    fixed_terms.extend([
+        (Plus, "C.II beyond one year", &rec_b),
+        (Plus, "assets D beyond one year", &d_b),
+    ]);
+    let fixed = total(ex, &format!("Non-current assets ({year})"), &fixed_terms)?;
+    let c_given = bs.current_assets.map(Partial::Known);
+    let mut current_terms: Vec<(Sign, &str, &Partial)> = match &c_given {
+        Some(c) => vec![(Plus, "total C", c)],
+        None => vec![
+            (Plus, "C.I", c1),
+            (Plus, "C.II", c2),
+            (Plus, "C.III", c3),
+            (Plus, "C.IV", c4),
+        ],
+    };
+    current_terms.extend([
+        (Minus, "C.II beyond one year", &rec_b),
+        (Minus, "assets A within C.II", a_within_v),
+        (Plus, "assets D", d_sep),
+        (Minus, "assets D beyond one year", &d_b),
+    ]);
+    let current = total(ex, &format!("Current assets ({year})"), &current_terms)?;
+    let cur_liab = total(
+        ex,
+        &format!("Current liabilities ({year})"),
+        &[
+            (Plus, "provisions B", prov),
+            (Minus, "provisions B non-current", &prov_nc),
+            (Plus, "employee severance indemnity C", tfr),
+            (Minus, "employee severance indemnity C non-current", &tfr_nc),
+            (Plus, "payables D", payables),
+            (Minus, "payables D beyond one year", &pay_b),
+            (Plus, "liabilities E", e_sep),
+            (Minus, "liabilities E beyond one year", &e_b),
+        ],
+    )?;
+    let nc_liab = total(
+        ex,
+        &format!("Non-current liabilities ({year})"),
+        &[
+            (Plus, "provisions B non-current", &prov_nc),
+            (Plus, "employee severance indemnity C non-current", &tfr_nc),
+            (Plus, "payables D beyond one year", &pay_b),
+            (Plus, "liabilities E beyond one year", &e_b),
+        ],
+    )?;
+    let ta_given = bs.total_assets.map(Partial::Known);
+    let total_assets = total(
+        ex,
+        &format!("Total assets less subscribed capital unpaid ({year})"),
+        &match &ta_given {
+            Some(ta) => vec![
+                (Plus, "total assets", ta),
+                (Minus, "assets A", a_sep),
+                (Minus, "assets A within C.II", a_within_v),
+            ],
+            // B + C + D − A within C.II: the parts beyond one year of C.II and D cancel out, so
+            // the total does not wait for them (audit F of review round 2), and equals the
+            // total given less item A whenever both exist.
+            None => {
+                let mut terms = match &b_given {
+                    Some(b) => vec![(Plus, "total B", b)],
+                    None => vec![(Plus, "B.I", b1), (Plus, "B.II", b2), (Plus, "B.III", b3)],
+                };
+                match &c_given {
+                    Some(c) => terms.push((Plus, "total C", c)),
+                    None => terms.extend([
+                        (Plus, "C.I", c1),
+                        (Plus, "C.II", c2),
+                        (Plus, "C.III", c3),
+                        (Plus, "C.IV", c4),
+                    ]),
+                }
+                terms.extend([
+                    (Plus, "assets D", d_sep),
+                    (Minus, "assets A within C.II", a_within_v),
+                ]);
+                terms
+            }
+        },
+    )?;
+    // SPEC-0014 audit N1: a total of the block not computed lists every way to compute it, the
+    // total given (B, C, total assets) first, then its components. Only what is missing
+    // changes; the amounts and their steps are those above.
+    let b_way = match &b_given {
+        Some(b) => b.clone(),
+        None => Partial::or_derived(
+            &Partial::lacking(r.p("fixed_assets")),
+            &Partial::plus_all([b1, b2, b3])?,
+        ),
+    };
+    let c_way = match &c_given {
+        Some(c) => c.clone(),
+        None => Partial::or_derived(
+            &Partial::lacking(r.p("current_assets")),
+            &Partial::plus_all([c1, c2, c3, c4])?,
+        ),
+    };
+    let ways = |amount: Partial, terms: &[(Sign, &Partial)]| -> Result<Partial> {
+        Ok(if amount.is_known() {
+            amount
+        } else {
+            Partial::sum(terms)?
+        })
+    };
+    let fixed = ways(fixed, &[(Plus, &b_way), (Plus, &rec_b), (Plus, &d_b)])?;
+    let current = ways(
+        current,
+        &[
+            (Plus, &c_way),
+            (Minus, &rec_b),
+            (Minus, a_within_v),
+            (Plus, d_sep),
+            (Minus, &d_b),
+        ],
+    )?;
+    let derived_assets = Partial::sum(&[
+        (Plus, &b_way),
+        (Plus, &c_way),
+        (Plus, d_sep),
+        (Minus, a_within_v),
+    ])?;
+    let total_assets = match ta_given {
+        Some(_) => total_assets,
+        None => ways(
+            total_assets,
+            &[(
+                Plus,
+                &Partial::or_derived(
+                    &Partial::sum(&[
+                        (Plus, &Partial::lacking(r.p("total_assets"))),
+                        (Minus, a_sep),
+                        (Minus, a_within_v),
+                    ])?,
+                    &derived_assets,
+                ),
+            )],
+        )?,
+    };
+    Ok(CurrentNonCurrentAmounts {
+        fixed,
+        current,
+        total_assets,
+        current_liabilities: cur_liab,
+        non_current_liabilities: nc_liab,
     })
 }
 
@@ -1927,12 +2041,38 @@ fn identity_error(
             fix: format!(
                 "the assets and the liabilities and equity given do not balance with these items \
                  taken as zero: {}; an amount given differs, or one of these items taken as zero \
-                 is not zero: correct the amount or give the item (R12, M1)",
-                zero.join(", ")
+                 is not zero: correct the amount or give the item (R12, M1){}",
+                zero.join(", "),
+                totals_to_give(bs, base)
             ),
             pointers,
         },
     )))
+}
+
+/// R60 item 4 (nit N9): the totals of the balance sheet not given, whose relations of R7 would
+/// locate the amount that differs, as the end of the fix of the `FM-E026` of R12; empty when
+/// both are given.
+fn totals_to_give(bs: &StatutoryBalanceSheet, base: &str) -> String {
+    let missing: Vec<String> = [
+        ("total_assets", bs.total_assets),
+        (
+            "total_liabilities_and_equity",
+            bs.total_liabilities_and_equity,
+        ),
+    ]
+    .iter()
+    .filter(|(_, v)| v.is_none())
+    .map(|(k, _)| format!("`{base}/{k}`"))
+    .collect();
+    if missing.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "; give {}, whose relations of R7 locate the amount that differs",
+            missing.join(" and ")
+        )
+    }
 }
 
 /// A component of the net financial position: its signed amount and maturities, and the line
@@ -2279,22 +2419,39 @@ fn statutory_conventions(
 ) {
     const DEBT: &str = "financial debt (D.1, D.2, D.4, D.5)";
     const LOANS: &str = "shareholder loans (D.3)";
+    // R60 item 2: the verb and the possessive agree with the item, plural for every item but
+    // financial debt, the employee severance indemnity, a part of the loans and a trade part.
+    let words = |what: &str| {
+        let singular = what == DEBT
+            || what.starts_with("employee severance indemnity")
+            || what.starts_with("shareholder loans part")
+            || what.starts_with("the trade part");
+        if singular {
+            ("is", "its")
+        } else {
+            ("are", "their")
+        }
+    };
     let zero = |what: &str, ex: &mut Explain| {
+        let (is, its) = words(what);
         ex.convention(format!(
-            "year {year}: {what} is given as zero without its part beyond one year: its parts \
-             within and beyond one year are zero (R43)"
+            "year {year}: {what} {is} given as zero without {its} part beyond one year: {its} \
+             parts within and beyond one year are zero (R43)"
         ));
     };
     // R50 item 2: a part of an aggregate given as zero, `zero` saying what is zero.
     let part_taken_as_zero = |what: &str, aggregate: &str, zero: &str, ex: &mut Explain| {
+        let (is, _) = words(what);
         ex.convention(format!(
-            "year {year}: {what} is not given and {aggregate} are given as zero: {zero} (R48)"
+            "year {year}: {what} {is} not given and {aggregate} are given as zero: {zero} (R48)"
         ));
     };
     const PAYABLES: &str = "payables (D)";
-    const WITH_PARTS: &str = "its amount and its parts within and beyond one year are zero";
-    let taken_as_zero =
-        |what: &str, ex: &mut Explain| part_taken_as_zero(what, PAYABLES, WITH_PARTS, ex);
+    let taken_as_zero = |what: &str, ex: &mut Explain| {
+        let (_, its) = words(what);
+        let zero = format!("{its} amount and {its} parts within and beyond one year are zero");
+        part_taken_as_zero(what, PAYABLES, &zero, ex)
+    };
     let pay = bs.payables.as_deref();
     let given_as_zero =
         |n: Option<&TotalOrParts<WithMaturity>>| n.is_some_and(|n| n.zero_without_split());

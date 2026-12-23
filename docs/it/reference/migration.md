@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: 2e73c4b9dfdf
+source_hash: 2891271ce3fb
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -423,17 +423,25 @@ La versione 4 segue la 0.1.0-alpha.2 e non è ancora rilasciata (`introduced_in`
 nella cronologia degli schemi). Aggiunge le variazioni esatte tra esercizi consecutivi
 (SPEC-0005, emendamento I) e calcola le parti di un importo fornito pari a zero senza la sua
 ripartizione per scadenza (emendamento J, issue #503) e le parti "di cui" non fornite
-all'interno di crediti o debiti forniti pari a zero (emendamento K, issue #503). Nessun campo di
-input o di output diventa incompatibile; gli emendamenti J e K sono una modifica numerica rispetto
-alla versione 3 per gli input a cui si applicano, portata da questa versione non rilasciata (nessuna
-versione 5).
+all'interno di crediti o debiti forniti pari a zero (emendamento K, issue #503), e corregge i
+rilievi della revisione e dell'audit di promozione (emendamento L, issue #543). Nessun campo di
+input o di output è rimosso o rinominato; gli emendamenti da J a L sono una modifica numerica
+rispetto alla versione 3 per gli input a cui si applicano, portata da questa versione non
+rilasciata (nessuna versione 5).
 
 - **Input: invariato.** `schemas/statements.reorganise/v4.json` ha il contenuto di `v3.json`
   salvo le descrizioni: i nove campi `beyond_one_year`, `financial_debt` e `shareholder_loans`
   dicono che la parte oltre l'esercizio non è necessaria quando l'importo è zero, e
   `financial_debt`, `shareholder_loans` e i due campi `trade` che sono zero quando non forniti
-  all'interno di un aggregato fornito pari a zero. Nessun campo, tipo, vincolo, enumerazione o
-  valore predefinito cambia.
+  all'interno di un aggregato fornito pari a zero. L'emendamento L toglie il `"default": "0"`
+  delle sette voci considerate pari a zero quando non fornite (`subscribed_capital_unpaid`, le
+  parti "di cui" `receivables.subscribed_capital_unpaid`,
+  `receivables.prepayments_and_accrued_income`, `provisions.of_which_derivative_liabilities`,
+  `payables.accruals_and_deferred_income`, e i totali delle voci separate D ed E): una voce non
+  fornita è ancora considerata pari a zero, ora indicata nelle convenzioni. Un'etichetta `label`
+  di esercizio vuota o uguale a quella di un altro esercizio, e `treatment_overrides` per un
+  esercizio senza nessuna delle due forme, sono rifiutate con `FM-E001`. Nessun campo o tipo
+  cambia.
 - **Output: aggiuntivo.** Un nuovo campo, `value.changes`, sempre presente: una lista con una
   voce per ogni coppia di esercizi consecutivi in ordine cronologico, vuota per un solo
   esercizio. Ogni voce ha `from_date`, `to_date`, `from_label`, `to_label` e undici variazioni
@@ -442,7 +450,9 @@ versione 5).
   [Variazioni tra esercizi](../methods/statements-reorganise.md#variazioni-tra-esercizi)). Nulla
   è rimosso, rinominato, ritipizzato o reso nullable. Le descrizioni di `current` e
   `non_current` della posizione finanziaria netta e delle sue componenti dicono "null quando la
-  ripartizione per scadenza non è fornita e l'importo non è zero".
+  ripartizione per scadenza non è fornita e l'importo non è zero". `adjustments_applied[*].kind`
+  e `line`, e `esma_view.not_separable[*].esma_lines` e `reported_in`, sono enumerazioni
+  documentate (emendamento L); i valori scritti sono gli stessi.
 - **Valori: invariati, con un'eccezione.** Per ogni input valido nella versione 3,
   `value.years`, `value.amounts_unit`, `meta.defaults_applied`, e le verifiche e gli output non
   calcolati di ogni esercizio sono quelli della versione 3, salvo dove un importo è fornito pari
@@ -455,8 +465,18 @@ versione 5).
   soci per finanziamenti o debiti commerciali, o i crediti C.II sono forniti pari a zero senza
   crediti commerciali (emendamento K), la versione 3 lasciava `null` la posizione finanziaria
   netta, l'operating working capital o il trade working capital, in attesa di quelle parti; la
-  versione 4 considera le parti pari a zero e li calcola. `meta.defaults_applied` e le verifiche
-  non cambiano.
+  versione 4 considera le parti pari a zero e li calcola. Emendamento L: un esercizio senza conto
+  economico restituisce `income_from_operating_investments` `null`, elencato, dove la versione 3
+  dava zero; un esercizio senza stato patrimoniale restituisce `null`, elencati, le attività non
+  operative, i quasi-equity items, i debt-like items, i loro totali e la riga B della vista ESMA,
+  dove la versione 3 dava zero o una lista vuota, e le variazioni che li leggono sono `null`; la
+  C17-bis non fornita con `exchange_gains` ed `exchange_losses` forniti è ricavata ed entra nel
+  financing result, nel risultato prima delle imposte e nell'utile netto, che la versione 3
+  lasciava `null`; una quota oltre l'esercizio di B, C, D dell'attivo o E del passivo fornita
+  senza il totale della sua voce dà ora gli importi non correnti. Le voci considerate pari a
+  zero escono da `meta.defaults_applied` e sono indicate nelle convenzioni. Un input con più
+  incongruenze è rifiutato con ogni `FM-E026` in un solo rapporto, dove la versione 3 dava la
+  prima.
 - **Cos'altro vede un client.** `meta.method_version` è `"4"`. Con due o più esercizi,
   `diagnostics.checks` riceve una voce per coppia
   (`change_in_funds_invested_equals_change_in_sources` a `/value/changes/<p>`), prima delle
@@ -473,8 +493,10 @@ versione 5).
   registra la versione 4 come `unreleased`.
 
 Cosa cambiare: nulla, salvo che un client conti le voci di `diagnostics.checks` o di
-`diagnostics.not_computed` di una chiamata con due o più esercizi o di una chiamata con un importo
-pari a zero senza la sua ripartizione, o confronti `explain` riga per riga. Un client che chiedeva
+`diagnostics.not_computed` di una chiamata con due o più esercizi, con un importo pari a zero
+senza la sua ripartizione o con un prospetto non fornito, legga le voci considerate pari a zero in
+`meta.defaults_applied`, legga solo la prima voce di un rapporto di errore, o confronti `explain`
+riga per riga. Un client che chiedeva
 all'utente la parte oltre l'esercizio di un finanziamento o di un debito pari a zero, o le parti
 di crediti o debiti pari a zero, non ha più bisogno di farlo. Un client che calcolava le variazioni
 da `value.years` può leggere `value.changes`.

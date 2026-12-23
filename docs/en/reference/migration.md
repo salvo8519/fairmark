@@ -397,7 +397,8 @@ Version 4 follows 0.1.0-alpha.2 and is not yet released (`introduced_in` `unrele
 schema history). It adds the exact changes between consecutive years (SPEC-0005, amendment I),
 and computes the parts of an amount given as zero without its maturity split (amendment J,
 issue #503) and the "of which" parts not given within receivables or payables given as zero
-(amendment K, issue #503). No input or output field breaks; amendments J and K are a
+(amendment K, issue #503), and the findings of the promotion review and audit (amendment L,
+issue #543). No input or output field is removed or renamed; amendments J to L are a
 numerical change against version 3 for the inputs they apply to, carried by this unreleased
 version (no version 5).
 
@@ -405,8 +406,14 @@ version (no version 5).
   except descriptions: the nine `beyond_one_year` fields, `financial_debt` and
   `shareholder_loans` say that the part beyond one year is not needed when the amount is zero,
   and `financial_debt`, `shareholder_loans` and the two `trade` fields that they are zero when
-  not given within an aggregate given as zero. No field, type, constraint, enumeration or default
-  changes.
+  not given within an aggregate given as zero. Amendment L removes the `"default": "0"` of the
+  seven items taken as zero when not given (`subscribed_capital_unpaid`, the "of which" parts
+  `receivables.subscribed_capital_unpaid`, `receivables.prepayments_and_accrued_income`,
+  `provisions.of_which_derivative_liabilities`, `payables.accruals_and_deferred_income`, and
+  the totals of the separate lines D and E): an item not given is still taken as zero, now
+  stated in the conventions. A year `label` that is blank or repeats another year's label, and
+  `treatment_overrides` for a year with neither form, are refused with `FM-E001`. No field or
+  type changes.
 - **Output: additive.** One new field, `value.changes`, always present: a list with one entry
   per pair of consecutive years in chronological order, empty for one year. Each entry has
   `from_date`, `to_date`, `from_label`, `to_label` and eleven changes in currency units, each
@@ -414,7 +421,9 @@ version (no version 5).
   [Changes between years](../methods/statements-reorganise.md#changes-between-years)). Nothing is
   removed, renamed, retyped or made nullable. The descriptions of `current` and `non_current` of
   the net financial position and of its components say "null when the maturity split is not
-  given and the amount is not zero".
+  given and the amount is not zero". `adjustments_applied[*].kind` and `line`, and
+  `esma_view.not_separable[*].esma_lines` and `reported_in`, are documented enumerations
+  (amendment L); the values written are the same.
 - **Values: unchanged, with one exception.** For every input valid in version 3,
   `value.years`, `value.amounts_unit`, `meta.defaults_applied`, and the checks and outputs not
   computed of each year are those of version 3, except where an amount is given as zero
@@ -426,8 +435,16 @@ version (no version 5).
   financial debt, shareholder loans or trade payables, or receivables C.II are given as zero
   without trade receivables (amendment K), version 3 left the net financial position, operating
   working capital or trade working capital `null`, waiting for those parts; version 4 takes the
-  parts as zero and computes them. `meta.defaults_applied` and the checks do not
-  change.
+  parts as zero and computes them. Amendment L: a year without an income statement returns
+  `income_from_operating_investments` `null`, listed, where version 3 gave zero; a year without
+  a balance sheet returns the non-operating assets, quasi-equity items, debt-like items, their
+  totals and line B of the ESMA view `null`, listed, where version 3 gave zero or an empty list,
+  and the changes that read them are `null`; C17-bis not given with both `exchange_gains` and
+  `exchange_losses` given is derived and enters the financing result, profit before tax and net
+  income, which version 3 left `null`; a part beyond one year of B, C, assets D or liabilities E
+  given without the total of its node now gives the non-current amounts. The items taken as zero
+  leave `meta.defaults_applied` and are stated in the conventions instead. An input with several
+  inconsistencies is refused with every `FM-E026` in one report, where version 3 gave the first.
 - **What else a client sees.** `meta.method_version` is `"4"`. With two or more years,
   `diagnostics.checks` gains one entry per pair
   (`change_in_funds_invested_equals_change_in_sources` at `/value/changes/<p>`), before the
@@ -443,8 +460,9 @@ version (no version 5).
   version 4 as `unreleased`.
 
 What to change: nothing, unless a client counts the entries of `diagnostics.checks` or
-`diagnostics.not_computed` of a call with two or more years or of a call with a zero amount
-without its split, or compares `explain` line by line. A client that asked the user for the
+`diagnostics.not_computed` of a call with two or more years, with a zero amount without its
+split or with a statement not given, reads the items taken as zero in `meta.defaults_applied`,
+reads only the first entry of an error report, or compares `explain` line by line. A client that asked the user for the
 part beyond one year of a zero loan or debt, or for the parts of zero receivables or payables,
 no longer needs to. A client that computed the changes from `value.years` can
 read `value.changes` instead.

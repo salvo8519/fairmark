@@ -75,13 +75,15 @@ def reorganise(
     (``financial_debt``, ``non_current_trade_and_other_payables`` or ``excluded``), whose line
     the statements do not give; an item not zero without its placement leaves the lines it
     could enter not computed. No value is defaulted here beyond the
-    engine's own defaults, listed in ``result.meta["defaults_applied"]``.
+    engine's own defaults, listed in ``result.defaults_applied``; the items of a statutory
+    balance sheet taken as zero because they are not given are stated in the conventions,
+    not listed there.
 
     Besides ``years``, the result gives ``changes``: one entry per pair of consecutive years,
     oldest first, with ``from_date``, ``to_date``, ``from_label``, ``to_label`` and eleven
     changes of the balance sheet amounts, each the amount of the later year less that of the
     earlier year, in currency units (``None`` when an amount of either year is not computed,
-    listed in ``result.diagnostics``); the list is empty for one year.
+    listed in ``result.not_computed``); the list is empty for one year.
 
     Examples:
         >>> r = reorganise(

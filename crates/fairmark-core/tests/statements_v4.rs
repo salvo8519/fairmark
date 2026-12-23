@@ -461,8 +461,8 @@ fn every_null_change_is_listed(out: &Value) {
 
 /// AC28 item 3: a year without a form leaves null every change of both of its pairs whose
 /// amount it does not compute, each listed; the reasons are those of the year amounts (no new
-/// text, I4). Such a year returns its quasi-equity and debt-like items as zero, as in version 3
-/// (R42 item 3), so those two changes are computed.
+/// text, I4). Since R52 (decision L2 of 2026-12-23) such a year returns no amount of the balance
+/// sheet, its quasi-equity and debt-like items included, so every change of both pairs is null.
 #[test]
 fn a_year_without_a_form_leaves_both_pairs_not_computed() {
     let out = run(&golden_input("changes-year-without-form"));
@@ -477,16 +477,8 @@ fn a_year_without_a_form_leaves_both_pairs_not_computed() {
             );
         }
     }
-    let computed = [
-        "/sources/quasi_equity_items_total",
-        "/sources/debt_like_items_total",
-    ];
     for (_, path, _) in TABLE {
-        assert_eq!(
-            amount(&out, 1, path).is_some(),
-            computed.contains(&path),
-            "{path}"
-        );
+        assert!(amount(&out, 1, path).is_none(), "{path}");
     }
     let year_reasons: Vec<&Value> = out["diagnostics"]["not_computed"]
         .as_array()
@@ -694,10 +686,24 @@ fn the_change_in_operating_working_capital_feeds_free_cash_flows() {
 
 // ---------------------------------------------------------------- amendment J (R43 to R47)
 
+/// R60 item 2: "is", "its" for financial debt, the employee severance indemnity and a part of
+/// the loans; "are", "their" for every other item, which is plural.
+fn agreement(what: &str) -> (&'static str, &'static str) {
+    let singular = what.starts_with("financial debt")
+        || what.starts_with("employee severance indemnity")
+        || what.starts_with("shareholder loans part");
+    if singular {
+        ("is", "its")
+    } else {
+        ("are", "their")
+    }
+}
+
 /// R46: the words of the convention of a node given as zero without its part beyond one year.
 fn r46(year: &str, what: &str) -> String {
+    let (is, its) = agreement(what);
     format!(
-        "year {year}: {what} is given as zero without its part beyond one year: its parts \
+        "year {year}: {what} {is} given as zero without {its} part beyond one year: {its} parts \
          within and beyond one year are zero (R43)"
     )
 }
@@ -1219,9 +1225,10 @@ fn a_part_above_a_zero_amount_is_refused_with_the_existing_fix() {
 
 /// R50 item 2: the words of the convention of a part of payables D taken as zero.
 fn r50(year: &str, what: &str) -> String {
+    let (is, its) = agreement(what);
     format!(
-        "year {year}: {what} is not given and payables (D) are given as zero: its amount and its \
-         parts within and beyond one year are zero (R48)"
+        "year {year}: {what} {is} not given and payables (D) are given as zero: {its} amount and \
+         {its} parts within and beyond one year are zero (R48)"
     )
 }
 
