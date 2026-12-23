@@ -118,10 +118,18 @@ in `explain.conventions`. The warning concerns the rate form with `zero` only: u
 the full shield applies by definition, and the amounts form applies `interest_tax_rate` to the
 whole interest in every period.
 
-Fairmark does not adjust the cost of equity. Reflect the limited shield in the periods named,
-for example with `cost_of_equity_per_period` built from a beta relevered with the effective tax
-rate on interest of those periods, or state why the full shield is assumed; use `credit` when
-the tax saving of a loss is available.
+Fairmark does not adjust the cost of equity. The warning is resolved by giving the cost of
+equity per period, `cost_of_equity_per_period`, each rate reflecting the shield applied in its
+period, for example from a beta relevered with the effective tax rate on interest of that
+period. With rates per period `FM-W020` is not raised: the engine takes the rate given for each
+such period as consistent with the shield applied there, and states it in one convention per
+period, with the shield applied and the full shield written with the given inputs, for example
+"free cash flow build-up (dcf.free_cash_flows v3): interest tax shield of period 2 limited to
+the taxable income (treatment zero): 0.24 × 60 (EBIT) instead of 0.24 × 100 (interest); the rate
+of period 2 given in `cost_of_equity_per_period` is taken as consistent with the shield applied
+in that period". The deduction stays visible in the explain; whether the rates reflect it is
+the analyst's judgement, which the engine does not check. Use `credit` when the tax saving of a
+loss is available.
 
 ## Terminal techniques on the equity basis
 
@@ -342,7 +350,8 @@ The warnings of `dcf.fcff` apply unchanged (growth on a negative flow, growth di
 terminal discounting time under mid-period timing, perpetual growth below inflation, no
 terminal value, a negative given terminal value), a negative equity value is reported as a
 warning, never floored at zero, and a period of line items whose interest tax shield is limited
-under `zero` raises `FM-W020` (see "Consistency with the discount rate").
+under `zero` raises `FM-W020` unless the cost of equity is given per period (see
+"Consistency with the discount rate").
 
 ## Errors
 

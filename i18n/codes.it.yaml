@@ -377,9 +377,10 @@ FM-W020:
     a t × oneri finanziari (EBIT inferiore agli oneri finanziari, o negativo), mentre un tasso di attualizzazione
     costruito con lo scudo fiscale pieno (Kd × (1 − t), un beta con relevering con (1 − t)) lo presuppone
     in ogni periodo
-  fix: 'Rifletti lo scudo fiscale limitato nel tasso di attualizzazione dei periodi indicati, per esempio
-    con tassi per periodo (`wacc_per_period` o `cost_of_equity_per_period`) costruiti con l''aliquota
-    effettiva sugli oneri finanziari di quei periodi, oppure motiva perché si presuppone lo scudo fiscale
-    pieno; usa `credit` quando il risparmio d''imposta di una perdita è disponibile (metodologia: coerenza
-    con il tasso di attualizzazione)'
-  source: 18c39ef0ecc3
+  fix: 'Indica i tassi di attualizzazione per periodo (`cost_of_equity_per_period` in `dcf.fcfe`, che
+    attualizza questi flussi), ciascuno coerente con lo scudo fiscale applicato nel suo periodo, per esempio
+    costruito con l''aliquota effettiva sugli oneri finanziari di quel periodo: l''avvertenza allora non
+    è generata e una convenzione di ogni periodo indicato riporta lo scudo fiscale applicato e lo scudo
+    fiscale pieno; usa `credit` quando il risparmio d''imposta di una perdita è disponibile (metodologia:
+    coerenza con il tasso di attualizzazione)'
+  source: 3fa5d671f7bf

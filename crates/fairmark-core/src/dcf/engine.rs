@@ -1852,15 +1852,13 @@ fn financing_on_enterprise_basis(stages: &[Stage], basis: TerminalBasis) -> Vec<
 /// the conventions of the build-up reported once. The tax fields are refused when no stage has
 /// lines.
 fn build_up_stages(
-    raw: &[Stage],
+    input: &EngineInput<'_>,
     stages: &mut [ResolvedStage<'_>],
-    basis: TerminalBasis,
-    taxes: &TaxChoice,
     ex: &mut Explain,
     pass: Pass,
 ) -> Result<()> {
-    let (_, positions) = stage_positions(raw);
-    lines_of_stages(stages, basis, taxes, ex, pass, Some(&positions), true)
+    let (_, positions) = stage_positions(input.stages);
+    lines_of_stages(stages, input, ex, pass, Some(&positions), true)
 }
 
 /// The checks of the lines of the stages before the first refused stage, when the stages are
@@ -1875,8 +1873,7 @@ fn check_lines_before_refusal(input: &EngineInput<'_>) -> Result<()> {
     let mut scratch = Explain::new("");
     lines_of_stages(
         &mut known,
-        input.basis,
-        &input.taxes,
+        input,
         &mut scratch,
         Pass::Validate,
         Some(&positions),
@@ -1925,8 +1922,7 @@ type Position = (usize, u32, Vec<String>);
 
 fn lines_of_stages(
     stages: &mut [ResolvedStage<'_>],
-    basis: TerminalBasis,
-    taxes: &TaxChoice,
+    input: &EngineInput<'_>,
     ex: &mut Explain,
     pass: Pass,
     positions: Option<&[Position]>,
@@ -1935,18 +1931,24 @@ fn lines_of_stages(
     // Each error declares what it read: the errors of a stage its stage and the periods of the
     // stages before it (which number its periods); the tax fields given without lines every
     // stage (which stages have lines).
-    stage_lines(stages, basis, taxes, ex, pass, positions, every_stage)
+    stage_lines(stages, input, ex, pass, positions, every_stage)
 }
 
 fn stage_lines(
     stages: &mut [ResolvedStage<'_>],
-    basis: TerminalBasis,
-    taxes: &TaxChoice,
+    input: &EngineInput<'_>,
     ex: &mut Explain,
     pass: Pass,
     positions: Option<&[Position]>,
     every_stage: bool,
 ) -> Result<()> {
+    let (basis, taxes) = (input.basis, &input.taxes);
+    // SPEC-0001 R36: the field of the rates per period, when given, takes the place of the
+    // warning on a limited interest tax shield in the build-up.
+    let rates_per_period = input
+        .rates
+        .per_period
+        .map(|_| input.rates.fields.per_period);
     let mut running = 1u32;
     let mut any = false;
     let mut conventions: Vec<String> = Vec::new();
@@ -2015,8 +2017,8 @@ fn stage_lines(
             }
             let mut own = Explain::new(FORMULA_FCFF);
             // A flow built up beyond the decimal range names the line items (decision D27).
-            let out =
-                build_up(lines, taxes, at, &mut own).map_err(locate_overflow(&pointer, &[]))?;
+            let out = build_up(lines, taxes, at, rates_per_period, &mut own)
+                .map_err(locate_overflow(&pointer, &[]))?;
             warnings.extend(own.take_diagnostics().warnings);
             for step in own.steps {
                 ex.step(
@@ -2138,14 +2140,7 @@ fn run_pass(
     }
     match stages.as_mut() {
         Some((stages, _)) => {
-            found.check(build_up_stages(
-                input.stages,
-                stages,
-                input.basis,
-                &input.taxes,
-                ex,
-                pass,
-            ));
+            found.check(build_up_stages(input, stages, ex, pass));
         }
         // A refused stage, or stages refused together, do not hide the lines of the stages
         // before the first refused one: they are checked, nothing is built up.

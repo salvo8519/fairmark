@@ -319,7 +319,8 @@ Decision 25 (maintainer, 2026-11-09). Additive to `dcf.fcff` version 3: no numbe
 
 ## Issue #216 — Warning when the interest tax shield is limited
 
-Status: Approved on 2026-12-23 with the amendment (R32 to R35). Tier:
+Status: Approved on 2026-12-23 with the amendment (R32 to R36; R36 by the maintainer's decision
+of 2026-12-23, Decision 26: rates per period). Tier:
 substantial (the envelope gains a warning code; no number, schema of a method or version
 changes); one `code-reviewer` pass. Test first across tasks: H1 to H3 fail by design until H5;
 ticked when their own done condition holds and `just lint` and `just check-generated` pass.
@@ -330,14 +331,19 @@ ticked when their own done condition holds and `just lint` and `just check-gener
   [R32, R34; AC17, AC18]
 - [x] H2 [P] Unit tests: no warning in the cases of AC19; conventions of AC21; the analysis
   case of AC22 [R32, R33]
-- [x] H3 [P] Regression test: `value` and `meta.input_hash` of every golden case of
-  `dcf.free_cash_flows`, `dcf.fcfe`, `dcf.fcff` and `analysis.*` equal to `main` [AC20]
+- [x] H3 [P] Verification: comparison of every golden case of `dcf.free_cash_flows`,
+  `dcf.fcfe`, `dcf.fcff` and `analysis.*` with a CLI built from `main` (`value`,
+  `meta.input_hash`, the envelope but warnings and conventions), result recorded in the pull
+  request [AC20]
 
 ### Implementation
 - [x] H4 `FM-W020` declared in `diagnostics.rs` and `codes.rs`; `uv run just generate`
   (`schemas/codes/v2.json`, catalogue table of `warnings.md`) [R35; AC23]
 - [x] H5 `build_up` emits `FM-W020` per period and drops the two per-period conventions; the
   `dcf.fcfe` engine carries the warnings of each stage once [R32, R33, R34]
+- [x] H5b Tests first, then `build_up` takes the field of the rates per period from the engine:
+  with `cost_of_equity_per_period` one convention per limited period instead of `FM-W020`;
+  message and fix of `FM-W020` name the rates per period; methodology pages [R36; AC25]
 
 ### Adapters and docs
 - [x] H6 [P] `docs/en/methods/dcf-fcfe.md` (new section), `dcf-free-cash-flows.md`,

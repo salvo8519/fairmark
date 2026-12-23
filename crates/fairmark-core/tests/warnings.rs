@@ -289,6 +289,67 @@ fn fm_w020_an_interest_tax_shield_limited_by_the_zero_treatment() {
     );
 }
 
+/// SPEC-0001 AC25 (R36, Decision 26 of 2026-12-23): with the cost of equity given per period,
+/// the input of `dcf.fcfe/stage-with-build-up-lines-ebit-below-interest-zero.yaml` raises no
+/// `FM-W020`; one convention per period where the limit binds states the shield applied and the
+/// full shield, and takes the rate of that period as consistent with it. The value is the one of
+/// the single rate 0.12 given for every period, so the flows are unchanged.
+#[test]
+fn fm_w020_gives_way_to_a_convention_when_the_cost_of_equity_is_given_per_period() {
+    let (method, single) =
+        golden("dcf.fcfe/stage-with-build-up-lines-ebit-below-interest-zero.yaml");
+    let mut per_period = single.clone();
+    let m = per_period.as_object_mut().unwrap();
+    m.remove("cost_of_equity");
+    m.insert(
+        "cost_of_equity_per_period".into(),
+        serde_json::json!(["0.12", "0.12", "0.12", "0.12", "0.12"]),
+    );
+    m.insert("terminal_cost_of_equity".into(), serde_json::json!("0.12"));
+    let warned = run(&method, &single);
+    let out = run(&method, &per_period);
+    assert_eq!(
+        out["value"]["equity_value"],
+        warned["value"]["equity_value"]
+    );
+    let codes = |o: &Value| -> Vec<String> {
+        o["diagnostics"]["warnings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|w| w["code"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert!(!codes(&out).contains(&"FM-W020".to_owned()), "{out}");
+    assert_eq!(codes(&warned).iter().filter(|c| *c == "FM-W020").count(), 2);
+    let source = "free cash flow build-up (dcf.free_cash_flows v3): ";
+    let consistent: Vec<&str> = conventions(&out)
+        .into_iter()
+        .filter(|c| c.contains("taken as consistent"))
+        .collect();
+    assert_eq!(
+        consistent,
+        [
+            format!(
+                "{source}interest tax shield of period 2 limited to the taxable income \
+                 (treatment zero): 0.24 × 60 (EBIT) instead of 0.24 × 100 (interest); the rate \
+                 of period 2 given in `cost_of_equity_per_period` is taken as consistent with \
+                 the shield applied in that period"
+            ),
+            format!(
+                "{source}no interest tax shield in period 3 (treatment zero, EBIT (-40) \
+                 negative) instead of 0.24 × 104 (interest); the rate of period 3 given in \
+                 `cost_of_equity_per_period` is taken as consistent with the shield applied in \
+                 that period"
+            ),
+        ]
+    );
+    // The step of each period and the rule convention still report the treatment.
+    assert!(conventions(&out)
+        .iter()
+        .any(|c| c.ends_with("negative EBIT in period 3: treatment zero applied")));
+}
+
 /// SPEC-0001 AC20 (R32): among the golden cases of the DCF methods and the analyses, exactly
 /// the inputs that meet the condition of R32 raise `FM-W020`, at the EBIT of each period where
 /// the limit binds: the eight cases on `main` when the warning was added, which assert no

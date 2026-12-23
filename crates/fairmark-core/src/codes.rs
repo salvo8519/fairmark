@@ -759,11 +759,12 @@ pub const CATALOGUE: &[CodeEntry] = &[
         ..warning(WarningCode::ZeroNetFlowAtEndDate)
     },
     CodeEntry {
-        fix: "Reflect the limited shield in the discount rate of the periods named, for example \
-            with rates per period (`wacc_per_period` or `cost_of_equity_per_period`) built with \
-            the effective tax rate on interest of those periods, or state why the full shield is \
-            assumed; use `credit` when the tax saving of a loss is available (methodology: \
-            consistency with the discount rate)",
+        fix: "Give the discount rates per period (`cost_of_equity_per_period` in `dcf.fcfe`, \
+            which discounts these flows), each reflecting the shield applied in its period, for \
+            example built with the effective tax rate on interest of that period: the warning is \
+            then not raised and a convention of each period named states the shield applied and \
+            the full shield; use `credit` when the tax saving of a loss is available \
+            (methodology: consistency with the discount rate)",
         methods: methods!(analyses, "dcf.fcfe", "dcf.free_cash_flows"),
         unobserved: &[("analysis.*", INHERITED)],
         added_in: MILESTONE_ONE,

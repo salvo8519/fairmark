@@ -1,6 +1,6 @@
 ---
 source: methods/dcf-free-cash-flows.md
-source_hash: e8f41fa4c7fe
+source_hash: c1e1a570e427
 ---
 # Costruzione dei flussi di cassa disponibili (`dcf.free_cash_flows`)
 
@@ -80,13 +80,19 @@ o nullo il beneficio è minore: l'aliquota alla base del costo del debito di que
 essere quella effettiva più bassa che lo scudo limitato implica, per esempio con tassi per
 periodo nel DCF, oppure la relazione dovrebbe motivare l'ipotesi di scudo pieno. Fairmark non
 rettifica il tasso di attualizzazione. Ogni periodo in cui lo scudo applicato è inferiore a
-$t \times INT_t$ (oneri finanziari positivi con un EBIT inferiore, compreso un EBIT negativo o
+$\tau \times INT_t$ (oneri finanziari positivi con un EBIT inferiore, compreso un EBIT negativo o
 nullo) emette l'avvertenza `FM-W020` in `diagnostics.warnings`, sull'EBIT del periodo
 (`/periods/{k}/ebit`). Il messaggio confronta lo scudo applicato con lo scudo pieno, entrambi
 scritti con gli input forniti, per esempio "0.24 × 30 (EBIT) instead of 0.24 × 50 (interest)".
 L'avvertenza riguarda solo la forma ad aliquota con `zero` e le voci finanziarie: con `credit`
 lo scudo pieno si applica per definizione, e la forma a importi applica $\tau \times INT_t$ in
-ogni periodo.
+ogni periodo. Questo metodo non riceve un tasso di attualizzazione, quindi emette sempre
+l'avvertenza; la soluzione è nel DCF che attualizza i flussi. Il DCF dell'equity
+[`dcf.fcfe`](dcf-fcfe.md) con il costo del capitale proprio fornito per periodo
+(`cost_of_equity_per_period`), ciascun tasso coerente con lo scudo applicato nel suo periodo,
+non emette `FM-W020`: una convenzione per periodo riporta lo scudo applicato e lo scudo pieno e
+considera il tasso di quel periodo coerente con lo scudo applicato, così la deduzione resta
+visibile.
 
 ## Esempio
 

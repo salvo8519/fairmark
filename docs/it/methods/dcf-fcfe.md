@@ -1,6 +1,6 @@
 ---
 source: methods/dcf-fcfe.md
-source_hash: 71267f6a4610
+source_hash: ee2cdb5a1bad
 ---
 # DCF, flussi di cassa disponibili per gli azionisti (`dcf.fcfe`)
 
@@ -129,10 +129,19 @@ entrambi scritti con gli input forniti, per esempio "0.24 × 60 (EBIT) instead o
 aliquota con `zero`: con `credit` lo scudo pieno si applica per definizione, e la forma a
 importi applica `interest_tax_rate` all'intero importo degli oneri finanziari in ogni periodo.
 
-Fairmark non rettifica il costo del capitale proprio. Si rifletta lo scudo limitato nei periodi
-indicati, per esempio con `cost_of_equity_per_period` costruito da un beta con relevering
-all'aliquota effettiva sugli oneri finanziari di quei periodi, oppure si motivi l'ipotesi di
-scudo pieno; si usi `credit` quando il risparmio d'imposta di una perdita è disponibile.
+Fairmark non rettifica il costo del capitale proprio. L'avvertenza si risolve fornendo il
+costo del capitale proprio per periodo, `cost_of_equity_per_period`, ciascun tasso coerente con
+lo scudo applicato nel suo periodo, per esempio da un beta con relevering all'aliquota effettiva
+sugli oneri finanziari di quel periodo. Con i tassi per periodo `FM-W020` non è emessa: il
+motore considera il tasso fornito per ciascuno di questi periodi coerente con lo scudo applicato
+in quel periodo, e lo riporta in una convenzione per periodo, con lo scudo applicato e lo scudo
+pieno scritti con gli input forniti, per esempio "free cash flow build-up (dcf.free_cash_flows
+v3): interest tax shield of period 2 limited to the taxable income (treatment zero): 0.24 × 60
+(EBIT) instead of 0.24 × 100 (interest); the rate of period 2 given in
+`cost_of_equity_per_period` is taken as consistent with the shield applied in that period". La
+deduzione resta visibile nell'explain; se i tassi ne tengano conto è un giudizio dell'analista,
+che il motore non verifica. Si usi `credit` quando il risparmio d'imposta di una perdita è
+disponibile.
 
 ## Tecniche del valore terminale con approccio equity side
 
@@ -361,7 +370,8 @@ discontinua, momento di attualizzazione del valore terminale con la convenzione 
 periodo, crescita perpetua inferiore all'inflazione, assenza del valore terminale, valore
 terminale fornito negativo), un equity value negativo è riportato come avvertenza, mai
 riportato a zero, e un periodo di voci il cui scudo fiscale sugli oneri finanziari è limitato
-con `zero` emette `FM-W020` (si veda "Coerenza con il tasso di attualizzazione").
+con `zero` emette `FM-W020`, salvo che il costo del capitale proprio sia fornito per periodo
+(si veda "Coerenza con il tasso di attualizzazione").
 
 ## Errori
 

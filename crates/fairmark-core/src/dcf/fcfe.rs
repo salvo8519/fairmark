@@ -859,8 +859,62 @@ mod tests {
             1,
             "{conventions:?}"
         );
-        // The flows are those of the build-up: FCFE 69.92, 30 − 7.2 + 10 − 12 − 3 − 42.8 + 5.
+        // FCFE of period 2: 30 − 7.2 + 10 − 12 − 3 − 42.8 + 5 = −20.
         assert_eq!(d(&o, "/periods/1/flow"), "-20".parse().unwrap());
+        // Decision 26 (2026-12-23): the message names the way to resolve it.
+        for (_, message) in &found {
+            assert!(
+                message.ends_with(
+                    "; to resolve it, give the discount rates per period \
+                     (`cost_of_equity_per_period` in `dcf.fcfe`) reflecting the shield applied"
+                ),
+                "{message}"
+            );
+        }
+    }
+
+    /// R36 (Decision 26, 2026-12-23; AC25): with `cost_of_equity_per_period` no `FM-W020` is
+    /// raised; one convention per period where the limit binds states the shield applied and
+    /// the full shield and takes the rate of that period as consistent with it. Same flows and
+    /// value as with the single rate 0.11.
+    #[test]
+    fn cost_of_equity_per_period_replaces_the_limited_shield_warning_by_a_convention() {
+        let single = out(&two_stages_limited());
+        let v = with(two_stages_limited(), |m| {
+            m.remove("cost_of_equity");
+            m.insert(
+                "cost_of_equity_per_period".into(),
+                json!(["0.11", "0.11", "0.11", "0.11", "0.11"]),
+            );
+            m.insert("terminal_cost_of_equity".into(), json!("0.11"));
+        });
+        let o = out(&v);
+        assert!(limited_shields(&o).is_empty(), "{o}");
+        assert_eq!(limited_shields(&single).len(), 2);
+        assert_eq!(d(&o, "/equity_value"), d(&single, "/equity_value"));
+        let conventions: Vec<String> =
+            serde_json::from_value(o["explain"]["conventions"].clone()).unwrap();
+        let consistent: Vec<&String> = conventions
+            .iter()
+            .filter(|c| c.contains("taken as consistent"))
+            .collect();
+        assert_eq!(
+            consistent,
+            [
+                "free cash flow build-up (dcf.free_cash_flows v3): interest tax shield of period \
+                 2 limited to the taxable income (treatment zero): 0.24 × 30 (EBIT) instead of \
+                 0.24 × 50 (interest); the rate of period 2 given in `cost_of_equity_per_period` \
+                 is taken as consistent with the shield applied in that period",
+                "free cash flow build-up (dcf.free_cash_flows v3): no interest tax shield in \
+                 period 4 (treatment zero, EBIT (-20) negative) instead of 0.24 × 8 (interest); \
+                 the rate of period 4 given in `cost_of_equity_per_period` is taken as \
+                 consistent with the shield applied in that period",
+            ]
+        );
+        assert!(
+            !conventions.iter().any(|c| c.contains("FM-W020")),
+            "{conventions:?}"
+        );
     }
 
     /// AC19: `dcf.fcfe` under `credit` with the same lines raises no `FM-W020`.
