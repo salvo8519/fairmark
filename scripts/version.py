@@ -13,6 +13,7 @@ Rust crates inherit it, the Python package derives it at build time (maturin con
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import os
 import re
 import subprocess
@@ -21,14 +22,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CARGO = ROOT / "Cargo.toml"
-# A release version: numbers without leading zeros and of at most 9 digits (so that every
-# command built from one is valid for cargo and pip), and a pre-release alpha, beta or rc with
-# an optional number; `fairmark verify` reads the same grammar (crates/fairmark-cli/src/verify.rs,
-# pinned by crates/fairmark-cli/tests/fixtures/release_versions.json).
-_NUMBER = r"(0|[1-9]\d{0,8})"
-SEMVER = re.compile(
-    rf"^{_NUMBER}\.{_NUMBER}\.{_NUMBER}(?:-((?:alpha|beta|rc)(?:\.(?:0|[1-9]\d{{0,8}}))?))?\Z"
+# The one grammar of release versions, `SEMVER` of `scripts/_common.py`, loaded by its path: this
+# script runs under `python -I`, which keeps the scripts directory out of `sys.path`.
+_common_spec = importlib.util.spec_from_file_location(
+    "_fairmark_scripts_common", Path(__file__).resolve().with_name("_common.py")
 )
+assert _common_spec is not None and _common_spec.loader is not None
+_common = importlib.util.module_from_spec(_common_spec)
+_common_spec.loader.exec_module(_common)
+SEMVER = _common.SEMVER
 
 
 def current() -> str:

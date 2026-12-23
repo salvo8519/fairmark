@@ -65,6 +65,9 @@ def test_release_versions_match_the_grammar_of_the_cli() -> None:
     for bad in cases["invalid"]:
         with pytest.raises(SystemExit):
             version_script.pep440(bad)
+        assert not release.SEMVER.match(bad), bad
+    for semver, _ in cases["valid"]:
+        assert release.SEMVER.match(semver), semver
 
 
 def test_valid_versions_still_pass() -> None:
@@ -118,10 +121,15 @@ def test_a_schema_version_dated_after_the_release_blocks_it(tmp_path: Path) -> N
 
 
 def test_one_pattern_of_release_versions() -> None:
-    """release.py and schema_snapshots.py share the pattern of `_common.py`."""
+    """release.py, schema_snapshots.py and version.py share the grammar of `_common.py`, and
+    the stricter check of a tagged release on top of it (review of #532)."""
     snap = release.load_script("schema_snapshots")
-    assert release.SEMVER is snap.SEMVER
+    assert release.is_release is snap.is_release
+    assert version_script.SEMVER.pattern == release.SEMVER.pattern
     assert not release.SEMVER.match("1.2.0-dev.1")
+    # A tag or a stamp writes the number of its pre-release; the grammar alone does not need it.
+    assert release.SEMVER.match("1.0.0-rc") and not release.is_release("1.0.0-rc")
+    assert release.is_release("1.0.0-rc.1") and release.is_release("1.0.0")
 
 
 # ADR 0021 D6: the release reads the mutation results that already exist. The GitHub API is
