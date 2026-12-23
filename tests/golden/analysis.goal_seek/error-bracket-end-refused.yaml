@@ -1,0 +1,31 @@
+method: analysis.goal_seek
+description: 'SPEC-0008 AC22 (R14, R24): the evaluated method refuses the low end of the bracket; the error
+  points at /bracket/0, the field that supplied the rate refused, never at /base_input/rate, whose value
+  in the request is valid'
+source: 'Written from SPEC-0008 R24 (goal seek, the variable at low: pair (variable_pointer, /bracket/0))
+  and the input schema, not from the engine output. Code and reason from a direct run of tvm.npv with
+  rate -2 and the same cash flows: FM-E003, reason range, at /rate (a rate must be greater than -1).'
+input:
+  method: tvm.npv
+  base_input:
+    rate: '0.1'
+    cash_flows:
+    - '-100'
+    - '60'
+    - '60'
+  variable_pointer: /rate
+  output_pointer: /npv
+  target: '0'
+  bracket:
+  - '-2'
+  - '0.5'
+expect_error: FM-E003
+expect_error_report:
+  /pointer: /bracket/0
+  /reason: range
+expect_counts:
+  errors: '1'
+expect_errors:
+  FM-E003 /bracket/0:
+    /reason: range
+    /pointers#count: '0'

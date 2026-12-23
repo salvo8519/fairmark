@@ -159,6 +159,13 @@ def implied_discount_rate() -> D:
     return bisect(lambda r: enterprise_value(r, flows, D("0.02")) - D(1300), D("0.05"), D("0.5"))
 
 
+def implied_perpetual_growth() -> D:
+    """Perpetual growth giving EV 1500 (FCF 100, 110; rate 9%): the case of SPEC-0008 AC30."""
+    flows = [D(100), D(110)]
+    return bisect(lambda g: enterprise_value(D("0.09"), flows, g) - D(1500), D("0"), D("0.05"))
+
+
 if __name__ == "__main__":
     print("IRR of -1000, 300, 400, 500:", irr_via_npv())
     print("Discount rate giving EV 1300 (FCF 100, 110, 120; g 2%):", implied_discount_rate())
+    print("Perpetual growth giving EV 1500 (FCF 100, 110; rate 9%):", implied_perpetual_growth())

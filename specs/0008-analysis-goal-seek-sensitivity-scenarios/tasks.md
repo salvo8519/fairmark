@@ -62,7 +62,7 @@ A1 to A3 fail by design until A6 to A9; ticked when their own done condition hol
 `just lint` and `just check-generated` pass (maintainer decision of 2026-12-16).
 
 ### Tests (write first, they must fail)
-- [ ] A1 [P] Golden cases `analysis.goal_seek/error-bracket-end-refused.yaml`,
+- [x] A1 [P] Golden cases `analysis.goal_seek/error-bracket-end-refused.yaml`,
   `analysis.tornado/error-variable-high-refused.yaml`,
   `analysis.sensitivity/cell-error-pointers.yaml`,
   `analysis.scenarios/scenario-error-pointers.yaml`,
