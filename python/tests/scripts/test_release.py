@@ -52,6 +52,21 @@ def test_trailing_newline_is_refused(bad: str) -> None:
     assert not release.SEMVER.match(bad)
 
 
+def test_release_versions_match_the_grammar_of_the_cli() -> None:
+    """The cases that pin the version grammar of `fairmark verify` (SPEC-0008 R31) are those of
+    this script: one grammar for the release and its Python spelling."""
+    cases = json.loads(
+        (ROOT / "crates/fairmark-cli/tests/fixtures/release_versions.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    for semver, python in cases["valid"]:
+        assert version_script.pep440(semver) == python
+    for bad in cases["invalid"]:
+        with pytest.raises(SystemExit):
+            version_script.pep440(bad)
+
+
 def test_valid_versions_still_pass() -> None:
     assert release.key("1.2.3") == (1, 2, 3, 1, "")
     assert version_script.pep440("0.1.0-alpha.1") == "0.1.0a1"
