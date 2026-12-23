@@ -20,7 +20,7 @@
       "file": "analysis.scenarios/v3.json",
       "introduced_in": "0.1.0-alpha.2",
       "output_file": "analysis.scenarios/v3.output.json",
-      "output_sha256": "1567da702de3d934a2af786a1090e4fa751eedc1bcb65bf970f04db2f88d2a4e",
+      "output_sha256": "277b15b7f62a9b80303e239d9a856579f7099beeeddeb968aff77975e9d27ebd",
       "sha256": "89434d7ab410697a49fd673c88eaf2bf3331f7e65b531c6840c82199fa1d583c"
     }
   }

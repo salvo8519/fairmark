@@ -85,7 +85,7 @@ A1 to A3 fail by design until A6 to A9; ticked when their own done condition hol
 - [x] A8 `Warning::nested`, `NotComputed::nested`, `Check::nested` take the locating function;
   goal seek solved warnings at `/bracket`; clause on warnings and on the FM-W001 fix of #516
   [R28]
-- [ ] A9 `analysis.goal_seek` and `analysis.tornado` version 4; `uv run just generate`
+- [x] A9 `analysis.goal_seek` and `analysis.tornado` version 4; `uv run just generate`
   (snapshots, histories, tool examples); `schema_snapshots.py` classifies the sensitivity and
   scenarios output change as additive [R29; AC32]
 

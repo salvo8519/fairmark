@@ -42,6 +42,8 @@ pub struct GoalSeekInput {
     /// Input of that method, complete, including the variable at any starting value.
     pub base_input: BaseInput,
     /// RFC 6901 JSON Pointer to the decimal input to solve for, for example `/discount_rate`.
+    /// An error or a warning of the method at this input names the bracket field that gave the
+    /// value evaluated: `/bracket/0` or `/bracket/1` at an end, `/bracket` at a point inside.
     #[serde(rename = "variable_pointer")]
     pub variable: String,
     /// RFC 6901 JSON Pointer to the decimal output of the method, in its `value`, for example
@@ -52,6 +54,8 @@ pub struct GoalSeekInput {
     pub target: Decimal,
     /// `[low, high]`, low < high: the variable is searched in this interval, and the output
     /// minus the target must change sign between its ends (or meet the tolerance at one end).
+    /// An error or a warning of the method at the variable points here: at `/bracket/0` or
+    /// `/bracket/1` when the value evaluated is that end, at `/bracket` otherwise.
     pub bracket: [Decimal; 2],
     /// Absolute tolerance on the output, in the output's units, greater than 0. Default:
     /// 0.000000001.
@@ -333,7 +337,7 @@ impl Method for GoalSeek {
     const DESCRIPTION: &'static str =
         "Value of one decimal input of any method at which one of its outputs equals a target, \
         found with Brent's method in an explicit bracket; every evaluation is reported.";
-    const VERSION: &'static str = "3";
+    const VERSION: &'static str = "4";
     type Input = GoalSeekInput;
     type Output = GoalSeekOutput;
 

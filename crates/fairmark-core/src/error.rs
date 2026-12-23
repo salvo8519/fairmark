@@ -1762,8 +1762,10 @@ pub struct ErrorEntry {
     /// What is wrong and, where known, how to fix it.
     pub message: String,
     /// JSON pointer (RFC 6901) of the field to correct, always from the root of the input the
-    /// client sent: an error of the method evaluated by an analysis is under `/base_input`,
-    /// while its message keeps the pointer within `base_input`. `null` only for a text that is
+    /// client sent: an error of the method evaluated by an analysis is at the field of the
+    /// analysis that gave the value refused (a bracket end, an axis value, an override, a low or
+    /// high value), otherwise under `/base_input`, while its message keeps the pointer within
+    /// `base_input` after a clause that names that input. `null` only for a text that is
     /// not JSON (`reason` `syntax`) and for an error raised during the computation that no
     /// single field causes (and for `FM-E027`, which names its inputs in `missing_any_of`).
     pub pointer: Option<String>,

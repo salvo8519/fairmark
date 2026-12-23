@@ -23,9 +23,11 @@ pub struct TornadoVariable {
     /// `/discount_rate`. Variables do not repeat.
     #[serde(rename = "variable_pointer")]
     pub variable: String,
-    /// Low value of the input, in its units; lower than `high`.
+    /// Low value of the input, in its units; lower than `high`. An error of the method at the
+    /// input set to this value points here (`/variables/k/low`).
     pub low: Decimal,
-    /// High value of the input, in its units.
+    /// High value of the input, in its units. An error of the method at the input set to this
+    /// value points here (`/variables/k/high`).
     pub high: Decimal,
 }
 
@@ -251,7 +253,7 @@ impl Method for Tornado {
     const DESCRIPTION: &'static str =
         "Which inputs move one output of any method the most: each input varied alone between \
         explicit low and high values, ranked by the absolute swing of the output.";
-    const VERSION: &'static str = "3";
+    const VERSION: &'static str = "4";
     type Input = TornadoInput;
     type Output = TornadoOutput;
 

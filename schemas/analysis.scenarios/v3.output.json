@@ -31,13 +31,111 @@
         "message": {
           "description": "What is wrong and, where known, how to fix it.",
           "type": "string"
+        },
+        "pointer": {
+          "description": "JSON pointer (RFC 6901) of the field to correct, from the root of the analysis input:\nthe axis value or the override that gave the value refused, otherwise a field under\n`/base_input` (SPEC-0008 R24). `null` when the error names no field, for example deltas\nbeyond the decimal range.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pointers": {
+          "description": "JSON pointers of every field of a relation, located as `pointer` (for a growth not\nbelow the rate: the growth, then the rate); empty when the error concerns one field.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FairmarkErrorReason"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The sub-kind of the error, which tells apart the conditions that share a code; `null`\nwhen the code has one meaning only."
         }
       },
       "required": [
         "code",
-        "message"
+        "message",
+        "pointer",
+        "pointers",
+        "reason"
       ],
       "type": "object"
+    },
+    "FairmarkErrorReason": {
+      "description": "The sub-kind of an error (ADR 0014 G5): it tells apart the conditions that share a code,\nabove all `FM-E001`, without new codes. Values are added, never renamed or removed; a\nclient accepts a value it does not know.",
+      "oneOf": [
+        {
+          "const": "syntax",
+          "description": "The text is not JSON (a syntax error, a truncated input, trailing characters): there\nis no field to name, and the message keeps the line and column.",
+          "type": "string"
+        },
+        {
+          "const": "missing",
+          "description": "A required field, or one required by the other fields given, is absent.",
+          "type": "string"
+        },
+        {
+          "const": "unknown_field",
+          "description": "A field the input does not define.",
+          "type": "string"
+        },
+        {
+          "const": "duplicate",
+          "description": "A field given twice in the same object.",
+          "type": "string"
+        },
+        {
+          "const": "type",
+          "description": "A value of the wrong type: a text where a number is expected, an object where a list\nis expected, a date that is not a calendar date.",
+          "type": "string"
+        },
+        {
+          "const": "enum",
+          "description": "A value outside a closed list of values; `expected` lists them.",
+          "type": "string"
+        },
+        {
+          "const": "conflict",
+          "description": "Fields that exclude each other are given together, or contradict each other.",
+          "type": "string"
+        },
+        {
+          "const": "requires",
+          "description": "A field is given without the field it needs, or is not used by the choice made.",
+          "type": "string"
+        },
+        {
+          "const": "sign",
+          "description": "An amount with the wrong sign for its field.",
+          "type": "string"
+        },
+        {
+          "const": "blank",
+          "description": "A text that must say something is empty or blank.",
+          "type": "string"
+        },
+        {
+          "const": "range",
+          "description": "A number outside the domain of its field.",
+          "type": "string"
+        },
+        {
+          "const": "length",
+          "description": "A list with the wrong number of entries: empty, too long, or not one entry per period\nor year.",
+          "type": "string"
+        },
+        {
+          "const": "reconcile",
+          "description": "Two sides of a relation that must agree differ: a total and its parts (`FM-E026`).",
+          "type": "string"
+        }
+      ]
     },
     "InnerMethod": {
       "description": "The method an analysis evaluated, at the version actually run.",
@@ -114,7 +212,7 @@
           "properties": {
             "error": {
               "$ref": "#/$defs/ErrorReport",
-              "description": "Code and message of the inner method's error."
+              "description": "Code, message, pointers and reason of the inner method's error, its pointers from\nthe root of the analysis input (SPEC-0008 R24, R27)."
             }
           },
           "required": [

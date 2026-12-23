@@ -427,6 +427,25 @@ pub fn output_schema(id: &str) -> Result<Value> {
 /// the root by `x-fairmark-error` (an RFC 6901 fragment of this schema). A client validates an
 /// error against `<this schema>#/$defs/FairmarkErrorResponse`. The root states the envelope
 /// version, `x-fairmark-envelope-version` (SPEC-0012), snapshotted as `schemas/envelope/v<N>.json`.
+/// The definitions of the error report added to those of a result schema. A name the result
+/// already defines is shared only when both define the same schema (the reason of an error
+/// recorded in a cell of an analysis is the reason of the error report, SPEC-0008 R27); two
+/// different schemas under one name are a defect.
+fn merge_definitions(
+    defs: &mut serde_json::Map<String, Value>,
+    extra: &serde_json::Map<String, Value>,
+) -> Result<()> {
+    for (name, def) in extra {
+        if defs
+            .insert(name.clone(), def.clone())
+            .is_some_and(|old| old != *def)
+        {
+            return Err(FairmarkError::Internal("error report schema name collides"));
+        }
+    }
+    Ok(())
+}
+
 pub fn result_schema(id: &str) -> Result<Value> {
     let mut result =
         result_schema_of(id).ok_or_else(|| FairmarkError::UnknownMethod(id.to_owned()))?;
@@ -448,10 +467,8 @@ pub fn result_schema(id: &str) -> Result<Value> {
         .ok_or(FairmarkError::Internal(
             "result schema $defs is not an object",
         ))?;
-    for (name, def) in error_defs.as_object().into_iter().flatten() {
-        if defs.insert(name.clone(), def.clone()).is_some() {
-            return Err(FairmarkError::Internal("error report schema name collides"));
-        }
+    if let Some(error_defs) = error_defs.as_object() {
+        merge_definitions(defs, error_defs)?;
     }
     if defs.insert(ERROR_RESPONSE.to_owned(), error).is_some() {
         return Err(FairmarkError::Internal("error report schema name collides"));
@@ -848,6 +865,30 @@ mod tests {
     use super::*;
     use crate::reading::UNIT_ANNOTATION;
     use crate::test_profile::{count, pick, sample};
+
+    /// SPEC-0008 R27: a definition shared by a result and the error report is kept once when
+    /// both define the same schema; two schemas under one name are refused.
+    #[test]
+    fn result_and_error_definitions_merge_only_when_equal() {
+        let map = |v: Value| v.as_object().unwrap().clone();
+        let mut defs = map(serde_json::json!({"A": {"type": "string"}}));
+        merge_definitions(
+            &mut defs,
+            &map(serde_json::json!({"A": {"type": "string"}, "B": {"type": "integer"}})),
+        )
+        .unwrap();
+        assert_eq!(
+            Value::Object(defs.clone()),
+            serde_json::json!({"A": {"type": "string"}, "B": {"type": "integer"}})
+        );
+        let clash = merge_definitions(&mut defs, &map(serde_json::json!({"A": {"type": "null"}})));
+        assert_eq!(clash.unwrap_err().code(), "FM-E012");
+        let schema = result_schema("analysis.sensitivity").unwrap();
+        assert_eq!(
+            schema["$defs"]["FairmarkErrorReason"],
+            error_schema()["$defs"]["FairmarkErrorReason"]
+        );
+    }
 
     /// ADR 0009: ids are unique `<theme>.<name>`, versions are integers, and every method type
     /// is defined in the module of its theme (`fairmark_core::<theme>::<Type>`).
@@ -3993,6 +4034,10 @@ mod tests {
             ("loans.amortisation_schedule", "4"),
             // SPEC-0009, decision of 2026-12-22: the rounded instalment from its exact quotient.
             ("loans.instalment", "4"),
+            // SPEC-0008 Amendment A (issue #200): the pointers of an error of the evaluated
+            // method at a value the analysis wrote.
+            ("analysis.goal_seek", "4"),
+            ("analysis.tornado", "4"),
         ];
         assert_eq!(moved.len(), 20);
         let mut failures = Vec::new();

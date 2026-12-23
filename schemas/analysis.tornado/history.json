@@ -1,5 +1,5 @@
 {
-  "current": "3",
+  "current": "4",
   "format": 1,
   "versions": {
     "1": {
@@ -22,6 +22,13 @@
       "output_file": "analysis.tornado/v3.output.json",
       "output_sha256": "7c005b98c8572b8d059218c00e26499445586232bdf4c617339364b51e911255",
       "sha256": "7d76395f8ce8781f182922c66dc22230257162e57dd41ad4e6d031f206df84fd"
+    },
+    "4": {
+      "file": "analysis.tornado/v4.json",
+      "introduced_in": "unreleased",
+      "output_file": "analysis.tornado/v4.output.json",
+      "output_sha256": "50dddbc7c4e2777b43435398ba2e7ab71b281f2107684f49626b00a0ff6473ad",
+      "sha256": "58943edc643f28f8eed959332c4936ab51365f20ffa94d6bbeba3462e92a0d7f"
     }
   }
 }
