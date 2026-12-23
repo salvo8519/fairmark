@@ -1,6 +1,6 @@
 ---
 source: methods/dcf-fcfe.md
-source_hash: cfc9c0d8b2d5
+source_hash: ee2cdb5a1bad
 ---
 # DCF, flussi di cassa disponibili per gli azionisti (`dcf.fcfe`)
 
@@ -110,6 +110,38 @@ periodo. Con `cash_flow_terms` real, gli oneri finanziari devono essere in termi
 parte degli interessi nominali che compensa l'inflazione è, in termini reali, un rimborso di
 capitale e va nel net borrowing. È una nota di documentazione: il motore non la verifica. Ogni passo della costruzione è nell'explain, con il prefisso "Build-up:", e la tabella
 dei periodi indica che il flusso è stato costruito dalle voci.
+
+## Coerenza con il tasso di attualizzazione
+
+Il costo del capitale proprio presuppone di solito uno scudo fiscale pieno sugli oneri
+finanziari in ogni periodo. Un beta con relevering secondo la formula di Hamada,
+$\beta_L = \beta_U [1 + (1 - t) D/E]$, applica l'aliquota t all'intero importo degli oneri
+finanziari ogni anno, come un costo del debito dopo le imposte $K_d \times (1 - t)$ in un WACC.
+Con `zero`, un periodo con EBIT inferiore agli oneri finanziari, o negativo, ottiene uno scudo
+minore, o nessuno: in quel periodo il FCFE e il costo del capitale proprio si basano su due
+benefici fiscali del debito diversi, e il valore del periodo risulta sovrastimato.
+
+Ciascuno di questi periodi emette l'avvertenza `FM-W020` in `diagnostics.warnings`, una per
+periodo, sull'EBIT della voce dello stage (`/stages/{i}/lines/{k}/ebit`), con il periodo
+numerato sull'orizzonte esplicito. Il messaggio confronta lo scudo applicato con lo scudo pieno,
+entrambi scritti con gli input forniti, per esempio "0.24 × 60 (EBIT) instead of 0.24 × 100
+(interest)", e la sua eco è in `explain.conventions`. L'avvertenza riguarda solo la forma ad
+aliquota con `zero`: con `credit` lo scudo pieno si applica per definizione, e la forma a
+importi applica `interest_tax_rate` all'intero importo degli oneri finanziari in ogni periodo.
+
+Fairmark non rettifica il costo del capitale proprio. L'avvertenza si risolve fornendo il
+costo del capitale proprio per periodo, `cost_of_equity_per_period`, ciascun tasso coerente con
+lo scudo applicato nel suo periodo, per esempio da un beta con relevering all'aliquota effettiva
+sugli oneri finanziari di quel periodo. Con i tassi per periodo `FM-W020` non è emessa: il
+motore considera il tasso fornito per ciascuno di questi periodi coerente con lo scudo applicato
+in quel periodo, e lo riporta in una convenzione per periodo, con lo scudo applicato e lo scudo
+pieno scritti con gli input forniti, per esempio "free cash flow build-up (dcf.free_cash_flows
+v3): interest tax shield of period 2 limited to the taxable income (treatment zero): 0.24 × 60
+(EBIT) instead of 0.24 × 100 (interest); the rate of period 2 given in
+`cost_of_equity_per_period` is taken as consistent with the shield applied in that period". La
+deduzione resta visibile nell'explain; se i tassi ne tengano conto è un giudizio dell'analista,
+che il motore non verifica. Si usi `credit` quando il risparmio d'imposta di una perdita è
+disponibile.
 
 ## Tecniche del valore terminale con approccio equity side
 
@@ -336,8 +368,10 @@ cifra.
 Le avvertenze di `dcf.fcff` si applicano invariate (crescita su un flusso negativo, crescita
 discontinua, momento di attualizzazione del valore terminale con la convenzione di metà
 periodo, crescita perpetua inferiore all'inflazione, assenza del valore terminale, valore
-terminale fornito negativo), e un equity value negativo è riportato come avvertenza, mai
-riportato a zero.
+terminale fornito negativo), un equity value negativo è riportato come avvertenza, mai
+riportato a zero, e un periodo di voci il cui scudo fiscale sugli oneri finanziari è limitato
+con `zero` emette `FM-W020`, salvo che il costo del capitale proprio sia fornito per periodo
+(si veda "Coerenza con il tasso di attualizzazione").
 
 ## Errori
 

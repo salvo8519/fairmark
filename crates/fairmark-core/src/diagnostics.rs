@@ -239,6 +239,10 @@ warning_codes! {
     /// and lengthens the time over which the rate is measured, which moves the XMIRR towards the
     /// finance rate (an earlier origin) or the reinvestment rate (a later horizon)
     ZeroNetFlowAtEndDate = "FM-W019",
+    /// Under the `zero` treatment the interest tax shield of a period is below t × interest
+    /// expense (EBIT below the interest, or negative), while a discount rate built with a full
+    /// shield (Kd × (1 − t), a beta relevered with (1 − t)) assumes it in every period
+    LimitedInterestTaxShield = "FM-W020",
 }
 
 impl WarningCode {

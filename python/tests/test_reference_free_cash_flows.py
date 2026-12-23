@@ -197,3 +197,25 @@ def test_given_lines_through_fcff_equal_the_built_up_flows() -> None:
     given = fm.dcf.fcff([fm.dcf.given(flows)], **common)
     assert built.value_of_operations == given.value_of_operations
     assert [p["flow"] for p in built.periods] == flows
+
+
+def _limited_shield_pointers(plan: dict[str, Any]) -> list[str]:
+    """The pointers of the FM-W020 warnings the engine raises for `plan`, in order."""
+    result = fm.run("dcf.free_cash_flows", plan)
+    return [w["pointer"] for w in result.warnings if w["code"] == "FM-W020"]
+
+
+def test_limited_shield_warnings_match_the_reference() -> None:
+    """SPEC-0001 R32, AC17, AC19: the engine warns at the EBIT of exactly the periods whose
+    shield the reference finds below t x interest, for the golden inputs and random plans."""
+    plans = list(ref.CASES.values())
+    plans += [random_plan(financing=True, rate_form=True) for _ in range(200)]
+    plans += [random_plan(financing=False, rate_form=True) for _ in range(20)]
+    plans += [random_plan(financing=True, rate_form=False) for _ in range(20)]
+    warned = 0
+    for plan in plans:
+        want = [f"/periods/{k}/ebit" for k in ref.limited_shield_periods(plan)]
+        assert _limited_shield_pointers(plan) == want, plan
+        warned += bool(want)
+    assert warned > 20, warned
+    assert ref.limited_shield_periods(ref.CASES["warning-shield-limited-zero"]) == [1, 2]
