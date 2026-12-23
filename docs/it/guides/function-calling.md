@@ -1,6 +1,6 @@
 ---
 source: guides/function-calling.md
-source_hash: e394955ab518
+source_hash: 3b8a7199a125
 ---
 # Function calling
 
@@ -41,11 +41,17 @@ un solo passaggio.
 
 Gli argomenti dati come testo JSON arrivano al motore senza modifiche: solo il motore legge il
 JSON, quindi un testo non ben formato, una chiave scritta due volte o argomenti che non sono un
-unico oggetto tornano con il report del motore stesso, lo stesso della CLI e del server MCP. Un
-valore Python che non è una mappa non viene trasformato in una: il motore lo rifiuta allo stesso
-modo. La suite di test verifica a ogni modifica che il core, l'SDK, il server MCP e `dispatch`
-diano lo stesso risultato o lo stesso report di errore per ogni caso di riferimento (golden
-case) e per un insieme seminato di input malformati, e la CLI per un campione seminato di essi.
+unico oggetto tornano con il report del motore stesso, lo stesso della CLI. Una mappa Python, o
+un oggetto con `keys()` e `[]` come `sqlite3.Row`, è letta come oggetto; ogni altro valore (una
+lista di coppie, `None`) non viene trasformato in un oggetto: il motore lo rifiuta allo stesso
+modo, e un valore senza forma JSON (`d.items()`, un `set`) è rifiutato con `FM-E001` `type` al
+suo pointer. Il server MCP riceve argomenti già letti dal lettore JSON della libreria MCP, che
+modifica alcuni input prima che Fairmark li veda (vedi [server MCP](mcp.md#che-cosa-riceve-il-client)).
+La suite di test verifica a ogni modifica che il core, l'SDK e `dispatch` diano lo stesso
+risultato o lo stesso report di errore per ogni caso di riferimento (golden case) e per un
+insieme di input malformati generati con seme fisso, il server MCP per ciascuno di essi che la
+libreria MCP legge senza modifiche (tutti i casi di riferimento compresi) e la CLI per un
+campione con seme fisso.
 
 ```python
 fm.tools.dispatch("fairmark_tvm_npv", '[["rate", "0.1"]]')["error"]["message"]

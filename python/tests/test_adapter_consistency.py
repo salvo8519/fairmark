@@ -9,9 +9,11 @@ The reference is the Rust core, ``fairmark_core::run_with``, reached through the
 ``{"error": <report>}`` with the report's text unchanged.
 
 "Byte-equivalent" means equal after :func:`wire`: the JSON document as a sequence of tokens,
-with the order of the keys, every string, every number literal as written (``"1.50"`` and
-``1.50`` and ``1.5`` all differ) and every literal. Whitespace between tokens is the only thing
-ignored, because the CLI prints indented JSON and the bridge compact JSON. What each adapter
+with the order of the keys, every string by its value, every number literal as written
+(``"1.50"`` and ``1.50`` and ``1.5`` all differ) and every literal. Two things are ignored:
+whitespace between tokens, because the CLI prints indented JSON and the bridge compact JSON,
+and the escape form of a character in a string (``\\u00e9`` or ``é``), because Python and Rust
+escape differently and a JSON reader gives the same string. What each adapter
 is compared on, and what is removed before the comparison:
 
 - Python SDK: ``run_json(method, text)``, ``run(method, text).to_json()`` and
@@ -34,8 +36,9 @@ is compared on, and what is removed before the comparison:
   number, no ``-0``, no repeated key and no ``NaN``. The SDK reads the JSON before Fairmark sees
   it: a fractional number becomes a binary float, which the engine reports as warning FM-W017
   by design (SPEC-0014 R33, its own test below); ``-0`` becomes ``0``, a repeated key keeps its
-  last value, ``NaN`` is accepted and ``1e400`` becomes infinity. These are limits of the
-  transport's JSON reader, not of the adapter. Every golden input is sent.
+  last value, ``NaN`` is accepted and ``1e400`` becomes infinity (sent as ``10**400``). These
+  are limits of the transport's JSON reader, not of the adapter (``docs/en/guides/mcp.md``).
+  Every golden input is sent.
 - CLI: ``fairmark run <method>`` with the text on stdin, as a process; stdout when the exit
   status is 0, stderr otherwise, and the status must be 0 exactly when the core accepted the
   input.
@@ -62,7 +65,6 @@ import importlib
 import inspect
 import json
 import random
-import subprocess
 from collections.abc import Callable, Iterator
 from decimal import Decimal
 from pathlib import Path
@@ -70,7 +72,7 @@ from typing import Any
 
 import anyio
 import pytest
-from channels import cli_binary
+from channels import cli_raw
 from golden_yaml import load_case
 
 import fairmark as fm
@@ -114,16 +116,17 @@ def _tokens(node: Any) -> Any:
 
 
 def wire(text: str) -> str:
-    """The JSON document of `text` as its tokens: keys in order, strings, number literals as
-    written and literals. Two documents are byte-equivalent when these are equal."""
+    """The JSON document of `text` as its tokens: keys in order, strings by their value (the
+    escape form of a character, `\\u00e9` or `é`, is not compared), number literals as written
+    and literals. Two documents are byte-equivalent when these are equal."""
     return json.dumps(
         _tokens(json.loads(text, parse_float=_Number, parse_int=_Number)), ensure_ascii=False
     )
 
 
 def to_text(value: Any) -> str:
-    """A JSON value as text; a `Decimal` as the number literal it holds."""
-    if isinstance(value, Decimal):
+    """A JSON value as text; a `Decimal` or a `_Number` as the number literal it holds."""
+    if isinstance(value, Decimal | _Number):
         return str(value)
     if isinstance(value, dict):
         return "{" + ",".join(f"{json.dumps(k)}:{to_text(v)}" for k, v in value.items()) + "}"
@@ -191,23 +194,25 @@ def mcp(method: str, text: str) -> tuple[bool, dict[str, str]]:
     async def call() -> Any:
         return await entry.handler(None, params)
 
-    sent = anyio.run(call).model_dump(mode="json", by_alias=True, exclude_none=True)
+    # The result as the SDK writes it on the stdio transport: dumped by its runner
+    # (`exclude_none`), put in a JSON-RPC response and written with `exclude_unset`; read back
+    # with its number literals.
+    from mcp import types
+
+    result = anyio.run(call).model_dump(by_alias=True, mode="json", exclude_none=True)
+    response = types.JSONRPCResponse(jsonrpc="2.0", id=1, result=result)
+    written = response.model_dump_json(by_alias=True, exclude_unset=True)
+    sent = json.loads(written, parse_float=_Number, parse_int=_Number)["result"]
     assert [c["type"] for c in sent["content"]] == ["text"]
     return bool(sent.get("isError", False)), {
-        "mcp structuredContent": json.dumps(sent["structuredContent"], ensure_ascii=False),
+        "mcp structuredContent": to_text(sent["structuredContent"]),
         "mcp content[0].text": sent["content"][0]["text"],
     }
 
 
 def cli(method: str, text: str) -> tuple[bool, str]:
     """`fairmark run <method>` with `text` on stdin: (exit status 0, stdout or stderr)."""
-    done = subprocess.run(
-        [str(cli_binary()), "run", method],
-        input=text,
-        capture_output=True,
-        encoding="utf-8",
-        check=False,
-    )
+    done = cli_raw("run", method, stdin=text)
     return done.returncode == 0, done.stdout if done.returncode == 0 else done.stderr
 
 
@@ -284,9 +289,7 @@ def _paths(node: Any, at: tuple[Any, ...] = ()) -> Iterator[tuple[tuple[Any, ...
 
 
 def _set(root: Any, at: tuple[Any, ...], value: Any) -> None:
-    for token in at[:-1]:
-        root = root[token]
-    root[at[-1]] = value
+    _paths_value(root, at[:-1])[at[-1]] = value
 
 
 def _wrong_type(value: Any) -> Any:
@@ -375,8 +378,8 @@ TEXTS = [
 
 @functools.cache
 def corpus() -> list[tuple[str, str, str]]:
-    """The error corpus: (id, method, input text), seeded."""
-    rng = random.Random(SEED)
+    """The error corpus: (id, method, input text), with one seed per method, so that adding a
+    method or a golden case of another method leaves the inputs of a method unchanged."""
     bases: dict[str, dict[str, Any]] = {}
     for _, method, text, is_error in golden():
         if not is_error and method not in bases:
@@ -384,6 +387,7 @@ def corpus() -> list[tuple[str, str, str]]:
     assert set(bases) == {m["id"] for m in fm.methods()}, "a method has no value case"
     out = []
     for method in sorted(bases):
+        rng = random.Random(f"{SEED}:{method}")
         for index, (kind, text) in enumerate(malformed(method, bases[method], rng)):
             out.append((f"{method}/{kind}-{index // 4}", method, text))
         field, value = next(iter(bases[method].items()))
@@ -515,10 +519,11 @@ def helper_cases() -> list[tuple[str, Callable[..., Any], str, str]]:
 
 
 def test_every_area_has_helpers_compared() -> None:
-    """Every area module has helpers compared on golden cases (457 cases when written)."""
+    """Every area module has helpers compared on golden cases, 457 cases or more."""
     covered = {f.__module__ for _, f, _, _ in helper_cases()}
     assert covered == {f"fairmark.{area}" for area in AREAS}
-    assert len(helper_cases()) >= 400, len(helper_cases())
+    # The count when written: a helper that stops sending its input unchanged fails here.
+    assert len(helper_cases()) >= 457, len(helper_cases())
 
 
 @pytest.mark.parametrize("index", range(len(helper_cases())), ids=[c[0] for c in helper_cases()])
@@ -583,7 +588,11 @@ def test_dispatch_gives_text_arguments_to_the_engine_unchanged() -> None:
     assert out == json.loads(core("loans.instalment", loan)[1])
 
 
-@pytest.mark.parametrize("inputs", [None, [("rate", "0.1"), ("cash_flows", [-100, 110])], 1])
+PAIRS = [("rate", "0.1"), ("cash_flows", [-100, 110])]
+NPV = dict(PAIRS)
+
+
+@pytest.mark.parametrize("inputs", [None, list(PAIRS), tuple(PAIRS), 1], ids=repr)
 def test_an_input_that_is_not_a_mapping_is_refused_by_the_engine(inputs: Any) -> None:
     """The SDK turned a list of pairs into an object (`dict(inputs)`) and ran it, and raised
     `TypeError` for `None`: an input that is not a mapping is now sent as it is, and the
@@ -594,3 +603,83 @@ def test_an_input_that_is_not_a_mapping_is_refused_by_the_engine(inputs: Any) ->
         fm.run_json("tvm.npv", inputs)
     assert {"error": caught.value.report} == reference
     assert tools.dispatch(tools.tool_name("tvm.npv"), inputs) == reference
+
+
+@pytest.mark.parametrize(
+    "make", [lambda: NPV.items(), lambda: zip(NPV, NPV.values(), strict=True), object]
+)
+def test_an_input_with_no_json_form_is_refused_with_fm_e001(make: Callable[[], Any]) -> None:
+    """Pairs in an iterable (`d.items()`, `zip(...)`) or any other object: refused with FM-E001
+    at the root, never `TypeError`, and `dispatch` returns the report."""
+    with pytest.raises(fm.FairmarkError) as caught:
+        fm.run_json("tvm.npv", make())
+    report = caught.value.report
+    assert (report["code"], report["pointer"], report["reason"]) == ("FM-E001", "", "type")
+    assert report["expected"] == ["an object with its fields by name"]
+    assert report["fix"] == "give the fields by name in an object"
+    assert tools.dispatch(tools.tool_name("tvm.npv"), make()) == {"error": report}
+
+
+def test_a_nested_value_with_no_json_form_is_refused_at_its_pointer() -> None:
+    with pytest.raises(fm.FairmarkError) as caught:
+        fm.run_json("tvm.npv", {"rate": "0.1", "cash_flows": [-100, {110}]})
+    assert (caught.value.pointer, caught.value.reason) == ("/cash_flows/1", "type")
+
+
+class _Row:
+    """An object of the mapping protocol, as `sqlite3.Row` or `pandas.Series`: `keys()` and
+    `[]`, not a `Mapping`."""
+
+    def keys(self) -> list[str]:
+        return list(NPV)
+
+    def __getitem__(self, key: str) -> Any:
+        return NPV[key]
+
+
+def test_an_object_of_the_mapping_protocol_runs_as_its_mapping() -> None:
+    """On main such an object ran through `dict()`; it still does: names are its keys."""
+    import sqlite3
+
+    reference = fm.run_json("tvm.npv", NPV)
+    row: Any = _Row()
+    assert fm.run_json("tvm.npv", row) == reference
+    assert tools.dispatch(tools.tool_name("tvm.npv"), row) == reference
+    with sqlite3.connect(":memory:") as db:
+        db.row_factory = sqlite3.Row
+        record = db.execute("select '0.1' as rate").fetchone()
+    assert dict(record) == {"rate": "0.1"}
+    with pytest.raises(fm.FairmarkError) as caught:
+        fm.run_json("tvm.npv", record)
+    assert caught.value.pointer == "/cash_flows"  # read as {"rate": "0.1"}: cash_flows missing
+
+
+@pytest.mark.parametrize("sign", [1, -1])
+def test_an_infinite_float_gets_the_engine_range_report(sign: int) -> None:
+    """An infinity is sent as the integer 10**400 (S1 of the review of #529): the report is the
+    engine's own for a number beyond the decimal range, at the pointer of the value."""
+    with pytest.raises(fm.FairmarkError) as caught:
+        fm.run_json("tvm.npv", {"rate": sign * float("inf"), "cash_flows": [-100, 110]})
+    text = json.dumps({"rate": sign * 10**400, "cash_flows": [-100, 110]})
+    assert {"error": caught.value.report} == json.loads(core("tvm.npv", text)[1])
+    assert caught.value.pointer == "/rate"
+
+
+def test_the_mcp_transport_limits_are_as_documented() -> None:
+    """The limits of the MCP SDK's JSON reader, as `docs/en/guides/mcp.md` states them: a
+    repeated key runs with its last value; NaN, Infinity and 1e400 are refused with FM-E001 at
+    the pointer; -0 is read as 0; a fractional number gives FM-W017."""
+    is_error, answers = mcp("tvm.npv", '{"rate": "0.9", "rate": "0.1", "cash_flows": [-100, 110]}')
+    assert not is_error
+    assert json.loads(answers["mcp content[0].text"]) == fm.run_json("tvm.npv", NPV)
+    for number in ("NaN", "Infinity", "-Infinity", "1e400"):
+        is_error, answers = mcp("tvm.npv", '{"rate": ' + number + ', "cash_flows": [1]}')
+        error = json.loads(answers["mcp content[0].text"])["error"]
+        assert is_error and (error["code"], error["pointer"]) == ("FM-E001", "/rate"), number
+    loan = '{"principal": "1000", "periodic_rate": "0.01", "timing": "ordinary", '
+    _, answers = mcp("loans.instalment", loan + '"number_of_instalments": -0}')
+    zero = json.loads(core("loans.instalment", loan + '"number_of_instalments": 0}')[1])
+    assert json.loads(answers["mcp content[0].text"]) == zero
+    _, answers = mcp("tvm.npv", '{"rate": 0.1, "cash_flows": [-100, 110]}')
+    warnings = json.loads(answers["mcp content[0].text"])["diagnostics"]["warnings"]
+    assert [(w["code"], w["pointer"]) for w in warnings] == [("FM-W017", "/rate")]

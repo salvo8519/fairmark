@@ -97,8 +97,8 @@ def _entry_defaults() -> dict[str, Any]:
 
 
 def _adapter_error(code: str, message: str, **details: Any) -> FairmarkError:
-    """An error the Python layer raises itself (an unknown tool, arguments that are not JSON,
-    a result that does not fit its schema), in the shape of every report of the engine.
+    """An error the Python layer raises itself (an unknown tool, a Python input that has no JSON
+    form, a result that does not fit its schema), in the shape of every report of the engine.
 
     ``details`` sets fields of the report by name, for example ``reason="enum"`` and
     ``expected=[...]``; every other field has its empty value. A name that is not a field of
@@ -515,16 +515,85 @@ def float_pointers(value: Any, at: str = "") -> list[str]:
 
 
 def _non_finite_as_text(value: Any) -> Any:
-    """``value`` with each NaN or infinite float written as its text (``"nan"``, ``"inf"``), so
-    that the engine refuses it at its pointer like any value outside the number grammar, instead
-    of a JSON text it cannot parse. Every other value is unchanged."""
+    """``value`` with each NaN or infinite float replaced, so that the engine refuses it at its
+    pointer instead of a JSON text it cannot parse. An infinity becomes the integer
+    ``10**400`` (``-10**400`` when negative), a JSON number beyond the decimal range: the engine
+    returns its own range report. NaN has no number to stand for it and becomes the text
+    ``"nan"``, refused like any value outside the number grammar. Every other value is
+    unchanged."""
     if isinstance(value, float) and not math.isfinite(value):
-        return repr(value)
+        if math.isnan(value):
+            return repr(value)
+        return _BEYOND_RANGE if value > 0 else -_BEYOND_RANGE
     if isinstance(value, Mapping):
         return {k: _non_finite_as_text(v) for k, v in value.items()}
     if isinstance(value, list | tuple):
         return [_non_finite_as_text(v) for v in value]
     return value
+
+
+_BEYOND_RANGE = 10**400
+"""The number an infinite float is sent as: beyond the decimal range at any scale."""
+
+_JSON_LEAVES = (str, int, float, Decimal, date, type(None))
+
+
+def _not_json_at(value: Any, at: str = "") -> str | None:
+    """The JSON pointer of the first value of an input that has no JSON form, or None."""
+    if isinstance(value, Mapping):
+        for k, v in value.items():
+            found = _not_json_at(v, f"{at}/{_token(k)}")
+            if found is not None:
+                return found
+        return None
+    if isinstance(value, list | tuple):
+        for i, v in enumerate(value):
+            found = _not_json_at(v, f"{at}/{i}")
+            if found is not None:
+                return found
+        return None
+    if isinstance(value, datetime) or not isinstance(value, _JSON_LEAVES):
+        return at
+    return None
+
+
+def _as_object(inputs: Any) -> Any:
+    """``inputs`` as the engine receives it. A mapping, or an object that follows the mapping
+    protocol (``keys()`` and ``[]``, for example ``sqlite3.Row`` or ``pandas.Series``), gives an
+    object with its names as keys. Any other value (a list of pairs, ``None``, a number) is sent
+    as it is and refused by the engine with its own report: it is never turned into an object
+    (issue #286)."""
+    if (
+        not isinstance(inputs, Mapping)
+        and hasattr(inputs, "keys")
+        and hasattr(inputs, "__getitem__")
+    ):
+        return dict(inputs)
+    return inputs
+
+
+def _not_json(inputs: Any, err: TypeError) -> FairmarkError:
+    """The report of an input with a value that has no JSON form: at the root (``d.items()``,
+    ``zip(...)``, any object), the input is not an object of named fields; deeper, the value at
+    its pointer has no JSON form (a ``set``, a ``datetime``)."""
+    pointer = _not_json_at(inputs)
+    if not pointer:
+        return _adapter_error(
+            "FM-E001",
+            f"invalid input: {type(inputs).__name__} is given where an object is expected",
+            pointer="",
+            reason="type",
+            expected=["an object with its fields by name"],
+            fix="give the fields by name in an object",
+        )
+    return _adapter_error(
+        "FM-E001",
+        f"invalid input at `{pointer}`: {err}",
+        pointer=pointer,
+        reason="type",
+        expected=["text, a number, true, false, null, a list or an object"],
+        fix="give the value as text, a number, a list or an object",
+    )
 
 
 def _run_text(
@@ -547,14 +616,16 @@ def _run_text(
     if isinstance(inputs, str):
         payload, found = inputs, []
     else:
+        inputs = _as_object(inputs)
         found = float_pointers(inputs)
         separator = _number_format(number_format or _STANDARD)["decimal_separator"]
-        # A value that is not a mapping (a list of pairs, None) is sent as it is, never turned
-        # into an object: the engine refuses it with its own report (issue #286).
-        payload = json.dumps(
-            _non_finite_as_text(inputs),
-            default=functools.partial(_encode, decimal_separator=separator),
-        )
+        try:
+            payload = json.dumps(
+                _non_finite_as_text(inputs),
+                default=functools.partial(_encode, decimal_separator=separator),
+            )
+        except TypeError as err:
+            raise _not_json(inputs, err) from None
     pointers = list(dict.fromkeys([*binary_floats, *found]))
     try:
         return _engine.run(method, payload, pointers, number_format)
@@ -571,6 +642,12 @@ def run_json(
     number_format: str | None = None,
 ) -> dict[str, Any]:
     """Run a method and return the raw JSON envelope as a dict (decimals as strings).
+
+    ``inputs``: JSON text, given to the engine unchanged, or a mapping (an object with
+    ``keys()`` and ``[]``, such as ``sqlite3.Row``, is read as one). Any other value, for example
+    a list of pairs or ``None``, is sent as it is and the engine refuses it with ``FM-E001``; a
+    value with no JSON form (``d.items()``, a ``set``) is refused with ``FM-E001`` at its
+    pointer, ``reason`` ``type``.
 
     ``binary_floats``: JSON pointers of further input values that reached the caller as
     binary floating-point numbers (for example a client library read a JSON number as a
@@ -599,6 +676,12 @@ def run(
     method: str, inputs: Mapping[str, Any] | str, *, number_format: str | None = None
 ) -> Result:
     """Run any engine method by id, e.g. ``run("dcf.fcff", {...})``.
+
+    ``inputs``: JSON text, given to the engine unchanged, or a mapping (an object with
+    ``keys()`` and ``[]``, such as ``sqlite3.Row``, is read as one). Any other value, for example
+    a list of pairs or ``None``, is sent as it is and the engine refuses it with ``FM-E001``; a
+    value with no JSON form (``d.items()``, a ``set``) is refused with ``FM-E001`` at its
+    pointer, ``reason`` ``type``.
 
     ``value`` is decoded by the method's output schema (:func:`output_schema`): every decimal
     is a ``Decimal``, every text (labels, ids, pointers, conventions) stays ``str``, integers

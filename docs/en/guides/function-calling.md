@@ -35,11 +35,16 @@ input error found in `errors`, so the model corrects them all in one round.
 
 Arguments given as JSON text go to the engine unchanged: the engine alone reads the JSON, so
 text that is not well formed, a key written twice or arguments that are not one object come
-back with the engine's own report, the same as from the CLI and the MCP server. A Python value
-that is not a mapping is not turned into one: the engine refuses it in the same way. The test
-suite checks on every change that the core, the SDK, the MCP server and `dispatch` give the same
-result or error report for every golden case and a seeded set of malformed inputs, and the CLI
-for a seeded sample of them.
+back with the engine's own report, the same as from the CLI. A Python mapping, or an object
+with `keys()` and `[]` such as `sqlite3.Row`, is read as an object; any other value (a list of
+pairs, `None`) is not turned into one: the engine refuses it in the same way, and a value with
+no JSON form (`d.items()`, a `set`) is refused with `FM-E001` `type` at its pointer. The MCP
+server receives arguments already read by the JSON reader of the MCP library, which changes
+some inputs before Fairmark sees them (see [MCP server](mcp.md#what-the-client-gets)). The test
+suite checks on every change that the core, the SDK and `dispatch` give the same result or
+error report for every golden case and a seeded set of malformed inputs, the MCP server for
+every one of them that the MCP library reads unchanged (every golden case included), and the
+CLI for a seeded sample.
 
 ```python
 fm.tools.dispatch("fairmark_tvm_npv", '[["rate", "0.1"]]')["error"]["message"]

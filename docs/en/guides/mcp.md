@@ -117,3 +117,10 @@ financial values.
   `diagnostics.warnings`, at that pointer, echoed in the conventions as
   ``warning FM-W017: `/rate` arrived as a binary floating-point number (…)``; the server never
   changes the result. The SDK, function calling and LangChain report floats in the same way.
+- Arguments read by the JSON reader of the MCP library, not by the engine: the server receives
+  them already parsed, so a few inputs reach Fairmark changed. A key written twice runs with
+  its last value, without an error. `NaN`, `Infinity` and `1e400` are refused with `FM-E001`
+  at the pointer of the argument; the CLI refuses `NaN` and `Infinity` as text that is not JSON,
+  with no pointer, and its report for `1e400` in a whole-number field quotes the number as
+  written. `-0` is read as `0`. A fractional number is a binary float and gives `FM-W017`, as
+  above. Every other input gives the same result or error report as the CLI and the SDK.
