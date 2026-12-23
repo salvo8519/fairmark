@@ -255,21 +255,26 @@ jobs:
           status=0
           # SIGINT lets cargo-mutants stop cleanly; outcomes.json holds every mutant tested.
           # The results go to out/shard-<index>/mutants.out: the summary finds each shard by
-          # that directory, however the artifacts are laid out when downloaded.
+          # that directory, however the artifacts are laid out when downloaded. The elapsed
+          # milliseconds let the coverage step report what happened (issue #544).
+          start=$(date +%s%3N)
           timeout --signal=INT --kill-after=2m "${RUN_MINUTES}m" \
             cargo mutants --package fairmark-core --no-shuffle --sharding round-robin \
             "${select[@]}" --shard "$SHARD" --output "out/shard-$INDEX" || status=$?
           echo "status=$status" >> "$GITHUB_OUTPUT"
+          echo "elapsed_ms=$(( $(date +%s%3N) - start ))" >> "$GITHUB_OUTPUT"
       - name: Every mutant of the shard tested (mutation coverage)
         if: always() && steps.run.outcome == 'success'
         env:
           INDEX: ${{ matrix.index }}
           STATUS: ${{ steps.run.outputs.status }}
+          ELAPSED_MS: ${{ steps.run.outputs.elapsed_ms }}
           RUN_MINUTES: ${{ needs.plan.outputs.run-minutes }}
         run: |
           set -o pipefail
           python3 scripts/mutants.py coverage "plan/shard-$INDEX.txt" "out/shard-$INDEX/mutants.out" \
             --exit-status "$STATUS" --run-minutes "$RUN_MINUTES" --title "shard $INDEX" \
+            --elapsed-ms "$ELAPSED_MS" \
             | tee -a "$GITHUB_STEP_SUMMARY"
       - name: cargo-mutants exited normally
         if: always() && steps.run.outcome == 'success'
@@ -277,9 +282,9 @@ jobs:
           STATUS: ${{ steps.run.outputs.status }}
         run: |
           # 0 = all caught, 2 = missed mutants, 3 = timeouts: reported by the summary job.
-          # 124 = stopped at the time budget, 137 = killed 2 minutes later because it did not
-          # stop (--kill-after, scripts/mutants.py KILL_AFTER_MINUTES): reported by the coverage
-          # step above as a timeout.
+          # 124 = stopped at the time budget, 137 = ended by SIGKILL (--kill-after sends it 2
+          # minutes after the budget, scripts/mutants.py KILL_AFTER_MINUTES): reported by the
+          # coverage step above with the elapsed time, as a timeout once the budget was reached.
           case "$STATUS" in
             0|2|3|124|137) ;;
             *) echo "cargo-mutants failed with status $STATUS (usage error, failing baseline or internal error): see the log." >&2
