@@ -1,0 +1,31 @@
+method: statements.reorganise
+description: 'AC38 (R44): financial debt given as 0 with 10000 beyond one year: FM-E026 under financial_debt_beyond_one_year'
+source: 'scripts/reference_statements.py (Python decimal, 50 digits, local context), extended for amendment J from
+  R43 to R46 of specs/0005-statements-reclassification/spec.md before the engine code of the amendment existed,
+  and agreeing with the figures re-derived by hand in its acceptance criteria AC36 to AC38; reference and engine
+  changed by the same author (2026-12-22), so the independent check of these values is the numerical audit of the
+  pull request (T70). The fix is the existing one of R7 (R44: no new code, no new text), asserted in crates/fairmark-core/tests/statements_v4.rs,
+  since a golden case asserts no wording.'
+input:
+  years:
+  - label: '2024'
+    statutory:
+      balance_sheet:
+        financial_fixed_assets: '0'
+        current_financial_assets: '60000'
+        cash: '240000'
+        payables:
+          financial_debt:
+            total: '0'
+            beyond_one_year: '10000'
+          shareholder_loans:
+            total: '0'
+    date: '2024-12-31'
+  adjustments: []
+  treatments:
+    shareholder_loans: financial_debt
+expect_error: FM-E026
+expect_error_report:
+  /reason: reconcile
+  /pointers/0: /years/0/statutory/balance_sheet/payables/financial_debt/beyond_one_year
+  /pointers/1: /years/0/statutory/balance_sheet/payables/financial_debt/total

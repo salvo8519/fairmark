@@ -5,7 +5,7 @@
       "description": "Liabilities E, accruals and deferred income, with the part beyond one year.",
       "properties": {
         "beyond_one_year": {
-          "description": "Of which due beyond the next financial year (non-current), in currency units.",
+          "description": "Of which due beyond the next financial year (non-current), in currency units.\nNot needed when the total is zero: its parts within and beyond one year are\nthen zero (R43).",
           "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
@@ -1569,7 +1569,7 @@
           "x-fairmark-unit": "amount"
         },
         "beyond_one_year": {
-          "description": "Of which due beyond the next financial year, in currency units; needed for the current\nand non-current block.",
+          "description": "Of which due beyond the next financial year, in currency units; needed for the current\nand non-current block, except when the total is zero: its parts within and beyond one\nyear are then zero (R43).",
           "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
@@ -1600,7 +1600,7 @@
               "type": "null"
             }
           ],
-          "description": "Of which financial debt (bonds, banks, other lenders: D.1, D.2, D.4, D.5), with its\npart beyond one year; needed for the net financial position (Decision 4).\nOr its total as one decimal (R24)."
+          "description": "Of which financial debt (bonds, banks, other lenders: D.1, D.2, D.4, D.5), with its\npart beyond one year; needed for the net financial position (Decision 4), except when\npayables D are given as zero: it is then zero, with its parts (R48); the part beyond one\nyear is not needed when the total is zero (R43). Or its total as one decimal (R24)."
         },
         "shareholder_loans": {
           "anyOf": [
@@ -1624,7 +1624,7 @@
               "type": "null"
             }
           ],
-          "description": "Of which shareholder loans (D.3), with its part beyond one year; needed for the net\nfinancial position, and needs the treatment `shareholder_loans` when not zero. Or its\ntotal as one decimal (R24)."
+          "description": "Of which shareholder loans (D.3), with its part beyond one year; needed for the net\nfinancial position, except when payables D are given as zero: they are then zero, with\ntheir parts (R48); needs the treatment `shareholder_loans` when not zero; the part beyond\none year is not needed when the total is zero (R43). Or its total as one decimal (R24)."
         },
         "to_associates": {
           "description": "Of which payables to associates (D.10), in currency units, zero or more; as\n`to_subsidiaries`, with `counterparty` `associates` (R25).",
@@ -1677,7 +1677,7 @@
           "x-fairmark-unit": "amount"
         },
         "trade": {
-          "description": "Of which trade payables, in currency units; needed for `trade_working_capital`.",
+          "description": "Of which trade payables, in currency units; needed for `trade_working_capital`, except\nwhen the total is zero: it is then zero (R48).",
           "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
@@ -1694,7 +1694,7 @@
       "description": "Assets D, prepayments and accrued income, with the part beyond one year.",
       "properties": {
         "beyond_one_year": {
-          "description": "Of which due beyond the next financial year (non-current), in currency units.",
+          "description": "Of which due beyond the next financial year (non-current), in currency units.\nNot needed when the total is zero: its parts within and beyond one year are\nthen zero (R43).",
           "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
@@ -1737,7 +1737,7 @@
       "description": "Provisions for risks and charges, liabilities B.",
       "properties": {
         "beyond_one_year": {
-          "description": "Of which due beyond the next financial year, in currency units. Not given: all\nnon-current, reported.",
+          "description": "Of which due beyond the next financial year, in currency units. Not given: all\nnon-current, reported; when the total is zero, both parts are zero, reported (R43).",
           "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
@@ -1775,7 +1775,7 @@
       "description": "Receivables (C.II) with their \"of which\" parts.",
       "properties": {
         "beyond_one_year": {
-          "description": "Of which due beyond the next financial year, in currency units; needed for the current\nand non-current block.",
+          "description": "Of which due beyond the next financial year, in currency units; needed for the current\nand non-current block, except when the total is zero: its parts within and beyond one\nyear are then zero (R43).",
           "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
@@ -1817,7 +1817,7 @@
           "x-fairmark-unit": "amount"
         },
         "trade": {
-          "description": "Of which trade receivables, in currency units; needed for `trade_working_capital`.",
+          "description": "Of which trade receivables, in currency units; needed for `trade_working_capital`, except\nwhen the total is zero: it is then zero (R48).",
           "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
@@ -2409,7 +2409,7 @@
           "x-fairmark-unit": "amount"
         },
         "beyond_one_year": {
-          "description": "For a `financial_debt` part: of which due beyond the next financial year, in currency\nunits; needed for the current and non-current parts of the net financial position.",
+          "description": "For a `financial_debt` part: of which due beyond the next financial year, in currency\nunits; needed for the current and non-current parts of the net financial position,\nexcept when `amount` is zero: both parts are then zero (R43).",
           "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
@@ -2554,7 +2554,7 @@
               "type": "null"
             }
           ],
-          "description": "Liabilities C, employee severance indemnity (TFR), with the part beyond one year, or its\ntotal as one decimal (R24). The part beyond one year not given: all non-current,\nreported."
+          "description": "Liabilities C, employee severance indemnity (TFR), with the part beyond one year, or its\ntotal as one decimal (R24). The part beyond one year not given: all non-current,\nreported; with a total of zero, both parts zero, reported (R43)."
         },
         "equity": {
           "anyOf": [
@@ -3207,7 +3207,7 @@
       "description": "An aggregate with its part due beyond the next financial year.",
       "properties": {
         "beyond_one_year": {
-          "description": "Of which due beyond the next financial year (non-current), in currency units.",
+          "description": "Of which due beyond the next financial year (non-current), in currency units.\nNot needed when the total is zero: its parts within and beyond one year are\nthen zero (R43).",
           "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",

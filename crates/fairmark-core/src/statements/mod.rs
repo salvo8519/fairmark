@@ -270,10 +270,10 @@ pub struct NfpComponent {
     /// asset).
     pub amount: Decimal,
     /// Part due within one year, in currency units, signed; null when its maturity split is not
-    /// given.
+    /// given and its amount is not zero.
     pub current: Option<Decimal>,
     /// Part due beyond one year, in currency units, signed; null when its maturity split is not
-    /// given.
+    /// given and its amount is not zero.
     pub non_current: Option<Decimal>,
 }
 
@@ -285,9 +285,11 @@ pub struct NetFinancialPositionBlock {
     pub position: Option<NetFinancialPosition>,
     /// Gross debt − cash + other items, positive for net debt, in currency units, signed.
     pub total: Option<Decimal>,
-    /// Part due within one year, in currency units, signed.
+    /// Part due within one year, in currency units, signed; null when the maturity split of a
+    /// component is not given and its amount is not zero.
     pub current: Option<Decimal>,
-    /// Part due beyond one year, in currency units, signed.
+    /// Part due beyond one year, in currency units, signed; null when the maturity split of a
+    /// component is not given and its amount is not zero.
     pub non_current: Option<Decimal>,
     /// Every component by source (statutory form).
     pub composition: Option<Vec<NfpComponent>>,
@@ -1083,10 +1085,11 @@ fn zero_treatment_conventions(input: &ReorganiseInput, i: usize, name: &str, ex:
             "year {name}: financial fixed assets (B.III) are zero: no treatment is needed"
         ));
     }
+    // R48 item 2: loans taken as zero within payables D given as zero need no treatment either.
     let sl = bs
         .payables
         .as_ref()
-        .and_then(|p| p.shareholder_loans.as_ref())
+        .and_then(|p| p.of_which(p.shareholder_loans.as_ref()))
         .and_then(|n| n.total);
     if zero(sl)
         && input.treatments.shareholder_loans.is_none()

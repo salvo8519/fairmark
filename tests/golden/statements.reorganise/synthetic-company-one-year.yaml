@@ -18,9 +18,9 @@
 #   - C.IV 240000 and C.III 20000 deducted in both; financial debt 760000, of which 500000 beyond one year: current
 #     part 260000 (CNDCEC: current bank debt plus the current part of non-current debt, together equal to D4) and
 #     non-current 500000. Total 500000 in both. By the CNDCEC lines the current net financial indebtedness
-#     is 0 and the non-current 500000; this method returns the total only and leaves its current and
-#     non-current parts not computed, because the shareholder loans, zero, are given without their part beyond
-#     one year (version 4 as of this file; issue #503).
+#     is 0 and the non-current 500000; this method returns the same parts, current 0 (260000 - 240000 - 20000)
+#     and non-current 500000: the shareholder loans, given as zero without their part beyond one year, have
+#     both parts zero (SPEC-0005 R43, amendment J; issue #503).
 #   - Difference 4: the case gives financial debt as one amount, so the CNDCEC lines D4, bonds D1 + D2 and other
 #     financial liabilities are not separated; the case has no current financial receivables within B.III (B.III.2;
 #     B.III is non-operating here) and no leases, so those CNDCEC lines are zero.
@@ -161,6 +161,8 @@ expect:
   /years/0/balance_sheet/sources/equity: '1215000'
   /years/0/balance_sheet/sources/quasi_equity_items_total: '0'
   /years/0/balance_sheet/sources/net_financial_position/total: '500000'
+  /years/0/balance_sheet/sources/net_financial_position/current: '0'
+  /years/0/balance_sheet/sources/net_financial_position/non_current: '500000'
   /years/0/balance_sheet/sources/debt_like_items_total: '0'
   /years/0/balance_sheet/sources/total_sources: '1715000'
   /years/0/form: statutory

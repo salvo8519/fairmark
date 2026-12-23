@@ -1,0 +1,82 @@
+# AC42 (SPEC-0005 R48, R50, amendment K): the balance sheet of the company of the methodology page
+# (example_company of scripts/reference_statements.py) with payables D given as zero, trade payables 0, and
+# neither financial debt nor shareholder loans given; equity 900000 + 1650000 = 2550000, so that total assets
+# 2850000 equal total liabilities and equity. Hand derivation (amounts in currency units):
+#   financial debt and shareholder loans are "of which" parts of D, zero or more and together at most D = 0:
+#     both zero, with their parts within and beyond one year zero (R48)
+#   net financial position: 0 + 0 - C.IV 240000 - C.III 60000 + derivative liabilities 10000 (within B, treated
+#     financial_liability, non-current by R15) = -290000; current -240000 - 60000 = -300000; non-current 10000
+#   operating working capital: C.I 400000 + C.II 950000 + assets D 30000 - remainder of D 0 - liabilities E 50000
+#     = 1330000
+#   current liabilities: B 70000 and C 180000 read as non-current (R15), D 0 (R43), E 50000 read as current:
+#     50000; non-current liabilities 70000 + 180000 = 250000
+# Asserted elsewhere: the conventions of R50 and R46 (crates/fairmark-core/tests/statements_v4.rs).
+method: statements.reorganise
+description: 'AC42 (R48): payables D given as zero without financial debt or shareholder loans: both zero, so the
+  net financial position is -290000 (current -300000, non-current 10000) and the current and non-current block is
+  computed (current liabilities 50000, non-current 250000)'
+source: scripts/reference_statements.py (Python decimal, 50 digits, local context), extended for amendment K from
+  R48 to R50 of specs/0005-statements-reclassification/spec.md before the engine code of the amendment, and
+  agreeing with the figures re-derived by hand in its acceptance criterion AC42; reference and engine changed by
+  the same author (2026-12-22), so the independent check of these values is the numerical audit of the pull
+  request.
+input:
+  years:
+  - label: '2024'
+    statutory:
+      balance_sheet:
+        subscribed_capital_unpaid: '0'
+        intangible_assets:
+          total: '120000'
+        tangible_assets:
+          total: '900000'
+        financial_fixed_assets: '150000'
+        inventories: '400000'
+        receivables:
+          total: '950000'
+          beyond_one_year: '50000'
+        current_financial_assets: '60000'
+        cash: '240000'
+        prepayments_and_accrued_income:
+          total: '30000'
+        equity:
+          total: '2550000'
+        provisions:
+          total: '70000'
+          of_which_derivative_liabilities: '10000'
+        employee_severance_indemnity:
+          total: '180000'
+        payables:
+          total: '0'
+          trade: '0'
+        accruals_and_deferred_income:
+          total: '50000'
+    date: '2024-12-31'
+  adjustments: []
+  treatments:
+    financial_fixed_assets: non_operating
+    shareholder_loans: financial_debt
+    derivative_liabilities: financial_liability
+expect:
+  /years/0/balance_sheet/operating/operating_working_capital: '1330000'
+  /years/0/balance_sheet/operating/invested_capital: '2110000'
+  /years/0/balance_sheet/total_funds_invested: '2260000'
+  /years/0/balance_sheet/sources/equity: '2550000'
+  /years/0/balance_sheet/sources/net_financial_position/total: '-290000'
+  /years/0/balance_sheet/sources/net_financial_position/current: '-300000'
+  /years/0/balance_sheet/sources/net_financial_position/non_current: '10000'
+  /years/0/balance_sheet/sources/net_financial_position/composition/0/label: Financial debt (D)
+  /years/0/balance_sheet/sources/net_financial_position/composition/0/amount: '0'
+  /years/0/balance_sheet/sources/net_financial_position/composition/0/current: '0'
+  /years/0/balance_sheet/sources/net_financial_position/composition/0/non_current: '0'
+  /years/0/balance_sheet/sources/net_financial_position/composition/1/label: Shareholder loans (D)
+  /years/0/balance_sheet/sources/net_financial_position/composition/1/amount: '0'
+  /years/0/balance_sheet/sources/net_financial_position/composition/1/current: '0'
+  /years/0/balance_sheet/sources/net_financial_position/composition/1/non_current: '0'
+  /years/0/balance_sheet/sources/total_sources: '2260000'
+  /years/0/current_non_current/fixed_assets: '1220000'
+  /years/0/current_non_current/current_assets: '1630000'
+  /years/0/current_non_current/total_assets: '2850000'
+  /years/0/current_non_current/current_liabilities: '50000'
+  /years/0/current_non_current/non_current_liabilities: '250000'
+tolerance: '0'

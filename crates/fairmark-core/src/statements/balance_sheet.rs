@@ -16,8 +16,8 @@ use super::input::{
     Adjustment, Counterparty, DerivativeLiabilitiesDestination as Deriv, Equity,
     FinancialFixedAssetsDestination as Ffa, FinancialFixedAssetsOverride,
     IntercompanyFinancingAdjustment, Maturing, Maturity, NetFixedAsset, NonOperatingSource,
-    Payables, ProvisionSource, ReorganiseInput, ShareholderLoansDestination as Sl,
-    ShareholderLoansOverride, StatutoryBalanceSheet, TAKEN_AS_ZERO,
+    OfWhich, Payables, ProvisionSource, ReorganiseInput, ShareholderLoansDestination as Sl,
+    ShareholderLoansOverride, StatutoryBalanceSheet, TotalOrParts, WithMaturity, TAKEN_AS_ZERO,
 };
 use super::partial::{total, Partial, Sign};
 use super::{
@@ -37,15 +37,37 @@ struct Share {
     destination: Destination,
     label: String,
     amount: Partial,
-    /// For a part of a split of shareholder loans: its part beyond one year.
+    /// For a part of a split of shareholder loans: its amount and part beyond one year as given.
+    maturity: Option<WithMaturity>,
+    /// For a part of a split of shareholder loans: its part beyond one year as read (R43).
     beyond: Option<Partial>,
+}
+
+/// One part of a split override as read: its destination, label and amount, and for a part of
+/// shareholder loans its maturity (R43 item 3).
+struct SplitPart {
+    destination: Destination,
+    label: String,
+    amount: Decimal,
+    maturity: Option<WithMaturity>,
 }
 
 /// A treatment as read for one year: its pointer, and one destination or a split.
 enum Choice {
     None,
     Whole(Destination),
-    Split(Vec<(Destination, Decimal, String, Option<Decimal>)>),
+    Split(Vec<SplitPart>),
+}
+
+/// The part beyond one year of an amount with a maturity split, read alike for the nine splits
+/// of the statutory input (R43): as given; zero when the amount is given as zero without it,
+/// since a part is zero or more (R3) and at most its amount (R7); otherwise `absent`.
+fn beyond_one_year(split: WithMaturity, absent: impl FnOnce() -> Partial) -> Partial {
+    match split.beyond_one_year {
+        Some(v) => Partial::Known(v),
+        None if split.zero_without_split() => Partial::ZERO,
+        None => absent(),
+    }
 }
 
 /// The destination shares of an aggregate with a required treatment (R8, R9), and the
@@ -66,6 +88,7 @@ fn shares_of(
         destination,
         label: label.to_owned(),
         amount: amount.clone(),
+        maturity: None,
         beyond: None,
     };
     Ok(match choice {
@@ -88,8 +111,8 @@ fn shares_of(
         Choice::Split(parts) => {
             let split_pointer = format!("{pointer}/split");
             let mut sum = Decimal::ZERO;
-            for (_, amount, _, _) in &parts {
-                sum = crate::num::add(sum, *amount)?;
+            for part in &parts {
+                sum = crate::num::add(sum, part.amount)?;
             }
             match value.value() {
                 Some(v) => checks.equal(
@@ -108,17 +131,20 @@ fn shares_of(
             parts
                 .into_iter()
                 .enumerate()
-                .map(|(j, (destination, amount, label, beyond))| Share {
-                    destination,
-                    label,
+                .map(|(j, part)| Share {
+                    destination: part.destination,
+                    label: part.label,
                     amount: if value.is_known() {
-                        Partial::Known(amount)
+                        Partial::Known(part.amount)
                     } else {
                         value.clone()
                     },
-                    beyond: Some(Partial::of(beyond, || {
-                        format!("{split_pointer}/{j}/beyond_one_year")
-                    })),
+                    beyond: part.maturity.clone().map(|m| {
+                        beyond_one_year(m, || {
+                            Partial::lacking(format!("{split_pointer}/{j}/beyond_one_year"))
+                        })
+                    }),
+                    maturity: part.maturity,
                 })
                 .collect()
         }
@@ -382,7 +408,20 @@ impl Reader {
         }
     }
 
-    /// The non-current part of a node with a default maturity (R15): given, or by the rule.
+    /// The part beyond one year of a node whose split is needed (C.II, D, financial debt,
+    /// shareholder loans): the node's pointer when it is absent, the split's when the split is
+    /// not given and the amount is not zero (R43).
+    fn beyond<N: Maturing>(&self, node: Option<&N>, key: &str) -> Partial {
+        match node {
+            None => Partial::lacking(self.p(key)),
+            Some(n) => beyond_one_year(n.maturity(), || {
+                Partial::lacking(self.p(&format!("{key}/beyond_one_year")))
+            }),
+        }
+    }
+
+    /// The non-current part of a node with a default maturity (R15): given, zero for an
+    /// amount given as zero (R43), or by the rule.
     fn beyond_or<N: Maturing>(
         &self,
         node: Option<&N>,
@@ -392,10 +431,16 @@ impl Reader {
         if !whole.is_known() {
             return whole.clone();
         }
-        match node.and_then(|n| n.maturity().beyond_one_year) {
-            Some(v) => Partial::Known(v),
-            None if whole_if_absent => whole.clone(),
-            None => Partial::ZERO,
+        let by_rule = || {
+            if whole_if_absent {
+                whole.clone()
+            } else {
+                Partial::ZERO
+            }
+        };
+        match node {
+            Some(n) => beyond_one_year(n.maturity(), by_rule),
+            None => by_rule(),
         }
     }
 }
@@ -423,7 +468,6 @@ pub(crate) fn statutory(
     let mut checks = Checks::new(year);
     checks::balance_sheet(&mut checks, &bs, &is, &base, &is_base)?;
     checks::income_statement(&mut checks, &is, &is_base)?;
-    statutory_conventions(&bs, year, ex);
 
     // Items of Appendix A.1.
     let rec = bs.receivables.clone();
@@ -488,8 +532,23 @@ pub(crate) fn statutory(
         None => Partial::lacking(r.p("payables")),
         Some(n) => Partial::of(n.total, || r.p("payables/total")),
     };
-    let fd_node = pay.as_ref().and_then(|n| n.financial_debt.as_deref());
-    let sl_node = pay.as_ref().and_then(|n| n.shareholder_loans.as_deref());
+    // R48: financial debt and shareholder loans as read, zero when not given within payables D
+    // given as zero. A part taken as zero is not given: it has no assignment step (R50 item 3),
+    // and the aggregate of a split of the loans is then payables D (R48 item 3).
+    let fd_read = pay
+        .as_ref()
+        .and_then(|n| n.of_which(n.financial_debt.as_ref()));
+    let sl_read = pay
+        .as_ref()
+        .and_then(|n| n.of_which(n.shareholder_loans.as_ref()));
+    let fd_node = fd_read.as_ref();
+    let sl_node = sl_read.as_ref();
+    let fd_taken_as_zero = pay
+        .as_ref()
+        .is_some_and(|n| n.zero_without(n.financial_debt.as_ref()));
+    let sl_taken_as_zero = pay
+        .as_ref()
+        .is_some_and(|n| n.zero_without(n.shareholder_loans.as_ref()));
     let fd = r.node(fd_node, "payables/financial_debt");
     let sl = r.node(sl_node, "payables/shareholder_loans");
     let e_sep = r.separate(
@@ -518,13 +577,11 @@ pub(crate) fn statutory(
             Choice::Split(
                 parts
                     .iter()
-                    .map(|p| {
-                        (
-                            ffa_destination(p.destination),
-                            p.amount,
-                            p.label.clone(),
-                            None,
-                        )
+                    .map(|p| SplitPart {
+                        destination: ffa_destination(p.destination),
+                        label: p.label.clone(),
+                        amount: p.amount,
+                        maturity: None,
                     })
                     .collect(),
             ),
@@ -551,13 +608,11 @@ pub(crate) fn statutory(
             Choice::Split(
                 parts
                     .iter()
-                    .map(|p| {
-                        (
-                            sl_destination(p.destination),
-                            p.amount,
-                            p.label.clone(),
-                            p.beyond_one_year,
-                        )
+                    .map(|p| SplitPart {
+                        destination: sl_destination(p.destination),
+                        label: p.label.clone(),
+                        amount: p.amount,
+                        maturity: Some(p.maturity()),
                     })
                     .collect(),
             ),
@@ -605,10 +660,18 @@ pub(crate) fn statutory(
         "financial_fixed_assets_split",
         &mut permits,
     )?;
+    let sl_aggregate = if sl_taken_as_zero {
+        (
+            "shareholder loans, zero within payables D given as zero (R48)",
+            r.p("payables/total"),
+        )
+    } else {
+        ("shareholder loans", r.p("payables/shareholder_loans/total"))
+    };
     let sls = shares_of(
         &mut checks,
         &sl,
-        ("shareholder loans", r.p("payables/shareholder_loans/total")),
+        sl_aggregate,
         sl_choice.0,
         &sl_choice.1,
         &[
@@ -644,6 +707,7 @@ pub(crate) fn statutory(
         "derivative_liabilities_split",
         &mut permits,
     )?;
+    statutory_conventions(&bs, &sls, year, ex);
 
     // Assignments (R11): every aggregate given, with its destination and origin.
     let mut assignments = Vec::new();
@@ -804,15 +868,17 @@ pub(crate) fn statutory(
         Destination::OperatingProvisions,
         mapping,
     );
-    assign(
-        ex,
-        "liabilities D, financial debt",
-        r.p("payables/financial_debt"),
-        &fd,
-        Destination::NetFinancialPositionGrossDebt,
-        mapping,
-    );
-    for s in &sls {
+    if !fd_taken_as_zero {
+        assign(
+            ex,
+            "liabilities D, financial debt",
+            r.p("payables/financial_debt"),
+            &fd,
+            Destination::NetFinancialPositionGrossDebt,
+            mapping,
+        );
+    }
+    for s in sls.iter().filter(|_| !sl_taken_as_zero) {
         assign(
             ex,
             "liabilities D, shareholder loans",
@@ -1120,15 +1186,16 @@ pub(crate) fn statutory(
             (Minus, "liabilities E operating", &rem(Source::Accruals)),
         ],
     )?;
+    // R48: a trade part not given within an aggregate given as zero is zero.
     let trade_rec = r.part(
         rec.is_some(),
-        rec.as_ref().and_then(|n| n.trade),
+        rec.as_ref().and_then(|n| n.of_which_amount(n.trade)),
         "receivables",
         "trade",
     );
     let trade_pay = r.part(
         pay.is_some(),
-        pay.as_ref().and_then(|n| n.trade),
+        pay.as_ref().and_then(|n| n.of_which_amount(n.trade)),
         "payables",
         "trade",
     );
@@ -1265,9 +1332,7 @@ pub(crate) fn statutory(
     // Net financial position (R13): signed components with their maturities.
     let mut comps: Vec<Component> = Vec::new();
     let fd_beyond = if fd.is_known() {
-        Partial::of(fd_node.and_then(|n| n.beyond_one_year), || {
-            r.p("payables/financial_debt/beyond_one_year")
-        })
+        r.beyond(fd_node, "payables/financial_debt")
     } else {
         fd.clone()
     };
@@ -1279,9 +1344,7 @@ pub(crate) fn statutory(
         EsmaLine::FinancialDebt,
     )?);
     let sl_beyond = if sl.is_known() {
-        Partial::of(sl_node.and_then(|n| n.beyond_one_year), || {
-            r.p("payables/shareholder_loans/beyond_one_year")
-        })
+        r.beyond(sl_node, "payables/shareholder_loans")
     } else {
         sl.clone()
     };
@@ -1524,18 +1587,8 @@ pub(crate) fn statutory(
     let excess_cash = total(ex, &format!("Excess cash ({year})"), &cash_terms)?;
 
     // Current and non-current (R15).
-    let rec_b = r.part(
-        rec.is_some(),
-        rec.as_ref().and_then(|n| n.beyond_one_year),
-        "receivables",
-        "beyond_one_year",
-    );
-    let pay_b = r.part(
-        pay.is_some(),
-        pay.as_ref().and_then(|n| n.beyond_one_year),
-        "payables",
-        "beyond_one_year",
-    );
+    let rec_b = r.beyond(rec.as_deref(), "receivables");
+    let pay_b = r.beyond(pay.as_deref(), "payables");
     let d_b = r.beyond_or(bs.prepayments_and_accrued_income.as_deref(), &d_sep, false);
     let e_b = r.beyond_or(bs.accruals_and_deferred_income.as_deref(), &e_sep, false);
     let prov_nc = r.beyond_or(prov_node.as_deref(), &prov, true);
@@ -2157,42 +2210,126 @@ fn deriv_destination(d: Deriv) -> Destination {
     }
 }
 
-/// The conventions of a statutory year that depend on what was given (R2, R8, R15).
-fn statutory_conventions(bs: &StatutoryBalanceSheet, year: &str, ex: &mut Explain) {
+/// The conventions of a statutory year that depend on what was given (R2, R8, R15): those of
+/// R46 for each amount given as zero without its part beyond one year (R43), in the order of the
+/// table of R43, with those of R50 in the place of items 1 and 2 for a part of payables D taken as
+/// zero (R48). Shareholder loans given as zero are stated from their resolved shares `loans`,
+/// only where an output reads their parts: the whole loans when their share is `financial_debt`,
+/// each `financial_debt` part of a split whose amount is known (a zero loan needs no treatment,
+/// R8, and has no row in the ESMA view, R30).
+fn statutory_conventions(
+    bs: &StatutoryBalanceSheet,
+    loans: &[Share],
+    year: &str,
+    ex: &mut Explain,
+) {
+    const DEBT: &str = "financial debt (D.1, D.2, D.4, D.5)";
+    const LOANS: &str = "shareholder loans (D.3)";
+    let zero = |what: &str, ex: &mut Explain| {
+        ex.convention(format!(
+            "year {year}: {what} is given as zero without its part beyond one year: its parts \
+             within and beyond one year are zero (R43)"
+        ));
+    };
+    // R50 item 2: a part of an aggregate given as zero, `zero` saying what is zero.
+    let part_taken_as_zero = |what: &str, aggregate: &str, zero: &str, ex: &mut Explain| {
+        ex.convention(format!(
+            "year {year}: {what} is not given and {aggregate} are given as zero: {zero} (R48)"
+        ));
+    };
+    const PAYABLES: &str = "payables (D)";
+    const WITH_PARTS: &str = "its amount and its parts within and beyond one year are zero";
+    let taken_as_zero =
+        |what: &str, ex: &mut Explain| part_taken_as_zero(what, PAYABLES, WITH_PARTS, ex);
+    let pay = bs.payables.as_deref();
+    let given_as_zero =
+        |n: Option<&TotalOrParts<WithMaturity>>| n.is_some_and(|n| n.zero_without_split());
+    let debt = pay.and_then(|p| p.financial_debt.as_ref());
+    if pay.is_some_and(|p| p.zero_without(debt)) {
+        taken_as_zero(DEBT, ex);
+    } else if given_as_zero(debt) {
+        zero(DEBT, ex);
+    }
+    let whole = pay.and_then(|p| p.shareholder_loans.as_ref());
+    if pay.is_some_and(|p| p.zero_without(whole)) {
+        taken_as_zero(LOANS, ex);
+    }
+    for share in loans
+        .iter()
+        .filter(|s| s.destination == Destination::NetFinancialPositionGrossDebt)
+    {
+        match &share.maturity {
+            None if given_as_zero(whole) => zero(LOANS, ex),
+            Some(part) if part.zero_without_split() && share.amount.is_known() => {
+                zero(&format!("shareholder loans part '{}'", share.label), ex);
+            }
+            _ => {}
+        }
+    }
+    // Items 4 and 5, each followed by its trade part taken as zero (R48, Open question 21).
+    let rec = bs.receivables.as_deref();
+    for (node, trade, what) in [
+        (
+            rec.map(Maturing::maturity),
+            rec.is_some_and(|n| n.zero_without(n.trade)),
+            "receivables (C.II)",
+        ),
+        (
+            pay.map(Maturing::maturity),
+            pay.is_some_and(|n| n.zero_without(n.trade)),
+            PAYABLES,
+        ),
+    ] {
+        if node.is_some_and(|m| m.zero_without_split()) {
+            zero(what, ex);
+        }
+        if trade {
+            part_taken_as_zero(
+                &format!("the trade part of {what}"),
+                what,
+                "its amount is zero",
+                ex,
+            );
+        }
+    }
     for (node, what, current) in [
         (
-            bs.provisions.as_ref().map(|n| n.beyond_one_year),
+            bs.provisions.as_deref().map(Maturing::maturity),
             "provisions (B)",
             false,
         ),
         (
             bs.employee_severance_indemnity
-                .as_ref()
-                .map(|n| n.beyond_one_year),
+                .as_deref()
+                .map(Maturing::maturity),
             "employee severance indemnity (C)",
             false,
         ),
         (
             bs.prepayments_and_accrued_income
-                .as_ref()
-                .map(|n| n.beyond_one_year),
+                .as_deref()
+                .map(Maturing::maturity),
             "prepayments and accrued income (assets D)",
             true,
         ),
         (
             bs.accruals_and_deferred_income
-                .as_ref()
-                .map(|n| n.beyond_one_year),
+                .as_deref()
+                .map(Maturing::maturity),
             "accruals and deferred income (liabilities E)",
             true,
         ),
     ] {
-        if let Some(None) = node {
-            let reading = if current { "current" } else { "non-current" };
-            ex.convention(format!(
-                "year {year}: {what} read as {reading}: the part beyond one year is not given \
-                 (R15)"
-            ));
+        match node {
+            Some(m) if m.zero_without_split() => zero(what, ex),
+            Some(m) if m.beyond_one_year.is_none() => {
+                let reading = if current { "current" } else { "non-current" };
+                ex.convention(format!(
+                    "year {year}: {what} read as {reading}: the part beyond one year is not \
+                     given (R15)"
+                ));
+            }
+            _ => {}
         }
     }
 }
