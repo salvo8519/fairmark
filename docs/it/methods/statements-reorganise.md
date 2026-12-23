@@ -1,6 +1,6 @@
 ---
 source: methods/statements-reorganise.md
-source_hash: cb5c1e3ccad7
+source_hash: d8bd3ae5859f
 ---
 # Bilancio riclassificato (`statements.reorganise`)
 
@@ -72,7 +72,37 @@ esposta all'interno di C.II o di D conta come fornita: si veda [Verifiche](#veri
 
 I debiti finanziari e i debiti verso soci per finanziamenti compresi nei debiti sono necessari
 per la posizione finanziaria netta e per l'operating working capital (Decision 4): senza di essi
-nessuno dei due è calcolato.
+nessuno dei due è calcolato, e ogni output non calcolato indica `payables/financial_debt` o
+`payables/shareholder_loans` come l'input da fornire. Quando i debiti D sono forniti pari a zero,
+non sono necessari (emendamento K, più sotto).
+
+Un importo pari a zero non richiede la ripartizione per scadenza (emendamento J, issue #503).
+Quando un importo con una parte esigibile oltre l'esercizio successivo (debiti finanziari,
+debiti verso soci per finanziamenti e le parti della loro ripartizione, C.II, D, B, C, D
+dell'attivo, E del passivo) è fornito pari a zero, `0` o `0.00`, senza il suo `beyond_one_year`,
+entrambe le sue parti sono zero: una parte è zero o più e al massimo pari al suo importo, quindi
+zero è il suo unico valore. Ogni output che legge le parti è calcolato, e il risultato lo indica
+con una convenzione per esercizio e per nodo. Non è un valore predefinito: nulla è elencato in
+`meta.defaults_applied`, e la verifica della parte rispetto al suo importo resta `not_checked`.
+Una parte oltre l'esercizio superiore a un importo pari a zero è `FM-E026`. Un importo diverso da
+zero senza la sua ripartizione lascia ancora non calcolati gli output che ne hanno bisogno, con
+il puntatore del suo `beyond_one_year` come l'unico input da fornire.
+
+Le parti "di cui" dei crediti e dei debiti forniti pari a zero seguono lo stesso ragionamento
+(emendamento K, issue #503). Quando i debiti D sono forniti pari a zero e i debiti finanziari, i
+debiti verso soci per finanziamenti o i debiti commerciali non sono forniti al loro interno, ogni
+parte non fornita è zero; i debiti finanziari e i debiti verso soci per finanziamenti hanno anche
+le parti entro e oltre l'esercizio pari a zero. Quando i crediti C.II sono forniti pari a zero
+senza i crediti commerciali, anche questi sono zero. Le parti di un aggregato sono zero o più e
+insieme al massimo pari all'aggregato, quindi zero è il loro unico valore. La posizione
+finanziaria netta, l'operating working capital e il trade working capital sono calcolati, e il
+risultato lo indica con una convenzione per esercizio e per parte. Non è un valore predefinito:
+nulla è elencato in `meta.defaults_applied`, le verifiche leggono solo le parti fornite, e
+nessun passo di assegnazione è scritto per una parte non fornita. I finanziamenti considerati
+pari a zero non richiedono un trattamento. Una parte fornita superiore a zero all'interno di un
+aggregato pari a zero è `FM-E026` sotto `receivables_of_which` o `payables_of_which`. Un
+aggregato diverso da zero richiede ancora le sue parti: un output che ne attende una ne indica il
+puntatore, per esempio `receivables/trade`.
 
 ## Formula
 
@@ -113,6 +143,13 @@ con, per un esercizio in forma civilistica (Appendice B.1 di SPEC-0005):
   (positive);
 - excess cash (liquidità eccedente) = C.IV − liquidità operativa, le disponibilità liquide della
   posizione finanziaria netta.
+
+Le parti corrente e non corrente della posizione finanziaria netta sono le somme delle parti delle
+sue componenti. Un finanziamento fornito pari a zero senza la parte oltre l'esercizio ha entrambe
+le parti pari a zero, quindi un esercizio con debiti verso soci per finanziamenti pari a zero
+classificati `financial_debt` restituisce le parti corrente e non corrente senza la loro
+ripartizione (emendamento J). Un esercizio con debiti D forniti pari a zero non richiede né i
+debiti finanziari né i debiti verso soci per finanziamenti: entrambi sono zero (emendamento K).
 
 **Rispetto alla tabella ESMA** (ESMA32-382-1138, orientamento 39; decisione P4 del
 2026-11-09). La posizione finanziaria netta di Fairmark è la misura dell'analista di SPEC-0007,
@@ -676,9 +713,14 @@ errori, diagnostica e `aggregate_pointer` indicano allora il nodo come inviato, 
 scritture danno lo stesso `meta.input_hash`. Una parte di un nodo fornito come un solo decimale
 è comunque indicata dal suo puntatore dentro il nodo, in `meta.defaults_applied` e in
 `missing_any_of` (`/.../receivables/beyond_one_year`); per fornire quella parte, scrivere il nodo
-come oggetto. Gli importi sono zero o più, salvo le voci con segno (patrimonio netto A.VI-A.IX e il suo totale,
-A.X zero o negativa; A2 e A3, B11, C17-bis, voci 20 e 21 e i totali che le contengono; i totali
-della forma riclassificata definiti come differenze).
+come oggetto. Un `beyond_one_year` non è necessario quando l'importo del suo nodo è zero: entrambe
+le parti sono allora zero; fornito oltre un importo pari a zero, è `FM-E026` (emendamento J).
+`payables.financial_debt`, `payables.shareholder_loans` e `payables.trade` non sono necessari
+quando `payables.total` è zero, né `receivables.trade` quando `receivables.total` è zero: sono
+allora zero (emendamento K). Gli importi sono zero o più, salvo
+le voci con segno (patrimonio netto A.VI-A.IX e il suo totale, A.X zero o negativa; A2 e A3,
+B11, C17-bis, voci 20 e 21 e i totali che le contengono; i totali della forma riclassificata
+definiti come differenze).
 
 ### Stato patrimoniale civilistico (Appendice A.1)
 
@@ -962,6 +1004,8 @@ Le destinazioni fisse non sono valori predefiniti e non sono elencate.
 | Collocazione ESMA di debiti verso soci per finanziamenti, finanziamenti infragruppo, derivati passivi, ratei per interessi e imposte rateizzate | dichiarata dall'analista in `esma_placements`, indicata con il suo fondamento; un finanziamento in K per la parte oltre l'esercizio successivo | nessuna: le righe attendono (`choice_required`) |
 | Voci del bridge | valore contabile, `book_value` | fisso |
 | Correnti e non correnti | importi esigibili oltre l'esercizio successivo di C.II e D, letti come dodici mesi; fondi e trattamento di fine rapporto non correnti, ratei e risconti correnti, salvo che sia fornita la loro parte oltre l'esercizio; non modificati dalle rettifiche | predefinito, ciascuno riportato |
+| Importo fornito pari a zero senza la parte oltre l'esercizio | entrambe le parti zero (una parte è zero o più e al massimo pari al suo importo); non è un valore predefinito, nulla in `meta.defaults_applied`; la verifica della parte resta `not_checked` | fisso, indicato per esercizio e per nodo (emendamento J) |
+| Debiti finanziari, debiti verso soci per finanziamenti o debiti commerciali non forniti all'interno di debiti D forniti pari a zero; crediti commerciali non forniti all'interno di crediti C.II forniti pari a zero | zero, i debiti finanziari e i finanziamenti con entrambe le parti zero (le parti di un aggregato sono zero o più e al massimo pari all'aggregato); non è un valore predefinito, nulla in `meta.defaults_applied`; i finanziamenti non richiedono un trattamento | fisso, indicato per esercizio e per parte (emendamento K) |
 | Voce A non fornita | zero, lo stesso importo per patrimonio netto e totale attivo | predefinito, elencato (D1) |
 | Parti "di cui" non fornite | assenti nel loro aggregato, anche quando l'aggregato non è fornito | predefinito, elencato (D2) |
 | Derivati | passivi classificati come finanziari: non correnti nella posizione finanziaria netta; attivi secondo B.III (non correnti) o C.III (correnti) | fisso, indicato (D3) |
@@ -1151,6 +1195,29 @@ né rifiutata.
   prima della versione 4, e le 400 chiamate con seme fisso, invariati salvo le aggiunte della
   versione 4. L'estensione del riferimento e il motore dell'emendamento I sono stati scritti
   dallo stesso autore, quindi la verifica indipendente è l'audit numerico della pull request.
+- Emendamento J (un importo pari a zero non richiede la ripartizione per scadenza): golden case
+  dei debiti verso soci per finanziamenti pari a zero senza ripartizione sull'esercizio
+  sintetico (corrente 0 e non corrente 500000, come le righe CNDCEC che registra), dei debiti
+  finanziari forniti come il solo decimale 0 con la vista ESMA, e dei rifiuti di una parte
+  superiore a un importo pari a zero; i due golden file di `main` che modifica
+  (`synthetic-oic10-two-years`, da 44 a 40 output non calcolati; `synthetic-company-one-year`,
+  aggiunte le due parti) sono stati modificati con l'approvazione del maintainer del
+  2026-12-22. Una proprietà in Rust: omettere la parte oltre l'esercizio di un importo pari a
+  zero dà gli stessi valori, output non calcolati e valori predefiniti che fornirla pari a 0.
+  L'estensione del riferimento e il motore sono stati scritti dallo stesso autore, quindi la
+  verifica indipendente è l'audit numerico della pull request.
+- Emendamento K (parti "di cui" dei debiti forniti pari a zero): il golden case
+  `zero-payables-without-financial-parts` (lo stato patrimoniale dell'impresa di esempio con i
+  debiti D forniti pari a zero: posizione finanziaria netta −290000, corrente −300000, non
+  corrente 10000; passività correnti 50000, non correnti 250000) e il rifiuto
+  `error-zero-payables-financial-debt`; il golden case
+  `zero-receivables-and-payables-without-trade` (C.II e D forniti pari a zero senza le parti
+  commerciali: trade working capital 400000); test in Rust delle parti mancanti di un aggregato
+  diverso da zero, del rifiuto di una parte commerciale superiore a un aggregato pari a zero, dei
+  finanziamenti considerati pari a zero senza trattamento e di una loro ripartizione; il
+  confronto con semi dell'emendamento J raggiunge ogni parte. Nessun golden file di
+  `main` cambia. L'estensione del riferimento e il motore sono stati scritti dallo stesso
+  autore, quindi la verifica indipendente è l'audit numerico della pull request.
 - Proprietà in Rust: total funds invested è uguale alle fonti; il reddito operativo aziendale è
   uguale a reddito operativo + investing result; il risultato prima delle imposte ad A − B ± C ±
   D; l'utile netto alla voce 21; le riconciliazioni quadrano; la classificazione `operating` non

@@ -2872,9 +2872,21 @@ mod tests {
         let mut all = Vec::new();
         properties_of(&schema, &schema, "", &mut Vec::new(), &mut all);
         all.into_iter()
-            .filter(|(_, property)| marked_as_amount(property))
+            .filter(|(_, property)| marks_an_amount(&schema, property))
             .map(|(path, _)| path)
             .collect()
+    }
+
+    /// True when the property, or a branch of its choice, is marked as an amount: a node given
+    /// as one decimal (SPEC-0014 R24) is an amount through its decimal branch.
+    fn marks_an_amount(root: &Value, property: &Value) -> bool {
+        let node = resolved(root, property);
+        marked_as_amount(node)
+            || ["anyOf", "oneOf"]
+                .iter()
+                .filter_map(|k| node.get(*k).and_then(Value::as_array))
+                .flatten()
+                .any(|branch| marks_an_amount(root, branch))
     }
 
     /// True when the field at `at` of the input `input` of method `id` is marked as an amount:

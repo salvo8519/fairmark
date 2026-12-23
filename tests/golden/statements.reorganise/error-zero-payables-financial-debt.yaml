@@ -1,0 +1,28 @@
+method: statements.reorganise
+description: 'AC43 (R49 item 1): payables D given as 0 with financial debt 10000 within them: FM-E026 under
+  payables_of_which'
+source: 'scripts/reference_statements.py (Python decimal, 50 digits, local context), extended for amendment K from
+  R48 to R50 of specs/0005-statements-reclassification/spec.md before the engine code of the amendment, and
+  agreeing with acceptance criterion AC43; reference and engine changed by the same author (2026-12-22), so the
+  independent check is the numerical audit of the pull request. The refusal is the existing relation of R7
+  between the given "of which" parts and payables D (R49: no new code, no new text); its amounts, difference and
+  fix are asserted in crates/fairmark-core/tests/statements_v4.rs, since a golden case asserts no wording.'
+input:
+  years:
+  - label: '2024'
+    statutory:
+      balance_sheet:
+        financial_fixed_assets: '0'
+        current_financial_assets: '60000'
+        cash: '240000'
+        payables:
+          total: '0'
+          financial_debt:
+            total: '10000'
+    date: '2024-12-31'
+  adjustments: []
+expect_error: FM-E026
+expect_error_report:
+  /reason: reconcile
+  /pointers/0: /years/0/statutory/balance_sheet/payables/financial_debt/total
+  /pointers/1: /years/0/statutory/balance_sheet/payables/total

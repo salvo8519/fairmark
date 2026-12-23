@@ -453,6 +453,109 @@ Version 4, new snapshots; version 3 snapshots untouched; history entry `unreleas
 - **Version 4 shared with #503.** If a release ships between the two pull requests, #503 opens
   version 5 (R42 item 5); the release manager checks it.
 
+## Amendment J of 2026-12-22 (a zero amount needs no maturity split; issue #503; version 4)
+Written with the spec amendment at the orchestrator's request; approved by the maintainer on
+2026-12-22 with Open questions 16 to 20 decided (spec.md); implementing in pull request #525,
+ready for review. One pull request
+on branch `feat/503-zero-debt-no-split`, body `Closes #503`. Tier **Numerical change**: the same
+input of version 3 gives values where it gave none (R47 item 6), so `code-reviewer` and
+`numerical-auditor` both run before merge, and the pull request is labelled `numerical-change`
+(two golden files on `origin/main` change, each with the maintainer's yes). Commit scopes, all
+existing: `specs`, `statements`, `schemas`, `docs`.
+
+### Design
+- **One helper for the nine splits.** The split is read in three places of
+  `statements/balance_sheet.rs`: `Reader::beyond` (C.II, D, financial debt and shareholder
+  loans), `Reader::beyond_or` (B, C, assets D, liabilities E) and `shares_of` (the parts of a
+  split of shareholder loans). Each calls one private function,
+  `beyond_one_year(split: WithMaturity, absent) -> Partial`, which returns the part beyond one
+  year as given, zero when the amount is given as zero without it
+  (`WithMaturity::zero_without_split`, in `statements/input.rs`), or `absent()` (the missing
+  pointer, or the rule of R15) otherwise. No other copy of the rule exists, and a later split is
+  one call. Every node with a split, the parts of a split of shareholder loans included
+  (`ShareholderLoansPart`), gives its `WithMaturity` through the trait `Maturing`.
+- **Conventions.** `statutory_conventions` states the convention of R46 in the order of the
+  table of R43, and that of R15 only for a non-zero node without its split. It reads the
+  shareholder loans from their resolved shares (`shares_of`), so the destination is decided in
+  one place: the whole loans when their share is `financial_debt`, and each `financial_debt`
+  part of a split whose amount is known. Year names through `year_name`.
+- **Checks unchanged.** `statements/checks.rs` is not edited: the relations of R44 already
+  return `FM-E026` when a given part exceeds a zero total and `not_checked` when the part is
+  absent.
+- **ESMA view.** `statements/esma.rs` reads the parts of the tagged components, so financial
+  debt given as zero follows without change; the test of AC37 proves it. A zero shareholder loan
+  has no row in the ESMA view already in version 4 (R30: `pieces` gives a loan of zero no
+  piece), so nothing changes there for it and no convention is due.
+- **Doc comments.** The nine `beyond_one_year` fields in `statements/input.rs` and the
+  `current`, `non_current` fields of `NfpComponent` and of the net financial position in
+  `statements/mod.rs` state the rule (R47 items 4 and 5); `uv run just generate` regenerates
+  `v4.json` and `v4.output.json` in place.
+- **Reuse.** `Partial`, `Component::split`, `Explain::convention`, `year_name`; no new error
+  variant, reason code, check or building block.
+
+### Schema changes
+Input and output: descriptions only (R47 items 4 and 5); version 4 snapshots regenerated in
+place while `history.json` lists version 4 `unreleased`; `v3.json` and `v3.output.json`
+untouched. `test_version_4_snapshots_are_those_of_r42` compares `v3.json` and `v4.json`
+without descriptions (AC41).
+
+### Test strategy
+- **Reference first.** `scripts/reference_statements.py` is extended by the `test-engineer` from
+  R43 to R46, without reading the Rust code: the rule for the nine nodes, the conventions, the
+  unchanged checks; self-tests with the hand figures of AC36 and AC37.
+- **Golden cases** (new files only): AC36, AC37, AC38. The two files of R47 item 7 are changed by
+  the orchestrator only after the maintainer's yes for each (AGENTS.md); until then the tests
+  that read them fail by design, and the task that needs them waits.
+- **Unit and property tests**: AC39 and AC40 in `crates/fairmark-core/tests/statements_v4.rs`.
+- **Regression (AC41).** `python/tests/test_statements_regression.py` runs unchanged against its
+  base; only its snapshot test is amended. A difference in the base is a stop, never a rewrite.
+
+### Review tier and audit
+Numerical change: one `code-reviewer` pass on the whole branch and the `numerical-auditor`
+recomputing AC36 to AC38 and the two changed golden files from the reference and by hand, and
+checking that no other golden file of the method changes (determinism and the search of R47
+item 7). Both before merge.
+
+### Risks
+- **A release ships version 4 first.** Then R47 item 3 applies: version 5, its snapshots and its
+  migration section; the release manager checks it before any release.
+- **A seeded call reaches R43.** Unlikely (an exact zero drawn); if it happens, the regression
+  test fails and the orchestrator reports it before anything else changes.
+- **Conventions compared line by line.** The regression test compares conventions; no base input
+  has a zero node without its split (search of 2026-12-22), so the replaced R15 conventions of
+  R43 items 6 to 9 do not reach it.
+
+## Amendment K of 2026-12-22 ("of which" parts of receivables and payables given as zero; issue #503; version 4)
+New scope approved by the maintainer in chat on 2026-12-22, in the same pull request #525 and
+tier as amendment J (Numerical change). No golden file on `origin/main` changes (R50 item 5).
+
+### Design
+- **One reading of the parts.** The trait `OfWhich` (`statements/input.rs`), implemented by
+  `Receivables` and `Payables`, holds the one rule of R48: `zero_without` (the aggregate given
+  as zero and the part not given), `of_which_amount` for an amount part (the trade parts) and
+  `of_which` for a part with its split (financial debt, shareholder loans: a `WithMaturity` of
+  total zero without its split, whose parts `beyond_one_year` of amendment J reads as zero).
+  The balance sheet reads every part through it, and so does the convention of R8 in
+  `statements/mod.rs`; no copy of the rule exists.
+- **Checks unchanged.** `statements/checks.rs` reads the input as given: `payables_of_which`
+  counts the parts given, and the relations of the parts beyond one year stay `not_checked` for a
+  part not given (R49 item 3). The one change is the side of the aggregate of
+  `shareholder_loans_split` for loans taken as zero, which names `payables/total` (R48 item 3).
+- **Conventions.** `statutory_conventions` states the convention of R50 item 2 in the place of
+  items 1 and 2 of the table of R43, and that of a trade part just after item 4 or 5; no
+  assignment step for a part not given (R50 item 3).
+- **Reuse.** `beyond_one_year`, `WithMaturity::zero_without_split`, `shares_of`, `Partial`; no
+  new error variant, reason code, check or building block.
+
+### Test strategy
+- Reference first: `scripts/reference_statements.py` reads the parts through one rule
+  (`zero_aggregate_without`, used by `of_which_node` and `of_which_part`) and lists the
+  conventions of R50 (`zero_of_which_parts`); self-tests with the figures of AC42 to AC44 and
+  AC46.
+- Golden cases, new files only: AC42, AC43 and AC46. Rust unit tests of AC43 and AC44 in
+  `crates/fairmark-core/tests/statements_v4.rs`; the random comparison of amendment J reaches
+  R48 and compares the conventions of R50 (AC45).
+
 ## Decisions on the plan (maintainer, 2026-11-08)
 1. Mapping defaults of Appendix A are listed in `meta.defaults_applied` with pointer,
    destination and reason, besides `assignments` and conventions (R8 clarified).

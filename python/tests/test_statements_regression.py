@@ -1,5 +1,6 @@
 """SPEC-0005 R34, AC17, AC24: amendment H changes no existing result of `statements.reorganise`;
-R42, AC32: neither does amendment I (version 4), beyond what R42 item 4 adds.
+R42, AC32: neither does amendment I (version 4), beyond what R42 item 4 adds. R47, AC41: nor
+amendment J, since no input of the base gives an amount of R43 as zero without its split.
 
 Every golden case of the method that exists on `origin/main` before amendment H, and every
 seeded call of `test_reference_statements.py` (which gives none of the new inputs), is run and
@@ -189,10 +190,20 @@ def test_the_counts_asserted_by_golden_files_of_main_hold_under_version_4(
     assert listed == {"reclassified-current-non-current.yaml": {"not_computed": "52"}}
 
 
+def without_descriptions(node: Any) -> Any:
+    """`node` with every `description` keyword removed (R47 items 4 and 5)."""
+    if isinstance(node, dict):
+        return {k: without_descriptions(v) for k, v in node.items() if k != "description"}
+    if isinstance(node, list):
+        return [without_descriptions(v) for v in node]
+    return node
+
+
 def test_version_4_snapshots_are_those_of_r42() -> None:
-    """R42 items 1, 2 and 5, AC32: `v4.json` has the content of `v3.json` (only its identifier
-    and version differ), `v4.output.json` is `v3.output.json` with `changes` and its item type,
-    which `scripts/schema_snapshots.py` classifies as additive, and the history lists version 4
+    """R42 items 1, 2 and 5 as amended by R47 items 4 and 5, AC32, AC41: `v4.json` has the
+    content of `v3.json` except descriptions (its identifier and version differ too),
+    `v4.output.json` is `v3.output.json` with `changes` and its item type, which
+    `scripts/schema_snapshots.py` classifies as additive, and the history lists version 4
     unreleased."""
     spec = importlib.util.spec_from_file_location(
         "schema_snapshots", ROOT / "scripts" / "schema_snapshots.py"
@@ -208,9 +219,9 @@ def test_version_4_snapshots_are_those_of_r42() -> None:
 
     v3, v4 = read("v3.json"), read("v4.json")
     identity = ("$id", "x-fairmark-method-version")
-    assert {k: v for k, v in v3.items() if k not in identity} == {
-        k: v for k, v in v4.items() if k not in identity
-    }
+    assert without_descriptions({k: v for k, v in v3.items() if k not in identity}) == (
+        without_descriptions({k: v for k, v in v4.items() if k not in identity})
+    )
     assert v4["x-fairmark-method-version"] == "4"
     old, new = read("v3.output.json"), read("v4.output.json")
     assert snapshots.classify("output", old, new, output=True) == []

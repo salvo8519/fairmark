@@ -1,0 +1,63 @@
+# AC37 (SPEC-0005 R43 item 1, R30): the year of AC20 with financial debt (D.1, D.2, D.4, D.5) given as the one
+# decimal 0, without its part beyond one year; shareholder loans 100000, of which 50000 beyond one year, treated
+# and placed financial_debt. Hand derivation (amounts in currency units):
+#   functional: total 100000 - 240000 - 60000 = -200000; current (0 + 50000) - 240000 - 60000 = -250000;
+#     non-current 0 + 50000 = 50000
+#   ESMA: A 240000, B 0, C 60000, D = A + B + C = 300000; G = 0 + 50000 = 50000; H = G - D = -250000;
+#     I + J = 0 + 50000 = 50000; K 0; L = I + J + K = 50000; M = H + L = -200000, equal to the functional total,
+#     so the reconciliation has no line
+# Asserted elsewhere: the convention of R46 for financial debt (crates/fairmark-core/tests/statements_v4.rs).
+method: statements.reorganise
+description: 'AC37 (R43, R30): financial debt given as the one decimal 0 without its part beyond one year, shareholder
+  loans 100000 (50000 beyond one year) placed financial_debt: functional current -250000 and non-current 50000;
+  ESMA G 50000, H -250000, I + J 50000, L 50000, M -200000'
+source: scripts/reference_statements.py (Python decimal, 50 digits, local context), extended for amendment J from
+  R43 to R46 of specs/0005-statements-reclassification/spec.md before the engine code of the amendment existed,
+  and agreeing with the figures re-derived by hand in its acceptance criteria AC36 to AC38; reference and engine
+  changed by the same author (2026-12-22), so the independent check of these values is the numerical audit of the
+  pull request (T70).
+input:
+  years:
+  - label: '2024'
+    statutory:
+      balance_sheet:
+        financial_fixed_assets: '0'
+        current_financial_assets: '60000'
+        cash: '240000'
+        payables:
+          financial_debt: '0'
+          shareholder_loans:
+            total: '100000'
+            beyond_one_year: '50000'
+    date: '2024-12-31'
+  net_financial_position_views:
+  - esma
+  adjustments: []
+  treatments:
+    shareholder_loans: financial_debt
+  esma_placements:
+    shareholder_loans: financial_debt
+expect:
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/cash: '240000'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/cash_equivalents: '0'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/other_current_financial_assets: '60000'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/liquidity: '300000'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/current_financial_indebtedness: '50000'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/net_current_financial_indebtedness: '-250000'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/non_current_financial_debt_and_debt_instruments: '50000'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/non_current_trade_and_other_payables: '0'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/non_current_financial_indebtedness: '50000'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/total_financial_indebtedness: '-200000'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/reconciliation/start: '-200000'
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/reconciliation/end: '-200000'
+  /years/0/balance_sheet/sources/net_financial_position/total: '-200000'
+  /years/0/balance_sheet/sources/net_financial_position/current: '-250000'
+  /years/0/balance_sheet/sources/net_financial_position/non_current: '50000'
+  /years/0/balance_sheet/sources/net_financial_position/composition/0/label: Financial debt (D)
+  /years/0/balance_sheet/sources/net_financial_position/composition/0/amount: '0'
+  /years/0/balance_sheet/sources/net_financial_position/composition/0/current: '0'
+  /years/0/balance_sheet/sources/net_financial_position/composition/0/non_current: '0'
+tolerance: '0'
+expect_counts:
+  /years/0/balance_sheet/sources/net_financial_position/esma_view/reconciliation/lines: '0'
+  not_computed: '35'

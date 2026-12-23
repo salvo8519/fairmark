@@ -308,3 +308,96 @@ own done condition holds and `just lint` and `just check-generated` pass, and th
   the regression test of T49; if it fails, stop and take the numerical-change path. Every AC15
   to AC26 ticked in spec.md; tier and this reasoning stated in the pull request
 - [x] T59 Roadmap: #245, #251 and #267 done after the merge; `python scripts/roadmap.py render`
+
+## Amendment J of 2026-12-22: a zero amount needs no maturity split (closes #503)
+Approved by the maintainer on 2026-12-22 with Open questions 16 to 20 decided (spec.md);
+implementing in pull request #525, ready for review. One pull request, tier Numerical change
+(`plan.md`, "Amendment J"), branch
+`feat/503-zero-debt-no-split`. Test first across tasks: T62 to T64 fail by design until T66;
+each is ticked when its own done condition holds and `just lint` and `just check-generated`
+pass, and the full `just check` is the condition of T71 (maintainer decision of 2026-12-16).
+
+### Project
+- [x] T61 Spec status line names amendment J as implementing when the pull request opens; roadmap
+  task #503 keeps `spec: "0005"`; `python scripts/roadmap.py check`
+
+### Tests (write first, they must fail)
+- [x] T62 Reference `scripts/reference_statements.py`, by `test-engineer` without reading the Rust
+  code: R43 for the nine nodes, the conventions of R46, the unchanged relations of R44;
+  self-tests with the hand figures of AC36 and AC37; confirm the counts of R47 item 7 (44 to 40,
+  52 unchanged) and report them to the orchestrator [R43 to R46]
+- [x] T63 [P] Golden cases, new files only, source T62: `zero-shareholder-loans-without-split.yaml`
+  (AC36, with the CNDCEC lines as the second source), `zero-financial-debt-esma-view.yaml`
+  (AC37), the error cases of AC38 [R43, R44, R45]
+- [x] T64 [P] Rust tests in `crates/fairmark-core/tests/statements_v4.rs`: unit tests of AC38
+  (the functional entries of a non-zero debt without split) and AC39, properties of AC40; amend
+  `test_version_4_snapshots_are_those_of_r42` as AC41 says [R43 to R47]
+- [x] T65 Golden files on `origin/main` (R47 item 7): the orchestrator asks the maintainer for
+  `synthetic-oic10-two-years.yaml` (count 44 to 40) and `synthetic-company-one-year.yaml` (comment,
+  and the two expected values if approved), with the reason and the effect; on each yes, the
+  orchestrator makes exactly that change with git and records the authorisation in the commit
+  and the pull request. A subagent stops and reports instead
+
+### Implementation
+- [x] T66 `statements/balance_sheet.rs`: one helper, `beyond_one_year`, for the split read by
+  `Reader::beyond`, `Reader::beyond_or` and `shares_of`; the conventions of R46 in place of those
+  of R15 for a zero node; nothing else in the method changes. Commit trailer
+  `Numerical-change: statements.reorganise v3 -> v4` [R43, R45, R46]
+- [x] T67 Doc comments of the nine `beyond_one_year` inputs and of the `current`, `non_current`
+  outputs; `uv run just generate`: `v4.json` and `v4.output.json` regenerated in place,
+  `v3.json` and `v3.output.json` unchanged, `history.json` version 4 `unreleased`;
+  `scripts/schema_snapshots.py` green [R47 items 4, 5]
+
+### Adapters and docs
+- [x] T68 [P] Methodology page `docs/en/methods/statements-reorganise.md` (best effort, inputs,
+  conventions, net financial position) and `docs/en/reference/migration.md`, section
+  "`statements.reorganise` version 4" (R47 item 8), by `docs-writer`; Italian edition by
+  `translator`; `uv run just i18n` clean
+- [x] T69 [P] Release note `changes/503.numerical.md` (type per Open question 20) and
+  `changes/it/503.numerical.md`
+
+### Verification
+- [x] T70 `numerical-auditor`: independent recomputation of AC36 to AC38 and of the two golden
+  files of T65; check that no other golden file of `statements.reorganise` changes and that two
+  runs give identical output; findings fixed in the pull request
+- [x] T71 `uv run just check` green; one `code-reviewer` pass on the whole branch, every finding
+  fixed; every AC36 to AC41 ticked in spec.md; tier, the reasoning of R47 and the authorisations
+  of T65 stated in the pull request
+- [x] T72 Roadmap: task #503 set to `done` in this pull request, which closes the issue on merge
+  (`Closes #503`); `python scripts/roadmap.py check` green
+
+## Amendment K of 2026-12-22: "of which" parts of payables given as zero (#503)
+New scope approved by the maintainer in chat on 2026-12-22, in pull request #525 with amendment J
+(`plan.md`, "Amendment K"). Test first: T74 to T76 fail until T77.
+
+- [x] T73 Spec: amendment K (R48 to R50, AC42 to AC45, Open question 21), with the search of
+  golden files on `origin/main` (none changes); plan and tasks
+- [x] T74 Reference `scripts/reference_statements.py`: `of_which_node`, `zero_payables_parts`,
+  the convention of R50, the side of `shareholder_loans_split`; self-tests of AC42 to AC44
+  [R48 to R50]
+- [x] T75 [P] Golden cases, new files only, source T74: `zero-payables-without-financial-parts.yaml`
+  (AC42), `error-zero-payables-financial-debt.yaml` (AC43) [R48, R49]
+- [x] T76 [P] Rust tests in `crates/fairmark-core/tests/statements_v4.rs` (AC43, AC44) and the
+  random comparison in `python/tests/test_reference_statements.py` (AC45) [R48 to R50]
+- [x] T77 Engine: `Payables::of_which` and `Payables::zero_without` in `statements/input.rs`, read
+  by `statements/balance_sheet.rs` and the convention of R8 in `statements/mod.rs`; the
+  conventions of R50; doc comments of `financial_debt` and `shareholder_loans`; `uv run just
+  generate`. Commit trailer `Numerical-change: statements.reorganise v3 -> v4` [R48 to R50]
+- [x] T78 [P] Methodology page and migration section, English and Italian; release note
+  `changes/503.numerical.md` and its Italian translation [R50 item 6]
+- [x] T79 `uv run just check` green in pieces; every finding of the review and of the audit of
+  amendment J fixed in the same push
+
+### Decisions of 2026-12-22 on amendment K (R48 items 2 and 3, R50 item 3 confirmed; Open question 21)
+- [x] T80 Spec: K4, R48 items 4 and 5, R49 and R50 for the trade parts, AC46 and AC47, Open
+  question 21 closed; the search of golden files on `origin/main` (none changes); plan
+- [x] T81 Reference: `zero_aggregate_without` for every "of which" part, `of_which_part` for the
+  trade parts, the conventions in the order of the table of R43; self-tests of AC46 and of the
+  refusals [R48 item 5, R49]
+- [x] T82 [P] Golden `zero-receivables-and-payables-without-trade.yaml` (AC46); Rust tests of AC46
+  and AC47; the random comparison reaches the trade parts (AC45)
+- [x] T83 Engine: the trait `OfWhich` for `Receivables` and `Payables` replaces the methods of
+  `Payables`; trade parts read through it; conventions; doc comments of the trade fields;
+  `uv run just generate` [R48 item 5, R50]
+- [x] T84 [P] Methodology page and migration section, English and Italian; release note and its
+  translation; `uv run just check` green in pieces

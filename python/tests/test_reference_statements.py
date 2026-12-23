@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import copy
 import importlib.util
+import json
 import random
 import sys
 from decimal import Decimal as D
@@ -19,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from golden_yaml import load_case
 
 import fairmark as fm
 
@@ -592,10 +594,9 @@ def normalise(node: Any) -> Any:
     return node
 
 
-@pytest.mark.parametrize("seed", range(400))
-def test_statements_match_the_reference(seed: int) -> None:
-    RNG.seed(20261108 + seed)
-    inp = call()
+def assert_matches_the_reference(inp: dict[str, Any]) -> dict[str, Any] | None:
+    """Runs a call of version 2 through the reference and its version 3 through the engine, and
+    asserts the same refusal code or the same result; returns the raw result when computed."""
     sent, pointers = version_3(inp)
     try:
         expected = ref.reorganise(copy.deepcopy(inp))
@@ -603,14 +604,23 @@ def test_statements_match_the_reference(seed: int) -> None:
         with pytest.raises(fm.FairmarkError) as err:
             fm.run("statements.reorganise", sent)
         assert err.value.code == e.code, (e.detail, err.value)
-        return
+        return None
     expected["years"] = [renamed(y, pointers[i]) for i, y in enumerate(expected["years"])]
-    got = engine_view(fm.run_json("statements.reorganise", sent))
+    raw = fm.run_json("statements.reorganise", sent)
+    got = engine_view(raw)
     # The reference lists its defaults in the order it fills them in; the result lists them in
     # input order (SPEC-0013 R9), which only reorders the same entries.
     expected["defaults_applied"].sort(key=lambda d: gs.input_order_key(INPUT_SCHEMA, d[0]))
     the_way_of_the_reference(got, expected)
     assert normalise(got) == normalise(expected)
+    return raw
+
+
+@pytest.mark.parametrize("seed", range(400))
+def test_statements_match_the_reference(seed: int) -> None:
+    RNG.seed(20261108 + seed)
+    inp = call()
+    assert_matches_the_reference(inp)
 
 
 def test_the_random_calls_reach_every_outcome() -> None:
@@ -755,19 +765,7 @@ def test_amendment_h_matches_the_reference(seed: int) -> None:
     RNG.seed(20261108 + seed)
     H_RNG.seed(20261219 + seed)
     inp = with_amendment_h(call())
-    sent, pointers = version_3(inp)
-    try:
-        expected = ref.reorganise(copy.deepcopy(inp))
-    except ref.RefError as e:
-        with pytest.raises(fm.FairmarkError) as err:
-            fm.run("statements.reorganise", sent)
-        assert err.value.code == e.code, (e.detail, err.value)
-        return
-    expected["years"] = [renamed(y, pointers[i]) for i, y in enumerate(expected["years"])]
-    got = engine_view(fm.run_json("statements.reorganise", sent))
-    expected["defaults_applied"].sort(key=lambda d: gs.input_order_key(INPUT_SCHEMA, d[0]))
-    the_way_of_the_reference(got, expected)
-    assert normalise(got) == normalise(expected)
+    assert_matches_the_reference(inp)
 
 
 def test_the_amendment_h_calls_reach_every_outcome() -> None:
@@ -947,3 +945,161 @@ def test_the_changes_calls_reach_every_outcome() -> None:
     expected = {"K1", "K2", "K3", "K4", "K5", "K7", "K7 differ", "K7 one year"}
     expected |= {"reconciled", "not_checked", "computed", "missing_input", "choice_required"}
     assert expected <= outcomes, outcomes
+
+
+# SPEC-0014 R26: the current and non-current block of a reclassified year, from the two years of
+# `reclassified-current-non-current.yaml` (the first without the block, the second with it).
+BLOCK_CASE = ROOT / "tests/golden/statements.reorganise/reclassified-current-non-current.yaml"
+BLOCK_VARIANTS = [
+    ("as given", {}),
+    ("total assets not given", {"total_assets": None}),
+    ("current assets not given", {"current_assets": None, "total_assets": None}),
+    ("inventories not given", {"inventories": None}),
+    ("cash and liabilities not given", {"cash": None, "current_liabilities": None}),
+    ("total assets differ", {"total_assets": "2850001"}),
+    ("inventories differ", {"inventories": "1"}),
+    ("negative cash", {"cash": "-1"}),
+    ("block not given", None),
+]
+
+
+@pytest.mark.parametrize(("name", "change"), BLOCK_VARIANTS, ids=[n for n, _ in BLOCK_VARIANTS])
+def test_reclassified_block_matches_the_reference(name: str, change: dict[str, Any] | None) -> None:
+    inp = load_case(BLOCK_CASE)["input"]
+    inp = json.loads(json.dumps(inp, default=str))
+    bs = inp["years"][1]["reclassified"]["balance_sheet"]
+    if change is None:
+        del bs["current_non_current"]
+    else:
+        for key, value in change.items():
+            if value is None:
+                del bs["current_non_current"][key]
+            else:
+                bs["current_non_current"][key] = value
+    assert_matches_the_reference(inp)
+
+
+# Amendment J (SPEC-0005 R43 to R46): nodes of the table of R43 given as zero without their split,
+# on random statutory years with their own generator (the seeded calls above stay unchanged).
+J_RNG = random.Random(20261222)
+J_NODES = [
+    ("receivables", 500_000, 100_000),
+    ("provisions", 70_000, 20_000),
+    ("employee_severance_indemnity", 180_000, 150_000),
+    ("prepayments_and_accrued_income", 30_000, 5_000),
+    ("accruals_and_deferred_income", 50_000, 10_000),
+]
+
+
+def zero_node(total: int, beyond: int) -> dict[str, str] | None:
+    """A node given as zero without its split, or not zero with it, or absent (None)."""
+    pick = J_RNG.random()
+    if pick < 0.5:
+        return {"total": J_RNG.choice(["0", "0.00"])}
+    if pick < 0.8:
+        return {"total": str(total), "beyond_one_year": str(beyond)}
+    return None
+
+
+def zero_call() -> dict[str, Any]:
+    """One or two statutory years (version 2 of the input) with nodes of R43 given as zero."""
+    years = []
+    for i in range(J_RNG.randrange(1, 3)):
+        payables: dict[str, Any] = {}
+        inner = inner_beyond = 0
+        for key, total, beyond in (
+            ("financial_debt", 900_000, 550_000),
+            ("shareholder_loans", 100_000, 50_000),
+        ):
+            node = zero_node(total, beyond)
+            if node is not None:
+                payables[key] = node
+                if node["total"] not in ("0", "0.00"):
+                    inner, inner_beyond = inner + total, inner_beyond + beyond
+        if inner == 0 and J_RNG.random() < 0.5:
+            payables["total"] = "0"
+        elif J_RNG.random() < 0.8:
+            payables["total"] = str(inner + 200_000)
+            payables["beyond_one_year"] = str(inner_beyond + 50_000)
+        # Inventories, drawn by no seed, let trade working capital be computed (R48, trade parts).
+        bs: dict[str, Any] = {
+            "financial_fixed_assets": "0",
+            "inventories": "400000",
+            "current_financial_assets": "60000",
+            "cash": "240000",
+            "payables": payables,
+        }
+        for key, total, beyond in J_NODES:
+            node = zero_node(total, beyond)
+            if node is not None:
+                bs[key] = node
+        year: dict[str, Any] = {"label": str(2024 + i), "statutory": {"balance_sheet": bs}}
+        loans = payables.get("shareholder_loans")
+        if loans is not None and "beyond_one_year" in loans and J_RNG.random() < 0.4:
+            year["treatment_overrides"] = {
+                "shareholder_loans": {
+                    "split": [
+                        {"destination": "financial_debt", "amount": "0", "label": "Bridge loan"},
+                        {
+                            "destination": "financial_debt",
+                            "amount": "100000",
+                            "label": "Term loan",
+                            "beyond_one_year": "50000",
+                        },
+                    ]
+                }
+            }
+        years.append(year)
+    call = {"years": years, "adjustments": []}
+    treatment = J_RNG.choice([None, "financial_debt", "quasi_equity"])
+    if treatment is not None:
+        call["treatments"] = {"shareholder_loans": treatment}
+    if J_RNG.random() < 0.3:
+        call["net_financial_position_views"] = ["esma"]
+        if treatment is not None:
+            call["esma_placements"] = {"shareholder_loans": "financial_debt"}
+    return call
+
+
+R46_END = "beyond one year are zero (R43)"
+R50_END = " zero (R48)"
+
+
+@pytest.mark.parametrize("seed", range(200))
+def test_amendment_j_matches_the_reference(seed: int) -> None:
+    """R43 to R46 and R48 to R50 (amendment K): every value, check, output not computed and
+    default, and the conventions of R46 and R50 in their order, equal the reference on calls
+    with amounts given as zero."""
+    J_RNG.seed(20261222 + seed)
+    inp = zero_call()
+    raw = assert_matches_the_reference(inp)
+    if raw is None:
+        return
+    sent, _ = version_3(inp)
+    expected = [c for i in range(len(sent["years"])) for c in ref.zero_conventions(sent, i)]
+    got = [c for c in raw["explain"]["conventions"] if c.endswith((R46_END, R50_END))]
+    assert got == expected
+
+
+def test_the_amendment_j_calls_reach_every_item() -> None:
+    """The generator of amendment J is not degenerate: it reaches every item of the table of
+    R43 and every part of R48 (amendment K, trade parts included), and most of its calls are
+    computed rather than refused."""
+    items: set[int] = set()
+    parts: set[int] = set()
+    computed = 0
+    for seed in range(200):
+        J_RNG.seed(20261222 + seed)
+        inp = zero_call()
+        sent, _ = version_3(inp)
+        for i in range(len(sent["years"])):
+            items |= {k for k, _ in ref.zero_without_split_items(sent, i)}
+            parts |= {k for k, _ in ref.zero_of_which_parts(sent, i)}
+        try:
+            ref.reorganise(copy.deepcopy(inp))
+            computed += 1
+        except ref.RefError:
+            pass
+    assert items == set(range(1, 10))
+    assert parts == {(1, 0), (2, 0), (4, 1), (5, 1)}
+    assert computed > 150, computed

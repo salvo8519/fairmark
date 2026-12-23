@@ -1,0 +1,162 @@
+# AC36 (SPEC-0005 R43 item 2, R45, R46): the input of synthetic-company-one-year.yaml, unchanged. Shareholder
+# loans are given as zero (D.3 total 0) without their part beyond one year and treated financial_debt: both parts
+# are zero (a part is zero or more, R3, and at most its amount, R7), so the net financial position has its parts.
+# Hand derivation (amounts in currency units):
+#   financial debt 760000, of which 500000 beyond one year: current 260000, non-current 500000
+#   shareholder loans 0: current 0, non-current 0
+#   current = 260000 + 0 - C.IV 240000 - C.III 20000 = 0; non-current = 500000 + 0 = 500000; total 500000
+# Second source: CNDCEC and Confindustria, "La relazione sulla gestione", June 2018, page 37 and footnote on
+# page 38, as recorded in synthetic-company-one-year.yaml: current net financial indebtedness 0, non-current
+# 500000.
+# Asserted elsewhere (not expressible here): the convention "year 2025: shareholder loans (D.3) is given as zero
+# without its part beyond one year: its parts within and beyond one year are zero (R43)" and no entry of
+# meta.defaults_applied for the part beyond one year (crates/fairmark-core/tests/statements_v4.rs, AC36).
+method: statements.reorganise
+description: 'AC36 (R43, R45, R46): shareholder loans given as zero without their part beyond one year, treated
+  financial_debt: net financial position current 0 and non-current 500000, as the CNDCEC lines; nothing not computed;
+  the relation shareholder_loans_beyond_one_year not checked'
+source: 'scripts/reference_statements.py (Python decimal, 50 digits, local context), extended for amendment J from
+  R43 to R46 of specs/0005-statements-reclassification/spec.md before the engine code of the amendment existed,
+  and agreeing with the figures re-derived by hand in its acceptance criteria AC36 to AC38; reference and engine
+  changed by the same author (2026-12-22), so the independent check of these values is the numerical audit of the
+  pull request (T70). Second source: CNDCEC and Confindustria, La relazione sulla gestione, June 2018, page 37 and
+  footnote on page 38 (current net financial indebtedness 0, non-current 500000).'
+input:
+  years:
+  - label: '2025'
+    date: '2025-12-31'
+    statutory:
+      layout: ordinary
+      balance_sheet:
+        subscribed_capital_unpaid: '0'
+        intangible_assets:
+          total: '65000'
+          gross: '150000'
+          accumulated: '85000'
+        tangible_assets:
+          total: '1310000'
+          gross: '2180000'
+          accumulated: '870000'
+        financial_fixed_assets: '50000'
+        fixed_assets: '1425000'
+        inventories: '455000'
+        receivables:
+          total: '805000'
+          beyond_one_year: '0'
+          trade: '730000'
+        current_financial_assets: '20000'
+        cash: '240000'
+        current_assets: '1520000'
+        prepayments_and_accrued_income:
+          total: '18000'
+        total_assets: '2963000'
+        equity:
+          total: '1215000'
+          share_capital: '300000'
+          share_premium: '0'
+          revaluation_reserves: '0'
+          legal_reserve: '67000'
+          statutory_reserves: '0'
+          other_reserves: '410000'
+          cash_flow_hedge_reserve: '0'
+          retained_earnings: '273000'
+          profit_or_loss_for_the_year: '165000'
+          negative_reserve_for_own_shares: '0'
+        provisions:
+          total: '52000'
+        employee_severance_indemnity:
+          total: '226000'
+        payables:
+          total: '1440000'
+          beyond_one_year: '500000'
+          financial_debt:
+            total: '760000'
+            beyond_one_year: '500000'
+          shareholder_loans:
+            total: '0'
+          trade: '575000'
+        accruals_and_deferred_income:
+          total: '30000'
+        total_liabilities_and_equity: '2963000'
+      income_statement:
+        revenue: '3200000'
+        change_in_product_inventories: '20000'
+        own_work_capitalised: '0'
+        other_revenue_and_income: '30000'
+        value_of_production: '3250000'
+        purchases: '1400000'
+        services: '620000'
+        use_of_third_party_assets: '90000'
+        personnel_costs: '700000'
+        depreciation_and_write_downs:
+          total: '140000'
+          depreciation_and_amortisation: '135000'
+          write_downs_of_fixed_assets: '0'
+          write_downs_of_receivables: '5000'
+        change_in_raw_material_inventories: '-15000'
+        provisions_for_risks: '8000'
+        other_provisions: '0'
+        other_operating_expenses: '22000'
+        costs_of_production: '2965000'
+        difference_between_value_and_costs_of_production: '285000'
+        income_from_equity_investments: '0'
+        other_financial_income: '2000'
+        interest_and_other_financial_charges: '45000'
+        exchange_gains_and_losses: '0'
+        financial_income_and_charges: '-43000'
+        revaluations_of_financial_assets: '0'
+        write_downs_of_financial_assets: '0'
+        value_adjustments_of_financial_assets: '0'
+        profit_before_tax: '242000'
+        income_taxes: '77000'
+        profit_or_loss_for_the_year: '165000'
+  treatments:
+    financial_fixed_assets: non_operating
+    shareholder_loans: financial_debt
+expect:
+  /years/0/balance_sheet/operating/operating_fixed_assets: '1375000'
+  /years/0/balance_sheet/operating/operating_working_capital: '568000'
+  /years/0/balance_sheet/operating/operating_provisions: '278000'
+  /years/0/balance_sheet/operating/invested_capital: '1665000'
+  /years/0/balance_sheet/non_operating_assets_total: '50000'
+  /years/0/balance_sheet/total_funds_invested: '1715000'
+  /years/0/balance_sheet/sources/equity: '1215000'
+  /years/0/balance_sheet/sources/quasi_equity_items_total: '0'
+  /years/0/balance_sheet/sources/net_financial_position/total: '500000'
+  /years/0/balance_sheet/sources/net_financial_position/current: '0'
+  /years/0/balance_sheet/sources/net_financial_position/non_current: '500000'
+  /years/0/balance_sheet/sources/net_financial_position/composition/1/label: Shareholder loans (D)
+  /years/0/balance_sheet/sources/net_financial_position/composition/1/source_pointer: /years/0/statutory/balance_sheet/payables/shareholder_loans
+  /years/0/balance_sheet/sources/net_financial_position/composition/1/amount: '0'
+  /years/0/balance_sheet/sources/net_financial_position/composition/1/current: '0'
+  /years/0/balance_sheet/sources/net_financial_position/composition/1/non_current: '0'
+  /years/0/balance_sheet/sources/debt_like_items_total: '0'
+  /years/0/balance_sheet/sources/total_sources: '1715000'
+  /years/0/form: statutory
+  /years/0/income_statement/revenue: '3200000'
+  /years/0/income_statement/value_of_production: '3250000'
+  /years/0/income_statement/purchases: '1400000'
+  /years/0/income_statement/materials_consumed: '1385000'
+  /years/0/income_statement/external_costs: '2117000'
+  /years/0/income_statement/value_added: '1133000'
+  /years/0/income_statement/personnel_costs: '700000'
+  /years/0/income_statement/ebitda: '433000'
+  /years/0/income_statement/depreciation_and_amortisation: '135000'
+  /years/0/income_statement/other_charges_below_ebitda: '13000'
+  /years/0/income_statement/income_from_operating_investments: '0'
+  /years/0/income_statement/operating_profit: '285000'
+  /years/0/income_statement/investing_result: '2000'
+  /years/0/income_statement/profit_before_financing_and_taxes: '287000'
+  /years/0/income_statement/non_recurring_result: '0'
+  /years/0/income_statement/financing_result: '-45000'
+  /years/0/income_statement/interest_and_other_financial_charges: '45000'
+  /years/0/income_statement/profit_before_tax: '242000'
+  /years/0/income_statement/income_taxes: '77000'
+  /years/0/income_statement/net_income: '165000'
+tolerance: '0'
+expect_checks:
+  /value/years/0 shareholder_loans_beyond_one_year:
+    /status: not_checked
+expect_counts:
+  /changes: '0'
+  not_computed: '0'
