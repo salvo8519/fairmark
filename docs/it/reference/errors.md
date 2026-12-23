@@ -1,6 +1,6 @@
 ---
 source: reference/errors.md
-source_hash: 580093f7dd3c
+source_hash: 4f5738160add
 ---
 # Codici di errore
 
@@ -224,6 +224,10 @@ inviata (SPEC-0008 R24-R28):
   | Scenario k, input modificato m | `/scenarios/k/overrides/m/value` |
   | Tornado, variabile k al valore basso o alto | `/variables/k/low`, `/variables/k/high` |
 
+- In un punto interno all'intervallo di ricerca, il valore valutato dalla ricerca obiettivo è
+  l'iterato del metodo di Brent, un numero che la richiesta non contiene: il pointer è
+  `/bracket`, e il valore compare solo nella premessa del messaggio
+  (`... with <variabile> = <valore>: `). Il report non ha altri campi per esso.
 - Ogni altro pointer è sotto `/base_input`, compreso un pointer a un oggetto che contiene un
   valore scritto. Il caso base di sensitività, scenari e tornado non scrive nulla: i suoi errori
   e le sue avvertenze sono tutti sotto `/base_input`.

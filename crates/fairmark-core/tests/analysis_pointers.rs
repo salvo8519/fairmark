@@ -148,6 +148,26 @@ fn leaves(value: &Value, at: &str, out: &mut Vec<String>) {
     }
 }
 
+/// True when `text` quotes or is a JSON pointer: `expected` is not located by R24, so a pointer
+/// in it would not resolve in the request of an analysis (SPEC-0008 R26, clarification of
+/// 2026-12-23).
+fn names_a_pointer(text: &str) -> bool {
+    text.starts_with('/') || text.contains("`/")
+}
+
+/// No `expected` of any entry of `report` names a pointer.
+fn assert_expected_in_words(report: &Value, context: &str) {
+    for entry in report["errors"].as_array().unwrap() {
+        for text in entry["expected"].as_array().unwrap() {
+            let text = text.as_str().unwrap();
+            assert!(
+                !names_a_pointer(text),
+                "{context}: expected names a pointer: {text}"
+            );
+        }
+    }
+}
+
 fn report(id: &str, request: &Value) -> Option<Value> {
     fairmark_core::run(id, &request.to_string())
         .err()
@@ -179,6 +199,7 @@ fn every_report_is_canonical_with_no_repeated_entry() {
                 continue;
             };
             reports += 1;
+            assert_expected_in_words(&report, &format!("{id} {variant}"));
             let errors = report["errors"].as_array().unwrap();
             let mut top = report.clone();
             top.as_object_mut().unwrap().remove("errors");
@@ -202,8 +223,7 @@ fn every_report_is_canonical_with_no_repeated_entry() {
     assert!(reports > 100, "too few error reports: {reports}");
 }
 
-/// The pairs of R24 of one evaluation: (inner pointer, field of the request that gave the value).
-type Pairs = Vec<(String, String)>;
+use common::{cell, columns, rows, scenario, written_pairs as evaluations, Pairs};
 
 /// The input an evaluation of `request` received: `base_input` with the value of each pair
 /// written at its inner pointer, as a decimal string (R4).
@@ -273,82 +293,6 @@ fn assert_resolves(request: &Value, entry: &Value, context: &str) {
             assert!(request.pointer(&parent(p)).is_some(), "{context}: {p}");
         }
     }
-}
-
-/// The fields of the request whose values an analysis writes, by evaluation: every pair list
-/// the analysis `id` can build from `request`.
-fn evaluations(id: &str, request: &Value) -> Vec<Pairs> {
-    let s = |v: &Value| v.as_str().unwrap_or_default().to_owned();
-    match id {
-        "analysis.goal_seek" => {
-            let variable = s(&request["variable_pointer"]);
-            ["/bracket/0", "/bracket/1"]
-                .iter()
-                .map(|f| vec![(variable.clone(), (*f).to_owned())])
-                .collect()
-        }
-        "analysis.tornado" => {
-            let mut out = Vec::new();
-            for (k, v) in request["variables"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .enumerate()
-            {
-                for side in ["low", "high"] {
-                    out.push(vec![(
-                        s(&v["variable_pointer"]),
-                        format!("/variables/{k}/{side}"),
-                    )]);
-                }
-            }
-            out
-        }
-        "analysis.sensitivity" => (0..rows(request))
-            .flat_map(|i| (0..columns(request)).map(move |j| cell(request, i, j)))
-            .collect(),
-        "analysis.scenarios" => (0..request["scenarios"].as_array().map_or(0, Vec::len))
-            .map(|k| scenario(request, k))
-            .collect(),
-        other => unreachable!("{other}"),
-    }
-}
-
-fn rows(request: &Value) -> usize {
-    request["rows"]["values"].as_array().map_or(0, Vec::len)
-}
-
-fn columns(request: &Value) -> usize {
-    request["columns"]["values"].as_array().map_or(1, Vec::len)
-}
-
-fn cell(request: &Value, i: usize, j: usize) -> Pairs {
-    let mut pairs = vec![(
-        request["rows"]["variable_pointer"]
-            .as_str()
-            .unwrap()
-            .to_owned(),
-        format!("/rows/values/{i}"),
-    )];
-    if let Some(column) = request["columns"]["variable_pointer"].as_str() {
-        pairs.push((column.to_owned(), format!("/columns/values/{j}")));
-    }
-    pairs
-}
-
-fn scenario(request: &Value, k: usize) -> Pairs {
-    request["scenarios"][k]["overrides"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .enumerate()
-        .map(|(m, o)| {
-            (
-                o["pointer"].as_str().unwrap().to_owned(),
-                format!("/scenarios/{k}/overrides/{m}/value"),
-            )
-        })
-        .collect()
 }
 
 /// `request` with the fields an analysis writes drawn again from the palette.
@@ -452,6 +396,34 @@ fn check_top_level(id: &str, request: &Value, report: &Value) -> usize {
     matched
 }
 
+/// R24 for goal seek: an entry at `/bracket/0` or `/bracket/1` was refused at that end, and an
+/// entry at `/bracket` at a point inside, never at an end. The value evaluated is read from the
+/// clause of R26 (`<method> on base_input with <variable> = <value>: `), where it alone appears
+/// for a point inside the bracket.
+fn assert_bracket_field(request: &Value, entry: &Value, context: &str) {
+    let Some(field @ ("/bracket" | "/bracket/0" | "/bracket/1")) = entry["pointer"].as_str() else {
+        return;
+    };
+    let variable = request["variable_pointer"].as_str().unwrap();
+    let marker = format!(" on base_input with {variable} = ");
+    let message = entry["message"].as_str().unwrap();
+    let value = message
+        .split_once(&marker)
+        .and_then(|(_, rest)| rest.split_once(": "))
+        .map(|(v, _)| decimal(v))
+        .unwrap_or_else(|| panic!("{context}: no clause with the value in {message}"));
+    let low = decimal_of(&request["bracket"][0]).unwrap();
+    let high = decimal_of(&request["bracket"][1]).unwrap();
+    match field {
+        "/bracket/0" => assert_eq!(value, low, "{context}"),
+        "/bracket/1" => assert_eq!(value, high, "{context}"),
+        _ => assert!(
+            value != low && value != high,
+            "{context}: an end located at /bracket"
+        ),
+    }
+}
+
 /// R24, R27 for the error recorded in a failed cell or scenario: the top-level entry of a direct
 /// run on the input it evaluated, located by R24 and put first in the canonical order; or, for
 /// deltas beyond the decimal range of a scenario the method accepts, no pointer.
@@ -498,8 +470,12 @@ fn every_reported_pointer_resolves_in_the_request() {
                 Err(e) => {
                     errors += 1;
                     let report = serde_json::to_value(e.to_report()).unwrap();
+                    assert_expected_in_words(&report, &context);
                     for entry in report["errors"].as_array().unwrap() {
                         assert_resolves(&r, entry, &context);
+                        if id == "analysis.goal_seek" {
+                            assert_bracket_field(&r, entry, &context);
+                        }
                     }
                     located_at_written += check_top_level(&id, &r, &report);
                 }

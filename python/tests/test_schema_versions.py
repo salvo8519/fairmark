@@ -341,6 +341,25 @@ def test_a_new_property_of_an_output_definition_is_additive() -> None:
     assert snap.classify("m output", new, old, output=True)
 
 
+def test_a_new_value_of_an_output_definition_enumeration_is_additive() -> None:
+    # Review S5 of #532: a new `Reason` (a `const` member added to a documented enumeration held
+    # in `$defs` and referenced by the output) is additive, ADR 0014 G8; a value removed is not.
+    def schema(values: list[str]) -> dict[str, Any]:
+        return {
+            "type": "object",
+            "properties": {"reason": {"anyOf": [{"$ref": "#/$defs/Reason"}, {"type": "null"}]}},
+            "$defs": {
+                "Reason": {
+                    "oneOf": [{"const": v, "type": "string", "description": v} for v in values]
+                }
+            },
+        }
+
+    old, new = schema(["range", "type"]), schema(["range", "type", "missing"])
+    assert snap.classify("m output", old, new, output=True) == []
+    assert snap.classify("m output", new, old, output=True)
+
+
 def test_earlier_output_snapshots_are_frozen(
     repo: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:

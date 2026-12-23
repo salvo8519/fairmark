@@ -206,6 +206,10 @@ evaluated is located from the root of the request you sent (SPEC-0008 R24 to R28
   | Scenario k, override m | `/scenarios/k/overrides/m/value` |
   | Tornado, variable k at its low or high value | `/variables/k/low`, `/variables/k/high` |
 
+- At a point inside the bracket, the value goal seek evaluated is the iterate of Brent's
+  method, a number your request does not contain: the pointer is `/bracket`, and the value
+  appears only in the clause of the message (`... with <variable> = <value>: `). The report has
+  no other field for it.
 - Any other pointer is under `/base_input`, including a pointer to an object that holds a value
   written. The base case of sensitivity, scenarios and tornado writes nothing: its errors and
   warnings are all under `/base_input`.

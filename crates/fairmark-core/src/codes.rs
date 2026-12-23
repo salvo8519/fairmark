@@ -241,8 +241,11 @@ pub const CATALOGUE: &[CodeEntry] = &[
         fix: "The Gordon model needs g < r; for a converted terminal rate, also check the \
             expected inflation",
         methods: methods!(analyses, "dcf.fcfe", "dcf.fcff", "tv.compare", "tv.gordon", "tv.h_model", "tv.normalised_income", "tv.value_driver", "tvm.perpetuity"),
-        // Observed in every analysis by the golden cases of SPEC-0008 Amendment A (a cell, a
-        // scenario, a tornado shock, a goal seek of dcf.fcff).
+        // Observed in every analysis: tornado by tests/golden/analysis.tornado/
+        // error-variable-high-refused.yaml (SPEC-0008 AC23), which made the reason for an
+        // unobserved pair stale; sensitivity by wacc-g-5x5.yaml, scenarios by
+        // dcf-three-cases.yaml (a recorded cell or scenario error), goal seek by the third
+        // extreme input of tests/contracts/analysis.goal_seek.yaml.
         ..error("FM-E004")
     },
     CodeEntry {

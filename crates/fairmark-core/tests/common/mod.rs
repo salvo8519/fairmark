@@ -106,3 +106,96 @@ pub fn same_numbers(value: &Value) -> Value {
         other => other.clone(),
     }
 }
+
+// ------------------------------------------------- SPEC-0008 R24: the values an analysis writes
+
+/// The pairs of R24 of one evaluation: (inner pointer, field of the request that gave the value).
+pub type Pairs = Vec<(String, String)>;
+
+/// The fields of the request whose values an analysis writes, by evaluation: every pair list
+/// the analysis `id` can build from `request`.
+pub fn written_pairs(id: &str, request: &Value) -> Vec<Pairs> {
+    let s = |v: &Value| v.as_str().unwrap_or_default().to_owned();
+    match id {
+        "analysis.goal_seek" => {
+            let variable = s(&request["variable_pointer"]);
+            ["/bracket/0", "/bracket/1"]
+                .iter()
+                .map(|f| vec![(variable.clone(), (*f).to_owned())])
+                .collect()
+        }
+        "analysis.tornado" => {
+            let mut out = Vec::new();
+            for (k, v) in request["variables"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .enumerate()
+            {
+                for side in ["low", "high"] {
+                    out.push(vec![(
+                        s(&v["variable_pointer"]),
+                        format!("/variables/{k}/{side}"),
+                    )]);
+                }
+            }
+            out
+        }
+        "analysis.sensitivity" => (0..rows(request))
+            .flat_map(|i| (0..columns(request)).map(move |j| cell(request, i, j)))
+            .collect(),
+        "analysis.scenarios" => (0..request["scenarios"].as_array().map_or(0, Vec::len))
+            .map(|k| scenario(request, k))
+            .collect(),
+        other => unreachable!("{other}"),
+    }
+}
+
+pub fn rows(request: &Value) -> usize {
+    request["rows"]["values"].as_array().map_or(0, Vec::len)
+}
+
+pub fn columns(request: &Value) -> usize {
+    request["columns"]["values"].as_array().map_or(1, Vec::len)
+}
+
+pub fn cell(request: &Value, i: usize, j: usize) -> Pairs {
+    let mut pairs = vec![(
+        request["rows"]["variable_pointer"]
+            .as_str()
+            .unwrap()
+            .to_owned(),
+        format!("/rows/values/{i}"),
+    )];
+    if let Some(column) = request["columns"]["variable_pointer"].as_str() {
+        pairs.push((column.to_owned(), format!("/columns/values/{j}")));
+    }
+    pairs
+}
+
+pub fn scenario(request: &Value, k: usize) -> Pairs {
+    request["scenarios"][k]["overrides"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .enumerate()
+        .map(|(m, o)| {
+            (
+                o["pointer"].as_str().unwrap().to_owned(),
+                format!("/scenarios/{k}/overrides/{m}/value"),
+            )
+        })
+        .collect()
+}
+
+/// The pointer within `base_input` of the value that the analysis `id` wrote from the field
+/// `field` of its request (SPEC-0008 R24): the variable of a goal seek bracket end, of a tornado
+/// low or high, of a table axis value, the pointer of a scenario override. `None` for any other
+/// field, `/bracket` included, which no single value gives.
+pub fn written_inner(id: &str, request: &Value, field: &str) -> Option<String> {
+    written_pairs(id, request)
+        .into_iter()
+        .flatten()
+        .find(|(_, f)| f == field)
+        .map(|(inner, _)| inner)
+}

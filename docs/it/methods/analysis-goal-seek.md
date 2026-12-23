@@ -1,6 +1,6 @@
 ---
 source: methods/analysis-goal-seek.md
-source_hash: 93be080d4129
+source_hash: 6a4af69cf956
 ---
 # Ricerca obiettivo (`analysis.goal_seek`)
 
@@ -231,7 +231,9 @@ ed `expected`: ad esempio `FM-E004` quando un tasso di attualizzazione nell'inte
 ricerca è pari o inferiore al tasso di crescita di lungo periodo di `dcf.fcff`. Il suo pointer
 sulla variabile indica il campo dell'intervallo di ricerca che ha fornito il valore rifiutato:
 `/bracket/0` all'estremo inferiore, `/bracket/1` all'estremo superiore, `/bracket` in un punto
-interno; ogni altro campo è sotto `/base_input`. Il messaggio e la correzione iniziano con
+interno; ogni altro campo è sotto `/base_input`. In un punto interno, il valore rifiutato è il
+punto valutato dal metodo di Brent, non un numero della richiesta: compare solo nella premessa
+del messaggio. Il messaggio e la correzione iniziano con
 `<method> on base_input with <variabile> = <valore>: ` (vedi i [codici di errore](../reference/errors.md#errori-del-metodo-valutato)). Ad esempio,
 `tvm.npv` con `bracket` `["-2", "0.5"]` su `/rate` è rifiutato con `FM-E003` su `/bracket/0`,
 con un messaggio che inizia con `tvm.npv on base_input with /rate = -2: `. La ricerca di una

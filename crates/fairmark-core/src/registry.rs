@@ -418,15 +418,6 @@ pub fn output_schema(id: &str) -> Result<Value> {
     output_schema_of(id).ok_or_else(|| FairmarkError::UnknownMethod(id.to_owned()))
 }
 
-/// JSON Schema (2020-12) of a method's whole result envelope (`method`, `value`, `explain`,
-/// `meta`), with `value` described by [`output_schema`]. The envelope follows its own
-/// version (ADR 0014 G4), not the method version.
-///
-/// The schema also describes what the method returns when it fails (ADR 0014 G5):
-/// `$defs/FairmarkErrorResponse`, the `{"error": <report>}` document of every adapter, named at
-/// the root by `x-fairmark-error` (an RFC 6901 fragment of this schema). A client validates an
-/// error against `<this schema>#/$defs/FairmarkErrorResponse`. The root states the envelope
-/// version, `x-fairmark-envelope-version` (SPEC-0012), snapshotted as `schemas/envelope/v<N>.json`.
 /// The definitions of the error report added to those of a result schema. A name the result
 /// already defines is shared only when both define the same schema (the reason of an error
 /// recorded in a cell of an analysis is the reason of the error report, SPEC-0008 R27); two
@@ -446,6 +437,15 @@ fn merge_definitions(
     Ok(())
 }
 
+/// JSON Schema (2020-12) of a method's whole result envelope (`method`, `value`, `explain`,
+/// `meta`), with `value` described by [`output_schema`]. The envelope follows its own
+/// version (ADR 0014 G4), not the method version.
+///
+/// The schema also describes what the method returns when it fails (ADR 0014 G5):
+/// `$defs/FairmarkErrorResponse`, the `{"error": <report>}` document of every adapter, named at
+/// the root by `x-fairmark-error` (an RFC 6901 fragment of this schema). A client validates an
+/// error against `<this schema>#/$defs/FairmarkErrorResponse`. The root states the envelope
+/// version, `x-fairmark-envelope-version` (SPEC-0012), snapshotted as `schemas/envelope/v<N>.json`.
 pub fn result_schema(id: &str) -> Result<Value> {
     let mut result =
         result_schema_of(id).ok_or_else(|| FairmarkError::UnknownMethod(id.to_owned()))?;

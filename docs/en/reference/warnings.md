@@ -146,9 +146,9 @@ the inflation raises `FM-W004` at `/bracket`. The same rule locates the input po
 `not_computed` entries and the checks of the solved evaluation. Each message of a warning of the
 evaluated method starts with a clause that names the input it refers to,
 `<method> on base_input: ` or `<method> on base_input with <p> = <v>: `, as for errors
-([error codes](errors.md#errors-of-the-method-an-analysis-evaluates)). A cell, scenario or bar
-that fails keeps its compact `{code, message, pointer, pointers, reason}` error and adds no
-warning.
+([error codes](errors.md#errors-of-the-method-an-analysis-evaluates)). A cell or scenario that
+fails keeps its compact `{code, message, pointer, pointers, reason}` error and adds no warning; a
+tornado bar that fails ends the request with its error.
 
 The warnings about the input as it was read (`FM-W001`, `FM-W018`, `FM-W017`) name the values of
 `base_input` with their pointers, except the value that goal seek replaces with its variable:

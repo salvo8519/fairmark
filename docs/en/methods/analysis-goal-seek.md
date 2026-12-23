@@ -212,7 +212,9 @@ method at any evaluation ends the request with its own code, `reason` and `expec
 example `FM-E004` when a discount rate in the bracket is at or below the terminal growth of
 `dcf.fcff`. Its pointer at the variable names the bracket field that gave the value refused:
 `/bracket/0` at the low end, `/bracket/1` at the high end, `/bracket` at a point inside; any
-other field is under `/base_input`. The message and the fix start with
+other field is under `/base_input`. At a point inside, the value refused is the point Brent's
+method evaluated, not a number of the request: it appears only in the clause of the message.
+The message and the fix start with
 `<method> on base_input with <variable> = <value>: ` (see the [error codes](../reference/errors.md#errors-of-the-method-an-analysis-evaluates)). For example,
 `tvm.npv` with `bracket` `["-2", "0.5"]` on `/rate` is refused with `FM-E003` at `/bracket/0`,
 whose message starts with `tvm.npv on base_input with /rate = -2: `. A root search over a

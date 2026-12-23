@@ -1,6 +1,6 @@
 ---
 source: reference/warnings.md
-source_hash: bc3f5bf8fb10
+source_hash: 9fd383f97624
 ---
 # Codici delle avvertenze
 
@@ -155,9 +155,9 @@ stessa regola colloca i pointer dell'input delle voci di `not_computed` e dei co
 valutazione risolta. Ogni messaggio di un'avvertenza del metodo valutato inizia con una premessa
 che indica l'input a cui si riferisce, `<method> on base_input: ` o
 `<method> on base_input with <p> = <v>: `, come per gli errori
-([codici di errore](errors.md#errori-del-metodo-valutato)). Una cella, uno scenario o una barra
-che fallisce mantiene il suo errore compatto `{code, message, pointer, pointers, reason}` e non
-aggiunge avvertenze.
+([codici di errore](errors.md#errori-del-metodo-valutato)). Una cella o uno scenario che
+fallisce mantiene il suo errore compatto `{code, message, pointer, pointers, reason}` e non
+aggiunge avvertenze; una barra del tornado che fallisce interrompe la richiesta con il suo errore.
 
 Le avvertenze sull'input così come è stato letto (`FM-W001`, `FM-W018`, `FM-W017`) indicano i
 valori di `base_input` con i loro pointer, tranne il valore che il goal seek sostituisce con la

@@ -3,6 +3,9 @@
 //! minimum sets of `FM-E027` (`missing_any_of`), and every input error a validation finds
 //! (`errors`). Codes and messages are those reported before the report gained these fields.
 
+#[allow(dead_code)]
+mod common;
+
 use std::path::{Path, PathBuf};
 
 use fairmark_core::run;
@@ -871,7 +874,9 @@ fn every_golden_error_names_its_pointer_in_the_report() {
             failures.push(format!("{}: no pointer for: {message}", file.display()));
         }
         if let Some(p) = r["pointer"].as_str() {
-            let written = analysis.then(|| written_at(&case["input"], p)).flatten();
+            let written = analysis
+                .then(|| common::written_inner(method, &case["input"], p))
+                .flatten();
             let inner = written.as_deref().unwrap_or_else(|| {
                 p.strip_prefix("/base_input")
                     .filter(|_| analysis)
@@ -879,6 +884,19 @@ fn every_golden_error_names_its_pointer_in_the_report() {
             });
             if names_a_pointer && !message.contains(inner) {
                 failures.push(format!("{}: pointer {p} not in: {message}", file.display()));
+            }
+        }
+        // SPEC-0008 R26 (clarification of 2026-12-23): `expected` is written in words, never
+        // with a pointer, so that it reads the same in a direct call and inside an analysis.
+        for entry in r["errors"].as_array().unwrap() {
+            for text in entry["expected"].as_array().unwrap() {
+                let text = text.as_str().unwrap();
+                if text.starts_with('/') || text.contains("`/") {
+                    failures.push(format!(
+                        "{}: expected names a pointer: {text}",
+                        file.display()
+                    ));
+                }
             }
         }
         if r["code"] == "FM-E001" && r["reason"].is_null() {
@@ -889,26 +907,6 @@ fn every_golden_error_names_its_pointer_in_the_report() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-}
-
-/// The pointer within `base_input` of the value an analysis wrote from the field `field` of its
-/// request `input` (SPEC-0008 R24): the variable of a goal seek bracket end, of a tornado low or
-/// high, of a table axis value, the pointer of a scenario override. `None` for any other field.
-fn written_at(input: &Value, field: &str) -> Option<String> {
-    let tokens: Vec<&str> = field.split('/').skip(1).collect();
-    let pointer = match tokens[..] {
-        ["bracket", "0" | "1"] => &input["variable_pointer"],
-        ["variables", k, "low" | "high"] => {
-            &input["variables"][k.parse::<usize>().ok()?]["variable_pointer"]
-        }
-        [axis @ ("rows" | "columns"), "values", _] => &input[axis]["variable_pointer"],
-        ["scenarios", k, "overrides", m, "value"] => {
-            &input["scenarios"][k.parse::<usize>().ok()?]["overrides"][m.parse::<usize>().ok()?]
-                ["pointer"]
-        }
-        _ => return None,
-    };
-    pointer.as_str().map(str::to_owned)
 }
 
 // ------------------------------------------------- SPEC-0015 R13: results beyond the range

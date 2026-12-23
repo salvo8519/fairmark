@@ -127,6 +127,10 @@ impl Written {
     /// request. The analyses keep the inner pointers of one evaluation distinct (R15, R18, one
     /// variable per tornado or goal seek evaluation), so each pair is a function.
     pub(crate) fn and(mut self, inner: &str, field: impl Into<String>, value: Decimal) -> Self {
+        debug_assert!(
+            self.pairs.iter().all(|pair| pair.inner != inner),
+            "{inner} written twice in one evaluation"
+        );
         self.pairs.push(WrittenValue {
             inner: inner.to_owned(),
             field: field.into(),
