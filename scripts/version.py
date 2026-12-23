@@ -21,7 +21,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CARGO = ROOT / "Cargo.toml"
-SEMVER = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.]+))?\Z")
+# A release version: numbers without leading zeros and of at most 9 digits (so that every
+# command built from one is valid for cargo and pip), and a pre-release alpha, beta or rc with
+# an optional number; `fairmark verify` reads the same grammar (crates/fairmark-cli/src/verify.rs,
+# pinned by crates/fairmark-cli/tests/fixtures/release_versions.json).
+_NUMBER = r"(0|[1-9]\d{0,8})"
+SEMVER = re.compile(
+    rf"^{_NUMBER}\.{_NUMBER}\.{_NUMBER}(?:-((?:alpha|beta|rc)(?:\.(?:0|[1-9]\d{{0,8}}))?))?\Z"
+)
 
 
 def current() -> str:

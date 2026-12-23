@@ -263,7 +263,8 @@ fn explain(
 }
 
 /// A release version of Fairmark, in the grammar of `scripts/version.py`: `MAJOR.MINOR.PATCH`,
-/// optionally followed by a pre-release `-alpha`, `-beta` or `-rc`, each with an optional `.N`.
+/// optionally followed by a pre-release `-alpha`, `-beta` or `-rc`, each with an optional `.N`;
+/// every number without leading zeros and of at most 9 digits.
 /// Any other text is not a release version: it is never written into a command.
 #[derive(Debug, Clone, PartialEq)]
 struct Release {
@@ -276,7 +277,13 @@ struct Release {
 
 impl Release {
     fn parse(text: &str) -> Option<Self> {
-        let number = |t: &str| !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit());
+        // A number as semantic versioning writes it, without leading zeros, and of at most 9
+        // digits, so that every command built from it is valid for cargo and pip.
+        let number = |t: &str| {
+            (1..=9).contains(&t.len())
+                && t.bytes().all(|b| b.is_ascii_digit())
+                && (t == "0" || !t.starts_with('0'))
+        };
         let (base, pre) = match text.split_once('-') {
             Some((base, pre)) => (base, Some(pre)),
             None => (text, None),
@@ -344,10 +351,12 @@ fn advice(
             install: Value::Null,
         };
     }
-    let engine = stored["engine_version"].as_str();
-    let other_release = engine != current["engine_version"].as_str();
-    match (engine, release) {
-        (None, _) => words(format!(
+    let engine = &stored["engine_version"];
+    let other_release = engine.as_str() != current["engine_version"].as_str();
+    // A value that is not a string is given but is not a release version: only an absent or
+    // null field is missing.
+    match (engine.is_null(), release) {
+        (true, _) => words(format!(
             "The saved result records no meta.engine_version, the field that names the release \
              that produced it, so that release cannot be named. Keep the full meta that \
              fairmark run writes with every result you save; to verify this one, install the \
@@ -358,14 +367,14 @@ fn advice(
                 "versions".to_owned()
             }
         )),
-        (Some(_), None) => words(
+        (false, None) => words(
             "The meta.engine_version of the saved result is not a release version \
              (MAJOR.MINOR.PATCH, with an optional -alpha, -beta or -rc and its number), so no \
              release can be named and no command is proposed: keep the meta that fairmark run \
              writes, unedited."
                 .to_owned(),
         ),
-        (Some(_), Some(r)) if versions_differ || other_release => Advice {
+        (false, Some(r)) if versions_differ || other_release => Advice {
             text: Value::String(format!(
                 "Verify it with the release that produced it, Fairmark {v} (meta.engine_version \
                  of the saved result): install its command line with `{cargo}` and run \
@@ -383,7 +392,7 @@ fn advice(
             )),
             install: json!({"cargo": r.cargo(), "pip": r.pip()}),
         },
-        (Some(_), Some(_)) => words(
+        (false, Some(_)) => words(
             "The engine, method and envelope versions are the same: check that the file given \
              with --input is the input of the saved result, and that the saved result was not \
              edited after it was produced."
