@@ -415,7 +415,8 @@ fn ac16_a_future_value_beyond_the_range_is_not_computed_and_says_what_to_change(
 
 /// AC16 (R14; SPEC-0012 R14): the entry nested by an analysis. Goal seek on the payment of
 /// the annuity of 1,300 periods reports the entry of the solved evaluation under the inner
-/// value, and the inputs to change under `/base_input`, as it does for `missing_any_of`.
+/// value, and the inputs to change located as for `missing_any_of`: under `/base_input`, except
+/// the payment, which the solved evaluation wrote and the bracket gave (SPEC-0008 R24).
 #[test]
 fn ac16_an_analysis_nests_the_inputs_to_change_under_the_base_input() {
     let (_, base) = golden(BEYOND_THE_RANGE[0]);
@@ -430,11 +431,7 @@ fn ac16_an_analysis_nests_the_inputs_to_change_under_the_base_input() {
     assert_eq!(e["reason_code"], "out_of_range");
     assert_eq!(
         e["inputs_to_change_pointers"],
-        json!([
-            "/base_input/periods",
-            "/base_input/rate",
-            "/base_input/payment"
-        ])
+        json!(["/base_input/periods", "/base_input/rate", "/bracket"])
     );
     assert_eq!(e["missing_any_of"], json!([]));
     assert_eq!(e["permitted"], json!([]));

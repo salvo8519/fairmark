@@ -1,0 +1,256 @@
+{
+  "$defs": {
+    "Axis": {
+      "additionalProperties": false,
+      "description": "One axis of the table: a variable and the values it takes.",
+      "properties": {
+        "values": {
+          "description": "Values of the variable, in the variable's units, in the order of the table; at least one.\nAn error of the method at the variable set to a value points here (`/rows/values/i`,\n`/columns/values/j`).",
+          "items": {
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "variable_pointer": {
+          "description": "RFC 6901 JSON Pointer to a decimal input of the inner method, for example\n`/discount_rate`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "variable_pointer",
+        "values"
+      ],
+      "type": "object"
+    },
+    "ErrorReport": {
+      "description": "The report of an error: its stable code and a message in English.",
+      "properties": {
+        "code": {
+          "description": "Stable error code, for example `FM-E004` (see the errors reference).",
+          "pattern": "^FM-E[0-9]{3}$",
+          "type": "string",
+          "x-fairmark-codes": "urn:fairmark:schema:codes"
+        },
+        "message": {
+          "description": "What is wrong and, where known, how to fix it.",
+          "type": "string"
+        },
+        "pointer": {
+          "description": "JSON pointer (RFC 6901) of the field to correct, from the root of the analysis input:\nthe axis value or the override that gave the value refused, otherwise a field under\n`/base_input` (SPEC-0008 R24). `null` when the error names no field, for example deltas\nbeyond the decimal range.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pointers": {
+          "description": "JSON pointers of every field of a relation, located as `pointer` (for a growth not\nbelow the rate: the growth, then the rate); empty when the error concerns one field.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FairmarkErrorReason"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The sub-kind of the error, which tells apart the conditions that share a code; `null`\nwhen the code has one meaning only."
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "pointer",
+        "pointers",
+        "reason"
+      ],
+      "type": "object"
+    },
+    "FairmarkErrorReason": {
+      "description": "The sub-kind of an error (ADR 0014 G5): it tells apart the conditions that share a code,\nabove all `FM-E001`, without new codes. Values are added, never renamed or removed; a\nclient accepts a value it does not know.",
+      "oneOf": [
+        {
+          "const": "syntax",
+          "description": "The text is not JSON (a syntax error, a truncated input, trailing characters): there\nis no field to name, and the message keeps the line and column.",
+          "type": "string"
+        },
+        {
+          "const": "missing",
+          "description": "A required field, or one required by the other fields given, is absent.",
+          "type": "string"
+        },
+        {
+          "const": "unknown_field",
+          "description": "A field the input does not define.",
+          "type": "string"
+        },
+        {
+          "const": "duplicate",
+          "description": "A field given twice in the same object.",
+          "type": "string"
+        },
+        {
+          "const": "type",
+          "description": "A value of the wrong type: a text where a number is expected, an object where a list\nis expected, a date that is not a calendar date.",
+          "type": "string"
+        },
+        {
+          "const": "enum",
+          "description": "A value outside a closed list of values; `expected` lists them.",
+          "type": "string"
+        },
+        {
+          "const": "conflict",
+          "description": "Fields that exclude each other are given together, or contradict each other.",
+          "type": "string"
+        },
+        {
+          "const": "requires",
+          "description": "A field is given without the field it needs, or is not used by the choice made.",
+          "type": "string"
+        },
+        {
+          "const": "sign",
+          "description": "An amount with the wrong sign for its field.",
+          "type": "string"
+        },
+        {
+          "const": "blank",
+          "description": "A text that must say something is empty or blank.",
+          "type": "string"
+        },
+        {
+          "const": "range",
+          "description": "A number outside the domain of its field.",
+          "type": "string"
+        },
+        {
+          "const": "length",
+          "description": "A list with the wrong number of entries: empty, too long, or not one entry per period\nor year.",
+          "type": "string"
+        },
+        {
+          "const": "reconcile",
+          "description": "Two sides of a relation that must agree differ: a total and its parts (`FM-E026`).",
+          "type": "string"
+        }
+      ]
+    },
+    "InnerMethod": {
+      "description": "The method an analysis evaluated, at the version actually run.",
+      "properties": {
+        "id": {
+          "description": "Method id, for example `dcf.fcff`.",
+          "type": "string"
+        },
+        "version": {
+          "description": "Method version run by this engine.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "version"
+      ],
+      "type": "object"
+    },
+    "Outcome": {
+      "anyOf": [
+        {
+          "description": "The evaluation succeeded.",
+          "properties": {
+            "value": {
+              "description": "The output read from the inner result, in its units.",
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The inner method returned this error; the rest of the request went on.",
+          "properties": {
+            "error": {
+              "$ref": "#/$defs/ErrorReport",
+              "description": "Code, message, pointers and reason of the inner method's error, its pointers from\nthe root of the analysis input (SPEC-0008 R24, R27)."
+            }
+          },
+          "required": [
+            "error"
+          ],
+          "type": "object"
+        }
+      ],
+      "description": "Outcome of one evaluation in a table or a scenario: a value, or the inner error (R16)."
+    }
+  },
+  "$id": "urn:fairmark:schema:analysis.sensitivity:v4:output",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Output of `analysis.sensitivity`.",
+  "properties": {
+    "base": {
+      "description": "The output for `base_input` unchanged, in the output's units.",
+      "pattern": "^-?\\d+(\\.\\d+)?$",
+      "type": "string"
+    },
+    "cells": {
+      "description": "`cells[i][j]`: the output with the row variable at `rows.values[i]` and the column\nvariable at `columns.values[j]` (one column in a one-way table), as `{\"value\": ...}`, or\n`{\"error\": {\"code\", \"message\", \"pointer\", \"pointers\", \"reason\"}}` when the inner method\nrefused that combination; the pointers name the axis value that gave the value refused\n(`/rows/values/i`, `/columns/values/j`), any other field under `/base_input`.",
+      "items": {
+        "items": {
+          "$ref": "#/$defs/Outcome"
+        },
+        "type": "array"
+      },
+      "type": "array"
+    },
+    "columns": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Axis"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The column axis, as given; absent for a one-way table."
+    },
+    "failed_cells": {
+      "description": "Number of cells holding an error.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "inner_method": {
+      "$ref": "#/$defs/InnerMethod",
+      "description": "The method evaluated, at the version run."
+    },
+    "output_pointer": {
+      "description": "RFC 6901 JSON Pointer to the output reported in each cell, in the `value` of the inner\nresult.",
+      "type": "string"
+    },
+    "rows": {
+      "$ref": "#/$defs/Axis",
+      "description": "The row axis, as given."
+    }
+  },
+  "required": [
+    "inner_method",
+    "output_pointer",
+    "base",
+    "rows",
+    "cells",
+    "failed_cells"
+  ],
+  "title": "SensitivityOutput",
+  "type": "object",
+  "x-fairmark-method": "analysis.sensitivity",
+  "x-fairmark-method-version": "4"
+}

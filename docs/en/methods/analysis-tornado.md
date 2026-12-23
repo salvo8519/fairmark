@@ -8,7 +8,11 @@ question: which DCF assumption matters most for the equity value.
 Tornado is an analysis method: it evaluates another method through the registry (see
 [Analysis methods](../concepts/analysis.md)). It cannot evaluate another analysis method.
 
-Method version: 3. Version 3 changes the contract, not the numbers: `null` is read as not given,
+Method version: 4. Version 4 changes where an error of the inner method at a shocked value points,
+not the numbers: it names the `low` or `high` field that gave the value, no longer
+`/base_input/<variable>`
+([migration](../reference/migration.md#analyses-where-the-errors-of-the-evaluated-method-point)).
+Version 3 changed the contract, not the numbers: `null` is read as not given,
 decimal strings follow the number grammar published in the input schema and `meta.input_hash` is
 computed on the values of `base_input` as read. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
 
@@ -126,9 +130,9 @@ its `(low, high)` pair; the mapping keeps its order.
 
 Version 2 (SPEC-0012) names every field that holds a pointer with the suffix `_pointer` or
 `_pointers`, in the input and in the output. The warnings of the evaluation of `base_input` are
-reported once in `diagnostics.warnings`, their input pointers under `/base_input`, with the
-warning FM-W016 when the evaluated method is preview; a cell keeps its compact error and adds no
-diagnostics.
+reported once in `diagnostics.warnings`, their input pointers under `/base_input`, each message
+after the clause `<method> on base_input: `, with the warning FM-W016 when the evaluated method
+is preview.
 
 ## Conventions (explicit, reported in `explain.conventions`)
 
@@ -161,10 +165,14 @@ Variable pointers, low and high, the syntax of `output_pointer` and `base_input`
 evaluation, `base_input` by the validation alone of the inner method (every check of its input,
 nothing computed, its input errors reported under `/base_input`);
 `output_pointer` is resolved on the base case. Unlike tables and scenarios, an error of the inner method
-at any evaluation, base case included, ends the request and is returned unchanged with its own
-code: a ranking with a missing bar is not defined. For example, a terminal growth high value at
-or above the discount rate of `dcf.fcff` returns `FM-E004`; choose low and high values at which
-the inner method is valid.
+at any evaluation, base case included, ends the request with its own code and `reason`: a ranking with a missing bar is not defined. Its pointer at the variable shocked
+names the field that gave the value refused, `/variables/k/low` or `/variables/k/high`; any other
+field, and every field of the base case, is under `/base_input`. The message and the fix start
+with `<method> on base_input with <variable> = <value>: ` (see the [error codes](../reference/errors.md#errors-of-the-method-an-analysis-evaluates)). For example, a
+terminal growth high value of 0.12, third of the variables, above the discount rate 0.09 of
+`dcf.fcff` returns `FM-E004` with `pointer` `/variables/2/high` and `pointers`
+`["/variables/2/high", "/base_input/wacc"]`; choose low and high values at which the inner
+method is valid.
 
 ## Accuracy
 

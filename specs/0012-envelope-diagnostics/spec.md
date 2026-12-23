@@ -311,7 +311,10 @@ Keys are serialised in this order (`meta.evaluated_method_status`, analyses only
   `diagnostics` the warnings of the evaluation of `base_input` once, with input pointers prefixed
   by `/base_input`; `analysis.goal_seek` SHALL also report the `not_computed`, `warnings` and
   `checks` of the solved evaluation, result pointers rebased under `/value/inner_value`; the cells
-  of a table keep their compact `{code, message}` errors (decision 9).
+  of a table keep their compact `{code, message}` errors (decision 9). (Amended by SPEC-0008
+  Amendment A, 2026-12-23: input pointers at a value the analysis wrote name the field that
+  supplied it, for goal seek the bracket field, otherwise `/base_input`; messages start with a
+  clause naming the input; compact errors gain `pointer`, `pointers` and `reason`.)
 - **R15** — THE CLI (`fairmark run`), the Python SDK (`run_json`), the function-calling
   dispatcher and the MCP server SHALL return the envelope of the core unchanged. THE Python
   `Result` SHALL expose `diagnostics` (the block, decoded by the result schema) and the

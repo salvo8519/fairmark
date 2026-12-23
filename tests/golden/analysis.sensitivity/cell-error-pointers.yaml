@@ -1,0 +1,65 @@
+method: analysis.sensitivity
+description: 'SPEC-0008 AC24 (R16, R24, R27): in the WACC × g table of wacc-g-5x5.yaml, a cell the
+  evaluated method refuses records its error with the pointer of the axis value that supplied the growth
+  refused, the pointers of the relation (growth, then the rate it must stay below) located at the axis
+  values of that cell, and the reason; every value of the table is that of wacc-g-5x5.yaml'
+source: 'The input of wacc-g-5x5.yaml unchanged, and its expected values (scripts/reference_analysis.py,
+  sensitivity_table, Python decimal, 50 digits). Recorded-error fields written from SPEC-0008 R24 (cell
+  (i, j): pairs (rows.variable_pointer, /rows/values/i) and (columns.variable_pointer,
+  /columns/values/j)) and R27 ({code, message, pointer, pointers, reason}). Code, reason and the order
+  of pointers from a direct run of dcf.fcff with wacc 0.07 and growth 0.08: FM-E004, reason range,
+  pointers /terminal/tv.gordon/growth and /wacc.'
+input:
+  method: dcf.fcff
+  base_input:
+    stages: [{periods: 5, projection: given, flows: [100, 110, 120, 130, 140]}]
+    cash_flow_terms: nominal
+    discount_rate_terms: nominal
+    wacc: "0.09"
+    timing: end_of_period
+    terminal: {"tv.gordon": {growth: "0.02", first_flow: last_flow_grown}}
+    net_financial_position: {gross_debt: 300, cash: 0}
+  output_pointer: /enterprise_value
+  rows:
+    variable_pointer: /wacc
+    values: ["0.07", "0.08", "0.09", "0.10", "0.11"]
+  columns:
+    variable_pointer: /terminal/tv.gordon/growth
+    values: ["0", "0.01", "0.02", "0.03", "0.08"]
+expect:
+  /base: "1785.9356357015730744749501235001212576012519743722"
+  /cells/0/0/value: "1912.4587509234179008524751307413576884476479295966"
+  /cells/0/1/value: "2166.7571549392596437132375260536025993345321010958"
+  /cells/0/2/value: "2522.7749205614380837183048794907454745761699411947"
+  /cells/0/3/value: "3056.8015689947057437259059096464597874386267013431"
+  /cells/0/4/error/code: "FM-E004"
+  /cells/1/0/value: "1664.0158550055415370662030215960003085949333980630"
+  /cells/1/1/value: "1847.7733182046548911356105381406402592197440543730"
+  /cells/1/2/value: "2092.7832691368060298948205602001601933861582627862"
+  /cells/1/3/value: "2435.7972004418176241577145910834881012191381545646"
+  /cells/1/4/error/code: "FM-E004"
+  /cells/2/0/value: "1471.0799863392634844226651235244950205575117655121"
+  /cells/2/1/value: "1608.8293329352739300705398110138314992641481068884"
+  /cells/2/2/value: "1785.9356357015730744749501235001212576012519743722"
+  /cells/2/3/value: "2022.0773727233052670141638734818409353840571310172"
+  /cells/2/4/value: "10287.038168483932005886645122842029657782237613594"
+  /cells/3/0/value: "1316.9865446349293081073697151833891127655214807732"
+  /cells/3/1/value: "1423.2330821361625268462233150437508063353292504307"
+  /cells/3/2/value: "1556.0412540127040502697903148692029232975889625026"
+  /cells/3/3/value: "1726.7946178539717232429478860733556451062085923093"
+  /cells/3/4/value: "5141.8618946793251827060993101564100812786011884434"
+  /cells/4/0/value: "1191.1314263264460357097186768348068435592043933768"
+  /cells/4/1/value: "1274.9699139449006189376947278749738623783596440695"
+  /cells/4/2/value: "1377.4391765896784428829987902574002187128827282495"
+  /cells/4/3/value: "1505.5257548956507228146288682354331641310365834744"
+  /cells/4/4/value: "3426.8244294852349217890800379059273454033444118489"
+  /failed_cells: "2"
+  /cells/0/4/error/pointer: "/columns/values/4"
+  /cells/0/4/error/pointers/0: "/columns/values/4"
+  /cells/0/4/error/pointers/1: "/rows/values/0"
+  /cells/0/4/error/reason: "range"
+  /cells/1/4/error/pointer: "/columns/values/4"
+  /cells/1/4/error/pointers/0: "/columns/values/4"
+  /cells/1/4/error/pointers/1: "/rows/values/1"
+  /cells/1/4/error/reason: "range"
+tolerance: "0.000000001"

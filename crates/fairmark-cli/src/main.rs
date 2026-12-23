@@ -4,6 +4,8 @@
 use std::io::{ErrorKind, Read, Write};
 use std::process::ExitCode;
 
+mod verify;
+
 use clap::{Parser, Subcommand};
 use fairmark_core::error::{Details, ErrorReport, ErrorResponse, Reason};
 use serde_json::json;
@@ -192,7 +194,6 @@ fn dispatch(cmd: Command) -> Result<serde_json::Value, serde_json::Value> {
                 fairmark_core::RunOptions::new(Vec::new(), format.as_deref()).map_err(core)?;
             let text = read_input(Some(&input)).map_err(io_error)?;
             let fresh = fairmark_core::run_with(&method, &text, &options).map_err(core)?;
-            let same_hash = saved["meta"]["input_hash"] == fresh["meta"]["input_hash"];
             // The stored value is compared in its canonical text, which the core writes
             // (ADR 0019): a result stored with the scale an earlier engine left, such as
             // `750.01008000`, holds the same number as `750.01008`. Only the fields the
@@ -200,14 +201,9 @@ fn dispatch(cmd: Command) -> Result<serde_json::Value, serde_json::Value> {
             // as it is stored.
             let mut stored = saved["value"].clone();
             fairmark_core::canonical_value(&method, &mut stored).map_err(core)?;
-            let same_value = stored == fresh["value"];
-            let report = json!({
-                "verified": same_hash && same_value,
-                "same_input_hash": same_hash,
-                "same_value": same_value,
-                "engine_version": fresh["meta"]["engine_version"],
-            });
-            if same_hash && same_value {
+            // SPEC-0008 R31: the report says why a result matches or not, and how to verify it.
+            let (verified, report) = verify::report(&saved, &fresh, &stored);
+            if verified {
                 Ok(report)
             } else {
                 Err(report)

@@ -792,7 +792,8 @@ fn f7_a_principal_rounded_on_reading_is_checked_as_read() {
 
 /// Review of #516, G-S1: inside an analysis, a field of `base_input` rounded as it was read gets
 /// the fix of the method the analysis evaluates (`Method::reading_fix` of that method, its
-/// pointer under `/base_input`).
+/// pointer under `/base_input`), after the clause that names that method's input, since the
+/// fix names the field in its terms (SPEC-0008 R28).
 #[test]
 fn g_s1_an_analysis_gives_the_reading_fix_of_its_method() {
     let input = json!({
@@ -818,6 +819,8 @@ fn g_s1_an_analysis_gives_the_reading_fix_of_its_method() {
         message.contains("give `principal` with at most 2 decimal places"),
         "{message}"
     );
+    let clause = format!("as the input is read; {METHOD} on base_input: ");
+    assert!(message.contains(&clause), "{message}");
 }
 
 /// Mutation run of #516 (`held_exactly`): a regular amount that a decimal cannot hold to the

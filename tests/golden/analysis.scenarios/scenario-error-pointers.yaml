@@ -1,0 +1,59 @@
+method: analysis.scenarios
+description: 'SPEC-0008 AC25 (R19, R24, R27): the scenario the evaluated method refuses records its error
+  with the pointer of the override that supplied the growth refused, the rate it must stay below under
+  /base_input (a field the scenario did not write), and the reason; every value is that of
+  dcf-three-cases.yaml'
+source: 'The input of dcf-three-cases.yaml unchanged, and its expected values (scripts/reference_analysis.py,
+  enterprise_value and equity_value, Python decimal, 50 digits). Recorded-error fields written from
+  SPEC-0008 R24 (scenario k: pair (overrides[m].pointer, /scenarios/k/overrides/m/value) for every
+  override m; any other field under /base_input) and R27. Code, reason and the order of pointers from a
+  direct run of dcf.fcff with growth 0.12 and wacc 0.09: FM-E004, reason range, pointers
+  /terminal/tv.gordon/growth and /wacc.'
+input:
+  method: dcf.fcff
+  base_input:
+    stages: [{periods: 5, projection: given, flows: [100, 110, 120, 130, 140]}]
+    cash_flow_terms: nominal
+    discount_rate_terms: nominal
+    wacc: "0.09"
+    timing: end_of_period
+    terminal: {"tv.gordon": {growth: "0.02", first_flow: last_flow_grown}}
+    net_financial_position: {gross_debt: 300, cash: 0}
+  output_pointers: [/enterprise_value, /equity_value]
+  scenarios:
+  - name: downside
+    overrides:
+    - {pointer: /wacc, value: "0.10"}
+    - {pointer: /terminal/tv.gordon/growth, value: "0.01"}
+    - {pointer: /stages/0/flows/0, value: "90"}
+  - name: upside
+    overrides:
+    - {pointer: /wacc, value: "0.08"}
+    - {pointer: /terminal/tv.gordon/growth, value: "0.025"}
+  - name: impossible
+    overrides:
+    - {pointer: /terminal/tv.gordon/growth, value: "0.12"}
+expect:
+  /base/0/value: "1785.9356357015730744749501235001212576012519743722"
+  /base/1/value: "1485.9356357015730744749501235001212576012519743722"
+  /scenarios/0/value/0/value: "1414.1421730452534359371324059528417154262383413398"
+  /scenarios/0/value/0/delta: "-371.7934626563196385378177175472795421750136330324"
+  /scenarios/0/value/0/relative_delta: "-0.20817853411064681752773411297104451830028967776869"
+  /scenarios/0/value/1/value: "1114.1421730452534359371324059528417154262383413398"
+  /scenarios/0/value/1/delta: "-371.7934626563196385378177175472795421750136330324"
+  /scenarios/0/value/1/relative_delta: "-0.25020832243570241621359483206248388558467806826878"
+  /scenarios/1/value/0/value: "2248.6986924572658454688633015107637878556945772310"
+  /scenarios/1/value/0/delta: "462.7630567556927709939131780106425302544426028588"
+  /scenarios/1/value/0/relative_delta: "0.25911519290218123032544793702851854579697309025461"
+  /scenarios/1/value/1/value: "1948.6986924572658454688633015107637878556945772310"
+  /scenarios/1/value/1/delta: "462.7630567556927709939131780106425302544426028588"
+  /scenarios/1/value/1/relative_delta: "0.31142873596755942609943870856499412324202565367528"
+  /scenarios/0/name: "downside"
+  /scenarios/2/name: "impossible"
+  /scenarios/2/error/code: "FM-E004"
+  /failed_scenarios: "1"
+  /scenarios/2/error/pointer: "/scenarios/2/overrides/0/value"
+  /scenarios/2/error/pointers/0: "/scenarios/2/overrides/0/value"
+  /scenarios/2/error/pointers/1: "/base_input/wacc"
+  /scenarios/2/error/reason: "range"
+tolerance: "0.000000001"

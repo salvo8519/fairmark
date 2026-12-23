@@ -316,6 +316,50 @@ def test_a_new_output_field_is_additive(repo: tuple[Path, Path]) -> None:
     assert snap.diff_against(base) == 0
 
 
+def test_a_new_property_of_an_output_definition_is_additive() -> None:
+    # SPEC-0008 R29: the error recorded in a cell (`$defs/ErrorReport`) gains required properties
+    # and a reference to a new definition; an output change of this shape is additive. Removing
+    # one of them again is breaking.
+    old = {
+        "type": "object",
+        "properties": {"e": {"$ref": "#/$defs/ErrorReport"}},
+        "$defs": {
+            "ErrorReport": {
+                "type": "object",
+                "properties": {"code": {"type": "string"}},
+                "required": ["code"],
+            }
+        },
+    }
+    new = json.loads(json.dumps(old))
+    report = new["$defs"]["ErrorReport"]
+    report["properties"]["pointer"] = {"type": ["string", "null"]}
+    report["properties"]["reason"] = {"anyOf": [{"$ref": "#/$defs/Reason"}, {"type": "null"}]}
+    report["required"] += ["pointer", "reason"]
+    new["$defs"]["Reason"] = {"oneOf": [{"const": "range", "type": "string"}]}
+    assert snap.classify("m output", old, new, output=True) == []
+    assert snap.classify("m output", new, old, output=True)
+
+
+def test_a_new_value_of_an_output_definition_enumeration_is_additive() -> None:
+    # Review S5 of #532: a new `Reason` (a `const` member added to a documented enumeration held
+    # in `$defs` and referenced by the output) is additive, ADR 0014 G8; a value removed is not.
+    def schema(values: list[str]) -> dict[str, Any]:
+        return {
+            "type": "object",
+            "properties": {"reason": {"anyOf": [{"$ref": "#/$defs/Reason"}, {"type": "null"}]}},
+            "$defs": {
+                "Reason": {
+                    "oneOf": [{"const": v, "type": "string", "description": v} for v in values]
+                }
+            },
+        }
+
+    old, new = schema(["range", "type"]), schema(["range", "type", "missing"])
+    assert snap.classify("m output", old, new, output=True) == []
+    assert snap.classify("m output", new, old, output=True)
+
+
 def test_earlier_output_snapshots_are_frozen(
     repo: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:

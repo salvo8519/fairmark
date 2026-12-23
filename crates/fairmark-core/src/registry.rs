@@ -418,6 +418,25 @@ pub fn output_schema(id: &str) -> Result<Value> {
     output_schema_of(id).ok_or_else(|| FairmarkError::UnknownMethod(id.to_owned()))
 }
 
+/// The definitions of the error report added to those of a result schema. A name the result
+/// already defines is shared only when both define the same schema (the reason of an error
+/// recorded in a cell of an analysis is the reason of the error report, SPEC-0008 R27); two
+/// different schemas under one name are a defect.
+fn merge_definitions(
+    defs: &mut serde_json::Map<String, Value>,
+    extra: &serde_json::Map<String, Value>,
+) -> Result<()> {
+    for (name, def) in extra {
+        if defs
+            .insert(name.clone(), def.clone())
+            .is_some_and(|old| old != *def)
+        {
+            return Err(FairmarkError::Internal("error report schema name collides"));
+        }
+    }
+    Ok(())
+}
+
 /// JSON Schema (2020-12) of a method's whole result envelope (`method`, `value`, `explain`,
 /// `meta`), with `value` described by [`output_schema`]. The envelope follows its own
 /// version (ADR 0014 G4), not the method version.
@@ -448,10 +467,8 @@ pub fn result_schema(id: &str) -> Result<Value> {
         .ok_or(FairmarkError::Internal(
             "result schema $defs is not an object",
         ))?;
-    for (name, def) in error_defs.as_object().into_iter().flatten() {
-        if defs.insert(name.clone(), def.clone()).is_some() {
-            return Err(FairmarkError::Internal("error report schema name collides"));
-        }
+    if let Some(error_defs) = error_defs.as_object() {
+        merge_definitions(defs, error_defs)?;
     }
     if defs.insert(ERROR_RESPONSE.to_owned(), error).is_some() {
         return Err(FairmarkError::Internal("error report schema name collides"));
@@ -712,14 +729,21 @@ fn execute<M: Method>(input_json: &str, source: Source, options: &RunOptions) ->
 
 /// The fix of a field of the `base_input` of an analysis rounded as it was read (warning FM-W001):
 /// the one the evaluated method `method` gives for that field, its pointer taken from under
-/// `/base_input` (review of #516, G-S1). `None` outside an analysis or without a fix.
+/// `/base_input` (review of #516, G-S1), after the clause `<method> on base_input: `, since it
+/// names the field in the terms of that method (SPEC-0008 R28). `None` outside an analysis or
+/// without a fix.
 fn base_input_reading_fix(method: Option<&str>, input_json: &str, pointer: &str) -> Option<String> {
     let inner = pointer.strip_prefix("/base_input")?;
     if !inner.starts_with('/') {
         return None;
     }
+    let method = method?;
     let input: Value = serde_json::from_str(input_json).ok()?;
-    reading_fix_of(method?, input.get("base_input")?, inner)
+    let fix = reading_fix_of(method, input.get("base_input")?, inner)?;
+    Some(format!(
+        "{}{fix}",
+        crate::analysis::Written::NONE.clause(method)
+    ))
 }
 
 /// The canonical input of method `id` that `meta.input_hash` covers, as text: the typed
@@ -841,6 +865,30 @@ mod tests {
     use super::*;
     use crate::reading::UNIT_ANNOTATION;
     use crate::test_profile::{count, pick, sample};
+
+    /// SPEC-0008 R27: a definition shared by a result and the error report is kept once when
+    /// both define the same schema; two schemas under one name are refused.
+    #[test]
+    fn result_and_error_definitions_merge_only_when_equal() {
+        let map = |v: Value| v.as_object().unwrap().clone();
+        let mut defs = map(serde_json::json!({"A": {"type": "string"}}));
+        merge_definitions(
+            &mut defs,
+            &map(serde_json::json!({"A": {"type": "string"}, "B": {"type": "integer"}})),
+        )
+        .unwrap();
+        assert_eq!(
+            Value::Object(defs.clone()),
+            serde_json::json!({"A": {"type": "string"}, "B": {"type": "integer"}})
+        );
+        let clash = merge_definitions(&mut defs, &map(serde_json::json!({"A": {"type": "null"}})));
+        assert_eq!(clash.unwrap_err().code(), "FM-E012");
+        let schema = result_schema("analysis.sensitivity").unwrap();
+        assert_eq!(
+            schema["$defs"]["FairmarkErrorReason"],
+            error_schema()["$defs"]["FairmarkErrorReason"]
+        );
+    }
 
     /// ADR 0009: ids are unique `<theme>.<name>`, versions are integers, and every method type
     /// is defined in the module of its theme (`fairmark_core::<theme>::<Type>`).
@@ -1120,12 +1168,13 @@ mod tests {
                 .unwrap()
                 .contains(&Value::from("errors")));
         }
-        // The compact report of an analysis cell keeps its name and shape.
+        // The compact report of an analysis cell keeps its name, and its shape is the top-level
+        // entry without `expected`, `fix` and `missing_any_of` (SPEC-0008 R27).
         let sensitivity = result_schema("analysis.sensitivity").unwrap();
         let cell = &sensitivity["$defs"]["ErrorReport"]["properties"];
         assert_eq!(
             cell.as_object().unwrap().keys().collect::<Vec<_>>(),
-            ["code", "message"]
+            ["code", "message", "pointer", "pointers", "reason"]
         );
     }
 
@@ -3892,9 +3941,9 @@ mod tests {
     /// SPEC-0014 AC12 (R18, R31, decision P3): the warning code, the code of an error report and
     /// the code of a cell of `analysis.sensitivity` and `analysis.scenarios` carry the pattern
     /// of their kind and the annotation naming the catalogue, in the schemas the engine builds
-    /// and in the snapshots `envelope/v2.json`, `analysis.sensitivity/v3.output.json` and
-    /// `analysis.scenarios/v3.output.json`; the error document embedded in every result schema
-    /// and the error schema alike.
+    /// and in the snapshots `envelope/v2.json` and the `v3.output.json` and `v4.output.json` of
+    /// `analysis.sensitivity` and `analysis.scenarios` (version 4, SPEC-0008 R29); the error
+    /// document embedded in every result schema and the error schema alike.
     #[test]
     fn code_fields_carry_their_pattern_and_the_catalogue() {
         let mut failures = Vec::new();
@@ -3915,7 +3964,7 @@ mod tests {
             &snapshot("envelope/v2.json"),
         ));
         for id in ["analysis.sensitivity", "analysis.scenarios"] {
-            assert_eq!(method(id).unwrap().version, "3");
+            assert_eq!(method(id).unwrap().version, "4");
             let cell =
                 |schema: &Value| schema["$defs"]["ErrorReport"]["properties"]["code"].clone();
             failures.extend(code_failures(
@@ -3923,11 +3972,14 @@ mod tests {
                 &cell(&output_schema(id).unwrap()),
                 "^FM-E[0-9]{3}$",
             ));
-            failures.extend(code_failures(
-                &format!("{id}/v3.output.json"),
-                &cell(&snapshot(&format!("{id}/v3.output.json"))),
-                "^FM-E[0-9]{3}$",
-            ));
+            for version in ["v3", "v4"] {
+                let file = format!("{id}/{version}.output.json");
+                failures.extend(code_failures(
+                    &file,
+                    &cell(&snapshot(&file)),
+                    "^FM-E[0-9]{3}$",
+                ));
+            }
         }
         assert!(
             failures.is_empty(),
@@ -3986,6 +4038,12 @@ mod tests {
             ("loans.amortisation_schedule", "4"),
             // SPEC-0009, decision of 2026-12-22: the rounded instalment from its exact quotient.
             ("loans.instalment", "4"),
+            // SPEC-0008 Amendment A (issue #200): the pointers of an error of the evaluated
+            // method at a value the analysis wrote, and the fields of a recorded error.
+            ("analysis.goal_seek", "4"),
+            ("analysis.scenarios", "4"),
+            ("analysis.sensitivity", "4"),
+            ("analysis.tornado", "4"),
         ];
         assert_eq!(moved.len(), 20);
         let mut failures = Vec::new();

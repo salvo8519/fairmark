@@ -378,8 +378,10 @@ New requirements:
   of R24 (rows before columns, overrides in the order given), each value in the canonical text
   of a decimal (ADR 0019 C6). A fix that is `null` stays `null`. `expected` is unchanged: it
   holds literal values (the values of an enumeration, or the keys an object accepts, relative
-  to the object at `pointer`) or descriptions in plain words, never a pointer (ADR 0014 G5; no
-  `expected` text of the core quotes a pointer, checked on 2026-12-23), so it needs no clause.
+  to the object at `pointer`) or descriptions in plain words, never a pointer (ADR 0014 G5), so
+  it needs no clause. (Clarified on 2026-12-23, see the clarification below: one `expected`
+  quotes a pointer, that of `FM-E004` for a growth not below the rate of a terminal value or a
+  perpetuity; inside an analysis it is written in words, in a direct call it is unchanged.)
   The fix can name fields, in the terms of the evaluated method (for example the fix of #516
   names `principal`), hence the clause. The wording is guidance, not
   contract (ADR 0014 G5); the clause is what makes the text unambiguous to a human reader, the
@@ -405,12 +407,12 @@ New requirements:
   version 4: the `pointer` and `pointers` of a report are stable between releases (ADR 0014 G5,
   `docs/en/reference/errors.md`), and R24 changes them for the same input in these two methods.
   Their input and output schemas are those of version 3, except descriptions that state the
-  rules of this amendment. `analysis.sensitivity` and `analysis.scenarios` SHALL stay at version
-  3: no top-level pointer changes (their top-level errors come from the validation of the base
-  input and from the base case, where R24 writes no pair), and the error recorded in a cell or
-  a scenario gains three properties, an additive output change (ADR 0014 G8; ADR 0020 allows an
-  additive change of a released version, which rewrites its `output_sha256`). No input changes
-  and no number changes in any of the four (Open question A3).
+  rules of this amendment. `analysis.sensitivity` and `analysis.scenarios` SHALL also be
+  published as version 4 (clarification of 2026-12-23, below): their top-level pointers do not
+  change, but the error recorded in a cell or a scenario gains three properties, and one method
+  version gives the same output, bit for bit, in every release (constitution I); their v3
+  snapshots are not edited. No input changes and no number changes in any of the four (Open
+  question A3, extended by the maintainer).
 - **R30** — Documentation. THE ENGINE's documentation SHALL state R24 to R28 where today it
   says "under `/base_input`": `docs/en/reference/errors.md` (introduction and the `pointer`
   row), `docs/en/reference/warnings.md` ("Warnings inside an analysis"), the four methodology
@@ -494,15 +496,14 @@ independent check of the code).
   error and warning an analysis reports resolves in the request sent (RFC 6901), and, when it
   names a value the analysis wrote, the decimal there equals the decimal the inner method
   refused at the inner pointer of the evaluated input.
-- **AC32** (R29) — `meta.method_version` is 4 for `analysis.goal_seek` and `analysis.tornado`
-  and 3 for the two others; `schemas/analysis.goal_seek/v3*.json` and
-  `schemas/analysis.tornado/v3*.json` are unchanged and `v4.json`, `v4.output.json` differ from
-  them only in descriptions; `schemas/analysis.sensitivity/v3.output.json` and
-  `schemas/analysis.scenarios/v3.output.json` differ from `main` only by the properties
-  `pointer`, `pointers` and `reason` of the recorded error (`scripts/schema_snapshots.py`
-  classifies the change as additive); every `value` and `meta.input_hash` of the golden cases
-  of the four methods is byte-identical to `main`, except the `message` of a recorded error
-  (R26) and the three new properties.
+- **AC32** (R29, clarified on 2026-12-23) — `meta.method_version` is 4 for the four analyses;
+  every `schemas/analysis.*/v3*.json` is unchanged from `main`; the `v4.json` of each differs
+  from its `v3.json` only in descriptions, the `v4.output.json` of goal seek and tornado from
+  their `v3.output.json` only in descriptions, and the `v4.output.json` of sensitivity and
+  scenarios from their `v3.output.json` only by the properties `pointer`, `pointers` and
+  `reason` of the recorded error and the definition of `reason`; every `value` and
+  `meta.input_hash` of the golden cases of the four methods is byte-identical to `main`, except
+  the `message` of a recorded error (R26) and the three new properties.
 - **AC33** (R30) — `docs/en/reference/errors.md`, `warnings.md`, `migration.md`, the four
   methodology pages and ADR 0014 G5 state R24 to R28; `scripts/docs_sync.py` and
   `scripts/i18n.py check` pass.
@@ -527,7 +528,7 @@ are updated with R26 in the implementation pull request (they are not golden cas
 - `analysis.goal_seek` 3 → 4 and `analysis.tornado` 3 → 4 (R29). Not a numerical change: no
   value moves; the commit has no `Numerical-change:` trailer. The CHANGELOG entry and the
   release note state the version bump.
-- `analysis.sensitivity` and `analysis.scenarios` stay at 3, with an additive output change.
+- `analysis.sensitivity` 3 → 4 and `analysis.scenarios` 3 → 4 (clarification of 2026-12-23).
 - `fairmark verify`: a result of sensitivity or scenarios saved before this change, with at least
   one failed cell or scenario, does not pass against the new engine (the recorded error gains
   fields and its message the clause); verify it with the release that produced it. Results
@@ -543,7 +544,8 @@ are updated with R26 in the implementation pull request (they are not golden cas
 
 ### Interfaces (additions)
 - Methods: `analysis.goal_seek` version 4, `analysis.tornado` version 4; `analysis.sensitivity`
-  and `analysis.scenarios` version 3, output schema additive.
+  and `analysis.scenarios` version 4 (clarification of 2026-12-23), output gaining the three
+  properties of the recorded error.
 - Input schemas: unchanged in structure.
 - Output schemas: the recorded error (`$defs/ErrorReport` of the sensitivity and scenarios
   output snapshots, Rust `CompactErrorReport`) gains `pointer` (string or `null`), `pointers`
@@ -588,7 +590,8 @@ Decided by the maintainer on 2026-12-23: every question as recommended.
   (a). The rule "code, pointer and reason do not change between releases" makes the pointer
   part of the contract of a released version, and only goal seek and tornado change it;
   bumping the two others would signal a change their top-level reports do not have. (c) would
-  break that rule silently.
+  break that rule silently. Extended by the maintainer on 2026-12-23: sensitivity and
+  scenarios move to version 4 too, since their output changes (see the clarification below).
 - [x] **A4. Fields of a recorded error.** (a) `code`, `message`, `pointer`, `pointers`, `reason`
   (proposed); (b) the full entry, adding `expected`, `fix` and `missing_any_of`; (c) code and
   message only (today). Recommendation: (a): enough to locate and classify the error without
@@ -609,3 +612,46 @@ Decided by the maintainer on 2026-12-23: every question as recommended.
   the pointer within `base_input` after a clause that names that input". Recommendation: record
   it as a maintainer decision in ADR 0014 G5 in the implementation pull request (no new ADR:
   the structure of the report does not change), with a line in SPEC-0012 R14 for the warnings.
+
+### Clarification of 2026-12-23 (maintainer decision on pull request #532)
+
+Decided by the maintainer during the implementation of this amendment.
+
+1. **Versions (A3 extended).** `analysis.sensitivity` and `analysis.scenarios` move to version 4
+   with `analysis.goal_seek` and `analysis.tornado`: the output of a failed cell or scenario
+   changes (three properties of the recorded error, the clause of its message), and the method
+   version always tells the truth: the same version gives the same output, bit for bit, across
+   releases (constitution I). The v3 snapshots stay as published; R29 and AC32 above state the
+   rule as clarified.
+2. **`expected` in words inside an analysis (R26 corrected).** The output of a published
+   method version does not change (maintainer decision of 2026-12-23): in a direct call of any
+   method `expected` stays as on `main`, and may quote a pointer, which resolves in that request;
+   inside the four analyses, at version 4, the relocation of R24 to R27 writes in words an
+   `expected` that quotes a pointer, which would not resolve in the request (for `FM-E004`, "a
+   growth lower than the discount rate"). Tests: no `expected` of an analysis report names a
+   pointer; a pointer quoted by the `expected` of a direct golden error resolves in its request;
+   the full `FM-E004` reports of direct calls of `dcf.fcff`, `dcf.fcfe` and `tvm.perpetuity`
+   equal those of `main`.
+3. **Goal seek inside the bracket.** The value written at a point inside the bracket is the
+   iterate of Brent's method, a number the request does not contain: it appears only in the
+   clause of R26 (`... with <variable> = <value>: `), and the pointer is `/bracket`. No field is
+   added to the report for it.
+4. **A verification that explains itself.** New requirement:
+   - **R31** — WHEN `fairmark verify` finds that a saved result does not match a new run, THE
+     CLI SHALL say why, as comparison and reporting only (no financial value is computed by
+     the adapter): whether the input hash and the value match; the stored and current
+     `meta.method_version` and `meta.envelope_version` and whether each differs; which leaves
+     of `value` differ, are only stored or only current (their JSON pointers); and how to
+     verify the result with the release that produced it, read from the stored
+     `meta.engine_version` (`pip install fairmark==<version>`,
+     `cargo install fairmark-cli --version <version> --locked`). When the stored result records
+     no engine version, the report names the field that would be needed, `meta.engine_version`,
+     and proposes to keep the full `meta` with every saved result. A matching result gets the
+     same report, with the versions and `verified` true. Only the CLI exposes a verification;
+     the report is built by one function of the CLI.
+   - **AC34** (R31) — CLI tests: a result whose `meta.method_version` is not the current one
+     reports both versions, `method_version_differs` true and the install commands of the
+     stored engine version; a result with one changed number reports its pointer in
+     `value_differences`; a result without `meta.engine_version` names that field in
+     `how_to_verify`; a matching result reports `verified` true; `docs/en/guides/cli.md` and its
+     Italian edition document the report.

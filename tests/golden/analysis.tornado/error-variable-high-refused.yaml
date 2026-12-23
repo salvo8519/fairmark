@@ -1,0 +1,36 @@
+method: analysis.tornado
+description: 'SPEC-0008 AC23 (R21, R24): the high value of the growth driver (0.12) is not below the wacc
+  (0.09); the error points at /variables/2/high, the field that supplied the growth refused, and names
+  the rate under /base_input, a field the evaluation did not write'
+source: 'The input of dcf-four-drivers.yaml with the growth driver high changed from 0.03 to 0.12. Pointers
+  written from SPEC-0008 R24 (tornado, variable k at its high value: pair (variables[k].variable_pointer,
+  /variables/k/high); any other field under /base_input) and R25. Code, reason and the order of pointers
+  (growth, then the rate it must stay below) from a direct run of dcf.fcff with growth 0.12 and wacc
+  0.09: FM-E004, reason range, pointers /terminal/tv.gordon/growth and /wacc.'
+input:
+  method: dcf.fcff
+  base_input:
+    stages: [{periods: 5, projection: given, flows: [100, 110, 120, 130, 140]}]
+    cash_flow_terms: nominal
+    discount_rate_terms: nominal
+    wacc: "0.09"
+    timing: end_of_period
+    terminal: {"tv.gordon": {growth: "0.02", first_flow: last_flow_grown}}
+    net_financial_position: {gross_debt: 300, cash: 0}
+  output_pointer: /equity_value
+  variables:
+  - {variable_pointer: /net_financial_position/gross_debt, low: "250", high: "350"}
+  - {variable_pointer: /stages/0/flows/0, low: "90", high: "110"}
+  - {variable_pointer: /terminal/tv.gordon/growth, low: "0.01", high: "0.12"}
+  - {variable_pointer: /wacc, low: "0.08", high: "0.10"}
+expect_error: FM-E004
+expect_error_report:
+  /pointer: /variables/2/high
+  /pointers/0: /variables/2/high
+  /pointers/1: /base_input/wacc
+  /reason: range
+expect_counts:
+  errors: '1'
+expect_errors:
+  FM-E004 /variables/2/high:
+    /pointers#count: '2'

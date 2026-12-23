@@ -19,8 +19,9 @@ Every warning is an entry of `diagnostics.warnings` in the result envelope:
   condition takes the next free code, which is an additive change of the envelope. A client
   accepts codes it does not know.
 - **`pointer`** is an RFC 6901 JSON pointer to the field the warning concerns, from the root
-  the table below states: the **input** the client sent (inside an analysis, under
-  `/base_input`), or the **envelope** of the result (it is then `/value` or a pointer starting
+  the table below states: the **input** the client sent (inside an analysis, the field of the
+  analysis that gave the value, otherwise under `/base_input`, [below](#warnings-inside-an-analysis)),
+  or the **envelope** of the result (it is then `/value` or a pointer starting
   with `/value/`). It is
   `null` only where the table says so.
 - **`message`** is one sentence in English. It is guidance, not contract: its wording may
@@ -139,12 +140,23 @@ see [number formats](number-formats.md).
 An analysis (`analysis.*`) reports the warnings of the evaluation of `base_input` once, whatever
 the number of cells, scenarios or bars, with their input pointers under `/base_input`, after
 its own `FM-W016`. `analysis.goal_seek` reports the warnings of the solved evaluation instead,
-with the pointers into its result under `/value/inner_value`. A cell, scenario or bar that
-fails keeps its compact `{code, message}` error and adds no warning.
+with the pointers into its result under `/value/inner_value`; a warning at the variable it
+solved for is located at the bracket field that gave the value (`/bracket` for a solution
+inside the bracket, `/bracket/0` or `/bracket/1` at an end), never at `/base_input/<variable>`,
+whose value goal seek does not use (SPEC-0008 R28). For example, a perpetual growth solved below
+the inflation raises `FM-W004` at `/bracket`. The same rule locates the input pointers of the
+`not_computed` entries and the checks of the solved evaluation. Each message of a warning of the
+evaluated method starts with a clause that names the input it refers to,
+`<method> on base_input: ` or `<method> on base_input with <p> = <v>: `, as for errors
+([error codes](errors.md#errors-of-the-method-an-analysis-evaluates)). A cell or scenario that
+fails keeps its compact `{code, message, pointer, pointers, reason}` error and adds no warning; a
+tornado bar that fails ends the request with its error.
 
 The warnings about the input as it was read (`FM-W001`, `FM-W018`, `FM-W017`) name the values of
 `base_input` with their pointers, except the value that goal seek replaces with its variable:
-that value is never used, so it carries no warning. The values an analysis gives for another
+that value is never used, so it carries no warning. The fix of the evaluated method that
+`FM-W001` adds for a field of `base_input` starts with `<method> on base_input: `, since it names
+the field in the terms of that method. The values an analysis gives for another
 field (`rows` and `columns` values, override values, the `low` and `high` of tornado, the
 `target` and the `bracket` of goal seek) take the unit of that field and are not classified as
 amounts: they never raise `FM-W018`.

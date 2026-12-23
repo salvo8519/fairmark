@@ -84,7 +84,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from _common import ROOT, SEMVER, release_key
+from _common import ROOT, is_release, release_key
 
 SCHEMAS = ROOT / "schemas"
 # The manifest of one method or standalone snapshot: schemas/<id>/history.json (ADR 0020).
@@ -244,9 +244,9 @@ def current_standalone() -> dict[str, tuple[str, str]]:
 
 def released(record: Mapping[str, Any] | None) -> bool:
     """Whether a version record names the release that introduced it: a release version
-    (`SEMVER`), never `unreleased`, an empty or a malformed value."""
+    (`is_release` of `_common.py`), never `unreleased`, an empty or a malformed value."""
     stamped = None if record is None else record.get("introduced_in")
-    return isinstance(stamped, str) and SEMVER.match(stamped) is not None
+    return isinstance(stamped, str) and is_release(stamped)
 
 
 def output_file(method: str, version: str) -> str:
@@ -537,7 +537,7 @@ def diff_against(base: Path) -> int:
             if head_record["file"] != record["file"]:
                 rewritten.append(f"{label}: file name changed in the history")
             released, stamped = record["introduced_in"], head_record["introduced_in"]
-            if stamped != released and (released != UNRELEASED or not SEMVER.match(stamped)):
+            if stamped != released and (released != UNRELEASED or not is_release(stamped)):
                 rewritten.append(f"{label}: introduced_in changed from {released} to {stamped}")
             is_current = method in schemas and schemas[method][0] == version
             files = [("file", "sha256", False)]
@@ -617,7 +617,7 @@ def diff_standalone(
             rewritten.append(f"{file}: removed from the history or renamed")
             continue
         was, stamped = record["introduced_in"], head_record["introduced_in"]
-        if stamped != was and (was != UNRELEASED or not SEMVER.match(stamped)):
+        if stamped != was and (was != UNRELEASED or not is_release(stamped)):
             rewritten.append(f"{file}: introduced_in changed from {was} to {stamped}")
         old_file, new_file = base / file, SCHEMAS / file
         if not new_file.exists():
@@ -855,7 +855,7 @@ def export_history(path: Path, release: str | None = None) -> int:
     if not history.get("methods"):
         raise SystemExit(f"{SCHEMAS}: the schema history holds no method; nothing to export")
     if release is not None:
-        if not SEMVER.match(release):
+        if not is_release(release):
             raise SystemExit(f"{release!r} is not a release version (X.Y.Z[-alpha|beta|rc.N])")
         if found := misdated(history, release, allow_unreleased=False):
             raise SystemExit(

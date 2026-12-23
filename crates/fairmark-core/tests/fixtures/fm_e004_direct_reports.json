@@ -1,0 +1,159 @@
+{
+  "comment": "Error reports of FM-E004 in direct calls, captured with the CLI built from origin/main at 0fa8bd0 on 2026-12-23: a direct call keeps them byte for byte (SPEC-0008 R26, maintainer decision of 2026-12-23).",
+  "cases": [
+    {
+      "method": "dcf.fcff",
+      "input": {
+        "stages": [
+          {
+            "periods": 2,
+            "projection": "given",
+            "flows": [
+              "100",
+              "110"
+            ]
+          }
+        ],
+        "cash_flow_terms": "nominal",
+        "discount_rate_terms": "nominal",
+        "wacc": "0.09",
+        "timing": "end_of_period",
+        "terminal": {
+          "tv.gordon": {
+            "growth": "0.12",
+            "first_flow": "last_flow_grown"
+          }
+        },
+        "net_financial_position": {
+          "gross_debt": "0",
+          "cash": "0"
+        }
+      },
+      "report": {
+        "code": "FM-E004",
+        "message": "`/terminal/tv.gordon/growth` (0.12) must be lower than the discount rate `/wacc` (0.09): a perpetual growth at or above the rate has no finite value; lower the growth or check the rate",
+        "pointer": "/terminal/tv.gordon/growth",
+        "pointers": [
+          "/terminal/tv.gordon/growth",
+          "/wacc"
+        ],
+        "reason": "range",
+        "expected": [
+          "a growth lower than `/wacc`"
+        ],
+        "fix": "lower `/terminal/tv.gordon/growth` below the discount rate, or check `/wacc`",
+        "errors": [
+          {
+            "code": "FM-E004",
+            "message": "`/terminal/tv.gordon/growth` (0.12) must be lower than the discount rate `/wacc` (0.09): a perpetual growth at or above the rate has no finite value; lower the growth or check the rate",
+            "pointer": "/terminal/tv.gordon/growth",
+            "pointers": [
+              "/terminal/tv.gordon/growth",
+              "/wacc"
+            ],
+            "reason": "range",
+            "expected": [
+              "a growth lower than `/wacc`"
+            ],
+            "fix": "lower `/terminal/tv.gordon/growth` below the discount rate, or check `/wacc`"
+          }
+        ]
+      }
+    },
+    {
+      "method": "dcf.fcfe",
+      "input": {
+        "stages": [
+          {
+            "periods": 3,
+            "projection": "given",
+            "flows": [
+              "100",
+              "110",
+              "120"
+            ]
+          }
+        ],
+        "cash_flow_terms": "nominal",
+        "discount_rate_terms": "nominal",
+        "cost_of_equity": "0.11",
+        "timing": "end_of_period",
+        "terminal": {
+          "tv.gordon": {
+            "growth": "0.12",
+            "first_flow": "last_flow_grown"
+          }
+        }
+      },
+      "report": {
+        "code": "FM-E004",
+        "message": "`/terminal/tv.gordon/growth` (0.12) must be lower than the discount rate `/cost_of_equity` (0.11): a perpetual growth at or above the rate has no finite value; lower the growth or check the rate",
+        "pointer": "/terminal/tv.gordon/growth",
+        "pointers": [
+          "/terminal/tv.gordon/growth",
+          "/cost_of_equity"
+        ],
+        "reason": "range",
+        "expected": [
+          "a growth lower than `/cost_of_equity`"
+        ],
+        "fix": "lower `/terminal/tv.gordon/growth` below the discount rate, or check `/cost_of_equity`",
+        "errors": [
+          {
+            "code": "FM-E004",
+            "message": "`/terminal/tv.gordon/growth` (0.12) must be lower than the discount rate `/cost_of_equity` (0.11): a perpetual growth at or above the rate has no finite value; lower the growth or check the rate",
+            "pointer": "/terminal/tv.gordon/growth",
+            "pointers": [
+              "/terminal/tv.gordon/growth",
+              "/cost_of_equity"
+            ],
+            "reason": "range",
+            "expected": [
+              "a growth lower than `/cost_of_equity`"
+            ],
+            "fix": "lower `/terminal/tv.gordon/growth` below the discount rate, or check `/cost_of_equity`"
+          }
+        ]
+      }
+    },
+    {
+      "method": "tvm.perpetuity",
+      "input": {
+        "payment": "100",
+        "rate": "0.05",
+        "growth": "0.06",
+        "timing": "ordinary"
+      },
+      "report": {
+        "code": "FM-E004",
+        "message": "`/growth` (0.06) must be lower than the discount rate `/rate` (0.05): a perpetual growth at or above the rate has no finite value; lower the growth or check the rate",
+        "pointer": "/growth",
+        "pointers": [
+          "/growth",
+          "/rate"
+        ],
+        "reason": "range",
+        "expected": [
+          "a growth lower than `/rate`"
+        ],
+        "fix": "lower `/growth` below the discount rate, or check `/rate`",
+        "errors": [
+          {
+            "code": "FM-E004",
+            "message": "`/growth` (0.06) must be lower than the discount rate `/rate` (0.05): a perpetual growth at or above the rate has no finite value; lower the growth or check the rate",
+            "pointer": "/growth",
+            "pointers": [
+              "/growth",
+              "/rate"
+            ],
+            "reason": "range",
+            "expected": [
+              "a growth lower than `/rate`"
+            ],
+            "fix": "lower `/growth` below the discount rate, or check `/rate`"
+          }
+        ]
+      }
+    }
+  ]
+}

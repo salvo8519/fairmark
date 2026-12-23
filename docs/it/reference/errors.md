@@ -1,6 +1,6 @@
 ---
 source: reference/errors.md
-source_hash: 1a4bba4e904c
+source_hash: 187fab511e81
 ---
 # Codici di errore
 
@@ -11,9 +11,12 @@ adattatore (Python, CLI, MCP, function calling) riporta un errore con lo stesso 
 descritto sotto: il codice, il messaggio e i campi che servono a un client per correggere
 l'input senza leggere il messaggio. I messaggi sono in inglese. I messaggi indicano il campo
 da correggere con il suo JSON Pointer (RFC 6901), per esempio `/stages/0/flows/1`, e la
-correzione da apportare. Per un metodo valutato da un'analisi, il messaggio mantiene il
-pointer interno a `base_input`, mentre il `pointer` del report parte dalla radice dell'input
-dell'analisi, sotto `/base_input` (per esempio `/base_input/wacc`).
+correzione da apportare. Per un metodo valutato da un'analisi, il `pointer` del report parte
+dalla radice dell'input dell'analisi: sul campo dell'analisi che ha fornito il valore rifiutato
+(un estremo dell'intervallo di ricerca, un valore di un asse, un input modificato, un valore
+basso o alto), altrimenti sotto `/base_input` (per esempio `/base_input/wacc`); il messaggio
+mantiene il pointer interno a `base_input`, dopo una premessa che indica quell'input (vedi
+[Errori del metodo valutato](#errori-del-metodo-valutato)).
 
 ## Il report di errore
 
@@ -44,7 +47,7 @@ Una chiamata rifiutata restituisce `{"error": <report>}` (ADR 0014 G5):
 | --- | --- |
 | `code` | Il codice stabile della tabella sotto. |
 | `message` | Che cosa non va e, quando è noto, come correggerlo, in inglese. Lo stesso testo di prima che il report avesse gli altri campi. |
-| `pointer` | JSON Pointer del campo da correggere, sempre dalla radice dell'input inviato (dentro un'analisi, sotto `/base_input`); `""` (il pointer vuoto) per l'input nel suo insieme, per esempio un input che non è un oggetto. È `null` solo per un testo che non è JSON (`reason` `syntax`, il messaggio indica riga e colonna), per un errore sollevato durante il calcolo che nessun singolo campo causa (per esempio `FM-E005`, un `FM-E008` di un valore oltre l'intervallo in un metodo che non lo localizza (elencati sotto "Un valore oltre l'intervallo dei decimali"), `FM-E012`, o un `FM-E026` il cui messaggio indica solo voci considerate pari a zero per default), per `FM-E027`, che indica i suoi input in `missing_any_of`, e per `FM-E007` quando l'id del metodo non fa parte dell'input (l'argomento del metodo della CLI, di `fairmark.run` o di una chiamata di tool; dentro un'analisi è `/method`). |
+| `pointer` | JSON Pointer del campo da correggere, sempre dalla radice dell'input inviato (dentro un'analisi, il campo dell'analisi che ha fornito il valore rifiutato, altrimenti sotto `/base_input`, [sotto](#errori-del-metodo-valutato)); `""` (il pointer vuoto) per l'input nel suo insieme, per esempio un input che non è un oggetto. È `null` solo per un testo che non è JSON (`reason` `syntax`, il messaggio indica riga e colonna), per un errore sollevato durante il calcolo che nessun singolo campo causa (per esempio `FM-E005`, un `FM-E008` di un valore oltre l'intervallo in un metodo che non lo localizza (elencati sotto "Un valore oltre l'intervallo dei decimali"), `FM-E012`, o un `FM-E026` il cui messaggio indica solo voci considerate pari a zero per default), per `FM-E027`, che indica i suoi input in `missing_any_of`, e per `FM-E007` quando l'id del metodo non fa parte dell'input (l'argomento del metodo della CLI, di `fairmark.run` o di una chiamata di tool; dentro un'analisi è `/method`). |
 | `pointers` | Tutti i campi di una relazione: i due lati di una quadratura `FM-E026`, i due campi di un conflitto, un valore e il campo da cui dipende il suo dominio (un `/rate` nominale e il suo `/compounding`, se indicato, o `/from`, una tecnica di un'altra base e `/basis`, `metric_value` e `metric` di un multiplo di uscita), un campo mancante e la chiave scritta male che lo rappresenta; vuoto quando l'errore riguarda un solo campo. Ogni campo indicato da `pointer` e `pointers` è nell'input inviato, oppure è un campo da indicare (`reason` `missing` o `requires`, per esempio `/inflation` di `FM-E024`), definito dallo schema di input; una voce `requires` è collocata su un campo inviato. Un campo lasciato al suo default (un `compounding`, `timing`, `terminal` o un campo dei termini non indicato, una voce del bilancio considerata pari a zero) non è mai indicato, anche se il messaggio può dire quale default è stato usato, e un conflitto indica solo i campi presenti. |
 | `reason` | Il sottotipo dell'errore (valori sotto), che distingue le condizioni che condividono un codice, soprattutto `FM-E001`; `null` quando il codice ha un solo significato. |
 | `expected` | Una lista di stringhe. Quando i valori ammessi formano un elenco chiuso, i valori letterali: i valori di un'enumerazione (`reason` `enum`, e gli id dei metodi di `FM-E007`), i campi che un oggetto accetta (`unknown_field`, compreso il tag di un oggetto etichettato internamente), le chiavi di una scelta scritta come oggetto con una sola chiave (`length`, `unknown_field`). Altrimenti brevi descrizioni della forma ammessa in parole semplici, per esempio `"an amount greater than 0"` o `"a whole number of 0 or more"`, mai il nome di un tipo Rust. Vuota quando non sono noti. Quando anche il messaggio cita i valori ammessi, l'elenco completo è `expected`, non il messaggio. |
@@ -139,7 +142,8 @@ terminale rifiutata, un `principal` rifiutato non nasconde un tasso fuori interv
   valore dato e il valore usato, riportata nelle convenzioni come ``warning FM-W001: `/rate` has
   more digits than a decimal holds: given "0.009166666666666666666666666667", used
   0.0091666666666666666666666667, ...``; per un'analisi
-  il campo è sotto `/base_input`. `meta.input_hash` è calcolato sul valore usato. Un numero
+  il campo è sotto `/base_input`, e una correzione del metodo valutato aggiunta al messaggio
+  inizia con `<method> on base_input: `. `meta.input_hash` è calcolato sul valore usato. Un numero
   prodotto da Fairmark entra sempre, quindi un risultato usato di nuovo come input è letto
   invariato. Un valore troppo grande per un decimale (più di 28-29 cifre prima del punto) non è
   arrotondato: è rifiutato come `type` sul suo campo.
@@ -162,12 +166,14 @@ terminale rifiutata, un `principal` rifiutato non nasconde un tasso fuori interv
 - **Analisi.** I campi dell'analisi e il suo `base_input` sono controllati in un solo
   passaggio: `base_input` è controllato dal metodo che indica, con la sola validazione di quel
   metodo (ogni controllo del suo input, nessun calcolo), e i suoi errori di input sono
-  riportati sotto `/base_input`, anche quando l'input dell'analisi stesso non si riesce a
-  leggere. Il controllo di `base_input` non aggiunge valutazioni: un'analisi valuta il metodo
+  riportati sotto `/base_input` (o sul campo che ha fornito un valore scritto dall'analisi, come
+  indicato in [Errori del metodo valutato](#errori-del-metodo-valutato)), anche quando l'input
+  dell'analisi stesso non si riesce a leggere. Il controllo di `base_input` non aggiunge valutazioni: un'analisi valuta il metodo
   interno solo per i suoi risultati. `analysis.goal_seek` controlla `base_input` con la
   variabile all'estremo inferiore dell'intervallo, il primo valore che valuta, anche quando
   l'input dell'analisi stesso non si riesce a leggere, così il valore che la variabile
-  sostituisce non viene mai rifiutato. Una variabile o una modifica che punta a un campo che
+  sostituisce non viene mai rifiutato; un errore del metodo su quel valore è collocato su
+  `/bracket/0`. Una variabile o una modifica che punta a un campo che
   accetta un numero intero è `FM-E015` sul proprio campo. Una variabile o una modifica che punta
   a un valore che `base_input` rifiuta in lettura (un valore di tipo errato, un campo mancante,
   un campo rappresentato da una chiave scritta male), o a un campo al suo interno, non viene
@@ -194,8 +200,66 @@ terminale rifiutata, un `principal` rifiutato non nasconde un tasso fuori interv
 
 Lo schema del report fa parte di ogni schema del risultato (`fairmark schema <method>
 --envelope`, `fairmark.result_schema(method)`): `$defs/FairmarkErrorResponse`, indicato alla
-radice da `x-fairmark-error`. Le celle di una tabella di analisi mantengono il proprio report
-compatto, `{"code", "message"}`, che fa parte dell'output dei metodi di analisi.
+radice da `x-fairmark-error`. Le celle di una tabella di analisi e gli scenari mantengono il
+proprio report compatto, `{"code", "message", "pointer", "pointers", "reason"}`, che fa parte
+dell'output dei metodi di analisi.
+
+### Errori del metodo valutato
+
+Un'analisi (`analysis.*`) valuta un altro metodo su `base_input` con valori che scrive: la
+variabile della ricerca obiettivo in ogni punto, i valori di riga e di colonna di una cella della
+tabella, gli input modificati di uno scenario, il valore basso o alto di una variabile del
+tornado. Un errore o un'avvertenza del metodo valutato è collocato dalla radice della richiesta
+inviata (SPEC-0008 R24-R28):
+
+- Un pointer che indica un valore scritto dall'analisi punta al campo della richiesta che ha
+  fornito quel valore, così che si corregga il valore rifiutato e non il caso base:
+
+  | Valutazione | Campo indicato |
+  | --- | --- |
+  | Ricerca obiettivo, la variabile all'estremo inferiore dell'intervallo di ricerca | `/bracket/0` |
+  | Ricerca obiettivo, la variabile all'estremo superiore | `/bracket/1` |
+  | Ricerca obiettivo, la variabile in un punto interno all'intervallo (compresa la valutazione risolta) | `/bracket` |
+  | Sensitività, cella (i, j) | `/rows/values/i`, `/columns/values/j` |
+  | Scenario k, input modificato m | `/scenarios/k/overrides/m/value` |
+  | Tornado, variabile k al valore basso o alto | `/variables/k/low`, `/variables/k/high` |
+
+- In un punto interno all'intervallo di ricerca, il valore valutato dalla ricerca obiettivo è
+  l'iterato del metodo di Brent, un numero che la richiesta non contiene: il pointer è
+  `/bracket`, e il valore compare solo nella premessa del messaggio
+  (`... with <variabile> = <valore>: `). Il report non ha altri campi per esso.
+- Ogni altro pointer è sotto `/base_input`, compreso un pointer a un oggetto che contiene un
+  valore scritto. Il caso base di sensitività, scenari e tornado non scrive nulla: i suoi errori
+  e le sue avvertenze sono tutti sotto `/base_input`.
+- Codice e `reason` sono quelli del metodo valutato, e così `expected`, salvo che un `expected`
+  che indica un campo con il suo pointer è scritto in parole, perché quel pointer non si
+  risolverebbe nella richiesta (`FM-E004` di un terminal value o di una rendita perpetua: "a
+  growth lower than the discount rate"); una chiamata diretta mantiene il pointer. Il messaggio e
+  la correzione
+  mantengono i pointer interni a `base_input`, dopo una premessa che indica l'input a cui si
+  riferiscono: `<method> on base_input: ` quando nessun valore è stato scritto,
+  `<method> on base_input with <p> = <v>, ...: ` altrimenti, con i valori nel testo canonico dei
+  decimali. La premessa è un'indicazione, come il messaggio; i pointer sono ciò che un client
+  legge.
+- Le voci sono nell'ordine canonico dei loro pointer collocati, e due voci che diventano uguali
+  sono una sola.
+
+Per esempio, un tornado su `dcf.fcff` la cui variabile di crescita (la terza) ha `high` `0.12`,
+sopra un `wacc` di `0.09`:
+
+```json
+{"error": {
+  "code": "FM-E004",
+  "message": "dcf.fcff on base_input with /terminal/tv.gordon/growth = 0.12: `/terminal/tv.gordon/growth` (0.12) must be lower than the discount rate `/wacc` (0.09): ...",
+  "pointer": "/variables/2/high",
+  "pointers": ["/variables/2/high", "/base_input/wacc"],
+  "reason": "range", ...}}
+```
+
+Una cella di una tabella o uno scenario che fallisce registra la prima voce di quel report come
+`{code, message, pointer, pointers, reason}`, collocata nello stesso modo; `pointer` è `null` e
+`pointers` è vuoto quando l'errore non indica alcun campo (scostamenti di uno scenario oltre
+l'intervallo dei decimali).
 
 ### Sottotipi
 

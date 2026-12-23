@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::{
-    base_value, check_output, check_variable, checked, output, pointer, sorted, BaseInput, Inner,
-    InnerMethod,
+    base_value, check_output, check_variable, checked, output, report_warnings, sorted, BaseInput,
+    Inner, InnerMethod, Written,
 };
 use crate::diagnostics::Diagnostics;
 use crate::error::{FairmarkError, Found, Result};
@@ -42,6 +42,8 @@ pub struct GoalSeekInput {
     /// Input of that method, complete, including the variable at any starting value.
     pub base_input: BaseInput,
     /// RFC 6901 JSON Pointer to the decimal input to solve for, for example `/discount_rate`.
+    /// An error or a warning of the method at this input names the bracket field that gave the
+    /// value evaluated: `/bracket/0` or `/bracket/1` at an end, `/bracket` at a point inside.
     #[serde(rename = "variable_pointer")]
     pub variable: String,
     /// RFC 6901 JSON Pointer to the decimal output of the method, in its `value`, for example
@@ -52,6 +54,8 @@ pub struct GoalSeekInput {
     pub target: Decimal,
     /// `[low, high]`, low < high: the variable is searched in this interval, and the output
     /// minus the target must change sign between its ends (or meet the tolerance at one end).
+    /// An error or a warning of the method at the variable points here: at `/bracket/0` or
+    /// `/bracket/1` when the value evaluated is that end, at `/bracket` otherwise.
     pub bracket: [Decimal; 2],
     /// Absolute tolerance on the output, in the output's units, greater than 0. Default:
     /// 0.000000001.
@@ -89,6 +93,21 @@ pub struct GoalSeekOutput {
     /// (`x-fairmark-output-of`).
     #[schemars(extend("x-fairmark-output-of" = "/inner_method/id"))]
     pub inner_value: Value,
+}
+
+/// R24: the variable at the point `x` the search evaluates, with the field of the request that
+/// gives it: `/bracket/0` at the low end, `/bracket/1` at the high end, `/bracket` at a point
+/// inside, which the bracket as a whole decides.
+fn at_point(input: &GoalSeekInput, x: Decimal) -> Written {
+    let [low, high] = input.bracket;
+    let field = if x == low {
+        "/bracket/0"
+    } else if x == high {
+        "/bracket/1"
+    } else {
+        "/bracket"
+    };
+    Written::NONE.and(&input.variable, field, x)
 }
 
 /// Every check of the request and of its base input, before any evaluation (ADR 0014 G5):
@@ -139,13 +158,15 @@ fn check(input: &GoalSeekInput) -> Result<Inner> {
     match (&inner, variable) {
         // The base input as the search first evaluates it: with the variable at the low end.
         (Some(inner), Some(true)) => {
-            let mut first = base.clone();
-            if pointer::write_decimal(&mut first, &input.variable, low).is_ok() {
-                inner.check_input(&first, needed, &mut found);
+            let first = at_point(input, low);
+            if let Ok(evaluated) = first.input(&base) {
+                inner.check_input(&evaluated, &first, needed, &mut found);
             }
         }
         // The base input refuses the value the variable names: it is reported as given.
-        (Some(inner), Some(false)) => inner.check_input(&base, needed, &mut found),
+        (Some(inner), Some(false)) => {
+            inner.check_input(&base, &Written::NONE, needed, &mut found);
+        }
         _ => {}
     }
     checked(found, inner)
@@ -160,17 +181,19 @@ pub fn goal_seek(input: &GoalSeekInput) -> Result<(GoalSeekOutput, Explain)> {
 
     // One entry per evaluation, in the order of the solver's trace: (output, inner value).
     let mut values: Vec<(Decimal, Value)> = Vec::new();
-    // The diagnostics of the last evaluation, the solved one (SPEC-0012 R14).
-    let mut solved = Diagnostics::default();
+    // The diagnostics of the last evaluation, the solved one (SPEC-0012 R14), and the value it
+    // wrote (SPEC-0008 R24, R28).
+    let mut solved = (Diagnostics::default(), Written::NONE);
     let root = brent(
         |x| {
-            let mut candidate = base.clone();
-            pointer::write_decimal(&mut candidate, &input.variable, x)
+            let written = at_point(input, x);
+            let candidate = written
+                .input(&base)
                 .map_err(|e| e.located("/variable_pointer"))?;
-            let (value, diagnostics) = inner.evaluate_reported(&candidate)?;
+            let (value, diagnostics) = inner.evaluate_reported(&candidate, &written)?;
             let y = output(&value, &input.output).map_err(|e| e.located("/output_pointer"))?;
             values.push((y, value));
-            solved = diagnostics;
+            solved = (diagnostics, written);
             sub(y, input.target)
         },
         low,
@@ -184,8 +207,8 @@ pub fn goal_seek(input: &GoalSeekInput) -> Result<(GoalSeekOutput, Explain)> {
             "goal seek trace and evaluations differ",
         ));
     }
-    let mut solved_input = base.clone();
-    pointer::write_decimal(&mut solved_input, &input.variable, root.x)
+    let solved_input = at_point(input, root.x)
+        .input(&base)
         .map_err(|e| e.located("/variable_pointer"))?;
     // Keys sorted, so the result does not depend on the order in which the caller wrote them;
     // every decimal a decimal string, as in every output (audit N5 of SPEC-0014).
@@ -235,23 +258,20 @@ pub fn goal_seek(input: &GoalSeekInput) -> Result<(GoalSeekOutput, Explain)> {
     ));
     inner.warn_if_preview(&mut ex);
     // SPEC-0012 R14, decision 9: the diagnostics of the solved evaluation, reported once, input
-    // pointers under `/base_input`, result pointers under `/value/inner_value`.
-    for w in &solved.warnings {
-        let w = w.nested("/base_input", Some(INNER_VALUE));
-        ex.warn(w.code, w.pointer, w.message);
-    }
+    // pointers under `/base_input`, result pointers under `/value/inner_value`. The solved
+    // evaluation wrote the variable: an input pointer at the variable is located at the bracket
+    // field that gave it (SPEC-0008 R24, R28), never at `/base_input/<variable>`, whose value
+    // goal seek does not use.
+    let (solved, written) = solved;
+    report_warnings(&mut ex, &inner, &solved, &written, Some(INNER_VALUE));
+    let locate = |p: &str| written.locate(p);
     ex.not_computed(
         solved
             .not_computed
             .iter()
-            .map(|e| e.nested("/base_input", INNER_VALUE)),
+            .map(|e| e.nested(&locate, INNER_VALUE)),
     );
-    ex.checks(
-        solved
-            .checks
-            .iter()
-            .map(|c| c.nested("/base_input", INNER_VALUE)),
-    );
+    ex.checks(solved.checks.iter().map(|c| c.nested(&locate, INNER_VALUE)));
     ex.convention(
         "root finding: Brent's method (inverse quadratic interpolation, secant, bisection)",
     );
@@ -317,7 +337,7 @@ impl Method for GoalSeek {
     const DESCRIPTION: &'static str =
         "Value of one decimal input of any method at which one of its outputs equals a target, \
         found with Brent's method in an explicit bracket; every evaluation is reported.";
-    const VERSION: &'static str = "3";
+    const VERSION: &'static str = "4";
     type Input = GoalSeekInput;
     type Output = GoalSeekOutput;
 
@@ -449,6 +469,50 @@ mod tests {
         let mut strings = npv_request();
         strings["base_input"]["cash_flows"] = json!(["-1000", "300", "400", "500"]);
         assert_eq!(run(strings).unwrap()["value"], numbers["value"]);
+    }
+
+    /// SPEC-0008 R24, review S2: the high end of the bracket refused is located at `/bracket/1`,
+    /// with the code and reason of a direct run of the method at that value, its `expected` in
+    /// words, and the rate it must stay below under `/base_input`.
+    #[test]
+    fn a_refused_high_end_is_located_at_bracket_1() {
+        let base = json!({
+            "stages": [{"periods": 2, "projection": "given", "flows": ["100", "110"]}],
+            "cash_flow_terms": "nominal", "discount_rate_terms": "nominal", "wacc": "0.09",
+            "timing": "end_of_period",
+            "terminal": {"tv.gordon": {"growth": "0.02", "first_flow": "last_flow_grown"}},
+            "net_financial_position": {"gross_debt": "0", "cash": "0"}
+        });
+        let request = json!({
+            "method": "dcf.fcff", "base_input": base,
+            "variable_pointer": "/terminal/tv.gordon/growth",
+            "output_pointer": "/enterprise_value", "target": "1500", "bracket": ["0", "0.12"]
+        });
+        let report = |id: &str, input: &Value| {
+            serde_json::to_value(crate::run(id, &input.to_string()).unwrap_err().to_report())
+                .unwrap()
+        };
+        let got = report("analysis.goal_seek", &request);
+        let mut evaluated = base.clone();
+        evaluated["terminal"]["tv.gordon"]["growth"] = json!("0.12");
+        let direct = report("dcf.fcff", &evaluated);
+        for field in ["code", "reason"] {
+            assert_eq!(got[field], direct[field], "{field}");
+        }
+        // The direct call quotes the rate by its pointer, which resolves there; inside the
+        // analysis it is written in words (SPEC-0008 R26, maintainer decision of 2026-12-23).
+        assert_eq!(direct["expected"], json!(["a growth lower than `/wacc`"]));
+        assert_eq!(got["code"], "FM-E004");
+        assert_eq!(got["pointer"], "/bracket/1");
+        assert_eq!(got["pointers"], json!(["/bracket/1", "/base_input/wacc"]));
+        assert_eq!(
+            got["expected"],
+            json!(["a growth lower than the discount rate"])
+        );
+        assert!(got["message"]
+            .as_str()
+            .unwrap()
+            .starts_with("dcf.fcff on base_input with /terminal/tv.gordon/growth = 0.12: "));
     }
 
     /// AC5 with the tolerance of AC1: two bracket ends, one labelled step per iteration, then

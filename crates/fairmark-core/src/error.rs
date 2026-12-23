@@ -263,7 +263,7 @@ pub enum FairmarkError {
     /// sub-kind, the accepted values and the fix. The code and the message are those of the
     /// error it carries, unchanged; only the report gains fields. Built with
     /// [`FairmarkError::at`] and the other builders, never directly.
-    #[error("{}", .0.error)]
+    #[error("{}{}", .0.details.scope.as_deref().unwrap_or_default(), .0.error)]
     Detailed(Box<Detailed>),
 
     /// Every input error a validation found (ADR 0014 G5), in the order it checks the input
@@ -344,6 +344,19 @@ fn in_canonical_order(errors: Vec<FairmarkError>) -> Vec<FairmarkError> {
     let mut keyed: Vec<(ErrorEntry, FairmarkError)> =
         errors.into_iter().map(|e| (e.entry(), e)).collect();
     keyed.sort_by(|a, b| entry_cmp(&a.0, &b.0));
+    // The order is total over the fields of an entry: equal entries are adjacent, and one is
+    // kept (SPEC-0008 R25). Equal entries have equal messages, so equal scopes (the scope is
+    // part of the message); the fields the dropped one read are added to those of the one kept,
+    // so that a check that skips an error depending on a refused field sees them all.
+    keyed.dedup_by(|later, kept| {
+        if entry_cmp(&kept.0, &later.0).is_ne() {
+            return false;
+        }
+        let reads = later.1.details().reads;
+        let error = std::mem::replace(&mut kept.1, FairmarkError::Internal("merged"));
+        kept.1 = error.reads(reads);
+        true
+    });
     keyed.into_iter().map(|(_, e)| e).collect()
 }
 
@@ -408,6 +421,11 @@ pub struct Details {
     /// list of what the error depends on, by which the reading skips an error that depends on
     /// a refused field (ADR 0014 G5, review round 6).
     pub reads: Vec<String>,
+    /// The clause that names the input the message and the fix refer to, put before them when
+    /// an analysis reports an error of the method it evaluated (SPEC-0008 R26), for example
+    /// `dcf.fcff on base_input with /wacc = 0.07: `. Not a field of the report: it is part of
+    /// the message (the fix gains it when it is set).
+    pub scope: Option<String>,
 }
 
 impl Details {
@@ -1333,6 +1351,7 @@ impl FairmarkError {
                         fix: details.fix.as_deref().map(rename),
                         missing_any_of: details.missing_any_of.into_iter().map(all).collect(),
                         reads: all(details.reads),
+                        scope: details.scope,
                     },
                 }))
             }
@@ -1372,16 +1391,56 @@ impl FairmarkError {
         }
     }
 
-    /// This error located from `prefix`: its pointer, pointers and alternative sets gain the
-    /// prefix, its message is unchanged. An error of the method evaluated by an analysis is
-    /// located under `/base_input`, so that every pointer of a report starts at the root of
-    /// the input the client sent.
-    pub(crate) fn under(self, prefix: &str) -> Self {
-        self.map_pointers(&|p: &str| format!("{prefix}{p}"))
+    /// The `expected` of this condition written in words, for a condition whose `expected` quotes
+    /// a field by its pointer; `None` for every other condition. An analysis reports it in place
+    /// of the quoted pointer, which does not resolve in its request (SPEC-0008 R26, maintainer
+    /// decision of 2026-12-23): a direct call keeps the pointer, which resolves there.
+    fn expected_in_words(&self) -> Option<Vec<String>> {
+        match self.kind() {
+            Self::GrowthNotBelowTerminalRate { .. } => Some(vec![GROWTH_BELOW_RATE.to_owned()]),
+            _ => None,
+        }
+    }
+
+    /// This error, and every error of `Several`, with its `expected` in words where the condition
+    /// quotes a field by its pointer ([`FairmarkError::expected_in_words`]): the `expected` of an
+    /// error of the method an analysis evaluates (SPEC-0008 R26).
+    pub(crate) fn with_expected_in_words(self) -> Self {
+        match self {
+            Self::Several(several) => Self::Several(Box::new(Several(
+                several
+                    .0
+                    .into_iter()
+                    .map(Self::with_expected_in_words)
+                    .collect(),
+            ))),
+            error => match error.expected_in_words() {
+                Some(words) => error.with(|d| d.expected = words),
+                None => error,
+            },
+        }
+    }
+
+    /// This error, and every error of `Several`, with `clause` before its message and before
+    /// its fix when it has one (SPEC-0008 R26): the clause names the input the text refers to.
+    /// The code, the pointers, the reason and `expected` are unchanged; a fix that is `None`
+    /// stays `None`.
+    pub(crate) fn scoped(self, clause: &str) -> Self {
+        match self {
+            Self::Several(several) => Self::Several(Box::new(Several(
+                several.0.into_iter().map(|e| e.scoped(clause)).collect(),
+            ))),
+            error => error.with(|d| {
+                d.scope = Some(format!("{clause}{}", d.scope.take().unwrap_or_default()));
+                d.fix = d.fix.take().map(|fix| format!("{clause}{fix}"));
+            }),
+        }
     }
 
     /// This error with every pointer of its report (pointer, pointers, alternative sets, and
-    /// those of every error it carries) rewritten by `f`; its message is unchanged.
+    /// those of every error it carries) rewritten by `f`; its message is unchanged. An analysis
+    /// locates an error of the method it evaluated with it (SPEC-0008 R24), so that every
+    /// pointer of a report starts at the root of the input the client sent.
     pub(crate) fn map_pointers(self, f: &dyn Fn(&str) -> String) -> Self {
         match self {
             Self::Several(several) => Self::Several(Box::new(Several(
@@ -1408,14 +1467,20 @@ impl FairmarkError {
     }
 
     /// This error with the errors of `Several` in the canonical order of a report (see
-    /// [`entry_cmp`]). `Found` builds `Several` in that order; this keeps it for an error
-    /// re-prefixed or merged afterwards, where an error leaves the engine (the registry's `run`
-    /// and the validation of an inner input), after every builder: sorting changes no entry,
-    /// only their order.
+    /// [`entry_cmp`]), two entries of equal report merged into one (SPEC-0008 R25). `Found`
+    /// builds `Several` in that order; this keeps it for an error re-located or merged
+    /// afterwards, where an error leaves the engine (the registry's `run`, the validation of an
+    /// inner input, an error an analysis records), after every builder: sorting and merging
+    /// change no entry, only their order and their number. One entry left is that error alone.
     pub(crate) fn canonical(self) -> Self {
         match self {
             Self::Several(several) => {
-                Self::Several(Box::new(Several(in_canonical_order(several.0))))
+                let mut errors = in_canonical_order(several.0);
+                if errors.len() == 1 {
+                    errors.remove(0)
+                } else {
+                    Self::Several(Box::new(Several(errors)))
+                }
             }
             other => other,
         }
@@ -1561,7 +1626,7 @@ impl FairmarkError {
             },
             Self::GrowthNotBelowRate { .. } => Details {
                 reason: Some(range),
-                expected: vec!["a growth lower than the discount rate".to_owned()],
+                expected: vec![GROWTH_BELOW_RATE.to_owned()],
                 ..Details::default()
             },
             Self::GrowthNotBelowTerminalRate {
@@ -1576,6 +1641,8 @@ impl FairmarkError {
                     pointer: Some(growth_field.clone()),
                     pointers,
                     reason: Some(range),
+                    // The rate by its pointer, which resolves in a direct request; inside an
+                    // analysis it is written in words (`expected_in_words`).
                     expected: vec![format!("a growth lower than `{rate_field}`")],
                     fix: Some(format!(
                         "lower `{growth_field}` below the discount rate, or check `{rate_field}`"
@@ -1704,12 +1771,24 @@ impl FairmarkError {
         }
     }
 
-    /// The code and the message only: the error recorded in a cell of an analysis table,
-    /// whose shape is part of the output of the analysis methods.
+    /// The top-level entry of the report, without `expected`, `fix` and `missing_any_of`: the
+    /// error recorded in a cell of an analysis table or in a scenario, whose shape is part of
+    /// the output of the analysis methods (SPEC-0008 R27).
     pub fn to_compact_report(&self) -> CompactErrorReport {
+        let ErrorEntry {
+            code,
+            message,
+            pointer,
+            pointers,
+            reason,
+            ..
+        } = self.to_report().first;
         CompactErrorReport {
-            code: self.code(),
-            message: self.to_string(),
+            code,
+            message,
+            pointer,
+            pointers,
+            reason,
         }
     }
 }
@@ -1725,8 +1804,10 @@ pub struct ErrorEntry {
     /// What is wrong and, where known, how to fix it.
     pub message: String,
     /// JSON pointer (RFC 6901) of the field to correct, always from the root of the input the
-    /// client sent: an error of the method evaluated by an analysis is under `/base_input`,
-    /// while its message keeps the pointer within `base_input`. `null` only for a text that is
+    /// client sent: an error of the method evaluated by an analysis is at the field of the
+    /// analysis that gave the value refused (a bracket end, an axis value, an override, a low or
+    /// high value), otherwise under `/base_input`, while its message keeps the pointer within
+    /// `base_input` after a clause that names that input. `null` only for a text that is
     /// not JSON (`reason` `syntax`) and for an error raised during the computation that no
     /// single field causes (and for `FM-E027`, which names its inputs in `missing_any_of`).
     pub pointer: Option<String>,
@@ -1778,6 +1859,7 @@ impl ErrorEntry {
             fix,
             missing_any_of,
             reads: _,
+            scope: _,
         } = details;
         Self {
             code,
@@ -1835,6 +1917,17 @@ pub struct CompactErrorReport {
     pub code: &'static str,
     /// What is wrong and, where known, how to fix it.
     pub message: String,
+    /// JSON pointer (RFC 6901) of the field to correct, from the root of the analysis input:
+    /// the axis value or the override that gave the value refused, otherwise a field under
+    /// `/base_input` (SPEC-0008 R24). `null` when the error names no field, for example deltas
+    /// beyond the decimal range.
+    pub pointer: Option<String>,
+    /// JSON pointers of every field of a relation, located as `pointer` (for a growth not
+    /// below the rate: the growth, then the rate); empty when the error concerns one field.
+    pub pointers: Vec<String>,
+    /// The sub-kind of the error, which tells apart the conditions that share a code; `null`
+    /// when the code has one meaning only.
+    pub reason: Option<Reason>,
 }
 
 /// A refusal raised by one of the engine's own readers as a `serde` custom error. `serde`
@@ -1913,6 +2006,9 @@ impl CustomRefusal {
 }
 
 pub type Result<T> = std::result::Result<T, FairmarkError>;
+
+/// The `expected` of a growth that must stay below the discount rate, in words.
+const GROWTH_BELOW_RATE: &str = "a growth lower than the discount rate";
 
 #[cfg(test)]
 pub(crate) mod samples {
@@ -2066,6 +2162,92 @@ pub(crate) mod samples {
 
 #[cfg(test)]
 mod tests {
+    use super::{FairmarkError, Reason};
+
+    /// SPEC-0008 R26, AC28: the clause goes before the message and the fix of every entry; a
+    /// fix that is `None` stays `None`; code, pointers, reason and `expected` do not change.
+    #[test]
+    fn a_scoped_error_names_its_input_in_its_texts() {
+        let clause = "tvm.npv on base_input with /rate = -2: ";
+        let with_fix = FairmarkError::InvalidInput("bad".to_owned())
+            .at("/rate", Reason::Range)
+            .expected(["a rate"])
+            .fix("give a rate");
+        let without_fix = FairmarkError::Internal("no fix");
+        let before = (with_fix.details(), without_fix.to_string());
+        let scoped = FairmarkError::Several(Box::new(super::Several(vec![
+            with_fix.clone(),
+            without_fix.clone(),
+        ])))
+        .scoped(clause);
+        let report = scoped.to_report();
+        let first = report
+            .errors
+            .iter()
+            .find(|e| e.pointer.as_deref() == Some("/rate"))
+            .unwrap();
+        assert_eq!(first.message, format!("{clause}{with_fix}"));
+        assert_eq!(first.fix.as_deref(), Some(&*format!("{clause}give a rate")));
+        assert_eq!(first.code, "FM-E001");
+        assert_eq!(first.reason, Some(Reason::Range));
+        assert_eq!(first.expected, before.0.expected);
+        let second = report.errors.iter().find(|e| e.pointer.is_none()).unwrap();
+        assert_eq!(second.message, format!("{clause}{}", before.1));
+        assert_eq!(second.fix, None);
+        assert_eq!(scoped.code(), "FM-E001");
+    }
+
+    /// Mutation run of #532: the details of a growth not below the rate, as `origin/main`
+    /// reports them (its CLI on `tv.gordon` with growth 0.10 above a rate of 0.09) and as the
+    /// catalogue declares the reasons of `FM-E004` (`range`): `expected` in words, with no
+    /// pointer, the same text that an analysis writes for the condition of a terminal value.
+    #[test]
+    fn a_growth_not_below_the_rate_has_its_reason_and_expected() {
+        let e = FairmarkError::GrowthNotBelowRate {
+            growth: rust_decimal::Decimal::ONE,
+            rate: rust_decimal::Decimal::ZERO,
+        };
+        let d = e.details();
+        assert_eq!(d.reason, Some(Reason::Range));
+        assert_eq!(d.expected, ["a growth lower than the discount rate"]);
+        let terminal = FairmarkError::GrowthNotBelowTerminalRate {
+            growth: rust_decimal::Decimal::ONE,
+            rate: rust_decimal::Decimal::ZERO,
+            growth_field: "/terminal/tv.gordon/growth".to_owned(),
+            rate_field: "/wacc".to_owned(),
+            converted_with: None,
+        };
+        assert_eq!(terminal.details().expected, ["a growth lower than `/wacc`"]);
+        assert_eq!(
+            terminal.with_expected_in_words().details().expected,
+            d.expected
+        );
+    }
+
+    /// SPEC-0008 R25: entries that become equal are merged, the rest kept in canonical order;
+    /// one entry left is that error alone.
+    #[test]
+    fn canonical_merges_equal_entries() {
+        let at = |p: &str| FairmarkError::InvalidInput("x".to_owned()).at(p, Reason::Range);
+        let several =
+            |errors: Vec<FairmarkError>| FairmarkError::Several(Box::new(super::Several(errors)));
+        let merged = several(vec![at("/b"), at("/a"), at("/b")]).canonical();
+        let pointers: Vec<Option<String>> = merged
+            .to_report()
+            .errors
+            .into_iter()
+            .map(|e| e.pointer)
+            .collect();
+        assert_eq!(pointers, [Some("/a".to_owned()), Some("/b".to_owned())]);
+        let one = several(vec![at("/a").reads(["/x"]), at("/a").reads(["/y"])]).canonical();
+        assert!(!matches!(one, FairmarkError::Several(_)));
+        assert_eq!(one.details().pointer.as_deref(), Some("/a"));
+        // The fields both entries read are kept.
+        let mut reads = one.details().reads;
+        reads.sort();
+        assert_eq!(reads, ["/x", "/y"]);
+    }
+
     /// SPEC-0014 R24: `rename_pointers` rewrites every text of a reconciliation that can name a
     /// field (both sides, the fix, the pointers), so that a node given as one decimal is never
     /// named by its total (mutants of PR #450).

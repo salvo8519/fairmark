@@ -25,10 +25,10 @@ format (ADR 0020). `schemas/index.json` is no longer kept on `main`.
 
 | Method | 0.1.0-alpha.1 | Now | Input | Output |
 | --- | --- | --- | --- | --- |
-| `analysis.goal_seek` | 2 | 3 | changed | unchanged |
-| `analysis.scenarios` | 2 | 3 | changed | changed (code constraint) |
-| `analysis.sensitivity` | 2 | 3 | changed | changed (code constraint) |
-| `analysis.tornado` | 2 | 3 | changed | unchanged |
+| `analysis.goal_seek` | 2 | 3 (4 after 0.1.0-alpha.2, [below](#analyses-where-the-errors-of-the-evaluated-method-point)) | changed | unchanged |
+| `analysis.scenarios` | 2 | 3 (4 after 0.1.0-alpha.2, [below](#analyses-where-the-errors-of-the-evaluated-method-point)) | changed | changed (code constraint) |
+| `analysis.sensitivity` | 2 | 3 (4 after 0.1.0-alpha.2, [below](#analyses-where-the-errors-of-the-evaluated-method-point)) | changed | changed (code constraint) |
+| `analysis.tornado` | 2 | 3 (4 after 0.1.0-alpha.2, [below](#analyses-where-the-errors-of-the-evaluated-method-point)) | changed | unchanged |
 | `coc.beta_peers`, `coc.beta_relever`, `coc.cost_of_debt`, `coc.cost_of_equity`, `coc.wacc` | 1 | 2 | changed | unchanged |
 | `dates.schedule` | 1 | 2 | unchanged | unchanged |
 | `dates.year_fraction` | 1 | 2 | unchanged | unchanged |
@@ -448,3 +448,67 @@ without its split, or compares `explain` line by line. A client that asked the u
 part beyond one year of a zero loan or debt, or for the parts of zero receivables or payables,
 no longer needs to. A client that computed the changes from `value.years` can
 read `value.changes` instead.
+
+## Analyses: where the errors of the evaluated method point
+
+This change follows 0.1.0-alpha.2 and is not yet released (issue #200, SPEC-0008 Amendment A).
+The four analyses move to version 4 (`introduced_in` `unreleased`): one method version always
+gives the same output, bit for bit, in every release (maintainer decision of 2026-12-23). No
+computed value changes: it is not a numerical change. Their v4 input schemas equal those of
+version 3 except descriptions; `v3.json` and `v3.output.json` are not edited.
+
+- **Pointers of an inner error (goal seek and tornado version 4).** An error or a warning of the
+  evaluated method at a value the analysis wrote now points at the field of the request that
+  gave the value: `/bracket/0`, `/bracket/1` or `/bracket` for the goal seek variable,
+  `/variables/k/low` or `/variables/k/high` for a tornado shock. Version 3 named
+  `/base_input/<variable>`, whose value in the request was not the value refused. Every other
+  field stays under `/base_input`. For example, goal seek on `tvm.npv` with `bracket`
+  `["-2", "0.5"]` on `/rate` is refused with `FM-E003` at `/bracket/0`, where version 3 said
+  `/base_input/rate`. The `pointer` and `pointers` of a report are stable between releases
+  (ADR 0014 G5). The v4 output schemas of these two equal those of version 3 except
+  descriptions.
+- **Recorded errors (sensitivity and scenarios version 4).** The error held by a failed cell or
+  scenario gains `pointer`, `pointers` and `reason` beside `code` and `message`: the first entry
+  of the report of the evaluated method, its pointers located the same way (`/rows/values/i`,
+  `/columns/values/j`, `/scenarios/k/overrides/m/value`, otherwise under `/base_input`). When
+  a cell or a scenario has several inner errors, the one recorded is the first in the canonical
+  order of the located pointers (R25, R27), so the recorded error, its code included, can differ
+  from version 3, which recorded the first in the order of the pointers within `base_input`. The
+  order follows the request: entries are ordered by their located pointer, so an error at a
+  field under `/base_input` comes before one at a value the analysis wrote, the overrides of a
+  scenario in the order given, and in a table the column value (`/columns/values/j`) before the
+  row value (`/rows/values/i`); which variable is on the rows and which on the columns decides
+  which error is recorded. For example, `tvm.perpetuity` with `base_input`
+  `{payment: 100, rate: 0.05, growth: 0.01, timing: ordinary}`, rows `/growth` `["-1"]` and
+  columns `/rate` `["-1"]`: both values are refused; version 3 recorded `FM-E001` (the growth),
+  version 4 records `FM-E003` at `/columns/values/0` (the rate). Only the first error is
+  recorded; the others are one direct run of the method away. The top-level errors of these two methods come from the base input and the
+  base case, which write no value, so their pointers do not change. The v4 output schemas gain
+  the three properties (and the definition of `reason`); the output of version 3 stays as it
+  was published.
+- **Messages.** The message and the fix of an inner error, and the message of a warning of the
+  evaluated method, start with a clause that names the input they refer to:
+  `<method> on base_input: `, or `<method> on base_input with <p> = <v>, ...: ` with the values
+  the analysis wrote; the rest is unchanged. The fix that `FM-W001` adds from the evaluated
+  method for a field of `base_input` starts with `<method> on base_input: `. Messages and fixes
+  are guidance, not contract.
+- **`expected` inside an analysis.** An `expected` of the evaluated method that quotes a field
+  by its pointer is written in words inside the four analyses, where that pointer would not
+  resolve in the request: the `FM-E004` of `dcf.fcff`, `dcf.fcfe` and `tvm.perpetuity` reads "a
+  growth lower than the discount rate" there; a direct call of any method is unchanged.
+- **Conventions.** The per-cell rule of sensitivity and the per-scenario rule of scenarios say
+  that a failed entry holds its code, message, reason and the pointer of the value that caused
+  it.
+
+What to change: a client that read the pointer of an inner error of goal seek or tornado as a
+field of `base_input` reads it as a field of the request, which is what `pointer` always
+meant: the bracket end or the shock to correct. A client that parsed the message of a failed
+cell or scenario to find the field reads `pointer` instead. `fairmark verify`: a result of
+`analysis.sensitivity` or `analysis.scenarios` saved before this change with at least one failed
+cell or scenario does not pass against the new engine, because its recorded error gains fields
+and its message the clause; its report names the stored and current method versions, says
+which fields of `value` differ, and gives the release to install to verify it
+([command line](../guides/cli.md#verifying-a-saved-result)). Results without failed entries,
+and every result of goal seek and tornado, keep their `value` and `meta.input_hash`, so they
+pass `fairmark verify` against the new engine; the report still says that the method version
+changed.

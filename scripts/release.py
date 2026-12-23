@@ -39,7 +39,17 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from _common import REPO, ROOT, SEMVER, GhApiError, gh_api, git, load_roadmap, load_script
+from _common import (
+    REPO,
+    ROOT,
+    SEMVER,
+    GhApiError,
+    gh_api,
+    git,
+    is_release,
+    load_roadmap,
+    load_script,
+)
 from _common import release_key as key
 from mutation_results import (
     PER_PAGE,
@@ -441,7 +451,7 @@ def ready(version: str, offline: bool, nightly_local: list[dict[str, Any]] | Non
     def record(ok: bool, text: str) -> None:
         results.append((ok, text))
 
-    if not SEMVER.match(version):
+    if not is_release(version):
         print(f"FAIL  {version} is not X.Y.Z or X.Y.Z-(alpha|beta|rc).N")
         return 1
     pre = SEMVER.match(version).group(4)  # type: ignore[union-attr]
@@ -450,7 +460,7 @@ def ready(version: str, offline: bool, nightly_local: list[dict[str, Any]] | Non
         tags = git("tag", "-l", "v*", cwd=ROOT)
     except subprocess.CalledProcessError:
         tags = ""  # no tags readable: the version is checked as the first one
-    previous = [t[1:] for t in tags.split() if SEMVER.match(t[1:])]
+    previous = [t[1:] for t in tags.split() if is_release(t[1:])]
     last = max(previous, key=key) if previous else None
     record(
         last is None or key(version) > key(last),

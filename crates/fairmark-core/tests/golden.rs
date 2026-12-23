@@ -1040,7 +1040,10 @@ fn a_choice_with_two_keys_is_one_length_entry() {
                         .to_report()
                         .errors
                         .iter()
-                        .map(|x| format!("{:?} {:?} {}", x.pointer, x.reason, x.message))
+                        .map(|x| {
+                            let message = unscoped(&x.message, inner);
+                            format!("{:?} {:?} {message}", x.pointer, x.reason)
+                        })
                         .collect(),
                 };
                 checked += 1;
@@ -1085,8 +1088,21 @@ fn a_choice_with_two_keys_is_one_length_entry() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-/// Code review of #371, S6: a cell of an analysis whose inner input has two errors records the
-/// first entry of the inner method's report, whatever the order of the keys of the request.
+/// The message of an entry without the clause an analysis puts before a text of the method
+/// `inner` it evaluated (SPEC-0008 R26): `<inner> on base_input[ with <p> = <v>, ...]: `.
+fn unscoped<'a>(message: &'a str, inner: &str) -> &'a str {
+    message
+        .strip_prefix(inner)
+        .and_then(|rest| rest.strip_prefix(" on base_input"))
+        .and_then(|rest| rest.split_once(": "))
+        .map_or(message, |(_, text)| text)
+}
+
+/// Code review of #371, S6, and SPEC-0008 R25, R27: a cell of an analysis whose inner input has
+/// two errors records the first entry of the inner method's report once its pointers are located
+/// in the request (the override at `/scenarios/0/overrides/0/value` before the one at
+/// `/scenarios/0/overrides/1/value`), with the message after the clause that names the input,
+/// whatever the order of the keys of the request.
 #[test]
 fn an_analysis_cell_records_the_first_entry_of_its_report() {
     let request = serde_json::json!({
@@ -1108,10 +1124,20 @@ fn an_analysis_cell_records_the_first_entry_of_its_report() {
     let written = received("analysis.scenarios", &request);
     let out: serde_json::Value = serde_json::from_str(&written).expect(&written);
     let cell = &out["value"]["scenarios"][0]["error"];
-    assert_eq!(cell["code"], report.errors[0].code, "{out:#}");
+    // The direct entry at `/rate`, the value of the first override.
+    let rate = report
+        .errors
+        .iter()
+        .find(|e| e.pointer.as_deref() == Some("/rate"))
+        .expect("an entry at /rate");
+    assert_eq!(cell["code"], rate.code, "{out:#}");
+    assert_eq!(cell["pointer"], "/scenarios/0/overrides/0/value", "{out:#}");
     assert_eq!(
         cell["message"],
-        report.errors[0].message.as_str(),
+        format!(
+            "tvm.annuity on base_input with /rate = -1, /growth = -1: {}",
+            rate.message
+        ),
         "{out:#}"
     );
     let reversed = permuted_keys(&request, &mut |n| (0..n).rev().collect());
