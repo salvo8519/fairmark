@@ -482,8 +482,8 @@ version 3 except descriptions; `v3.json` and `v3.output.json` are not edited.
   the analysis wrote; the rest is unchanged. The fix that `FM-W001` adds from the evaluated
   method for a field of `base_input` starts with `<method> on base_input: `. Messages and fixes
   are guidance, not contract.
-- **`expected` in words.** The `expected` of `FM-E004` for a terminal growth not below the
-  discount rate of `dcf.fcff` and `dcf.fcfe` reads "a growth lower than the discount rate", in
+- **`expected` in words.** The `expected` of `FM-E004` for a growth not below the discount rate
+  of the terminal value of `dcf.fcff` and `dcf.fcfe`, and of `tvm.perpetuity`, reads "a growth lower than the discount rate", in
   every call: it named the rate by its pointer, which would not resolve in the request of an
   analysis. Its code, pointer and reason do not change.
 - **Conventions.** The per-cell rule of sensitivity and the per-scenario rule of scenarios say

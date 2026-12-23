@@ -82,17 +82,33 @@ value itself (SPEC-0008 R31):
 | `value_differences` | `{leaves_compared, leaves_equal, different, only_stored, only_current}`: the leaves of `value` present on both sides, how many of them are equal, and the JSON pointers of the leaves that differ, that only the saved result has or that only the new run has; each list holds at most 50 pointers (`lists_truncated` says when more exist) |
 | `explanation` | Why the result verifies or not, in plain words, with the versions and the first pointers that differ |
 | `how_to_verify` | What to do next, or `null` when the result verifies with the same method and envelope versions |
+| `release` | The `meta.engine_version` of the saved result when it is a release version (`MAJOR.MINOR.PATCH`, with an optional `-alpha`, `-beta` or `-rc` and its number), otherwise `null` |
+| `install` | `{cargo, pip}`, the commands that install that release, when `how_to_verify` proposes them; otherwise `null` |
 
-When the method or envelope version differs, `how_to_verify` names the release that produced the
-result, read from `meta.engine_version` of the saved result, and how to install it:
-`cargo install fairmark-cli --version <version> --locked` for this command line, or
-`pip install fairmark==<version>` for the Python SDK (the version in Python's spelling, for
-example `0.1.0a2` for `0.1.0-alpha.2`), then run the method on the same input with that release.
-A saved result without `meta.engine_version` cannot name its release: the report says that this
-field would be needed, and proposes to keep the full `meta` that `fairmark run` writes with every
-result saved. With the same versions, a mismatch means that the input given is not the one of the
-saved result, or that the saved result was edited after it was produced: `how_to_verify` asks to
-check the file given with `--input`.
+`how_to_verify` follows these rules, in this order:
+
+- The result verifies and its method and envelope versions are the current ones: `null`, even
+  when only the engine version differs.
+- The saved result has no `meta.engine_version`: the report says that this field would be
+  needed to name the release, and proposes to keep the full `meta` that `fairmark run` writes
+  with every result saved.
+- Its `meta.engine_version` is not a release version: no release is named and no command is
+  proposed (`release` and `install` are `null`); the text is never copied into a command.
+- The method or envelope version differs, or the engine version differs from the current one:
+  the report names the release that produced the result and how to install it, in
+  `how_to_verify` and in `install`: `cargo install fairmark-cli --version <version> --locked`
+  for this command line, or `pip install fairmark==<version>` for the Python SDK (the version in
+  Python's spelling, as `scripts/version.py` writes it: `0.1.0a2` for `0.1.0-alpha.2`, `1.0.0rc0`
+  for `1.0.0-rc`), then run the method on the same input with that release. A result saved by a
+  development build (an unreleased commit) records the last release before it, which may not run
+  the stored method version (for example `0.1.0-alpha.2` with a method version published after
+  it): reproduce such a result from the source commit that produced it. The engine cannot tell
+  which method versions a release runs: that list is in the schema history, which `fairmark
+  verify` does not read.
+- Otherwise the versions are all the same, and a mismatch means that the input given is not the
+  one of the saved result, or that the saved result was edited after it was produced:
+  `how_to_verify` asks to check the file given with `--input`. A saved result without
+  `meta.input_hash` is said not to record it.
 
 For example, a result of `analysis.sensitivity` version 3 with a failed cell, verified with an
 engine that runs version 4, reports `method_version_differs` `true`, the stored and current

@@ -20,10 +20,22 @@ pub fn report(saved: &Value, fresh: &Value, stored_value: &Value) -> (bool, Valu
     let envelope_differs = stored["envelope_version"] != current["envelope_version"];
     let differences = Differences::of(stored_value, &fresh["value"]);
     let method = saved["method"].as_str().unwrap_or_default();
-    let explanation = explain(method, &stored, &current, same_hash, &differences, verified);
-    let how = how_to_verify(
+    let hash_recorded = saved["meta"]
+        .get("input_hash")
+        .is_some_and(|h| !h.is_null());
+    let explanation = explain(
+        method,
         &stored,
         &current,
+        (same_hash, hash_recorded),
+        &differences,
+        verified,
+    );
+    let release = stored["engine_version"].as_str().and_then(Release::parse);
+    let advice = advice(
+        &stored,
+        &current,
+        release.as_ref(),
         method_differs || envelope_differs,
         verified,
     );
@@ -38,7 +50,9 @@ pub fn report(saved: &Value, fresh: &Value, stored_value: &Value) -> (bool, Valu
         "envelope_version_differs": envelope_differs,
         "value_differences": differences.to_json(),
         "explanation": explanation,
-        "how_to_verify": how,
+        "how_to_verify": advice.text,
+        "release": release.as_ref().map(|r| r.version.clone()),
+        "install": advice.install,
     });
     (verified, report)
 }
@@ -170,7 +184,7 @@ fn explain(
     method: &str,
     stored: &Value,
     current: &Value,
-    same_hash: bool,
+    (same_hash, hash_recorded): (bool, bool),
     d: &Differences,
     verified: bool,
 ) -> String {
@@ -198,7 +212,13 @@ fn explain(
             ));
         }
     }
-    if !same_hash {
+    if !hash_recorded {
+        parts.push(
+            "The saved result records no meta.input_hash, so the input given cannot be compared \
+             with the input that produced it."
+                .to_owned(),
+        );
+    } else if !same_hash {
         parts.push(
             "The input hash differs: the input given is not the input of the saved result, or \
              another method version reads it differently."
@@ -242,21 +262,92 @@ fn explain(
     parts.join(" ")
 }
 
-/// The version of a release in the spelling of Python packages (PEP 440): `0.1.0-alpha.2` is
-/// `0.1.0a2`.
-fn python_version(version: &str) -> String {
-    [("-alpha.", "a"), ("-beta.", "b"), ("-rc.", "rc")]
-        .iter()
-        .fold(version.to_owned(), |v, (from, to)| v.replace(from, to))
+/// A release version of Fairmark, in the grammar of `scripts/version.py`: `MAJOR.MINOR.PATCH`,
+/// optionally followed by a pre-release `-alpha`, `-beta` or `-rc`, each with an optional `.N`.
+/// Any other text is not a release version: it is never written into a command.
+#[derive(Debug, Clone, PartialEq)]
+struct Release {
+    /// The version as the release names it, for example `0.1.0-alpha.2`.
+    version: String,
+    /// Its spelling in Python packages (PEP 440), as `scripts/version.py` writes it, for
+    /// example `0.1.0a2`; a pre-release without a number is number 0 (`1.0.0-rc` is `1.0.0rc0`).
+    python: String,
 }
 
-fn how_to_verify(stored: &Value, current: &Value, versions_differ: bool, verified: bool) -> Value {
+impl Release {
+    fn parse(text: &str) -> Option<Self> {
+        let number = |t: &str| !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit());
+        let (base, pre) = match text.split_once('-') {
+            Some((base, pre)) => (base, Some(pre)),
+            None => (text, None),
+        };
+        let parts: Vec<&str> = base.split('.').collect();
+        if parts.len() != 3 || !parts.iter().all(|p| number(p)) {
+            return None;
+        }
+        let suffix = match pre {
+            None => String::new(),
+            Some(pre) => {
+                let (kind, n) = match pre.split_once('.') {
+                    Some((kind, n)) if number(n) => (kind, n),
+                    Some(_) => return None,
+                    None => (pre, "0"),
+                };
+                let short = match kind {
+                    "alpha" => "a",
+                    "beta" => "b",
+                    "rc" => "rc",
+                    _ => return None,
+                };
+                format!("{short}{n}")
+            }
+        };
+        Some(Self {
+            version: text.to_owned(),
+            python: format!("{base}{suffix}"),
+        })
+    }
+
+    fn cargo(&self) -> String {
+        format!(
+            "cargo install fairmark-cli --version {} --locked",
+            self.version
+        )
+    }
+
+    fn pip(&self) -> String {
+        format!("pip install fairmark=={}", self.python)
+    }
+}
+
+/// What to do next: the sentence of `how_to_verify` and, when it proposes them, the install
+/// commands of the release (`install`), `null` otherwise.
+struct Advice {
+    text: Value,
+    install: Value,
+}
+
+fn advice(
+    stored: &Value,
+    current: &Value,
+    release: Option<&Release>,
+    versions_differ: bool,
+    verified: bool,
+) -> Advice {
+    let words = |text: String| Advice {
+        text: Value::String(text),
+        install: Value::Null,
+    };
     if verified && !versions_differ {
-        return Value::Null;
+        return Advice {
+            text: Value::Null,
+            install: Value::Null,
+        };
     }
     let engine = stored["engine_version"].as_str();
-    let text = match engine {
-        None => format!(
+    let other_release = engine != current["engine_version"].as_str();
+    match (engine, release) {
+        (None, _) => words(format!(
             "The saved result records no meta.engine_version, the field that names the release \
              that produced it, so that release cannot be named. Keep the full meta that \
              fairmark run writes with every result you save; to verify this one, install the \
@@ -266,20 +357,39 @@ fn how_to_verify(stored: &Value, current: &Value, versions_differ: bool, verifie
             } else {
                 "versions".to_owned()
             }
+        )),
+        (Some(_), None) => words(
+            "The meta.engine_version of the saved result is not a release version \
+             (MAJOR.MINOR.PATCH, with an optional -alpha, -beta or -rc and its number), so no \
+             release can be named and no command is proposed: keep the meta that fairmark run \
+             writes, unedited."
+                .to_owned(),
         ),
-        Some(v) if versions_differ || Some(v) != current["engine_version"].as_str() => format!(
-            "Verify it with the release that produced it, Fairmark {v} (meta.engine_version of \
-             the saved result): install its command line with `cargo install fairmark-cli \
-             --version {v} --locked` and run `fairmark verify` with it, or install its Python \
-             SDK with `pip install fairmark=={py}` and run the method on the same input.",
-            py = python_version(v)
-        ),
-        Some(_) => "The method and envelope versions are the same: check that the file given \
+        (Some(_), Some(r)) if versions_differ || other_release => Advice {
+            text: Value::String(format!(
+                "Verify it with the release that produced it, Fairmark {v} (meta.engine_version \
+                 of the saved result): install its command line with `{cargo}` and run \
+                 `fairmark verify` with it, or install its Python SDK with `{pip}` and run the \
+                 method on the same input. A result saved by a development build records the \
+                 last release before it, which may not run {method}: then reproduce it from the \
+                 source commit that produced it.",
+                v = r.version,
+                cargo = r.cargo(),
+                pip = r.pip(),
+                method = match &stored["method_version"] {
+                    Value::Null => "its method version".to_owned(),
+                    v => format!("method version {}", shown(v)),
+                }
+            )),
+            install: json!({"cargo": r.cargo(), "pip": r.pip()}),
+        },
+        (Some(_), Some(_)) => words(
+            "The engine, method and envelope versions are the same: check that the file given \
              with --input is the input of the saved result, and that the saved result was not \
              edited after it was produced."
-            .to_owned(),
-    };
-    Value::String(text)
+                .to_owned(),
+        ),
+    }
 }
 
 #[cfg(test)]
@@ -300,12 +410,33 @@ mod tests {
         assert!(Differences::of(&stored, &stored).is_empty());
     }
 
+    /// The grammar of release versions and their Python spelling, pinned by the cases that
+    /// `python/tests/scripts/test_release.py` checks against `scripts/version.py`.
     #[test]
     fn python_versions_follow_pep_440() {
-        assert_eq!(python_version("0.1.0-alpha.2"), "0.1.0a2");
-        assert_eq!(python_version("1.0.0-beta.1"), "1.0.0b1");
-        assert_eq!(python_version("1.0.0-rc.3"), "1.0.0rc3");
-        assert_eq!(python_version("1.2.3"), "1.2.3");
+        let cases: Value =
+            serde_json::from_str(include_str!("../tests/fixtures/release_versions.json")).unwrap();
+        for case in cases["valid"].as_array().unwrap() {
+            let (semver, python) = (case[0].as_str().unwrap(), case[1].as_str().unwrap());
+            let release = Release::parse(semver).unwrap_or_else(|| panic!("{semver}"));
+            assert_eq!(release.python, python, "{semver}");
+            assert_eq!(release.version, semver);
+        }
+        for bad in cases["invalid"].as_array().unwrap() {
+            let bad = bad.as_str().unwrap();
+            assert_eq!(Release::parse(bad), None, "{bad:?}");
+        }
+        // Stricter than the regular expression of the script: the number of a pre-release is
+        // digits, and nothing follows it.
+        for bad in [
+            "1.0.0-alpha.x",
+            "1.0.0-alpha.1.2",
+            "1.0.0-alpha.",
+            "1.0.0-",
+            "1..0",
+        ] {
+            assert_eq!(Release::parse(bad), None, "{bad}");
+        }
     }
 
     #[test]

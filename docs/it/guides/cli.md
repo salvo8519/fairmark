@@ -1,6 +1,6 @@
 ---
 source: guides/cli.md
-source_hash: 7d594d9b117d
+source_hash: 3b8ee98965b8
 ---
 # Riga di comando
 
@@ -88,18 +88,34 @@ valore finanziario (SPEC-0008 R31):
 | `value_differences` | `{leaves_compared, leaves_equal, different, only_stored, only_current}`: le foglie di `value` presenti da entrambe le parti, quante sono uguali, e i JSON pointer delle foglie che differiscono, che ha solo il risultato salvato o solo la nuova esecuzione; ogni lista contiene al massimo 50 pointer (`lists_truncated` dice quando ce ne sono di più) |
 | `explanation` | Perché il risultato è verificato o no, in parole semplici, con le versioni e i primi pointer che differiscono |
 | `how_to_verify` | Che cosa fare, oppure `null` quando il risultato è verificato con le stesse versioni del metodo e dell'envelope |
+| `release` | Il `meta.engine_version` del risultato salvato quando è una versione di rilascio (`MAJOR.MINOR.PATCH`, con un eventuale `-alpha`, `-beta` o `-rc` e il suo numero), altrimenti `null` |
+| `install` | `{cargo, pip}`, i comandi che installano quel rilascio, quando `how_to_verify` li propone; altrimenti `null` |
 
-Quando la versione del metodo o dell'envelope è diversa, `how_to_verify` indica il rilascio che
-ha prodotto il risultato, letto da `meta.engine_version` del risultato salvato, e come
-installarlo: `cargo install fairmark-cli --version <versione> --locked` per questa riga di
-comando, oppure `pip install fairmark==<versione>` per l'SDK Python (la versione nella grafia di
-Python, per esempio `0.1.0a2` per `0.1.0-alpha.2`), poi eseguire il metodo sullo stesso input con
-quel rilascio. Un risultato salvato senza `meta.engine_version` non può indicare il suo rilascio:
-il report dice che servirebbe quel campo e propone di conservare il `meta` completo che
-`fairmark run` scrive con ogni risultato salvato. Con le stesse versioni, una differenza significa
-che l'input indicato non è quello del risultato salvato, oppure che il risultato salvato è stato
-modificato dopo essere stato prodotto: `how_to_verify` chiede di controllare il file indicato con
-`--input`.
+`how_to_verify` segue queste regole, in questo ordine:
+
+- Il risultato è verificato e le sue versioni del metodo e dell'envelope sono quelle attuali:
+  `null`, anche quando differisce solo la versione del motore.
+- Il risultato salvato non ha `meta.engine_version`: il report dice che servirebbe questo campo
+  per indicare il rilascio, e propone di conservare il `meta` completo che `fairmark run` scrive
+  con ogni risultato salvato.
+- Il suo `meta.engine_version` non è una versione di rilascio: nessun rilascio è indicato e
+  nessun comando è proposto (`release` e `install` sono `null`); il testo non è mai copiato in un
+  comando.
+- La versione del metodo o dell'envelope è diversa, oppure la versione del motore è diversa da
+  quella attuale: il report indica il rilascio che ha prodotto il risultato e come installarlo,
+  in `how_to_verify` e in `install`: `cargo install fairmark-cli --version <versione> --locked`
+  per questa riga di comando, oppure `pip install fairmark==<versione>` per l'SDK Python (la
+  versione nella grafia di Python, come la scrive `scripts/version.py`: `0.1.0a2` per
+  `0.1.0-alpha.2`, `1.0.0rc0` per `1.0.0-rc`), poi eseguire il metodo sullo stesso input con quel
+  rilascio. Un risultato salvato da una build di sviluppo (un commit non rilasciato) registra
+  l'ultimo rilascio precedente, che può non eseguire la versione del metodo salvata (per esempio
+  `0.1.0-alpha.2` con una versione del metodo pubblicata dopo): un risultato così va riprodotto
+  dal commit sorgente che lo ha prodotto. Il motore non sa quali versioni dei metodi esegue un
+  rilascio: quell'elenco è nello storico degli schemi, che `fairmark verify` non legge.
+- Altrimenti le versioni sono tutte uguali, e una differenza significa che l'input indicato non è
+  quello del risultato salvato, oppure che il risultato salvato è stato modificato dopo essere
+  stato prodotto: `how_to_verify` chiede di controllare il file indicato con `--input`. Di un
+  risultato salvato senza `meta.input_hash` si dice che non lo registra.
 
 Per esempio, un risultato di `analysis.sensitivity` versione 3 con una cella in errore,
 verificato con un motore che esegue la versione 4, riporta `method_version_differs` `true`, le

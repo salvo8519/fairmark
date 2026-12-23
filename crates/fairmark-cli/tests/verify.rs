@@ -269,5 +269,8 @@ fn a_result_without_its_input_hash_is_said_not_to_record_it() {
     assert!(!ok, "{report}");
     let why = report["explanation"].as_str().unwrap();
     assert!(why.contains("records no meta.input_hash"), "{why}");
-    assert!(!why.contains("is not the input of the saved result"), "{why}");
+    assert!(
+        !why.contains("is not the input of the saved result"),
+        "{why}"
+    );
 }

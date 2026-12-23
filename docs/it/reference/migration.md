@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: e54c48dafe98
+source_hash: db03d0c8ef98
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -513,8 +513,8 @@ descrizioni; `v3.json` e `v3.output.json` non sono modificati.
   con i valori scritti dall'analisi; il resto è invariato. La correzione che `FM-W001` aggiunge
   dal metodo valutato per un campo di `base_input` inizia con `<method> on base_input: `.
   Messaggi e correzioni sono indicazioni, non contratto.
-- **`expected` in parole.** L'`expected` di `FM-E004` per una crescita terminale non inferiore
-  al tasso di attualizzazione di `dcf.fcff` e `dcf.fcfe` dice "a growth lower than the discount
+- **`expected` in parole.** L'`expected` di `FM-E004` per una crescita non inferiore al tasso
+  di attualizzazione nel terminal value di `dcf.fcff` e `dcf.fcfe`, e in `tvm.perpetuity`, dice "a growth lower than the discount
   rate", in ogni chiamata: indicava il tasso con il suo pointer, che non si risolverebbe nella
   richiesta di un'analisi. Codice, pointer e reason non cambiano.
 - **Convenzioni.** La regola per cella della sensitività e la regola per scenario degli scenari
