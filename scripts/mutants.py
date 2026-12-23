@@ -94,7 +94,10 @@ SRC = ROOT / CORE_SRC
 # The weeks of the rotation are counted from this Monday (ISO weeks, Monday to Sunday, UTC).
 EPOCH_MONDAY = dt.date(1970, 1, 5)
 # Exit status of `timeout` when it stopped cargo-mutants at the end of the time budget (SIGINT),
-# and when cargo-mutants did not stop and was killed (`--kill-after`: SIGKILL, 128 + 9).
+# and when cargo-mutants ended by SIGKILL (128 + 9). `--kill-after` sends SIGKILL
+# KILL_AFTER_MINUTES after the budget, but 137 alone does not say who sent it: in the nightly run
+# 51314900802 a shard ended with 137 within a second of its 30-minute budget (issue #544). The
+# reason reports the elapsed time of the command when the workflow passes it, never a guess.
 TIMEOUT_EXIT = 124
 KILLED_EXIT = 137
 KILL_AFTER_MINUTES = 2
@@ -1024,14 +1027,30 @@ def tested_names(directory: Path) -> set[str]:
     }
 
 
-def stop_reason(status: int, run_minutes: int) -> str:
+def stop_reason(status: int, run_minutes: int, elapsed_ms: int | None = None) -> str:
+    """Why a shard stopped, from what was observed: the exit status of `timeout cargo mutants`
+    and, when the workflow measured it, the milliseconds of that command (principle IX: no
+    unverified claim). The measurement starts before `timeout` does, so it is never shorter
+    than the time `timeout` counted."""
     if status == TIMEOUT_EXIT:
         return f"timeout: the time budget of {run_minutes} minutes was reached"
     if status == KILLED_EXIT:
-        return (
-            f"timeout: the time budget of {run_minutes} minutes was reached and cargo-mutants "
-            f"did not stop within {KILL_AFTER_MINUTES} minutes of it (killed)"
-        )
+        budget_ms = run_minutes * 60_000
+        if elapsed_ms is None:
+            return (
+                "killed: cargo-mutants ended by SIGKILL (exit status 137); the elapsed time was "
+                f"not measured, so whether the time budget of {run_minutes} minutes was reached "
+                "is unknown"
+            )
+        killed = f"cargo-mutants ended by SIGKILL (exit status 137) after {elapsed_ms // 1000} s"
+        if elapsed_ms < budget_ms:
+            return f"killed: {killed}, before the time budget of {run_minutes} minutes"
+        if elapsed_ms >= budget_ms + KILL_AFTER_MINUTES * 60_000:
+            return (
+                f"timeout: the time budget of {run_minutes} minutes was reached and {killed}: "
+                f"it did not stop within {KILL_AFTER_MINUTES} minutes of the budget"
+            )
+        return f"timeout: the time budget of {run_minutes} minutes was reached and {killed}"
     if status in (0, 2, 3):
         return "cargo-mutants finished without an outcome for every mutant"
     return f"tool failure: cargo-mutants exited with status {status}"
@@ -1052,7 +1071,7 @@ def coverage(args: argparse.Namespace) -> int:
     directory = Path(args.dir)
     tested = tested_names(directory)
     untested = [name for name in expected if name not in tested]
-    reason = stop_reason(args.exit_status, args.run_minutes)
+    reason = stop_reason(args.exit_status, args.run_minutes, args.elapsed_ms)
     status = {
         "exit_status": args.exit_status,
         "expected": len(expected),
@@ -1445,6 +1464,9 @@ def main(argv: list[str] | None = None) -> int:
     cv.add_argument("dir", help="the mutants.out directory of the shard")
     cv.add_argument("--exit-status", type=int, required=True, help="of timeout cargo mutants")
     cv.add_argument("--run-minutes", type=int, required=True)
+    cv.add_argument(
+        "--elapsed-ms", type=int, help="milliseconds of timeout cargo mutants, as the step measured"
+    )
     cv.add_argument("--title", default="shard")
     cv.set_defaults(func=coverage)
     cp = sub.add_parser("completeness", help="every shard of a run tested every mutant")

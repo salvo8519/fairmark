@@ -34,9 +34,9 @@ holds all financial logic. Adapters translate and never compute, so they are not
 | --- | --- | --- | --- |
 | Locally, one module | `uv run just mutants tvm` (also `dcf/engine`, or a folder such as `tv`) | That module | No |
 | Locally, one weekly slice | `uv run just mutants-slice 4` (no index: the slice of this week) | One slice of the rotation (below) | No |
-| Locally, the whole core | `uv run just mutants` | All of `fairmark-core` (4,683 mutants in December 2026; more than a day on 2 cores) | No |
+| Locally, the whole core | `uv run just mutants` | All of `fairmark-core` (4,755 mutants in December 2026; more than a day on 2 cores) | No |
 | Locally, before a pull request | `uv run just mutants-diff` | Lines of `crates/fairmark-core/src` changed since the merge base with `origin/main` | Exit 1 on a missed mutant not recorded as equivalent |
-| Every ready pull request | CI job *Mutation testing · changed lines of the core* | Changed lines of `crates/fairmark-core/src` (`--in-diff`), in at most 6 shards (above 228 mutants a part, and the count left to the nightly run is printed); finishes in seconds when the core is not touched. Not run on drafts: marking the pull request ready starts it, and so does every later push | No: advisory (amendment of 2026-12-21). The check fails on a missed mutant or incomplete coverage, but merging does not wait for it |
+| Every ready pull request | CI job *Mutation testing · changed lines of the core* | Changed lines of `crates/fairmark-core/src` (`--in-diff`), in at most 6 shards (above 162 mutants a part, and the count left to the nightly run is printed); finishes in seconds when the core is not touched. Not run on drafts: marking the pull request ready starts it, and so does every later push | No: advisory (amendment of 2026-12-21). The check fails on a missed mutant or incomplete coverage, but merging does not wait for it |
 | Every night, and on demand | Workflow *Mutation testing nightly* (`.github/workflows/mutants-nightly.yml`) | Lines of `crates/fairmark-core/src` changed on `main` since the end of the contiguous chain of clean nightly runs that starts at the last release tag (`covered_to`), with up to 16 shards; above that, up to the last commit that fits, the rest declared | Yes, after merge: a missed mutant fails the run and is listed in *Mutation survivors on main*, to fix at once; `release.py ready` requires clean nightly runs over every core change since the tag |
 | Weekly (Sunday) and on demand | Workflow *Mutation testing* (`.github/workflows/mutants.yml`) | One slice of the core per week; the whole core once per cycle of 39 weeks | Missed mutants do not fail the run; they are listed in the issue *Mutation survivors on main* and block the next release until a later run of the slice is clean (`release.py ready`, below). A scheduled run that fails (incomplete coverage, failing plan or baseline, tool failure) opens or updates its own issue labelled `maintenance` (*Weekly mutation testing report*), which the next green scheduled run closes. The gate on the missed mutants that predate mutation testing (`tests/mutants/triage.md`) is issue #283, for 1.0 |
 
@@ -79,7 +79,7 @@ release and `release.py ready`. A result extends the chain when its base is in t
 attempt replaces it, `overwrite: true`).
 
 The run uses the plan and headroom of a pull request with its own budget (`[nightly]` of
-`budget.toml`, at most 16 shards, 608 mutants). When the lines changed since the base exceed it,
+`budget.toml`, at most 16 shards, 432 mutants). When the lines changed since the base exceed it,
 `nightly-head` moves the run to the furthest commit whose lines fit (a binary search over the
 commits of `main`, counting with `cargo mutants --list`): the run tests that range, its result
 ends at that commit, and the later commits are declared in the summary ("Coverage partial") and
@@ -159,25 +159,26 @@ run. A run is split into shards so that each fits its budget:
 
 | Run | Run minutes per shard | Mutants per shard | Maximum shards | Capacity | Job limit |
 | --- | --- | --- | --- | --- | --- |
-| Pull request (advisory), up to 108 mutants | 30 | 18 | 6 | 108 mutants | 40 minutes |
-| Pull request (advisory), 109 to 228 mutants | 60 | 38 | 6 | 228 mutants | 70 minutes |
-| Pull request (advisory), above 228 mutants | 60 | at most 38 | 6 | partial: the first 6 shards | 70 minutes |
-| Nightly run of `main`, up to 288 mutants | 30 | 18 | 16 | 288 mutants | 40 minutes |
-| Nightly run of `main`, 289 to 608 mutants | 60 | 38 | 16 | 608 mutants | 70 minutes |
-| Weekly slice | 60 | 38 | 4 | 152 mutants | 70 minutes |
+| Pull request (advisory), up to 72 mutants | 30 | 12 | 6 | 72 mutants | 40 minutes |
+| Pull request (advisory), 73 to 162 mutants | 60 | 27 | 6 | 162 mutants | 70 minutes |
+| Pull request (advisory), above 162 mutants | 60 | at most 27 | 6 | partial: the first 6 shards | 70 minutes |
+| Nightly run of `main`, up to 192 mutants | 30 | 12 | 16 | 192 mutants | 40 minutes |
+| Nightly run of `main`, 193 to 432 mutants | 60 | 27 | 16 | 432 mutants | 70 minutes |
+| Weekly slice | 60 | 27 | 6 | 162 mutants | 70 minutes |
 
 GitHub-hosted runners of a Free account run 20 Linux jobs at once, shared by every repository
 of the account. The advisory run of a pull request must not take the runners that the gates of
 pull requests need (amendment of 2026-12-21): it has at most 6 shards, so two pull requests at
-once still leave 8 jobs for their gates. Above 228 mutants it splits the list into round-robin
-shards of at most 38 mutants and runs the first 6: the plan prints "Partial run" with the
+once still leave 8 jobs for their gates. Above 162 mutants it splits the list into round-robin
+shards of at most 27 mutants and runs the first 6: the plan prints "Partial run" with the
 counts, the summary of the run adds "Coverage partial" with the number of mutants not tested
 and a warning annotation, and the nightly run on `main` tests them. For example, pull request
-#496 (232 mutants) needs 7 such shards: the advisory run tests 199 mutants in 6 and leaves 33
-to the nightly run; #497 (179 mutants) runs whole in 5 shards of 60 minutes.
+#496 (232 mutants) would need 9 such shards: the advisory run tests 156 mutants in 6 and leaves
+76 to the nightly run; #497 (179 mutants) would need 7, and the advisory run tests 154 and
+leaves 25.
 
 The nightly run keeps the full scaling up to 16 shards (4 jobs left for the others; more would
-queue without adding throughput) and fails above 608 mutants; the plan prints the number of
+queue without adding throughput) and fails above 432 mutants; the plan prints the number of
 shards and their length.
 
 ### Headroom for slow runners
@@ -189,21 +190,31 @@ of 23 and 24 mutants were planned at 25 a shard; the shards that completed took 
 mutant, while 6 of the 18 shards ran on slow runners, at 75 s to 83 s a mutant with baselines
 of 141 s to 164 s, reached the 30-minute budget and left 18 mutants untested. The per-shard
 times were read from the job logs of the two runs (baseline, mutants tested, elapsed time).
+Issue #504 then set `headroom_percent` to 35 and `baseline_minutes` to 3.
 
-| Value | Before | Now | Why |
+The nightly run 51314900802 (commit 4928376, 23 December 2026) tested 253 of its 256 mutants in
+15 shards: the tests added by #516, #519 and #525 raised the mean time per mutant from about
+54 s to 69 s (build 25 s, test 44 s). Shard 10 ran on a slow runner: a baseline of 186 s, then
+14 of its 17 mutants in 1612 s, about 115 s a mutant, and it reached the 30-minute budget with 3
+mutants untested. Issue #544 updated the budget to these times (maintainer decision of
+2026-12-23: the budget follows the measured times, no test is weakened):
+
+| Value | Issue #504 | Now (issue #544) | Why |
 | --- | --- | --- | --- |
-| `headroom_percent` | none | 35 | 65 s × 1.35 = 87.75 s, about 5 % above the slowest runner measured (83 s a mutant) |
-| `baseline_minutes` | 2 | 3 | The slowest baseline measured is 164 s |
-| Mutants per 30-minute shard | 25 | 18 | On the slowest runner measured: 164 s + 18 × 83 s = 1658 s of 1800 s |
-| Mutants per 60-minute shard | 53 | 38 | |
+| `seconds_per_mutant` | 65 | 70 | Mean measured in run 51314900802: 69 s |
+| `headroom_percent` | 35 | 75 | 70 s × 1.75 = 122.5 s, about 6 % above the slowest runner measured (115 s a mutant). 70 % (119 s) would fill a 30-minute shard with 13 mutants: 186 s + 13 × 115 s = 1681 s, less than 2 minutes before the stop |
+| `baseline_minutes` | 3 | 4 | The slowest baseline measured is 186 s |
+| Mutants per 30-minute shard | 18 | 12 | On the slowest runner measured: 186 s + 12 × 115 s = 1566 s of 1800 s |
+| Mutants per 60-minute shard | 38 | 27 | On the slowest runner measured: 186 s + 27 × 115 s = 3291 s of 3600 s |
+| Weekly `max_shards` | 4 | 6 | 4 shards of 27 would hold 108 mutants, less than the largest slices and parts (up to 147): 6 shards hold 162 with no slice redesigned |
 
 The margin covers the spread of runners measured, not every outlier: a shard that still
 reaches its budget fails with "Mutation coverage incomplete" and is re-run. When the summary of
 runs shows the spread moving, update `seconds_per_mutant` or `headroom_percent` in a pull
 request, with the measurements in `budget.toml`.
 
-With `seconds_per_mutant` = 65, `headroom_percent` = 35, `baseline_minutes` = 3 and
-`setup_minutes` = 10. The estimate
+With `seconds_per_mutant` = 70, `headroom_percent` = 75, `baseline_minutes` = 4 and
+`setup_minutes` = 10. The estimate of 65 s before issue #544
 was measured on the pull request of SPEC-0015 in December 2026: about 61 s per mutant with every
 outcome, the per-mutant test timeouts included (57 to 64 mutants tested in a shard of 60
 minutes; 47.7 s over 706 mutants of an earlier run whose shards stopped before the slowest
@@ -220,48 +231,50 @@ GitHub-hosted runners.
 
 The weekly workflow tests one slice of the core. The slices are listed in
 `tests/mutants/budget.toml`: groups of whole source files of the core, each sized to fit the
-weekly budget (at most 4 shards of 38 mutants, 152 mutants). A group that exceeds it is
+weekly budget (at most 6 shards of 27 mutants, 162 mutants). A group that exceeds it is
 split into parts: with `parts = m`, part k tests the mutants k, k + m, k + 2m, ... of the list
 of its slice, round-robin. The slice of a week is number w mod n, where w counts the ISO weeks
 (Monday to Sunday, UTC) since Monday 5 January 1970 and n is the number of slices after the
 parts are expanded. Stale equivalent entries are reported for the files of the slice when it
 covers whole files, which is why parts are kept for the files that need them.
 
-Measured with cargo-mutants 27.1.0 in December 2026 (4,683 mutants), with the listing the plan
+Measured with cargo-mutants 27.1.0 on 23 December 2026 (4,755 mutants), with the listing the plan
 of the weekly run uses (`cargo mutants --list` with the files of the slice and, for a part,
 `--shard k/m`):
 
 | Slice | Mutants | Parts | Mutants per part, at most | Shards |
 | --- | --- | --- | --- | --- |
-| reading | 613 | 5 | 123 | 4 |
-| tvm | 219 | 2 | 110 | 3 |
-| capital budgeting indicators | 124 | 1 | 124 | 4 |
-| dates, frequency, rates and solver | 402 | 3 | 134 | 4 |
-| wide arithmetic and present value | 633 | 5 | 127 | 4 |
-| errors and diagnostics | 285 | 2 | 143 | 4 |
-| error codes and number formats | 270 | 2 | 135 | 4 |
-| numbers, explain, series and shared types | 120 | 1 | 120 | 4 |
-| loans, covenants and debt service | 337 | 3 | 113 | 3 |
-| ratios | 116 | 1 | 116 | 4 |
-| dcf engine | 218 | 2 | 109 | 3 |
-| cost of capital, free cash flows and DCF methods | 193 | 2 | 97 | 3 |
-| income statement | 128 | 1 | 128 | 4 |
-| balance sheet, reclassified form and schemas | 122 | 1 | 122 | 4 |
-| statement input and ESMA view | 133 | 1 | 133 | 4 |
-| statement validation and partial statements | 113 | 1 | 113 | 3 |
-| statements, checks and methods | 180 | 2 | 90 | 3 |
-| registry, goal seek and analysis pointers | 117 | 1 | 117 | 4 |
-| terminal value | 244 | 2 | 122 | 4 |
-| analyses | 116 | 1 | 116 | 4 |
+| reading | 613 | 5 | 123 | 5 |
+| tvm | 219 | 2 | 110 | 5 |
+| capital budgeting indicators | 124 | 1 | 124 | 5 |
+| dates, frequency, rates and solver | 402 | 3 | 134 | 5 |
+| wide arithmetic and present value | 633 | 5 | 127 | 5 |
+| errors and diagnostics | 293 | 2 | 147 | 6 |
+| error codes and number formats | 276 | 2 | 138 | 6 |
+| numbers, explain, series and shared types | 120 | 1 | 120 | 5 |
+| loans, covenants and debt service | 337 | 3 | 113 | 5 |
+| ratios | 116 | 1 | 116 | 5 |
+| dcf engine | 220 | 2 | 110 | 5 |
+| cost of capital, free cash flows and DCF methods | 206 | 2 | 103 | 4 |
+| income statement | 128 | 1 | 128 | 5 |
+| balance sheet, reclassified form and schemas | 136 | 1 | 136 | 6 |
+| statement input and ESMA view | 147 | 1 | 147 | 6 |
+| statement validation and partial statements | 113 | 1 | 113 | 5 |
+| statements, checks and methods | 180 | 2 | 90 | 4 |
+| registry, goal seek and analysis pointers | 122 | 1 | 122 | 5 |
+| terminal value | 244 | 2 | 122 | 5 |
+| analyses | 126 | 1 | 126 | 5 |
 
-**Cycle length: 39 weeks.** Every mutant of the core is tested once per cycle; at 152 mutants
-a week the shortest possible cycle is 31 weeks. The rotation had 26 weeks before the headroom of
+**Cycle length: 39 weeks.** Every mutant of the core is tested once per cycle; at 162 mutants
+a week the shortest possible cycle is 30 weeks. The rotation had 26 weeks before the headroom of
 issue #504 (at most 212 mutants a slice); raising the parts of the 16 slices that no longer
 fitted would have given 39 weeks of half-filled parts, so a large file is grouped with related
 files and split into parts. Every slice or part also stays at most at `fill_percent` (95) of the
-152 mutants of a week, 144 mutants, so that a few lines added to one of its files do not fail
-`check-slices` in an unrelated pull request: above 144 `check-slices` warns and the slice is
-rebalanced in the next change of the rotation; it fails only above 152. The capital budgeting
+162 mutants of a week, 153 mutants, so that a few lines added to one of its files do not fail
+`check-slices` in an unrelated pull request: above 153 `check-slices` warns and the slice is
+rebalanced in the next change of the rotation; it fails only above 162. Issue #544 kept the
+slices of issue #504 (at most 152 mutants a slice or part then) and raised the weekly shards
+from 4 to 6, so the slower time per mutant needs no new regrouping. The capital budgeting
 indicators of SPEC-0016 and the ESMA view of SPEC-0005 regrouped the DCF and statements slices
 on this rule (33 to 37 weeks); the changes between years of SPEC-0005 split the
 statements, checks and methods slice into two parts, and the rounding of every amount of
@@ -276,13 +289,13 @@ input.
 - a source file of the core is in no slice, or in more than one, so a new source file is added
   to a slice in the pull request that creates it;
 - a slice, or a part, needs more weekly shards than `max_shards`. The message names the slice
-  and the numbers, for example `slice 'error codes': 207 mutants need 6 shards of 38 (60
-  minutes each at 65 s a mutant plus 35 %), more than the 4 of the weekly budget (152
+  and the numbers, for example `slice 'error codes': 207 mutants need 8 shards of 27 (60
+  minutes each at 70 s a mutant plus 75 %), more than the 6 of the weekly budget (162
   mutants)`: raise
   the parts of the slice or move a file to another slice in the same pull request.
 
 It warns, without failing, when a slice or part holds more than `fill_percent` of the weekly
-budget (`[weekly] fill_percent = 95`, 144 mutants): the slice still fits, but has little room to
+budget (`[weekly] fill_percent = 95`, 153 mutants): the slice still fits, but has little room to
 grow, and is rebalanced in the next change of the rotation.
 
 It counts the mutants live with `cargo mutants --list` (no build, about one second), the
@@ -299,7 +312,7 @@ committed, so parallel pull requests on the core never conflict on a file of cou
 `--table` prints the mutants and shards of every slice, the table above; `--list FILE` reads a
 listing instead of running cargo-mutants.
 
-The weekly runner time is at most 4 shards of 70 minutes, about 4.7 hours, against 16 shards of
+The weekly runner time is at most 6 shards of 70 minutes, 7 hours, against 16 shards of
 90 minutes before the rotation (24 hours, and the run of 2026-11-22 still did not finish).
 
 ## Incomplete coverage fails explicitly
@@ -314,7 +327,8 @@ shard with its outcomes and classifies each shard:
 | Result | Cause | What to do |
 | --- | --- | --- |
 | complete | Every mutant of the shard was tested | None |
-| timeout: the time budget was reached | cargo-mutants was stopped at `run_minutes` (exit 124), or killed 2 minutes later because it did not stop (exit 137) | The estimate or the slice no longer fits: update `budget.toml` |
+| timeout: the time budget was reached | cargo-mutants was stopped at `run_minutes` (exit 124), or ended by SIGKILL (exit 137) once the budget was reached. For exit 137 the reason states the elapsed time that the shard step measured, and adds "it did not stop within 2 minutes of the budget" only when that time shows that `--kill-after` sent the signal | The estimate or the slice no longer fits: update `budget.toml` |
+| killed | cargo-mutants ended by SIGKILL (exit 137) before the time budget, or without a measured time: the reason says which | Read the log of the shard |
 | timeout: the job time limit was reached | The job reached `timeout-minutes` (`run_minutes` + `setup_minutes`): GitHub ends it as cancelled and writes "The job has exceeded the maximum execution time" in its annotations, not in its log; usually a setup longer than `setup_minutes` | Raise `setup_minutes` |
 | infrastructure: the runner was lost | The log of the job holds "The runner has received a shutdown signal" or "lost communication with the server" | Re-run the failed jobs; no change to the code or the budget |
 | tool failure | cargo-mutants exited with another status (usage error, failing baseline) | Read the log of the shard |
