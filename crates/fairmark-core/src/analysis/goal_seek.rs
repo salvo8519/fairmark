@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::{
-    base_value, check_output, check_variable, checked, output, pointer, sorted, BaseInput, Inner,
-    InnerMethod,
+    base_value, check_output, check_variable, checked, output, sorted, BaseInput, Inner,
+    InnerMethod, Written,
 };
 use crate::diagnostics::Diagnostics;
 use crate::error::{FairmarkError, Found, Result};
@@ -91,6 +91,21 @@ pub struct GoalSeekOutput {
     pub inner_value: Value,
 }
 
+/// R24: the variable at the point `x` the search evaluates, with the field of the request that
+/// gives it: `/bracket/0` at the low end, `/bracket/1` at the high end, `/bracket` at a point
+/// inside, which the bracket as a whole decides.
+fn at_point(input: &GoalSeekInput, x: Decimal) -> Written {
+    let [low, high] = input.bracket;
+    let field = if x == low {
+        "/bracket/0"
+    } else if x == high {
+        "/bracket/1"
+    } else {
+        "/bracket"
+    };
+    Written::none().and(&input.variable, field, x)
+}
+
 /// Every check of the request and of its base input, before any evaluation (ADR 0014 G5):
 /// the inner method, ready to evaluate, when nothing is refused.
 fn check(input: &GoalSeekInput) -> Result<Inner> {
@@ -139,13 +154,15 @@ fn check(input: &GoalSeekInput) -> Result<Inner> {
     match (&inner, variable) {
         // The base input as the search first evaluates it: with the variable at the low end.
         (Some(inner), Some(true)) => {
-            let mut first = base.clone();
-            if pointer::write_decimal(&mut first, &input.variable, low).is_ok() {
-                inner.check_input(&first, needed, &mut found);
+            let first = at_point(input, low);
+            if let Ok(evaluated) = first.input(&base) {
+                inner.check_input(&evaluated, &first, needed, &mut found);
             }
         }
         // The base input refuses the value the variable names: it is reported as given.
-        (Some(inner), Some(false)) => inner.check_input(&base, needed, &mut found),
+        (Some(inner), Some(false)) => {
+            inner.check_input(&base, &Written::none(), needed, &mut found);
+        }
         _ => {}
     }
     checked(found, inner)
@@ -160,17 +177,19 @@ pub fn goal_seek(input: &GoalSeekInput) -> Result<(GoalSeekOutput, Explain)> {
 
     // One entry per evaluation, in the order of the solver's trace: (output, inner value).
     let mut values: Vec<(Decimal, Value)> = Vec::new();
-    // The diagnostics of the last evaluation, the solved one (SPEC-0012 R14).
-    let mut solved = Diagnostics::default();
+    // The diagnostics of the last evaluation, the solved one (SPEC-0012 R14), and the value it
+    // wrote (SPEC-0008 R24, R28).
+    let mut solved = (Diagnostics::default(), Written::none());
     let root = brent(
         |x| {
-            let mut candidate = base.clone();
-            pointer::write_decimal(&mut candidate, &input.variable, x)
+            let written = at_point(input, x);
+            let candidate = written
+                .input(&base)
                 .map_err(|e| e.located("/variable_pointer"))?;
-            let (value, diagnostics) = inner.evaluate_reported(&candidate)?;
+            let (value, diagnostics) = inner.evaluate_reported(&candidate, &written)?;
             let y = output(&value, &input.output).map_err(|e| e.located("/output_pointer"))?;
             values.push((y, value));
-            solved = diagnostics;
+            solved = (diagnostics, written);
             sub(y, input.target)
         },
         low,
@@ -184,8 +203,8 @@ pub fn goal_seek(input: &GoalSeekInput) -> Result<(GoalSeekOutput, Explain)> {
             "goal seek trace and evaluations differ",
         ));
     }
-    let mut solved_input = base.clone();
-    pointer::write_decimal(&mut solved_input, &input.variable, root.x)
+    let solved_input = at_point(input, root.x)
+        .input(&base)
         .map_err(|e| e.located("/variable_pointer"))?;
     // Keys sorted, so the result does not depend on the order in which the caller wrote them;
     // every decimal a decimal string, as in every output (audit N5 of SPEC-0014).
@@ -236,6 +255,7 @@ pub fn goal_seek(input: &GoalSeekInput) -> Result<(GoalSeekOutput, Explain)> {
     inner.warn_if_preview(&mut ex);
     // SPEC-0012 R14, decision 9: the diagnostics of the solved evaluation, reported once, input
     // pointers under `/base_input`, result pointers under `/value/inner_value`.
+    let (solved, _) = solved;
     for w in &solved.warnings {
         let w = w.nested("/base_input", Some(INNER_VALUE));
         ex.warn(w.code, w.pointer, w.message);

@@ -151,7 +151,12 @@ fn check(input: &ScenariosInput) -> Result<Inner> {
         |k| format!("/scenarios/{k}/name"),
     ));
     if let Some(inner) = &inner {
-        inner.check_input(&base, input.scenarios.len() as u64 + 1, &mut found);
+        inner.check_input(
+            &base,
+            &Written::none(),
+            input.scenarios.len() as u64 + 1,
+            &mut found,
+        );
     }
     checked(found, inner)
 }
@@ -195,7 +200,7 @@ pub fn scenarios(input: &ScenariosInput) -> Result<(ScenariosOutput, Explain)> {
         // An inner error, or a delta that cannot be computed (overflow), is recorded in the
         // scenario and the others go on (R19); an output pointer that does not resolve is a
         // wrong request and ends it (R3).
-        let result = match recorded(inner.evaluate(&candidate))? {
+        let result = match recorded(inner.evaluate(&candidate, &written))? {
             Outcome::Value { value } => {
                 let values = input
                     .outputs

@@ -278,24 +278,30 @@ impl Inner {
         Ok(())
     }
 
-    /// Runs the inner method; returns the `value` of its result.
-    pub(crate) fn evaluate(&mut self, input: &Value) -> Result<Value> {
+    /// Runs the inner method on `input`, built from `written` ([`Written::input`]); returns the
+    /// `value` of its result. An error is located and scoped by `written` (SPEC-0008 R24 to R26).
+    pub(crate) fn evaluate(&mut self, input: &Value, written: &Written) -> Result<Value> {
         self.evaluations += 1;
         if self.evaluations > self.reserved {
             return Err(FairmarkError::Internal(
                 "an analysis exceeded its reserved evaluations",
             ));
         }
-        // The inner input is `base_input` (or a variant of it): its errors are located from the
-        // root of the analysis input and name that input (ADR 0014 G5, SPEC-0008 R24, R26).
+        // The inner input is `base_input` with the values written: its errors are located from
+        // the root of the analysis input and name that input (ADR 0014 G5, SPEC-0008 R24, R26).
         let mut envelope =
-            registry::evaluate(self.id, input).map_err(|e| Written::none().error(self.id, e))?;
+            registry::evaluate(self.id, input).map_err(|e| written.error(self.id, e))?;
         Ok(envelope["value"].take())
     }
 
-    /// Runs the inner method; returns the `value` of its result and its diagnostics, for the
-    /// evaluations an analysis reports (SPEC-0012 R14): the base case, the solved input.
-    pub(crate) fn evaluate_reported(&mut self, input: &Value) -> Result<(Value, Diagnostics)> {
+    /// Runs the inner method on `input`, built from `written`; returns the `value` of its result
+    /// and its diagnostics, for the evaluations an analysis reports (SPEC-0012 R14): the base
+    /// case, the solved input. An error is located and scoped by `written`.
+    pub(crate) fn evaluate_reported(
+        &mut self,
+        input: &Value,
+        written: &Written,
+    ) -> Result<(Value, Diagnostics)> {
         self.evaluations += 1;
         if self.evaluations > self.reserved {
             return Err(FairmarkError::Internal(
@@ -303,7 +309,7 @@ impl Inner {
             ));
         }
         let mut envelope =
-            registry::evaluate(self.id, input).map_err(|e| Written::none().error(self.id, e))?;
+            registry::evaluate(self.id, input).map_err(|e| written.error(self.id, e))?;
         let diagnostics = serde_json::from_value(envelope["diagnostics"].take()).map_err(|_| {
             FairmarkError::Internal("the diagnostics of an evaluation are unreadable")
         })?;
@@ -315,18 +321,25 @@ impl Inner {
     }
 
     /// The input errors of the method on `input` (the base input, or the first input the
-    /// analysis evaluates), located under `/base_input`, so that they are reported with the
-    /// analysis's own errors in one pass (ADR 0014 G5). Only the method's validation runs
-    /// ([`registry::validate`]): nothing is computed, and no evaluation is counted.
+    /// analysis evaluates, built from `written`), located and scoped by `written` (SPEC-0008
+    /// R24), so that they are reported with the analysis's own errors in one pass (ADR 0014 G5).
+    /// Only the method's validation runs ([`registry::validate`]): nothing is computed, and no
+    /// evaluation is counted.
     ///
     /// The request's size is checked first (`needed` evaluations, `FM-E016`): a request over the
     /// limits is refused without evaluating anything.
-    pub(crate) fn check_input(&self, input: &Value, needed: u64, found: &mut Found) {
+    pub(crate) fn check_input(
+        &self,
+        input: &Value,
+        written: &Written,
+        needed: u64,
+        found: &mut Found,
+    ) {
         if !found.check(Self::check_limit(needed, input)) {
             return;
         }
         if let Err(e) = registry::validate(self.id, input) {
-            for e in Written::none().error(self.id, e).into_errors() {
+            for e in written.error(self.id, e).into_errors() {
                 found.push(e);
             }
         }
@@ -432,8 +445,9 @@ pub(crate) fn output(value: &Value, pointer: &str) -> Result<Decimal> {
 }
 
 /// R9: the base case, `base_input` unchanged, the selected outputs of its result and its
-/// diagnostics (SPEC-0012 R14). Any error is returned unchanged; an output pointer that does not
-/// resolve is `FM-E015`.
+/// diagnostics (SPEC-0012 R14). An error of the method is returned located under `/base_input`
+/// and scoped (the base case writes no value, SPEC-0008 R24, R26); an output pointer that does
+/// not resolve is `FM-E015`.
 ///
 /// `fields` gives the JSON pointer, in the analysis input, of each output pointer:
 /// `/output_pointer`, or `/output_pointers/k`.
@@ -443,7 +457,7 @@ pub(crate) fn base_case(
     outputs: &[&str],
     fields: impl Fn(usize) -> String,
 ) -> Result<(Vec<Decimal>, Diagnostics)> {
-    let (value, diagnostics) = inner.evaluate_reported(base)?;
+    let (value, diagnostics) = inner.evaluate_reported(base, &Written::none())?;
     let outputs = outputs
         .iter()
         .enumerate()

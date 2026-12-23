@@ -117,7 +117,12 @@ fn check(input: &TornadoInput) -> Result<Inner> {
     }
     found.check(check_output(&input.output, "/output_pointer"));
     if let Some(inner) = &inner {
-        inner.check_input(&base, 2 * input.variables.len() as u64 + 1, &mut found);
+        inner.check_input(
+            &base,
+            &Written::none(),
+            2 * input.variables.len() as u64 + 1,
+            &mut found,
+        );
     }
     checked(found, inner)
 }
@@ -148,7 +153,7 @@ pub fn tornado(input: &TornadoInput) -> Result<(TornadoOutput, Explain)> {
         let mut at = |side: &str, x: Decimal| -> Result<Decimal> {
             // R24: the variable at this value, given by its low or high field.
             let written = Written::none().and(&v.variable, format!("/variables/{k}/{side}"), x);
-            let value = inner.evaluate(&written.input(&base)?)?;
+            let value = inner.evaluate(&written.input(&base)?, &written)?;
             output(&value, &input.output).map_err(|e| e.located("/output_pointer"))
         };
         let output_low = at("low", v.low)?;

@@ -78,7 +78,7 @@ A1 to A3 fail by design until A6 to A9; ticked when their own done condition hol
 - [x] A5 `FairmarkError::scoped`, the merge of identical entries in `canonical`, and
   `map_pointers` driven by `Written`; `under("/base_input")` replaced, not kept beside [R25,
   R26]
-- [ ] A6 `Inner::evaluate`, `evaluate_reported`, `check_input` take `&Written`; `with_values`
+- [x] A6 `Inner::evaluate`, `evaluate_reported`, `check_input` take `&Written`; `with_values`
   returns it; goal seek builds its pairs per point [R14, R24]
 - [ ] A7 Sensitivity, scenarios and tornado pass their pairs; `CompactErrorReport` gains
   `pointer`, `pointers`, `reason` with doc comments [R16, R19, R21, R27]

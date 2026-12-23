@@ -113,6 +113,7 @@ fn check(input: &SensitivityInput) -> Result<Inner> {
         let n_cols = input.columns.as_ref().map_or(1, |c| c.values.len() as u64);
         inner.check_input(
             &base,
+            &Written::none(),
             n_rows.saturating_mul(n_cols).saturating_add(1),
             &mut found,
         );
@@ -166,7 +167,7 @@ pub fn sensitivity(input: &SensitivityInput) -> Result<(SensitivityOutput, Expla
             let candidate = written.input(&base)?;
             // An inner error is recorded in the cell (R16); an output pointer that does not
             // resolve is a wrong request, not a refused combination, so it ends it (R3).
-            let cell = match recorded(inner.evaluate(&candidate))? {
+            let cell = match recorded(inner.evaluate(&candidate, &written))? {
                 Outcome::Value { value } => Outcome::Value {
                     value: output(&value, &input.output)
                         .map_err(|e| e.located("/output_pointer"))?,
