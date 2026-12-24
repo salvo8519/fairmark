@@ -208,10 +208,14 @@ decisions I1 to I8).
   and `changes/it/36.feature.md`; Italian edition by `translator`; `uv run just i18n` clean
 
 ### Verification
-- [ ] T41 `uv run just check` green; independent `numerical-auditor` audit of every golden case
+- [x] T41 `uv run just check` green; independent `numerical-auditor` audit of every golden case
   of `statements.reorganise` and of determinism, and full `code-reviewer` review of the method;
   findings applied; every AC ticked in spec.md (AC27 to AC34 included); tier and the reasoning
-  of R42 stated in the description of the PR 3 pull request
+  of R42 stated in the description of the PR 3 pull request. Done: promotion numerical audit by
+  `numerical-auditor` and full code review by `code-reviewer` of 2026-12-23 on c17b4d2; final
+  `numerical-auditor` audit and `code-reviewer` review of pull request #545 on 2026-12-24 (head
+  5624b16); every finding fixed in pull request #545 (merged as 39f5479, amendment L, version
+  5); gates of #545 green on 27b800c; every AC ticked; tier and the R42 reasoning in #519
 - [ ] T60 Roadmap after the merge: #35, #36 and #236 done; `python scripts/roadmap.py render`
   (formerly T40)
 
@@ -462,3 +466,8 @@ audit's reference and the hand derivations of the golden files.
   of R12, each with its value derived by hand; the redundant guard of the interest cost check
   and the second test of a blank label removed, without behaviour change [R28, R51, R53,
   R57, D3-IS]
+
+### Promotion (issue #550)
+- [x] T102 Promotion of `statements.reorganise` (version 5) to available (ADR 0012), maintainer
+  decision of 2026-12-24 on the evidence of T41: one line in `AVAILABLE` of
+  `crates/fairmark-core/src/registry.rs`, issue #550

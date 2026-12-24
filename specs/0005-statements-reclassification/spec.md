@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Implementing — approved 2026-11-08, revision 5 (best-effort input, optional dates, reclassified input form, IFRS 18 subtotals); maintainer decisions 1 to 18 recorded below. Amendment H of 2026-12-19 (H1 to H3, R25 to R36, AC15 to AC26; issues #245, #251, #267): approved by the maintainer on 2026-12-19, implementing since 2026-12-19 (draft pull request #497); open points 6 and 9 left to the implementation phase. Amendment I of 2026-12-21 (R23 rewritten, R37 to R42, AC6 and AC14 amended, AC27 to AC34; issue #36; opens version 4): Approved 2026-12-21 by the maintainer (decisions in chat): decisions I1 to I4 and Open questions 12 to 15, all decided the same day. Amendment J of 2026-12-22 (R43 to R47, AC36 to AC41; issue #503; version 4, R42 items 1 to 4, 6 and 7 and AC32 amended by AC41): Approved 2026-12-22 by the maintainer (decisions in chat): Open questions 16 to 20 decided as recommended, and the two golden files of R47 item 7 authorised by name the same day, subject to the reference script confirming the figures; implementing since 2026-12-22 in pull request #525, ready for review. Amendment K of 2026-12-22 (R48 to R50, AC42 to AC47; issue #503; version 4): new scope approved by the maintainer in chat on 2026-12-22 for the same pull request; R48 items 2 and 3 and R50 item 3 confirmed, and Open question 21 decided (the trade parts), by the maintainer the same day. Amendment L of 2026-12-23 (R51 to R62, AC48 to AC58; issue #543; version 5): Approved by the maintainer on 2026-12-23 (decisions L1 to L5; Open questions 9 and 10 closed); implementing since 2026-12-23 in pull request #545; moved from version 4 in place to version 5 by the maintainer on 2026-12-24 (L6), version 4 never released. No question of this spec is open |
+| Status | Implementing — approved 2026-11-08, revision 5 (best-effort input, optional dates, reclassified input form, IFRS 18 subtotals); maintainer decisions 1 to 18 recorded below. Amendment H of 2026-12-19 (H1 to H3, R25 to R36, AC15 to AC26; issues #245, #251, #267): approved by the maintainer on 2026-12-19, implementing since 2026-12-19 (draft pull request #497); open points 6 and 9 left to the implementation phase. Amendment I of 2026-12-21 (R23 rewritten, R37 to R42, AC6 and AC14 amended, AC27 to AC34; issue #36; opens version 4): Approved 2026-12-21 by the maintainer (decisions in chat): decisions I1 to I4 and Open questions 12 to 15, all decided the same day. Amendment J of 2026-12-22 (R43 to R47, AC36 to AC41; issue #503; version 4, R42 items 1 to 4, 6 and 7 and AC32 amended by AC41): Approved 2026-12-22 by the maintainer (decisions in chat): Open questions 16 to 20 decided as recommended, and the two golden files of R47 item 7 authorised by name the same day, subject to the reference script confirming the figures; implementing since 2026-12-22 in pull request #525, ready for review. Amendment K of 2026-12-22 (R48 to R50, AC42 to AC47; issue #503; version 4): new scope approved by the maintainer in chat on 2026-12-22 for the same pull request; R48 items 2 and 3 and R50 item 3 confirmed, and Open question 21 decided (the trade parts), by the maintainer the same day. Amendment L of 2026-12-23 (R51 to R62, AC48 to AC58; issue #543; version 5): Approved by the maintainer on 2026-12-23 (decisions L1 to L5; Open questions 9 and 10 closed); implementing since 2026-12-23 in pull request #545; moved from version 4 in place to version 5 by the maintainer on 2026-12-24 (L6), version 4 never released. Promoted from preview to available by the maintainer on 2026-12-24 (issue #550, T41). No question of this spec is open |
 | Milestone | M2 (release 0.1.0); epic #34; issues #35 and #36; amendment H: issues #245, #251 and #267; amendment I: issue #36 (version 4 shared with issue #503); amendment J: issue #503 (roadmap task #503, epic #34) |
 | Owner | @salvo8519 |
 | Formula basis | The corporate-finance reorganisation of the financial statements into operating, investing and financing items (Koller, Goedhart, Wessels, *Valuation*, "Reorganizing the financial statements"; CFA Institute curriculum), with the subtotals of IFRS 18 (operating profit; profit before financing and income taxes) and of Italian credit analysis (MOL, reddito operativo, EBIT; OIC 12; art. 2427 n. 13; Banca d'Italia; EBA/GL/2020/06), applied to the aggregates of the statutory layouts (art. 2424, 2425, abridged art. 2435-bis) or to totals already reclassified; net financial position in the SPEC-0007 structure with ESMA32-382-1138 as reference; verified against an exact decimal reference script, published worked examples and practitioner cases (Decision 16). Amendment H: the ESMA table of net financial indebtedness (ESMA32-382-1138, guideline 39, lines A to M; Consob, Richiamo di attenzione n. 5/21) and the lines D and C17-bis of art. 2424 and 2425, checked against the same reference script extended before the code and the worked figures of AC15 to AC21; a filed ESMA table from a published prospectus or annual report, to be named by the maintainer, as the published example. Amendment J: no new formula; the parts of a zero amount follow from R3 and R7, checked against the reference script extended first and the CNDCEC lines of the synthetic case of AC14 |
@@ -455,9 +455,10 @@ IRAP (SPEC-0003); ratios and margins (SPEC-0007).
 ## Requirements (EARS)
 
 ### Input
-- **R1** — THE ENGINE SHALL provide the method `statements.reorganise`, status preview
-  (ADR 0012), taking either input form and returning one output structure (Decision 1). Version 1
-  was its first version; the current version is 5 (version 4: amendments I to K, never
+- **R1** — THE ENGINE SHALL provide the method `statements.reorganise` (status preview at its
+  introduction, available since issue #550, maintainer decision of 2026-12-24; ADR 0012),
+  taking either input form and returning one output structure (Decision 1). Version 1 was its
+  first version; the current version is 5 (version 4: amendments I to K, never
   released; version 5: amendment L), and each version keeps its snapshots under
   `schemas/statements.reorganise/`.
 - **R2** — THE ENGINE SHALL take a list `years` of one or more entries, oldest first, each with an
@@ -2144,9 +2145,9 @@ derivations, not that script.
   the list explains nothing else.
 
 ## Interfaces
-- **Method id:** `statements.reorganise`, preview, listed under `"0005"` in
-  `specs/method-evidence.yaml`; version 1 at its introduction, version 4 after amendments I to
-  K (never released), version 5 after amendment L (R1, L6).
+- **Method id:** `statements.reorganise`, available since issue #550 (preview before), listed
+  under `"0005"` in `specs/method-evidence.yaml`; version 1 at its introduction, version 4
+  after amendments I to K (never released), version 5 after amendment L (R1, L6).
 - **Input:** `years`: list, oldest first, of `{label?, date?, statutory? | reclassified?,
   treatment_overrides?}`, with `statutory = {layout?, balance_sheet?, income_statement?}`;
   `treatments` (once): one destination per aggregate of R9, and optionally

@@ -90,6 +90,8 @@ def test_methods_report_their_status() -> None:
     # Promoted by the maintainer on 2026-12-24 (issue #548).
     for method_id in ("dcf.fcff", "dcf.fcfe", "dcf.free_cash_flows"):
         assert status[method_id] == "available", method_id
+    # Promoted by the maintainer on 2026-12-24 (issue #550).
+    assert status["statements.reorganise"] == "available"
     assert status["tvm.npv"] == "available"
     assert status["tv.gordon"] == "available"
 

@@ -250,7 +250,7 @@ produced it.
 
 `dcf.fcff` version 6, `dcf.fcfe` version 4 and `dcf.free_cash_flows` version 4 (SPEC-0001,
 amendment of 2026-12-23, issue #539) fix every finding of the promotion review and audit, so
-that the three methods can leave preview with stable contracts. One output value changes; the
+that the three methods can leave preview. One output value changes; the
 other changes are contract changes, listed with what a client changes. The three methods
 became available with issue #548 (maintainer decision of 2026-12-24).
 
@@ -516,7 +516,8 @@ schema history). It carries the findings of the promotion review and audit (SPEC
 amendment L, issue #543). Version 4 was never released, so 0.1.0 goes from version 3 to
 version 5: the changes of [version 4](#statementsreorganise-version-4) and those below apply
 together (maintainer decision of 2026-12-24). No input or output field is removed or renamed;
-amendment L is a numerical change against version 4 for the inputs it applies to.
+amendment L is a numerical change against version 4 for the inputs it applies to. The method
+became available with issue #550 (maintainer decision of 2026-12-24).
 
 - **Input: one keyword removed, two inputs refused.** `schemas/statements.reorganise/v5.json`
   has the content of `v4.json` except descriptions and the `"default": "0"` of the seven items

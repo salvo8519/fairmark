@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: 0a8dc33b0cde
+source_hash: 05bc183ffeb1
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -266,7 +266,7 @@ versioni: verificarlo con la release che lo ha prodotto.
 
 `dcf.fcff` versione 6, `dcf.fcfe` versione 4 e `dcf.free_cash_flows` versione 4 (SPEC-0001,
 emendamento del 2026-12-23, issue #539) correggono ogni rilievo della review e dell'audit di
-promozione, perché i tre metodi possano uscire dall'anteprima con contratti stabili. Cambia un
+promozione, perché i tre metodi possano uscire dall'anteprima. Cambia un
 solo valore di output; le altre modifiche sono modifiche del contratto, elencate con ciò che un
 client cambia. I tre metodi sono diventati disponibili con la issue #548 (decisione del
 maintainer del 2026-12-24).
@@ -550,7 +550,8 @@ nella cronologia degli schemi). Porta i rilievi della revisione e dell'audit di 
 [versione 4](#statementsreorganise-versione-4) e quelle che seguono si applicano insieme
 (decisione del maintainer del 2026-12-24). Nessun campo di input o di output è rimosso o
 rinominato; l'emendamento L è una modifica numerica rispetto alla versione 4 per gli input a cui
-si applica.
+si applica. Il metodo è diventato disponibile con la issue #550 (decisione del maintainer del
+2026-12-24).
 
 - **Input: una parola chiave rimossa, due input rifiutati.** `schemas/statements.reorganise/v5.json`
   ha il contenuto di `v4.json` salvo le descrizioni e il `"default": "0"` delle sette voci
