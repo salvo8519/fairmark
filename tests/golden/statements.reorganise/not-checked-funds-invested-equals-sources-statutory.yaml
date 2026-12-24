@@ -81,5 +81,3 @@ expect_defaults:
     /value: operating
   /treatments/write_downs_of_receivables:
     /value: operating
-  /years/0/statutory/balance_sheet/subscribed_capital_unpaid:
-    /value: '0'

@@ -7,6 +7,10 @@ source: scripts/reference_statements.py (Python decimal, 50 digits, local contex
   AC20 to AC23 and AC26; the reasons and pointers of the outputs not computed are those named by R30 and
   R31; reference and engine change by the same author (2026-12-19), so the independent check of these
   values is the next numerical audit of main.
+  Independent check (decision L4 of SPEC-0005, 2026-12-24). Every value asserted here that the audit
+  reference scripts/audit/statements_reference.py computes, among them the lines of the ESMA view,
+  agrees with it. That reference was written from SPEC-0005 alone by the numerical audit of issue
+  543; it does not compute the reconciliation, the composition or the not separable lists.
 input:
   years:
   - label: '2024'
@@ -25,4 +29,4 @@ expect_not_computed:
     /reason_code: missing_input
     /missing_any_of/0/0: /years/0/statutory/balance_sheet
 expect_counts:
-  not_computed: '54'
+  not_computed: '57'

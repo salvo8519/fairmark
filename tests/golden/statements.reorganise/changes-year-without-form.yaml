@@ -1,7 +1,7 @@
 method: statements.reorganise
 description: 'AC28 item 3 (R38, R39): three dated years, 2023 with no form: in both entries of changes every change
   whose 2023 amount is not computed is null, listed with the pointers of the 2023 year; the year without a form
-  returns quasi-equity and debt-like items as zero (as in version 3), so those two changes are zero; both relations
+  returns quasi-equity and debt-like items as not computed (Amendment L, R52), so those two changes are null; both relations
   not_checked; 2022 and 2024 computed as in three-years'
 source: scripts/reference_statements.py (with_changes; Python decimal, 50 digits, local context), written from R23
   and R37 to R41 of amendment I, run on the equivalent v2 input (years oldest first, each adjustment with its amounts
@@ -153,9 +153,9 @@ expect:
   /years/1/balance_sheet/non_operating_assets_total: 'null'
   /years/1/balance_sheet/total_funds_invested: 'null'
   /years/1/balance_sheet/sources/equity: 'null'
-  /years/1/balance_sheet/sources/quasi_equity_items_total: '0'
+  /years/1/balance_sheet/sources/quasi_equity_items_total: 'null'
   /years/1/balance_sheet/sources/net_financial_position/total: 'null'
-  /years/1/balance_sheet/sources/debt_like_items_total: '0'
+  /years/1/balance_sheet/sources/debt_like_items_total: 'null'
   /years/1/balance_sheet/sources/total_sources: 'null'
   /years/1/form: 'null'
   /years/2/balance_sheet/operating/operating_fixed_assets: '3060000'
@@ -181,9 +181,9 @@ expect:
   /changes/0/change_in_non_operating_assets: 'null'
   /changes/0/change_in_total_funds_invested: 'null'
   /changes/0/change_in_equity: 'null'
-  /changes/0/change_in_quasi_equity_items: '0'
+  /changes/0/change_in_quasi_equity_items: 'null'
   /changes/0/change_in_net_financial_position: 'null'
-  /changes/0/change_in_debt_like_items: '0'
+  /changes/0/change_in_debt_like_items: 'null'
   /changes/0/change_in_total_sources: 'null'
   /changes/1/from_date: '2023-12-31'
   /changes/1/to_date: '2024-12-31'
@@ -196,9 +196,9 @@ expect:
   /changes/1/change_in_non_operating_assets: 'null'
   /changes/1/change_in_total_funds_invested: 'null'
   /changes/1/change_in_equity: 'null'
-  /changes/1/change_in_quasi_equity_items: '0'
+  /changes/1/change_in_quasi_equity_items: 'null'
   /changes/1/change_in_net_financial_position: 'null'
-  /changes/1/change_in_debt_like_items: '0'
+  /changes/1/change_in_debt_like_items: 'null'
   /changes/1/change_in_total_sources: 'null'
 tolerance: '0'
 expect_checks:
@@ -391,4 +391,4 @@ expect_not_computed:
     /permitted#count: '0'
 expect_counts:
   /changes: '2'
-  not_computed: '102'
+  not_computed: '111'
