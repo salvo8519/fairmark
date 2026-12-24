@@ -463,6 +463,9 @@ def test_ac11_terminal_value_on_the_equity_basis_equals_the_standalone_method(
     }
     if timing[1]:
         payload["terminal_discount_time"] = timing[1]
+    # SPEC-0001 R42: a liquidation takes no rate; discounted at N it takes no terminal rate.
+    if technique == "tv.liquidation" and timing[1] != "mid_period":
+        payload.pop("terminal_cost_of_equity", None)
     dcf = run("dcf.fcfe", payload)
     rate = rates.get("cost_of_equity", rates.get("terminal_cost_of_equity"))
     alone = fm.run_json(
@@ -472,4 +475,8 @@ def test_ac11_terminal_value_on_the_equity_basis_equals_the_standalone_method(
     assert dcf["terminal"]["technique"] == technique
     assert alone["meta"]["method_version"] == dcf["terminal"]["technique_version"]
     assert dcf["terminal"]["terminal_value"] == alone["value"]["terminal_value"]
-    assert dcf["terminal"]["output"] == alone["value"]
+    # The discriminant `technique` of the output (SPEC-0001 R48) is not written by the method
+    # run alone.
+    output = {k: v for k, v in dcf["terminal"]["output"].items() if k != "technique"}
+    assert dcf["terminal"]["output"]["technique"] == technique
+    assert output == alone["value"]

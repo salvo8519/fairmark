@@ -1,6 +1,6 @@
 ---
 source: methods/dcf-free-cash-flows.md
-source_hash: c1e1a570e427
+source_hash: 86814de286f6
 ---
 # Costruzione dei flussi di cassa disponibili (`dcf.free_cash_flows`)
 
@@ -14,7 +14,11 @@ del DCF, [`dcf.fcff`](dcf-fcff.md) per il FCFF e [`dcf.fcfe`](dcf-fcfe.md) per i
 accettano entrambi le stesse voci in uno stage `given`. La riclassificazione dei bilanci
 civilistici in queste voci è un passaggio distinto.
 
-Versione del metodo: 3. La versione 3 modifica il contratto, non i numeri: `null` è letto come
+Versione del metodo: 4. La versione 4 riporta in `periods[].interest_tax_rate` l'aliquota
+fornita in ogni periodo, anche dove il trattamento `zero` non lascia scudo (lo scudo applicato è
+`interest_tax_shield`), elenca in `diagnostics.not_computed` gli output del FCFE non calcolati
+senza le voci finanziarie e localizza in `/periods` un valore oltre l'intervallo dei decimali
+(vedi la [guida alla migrazione](../reference/migration.md#metodi-dcf-pronti-per-la-promozione)). La versione 3 modifica il contratto, non i numeri: `null` è letto come
 non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
 input, lo schema di input pubblica i valori predefiniti e contrassegna i campi di importo con
 `x-fairmark-unit`. Vedi la [migrazione dalla 0.1.0-alpha.1](../reference/migration.md). Stato:
@@ -72,6 +76,11 @@ di un EBIT negativo appartiene solo alla forma ad aliquota. Quando le imposte fo
 inferiori allo scudo, lo scudo implica un credito d'imposta (imposte complessive sotto zero); se
 quel credito non è disponibile, si fornisca un `interest_tax_rate` più basso, o si usi la forma
 ad aliquota con `zero`.
+
+**Limiti dello scudo.** Lo scudo fiscale sugli oneri finanziari non modella il limite italiano
+dell'articolo 96 TUIR (interessi passivi netti deducibili fino al 30 per cento del risultato
+operativo lordo, ROL, con i riporti) né il riporto delle perdite fiscali: fornisci oneri
+finanziari, imposte e aliquote coerenti con essi.
 
 **Coerenza con il tasso di attualizzazione.** Un costo del debito dopo le imposte
 $K_d \times (1 - t)$ nel WACC o nel costo del capitale proprio presuppone che lo scudo fiscale
@@ -157,9 +166,9 @@ print(warning["message"])  # no interest tax shield in period 2 (treatment zero,
 | `periods[].depreciation_and_amortisation` | Ammortamenti, zero o più, sommati | obbligatorio |
 | `periods[].capital_expenditure` | Investimenti in immobilizzazioni (capex), zero o più, sottratti | obbligatorio |
 | `periods[].change_in_net_working_capital` | Variazione del capitale circolante netto: positiva per un aumento, che assorbe cassa | obbligatorio |
-| `periods[].other_adjustments` | Importi con etichetta `{label, value}`, positivi per un'entrata | nessuno |
-| `periods[].interest_expense` | Oneri finanziari, zero o più; con `net_borrowing`, per tutti i periodi o per nessuno | nessuno |
-| `periods[].net_borrowing` | Net borrowing: positivo per nuovi finanziamenti, negativo per rimborsi netti | nessuno |
+| `periods[].other_adjustments` | Importi con etichetta `{label, value}`, positivi per un'entrata | `[]`, nessuna rettifica, elencato in `meta.defaults_applied` (nessuna avvertenza: una lista vuota non aggiunge nulla) |
+| `periods[].interest_expense` | Oneri finanziari, zero o più; con `net_borrowing`, per tutti i periodi o per nessuno. I proventi finanziari sulla liquidità non sono oneri finanziari negativi: si valuta la liquidità fruttifera tra le attività non operative del DCF. Negli stage di `dcf.fcff` è rifiutato, perché il DCF asset side attualizza il FCFF, prima della gestione finanziaria | nessuno: senza di esso nessun FCFE |
+| `periods[].net_borrowing` | Net borrowing: positivo per nuovi finanziamenti, negativo per rimborsi netti; rifiutato negli stage di `dcf.fcff`, come `interest_expense` | nessuno: senza di esso nessun FCFE |
 | `notional_tax_rate` | Aliquota fiscale sull'EBIT, frazione decimale da 0 a meno di 1 (forma ad aliquota) | nessuno |
 | `negative_ebit` | `credit` o `zero`; obbligatorio con `notional_tax_rate`, non accettato con `operating_taxes` | nessuno: va scelto |
 | `interest_tax_rate` | Aliquota dello scudo fiscale sugli oneri finanziari, frazione decimale da 0 a meno di 1; obbligatoria con `operating_taxes` e le voci finanziarie, non accettata negli altri casi | nessuno |
@@ -168,14 +177,21 @@ Si fornisce `notional_tax_rate` oppure `operating_taxes` in ogni periodo, mai en
 
 ## Output
 
+Senza le voci finanziarie gli output del FCFE sono `null`, ciascuno elencato in
+`diagnostics.not_computed` con il codice di ragione `missing_input` e, in `missing_any_of`, gli
+`interest_expense` e `net_borrowing` di ogni periodo: `free_cash_flows_to_equity`,
+`interest_tax_rate` al primo livello e, in ogni periodo, `interest_tax_rate`,
+`interest_tax_shield`, `interest_after_taxes` e `free_cash_flow_to_equity`. Le eco
+`interest_expense` e `net_borrowing` di un periodo sono `null` perché non fornite.
+
 | Campo | Significato |
 | --- | --- |
-| `periods` | Una riga per periodo: ogni voce come fornita, `operating_taxes` usate, `ebit_after_taxes`, `other_adjustments_total`, `free_cash_flow_to_firm` e, con le voci finanziarie, `interest_tax_rate` applicata (0 in un periodo con EBIT negativo e trattamento `zero`), `interest_tax_shield` (con `zero` limitato al reddito imponibile disponibile), `interest_after_taxes` (oneri finanziari − scudo) e `free_cash_flow_to_equity` (altrimenti `null`) |
+| `periods` | Una riga per periodo: ogni voce come fornita, `operating_taxes` usate, `ebit_after_taxes`, `other_adjustments_total`, `free_cash_flow_to_firm` e, con le voci finanziarie, `interest_tax_rate` (l'aliquota t fornita, la stessa in ogni periodo), `interest_tax_shield` (lo scudo applicato: con `zero` limitato al reddito imponibile disponibile, zero con EBIT negativo), `interest_after_taxes` (oneri finanziari − scudo) e `free_cash_flow_to_equity` (altrimenti `null`) |
 | `free_cash_flows_to_firm` | FCFF dei periodi 1..n |
 | `free_cash_flows_to_equity` | FCFE dei periodi 1..n; `null` senza le voci finanziarie |
 | `tax_form` | `rate_on_ebit` o `amounts` |
 | `negative_ebit` | Trattamento usato nella forma ad aliquota; `null` nella forma a importi |
-| `interest_tax_rate` | Aliquota dello scudo fiscale della forma delle imposte (l'aliquota sull'EBIT, o `interest_tax_rate` fornita); `null` senza le voci finanziarie. L'aliquota applicata in ogni periodo è `periods[].interest_tax_rate`, 0 dove si applica il trattamento `zero` |
+| `interest_tax_rate` | Aliquota dello scudo fiscale della forma delle imposte (l'aliquota sull'EBIT, o `interest_tax_rate` fornita); `null` senza le voci finanziarie. Ogni `periods[].interest_tax_rate` la ripete; lo scudo applicato in ogni periodo è `periods[].interest_tax_shield` |
 
 ## Convenzioni (esplicite, riportate in `explain.conventions`)
 
@@ -184,7 +200,7 @@ Si fornisce `notional_tax_rate` oppure `operating_taxes` in ogni periodo, mai en
 | Imposte sull'EBIT | aliquota sull'EBIT, o importi per periodo | nessuno: va fornita esattamente una forma |
 | EBIT negativo (forma ad aliquota) | `credit`, `zero` | nessuno: va scelto |
 | Tax loss carry-forward | non modellato | fisso |
-| Aliquota dello scudo fiscale sugli oneri finanziari | l'aliquota sull'EBIT (forma ad aliquota), o `interest_tax_rate` (forma a importi); 0 in un periodo con EBIT negativo e trattamento `zero` | fissata dalla forma delle imposte e dal trattamento |
+| Aliquota dello scudo fiscale sugli oneri finanziari | l'aliquota sull'EBIT (forma ad aliquota), o `interest_tax_rate` (forma a importi), riportata in ogni periodo; lo scudo applicato segue il trattamento (zero con EBIT negativo e trattamento `zero`) | fissata dalla forma delle imposte |
 | Scudo fiscale sugli oneri finanziari con `zero` | limitato al reddito imponibile disponibile, aliquota × min(oneri finanziari, max(EBIT, 0)); ogni periodo in cui il limite opera è riportato con i suoi valori dall'avvertenza `FM-W020` | fissato dal trattamento |
 | Segno delle imposte sull'EBIT (forma a importi) | positivo per un'imposta pagata, sottratto; negativo per un credito d'imposta | fisso |
 | Segno della variazione del capitale circolante netto | positivo per un aumento, sottratto | fisso |
@@ -200,7 +216,7 @@ positivo: investimenti e ammortamenti non sono mai negativi.
 | Codice | Quando |
 | --- | --- |
 | `FM-E001` | Ammortamenti, investimenti in immobilizzazioni o oneri finanziari negativi (il messaggio indica il campo con il suo JSON pointer e il periodo); entrambe o nessuna forma delle imposte; importi delle imposte mancanti in un periodo; `negative_ebit` mancante con un'aliquota o fornito con gli importi; `interest_tax_rate` mancante o non accettata; oneri finanziari senza net borrowing, o voci finanziarie solo in alcuni periodi; un'aliquota fuori dall'intervallo da 0 a meno di 1; nessun periodo; un'etichetta di rettifica vuota; un campo mancante o sconosciuto |
-| `FM-E008` | Overflow aritmetico (input molto al di fuori di un intervallo realistico) |
+| `FM-E008` | Un valore oltre l'intervallo dei decimali, circa $7{,}9 \times 10^{28}$ (input molto al di fuori di un intervallo realistico), con `reason` `range` in `/periods`, le voci, con `expected` e una correzione |
 
 ## Precisione
 

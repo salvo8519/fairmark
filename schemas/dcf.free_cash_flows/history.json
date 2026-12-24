@@ -1,5 +1,5 @@
 {
-  "current": "3",
+  "current": "4",
   "format": 1,
   "versions": {
     "1": {
@@ -20,6 +20,13 @@
       "output_file": "dcf.free_cash_flows/v3.output.json",
       "output_sha256": "a2f40f492ec7f573be7b78f6aca27a2d15a77df893911e31274245872316b90d",
       "sha256": "3231ba0db8b2d4a15b4f9cb17aeb6519c77ef86ed5313cd080aa372736676ca1"
+    },
+    "4": {
+      "file": "dcf.free_cash_flows/v4.json",
+      "introduced_in": "unreleased",
+      "output_file": "dcf.free_cash_flows/v4.output.json",
+      "output_sha256": "73126c7333f52d45c64df21d2c589cbf1193d3caac0f7fd396d0384812afd251",
+      "sha256": "f09d2d00a72238cc8597288caccd78809c68b54e1b4266fd193eeddaa755e130"
     }
   }
 }

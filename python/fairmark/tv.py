@@ -10,14 +10,10 @@ reported in ``result.growth_cap``, never refused.
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from decimal import Decimal
-from typing import Any, Literal
+from typing import Any
 
 from ._core import Result, run
-
-Number = Decimal | int | str | float
-Metric = Literal["ebitda", "ebit", "revenue", "earnings", "book_value"]
-Basis = Literal["enterprise", "equity"]
+from ._types import Basis, Metric, Number
 
 
 def _put(payload: dict[str, Any], **optional: Any) -> dict[str, Any]:

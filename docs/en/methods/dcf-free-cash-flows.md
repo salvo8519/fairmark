@@ -9,7 +9,11 @@ amounts per period, not discounted: discounting them is the job of the DCF,
 which also accept the same lines in a `given` stage. Reclassifying the statutory statements
 into these lines is a separate step.
 
-Method version: 3. Version 3 changes the contract, not the numbers: `null` is read as not given,
+Method version: 4. Version 4 reports in `periods[].interest_tax_rate` the rate given in every
+period, also where the `zero` treatment leaves no shield (the shield applied is
+`interest_tax_shield`), lists the FCFE outputs not computed without the financing lines in
+`diagnostics.not_computed` and locates a value beyond the decimal range at `/periods` (see the
+[migration guide](../reference/migration.md#dcf-methods-ready-for-promotion)). Version 3 changes the contract, not the numbers: `null` is read as not given,
 decimal strings follow the number grammar published in the input schema, the input schema
 publishes the defaults and it marks the amount fields with `x-fairmark-unit`. See the
 [migration from 0.1.0-alpha.1](../reference/migration.md). Status: preview.
@@ -62,6 +66,11 @@ whatever the given `operating_taxes`: the treatment of a negative EBIT belongs t
 only. When the given operating taxes are lower than the shield, the shield implies a tax credit
 (total taxes below zero); if no such credit is available, give a lower `interest_tax_rate`, or
 use the rate form with `zero`.
+
+**Limits of the shield.** The interest tax shield does not model the Italian limit of article 96
+TUIR (net interest expense deductible up to 30 percent of the gross operating result, ROL, with
+carry-forwards) nor tax loss carry-forwards: supply interest expense, taxes and rates consistent
+with them.
 
 **Consistency with the discount rate.** An after-tax cost of debt $K_d \times (1 - t)$ in the
 WACC or in the cost of equity assumes that the full interest tax shield is earned every year.
@@ -145,9 +154,9 @@ print(warning["message"])  # no interest tax shield in period 2 (treatment zero,
 | `periods[].depreciation_and_amortisation` | Depreciation and amortisation, zero or more, added back | required |
 | `periods[].capital_expenditure` | Capital expenditure, zero or more, subtracted | required |
 | `periods[].change_in_net_working_capital` | Change in net working capital: positive for an increase, which absorbs cash | required |
-| `periods[].other_adjustments` | Labelled amounts `{label, value}`, positive for an inflow | none |
-| `periods[].interest_expense` | Interest expense, zero or more; with `net_borrowing`, for every period or for none | none |
-| `periods[].net_borrowing` | Net borrowing: positive for new borrowing, negative for net repayment | none |
+| `periods[].other_adjustments` | Labelled amounts `{label, value}`, positive for an inflow | `[]`, no adjustment, listed in `meta.defaults_applied` (no warning: an empty list adds nothing) |
+| `periods[].interest_expense` | Interest expense, zero or more; with `net_borrowing`, for every period or for none. Interest income on cash is not a negative interest expense: value the interest-bearing cash among the non-operating assets of the DCF. In the stages of `dcf.fcff` it is refused, because the enterprise DCF discounts the FCFF, before financing | none: without it no FCFE |
+| `periods[].net_borrowing` | Net borrowing: positive for new borrowing, negative for net repayment; refused in the stages of `dcf.fcff`, as `interest_expense` | none: without it no FCFE |
 | `notional_tax_rate` | Tax rate on EBIT, decimal fraction from 0 to below 1 (rate form) | none |
 | `negative_ebit` | `credit` or `zero`; required with `notional_tax_rate`, not accepted with `operating_taxes` | none: must be chosen |
 | `interest_tax_rate` | Rate of the interest tax shield, decimal fraction from 0 to below 1; required with `operating_taxes` and the financing lines, not accepted otherwise | none |
@@ -156,14 +165,21 @@ Give either `notional_tax_rate` or `operating_taxes` in every period, never both
 
 ## Outputs
 
+Without the financing lines the FCFE outputs are `null`, each listed in
+`diagnostics.not_computed` with the reason code `missing_input` and, in `missing_any_of`, the
+`interest_expense` and `net_borrowing` of every period: `free_cash_flows_to_equity`, the
+top-level `interest_tax_rate`, and in each period `interest_tax_rate`, `interest_tax_shield`,
+`interest_after_taxes` and `free_cash_flow_to_equity`. The echoes `interest_expense` and
+`net_borrowing` of a period are `null` because they are not given.
+
 | Field | Meaning |
 | --- | --- |
-| `periods` | One row per period: every line as given, `operating_taxes` used, `ebit_after_taxes`, `other_adjustments_total`, `free_cash_flow_to_firm` and, with the financing lines, `interest_tax_rate` applied (0 in a period with a negative EBIT under `zero`), `interest_tax_shield` (under `zero` limited to the taxable income available), `interest_after_taxes` (interest − shield) and `free_cash_flow_to_equity` (`null` otherwise) |
+| `periods` | One row per period: every line as given, `operating_taxes` used, `ebit_after_taxes`, `other_adjustments_total`, `free_cash_flow_to_firm` and, with the financing lines, `interest_tax_rate` (the rate t given, the same in every period), `interest_tax_shield` (the shield applied: under `zero` limited to the taxable income available, zero with a negative EBIT), `interest_after_taxes` (interest − shield) and `free_cash_flow_to_equity` (`null` otherwise) |
 | `free_cash_flows_to_firm` | FCFF of periods 1..n |
 | `free_cash_flows_to_equity` | FCFE of periods 1..n; `null` without the financing lines |
 | `tax_form` | `rate_on_ebit` or `amounts` |
 | `negative_ebit` | Treatment used in the rate form; `null` in the amounts form |
-| `interest_tax_rate` | Rate of the interest tax shield of the tax form (the tax rate on EBIT, or the given `interest_tax_rate`); `null` without the financing lines. The rate applied in each period is `periods[].interest_tax_rate`, 0 where the `zero` treatment applies |
+| `interest_tax_rate` | Rate of the interest tax shield of the tax form (the tax rate on EBIT, or the given `interest_tax_rate`); `null` without the financing lines. Every `periods[].interest_tax_rate` repeats it; the shield applied in each period is `periods[].interest_tax_shield` |
 
 ## Conventions (explicit, reported in `explain.conventions`)
 
@@ -172,7 +188,7 @@ Give either `notional_tax_rate` or `operating_taxes` in every period, never both
 | Taxes on EBIT | rate on EBIT, or amounts per period | none: exactly one must be given |
 | Negative EBIT (rate form) | `credit`, `zero` | none: must be chosen |
 | Tax loss carry-forward | not modelled | fixed |
-| Rate of the interest tax shield | the tax rate on EBIT (rate form), or `interest_tax_rate` (amounts form); 0 in a period with a negative EBIT under `zero` | fixed by the tax form and the treatment |
+| Rate of the interest tax shield | the tax rate on EBIT (rate form), or `interest_tax_rate` (amounts form), reported in every period; the shield applied follows the treatment (zero with a negative EBIT under `zero`) | fixed by the tax form |
 | Interest tax shield under `zero` | limited to the taxable income available, rate × min(interest, max(EBIT, 0)); each period where the limit binds is reported with its values by warning `FM-W020` | fixed by the treatment |
 | Sign of the taxes on EBIT (amounts form) | positive for a tax paid, subtracted; negative for a tax credit | fixed |
 | Sign of the change in net working capital | positive for an increase, subtracted | fixed |
@@ -188,7 +204,7 @@ capital expenditure and depreciation are never negative.
 | Code | When |
 | --- | --- |
 | `FM-E001` | A negative depreciation and amortisation, capital expenditure or interest expense (the message names the field by its JSON pointer and the period); both or neither tax form; tax amounts missing in a period; `negative_ebit` missing with a tax rate or given with amounts; `interest_tax_rate` missing or not accepted; interest expense without net borrowing, or financing lines in some periods only; a tax rate outside 0 to below 1; no period; an empty adjustment label; a field missing or unknown |
-| `FM-E008` | Arithmetic overflow (inputs far outside a realistic range) |
+| `FM-E008` | A value beyond the decimal range, about $7.9 \times 10^{28}$ (inputs far outside a realistic range), with `reason` `range` at `/periods`, the line items, with `expected` and a fix |
 
 ## Accuracy
 

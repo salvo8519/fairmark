@@ -15,9 +15,9 @@
 # crates/fairmark-core/src/registry.rs. Preview methods may be listed or not.
 specs:
   "0001":
-    methods: [dcf.fcff, dcf.fcfe]
-    numerical_audit: null
-    code_review: null
+    methods: [dcf.fcff, dcf.fcfe, dcf.free_cash_flows]
+    numerical_audit: T26
+    code_review: T27
   "0002":
     methods:
       - dates.year_fraction

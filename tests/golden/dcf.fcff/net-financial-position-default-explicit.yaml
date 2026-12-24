@@ -1,5 +1,5 @@
 method: dcf.fcff
-description: "Meta-only companion of flows-only-explicit-equivalent.yaml (same input, which the protected file does not assert in meta): every choice of Decision 24 given and no net financial position, so the default of zero is the only entry of meta.defaults_applied (Decision 25, R23)"
+description: "Meta-only companion of flows-only-explicit-equivalent.yaml (same input, which the protected file does not assert in meta): every choice of Decision 24 given and no net financial position, so meta.defaults_applied holds the default of zero and the empty lists of the equity bridge, nothing else (Decision 25, R23)"
 source: >
   Hand computation from SPEC-0001 Decision 25 (approved 2026-11-09, issue #261): equity value =
   enterprise value - 0 (default); the enterprise value is the expected value of the existing

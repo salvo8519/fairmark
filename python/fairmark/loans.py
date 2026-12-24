@@ -7,13 +7,12 @@ Give the rate in exactly one form: ``rate`` with ``compounding`` and ``payment_f
 
 from __future__ import annotations
 
-from decimal import Decimal
 from typing import Any, Literal
 
 from ._core import Result, run
+from ._types import Number
 from .dates import Compounding
 
-Number = Decimal | int | str | float
 PaymentFrequency = Literal[
     "annual", "semi_annual", "four_monthly", "quarterly", "bimonthly", "monthly"
 ]

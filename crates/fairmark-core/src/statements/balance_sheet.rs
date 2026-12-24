@@ -1514,13 +1514,15 @@ pub(crate) fn statutory(
             let position = NetFinancialPosition {
                 gross_debt: gross.value().unwrap_or_default(),
                 cash: cash_nfp.value().unwrap_or_default(),
-                other_items: other
-                    .iter()
-                    .map(|(name, a)| NfpItem {
-                        name: name.clone(),
-                        amount: a.value().unwrap_or_default(),
-                    })
-                    .collect(),
+                other_items: Some(
+                    other
+                        .iter()
+                        .map(|(name, a)| NfpItem {
+                            name: name.clone(),
+                            amount: a.value().unwrap_or_default(),
+                        })
+                        .collect(),
+                ),
             };
             // R13: the total is the SPEC-0007 function's, so AC8 holds by construction. Its
             // steps restate gross debt and cash "as given"; here they were computed above with

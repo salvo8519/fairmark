@@ -712,7 +712,8 @@ non-current block uses them in place of components that are missing.
 `inventories`, `other_operating_assets`, `trade_payables`, `other_operating_liabilities`),
 `operating_provisions`, `invested_capital`, `non_operating_assets` (labelled amounts),
 `total_funds_invested`, `equity`, `quasi_equity_items`, `net_financial_position` (`total`,
-`position` in the SPEC-0007 type, `current`, `non_current`), `debt_like_items` (the `dcf.fcff`
+`position` in the SPEC-0007 type, its `other_items` not given being the default `[]`, listed
+in `meta.defaults_applied`; `current`, `non_current`), `debt_like_items` (the `dcf.fcff`
 type, with `measurement_basis`) and `total_sources`. Every total its formula allows is derived
 from what is given; a total given is checked against its derived value. The net financial
 position total is, in this order, the total given, the total of `position`, or `current` +

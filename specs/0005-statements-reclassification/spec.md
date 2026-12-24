@@ -485,7 +485,9 @@ IRAP (SPEC-0003); ratios and margins (SPEC-0007).
   as a total or with its components, and the net financial position as a SPEC-0007 object or a
   total. THE ENGINE SHALL derive every total that its formula in Appendix B allows from what is
   given. Treatments and adjustments SHALL NOT apply to a reclassified entry; an adjustment amount
-  for it SHALL be `FM-E001` stating the fix (give the totals already adjusted).
+  for it SHALL be `FM-E001` stating the fix (give the totals already adjusted). The
+  `other_items` of that object not given are the documented default `[]`, listed in
+  `meta.defaults_applied` with no warning (SPEC-0001 R54, amendment of 2026-12-23).
 
 ### Best effort and checks
 - **R6** — WHEN an output cannot be computed because an input it needs is missing, THE ENGINE

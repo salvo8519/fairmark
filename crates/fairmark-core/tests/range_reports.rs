@@ -708,3 +708,28 @@ fn d27_loans_a_rounded_schedule_beyond_the_range_names_the_rounding() {
         RESULT_BEYOND_RANGE,
     );
 }
+
+/// R46 and decision D27: a terminal discount factor beyond the range has its `out_of_range`
+/// entry only, never a second `not_applicable` one (run 51466951512 of pull request #541). At
+/// −0.99 the factor of period 15 is 1 / 0.01^15 = 10^30, beyond 7.9 × 10^28.
+#[test]
+fn d27_dcf_a_terminal_discount_factor_beyond_the_range_has_one_entry() {
+    let out = run(
+        "dcf.fcff",
+        &dcf(
+            vec![json!("0"); 15],
+            json!({"wacc": "-0.99"}),
+            json!({"given": {"value": "0"}}),
+        )
+        .to_string(),
+    )
+    .unwrap_or_else(|e| panic!("{}: {e}", e.code()));
+    let at: Vec<&Value> = out["diagnostics"]["not_computed"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["pointer"] == "/value/terminal/discount_factor")
+        .collect();
+    assert_eq!(at.len(), 1, "{at:?}");
+    assert_eq!(at[0]["reason_code"], "out_of_range");
+}

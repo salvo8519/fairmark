@@ -314,7 +314,16 @@ def terminal_payload(
     }
     if timing[1]:
         payload["terminal_discount_time"] = timing[1]
+    # SPEC-0001 R42: a liquidation takes no rate; discounted at N it takes no terminal rate.
+    if technique == "tv.liquidation" and timing[1] != "mid_period":
+        payload.pop("terminal_wacc", None)
     return payload
+
+
+def without_discriminant(output: dict[str, Any]) -> dict[str, Any]:
+    """The output of the technique inside the DCF without its discriminant `technique`
+    (SPEC-0001 R48), which the `tv.*` method run alone does not write."""
+    return {k: v for k, v in output.items() if k != "technique"}
 
 
 @pytest.mark.parametrize(
@@ -372,7 +381,8 @@ def test_ac11_terminal_value_equals_the_standalone_method(
     )
     assert alone["meta"]["method_version"] == dcf["terminal"]["technique_version"]
     assert dcf["terminal"]["terminal_value"] == alone["value"]["terminal_value"]
-    assert dcf["terminal"]["output"] == alone["value"]
+    assert dcf["terminal"]["output"]["technique"] == technique
+    assert without_discriminant(dcf["terminal"]["output"]) == alone["value"]
 
     period_rates = rates.get("wacc_per_period") or [rates["wacc"]] * len(dcf["periods"])
     compounding = D(1)
@@ -409,7 +419,7 @@ def test_ac11_h_model_on_a_normalised_base_flow(
     alone = fm.run_json(
         "tv.h_model", standalone_input("tv.h_model", terms, rate, dcf["periods"][-1]["flow"])
     )
-    assert dcf["terminal"]["output"] == alone["value"]
+    assert without_discriminant(dcf["terminal"]["output"]) == alone["value"]
 
 
 # ---------------------------------------------------------------- nominal and real terms (#166)
