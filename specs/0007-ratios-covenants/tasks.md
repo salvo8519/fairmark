@@ -93,28 +93,28 @@ parallel; tick a task only when `just check` passes.
 ## Promotion review and audit, issue #552 (amendment of 2026-12-24)
 Test first across tasks: T48 to T50 fail by design until T51 to T56 (maintainer decision of
 2026-12-16); the full `just check` is the condition of T60.
-- [ ] T48 Engine tests `crates/fairmark-core/tests/ratios_promotion.rs` for AC14, AC16, AC17,
+- [x] T48 Engine tests `crates/fairmark-core/tests/ratios_promotion.rs` for AC14, AC16, AC17,
   AC19 to AC22 and AC24 [R15 to R21, R24]
-- [ ] T49 New golden cases with the hand derivation in their source: a negative denominator per
+- [x] T49 New golden cases with the hand derivation in their source: a negative denominator per
   method, the exact three-factor ROE, the DSO of 10^27, a ratio beyond the range, a covenant
   whose tested value overflows [AC15, AC17, AC18, AC19, AC20]
-- [ ] T50 The independent reference `scripts/reference_ratios_partial.py` follows R15, R16 and
+- [x] T50 The independent reference `scripts/reference_ratios_partial.py` follows R15, R16 and
   R19 [AC26]
-- [ ] T51 `ratios/mod.rs`: exact quotients, day ratios, averages and composites; the range
+- [x] T51 `ratios/mod.rs`: exact quotients, day ratios, averages and composites; the range
   report of R18 for every ratio; positive denominators; the shared helpers of R24 [R15, R17, R18,
   R24]
-- [ ] T52 The five groups on the shared pieces; `debt_basis_to_equity`; exact products of the
+- [x] T52 The five groups on the shared pieces; `debt_basis_to_equity`; exact products of the
   decompositions [R15 to R18]
-- [ ] T53 `ratios.covenants`: every null output listed, relative headroom out of range, fix of
+- [x] T53 `ratios.covenants`: every null output listed, relative headroom out of range, fix of
   the rounding error [R19, R24]
-- [ ] T54 `FM-E027` endings, `FM-E002` naming the periods, `FM-W014` when the LLCR is not
+- [x] T54 `FM-E027` endings, `FM-E002` naming the periods, `FM-W014` when the LLCR is not
   defined [R21, R24]
-- [ ] T55 Schema descriptions, valuation date, Python docstrings [R20, R23]
-- [ ] T56 Versions 5 (`ratios.debt_service` 6), `uv run just generate`, migration notes [R15 to
+- [x] T55 Schema descriptions, valuation date, Python docstrings [R20, R23]
+- [x] T56 Versions 5 (`ratios.debt_service` 6), `uv run just generate`, migration notes [R15 to
   R24]
-- [ ] T57 Methodology pages, Accuracy sections, concept pages, errors and warnings pages,
+- [x] T57 Methodology pages, Accuracy sections, concept pages, errors and warnings pages,
   glossary, in English and Italian; release notes [R20, R22, R23, R25]
-- [ ] T58 `specs/method-evidence.yaml` and this file record the independent audit reference
+- [x] T58 `specs/method-evidence.yaml` and this file record the independent audit reference
   [R25]
 - [ ] T59 The golden changes of the amendment, made by the orchestrator after the maintainer's
   approval by name [AC27]
