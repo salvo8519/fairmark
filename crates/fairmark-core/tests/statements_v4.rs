@@ -140,11 +140,12 @@ fn change_steps(out: &Value) -> Vec<(String, String, Decimal)> {
 
 // ---------------------------------------------------------------- R42: version and contract
 
-/// R42 item 4 (a), R23: version 4; `changes` is always present, empty for one year.
+/// R42 item 4 (a), R23: the current version, 5 (version 4 was never released, L6); `changes` is
+/// always present, empty for one year.
 #[test]
 fn version_4_always_returns_changes() {
     let out = run(&golden_input("one-year-no-date"));
-    assert_eq!(out["meta"]["method_version"], "4");
+    assert_eq!(out["meta"]["method_version"], "5");
     assert_eq!(out["value"]["changes"], json!([]));
     let out = run(&golden_input("three-years"));
     assert_eq!(out["value"]["changes"].as_array().unwrap().len(), 2);

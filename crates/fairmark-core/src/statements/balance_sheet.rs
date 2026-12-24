@@ -20,7 +20,7 @@ use super::input::{
     ShareholderLoansDestination as Sl, ShareholderLoansOverride, StatutoryBalanceSheet,
     TotalOrParts, WithMaturity, TAKEN_AS_ZERO,
 };
-use super::partial::{total, Partial, Sign};
+use super::partial::{source_not_available, total, Partial, Sign};
 use super::{
     AppliedAdjustment, Assignment, BalanceSheet, CurrentNonCurrent, Destination,
     NetFinancialPositionBlock, NfpComponent, Notes, OperatingBlock, Origin, Sources, YearBody,
@@ -470,13 +470,7 @@ pub(crate) fn statutory(
     // for want of items is not computed, with the pointer of the balance sheet; the amounts
     // that other outputs read are unchanged, so their entries are too.
     let given = st.balance_sheet.is_some();
-    let absent = |p: &Partial| {
-        if !given && p.is_known() {
-            Partial::lacking(format!("/years/{i}/statutory/balance_sheet"))
-        } else {
-            p.clone()
-        }
-    };
+    let statement = format!("/years/{i}/statutory/balance_sheet");
     let is = st.income_statement.clone().unwrap_or_default();
     let base = format!("/years/{i}/statutory/balance_sheet");
     let is_base = format!("/years/{i}/statutory/income_statement");
@@ -585,68 +579,7 @@ pub(crate) fn statutory(
 
     // Treatments and overrides (R8, R9).
     let mut permits = BTreeMap::new();
-    let ffa_choice = match y
-        .treatment_overrides
-        .as_ref()
-        .and_then(|o| o.financial_fixed_assets.as_ref())
-    {
-        Some(FinancialFixedAssetsOverride::Destination(d)) => (
-            Choice::Whole(ffa_destination(*d)),
-            format!("/years/{i}/treatment_overrides/financial_fixed_assets"),
-        ),
-        Some(FinancialFixedAssetsOverride::Split(parts)) => (
-            Choice::Split(
-                parts
-                    .iter()
-                    .map(|p| SplitPart {
-                        destination: ffa_destination(p.destination),
-                        label: p.label.clone(),
-                        amount: p.amount,
-                        maturity: None,
-                    })
-                    .collect(),
-            ),
-            format!("/years/{i}/treatment_overrides/financial_fixed_assets"),
-        ),
-        None => (
-            input
-                .treatments
-                .financial_fixed_assets
-                .map_or(Choice::None, |d| Choice::Whole(ffa_destination(d))),
-            "/treatments/financial_fixed_assets".to_owned(),
-        ),
-    };
-    let sl_choice = match y
-        .treatment_overrides
-        .as_ref()
-        .and_then(|o| o.shareholder_loans.as_ref())
-    {
-        Some(ShareholderLoansOverride::Destination(d)) => (
-            Choice::Whole(sl_destination(*d)),
-            format!("/years/{i}/treatment_overrides/shareholder_loans"),
-        ),
-        Some(ShareholderLoansOverride::Split(parts)) => (
-            Choice::Split(
-                parts
-                    .iter()
-                    .map(|p| SplitPart {
-                        destination: sl_destination(p.destination),
-                        label: p.label.clone(),
-                        amount: p.amount,
-                        maturity: Some(p.maturity()),
-                    })
-                    .collect(),
-            ),
-            format!("/years/{i}/treatment_overrides/shareholder_loans"),
-        ),
-        None => (
-            input
-                .treatments
-                .shareholder_loans
-                .map_or(Choice::None, |d| Choice::Whole(sl_destination(d))),
-            "/treatments/shareholder_loans".to_owned(),
-        ),
-    };
+    let (ffa_choice, sl_choice) = treatments(input, i);
     split_maturities(
         &mut checks,
         y.treatment_overrides
@@ -734,218 +667,48 @@ pub(crate) fn statutory(
     statutory_conventions(&bs, &sls, year, ex);
 
     // Assignments (R11): every aggregate given, with its destination and origin.
-    let mut assignments = Vec::new();
-    let mut assign = |ex: &mut Explain,
-                      reference: &'static str,
-                      pointer: String,
-                      amount: &Partial,
-                      destination: Destination,
-                      origin: Origin| {
-        if let Some(v) = amount.value() {
-            ex.step(
-                format!(
-                    "Assignment ({year}): {reference} to {} ({})",
-                    destination.id(),
-                    origin.id()
-                ),
-                format!("`{pointer}` = {v}", v = text(v)),
-                v,
-            );
-            assignments.push(Assignment {
-                reference,
-                aggregate: pointer,
-                amount: v,
-                destination,
-                origin,
-            });
-        }
-    };
-    let mapping = Origin::Mapping;
-    let origin_of = |analyst: bool| {
-        if analyst {
-            Origin::Analyst
-        } else {
-            Origin::Mapping
-        }
-    };
-    if bs.subscribed_capital_unpaid.is_some() {
-        assign(
-            ex,
-            "assets A",
-            r.p("subscribed_capital_unpaid"),
-            &a_sep,
-            Destination::DeductedFromEquity,
-            mapping,
-        );
-    }
-    if a_within.is_some() {
-        assign(
-            ex,
-            "assets A within C.II",
-            r.p("receivables/subscribed_capital_unpaid"),
-            &a_within_v,
-            Destination::DeductedFromEquity,
-            mapping,
-        );
-    }
-    assign(
-        ex,
-        "B.I",
-        r.p("intangible_assets"),
-        &b1,
-        Destination::OperatingFixedAssets,
-        mapping,
-    );
-    assign(
-        ex,
-        "B.II",
-        r.p("tangible_assets"),
-        &b2,
-        Destination::OperatingFixedAssets,
-        mapping,
-    );
-    for s in &ffa {
-        assign(
-            ex,
-            "B.III",
-            r.p("financial_fixed_assets"),
-            &s.amount,
-            s.destination,
-            origin_of(ffa_analyst),
-        );
-    }
-    assign(
-        ex,
-        "C.I",
-        r.p("inventories"),
-        &c1,
-        Destination::OperatingWorkingCapital,
-        mapping,
-    );
     let c2_op = Partial::sum(&[(Plus, &c2), (Minus, &a_within_v)])?;
-    assign(
-        ex,
-        "C.II",
-        r.p("receivables"),
-        &c2_op,
-        Destination::OperatingWorkingCapital,
-        mapping,
-    );
-    assign(
-        ex,
-        "C.III",
-        r.p("current_financial_assets"),
-        &c3,
-        Destination::NetFinancialPositionOtherFinancialAsset,
-        mapping,
-    );
-    assign(
-        ex,
-        "C.IV",
-        r.p("cash"),
-        &c4,
-        Destination::NetFinancialPositionCash,
-        mapping,
-    );
-    if bs.prepayments_and_accrued_income.is_some() {
-        assign(
-            ex,
-            "assets D",
-            r.p("prepayments_and_accrued_income"),
-            &d_sep,
-            Destination::OperatingWorkingCapital,
-            mapping,
-        );
-    }
-    assign(
-        ex,
-        "liabilities A",
-        r.p("equity"),
-        &eq,
-        Destination::Equity,
-        mapping,
-    );
     let prov_rest = Partial::sum(&[(Plus, &prov), (Minus, &deriv_v)])?;
-    assign(
-        ex,
-        "liabilities B",
-        r.p("provisions"),
-        &prov_rest,
-        Destination::OperatingProvisions,
-        mapping,
-    );
-    for s in &dshares {
-        assign(
-            ex,
-            "liabilities B, derivatives",
-            r.p("provisions/of_which_derivative_liabilities"),
-            &s.amount,
-            s.destination,
-            origin_of(deriv_analyst),
-        );
-    }
-    assign(
-        ex,
-        "liabilities C",
-        r.p("employee_severance_indemnity"),
-        &tfr,
-        Destination::OperatingProvisions,
-        mapping,
-    );
-    if !fd_taken_as_zero {
-        assign(
-            ex,
-            "liabilities D, financial debt",
-            r.p("payables/financial_debt"),
-            &fd,
-            Destination::NetFinancialPositionGrossDebt,
-            mapping,
-        );
-    }
-    for s in sls.iter().filter(|_| !sl_taken_as_zero) {
-        assign(
-            ex,
-            "liabilities D, shareholder loans",
-            r.p("payables/shareholder_loans"),
-            &s.amount,
-            s.destination,
-            origin_of(sl_analyst),
-        );
-    }
     let pay_rest = Partial::sum(&[
         (Plus, &payables),
         (Minus, &fd),
         (Minus, &sl),
         (Minus, &e_within_v),
     ])?;
-    assign(
+    let assignments = assignments(
+        &r,
+        &bs,
+        &Given {
+            a_sep: &a_sep,
+            a_within,
+            a_within_v: &a_within_v,
+            b1: &b1,
+            b2: &b2,
+            ffa: &ffa,
+            ffa_analyst,
+            c1: &c1,
+            c2_op: &c2_op,
+            c3: &c3,
+            c4: &c4,
+            d_sep: &d_sep,
+            eq: &eq,
+            prov_rest: &prov_rest,
+            dshares: &dshares,
+            deriv_analyst,
+            tfr: &tfr,
+            fd_taken_as_zero,
+            fd: &fd,
+            sls: &sls,
+            sl_taken_as_zero,
+            sl_analyst,
+            pay_rest: &pay_rest,
+            e_sep: &e_sep,
+            e_within,
+            e_within_v: &e_within_v,
+        },
+        year,
         ex,
-        "liabilities D, remainder",
-        r.p("payables"),
-        &pay_rest,
-        Destination::OperatingWorkingCapital,
-        mapping,
     );
-    if bs.accruals_and_deferred_income.is_some() {
-        assign(
-            ex,
-            "liabilities E",
-            r.p("accruals_and_deferred_income"),
-            &e_sep,
-            Destination::OperatingWorkingCapital,
-            mapping,
-        );
-    }
-    if e_within.is_some() {
-        assign(
-            ex,
-            "liabilities E within D",
-            r.p("payables/accruals_and_deferred_income"),
-            &e_within_v,
-            Destination::OperatingWorkingCapital,
-            mapping,
-        );
-    }
 
     // Adjustments of Appendix C, in the order given (R10).
     let deriv_fin = dest_sum(
@@ -1171,239 +934,33 @@ pub(crate) fn statutory(
     });
 
     // Net financial position (R13): signed components with their maturities.
-    let mut comps: Vec<Component> = Vec::new();
-    let fd_beyond = if fd.is_known() {
-        r.beyond(fd_node, "payables/financial_debt")
-    } else {
-        fd.clone()
-    };
-    comps.push(Component::split(
-        "Financial debt (D)",
-        r.p("payables/financial_debt"),
-        &fd,
-        &fd_beyond,
-        EsmaLine::FinancialDebt,
-    )?);
-    let sl_beyond = if sl.is_known() {
-        r.beyond(sl_node, "payables/shareholder_loans")
-    } else {
-        sl.clone()
-    };
-    for s in sls
-        .iter()
-        .filter(|s| s.destination == Destination::NetFinancialPositionGrossDebt)
-    {
-        let beyond = s.beyond.clone().unwrap_or_else(|| sl_beyond.clone());
-        comps.push(Component::split(
-            &s.label,
-            r.p("payables/shareholder_loans"),
-            &s.amount,
-            &beyond,
-            EsmaLine::Declared(Item::ShareholderLoans),
-        )?);
-    }
+    let nfp = net_financial_position(
+        &Financing {
+            r: &r,
+            year,
+            fd: &fd,
+            fd_node,
+            sl: &sl,
+            sl_node,
+            sls: &sls,
+            ffa: &ffa,
+            dshares: &dshares,
+            c4: &c4,
+            op_cash: &op_cash,
+            c3: rem(Source::CurrentFinancialAssets),
+            hedging: hedging.as_ref(),
+            moved: &moved,
+        },
+        ex,
+    )?;
     let cash_terms = [(Plus, "C.IV", &c4), (Minus, "operating cash", &op_cash)];
-    let cash_nfp = total(ex, &format!("Cash ({year})"), &cash_terms)?;
-    comps.push(Component::current(
-        "Cash (C.IV)",
-        r.p("cash"),
-        &cash_nfp.negated()?,
-        EsmaLine::Cash,
-    ));
-    let mut other: Vec<(String, Partial)> = Vec::new();
-    let neg_c3 = rem(Source::CurrentFinancialAssets).negated()?;
-    other.push(("Current financial assets (C.III)".into(), neg_c3.clone()));
-    comps.push(Component::current(
-        "Current financial assets (C.III)",
-        r.p("current_financial_assets"),
-        &neg_c3,
-        EsmaLine::OtherCurrentFinancialAssets,
-    ));
-    if let Some(h) = &hedging {
-        // R36: their own current component (D3); the total is the same as without the input.
-        const LABEL: &str = "Hedging derivative assets within C.III";
-        let neg = h.negated()?;
-        other.push((LABEL.into(), neg.clone()));
-        comps.push(Component::current(
-            LABEL,
-            r.p(checks::HEDGING),
-            &neg,
-            EsmaLine::Outside(Reconciling::HedgingDerivativeAssets),
-        ));
-    }
-    for m in of_kind(K::FinancialReceivable) {
-        let neg = m.amount.negated()?;
-        other.push((m.label.clone(), neg.clone()));
-        let at = format!("/adjustments/{}", m.index);
-        comps.push(match m.maturity {
-            Some(Maturity::WithinOneYear) => {
-                Component::current(&m.label, at, &neg, EsmaLine::OtherCurrentFinancialAssets)
-            }
-            _ => Component::non_current(
-                &m.label,
-                at,
-                &neg,
-                EsmaLine::Outside(Reconciling::FinancialReceivable),
-            ),
-        });
-    }
-    for s in ffa
-        .iter()
-        .filter(|s| s.destination == Destination::NetFinancialPositionOtherFinancialAsset)
-    {
-        let neg = s.amount.negated()?;
-        other.push((s.label.clone(), neg.clone()));
-        comps.push(Component::non_current(
-            &s.label,
-            r.p("financial_fixed_assets"),
-            &neg,
-            EsmaLine::Outside(Reconciling::FinancialFixedAssets),
-        ));
-    }
-    for s in dshares
-        .iter()
-        .filter(|s| s.destination == Destination::NetFinancialPositionOtherFinancialLiability)
-    {
-        other.push((s.label.clone(), s.amount.clone()));
-        comps.push(Component::non_current(
-            &s.label,
-            r.p("provisions/of_which_derivative_liabilities"),
-            &s.amount,
-            EsmaLine::Declared(Item::DerivativeLiabilities),
-        ));
-    }
-    for m in &moved {
-        let at = format!("/adjustments/{}", m.index);
-        match m.kind {
-            K::AccruedInterest => {
-                other.push((m.label.clone(), m.amount.clone()));
-                comps.push(Component::current(
-                    &m.label,
-                    at,
-                    &m.amount,
-                    EsmaLine::Declared(Item::AccruedInterest),
-                ));
-            }
-            K::NonCurrentTradePayables => {
-                other.push((m.label.clone(), m.amount.clone()));
-                comps.push(Component::non_current(
-                    &m.label,
-                    at,
-                    &m.amount,
-                    EsmaLine::NonCurrentTradePayables,
-                ));
-            }
-            K::IntercompanyFinancing => {
-                // R26, R27: gross debt with its maturity, sourced at the amount of the entry.
-                let at = format!("{at}/amount");
-                let line = EsmaLine::Declared(Item::IntercompanyFinancing);
-                comps.push(match m.maturity {
-                    Some(Maturity::WithinOneYear) => {
-                        Component::current(&m.label, at, &m.amount, line)
-                    }
-                    _ => Component::non_current(&m.label, at, &m.amount, line),
-                });
-            }
-            K::Lease => {
-                // R21, P3: the lease liability, gross debt with its current part
-                // (ESMA32-382-1138 paragraph 180).
-                let current = Partial::Known(m.current.unwrap_or_default());
-                comps.push(Component {
-                    label: m.label.clone(),
-                    source: at,
-                    amount: m.amount.clone(),
-                    non_current: Partial::sum(&[(Plus, &m.amount), (Minus, &current)])?,
-                    current,
-                    esma: EsmaLine::FinancialDebt,
-                });
-            }
-            _ => {}
-        }
-    }
-    let mut gross_terms: Vec<(Sign, &str, &Partial)> = vec![(Plus, "Financial debt (D)", &fd)];
-    gross_terms.extend(
-        sls.iter()
-            .filter(|s| s.destination == Destination::NetFinancialPositionGrossDebt)
-            .map(|s| (Plus, s.label.as_str(), &s.amount)),
-    );
-    gross_terms.extend(
-        moved
-            .iter()
-            .filter(|m| matches!(m.kind, K::Lease | K::IntercompanyFinancing))
-            .map(|m| (Plus, m.label.as_str(), &m.amount)),
-    );
-    let gross = total(ex, &format!("Gross debt ({year})"), &gross_terms)?;
-    let nfp_total = Partial::plus_all(comps.iter().map(|c| &c.amount))?;
-    let parts = |part: fn(&Component) -> &Partial| -> Vec<(Sign, &str, &Partial)> {
-        comps
-            .iter()
-            .map(|c| (Plus, c.label.as_str(), part(c)))
-            .collect()
-    };
-    let nfp_current = total(
-        ex,
-        &format!("Net financial position, current ({year})"),
-        &parts(|c| &c.current),
-    )?;
-    let nfp_non_current = total(
-        ex,
-        &format!("Net financial position, non-current ({year})"),
-        &parts(|c| &c.non_current),
-    )?;
-    let (position, composition) = match nfp_total.value() {
-        Some(expected) => {
-            let position = NetFinancialPosition {
-                gross_debt: gross.value().unwrap_or_default(),
-                cash: cash_nfp.value().unwrap_or_default(),
-                other_items: other
-                    .iter()
-                    .map(|(name, a)| NfpItem {
-                        name: name.clone(),
-                        amount: a.value().unwrap_or_default(),
-                    })
-                    .collect(),
-            };
-            // R13: the total is the SPEC-0007 function's, so AC8 holds by construction. Its
-            // steps restate gross debt and cash "as given"; here they were computed above with
-            // their parts substituted, so only the other items and the total are kept.
-            let mut scratch = Explain::new("");
-            if position.total(&mut scratch, year)? != expected {
-                return Err(FairmarkError::Internal(
-                    "statements: net financial position differs from its composition",
-                ));
-            }
-            for mut step in scratch.steps {
-                if step.label.starts_with("Gross debt") || step.label.starts_with("Cash") {
-                    continue;
-                }
-                if step.label.starts_with("Other item") {
-                    step.formula = "as assigned, signed for the net financial position (an asset \
-                                    is negative)"
-                        .to_owned();
-                }
-                ex.steps.push(step);
-            }
-            let composition = comps
-                .iter()
-                .map(|c| NfpComponent {
-                    label: c.label.clone(),
-                    source: c.source.clone(),
-                    amount: c.amount.value().unwrap_or_default(),
-                    current: c.current.value(),
-                    non_current: c.non_current.value(),
-                })
-                .collect();
-            (Some(position), Some(composition))
-        }
-        None => (None, None),
-    };
     let total_sources = total(
         ex,
         &format!("Total sources ({year})"),
         &[
             (Plus, "equity", &equity),
             (Plus, "quasi-equity items", &q_total),
-            (Plus, "net financial position", &nfp_total),
+            (Plus, "net financial position", &nfp.total),
             (Plus, "debt-like items", &dl_total),
         ],
     )?;
@@ -1451,7 +1008,7 @@ pub(crate) fn statutory(
         i,
         year,
         &esma::Statutory {
-            components: &comps,
+            components: &nfp.components,
             operating_cash: of_kind(K::OperatingCash)
                 .into_iter()
                 .map(|m| (m.index, m.label.as_str(), &m.amount))
@@ -1461,101 +1018,42 @@ pub(crate) fn statutory(
                 .map(|m| (m.index, m.label.as_str(), &m.amount, m.maturity))
                 .collect(),
             shareholder_loans: &sl,
-            shareholder_loans_beyond: &sl_beyond,
+            shareholder_loans_beyond: &nfp.shareholder_loans_beyond,
             balance_sheet: (base.clone(), st.balance_sheet.is_some()),
             current_financial_assets_given: bs.current_financial_assets.is_some(),
             hedging_given: hedging.is_some(),
         },
-        &nfp_total,
+        &nfp.total,
         &mut permits,
         ex,
     )?;
     let mut out = Outputs::new(permits);
-    let bsb = "balance_sheet";
-    let cncb = "current_non_current";
-    let balance_sheet = BalanceSheet {
-        operating: OperatingBlock {
-            operating_fixed_assets: out.amount(bsb, "operating/operating_fixed_assets", &ofa),
-            operating_working_capital: out.amount(bsb, "operating/operating_working_capital", &owc),
-            trade_working_capital: out.amount(bsb, "operating/trade_working_capital", &twc),
-            operating_provisions: out.amount(bsb, "operating/operating_provisions", &op_prov),
-            invested_capital: out.amount(bsb, "operating/invested_capital", &ic),
+    let (balance_sheet, current_non_current) = outputs(
+        &mut out,
+        Computed {
+            statement: (&statement, given),
+            ofa: &ofa,
+            owc: &owc,
+            twc: &twc,
+            op_prov: &op_prov,
+            ic: &ic,
+            noa,
+            noa_total: &noa_total,
+            tfi: &tfi,
+            equity: &equity,
+            qe,
+            q_total: &q_total,
+            nfp,
+            esma_lines,
+            dl,
+            dl_total: &dl_total,
+            total_sources: &total_sources,
+            excess_cash: &excess_cash,
+            cnc: &cnc,
+            c1: &c1,
+            c4: &c4,
         },
-        non_operating_assets: out.list(
-            bsb,
-            "non_operating_assets",
-            noa.filter(|_| given),
-            &absent(&noa_total),
-        ),
-        non_operating_assets_total: out.amount(
-            bsb,
-            "non_operating_assets_total",
-            &absent(&noa_total),
-        ),
-        total_funds_invested: out.amount(bsb, "total_funds_invested", &tfi),
-        sources: Sources {
-            equity: out.amount(bsb, "sources/equity", &equity),
-            quasi_equity_items: out.list(
-                bsb,
-                "sources/quasi_equity_items",
-                qe.filter(|_| given),
-                &absent(&q_total),
-            ),
-            quasi_equity_items_total: out.amount(
-                bsb,
-                "sources/quasi_equity_items_total",
-                &absent(&q_total),
-            ),
-            net_financial_position: NetFinancialPositionBlock {
-                position: out.list(
-                    bsb,
-                    "sources/net_financial_position/position",
-                    position,
-                    &nfp_total,
-                ),
-                total: out.amount(bsb, "sources/net_financial_position/total", &nfp_total),
-                current: out.amount(bsb, "sources/net_financial_position/current", &nfp_current),
-                non_current: out.amount(
-                    bsb,
-                    "sources/net_financial_position/non_current",
-                    &nfp_non_current,
-                ),
-                composition: out.list(
-                    bsb,
-                    "sources/net_financial_position/composition",
-                    composition,
-                    &nfp_total,
-                ),
-                esma_view: esma_lines.and_then(|l| l.output(&mut out)),
-            },
-            debt_like_items: out.list(
-                bsb,
-                "sources/debt_like_items",
-                dl.filter(|_| given),
-                &absent(&dl_total),
-            ),
-            debt_like_items_total: out.amount(
-                bsb,
-                "sources/debt_like_items_total",
-                &absent(&dl_total),
-            ),
-            total_sources: out.amount(bsb, "sources/total_sources", &total_sources),
-        },
-        excess_cash: out.amount(bsb, "excess_cash", &excess_cash),
-    };
-    let current_non_current = CurrentNonCurrent {
-        fixed_assets: out.amount(cncb, "fixed_assets", &cnc.fixed),
-        current_assets: out.amount(cncb, "current_assets", &cnc.current),
-        inventories: out.amount(cncb, "inventories", &c1),
-        cash: out.amount(cncb, "cash", &c4),
-        total_assets: out.amount(cncb, "total_assets", &cnc.total_assets),
-        current_liabilities: out.amount(cncb, "current_liabilities", &cnc.current_liabilities),
-        non_current_liabilities: out.amount(
-            cncb,
-            "non_current_liabilities",
-            &cnc.non_current_liabilities,
-        ),
-    };
+    );
     Ok(YearBody {
         balance_sheet,
         current_non_current,
@@ -1564,6 +1062,751 @@ pub(crate) fn statutory(
         checks: checks.map,
         not_computed: out.finish(),
     })
+}
+
+/// The amounts of a year that its outputs show, as computed by `statutory`.
+struct Computed<'a> {
+    /// The pointer of the balance sheet of the year and whether it is given (R52).
+    statement: (&'a str, bool),
+    ofa: &'a Partial,
+    owc: &'a Partial,
+    twc: &'a Partial,
+    op_prov: &'a Partial,
+    ic: &'a Partial,
+    noa: Option<Vec<Line>>,
+    noa_total: &'a Partial,
+    tfi: &'a Partial,
+    equity: &'a Partial,
+    qe: Option<Vec<Line>>,
+    q_total: &'a Partial,
+    nfp: Nfp,
+    esma_lines: Option<esma::Lines>,
+    dl: Option<Vec<BridgeClaim>>,
+    dl_total: &'a Partial,
+    total_sources: &'a Partial,
+    excess_cash: &'a Partial,
+    cnc: &'a CurrentNonCurrentAmounts,
+    c1: &'a Partial,
+    c4: &'a Partial,
+}
+
+/// The reclassified balance sheet and the current and non-current view of a year, with an
+/// entry in `not_computed` for every output that is not computed (R6, R52).
+fn outputs(out: &mut Outputs, v: Computed) -> (BalanceSheet, CurrentNonCurrent) {
+    let (statement, given) = v.statement;
+    let absent = |p: &Partial| super::partial::of_statement(given, statement, p);
+    let bsb = "balance_sheet";
+    let cncb = "current_non_current";
+    let balance_sheet = BalanceSheet {
+        operating: OperatingBlock {
+            operating_fixed_assets: out.amount(bsb, "operating/operating_fixed_assets", v.ofa),
+            operating_working_capital: out.amount(
+                bsb,
+                "operating/operating_working_capital",
+                v.owc,
+            ),
+            trade_working_capital: out.amount(bsb, "operating/trade_working_capital", v.twc),
+            operating_provisions: out.amount(bsb, "operating/operating_provisions", v.op_prov),
+            invested_capital: out.amount(bsb, "operating/invested_capital", v.ic),
+        },
+        non_operating_assets: out.list(
+            bsb,
+            "non_operating_assets",
+            v.noa.filter(|_| given),
+            &absent(v.noa_total),
+        ),
+        non_operating_assets_total: out.amount(
+            bsb,
+            "non_operating_assets_total",
+            &absent(v.noa_total),
+        ),
+        total_funds_invested: out.amount(bsb, "total_funds_invested", v.tfi),
+        sources: Sources {
+            equity: out.amount(bsb, "sources/equity", v.equity),
+            quasi_equity_items: out.list(
+                bsb,
+                "sources/quasi_equity_items",
+                v.qe.filter(|_| given),
+                &absent(v.q_total),
+            ),
+            quasi_equity_items_total: out.amount(
+                bsb,
+                "sources/quasi_equity_items_total",
+                &absent(v.q_total),
+            ),
+            net_financial_position: NetFinancialPositionBlock {
+                position: out.list(
+                    bsb,
+                    "sources/net_financial_position/position",
+                    v.nfp.position,
+                    &v.nfp.total,
+                ),
+                total: out.amount(bsb, "sources/net_financial_position/total", &v.nfp.total),
+                current: out.amount(
+                    bsb,
+                    "sources/net_financial_position/current",
+                    &v.nfp.current,
+                ),
+                non_current: out.amount(
+                    bsb,
+                    "sources/net_financial_position/non_current",
+                    &v.nfp.non_current,
+                ),
+                composition: out.list(
+                    bsb,
+                    "sources/net_financial_position/composition",
+                    v.nfp.composition,
+                    &v.nfp.total,
+                ),
+                esma_view: v.esma_lines.and_then(|l| l.output(out)),
+            },
+            debt_like_items: out.list(
+                bsb,
+                "sources/debt_like_items",
+                v.dl.filter(|_| given),
+                &absent(v.dl_total),
+            ),
+            debt_like_items_total: out.amount(
+                bsb,
+                "sources/debt_like_items_total",
+                &absent(v.dl_total),
+            ),
+            total_sources: out.amount(bsb, "sources/total_sources", v.total_sources),
+        },
+        excess_cash: out.amount(bsb, "excess_cash", v.excess_cash),
+    };
+    let current_non_current = CurrentNonCurrent {
+        fixed_assets: out.amount(cncb, "fixed_assets", &v.cnc.fixed),
+        current_assets: out.amount(cncb, "current_assets", &v.cnc.current),
+        inventories: out.amount(cncb, "inventories", v.c1),
+        cash: out.amount(cncb, "cash", v.c4),
+        total_assets: out.amount(cncb, "total_assets", &v.cnc.total_assets),
+        current_liabilities: out.amount(cncb, "current_liabilities", &v.cnc.current_liabilities),
+        non_current_liabilities: out.amount(
+            cncb,
+            "non_current_liabilities",
+            &v.cnc.non_current_liabilities,
+        ),
+    };
+    (balance_sheet, current_non_current)
+}
+
+/// The treatments of financial fixed assets and of shareholder loans in year `i`, each with the
+/// pointer of where it is chosen: the override of the year, else the treatment of the request
+/// (R8, R9).
+fn treatments(input: &ReorganiseInput, i: usize) -> ((Choice, String), (Choice, String)) {
+    let y = &input.years[i];
+    let ffa_choice = match y
+        .treatment_overrides
+        .as_ref()
+        .and_then(|o| o.financial_fixed_assets.as_ref())
+    {
+        Some(FinancialFixedAssetsOverride::Destination(d)) => (
+            Choice::Whole(ffa_destination(*d)),
+            format!("/years/{i}/treatment_overrides/financial_fixed_assets"),
+        ),
+        Some(FinancialFixedAssetsOverride::Split(parts)) => (
+            Choice::Split(
+                parts
+                    .iter()
+                    .map(|p| SplitPart {
+                        destination: ffa_destination(p.destination),
+                        label: p.label.clone(),
+                        amount: p.amount,
+                        maturity: None,
+                    })
+                    .collect(),
+            ),
+            format!("/years/{i}/treatment_overrides/financial_fixed_assets"),
+        ),
+        None => (
+            input
+                .treatments
+                .financial_fixed_assets
+                .map_or(Choice::None, |d| Choice::Whole(ffa_destination(d))),
+            "/treatments/financial_fixed_assets".to_owned(),
+        ),
+    };
+    let sl_choice = match y
+        .treatment_overrides
+        .as_ref()
+        .and_then(|o| o.shareholder_loans.as_ref())
+    {
+        Some(ShareholderLoansOverride::Destination(d)) => (
+            Choice::Whole(sl_destination(*d)),
+            format!("/years/{i}/treatment_overrides/shareholder_loans"),
+        ),
+        Some(ShareholderLoansOverride::Split(parts)) => (
+            Choice::Split(
+                parts
+                    .iter()
+                    .map(|p| SplitPart {
+                        destination: sl_destination(p.destination),
+                        label: p.label.clone(),
+                        amount: p.amount,
+                        maturity: Some(p.maturity()),
+                    })
+                    .collect(),
+            ),
+            format!("/years/{i}/treatment_overrides/shareholder_loans"),
+        ),
+        None => (
+            input
+                .treatments
+                .shareholder_loans
+                .map_or(Choice::None, |d| Choice::Whole(sl_destination(d))),
+            "/treatments/shareholder_loans".to_owned(),
+        ),
+    };
+    (ffa_choice, sl_choice)
+}
+
+/// The items of a year that the net financial position reads (R13).
+struct Financing<'a> {
+    r: &'a Reader,
+    year: &'a str,
+    fd: &'a Partial,
+    fd_node: Option<&'a WithMaturity>,
+    sl: &'a Partial,
+    sl_node: Option<&'a WithMaturity>,
+    sls: &'a [Share],
+    ffa: &'a [Share],
+    dshares: &'a [Share],
+    c4: &'a Partial,
+    op_cash: &'a Partial,
+    /// What remains of current financial assets C.III after the adjustments.
+    c3: Partial,
+    hedging: Option<&'a Partial>,
+    moved: &'a [Moved],
+}
+
+/// The net financial position of a year: its components, totals and outputs (R13).
+struct Nfp {
+    components: Vec<Component>,
+    shareholder_loans_beyond: Partial,
+    total: Partial,
+    current: Partial,
+    non_current: Partial,
+    position: Option<NetFinancialPosition>,
+    composition: Option<Vec<NfpComponent>>,
+}
+
+/// The net financial position of a year (R13): signed components with their maturities, the
+/// steps of gross debt, cash, current and non-current parts and the total.
+fn net_financial_position(f: &Financing, ex: &mut Explain) -> Result<Nfp> {
+    let mut comps: Vec<Component> = Vec::new();
+    let fd_beyond = if f.fd.is_known() {
+        f.r.beyond(f.fd_node, "payables/financial_debt")
+    } else {
+        f.fd.clone()
+    };
+    comps.push(Component::split(
+        "Financial debt (D)",
+        f.r.p("payables/financial_debt"),
+        f.fd,
+        &fd_beyond,
+        EsmaLine::FinancialDebt,
+    )?);
+    let sl_beyond = if f.sl.is_known() {
+        f.r.beyond(f.sl_node, "payables/shareholder_loans")
+    } else {
+        f.sl.clone()
+    };
+    for s in f
+        .sls
+        .iter()
+        .filter(|s| s.destination == Destination::NetFinancialPositionGrossDebt)
+    {
+        let beyond = s.beyond.clone().unwrap_or_else(|| sl_beyond.clone());
+        comps.push(Component::split(
+            &s.label,
+            f.r.p("payables/shareholder_loans"),
+            &s.amount,
+            &beyond,
+            EsmaLine::Declared(Item::ShareholderLoans),
+        )?);
+    }
+    let cash_terms = [(Plus, "C.IV", f.c4), (Minus, "operating cash", f.op_cash)];
+    let cash_nfp = total(ex, &format!("Cash ({})", f.year), &cash_terms)?;
+    comps.push(Component::current(
+        "Cash (C.IV)",
+        f.r.p("cash"),
+        &cash_nfp.negated()?,
+        EsmaLine::Cash,
+    ));
+    let mut other: Vec<(String, Partial)> = Vec::new();
+    let neg_c3 = f.c3.negated()?;
+    other.push(("Current financial assets (C.III)".into(), neg_c3.clone()));
+    comps.push(Component::current(
+        "Current financial assets (C.III)",
+        f.r.p("current_financial_assets"),
+        &neg_c3,
+        EsmaLine::OtherCurrentFinancialAssets,
+    ));
+    if let Some(h) = f.hedging {
+        // R36: their own current component (D3); the total is the same as without the input.
+        const LABEL: &str = "Hedging derivative assets within C.III";
+        let neg = h.negated()?;
+        other.push((LABEL.into(), neg.clone()));
+        comps.push(Component::current(
+            LABEL,
+            f.r.p(checks::HEDGING),
+            &neg,
+            EsmaLine::Outside(Reconciling::HedgingDerivativeAssets),
+        ));
+    }
+    for m in f.moved.iter().filter(|m| m.kind == K::FinancialReceivable) {
+        let neg = m.amount.negated()?;
+        other.push((m.label.clone(), neg.clone()));
+        let at = format!("/adjustments/{}", m.index);
+        comps.push(match m.maturity {
+            Some(Maturity::WithinOneYear) => {
+                Component::current(&m.label, at, &neg, EsmaLine::OtherCurrentFinancialAssets)
+            }
+            _ => Component::non_current(
+                &m.label,
+                at,
+                &neg,
+                EsmaLine::Outside(Reconciling::FinancialReceivable),
+            ),
+        });
+    }
+    for s in f
+        .ffa
+        .iter()
+        .filter(|s| s.destination == Destination::NetFinancialPositionOtherFinancialAsset)
+    {
+        let neg = s.amount.negated()?;
+        other.push((s.label.clone(), neg.clone()));
+        comps.push(Component::non_current(
+            &s.label,
+            f.r.p("financial_fixed_assets"),
+            &neg,
+            EsmaLine::Outside(Reconciling::FinancialFixedAssets),
+        ));
+    }
+    for s in f
+        .dshares
+        .iter()
+        .filter(|s| s.destination == Destination::NetFinancialPositionOtherFinancialLiability)
+    {
+        other.push((s.label.clone(), s.amount.clone()));
+        comps.push(Component::non_current(
+            &s.label,
+            f.r.p("provisions/of_which_derivative_liabilities"),
+            &s.amount,
+            EsmaLine::Declared(Item::DerivativeLiabilities),
+        ));
+    }
+    for m in f.moved {
+        let at = format!("/adjustments/{}", m.index);
+        match m.kind {
+            K::AccruedInterest => {
+                other.push((m.label.clone(), m.amount.clone()));
+                comps.push(Component::current(
+                    &m.label,
+                    at,
+                    &m.amount,
+                    EsmaLine::Declared(Item::AccruedInterest),
+                ));
+            }
+            K::NonCurrentTradePayables => {
+                other.push((m.label.clone(), m.amount.clone()));
+                comps.push(Component::non_current(
+                    &m.label,
+                    at,
+                    &m.amount,
+                    EsmaLine::NonCurrentTradePayables,
+                ));
+            }
+            K::IntercompanyFinancing => {
+                // R26, R27: gross debt with its maturity, sourced at the amount of the entry.
+                let at = format!("{at}/amount");
+                let line = EsmaLine::Declared(Item::IntercompanyFinancing);
+                comps.push(match m.maturity {
+                    Some(Maturity::WithinOneYear) => {
+                        Component::current(&m.label, at, &m.amount, line)
+                    }
+                    _ => Component::non_current(&m.label, at, &m.amount, line),
+                });
+            }
+            K::Lease => {
+                // R21, P3: the lease liability, gross debt with its current part
+                // (ESMA32-382-1138 paragraph 180).
+                let current = Partial::Known(m.current.unwrap_or_default());
+                comps.push(Component {
+                    label: m.label.clone(),
+                    source: at,
+                    amount: m.amount.clone(),
+                    non_current: Partial::sum(&[(Plus, &m.amount), (Minus, &current)])?,
+                    current,
+                    esma: EsmaLine::FinancialDebt,
+                });
+            }
+            _ => {}
+        }
+    }
+    let mut gross_terms: Vec<(Sign, &str, &Partial)> = vec![(Plus, "Financial debt (D)", f.fd)];
+    gross_terms.extend(
+        f.sls
+            .iter()
+            .filter(|s| s.destination == Destination::NetFinancialPositionGrossDebt)
+            .map(|s| (Plus, s.label.as_str(), &s.amount)),
+    );
+    gross_terms.extend(
+        f.moved
+            .iter()
+            .filter(|m| matches!(m.kind, K::Lease | K::IntercompanyFinancing))
+            .map(|m| (Plus, m.label.as_str(), &m.amount)),
+    );
+    let gross = total(ex, &format!("Gross debt ({})", f.year), &gross_terms)?;
+    let nfp_total = Partial::plus_all(comps.iter().map(|c| &c.amount))?;
+    let parts = |part: fn(&Component) -> &Partial| -> Vec<(Sign, &str, &Partial)> {
+        comps
+            .iter()
+            .map(|c| (Plus, c.label.as_str(), part(c)))
+            .collect()
+    };
+    let nfp_current = total(
+        ex,
+        &format!("Net financial position, current ({})", f.year),
+        &parts(|c| &c.current),
+    )?;
+    let nfp_non_current = total(
+        ex,
+        &format!("Net financial position, non-current ({})", f.year),
+        &parts(|c| &c.non_current),
+    )?;
+    let (position, composition) = match nfp_total.value() {
+        Some(expected) => {
+            let position = NetFinancialPosition {
+                gross_debt: gross.value().unwrap_or_default(),
+                cash: cash_nfp.value().unwrap_or_default(),
+                other_items: other
+                    .iter()
+                    .map(|(name, a)| NfpItem {
+                        name: name.clone(),
+                        amount: a.value().unwrap_or_default(),
+                    })
+                    .collect(),
+            };
+            // R13: the total is the SPEC-0007 function's, so AC8 holds by construction. Its
+            // steps restate gross debt and cash "as given"; here they were computed above with
+            // their parts substituted, so only the other items and the total are kept.
+            let mut scratch = Explain::new("");
+            if position.total(&mut scratch, f.year)? != expected {
+                return Err(FairmarkError::Internal(
+                    "statements: net financial position differs from its composition",
+                ));
+            }
+            for mut step in scratch.steps {
+                if step.label.starts_with("Gross debt") || step.label.starts_with("Cash") {
+                    continue;
+                }
+                if step.label.starts_with("Other item") {
+                    step.formula = "as assigned, signed for the net financial position (an asset \
+                                    is negative)"
+                        .to_owned();
+                }
+                ex.steps.push(step);
+            }
+            let composition = comps
+                .iter()
+                .map(|c| NfpComponent {
+                    label: c.label.clone(),
+                    source: c.source.clone(),
+                    amount: c.amount.value().unwrap_or_default(),
+                    current: c.current.value(),
+                    non_current: c.non_current.value(),
+                })
+                .collect();
+            (Some(position), Some(composition))
+        }
+        None => (None, None),
+    };
+    Ok(Nfp {
+        components: comps,
+        shareholder_loans_beyond: sl_beyond,
+        total: nfp_total,
+        current: nfp_current,
+        non_current: nfp_non_current,
+        position,
+        composition,
+    })
+}
+
+/// The aggregates of a statutory balance sheet as read and assigned, for the assignment steps.
+struct Given<'a> {
+    a_sep: &'a Partial,
+    a_within: Option<Decimal>,
+    a_within_v: &'a Partial,
+    b1: &'a Partial,
+    b2: &'a Partial,
+    ffa: &'a [Share],
+    ffa_analyst: bool,
+    c1: &'a Partial,
+    c2_op: &'a Partial,
+    c3: &'a Partial,
+    c4: &'a Partial,
+    d_sep: &'a Partial,
+    eq: &'a Partial,
+    prov_rest: &'a Partial,
+    dshares: &'a [Share],
+    deriv_analyst: bool,
+    tfr: &'a Partial,
+    fd_taken_as_zero: bool,
+    fd: &'a Partial,
+    sls: &'a [Share],
+    sl_taken_as_zero: bool,
+    sl_analyst: bool,
+    pay_rest: &'a Partial,
+    e_sep: &'a Partial,
+    e_within: Option<Decimal>,
+    e_within_v: &'a Partial,
+}
+
+/// R11: every aggregate given, with its destination and origin, one step each, in the order of
+/// art. 2424.
+fn assignments(
+    r: &Reader,
+    bs: &StatutoryBalanceSheet,
+    g: &Given,
+    year: &str,
+    ex: &mut Explain,
+) -> Vec<Assignment> {
+    let Given {
+        a_sep,
+        a_within,
+        a_within_v,
+        b1,
+        b2,
+        ffa,
+        ffa_analyst,
+        c1,
+        c2_op,
+        c3,
+        c4,
+        d_sep,
+        eq,
+        prov_rest,
+        dshares,
+        deriv_analyst,
+        tfr,
+        fd_taken_as_zero,
+        fd,
+        sls,
+        sl_taken_as_zero,
+        sl_analyst,
+        pay_rest,
+        e_sep,
+        e_within,
+        e_within_v,
+    } = *g;
+    let mut assignments = Vec::new();
+    let mut assign = |ex: &mut Explain,
+                      reference: &'static str,
+                      pointer: String,
+                      amount: &Partial,
+                      destination: Destination,
+                      origin: Origin| {
+        if let Some(v) = amount.value() {
+            ex.step(
+                format!(
+                    "Assignment ({year}): {reference} to {} ({})",
+                    destination.id(),
+                    origin.id()
+                ),
+                format!("`{pointer}` = {v}", v = text(v)),
+                v,
+            );
+            assignments.push(Assignment {
+                reference,
+                aggregate: pointer,
+                amount: v,
+                destination,
+                origin,
+            });
+        }
+    };
+    let mapping = Origin::Mapping;
+    let origin_of = |analyst: bool| {
+        if analyst {
+            Origin::Analyst
+        } else {
+            Origin::Mapping
+        }
+    };
+    if bs.subscribed_capital_unpaid.is_some() {
+        assign(
+            ex,
+            "assets A",
+            r.p("subscribed_capital_unpaid"),
+            a_sep,
+            Destination::DeductedFromEquity,
+            mapping,
+        );
+    }
+    if a_within.is_some() {
+        assign(
+            ex,
+            "assets A within C.II",
+            r.p("receivables/subscribed_capital_unpaid"),
+            a_within_v,
+            Destination::DeductedFromEquity,
+            mapping,
+        );
+    }
+    assign(
+        ex,
+        "B.I",
+        r.p("intangible_assets"),
+        b1,
+        Destination::OperatingFixedAssets,
+        mapping,
+    );
+    assign(
+        ex,
+        "B.II",
+        r.p("tangible_assets"),
+        b2,
+        Destination::OperatingFixedAssets,
+        mapping,
+    );
+    for s in ffa {
+        assign(
+            ex,
+            "B.III",
+            r.p("financial_fixed_assets"),
+            &s.amount,
+            s.destination,
+            origin_of(ffa_analyst),
+        );
+    }
+    assign(
+        ex,
+        "C.I",
+        r.p("inventories"),
+        c1,
+        Destination::OperatingWorkingCapital,
+        mapping,
+    );
+    assign(
+        ex,
+        "C.II",
+        r.p("receivables"),
+        c2_op,
+        Destination::OperatingWorkingCapital,
+        mapping,
+    );
+    assign(
+        ex,
+        "C.III",
+        r.p("current_financial_assets"),
+        c3,
+        Destination::NetFinancialPositionOtherFinancialAsset,
+        mapping,
+    );
+    assign(
+        ex,
+        "C.IV",
+        r.p("cash"),
+        c4,
+        Destination::NetFinancialPositionCash,
+        mapping,
+    );
+    if bs.prepayments_and_accrued_income.is_some() {
+        assign(
+            ex,
+            "assets D",
+            r.p("prepayments_and_accrued_income"),
+            d_sep,
+            Destination::OperatingWorkingCapital,
+            mapping,
+        );
+    }
+    assign(
+        ex,
+        "liabilities A",
+        r.p("equity"),
+        eq,
+        Destination::Equity,
+        mapping,
+    );
+    assign(
+        ex,
+        "liabilities B",
+        r.p("provisions"),
+        prov_rest,
+        Destination::OperatingProvisions,
+        mapping,
+    );
+    for s in dshares {
+        assign(
+            ex,
+            "liabilities B, derivatives",
+            r.p("provisions/of_which_derivative_liabilities"),
+            &s.amount,
+            s.destination,
+            origin_of(deriv_analyst),
+        );
+    }
+    assign(
+        ex,
+        "liabilities C",
+        r.p("employee_severance_indemnity"),
+        tfr,
+        Destination::OperatingProvisions,
+        mapping,
+    );
+    if !fd_taken_as_zero {
+        assign(
+            ex,
+            "liabilities D, financial debt",
+            r.p("payables/financial_debt"),
+            fd,
+            Destination::NetFinancialPositionGrossDebt,
+            mapping,
+        );
+    }
+    for s in sls.iter().filter(|_| !sl_taken_as_zero) {
+        assign(
+            ex,
+            "liabilities D, shareholder loans",
+            r.p("payables/shareholder_loans"),
+            &s.amount,
+            s.destination,
+            origin_of(sl_analyst),
+        );
+    }
+    assign(
+        ex,
+        "liabilities D, remainder",
+        r.p("payables"),
+        pay_rest,
+        Destination::OperatingWorkingCapital,
+        mapping,
+    );
+    if bs.accruals_and_deferred_income.is_some() {
+        assign(
+            ex,
+            "liabilities E",
+            r.p("accruals_and_deferred_income"),
+            e_sep,
+            Destination::OperatingWorkingCapital,
+            mapping,
+        );
+    }
+    if e_within.is_some() {
+        assign(
+            ex,
+            "liabilities E within D",
+            r.p("payables/accruals_and_deferred_income"),
+            e_within_v,
+            Destination::OperatingWorkingCapital,
+            mapping,
+        );
+    }
+    assignments
 }
 
 /// What applying the balance sheet adjustments of a year reads.
@@ -1715,10 +1958,10 @@ fn apply_adjustments(
             );
             if !prepayment.is_known() {
                 notes.convention(format!(
-                    "adjustment {k} '{}' not applied to {year}: its source `{}` is missing; the \
-                     outputs it reaches are not computed",
+                    "adjustment {k} '{}' not applied to {year}: {}; the outputs it reaches are \
+                     not computed",
                     adj.label(),
-                    ctx.r.p(Source::Prepayments.key())
+                    source_not_available(&ctx.r.p(Source::Prepayments.key()), &prepayment)
                 ));
             }
             moved.push(Moved {
@@ -1782,10 +2025,10 @@ fn apply_adjustments(
             }
             None => {
                 notes.convention(format!(
-                    "adjustment {k} '{}' not applied to {year}: its source `{}` is missing; the \
-                     outputs it reaches are not computed",
+                    "adjustment {k} '{}' not applied to {year}: {}; the outputs it reaches are \
+                     not computed",
                     adj.label(),
-                    ctx.r.p(source.key())
+                    source_not_available(&ctx.r.p(source.key()), &rem)
                 ));
                 rem
             }
@@ -2333,10 +2576,13 @@ fn intercompany(
     };
     let Some(remainder) = remaining[&Source::PayablesRemainder].value() else {
         notes.convention(format!(
-            "adjustment {k} '{}' not applied to {year}: its source `{}` is missing; the outputs \
-             it reaches are not computed",
+            "adjustment {k} '{}' not applied to {year}: {}; the outputs it reaches are not \
+             computed",
             adj.label(),
-            r.p(Source::PayablesRemainder.key())
+            source_not_available(
+                &r.p(Source::PayablesRemainder.key()),
+                &remaining[&Source::PayablesRemainder]
+            )
         ));
         return Ok(took);
     };

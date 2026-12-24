@@ -408,7 +408,7 @@ T86 to T88 fail until T89 to T93. The same author writes the engine and
 `scripts/reference_statements.py` in this amendment, so the independent check is the promotion
 audit's reference and the hand derivations of the golden files.
 
-- [x] T85 Spec: amendment L (R51 to R62, AC48 to AC57), Open questions 9 and 10 closed, the
+- [x] T85 Spec: amendment L (R51 to R62, AC48 to AC58), Open questions 9 and 10 closed, the
   superseded texts of R1, R10, R28, Interfaces and Appendix C rewritten, Status; tasks
 - [x] T86 [P] Golden cases, new files only (AC49 to AC52, AC54), sources noted in each file
   [R52, R53, R54, R55, R57, R58]
@@ -426,7 +426,7 @@ audit's reference and the hand derivations of the golden files.
   references "SPEC-0014 Rnn", fix of the M1 error, pointers of the split parts),
   `dates::is_month_end` reused, `with_maturity!` built on `maturing!`, long functions split
   without behaviour change; `uv run just generate`. Commit trailer
-  `Numerical-change: statements.reorganise v3 -> v4` [R51 to R60]
+  `Numerical-change: statements.reorganise v3 -> v4` (superseded by T99) [R51 to R60]
 - [x] T93 `scripts/reference_statements.py` follows R51 to R55, so that the random comparison of
   `python/tests/test_reference_statements.py` holds [R51 to R55]
 - [x] T94 [P] `scripts/method_status.py`: an open question is missing evidence [R61]
@@ -442,3 +442,17 @@ audit's reference and the hand derivations of the golden files.
 - [x] T98 The audit's reference in `scripts/audit/statements_reference.py`, with
   `python/tests/test_statements_audit_reference.py` on two ESMA golden cases (decision L4,
   2026-12-24) [AC58]
+- [x] T99 Version 5 (L6, maintainer decision of 2026-12-24): `v4.json`, `v4.output.json` and the
+  version 4 record of `history.json` restored as on `main`; `Method::VERSION` "5"; `uv run just
+  generate`; snapshot tests of v4 against v3 and v5 against v4; migration sections of versions
+  4 and 5 (version 4 never released, 0.1.0 from version 3 to version 5), page, release notes,
+  English and Italian. Commit trailer `Numerical-change: statements.reorganise v4 -> v5` [R1,
+  R51, R59, L6]
+- [x] T100 Findings of the second round of #545: the reading of a separate line given without its
+  total (M-1, R51 item 1) and the name of a year (R57), each with its test; the R56 convention
+  naming what is missing (L-2); the R54 map of the regression test (AC57); the audit's request
+  generator `scripts/audit/statements_requests.py` with the seeded comparison of
+  `python/tests/test_statements_audit_reference.py` in the default suite (AC58); one function
+  for an output of a statement not given; `balance_sheet::statutory`, `mod.rs::years` and
+  `esma::statutory` split further without behaviour change [R51, R54, R56, R57, AC52, AC54,
+  AC57, AC58]

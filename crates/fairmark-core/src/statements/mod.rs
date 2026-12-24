@@ -1,6 +1,6 @@
 //! Financial statements reorganised into an operating and financing view (SPEC-0005).
 //!
-//! One method, `statements.reorganise` version 4, preview (ADR 0012). It takes one or more
+//! One method, `statements.reorganise` version 5, preview (ADR 0012). It takes one or more
 //! financial years, in any order and named by their dates, each in the `statutory` form
 //! (aggregates of art. 2424 and 2425) or in the `reclassified` form (totals already
 //! reorganised), any subset of the totals, and returns per year, oldest first, what they allow:
@@ -603,7 +603,7 @@ pub struct YearOutput {
     pub adjustments_applied: Vec<AppliedAdjustment>,
 }
 
-/// Output of `statements.reorganise` (version 4). The relation of R39 of every pair, then the
+/// Output of `statements.reorganise` (version 5). The relation of R39 of every pair, then the
 /// relations of R7 and R12 of every year (pointer order, SPEC-0013 R9), are in
 /// `diagnostics.checks`, the outputs not computed in
 /// `diagnostics.not_computed` (SPEC-0012); their pointers into the result use the chronological
@@ -650,7 +650,7 @@ const FORMULA: &str = "invested capital = operating fixed assets + operating wor
 fn year_name(input: &ReorganiseInput, i: usize) -> String {
     let y = &input.years[i];
     match (&y.label, y.date) {
-        (Some(l), _) => l.clone(),
+        (Some(l), _) => l.trim().to_owned(),
         (None, Some(d)) => d.to_string(),
         (None, None) => format!("entry {i}"),
     }
@@ -911,16 +911,10 @@ fn compute(input: &ReorganiseInput, stated: Stated) -> Result<(ReorganiseOutput,
     Ok((output, ex))
 }
 
-/// Every year, computed in chronological order (SPEC-0014 R20, R21).
-fn years(
-    input: &ReorganiseInput,
-    stated: Stated,
-    shorthand: &Shorthand,
-) -> Result<(ReorganiseOutput, Explain)> {
-    let order = validate::chronological(input);
-    let mut ex = Explain::new(FORMULA);
+/// The conventions that hold for the whole request, before those of each year.
+fn request_conventions(input: &ReorganiseInput, order: &[usize], ex: &mut Explain) {
     let statutory = input.years.iter().any(|y| y.statutory.is_some());
-    ex.convention(order_convention(input, &order));
+    ex.convention(order_convention(input, order));
     ex.convention(unit_convention(input.amounts_unit));
     ex.convention(
         "missing inputs are never taken as zero: an output whose inputs are missing is null and \
@@ -933,9 +927,9 @@ fn years(
     if statutory {
         ex.convention("amounts as presented in the statutory layouts (R3, Decision 3)");
     }
-    income_statement::conventions(input, &mut ex);
+    income_statement::conventions(input, ex);
     ex.convention(NFP_CONVENTION);
-    esma::conventions(input, &mut ex);
+    esma::conventions(input, ex);
     if statutory {
         ex.convention(
             "net financial position: C.III and all of C.IV inside, operating cash out only by an \
@@ -988,6 +982,52 @@ fn years(
             reclassified.join(", ")
         ));
     }
+}
+
+/// The balance sheet and income statement of year `i` in its form, or every error found in it
+/// (R54: both statements of a reclassified year are checked, so the errors of both are
+/// reported).
+fn year(
+    input: &ReorganiseInput,
+    i: usize,
+    name: &str,
+    form: Option<Form>,
+    stated: Stated,
+    ex: &mut Explain,
+    later: &mut Vec<String>,
+) -> std::result::Result<(YearBody, income_statement::IncomeStatementBody), Vec<crate::FairmarkError>>
+{
+    match form {
+        Some(Form::Reclassified) => match (
+            reclassified::reclassified(input, i, name, ex),
+            income_statement::reclassified(input, i, name, ex),
+        ) {
+            (Ok(bs), Ok(is)) => Ok((bs, is)),
+            (bs, is) => Err(bs.err().into_iter().chain(is.err()).collect()),
+        },
+        _ => {
+            zero_treatment_conventions(input, i, name, ex);
+            taken_as_zero_conventions(input, i, name, ex);
+            let mut notes = Notes(later);
+            balance_sheet::statutory(input, i, name, ex, &mut notes)
+                .and_then(|bs| {
+                    income_statement::statutory(input, i, name, stated, ex, &mut notes)
+                        .map(|is| (bs, is))
+                })
+                .map_err(|e| vec![e])
+        }
+    }
+}
+
+/// Every year, computed in chronological order (SPEC-0014 R20, R21).
+fn years(
+    input: &ReorganiseInput,
+    stated: Stated,
+    shorthand: &Shorthand,
+) -> Result<(ReorganiseOutput, Explain)> {
+    let order = validate::chronological(input);
+    let mut ex = Explain::new(FORMULA);
+    request_conventions(input, &order, &mut ex);
 
     let mut later = Vec::new();
     // R54: the errors of every year, reported together.
@@ -1022,37 +1062,10 @@ fn years(
         }
         // R54: an error of a year stops that year only; every year is computed, and every
         // error found is reported in one call, in the canonical order (ADR 0014 G5).
-        let computed = match form {
-            Some(Form::Reclassified) => {
-                // Both statements of the year are checked, so the errors of both are reported.
-                match (
-                    reclassified::reclassified(input, i, &name, &mut ex),
-                    income_statement::reclassified(input, i, &name, &mut ex),
-                ) {
-                    (Ok(bs), Ok(is)) => Ok((bs, is)),
-                    (bs, is) => {
-                        bs.err()
-                            .into_iter()
-                            .chain(is.err())
-                            .for_each(|e| found.push(e));
-                        continue;
-                    }
-                }
-            }
-            _ => {
-                zero_treatment_conventions(input, i, &name, &mut ex);
-                taken_as_zero_conventions(input, i, &name, &mut ex);
-                let mut notes = Notes(&mut later);
-                balance_sheet::statutory(input, i, &name, &mut ex, &mut notes).and_then(|bs| {
-                    income_statement::statutory(input, i, &name, stated, &mut ex, &mut notes)
-                        .map(|is| (bs, is))
-                })
-            }
-        };
-        let (mut body, income) = match computed {
+        let (mut body, income) = match year(input, i, &name, form, stated, &mut ex, &mut later) {
             Ok(year) => year,
-            Err(e) => {
-                found.push(e);
+            Err(errors) => {
+                errors.into_iter().for_each(|e| found.push(e));
                 continue;
             }
         };
@@ -1201,7 +1214,7 @@ impl Method for Reorganise {
         the balance sheet amounts between consecutive years; best effort: each output is computed when its inputs are given, otherwise null and listed in \
         `diagnostics.not_computed` with the missing input pointers; totals are checked exactly \
         (FM-E026), every relation listed in `diagnostics.checks`.";
-    const VERSION: &'static str = "4";
+    const VERSION: &'static str = "5";
 
     type Input = ReorganiseInput;
     type Output = ReorganiseOutput;

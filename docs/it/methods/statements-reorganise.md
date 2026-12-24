@@ -1,6 +1,6 @@
 ---
 source: methods/statements-reorganise.md
-source_hash: 1dbef3966d91
+source_hash: 50c90676589b
 ---
 # Bilancio riclassificato (`statements.reorganise`)
 
@@ -22,16 +22,18 @@ utile netto), con la riconciliazione dei suoi due subtotali allineati a IFRS 18
 con A − B. Tra esercizi consecutivi restituisce le variazioni esatte degli importi dello stato
 patrimoniale (`changes`, si veda [Variazioni tra esercizi](#variazioni-tra-esercizi)).
 
-Versione del metodo: 4. La versione 4 aggiunge `changes` al risultato, la relazione di ogni
-coppia di esercizi a `diagnostics.checks` e le convenzioni e i passi delle variazioni, e cambia
-alcuni importi di un esercizio: è una modifica numerica rispetto alla versione 3. Un importo
-fornito pari a zero senza la sua ripartizione, e una parte non fornita all'interno di un
-aggregato fornito pari a zero, danno ora parti pari a zero (emendamenti J e K); un prospetto non
-fornito lascia `null` ogni output di quel prospetto; la C17-bis ricavata dagli utili e dalle
-perdite su cambi entra nel financing result; le quote oltre l'esercizio fornite senza il loro
-totale sono lette; e ogni incongruenza di ogni esercizio è segnalata in una sola chiamata
-(emendamento L). Vedi la
-[migrazione](../reference/migration.md#statementsreorganise-versione-4). La versione 3 chiede una data per ogni esercizio quando ce n'è più di
+Versione del metodo: 5. La versione 4, mai rilasciata, aggiunge `changes` al risultato, la
+relazione di ogni coppia di esercizi a `diagnostics.checks` e le convenzioni e i passi delle
+variazioni, e dà parti pari a zero a un importo fornito pari a zero senza la sua ripartizione e a
+una parte non fornita all'interno di un aggregato fornito pari a zero (emendamenti J e K). La
+versione 5 la sostituisce prima di ogni rilascio, quindi la 0.1.0 passa dalla versione 3 alla
+versione 5: un prospetto non fornito lascia `null` ogni output di quel prospetto; la C17-bis
+ricavata dagli utili e dalle perdite su cambi entra nel financing result; le quote oltre
+l'esercizio fornite senza il loro totale sono lette; e ogni incongruenza tra totali e parti di
+ogni esercizio è segnalata in una sola chiamata (emendamento L). Entrambe sono modifiche
+numeriche rispetto alla versione 3. Vedi la
+[migrazione](../reference/migration.md#statementsreorganise-versione-4) della versione 4 e quella
+della [versione 5](../reference/migration.md#statementsreorganise-versione-5). La versione 3 chiede una data per ogni esercizio quando ce n'è più di
 uno, accetta gli esercizi in qualsiasi ordine e li restituisce in ordine cronologico; le
 rettifiche sono una voce per rettifica ed esercizio, identificata dalla data dell'esercizio; un
 totale può essere scritto come un solo numero; il campo facoltativo `amounts_unit` indica l'unità
@@ -1065,8 +1067,11 @@ esercizio (decisione L1 del 2026-12-23).
 Ogni relazione è verificata in modo esatto quando entrambi i lati sono forniti, e `FM-E026`
 riporta i due importi, la differenza, i pointer e la correzione quando differiscono. Ogni
 relazione di ogni esercizio è verificata prima che la chiamata restituisca un errore, così una
-chiamata segnala ogni incongruenza, ciascuna come voce di `error.errors` nell'ordine canonico
-(decisione L5 del 2026-12-23): due esercizi con un totale errato danno due voci. Una rettifica
+chiamata segnala ogni incongruenza tra totali e parti, ciascuna come voce di `error.errors`
+nell'ordine canonico (decisione L5 del 2026-12-23): due esercizi con un totale errato danno due
+voci. Un input non valido (`FM-E001`) in un qualsiasi esercizio è trovato dalla validazione
+dell'intera chiamata, prima che una relazione sia verificata, quindi interrompe gli `FM-E026` di
+ogni esercizio (ADR 0014 G5). Una rettifica
 superiore alla sua fonte interrompe solo il proprio esercizio. Un lato è
 costruito solo con voci fornite dall'utente: la voce A o una parte "di cui" considerate pari a
 zero non entrano mai in una verifica, e il messaggio e i `pointers` di una relazione verificata
@@ -1124,7 +1129,7 @@ riserve (A.VI), in modo che i totali quadrino esattamente.
 
 | Codice | Quando |
 | --- | --- |
-| `FM-E001` | Entrambe le forme in una voce; un'etichetta `label` di esercizio vuota (`blank`) o uguale a quella di un altro esercizio (`duplicate`); `treatment_overrides` per un esercizio senza nessuna delle due forme (`requires`); un esercizio senza data quando ce n'è più di uno (`missing`); due esercizi con la stessa data (`conflict`); esercizi consecutivi, in ordine di data, non distanti un esercizio; una voce di rettifica la cui `date` non corrisponde a nessun esercizio (`enum`), senza `date` quando gli esercizi sono datati (`missing`), con una `date` quando l'unico esercizio non ne ha (`conflict`), o che ripete `kind`, `label` e `date` di un'altra (`duplicate`); un importo negativo dove lo schema non lo prevede (compresi un importo di un leasing e ogni importo del blocco degli importi correnti e non correnti); un override di un altro aggregato; `beyond_one_year` su una parte `quasi_equity` di una ripartizione; un'etichetta, un motivo o un `related_non_operating_asset` vuoti; una rettifica su un esercizio riclassificato; una rettifica `non_recurring` di D18 o D19; una rettifica `investing` di un aggregato diverso da A5 o B14; un `interest_cost` su un fondo debt-like diverso dal TFR; una rettifica `intercompany_financing` senza `counterparty` o `maturity` (`missing`); un importo negativo di una rettifica `non_recurring` di un aggregato diverso da C17-bis; una vista di `net_financial_position_views` sconosciuta (`enum`) o ripetuta (`duplicate`); una voce di `esma_placements` senza la vista ESMA (`requires`), i ratei per interessi collocati in K, o debiti verso soci per finanziamenti o finanziamenti infragruppo collocati `excluded` (`enum`), o imposte rateizzate entro l'esercizio successivo collocate in K (`conflict`); un elemento `null` di una lista; un campo o un valore sconosciuti |
+| `FM-E001` | Entrambe le forme in una voce; un'etichetta `label` di esercizio vuota (`blank`) o che nomina un esercizio già nominato (`duplicate`: la stessa etichetta una volta tolti gli spazi attorno, o la data che nomina un altro esercizio); `treatment_overrides` per un esercizio senza nessuna delle due forme (`requires`); un esercizio senza data quando ce n'è più di uno (`missing`); due esercizi con la stessa data (`conflict`); esercizi consecutivi, in ordine di data, non distanti un esercizio; una voce di rettifica la cui `date` non corrisponde a nessun esercizio (`enum`), senza `date` quando gli esercizi sono datati (`missing`), con una `date` quando l'unico esercizio non ne ha (`conflict`), o che ripete `kind`, `label` e `date` di un'altra (`duplicate`); un importo negativo dove lo schema non lo prevede (compresi un importo di un leasing e ogni importo del blocco degli importi correnti e non correnti); un override di un altro aggregato; `beyond_one_year` su una parte `quasi_equity` di una ripartizione; un'etichetta, un motivo o un `related_non_operating_asset` vuoti; una rettifica su un esercizio riclassificato; una rettifica `non_recurring` di D18 o D19; una rettifica `investing` di un aggregato diverso da A5 o B14; un `interest_cost` su un fondo debt-like diverso dal TFR; una rettifica `intercompany_financing` senza `counterparty` o `maturity` (`missing`); un importo negativo di una rettifica `non_recurring` di un aggregato diverso da C17-bis; una vista di `net_financial_position_views` sconosciuta (`enum`) o ripetuta (`duplicate`); una voce di `esma_placements` senza la vista ESMA (`requires`), i ratei per interessi collocati in K, o debiti verso soci per finanziamenti o finanziamenti infragruppo collocati `excluded` (`enum`), o imposte rateizzate entro l'esercizio successivo collocate in K (`conflict`); un elemento `null` di una lista; un campo o un valore sconosciuti |
 | `FM-E008` | Overflow aritmetico (input molto al di fuori di un intervallo realistico) |
 | `FM-E009` | Una data inesistente o fuori dall'intervallo 1900-2199 |
 | `FM-E012` | Difetto: total funds invested diverso dalle fonti di un esercizio civilistico con tutte le voci fornite; una riconciliazione con A − B, o della vista ESMA, che non quadra; il risultato riclassificato diverso da quello civilistico per una causa diversa dai leasing; la variazione di total funds invested diversa da quella di total sources in una coppia; un importo di un esercizio usato da una variazione `null` senza la sua voce in `diagnostics.not_computed` |
@@ -1276,8 +1281,11 @@ né rifiutata.
   esercizi ciascuno con un totale che differisce (due `FM-E026` in un solo rapporto), e di
   un'etichetta di esercizio vuota o ripetuta e di un'eccezione per un esercizio senza forma,
   ciascuno ricavato a mano nel proprio file; test Rust delle voci considerate pari a zero
-  indicate nelle convenzioni, di ogni incongruenza segnalata in una sola chiamata e di una
-  rettifica la cui fonte manca. Il motore e `scripts/reference_statements.py` sono stati
+  indicate nelle convenzioni, di ogni incongruenza tra totali e parti segnalata in una sola
+  chiamata e di una rettifica la cui fonte manca; un golden case di due etichette che nominano lo
+  stesso esercizio una volta tolti gli spazi, ricavato a mano; e un test che confronta il motore
+  con il riferimento dell'audit di promozione (`scripts/audit/statements_reference.py`) sulle 600
+  chiamate con seme fisso di `scripts/audit/statements_requests.py`. Il motore e `scripts/reference_statements.py` sono stati
   modificati dallo stesso autore, quindi la verifica indipendente è il riferimento dell'audit di
   promozione.
 

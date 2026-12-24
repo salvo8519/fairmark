@@ -385,85 +385,7 @@ pub(crate) fn statutory(
     }
     let of = |line: Line| f.components.iter().filter(move |c| c.esma == line);
     let named = |c: &Component, what: &str| format!("{}{what} `{}`", c.label, c.source);
-    let entry_not_zero = |kind: AdjustmentKind| {
-        input
-            .adjustments_of(i)
-            .any(|(_, a)| a.kind() == kind && a.amount().is_some_and(|v| !v.is_zero()))
-    };
-    // R30: each item placed as declared. Without a placement, an item not zero leaves the lines
-    // it could enter waiting for the choice (R8), and an amount still missing waits in each of
-    // them; with a placement, a missing amount waits only in the line it goes to (finding S1).
-    let mut placed: BTreeMap<Field, Terms> = BTreeMap::new();
-    // What enters G, I + J and K, whole, for M without a maturity split.
-    let mut whole_terms: Terms = Vec::new();
-    let mut recon: Vec<(String, String, Partial)> = Vec::new();
-    for item in Item::ALL {
-        let pieces = pieces(item, f)?;
-        let Some(place) = item.placement(input) else {
-            let needs = match item {
-                Item::ShareholderLoans | Item::DerivativeLiabilities => pieces
-                    .iter()
-                    .any(|p| p.amount.value().is_some_and(|v| !v.is_zero())),
-                _ => item.kind().is_some_and(entry_not_zero),
-            };
-            let waiting: Vec<(String, Partial)> = if needs {
-                permits.insert(item.pointer(), item.permitted(input));
-                let what = format!("{}, ESMA placement not given", item.name());
-                vec![(what, Partial::lacking(item.pointer()))]
-            } else {
-                pieces
-                    .iter()
-                    .filter(|p| !p.amount.is_known())
-                    .map(|p| (p.named(""), p.amount.clone()))
-                    .collect()
-            };
-            for (what, amount) in waiting {
-                for field in item.reach() {
-                    placed
-                        .entry(*field)
-                        .or_default()
-                        .push((Plus, what.clone(), amount.clone()));
-                }
-                whole_terms.push((Plus, what, amount));
-            }
-            continue;
-        };
-        for p in &pieces {
-            let mut put = |field: Field, what: &str, amount: &Partial| {
-                // A part that is zero by its maturity is not a term of the line.
-                if amount.value().is_none_or(|v| !v.is_zero()) {
-                    placed
-                        .entry(field)
-                        .or_default()
-                        .push((Plus, p.named(what), amount.clone()));
-                }
-            };
-            let esma_in = match place {
-                EsmaPlacement::FinancialDebt => {
-                    put(Field::G, ", current part", &p.current);
-                    put(Field::IJ, ", non-current part", &p.non_current);
-                    p.amount.clone()
-                }
-                EsmaPlacement::NonCurrentTradeAndOtherPayables => {
-                    // K holds non-current amounts only (paragraph 183, audit O1): the current
-                    // part stays outside the table, a reconciling line.
-                    put(Field::K, ", non-current part", &p.non_current);
-                    p.non_current.clone()
-                }
-                EsmaPlacement::Excluded => Partial::ZERO,
-            };
-            whole_terms.push((Plus, p.named(""), esma_in.clone()));
-            recon.push((
-                format!(
-                    "{}: ESMA placement `{}` declared by the analyst",
-                    p.label,
-                    place.id()
-                ),
-                p.source.clone(),
-                Partial::sum(&[(Plus, &esma_in), (Minus, &p.in_functional)])?,
-            ));
-        }
-    }
+    let (mut placed, whole_terms, recon) = placements(input, i, f, permits)?;
     let mut placed_in = |field: Field| placed.remove(&field).unwrap_or_default();
 
     let step = |ex: &mut Explain, field: Field, terms: &[(Sign, String, Partial)]| {
@@ -494,16 +416,14 @@ pub(crate) fn statutory(
     let a = step(ex, Field::A, &terms)?;
     let b = Partial::ZERO;
     // R52: a year without a balance sheet has no line B to state, though D reads it as zero.
-    let b_line = if f.balance_sheet.1 {
+    if f.balance_sheet.1 {
         ex.step(
             format!("ESMA line B, cash_equivalents ({year})"),
             "zero: the statutory layout presents cash equivalents within C.IV and C.III",
             rust_decimal::Decimal::ZERO,
         );
-        b.clone()
-    } else {
-        Partial::lacking(f.balance_sheet.0.clone())
-    };
+    }
+    let b_line = super::partial::of_statement(f.balance_sheet.1, &f.balance_sheet.0, &b);
     let terms: Terms = of(Line::OtherCurrentFinancialAssets)
         .map(|c| Ok((Plus, named(c, ""), c.amount.negated()?)))
         .collect::<Result<_>>()?;
@@ -601,6 +521,104 @@ pub(crate) fn statutory(
         lines,
         reconciliation,
     }))
+}
+
+/// What each line receives from the declared items (R30), what enters G, I + J and K whole
+/// for M without a maturity split, and the reconciling lines of the placements.
+type Placements = (
+    BTreeMap<Field, Terms>,
+    Terms,
+    Vec<(String, String, Partial)>,
+);
+
+/// R30: each declared item of year `i` placed as the analyst declared, or held back in every
+/// line it could enter while its placement is missing (R8, registered in `permits`).
+fn placements(
+    input: &ReorganiseInput,
+    i: usize,
+    f: &Statutory,
+    permits: &mut BTreeMap<String, Vec<&'static str>>,
+) -> Result<Placements> {
+    let entry_not_zero = |kind: AdjustmentKind| {
+        input
+            .adjustments_of(i)
+            .any(|(_, a)| a.kind() == kind && a.amount().is_some_and(|v| !v.is_zero()))
+    };
+    // R30: each item placed as declared. Without a placement, an item not zero leaves the lines
+    // it could enter waiting for the choice (R8), and an amount still missing waits in each of
+    // them; with a placement, a missing amount waits only in the line it goes to (finding S1).
+    let mut placed: BTreeMap<Field, Terms> = BTreeMap::new();
+    // What enters G, I + J and K, whole, for M without a maturity split.
+    let mut whole_terms: Terms = Vec::new();
+    let mut recon: Vec<(String, String, Partial)> = Vec::new();
+    for item in Item::ALL {
+        let pieces = pieces(item, f)?;
+        let Some(place) = item.placement(input) else {
+            let needs = match item {
+                Item::ShareholderLoans | Item::DerivativeLiabilities => pieces
+                    .iter()
+                    .any(|p| p.amount.value().is_some_and(|v| !v.is_zero())),
+                _ => item.kind().is_some_and(entry_not_zero),
+            };
+            let waiting: Vec<(String, Partial)> = if needs {
+                permits.insert(item.pointer(), item.permitted(input));
+                let what = format!("{}, ESMA placement not given", item.name());
+                vec![(what, Partial::lacking(item.pointer()))]
+            } else {
+                pieces
+                    .iter()
+                    .filter(|p| !p.amount.is_known())
+                    .map(|p| (p.named(""), p.amount.clone()))
+                    .collect()
+            };
+            for (what, amount) in waiting {
+                for field in item.reach() {
+                    placed
+                        .entry(*field)
+                        .or_default()
+                        .push((Plus, what.clone(), amount.clone()));
+                }
+                whole_terms.push((Plus, what, amount));
+            }
+            continue;
+        };
+        for p in &pieces {
+            let mut put = |field: Field, what: &str, amount: &Partial| {
+                // A part that is zero by its maturity is not a term of the line.
+                if amount.value().is_none_or(|v| !v.is_zero()) {
+                    placed
+                        .entry(field)
+                        .or_default()
+                        .push((Plus, p.named(what), amount.clone()));
+                }
+            };
+            let esma_in = match place {
+                EsmaPlacement::FinancialDebt => {
+                    put(Field::G, ", current part", &p.current);
+                    put(Field::IJ, ", non-current part", &p.non_current);
+                    p.amount.clone()
+                }
+                EsmaPlacement::NonCurrentTradeAndOtherPayables => {
+                    // K holds non-current amounts only (paragraph 183, audit O1): the current
+                    // part stays outside the table, a reconciling line.
+                    put(Field::K, ", non-current part", &p.non_current);
+                    p.non_current.clone()
+                }
+                EsmaPlacement::Excluded => Partial::ZERO,
+            };
+            whole_terms.push((Plus, p.named(""), esma_in.clone()));
+            recon.push((
+                format!(
+                    "{}: ESMA placement `{}` declared by the analyst",
+                    p.label,
+                    place.id()
+                ),
+                p.source.clone(),
+                Partial::sum(&[(Plus, &esma_in), (Minus, &p.in_functional)])?,
+            ));
+        }
+    }
+    Ok((placed, whole_terms, recon))
 }
 
 /// The amounts of a declared item in a statutory year (R30). Shareholder loans are read whole,

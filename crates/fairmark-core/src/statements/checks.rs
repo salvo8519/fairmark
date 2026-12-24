@@ -467,16 +467,18 @@ fn balance(c: &mut Checks, bs: &StatutoryBalanceSheet, t: Totals, p: At) -> Resu
     // and liabilities E as separate lines: as given, or zero when their part is presented
     // within C.II or D, which the user gave (M2): that part is inside C or D already.
     let a = item("subscribed_capital_unpaid", bs.subscribed_capital_unpaid);
-    let within = |separate: Option<Decimal>, key: &str, within: Option<Decimal>, at: &str| match (
-        separate, within,
-    ) {
+    // M-1 of the audit of #545: a separate line is taken as zero only when its node is not
+    // given (R51); a node given without its total is the line with its total missing, so the
+    // relations that read it are not checked, as the outputs that read it are not computed.
+    let within = |separate: Option<Option<Decimal>>,
+                  key: &str,
+                  within: Option<Decimal>,
+                  at: &str| match (separate, within) {
         (None, Some(_)) => Read::item(p(at), Some(Decimal::ZERO)),
-        _ => item(key, separate),
+        (separate, _) => item(key, separate.flatten()),
     };
     let d = within(
-        bs.prepayments_and_accrued_income
-            .as_ref()
-            .and_then(|n| n.total),
+        bs.prepayments_and_accrued_income.as_ref().map(|n| n.total),
         "prepayments_and_accrued_income/total",
         bs.receivables
             .as_ref()
@@ -484,9 +486,7 @@ fn balance(c: &mut Checks, bs: &StatutoryBalanceSheet, t: Totals, p: At) -> Resu
         "receivables/prepayments_and_accrued_income",
     );
     let e = within(
-        bs.accruals_and_deferred_income
-            .as_ref()
-            .and_then(|n| n.total),
+        bs.accruals_and_deferred_income.as_ref().map(|n| n.total),
         "accruals_and_deferred_income/total",
         bs.payables
             .as_ref()

@@ -129,6 +129,33 @@ impl Partial {
     }
 }
 
+/// R52 (decision L2): an output of a statement that the year does not give is not computed, with
+/// the pointer of the statement, where it would be zero or an empty list for want of items; an
+/// output already not computed keeps its own pointers. The one rule of the balance sheet, the
+/// income statement and the ESMA view.
+pub(crate) fn of_statement(given: bool, statement: &str, amount: &Partial) -> Partial {
+    if !given && amount.is_known() {
+        Partial::lacking(statement)
+    } else {
+        amount.clone()
+    }
+}
+
+/// R56 (finding L-2 of the audit of #545): why an adjustment is not applied to a year, in its
+/// convention: its source not given, or its source not computed for want of the inputs of the
+/// first way to compute it.
+pub(crate) fn source_not_available(source: &str, read: &Partial) -> String {
+    let first = read.missing().into_iter().next().unwrap_or_default();
+    if first.is_empty() || (first.len() == 1 && first.contains(source)) {
+        return format!("its source `{source}` is not given");
+    }
+    let named: Vec<String> = first.iter().map(|p| format!("`{p}`")).collect();
+    format!(
+        "its source `{source}` is not computed: {} not given",
+        named.join(", ")
+    )
+}
+
 /// `ways` without repetitions and without a way that needs more than another (a superset of
 /// it), in the order given.
 fn minimal(ways: impl IntoIterator<Item = BTreeSet<String>>) -> Vec<BTreeSet<String>> {

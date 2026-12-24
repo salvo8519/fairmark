@@ -16,14 +16,16 @@ tax, income taxes and net income), with the reconciliation of its two IFRS 18 al
 with A − B. Between consecutive years it returns the exact changes of the balance sheet amounts
 (`changes`, see [Changes between years](#changes-between-years)).
 
-Method version: 4. Version 4 adds `changes` to the result, the relation of each pair of years
-to `diagnostics.checks` and the conventions and steps of the changes, and changes some amounts
-of a year: it is a numerical change against version 3. A zero amount without its split, and a
-part not given within an aggregate given as zero, now give zero parts (amendments J and K); a
-statement not given leaves every output of that statement null; C17-bis derived from the
-exchange gains and losses enters the financing result; parts beyond one year given without
-their total are read; and every inconsistency of every year is reported in one call
-(amendment L). See the [migration](../reference/migration.md#statementsreorganise-version-4). Version 3 asks for a date on every year when there is more than one, takes
+Method version: 5. Version 4, never released, adds `changes` to the result, the relation of
+each pair of years to `diagnostics.checks` and the conventions and steps of the changes, and
+gives zero parts to a zero amount without its split and to a part not given within an aggregate
+given as zero (amendments J and K). Version 5 replaces it before any release, so 0.1.0 goes
+from version 3 to version 5: a statement not given leaves every output of that statement null;
+C17-bis derived from the exchange gains and losses enters the financing result; parts beyond
+one year given without their total are read; and every inconsistency between totals and parts
+of every year is reported in one call (amendment L). Both are numerical changes against
+version 3. See the [migration](../reference/migration.md#statementsreorganise-version-4) of
+version 4 and that of [version 5](../reference/migration.md#statementsreorganise-version-5). Version 3 asks for a date on every year when there is more than one, takes
 the years in any order and returns them in chronological order; adjustments are one entry per
 adjustment and year, keyed by the year's date; a total may be written as one number; the
 optional `amounts_unit` states the unit of the amounts; and a reclassified year may give its
@@ -1012,9 +1014,11 @@ they are not given ([Best effort](#best-effort)): each is stated in a convention
 
 Each relation is checked exactly when both sides are given, and `FM-E026` gives both amounts,
 the difference, the pointers and the fix when they differ. Every relation of every year is
-checked before the call returns an error, so one call reports every inconsistency, each as an
-entry of `error.errors` in the canonical order (decision L5 of 2026-12-23): two years with a
-wrong total give two entries. An adjustment larger than its source stops its own year only. A side is built only from items the
+checked before the call returns an error, so one call reports every inconsistency between
+totals and parts, each as an entry of `error.errors` in the canonical order (decision L5 of
+2026-12-23): two years with a wrong total give two entries. An invalid input (`FM-E001`) in any
+year is found by the validation of the whole call, before any relation is checked, so it stops
+the `FM-E026` of every year (ADR 0014 G5). An adjustment larger than its source stops its own year only. A side is built only from items the
 user gave: item A or an "of which" part taken as zero never enters a check, and the message and
 the `pointers` of a checked relation name only items given. A part presented within C.II or D
 counts as given: its separate line is then zero, because the part is inside C or D.
@@ -1066,7 +1070,7 @@ that the totals reconcile exactly.
 
 | Code | When |
 | --- | --- |
-| `FM-E001` | Both forms in one entry; a year `label` that is blank (`blank`) or repeats the label of another year (`duplicate`); `treatment_overrides` for a year with neither form (`requires`); a year without a date when there is more than one (`missing`); two years with the same date (`conflict`); consecutive years, in date order, not one year apart; an adjustment entry whose `date` matches no year (`enum`), without a `date` when the years are dated (`missing`), with a `date` when the single year has none (`conflict`), or repeating the `kind`, `label` and `date` of another (`duplicate`); a negative amount where the layout has none (a lease amount and every amount of the current and non-current block included); an override of another aggregate; `beyond_one_year` on a `quasi_equity` part of a split; a blank label, reason or `related_non_operating_asset`; an adjustment on a reclassified entry; a `non_recurring` adjustment of D18 or D19; an `investing` adjustment of an aggregate other than A5 or B14; an `interest_cost` on a debt-like provision other than the employee severance indemnity; an `intercompany_financing` without `counterparty` or `maturity` (`missing`); a negative amount of a `non_recurring` adjustment of an aggregate other than C17-bis; a view of `net_financial_position_views` that is unknown (`enum`) or repeated (`duplicate`); an `esma_placements` entry without the ESMA view (`requires`), accrued interest placed in K, or shareholder loans or intercompany financing placed `excluded` (`enum`), or tax instalments due within one year placed in K (`conflict`); a `null` element of a list; an unknown field or value |
+| `FM-E001` | Both forms in one entry; a year `label` that is blank (`blank`) or names a year already named (`duplicate`: the same label once the spaces around it are removed, or the date that names another year); `treatment_overrides` for a year with neither form (`requires`); a year without a date when there is more than one (`missing`); two years with the same date (`conflict`); consecutive years, in date order, not one year apart; an adjustment entry whose `date` matches no year (`enum`), without a `date` when the years are dated (`missing`), with a `date` when the single year has none (`conflict`), or repeating the `kind`, `label` and `date` of another (`duplicate`); a negative amount where the layout has none (a lease amount and every amount of the current and non-current block included); an override of another aggregate; `beyond_one_year` on a `quasi_equity` part of a split; a blank label, reason or `related_non_operating_asset`; an adjustment on a reclassified entry; a `non_recurring` adjustment of D18 or D19; an `investing` adjustment of an aggregate other than A5 or B14; an `interest_cost` on a debt-like provision other than the employee severance indemnity; an `intercompany_financing` without `counterparty` or `maturity` (`missing`); a negative amount of a `non_recurring` adjustment of an aggregate other than C17-bis; a view of `net_financial_position_views` that is unknown (`enum`) or repeated (`duplicate`); an `esma_placements` entry without the ESMA view (`requires`), accrued interest placed in K, or shareholder loans or intercompany financing placed `excluded` (`enum`), or tax instalments due within one year placed in K (`conflict`); a `null` element of a list; an unknown field or value |
 | `FM-E008` | Arithmetic overflow (inputs far outside a realistic range) |
 | `FM-E009` | A date that does not exist or is outside 1900 to 2199 |
 | `FM-E012` | Defect: total funds invested differ from the sources of a statutory year with every item given; a reconciliation with A − B, or of the ESMA view, does not add up; the reorganised profit differs from the statutory one other than by the lease restatements; the change in total funds invested differs from the change in total sources of a pair; a year amount of a change is `null` without its entry in `diagnostics.not_computed` |
@@ -1205,8 +1209,11 @@ A change between years whose difference exceeds the decimal range is not compute
   860000, the value of the promotion audit's reference), of two years each with a total that
   differs (two `FM-E026` in one report), and of a blank or repeated year label and an override
   of a year without a form, each derived by hand in its file; Rust tests of the items taken as
-  zero stated in the conventions, of every inconsistency reported in one call and of an
-  adjustment whose source is missing. The engine and `scripts/reference_statements.py` were
+  zero stated in the conventions, of every inconsistency between totals and parts reported in
+  one call and of an adjustment whose source is missing; a golden case of two labels that name
+  the same year once their spaces are removed, derived by hand; and a test that compares the
+  engine with the promotion audit's reference (`scripts/audit/statements_reference.py`) on the
+  600 seeded calls of `scripts/audit/statements_requests.py`. The engine and `scripts/reference_statements.py` were
   changed by the same author, so the independent check is the promotion audit's reference.
 
 ## Sources

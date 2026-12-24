@@ -1,13 +1,16 @@
-//! Input of `statements.reorganise` version 4 (SPEC-0005 R1 to R5, R8 to R10, R17, R21, R22,
-//! R25 to R28, R35, R36, R43, R48, R51; SPEC-0014 R19 to SPEC-0014 R27).
+//! Input of `statements.reorganise` version 5 (SPEC-0005 R1 to R5, R8 to R10, R17, R21, R22,
+//! R25 to R28, R35, R36, R43, R48, R51, R55, R57, R58; SPEC-0014 R19 to R27).
 //!
 //! Both forms (`statutory`, `reclassified`), both statements, the treatments, the per-year
 //! overrides and every adjustment kind of Appendix C. Version 3 added the statements contract
 //! of SPEC-0014: dated years in any order (SPEC-0014 R19, SPEC-0014 R20), flat adjustments
 //! keyed by the year's date (SPEC-0014 R22), a node total written as one decimal (SPEC-0014
 //! R24), the unit of the amounts (SPEC-0014 R25) and the current and non-current block of a
-//! reclassified year (SPEC-0014 R26). Version 4 adds no field: it reads a zero amount without
-//! its split, or a part not given within an aggregate given as zero, as zero (R43, R48).
+//! reclassified year (SPEC-0014 R26). Version 4, never released, adds no field: it reads a zero
+//! amount without its split, and a part not given within an aggregate given as zero, as zero
+//! (R43, R48). Version 5 adds no field either: it declares no default for the items taken as
+//! zero (R51), reads a part beyond one year given without its total (R55) and refuses a year
+//! name given twice and the overrides of a year without a form (R57, R58).
 //!
 //! Every amount is in the unit of the statements stated by `amounts_unit`, one unit per call,
 //! never scaled, and entered as presented in the statutory layouts (R3): zero or more unless the
@@ -28,7 +31,7 @@ use crate::tv::Line;
 
 use super::Destination;
 
-/// Input of `statements.reorganise` (version 4).
+/// Input of `statements.reorganise` (version 5).
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ReorganiseInput {
@@ -397,7 +400,7 @@ pub struct NetFixedAsset {
 /// zero when they are presented within another aggregate, each with the description of its own
 /// total (SPEC-0014 decision P18), and implements [`Maturing`] for it with [`maturing!`].
 macro_rules! with_maturity {
-    ($(#[$doc:meta])* $name:ident, $(#[$total:meta])*) => {
+    ($(#[$doc:meta])* $name:ident, $(#[$total:meta])*; $(#[$beyond:meta])*) => {
         $(#[$doc])*
         #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
         #[serde(default, deny_unknown_fields)]
@@ -408,6 +411,7 @@ macro_rules! with_maturity {
             /// Of which due beyond the next financial year (non-current), in currency units.
             /// Not needed when the total is zero: its parts within and beyond one year are
             /// then zero (R43).
+            $(#[$beyond])*
             #[schemars(extend("x-fairmark-unit" = "amount"))]
             pub beyond_one_year: Option<Decimal>,
         }
@@ -513,20 +517,29 @@ with_maturity!(
     /// An aggregate with its part due beyond the next financial year.
     WithMaturity,
     /// The aggregate, in currency units.
+    ;
 );
 with_maturity!(
     /// Assets D, prepayments and accrued income, with the part beyond one year.
     PrepaymentsAndAccruedIncome,
-    /// Assets D, in currency units. Not given while assets D are presented within receivables
-    /// C.II (`receivables/prepayments_and_accrued_income`, art. 2435-bis): taken as zero, no
-    /// separate line D, stated in the conventions (M2, R51); otherwise not given.
+    /// Assets D, in currency units. With the node `prepayments_and_accrued_income` not given
+    /// while assets D are presented within receivables C.II
+    /// (`receivables/prepayments_and_accrued_income`, art. 2435-bis): taken as zero, no separate
+    /// line D, stated in the conventions (M2, R51). With the node given, its total not given is
+    /// missing, never taken as zero (R51 item 1).
+    ;
+    /// Read without the total, for the non-current amounts (R55).
 );
 with_maturity!(
     /// Liabilities E, accruals and deferred income, with the part beyond one year.
     AccrualsAndDeferredIncome,
-    /// Liabilities E, in currency units. Not given while liabilities E are presented within
-    /// payables D (`payables/accruals_and_deferred_income`, art. 2435-bis): taken as zero, no
-    /// separate line E, stated in the conventions (M2, R51); otherwise not given.
+    /// Liabilities E, in currency units. With the node `accruals_and_deferred_income` not given
+    /// while liabilities E are presented within payables D
+    /// (`payables/accruals_and_deferred_income`, art. 2435-bis): taken as zero, no separate line
+    /// E, stated in the conventions (M2, R51). With the node given, its total not given is
+    /// missing, never taken as zero (R51 item 1).
+    ;
+    /// Read without the total, for the non-current amounts (R55).
 );
 
 /// Receivables (C.II) with their "of which" parts.
@@ -606,7 +619,8 @@ pub struct Provisions {
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub total: Option<Decimal>,
     /// Of which due beyond the next financial year, in currency units. Not given: all
-    /// non-current, reported; when the total is zero, both parts are zero, reported (R43).
+    /// non-current, reported; when the total is zero, both parts are zero, reported (R43). Read
+    /// without the total, for the non-current amounts (R55).
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub beyond_one_year: Option<Decimal>,
     /// Of which derivative liabilities (B.3), in currency units; needs the treatment
@@ -733,7 +747,8 @@ pub struct StatutoryBalanceSheet {
     pub provisions: Option<TotalOrParts<Provisions>>,
     /// Liabilities C, employee severance indemnity (TFR), with the part beyond one year, or its
     /// total as one decimal (SPEC-0014 R24). The part beyond one year not given: all non-current,
-    /// reported; with a total of zero, both parts zero, reported (R43).
+    /// reported; with a total of zero, both parts zero, reported (R43); given without the total,
+    /// read for the non-current amounts (R55).
     pub employee_severance_indemnity: Option<TotalOrParts<WithMaturity>>,
     /// Liabilities D, payables, with their "of which" parts, or their total as one decimal
     /// (SPEC-0014 R24).
@@ -1671,8 +1686,11 @@ impl AdjustmentKind {
 }
 
 /// Which amount of an adjustment an entry of `adjustments_applied` moves, when the adjustment
-/// moves more than one (R11, R59): the seven amounts of a `lease`, and the interest cost of a
-/// debt-like employee severance indemnity (P2).
+/// moves more than one (R11, R59): for a `lease`, the input fields `asset`, `liability`,
+/// `prepayment`, `payments`, `depreciation` and `interest` as given, and its equity effect,
+/// `asset` − `liability` − `prepayment` (`liability_current` is the current part of
+/// `liability`, not a line of its own); and the `interest_cost` of a debt-like employee
+/// severance indemnity (P2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AdjustmentLine {

@@ -1278,11 +1278,11 @@ fn adjustments(
                 )
             } else {
                 format!(
-                    "adjustment {k} '{}' not applied to {}: its source `{}` is missing; the \
-                     outputs it reaches are not computed",
+                    "adjustment {k} '{}' not applied to {}: {}; the outputs it reaches are not \
+                     computed",
                     adj.label(),
                     y.name,
-                    read[0]
+                    super::partial::source_not_available(&read[0], &rem)
                 )
             });
             rem
@@ -2160,11 +2160,7 @@ pub(crate) fn statutory(
         income_from_operating_investments: out.amount(
             b,
             "income_from_operating_investments",
-            &if y.given || !l.income_from_operating_investments.is_known() {
-                l.income_from_operating_investments.clone()
-            } else {
-                Partial::lacking(y.base.clone())
-            },
+            &super::partial::of_statement(y.given, &y.base, &l.income_from_operating_investments),
         ),
         operating_profit: out.amount(b, "operating_profit", &l.operating_profit),
         investing_result: out.amount(b, "investing_result", &l.investing_result),

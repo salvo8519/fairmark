@@ -26,8 +26,8 @@ computed of each pair (below `/value/changes`), the steps of the changes and the
 K7; they are removed before the digest, so that every other part of the result is compared with
 the base unchanged (AC32).
 
-Amendment L (issue #543, decisions of the maintainer of 2026-12-23 and 2026-12-24) changes
-results of existing inputs by design. The fixture is not rewritten: the closed list
+Amendment L (issue #543, decisions of the maintainer of 2026-12-23 and 2026-12-24, version 5)
+changes results of existing inputs by design. The fixture is not rewritten: the closed list
 `AMENDMENT_L` names each change by its requirement and its pointer pattern, and `to_base`
 writes each back as the base recorded it. Any other difference still fails, and a test checks
 that the list excludes nothing else.
@@ -42,7 +42,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from golden_yaml import load_case
@@ -96,6 +96,11 @@ AMENDMENT_L = (
         "R55",
         "/value/years/<j>/current_non_current/non_current_liabilities and its step: computed "
         "from a part beyond one year given without its total",
+    ),
+    (
+        "R56",
+        "explain.conventions of an adjustment not applied: its source not given, or not "
+        "computed with the inputs it lacks, where the base said the source is missing",
     ),
     ("R60 item 1", 'explain.conventions: requirements of SPEC-0014 written "SPEC-0014 Rnn"'),
     ("R60 item 2", "explain.conventions of R46 and R50: verb and possessive agree with the item"),
@@ -167,9 +172,359 @@ GRAMMAR = (
         " is not given and payables (D) are given as zero: its amount and its parts",
     ),
 )
+# R56: the reason of a convention of an adjustment not applied, and the text the base had.
+SOURCE_NOT_AVAILABLE = re.compile(
+    r"(: its source `[^`]+`) is (?:not given|not computed: `[^`]+`(?:, `[^`]+`)* not given)"
+    r"(; the outputs it reaches are not computed)$"
+)
 MISSING_REASON = "an input it needs is not given; a missing input is never taken as zero"
 FIX_TOTALS = re.compile(
     r"; give `[^`]+`(?: and `[^`]+`)?, whose relations of R7 locate the amount that differs$"
+)
+
+
+# R54: every call of the base that the engine now refuses with more than one `FM-E026`, with
+# the entries of its report, in order, and the one the base recorded (its position). A refusal
+# with several entries that is not in this map fails.
+R54_ENTRIES: dict[str, tuple[int, list[tuple[str, str | None]]]] = {
+    "reconcile-costs-of-production-total.yaml": (
+        0,
+        [
+            ("FM-E026", "/years/0/statutory/income_statement/costs_of_production"),
+            (
+                "FM-E026",
+                "/years/0/statutory/income_statement/difference_between_value_and_costs_of_production",
+            ),
+        ],
+    ),
+    "reconcile-current-assets-total.yaml": (
+        0,
+        [
+            ("FM-E026", "/years/0/statutory/balance_sheet/current_assets"),
+            ("FM-E026", "/years/0/statutory/balance_sheet/total_assets"),
+        ],
+    ),
+    "reconcile-depreciation-and-write-downs-total.yaml": (
+        1,
+        [
+            ("FM-E026", "/years/0/statutory/income_statement/costs_of_production"),
+            ("FM-E026", "/years/0/statutory/income_statement/depreciation_and_write_downs/total"),
+        ],
+    ),
+    "reconcile-difference-between-value-and-costs-of-production-total.yaml": (
+        0,
+        [
+            (
+                "FM-E026",
+                "/years/0/statutory/income_statement/difference_between_value_and_costs_of_production",
+            ),
+            ("FM-E026", "/years/0/statutory/income_statement/profit_before_tax"),
+        ],
+    ),
+    "reconcile-financial-income-and-charges-total.yaml": (
+        0,
+        [
+            ("FM-E026", "/years/0/statutory/income_statement/financial_income_and_charges"),
+            ("FM-E026", "/years/0/statutory/income_statement/profit_before_tax"),
+        ],
+    ),
+    "reconcile-fixed-assets-total.yaml": (
+        0,
+        [
+            ("FM-E026", "/years/0/statutory/balance_sheet/fixed_assets"),
+            ("FM-E026", "/years/0/statutory/balance_sheet/total_assets"),
+        ],
+    ),
+    "reconcile-profit-before-tax-total.yaml": (
+        0,
+        [
+            ("FM-E026", "/years/0/statutory/income_statement/profit_before_tax"),
+            ("FM-E026", "/years/0/statutory/income_statement/profit_or_loss_for_the_year"),
+        ],
+    ),
+    "reconcile-reclassified-ebitda-total.yaml": (
+        0,
+        [
+            ("FM-E026", "/years/0/reclassified/income_statement/ebitda"),
+            ("FM-E026", "/years/0/reclassified/income_statement/operating_profit"),
+        ],
+    ),
+    "reconcile-reclassified-operating-profit-total.yaml": (
+        0,
+        [
+            ("FM-E026", "/years/0/reclassified/income_statement/operating_profit"),
+            ("FM-E026", "/years/0/reclassified/income_statement/profit_before_financing_and_taxes"),
+        ],
+    ),
+    "reconcile-reclassified-profit-before-financing-and-taxes-total.yaml": (
+        0,
+        [
+            ("FM-E026", "/years/0/reclassified/income_statement/profit_before_financing_and_taxes"),
+            ("FM-E026", "/years/0/reclassified/income_statement/profit_before_tax"),
+        ],
+    ),
+    "reconcile-reclassified-profit-before-tax-total.yaml": (
+        1,
+        [
+            ("FM-E026", "/years/0/reclassified/income_statement/net_income"),
+            ("FM-E026", "/years/0/reclassified/income_statement/profit_before_tax"),
+        ],
+    ),
+    "reconcile-reclassified-value-added-total.yaml": (
+        1,
+        [
+            ("FM-E026", "/years/0/reclassified/income_statement/ebitda"),
+            ("FM-E026", "/years/0/reclassified/income_statement/value_added"),
+        ],
+    ),
+    "reconcile-total-assets-total-abridged.yaml": (
+        0,
+        [
+            ("FM-E026", "/years/0/statutory/balance_sheet/total_assets"),
+            ("FM-E026", "/years/0/statutory/balance_sheet/total_liabilities_and_equity"),
+        ],
+    ),
+    "reconcile-total-assets-total.yaml": (
+        0,
+        [
+            ("FM-E026", "/years/0/statutory/balance_sheet/total_assets"),
+            ("FM-E026", "/years/0/statutory/balance_sheet/total_assets"),
+        ],
+    ),
+    "reconcile-total-liabilities-and-equity-total-abridged.yaml": (
+        1,
+        [
+            ("FM-E026", "/years/0/statutory/balance_sheet/total_assets"),
+            ("FM-E026", "/years/0/statutory/balance_sheet/total_liabilities_and_equity"),
+        ],
+    ),
+    "reconcile-total-liabilities-and-equity-total.yaml": (
+        1,
+        [
+            ("FM-E026", "/years/0/statutory/balance_sheet/total_assets"),
+            ("FM-E026", "/years/0/statutory/balance_sheet/total_liabilities_and_equity"),
+        ],
+    ),
+    "reconcile-value-adjustments-of-financial-assets-total.yaml": (
+        1,
+        [
+            ("FM-E026", "/years/0/statutory/income_statement/profit_before_tax"),
+            (
+                "FM-E026",
+                "/years/0/statutory/income_statement/value_adjustments_of_financial_assets",
+            ),
+        ],
+    ),
+    "reconcile-value-adjustments-of-fixed-assets-total.yaml": (
+        1,
+        [
+            ("FM-E026", "/years/0/statutory/income_statement/depreciation_and_write_downs/total"),
+            (
+                "FM-E026",
+                "/years/0/statutory/income_statement/depreciation_and_write_downs/value_adjustments_of_fixed_assets",
+            ),
+        ],
+    ),
+    "reconcile-value-of-production-total.yaml": (
+        1,
+        [
+            (
+                "FM-E026",
+                "/years/0/statutory/income_statement/difference_between_value_and_costs_of_production",
+            ),
+            ("FM-E026", "/years/0/statutory/income_statement/value_of_production"),
+        ],
+    ),
+    "seed 4": (
+        0,
+        [
+            ("FM-E026", "/years/0/reclassified/income_statement/ebitda"),
+            ("FM-E026", "/years/0/reclassified/income_statement/operating_profit"),
+        ],
+    ),
+    "seed 7": (
+        0,
+        [
+            ("FM-E026", "/adjustments/2/amount"),
+            ("FM-E026", "/years/1/reclassified/income_statement/profit_before_tax"),
+        ],
+    ),
+    "seed 30": (
+        0,
+        [
+            ("FM-E026", "/years/0/reclassified/income_statement/operating_profit"),
+            ("FM-E026", "/years/1/treatment_overrides/shareholder_loans/split/0/beyond_one_year"),
+        ],
+    ),
+    "seed 55": (
+        0,
+        [
+            ("FM-E026", "/years/1/reclassified/income_statement/ebitda"),
+            ("FM-E026", "/years/1/reclassified/income_statement/operating_profit"),
+        ],
+    ),
+    "seed 61": (
+        0,
+        [
+            ("FM-E026", "/years/0/treatment_overrides/shareholder_loans/split/0/beyond_one_year"),
+            ("FM-E026", "/years/2/reclassified/income_statement/operating_profit"),
+        ],
+    ),
+    "seed 78": (
+        0,
+        [
+            ("FM-E026", "/adjustments/0/amount"),
+            ("FM-E026", "/years/1/reclassified/income_statement/operating_profit"),
+        ],
+    ),
+    "seed 111": (
+        0,
+        [
+            ("FM-E026", "/years/0/statutory/balance_sheet/total_liabilities_and_equity"),
+            ("FM-E026", "/years/1/treatment_overrides/shareholder_loans/split/0/beyond_one_year"),
+        ],
+    ),
+    "seed 114": (
+        0,
+        [
+            ("FM-E026", "/years/0/reclassified/income_statement/profit_before_tax"),
+            ("FM-E026", "/years/1/reclassified/income_statement/operating_profit"),
+        ],
+    ),
+    "seed 119": (
+        1,
+        [
+            ("FM-E026", None),
+            ("FM-E026", "/years/0/reclassified/income_statement/operating_profit"),
+            ("FM-E026", "/years/1/treatment_overrides/shareholder_loans/split/0/beyond_one_year"),
+        ],
+    ),
+    "seed 129": (
+        1,
+        [
+            ("FM-E026", "/adjustments/2/amount"),
+            ("FM-E026", "/adjustments/10/amount"),
+        ],
+    ),
+    "seed 141": (
+        1,
+        [
+            ("FM-E026", "/adjustments/5/amount"),
+            ("FM-E026", "/years/0/reclassified/income_statement/operating_profit"),
+        ],
+    ),
+    "seed 154": (
+        0,
+        [
+            ("FM-E026", "/adjustments/0/amount"),
+            ("FM-E026", "/adjustments/1/amount"),
+            ("FM-E026", "/adjustments/2/amount"),
+        ],
+    ),
+    "seed 158": (
+        0,
+        [
+            ("FM-E026", "/years/2/reclassified/income_statement/ebitda"),
+            ("FM-E026", "/years/2/reclassified/income_statement/operating_profit"),
+        ],
+    ),
+    "seed 177": (
+        0,
+        [
+            ("FM-E026", "/adjustments/7/amount"),
+            ("FM-E026", "/adjustments/8/amount"),
+        ],
+    ),
+    "seed 182": (
+        0,
+        [
+            ("FM-E026", "/adjustments/7/amount"),
+            ("FM-E026", "/adjustments/8/amount"),
+        ],
+    ),
+    "seed 188": (
+        0,
+        [
+            ("FM-E026", "/years/0/treatment_overrides/shareholder_loans/split/0/beyond_one_year"),
+            ("FM-E026", "/years/2/statutory/balance_sheet/total_liabilities_and_equity"),
+        ],
+    ),
+    "seed 203": (
+        0,
+        [
+            ("FM-E026", "/adjustments/9/amount"),
+            ("FM-E026", "/years/2/reclassified/income_statement/operating_profit"),
+        ],
+    ),
+    "seed 210": (
+        0,
+        [
+            ("FM-E026", "/adjustments/2/amount"),
+            ("FM-E026", "/adjustments/11/amount"),
+        ],
+    ),
+    "seed 241": (
+        0,
+        [
+            ("FM-E026", "/years/1/statutory/balance_sheet/total_liabilities_and_equity"),
+            ("FM-E026", "/years/2/reclassified/income_statement/operating_profit"),
+        ],
+    ),
+    "seed 242": (
+        0,
+        [
+            ("FM-E026", "/adjustments/0/amount"),
+            ("FM-E026", "/years/2/treatment_overrides/shareholder_loans/split/0/beyond_one_year"),
+        ],
+    ),
+    "seed 249": (
+        1,
+        [
+            ("FM-E026", "/adjustments/2/amount"),
+            ("FM-E026", "/years/0/statutory/balance_sheet/total_liabilities_and_equity"),
+        ],
+    ),
+    "seed 271": (
+        0,
+        [
+            ("FM-E026", "/years/1/statutory/balance_sheet/total_liabilities_and_equity"),
+            ("FM-E026", "/years/2/treatment_overrides/shareholder_loans/split/0/beyond_one_year"),
+        ],
+    ),
+    "seed 275": (
+        0,
+        [
+            ("FM-E026", "/years/0/treatment_overrides/shareholder_loans/split/0/beyond_one_year"),
+            ("FM-E026", "/years/2/treatment_overrides/shareholder_loans/split/0/beyond_one_year"),
+        ],
+    ),
+    "seed 311": (
+        0,
+        [
+            ("FM-E026", "/years/0/reclassified/income_statement/ebitda"),
+            ("FM-E026", "/years/0/reclassified/income_statement/operating_profit"),
+        ],
+    ),
+    "seed 316": (
+        0,
+        [
+            ("FM-E026", "/years/0/treatment_overrides/shareholder_loans/split/0/beyond_one_year"),
+            ("FM-E026", "/years/1/reclassified/income_statement/operating_profit"),
+        ],
+    ),
+    "seed 329": (
+        0,
+        [
+            ("FM-E026", "/years/1/statutory/balance_sheet/subscribed_capital_unpaid"),
+            ("FM-E026", "/years/2/reclassified/income_statement/operating_profit"),
+        ],
+    ),
+}
+# R60 item 1: the conventions whose requirements of SPEC-0014 are now written "SPEC-0014 Rnn".
+SPEC_0014_CONVENTIONS = ("years in chronological order: ", "amounts_unit ")
+SPEC_0014_YEAR_CONVENTION = re.compile(
+    r"^year .+?: (the amounts given in `.+` are the current and |inventories not given in `"
+    r"|the current and non-current block is not given \(`)"
 )
 
 
@@ -195,9 +550,9 @@ def at(node: Any, path: str) -> tuple[Any, str]:
     return node, last
 
 
-def to_base(got: dict[str, Any], sent: dict[str, Any]) -> list[dict[str, Any]]:
-    """The outcomes the base may have recorded for `got`: each change of `AMENDMENT_L` written
-    back, one candidate per `FM-E026` of a refusal (R54)."""
+def to_base(got: dict[str, Any], sent: dict[str, Any], case: str) -> list[dict[str, Any]]:
+    """The outcome the base recorded for `got`, the call `case`: each change of `AMENDMENT_L`
+    written back; none when a refusal with several entries is not that of `R54_ENTRIES`."""
     got = json.loads(json.dumps(got))
     if "error" in got:
         entries = got["errors"]
@@ -205,7 +560,13 @@ def to_base(got: dict[str, Any], sent: dict[str, Any]) -> list[dict[str, Any]]:
             if e["code"] == "FM-E026" and e["fix"]:
                 e["fix"] = FIX_TOTALS.sub("", e["fix"])  # R60 item 4
         if len(entries) > 1 and all(e["code"] == "FM-E026" for e in entries):
-            return [{"error": e, "errors": [e]} for e in entries]  # R54
+            # R54: the entries of the map, in order, and the one the base recorded.
+            if case not in R54_ENTRIES:
+                return []
+            position, listed = R54_ENTRIES[case]
+            if [(e["code"], e["pointer"]) for e in entries] != listed:
+                return []
+            return [{"error": entries[position], "errors": [entries[position]]}]
         got["error"] = entries[0]
         return [got]
     value = got["value"]
@@ -218,8 +579,12 @@ def to_base(got: dict[str, Any], sent: dict[str, Any]) -> list[dict[str, Any]]:
         j, path = (int(m[1]), m[2]) if m else (-1, "")
         given = value["years"][j]["input_pointer"] if m else ""
         statement = f"{given}/statutory/{path.split('/')[0]}"
+        # R52 applies only when the statement is really absent from the call.
+        year = sent["years"][int(given.rsplit("/", 1)[1])] if m else {}
+        absent = (year.get("statutory") or {}).get(path.split("/")[0]) is None
         if (
             m
+            and absent
             and e["missing_any_of"] == [[statement]]
             and (
                 path in BALANCE_SHEET_ZERO
@@ -279,7 +644,10 @@ def to_base(got: dict[str, Any], sent: dict[str, Any]) -> list[dict[str, Any]]:
             defaults.append({"pointer": pointer, "value": "0", "reason": reason})
             lines[pointer] = f'default: `{pointer}` not given, set to "0": {reason}'
             continue
-        c = c.replace("SPEC-0014 R", "R")
+        if c.startswith(SPEC_0014_CONVENTIONS) or SPEC_0014_YEAR_CONVENTION.match(c):
+            c = c.replace("SPEC-0014 R", "R")
+        if c.startswith("adjustment ") and " not applied to " in c:
+            c = SOURCE_NOT_AVAILABLE.sub(r"\1 is missing\2", c)
         if c.endswith(("(R43)", "(R48)")):
             for new, old in GRAMMAR:
                 c = c.replace(new, old)
@@ -383,16 +751,16 @@ def test_every_golden_case_of_main_is_recorded(recorded: dict[str, Any]) -> None
         assert (GOLDEN / name).is_file(), f"{name}: a golden case of main is gone"
 
 
-def matches_the_base(sent: dict[str, Any], expected: str) -> bool:
+def matches_the_base(sent: dict[str, Any], expected: str, case: str) -> bool:
     """The outcome of `sent` is the base, once each change of `AMENDMENT_L` is written back."""
-    return any(digest(base) == expected for base in to_base(outcome(sent), sent))
+    return any(digest(base) == expected for base in to_base(outcome(sent), sent, case))
 
 
 def test_no_golden_case_of_main_changes(recorded: dict[str, Any]) -> None:
     changed = [
         name
         for name, expected in recorded["golden"].items()
-        if not matches_the_base(load_case(GOLDEN / name)["input"], expected)
+        if not matches_the_base(load_case(GOLDEN / name)["input"], expected, name)
     ]
     assert changed == [], f"R34: results of existing golden inputs changed: {changed}"
 
@@ -405,7 +773,9 @@ def test_no_seeded_reference_call_changes(seed: int, recorded: dict[str, Any]) -
     assert digest(sent) == entry["input"], (
         "the seeded generator changed: the base no longer applies"
     )
-    assert matches_the_base(sent, entry["outcome"]), f"R34: seed {seed} gives another result"
+    assert matches_the_base(sent, entry["outcome"], f"seed {seed}"), (
+        f"R34: seed {seed} gives another result"
+    )
 
 
 def perturbed(got: dict[str, Any]) -> list[dict[str, Any]]:
@@ -417,6 +787,10 @@ def perturbed(got: dict[str, Any]) -> list[dict[str, Any]]:
             for e in [changed["error"], *changed["errors"]]:
                 e[field] = "/other"
             out.append(changed)
+        # R54: one more entry than the map lists.
+        changed = json.loads(json.dumps(got))
+        changed["errors"].append({**changed["errors"][-1], "pointer": "/years/0/other"})
+        out.append(changed)
         return out
     changed = json.loads(json.dumps(got))
     changed["value"]["years"][0]["balance_sheet"]["operating"]["invested_capital"] = "1"
@@ -459,15 +833,15 @@ def test_the_changes_of_amendment_l_exclude_nothing_else(
     expected = recorded["golden"][name]
     got = outcome(sent)
     assert all(digest(b) != expected for b in [got]), f"{name}: no change of amendment L"
-    assert matches_the_base(sent, expected), name
+    assert matches_the_base(sent, expected, name), name
     for changed in perturbed(got):
-        assert all(digest(b) != expected for b in to_base(changed, sent)), name
+        assert all(digest(b) != expected for b in to_base(changed, sent, name)), name
 
 
 def test_every_change_of_amendment_l_names_its_requirement() -> None:
     """Amendment L: the list is closed, one entry per requirement, each with its pattern."""
     ids = [rule for rule, _ in AMENDMENT_L]
-    assert ids == ["R51", "R52", "R54", "R55", "R60 item 1", "R60 item 2", "R60 item 4"]
+    assert ids == ["R51", "R52", "R54", "R55", "R56", "R60 item 1", "R60 item 2", "R60 item 4"]
     assert all(pattern for _, pattern in AMENDMENT_L)
 
 
@@ -521,12 +895,8 @@ def count_zero_defaults(node: Any) -> int:
     return 0
 
 
-def test_version_4_snapshots_are_those_of_r42() -> None:
-    """R42 items 1, 2 and 5 as amended by R47 items 4 and 5, AC32, AC41: `v4.json` has the
-    content of `v3.json` except descriptions (its identifier and version differ too),
-    `v4.output.json` is `v3.output.json` with `changes` and its item type, which
-    `scripts/schema_snapshots.py` classifies as additive, and the history lists version 4
-    unreleased."""
+def schema_snapshots() -> Any:
+    """`scripts/schema_snapshots.py`, loaded as a module."""
     spec = importlib.util.spec_from_file_location(
         "schema_snapshots", ROOT / "scripts" / "schema_snapshots.py"
     )
@@ -534,23 +904,53 @@ def test_version_4_snapshots_are_those_of_r42() -> None:
     snapshots = importlib.util.module_from_spec(spec)
     sys.modules.setdefault("schema_snapshots", snapshots)  # dataclasses resolve through it
     spec.loader.exec_module(snapshots)
+    return snapshots
+
+
+def read_snapshot(name: str) -> dict[str, Any]:
+    """One snapshot of `schemas/statements.reorganise`."""
     folder = ROOT / "schemas" / "statements.reorganise"
+    return cast(dict[str, Any], json.loads((folder / name).read_text(encoding="utf-8")))
 
-    def read(name: str) -> dict[str, Any]:
-        return json.loads((folder / name).read_text(encoding="utf-8"))
 
-    v3, v4 = read("v3.json"), read("v4.json")
-    identity = ("$id", "x-fairmark-method-version")
-    # R51 (amendment L): the seven items taken as zero lose their `"default": "0"`, the only
-    # keywords removed; `without_zero_defaults` would leave any other default in place.
-    assert count_zero_defaults(v3) == 7 and count_zero_defaults(v4) == 0
-    assert without_descriptions(
-        without_zero_defaults({k: v for k, v in v3.items() if k not in identity})
-    ) == (without_descriptions({k: v for k, v in v4.items() if k not in identity}))
+IDENTITY = ("$id", "x-fairmark-method-version")
+
+
+def test_version_4_snapshots_are_those_of_r42() -> None:
+    """R42 items 1, 2 and 5 as amended by R47 items 4 and 5, AC32, AC41: `v4.json` has the
+    content of `v3.json` except descriptions (its identifier and version differ too),
+    `v4.output.json` is `v3.output.json` with `changes` and its item type, which
+    `scripts/schema_snapshots.py` classifies as additive. Version 4 was never released, and its
+    snapshots stay as they are on `main` (amendment L moved to version 5)."""
+    snapshots = schema_snapshots()
+    v3, v4 = read_snapshot("v3.json"), read_snapshot("v4.json")
+    assert without_descriptions({k: v for k, v in v3.items() if k not in IDENTITY}) == (
+        without_descriptions({k: v for k, v in v4.items() if k not in IDENTITY})
+    )
     assert v4["x-fairmark-method-version"] == "4"
-    old, new = read("v3.output.json"), read("v4.output.json")
-    # R59 (amendment L): four closed lists become documented enumerations, in place while
-    # version 4 is unreleased; nothing else is retyped.
+    old, new = read_snapshot("v3.output.json"), read_snapshot("v4.output.json")
+    assert snapshots.classify("output", old, new, output=True) == []
+    assert new["properties"].keys() - old["properties"].keys() == {"changes"}
+    assert new["$defs"].keys() - old["$defs"].keys() == {"YearChange"}
+    history = snapshots.schema_history()["methods"]["statements.reorganise"]
+    assert history["versions"]["4"]["introduced_in"] == "unreleased"
+
+
+def test_version_5_snapshots_are_those_of_amendment_l() -> None:
+    """R51, R59 (amendment L, maintainer decision of 2026-12-24): `v5.json` is `v4.json` without
+    the `"default": "0"` of the seven items taken as zero, the only keywords removed, except
+    descriptions; `v5.output.json` is `v4.output.json` with four closed lists retyped as
+    documented enumerations and nothing else retyped; the history lists version 5 unreleased
+    and current."""
+    snapshots = schema_snapshots()
+    v4, v5 = read_snapshot("v4.json"), read_snapshot("v5.json")
+    # `without_zero_defaults` would leave any other default in place.
+    assert count_zero_defaults(v4) == 7 and count_zero_defaults(v5) == 0
+    assert without_descriptions(
+        without_zero_defaults({k: v for k, v in v4.items() if k not in IDENTITY})
+    ) == (without_descriptions({k: v for k, v in v5.items() if k not in IDENTITY}))
+    assert v5["x-fairmark-method-version"] == "5"
+    old, new = read_snapshot("v4.output.json"), read_snapshot("v5.output.json")
     assert snapshots.classify("output", old, new, output=True) == [
         "output.$defs.AppliedAdjustment.kind: 'type' changed",
         "output.$defs.AppliedAdjustment.kind: '$ref' changed",
@@ -561,17 +961,16 @@ def test_version_4_snapshots_are_those_of_r42() -> None:
         "output.$defs.NotSeparable.reported_in: 'type' changed",
         "output.$defs.NotSeparable.reported_in: '$ref' changed",
     ]
-    assert new["properties"].keys() - old["properties"].keys() == {"changes"}
+    assert new["properties"].keys() == old["properties"].keys()
     assert new["$defs"].keys() - old["$defs"].keys() == {
-        "YearChange",
         "AdjustmentKind",
         "AdjustmentLine",
         "EsmaLineLetter",
         "EsmaSumField",
     }
     history = snapshots.schema_history()["methods"]["statements.reorganise"]
-    assert history["current"] == "4"
-    assert history["versions"]["4"]["introduced_in"] == "unreleased"
+    assert history["current"] == "5"
+    assert history["versions"]["5"]["introduced_in"] == "unreleased"
 
 
 if __name__ == "__main__" and sys.argv[1:] == ["--write"]:

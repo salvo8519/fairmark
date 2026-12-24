@@ -359,8 +359,8 @@ fn an_adjustment_whose_source_is_missing_leaves_its_destination_not_computed() {
     assert_eq!(missing, [format!("{BS}/cash")]);
     assert!(conventions(&out).iter().any(|c| c
         == &format!(
-            "adjustment 0 'Minimum cash' not applied to 2024: its source `{BS}/cash` is \
-             missing; the outputs it reaches are not computed"
+            "adjustment 0 'Minimum cash' not applied to 2024: its source `{BS}/cash` is not \
+             given; the outputs it reaches are not computed"
         )));
 }
 
@@ -574,4 +574,93 @@ fn only_the_outputs_that_read_the_total_wait_for_it() {
         out["value"]["years"][0]["current_non_current"]["non_current_liabilities"],
         "860000"
     );
+}
+
+/// R56 (finding L-2 of the audit of #545): a source whose node is given but whose amount is not
+/// computed is named with what is missing, not as missing itself.
+#[test]
+fn a_source_not_computed_names_the_input_it_lacks() {
+    let mut input = example_company();
+    input["years"][0]["statutory"]["balance_sheet"]["receivables"] =
+        json!({"beyond_one_year": "50000"});
+    input["adjustments"] = json!([{"kind": "financial_receivable", "date": "2024-12-31",
+        "label": "Loan to a customer", "reason": "interest-bearing", "amount": "10000",
+        "maturity": "within_one_year"}]);
+    let out = run(&input);
+    assert!(
+        conventions(&out).contains(&format!(
+            "adjustment 0 'Loan to a customer' not applied to 2024: its source \
+             `{BS}/receivables` is not computed: `{BS}/receivables/total` not given; the outputs \
+             it reaches are not computed"
+        )),
+        "{:?}",
+        conventions(&out)
+    );
+}
+
+/// M-1 of the audit of #545 (R51, R55): with liabilities E presented within payables D and the
+/// separate node E given with its part beyond one year only, the node is the separate line with
+/// its total missing: the relations that read it are not checked, as the outputs that read it are
+/// not computed, and no convention of R51 takes it as zero.
+#[test]
+fn a_separate_line_given_without_its_total_is_one_reading() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/statements_m1_separate_line_without_total.json");
+    let input: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let out = run(&input);
+    let year = &out["value"]["years"][0];
+    assert!(year["balance_sheet"]["operating"]["operating_working_capital"].is_null());
+    assert!(year["current_non_current"]["current_liabilities"].is_null());
+    // The relation that reads E as a part of total liabilities and equity is not checked; the
+    // balance of the totals given (both given) still is.
+    assert_eq!(
+        status(&out, "total_liabilities_and_equity_total"),
+        "not_checked"
+    );
+    assert!(
+        !conventions(&out)
+            .iter()
+            .any(|c| c.contains("no separate line E, taken as zero")),
+        "{:?}",
+        conventions(&out)
+    );
+    let (code, ways) = entry(
+        &out,
+        "/value/years/0/current_non_current/current_liabilities",
+    );
+    assert_eq!(code, "missing_input");
+    assert_eq!(
+        ways,
+        vec![vec![format!("{BS}/accruals_and_deferred_income/total")]]
+    );
+}
+
+/// R57 (review 2 of #545): a label equal to the name of a year without a label, its date, names
+/// two years alike: refused at the label, naming the label and the date.
+#[test]
+fn a_label_equal_to_the_date_of_another_year_is_refused() {
+    let input = json!({"years": [
+        {"label": "2024-12-31", "date": "2023-12-31", "statutory": {"balance_sheet": {"cash": "1"}}},
+        {"date": "2024-12-31", "statutory": {"balance_sheet": {"cash": "2"}}}]});
+    let report = refused(&input);
+    assert_eq!(report["code"], "FM-E001");
+    assert_eq!(report["pointer"], "/years/0/label");
+    assert_eq!(report["reason"], "duplicate");
+    assert_eq!(
+        report["pointers"],
+        json!(["/years/0/label", "/years/1/date"])
+    );
+}
+
+/// R57: two years without labels named by the same date are one condition, the `conflict` of
+/// their dates (SPEC-0014 R19), reported once.
+#[test]
+fn two_years_named_by_the_same_date_are_one_error() {
+    let input = json!({"years": [
+        {"date": "2024-12-31", "statutory": {"balance_sheet": {"cash": "1"}}},
+        {"date": "2024-12-31", "statutory": {"balance_sheet": {"cash": "2"}}}]});
+    let report = refused(&input);
+    assert_eq!(report["code"], "FM-E001");
+    assert_eq!(report["reason"], "conflict");
+    assert_eq!(report["errors"].as_array().map(Vec::len), Some(1));
 }

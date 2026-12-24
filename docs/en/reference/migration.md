@@ -43,7 +43,7 @@ format (ADR 0020). `schemas/index.json` is no longer kept on `main`.
 | `ratios.capital_structure`, `ratios.covenants`, `ratios.liquidity`, `ratios.profitability`, `ratios.working_capital` | 3 | 4 | changed | unchanged |
 | `ratios.debt_service` | 3 | 5 | changed | unchanged |
 | `series.project` | 1 | 3 | changed | unchanged |
-| `statements.reorganise` | 2 | 3 (4 after 0.1.0-alpha.2, [below](#statementsreorganise-version-4)) | changed (breaking) | changed (breaking) |
+| `statements.reorganise` | 2 | 3 (5 after 0.1.0-alpha.2, [below](#statementsreorganise-version-5); 4 never released) | changed (breaking) | changed (breaking) |
 | `tv.compare` | 2 | 4 | changed | unchanged |
 | `tv.exit_multiple`, `tv.gordon`, `tv.h_model`, `tv.liquidation`, `tv.normalised_income`, `tv.value_driver` | 1 | 2 | changed | unchanged |
 | `tv.limited_horizon` | 1 | 3 | changed | unchanged |
@@ -393,27 +393,21 @@ publish `"default": "0"`. When each default applies, and how it is reported, doe
 
 ## `statements.reorganise` version 4
 
-Version 4 follows 0.1.0-alpha.2 and is not yet released (`introduced_in` `unreleased` in the
-schema history). It adds the exact changes between consecutive years (SPEC-0005, amendment I),
+Version 4 follows 0.1.0-alpha.2 and was never released: version 5 replaces it before any
+release, so 0.1.0 goes from version 3 to version 5, and a client of 0.1.0 reads this section and
+the [next](#statementsreorganise-version-5) together. Version 4 adds the exact changes between consecutive years (SPEC-0005, amendment I),
 and computes the parts of an amount given as zero without its maturity split (amendment J,
 issue #503) and the "of which" parts not given within receivables or payables given as zero
-(amendment K, issue #503), and the findings of the promotion review and audit (amendment L,
-issue #543). No input or output field is removed or renamed; amendments J to L are a
+(amendment K, issue #503). No input or output field breaks; amendments J and K are a
 numerical change against version 3 for the inputs they apply to, carried by this unreleased
-version (no version 5).
+version.
 
 - **Input: unchanged.** `schemas/statements.reorganise/v4.json` has the content of `v3.json`
   except descriptions: the nine `beyond_one_year` fields, `financial_debt` and
   `shareholder_loans` say that the part beyond one year is not needed when the amount is zero,
   and `financial_debt`, `shareholder_loans` and the two `trade` fields that they are zero when
-  not given within an aggregate given as zero. Amendment L removes the `"default": "0"` of the
-  seven items taken as zero when not given (`subscribed_capital_unpaid`, the "of which" parts
-  `receivables.subscribed_capital_unpaid`, `receivables.prepayments_and_accrued_income`,
-  `provisions.of_which_derivative_liabilities`, `payables.accruals_and_deferred_income`, and
-  the totals of the separate lines D and E): an item not given is still taken as zero, now
-  stated in the conventions. A year `label` that is blank or repeats another year's label, and
-  `treatment_overrides` for a year with neither form, are refused with `FM-E001`. No field or
-  type changes.
+  not given within an aggregate given as zero. No field, type, constraint, enumeration or default
+  changes.
 - **Output: additive.** One new field, `value.changes`, always present: a list with one entry
   per pair of consecutive years in chronological order, empty for one year. Each entry has
   `from_date`, `to_date`, `from_label`, `to_label` and eleven changes in currency units, each
@@ -421,9 +415,7 @@ version (no version 5).
   [Changes between years](../methods/statements-reorganise.md#changes-between-years)). Nothing is
   removed, renamed, retyped or made nullable. The descriptions of `current` and `non_current` of
   the net financial position and of its components say "null when the maturity split is not
-  given and the amount is not zero". `adjustments_applied[*].kind` and `line`, and
-  `esma_view.not_separable[*].esma_lines` and `reported_in`, are documented enumerations
-  (amendment L); the values written are the same.
+  given and the amount is not zero".
 - **Values: unchanged, with one exception.** For every input valid in version 3,
   `value.years`, `value.amounts_unit`, `meta.defaults_applied`, and the checks and outputs not
   computed of each year are those of version 3, except where an amount is given as zero
@@ -435,16 +427,8 @@ version (no version 5).
   financial debt, shareholder loans or trade payables, or receivables C.II are given as zero
   without trade receivables (amendment K), version 3 left the net financial position, operating
   working capital or trade working capital `null`, waiting for those parts; version 4 takes the
-  parts as zero and computes them. Amendment L: a year without an income statement returns
-  `income_from_operating_investments` `null`, listed, where version 3 gave zero; a year without
-  a balance sheet returns the non-operating assets, quasi-equity items, debt-like items, their
-  totals and line B of the ESMA view `null`, listed, where version 3 gave zero or an empty list,
-  and the changes that read them are `null`; C17-bis not given with both `exchange_gains` and
-  `exchange_losses` given is derived and enters the financing result, profit before tax and net
-  income, which version 3 left `null`; a part beyond one year of B, C, assets D or liabilities E
-  given without the total of its node now gives the non-current amounts. The items taken as zero
-  leave `meta.defaults_applied` and are stated in the conventions instead. An input with several
-  inconsistencies is refused with every `FM-E026` in one report, where version 3 gave the first.
+  parts as zero and computes them. `meta.defaults_applied` and the checks do not
+  change.
 - **What else a client sees.** `meta.method_version` is `"4"`. With two or more years,
   `diagnostics.checks` gains one entry per pair
   (`change_in_funds_invested_equals_change_in_sources` at `/value/changes/<p>`), before the
@@ -460,12 +444,56 @@ version (no version 5).
   version 4 as `unreleased`.
 
 What to change: nothing, unless a client counts the entries of `diagnostics.checks` or
-`diagnostics.not_computed` of a call with two or more years, with a zero amount without its
-split or with a statement not given, reads the items taken as zero in `meta.defaults_applied`,
-reads only the first entry of an error report, or compares `explain` line by line. A client that asked the user for the
+`diagnostics.not_computed` of a call with two or more years or of a call with a zero amount
+without its split, or compares `explain` line by line. A client that asked the user for the
 part beyond one year of a zero loan or debt, or for the parts of zero receivables or payables,
 no longer needs to. A client that computed the changes from `value.years` can
 read `value.changes` instead.
+
+## `statements.reorganise` version 5
+
+Version 5 follows 0.1.0-alpha.2 and is not yet released (`introduced_in` `unreleased` in the
+schema history). It carries the findings of the promotion review and audit (SPEC-0005,
+amendment L, issue #543). Version 4 was never released, so 0.1.0 goes from version 3 to
+version 5: the changes of [version 4](#statementsreorganise-version-4) and those below apply
+together (maintainer decision of 2026-12-24). No input or output field is removed or renamed;
+amendment L is a numerical change against version 4 for the inputs it applies to.
+
+- **Input: one keyword removed, two inputs refused.** `schemas/statements.reorganise/v5.json`
+  has the content of `v4.json` except descriptions and the `"default": "0"` of the seven items
+  taken as zero when not given (`subscribed_capital_unpaid`, the "of which" parts
+  `receivables.subscribed_capital_unpaid`, `receivables.prepayments_and_accrued_income`,
+  `provisions.of_which_derivative_liabilities`, `payables.accruals_and_deferred_income`, and
+  the totals of the separate lines D and E): an item not given is still taken as zero, now
+  stated in the conventions. A year `label` that is blank, or that names a year already named
+  (two labels equal once the spaces around them are removed, or a label equal to the date that
+  names another year), and `treatment_overrides` for a year with neither form, are refused with
+  `FM-E001`. No field or type changes.
+- **Output: closed lists documented.** `adjustments_applied[*].kind` and `line`, and
+  `esma_view.not_separable[*].esma_lines` and `reported_in`, are documented enumerations; the
+  values written are those of version 4. Nothing is removed, renamed or made nullable.
+- **Values.** A year without an income statement returns `income_from_operating_investments`
+  `null`, listed in `diagnostics.not_computed` with the pointer of the statement, where
+  version 4 gave zero. A year without a balance sheet returns the non-operating assets,
+  quasi-equity items, debt-like items, their totals and line B of the ESMA view `null`, listed
+  likewise, where version 4 gave zero or an empty list, and the changes that read them are
+  `null`. C17-bis not given with both `exchange_gains` and `exchange_losses` given is derived
+  and enters the financing result, profit before tax and net income, which version 4 left
+  `null`. A part beyond one year of B, C, assets D or liabilities E given without the total of
+  its node now gives the non-current amounts. The items taken as zero leave
+  `meta.defaults_applied` and are stated in the conventions instead. An input with several
+  inconsistencies between totals and parts is refused with every `FM-E026` in one report,
+  where version 4 gave the first.
+- **What else a client sees.** `meta.method_version` is `"5"`. A convention of an adjustment
+  not applied says whether its source is not given or not computed, and names the inputs it
+  lacks. Requirements of SPEC-0014 in the conventions are written `SPEC-0014 Rnn`.
+- **Snapshots.** `v4.json` and `v4.output.json` are not edited; the schema history records
+  version 5 as `unreleased`.
+
+What to change: nothing, unless a client reads the items taken as zero in
+`meta.defaults_applied`, counts the entries of `diagnostics.not_computed` of a call with a
+statement not given, reads only the first entry of an error report, gives a blank or repeated
+year label, or compares `explain` line by line.
 
 ## Analyses: where the errors of the evaluated method point
 

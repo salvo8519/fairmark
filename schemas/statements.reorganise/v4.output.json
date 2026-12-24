@@ -1,117 +1,7 @@
 {
   "$defs": {
-    "AdjustmentKind": {
-      "description": "The kind of an adjustment of Appendix C, as written in `kind` (R10, R59).",
-      "oneOf": [
-        {
-          "const": "non_operating_asset",
-          "description": "B.I, B.II, C.II or C.III to non-operating assets.",
-          "type": "string"
-        },
-        {
-          "const": "financial_receivable",
-          "description": "C.II to the net financial position (other financial asset).",
-          "type": "string"
-        },
-        {
-          "const": "operating_cash",
-          "description": "Cash of the net financial position to operating working capital.",
-          "type": "string"
-        },
-        {
-          "const": "accrued_interest",
-          "description": "Liabilities E to the net financial position (other financial liability).",
-          "type": "string"
-        },
-        {
-          "const": "tax_instalments",
-          "description": "Payables D to debt-like items.",
-          "type": "string"
-        },
-        {
-          "const": "non_current_trade_payables",
-          "description": "Payables D to the net financial position (other financial liability).",
-          "type": "string"
-        },
-        {
-          "const": "debt_like_provision",
-          "description": "Provisions B or C to debt-like items.",
-          "type": "string"
-        },
-        {
-          "const": "dividends_declared",
-          "description": "Equity to debt-like items.",
-          "type": "string"
-        },
-        {
-          "const": "lease",
-          "description": "Financial-method restatement of a lease.",
-          "type": "string"
-        },
-        {
-          "const": "investing",
-          "description": "A5 or B14 to the investing result.",
-          "type": "string"
-        },
-        {
-          "const": "non_recurring",
-          "description": "An income statement aggregate to the non-recurring result.",
-          "type": "string"
-        },
-        {
-          "const": "intercompany_financing",
-          "description": "Payables to a group company to the gross debt of the net financial position.",
-          "type": "string"
-        }
-      ]
-    },
-    "AdjustmentLine": {
-      "description": "Which amount of an adjustment an entry of `adjustments_applied` moves, when the adjustment\nmoves more than one (R11, R59): the seven amounts of a `lease`, and the interest cost of a\ndebt-like employee severance indemnity (P2).",
-      "oneOf": [
-        {
-          "const": "asset",
-          "description": "The right-of-use asset of a lease, to operating fixed assets.",
-          "type": "string"
-        },
-        {
-          "const": "liability",
-          "description": "The lease liability, to the gross debt of the net financial position.",
-          "type": "string"
-        },
-        {
-          "const": "prepayment",
-          "description": "The prepayment of a lease, out of assets D.",
-          "type": "string"
-        },
-        {
-          "const": "equity_effect",
-          "description": "Asset − liability − prepayment of a lease, to equity.",
-          "type": "string"
-        },
-        {
-          "const": "payments",
-          "description": "The lease payments, out of B8.",
-          "type": "string"
-        },
-        {
-          "const": "depreciation",
-          "description": "The depreciation of the right-of-use asset, added to depreciation and amortisation.",
-          "type": "string"
-        },
-        {
-          "const": "interest",
-          "description": "The interest of the lease liability, added to the financing result.",
-          "type": "string"
-        },
-        {
-          "const": "interest_cost",
-          "description": "The interest cost of a debt-like employee severance indemnity, out of B9 (P2).",
-          "type": "string"
-        }
-      ]
-    },
     "AmountsUnit": {
-      "description": "Unit of the amounts of a call (SPEC-0014 R25): stated, echoed, never applied to a number.",
+      "description": "Unit of the amounts of a call (R25): stated, echoed, never applied to a number.",
       "oneOf": [
         {
           "const": "units",
@@ -143,23 +33,19 @@
           "type": "string"
         },
         "kind": {
-          "$ref": "#/$defs/AdjustmentKind",
-          "description": "The kind of Appendix C, for example `operating_cash`."
+          "description": "The kind of Appendix C, for example `operating_cash`.",
+          "type": "string"
         },
         "label": {
           "description": "The adjustment's label, as given.",
           "type": "string"
         },
         "line": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/AdjustmentLine"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "For a `lease` adjustment, which of its amounts this entry moves: `asset`, `liability`,\n`prepayment`, `equity_effect`, `payments`, `depreciation` or `interest`; for a\n`debt_like_provision` of the employee severance indemnity, `interest_cost` on the entry\nthat moves its interest cost out of B9 (P2); omitted otherwise."
+          "description": "For a `lease` adjustment, which of its amounts this entry moves: `asset`, `liability`,\n`prepayment`, `equity_effect`, `payments`, `depreciation` or `interest`; for a\n`debt_like_provision` of the employee severance indemnity, `interest_cost` on the entry\nthat moves its interest cost out of B9 (P2); omitted otherwise.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "reason": {
           "description": "The adjustment's reason, as given.",
@@ -504,31 +390,6 @@
         }
       ]
     },
-    "EsmaLineLetter": {
-      "description": "A line of the ESMA table that the statutory aggregates cannot separate from another (R30,\nR59): its letter in ESMA32-382-1138, guideline 39.",
-      "oneOf": [
-        {
-          "const": "E",
-          "description": "Current financial debt.",
-          "type": "string"
-        },
-        {
-          "const": "F",
-          "description": "Current portion of non-current financial debt.",
-          "type": "string"
-        },
-        {
-          "const": "I",
-          "description": "Non-current financial debt.",
-          "type": "string"
-        },
-        {
-          "const": "J",
-          "description": "Debt instruments.",
-          "type": "string"
-        }
-      ]
-    },
     "EsmaReconciliation": {
       "description": "From the functional net financial position to line M of the ESMA table (R32):\n`start` + Σ `lines` = `end`, exactly.",
       "properties": {
@@ -580,21 +441,6 @@
         "amount"
       ],
       "type": "object"
-    },
-    "EsmaSumField": {
-      "description": "A field of `esma_view` that holds the sum of two lines not separable (R30, R59).",
-      "oneOf": [
-        {
-          "const": "current_financial_indebtedness",
-          "description": "G = E + F.",
-          "type": "string"
-        },
-        {
-          "const": "non_current_financial_debt_and_debt_instruments",
-          "description": "I + J.",
-          "type": "string"
-        }
-      ]
     },
     "EsmaView": {
       "description": "The ESMA table of net financial indebtedness of a statutory year (SPEC-0005 R30 to R33,\nAppendix D): each line in currency units, signed as in the table (assets and debts positive\nwithin their lines; indebtedness positive for net debt); null when not computed, with the\nline listed in `diagnostics.not_computed`.",
@@ -1164,7 +1010,7 @@
         "esma_lines": {
           "description": "The lines, for example `[\"E\", \"F\"]`.",
           "items": {
-            "$ref": "#/$defs/EsmaLineLetter"
+            "type": "string"
           },
           "maxItems": 2,
           "minItems": 2,
@@ -1175,8 +1021,8 @@
           "type": "string"
         },
         "reported_in": {
-          "$ref": "#/$defs/EsmaSumField",
-          "description": "The field of `esma_view` that holds their sum."
+          "description": "The field of `esma_view` that holds their sum.",
+          "type": "string"
         }
       },
       "required": [
@@ -1597,7 +1443,7 @@
           "description": "The reorganised income statement (R16)."
         },
         "input_pointer": {
-          "description": "JSON pointer of the year in the input, `/years/<i>` with the position given (SPEC-0014 R21).",
+          "description": "JSON pointer of the year in the input, `/years/<i>` with the position given (R21).",
           "type": "string"
         },
         "label": {

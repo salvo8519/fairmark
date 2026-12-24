@@ -1371,7 +1371,7 @@ fn every_applicable_convention_is_stated() {
         "year 2023: accruals and deferred income (liabilities E) read as current",
         // Adjustments (R10) and the reclassified form (R5).
         &format!(
-            "adjustment 0 'Minimum cash' not applied to 2023: its source `{b}/cash` is missing"
+            "adjustment 0 'Minimum cash' not applied to 2023: its source `{b}/cash` is not given"
         ),
         "treatments and adjustments do not apply to the reclassified entries: 2024",
         "year 2024: the current and non-current block is not given",

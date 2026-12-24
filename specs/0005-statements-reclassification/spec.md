@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Implementing — approved 2026-11-08, revision 5 (best-effort input, optional dates, reclassified input form, IFRS 18 subtotals); maintainer decisions 1 to 18 recorded below. Amendment H of 2026-12-19 (H1 to H3, R25 to R36, AC15 to AC26; issues #245, #251, #267): approved by the maintainer on 2026-12-19, implementing since 2026-12-19 (draft pull request #497); open points 6 and 9 left to the implementation phase. Amendment I of 2026-12-21 (R23 rewritten, R37 to R42, AC6 and AC14 amended, AC27 to AC34; issue #36; opens version 4): Approved 2026-12-21 by the maintainer (decisions in chat): decisions I1 to I4 and Open questions 12 to 15, all decided the same day. Amendment J of 2026-12-22 (R43 to R47, AC36 to AC41; issue #503; version 4, R42 items 1 to 4, 6 and 7 and AC32 amended by AC41): Approved 2026-12-22 by the maintainer (decisions in chat): Open questions 16 to 20 decided as recommended, and the two golden files of R47 item 7 authorised by name the same day, subject to the reference script confirming the figures; implementing since 2026-12-22 in pull request #525, ready for review. Amendment K of 2026-12-22 (R48 to R50, AC42 to AC47; issue #503; version 4): new scope approved by the maintainer in chat on 2026-12-22 for the same pull request; R48 items 2 and 3 and R50 item 3 confirmed, and Open question 21 decided (the trade parts), by the maintainer the same day. Amendment L of 2026-12-23 (R51 to R62, AC48 to AC57; issue #543; version 4 in place): Approved by the maintainer on 2026-12-23 (decisions L1 to L5; Open questions 9 and 10 closed); implementing since 2026-12-23 in pull request #545. No question of this spec is open |
+| Status | Implementing — approved 2026-11-08, revision 5 (best-effort input, optional dates, reclassified input form, IFRS 18 subtotals); maintainer decisions 1 to 18 recorded below. Amendment H of 2026-12-19 (H1 to H3, R25 to R36, AC15 to AC26; issues #245, #251, #267): approved by the maintainer on 2026-12-19, implementing since 2026-12-19 (draft pull request #497); open points 6 and 9 left to the implementation phase. Amendment I of 2026-12-21 (R23 rewritten, R37 to R42, AC6 and AC14 amended, AC27 to AC34; issue #36; opens version 4): Approved 2026-12-21 by the maintainer (decisions in chat): decisions I1 to I4 and Open questions 12 to 15, all decided the same day. Amendment J of 2026-12-22 (R43 to R47, AC36 to AC41; issue #503; version 4, R42 items 1 to 4, 6 and 7 and AC32 amended by AC41): Approved 2026-12-22 by the maintainer (decisions in chat): Open questions 16 to 20 decided as recommended, and the two golden files of R47 item 7 authorised by name the same day, subject to the reference script confirming the figures; implementing since 2026-12-22 in pull request #525, ready for review. Amendment K of 2026-12-22 (R48 to R50, AC42 to AC47; issue #503; version 4): new scope approved by the maintainer in chat on 2026-12-22 for the same pull request; R48 items 2 and 3 and R50 item 3 confirmed, and Open question 21 decided (the trade parts), by the maintainer the same day. Amendment L of 2026-12-23 (R51 to R62, AC48 to AC58; issue #543; version 5): Approved by the maintainer on 2026-12-23 (decisions L1 to L5; Open questions 9 and 10 closed); implementing since 2026-12-23 in pull request #545; moved from version 4 in place to version 5 by the maintainer on 2026-12-24 (L6), version 4 never released. No question of this spec is open |
 | Milestone | M2 (release 0.1.0); epic #34; issues #35 and #36; amendment H: issues #245, #251 and #267; amendment I: issue #36 (version 4 shared with issue #503); amendment J: issue #503 (roadmap task #503, epic #34) |
 | Owner | @salvo8519 |
 | Formula basis | The corporate-finance reorganisation of the financial statements into operating, investing and financing items (Koller, Goedhart, Wessels, *Valuation*, "Reorganizing the financial statements"; CFA Institute curriculum), with the subtotals of IFRS 18 (operating profit; profit before financing and income taxes) and of Italian credit analysis (MOL, reddito operativo, EBIT; OIC 12; art. 2427 n. 13; Banca d'Italia; EBA/GL/2020/06), applied to the aggregates of the statutory layouts (art. 2424, 2425, abridged art. 2435-bis) or to totals already reclassified; net financial position in the SPEC-0007 structure with ESMA32-382-1138 as reference; verified against an exact decimal reference script, published worked examples and practitioner cases (Decision 16). Amendment H: the ESMA table of net financial indebtedness (ESMA32-382-1138, guideline 39, lines A to M; Consob, Richiamo di attenzione n. 5/21) and the lines D and C17-bis of art. 2424 and 2425, checked against the same reference script extended before the code and the worked figures of AC15 to AC21; a filed ESMA table from a published prospectus or annual report, to be named by the maintainer, as the published example. Amendment J: no new formula; the parts of a zero amount follow from R3 and R7, checked against the reference script extended first and the CNDCEC lines of the synthetic case of AC14 |
@@ -457,8 +457,9 @@ IRAP (SPEC-0003); ratios and margins (SPEC-0007).
 ### Input
 - **R1** — THE ENGINE SHALL provide the method `statements.reorganise`, status preview
   (ADR 0012), taking either input form and returning one output structure (Decision 1). Version 1
-  was its first version; the current version is 4 (amendments I to L), and each version keeps
-  its snapshots under `schemas/statements.reorganise/`.
+  was its first version; the current version is 5 (version 4: amendments I to K, never
+  released; version 5: amendment L), and each version keeps its snapshots under
+  `schemas/statements.reorganise/`.
 - **R2** — THE ENGINE SHALL take a list `years` of one or more entries, oldest first, each with an
   optional `label` (for example "2024"), an optional `date` (ISO 8601 balance sheet date;
   `FM-E009` when invalid) and exactly one form, `statutory` or `reclassified` (`FM-E001` when
@@ -747,7 +748,7 @@ stated by `amounts_unit` and never scaled.
   for the call: a list of view identifiers, with the single value `esma` in this amendment
   (`FM-E001` `enum` for another value, `duplicate` for a repeated one). Not given, or `[]`: the
   functional net financial position of R13 only, as in version 3; no default is listed, because
-  no number depends on it (Open question 4, proposal still to be confirmed). The functional
+  no number depends on it (Open question 4, decided on 2026-12-19). The functional
   view SHALL stay the one in `position`, `total`, `current`, `non_current` and `composition`,
   and the only one that feeds `dcf.fcff` and `ratios.*` (R20 unchanged).
 - **R30** — WHEN `esma` is requested, THE ENGINE SHALL return for each year
@@ -1330,11 +1331,13 @@ year (neither the object nor the one decimal of R24).
      `changes/503.numerical.md` (and their Italian editions) name the rule.
 
 ### Amendment L of 2026-12-23 — promotion review and audit (#543)
-Approved by the maintainer on 2026-12-23, issue #543: decisions L1 to L5 below, and the findings
+Approved by the maintainer on 2026-12-23, issue #543: decisions L1 to L6 below, and the findings
 of the promotion review and of the promotion numerical audit of version 4, fixed in the same pull
 request. Written against version 4 as on `main` (amendments I to K merged, version 4
-`unreleased` in `schemas/statements.reorganise/history.json`), so version 4 changes in place
-(R47 items 1 to 3 apply unchanged). Pointers as in amendment J.
+`unreleased` in `schemas/statements.reorganise/history.json`). It was first written to change
+version 4 in place; the Contracts check (`scripts/schema_snapshots.py --diff-against`) refuses a
+change to a snapshot on `main`, so amendment L opens version 5 instead (L6). Pointers as in
+amendment J.
 
 Decisions of the maintainer of 2026-12-23:
 - **L1** (D1) — An absent item and a zero given are different. The items that the schema of
@@ -1355,18 +1358,23 @@ Decisions of the maintainer of 2026-12-23:
   the financing result, like every other total derived from its parts (review S5).
 - **L4** (D4) — Open question 9: the independent source of the ESMA view is the reference written
   from this spec alone by the numerical audit; it is recorded in the `source` field of the ESMA
-  golden cases added after this decision, and the ESMA golden files on `origin/main` are left
-  unchanged and listed for the maintainer. Open question 10: the ESMA lines keep their English
-  names in code and schema; Italian labels appear only in the Italian documentation and in
-  `i18n/glossary.yaml`. Both questions are closed.
+  golden cases added after this decision. The ESMA golden files on `origin/main` were not edited
+  by the implementation and were listed for the maintainer; on 2026-12-24 the maintainer
+  authorised the change of their `source`, which commit 7d8073a made (29 files, no expected
+  value changed). Open question 10: the ESMA lines keep their English names in code and schema;
+  Italian labels appear only in the Italian documentation and in `i18n/glossary.yaml`. Both
+  questions are closed.
 - **L5** (D5) — Every `FM-E026` inconsistency between totals and parts is reported in one call,
   in the canonical order of ADR 0014 G5 (review F2: one per call before, and with two years
   wrong only one appeared).
+- **L6** (decision of the maintainer of 2026-12-24) — Amendment L is `statements.reorganise`
+  version 5. `v4.json`, `v4.output.json` and the version 4 record of `history.json` stay as on
+  `main`; version 4 was never released, so 0.1.0 goes from version 3 to version 5, and the
+  migration guide says so. Commit trailer `Numerical-change: statements.reorganise v4 -> v5`.
 
 - **R51** — Items taken as zero (L1). The seven fields of L1 SHALL declare no `default` in the
-  input schema of version 4.
-  1. WHEN one of them is not given (for the separate lines D and E: not given while the part
-     within C.II or D is given), THE ENGINE SHALL take it as zero wherever it enters a number,
+  input schema of version 5.
+  1. WHEN one of them is not given, THE ENGINE SHALL take it as zero wherever it enters a number,
      exactly as before (D1, D2, M2: no value changes), SHALL NOT list it in
      `meta.defaults_applied`, and SHALL state one convention per year and item, in the order of
      art. 2424: "year <year>: subscribed capital unpaid (assets A) is not given: taken as zero
@@ -1375,14 +1383,20 @@ Decisions of the maintainer of 2026-12-23:
      unpaid and receivables (C.II), prepayments and accrued income and receivables (C.II),
      derivative liabilities and provisions (B), accruals and deferred income and payables (D);
      "year <year>: assets D are presented within receivables (C.II): no separate line D, taken
-     as zero (M2)" and the same for liabilities E within payables (D).
+     as zero (M2)" and the same for liabilities E within payables (D). For the separate lines D
+     and E, "not given" means the node: `prepayments_and_accrued_income` (or
+     `accruals_and_deferred_income`) absent while the part within C.II (or D) is given. A node
+     given without its `total` is present: it is not taken as zero, its total is missing (R6),
+     the relations and outputs that read the total are not checked or not computed with the
+     pointer of the total, and its `beyond_one_year` is read (R55). This is the only reading
+     (audit finding M-1 of #545).
   2. WHEN one of them is given, zero included, it is a datum: it enters every relation of R7 it
      belongs to, as before, and no convention of item 1 is stated for it.
   3. An item taken as zero is never a side of a relation of R7 (unchanged), and an error never
      names it in `pointer` or `pointers` (unchanged); the `FM-E026` of R12 (M1) names it in its
      message and fix only.
   4. No number changes. `meta.defaults_applied` loses the entries of these items, and
-     `v4.json` loses the seven keywords, in place (version 4 unreleased).
+     `v5.json` has the content of `v4.json` without the seven keywords (L6).
 - **R52** — Statements not given (L2). WHEN a year gives no income statement, every output of
   its `income_statement` SHALL be null and listed in `diagnostics.not_computed` with
   `reason_code` `missing_input`; WHEN a year gives no balance sheet, the same holds for every
@@ -1397,7 +1411,7 @@ Decisions of the maintainer of 2026-12-23:
   listed with the entries of the year). A year that gives an income statement without a balance
   sheet keeps the rule of D2-IS for `income_from_operating_investments` (zero when B.III is not
   operating, not given, zero or absent with its balance sheet), confirmed by the maintainer on
-  2026-12-24: it stays computed from the income statement. Numerical change in place:
+  2026-12-24: it stays computed from the income statement. Numerical change (version 5, L6):
   outputs that were zero become null and listed.
 - **R53** — C17-bis derived from its parts (L3). WHEN C17-bis is not given and both
   `exchange_gains` and `exchange_losses` are given, THE ENGINE SHALL derive C17-bis = exchange
@@ -1407,7 +1421,7 @@ Decisions of the maintainer of 2026-12-23:
   remains of C17-bis for R28. The convention of R35 item 1 for a derived C17-bis SHALL read
   "year <year>: C17-bis derived as <amount> from the exchange gains less the exchange losses
   (R35): it enters the financing result as a total derived from its parts (R53)". Numerical
-  change in place: outputs that were null become computed.
+  change (version 5, L6): outputs that were null become computed.
 - **R54** — Every inconsistency in one call (L5). THE ENGINE SHALL compute every year before it
   returns an error, and SHALL return every input error found while computing the years in one
   report, in the canonical order of ADR 0014 G5 (maintainer decision of 2026-11-17).
@@ -1425,6 +1439,9 @@ Decisions of the maintainer of 2026-12-23:
      computation error (`FM-E008`, `FM-E012`) is reported alone only when no input error is
      found (ADR 0014 G5).
   4. One condition, one entry: a relation is checked once per year.
+  5. The validation of the whole call comes first (ADR 0014 G5, one pass): an `FM-E001` of any
+     year (R57, R58, and every other refusal of the input) is found before any year is computed,
+     so it stops the call and no `FM-E026` of any year is reported with it.
 - **R55** — Parts beyond one year given without their total (audit M2). WHEN `beyond_one_year`
   of provisions (B), of the employee severance indemnity (C), of prepayments and accrued income
   (assets D) or of accruals and deferred income (liabilities E) is given and the total of its
@@ -1433,17 +1450,26 @@ Decisions of the maintainer of 2026-12-23:
   terms are; the outputs that read the total (`current_liabilities`, `current_assets`,
   `total_assets` when it is derived) SHALL stay not computed with the pointer of the total in
   `missing_any_of`, and no output SHALL list the total when it does not read it. The relation
-  `*_beyond_one_year` stays `not_checked`. Numerical change in place.
+  `*_beyond_one_year` stays `not_checked`. Numerical change (version 5, L6).
 - **R56** — An adjustment whose source is missing (audit M4, review S11). R10 is completed by:
   "WHEN the source of an adjustment is not given for a year, or what remains of it is not
   computed, the adjustment SHALL NOT be applied to that year: the outputs its destination
   reaches SHALL be not computed (R6) with the pointer of the source in `missing_any_of`, and a
   convention SHALL name the adjustment and its source; the amount is never taken as zero and the
-  check of R10 is not made". R28 refers to this rule.
+  check of R10 is not made". R28 refers to this rule. The convention says exactly what is
+  missing: "adjustment <k> '<label>' not applied to <year>: its source `<pointer>` is not given;
+  the outputs it reaches are not computed" when the source itself is not given, or "…: its
+  source `<pointer>` is not computed: `<p1>`, `<p2>` not given; …" naming the inputs of the
+  first way to compute it when what remains of it is not computed (audit finding L-2 of #545).
 - **R57** — Year labels (review S4). A `label` that is blank (empty or spaces only) SHALL be
-  `FM-E001` `blank` at `/years/<i>/label`; two years with the same label SHALL be `FM-E001`
-  `duplicate` at the later entry, naming both. Labels name years in messages and conventions
-  (R41), so one label names one year (Constitution IX).
+  `FM-E001` `blank` at `/years/<i>/label`. The name of a year in messages and conventions (R41)
+  is its label without the spaces around it, or its date when it has no label. WHEN two years
+  have the same name and at least one of them is named by its label, THE ENGINE SHALL refuse
+  the later entry with `FM-E001` `duplicate`, at the label that makes the names equal (the
+  later year's label, or the earlier year's when the later is named by its date), naming both
+  in `pointers`: "2024" and "2024 " are the same name, and so are a label and the date that
+  names another year. Two years named by their dates are the `conflict` of their dates
+  (SPEC-0014 R19), one condition with one code. One name names one year (Constitution IX).
 - **R58** — Overrides of a year without a form (review S6). `treatment_overrides` given for a
   year with neither `statutory` nor `reclassified` SHALL be `FM-E001` `requires` at
   `/years/<i>/treatment_overrides`, as for a reclassified year (R9).
@@ -1451,7 +1477,7 @@ Decisions of the maintainer of 2026-12-23:
   enumeration of the kinds of Appendix C, `adjustments_applied[*].line` an enumeration of the
   amounts of a `lease` and `interest_cost`, `esma_view.not_separable[*].esma_lines` an array of
   the ESMA line letters and `reported_in` an enumeration of the fields of `esma_view` that hold
-  a sum, each documented in `v4.output.json`; the values written are unchanged. The serde name
+  a sum, each documented in `v5.output.json`; the values written are unchanged. The serde name
   of every adjustment kind SHALL equal the kind the engine reports, tested.
 - **R60** — Text of the contract (review S1 to S3, S8, nits N1, N5 to N10).
   1. Requirement references in code and schema name their spec when it is not SPEC-0005:
@@ -1467,8 +1493,8 @@ Decisions of the maintainer of 2026-12-23:
      `total_liabilities_and_equity`, whose relation of R7 locates the item that differs; the
      relation `shareholder_loans_split_parts_beyond_one_year` reported `not_checked` names the
      `beyond_one_year` pointer of each `financial_debt` part that does not give it.
-  5. The methodology page states that amendments J, K and L change amounts (numerical change of
-     version 4, the migration guide), names the equity items A.I to A.X and `basis_note` of the
+  5. The methodology page states that amendments J, K and L change amounts (numerical changes of
+     versions 4 and 5, the migration guide), names the equity items A.I to A.X and `basis_note` of the
      bridge items (null: the carrying amount needs no note).
 - **R61** — Promotion checks (review S10). `scripts/method_status.py` SHALL report a spec whose
   section "Open questions" holds an item marked open (its bold title says "Open") as missing
@@ -1571,7 +1597,7 @@ inputs below `/years/<i>/statutory/balance_sheet`.
 | Composition component and `position.gross_debt` with an `intercompany_financing` entry (H1) | the entry; `payables.financial_debt` and `shareholder_loans` as today | as R13 today; the entry adds nothing when the functional position is not computed | remainder of payables D (R10); `intercompany_financing_within_group_payables`, `not_checked` without the named line |
 | `payables.to_subsidiaries`, `to_associates`, `to_parents`, `to_sister_companies` (H1, inputs) | none | no default, not listed; only the check of R26 item 2 is `not_checked` | `payables_to_group_companies_within_payables`: each, and their sum, within `payables.total` when both sides are given; listed only for a year that gives a line |
 | `esma_view.cash` (A), `liquidity` (D) | `cash` (C.IV); for D also `current_financial_assets` and the `financial_receivable` entries `within_one_year` | not computed, `missing_input` | none |
-| `esma_view.cash_equivalents` (B) | none | zero by fixed mapping, stated (Open question 7, part a, proposal to confirm) | none |
+| `esma_view.cash_equivalents` (B) | none | zero by fixed mapping, stated (Open question 7, part a, decided on 2026-12-19); with no balance sheet in the year, not computed with the pointer of the balance sheet (R52) | none |
 | `esma_view.other_current_financial_assets` (C) | `current_financial_assets` (C.III); `financial_receivable` entries `within_one_year`; `hedging_derivative_assets_within_current_financial_assets` when given (R36) | not computed, `missing_input` (C.III); hedging input not given: none taken out, stated | `hedging_derivative_assets_within_current_financial_assets`, only when given |
 | `esma_view.current_financial_indebtedness` (G = E + F) | the current parts of `financial_debt` and of `lease` liabilities; the current parts of the items placed `financial_debt` (R30) | not computed, `missing_input` with the `beyond_one_year` pointers; `choice_required` while an item not zero that could enter G has no placement (R30) | none |
 | `esma_view.non_current_financial_debt_and_debt_instruments` (I + J) | the non-current parts of the same items; derivative liabilities placed `financial_debt` | as G; also `choice_required` for the treatment `derivative_liabilities` when they are not placed or placed `financial_debt` | none |
@@ -2046,7 +2072,7 @@ derivations, not that script.
   statutory balance sheet declares `default` in the published input schema. The property that
   an error never names an item taken as zero holds unchanged (AC of #279).
 - **AC49** (R52) — Golden `year-without-income-statement.yaml` (new file): a statutory year with
-  only a balance sheet and B.III treated `operating`: every output of `income_statement` null,
+  only a balance sheet and B.III treated `non_operating`: every output of `income_statement` null,
   `income_from_operating_investments` included, each in `diagnostics.not_computed` with
   `/years/0/statutory/income_statement` in `missing_any_of`. Golden
   `year-without-balance-sheet.yaml` (new file): a statutory year with only an income statement,
@@ -2069,15 +2095,23 @@ derivations, not that script.
   of `not-checked-provisions-beyond-one-year.yaml`: `non_current_liabilities` 860,000 (80,000 +
   180,000 + 600,000 + 0), `current_liabilities` null with `.../provisions/total` in
   `missing_any_of`; the seeds 20261448, 20261460, 20261584, 7350508, 7350658 and 7350770 of the
-  audit's random comparison give no difference on `current_non_current`.
+  audit's random comparison give no difference on `current_non_current`. Rust test (R51 item
+  1, audit finding M-1 of #545) on the audit's reproducer
+  (`crates/fairmark-core/tests/fixtures/statements_m1_separate_line_without_total.json`, seeds
+  20261263 and 20261518): a separate line E given with only `beyond_one_year` while its part
+  within D is given is not taken as zero: `total_liabilities_and_equity_total` `not_checked`,
+  operating working capital and `current_liabilities` null with `.../accruals_and_deferred_income/
+  total` in `missing_any_of`, and no convention of M2 for it.
 - **AC53** (R56) — Rust test: an `operating_cash` adjustment in a year without C.IV is not
   applied: `invested_capital` null with `.../cash` in `missing_any_of`, the convention naming the
   adjustment and `.../cash`, and no `FM-E026`.
 - **AC54** (R57, R58) — Golden error cases (new files) `error-blank-year-label.yaml` (`FM-E001`
   `blank` at `/years/0/label`), `error-duplicate-year-labels.yaml` (`FM-E001` `duplicate` at
-  `/years/1/label`) and `error-override-without-form.yaml` (`FM-E001` `requires` at
-  `/years/0/treatment_overrides`).
-- **AC55** (R59) — Unit tests: `v4.output.json` declares `enum` for `kind`, `line` and
+  `/years/1/label`), `error-duplicate-year-names.yaml` (labels "2024" and "2024 ": `FM-E001`
+  `duplicate` at `/years/1/label`) and `error-override-without-form.yaml` (`FM-E001` `requires` at
+  `/years/0/treatment_overrides`). Rust tests: a label equal to the date of another year is
+  `duplicate` at that label; two years named by the same date give one error, `conflict`.
+- **AC55** (R59) — Unit tests: `v5.output.json` declares `enum` for `kind`, `line` and
   `reported_in` and for the items of `esma_lines`; the serde name of every variant of
   `Adjustment` equals its `kind()` and the list `KINDS`.
 - **AC56** (R60 to R62) — The texts of R60 in code, schema, page and spec; a test of
@@ -2090,20 +2124,27 @@ derivations, not that script.
   decisions change are listed for the maintainer, with file, line, old and new value, and are
   not edited by the implementation. `python/tests/test_statements_regression.py` keeps its
   fixture (decision of the maintainer of 2026-12-24): a closed list of the changes of this
-  amendment, by requirement and pointer pattern (R51, R52, R54, R55, R60 items 1, 2 and 4), is
+  amendment, by requirement and pointer pattern (R51, R52, R54, R55, R56, R60 items 1, 2 and 4), is
   written back before the comparison, any other difference still fails, and a test checks that
-  a difference outside the list fails.
+  a difference outside the list fails. For R54 the list is a map, written in the test, from
+  each call refused with more than one `FM-E026` (19 golden cases, 26 seeded calls) to its
+  entries (code and pointer, in order) and the one the fixture recorded.
 - **AC58** (L4) — The reference of the numerical audit of 2026-12-23 is in the repository,
   `scripts/audit/statements_reference.py`, unchanged in behaviour (the same values as the
   audit's copy on every golden input and on 600 seeded requests), and
   `python/tests/test_statements_audit_reference.py` checks that it gives the values of the ESMA
-  lines of two ESMA golden cases. The `source` of the ESMA golden files on `origin/main` is
-  updated by the maintainer.
+  lines of two ESMA golden cases. The `source` of the ESMA golden files on `origin/main` was
+  changed in commit 7d8073a, with the maintainer's authorisation of 2026-12-24. The audit's
+  request generator is in the repository, `scripts/audit/statements_requests.py` (the same 600
+  requests as the audit's copy), and the default test suite compares the engine with the audit
+  reference on them: every difference is one of a closed list written in the test (R52, R53,
+  R55, and an `FM-E001` of R57 or R58 that the reference does not make), and a test checks that
+  the list explains nothing else.
 
 ## Interfaces
 - **Method id:** `statements.reorganise`, preview, listed under `"0005"` in
   `specs/method-evidence.yaml`; version 1 at its introduction, version 4 after amendments I to
-  L (R1).
+  K (never released), version 5 after amendment L (R1, L6).
 - **Input:** `years`: list, oldest first, of `{label?, date?, statutory? | reclassified?,
   treatment_overrides?}`, with `statutory = {layout?, balance_sheet?, income_statement?}`;
   `treatments` (once): one destination per aggregate of R9, and optionally
@@ -2450,11 +2491,6 @@ keep their proposal.
    accrued interest and tax instalments is therefore declared by the analyst in
    `esma_placements`, restricted where the text decides (R30); without it the lines wait
    (`choice_required`). Lease liabilities are placed by paragraph 180 (P3).
-10. **Italian labels of the ESMA lines (H3). Decided by the maintainer on 2026-12-23 (L4);
-   closed.** The official Italian edition of ESMA32-382-1138 could not be read from the
-   implementation environment; a secondary source (an article of RSM Italy) gives labels that
-   are not verified. The ESMA lines keep their English names in code and schema; Italian labels
-   appear only in the Italian documentation and in `i18n/glossary.yaml`.
 7. **Line B and C.III (H3).** Part b, hedging derivative assets within C.III: **decided by the
    maintainer on 2026-12-19**, the optional input of R36, checked against C.III, reported in
    `explain` and the conventions; the functional view keeps them as their own component (D3), the
@@ -2470,10 +2506,16 @@ keep their proposal.
    verified for this use. The independent source of the ESMA view is the reference written from
    this spec alone by the promotion numerical audit of 2026-12-23, kept in the repository as
    `scripts/audit/statements_reference.py` and recorded in the `source` of the ESMA golden
-   cases; the ESMA golden files already on `main` keep
-   their source and are listed for the maintainer (issue #543). AC20 to AC22 rest on that
+   cases. The implementation did not edit the ESMA golden files already on `main` and listed
+   them for the maintainer (issue #543); the maintainer authorised the change of their
+   `source` on 2026-12-24, and commit 7d8073a made it. AC20 to AC22 rest on that
    reference, the repository reference script and the figures re-derived by hand in this
    spec.
+10. **Italian labels of the ESMA lines (H3). Decided by the maintainer on 2026-12-23 (L4);
+   closed.** The official Italian edition of ESMA32-382-1138 could not be read from the
+   implementation environment; a secondary source (an article of RSM Italy) gives labels that
+   are not verified. The ESMA lines keep their English names in code and schema; Italian labels
+   appear only in the Italian documentation and in `i18n/glossary.yaml`.
 11. **A loan of zero without its maturity split. Moved to issue #503 by the maintainer on
    2026-12-20.** `payables.financial_debt` or `payables.shareholder_loans` of zero without
    `beyond_one_year` leaves the current and non-current parts of the net financial position

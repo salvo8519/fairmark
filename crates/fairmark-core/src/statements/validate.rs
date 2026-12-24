@@ -198,36 +198,61 @@ pub(crate) fn current_tax_instalments(
     })
 }
 
-/// R57 (review S4): a label names its year in messages and conventions, so it is not blank and
-/// no two years share it.
+/// R57 (review S4, and review 2 of #545): a label names its year in messages and conventions, so
+/// it is not blank, and no two years have the same name: the label without its surrounding
+/// spaces, or the date of a year without a label (the name of `year_name`). A label that repeats
+/// another name is refused at that label, naming both sources.
 fn labels(input: &ReorganiseInput, f: &mut Found) {
+    let name_of = |i: usize| -> Option<(String, String)> {
+        let y = &input.years[i];
+        match (&y.label, y.date) {
+            (Some(l), _) if !l.trim().is_empty() => {
+                Some((l.trim().to_owned(), format!("/years/{i}/label")))
+            }
+            (None, Some(d)) => Some((d.to_string(), format!("/years/{i}/date"))),
+            _ => None,
+        }
+    };
     for (i, y) in input.years.iter().enumerate() {
-        let Some(label) = &y.label else { continue };
-        let at = format!("/years/{i}/label");
-        if label.trim().is_empty() {
-            not_blank(
-                &at,
-                label,
-                "give the year a name, for example \"2024\", or leave out `label`",
-                f,
-            );
+        if let Some(label) = &y.label {
+            if label.trim().is_empty() {
+                not_blank(
+                    &format!("/years/{i}/label"),
+                    label,
+                    "give the year a name, for example \"2024\", or leave out `label`",
+                    f,
+                );
+                continue;
+            }
+        }
+        let Some((name, source)) = name_of(i) else {
             continue;
-        }
-        if let Some(first) = input.years[..i]
-            .iter()
-            .position(|other| other.label.as_ref() == Some(label))
-        {
-            f.push(
-                FairmarkError::invalid(format!(
-                    "`{at}` repeats the label '{label}' of `/years/{first}/label`: a label names \
-                     one year in messages and conventions (R57); give each year its own label, \
-                     or leave it out"
-                ))
-                .at(at.clone(), Reason::Duplicate)
-                .between([format!("/years/{first}/label"), at])
-                .fix("give each year its own label, or leave it out"),
-            );
-        }
+        };
+        let Some((first, earlier)) = (0..i).find_map(|j| {
+            name_of(j)
+                .filter(|(other, _)| *other == name)
+                .map(|(_, at)| (j, at))
+        }) else {
+            continue;
+        };
+        // The label that makes the names equal: this year's, or the earlier year's when this one
+        // is named by its date. Two years named by their dates are the `conflict` of their dates
+        // (SPEC-0014 R19), one condition with one code.
+        let at = match (&y.label, earlier.ends_with("/label")) {
+            (Some(_), _) => source.clone(),
+            (None, true) => earlier.clone(),
+            (None, false) => continue,
+        };
+        f.push(
+            FairmarkError::invalid(format!(
+                "`{at}` gives the name '{name}' of `/years/{first}` and `/years/{i}`: a label \
+                 names one year in messages and conventions, as does the date of a year without \
+                 a label (R57); give each year its own label, or leave it out"
+            ))
+            .at(at, Reason::Duplicate)
+            .between([earlier, source])
+            .fix("give each year its own label, or leave it out"),
+        );
     }
 }
 
@@ -758,9 +783,9 @@ fn reclassified_income_statement(is: &ReclassifiedIncomeStatement, at: &str, f: 
     }
 }
 
-/// R5, R10, R21, SPEC-0014 R22: the label and reason, the signs, the current part of a lease liability
-/// within the liability, the interest cost of a severance indemnity only, and no entry for a
-/// reclassified year.
+/// R5, R10, R21, SPEC-0014 R22: the label and reason, the signs, the current part of a lease
+/// liability within the liability, the interest cost of a severance indemnity only, and no entry
+/// for a reclassified year.
 fn adjustment(input: &ReorganiseInput, k: usize, adj: &Adjustment, f: &mut Found) {
     let at = format!("/adjustments/{k}");
     not_blank(

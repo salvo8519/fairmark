@@ -26,9 +26,9 @@ from __future__ import annotations
 
 import datetime
 import itertools
-from decimal import Decimal, getcontext
+from decimal import Decimal, localcontext
 
-getcontext().prec = 50
+PRECISION = 50  # digits of the local decimal context of `run`
 D = Decimal
 Z = D(0)
 
@@ -135,6 +135,14 @@ def consecutive(a, b):
 
 
 def run(inp):
+    """The values and conventions of a request (see the module docstring), computed in a local
+    decimal context of `PRECISION` digits, so that the caller's context is left unchanged."""
+    with localcontext() as ctx:
+        ctx.prec = PRECISION
+        return _run(inp)
+
+
+def _run(inp):
     errors = []
     years = inp["years"]
     T = dict(inp.get("treatments") or {})
@@ -1914,7 +1922,7 @@ def main() -> None:
     import sys
 
     with open(sys.argv[1], encoding="utf-8") as f:
-        request = json.load(f)
+        request = json.load(f, parse_float=Decimal)
     try:
         values, _ = run(request)
     except Refused as e:
