@@ -1,6 +1,6 @@
 ---
 source: methods/dcf-fcff.md
-source_hash: b992a6acb00b
+source_hash: ec141ba07e89
 ---
 # DCF, flussi di cassa operativi (`dcf.fcff`)
 
@@ -619,7 +619,7 @@ dalle ipotesi di lungo periodo.
 | `FM-E019` | La tecnica del valore terminale segue l'approccio equity side: un multiplo di uscita su `earnings` (P/E) o `book_value` (P/BV), oppure un reddito normalizzato o una liquidazione con `basis` equity |
 | `FM-E024` | `cash_flow_terms` e `discount_rate_terms` sono diversi e non è fornita l'inflazione attesa; il messaggio indica entrambe le correzioni e, quando uno dei due termini non è stato fornito, che ha assunto il valore predefinito (`nominal`) e come indicarlo |
 | `FM-E025` | Uno stage `given` con più o meno flussi o voci dei suoi periodi, tassi o inflazione attesa per periodo non uno per periodo, un base flow mancante per un primo stage generato o fornito per uno `given`; un base flow fuori posto è riportato con ogni altro rifiuto, compreso il conteggio dei tassi per periodo |
-| `FM-E027` | Nessun tasso di attualizzazione: né `wacc` né `wacc_per_period`; `missing_any_of` elenca `["/wacc"]` e `["/wacc_per_period"]`, con `/terminal_wacc` nel secondo insieme quando il valore terminale usa un tasso terminale |
+| `FM-E027` | Nessun tasso di attualizzazione: né `wacc` né `wacc_per_period`; `missing_any_of` elenca `["/wacc"]` e `["/wacc_per_period"]`, con `/terminal_wacc` nel secondo insieme quando il valore terminale usa un tasso terminale; il messaggio termina con "the inputs given compute no output" (SPEC-0007 R21) |
 | `FM-E001` | `entry_price` pari a zero o negativo (`reason` `range`), o `entry_price_basis` senza `entry_price` (`reason` `requires`) |
 
 Ogni errore indica il campo con il suo JSON Pointer, per esempio `/stages/1/flows`, e la

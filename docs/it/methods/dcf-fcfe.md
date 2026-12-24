@@ -1,6 +1,6 @@
 ---
 source: methods/dcf-fcfe.md
-source_hash: 46c3f2e475fe
+source_hash: 7247cf4af361
 ---
 # DCF, flussi di cassa disponibili per gli azionisti (`dcf.fcfe`)
 
@@ -397,7 +397,7 @@ con `zero` emette `FM-W020`, salvo che il costo del capitale proprio sia fornito
 | `FM-E019` | È fornita una `net_financial_position` (riportata con ogni altro rifiuto dell'input); oppure la tecnica del valore terminale segue l'approccio asset side: un multiplo di uscita su `ebitda`, `ebit` o `revenue`, un reddito normalizzato o una liquidazione con `basis` enterprise, oppure `tv.value_driver`, il cui NOPAT e il cui RONIC sono grandezze a livello d'impresa (Decision 23) |
 | `FM-E024` | `cash_flow_terms` e `discount_rate_terms` sono diversi e non è fornita l'inflazione attesa; il messaggio indica quando uno dei due ha assunto il valore predefinito |
 | `FM-E025` | Un conteggio non corrisponde agli stage: flussi o voci, costi del capitale proprio o inflazione per periodo, oppure un base flow fuori posto, riportato con ogni altro rifiuto |
-| `FM-E027` | Nessun costo del capitale proprio: né `cost_of_equity` né `cost_of_equity_per_period`; `missing_any_of` elenca `["/cost_of_equity"]` e `["/cost_of_equity_per_period"]`, con `/terminal_cost_of_equity` nel secondo insieme quando il valore terminale usa un tasso terminale |
+| `FM-E027` | Nessun costo del capitale proprio: né `cost_of_equity` né `cost_of_equity_per_period`; `missing_any_of` elenca `["/cost_of_equity"]` e `["/cost_of_equity_per_period"]`, con `/terminal_cost_of_equity` nel secondo insieme quando il valore terminale usa un tasso terminale; il messaggio termina con "the inputs given compute no output" (SPEC-0007 R21) |
 | `FM-E001` | `entry_price` pari a zero o negativo (`reason` `range`), o `entry_price_basis` senza `entry_price` (`reason` `requires`) |
 | `FM-E019` | `entry_price_basis` è `enterprise`: `dcf.fcfe` valuta solo l'equity |
 

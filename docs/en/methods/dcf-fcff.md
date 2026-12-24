@@ -595,7 +595,7 @@ long-term assumptions.
 | `FM-E019` | The terminal technique is on the equity basis: an exit multiple on `earnings` (P/E) or `book_value` (P/BV), or a normalised income or a liquidation with `basis` equity |
 | `FM-E024` | `cash_flow_terms` and `discount_rate_terms` differ and no expected inflation is given; the message states both fixes and, when one of the terms was not given, that it took its default (`nominal`) and how to state it |
 | `FM-E025` | A `given` stage with more or fewer flows or lines than its periods, rates or expected inflation per period not one per period, a base flow missing for a generated first stage or given for a `given` one; a misplaced base flow is reported with every other refusal, the count of the rates per period included |
-| `FM-E027` | No discount rate: neither `wacc` nor `wacc_per_period`; `missing_any_of` lists `["/wacc"]` and `["/wacc_per_period"]`, with `/terminal_wacc` in the second set when the terminal value uses a terminal rate |
+| `FM-E027` | No discount rate: neither `wacc` nor `wacc_per_period`; `missing_any_of` lists `["/wacc"]` and `["/wacc_per_period"]`, with `/terminal_wacc` in the second set when the terminal value uses a terminal rate; the message ends with "the inputs given compute no output" (SPEC-0007 R21) |
 | `FM-E001` | `entry_price` zero or negative (`reason` `range`), or `entry_price_basis` without `entry_price` (`reason` `requires`) |
 
 Every error names the field by its JSON pointer, for example `/stages/1/flows`, and states

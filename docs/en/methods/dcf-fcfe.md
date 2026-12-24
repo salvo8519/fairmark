@@ -377,7 +377,7 @@ under `zero` raises `FM-W020` unless the cost of equity is given per period (see
 | `FM-E019` | A `net_financial_position` is given (reported with every other refusal of the input); or the terminal technique is on the enterprise basis: an exit multiple on `ebitda`, `ebit` or `revenue`, a normalised income or a liquidation with `basis` enterprise, or `tv.value_driver`, whose NOPAT and RONIC are firm-level quantities (Decision 23) |
 | `FM-E024` | `cash_flow_terms` and `discount_rate_terms` differ and no expected inflation is given; the message says when one of them took its default |
 | `FM-E025` | A count does not match the stages: flows or lines, costs of equity or inflation per period, or a misplaced base flow, reported with every other refusal |
-| `FM-E027` | No cost of equity: neither `cost_of_equity` nor `cost_of_equity_per_period`; `missing_any_of` lists `["/cost_of_equity"]` and `["/cost_of_equity_per_period"]`, with `/terminal_cost_of_equity` in the second set when the terminal value uses a terminal rate |
+| `FM-E027` | No cost of equity: neither `cost_of_equity` nor `cost_of_equity_per_period`; `missing_any_of` lists `["/cost_of_equity"]` and `["/cost_of_equity_per_period"]`, with `/terminal_cost_of_equity` in the second set when the terminal value uses a terminal rate; the message ends with "the inputs given compute no output" (SPEC-0007 R21) |
 | `FM-E001` | `entry_price` zero or negative (`reason` `range`), or `entry_price_basis` without `entry_price` (`reason` `requires`) |
 | `FM-E019` | `entry_price_basis` is `enterprise`: `dcf.fcfe` values the equity only |
 
