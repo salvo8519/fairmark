@@ -3,7 +3,7 @@ hide:
 - navigation
 - toc
 source: index.md
-source_hash: cd66ffcc52ca
+source_hash: e96f65cade48
 ---
 --8<-- "docs/_includes/development-version.it.md"
 
@@ -42,9 +42,10 @@ r.equity_value        # Decimal('1221.4876033057851239669421487') — esatto, ri
 r.steps               # ogni passaggio con i numeri sostituiti, per la relazione di valutazione
 ```
 
-`dcf.fcff` è un metodo in anteprima: funziona ed è testato, e alcune sue evidenze sono ancora da
-registrare ([stato dei metodi](https://salvo8519.github.io/fairmark/project/releases/#method-status),
-in inglese).
+`dcf.fcff` è un metodo disponibile: le sue evidenze sono registrate (specifica approvata, casi
+di riferimento con fonti indipendenti, verifica numerica e revisione del codice); vedi lo
+[stato dei metodi](https://salvo8519.github.io/fairmark/project/releases/#method-status) (in
+inglese).
 
 <div class="grid cards fm-features" markdown>
 

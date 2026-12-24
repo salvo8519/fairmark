@@ -1,6 +1,6 @@
 ---
 source: getting-started/quickstart.md
-source_hash: 78db935318dd
+source_hash: 2f38e2cdaf22
 ---
 # Guida rapida
 
@@ -27,9 +27,10 @@ print(r.equity_value)                 # 1221.4876033057851239669421487
 print(r.terminal["terminal_value"])   # 1530
 ```
 
-`dcf.fcff` è un metodo in anteprima: funziona ed è testato, e alcune sue evidenze sono ancora da
-registrare ([stato dei metodi](https://salvo8519.github.io/fairmark/project/releases/#method-status),
-in inglese). `fm.methods()` riporta lo stato di ogni metodo.
+`dcf.fcff` è un metodo disponibile: le sue evidenze sono registrate (specifica approvata, casi
+di riferimento con fonti indipendenti, verifica numerica e revisione del codice); vedi lo
+[stato dei metodi](https://salvo8519.github.io/fairmark/project/releases/#method-status) (in
+inglese). `fm.methods()` riporta lo stato di ogni metodo.
 
 I valori sono `Decimal` di Python. Passa i numeri come stringhe o `Decimal` per mantenerli
 esatti; i float sono accettati e convertiti tramite la loro rappresentazione più breve

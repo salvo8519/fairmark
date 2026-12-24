@@ -73,6 +73,9 @@ const AVAILABLE: &[&str] = &[
     "tv.normalised_income",
     "tv.liquidation",
     "tv.compare",
+    "dcf.fcff",
+    "dcf.fcfe",
+    "dcf.free_cash_flows",
     "analysis.goal_seek",
     "analysis.sensitivity",
     "analysis.scenarios",
@@ -933,14 +936,24 @@ mod tests {
             };
             assert_eq!(m.status, expected, "{}", m.id);
         }
-        assert_eq!(method("dcf.fcff").unwrap().status, Status::Preview);
+        assert_eq!(
+            method("tvm.profitability_index").unwrap().status,
+            Status::Preview
+        );
         assert_eq!(method("tvm.npv").unwrap().status, Status::Available);
         assert_eq!(method("tv.gordon").unwrap().status, Status::Available);
-        let json = serde_json::to_value(method("dcf.fcff").unwrap()).unwrap();
+        // Promoted by the maintainer on 2026-12-24 (issue #548, SPEC-0001 T26 and T27).
+        for id in ["dcf.fcff", "dcf.fcfe", "dcf.free_cash_flows"] {
+            assert_eq!(method(id).unwrap().status, Status::Available, "{id}");
+        }
+        let json = serde_json::to_value(method("tvm.profitability_index").unwrap()).unwrap();
         assert_eq!(json["status"], "preview");
         let json = serde_json::to_value(method("tv.gordon").unwrap()).unwrap();
         assert_eq!(json["status"], "available");
     }
+
+    /// A `tvm.profitability_index` input: a method still preview, for the status tests.
+    const PI_PREVIEW: &str = r#"{"rate": "0.10", "cash_flows": ["-1000", "800", "-200", "700"]}"#;
 
     /// A two-period dcf.fcff version 3 input, valued with a Gordon terminal value.
     const DCF_V3: &str = r#"{"stages": [{"periods": 2, "projection": "given", "flows": [100, 110]}], "cash_flow_terms": "nominal", "discount_rate_terms": "nominal", "wacc": "0.09", "timing": "end_of_period", "terminal": {"tv.gordon": {"growth": "0.02", "first_flow": "last_flow_grown"}}, "net_financial_position": {"gross_debt": 0, "cash": 0}}"#;
@@ -1053,7 +1066,9 @@ mod tests {
         assert_eq!(npv["meta"]["method_status"], "available");
         // dcf.fcff version 3 input (SPEC-0001).
         let dcf = run("dcf.fcff", DCF_V3).unwrap();
-        assert_eq!(dcf["meta"]["method_status"], "preview");
+        assert_eq!(dcf["meta"]["method_status"], "available");
+        let pi = run("tvm.profitability_index", PI_PREVIEW).unwrap();
+        assert_eq!(pi["meta"]["method_status"], "preview");
     }
 
     /// ADR 0012: an analysis reports the status of the method it evaluates, in `meta` and, when
@@ -1070,14 +1085,23 @@ mod tests {
             )
             .unwrap()
         };
-        let preview = table("dcf.fcff", DCF_V3, "/wacc", "/enterprise_value");
+        let preview = table(
+            "tvm.profitability_index",
+            PI_PREVIEW,
+            "/rate",
+            "/profitability_index",
+        );
         assert_eq!(preview["meta"]["method_status"], "available");
         assert_eq!(preview["meta"]["evaluated_method_status"], "preview");
         let conventions = preview["explain"]["conventions"].as_array().unwrap();
-        assert!(conventions.iter().any(|c| c
-            .as_str()
-            .unwrap()
-            .starts_with("warning FM-W016: Evaluated method dcf.fcff is preview")));
+        assert!(conventions
+            .iter()
+            .any(|c| c.as_str().unwrap().starts_with(
+                "warning FM-W016: Evaluated method tvm.profitability_index is preview"
+            )));
+
+        let dcf = table("dcf.fcff", DCF_V3, "/wacc", "/enterprise_value");
+        assert_eq!(dcf["meta"]["evaluated_method_status"], "available");
 
         let available = table(
             "tv.gordon",
