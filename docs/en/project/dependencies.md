@@ -32,6 +32,9 @@ decides. Every tool used is free for public open-source repositories.
 - **Adapters and tooling**: an actively maintained project with a release in the last twelve
   months, a permissive licence on the allow-list in `deny.toml` and in the *Security*
   workflow, and a reason that a few lines of our own code would not cover.
+  One package is admitted by name, not by licence: `rust-just`, the task runner of the
+  development tools (never shipped to users), whose licence reads `CC0-1.0` with a
+  public-domain notice that the allow-list does not name (maintainer decision of 2026-12-24).
 - **Optional features stay optional**: integrations such as MCP or LangChain are extras, never
   required by `pip install fairmark`.
 
@@ -71,10 +74,12 @@ updates both lines of a tool together, in one `ci(deps)` pull request.
 | Rust toolchain for the MSRV | Only on purpose, with `rust-version` in `Cargo.toml` and the CI job together | `build(deps)` pull request with the reason |
 | Python versions | Support follows the [Python release status](https://devguide.python.org/versions/): add a version once its first release is out, drop it at end of life | `build(py)` pull request |
 
-One exception to these rules: the `mcp` extra pins its minor version (`mcp>=2.3,<2.4`, ADR 0022
-decision 5), because the MCP server relies on behaviours of the SDK that are not a documented
+One exception to these rules: the `mcp` extra pins its minor version (today `mcp>=2.4,<2.5`,
+ADR 0022 decision 5), because the MCP server relies on behaviours of the SDK that are not a documented
 interface. Patch versions still reach users at once and are tried by the weekly maintenance
-run; a new minor version is adopted only through its Dependabot pull request, after CI.
+run; a new minor version is adopted only through its Dependabot pull request, after CI, and the
+pull request moves both bounds to that minor version, so only the minor version CI tried is
+admitted (maintainer decision of 2026-12-24).
 
 A release is never made with an open security alert, a red weekly maintenance run or a
 dependency pull request older than one month.
