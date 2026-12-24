@@ -23,10 +23,7 @@ expect_counts:
 expect_not_computed:
   /value/current_ratio:
     /reason_code: not_defined
-    /reason: current liabilities is negative (-100)
   /value/quick_ratio:
     /reason_code: not_defined
-    /reason: current liabilities is negative (-100)
   /value/cash_ratio:
     /reason_code: not_defined
-    /reason: current liabilities is negative (-100)

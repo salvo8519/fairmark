@@ -40,8 +40,8 @@ format (ADR 0020). `schemas/index.json` is no longer kept on `main`.
 | `loans.number_of_instalments` | 1 | 3 | changed | unchanged |
 | `rates.convert` | 1 | 3 | changed | changed (`annual_growth_factor` nullable) |
 | `rates.real_nominal` | 1 | 2 | changed | unchanged |
-| `ratios.capital_structure`, `ratios.covenants`, `ratios.liquidity`, `ratios.profitability`, `ratios.working_capital` | 3 | 4 | changed | unchanged |
-| `ratios.debt_service` | 3 | 5 | changed | unchanged |
+| `ratios.capital_structure`, `ratios.covenants`, `ratios.liquidity`, `ratios.profitability`, `ratios.working_capital` | 3 | 4 (5 after 0.1.0-alpha.2, [below](#ratio-methods-ready-for-promotion)) | changed | unchanged |
+| `ratios.debt_service` | 3 | 5 (6 after 0.1.0-alpha.2, [below](#ratio-methods-ready-for-promotion)) | changed | unchanged |
 | `series.project` | 1 | 3 | changed | unchanged |
 | `statements.reorganise` | 2 | 3 (5 after 0.1.0-alpha.2, [below](#statementsreorganise-version-5); 4 never released) | changed (breaking) | changed (breaking) |
 | `tv.compare` | 2 | 4 | changed | unchanged |
@@ -301,6 +301,60 @@ became available with issue #548 (maintainer decision of 2026-12-24).
   of the input.
 - **Overflow located.** A value of `dcf.free_cash_flows` beyond the decimal range is `FM-E008`
   at `/periods`, with `expected` and a fix.
+
+Results saved with the earlier versions keep their own `meta.method_version`; verify them with
+the release that produced them.
+
+## Ratio methods ready for promotion
+
+`ratios.profitability`, `ratios.capital_structure`, `ratios.liquidity`,
+`ratios.working_capital` and `ratios.covenants` version 5, and `ratios.debt_service` version 6
+(SPEC-0007, amendment of 2026-12-24, issue #552), fix every finding of the promotion review and
+audit. The results of realistic inputs do not change, except the last digits of the decomposed
+ROE and the ratios on a denominator that is positive by nature and is given zero or negative.
+The methods stay `preview`; their promotion is a separate decision of the maintainer.
+
+- **Denominators positive by nature (numerical).** Revenue, total assets, invested capital,
+  equity, D of the leverage form, fixed assets, current liabilities, cost of sales, purchases,
+  interest, debt service and debt outstanding are positive by nature: given zero or negative,
+  the ratio they divide is `null` with a `not_defined` entry, for example "revenue is negative
+  (-1000)"; version 4 returned, for instance, a DSO of −438 days on a revenue of −1000. A
+  numerator keeps its sign. The table of SPEC-0007 R15 lists every ratio; each field states its
+  rule in its schema description. What to change: read such a ratio from
+  `diagnostics.not_computed`, not as a negative number.
+- **`roe_leverage.debt_basis_to_equity` (breaking).** The D / equity of the leverage form of
+  `ratios.profitability` was `roe_leverage.debt_to_equity`; it is now
+  `roe_leverage.debt_basis_to_equity`, because D is on the basis of `leverage.debt_basis` and
+  differs from `debt_to_equity` of `ratios.capital_structure`, always on gross debt. What to
+  change: read the new key.
+- **Exact decompositions (numerical, last digits).** The three-factor ROE and the leverage
+  effect, the pre-tax ROE and the ROE of the leverage form are computed from the exact values of
+  their parts and rounded once: the three-factor ROE now equals `roe` exactly, and the leverage
+  form equals it when the operating return base is equity + D, the pre-tax income is EBIT −
+  financial charges and the net income is the pre-tax income − taxes. Every ratio is one exact
+  fraction rounded once, as the division of a decimal gives it; a day ratio n × days / d no
+  longer overflows when n × days does and the ratio fits.
+- **A ratio beyond the decimal range.** In the five ratio groups, a ratio beyond the decimal
+  range is `null` with an `out_of_range` entry whose `inputs_to_change_pointers` lists its
+  inputs, and the other ratios are returned (as in `ratios.debt_service` since version 5); a
+  margin or a sum beyond the range is `FM-E008` with its fields. Version 4 refused the whole
+  input with an `FM-E008` that named no field. What to change: read the entry in place of the
+  error.
+- **Covenants: every null output listed.** `value`, `headroom` and `headroom_relative`, and
+  `value_unrounded` with `rounding`, are listed in `diagnostics.not_computed` whenever they are
+  `null`: `not_defined` with the reason of the denominator for a covenant decided by
+  `if_denominator_not_positive`, `out_of_range` with the amounts (and the threshold for the
+  headroom) for a covenant not tested on overflow. A relative headroom beyond the range is
+  `out_of_range`, no longer `not_defined`.
+- **Messages.** `FM-E027` ends with "the inputs given compute no output" when the input gives
+  amounts, and with "the method choices alone compute nothing" otherwise (also in `dcf.fcff`
+  and `dcf.fcfe`); an empty `debt_schedule.periods` is still `FM-E002`, with a message that
+  names the periods; a covenant rounding with too many decimal places has a fix; `FM-W014`
+  says when the LLCR is not defined that the assumption changes no number.
+- **Descriptions.** The schema descriptions name no version, state the sign rule of each
+  amount, say when an input is refused for lack of the opening balance sheet, and use one term,
+  the valuation date (the start of the first period), for `pv_cfads`, `reserve_balance` and
+  `debt_outstanding`.
 
 Results saved with the earlier versions keep their own `meta.method_version`; verify them with
 the release that produced them.

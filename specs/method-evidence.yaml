@@ -58,6 +58,10 @@ specs:
       - tv.compare
     numerical_audit: T17
     code_review: T17
+  # Promotion audit of 2026-12-24 (numerical-auditor, on 8acb85f): the expected values of
+  # every golden case of the six methods confirmed by the independent reference of the audit;
+  # its findings and those of the promotion review are fixed by the amendment of 2026-12-24
+  # (issue #552, pull request #555). T20 is ticked after the final audit and review of #555.
   "0007":
     methods:
       - ratios.profitability

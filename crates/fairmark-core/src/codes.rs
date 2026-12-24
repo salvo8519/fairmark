@@ -208,9 +208,10 @@ pub const CATALOGUE: &[CodeEntry] = &[
         ..error("FM-E001")
     },
     CodeEntry {
-        meaning: "Empty cash flow series",
+        meaning: "Empty cash flow series, or a debt schedule with no period (`ratios.debt_service`, \
+            the message names `/debt_schedule/periods`)",
         reasons: &[Reason::Length],
-        fix: "Provide at least one cash flow",
+        fix: "Provide at least one cash flow, or at least one period of the schedule",
         methods: methods!(analyses, "ratios.debt_service", "tvm.equivalent_annual_annuity", "tvm.irr", "tvm.npv", "tvm.payback", "tvm.present_value", "tvm.profitability_index", "tvm.xirr", "tvm.xmirr", "tvm.xnpv"),
         unobserved: &[("analysis.*", INHERITED)],
         ..error("FM-E002")
@@ -308,12 +309,14 @@ pub const CATALOGUE: &[CodeEntry] = &[
             `/principal` (at `/rounding` when the same schedule without rounding fits); a value \
             of `tvm.npv`, `tvm.xnpv`, `tvm.irr`, `tvm.xirr`, `tvm.mirr`, `tvm.xmirr`, \
             `tvm.payback`, `tvm.profitability_index`, `tvm.equivalent_annual_annuity`, \
-            `tvm.perpetuity`, `rates.real_nominal`, `ratios.debt_service` or `series.project` \
-            beyond the decimal \
+            `tvm.perpetuity`, `rates.real_nominal`, `ratios.capital_structure`, \
+            `ratios.liquidity`, `ratios.debt_service` (a margin, a sum, a net financial \
+            position) or `series.project` beyond the decimal \
             range is located at the input that drives it (`reason` `range`), with the other \
             inputs given that set its size in `pointers`: the report names the field to change; \
             a discount factor (`tvm.present_value`, `tvm.xnpv`, `dcf.fcff`, `dcf.fcfe`), a ratio \
-            (`ratios.debt_service`), an effective annual growth (`series.project`) or a change \
+            (`ratios.profitability`, `ratios.capital_structure`, `ratios.liquidity`, \
+            `ratios.working_capital`, `ratios.debt_service`), an effective annual growth (`series.project`) or a change \
             between two consecutive years (`statements.reorganise`, from version 4) beyond the \
             range is `null` instead, listed in `diagnostics.not_computed` with the reason code \
             `out_of_range` and the inputs to change in `inputs_to_change_pointers` (for a change, \
@@ -336,6 +339,18 @@ pub const CATALOGUE: &[CodeEntry] = &[
                 "the rate search treats an overflow at a trial rate as a rate it cannot evaluate \
                  and tries others, so inputs at the edge of the decimal range end as FM-E005 or \
                  FM-E011; the present value at the rate found is near zero",
+            ),
+            (
+                "ratios.profitability",
+                "every ratio is one exact fraction and an average of two balances always fits, \
+                 so a value beyond the decimal range is a ratio listed out_of_range, never an \
+                 error (SPEC-0007 R17, R18)",
+            ),
+            (
+                "ratios.working_capital",
+                "every day ratio is one exact fraction and an average of two balances always \
+                 fits, so a value beyond the decimal range is a ratio listed out_of_range, never \
+                 an error (SPEC-0007 R17, R18)",
             ),
             (
                 "ratios.covenants",
@@ -567,10 +582,11 @@ pub const CATALOGUE: &[CodeEntry] = &[
             or decided by its rule), so the result would be made only of nulls; the message \
             names the method and lists the alternative sets of inputs, any one of which is \
             enough, for example ``give at least one of these sets of inputs: [`/closing/cash`] \
-            or [`/closing/current_assets`]``",
+            or [`/closing/current_assets`]``; it ends with \"the inputs given compute no \
+            output\", or with \"the method choices alone compute nothing\" when the input gives \
+            nothing else (SPEC-0007 R21)",
         reasons: &[Reason::Missing],
-        fix: "Give every input of one of the sets listed; the method choices alone compute \
-            nothing",
+        fix: "Give every input of one of the sets listed",
         methods: methods!(analyses, "dcf.fcfe", "dcf.fcff", "ratios.capital_structure", "ratios.covenants", "ratios.debt_service", "ratios.liquidity", "ratios.profitability", "ratios.working_capital"),
         unobserved: &[("analysis.*", INHERITED)],
         ..error("FM-E027")

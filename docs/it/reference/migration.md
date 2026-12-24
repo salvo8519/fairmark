@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: 05bc183ffeb1
+source_hash: 4d2514c12509
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -46,8 +46,8 @@ release, nello stesso formato (ADR 0020). `schemas/index.json` non è più mante
 | `loans.number_of_instalments` | 1 | 3 | modificato | invariato |
 | `rates.convert` | 1 | 3 | modificato | modificato (`annual_growth_factor` può essere `null`) |
 | `rates.real_nominal` | 1 | 2 | modificato | invariato |
-| `ratios.capital_structure`, `ratios.covenants`, `ratios.liquidity`, `ratios.profitability`, `ratios.working_capital` | 3 | 4 | modificato | invariato |
-| `ratios.debt_service` | 3 | 5 | modificato | invariato |
+| `ratios.capital_structure`, `ratios.covenants`, `ratios.liquidity`, `ratios.profitability`, `ratios.working_capital` | 3 | 4 (5 dopo la 0.1.0-alpha.2, [sotto](#metodi-degli-indici-pronti-per-la-promozione)) | modificato | invariato |
+| `ratios.debt_service` | 3 | 5 (6 dopo la 0.1.0-alpha.2, [sotto](#metodi-degli-indici-pronti-per-la-promozione)) | modificato | invariato |
 | `series.project` | 1 | 3 | modificato | invariato |
 | `statements.reorganise` | 2 | 3 (5 dopo la 0.1.0-alpha.2, [sotto](#statementsreorganise-versione-5); 4 mai rilasciata) | modificato (modifica incompatibile) | modificato (modifica incompatibile) |
 | `tv.compare` | 2 | 4 | modificato | invariato |
@@ -319,6 +319,64 @@ maintainer del 2026-12-24).
   ogni altro rifiuto dell'input.
 - **Overflow localizzato.** Un valore di `dcf.free_cash_flows` oltre l'intervallo dei decimali è
   `FM-E008` in `/periods`, con `expected` e una correzione.
+
+I risultati salvati con le versioni precedenti conservano il proprio `meta.method_version`; si
+verificano con la release che li ha prodotti.
+
+## Metodi degli indici pronti per la promozione
+
+`ratios.profitability`, `ratios.capital_structure`, `ratios.liquidity`,
+`ratios.working_capital` e `ratios.covenants` versione 5, e `ratios.debt_service` versione 6
+(SPEC-0007, emendamento del 2026-12-24, issue #552), correggono ogni rilievo della review e
+dell'audit di promozione. I risultati di input realistici non cambiano, salvo le ultime cifre del
+ROE scomposto e gli indici su un denominatore positivo per natura fornito pari a zero o
+negativo. I metodi restano `preview`; la loro promozione è una decisione separata del
+maintainer.
+
+- **Denominatori positivi per natura (numerica).** Ricavi, totale attivo, capitale investito,
+  capitale proprio, D della forma con leva finanziaria, immobilizzazioni, passività correnti,
+  costo del venduto, acquisti, oneri finanziari, servizio del debito e debito residuo sono
+  positivi per natura: forniti pari a zero o negativi, l'indice che dividono è `null` con una
+  voce `not_defined`, per esempio "revenue is negative (-1000)"; la versione 4 restituiva, per
+  esempio, un DSO di −438 giorni su ricavi di −1000. Un numeratore mantiene il suo segno. La
+  tabella di SPEC-0007 R15 elenca ogni indice; ogni campo indica la sua regola nella descrizione
+  dello schema. Cosa cambiare: leggere un indice di questo tipo da `diagnostics.not_computed`,
+  non come numero negativo.
+- **`roe_leverage.debt_basis_to_equity` (incompatibile).** Il rapporto D / capitale proprio della
+  forma con leva finanziaria di `ratios.profitability` era `roe_leverage.debt_to_equity`; ora è
+  `roe_leverage.debt_basis_to_equity`, perché D è sulla base di `leverage.debt_basis` e differisce
+  da `debt_to_equity` di `ratios.capital_structure`, sempre sui debiti lordi. Cosa cambiare:
+  leggere la nuova chiave.
+- **Scomposizioni esatte (numerica, ultime cifre).** Il ROE in tre fattori e l'effetto leva, il
+  ROE ante imposte e il ROE della forma con leva finanziaria sono calcolati dai valori esatti delle
+  loro parti e arrotondati una sola volta: il ROE in tre fattori ora è uguale esattamente a `roe`,
+  e la forma con leva finanziaria coincide con esso quando la base del rendimento operativo è
+  capitale proprio + D, il risultato ante imposte è EBIT − oneri finanziari e l'utile netto è il
+  risultato ante imposte − imposte. Ogni indice è un'unica frazione esatta arrotondata una sola
+  volta, come la dà la divisione di un decimale; un indice in giorni n × giorni / d non va più in
+  overflow quando n × giorni lo farebbe e l'indice rientra nell'intervallo.
+- **Un indice oltre l'intervallo dei decimali.** Nei cinque gruppi di indici, un indice oltre
+  l'intervallo dei decimali è `null` con una voce `out_of_range` il cui
+  `inputs_to_change_pointers` elenca i suoi input, e gli altri indici sono restituiti (come in
+  `ratios.debt_service` dalla versione 5); un margine o una somma oltre l'intervallo è `FM-E008`
+  con i suoi campi. La versione 4 rifiutava l'intero input con un `FM-E008` che non indicava
+  alcun campo. Cosa cambiare: leggere la voce al posto dell'errore.
+- **Covenant: ogni output null elencato.** `value`, `headroom` e `headroom_relative`, e
+  `value_unrounded` con `rounding`, sono elencati in `diagnostics.not_computed` ogni volta che
+  sono `null`: `not_defined` con il motivo del denominatore per un covenant deciso da
+  `if_denominator_not_positive`, `out_of_range` con gli importi (e la soglia per l'headroom) per
+  un covenant non verificato per overflow. Un headroom relativo oltre l'intervallo è
+  `out_of_range`, non più `not_defined`.
+- **Messaggi.** `FM-E027` termina con "the inputs given compute no output" quando l'input
+  fornisce importi, e con "the method choices alone compute nothing" altrimenti (anche in
+  `dcf.fcff` e `dcf.fcfe`); un `debt_schedule.periods` vuoto è ancora `FM-E002`, con un messaggio
+  che nomina i periodi; un arrotondamento di un covenant con troppe cifre decimali ha una
+  correzione indicata (fix); `FM-W014` dice, quando l'LLCR non è definito, che l'ipotesi non
+  cambia alcun numero.
+- **Descrizioni.** Le descrizioni degli schemi non nominano versioni, indicano la regola di segno
+  di ogni importo, dicono quando un input è rifiutato in mancanza dello stato patrimoniale di
+  apertura e usano un solo termine, la data di valutazione (l'inizio del primo periodo), per
+  `pv_cfads`, `reserve_balance` e `debt_outstanding`.
 
 I risultati salvati con le versioni precedenti conservano il proprio `meta.method_version`; si
 verificano con la release che li ha prodotti.

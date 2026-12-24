@@ -1,6 +1,6 @@
 ---
 source: methods/ratios-debt-service.md
-source_hash: f4a5d03a8c9c
+source_hash: c79a46e86b0c
 ---
 # Indici di servizio del debito (`ratios.debt_service`)
 
@@ -10,14 +10,16 @@ posizione finanziaria netta ed EBITDA, il DSCR (indice di copertura del servizio
 ogni periodo di un piano di rimborso e l'LLCR (indice di copertura sulla durata del
 finanziamento).
 
-Versione del metodo: 5. La versione 5 divide ogni CFADS per il suo fattore di capitalizzazione
-$(1 + r)^t$, calcolato in modo esatto e arrotondato una sola volta, invece di moltiplicarlo per un
-fattore di sconto arrotondato: il valore attuale dei CFADS e l'LLCR possono variare nelle ultime
-cifre, verso il valore esatto. Un indice oltre l'intervallo dei decimali è `null` con il codice di
-motivo `out_of_range`, e un importo oltre l'intervallo indica gli input da modificare. La versione 4 modifica il contratto, non i numeri: `null` è letto come
-non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
-input, lo schema di input pubblica i valori predefiniti e contrassegna i campi di importo con
-`x-fairmark-unit`. Vedi la [migrazione dalla 0.1.0-alpha.1](../reference/migration.md).
+Versione del metodo: 6. La versione 6 corregge i rilievi della revisione e dell'audit per la
+promozione: ogni indice è un'unica frazione esatta arrotondata una sola volta, come la dà la
+divisione di un decimale; la media di due posizioni finanziarie nette è esatta; un solo termine,
+la data di valutazione, indica la data del valore attuale dei CFADS, della riserva e del debito
+residuo; un piano di rimborso vuoto è `FM-E002` con un messaggio che nomina i periodi;
+l'avvertimento su una riserva non fornita dice quando l'LLCR non è definito. La versione 5
+divide ogni CFADS per il suo fattore di capitalizzazione $(1 + r)^t$, calcolato in modo esatto e
+arrotondato una sola volta; un indice oltre l'intervallo dei decimali è `null` con il codice di
+motivo `out_of_range`, e un importo oltre l'intervallo indica gli input da modificare. Vedi le
+[note di migrazione](../reference/migration.md#metodi-degli-indici-pronti-per-la-promozione).
 
 ## Formula
 
@@ -37,7 +39,9 @@ dove CFADS è il flusso di cassa disponibile per il servizio del debito, $r$ il 
 attualizzazione per periodo del piano (il costo del debito per periodo scelto dall'analista), la
 riserva il saldo della riserva per il servizio del debito (DSRA) alla data di valutazione,
 sommato senza attualizzazione (zero se non fornito), $n$ il numero di periodi fino alla scadenza finale e il
-debito residuo è misurato all'inizio del primo periodo. L'attualizzazione è quella di
+debito residuo è misurato alla data di valutazione. La data di valutazione è l'inizio del primo
+periodo del piano: il valore attuale dei CFADS, la riserva e il debito residuo si riferiscono
+tutti a essa. L'attualizzazione è quella di
 [`tvm.present_value`](tvm-present-value.md), a fine periodo: l'explain mostra ogni divisione, per
 esempio `CFADS / (1 + r)^2 = 250 / (1 + 0.06)^2`.
 
@@ -90,7 +94,7 @@ assert s.interest_cover_ebitda["value"] == Decimal("8")
 | `income_statement` | `ebitda`, `ebit`, `interest` del periodo, in unità monetarie | ogni importo facoltativo |
 | `closing` | `net_financial_position` con `gross_debt`, `cash` e `other_items` | ogni importo facoltativo |
 | `opening` | Lo stesso campo all'inizio del periodo | usato con saldi medi, non usato altrimenti; ogni importo facoltativo |
-| `debt_schedule` | `discount_rate`: il costo del debito per periodo scelto dall'analista (frazione decimale); `debt_outstanding` all'inizio del primo periodo; `reserve_balance` facoltativo (riserva per il servizio del debito alla data di valutazione); `periods`: un elenco di `{"cfads", "debt_service"}` fino alla scadenza finale, almeno uno | facoltativo: senza di esso DSCR e LLCR non sono definiti; ogni importo al suo interno facoltativo |
+| `debt_schedule` | `discount_rate`: il costo del debito per periodo scelto dall'analista (frazione decimale); `debt_outstanding` alla data di valutazione (l'inizio del primo periodo); `reserve_balance` facoltativo (riserva per il servizio del debito alla data di valutazione); `periods`: un elenco di `{"cfads", "debt_service"}` fino alla scadenza finale, almeno uno | facoltativo: quando non è fornito, DSCR e LLCR non sono definiti; ogni importo al suo interno facoltativo |
 
 ## Output
 
@@ -100,8 +104,8 @@ assert s.interest_cover_ebitda["value"] == Decimal("8")
 | `interest_cover_ebit` | EBIT / oneri finanziari, multiplo |
 | `interest_cover_ebitda` | EBITDA / oneri finanziari, multiplo |
 | `nfp_to_ebitda` | PFN / EBITDA, multiplo |
-| `dscr` | CFADS / servizio del debito di ogni periodo, multiplo, nell'ordine del piano; vuoto senza piano di rimborso |
-| `pv_cfads` | Valore attuale dei CFADS all'inizio del primo periodo, in unità monetarie; null senza piano di rimborso |
+| `dscr` | CFADS / servizio del debito di ogni periodo, multiplo, nell'ordine del piano; vuoto quando il piano di rimborso non è fornito |
+| `pv_cfads` | Valore attuale dei CFADS alla data di valutazione, l'inizio del primo periodo, in unità monetarie; null quando il piano di rimborso non è fornito |
 | `llcr` | (Valore attuale dei CFADS + riserva) / debito residuo, multiplo |
 | `diagnostics.not_computed` | Nell'envelope, non in `value` (versione 3, SPEC-0012): una voce per ogni output non calcolato o indice non definito, in ordine di pointer, `{"pointer", "reason_code", "reason", "missing_any_of", "permitted"}`; `pointer` è l'output dalla radice dell'envelope (`/value/...`); `missing_input` elenca in `missing_any_of` l'unico insieme di pointer degli input che mancano all'output; `not_defined` indica il motivo per cui un termine fornito rende l'indice non definito; `out_of_range` indica che l'indice supera l'intervallo dei decimali, circa $7{,}9 \times 10^{28}$ (un denominatore troppo piccolo rispetto al suo numeratore), e ne indica numeratore e denominatore in `inputs_to_change_pointers`, un campo presente solo in una voce di questo tipo; vuoto quando ogni output è calcolato e definito |
 
@@ -144,15 +148,16 @@ Senza piano di rimborso `dscr` è vuoto e `pv_cfads` e `llcr` sono elencati con
 | Attualizzazione dell'LLCR | a fine periodo, a `discount_rate` per periodo, il costo del debito scelto dall'analista | fissa |
 | Riserva | sommata senza attualizzazione al numeratore dell'LLCR; quando assente e l'LLCR ha gli altri input, nessuna: riportata in `meta.defaults_applied` (`/debt_schedule/reserve_balance`, `"0"`) con un avvertimento, e non scritta nell'input, così `meta.input_hash` differisce da una riserva fornita come `0` | nessuna (default documentato) |
 | Altre voci della posizione finanziaria netta | nessuna quando `other_items` è assente e sono forniti debiti finanziari lordi e disponibilità liquide: riportato in `meta.defaults_applied` con un avvertimento | nessuna (default documentato) |
-| Piano di rimborso | facoltativo; senza di esso DSCR è vuoto e il valore attuale dei CFADS e LLCR non sono calcolati (`missing_input` con `/debt_schedule`) | nessuno |
-| Non definito | denominatore nullo; copertura degli oneri finanziari quando gli oneri o il numeratore (EBIT o EBITDA) sono nulli o negativi; PFN / EBITDA quando l'EBITDA è nullo o negativo; DSCR quando il servizio del debito è nullo o negativo; LLCR quando il debito residuo è nullo o negativo | fissa |
+| Piano di rimborso | facoltativo; quando non è fornito, DSCR è vuoto e il valore attuale dei CFADS e LLCR non sono calcolati (`missing_input` con `/debt_schedule`) | nessuno |
+| Non definito | un denominatore positivo per natura nullo o negativo: oneri finanziari (le coperture degli oneri finanziari), EBITDA (PFN / EBITDA), servizio del debito (DSCR), debito residuo (LLCR); una copertura degli oneri finanziari anche quando il suo numeratore (EBIT o EBITDA) è nullo o negativo | fissa |
+| Avvertimento sulla riserva | `FM-W014` quando si applica il default della riserva; quando il debito residuo è nullo o negativo dice che l'LLCR non è definito, quindi l'ipotesi non cambia alcun numero | fissa |
 
 ## Errori
 
 | Codice | Quando |
 | --- | --- |
 | `FM-E001` | `balances` mancante; `ebitda_definition` o `interest_definition` vuoto o composto solo da spazi; un campo sconosciuto; un importo che non è un decimale |
-| `FM-E002` | È fornito un piano di rimborso senza periodi |
+| `FM-E002` | È fornito un piano di rimborso senza periodi; il messaggio nomina `/debt_schedule/periods` |
 | `FM-E003` | Tasso di attualizzazione pari o inferiore a −100% per periodo; il messaggio indica `/debt_schedule/discount_rate` |
 | `FM-E027` | Sotto la soglia minima di input: nessun output ha tutti gli input che gli servono; il messaggio elenca gli insiemi alternativi di input (ne basta uno) |
 | `FM-E008` | Un importo oltre l'intervallo dei decimali, circa $7{,}9 \times 10^{28}$, con `reason` `range`: un valore attuale dei CFADS sul suo periodo, con `/debt_schedule/discount_rate` in `pointers`; la loro somma su `/debt_schedule/periods`; la somma con la riserva su `/debt_schedule/reserve_balance`; la posizione finanziaria netta sul suo stato patrimoniale. Un tasso di attualizzazione la cui base $1 + r$ supera l'intervallo dei decimali, su `/debt_schedule/discount_rate`. Un indice oltre l'intervallo non è un errore: è `null`, elencato in `diagnostics.not_computed` con `out_of_range` |
@@ -162,8 +167,10 @@ Senza piano di rimborso `dscr` è vuoto e `pv_cfads` e `llcr` sono elencati con
 Ogni valore attuale dei CFADS è il valore correttamente arrotondato di
 $\text{CFADS}_t / (1 + r)^t$, al massimo mezza unità della sua ultima cifra dal valore esatto
 ([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)); il
-valore attuale dei CFADS è la loro somma. Gli indici sono ciascuno una divisione decimale dei
-valori mostrati, esatti fino alle 28 cifre significative del tipo decimale.
+valore attuale dei CFADS è la loro somma. Ogni indice è il valore correttamente arrotondato della
+sua frazione esatta dei valori mostrati: al più mezza unità dell'ultima cifra, con fino a 28 cifre
+decimali (meno quando la parte intera lascia meno spazio nella mantissa a 96 bit del tipo
+decimale), con i casi di parità alla cifra pari.
 
 ## Verificato con
 
@@ -171,7 +178,8 @@ valori mostrati, esatti fino alle 28 cifre significative del tipo decimale.
   provengono da `scripts/reference_ratios.py` (decimal di Python a 50 cifre); l'LLCR di un CFADS
   costante è pari alla forma chiusa della rendita $C\,(1 - (1 + r)^{-n}) / r$ divisa per il
   debito residuo. Altri casi
-  coprono la riserva, l'assenza del piano di rimborso e ogni segno non significativo.
+  coprono la riserva, l'assenza del piano di rimborso e ogni segno non significativo. Confermati
+  dal riferimento indipendente dell'audit per la promozione del 2026-12-24.
 - Casi di riferimento con input parziale (oneri finanziari senza la loro definizione, un periodo
   senza servizio del debito, un piano di rimborso senza tasso di attualizzazione) e un confronto
   casuale con seme fisso su input parziali, rispetto a `scripts/reference_ratios_partial.py`.

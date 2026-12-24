@@ -411,6 +411,13 @@ pub(crate) struct Exact {
     denominator: Wide,
 }
 
+/// Two exact values are equal when they are the same number, whatever their representation.
+impl PartialEq for Exact {
+    fn eq(&self, other: &Self) -> bool {
+        self.compare(other) == Ordering::Equal
+    }
+}
+
 /// The result of the one rounding of an exact value to a `Decimal` ([`Exact::round`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Rounded {

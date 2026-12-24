@@ -6,12 +6,13 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    both_positive, defined_amount, given, nfp_totals, other_items_defaults, over_positive,
-    require_definition, term, union, warn_defaults, BalanceBasis, Balances, Given, Missing,
-    NfpComposition, NotComputedList, Ratio, RatioValue, MISSING_CONVENTION, NFP_CONVENTION,
+    amounts_given, both_positive, defined_amount, denominator_conventions, given, nfp_balance,
+    nfp_defaults, over_positive, require_definition, term, union, warn_defaults, BalanceBasis,
+    Balances, Given, Labelled, Missing, NfpComposition, NotComputedList, Ratio, RatioValue,
+    WithNfp, MISSING_CONVENTION, NFP_CONVENTION,
 };
-use crate::diagnostics::{NotComputed, WarningCode};
-use crate::error::{self, locate_overflow, rate_field, FairmarkError, Found, Reason, Result};
+use crate::diagnostics::WarningCode;
+use crate::error::{locate_overflow, rate_field, FairmarkError, Found, Reason, Result};
 use crate::explain::{DefaultApplied, Explain};
 use crate::method::Method;
 use crate::num;
@@ -24,16 +25,19 @@ use crate::rates::{self, Compounding};
 #[serde(deny_unknown_fields)]
 pub struct DebtServiceIncome {
     /// EBITDA of the period, in currency units, as defined in `ebitda_definition` (the ratios
-    /// on EBITDA need both).
+    /// on EBITDA need both). Positive by nature as the denominator of NFP / EBITDA, and as the
+    /// numerator of its interest cover: zero or negative leaves both not defined.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub ebitda: Option<Decimal>,
-    /// EBIT (operating result) of the period, in currency units.
+    /// EBIT (operating result) of the period, in currency units. Zero or negative leaves the
+    /// EBIT interest cover not defined.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub ebit: Option<Decimal>,
     /// Interest expense of the period, in currency units, as defined in `interest_definition`
-    /// (gross, or net of interest income); the interest covers need both.
+    /// (gross, or net of interest income); the interest covers need both. Positive by nature:
+    /// zero or negative leaves both interest covers not defined.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub interest: Option<Decimal>,
@@ -59,14 +63,16 @@ pub struct DebtPeriod {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub cfads: Option<Decimal>,
-    /// Debt service (principal and interest) due in the period, in currency units. Absent or
-    /// null: not given; the DSCR of the period is not computed.
+    /// Debt service (principal and interest) due in the period, in currency units. Positive by
+    /// nature: zero or negative leaves the DSCR of the period not defined. Absent or null: not
+    /// given; the DSCR of the period is not computed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub debt_service: Option<Decimal>,
 }
 
-/// The loan schedule from the calculation date to the final maturity.
+/// The loan schedule from the valuation date, the start of its first period, to the final
+/// maturity.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DebtSchedule {
@@ -75,23 +81,26 @@ pub struct DebtSchedule {
     /// present value of CFADS and the LLCR are not computed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub discount_rate: Option<Decimal>,
-    /// Debt outstanding at the start of the first period, in currency units. Absent or null:
+    /// Debt outstanding at the valuation date, the start of the first period, in currency
+    /// units. Positive by nature: zero or negative leaves the LLCR not defined. Absent or null:
     /// not given; the LLCR is not computed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub debt_outstanding: Option<Decimal>,
-    /// Balance of the debt service reserve account at the valuation date, in currency units,
-    /// added undiscounted to the LLCR numerator. Default: zero, no reserve account, reported
-    /// when the LLCR has every other input.
+    /// Balance of the debt service reserve account at the valuation date, the start of the
+    /// first period, in currency units, added undiscounted to the LLCR numerator. Default:
+    /// zero, no reserve account, reported in `meta.defaults_applied` with a warning (`FM-W014`)
+    /// when the discount rate, every CFADS and the debt outstanding are given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-fairmark-unit" = "amount"), default = "no_reserve")]
     pub reserve_balance: Option<Decimal>,
-    /// Periods 1..n, in order, up to the final maturity of the loan. At least one.
+    /// Periods 1..n, in order, up to the final maturity of the loan. At least one: an empty
+    /// list is refused (`FM-E002`).
     pub periods: Vec<DebtPeriod>,
 }
 
-/// Input of `ratios.debt_service` (version 2). Only `balances` is required; each ratio is
-/// computed when its own amounts are given (SPEC-0007 R7).
+/// Input of `ratios.debt_service`. Only `balances` is required; each ratio is computed when its
+/// own amounts are given (SPEC-0007 R7).
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DebtServiceInput {
@@ -114,12 +123,14 @@ pub struct DebtServiceInput {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub closing: Option<DebtServiceBalances>,
     /// Balance sheet at the start of the period, used with average balances; not used with
-    /// closing balances. Absent with average balances: the net financial position is not
+    /// closing balances. Absent with average balances: the net financial position and NFP /
+    /// EBITDA are not computed, and the input is refused (`FM-E027`) when no other ratio can be
     /// computed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opening: Option<DebtServiceBalances>,
-    /// Loan schedule for DSCR and LLCR. Absent: DSCR and LLCR are not defined and the other
-    /// ratios are computed.
+    /// Loan schedule for DSCR and LLCR. Absent or null: not given; `dscr` is empty, the present
+    /// value of CFADS is not computed and the LLCR is not defined, and the other ratios are
+    /// computed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub debt_schedule: Option<DebtSchedule>,
 }
@@ -137,10 +148,11 @@ pub struct DebtServiceOutput {
     /// Net financial position / EBITDA, multiple.
     pub nfp_to_ebitda: RatioValue,
     /// CFADS / debt service of each period, multiple, in the order of the schedule; empty when
-    /// no debt schedule is given.
+    /// the debt schedule is not given.
     pub dscr: Vec<RatioValue>,
-    /// Present value of the CFADS of every period at the calculation date, in currency units;
-    /// null when no debt schedule is given or when it is not computed.
+    /// Present value of the CFADS of every period at the valuation date, the start of the first
+    /// period, in currency units; null when the debt schedule is not given or when it is not
+    /// computed.
     pub pv_cfads: Option<Decimal>,
     /// (Present value of CFADS + reserve balance) / debt outstanding, multiple.
     pub llcr: RatioValue,
@@ -158,34 +170,9 @@ const RATE_POINTER: &str = "/debt_schedule/discount_rate";
 const RESERVE_POINTER: &str = "/debt_schedule/reserve_balance";
 const PERIODS_POINTER: &str = "/debt_schedule/periods";
 
-/// The ratios beyond the decimal range: their entries and one convention line (decision D27).
-fn report_beyond(ex: &mut Explain, beyond: Vec<NotComputed>) {
-    if !beyond.is_empty() {
-        ex.convention(error::ratios_not_computed_convention(beyond.len()));
-        ex.not_computed(beyond);
-    }
-}
-
-/// A ratio whose quotient exceeds the decimal range (SPEC-0015 decision D27): `null`, with one
-/// `out_of_range` entry at `output` naming `inputs`, added to `beyond`; every other result is
-/// returned unchanged.
-fn in_range(
-    value: Result<RatioValue>,
-    output: &str,
-    label: &str,
-    inputs: &[&str],
-    beyond: &mut Vec<NotComputed>,
-) -> Result<RatioValue> {
-    match value {
-        Err(FairmarkError::Overflow(_)) => {
-            beyond.push(NotComputed::out_of_range(
-                format!("/value{output}"),
-                error::ratio_not_computed_reason(label),
-                inputs,
-            ));
-            Ok(RatioValue::beyond_range())
-        }
-        other => other,
+impl WithNfp for DebtServiceBalances {
+    fn nfp(&self) -> Option<&NfpComposition> {
+        self.net_financial_position.as_ref()
     }
 }
 
@@ -194,14 +181,11 @@ fn in_range(
 /// outstanding). The reserve default is reported, not written into the input, so the hash is
 /// unchanged and a reserve given as zero stays distinct (SPEC-0001 Decision 25).
 fn defaults(input: &DebtServiceInput) -> Vec<DefaultApplied> {
-    fn nfp(b: &Option<DebtServiceBalances>) -> Option<&NfpComposition> {
-        b.as_ref().and_then(|b| b.net_financial_position.as_ref())
-    }
-    let opening = match input.balances {
-        Balances::Average => nfp(&input.opening),
-        Balances::Closing => None,
-    };
-    let mut out = other_items_defaults([("closing", nfp(&input.closing)), ("opening", opening)]);
+    let mut out = nfp_defaults(
+        input.balances,
+        input.closing.as_ref(),
+        input.opening.as_ref(),
+    );
     if let Some(s) = &input.debt_schedule {
         if s.reserve_balance.is_none()
             && s.discount_rate.is_some()
@@ -229,9 +213,12 @@ fn check_debt_service(input: &DebtServiceInput) -> Result<()> {
         .is_some_and(|s| s.periods.is_empty())
     {
         found.push(
-            FairmarkError::EmptyCashFlows
-                .at(PERIODS_POINTER, Reason::Length)
-                .fix("give at least one period, or leave out `debt_schedule`"),
+            FairmarkError::EmptyPeriods(
+                "`/debt_schedule/periods` is empty: the debt schedule has no period, and DSCR \
+                 and LLCR need at least one",
+            )
+            .at(PERIODS_POINTER, Reason::Length)
+            .fix("give at least one period, or leave out `debt_schedule`"),
         );
     }
     // A rate given is checked whatever else is given (ADR 0014 G10.3): present and invalid is
@@ -279,43 +266,24 @@ pub fn debt_service(input: &DebtServiceInput) -> Result<(DebtServiceOutput, Expl
     ex.convention(NFP_CONVENTION);
     warn_defaults(&mut ex, &defaults, "/other_items");
     ex.convention("debt service as given");
-    ex.convention("a ratio with a zero denominator is not defined");
+    denominator_conventions(
+        &mut ex,
+        &["interest", "EBITDA", "debt service", "debt outstanding"],
+    );
     ex.convention(
-        "not meaningful, so not defined: an interest cover when interest or its numerator (EBIT \
-         or EBITDA) is zero or negative; NFP / EBITDA when EBITDA is zero or negative; DSCR \
-         when debt service is zero or negative; LLCR when debt outstanding is zero or negative",
+        "an interest cover is also not defined when its numerator (EBIT or EBITDA) is zero or \
+         negative",
     );
     ex.convention(MISSING_CONVENTION);
 
-    // An amount beyond the decimal range names its inputs (SPEC-0015 decision D27); a ratio
-    // beyond it is `null` and listed in `beyond`.
-    let nfp_fields: &[&str] = if basis.is_average() {
-        &[
-            "/closing/net_financial_position",
-            "/opening/net_financial_position",
-        ]
-    } else {
-        &["/closing/net_financial_position"]
-    };
-    let nfp_beyond = locate_overflow(nfp_fields[0], &nfp_fields[1..]);
-    let mut beyond = Vec::new();
-    let (closing_nfp, opening_nfp) = nfp_totals(
+    // An amount beyond the decimal range names its inputs (SPEC-0015 decision D27, R18); a
+    // ratio beyond it is `null` and listed `out_of_range` (R18).
+    let nfp = nfp_balance(
         &basis,
         &mut ex,
-        input
-            .closing
-            .as_ref()
-            .and_then(|c| c.net_financial_position.as_ref()),
-        input
-            .opening
-            .as_ref()
-            .and_then(|o| o.net_financial_position.as_ref()),
-    )
-    .map_err(&nfp_beyond)?;
-    let nfp = basis
-        .resolve(&mut ex, "net financial position", closing_nfp, opening_nfp)
-        .map_err(&nfp_beyond)?;
-
+        super::nfp_of(input.closing.as_ref()),
+        super::nfp_of(input.opening.as_ref()),
+    )?;
     let interest = defined_amount(
         "interest",
         is.interest,
@@ -331,45 +299,23 @@ pub fn debt_service(input: &DebtServiceInput) -> Result<(DebtServiceOutput, Expl
         "/ebitda_definition",
     );
     let ebit = given("EBIT", is.ebit, "/income_statement/ebit");
-    let interest_cover_ebit = in_range(
+    let interest_cover_ebit =
         both_positive("Interest cover, EBIT", "EBIT / interest", &ebit, &interest)
-            .evaluate(&mut ex),
-        "/interest_cover_ebit",
-        "interest cover, EBIT",
-        &["/income_statement/ebit", "/income_statement/interest"],
-        &mut beyond,
-    )?;
-    let interest_cover_ebitda = in_range(
-        both_positive(
-            "Interest cover, EBITDA",
-            "EBITDA / interest",
-            &ebitda,
-            &interest,
-        )
-        .evaluate(&mut ex),
-        "/interest_cover_ebitda",
-        "interest cover, EBITDA",
-        &["/income_statement/ebitda", "/income_statement/interest"],
-        &mut beyond,
-    )?;
-    let nfp_inputs: Vec<&str> = nfp_fields
-        .iter()
-        .copied()
-        .chain(["/income_statement/ebitda"])
-        .collect();
-    let nfp_to_ebitda = in_range(
-        over_positive(
-            "NFP / EBITDA",
-            "net financial position / EBITDA",
-            &nfp,
-            &ebitda,
-        )
-        .evaluate(&mut ex),
-        "/nfp_to_ebitda",
+            .evaluate(&mut ex)?;
+    let interest_cover_ebitda = both_positive(
+        "Interest cover, EBITDA",
+        "EBITDA / interest",
+        &ebitda,
+        &interest,
+    )
+    .evaluate(&mut ex)?;
+    let nfp_to_ebitda = over_positive(
         "NFP / EBITDA",
-        &nfp_inputs,
-        &mut beyond,
-    )?;
+        "net financial position / EBITDA",
+        &nfp,
+        &ebitda,
+    )
+    .evaluate(&mut ex)?;
 
     let mut nc = NotComputedList::default();
     let net_financial_position = nc.amount("/net_financial_position", &nfp);
@@ -384,8 +330,7 @@ pub fn debt_service(input: &DebtServiceInput) -> Result<(DebtServiceOutput, Expl
         nc.observe(&no_schedule);
         let llcr = RatioValue::block_not_given(NO_SCHEDULE, "/debt_schedule");
         let llcr = nc.ratio("/llcr", llcr);
-        ex.not_computed(nc.finish(DebtService::ID)?);
-        report_beyond(&mut ex, beyond);
+        nc.report(&mut ex, DebtService::ID, amounts_given(input))?;
         return Ok((
             DebtServiceOutput {
                 net_financial_position,
@@ -414,8 +359,8 @@ pub fn debt_service(input: &DebtServiceInput) -> Result<(DebtServiceOutput, Expl
     let pv_missing = union(std::iter::once(&rate).chain(&cfads));
     match schedule.discount_rate {
         Some(r) => ex.convention(format!(
-            "CFADS discounted at the end of each period at {r} per period, the cost of debt \
-             chosen by the analyst",
+            "CFADS discounted to the valuation date, the start of the first period, at the end \
+             of each period at {r} per period, the cost of debt chosen by the analyst",
             r = text(r)
         )),
         None => ex.convention(
@@ -423,9 +368,15 @@ pub fn debt_service(input: &DebtServiceInput) -> Result<(DebtServiceOutput, Expl
         ),
     }
     ex.convention(format!(
-        "LLCR over the {n} periods of the schedule, debt outstanding at the start of the first \
-         period"
+        "LLCR over the {n} periods of the schedule, debt outstanding at the valuation date, the \
+         start of the first period"
     ));
+    let debt_outstanding = given(
+        "debt outstanding",
+        schedule.debt_outstanding,
+        "/debt_schedule/debt_outstanding",
+    );
+    let llcr_not_defined = matches!(&debt_outstanding, Ok(t) if t.value <= Decimal::ZERO);
     match schedule.reserve_balance {
         Some(reserve) => ex.convention(format!(
             "reserve balance {reserve} added undiscounted to the LLCR numerator",
@@ -434,11 +385,7 @@ pub fn debt_service(input: &DebtServiceInput) -> Result<(DebtServiceOutput, Expl
         None if defaults.iter().any(|d| d.pointer == RESERVE_POINTER) => ex.warn(
             WarningCode::NoReserveBalance,
             Some(RESERVE_POINTER.to_owned()),
-            format!(
-                "no reserve balance given (`{RESERVE_POINTER}`): nothing is added to the present \
-                 value of CFADS, so the LLCR assumes no debt service reserve account; give the \
-                 reserve balance, or 0 for none"
-            ),
+            reserve_warning(llcr_not_defined),
         ),
         None => ex.convention("no reserve balance given: LLCR on CFADS only"),
     }
@@ -459,18 +406,8 @@ pub fn debt_service(input: &DebtServiceInput) -> Result<(DebtServiceOutput, Expl
                 &format!("{PERIODS_POINTER}/{i}/debt_service"),
             ),
         );
-        let output = format!("/dscr/{i}");
-        let value = in_range(
-            Labelled(&label, &ratio).evaluate(&mut ex),
-            &output,
-            &label,
-            &[
-                &format!("{PERIODS_POINTER}/{i}/cfads"),
-                &format!("{PERIODS_POINTER}/{i}/debt_service"),
-            ],
-            &mut beyond,
-        )?;
-        dscr.push(nc.ratio(&output, value));
+        let value = Labelled(&label, &ratio).evaluate(&mut ex)?;
+        dscr.push(nc.ratio(&format!("/dscr/{i}"), value));
         let (Some(r), Some(flow), true) = (schedule.discount_rate, p.cfads, pv_missing.is_empty())
         else {
             continue;
@@ -494,13 +431,14 @@ pub fn debt_service(input: &DebtServiceInput) -> Result<(DebtServiceOutput, Expl
         pv = num::add(pv, pv_t).map_err(locate_overflow(PERIODS_POINTER, &[RATE_POINTER]))?;
         present_values.push(text(pv_t).to_string());
     }
+    let pv_inputs = vec![PERIODS_POINTER.to_owned(), RATE_POINTER.to_owned()];
     let pv_cfads: Given = if pv_missing.is_empty() {
         ex.step(
             "Present value of CFADS",
             format!("Σ PV CFADS_t = {}", present_values.join(" + ")),
             pv,
         );
-        term("present value of CFADS", pv)
+        term("present value of CFADS", pv, pv_inputs.clone())
     } else {
         Err(pv_missing)
     };
@@ -519,8 +457,10 @@ pub fn debt_service(input: &DebtServiceInput) -> Result<(DebtServiceOutput, Expl
                 ),
                 total,
             );
+            let mut inputs = pv_inputs;
+            inputs.push(RESERVE_POINTER.to_owned());
             (
-                term("present value of CFADS and reserve balance", total),
+                term("present value of CFADS and reserve balance", total, inputs),
                 "(present value of CFADS + reserve balance) / debt outstanding",
             )
         }
@@ -533,33 +473,11 @@ pub fn debt_service(input: &DebtServiceInput) -> Result<(DebtServiceOutput, Expl
             "present value of CFADS / debt outstanding",
         ),
     };
-    let llcr_inputs: Vec<&str> = [PERIODS_POINTER, RATE_POINTER]
-        .into_iter()
-        .chain(schedule.reserve_balance.map(|_| RESERVE_POINTER))
-        .chain(["/debt_schedule/debt_outstanding"])
-        .collect();
-    let llcr = in_range(
-        over_positive(
-            "LLCR",
-            formula,
-            &numerator,
-            &given(
-                "debt outstanding",
-                schedule.debt_outstanding,
-                "/debt_schedule/debt_outstanding",
-            ),
-        )
-        .evaluate(&mut ex),
-        "/llcr",
-        "LLCR",
-        &llcr_inputs,
-        &mut beyond,
-    )?;
+    let llcr = over_positive("LLCR", formula, &numerator, &debt_outstanding).evaluate(&mut ex)?;
     let pv_cfads = nc.amount("/pv_cfads", &pv_cfads);
     let llcr = nc.ratio("/llcr", llcr);
 
-    ex.not_computed(nc.finish(DebtService::ID)?);
-    report_beyond(&mut ex, beyond);
+    nc.report(&mut ex, DebtService::ID, amounts_given(input))?;
     Ok((
         DebtServiceOutput {
             net_financial_position,
@@ -574,31 +492,20 @@ pub fn debt_service(input: &DebtServiceInput) -> Result<(DebtServiceOutput, Expl
     ))
 }
 
-/// A ratio under a label built at run time ("DSCR, period 3").
-struct Labelled<'a, R: Ratio>(&'a str, &'a R);
-
-impl<R: Ratio> Ratio for Labelled<'_, R> {
-    fn label(&self) -> &str {
-        self.0
-    }
-    fn formula(&self) -> &str {
-        self.1.formula()
-    }
-    fn numerator(&self) -> &Given {
-        self.1.numerator()
-    }
-    fn denominator(&self) -> &Given {
-        self.1.denominator()
-    }
-    fn days(&self) -> Option<Decimal> {
-        self.1.days()
-    }
-    fn needs_positive_denominator(&self) -> bool {
-        self.1.needs_positive_denominator()
-    }
-    fn needs_positive_numerator(&self) -> bool {
-        self.1.needs_positive_numerator()
-    }
+/// The text of `FM-W014` (R13, R24): when the LLCR is not defined (debt outstanding zero or
+/// negative) the assumption of no reserve account changes no number.
+fn reserve_warning(llcr_not_defined: bool) -> String {
+    let effect = if llcr_not_defined {
+        "no debt service reserve account is assumed, but the LLCR is not defined (debt \
+         outstanding is zero or negative), so the assumption changes no number"
+    } else {
+        "nothing is added to the present value of CFADS, so the LLCR assumes no debt service \
+         reserve account"
+    };
+    format!(
+        "no reserve balance given (`{RESERVE_POINTER}`): {effect}; give the reserve balance, or \
+         0 for none"
+    )
 }
 
 /// `ratios.debt_service`: see the methodology page.
@@ -613,7 +520,7 @@ impl Method for DebtService {
         ratio whose amounts are not all given is null and listed in diagnostics.not_computed \
         with the inputs it lacks; a ratio that is not meaningful is null, with the reason in \
         diagnostics.not_computed (not_defined).";
-    const VERSION: &'static str = "5";
+    const VERSION: &'static str = "6";
     type Input = DebtServiceInput;
     type Output = DebtServiceOutput;
 

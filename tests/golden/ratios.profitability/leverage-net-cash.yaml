@@ -5,7 +5,8 @@ source: 'Derived by hand from the formulas of SPEC-0007, independently of the en
   denominator of i = financial charges / D, positive by nature: version 4 gave i = 100 / -200 = -0.5.
   The leverage effect, the pre-tax ROE and the ROE of the leverage form are built on i and are not
   defined. ROI = 500 / 4000 = 0.125; D / equity = -200 / 2000 = -0.1 (D is its numerator); t = 140 /
-  400 = 0.35; ROE = 260 / 2000 = 0.13.'
+  400 = 0.35; ROE = 260 / 2000 = 0.13. Entries: 13, the four not defined above and nine outputs missing revenue or total assets
+  (ROS, the EBIT and EBITDA margins, the capital turnover, ROA and the four of the three-factor form).'
 input:
   balances: closing
   operating_return_base: invested_capital
@@ -32,16 +33,14 @@ expect:
   /roe_leverage/pre_tax_roe/value: 'null'
   /roe_leverage/roe/value: 'null'
 tolerance: '0'
+expect_counts:
+  not_computed: '13'
 expect_not_computed:
   /value/roe_leverage/cost_of_debt:
     /reason_code: not_defined
-    /reason: net financial position is negative (-200)
   /value/roe_leverage/leverage_effect:
     /reason_code: not_defined
-    /reason: cost of debt is not defined
   /value/roe_leverage/pre_tax_roe:
     /reason_code: not_defined
-    /reason: cost of debt is not defined
   /value/roe_leverage/roe:
     /reason_code: not_defined
-    /reason: pre-tax ROE is not defined

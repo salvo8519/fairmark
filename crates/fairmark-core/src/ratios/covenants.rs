@@ -10,8 +10,8 @@
 //! Precision: the outcome is decided exactly. Without rounding it is the sign of
 //! numerator − threshold × denominator, computed in integer arithmetic on the decimal mantissas
 //! ([`exact_cmp`]); with rounding the value is rounded exactly from the rational quotient
-//! ([`round_exact`]) and compared with the threshold. Value and headroom are shown to the 28
-//! significant digits of the decimal type.
+//! ([`round_exact`]) and compared with the threshold. Value and headroom are shown to the
+//! precision of the decimal type: up to 28 decimal places within its 96-bit mantissa.
 //!
 //! Partial input (amendment of 2026-11-09, R11): the amounts are optional. A covenant whose
 //! denominator amount is missing, or whose denominator is positive and numerator amount is
@@ -27,6 +27,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{Missing, NotComputedList, RatioValue, MISSING_CONVENTION};
 use crate::dates::Date;
+use crate::error::decimal_range_text;
 use crate::error::{FairmarkError, Found, Reason, Result};
 use crate::explain::Explain;
 use crate::method::Method;
@@ -259,21 +260,25 @@ pub struct CovenantResult {
     /// What decided the outcome: `tested_value` or `if_denominator_not_positive`; null when the
     /// covenant is not tested because of an overflow (`not_tested_code` `overflow`).
     pub outcome_basis: Option<OutcomeBasis>,
-    /// The value compared with the threshold: numerator / denominator to the 28 significant
-    /// digits of the decimal type, or rounded as `rounding` states; in the unit of the
-    /// threshold. Null when the denominator is not positive or the covenant is not tested.
+    /// The value compared with the threshold: numerator / denominator to the precision of the
+    /// decimal type (up to 28 decimal places within its 96-bit mantissa), or rounded as
+    /// `rounding` states; in the unit of the threshold. Null when the denominator is not
+    /// positive or the covenant is not tested, and then listed in `diagnostics.not_computed`.
     pub value: Option<Decimal>,
-    /// With `rounding`: numerator / denominator before the rounding, to 28 significant digits.
-    /// Null without `rounding`, or when `value` is null.
+    /// With `rounding`: numerator / denominator before the rounding, to the precision of the
+    /// decimal type. Null without `rounding`, or when `value` is null (then listed in
+    /// `diagnostics.not_computed`).
     pub value_unrounded: Option<Decimal>,
     /// Distance of `value` from the threshold: positive on the compliant side, negative on the
     /// breach side; threshold − value for a maximum, value − threshold for a minimum. Zero at
     /// the threshold, where an inclusive operator passes and a strict one breaches. Null when
-    /// `value` is null.
+    /// `value` is null or the headroom exceeds the decimal range, and then listed in
+    /// `diagnostics.not_computed`.
     pub headroom: Option<Decimal>,
     /// Headroom / threshold, decimal fraction (0.10 = 10% of the threshold), same sign as the
-    /// headroom; not defined when the threshold is zero or negative, when the quotient
-    /// overflows, or when `value` is null.
+    /// headroom; not defined when the threshold is zero or negative or when `value` is null,
+    /// and beyond the decimal range when the quotient exceeds it (`out_of_range` in
+    /// `diagnostics.not_computed`).
     pub headroom_relative: RatioValue,
     /// Why the covenant was not tested: `denominator_not_positive`, `overflow` or
     /// `missing_input`; null when the outcome is `passed` or `breached`.
@@ -371,7 +376,11 @@ fn validate(input: &CovenantsInput) -> Result<()> {
                         format!("/covenants/{i}/rounding/decimal_places"),
                         Reason::Range,
                     )
-                    .expected([format!("a whole number from 0 to {MAX_DECIMAL_PLACES}")]),
+                    .expected([format!("a whole number from 0 to {MAX_DECIMAL_PLACES}")])
+                    .fix(format!(
+                        "give `decimal_places` from 0 to {MAX_DECIMAL_PLACES}, the decimal places \
+                         the loan agreement states"
+                    )),
                 );
             }
         }
@@ -409,12 +418,7 @@ fn not_tested_missing(
     }
     .to_owned();
     let result = CovenantResult {
-        headroom_relative: RatioValue {
-            value: None,
-            not_defined: None,
-            missing: missing.clone(),
-            lacking: missing.clone(),
-        },
+        headroom_relative: RatioValue::missing(missing.clone()),
         ..result
     };
     not_tested(ex, label, result, NotTestedCode::MissingInput, reason)
@@ -427,9 +431,20 @@ const OVERFLOW_ROUNDED: &str =
 const OVERFLOW_HEADROOM: &str =
     "the headroom exceeds the range of the decimal type (28-29 significant digits)";
 
-/// Tests the covenant at position `i` (numbered from 1 in the audit trail); also returns the
-/// amounts it lacks, empty when none.
-fn test(i: usize, c: &Covenant, ex: &mut Explain) -> (CovenantResult, Missing) {
+/// Why the outputs of a covenant are null (R11, R19), for `diagnostics.not_computed`.
+enum Nulls {
+    /// Amounts not given: every output lacks them.
+    Missing(Missing),
+    /// Decided by `if_denominator_not_positive`, or not tested on it: no tested value, for the
+    /// reason of the denominator.
+    NotDefined(String),
+    /// Not tested because a value exceeds the decimal range, for the reason given.
+    OutOfRange(String),
+}
+
+/// Tests the covenant at position `i` (numbered from 1 in the audit trail); also returns why
+/// its outputs are null, `None` when it is tested.
+fn test(i: usize, c: &Covenant, ex: &mut Explain) -> (CovenantResult, Option<Nulls>) {
     let k = i + 1;
     let label = format!("covenant {k}, {} ({})", c.name, c.test_date);
     let op = c.operator;
@@ -493,7 +508,10 @@ fn test(i: usize, c: &Covenant, ex: &mut Explain) -> (CovenantResult, Missing) {
     let d = match (c.denominator.amount, missing.is_empty()) {
         (Some(d), true) => d,
         (Some(d), false) if d.is_zero() || d.is_sign_negative() => d,
-        _ => return (not_tested_missing(ex, &label, result, &missing), missing),
+        _ => {
+            let r = not_tested_missing(ex, &label, result, &missing);
+            return (r, Some(Nulls::Missing(missing)));
+        }
     };
     // A numerator not given was handled above unless the denominator is not positive, where
     // the rule decides without it.
@@ -510,6 +528,7 @@ fn test(i: usize, c: &Covenant, ex: &mut Explain) -> (CovenantResult, Missing) {
             )
         };
         let relative = RatioValue::undefined(format!("no tested value: {reason}"));
+        let nulls = Some(Nulls::NotDefined(reason.clone()));
         let result = CovenantResult {
             outcome_basis: Some(OutcomeBasis::IfDenominatorNotPositive),
             ..result
@@ -532,7 +551,7 @@ fn test(i: usize, c: &Covenant, ex: &mut Explain) -> (CovenantResult, Missing) {
                         NotTestedCode::DenominatorNotPositive,
                         reason,
                     ),
-                    Missing::new(),
+                    nulls,
                 );
             }
             IfDenominatorNotPositive::Breached => Outcome::Breached,
@@ -544,19 +563,30 @@ fn test(i: usize, c: &Covenant, ex: &mut Explain) -> (CovenantResult, Missing) {
                 headroom_relative: relative,
                 ..result
             },
-            Missing::new(),
+            nulls,
         );
     }
 
     let Some(n) = numerator else {
-        return (not_tested_missing(ex, &label, result, &missing), missing);
+        let r = not_tested_missing(ex, &label, result, &missing);
+        return (r, Some(Nulls::Missing(missing)));
+    };
+    let overflow = |ex: &mut Explain, result, reason: &str, what: &str| {
+        let r = not_tested(
+            ex,
+            &label,
+            result,
+            NotTestedCode::Overflow,
+            reason.to_owned(),
+        );
+        let entry = format!(
+            "{what} exceeds the decimal range ({}): the covenant is not tested",
+            decimal_range_text()
+        );
+        (r, Some(Nulls::OutOfRange(entry)))
     };
     let Ok(unrounded) = num::div(n, d) else {
-        let reason = OVERFLOW_VALUE.to_owned();
-        return (
-            not_tested(ex, &label, result, NotTestedCode::Overflow, reason),
-            Missing::new(),
-        );
+        return overflow(ex, result, OVERFLOW_VALUE, "the tested value");
     };
     ex.step(
         format!("{label}: tested value"),
@@ -571,11 +601,7 @@ fn test(i: usize, c: &Covenant, ex: &mut Explain) -> (CovenantResult, Missing) {
         None => (unrounded, None),
         Some(r) => {
             let Some(rounded) = round_exact(n, d, r) else {
-                let reason = OVERFLOW_ROUNDED.to_owned();
-                return (
-                    not_tested(ex, &label, result, NotTestedCode::Overflow, reason),
-                    Missing::new(),
-                );
+                return overflow(ex, result, OVERFLOW_ROUNDED, "the rounded tested value");
             };
             ex.step(
                 format!("{label}: rounded tested value"),
@@ -613,11 +639,7 @@ fn test(i: usize, c: &Covenant, ex: &mut Explain) -> (CovenantResult, Missing) {
         )
     };
     let Ok(headroom) = headroom else {
-        let reason = OVERFLOW_HEADROOM.to_owned();
-        return (
-            not_tested(ex, &label, result, NotTestedCode::Overflow, reason),
-            Missing::new(),
-        );
+        return overflow(ex, result, OVERFLOW_HEADROOM, "the headroom");
     };
     ex.step(format!("{label}: headroom"), formula, headroom);
 
@@ -646,11 +668,13 @@ fn test(i: usize, c: &Covenant, ex: &mut Explain) -> (CovenantResult, Missing) {
         );
         RatioValue::defined(relative)
     } else {
-        RatioValue::not_defined(
-            ex,
-            &relative_label,
-            "headroom / threshold exceeds the range of the decimal type".into(),
-        )
+        // Beyond the decimal range (R19): listed `out_of_range` with the inputs to change.
+        let reason = format!(
+            "the relative headroom, headroom / threshold, exceeds the decimal range ({})",
+            decimal_range_text()
+        );
+        ex.convention(format!("{relative_label} not computed: {reason}"));
+        RatioValue::beyond_range(reason, Vec::new())
     };
 
     // The decision, exact: on numerator − threshold × denominator (denominator positive), or on
@@ -680,7 +704,7 @@ fn test(i: usize, c: &Covenant, ex: &mut Explain) -> (CovenantResult, Missing) {
         ),
         value,
     );
-    // The headroom shown has 28 significant digits; its sign can disagree with the exact
+    // The headroom shown has the precision of the decimal type; its sign can disagree with the exact
     // position of the tested value (for example 0 shown for a value just past the threshold).
     let exact_side = if op.is_maximum() {
         order.reverse()
@@ -695,8 +719,8 @@ fn test(i: usize, c: &Covenant, ex: &mut Explain) -> (CovenantResult, Missing) {
             format!("({headroom}) has the other sign", headroom = text(headroom))
         };
         let note = format!(
-            "displayed headroom {shown} at 28 significant digits; the exact comparison decides \
-             {verdict}"
+            "displayed headroom {shown} at the precision of the decimal type; the exact comparison \
+             decides {verdict}"
         );
         ex.convention(format!("{label}: {note}"));
         ex.step(format!("{label}: display note"), note, headroom);
@@ -711,7 +735,7 @@ fn test(i: usize, c: &Covenant, ex: &mut Explain) -> (CovenantResult, Missing) {
             headroom_relative,
             ..result
         },
-        Missing::new(),
+        None,
     )
 }
 
@@ -730,9 +754,9 @@ pub fn covenants(input: &CovenantsInput) -> Result<(CovenantsOutput, Explain)> {
     ex.convention("the amounts of each covenant refer to the period ending on its test date");
     ex.convention(
         "the outcome is decided exactly: on the exact tested value, or on the value rounded as \
-         the agreement states when rounding is given; value and headroom are shown to the 28 \
-         significant digits of the decimal type, and are rounded to the decimals of the \
-         agreement only when rounding is given",
+         the agreement states when rounding is given; value and headroom are shown to the \
+         precision of the decimal type (up to 28 decimal places within its 96-bit mantissa), \
+         and are rounded to the decimals of the agreement only when rounding is given",
     );
     ex.convention(
         "exact decision without rounding: the sign of numerator − threshold × denominator, \
@@ -781,17 +805,8 @@ pub fn covenants(input: &CovenantsInput) -> Result<(CovenantsOutput, Explain)> {
     };
     let mut nc = NotComputedList::default();
     for (i, c) in input.covenants.iter().enumerate() {
-        let (r, missing) = test(i, c, &mut ex);
-        if !missing.is_empty() {
-            for output in ["value", "headroom", "headroom_relative"] {
-                nc.push(format!("/covenants/{i}/{output}"), &missing);
-            }
-        }
-        // A relative headroom not defined by a given term (a threshold at or below zero, no
-        // tested value); not listed again when an input is missing (decision 14 of SPEC-0012).
-        if let (true, Some(reason)) = (missing.is_empty(), &r.headroom_relative.not_defined) {
-            nc.not_defined(format!("/covenants/{i}/headroom_relative"), reason);
-        }
+        let (r, nulls) = test(i, c, &mut ex);
+        let missing = list_nulls(&mut nc, i, c, &r, nulls);
         // A covenant tested, or decided by its rule, has every input it needs (R12).
         nc.observe(&missing);
         let count = match r.outcome {
@@ -815,7 +830,8 @@ pub fn covenants(input: &CovenantsInput) -> Result<(CovenantsOutput, Explain)> {
             Decimal::from(count),
         );
     }
-    ex.not_computed(nc.finish(Covenants::ID)?);
+    // A covenant always gives more than the method choices (R21).
+    nc.report(&mut ex, Covenants::ID, true)?;
     Ok((
         CovenantsOutput {
             covenants: results,
@@ -823,6 +839,63 @@ pub fn covenants(input: &CovenantsInput) -> Result<(CovenantsOutput, Explain)> {
         },
         ex,
     ))
+}
+
+/// Lists every null output of covenant `i` in `diagnostics.not_computed` (R11, R19): `value`,
+/// `value_unrounded` when `rounding` is given, `headroom` and `headroom_relative`. Returns the
+/// amounts the covenant lacks, empty when none.
+fn list_nulls(
+    nc: &mut NotComputedList,
+    i: usize,
+    c: &Covenant,
+    r: &CovenantResult,
+    nulls: Option<Nulls>,
+) -> Missing {
+    let at = |output: &str| format!("/covenants/{i}/{output}");
+    let mut values = vec!["value"];
+    if c.rounding.is_some() {
+        values.push("value_unrounded");
+    }
+    let amounts = [
+        format!("/covenants/{i}/numerator/amount"),
+        format!("/covenants/{i}/denominator/amount"),
+    ];
+    let with_threshold: Vec<String> = amounts
+        .iter()
+        .cloned()
+        .chain([format!("/covenants/{i}/threshold")])
+        .collect();
+    match nulls {
+        Some(Nulls::Missing(missing)) => {
+            for output in values.iter().chain(&["headroom", "headroom_relative"]) {
+                nc.push(at(output), &missing);
+            }
+            return missing;
+        }
+        Some(Nulls::NotDefined(reason)) => {
+            for output in values.iter().chain(&["headroom"]) {
+                nc.not_defined(at(output), &reason);
+            }
+        }
+        Some(Nulls::OutOfRange(reason)) => {
+            for output in &values {
+                nc.out_of_range(at(output), &reason, &amounts);
+            }
+            for output in ["headroom", "headroom_relative"] {
+                nc.out_of_range(at(output), &reason, &with_threshold);
+            }
+            return Missing::new();
+        }
+        None => {}
+    }
+    // A relative headroom not defined by a given term (a threshold at or below zero, no tested
+    // value), or beyond the decimal range (R19).
+    if let Some(reason) = &r.headroom_relative.not_defined {
+        nc.not_defined(at("headroom_relative"), reason);
+    } else if let Some(reason) = &r.headroom_relative.beyond {
+        nc.out_of_range(at("headroom_relative"), reason, &with_threshold);
+    }
+    Missing::new()
 }
 
 /// `ratios.covenants`: see the methodology page.
@@ -840,7 +913,7 @@ impl Method for Covenants {
         the reason), decided exactly, the tested value and the headroom, absolute and relative \
         to the threshold. The amounts are optional: a covenant without the amounts it needs is \
         not tested (missing_input), never breached, and listed in diagnostics.not_computed.";
-    const VERSION: &'static str = "4";
+    const VERSION: &'static str = "5";
     type Input = CovenantsInput;
     type Output = CovenantsOutput;
 
@@ -1354,8 +1427,8 @@ mod tests {
         let r = &out.covenants[0];
         assert_eq!(r.outcome, Outcome::Breached);
         assert_eq!(r.headroom, Some(Decimal::ZERO));
-        let note = "covenant 1, net leverage (2026-12-31): displayed headroom rounds to 0 at 28 \
-                    significant digits; the exact comparison decides breached";
+        let note = "covenant 1, net leverage (2026-12-31): displayed headroom rounds to 0 at the \
+                    precision of the decimal type; the exact comparison decides breached";
         assert!(
             ex.conventions.iter().any(|c| c == note),
             "{:?}",
@@ -1370,8 +1443,8 @@ mod tests {
         assert_eq!(out.covenants[0].outcome, Outcome::Passed);
         assert_eq!(out.covenants[0].value, Some(Decimal::ZERO));
         assert!(ex.conventions.iter().any(|c| c.ends_with(
-            "displayed headroom rounds to 0 at 28 significant digits; the exact comparison \
-             decides passed"
+            "displayed headroom rounds to 0 at the precision of the decimal type; the exact \
+             comparison decides passed"
         )));
         // No note when the display agrees.
         let (_, ex) = run(vec![covenant(300, 100, Operator::AtMost, d(3))]).unwrap();

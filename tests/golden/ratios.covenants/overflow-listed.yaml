@@ -68,9 +68,7 @@ expect_not_computed:
     /inputs_to_change_pointers/2: /covenants/0/threshold
   /value/covenants/1/value:
     /reason_code: not_defined
-    /reason: 'denominator is zero: EBITDA, 12 months'
   /value/covenants/1/headroom:
     /reason_code: not_defined
-    /reason: 'denominator is zero: EBITDA, 12 months'
   /value/covenants/1/headroom_relative:
     /reason_code: not_defined

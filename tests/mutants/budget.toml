@@ -158,7 +158,8 @@ files = ["loans.rs", "ratios/covenants.rs", "ratios/debt_service.rs", "rounding.
 parts = 3
 
 [[slice]]
-# 116 mutants (ratios/mod.rs 91, the other four files 25).
+# 184 mutants since the amendment of 2026-12-24 of SPEC-0007 (exact ratios, range reports):
+# 2 parts of 92.
 name = "ratios"
 files = [
   "ratios/mod.rs",
@@ -167,6 +168,7 @@ files = [
   "ratios/working_capital.rs",
   "ratios/liquidity.rs",
 ]
+parts = 2
 
 [[slice]]
 # 220 mutants: 2 parts of 110.

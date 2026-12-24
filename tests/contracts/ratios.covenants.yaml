@@ -102,7 +102,7 @@ conventions:
   expect:
   - tested value = numerator / denominator, each as defined by the loan agreement and given as an amount; no standard ratio is substituted
   - the amounts of each covenant refer to the period ending on its test date
-  - 'the outcome is decided exactly: on the exact tested value, or on the value rounded as the agreement states when rounding is given; value and headroom are shown to the 28 significant digits of the decimal type, and are rounded to the decimals of the agreement only when rounding is given'
+  - 'the outcome is decided exactly: on the exact tested value, or on the value rounded as the agreement states when rounding is given; value and headroom are shown to the precision of the decimal type (up to 28 decimal places within its 96-bit mantissa), and are rounded to the decimals of the agreement only when rounding is given'
   - 'exact decision without rounding: the sign of numerator − threshold × denominator, computed in integer arithmetic on the decimal mantissas, with a positive denominator; with rounding: the rounded value, computed from the exact quotient, compared with the threshold'
   - a zero or negative denominator gives the outcome set by if_denominator_not_positive; value and headroom are then null
   - a negative numerator is compared as computed
@@ -173,4 +173,4 @@ conventions:
       threshold: '0'
       if_denominator_not_positive: not_tested
   expect:
-  - 'covenant 1, interest cover (2026-12-31): displayed headroom rounds to 0 at 28 significant digits; the exact comparison decides passed'
+  - 'covenant 1, interest cover (2026-12-31): displayed headroom rounds to 0 at the precision of the decimal type; the exact comparison decides passed'

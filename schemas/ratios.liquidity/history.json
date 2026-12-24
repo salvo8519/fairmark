@@ -1,5 +1,5 @@
 {
-  "current": "4",
+  "current": "5",
   "format": 1,
   "versions": {
     "1": {
@@ -27,6 +27,13 @@
       "output_file": "ratios.liquidity/v4.output.json",
       "output_sha256": "45d958dd5f38c25f8250548583c18b94122b820ab2887195f44f2793df206e03",
       "sha256": "f2aaac5a10b35857f90a8d197302348a59ca82e2efe526d284179df36fd69d8f"
+    },
+    "5": {
+      "file": "ratios.liquidity/v5.json",
+      "introduced_in": "unreleased",
+      "output_file": "ratios.liquidity/v5.output.json",
+      "output_sha256": "f3c2522c1da72335e75e1f4a1df4233f03dab2b5211bc162caf167b26f595c14",
+      "sha256": "6316b27b5fdbfb0f63da1a13da84e0028ea80e431cd7d4efb1fb853ec46355df"
     }
   }
 }

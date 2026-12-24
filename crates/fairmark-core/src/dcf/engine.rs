@@ -1207,6 +1207,8 @@ fn resolve_schedule(
             FairmarkError::BelowMinimumInput(Box::new(MinimumInput {
                 method,
                 missing_any_of: vec![vec![single.clone()], per_period_set],
+                // The stages are given: the inputs given compute no output (SPEC-0007 R21).
+                amounts_given: true,
             }))
             .reads([single.clone(), per_period.clone(), terminal_at.clone()])
             .reads(decides_use),

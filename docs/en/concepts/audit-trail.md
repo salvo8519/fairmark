@@ -81,7 +81,10 @@ Every result is an envelope with five parts, in this order (ADR 0014 G4; envelop
   [`dcf.fcff`](../methods/dcf-fcff.md#minimal-input)); `dcf.fcff` also lists a net financial
   position not given, subtracted as zero with a warning (Decision 25): for this entry `value`
   (`"0"`) is the amount subtracted, not a value to write in the field, which is a structure,
-  and the default is not part of `meta.input_hash`. A method that maps input items to
+  and the default is not part of `meta.input_hash`. `ratios.debt_service` likewise lists a
+  `reserve_balance` not given, taken as zero with a warning (SPEC-0007 R13): the default is
+  reported and not written into the input, so it is not part of `meta.input_hash`, and a
+  reserve given as `"0"` has another hash. A method that maps input items to
   destinations also lists there each item given whose destination is a documented default:
   `pointer` is the pointer of the item, `value` the destination, and the convention says
   "assigned to" instead of "not given, set to" (SPEC-0005 R8, see

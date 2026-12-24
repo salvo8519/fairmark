@@ -1,5 +1,5 @@
 {
-  "current": "4",
+  "current": "5",
   "format": 1,
   "versions": {
     "1": {
@@ -27,6 +27,13 @@
       "output_file": "ratios.working_capital/v4.output.json",
       "output_sha256": "e0f7947e2c04902264aeca93b0f82ff871804f23dc5fd299bc4bcf1de386ece1",
       "sha256": "94b9851efdee12543a8583e77dde56cfd6858ffd55d7916125820b566780783f"
+    },
+    "5": {
+      "file": "ratios.working_capital/v5.json",
+      "introduced_in": "unreleased",
+      "output_file": "ratios.working_capital/v5.output.json",
+      "output_sha256": "b659f65f183244f5609bb82fcc5032ff4c5d1796578a0c4d1c3faeabe54fe02a",
+      "sha256": "9aade7f628f36bfa131f72c2923bf36b2a519dbb38b50194b3f6c13567b3e538"
     }
   }
 }

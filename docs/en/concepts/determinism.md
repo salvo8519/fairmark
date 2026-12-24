@@ -37,9 +37,11 @@ the contract; CI enforces it on every commit.
    given is a datum, and enters every check it belongs to.
 6. **Fingerprinting.** `meta.input_hash` is the SHA-256 of the canonical parsed input, with
    its documented defaults filled in: an input that omits a field and the same input with
-   the default written out have the same hash and the same value. One default is reported
-   but not written into the input: the net financial position of `dcf.fcff` (zero, with a
-   warning), because a net financial position given as zero carries no warning.
+   the default written out have the same hash and the same value. Two defaults are reported
+   but not written into the input: the net financial position of `dcf.fcff` (zero, with the
+   warning `FM-W012`) and the `reserve_balance` of the debt schedule of `ratios.debt_service`
+   (zero, with the warning `FM-W014`), because a value given as zero carries no warning; an
+   input that gives either as zero therefore has another hash.
    `fairmark verify` re-runs a saved result and checks hash and value; the decimals of the
    saved value are compared in their
    [canonical text](audit-trail.md#one-text-for-a-decimal), so a result saved with trailing

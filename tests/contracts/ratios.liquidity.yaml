@@ -16,3 +16,4 @@ conventions:
   expect:
   - balances as the average of opening and closing
   - a ratio with a zero denominator is not defined
+  - 'a ratio is not defined when its denominator, positive by nature, is zero or negative; denominators positive by nature: current liabilities; a numerator is used with its sign'

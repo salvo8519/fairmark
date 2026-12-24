@@ -219,7 +219,9 @@ warning_codes! {
     /// No other items of a net financial position given: the default `[]` is applied, so no
     /// other item enters the net financial position
     NoOtherItemsOfNetFinancialPosition = "FM-W013",
-    /// No reserve balance given: the LLCR assumes no reserve account
+    /// No reserve balance given: the LLCR assumes no reserve account; when the LLCR is not
+    /// defined (debt outstanding zero or negative) the message says that the assumption changes
+    /// no number
     NoReserveBalance = "FM-W014",
     /// A non-zero B10 c or B10 d is placed below EBITDA by the default treatment `operating`
     WriteDownBelowEbitdaByDefault = "FM-W015",

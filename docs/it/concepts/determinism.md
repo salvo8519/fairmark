@@ -1,6 +1,6 @@
 ---
 source: concepts/determinism.md
-source_hash: 6c7f516b2f64
+source_hash: 1dddd2b87a16
 ---
 # Il contratto di determinismo
 
@@ -46,10 +46,12 @@ metodo. Questo documento è il contratto; la CI lo verifica a ogni commit.
    zero fornito è un dato, ed entra in ogni verifica di cui fa parte.
 6. **Impronta dell'input.** `meta.input_hash` è lo SHA-256 dell'input canonico, con i valori
    predefiniti documentati già assegnati: un input che omette un campo e lo stesso input con il
-   valore predefinito scritto per esteso hanno lo stesso hash e lo stesso valore. Un valore
-   predefinito è riportato ma non scritto nell'input: la posizione finanziaria netta di
-   `dcf.fcff` (zero, con un'avvertenza), perché una posizione finanziaria netta fornita pari a
-   zero non comporta avvertenze.
+   valore predefinito scritto per esteso hanno lo stesso hash e lo stesso valore. Due valori
+   predefiniti sono riportati ma non scritti nell'input: la posizione finanziaria netta di
+   `dcf.fcff` (zero, con l'avvertenza `FM-W012`) e il `reserve_balance` del piano di rimborso di
+   `ratios.debt_service` (zero, con l'avvertenza `FM-W014`), perché un valore fornito pari a zero
+   non comporta avvertenze; un input che fornisce l'uno o l'altro pari a zero ha quindi un altro
+   hash.
    `fairmark verify` riesegue un risultato salvato e ne confronta hash e valore; i decimali del
    valore salvato sono confrontati nel loro
    [testo canonico](audit-trail.md#un-solo-testo-per-un-decimale), quindi un risultato salvato

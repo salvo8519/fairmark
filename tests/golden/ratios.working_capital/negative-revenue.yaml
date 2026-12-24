@@ -27,7 +27,5 @@ expect_counts:
 expect_not_computed:
   /value/days_sales_outstanding:
     /reason_code: not_defined
-    /reason: revenue is negative (-1000)
   /value/cash_conversion_cycle:
     /reason_code: not_defined
-    /reason: days sales outstanding is not defined

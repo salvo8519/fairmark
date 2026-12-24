@@ -4088,6 +4088,8 @@ mod tests {
             // SPEC-0001, amendment of 2026-12-23 (issue #539): ready for promotion.
             ("dcf.fcff", "6"),
             ("dcf.fcfe", "4"),
+            // SPEC-0007, amendment of 2026-12-24 (issue #552): ready for promotion.
+            ("ratios.debt_service", "6"),
         ];
         assert_eq!(moved.len(), 20);
         let mut failures = Vec::new();

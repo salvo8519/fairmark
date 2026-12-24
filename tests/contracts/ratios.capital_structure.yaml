@@ -43,4 +43,4 @@ conventions:
   - net financial position = gross debt − cash + other items, positive for net debt
   - 'D/E uses gross debt only: cash and the other items of the net financial position are excluded'
   - a ratio with a zero denominator is not defined
-  - a ratio over equity is not defined when equity is zero or negative
+  - 'a ratio is not defined when its denominator, positive by nature, is zero or negative; denominators positive by nature: equity, total assets and fixed assets; a numerator is used with its sign'

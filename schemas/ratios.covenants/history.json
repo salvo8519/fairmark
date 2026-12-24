@@ -1,5 +1,5 @@
 {
-  "current": "4",
+  "current": "5",
   "format": 1,
   "versions": {
     "1": {
@@ -27,6 +27,13 @@
       "output_file": "ratios.covenants/v4.output.json",
       "output_sha256": "de5d6c0ce75faa02b7a201e4339af519ab138265fe2ba525fb870a99b1c6fa95",
       "sha256": "74e59270f74e87c5ff2a3d5bd9c0ec2df5266acdc07a9aa8b7dfafc36afce0d9"
+    },
+    "5": {
+      "file": "ratios.covenants/v5.json",
+      "introduced_in": "unreleased",
+      "output_file": "ratios.covenants/v5.output.json",
+      "output_sha256": "39a0d98091872f0974fd518ab8544a3e31c2d6d05dd43090caaba848dab68c1e",
+      "sha256": "52eb4289d10fdb1ac6fa92c493cc4940e70581701b18c10a590f709759278ede"
     }
   }
 }

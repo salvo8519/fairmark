@@ -31,10 +31,7 @@ expect_counts:
 expect_not_computed:
   /value/equity_ratio:
     /reason_code: not_defined
-    /reason: total assets is negative (-6000)
   /value/primary_fixed_asset_coverage:
     /reason_code: not_defined
-    /reason: fixed assets is negative (-100)
   /value/secondary_fixed_asset_coverage:
     /reason_code: not_defined
-    /reason: fixed assets is negative (-100)

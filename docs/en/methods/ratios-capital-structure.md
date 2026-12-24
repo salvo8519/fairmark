@@ -5,10 +5,11 @@ position to equity, the equity ratio, the primary and secondary structure margin
 primary and secondary fixed-asset coverage. The net financial position is given with its
 composition, and every component is echoed in the audit trail.
 
-Method version: 4. Version 4 changes the contract, not the numbers: `null` is read as not given,
-decimal strings follow the number grammar published in the input schema, the input schema
-publishes the defaults and it marks the amount fields with `x-fairmark-unit`. See the
-[migration from 0.1.0-alpha.1](../reference/migration.md).
+Method version: 5. Version 5 fixes the findings of the promotion review and audit: total
+assets or fixed assets given zero or negative make the equity ratio or the fixed-asset
+coverages not defined (version 4 divided by a negative amount); a ratio beyond the decimal range
+is listed `out_of_range` and the others are returned; a margin beyond the range is `FM-E008` at
+its fields. See the [migration notes](../reference/migration.md#ratio-methods-ready-for-promotion).
 
 ## Formula
 
@@ -100,7 +101,7 @@ explicitly, with no default entry and no warning, and the same `meta.input_hash`
 | `secondary_structure_margin` | Equity + non-current liabilities − fixed assets, currency units |
 | `primary_fixed_asset_coverage` | Equity / fixed assets, multiple |
 | `secondary_fixed_asset_coverage` | (Equity + non-current liabilities) / fixed assets, multiple |
-| `diagnostics.not_computed` | In the envelope, not in `value` (version 3, SPEC-0012): one entry per output not computed or ratio not defined, ordered by pointer, `{"pointer", "reason_code", "reason", "missing_any_of", "permitted"}`; `pointer` is the output from the envelope root (`/value/...`); `missing_input` lists in `missing_any_of` the one set of input pointers the output lacks; `not_defined` gives the reason a given term makes the ratio not defined; empty when every output is computed and defined |
+| `diagnostics.not_computed` | In the envelope, not in `value` (version 3, SPEC-0012): one entry per output not computed or ratio not defined, ordered by pointer, `{"pointer", "reason_code", "reason", "missing_any_of", "permitted"}`; `pointer` is the output from the envelope root (`/value/...`); `missing_input` lists in `missing_any_of` the one set of input pointers the output lacks; `not_defined` gives the reason a given term makes the ratio not defined; `out_of_range` names in `inputs_to_change_pointers` the inputs of a ratio beyond the decimal range; empty when every output is computed and defined |
 
 Ratios are objects `{"value": ...}`, as in every ratio group (version 3); the reason a ratio is not defined is its entry in `diagnostics.not_computed`; the net
 financial position and the margins are amounts, null when not computed.
@@ -135,7 +136,7 @@ listed.
 | Net financial position | gross debt − cash + other items, positive for net debt | fixed |
 | Other items | none when `other_items` is absent: reported in `meta.defaults_applied`, with a warning | none (documented default) |
 | D/E | gross debt only: cash and the other items of the net financial position are excluded | fixed |
-| Not defined | zero denominator; equity zero or negative for D/E and NFP/E | fixed |
+| Not defined | a denominator positive by nature zero or negative: equity (D/E, NFP/E), total assets (the equity ratio), fixed assets (the two coverages); equity is used with its sign as a numerator and in the margins | fixed |
 
 ## Errors
 
@@ -143,17 +144,21 @@ listed.
 | --- | --- |
 | `FM-E001` | `balances` missing or not `closing` or `average`; an unknown field; an other item without `name`; an amount that is not a decimal |
 | `FM-E027` | Below the minimum input: no output has every input it needs; the message lists the alternative sets of inputs (any one is enough) |
-| `FM-E008` | Arithmetic overflow (inputs far outside a realistic range) |
+| `FM-E008` | A net financial position or a margin beyond the decimal range (inputs far outside a realistic range), located at its fields; a ratio beyond the range is not an error: it is `null` and listed `out_of_range` |
 
 ## Accuracy
 
-Margins are exact; each ratio is one decimal division, exact up to the 28 significant digits of
-the decimal type.
+Margins are exact differences. Each ratio is the correctly rounded value of its exact fraction: at most half a unit of its last
+digit, with up to 28 decimal places (fewer when the integer part leaves less room in the 96-bit
+mantissa of the decimal type), ties to the even digit.
 
 ## Verified against
 
 - Golden cases in `tests/golden/ratios.capital_structure/` (closing and average balances,
   negative equity), whose expected values come from `scripts/reference_ratios.py` (Python
-  decimal at 50 digits), with the closed form written in each file.
+  decimal at 50 digits), with the closed form written in each file; confirmed by the
+  independent reference of the promotion audit of 2026-12-24.
+- A golden case with negative total assets and fixed assets (amendment of 2026-12-24), derived
+  by hand in the file.
 - A golden case with a partial balance sheet and a seeded random comparison on partial inputs,
   against `scripts/reference_ratios_partial.py`.

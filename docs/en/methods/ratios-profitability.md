@@ -5,9 +5,12 @@ ROS, the EBITDA and EBIT margins, the capital turnover and the decomposition of 
 factors and in the leverage form, each with its formula and the numbers substituted in the audit trail. A ratio that cannot be
 computed is reported as not defined with the reason, and the other ratios are still computed.
 
-Method version: 4. Version 4 changes the contract, not the numbers: `null` is read as not given,
-decimal strings follow the number grammar published in the input schema and it marks the amount
-fields with `x-fairmark-unit`. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
+Method version: 5. Version 5 fixes the findings of the promotion review and audit: a
+denominator positive by nature (revenue, total assets, invested capital, equity, D) given zero
+or negative makes its ratio not defined; the D / equity of the leverage form is
+`debt_basis_to_equity`; the products of the two decompositions are exact, so the three-factor
+ROE equals ROE; a ratio beyond the decimal range is listed `out_of_range` and the others are
+returned. See the [migration notes](../reference/migration.md#ratio-methods-ready-for-promotion).
 
 ## Formula
 
@@ -55,9 +58,16 @@ $$
 
 where $D$ is the gross financial debt or the net financial position, as chosen in
 `leverage.debt_basis`, $E$ the equity and $t$ the effective tax rate. $(\text{ROI} - i) \times
-D/E$ is the leverage effect. The form equals ROE when the operating return base is the invested
-capital and the invested capital equals $E + D$; otherwise the difference shows the effect of
-non-operating items.
+D/E$ is the leverage effect; $D/E$ is returned as `debt_basis_to_equity`, distinct from
+`debt_to_equity` of [`ratios.capital_structure`](ratios-capital-structure.md), which is always on
+gross debt. The form equals ROE exactly when three conditions hold together: the operating
+return base equals $E + D$ (an invested capital base made of equity and D), the pre-tax income
+equals EBIT − financial charges, and the net income equals the pre-tax income − taxes, every
+balance on the same convention (closing, or the average of opening and closing, which is
+linear). Then $\text{ROI} + (\text{ROI} - i)\,D/E = (\text{EBIT} - \text{financial
+charges})/E$ and the factor $(1 - t)$ turns it into net income / $E$. Otherwise the difference
+shows the effect of the items outside these identities (non-operating income, extraordinary
+items, a capital base other than $E + D$).
 
 The operating return base is the operating invested capital or the total assets, as chosen in
 `operating_return_base`. Balance-sheet amounts are closing balances, or the average of opening
@@ -138,9 +148,9 @@ is not defined, and its entry in `diagnostics.not_computed` (`reason_code` `not_
 | `ebitda_margin` | EBITDA / revenue, decimal fraction |
 | `ebit_margin` | EBIT / revenue, decimal fraction |
 | `capital_turnover` | Revenue / operating return base, times per period |
-| `roe_three_factor` | `net_margin`, `asset_turnover`, `equity_multiplier` and their product `roe` |
-| `roe_leverage` | `roi`, `cost_of_debt` (i), `debt_to_equity` (D/E), `leverage_effect`, `pre_tax_roe`, `tax_rate` (t) and `roe` |
-| `diagnostics.not_computed` | In the envelope, not in `value` (version 3, SPEC-0012): one entry per output not computed or ratio not defined, ordered by pointer, `{"pointer", "reason_code", "reason", "missing_any_of", "permitted"}`; `pointer` is the output from the envelope root (`/value/...`); `missing_input` lists in `missing_any_of` the one set of input pointers the output lacks; `not_defined` gives the reason a given term makes the ratio not defined; empty when every output is computed and defined |
+| `roe_three_factor` | `net_margin`, `asset_turnover`, `equity_multiplier` and their product `roe`, computed from the exact factors and rounded once, so it equals `roe` whenever both are computed |
+| `roe_leverage` | `roi`, `cost_of_debt` (i), `debt_basis_to_equity` (D / equity, D on `leverage.debt_basis`), `leverage_effect`, `pre_tax_roe`, `tax_rate` (t) and `roe`, each product computed from the exact parts and rounded once |
+| `diagnostics.not_computed` | In the envelope, not in `value` (version 3, SPEC-0012): one entry per output not computed or ratio not defined, ordered by pointer, `{"pointer", "reason_code", "reason", "missing_any_of", "permitted"}`; `pointer` is the output from the envelope root (`/value/...`); `missing_input` lists in `missing_any_of` the one set of input pointers the output lacks; `not_defined` gives the reason a given term makes the ratio not defined; `out_of_range` names in `inputs_to_change_pointers` the inputs of a ratio beyond the decimal range; empty when every output is computed and defined |
 
 ## Partial input
 
@@ -190,7 +200,8 @@ assert roa["missing_any_of"] == [["/closing/total_assets", "/income_statement/eb
 | Leverage form | D on `debt_basis`; i = financial charges / D; t = taxes / pre-tax income (effective); ROI on the operating return base; `debt` given without `leverage` is reported as not used | `debt_basis` required when `leverage` is given |
 | Three-factor ROE | on total assets (asset turnover and equity multiplier), whatever the operating return base | fixed |
 | Balances | applied to every balance-sheet amount, numerator or denominator, D included | fixed |
-| Not defined | zero denominator; equity zero or negative for ROE, the equity multiplier and D/E; invested capital zero or negative for ROI on an invested capital base; no `leverage` inputs for the leverage form | fixed |
+| Not defined | a zero denominator; a denominator positive by nature given negative: revenue (ROS, the EBITDA and EBIT margins, the net margin), total assets (ROA, the asset turnover, and ROI and the capital turnover on a total-assets base), invested capital (ROI and the capital turnover), equity (ROE, the equity multiplier, D / equity) and D (the cost of debt i: a net cash position gives no i); a ratio built on a ratio not defined; no `leverage` inputs for the leverage form. A numerator (net income, EBIT, EBITDA, revenue in the turnovers, D in D / equity) is used with its sign; the pre-tax income, denominator of t, may be a loss and is used with its sign, zero making t not defined | fixed |
+| Arithmetic | every ratio is one exact fraction rounded once; the three-factor ROE and the products of the leverage form are computed from the exact values of their parts and rounded once | fixed |
 
 ROS is EBIT over revenue, so it equals the EBIT margin; both are returned so that the chain ROI
 = ROS × capital turnover reads directly.
@@ -201,20 +212,27 @@ ROS is EBIT over revenue, so it equals the EBIT margin; both are returned so tha
 | --- | --- |
 | `FM-E001` | `balances` or `operating_return_base` missing; `debt_basis` missing in a `leverage` block; an empty or blank `ebitda_definition`; an unknown field; an amount that is not a decimal |
 | `FM-E027` | Below the minimum input: no output has every input it needs; the message lists the alternative sets of inputs (any one is enough) |
-| `FM-E008` | Arithmetic overflow (inputs far outside a realistic range) |
 
 ## Accuracy
 
-Each ratio is one decimal division, exact up to the 28 significant digits of the decimal type.
-The three-factor ROE is the product of the three rounded factors and can differ from the direct
-ROE in the 28th digit.
+A value beyond the decimal range is never an error here: every ratio is one exact fraction and an
+average of two balances always fits, so a ratio beyond the range is `null` and listed
+`out_of_range` with its inputs. Each ratio is the correctly rounded value of its exact fraction: at most half a unit of its last
+digit, with up to 28 decimal places (fewer when the integer part leaves less room in the 96-bit
+mantissa of the decimal type), ties to the even digit. The three-factor ROE and the products of
+the leverage form are computed from the exact factors and rounded once, so the three-factor ROE
+equals the direct ROE digit for digit.
 
 ## Verified against
 
 - Golden cases in `tests/golden/ratios.profitability/` (closing and average balances on both
   operating return bases, negative equity, negative invested capital, zero revenue, the
   leverage form on both bases of D and with zero pre-tax income), whose expected values come from `scripts/reference_ratios.py` (Python
-  decimal at 50 digits), with the closed form written in each file.
+  decimal at 50 digits), with the closed form written in each file; confirmed by the
+  independent reference of the promotion audit of 2026-12-24.
+- Golden cases of the amendment of 2026-12-24, derived by hand in each file: negative total
+  assets, a net cash position in the leverage form, the exact three-factor ROE (tolerance 0) and
+  a ratio beyond the decimal range.
 - Golden cases with partial input (ROE only, EBITDA without its definition, the invested capital,
   D or the opening balance sheet not given) and a seeded random comparison on partial inputs,
   against `scripts/reference_ratios_partial.py`.

@@ -68,9 +68,9 @@ conventions:
   - balances at closing
   - 'EBITDA as given: reported EBITDA, no adjustments'
   - net financial position = gross debt − cash + other items, positive for net debt
-  - CFADS discounted at the end of each period at 0.06 per period, the cost of debt chosen by the analyst
+  - CFADS discounted to the valuation date, the start of the first period, at the end of each period at 0.06 per period, the cost of debt chosen by the analyst
   - 'warning FM-W014: no reserve balance given (`/debt_schedule/reserve_balance`): nothing is added to the present value of CFADS, so the LLCR assumes no debt service reserve account; give the reserve balance, or 0 for none'
-  - LLCR over the 2 periods of the schedule, debt outstanding at the start of the first period
+  - LLCR over the 2 periods of the schedule, debt outstanding at the valuation date, the start of the first period
   - 'interest as given: gross interest expense'
   - debt service as given
   - a ratio with a zero denominator is not defined
@@ -83,7 +83,8 @@ conventions:
       net_financial_position: {gross_debt: '2200', cash: '300', other_items: []}
   expect:
   - 'DSCR and LLCR not defined: no debt schedule given'
-  - 'not meaningful, so not defined: an interest cover when interest or its numerator (EBIT or EBITDA) is zero or negative'
+  - an interest cover is also not defined when its numerator (EBIT or EBITDA) is zero or negative
+  - 'a ratio is not defined when its denominator, positive by nature, is zero or negative; denominators positive by nature: interest, EBITDA, debt service and debt outstanding; a numerator is used with its sign'
 - input:
     balances: closing
     ebitda_definition: reported EBITDA, no adjustments

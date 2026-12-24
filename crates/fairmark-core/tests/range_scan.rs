@@ -392,18 +392,25 @@ fn d27_debt_service_an_amount_beyond_the_range_names_its_inputs() {
         &["/closing/net_financial_position"],
         RESULT_BEYOND_RANGE,
     );
+    // The average of two positions near the largest decimal is exact (SPEC-0007 R17): their
+    // sum exceeds the range, their average does not, so the result is computed.
     input["closing"]["net_financial_position"]["cash"] = json!("0");
     input["balances"] = json!("average");
     input["opening"] =
         json!({"net_financial_position": {"gross_debt": NEAR_MAX, "cash": "0", "other_items": []}});
+    let out = result("ratios.debt_service", &input);
+    assert_eq!(
+        out["value"]["net_financial_position"],
+        json!(NEAR_MAX),
+        "{out}"
+    );
+    // A position beyond the range at the opening date names that balance sheet.
+    input["opening"]["net_financial_position"]["cash"] = json!(format!("-{NEAR_MAX}"));
     let r = report("ratios.debt_service", &input);
     assert_range_report(
         "ratios.debt_service",
         &r,
-        &[
-            "/closing/net_financial_position",
-            "/opening/net_financial_position",
-        ],
+        &["/opening/net_financial_position"],
         RESULT_BEYOND_RANGE,
     );
 }

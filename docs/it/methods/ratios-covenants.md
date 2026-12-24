@@ -1,6 +1,6 @@
 ---
 source: methods/ratios-covenants.md
-source_hash: 42d48752be77
+source_hash: 728bf9de0dc7
 ---
 # Verifica dei covenant (`ratios.covenants`)
 
@@ -21,10 +21,12 @@ differiscono, la clausola è un input esplicito senza default: l'esito quando il
 nullo o negativo (`if_denominator_not_positive`) e l'arrotondamento del valore verificato
 (`rounding`). Ogni esito risale così a una clausola del contratto.
 
-Versione del metodo: 4. La versione 4 modifica il contratto, non i numeri: `null` è letto come
-non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
-input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione
-dalla 0.1.0-alpha.1](../reference/migration.md).
+Versione del metodo: 5. La versione 5 corregge i rilievi della revisione e dell'audit per la
+promozione: ogni valore, valore non arrotondato, headroom e headroom relativo `null` è elencato
+in `diagnostics.not_computed` con il suo motivo (`not_defined` per un covenant deciso dalla sua
+regola, `out_of_range` in caso di overflow); un headroom relativo oltre l'intervallo dei decimali
+è `out_of_range`; un arrotondamento con troppe cifre decimali ha una correzione indicata (fix).
+Vedi le [note di migrazione](../reference/migration.md#metodi-degli-indici-pronti-per-la-promozione).
 
 ## Verifica dei covenant e indici di analisi
 
@@ -62,16 +64,15 @@ violazione, qualunque sia la direzione del covenant. Alla soglia è zero: un ope
 
 **Precisione.** L'esito è deciso in modo esatto. Senza `rounding` è il segno di
 numeratore − soglia × denominatore, calcolato in modo esatto in aritmetica intera (a quel punto
-il denominatore è positivo), quindi un valore verificato che a 28 cifre si arrotonda alla soglia
-è comunque classificato sul suo valore esatto; valore e headroom sono mostrati con le 28 cifre
-significative del tipo decimale, non arrotondati ai decimali del contratto. Con `rounding` il
+il denominatore è positivo), quindi un valore verificato che nel tipo decimale si arrotonda alla
+soglia è comunque classificato sul suo valore esatto; valore e headroom sono mostrati con la precisione del tipo decimale (fino a 28 cifre decimali nella sua mantissa a 96 bit), non arrotondati ai decimali del contratto. Con `rounding` il
 valore verificato è arrotondato come stabilisce il contratto, a partire dal quoziente esatto
 (senza arrotondamenti intermedi), e l'esito è il confronto esatto di quel valore arrotondato
 con la soglia; `value` è il valore arrotondato e `value_unrounded` il valore prima
-dell'arrotondamento. Quando l'headroom mostrato si arrotonda a 0 con 28 cifre significative (o
-mostra il segno opposto) mentre il confronto esatto decide diversamente, una convenzione e una
-nota nella tracciabilità del calcolo lo segnalano: "displayed headroom rounds to 0 at 28
-significant digits; the exact comparison decides breached".
+dell'arrotondamento. Quando l'headroom mostrato si arrotonda a 0 con la precisione del tipo
+decimale (o mostra il segno opposto) mentre il confronto esatto decide diversamente, una
+convenzione e una nota nella tracciabilità del calcolo lo segnalano: "displayed headroom rounds
+to 0 at the precision of the decimal type; the exact comparison decides breached".
 
 **Denominatore nullo o negativo.** Il valore verificato non è calcolato: valore e headroom sono
 null e l'esito è quello indicato da `if_denominator_not_positive` (`breached`, `passed` o
@@ -175,14 +176,14 @@ assert r.summary == {"passed": 2, "breached": 1, "not_tested": 1}
 | `covenants[].name`, `test_date`, `operator`, `threshold` | Riportati dall'input |
 | `covenants[].outcome` | `passed`, `breached` o `not_tested`, deciso in modo esatto |
 | `covenants[].outcome_basis` | Che cosa ha deciso l'esito: `tested_value`, oppure `if_denominator_not_positive` quando il denominatore è nullo o negativo e si applica la regola indicata in input; null se il covenant non è verificato per un overflow |
-| `covenants[].value` | Il valore confrontato con la soglia: numeratore / denominatore con 28 cifre significative, oppure arrotondato come indica `rounding`; null se il denominatore non è positivo o il covenant non è verificato |
-| `covenants[].value_unrounded` | Con `rounding`: numeratore / denominatore prima dell'arrotondamento; null altrimenti |
-| `covenants[].headroom` | Distanza di `value` dalla soglia nell'unità dell'indice, positiva dal lato del rispetto; null se `value` è null |
-| `covenants[].headroom_relative` | `{"value": ...}`: headroom / soglia; null quando non è definito, con il motivo in `diagnostics.not_computed`, frazione decimale, con lo stesso segno dell'headroom |
+| `covenants[].value` | Il valore confrontato con la soglia: numeratore / denominatore con la precisione del tipo decimale (fino a 28 cifre decimali nella sua mantissa a 96 bit), oppure arrotondato come indica `rounding`; null se il denominatore non è positivo o il covenant non è verificato, e allora elencato in `diagnostics.not_computed` |
+| `covenants[].value_unrounded` | Con `rounding`: numeratore / denominatore prima dell'arrotondamento; null senza `rounding` e, con `rounding`, quando `value` è null (allora elencato in `diagnostics.not_computed`) |
+| `covenants[].headroom` | Distanza di `value` dalla soglia nell'unità dell'indice, positiva dal lato del rispetto; null se `value` è null o l'headroom supera l'intervallo dei decimali, e allora elencato in `diagnostics.not_computed` |
+| `covenants[].headroom_relative` | `{"value": ...}`: headroom / soglia; null quando non è definito o supera l'intervallo dei decimali, con il motivo in `diagnostics.not_computed`, frazione decimale, con lo stesso segno dell'headroom |
 | `covenants[].not_tested_code` | `denominator_not_positive`, `overflow` o `missing_input`; null se l'esito è `passed` o `breached` |
 | `covenants[].not_tested_reason` | Perché il covenant non è stato verificato, a parole; null se l'esito è `passed` o `breached` |
 | `summary` | `passed`, `breached`, `not_tested`: quanti covenant hanno ciascun esito |
-| `diagnostics.not_computed` | Nell'envelope, non in `value` (versione 3, SPEC-0012): per ogni covenant non verificato perché manca un importo, i suoi `value`, `headroom` e `headroom_relative` (`missing_input`, gli importi mancanti in `missing_any_of`), e ogni `headroom_relative` non definito (`not_defined`, con il suo motivo); `pointer` dalla radice dell'envelope (`/value/covenants/0/value`); in ordine di pointer; vuoto altrimenti |
+| `diagnostics.not_computed` | Nell'envelope, non in `value` (SPEC-0012): ogni output `null` di un covenant, `value`, `value_unrounded` (con `rounding`), `headroom` e `headroom_relative`. Un covenant non verificato perché manca un importo: `missing_input`, gli importi mancanti in `missing_any_of`. Un covenant deciso da `if_denominator_not_positive`, o non verificato in base a esso: `value` e `headroom` (e `value_unrounded`) `not_defined` con il motivo del denominatore, `headroom_relative` `not_defined` ("no tested value: ..."). Un covenant non verificato per overflow: `out_of_range`, con i due importi in `inputs_to_change_pointers`, e anche la soglia per l'headroom e l'headroom relativo. Un headroom relativo non definito (soglia nulla o negativa) o oltre l'intervallo dei decimali (`out_of_range`). `pointer` dalla radice dell'envelope (`/value/covenants/0/value`); in ordine di pointer; vuoto altrimenti |
 
 ## Input parziale
 
@@ -224,10 +225,10 @@ assert r.covenants[1]["outcome"] == "passed"  # 1000 / 200 = 5, at least 4
 | Operatore | `at_most`, `less_than`, `at_least`, `greater_than`, indicato per ogni covenant | obbligatorio |
 | Denominatore nullo o negativo | `breached`, `passed` o `not_tested`, indicato per ogni covenant; valore e headroom null | obbligatorio |
 | Arrotondamento | nessuno, oppure `decimal_places` da 0 a 6 con `half_up` o `half_even`, indicato per ogni covenant | nessuno |
-| Precisione | l'esito è deciso in modo esatto: sul valore verificato esatto, oppure sul valore arrotondato come stabilisce il contratto quando è indicato l'arrotondamento; valore e headroom sono mostrati con le 28 cifre significative del tipo decimale, e sono arrotondati ai decimali del contratto solo quando è indicato l'arrotondamento | fissa |
+| Precisione | l'esito è deciso in modo esatto: sul valore verificato esatto, oppure sul valore arrotondato come stabilisce il contratto quando è indicato l'arrotondamento; valore e headroom sono mostrati con la precisione del tipo decimale (fino a 28 cifre decimali nella sua mantissa a 96 bit), e sono arrotondati ai decimali del contratto solo quando è indicato l'arrotondamento | fissa |
 | Numeratore negativo | confrontato così come risulta dal calcolo | fissa |
 | Segno dell'headroom | positivo dal lato del rispetto, negativo dal lato della violazione | fissa |
-| Headroom relativo | headroom / soglia; non definito quando la soglia è nulla o negativa, o quando non c'è un valore verificato | fissa |
+| Headroom relativo | headroom / soglia; non definito quando la soglia è nulla o negativa, o quando non c'è un valore verificato; oltre l'intervallo dei decimali: `null`, elencato `out_of_range` | fissa |
 | Overflow | il valore, il valore arrotondato o l'headroom superano l'intervallo del tipo decimale: non verificato (`overflow`), mai una violazione, e gli altri covenant sono verificati | fissa |
 | Importo mancante | non verificato (`missing_input`), mai una violazione, salvo che un denominatore fornito nullo o negativo decida con la sua regola; elencato in `diagnostics.not_computed` | fissa |
 
@@ -255,7 +256,7 @@ negativo dà una copertura negativa, che viola un minimo.
 
 | Codice | Quando |
 | --- | --- |
-| `FM-E001` | `covenants` è vuoto; `name` o `definition` vuoti o composti solo da spazi; `rounding.decimal_places` superiore a 6; un campo mancante o sconosciuto (compresi `operator`, `if_denominator_not_positive`, o `rounding.mode` quando è indicato `rounding`), o un valore sconosciuto |
+| `FM-E001` | `covenants` è vuoto; `name` o `definition` vuoti o composti solo da spazi; `rounding.decimal_places` superiore a 6 (la correzione chiede da 0 a 6); un campo mancante o sconosciuto (compresi `operator`, `if_denominator_not_positive`, o `rounding.mode` quando è indicato `rounding`), o un valore sconosciuto |
 | `FM-E027` | Sotto la soglia minima di input: nessun covenant può essere verificato o deciso dalla sua regola, perché a ciascuno manca un importo; il messaggio elenca gli insiemi alternativi di importi (ne basta uno) |
 | `FM-E009` | Una `test_date` che non è una data `YYYY-MM-DD` valida |
 
@@ -263,9 +264,10 @@ negativo dà una copertura negativa, che viola un minimo.
 
 L'esito è esatto: senza arrotondamento confronta numeratore e soglia × denominatore come numeri
 interi; con l'arrotondamento il valore arrotondato è calcolato in modo esatto dal quoziente dei
-due importi e confrontato con la soglia. Il valore verificato è una divisione decimale,
-l'headroom una sottrazione e l'headroom relativo una divisione, ciascuno con le 28 cifre
-significative del tipo decimale.
+due importi e confrontato con la soglia. Il valore verificato e l'headroom relativo sono
+ciascuno una divisione decimale e l'headroom una sottrazione, ciascuno con la precisione del tipo
+decimale: fino a 28 cifre decimali, meno quando la parte intera lascia meno spazio nella mantissa
+a 96 bit, con i casi di parità alla cifra pari.
 
 ## Verificato con
 
@@ -276,9 +278,13 @@ significative del tipo decimale.
   di `if_denominator_not_positive`, 3.504 verificato con massimo 3.50 con e senza
   arrotondamento a 2 decimali, `half_up` e `half_even` su una metà, entrambi gli operatori di
   ogni direzione alla soglia, numeratori negativi e soglie non positive; un caso costruito per
-  l'overflow.
+  l'overflow. Confermati dal riferimento indipendente dell'audit per la promozione del
+  2026-12-24.
+- Un caso di riferimento della modifica del 2026-12-24, ricavato a mano nel file
+  (`overflow-listed`): gli output null di un overflow e di un covenant deciso dalla sua regola.
 - Un caso di riferimento con importi mancanti (`missing-amounts`) e un confronto casuale con seme
   fisso su input parziali, rispetto a `scripts/reference_ratios_partial.py`.
-- Test unitari su valori che a 28 cifre si arrotondano alla soglia, per esempio
+- Test unitari su valori che nel tipo decimale si arrotondano alla soglia, per esempio
   3.0000000000000000000000000001 / 3 verificato con massimo 1, che risulta violato, e su un
-  quoziente il cui arrotondamento a 28 cifre porterebbe a un arrotondamento errato a 2 decimali.
+  quoziente il cui arrotondamento nel tipo decimale porterebbe a un arrotondamento errato a 2
+  decimali.

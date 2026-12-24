@@ -34,7 +34,11 @@ parallel; tick a task only when `just check` passes.
 
 ## Verification
 - [ ] T20 `numerical-auditor` review, `code-reviewer` review, AC ticked in spec.md by the
-  maintainer
+  maintainer. Promotion numerical audit by `numerical-auditor` and promotion review by
+  `code-reviewer` of 2026-12-24 on 8acb85f: the expected values of every golden case of the six
+  methods are confirmed by the independent reference of the audit (no golden file edited);
+  every finding fixed by the amendment of 2026-12-24 (issue #552, T48 to T60). Ticked after the
+  final audit and review of pull request #555
 
 ## Maintainer decisions of 2026-11-08 (spec.md)
 - [x] T21 Leverage form of the ROE decomposition, optional `leverage` block, `debt` in the

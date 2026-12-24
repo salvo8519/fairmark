@@ -1,6 +1,6 @@
 ---
 source: concepts/audit-trail.md
-source_hash: 750852aeed59
+source_hash: b3d2c823229a
 ---
 # La tracciabilità del calcolo (audit trail)
 
@@ -92,7 +92,10 @@ dell'envelope 2):
   [`dcf.fcff`](../methods/dcf-fcff.md#input-minimo)); `dcf.fcff` elenca anche una posizione
   finanziaria netta non fornita, sottratta come zero con un'avvertenza (Decision 25): per
   questa voce `value` (`"0"`) è l'importo sottratto, non un valore da scrivere nel campo, che è
-  una struttura, e il valore predefinito non entra in `meta.input_hash`. Un metodo che assegna voci dell'input a
+  una struttura, e il valore predefinito non entra in `meta.input_hash`. Allo stesso modo
+  `ratios.debt_service` elenca un `reserve_balance` non fornito, assunto pari a zero con
+  un'avvertenza (SPEC-0007 R13): il valore predefinito è riportato e non scritto nell'input,
+  quindi non entra in `meta.input_hash`, e una riserva fornita come `"0"` ha un altro hash. Un metodo che assegna voci dell'input a
   destinazioni vi elenca anche ogni voce fornita la cui destinazione è un valore predefinito
   documentato: `pointer` è il pointer della voce, `value` la destinazione, e la convenzione
   riporta "assigned to" invece di "not given, set to" (R8 di SPEC-0005, si veda

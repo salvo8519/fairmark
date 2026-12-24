@@ -3,9 +3,11 @@
 Answers the question "can the company pay in the short term?". Returns the current, quick and
 cash ratios, the net working capital and the treasury margin.
 
-Method version: 4. Version 4 changes the contract, not the numbers: `null` is read as not given,
-decimal strings follow the number grammar published in the input schema and it marks the amount
-fields with `x-fairmark-unit`. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
+Method version: 5. Version 5 fixes the findings of the promotion review and audit: current
+liabilities given zero or negative make the three ratios not defined (version 4 divided by a
+negative amount); a ratio beyond the decimal range is listed `out_of_range` and the others are
+returned; an average of two balances is exact. See the
+[migration notes](../reference/migration.md#ratio-methods-ready-for-promotion).
 
 ## Formula
 
@@ -63,7 +65,7 @@ assert r.treasury_margin == Decimal("-400")  # 2500 − 900 − 2000
 | `cash_ratio` | Cash / current liabilities, multiple |
 | `net_working_capital` | Current assets − current liabilities, currency units |
 | `treasury_margin` | Current assets − inventories − current liabilities, currency units |
-| `diagnostics.not_computed` | In the envelope, not in `value` (version 3, SPEC-0012): one entry per output not computed or ratio not defined, ordered by pointer, `{"pointer", "reason_code", "reason", "missing_any_of", "permitted"}`; `pointer` is the output from the envelope root (`/value/...`); `missing_input` lists in `missing_any_of` the one set of input pointers the output lacks; `not_defined` gives the reason a given term makes the ratio not defined; empty when every output is computed and defined |
+| `diagnostics.not_computed` | In the envelope, not in `value` (version 3, SPEC-0012): one entry per output not computed or ratio not defined, ordered by pointer, `{"pointer", "reason_code", "reason", "missing_any_of", "permitted"}`; `pointer` is the output from the envelope root (`/value/...`); `missing_input` lists in `missing_any_of` the one set of input pointers the output lacks; `not_defined` gives the reason a given term makes the ratio not defined; `out_of_range` names in `inputs_to_change_pointers` the inputs of a ratio beyond the decimal range; empty when every output is computed and defined |
 
 Ratios are objects `{"value": ...}`, as in every ratio group (version 3); the reason a ratio is not defined is its entry in `diagnostics.not_computed`; the margins
 are amounts, null when not computed.
@@ -108,7 +110,7 @@ assert r.not_computed[0] == {
 | Convention | Options | Default |
 | --- | --- | --- |
 | Balances | closing, average of opening and closing | required |
-| Not defined | zero current liabilities | fixed |
+| Not defined | current liabilities, positive by nature, zero or negative (the three ratios); the margins are amounts and are computed with their sign | fixed |
 
 ## Errors
 
@@ -116,17 +118,21 @@ assert r.not_computed[0] == {
 | --- | --- |
 | `FM-E001` | `balances` missing or not `closing` or `average`; an unknown field; an amount that is not a decimal |
 | `FM-E027` | Below the minimum input: no output has every input it needs; the message lists the alternative sets of inputs (any one is enough) |
-| `FM-E008` | Arithmetic overflow (inputs far outside a realistic range) |
+| `FM-E008` | A margin beyond the decimal range (inputs far outside a realistic range), located at its fields; a ratio beyond the range is not an error: it is `null` and listed `out_of_range` |
 
 ## Accuracy
 
-Margins are exact; each ratio is one decimal division, exact up to the 28 significant digits of
-the decimal type.
+Margins are exact differences. Each ratio is the correctly rounded value of its exact fraction: at most half a unit of its last
+digit, with up to 28 decimal places (fewer when the integer part leaves less room in the 96-bit
+mantissa of the decimal type), ties to the even digit.
 
 ## Verified against
 
 - Golden cases in `tests/golden/ratios.liquidity/` (closing and average balances, zero
   current liabilities), whose expected values come from `scripts/reference_ratios.py` (Python decimal
-  at 50 digits), with the closed form written in each file.
+  at 50 digits), with the closed form written in each file; confirmed by the independent
+  reference of the promotion audit of 2026-12-24.
+- A golden case with negative current liabilities (amendment of 2026-12-24), derived by hand in
+  the file.
 - Golden cases with partial input (inventories not given, an opening amount not given), and a
   seeded random comparison on partial inputs, against `scripts/reference_ratios_partial.py`.

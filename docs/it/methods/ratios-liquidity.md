@@ -1,6 +1,6 @@
 ---
 source: methods/ratios-liquidity.md
-source_hash: ecf59bf58b6a
+source_hash: c6bd5eee8758
 ---
 # Indici di liquidità (`ratios.liquidity`)
 
@@ -9,10 +9,11 @@ l'indice di disponibilità (current ratio), l'indice di liquidità primaria (qui
 test), il cash ratio (disponibilità liquide su passività correnti), il capitale circolante netto
 e il margine di tesoreria.
 
-Versione del metodo: 4. La versione 4 modifica il contratto, non i numeri: `null` è letto come
-non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
-input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione
-dalla 0.1.0-alpha.1](../reference/migration.md).
+Versione del metodo: 5. La versione 5 corregge i rilievi della revisione e dell'audit per la
+promozione: passività correnti fornite pari a zero o negative rendono non definiti i tre indici
+(la versione 4 divideva per un importo negativo); un indice oltre l'intervallo dei decimali è
+elencato `out_of_range` e gli altri sono restituiti; la media di due saldi è esatta. Vedi le
+[note di migrazione](../reference/migration.md#metodi-degli-indici-pronti-per-la-promozione).
 
 ## Formula
 
@@ -70,7 +71,7 @@ assert r.treasury_margin == Decimal("-400")  # 2500 − 900 − 2000
 | `cash_ratio` | Disponibilità liquide / passività correnti, multiplo |
 | `net_working_capital` | Attivo corrente − passività correnti, in unità monetarie |
 | `treasury_margin` | Attivo corrente − rimanenze − passività correnti, in unità monetarie |
-| `diagnostics.not_computed` | Nell'envelope, non in `value` (versione 3, SPEC-0012): una voce per ogni output non calcolato o indice non definito, in ordine di pointer, `{"pointer", "reason_code", "reason", "missing_any_of", "permitted"}`; `pointer` è l'output dalla radice dell'envelope (`/value/...`); `missing_input` elenca in `missing_any_of` l'unico insieme di pointer degli input che mancano all'output; `not_defined` indica il motivo per cui un termine fornito rende l'indice non definito; vuoto quando ogni output è calcolato e definito |
+| `diagnostics.not_computed` | Nell'envelope, non in `value` (versione 3, SPEC-0012): una voce per ogni output non calcolato o indice non definito, in ordine di pointer, `{"pointer", "reason_code", "reason", "missing_any_of", "permitted"}`; `pointer` è l'output dalla radice dell'envelope (`/value/...`); `missing_input` elenca in `missing_any_of` l'unico insieme di pointer degli input che mancano all'output; `not_defined` indica il motivo per cui un termine fornito rende l'indice non definito; `out_of_range` indica in `inputs_to_change_pointers` gli input di un indice oltre l'intervallo dei decimali; vuoto quando ogni output è calcolato e definito |
 
 Gli indici sono oggetti `{"value": ...}`, come in ogni gruppo di indici (versione 3); il motivo per cui un indice non è definito è la sua voce in `diagnostics.not_computed`; i
 margini sono importi, null quando non calcolati.
@@ -115,7 +116,7 @@ assert r.not_computed[0] == {
 | Convenzione | Opzioni | Default |
 | --- | --- | --- |
 | Saldi | di chiusura, media tra apertura e chiusura | obbligatorio |
-| Non definito | passività correnti nulle | fissa |
+| Non definito | passività correnti, positive per natura, nulle o negative (i tre indici); i margini sono importi e sono calcolati con il loro segno | fissa |
 
 ## Errori
 
@@ -123,18 +124,22 @@ assert r.not_computed[0] == {
 | --- | --- |
 | `FM-E001` | `balances` mancante o diverso da `closing` e `average`; un campo sconosciuto; un importo che non è un decimale |
 | `FM-E027` | Sotto la soglia minima di input: nessun output ha tutti gli input che gli servono; il messaggio elenca gli insiemi alternativi di input (ne basta uno) |
-| `FM-E008` | Overflow aritmetico (input molto al di fuori di un intervallo realistico) |
+| `FM-E008` | Un margine oltre l'intervallo dei decimali (input molto al di fuori di un intervallo realistico), localizzato nei suoi campi; un indice oltre l'intervallo non è un errore: è `null` ed elencato `out_of_range` |
 
 ## Precisione
 
-I margini sono esatti; ogni indice è una divisione decimale, esatta fino alle 28 cifre
-significative del tipo decimale.
+I margini sono differenze esatte. Ogni indice è il valore correttamente arrotondato della sua frazione esatta: al più mezza unità
+dell'ultima cifra, con fino a 28 cifre decimali (meno quando la parte intera lascia meno spazio
+nella mantissa a 96 bit del tipo decimale), con i casi di parità alla cifra pari.
 
 ## Verificato con
 
 - Casi di riferimento (golden case) in `tests/golden/ratios.liquidity/` (saldi di chiusura e
   saldi medi, passività correnti nulle), i cui valori attesi provengono da `scripts/reference_ratios.py`
-  (decimal di Python a 50 cifre), con la forma chiusa scritta in ciascun file.
+  (decimal di Python a 50 cifre), con la forma chiusa scritta in ciascun file; confermati dal riferimento indipendente dell'audit per la promozione del
+  2026-12-24.
+- Un caso di riferimento con passività correnti negative (modifica del 2026-12-24), ricavato a
+  mano nel file.
 - Casi di riferimento con input parziale (rimanenze non fornite, un importo di apertura non
   fornito) e un confronto casuale con seme fisso su input parziali, rispetto a
   `scripts/reference_ratios_partial.py`.

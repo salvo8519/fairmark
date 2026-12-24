@@ -1,5 +1,5 @@
 {
-  "current": "5",
+  "current": "6",
   "format": 1,
   "versions": {
     "1": {
@@ -34,6 +34,13 @@
       "output_file": "ratios.debt_service/v5.output.json",
       "output_sha256": "2b3fbb90dcb5317a9039650d07d50c1d3925ca8be57db53f0d2da3ccf610fe2e",
       "sha256": "30c8746530d3e19599a107a80023464ffb8682e5a08b7ec2551f75b2f7cc32c5"
+    },
+    "6": {
+      "file": "ratios.debt_service/v6.json",
+      "introduced_in": "unreleased",
+      "output_file": "ratios.debt_service/v6.output.json",
+      "output_sha256": "5003423b8ce7ccb343887e487757684eb7d0cf01d85794229433098692203a7b",
+      "sha256": "6a053b42b20b2371039f964d864e03982847ae2872643d45414128c0b81a3b4f"
     }
   }
 }

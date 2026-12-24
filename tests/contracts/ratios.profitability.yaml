@@ -35,9 +35,9 @@ conventions:
   - 'operating return base: invested capital'
   - 'EBITDA as given: reported EBITDA, no adjustments'
   - a ratio with a zero denominator is not defined
-  - a ratio over equity is not defined when equity is zero or negative
+  - 'a ratio is not defined when its denominator, positive by nature, is zero or negative; denominators positive by nature: revenue, total assets, invested capital, equity and D; a numerator is used with its sign'
   - ROA = EBIT / total assets
-  - ROI is not defined when invested capital is zero or negative
+  - the tax rate t is not defined when the pre-tax income is zero
   - 'ROE, leverage form not defined: leverage inputs not given'
 - input:
     balances: average
