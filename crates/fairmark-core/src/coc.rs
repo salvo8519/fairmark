@@ -14,6 +14,7 @@ use crate::explain::Explain;
 use crate::input_checks::{check_fraction_below_one, check_not_empty};
 use crate::method::Method;
 use crate::num::{add, div, mul, sub, text};
+use crate::wide::{Exact, ROUNDING_CONVENTION};
 
 const ANNUAL: &str = "all rates are annual effective rates (decimal fractions)";
 
@@ -134,14 +135,44 @@ pub fn capm(
     )
 }
 
-/// WACC from the cost of equity, pre-tax cost of debt, tax rate and debt weight D/V.
-/// Building block for other methods (for example the DCF of SPEC-0001).
+/// WACC from the cost of equity, pre-tax cost of debt, tax rate and debt weight D/V, computed
+/// exactly and rounded once (SPEC-0003 R9). Building block for other methods (for example the
+/// DCF of SPEC-0001).
 pub fn wacc_rate(ke: Decimal, kd: Decimal, t: Decimal, debt_weight: Decimal) -> Result<Decimal> {
-    let we = sub(Decimal::ONE, debt_weight)?;
-    add(
-        mul(we, ke)?,
-        mul(debt_weight, mul(kd, sub(Decimal::ONE, t)?)?)?,
+    once(
+        &exact_wacc(ke, kd, t, &WeightsForm::DebtWeight(debt_weight))?,
+        "the WACC",
     )
+}
+
+/// The exact after-tax cost of debt kd × (1 − t).
+fn exact_after_tax(kd: Decimal, t: Decimal) -> Exact {
+    Exact::of(kd).mul(&Exact::one().sub(&Exact::of(t)))
+}
+
+/// The exact WACC of SPEC-0003 R9, from the inputs and never from a rounded weight:
+/// (ke + D/E × kd × (1 − t)) / (1 + D/E) with D/E given, (1 − w) × ke + w × kd × (1 − t) with
+/// w = D/(D + E) given.
+fn exact_wacc(ke: Decimal, kd: Decimal, t: Decimal, form: &WeightsForm) -> Result<Exact> {
+    let (ke, after_tax) = (Exact::of(ke), exact_after_tax(kd, t));
+    match *form {
+        WeightsForm::DebtToEquity(de) => {
+            let de = Exact::of(de);
+            ke.add(&de.mul(&after_tax))
+                .div(&Exact::one().add(&de))
+                .ok_or(FairmarkError::Internal("1 + D/E is zero after the checks"))
+        }
+        WeightsForm::DebtWeight(w) => {
+            let w = Exact::of(w);
+            Ok(Exact::one().sub(&w).mul(&ke).add(&w.mul(&after_tax)))
+        }
+    }
+}
+
+/// The one rounding of an exact value of this module (ADR 0019, `wide::ROUNDING_CONVENTION`):
+/// `FM-E008` naming `what` when no decimal holds it.
+fn once(value: &Exact, what: &'static str) -> Result<Decimal> {
+    value.round().value().ok_or(FairmarkError::Overflow(what))
 }
 
 /// Direction of a beta conversion.
@@ -836,15 +867,18 @@ pub struct WaccInput {
 /// Output of `coc.wacc`.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct WaccOutput {
-    /// Weighted average cost of capital, annual decimal fraction.
+    /// Weighted average cost of capital, annual decimal fraction, computed exactly from the
+    /// inputs and rounded once (not from the rounded `equity_weight` and `debt_weight`).
     pub wacc: Decimal,
     /// E / (D + E).
     pub equity_weight: Decimal,
     /// D / (D + E).
     pub debt_weight: Decimal,
-    /// Implied D/E of the weights; compare it with the D/E used to relever the beta.
+    /// Target D/E, decimal: the `debt_to_equity` given, unchanged, or, when `debt_weight` w is
+    /// given, the ratio it implies, w / (1 − w), rounded once. Compare it with the D/E used to
+    /// relever the beta.
     pub debt_to_equity: Decimal,
-    /// kd × (1 − t).
+    /// kd × (1 − t), annual decimal fraction, rounded once.
     pub after_tax_cost_of_debt: Decimal,
 }
 
@@ -897,13 +931,16 @@ pub fn wacc(input: &WaccInput) -> Result<(WaccOutput, Explain)> {
     // [0, 1), leverage not negative), so the arms below only compute; the one error they can
     // still raise, an equity weight rounded to zero, depends on the computation.
     let form = check_wacc(input)?;
+    let (ke, kd, t) = (
+        input.cost_of_equity,
+        input.pre_tax_cost_of_debt,
+        input.tax_rate,
+    );
     let mut ex = Explain::new("WACC = E/V × ke + D/V × kd × (1 − t)");
     ex.convention(ANNUAL);
-    ex.convention(format!(
-        "tax rate of the tax shield {}",
-        text(input.tax_rate)
-    ));
-    let (we, wd) = match form {
+    ex.convention(format!("tax rate of the tax shield {}", text(t)));
+    // The weights, the implied ratio and the WACC (SPEC-0003 R8, R9).
+    let (we, wd, de, wacc_formula) = match form {
         WeightsForm::DebtToEquity(de) => {
             ex.convention(format!("target weights from D/E {de}", de = text(de)));
             // E/V = 1 / (1 + D/E) keeps full precision for large ratios.
@@ -920,47 +957,57 @@ pub fn wacc(input: &WaccInput) -> Result<(WaccOutput, Explain)> {
                 format!("1 / (1 + {de})", de = text(de)),
                 we,
             );
+            // 1 − E/V is D/E / (1 + D/E) rounded once: the two exact weights sum to 1.
             let wd = sub(Decimal::ONE, we)?;
             ex.step("Debt weight", format!("1 − {we}", we = text(we)), wd);
-            (we, wd)
+            // R8: the ratio given is the ratio reported, never the quotient of the rounded
+            // weights.
+            ex.step("Debt-to-equity ratio", "given", de);
+            let formula = format!(
+                "({ke} + {de} × {kd} × (1 − {t})) / (1 + {de})",
+                ke = text(ke),
+                de = text(de),
+                kd = text(kd),
+                t = text(t)
+            );
+            (we, wd, de, formula)
         }
         WeightsForm::DebtWeight(w) => {
             ex.convention(format!("target weights from D/(D + E) {w}", w = text(w)));
             ex.step("Debt weight", "given", w);
             let we = sub(Decimal::ONE, w)?;
             ex.step("Equity weight", format!("1 − {w}", w = text(w)), we);
-            (we, w)
+            let exact_w = Exact::of(w);
+            let de = once(
+                &exact_w
+                    .div(&Exact::one().sub(&exact_w))
+                    .ok_or(FairmarkError::Internal("debt weight 1 after the checks"))?,
+                "the implied debt-to-equity ratio",
+            )?;
+            ex.step(
+                "Implied debt-to-equity ratio",
+                format!("{w} / (1 − {w})", w = text(w)),
+                de,
+            );
+            let formula = format!(
+                "(1 − {w}) × {ke} + {w} × {kd} × (1 − {t})",
+                w = text(w),
+                ke = text(ke),
+                kd = text(kd),
+                t = text(t)
+            );
+            (we, w, de, formula)
         }
     };
-    let de = div(wd, we)?;
-    ex.step(
-        "Implied debt-to-equity ratio",
-        format!("{wd} / {we}", wd = text(wd), we = text(we)),
-        de,
-    );
-    let (ke, kd, t) = (
-        input.cost_of_equity,
-        input.pre_tax_cost_of_debt,
-        input.tax_rate,
-    );
-    let kd_after = mul(kd, sub(Decimal::ONE, t)?)?;
+    ex.convention(ROUNDING_CONVENTION);
+    let kd_after = once(&exact_after_tax(kd, t), "the after-tax cost of debt")?;
     ex.step(
         "After-tax cost of debt",
         format!("{kd} × (1 − {t})", kd = text(kd), t = text(t)),
         kd_after,
     );
-    let w = add(mul(we, ke)?, mul(wd, kd_after)?)?;
-    ex.step(
-        "WACC",
-        format!(
-            "{we} × {ke} + {wd} × {kd_after}",
-            we = text(we),
-            ke = text(ke),
-            wd = text(wd),
-            kd_after = text(kd_after)
-        ),
-        w,
-    );
+    let w = once(&exact_wacc(ke, kd, t, &form)?, "the WACC")?;
+    ex.step("WACC", wacc_formula, w);
     Ok((
         WaccOutput {
             wacc: w,
@@ -1071,7 +1118,9 @@ impl Method for Wacc {
     const TITLE: &'static str = "Weighted average cost of capital (WACC)";
     const DESCRIPTION: &'static str =
         "WACC from cost of equity, cost of debt, tax rate and target weights (D/E or D/(D+E)).";
-    const VERSION: &'static str = "2";
+    // Version 3 (SPEC-0003 R8, R9, issue #553): the D/E given is reported unchanged and the WACC
+    // is computed exactly and rounded once.
+    const VERSION: &'static str = "3";
     type Input = WaccInput;
     type Output = WaccOutput;
 
@@ -1189,6 +1238,65 @@ mod tests {
             wacc(&base).unwrap().0.wacc,
             wacc(&by_weight).unwrap().0.wacc
         );
+    }
+
+    fn wacc_at(debt_to_equity: Option<&str>, debt_weight: Option<&str>) -> (WaccOutput, Explain) {
+        wacc(&WaccInput {
+            cost_of_equity: d("0.1"),
+            pre_tax_cost_of_debt: d("0.05"),
+            tax_rate: d("0.24"),
+            debt_to_equity: debt_to_equity.map(d),
+            debt_weight: debt_weight.map(d),
+        })
+        .unwrap()
+    }
+
+    /// SPEC-0003 R8, AC5: the D/E given comes back unchanged (version 2 read 0.7 as
+    /// 0.6999999999999999999999999999, the quotient of the rounded weights); with the debt
+    /// weight given, the implied D/E is 0.3 / 0.7 rounded once.
+    #[test]
+    fn wacc_repeats_the_debt_to_equity_given() {
+        for de in ["0.7", "0.25", "1.3"] {
+            assert_eq!(wacc_at(Some(de), None).0.debt_to_equity, d(de), "{de}");
+        }
+        let (out, ex) = wacc_at(None, Some("0.3"));
+        assert_eq!(out.debt_to_equity, d("0.4285714285714285714285714286"));
+        // A numerical change: version 3 (issue #553).
+        assert_eq!(Wacc::VERSION, "3");
+        let step = ex
+            .steps
+            .iter()
+            .find(|s| s.label == "Implied debt-to-equity ratio")
+            .unwrap();
+        assert_eq!(step.formula, "0.3 / (1 − 0.3)");
+        let (_, ex) = wacc_at(Some("0.7"), None);
+        let step = ex
+            .steps
+            .iter()
+            .find(|s| s.label == "Debt-to-equity ratio")
+            .unwrap();
+        assert_eq!((step.formula.as_str(), step.value), ("given", d("0.7")));
+    }
+
+    /// SPEC-0003 R9, AC6: the WACC is the closed form 0.1266 / 1.7 rounded once, half to even
+    /// (version 2 gave 0.0744705882352941176470588236 from the rounded weights); the step
+    /// writes the formula with the inputs substituted and the rounding is a convention.
+    #[test]
+    fn wacc_is_the_closed_form_rounded_once() {
+        let (out, ex) = wacc_at(Some("0.7"), None);
+        assert_eq!(out.wacc, d("0.0744705882352941176470588235"));
+        assert_eq!(out.after_tax_cost_of_debt, d("0.038"));
+        let step = ex.steps.iter().find(|s| s.label == "WACC").unwrap();
+        assert_eq!(step.formula, "(0.1 + 0.7 × 0.05 × (1 − 0.24)) / (1 + 0.7)");
+        assert_eq!(step.value, out.wacc);
+        assert!(ex
+            .conventions
+            .iter()
+            .any(|c| c == crate::wide::ROUNDING_CONVENTION));
+        let (out, ex) = wacc_at(None, Some("0.3"));
+        assert_eq!(out.wacc, d("0.0814"));
+        let step = ex.steps.iter().find(|s| s.label == "WACC").unwrap();
+        assert_eq!(step.formula, "(1 − 0.3) × 0.1 + 0.3 × 0.05 × (1 − 0.24)");
     }
 
     #[test]

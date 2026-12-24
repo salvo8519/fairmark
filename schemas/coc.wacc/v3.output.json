@@ -1,0 +1,43 @@
+{
+  "$id": "urn:fairmark:schema:coc.wacc:v3:output",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Output of `coc.wacc`.",
+  "properties": {
+    "after_tax_cost_of_debt": {
+      "description": "kd × (1 − t), annual decimal fraction, rounded once.",
+      "pattern": "^-?\\d+(\\.\\d+)?$",
+      "type": "string"
+    },
+    "debt_to_equity": {
+      "description": "Target D/E, decimal: the `debt_to_equity` given, unchanged, or, when `debt_weight` w is\ngiven, the ratio it implies, w / (1 − w), rounded once. Compare it with the D/E used to\nrelever the beta.",
+      "pattern": "^-?\\d+(\\.\\d+)?$",
+      "type": "string"
+    },
+    "debt_weight": {
+      "description": "D / (D + E).",
+      "pattern": "^-?\\d+(\\.\\d+)?$",
+      "type": "string"
+    },
+    "equity_weight": {
+      "description": "E / (D + E).",
+      "pattern": "^-?\\d+(\\.\\d+)?$",
+      "type": "string"
+    },
+    "wacc": {
+      "description": "Weighted average cost of capital, annual decimal fraction, computed exactly from the\ninputs and rounded once (not from the rounded `equity_weight` and `debt_weight`).",
+      "pattern": "^-?\\d+(\\.\\d+)?$",
+      "type": "string"
+    }
+  },
+  "required": [
+    "wacc",
+    "equity_weight",
+    "debt_weight",
+    "debt_to_equity",
+    "after_tax_cost_of_debt"
+  ],
+  "title": "WaccOutput",
+  "type": "object",
+  "x-fairmark-method": "coc.wacc",
+  "x-fairmark-method-version": "3"
+}

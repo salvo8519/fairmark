@@ -6,7 +6,10 @@ more than one rate solves the equation, and states whether the rate it returns i
 unique. For flows on calendar dates use [`tvm.xirr`](tvm-xirr.md); to state the finance and
 reinvestment rates explicitly use [`tvm.mirr`](tvm-mirr.md).
 
-Method version: 5. Version 5 evaluates the net present value with the function of
+Method version: 6. Version 6 reports `solver` as a fixed list of values, `newton`, `bisection`
+or `grid_exact_root`, the names [`dcf.fcff`](dcf-fcff.md) and [`dcf.fcfe`](dcf-fcfe.md) use for
+the same solver; version 5 wrote the text "grid (exact root)" for an exact grid root. No number
+changes ([migration](../reference/migration.md#the-ratio-given-and-one-name-per-solver)). Version 5 evaluates the net present value with the function of
 [`tvm.npv`](tvm-npv.md) version 4, each flow divided by its compounding factor and rounded once,
 so `npv_at_irr` is exactly the `npv` of `tvm.npv` at the returned rate; the slope of Newton's
 method comes from the same present values. `npv_at_irr` and the last digits of `irr` can
@@ -82,7 +85,7 @@ print(flagged.conventions[-1])  # uniqueness not verified: the flows change sign
 
 3. **Refinement.** With one interval, Newton's method starts from `guess` (default `0.10`)
    and its result is accepted only inside the closed interval [lower rate, upper rate], ends
-   included; otherwise bisection runs inside the interval. A root exactly on a grid point is returned as is (solver `grid (exact root)`).
+   included; otherwise bisection runs inside the interval. A root exactly on a grid point is returned as is (solver `grid_exact_root`).
    With no interval and $s = 1$, Newton's method from `guess` is accepted only if it
    converges; otherwise `FM-E005`.
 4. **Stopping rule.** Iteration stops when the step on the rate is at most $10^{-18}$, at most
@@ -111,7 +114,7 @@ false` and a convention. When the rate is ambiguous, prefer NPV at the cost of c
 | `irr` | Internal rate of return per period, decimal fraction |
 | `uniqueness_verified` | `true` when no other rate can solve the equation; `false` when further rates in pairs cannot be excluded |
 | `npv_at_irr` | NPV at the returned rate (about zero) |
-| `solver` | `newton`, `bisection` or `grid (exact root)` |
+| `solver` | The solver that produced the rate: `newton`, `bisection` or `grid_exact_root`, the same values as `acquisition.solver` of `dcf.fcff` and `dcf.fcfe`; a value may be added later, never renamed |
 | `iterations` | Iterations of the solver that produced the result |
 | `tolerance` | Stopping rule on the step of the rate, $10^{-18}$ |
 
