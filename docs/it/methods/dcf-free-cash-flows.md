@@ -1,6 +1,6 @@
 ---
 source: methods/dcf-free-cash-flows.md
-source_hash: 86814de286f6
+source_hash: 09714ca1075d
 ---
 # Costruzione dei flussi di cassa disponibili (`dcf.free_cash_flows`)
 
@@ -21,8 +21,7 @@ senza le voci finanziarie e localizza in `/periods` un valore oltre l'intervallo
 (vedi la [guida alla migrazione](../reference/migration.md#metodi-dcf-pronti-per-la-promozione)). La versione 3 modifica il contratto, non i numeri: `null` è letto come
 non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
 input, lo schema di input pubblica i valori predefiniti e contrassegna i campi di importo con
-`x-fairmark-unit`. Vedi la [migrazione dalla 0.1.0-alpha.1](../reference/migration.md). Stato:
-anteprima.
+`x-fairmark-unit`. Vedi la [migrazione dalla 0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 

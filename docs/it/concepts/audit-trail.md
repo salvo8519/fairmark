@@ -1,6 +1,6 @@
 ---
 source: concepts/audit-trail.md
-source_hash: 52fc10f4942c
+source_hash: 750852aeed59
 ---
 # La tracciabilità del calcolo (audit trail)
 
@@ -19,7 +19,7 @@ dell'envelope 2):
     "steps": [ { "label": "Period 1: present value", "formula": "120 / (1 + 0.1)", "value": "109.09…" } ]
   },
   "diagnostics": { "not_computed": [], "warnings": [], "checks": [] },
-  "meta": { "engine_version": "…", "envelope_version": 2, "method_version": "5", "method_status": "preview",
+  "meta": { "engine_version": "…", "envelope_version": 2, "method_version": "6", "method_status": "available",
             "input_hash": "b963…", "number_format": "standard", "arithmetic": "decimal, 96-bit mantissa…",
             "defaults_applied": [] }
 }

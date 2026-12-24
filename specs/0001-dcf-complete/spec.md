@@ -22,7 +22,8 @@ one discount rate, one terminal growth, `timing` (default `end_of_period`), `net
 (default 0) and `non_operating_assets` (default 0). It returns enterprise value, equity value,
 the present values, the Gordon terminal value on FCFF_n × (1 + g), its present value and the
 terminal value weight. The terminal value is always discounted at t = n, also under mid-period
-timing. Its methodology page and the README quickstart use it; its status is Preview.
+timing. Its methodology page and the README quickstart use it; its status was Preview
+then; issue #548 promoted it to available (maintainer decision of 2026-12-24).
 
 The building blocks it does not use yet are on main: `tv.*` (SPEC-0006, approved, all seven
 techniques plus `tv.compare`, with basis checks `FM-E019` and growth-cap reporting),

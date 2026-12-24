@@ -1,6 +1,6 @@
 ---
 source: methods/dcf-fcfe.md
-source_hash: 188569b00387
+source_hash: 46c3f2e475fe
 ---
 # DCF, flussi di cassa disponibili per gli azionisti (`dcf.fcfe`)
 
@@ -23,8 +23,7 @@ cumulate; un fattore di sconto oltre l'intervallo dei decimali è `null` invece 
 valore oltre l'intervallo indica gli input da modificare. La versione 2 modifica il contratto, non i numeri: `null` è letto come
 non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
 input, lo schema di input pubblica i valori predefiniti e contrassegna i campi di importo con
-`x-fairmark-unit`. Vedi la [migrazione dalla 0.1.0-alpha.1](../reference/migration.md). Stato:
-anteprima.
+`x-fairmark-unit`. Vedi la [migrazione dalla 0.1.0-alpha.1](../reference/migration.md).
 Dalla Decision 24 di SPEC-0001 (issue #197) sono
 obbligatori soltanto i flussi e il costo del capitale proprio: una modifica additiva, ogni input
 precedente dà lo stesso risultato.

@@ -436,3 +436,8 @@ J8; ticked when their own done condition holds and `just lint` and `just check-g
   AGENTS.md and the constitution; its findings fixed in the same pull request. Done by
   `code-reviewer` on 2026-12-24 at cc886e4: no blocking defect; every should-fix and nit fixed
   in the same pull request
+
+### Promotion (issue #548)
+- [x] T28 Promotion of `dcf.fcff`, `dcf.fcfe` and `dcf.free_cash_flows` to available (ADR 0012),
+  maintainer decision of 2026-12-24 on the evidence of T26 and T27: one line each in `AVAILABLE`
+  of `crates/fairmark-core/src/registry.rs`, pull request #549
