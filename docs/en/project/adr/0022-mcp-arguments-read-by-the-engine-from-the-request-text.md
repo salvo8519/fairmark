@@ -132,7 +132,8 @@ Option (a2).
    still cannot reach the wire, but fd 0 is no longer diverted to the null device. Fairmark's
    handlers never read stdin and the core performs no I/O (constitution V), so nothing reads
    it; the guide states it.
-5. **SDK version.** The extra pins the minor version: `mcp>=2.3,<2.4`. The three SDK behaviours
+5. **SDK version.** The extra pins the minor version: `mcp>=2.3,<2.4` (since 2026-12-24
+   `mcp>=2.4,<2.5`, see the clarification below). The three SDK behaviours
    the hook relies on are named in a comment of the hook and each is pinned by a test. A new
    minor version reaches users only after a Dependabot pull request has passed CI with it, so
    an agent that runs the server through `uvx` and an analyst who imports `fairmark[mcp]` in an
@@ -144,7 +145,11 @@ Option (a2).
    reaches users as soon as it is published, since `>=2.3,<2.4` admits it; the weekly
    maintenance run (`maintenance.yml`, lock files upgraded, every input on every MCP transport)
    tries it within a week, and a break of the hook shows there as a refusal (decision 3). A new
-   minor version waits for the Dependabot pull request and its CI. Dependabot's documentation
+   minor version waits for the Dependabot pull request and its CI.
+   Clarified on 2026-12-24: adopting a new minor version moves both bounds of the extra to it
+   (`mcp>=2.4,<2.5` with the SDK 2.4), so the range admits only the minor version that CI tried;
+   a range that Dependabot widens to two minor versions is narrowed in the same pull request
+   (maintainer decision of 2026-12-24). Dependabot's documentation
    lists `uv` among the ecosystems of `versioning-strategy`, whose default (`auto`) increases the
    requirement for an application and widens it for a library; it does not show the result for
    a range with an upper bound such as `<2.4`, so the change that pull request proposes to
