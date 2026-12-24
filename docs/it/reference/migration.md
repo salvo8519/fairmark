@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: ced42f81c828
+source_hash: 05bc183ffeb1
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -266,7 +266,7 @@ versioni: verificarlo con la release che lo ha prodotto.
 
 `dcf.fcff` versione 6, `dcf.fcfe` versione 4 e `dcf.free_cash_flows` versione 4 (SPEC-0001,
 emendamento del 2026-12-23, issue #539) correggono ogni rilievo della review e dell'audit di
-promozione, perché i tre metodi possano uscire dall'anteprima con contratti stabili. Cambia un
+promozione, perché i tre metodi possano uscire dall'anteprima. Cambia un
 solo valore di output; le altre modifiche sono modifiche del contratto, elencate con ciò che un
 client cambia. I tre metodi sono diventati disponibili con la issue #548 (decisione del
 maintainer del 2026-12-24).

@@ -456,8 +456,9 @@ IRAP (SPEC-0003); ratios and margins (SPEC-0007).
 
 ### Input
 - **R1** — THE ENGINE SHALL provide the method `statements.reorganise` (status preview at its
-  introduction, available since issue #550, maintainer decision of 2026-12-24; ADR 0012), taking either input form and returning one output structure (Decision 1). Version 1
-  was its first version; the current version is 5 (version 4: amendments I to K, never
+  introduction, available since issue #550, maintainer decision of 2026-12-24; ADR 0012),
+  taking either input form and returning one output structure (Decision 1). Version 1 was its
+  first version; the current version is 5 (version 4: amendments I to K, never
   released; version 5: amendment L), and each version keeps its snapshots under
   `schemas/statements.reorganise/`.
 - **R2** — THE ENGINE SHALL take a list `years` of one or more entries, oldest first, each with an

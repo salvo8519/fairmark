@@ -250,7 +250,7 @@ produced it.
 
 `dcf.fcff` version 6, `dcf.fcfe` version 4 and `dcf.free_cash_flows` version 4 (SPEC-0001,
 amendment of 2026-12-23, issue #539) fix every finding of the promotion review and audit, so
-that the three methods can leave preview with stable contracts. One output value changes; the
+that the three methods can leave preview. One output value changes; the
 other changes are contract changes, listed with what a client changes. The three methods
 became available with issue #548 (maintainer decision of 2026-12-24).
 

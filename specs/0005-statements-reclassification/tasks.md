@@ -214,7 +214,8 @@ decisions I1 to I8).
   of R42 stated in the description of the PR 3 pull request. Done: promotion numerical audit by
   `numerical-auditor` and full code review by `code-reviewer` of 2026-12-23 on c17b4d2; final
   `numerical-auditor` audit and `code-reviewer` review of pull request #545 on 2026-12-24 (head
-  5624b16); every finding fixed in pull request #545 (merged as 39f5479, Amendment L, version 5)
+  5624b16); every finding fixed in pull request #545 (merged as 39f5479, amendment L, version
+  5); gates of #545 green on 27b800c; every AC ticked; tier and the R42 reasoning in #519
 - [ ] T60 Roadmap after the merge: #35, #36 and #236 done; `python scripts/roadmap.py render`
   (formerly T40)
 
