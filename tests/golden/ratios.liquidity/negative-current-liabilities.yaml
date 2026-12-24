@@ -1,0 +1,32 @@
+method: ratios.liquidity
+description: 'SPEC-0007 R15 (decision D1 of 2026-12-24): negative current liabilities make the three
+  ratios not defined; the margins are computed'
+source: 'Derived by hand from the formulas of SPEC-0007, independently of the engine. Current
+  liabilities are a denominator positive by nature. Net working capital = 2500 − (−100) = 2600; treasury
+  margin = 2500 − 900 − (−100) = 1700.'
+input:
+  balances: closing
+  closing:
+    current_assets: '2500'
+    inventories: '900'
+    cash: '200'
+    current_liabilities: '-100'
+expect:
+  /current_ratio/value: 'null'
+  /quick_ratio/value: 'null'
+  /cash_ratio/value: 'null'
+  /net_working_capital: '2600'
+  /treasury_margin: '1700'
+tolerance: '0'
+expect_counts:
+  not_computed: '3'
+expect_not_computed:
+  /value/current_ratio:
+    /reason_code: not_defined
+    /reason: current liabilities is negative (-100)
+  /value/quick_ratio:
+    /reason_code: not_defined
+    /reason: current liabilities is negative (-100)
+  /value/cash_ratio:
+    /reason_code: not_defined
+    /reason: current liabilities is negative (-100)

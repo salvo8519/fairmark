@@ -1,0 +1,50 @@
+method: ratios.profitability
+description: 'SPEC-0007 R15 (decision D1 of 2026-12-24): a negative total assets makes ROA, ROI on total
+  assets, the capital turnover and the asset turnover not defined; a numerator keeps its sign'
+source: 'Derived by hand from the formulas of SPEC-0007, independently of the engine. Total assets
+  -6000 is a denominator positive by nature: ROA, ROI and the capital turnover (operating return base
+  total assets) and the asset turnover are not defined, and the three-factor ROE built on the asset
+  turnover. ROE = 260 / 2000 = 0.13; ROS = EBIT margin = 500 / 5000 = 0.1; EBITDA margin = 800 / 5000
+  = 0.16; net margin = 260 / 5000 = 0.052; equity multiplier = -6000 / 2000 = -3 (total assets is its
+  numerator).'
+input:
+  balances: closing
+  operating_return_base: total_assets
+  ebitda_definition: reported EBITDA, no adjustments
+  income_statement:
+    revenue: '5000'
+    ebitda: '800'
+    ebit: '500'
+    net_income: '260'
+  closing:
+    equity: '2000'
+    total_assets: '-6000'
+expect:
+  /roe/value: '0.13'
+  /roi/value: 'null'
+  /roa/value: 'null'
+  /ros/value: '0.1'
+  /ebitda_margin/value: '0.16'
+  /ebit_margin/value: '0.1'
+  /capital_turnover/value: 'null'
+  /roe_three_factor/net_margin/value: '0.052'
+  /roe_three_factor/asset_turnover/value: 'null'
+  /roe_three_factor/equity_multiplier/value: '-3'
+  /roe_three_factor/roe/value: 'null'
+tolerance: '0'
+expect_not_computed:
+  /value/roi:
+    /reason_code: not_defined
+    /reason: total assets is negative (-6000)
+  /value/roa:
+    /reason_code: not_defined
+    /reason: total assets is negative (-6000)
+  /value/capital_turnover:
+    /reason_code: not_defined
+    /reason: total assets is negative (-6000)
+  /value/roe_three_factor/asset_turnover:
+    /reason_code: not_defined
+    /reason: total assets is negative (-6000)
+  /value/roe_three_factor/roe:
+    /reason_code: not_defined
+    /reason: asset turnover is not defined

@@ -1,0 +1,746 @@
+//! SPEC-0007, amendment of 2026-12-24 (issue #552): the findings of the promotion review and
+//! audit of the six ratio methods.
+//!
+//! Expected values are derived by hand in each test, independently of the engine: the
+//! quotients are short fractions, and the decimal of a fraction with 28 decimal places is the
+//! one the division of `Decimal` gives (half to even).
+
+use fairmark_core::{output_schema, run};
+use serde_json::{json, Value};
+
+/// The largest decimal less a little, so a ratio over a tiny denominator overflows.
+const NEAR_MAX: &str = "79228162514264337593543950000";
+const TINY: &str = "0.0000000000000000000000000001";
+
+fn result(method: &str, input: &Value) -> Value {
+    run(method, &input.to_string())
+        .unwrap_or_else(|e| panic!("{method}: {} {e} on {input}", e.code()))
+}
+
+fn report(method: &str, input: &Value) -> Value {
+    let err = run(method, &input.to_string())
+        .map(|out| panic!("{method}: a result instead of an error: {out}"))
+        .unwrap_err();
+    serde_json::to_value(err.to_report()).unwrap()
+}
+
+/// The entry of `diagnostics.not_computed` at `pointer` (from the root of the result).
+fn entry<'a>(out: &'a Value, pointer: &str) -> &'a Value {
+    out["diagnostics"]["not_computed"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["pointer"] == pointer)
+        .unwrap_or_else(|| panic!("no entry at {pointer}: {:#}", out["diagnostics"]))
+}
+
+fn has_entry(out: &Value, pointer: &str) -> bool {
+    out["diagnostics"]["not_computed"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|e| e["pointer"] == pointer)
+}
+
+/// Asserts the ratio at `ratio` (a pointer into `value`) is null and listed `not_defined` with
+/// `reason`.
+fn assert_not_defined(out: &Value, ratio: &str, reason: &str) {
+    let value = out["value"]
+        .pointer(ratio)
+        .unwrap_or_else(|| panic!("{ratio}: {out}"));
+    assert_eq!(value["value"], Value::Null, "{ratio}: {out:#}");
+    let e = entry(out, &format!("/value{ratio}"));
+    assert_eq!(e["reason_code"], "not_defined", "{ratio}: {e}");
+    assert_eq!(e["reason"], reason, "{ratio}: {e}");
+}
+
+fn value_of<'a>(out: &'a Value, ratio: &str) -> &'a Value {
+    &out["value"]
+        .pointer(ratio)
+        .unwrap_or_else(|| panic!("{ratio}: {out}"))["value"]
+}
+
+fn conventions(out: &Value) -> String {
+    out["explain"]["conventions"].to_string()
+}
+
+fn out_of_range(out: &Value) -> Vec<(String, Value)> {
+    out["diagnostics"]["not_computed"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["reason_code"] == "out_of_range")
+        .map(|e| {
+            assert!(e["reason"].as_str().unwrap().contains("7.9 × 10^28"), "{e}");
+            (
+                e["pointer"].as_str().unwrap().to_owned(),
+                e["inputs_to_change_pointers"].clone(),
+            )
+        })
+        .collect()
+}
+
+fn profitability() -> Value {
+    json!({
+        "balances": "closing",
+        "operating_return_base": "invested_capital",
+        "ebitda_definition": "reported EBITDA, no adjustments",
+        "income_statement": {"revenue": "5000", "ebitda": "800", "ebit": "500", "net_income": "260"},
+        "closing": {"equity": "2000", "total_assets": "6000", "invested_capital": "4000", "debt": "2000"},
+        "leverage": {"debt_basis": "net_financial_position", "financial_charges": "100",
+                     "taxes": "140", "pre_tax_income": "400"}
+    })
+}
+
+fn capital_structure() -> Value {
+    json!({
+        "balances": "closing",
+        "closing": {
+            "equity": "2000", "total_assets": "6000", "fixed_assets": "3500",
+            "non_current_liabilities": "1800",
+            "net_financial_position": {"gross_debt": "2200", "cash": "300", "other_items": []}
+        }
+    })
+}
+
+fn liquidity() -> Value {
+    json!({
+        "balances": "closing",
+        "closing": {"current_assets": "2500", "inventories": "900", "cash": "200",
+                    "current_liabilities": "2000"}
+    })
+}
+
+fn working_capital() -> Value {
+    json!({
+        "balances": "closing",
+        "day_basis": "365",
+        "income_statement": {"revenue": "5000", "cost_of_sales": "3000", "purchases": "2800"},
+        "closing": {"trade_receivables": "1200", "inventories": "600", "trade_payables": "700"}
+    })
+}
+
+fn debt_service() -> Value {
+    json!({
+        "balances": "closing",
+        "ebitda_definition": "reported EBITDA, no adjustments",
+        "interest_definition": "gross interest expense",
+        "income_statement": {"ebitda": "800", "ebit": "500", "interest": "100"},
+        "closing": {"net_financial_position": {"gross_debt": "2200", "cash": "300", "other_items": []}},
+        "debt_schedule": {"discount_rate": "0", "debt_outstanding": "500", "reserve_balance": "0",
+                          "periods": [{"cfads": "120", "debt_service": "100"},
+                                      {"cfads": "150", "debt_service": "100"}]}
+    })
+}
+
+fn covenant(numerator: Option<&str>, denominator: Option<&str>, threshold: &str) -> Value {
+    let side = |definition: &str, amount: Option<&str>| match amount {
+        Some(a) => json!({"definition": definition, "amount": a}),
+        None => json!({"definition": definition}),
+    };
+    json!({
+        "name": "net leverage",
+        "test_date": "2026-12-31",
+        "numerator": side("net financial debt", numerator),
+        "denominator": side("EBITDA, 12 months", denominator),
+        "operator": "at_most",
+        "threshold": threshold,
+        "if_denominator_not_positive": "breached"
+    })
+}
+
+// ------------------------------------------------------------------ R15, AC14
+
+/// The review: revenue −1000 gave a DSO of 1200 × 365 / −1000 = −438 days; now not defined.
+/// The other day ratios are computed: DIO 600 × 365 / 3000 = 73.
+#[test]
+fn ac14_a_negative_revenue_leaves_the_dso_not_defined() {
+    let mut input = working_capital();
+    input["income_statement"]["revenue"] = json!("-1000");
+    let out = result("ratios.working_capital", &input);
+    assert_not_defined(
+        &out,
+        "/days_sales_outstanding",
+        "revenue is negative (-1000)",
+    );
+    assert_not_defined(
+        &out,
+        "/cash_conversion_cycle",
+        "days sales outstanding is not defined",
+    );
+    assert_eq!(value_of(&out, "/days_inventory_outstanding"), &json!("73"));
+    for (field, label) in [
+        ("cost_of_sales", "cost of sales"),
+        ("purchases", "purchases"),
+    ] {
+        let mut input = working_capital();
+        input["income_statement"][field] = json!("-1");
+        let out = result("ratios.working_capital", &input);
+        let ratio = if field == "purchases" {
+            "/days_payable_outstanding"
+        } else {
+            "/days_inventory_outstanding"
+        };
+        assert_not_defined(&out, ratio, &format!("{label} is negative (-1)"));
+        // DSO = 1200 × 365 / 5000 = 87.6.
+        assert_eq!(value_of(&out, "/days_sales_outstanding"), &json!("87.6"));
+    }
+    assert!(conventions(&out).contains("revenue, cost of sales and purchases"));
+}
+
+/// The review: with D on the net financial position basis, D −200 gave i = 100 / −200 =
+/// −0.5 and a leverage form on a negative cost of debt; now i, and the leverage form built
+/// on it, are not defined. D / equity = −200 / 2000 = −0.1 keeps its sign (D is its numerator).
+#[test]
+fn ac14_a_net_cash_position_leaves_the_cost_of_debt_not_defined() {
+    let mut input = profitability();
+    input["closing"]["debt"] = json!("-200");
+    let out = result("ratios.profitability", &input);
+    assert_not_defined(
+        &out,
+        "/roe_leverage/cost_of_debt",
+        "net financial position is negative (-200)",
+    );
+    assert_not_defined(
+        &out,
+        "/roe_leverage/leverage_effect",
+        "cost of debt is not defined",
+    );
+    assert_not_defined(&out, "/roe_leverage/roe", "pre-tax ROE is not defined");
+    assert_eq!(
+        value_of(&out, "/roe_leverage/debt_basis_to_equity"),
+        &json!("-0.1")
+    );
+    // ROE = 260 / 2000 = 0.13, unchanged.
+    assert_eq!(value_of(&out, "/roe"), &json!("0.13"));
+}
+
+/// The review: a negative total assets gave a ROA. ROA, ROI on total assets, the asset
+/// turnover and the capital turnover are now not defined; the equity multiplier keeps the sign
+/// of its numerator: −6000 / 2000 = −3; ROS = 500 / 5000 = 0.1.
+#[test]
+fn ac14_a_negative_total_assets_leaves_its_ratios_not_defined() {
+    let mut input = profitability();
+    input["operating_return_base"] = json!("total_assets");
+    input["closing"]["total_assets"] = json!("-6000");
+    let out = result("ratios.profitability", &input);
+    let reason = "total assets is negative (-6000)";
+    for ratio in [
+        "/roa",
+        "/roi",
+        "/capital_turnover",
+        "/roe_three_factor/asset_turnover",
+    ] {
+        assert_not_defined(&out, ratio, reason);
+    }
+    assert_eq!(
+        value_of(&out, "/roe_three_factor/equity_multiplier"),
+        &json!("-3")
+    );
+    assert_eq!(value_of(&out, "/ros"), &json!("0.1"));
+    assert!(conventions(&out).contains("revenue, total assets"));
+}
+
+/// Revenue is the denominator of four ratios; a negative revenue makes each not defined, and
+/// the capital turnover, where revenue is the numerator, is −1000 / 4000 = −0.25.
+#[test]
+fn ac14_a_negative_revenue_leaves_the_margins_not_defined() {
+    let mut input = profitability();
+    input["income_statement"]["revenue"] = json!("-1000");
+    let out = result("ratios.profitability", &input);
+    for ratio in [
+        "/ros",
+        "/ebit_margin",
+        "/ebitda_margin",
+        "/roe_three_factor/net_margin",
+    ] {
+        assert_not_defined(&out, ratio, "revenue is negative (-1000)");
+    }
+    assert_eq!(value_of(&out, "/capital_turnover"), &json!("-0.25"));
+    assert_not_defined(&out, "/roe_three_factor/roe", "net margin is not defined");
+}
+
+/// Invested capital is positive by nature also for the capital turnover: 5000 / −500 was −10.
+#[test]
+fn ac14_a_negative_invested_capital_leaves_the_capital_turnover_not_defined() {
+    let mut input = profitability();
+    input["closing"]["invested_capital"] = json!("-500");
+    let out = result("ratios.profitability", &input);
+    assert_not_defined(
+        &out,
+        "/capital_turnover",
+        "invested capital is negative (-500)",
+    );
+    assert_not_defined(&out, "/roi", "invested capital is negative (-500)");
+}
+
+/// Capital structure: total assets and fixed assets positive by nature; the structure margins
+/// are amounts and are computed: 2000 − (−1) = 2001 and 2000 + 1800 − (−1) = 3801.
+#[test]
+fn ac14_capital_structure_denominators_are_positive_by_nature() {
+    let mut input = capital_structure();
+    input["closing"]["total_assets"] = json!("-6000");
+    input["closing"]["fixed_assets"] = json!("-1");
+    let out = result("ratios.capital_structure", &input);
+    assert_not_defined(&out, "/equity_ratio", "total assets is negative (-6000)");
+    for ratio in [
+        "/primary_fixed_asset_coverage",
+        "/secondary_fixed_asset_coverage",
+    ] {
+        assert_not_defined(&out, ratio, "fixed assets is negative (-1)");
+    }
+    assert_eq!(out["value"]["primary_structure_margin"], json!("2001"));
+    assert_eq!(out["value"]["secondary_structure_margin"], json!("3801"));
+    // D/E = 2200 / 2000 = 1.1, unchanged.
+    assert_eq!(value_of(&out, "/debt_to_equity"), &json!("1.1"));
+}
+
+/// Liquidity: current liabilities positive by nature; the margins are computed:
+/// 2500 − (−100) = 2600 and 2500 − 900 − (−100) = 1700.
+#[test]
+fn ac14_negative_current_liabilities_leave_the_three_ratios_not_defined() {
+    let mut input = liquidity();
+    input["closing"]["current_liabilities"] = json!("-100");
+    let out = result("ratios.liquidity", &input);
+    for ratio in ["/current_ratio", "/quick_ratio", "/cash_ratio"] {
+        assert_not_defined(&out, ratio, "current liabilities is negative (-100)");
+    }
+    assert_eq!(out["value"]["net_working_capital"], json!("2600"));
+    assert_eq!(out["value"]["treasury_margin"], json!("1700"));
+}
+
+/// A numerator may be negative: a net loss gives a negative ROE, a negative EBIT a negative
+/// ROS, and a loss before taxes a tax rate with the sign of the quotient (140 / −400 = −0.35).
+#[test]
+fn ac14_numerators_keep_their_sign() {
+    let mut input = profitability();
+    input["income_statement"]["net_income"] = json!("-260");
+    input["income_statement"]["ebit"] = json!("-500");
+    input["leverage"]["pre_tax_income"] = json!("-400");
+    let out = result("ratios.profitability", &input);
+    assert_eq!(value_of(&out, "/roe"), &json!("-0.13"));
+    assert_eq!(value_of(&out, "/ros"), &json!("-0.1"));
+    assert_eq!(value_of(&out, "/roe_leverage/tax_rate"), &json!("-0.35"));
+}
+
+// ------------------------------------------------------------------ R16, AC16
+
+#[test]
+fn ac16_the_leverage_form_names_its_debt_basis() {
+    let schema = output_schema("ratios.profitability").unwrap();
+    let text = schema.to_string();
+    let defs = &schema["$defs"]["RoeLeverage"]["properties"];
+    assert!(defs.get("debt_basis_to_equity").is_some(), "{text}");
+    assert!(defs.get("debt_to_equity").is_none(), "{text}");
+    let out = result("ratios.profitability", &profitability());
+    // D / E = 2000 / 2000 = 1.
+    assert_eq!(
+        value_of(&out, "/roe_leverage/debt_basis_to_equity"),
+        &json!("1")
+    );
+    assert!(out["value"]["roe_leverage"].get("debt_to_equity").is_none());
+}
+
+// ------------------------------------------------------------------ R17, AC17, AC18
+
+/// The audit reproducer with a positive revenue: ROE = 69554 / 894 = 34777 / 447. The three
+/// rounded factors 69554, 1 / 86368000 and 86368000 / 894 multiplied in `Decimal` gave a
+/// product that differed from it in the last digits; the exact product is the same fraction.
+#[test]
+fn ac17_the_three_factor_roe_equals_the_direct_roe() {
+    let input = json!({
+        "balances": "closing", "operating_return_base": "total_assets",
+        "income_statement": {"revenue": "1", "net_income": "69554"},
+        "closing": {"equity": "894", "total_assets": "86368000"}
+    });
+    let out = result("ratios.profitability", &input);
+    let roe = value_of(&out, "/roe");
+    assert_eq!(value_of(&out, "/roe_three_factor/roe"), roe, "{out:#}");
+    // 34777 / 447 = 77.8008948545861297539149888143… : 28 decimal places do not fit the 96-bit
+    // mantissa with two integer digits, so 27 are kept.
+    assert_eq!(roe, &json!("77.800894854586129753914988814"));
+}
+
+/// The three-factor ROE equals the direct ROE on a seeded sample of awkward amounts.
+#[test]
+fn ac17_the_three_factor_roe_equals_the_direct_roe_on_a_sample() {
+    let mut state: u64 = 0x5eed_0552;
+    let mut next = || {
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        (state >> 33) % 9_999_991 + 1
+    };
+    for _ in 0..200 {
+        let input = json!({
+            "balances": "closing", "operating_return_base": "total_assets",
+            "income_statement": {"revenue": format!("{}.{}", next(), next()),
+                                 "net_income": format!("-{}.{:03}", next(), next() % 1000)},
+            "closing": {"equity": format!("{}", next()),
+                        "total_assets": format!("{}.7", next())}
+        });
+        let out = result("ratios.profitability", &input);
+        assert_eq!(
+            value_of(&out, "/roe_three_factor/roe"),
+            value_of(&out, "/roe"),
+            "{input}"
+        );
+    }
+}
+
+/// The leverage form equals the direct ROE when invested capital = equity + D, profit before
+/// taxes = EBIT − financial charges and net income = profit before taxes − taxes (R22):
+/// ROE = 260 / 2000 = 0.13. Awkward amounts, so the rounded parts would not multiply back.
+#[test]
+fn ac17_the_leverage_form_equals_the_direct_roe_under_its_condition() {
+    let input = json!({
+        "balances": "closing",
+        "operating_return_base": "invested_capital",
+        "income_statement": {"ebit": "1234.567", "net_income": "700.001"},
+        "closing": {"equity": "3333.3", "invested_capital": "7777.7", "debt": "4444.4"},
+        "leverage": {"debt_basis": "gross_financial_debt", "financial_charges": "111.111",
+                     "taxes": "423.455", "pre_tax_income": "1123.456"}
+    });
+    let out = result("ratios.profitability", &input);
+    assert_eq!(
+        value_of(&out, "/roe_leverage/roe"),
+        value_of(&out, "/roe"),
+        "{out:#}"
+    );
+}
+
+/// The review: trade receivables and revenue of 10^27 on 365 days: 10^27 × 365 exceeds the
+/// decimal range, the DSO 365 does not.
+#[test]
+fn ac18_a_day_ratio_is_one_exact_fraction() {
+    let big = "1000000000000000000000000000";
+    let mut input = working_capital();
+    input["income_statement"]["revenue"] = json!(big);
+    input["closing"]["trade_receivables"] = json!(big);
+    let out = result("ratios.working_capital", &input);
+    assert_eq!(value_of(&out, "/days_sales_outstanding"), &json!("365"));
+}
+
+/// The average of two balances near the largest decimal is computed exactly: their sum would
+/// exceed the range, their average does not.
+#[test]
+fn ac18_an_average_of_two_large_balances_is_exact() {
+    let mut input = liquidity();
+    input["balances"] = json!("average");
+    input["closing"]["current_assets"] = json!(NEAR_MAX);
+    input["opening"] = input["closing"].clone();
+    let out = result("ratios.liquidity", &input);
+    assert_eq!(
+        out["value"]["net_working_capital"],
+        json!("79228162514264337593543948000")
+    );
+}
+
+// ------------------------------------------------------------------ R18, AC19
+
+/// The review: net income 10^10 over equity 10^-20 is 10^30, beyond the range: ROE null and
+/// listed with its two inputs; the other ratios computed (ROS = 500 / 5000 = 0.1).
+#[test]
+fn ac19_profitability_a_ratio_beyond_the_range_is_not_computed() {
+    let mut input = profitability();
+    input["income_statement"]["net_income"] = json!("10000000000");
+    input["closing"]["equity"] = json!("0.00000000000000000001");
+    let out = result("ratios.profitability", &input);
+    assert_eq!(value_of(&out, "/roe"), &Value::Null);
+    let listed = out_of_range(&out);
+    assert!(
+        listed.contains(&(
+            "/value/roe".to_owned(),
+            json!(["/income_statement/net_income", "/closing/equity"])
+        )),
+        "{listed:?}"
+    );
+    assert_eq!(value_of(&out, "/ros"), &json!("0.1"));
+    assert!(conventions(&out).contains("not computed (listed in diagnostics.not_computed)"));
+}
+
+#[test]
+fn ac19_capital_structure_a_ratio_beyond_the_range_is_not_computed() {
+    let mut input = capital_structure();
+    input["closing"]["equity"] = json!(TINY);
+    input["closing"]["net_financial_position"]["gross_debt"] = json!(NEAR_MAX);
+    let out = result("ratios.capital_structure", &input);
+    assert_eq!(value_of(&out, "/debt_to_equity"), &Value::Null);
+    let listed = out_of_range(&out);
+    assert!(
+        listed.contains(&(
+            "/value/debt_to_equity".to_owned(),
+            json!([
+                "/closing/net_financial_position/gross_debt",
+                "/closing/equity"
+            ])
+        )),
+        "{listed:?}"
+    );
+    // Equity ratio = 10^-28 / 6000, below half of 10^-28: 0.
+    assert_eq!(value_of(&out, "/equity_ratio"), &json!("0"));
+}
+
+#[test]
+fn ac19_liquidity_a_ratio_beyond_the_range_is_not_computed() {
+    let mut input = liquidity();
+    input["closing"]["current_liabilities"] = json!(TINY);
+    input["closing"]["cash"] = json!("0");
+    let out = result("ratios.liquidity", &input);
+    assert_eq!(value_of(&out, "/current_ratio"), &Value::Null);
+    assert_eq!(value_of(&out, "/cash_ratio"), &json!("0"));
+    let listed = out_of_range(&out);
+    assert!(
+        listed.contains(&(
+            "/value/quick_ratio".to_owned(),
+            json!([
+                "/closing/current_assets",
+                "/closing/inventories",
+                "/closing/current_liabilities"
+            ])
+        )),
+        "{listed:?}"
+    );
+}
+
+/// A day ratio beyond the range, and the cash conversion cycle built on it.
+#[test]
+fn ac19_working_capital_a_ratio_beyond_the_range_is_not_computed() {
+    let mut input = working_capital();
+    input["income_statement"]["revenue"] = json!(TINY);
+    let out = result("ratios.working_capital", &input);
+    assert_eq!(value_of(&out, "/days_sales_outstanding"), &Value::Null);
+    assert_eq!(value_of(&out, "/cash_conversion_cycle"), &Value::Null);
+    let listed = out_of_range(&out);
+    assert!(
+        listed.contains(&(
+            "/value/days_sales_outstanding".to_owned(),
+            json!(["/closing/trade_receivables", "/income_statement/revenue"])
+        )),
+        "{listed:?}"
+    );
+    assert!(has_entry(&out, "/value/cash_conversion_cycle"));
+    assert_eq!(
+        entry(&out, "/value/cash_conversion_cycle")["reason_code"],
+        "out_of_range"
+    );
+}
+
+/// A margin beyond the range is `FM-E008` with its fields, never without one.
+#[test]
+fn ac19_a_margin_beyond_the_range_names_its_inputs() {
+    let mut input = capital_structure();
+    input["closing"]["equity"] = json!(NEAR_MAX);
+    input["closing"]["fixed_assets"] = json!(format!("-{NEAR_MAX}"));
+    let r = report("ratios.capital_structure", &input);
+    assert_eq!(r["code"], "FM-E008", "{r:#}");
+    assert_eq!(r["pointer"], "/closing/equity", "{r:#}");
+    assert_eq!(
+        r["pointers"],
+        json!(["/closing/equity", "/closing/fixed_assets"]),
+        "{r:#}"
+    );
+    let mut input = liquidity();
+    input["closing"]["current_assets"] = json!(NEAR_MAX);
+    input["closing"]["current_liabilities"] = json!(format!("-{NEAR_MAX}"));
+    let r = report("ratios.liquidity", &input);
+    assert_eq!(r["code"], "FM-E008", "{r:#}");
+    assert_eq!(r["pointer"], "/closing/current_assets", "{r:#}");
+}
+
+// ------------------------------------------------------------------ R19, AC20
+
+/// A covenant decided by its rule (denominator zero, rule breached) lists `value` and
+/// `headroom` `not_defined`, with the reason of the denominator.
+#[test]
+fn ac20_a_covenant_decided_by_its_rule_lists_its_null_outputs() {
+    let input = json!({"covenants": [covenant(Some("100"), Some("0"), "3.5")]});
+    let out = result("ratios.covenants", &input);
+    assert_eq!(out["value"]["covenants"][0]["outcome"], "breached");
+    for output in ["value", "headroom"] {
+        let e = entry(&out, &format!("/value/covenants/0/{output}"));
+        assert_eq!(e["reason_code"], "not_defined", "{e}");
+        assert_eq!(e["reason"], "denominator is zero: EBITDA, 12 months", "{e}");
+    }
+    assert!(!has_entry(&out, "/value/covenants/0/value_unrounded"));
+}
+
+/// With `rounding`, a null `value_unrounded` is listed too.
+#[test]
+fn ac20_a_rounded_covenant_lists_its_unrounded_value() {
+    let mut c = covenant(Some("100"), Some("-5"), "3.5");
+    c["rounding"] = json!({"decimal_places": 2, "mode": "half_up"});
+    let out = result("ratios.covenants", &json!({"covenants": [c]}));
+    let e = entry(&out, "/value/covenants/0/value_unrounded");
+    assert_eq!(e["reason_code"], "not_defined", "{e}");
+    assert_eq!(
+        e["reason"],
+        "denominator is negative (-5): EBITDA, 12 months"
+    );
+}
+
+/// A tested value beyond the range: the three outputs `out_of_range`, with the two amounts,
+/// and the threshold for the headroom and the relative headroom.
+#[test]
+fn ac20_a_covenant_whose_tested_value_overflows_lists_its_outputs_out_of_range() {
+    let input = json!({"covenants": [covenant(Some(NEAR_MAX), Some(TINY), "3.5")]});
+    let out = result("ratios.covenants", &input);
+    assert_eq!(out["value"]["covenants"][0]["not_tested_code"], "overflow");
+    let amounts = [
+        "/covenants/0/numerator/amount",
+        "/covenants/0/denominator/amount",
+    ];
+    assert_eq!(
+        out_of_range(&out),
+        vec![
+            (
+                "/value/covenants/0/headroom".to_owned(),
+                json!([amounts[0], amounts[1], "/covenants/0/threshold"])
+            ),
+            (
+                "/value/covenants/0/headroom_relative".to_owned(),
+                json!([amounts[0], amounts[1], "/covenants/0/threshold"])
+            ),
+            ("/value/covenants/0/value".to_owned(), json!(amounts)),
+        ]
+    );
+}
+
+/// The relative headroom beyond the range is `out_of_range`, no longer `not_defined`: a tested
+/// value of −10^6 at most a threshold of 10^-28 passes with a headroom of about 10^6, which
+/// over the threshold is about 10^34.
+#[test]
+fn ac20_a_relative_headroom_beyond_the_range_is_out_of_range() {
+    let c = covenant(Some("-1000000"), Some("1"), TINY);
+    let out = result("ratios.covenants", &json!({"covenants": [c]}));
+    assert_eq!(out["value"]["covenants"][0]["outcome"], "passed");
+    let e = entry(&out, "/value/covenants/0/headroom_relative");
+    assert_eq!(e["reason_code"], "out_of_range", "{e}");
+    assert_eq!(
+        e["inputs_to_change_pointers"],
+        json!([
+            "/covenants/0/numerator/amount",
+            "/covenants/0/denominator/amount",
+            "/covenants/0/threshold"
+        ])
+    );
+}
+
+// ------------------------------------------------------------------ R20, AC21
+
+#[test]
+fn ac21_no_schema_description_names_a_version() {
+    for method in [
+        "ratios.profitability",
+        "ratios.capital_structure",
+        "ratios.liquidity",
+        "ratios.working_capital",
+        "ratios.debt_service",
+        "ratios.covenants",
+    ] {
+        for schema in [
+            fairmark_core::input_schema(method).unwrap(),
+            output_schema(method).unwrap(),
+        ] {
+            let text = schema.to_string();
+            for n in 1..10 {
+                assert!(
+                    !text.contains(&format!("version {n}")),
+                    "{method}: a description names version {n}"
+                );
+            }
+            assert!(
+                !text.contains("calculation date"),
+                "{method}: calculation date"
+            );
+        }
+    }
+}
+
+// ------------------------------------------------------------------ R21, AC22
+
+#[test]
+fn ac22_the_message_of_fm_e027_says_what_was_given() {
+    let only_choices = json!({"balances": "closing"});
+    let err = run("ratios.liquidity", &only_choices.to_string()).unwrap_err();
+    assert_eq!(err.code(), "FM-E027");
+    assert!(
+        err.to_string()
+            .ends_with("the method choices alone compute nothing"),
+        "{err}"
+    );
+    let with_amounts = json!({"balances": "closing", "closing": {"current_liabilities": "0"}});
+    let err = run("ratios.liquidity", &with_amounts.to_string()).unwrap_err();
+    assert!(
+        err.to_string()
+            .ends_with("the inputs given compute no output"),
+        "{err}"
+    );
+}
+
+// ------------------------------------------------------------------ R24, AC24
+
+#[test]
+fn ac24_an_empty_schedule_names_the_periods() {
+    let mut input = debt_service();
+    input["debt_schedule"]["periods"] = json!([]);
+    let r = report("ratios.debt_service", &input);
+    assert_eq!(r["code"], "FM-E002", "{r:#}");
+    assert_eq!(r["pointer"], "/debt_schedule/periods", "{r:#}");
+    let message = r["message"].as_str().unwrap();
+    assert!(message.contains("period"), "{message}");
+    assert!(!message.contains("cash flow series"), "{message}");
+}
+
+#[test]
+fn ac24_a_rounding_with_too_many_places_has_a_fix() {
+    let mut c = covenant(Some("1"), Some("1"), "3.5");
+    c["rounding"] = json!({"decimal_places": 7, "mode": "half_up"});
+    let r = report("ratios.covenants", &json!({"covenants": [c]}));
+    assert_eq!(r["code"], "FM-E001", "{r:#}");
+    let fix = r["fix"].as_str().unwrap_or_else(|| panic!("no fix: {r:#}"));
+    assert!(fix.contains("decimal_places"), "{fix}");
+}
+
+/// `FM-W014` when the LLCR is not defined (debt outstanding zero): the assumption changes no
+/// number.
+#[test]
+fn ac24_the_reserve_warning_says_when_the_llcr_is_not_defined() {
+    let mut input = debt_service();
+    let schedule = input["debt_schedule"].as_object_mut().unwrap();
+    schedule.remove("reserve_balance");
+    schedule.insert("debt_outstanding".into(), json!("0"));
+    let out = result("ratios.debt_service", &input);
+    let warning = out["diagnostics"]["warnings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|w| w["code"] == "FM-W014")
+        .unwrap_or_else(|| panic!("no FM-W014: {:#}", out["diagnostics"]));
+    let message = warning["message"].as_str().unwrap();
+    assert!(message.contains("LLCR is not defined"), "{message}");
+}
+
+/// Every explain step of a sum writes the words of its formula before the numbers.
+#[test]
+fn ac24_steps_of_sums_write_the_words_of_their_formula() {
+    let out = result("ratios.capital_structure", &capital_structure());
+    let steps = out["explain"]["steps"].as_array().unwrap();
+    let formula = |label: &str| {
+        steps
+            .iter()
+            .find(|s| s["label"] == label)
+            .unwrap_or_else(|| panic!("no step {label}"))["formula"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    assert_eq!(
+        formula("Equity and non-current liabilities"),
+        "equity + non-current liabilities = 2000 + 1800"
+    );
+    assert_eq!(
+        formula("Net financial position (closing)"),
+        "gross debt − cash + other items = 2200 − 300"
+    );
+}
