@@ -1295,11 +1295,13 @@ fn adjustments(
 /// D3-IS: the check of the interest costs of the year within what remains of B9, updated with
 /// one more entry: `not_checked` once any entry finds B9 missing.
 fn interest_cost_check(mv: &mut Moves, left: Option<Decimal>, at: &str, read: &[String]) {
-    // D3-IS: only this check needs B9; the interest cost moves without it.
-    let status = match (left, mv.checks.get(INTEREST_COST_CHECK)) {
-        (_, Some(c)) if c.status == CheckStatus::NotChecked => CheckStatus::NotChecked,
-        (Some(_), _) => CheckStatus::Reconciled,
-        (None, _) => CheckStatus::NotChecked,
+    // D3-IS: only this check needs B9; the interest cost moves without it. What remains of B9
+    // is missing for every entry of the year once it is missing for one (a move never makes it
+    // known), so the status of this entry is that of every entry before it.
+    let status = if left.is_some() {
+        CheckStatus::Reconciled
+    } else {
+        CheckStatus::NotChecked
     };
     let mut pointers = mv
         .checks

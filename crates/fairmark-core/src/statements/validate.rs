@@ -214,18 +214,17 @@ fn labels(input: &ReorganiseInput, f: &mut Found) {
         }
     };
     for (i, y) in input.years.iter().enumerate() {
-        if let Some(label) = &y.label {
-            if label.trim().is_empty() {
+        // A label that gives no name is blank: the one test of a blank label, shared with the
+        // names compared below.
+        let Some((name, source)) = name_of(i) else {
+            if let Some(label) = &y.label {
                 not_blank(
                     &format!("/years/{i}/label"),
                     label,
                     "give the year a name, for example \"2024\", or leave out `label`",
                     f,
                 );
-                continue;
             }
-        }
-        let Some((name, source)) = name_of(i) else {
             continue;
         };
         let Some((first, earlier)) = (0..i).find_map(|j| {

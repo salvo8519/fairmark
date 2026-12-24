@@ -664,3 +664,121 @@ fn two_years_named_by_the_same_date_are_one_error() {
     assert_eq!(report["reason"], "conflict");
     assert_eq!(report["errors"].as_array().map(Vec::len), Some(1));
 }
+
+// ------------------------------------------- mutation run of #545: boundaries of R53, D3-IS, R51
+
+/// The input of `c17-bis-derived-from-parts.yaml` (C17-bis not given, exchange gains 5000 and
+/// losses 3000) with one `non_recurring` adjustment of C17-bis of `amount`.
+fn derived_c17_bis_with_part(amount: &str) -> Value {
+    let mut input = golden_input("c17-bis-derived-from-parts");
+    input["adjustments"] = json!([{"kind": "non_recurring", "date": "2024-12-31",
+        "label": "One-off exchange", "reason": "Exceptional (art. 2427 n. 13)",
+        "aggregate": "exchange_gains_and_losses", "amount": amount}]);
+    input
+}
+
+/// R53, R35, R28: a part of a C17-bis derived from its parts is read from the exchange losses
+/// when it is a loss (negative) and from the exchange gains otherwise, zero and minus zero
+/// included. By hand: C17-bis = 5000 − 3000 = 2000 and C17 = 40000, so the financing result is
+/// 2000 − 40000 = −38000 before the move; moving −1000 leaves a core C17-bis of 3000 (−37000),
+/// moving 1000 leaves 1000 (−39000), moving zero leaves −38000.
+#[test]
+fn a_part_of_a_derived_c17_bis_is_read_from_the_side_of_its_sign() {
+    let is = "/years/0/statutory/income_statement";
+    for (amount, side, financing) in [
+        ("-1000", "exchange_losses", "-37000"),
+        ("1000", "exchange_gains", "-39000"),
+        ("0", "exchange_gains", "-38000"),
+        ("-0", "exchange_gains", "-38000"),
+    ] {
+        let out = run(&derived_c17_bis_with_part(amount));
+        let year = &out["value"]["years"][0];
+        let applied = year["adjustments_applied"].as_array().unwrap();
+        assert_eq!(applied.len(), 1, "{amount}");
+        assert_eq!(
+            applied[0]["source_pointer"],
+            format!("{is}/{side}"),
+            "{amount}"
+        );
+        assert_eq!(applied[0]["target"], "non_recurring_result", "{amount}");
+        assert_eq!(
+            year["income_statement"]["financing_result"], financing,
+            "{amount}"
+        );
+    }
+    // C17-bis given (2000) and its parts not given: the part is read from C17-bis itself. By
+    // hand: 2000 − 1000 − 40000 = −39000.
+    let mut input = derived_c17_bis_with_part("1000");
+    let statement = &mut input["years"][0]["statutory"]["income_statement"];
+    statement["exchange_gains_and_losses"] = json!("2000");
+    let parts = statement.as_object_mut().unwrap();
+    parts.remove("exchange_gains");
+    parts.remove("exchange_losses");
+    let out = run(&input);
+    let year = &out["value"]["years"][0];
+    assert_eq!(
+        year["adjustments_applied"][0]["source_pointer"],
+        format!("{is}/exchange_gains_and_losses")
+    );
+    assert_eq!(year["income_statement"]["financing_result"], "-39000");
+}
+
+/// D3-IS: two `interest_cost` entries of one year. With B9 given (250000 ≥ 4000 + 1000) the
+/// check is `reconciled` for both; with B9 not given it is `not_checked`. Either way it names
+/// each interest cost and B9 once, in the order read: entry 0, B9, entry 1.
+#[test]
+fn the_interest_cost_check_of_two_entries_names_each_once() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/statements_two_interest_costs.json");
+    let cases: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    for (case, status) in [("b9_given", "reconciled"), ("b9_missing", "not_checked")] {
+        let out = run(&cases[case]);
+        let check = out["diagnostics"]["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["id"] == "interest_cost_within_personnel_costs")
+            .unwrap_or_else(|| panic!("{case}: no check"));
+        assert_eq!(check["status"], status, "{case}");
+        assert_eq!(
+            check["pointers"],
+            json!([
+                "/adjustments/0/interest_cost",
+                "/years/0/statutory/income_statement/personnel_costs",
+                "/adjustments/1/interest_cost"
+            ]),
+            "{case}"
+        );
+    }
+}
+
+/// R51 item 3, M1: the `FM-E026` of R12 for subscribed capital unpaid taken as zero names it in
+/// its message only: no field in `pointer` or `pointers` (the errors reference: `pointer` is
+/// null for an `FM-E026` whose message names only items taken as zero).
+#[test]
+fn the_identity_error_names_no_item_taken_as_zero_in_its_pointers() {
+    let report = refused(&golden_input(
+        "reconcile-funds-invested-equals-sources-statutory",
+    ));
+    assert_eq!(report["code"], "FM-E026");
+    assert_eq!(report["pointer"], Value::Null);
+    assert_eq!(report["pointers"], json!([]));
+    assert!(report["message"]
+        .as_str()
+        .unwrap()
+        .contains("/years/0/statutory/balance_sheet/subscribed_capital_unpaid"));
+}
+
+/// R57: a label of spaces only names no year: `FM-E001` `blank` at the label, whatever the
+/// other years are called (by hand from R57).
+#[test]
+fn a_label_of_spaces_is_blank() {
+    let input = json!({"years": [
+        {"label": "   ", "date": "2023-12-31", "statutory": {"balance_sheet": {"cash": "1"}}},
+        {"label": "2024", "date": "2024-12-31", "statutory": {"balance_sheet": {"cash": "2"}}}]});
+    let report = refused(&input);
+    assert_eq!(report["code"], "FM-E001");
+    assert_eq!(report["pointer"], "/years/0/label");
+    assert_eq!(report["reason"], "blank");
+    assert_eq!(report["errors"].as_array().map(Vec::len), Some(1));
+}

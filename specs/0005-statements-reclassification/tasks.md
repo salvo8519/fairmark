@@ -456,3 +456,9 @@ audit's reference and the hand derivations of the golden files.
   for an output of a statement not given; `balance_sheet::statutory`, `mod.rs::years` and
   `esma::statutory` split further without behaviour change [R51, R54, R56, R57, AC52, AC54,
   AC57, AC58]
+- [x] T101 The 18 mutants that the advisory mutation run of 138b5d0 missed: tests of the source of
+  a part of a C17-bis derived from its parts (negative, positive, zero and minus zero), of the
+  interest cost check of two entries with and without B9, and of the pointers of the `FM-E026`
+  of R12, each with its value derived by hand; the redundant guard of the interest cost check
+  and the second test of a blank label removed, without behaviour change [R28, R51, R53,
+  R57, D3-IS]
