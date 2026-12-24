@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Approved — 2026-11-07, maintainer decisions recorded below |
+| Status | Approved — 2026-11-07, maintainer decisions recorded below. Amendment of 2026-12-24 (decisions D1 to D3, R15 to R25, AC14 to AC27; issue #552): approved by the maintainer on 2026-12-24 |
 | Milestone | M2 |
 | Owner | @salvo8519 |
 | Formula basis | Ratios commonly used in Italian and international credit and equity analysis; covenant definitions as written in loan agreements (each covenant states its own definition); verified on closed forms and published worked examples |
@@ -184,7 +184,8 @@ default admission tests (G3). It applies guidelines G1 to G3 and G10 of ADR 0014
   `reserve_balance` absent from a debt schedule whose discount rate, every CFADS and debt
   outstanding are given means no debt service reserve account. Each SHALL be listed in
   `meta.defaults_applied` (pointer, value `[]` or `"0"`, reason) when it applies, with a
-  convention starting with "warning:"; given explicitly (`[]`, `"0"`) it is a true value with
+  convention starting with "warning:" (*superseded by SPEC-0012: the warning is
+  `diagnostics.warnings` `FM-W013` or `FM-W014`, not a convention*); given explicitly (`[]`, `"0"`) it is a true value with
   no default entry and no warning. The `other_items` default fills in the empty list in the
   canonical input, so `meta.input_hash` is the same for an absent list and `[]`, as in version
   1; the `reserve_balance` default is reported and not written into the input, so the hash of
@@ -217,11 +218,16 @@ default admission tests (G3). It applies guidelines G1 to G3 and G10 of ADR 0014
   input, `roe-only`, `equity-ratio-only`, `current-ratio-only`, `dso-only`,
   `interest-cover-only`; for `ratios.covenants`, a single covenant (`display-at-threshold`). The
   maximal examples are unchanged.
-- Departure from G4 (envelope): `not_computed` stays in `value` until #259.
+- Departure from G4 (envelope): `not_computed` stays in `value` until #259. *Superseded:
+  SPEC-0012 (#259) moved the list to `diagnostics.not_computed`, with the ratios not defined
+  listed there as `not_defined` entries (SPEC-0012 R5, R6).*
 - Method versions: `ratios.profitability`, `ratios.capital_structure`, `ratios.liquidity`,
   `ratios.working_capital`, `ratios.debt_service` and `ratios.covenants` v1 -> v2. Inputs are
   relaxed (additive); outputs gain `not_computed`, and amounts that were always present become
   nullable (capital structure margins, liquidity margins, the net financial position).
+  *Historical: later specs moved the methods on (version 4, `ratios.debt_service` version 5,
+  on `main` at 8acb85f); the amendment of 2026-12-24 moves them to version 5,
+  `ratios.debt_service` to version 6.*
 
 ### Computability
 Balance-sheet amounts: with `balances` `closing` an amount `x` needs `/closing/x`; with
@@ -306,8 +312,12 @@ Admission tests of the two defaults of R13 (ADR 0014 G3):
 | `reserve_balance` absent: none | The LLCR is the present value of CFADS over the loan life divided by the debt outstanding; the reserve balance is added only when the agreement provides for a reserve account (maintainer decision of 2026-11-08, above) | A lender reads an LLCR given without a reserve as computed without one | schema description; `meta.defaults_applied` (`/debt_schedule/reserve_balance`, `"0"`) | yes: it determines the LLCR, a headline ratio; "warning:" convention naming the pointer |
 
 The schema carries no `default` keyword for either field, as for the net financial position
-of `dcf.fcff` (SPEC-0001 Decision 25), which G3 allows. G10.2 holds: the LLCR and the net
-financial position always rest on amounts given by the analyst.
+of `dcf.fcff` (SPEC-0001 Decision 25), which G3 allows. *Superseded: since the contract window
+of SPEC-0014 (#450) the schema publishes `"default": "0"` for `reserve_balance`, and since
+SPEC-0001 R54 (#541) `"default": []` for `other_items`; the defaults themselves, their reports
+and the hashes are those of R13; the "warning:" conventions of the table are the warnings
+`FM-W013` and `FM-W014` of `diagnostics.warnings` since SPEC-0012.* G10.2 holds: the LLCR and the net financial position always
+rest on amounts given by the analyst.
 
 ### Acceptance criteria
 - **AC6** (R7, R10) — For every row above, an engine test removes one input of a complete
@@ -330,3 +340,207 @@ financial position always rest on amounts given by the analyst.
   it applies; given explicitly it is not; the hashes follow R13.
 - **AC13** (R14) — A discount rate of −1 with a CFADS missing is `FM-E003` naming
   `/debt_schedule/discount_rate`.
+
+## Amendment of 2026-12-24 — Ready for promotion: findings of the promotion review and audit (issue #552)
+
+Status: **Approved by the maintainer on 2026-12-24** (issue #552, roadmap task in the M2 epic of
+the ratios). The text above stays Approved. This amendment records the maintainer decisions D1
+to D3 of 2026-12-24 and the defects found by the promotion review (B1, S1 to S10, N1 to N8) and
+the promotion numerical audit (B1 to B3) of `ratios.profitability`, `ratios.capital_structure`,
+`ratios.liquidity`, `ratios.working_capital` and `ratios.covenants` version 4 and
+`ratios.debt_service` version 5 (commit 8acb85f), so that the six methods can be promoted from
+preview to available with stable contracts. Promotion itself is not part of this amendment. It
+adds R15 to R25 and AC14 to AC27 and amends R3, R10 and R13 where stated. Tier: numerical
+change. Commit scope: `ratios`.
+
+### Problem
+A denominator that is positive by nature (revenue, total assets, current liabilities) was
+used with its sign: a revenue of −1000 gave a DSO of −73 days, a net cash position gave a
+negative cost of debt, a negative total assets gave a ROA. The D/E of the leveraged ROE had the
+name of the D/E of the capital structure although its debt basis may differ. The two products
+of the ROE decompositions were computed from rounded factors, so the decomposed ROE could differ
+from the direct ROE in its last digits. A ratio beyond the decimal range in five of the six
+methods stopped the whole group with an `FM-E008` that named no field, and a day ratio
+multiplied before dividing, so an amount of 10^27 overflowed for a DSO of 365 days. Null
+outputs of the covenants were not all listed in `diagnostics.not_computed`, descriptions of the
+schemas named versions or stated a behaviour the engine does not have, the Accuracy sections
+spoke of significant digits where the type holds 28 decimal places, and helpers were duplicated
+across the modules.
+
+### Maintainer decisions of 2026-12-24
+- [x] **D1. A denominator positive by nature.** A denominator that is positive by nature and
+  is given zero or negative makes that ratio not defined, with `diagnostics.not_computed`
+  `reason_code` `not_defined`, a reason naming the amount and its sign, and the other ratios of
+  the group still computed. Numerators (net income, EBIT, EBITDA, profit before taxes) may be
+  negative. The table of R15 decides field by field; each field states its sign rule in its
+  schema description (ADR 0014 G7).
+- [x] **D2. Its own name for the D/E of the leverage form.** The ratio D / equity of the
+  leverage form of the ROE decomposition is renamed `debt_basis_to_equity`: D on the basis of
+  `leverage.debt_basis`, distinct from `debt_to_equity` of `ratios.capital_structure`, which is
+  always on gross debt.
+- [x] **D3. Exact products of the ROE decompositions.** The products of the three-factor and of
+  the leverage form are computed with the exact arithmetic of the building blocks (ADR 0019,
+  `crates/fairmark-core/src/wide.rs`) and rounded once, so the three-factor ROE equals the
+  direct ROE, and the leverage form equals it under the condition of R22.
+
+### Requirements (EARS)
+- **R15** (D1; amends R3) — WHEN a denominator of the table below is given zero or negative,
+  THE ENGINE SHALL report that ratio as not defined, with the reason "`<amount>` is zero" or
+  "`<amount>` is negative (`<value>`)", and SHALL compute the other ratios of the group. A
+  numerator is used with its sign. A ratio built from a ratio not defined is not defined (R10).
+
+  | Method | Ratio | Denominator | Sign rule of the denominator |
+  | --- | --- | --- | --- |
+  | `ratios.profitability` | `roe`, `roe_three_factor/equity_multiplier`, `roe_leverage/debt_basis_to_equity` | equity | positive (unchanged) |
+  | | `roi`, `capital_turnover` | operating return base: invested capital or total assets | positive (total assets and the capital turnover: new) |
+  | | `roa`, `roe_three_factor/asset_turnover` | total assets | positive (new) |
+  | | `ros`, `ebit_margin`, `ebitda_margin`, `roe_three_factor/net_margin` | revenue | positive (new) |
+  | | `roe_leverage/cost_of_debt` | D, on the basis of `leverage.debt_basis` | positive (new): a net cash position (D at or below zero on the net financial position basis) gives no cost of debt |
+  | | `roe_leverage/tax_rate` | profit before taxes | signed: zero is not defined, a loss before taxes is used with its sign (the leverage identity holds for any non-zero value) |
+  | `ratios.capital_structure` | `debt_to_equity`, `nfp_to_equity` | equity | positive (unchanged) |
+  | | `equity_ratio` | total assets | positive (new) |
+  | | `primary_fixed_asset_coverage`, `secondary_fixed_asset_coverage` | fixed assets | positive (new) |
+  | `ratios.liquidity` | `current_ratio`, `quick_ratio`, `cash_ratio` | current liabilities | positive (new) |
+  | `ratios.working_capital` | `days_sales_outstanding` | revenue | positive (new) |
+  | | `days_inventory_outstanding` | cost of sales | positive (new) |
+  | | `days_payable_outstanding` | purchases | positive (new) |
+  | `ratios.debt_service` | `interest_cover_ebit`, `interest_cover_ebitda` | interest | positive, and the numerator positive (unchanged) |
+  | | `nfp_to_ebitda` | EBITDA | positive (unchanged) |
+  | | `dscr/t` | debt service of the period | positive (unchanged) |
+  | | `llcr` | debt outstanding | positive (unchanged) |
+  | `ratios.covenants` | tested value | the contractual denominator | decided by `if_denominator_not_positive` (unchanged) |
+  | | `headroom_relative` | threshold | positive (unchanged) |
+
+  The reasons keep the text of version 1 ("revenue is negative (-1000)"), so every reason
+  already published is unchanged; the conventions of each method list its denominators that
+  are positive by nature.
+- **R16** (D2) — The output `roe_leverage/debt_to_equity` of `ratios.profitability` SHALL be
+  named `roe_leverage/debt_basis_to_equity`, with the label "D / equity (debt basis), leverage
+  form" in the audit trail; its description states the debt basis and that it differs from
+  `debt_to_equity` of `ratios.capital_structure`. The glossary has one entry for each.
+- **R17** (D3; amends R10) — THE ENGINE SHALL compute every ratio of the five groups as one
+  exact fraction rounded once: a quotient n / d, a day ratio n × days / d, and every ratio built
+  from other ratios (the three-factor ROE, the leverage effect, the pre-tax ROE and the ROE of
+  the leverage form, the cash conversion cycle) from the exact values of its parts, with the
+  exact arithmetic of `wide.rs` and its one rounding (half to even, ADR 0019 P1, class 1). The
+  average of an opening and a closing balance is computed and rounded the same way. A value
+  whose exact quotient is nearer to zero than half of 10^-28 is 0, as the division of `Decimal`
+  gives it.
+- **R18** (review B1) — WHEN a ratio of `ratios.profitability`, `ratios.capital_structure`,
+  `ratios.liquidity`, `ratios.working_capital` or `ratios.debt_service` exceeds the decimal
+  range, THE ENGINE SHALL return it null with one `diagnostics.not_computed` entry
+  `out_of_range` whose `inputs_to_change_pointers` lists the inputs of its numerator, then of
+  its denominator (for a ratio built from other ratios, those of its parts), and one convention
+  counting such ratios, and SHALL return every other output (SPEC-0015 decision D27, extended
+  from `ratios.debt_service` to the five groups; one implementation in `ratios/mod.rs`). WHEN an
+  amount (a margin, a sum of terms, a net financial position) exceeds the decimal range, THE
+  ENGINE SHALL refuse the input with `FM-E008` located at its inputs (`pointer`, `pointers`, a
+  fix that names them), never an `FM-E008` without a field.
+- **R19** (review S1, N6; amends R11) — For each covenant, THE ENGINE SHALL list in
+  `diagnostics.not_computed` every one of `value`, `headroom` and `headroom_relative` that is
+  null, and `value_unrounded` when `rounding` is given and it is null: `missing_input` with the
+  amounts lacking (R11); `not_defined` with the reason of the denominator when the covenant is
+  decided by `if_denominator_not_positive`; `out_of_range` with the inputs to change when the
+  tested value, the rounded value, the headroom or the relative headroom exceeds the decimal
+  range (the two amounts, and the threshold for the headroom and the relative headroom). A
+  relative headroom beyond the range no longer is `not_defined`.
+- **R20** (review S2, S3, S7, N3, N5) — The schema descriptions SHALL state the behaviour of
+  the engine and name no method version: the opening balance sheet says that with average
+  balances the outputs that need it are not computed and that the input is refused with
+  `FM-E027` when none can be computed without it; `other_items` says that the default applies
+  when `gross_debt` and `cash` are given; `roe_three_factor/roe` says it equals `roe`; an absent
+  `debt_schedule` is "not given" in every description, convention and page. The docstrings of
+  `python/fairmark/ratios.py` name no version and document `number_format`.
+- **R21** (review S4) — The message of `FM-E027` SHALL end with "the method choices alone
+  compute nothing" only when the input gives nothing but the method choices, and with "the
+  inputs given compute no output" otherwise.
+- **R22** (review S6) — The pages SHALL state completely when the leverage form equals the
+  direct ROE: the operating return base equals equity plus D, the profit before taxes equals
+  EBIT minus the financial charges, and the net income equals the profit before taxes minus the
+  taxes, every balance on the same convention (closing, or the average of opening and closing,
+  which is linear).
+- **R23** (review S5) — One term, "valuation date", SHALL name the date of `pv_cfads`, of
+  `reserve_balance` and of `debt_outstanding`: the start of the first period of the schedule.
+- **R24** (review S10, N1, N2, N4, N8) — The shared pieces SHALL live once in `ratios/mod.rs`:
+  the net financial position of a balance sheet, the ratio over a positive denominator (no
+  alias), the ratio under a label built at run time, the reading of the two balance sheets, the
+  conventions of the denominators, and the range report of R18. An empty `debt_schedule.periods`
+  is `FM-E002` with a message that names the periods; a rounding of a covenant with too many
+  decimal places has a fix; every explain step of a sum or a margin writes the words of its
+  formula before the numbers; `FM-W014` says, when the LLCR is not defined, that the assumption
+  changes no number.
+- **R25** (audit B1, B2, B3) — The Accuracy sections of the six pages, in English and in
+  Italian, SHALL speak of 28 decimal places (the scale of the decimal type, within its 96-bit
+  mantissa), not of significant digits. The concept pages SHALL list `reserve_balance` of
+  `ratios.debt_service` among the defaults reported and not written into the input, and SHALL
+  state that a number and a string of the same decimal hash alike while `"2500.00"` and
+  `"2500"` do not. `specs/method-evidence.yaml` and `tasks.md` SHALL record that the values of
+  the golden cases of the six methods were confirmed by the independent reference of the
+  promotion audit.
+
+### Acceptance criteria (continued)
+- **AC14** (R15) — For each new row of the table of R15, an engine test gives the denominator
+  zero and then negative and finds the ratio not defined with the reason, every other ratio
+  unchanged; the reproducers of the review: revenue −1000 leaves the DSO not defined; the net
+  financial position basis with D −200 leaves `cost_of_debt` and the leverage form not defined;
+  a negative total assets leaves ROA and ROI on total assets not defined.
+- **AC15** (R15) — A golden case per method with a negative denominator positive by nature,
+  expected values derived by hand in the file.
+- **AC16** (R16) — The output schema of `ratios.profitability` has `debt_basis_to_equity` and
+  no `debt_to_equity` under `roe_leverage`.
+- **AC17** (R17) — The three-factor ROE equals the direct ROE on a seeded sample and on the
+  audit reproducer with a positive revenue (revenue 1, net income 69554, equity 894, total
+  assets 86368000); the leverage form equals it under the condition of R22.
+- **AC18** (R17) — A day ratio whose product n × days exceeds the decimal range while the ratio
+  fits is computed (trade receivables and revenue 10^27, basis 365: DSO 365), golden case.
+- **AC19** (R18) — For each of the five groups, a ratio beyond the range is null and listed
+  `out_of_range` with its inputs, the others computed (reproducer: net income 10^10 over equity
+  10^-20); a margin beyond the range is `FM-E008` with its fields.
+- **AC20** (R19) — A covenant decided by its rule lists `value` and `headroom` `not_defined`; a
+  covenant whose tested value overflows lists its three outputs `out_of_range`; a relative
+  headroom beyond the range is `out_of_range`.
+- **AC21** (R20) — The schemas of the new versions contain no "version" followed by a number in
+  a description.
+- **AC22** (R21) — `FM-E027` with amounts given ends with "the inputs given compute no output";
+  with the method choices alone, with "the method choices alone compute nothing".
+- **AC23** (R23) — "calculation date" appears in no schema description, convention or page of
+  `ratios.debt_service`.
+- **AC24** (R24) — An empty `periods` gives `FM-E002` at `/debt_schedule/periods` with a
+  message naming the periods; the rounding error has a fix; `FM-W014` with debt outstanding
+  zero says that the LLCR is not defined.
+- **AC25** (R25) — The six Accuracy sections, in both languages, say "28 decimal places".
+- **AC26** (R17, R18) — The random comparison with the independent reference
+  (`python/tests/test_reference_ratios_partial.py`) passes with the rules of R15.
+- **AC27** — Every golden case of the six methods passes; the golden changes the maintainer
+  approves are recorded below with their files.
+
+### Golden cases on `main`
+The changes needed, to be approved by the maintainer by name before they are made (AGENTS.md,
+"How an approved golden change is made"):
+- R16: the 14 files of `tests/golden/ratios.profitability/` that name
+  `/roe_leverage/debt_to_equity` rename it `/roe_leverage/debt_basis_to_equity` (expected values
+  unchanged).
+- R15: `ratios.profitability/negative-invested-capital.yaml`, `/capital_turnover/value` `-10`
+  becomes `null` (invested capital −500 is a denominator positive by nature), with its source
+  note.
+- R19: `ratios.covenants/missing-amounts.yaml`, `expect_counts` `not_computed` `7` becomes `9`
+  (covenant 2, decided by its rule, lists `value` and `headroom` `not_defined`).
+No other expected value, error code or count of `tests/golden/` changes; the last digits of the
+three-factor ROE move within the tolerance of 10^-20.
+
+### Interfaces (changes)
+- Method versions: `ratios.profitability`, `ratios.capital_structure`, `ratios.liquidity`,
+  `ratios.working_capital` and `ratios.covenants` 4 → 5, `ratios.debt_service` 5 → 6: ratios
+  become not defined (R15), an output is renamed (R16), last digits move (R17), errors become
+  partial results (R18), entries are added to `diagnostics.not_computed` (R19) and
+  descriptions change (R20, R23). Earlier schema snapshots are not edited.
+- Errors: no new code. `FM-E002` gains a variant whose message names the list of periods (one
+  condition, one code); the message of `FM-E027` gains its second ending (R21); `FM-E008` of the
+  five groups gains its fields (R18).
+- Warnings: no new code; the text of `FM-W014` when the LLCR is not defined (R24).
+- Exact arithmetic (R17): the ratios use `wide::Exact`, as `ratios.covenants` already does for
+  its exact comparison (maintainer decisions D3 and B1 of 2026-12-24); every value that enters
+  or leaves the computation is a `Decimal`.
+- Out of scope, proposed to the maintainer as new scope: an `FM-E027` of `ratios.debt_service`
+  whose alternative sets propose a debt schedule (today a set that names only the block
+  `/debt_schedule` is left out, R12).
