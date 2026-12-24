@@ -516,7 +516,8 @@ schema history). It carries the findings of the promotion review and audit (SPEC
 amendment L, issue #543). Version 4 was never released, so 0.1.0 goes from version 3 to
 version 5: the changes of [version 4](#statementsreorganise-version-4) and those below apply
 together (maintainer decision of 2026-12-24). No input or output field is removed or renamed;
-amendment L is a numerical change against version 4 for the inputs it applies to.
+amendment L is a numerical change against version 4 for the inputs it applies to. The method
+became available with issue #550 (maintainer decision of 2026-12-24).
 
 - **Input: one keyword removed, two inputs refused.** `schemas/statements.reorganise/v5.json`
   has the content of `v4.json` except descriptions and the `"default": "0"` of the seven items

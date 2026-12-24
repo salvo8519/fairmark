@@ -1,6 +1,6 @@
 //! Financial statements reorganised into an operating and financing view (SPEC-0005).
 //!
-//! One method, `statements.reorganise` version 5, preview (ADR 0012). It takes one or more
+//! One method, `statements.reorganise` version 5, available (ADR 0012, issue #550). It takes one or more
 //! financial years, in any order and named by their dates, each in the `statutory` form
 //! (aggregates of art. 2424 and 2425) or in the `reclassified` form (totals already
 //! reorganised), any subset of the totals, and returns per year, oldest first, what they allow:
