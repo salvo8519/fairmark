@@ -401,3 +401,64 @@ New scope approved by the maintainer in chat on 2026-12-22, in pull request #525
   `uv run just generate` [R48 item 5, R50]
 - [x] T84 [P] Methodology page and migration section, English and Italian; release note and its
   translation; `uv run just check` green in pieces
+
+## Amendment L of 2026-12-23: promotion review and audit (#543)
+Approved by the maintainer on 2026-12-23 (decisions L1 to L5, spec "Amendment L"). Test first:
+T86 to T88 fail until T89 to T93. The same author writes the engine and
+`scripts/reference_statements.py` in this amendment, so the independent check is the promotion
+audit's reference and the hand derivations of the golden files.
+
+- [x] T85 Spec: amendment L (R51 to R62, AC48 to AC58), Open questions 9 and 10 closed, the
+  superseded texts of R1, R10, R28, Interfaces and Appendix C rewritten, Status; tasks
+- [x] T86 [P] Golden cases, new files only (AC49 to AC52, AC54), sources noted in each file
+  [R52, R53, R54, R55, R57, R58]
+- [x] T87 [P] Rust tests in `crates/fairmark-core/tests/statements_promotion.rs` and unit tests (AC48,
+  AC51, AC53, AC55) [R51, R54, R56, R59]
+- [x] T88 [P] Test of `scripts/method_status.py` for an open question (AC56) [R61]
+- [x] T89 Engine, L1: no `default` keyword on the items taken as zero; conventions of R51
+  instead of `meta.defaults_applied`; errors still never name them [R51]
+- [x] T90 Engine, L2 and L3: statements not given leave every output of the statement null;
+  C17-bis derived from its parts used in the layers and the relations [R52, R53]
+- [x] T91 Engine, L5: every relation between totals and parts of every year checked before an
+  error is returned, every input error of every year in one report [R54]
+- [x] T92 Engine, findings: R55 (parts beyond one year without their total), R56 (missing
+  source), R57 and R58 (labels, overrides without a form), R59 (enums), R60 (texts, grammar,
+  references "SPEC-0014 Rnn", fix of the M1 error, pointers of the split parts),
+  `dates::is_month_end` reused, `with_maturity!` built on `maturing!`, long functions split
+  without behaviour change; `uv run just generate`. Commit trailer
+  `Numerical-change: statements.reorganise v3 -> v4` (superseded by T99) [R51 to R60]
+- [x] T93 `scripts/reference_statements.py` follows R51 to R55, so that the random comparison of
+  `python/tests/test_reference_statements.py` holds [R51 to R55]
+- [x] T94 [P] `scripts/method_status.py`: an open question is missing evidence [R61]
+- [x] T95 [P] Methodology page, determinism concept, error reference and migration section,
+  English and Italian; glossary; docstrings of `python/fairmark/statements.py`; release note
+  `changes/543.numerical.md` and its Italian translation [R60, L1 to L5]
+- [x] T96 Verification: every golden case and the audit's random comparison rerun after every fix
+  round (AC57); the protected golden files whose expectations change listed for the maintainer,
+  approved on 2026-12-24 and applied in commit 7d8073a; `uv run just check` green in pieces
+- [x] T97 Regression test: the closed list of the changes of amendment L, written back before
+  the comparison with the fixture, which is not rewritten; a test that a difference outside the
+  list fails (maintainer decision of 2026-12-24) [AC57]
+- [x] T98 The audit's reference in `scripts/audit/statements_reference.py`, with
+  `python/tests/test_statements_audit_reference.py` on two ESMA golden cases (decision L4,
+  2026-12-24) [AC58]
+- [x] T99 Version 5 (L6, maintainer decision of 2026-12-24): `v4.json`, `v4.output.json` and the
+  version 4 record of `history.json` restored as on `main`; `Method::VERSION` "5"; `uv run just
+  generate`; snapshot tests of v4 against v3 and v5 against v4; migration sections of versions
+  4 and 5 (version 4 never released, 0.1.0 from version 3 to version 5), page, release notes,
+  English and Italian. Commit trailer `Numerical-change: statements.reorganise v4 -> v5` [R1,
+  R51, R59, L6]
+- [x] T100 Findings of the second round of #545: the reading of a separate line given without its
+  total (M-1, R51 item 1) and the name of a year (R57), each with its test; the R56 convention
+  naming what is missing (L-2); the R54 map of the regression test (AC57); the audit's request
+  generator `scripts/audit/statements_requests.py` with the seeded comparison of
+  `python/tests/test_statements_audit_reference.py` in the default suite (AC58); one function
+  for an output of a statement not given; `balance_sheet::statutory`, `mod.rs::years` and
+  `esma::statutory` split further without behaviour change [R51, R54, R56, R57, AC52, AC54,
+  AC57, AC58]
+- [x] T101 The 18 mutants that the advisory mutation run of 138b5d0 missed: tests of the source of
+  a part of a C17-bis derived from its parts (negative, positive, zero and minus zero), of the
+  interest cost check of two entries with and without B9, and of the pointers of the `FM-E026`
+  of R12, each with its value derived by hand; the redundant guard of the interest cost check
+  and the second test of a blank label removed, without behaviour change [R28, R51, R53,
+  R57, D3-IS]

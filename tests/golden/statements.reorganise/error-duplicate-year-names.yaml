@@ -1,0 +1,26 @@
+method: statements.reorganise
+description: 'AC54, R57 (review 2 of #545): the labels "2024" and "2024 " give the same name, since a label
+  names its year without its surrounding spaces: FM-E001 duplicate at the later label, naming both'
+source: 'By hand from R57 of specs/0005-statements-reclassification/spec.md (amendment L, as completed on
+  2026-12-24): the name of a year is its label without the surrounding spaces, so /years/0 and /years/1
+  are both named "2024"; the later label is refused, with both labels as its pointers.'
+input:
+  years:
+  - label: '2024'
+    date: '2023-12-31'
+    statutory:
+      balance_sheet:
+        cash: '200000'
+  - label: '2024 '
+    date: '2024-12-31'
+    statutory:
+      balance_sheet:
+        cash: '240000'
+expect_error: FM-E001
+expect_counts:
+  errors: '1'
+expect_errors:
+  FM-E001 /years/1/label:
+    /reason: duplicate
+    /pointers/0: /years/0/label
+    /pointers/1: /years/1/label

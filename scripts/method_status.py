@@ -5,7 +5,8 @@ the evidence is in specs/method-evidence.yaml; the rule is in docs/en/project/re
 "Method status". An available method must have:
 
   1. an approved spec (Status row starting with `Approved` or `Implementing`);
-  2. no unchecked item (`- [ ]`, any bullet) in that spec, fenced code blocks aside;
+  2. no unchecked item (`- [ ]`, any bullet) in that spec, fenced code blocks aside, and no
+     open question: an item of its section "Open questions" whose bold title says "Open";
   3. its id named in that spec;
   4. golden cases, each with a `source`;
   5. a ticked task naming `numerical-auditor` and 6. a ticked task naming `code-reviewer`
@@ -137,6 +138,40 @@ def without_fences(text: str) -> str:
     return "\n".join(out)
 
 
+OPEN_SECTION = re.compile(r"^##[ \t]+Open questions[ \t]*$", re.M)
+NEXT_SECTION = re.compile(r"^##[ \t]+\S", re.M)
+ITEM = re.compile(BULLET + r"(.*)$")
+BOLD = re.compile(r"\*\*(.+?)\*\*", re.S)
+OPEN_WORD = re.compile(r"(?:^|[.;:]\s+)Open\b")
+
+
+def open_questions(text: str) -> list[str]:
+    """The items of the section "Open questions" still open: their bold title, joined over its
+    lines, says "Open" as a sentence ("... (H3). Open." or "Open for the implementation phase").
+    A decided item says "Decided" instead, so a spec that keeps the record of its questions
+    passes once each is closed (SPEC-0005 R61)."""
+    body = without_fences(text)
+    start = OPEN_SECTION.search(body)
+    if not start:
+        return []
+    rest = body[start.end() :]
+    end = NEXT_SECTION.search(rest)
+    section = rest[: end.start()] if end else rest
+    items: list[str] = []
+    for line in section.splitlines():
+        m = ITEM.match(line)
+        if m:
+            items.append(m[1])
+        elif items and line.strip():
+            items[-1] += " " + line.strip()
+    found = []
+    for item in items:
+        title = BOLD.match(item.strip())
+        if title and OPEN_WORD.search(title[1]):
+            found.append(" ".join(title[1].split()))
+    return found
+
+
 def tasks_of(text: str) -> dict[str, list[Task]]:
     """Every definition of every task id, with its indented continuation lines."""
     found: dict[str, list[Task]] = {}
@@ -171,6 +206,8 @@ def missing_evidence(mid: str, number: str, entry: dict[str, Any], root: Path) -
         out.append(f"spec {number} is not approved (Status: {status[1] if status else 'none'})")
     for item in UNCHECKED.findall(without_fences(spec)):
         out.append(f"spec {number} has an unchecked item: {item.strip()[:60]}")
+    for title in open_questions(spec):
+        out.append(f"spec {number} has an open question: {title}")
     if f"`{mid}`" not in spec:
         out.append(f"spec {number} does not name `{mid}`")
     cases = sorted((root / "tests/golden" / mid).glob("*.yaml"))

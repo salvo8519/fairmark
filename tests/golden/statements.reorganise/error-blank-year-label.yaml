@@ -1,0 +1,17 @@
+method: statements.reorganise
+description: 'AC54, R57 (review S4): a year label of spaces only is FM-E001 blank: a label names its year
+  in messages and conventions'
+source: 'By hand from R57 of specs/0005-statements-reclassification/spec.md (amendment L).'
+input:
+  years:
+  - label: '   '
+    date: '2024-12-31'
+    statutory:
+      balance_sheet:
+        cash: '240000'
+expect_error: FM-E001
+expect_counts:
+  errors: '1'
+expect_errors:
+  FM-E001 /years/0/label:
+    /reason: blank

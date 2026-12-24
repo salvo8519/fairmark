@@ -574,12 +574,8 @@ def defaults_applied(inp: dict[str, Any]) -> list[tuple[str, str]]:
         out.append(("/treatments/write_downs_of_receivables", "operating"))
     if not wdfa_given and is_years:
         out.append(("/treatments/write_downs_of_fixed_assets", "operating"))
-    for i, y in enumerate(inp["years"]):
-        bs = get(y, "statutory", "balance_sheet")
-        if bs is None:
-            continue
-        for key in taken_as_zero(bs):
-            out.append((f"/years/{i}/statutory/balance_sheet/{key}", "0"))
+    # R51 (decision L1 of 2026-12-23): the items taken as zero are stated in the conventions,
+    # not listed as defaults.
     return out
 
 
@@ -924,6 +920,15 @@ def balance_sheet_checks(bs: dict[str, Any], inc: dict[str, Any], base: str) -> 
     return c
 
 
+def c17_bis_read(inc: dict[str, Any]) -> Amt:
+    """C17-bis as the relations read it (R53): given, or the exchange gains less the exchange
+    losses when it is not given and both are."""
+    gains, losses = opt(inc, "exchange_gains"), opt(inc, "exchange_losses")
+    if C17_BIS not in inc and gains.known and losses.known:
+        return known(gains.value - losses.value)
+    return opt(inc, C17_BIS)
+
+
 def income_statement_checks(inc: dict[str, Any], c: dict[str, str]) -> None:
     a_parts = [
         opt(inc, k)
@@ -972,7 +977,7 @@ def income_statement_checks(inc: dict[str, Any], c: dict[str, str]) -> None:
         (1, opt(inc, "income_from_equity_investments")),
         (1, opt(inc, "other_financial_income")),
         (-1, opt(inc, "interest_and_other_financial_charges")),
-        (1, opt(inc, "exchange_gains_and_losses")),
+        (1, c17_bis_read(inc)),
     )
     check(c, "financial_income_and_charges_total", opt(inc, "financial_income_and_charges"), c_der)
     d_der = total(
@@ -1546,6 +1551,17 @@ def statutory_balance_sheet(inp: dict[str, Any], i: int) -> dict[str, Any]:
         "current_liabilities": cur_liab,
         "non_current_liabilities": nc_liab,
     }
+    # R52: without a balance sheet, the lists and totals that would be zero or empty for want of
+    # items are missing, with the pointer of the balance sheet; the amounts that other outputs
+    # read are unchanged.
+    if "balance_sheet" not in st:
+
+        def absent(a: Amt) -> Amt:
+            return lacking(base) if a.known else a
+
+        noa, noa_total = Lst(None, absent(noa_total)), absent(noa_total)
+        qe, q_total = Lst(None, absent(q_total)), absent(q_total)
+        dl, dl_total = Lst(None, absent(dl_total)), absent(dl_total)
     balance_sheet = {
         "operating": {
             "operating_fixed_assets": ofa,
@@ -1838,7 +1854,9 @@ def esma_view(
         leases_whole = [known(la["liability"]) for _, _, la, _ in f.leases]
         whole_k = k if not f.balance_sheet_given else known(ZERO)
         m_ = total((1, plus(f.financial_debt, *leases_whole, *trade, *whole, whole_k)), (-1, d))
-    lines = {A: a, B: known(ZERO), C: c, D_LINE: d, G: g, H_LINE: h, IJ: ij, K: k, L: l_, M: m_}
+    # R52: a year without a balance sheet has no line B, though D reads it as zero.
+    b_line = known(ZERO) if f.balance_sheet_given else lacking(base)
+    lines = {A: a, B: b_line, C: c, D_LINE: d, G: g, H_LINE: h, IJ: ij, K: k, L: l_, M: m_}
     # R32: from the functional total to M, each reconciling item when not zero.
     items_r: list[tuple[str, str, Amt]] = []
     for mv in of("operating_cash"):
@@ -1937,12 +1955,13 @@ WHOLE_IF_ABSENT = "whole"
 
 
 def beyond_or(bs: dict[str, Any], key: str, whole: Amt, rule: str) -> Amt:
-    """The non-current part of a node whose maturity has a default (R15)."""
-    if not whole.known:
-        return whole
+    """The non-current part of a node whose maturity has a default (R15): given, also without
+    the total of its node (R55)."""
     v = get(bs, key, "beyond_one_year")
     if v is not None:
         return known(dec(v))
+    if not whole.known:
+        return whole
     if zero_without_split(get(bs, key)):
         return known(ZERO)  # R43 items 6 to 9: the same zero, stated by R46 instead of R15
     return known(ZERO) if rule == ZERO_IF_ABSENT else whole
@@ -2033,16 +2052,33 @@ def zero_conventions(inp: dict[str, Any], i: int) -> list[str]:
     return [w for _, w in sorted(words, key=lambda pw: pw[0])]
 
 
+def agreement(what: str) -> tuple[str, str]:
+    """R60 item 2: "is", "its" for financial debt, the employee severance indemnity, a part of
+    the loans and a trade part; "are", "their" for every other item, which is plural."""
+    singular = what.startswith(
+        (
+            "financial debt",
+            "employee severance indemnity",
+            "shareholder loans part",
+            "the trade part",
+        )
+    )
+    return ("is", "its") if singular else ("are", "their")
+
+
 def r50_convention(year: str, what: str) -> str:
     """The words of R50 item 2, for the part named <what>."""
     aggregate, zero = next((AGGREGATE_WORDS[a], z) for _, a, _, w, z in R48_PARTS if w == what)
-    return f"year {year}: {what} is not given and {aggregate} are given as zero: {zero} (R48)"
+    is_, its = agreement(what)
+    zero = zero.replace("its ", f"{its} ")
+    return f"year {year}: {what} {is_} not given and {aggregate} are given as zero: {zero} (R48)"
 
 
 def r46_convention(year: str, what: str) -> str:
     """The words of R46."""
+    is_, its = agreement(what)
     return (
-        f"year {year}: {what} is given as zero without its part beyond one year: its parts "
+        f"year {year}: {what} {is_} given as zero without {its} part beyond one year: {its} parts "
         "within and beyond one year are zero (R43)"
     )
 
@@ -2266,6 +2302,11 @@ def statutory_income_statement(inp: dict[str, Any], i: int) -> tuple[dict[str, A
             return c10
         if key == "write_downs_of_receivables":
             return d10
+        if key == C17_BIS and C17_BIS not in inc:
+            # R53: C17-bis not given is derived from both parts when they are given.
+            gains, losses = inc.get("exchange_gains"), inc.get("exchange_losses")
+            if gains is not None and losses is not None:
+                return known(dec(gains) - dec(losses))
         return leaf(inc, base, key)
 
     def src_pointer(key: str) -> str:
@@ -2566,7 +2607,12 @@ def statutory_income_statement(inp: dict[str, Any], i: int) -> tuple[dict[str, A
         "ebitda_definition": EBITDA_DEFINITION,
         "depreciation_and_amortisation": dna,
         "other_charges_below_ebitda": other_charges,
-        "income_from_operating_investments": operating_investments,
+        # R52: a year without an income statement has no income from operating investments.
+        "income_from_operating_investments": (
+            operating_investments
+            if has_income_statement or not operating_investments.known
+            else lacking(f"/years/{i}/statutory/income_statement")
+        ),
         "operating_profit": operating_profit,
         "investing_result": investing_result,
         "profit_before_financing_and_taxes": pbft,
@@ -3557,8 +3603,8 @@ def _amendment_j_self_test() -> None:
     assert not any("shareholder_loans" in pointer for pointer, _ in result["defaults_applied"])
     assert zero_without_split_items(case, 0) == [(2, "shareholder loans (D.3)")]
     assert r46_convention("2024", "shareholder loans (D.3)") == (
-        "year 2024: shareholder loans (D.3) is given as zero without its part beyond one year: "
-        "its parts within and beyond one year are zero (R43)"
+        "year 2024: shareholder loans (D.3) are given as zero without their part beyond one year: "
+        "their parts within and beyond one year are zero (R43)"
     )
     # A non-zero loan without its split still waits for it, with that one pointer (R45 item 4).
     bs["payables"]["shareholder_loans"] = {"total": "10000"}
@@ -3756,13 +3802,13 @@ def _amendment_k_self_test() -> None:
     ]
     assert [c.split(": ")[1] for c in zero_conventions(case, 0)] == [
         "financial debt (D.1, D.2, D.4, D.5) is not given and payables (D) are given as zero",
-        "shareholder loans (D.3) is not given and payables (D) are given as zero",
-        "payables (D) is given as zero without its part beyond one year",
+        "shareholder loans (D.3) are not given and payables (D) are given as zero",
+        "payables (D) are given as zero without their part beyond one year",
     ]
     assert [k for k, _ in zero_without_split_items(case, 0)] == [5]
     assert r50_convention("2024", "shareholder loans (D.3)") == (
-        "year 2024: shareholder loans (D.3) is not given and payables (D) are given as zero: its "
-        "amount and its parts within and beyond one year are zero (R48)"
+        "year 2024: shareholder loans (D.3) are not given and payables (D) are given as zero: "
+        "their amount and their parts within and beyond one year are zero (R48)"
     )
 
     # AC46 (Open question 21, decided 2026-12-22): C.II and D given as zero without their trade
@@ -3779,11 +3825,11 @@ def _amendment_k_self_test() -> None:
     assert not any("/trade" in pointer for pointer, _ in result["defaults_applied"])
     assert [c.split(": ")[1] for c in zero_conventions(case, 0)] == [
         "financial debt (D.1, D.2, D.4, D.5) is not given and payables (D) are given as zero",
-        "shareholder loans (D.3) is not given and payables (D) are given as zero",
-        "receivables (C.II) is given as zero without its part beyond one year",
+        "shareholder loans (D.3) are not given and payables (D) are given as zero",
+        "receivables (C.II) are given as zero without their part beyond one year",
         "the trade part of receivables (C.II) is not given and receivables (C.II) are given as "
         "zero",
-        "payables (D) is given as zero without its part beyond one year",
+        "payables (D) are given as zero without their part beyond one year",
         "the trade part of payables (D) is not given and payables (D) are given as zero",
     ]
     assert r50_convention("2024", "the trade part of payables (D)") == (

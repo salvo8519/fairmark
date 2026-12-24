@@ -1,0 +1,1676 @@
+{
+  "$defs": {
+    "AdjustmentKind": {
+      "description": "The kind of an adjustment of Appendix C, as written in `kind` (R10, R59).",
+      "oneOf": [
+        {
+          "const": "non_operating_asset",
+          "description": "B.I, B.II, C.II or C.III to non-operating assets.",
+          "type": "string"
+        },
+        {
+          "const": "financial_receivable",
+          "description": "C.II to the net financial position (other financial asset).",
+          "type": "string"
+        },
+        {
+          "const": "operating_cash",
+          "description": "Cash of the net financial position to operating working capital.",
+          "type": "string"
+        },
+        {
+          "const": "accrued_interest",
+          "description": "Liabilities E to the net financial position (other financial liability).",
+          "type": "string"
+        },
+        {
+          "const": "tax_instalments",
+          "description": "Payables D to debt-like items.",
+          "type": "string"
+        },
+        {
+          "const": "non_current_trade_payables",
+          "description": "Payables D to the net financial position (other financial liability).",
+          "type": "string"
+        },
+        {
+          "const": "debt_like_provision",
+          "description": "Provisions B or C to debt-like items.",
+          "type": "string"
+        },
+        {
+          "const": "dividends_declared",
+          "description": "Equity to debt-like items.",
+          "type": "string"
+        },
+        {
+          "const": "lease",
+          "description": "Financial-method restatement of a lease.",
+          "type": "string"
+        },
+        {
+          "const": "investing",
+          "description": "A5 or B14 to the investing result.",
+          "type": "string"
+        },
+        {
+          "const": "non_recurring",
+          "description": "An income statement aggregate to the non-recurring result.",
+          "type": "string"
+        },
+        {
+          "const": "intercompany_financing",
+          "description": "Payables to a group company to the gross debt of the net financial position.",
+          "type": "string"
+        }
+      ]
+    },
+    "AdjustmentLine": {
+      "description": "Which amount of an adjustment an entry of `adjustments_applied` moves, when the adjustment\nmoves more than one (R11, R59): for a `lease`, the input fields `asset`, `liability`,\n`prepayment`, `payments`, `depreciation` and `interest` as given, and its equity effect,\n`asset` − `liability` − `prepayment` (`liability_current` is the current part of\n`liability`, not a line of its own); and the `interest_cost` of a debt-like employee\nseverance indemnity (P2).",
+      "oneOf": [
+        {
+          "const": "asset",
+          "description": "The right-of-use asset of a lease, to operating fixed assets.",
+          "type": "string"
+        },
+        {
+          "const": "liability",
+          "description": "The lease liability, to the gross debt of the net financial position.",
+          "type": "string"
+        },
+        {
+          "const": "prepayment",
+          "description": "The prepayment of a lease, out of assets D.",
+          "type": "string"
+        },
+        {
+          "const": "equity_effect",
+          "description": "Asset − liability − prepayment of a lease, to equity.",
+          "type": "string"
+        },
+        {
+          "const": "payments",
+          "description": "The lease payments, out of B8.",
+          "type": "string"
+        },
+        {
+          "const": "depreciation",
+          "description": "The depreciation of the right-of-use asset, added to depreciation and amortisation.",
+          "type": "string"
+        },
+        {
+          "const": "interest",
+          "description": "The interest of the lease liability, added to the financing result.",
+          "type": "string"
+        },
+        {
+          "const": "interest_cost",
+          "description": "The interest cost of a debt-like employee severance indemnity, out of B9 (P2).",
+          "type": "string"
+        }
+      ]
+    },
+    "AmountsUnit": {
+      "description": "Unit of the amounts of a call (SPEC-0014 R25): stated, echoed, never applied to a number.",
+      "oneOf": [
+        {
+          "const": "units",
+          "description": "Currency units, as in statements in euro units without decimals.",
+          "type": "string"
+        },
+        {
+          "const": "thousands",
+          "description": "Thousands of currency units, as allowed in the notes (art. 2423 c.c., sixth paragraph).",
+          "type": "string"
+        },
+        {
+          "const": "millions",
+          "description": "Millions of currency units.",
+          "type": "string"
+        }
+      ]
+    },
+    "AppliedAdjustment": {
+      "description": "One adjustment applied to a year (R11).",
+      "properties": {
+        "amount": {
+          "description": "Amount moved, in currency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "input_pointer": {
+          "description": "JSON pointer of the adjustment entry in the input, `/adjustments/<k>` (SPEC-0014 R23).",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/AdjustmentKind",
+          "description": "The kind of Appendix C, for example `operating_cash`."
+        },
+        "label": {
+          "description": "The adjustment's label, as given.",
+          "type": "string"
+        },
+        "line": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AdjustmentLine"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "For a `lease` adjustment, which of its amounts this entry moves: `asset`, `liability`,\n`prepayment`, `equity_effect`, `payments`, `depreciation` or `interest`; for a\n`debt_like_provision` of the employee severance indemnity, `interest_cost` on the entry\nthat moves its interest cost out of B9 (P2); omitted otherwise."
+        },
+        "reason": {
+          "description": "The adjustment's reason, as given.",
+          "type": "string"
+        },
+        "source_pointer": {
+          "description": "JSON pointer of the source aggregate, from the root of the input sent.",
+          "type": "string"
+        },
+        "target": {
+          "$ref": "#/$defs/Destination",
+          "description": "Where the amount goes."
+        }
+      },
+      "required": [
+        "input_pointer",
+        "kind",
+        "label",
+        "amount",
+        "reason",
+        "source_pointer",
+        "target"
+      ],
+      "type": "object"
+    },
+    "Assignment": {
+      "description": "One aggregate given, assigned to its destination before the adjustments (R11).",
+      "properties": {
+        "aggregate_pointer": {
+          "description": "JSON pointer of the input aggregate, from the root of the input sent.",
+          "type": "string"
+        },
+        "amount": {
+          "description": "Amount assigned, in currency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "destination": {
+          "$ref": "#/$defs/Destination",
+          "description": "Where the amount goes."
+        },
+        "origin": {
+          "$ref": "#/$defs/Origin",
+          "description": "`mapping` (Appendix A) or `analyst` (treatment or override)."
+        },
+        "reference": {
+          "description": "Statutory reference, for example \"B.III\" or \"liabilities D, remainder\".",
+          "type": "string"
+        }
+      },
+      "required": [
+        "reference",
+        "aggregate_pointer",
+        "amount",
+        "destination",
+        "origin"
+      ],
+      "type": "object"
+    },
+    "BalanceSheet": {
+      "description": "The reorganised balance sheet (R12).",
+      "properties": {
+        "excess_cash": {
+          "description": "Cash of the net financial position: C.IV less operating cash, in currency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "non_operating_assets": {
+          "description": "In the type `dcf.fcff` takes, never part of invested capital; amounts in currency\nunits.",
+          "items": {
+            "$ref": "#/$defs/Line"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "non_operating_assets_total": {
+          "description": "Σ non-operating assets, in currency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "operating": {
+          "$ref": "#/$defs/OperatingBlock",
+          "description": "The operating block, up to invested capital."
+        },
+        "sources": {
+          "$ref": "#/$defs/Sources",
+          "description": "Equity, quasi-equity, net financial position and debt-like items."
+        },
+        "total_funds_invested": {
+          "description": "Invested capital + Σ non-operating assets, in currency units, signed; equals\n`total_sources`.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "operating",
+        "non_operating_assets",
+        "non_operating_assets_total",
+        "total_funds_invested",
+        "sources",
+        "excess_cash"
+      ],
+      "type": "object"
+    },
+    "BridgeClaim": {
+      "additionalProperties": false,
+      "description": "A claim on the value of the company other than the net financial position, subtracted from\nenterprise value to reach equity value: a debt-like item or a non-controlling interest\n(R25). Fairmark subtracts the amount as given and does not choose how it is measured.",
+      "properties": {
+        "basis_note": {
+          "description": "Free text that qualifies the basis, for example \"net of tax\" or \"49% of the book value\nof equity of the subsidiary\"; required with `other`, optional otherwise, never empty\nwhen given. Reported, never used in the calculation.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "description": "What the claim is, for example \"Unfunded pension obligation\" or \"30% of Subsidiary A\".\nNot empty.",
+          "type": "string"
+        },
+        "measurement_basis": {
+          "$ref": "#/$defs/MeasurementBasis",
+          "description": "How the amount was measured, stated by the analyst: `book_value`, `market_value`,\n`fair_value`, `present_value` or `other` (then describe it in `basis_note`). Required,\nno default. Reported with the amount, never used in the calculation."
+        },
+        "value": {
+          "description": "Amount at the valuation date, in currency units, zero or more; subtracted.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "value",
+        "measurement_basis"
+      ],
+      "type": "object"
+    },
+    "CurrentNonCurrent": {
+      "description": "Current and non-current amounts with the field names of the SPEC-0007 inputs (R15).",
+      "properties": {
+        "cash": {
+          "description": "Cash C.IV, in currency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "current_assets": {
+          "description": "Current assets (C less C.II beyond one year and item A within it, plus assets D within\none year), in currency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "current_liabilities": {
+          "description": "Liabilities due within one year (B, C, D, E), in currency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "fixed_assets": {
+          "description": "Non-current assets (B, C.II and assets D beyond one year), in currency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "inventories": {
+          "description": "Inventories C.I, in currency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "non_current_liabilities": {
+          "description": "Liabilities due beyond one year (B, C, D, E), in currency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "total_assets": {
+          "description": "Fixed + current assets: total assets less subscribed capital unpaid, in currency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "fixed_assets",
+        "current_assets",
+        "inventories",
+        "cash",
+        "total_assets",
+        "current_liabilities",
+        "non_current_liabilities"
+      ],
+      "type": "object"
+    },
+    "Date": {
+      "description": "Calendar date, ISO 8601 YYYY-MM-DD, from 1900-01-01 to 2199-12-31.",
+      "format": "date",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+      "type": "string"
+    },
+    "Destination": {
+      "description": "Where an aggregate, or the part of it moved by an adjustment, goes (Appendix A, B, C).",
+      "oneOf": [
+        {
+          "const": "operating_fixed_assets",
+          "description": "Operating fixed assets, in invested capital.",
+          "type": "string"
+        },
+        {
+          "const": "operating_working_capital",
+          "description": "Operating working capital, in invested capital.",
+          "type": "string"
+        },
+        {
+          "const": "operating_provisions",
+          "description": "Operating provisions, deducted in invested capital.",
+          "type": "string"
+        },
+        {
+          "const": "non_operating_assets",
+          "description": "Non-operating assets, outside invested capital, for the bridge.",
+          "type": "string"
+        },
+        {
+          "const": "net_financial_position_gross_debt",
+          "description": "Gross debt of the net financial position.",
+          "type": "string"
+        },
+        {
+          "const": "net_financial_position_cash",
+          "description": "Cash of the net financial position.",
+          "type": "string"
+        },
+        {
+          "const": "net_financial_position_other_financial_asset",
+          "description": "An other item of the net financial position, an asset (negative in it).",
+          "type": "string"
+        },
+        {
+          "const": "net_financial_position_other_financial_liability",
+          "description": "An other item of the net financial position, a liability (positive in it).",
+          "type": "string"
+        },
+        {
+          "const": "quasi_equity_items",
+          "description": "Quasi-equity items, among the sources next to equity.",
+          "type": "string"
+        },
+        {
+          "const": "debt_like_items",
+          "description": "Debt-like items, for the bridge.",
+          "type": "string"
+        },
+        {
+          "const": "equity",
+          "description": "Equity.",
+          "type": "string"
+        },
+        {
+          "const": "deducted_from_equity",
+          "description": "Deducted from equity (subscribed capital unpaid).",
+          "type": "string"
+        },
+        {
+          "const": "value_of_production",
+          "description": "Value of production, layer of the income statement (A1 to A5, core).",
+          "type": "string"
+        },
+        {
+          "const": "external_costs",
+          "description": "External costs, deducted in value added (B6, B7, B8, B11, B14, core; E1).",
+          "type": "string"
+        },
+        {
+          "const": "ebitda",
+          "description": "Deducted in EBITDA (B9).",
+          "type": "string"
+        },
+        {
+          "const": "depreciation_and_amortisation",
+          "description": "Depreciation and amortisation, below EBITDA (B10 a and b, lease depreciation).",
+          "type": "string"
+        },
+        {
+          "const": "other_charges_below_ebitda",
+          "description": "Other charges below EBITDA (B12, B13; B10 d with the treatment `operating`; E2).",
+          "type": "string"
+        },
+        {
+          "const": "income_from_operating_investments",
+          "description": "Income from operating investments, below EBITDA and in operating profit (C15 when\nfinancial fixed assets are wholly `operating` for the year; P2).",
+          "type": "string"
+        },
+        {
+          "const": "investing_result",
+          "description": "Investing result, below operating profit (A5 and B14 investing parts, C15 unless\noperating, C16, D18, D19; B10 c and B10 d with the treatment `investing`).",
+          "type": "string"
+        },
+        {
+          "const": "non_recurring_result",
+          "description": "Non-recurring result (parts moved by `non_recurring` adjustments).",
+          "type": "string"
+        },
+        {
+          "const": "financing_result",
+          "description": "Financing result (C17, C17-bis; the interest cost of a debt-like employee severance\nindemnity, P2).",
+          "type": "string"
+        },
+        {
+          "const": "income_taxes",
+          "description": "Income taxes, item 20 as given.",
+          "type": "string"
+        },
+        {
+          "const": "removed_by_restatement",
+          "description": "Removed from its aggregate by the financial-method restatement of a lease and replaced\nby depreciation and interest (lease payments out of B8, R21).",
+          "type": "string"
+        }
+      ]
+    },
+    "EsmaLineLetter": {
+      "description": "A line of the ESMA table that the statutory aggregates cannot separate from another (R30,\nR59): its letter in ESMA32-382-1138, guideline 39.",
+      "oneOf": [
+        {
+          "const": "E",
+          "description": "Current financial debt.",
+          "type": "string"
+        },
+        {
+          "const": "F",
+          "description": "Current portion of non-current financial debt.",
+          "type": "string"
+        },
+        {
+          "const": "I",
+          "description": "Non-current financial debt.",
+          "type": "string"
+        },
+        {
+          "const": "J",
+          "description": "Debt instruments.",
+          "type": "string"
+        }
+      ]
+    },
+    "EsmaReconciliation": {
+      "description": "From the functional net financial position to line M of the ESMA table (R32):\n`start` + Σ `lines` = `end`, exactly.",
+      "properties": {
+        "end": {
+          "description": "Line M, in currency units, signed.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "lines": {
+          "description": "Every item that one view counts and the other does not, each only when not zero, in the\norder: operating cash, financial fixed assets, financial receivables beyond one year,\nhedging derivative assets within C.III.",
+          "items": {
+            "$ref": "#/$defs/EsmaReconciliationLine"
+          },
+          "type": "array"
+        },
+        "start": {
+          "description": "The functional net financial position (`total`), in currency units, signed.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "start",
+        "lines",
+        "end"
+      ],
+      "type": "object"
+    },
+    "EsmaReconciliationLine": {
+      "description": "One reconciling item (R32).",
+      "properties": {
+        "amount": {
+          "description": "Amount added to the functional total, in currency units, signed.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "label": {
+          "description": "What the item is and why it differs.",
+          "type": "string"
+        },
+        "source_pointer": {
+          "description": "JSON pointer of the input it comes from: an aggregate, or the amount of an adjustment\n(`/adjustments/<k>/amount`).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "source_pointer",
+        "amount"
+      ],
+      "type": "object"
+    },
+    "EsmaSumField": {
+      "description": "A field of `esma_view` that holds the sum of two lines not separable (R30, R59).",
+      "oneOf": [
+        {
+          "const": "current_financial_indebtedness",
+          "description": "G = E + F.",
+          "type": "string"
+        },
+        {
+          "const": "non_current_financial_debt_and_debt_instruments",
+          "description": "I + J.",
+          "type": "string"
+        }
+      ]
+    },
+    "EsmaView": {
+      "description": "The ESMA table of net financial indebtedness of a statutory year (SPEC-0005 R30 to R33,\nAppendix D): each line in currency units, signed as in the table (assets and debts positive\nwithin their lines; indebtedness positive for net debt); null when not computed, with the\nline listed in `diagnostics.not_computed`.",
+      "properties": {
+        "cash": {
+          "description": "A, cash: C.IV in full, operating cash included, in currency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cash_equivalents": {
+          "description": "B, cash equivalents: zero, the statutory layout presents them within C.IV and C.III, in\ncurrency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "current_financial_indebtedness": {
+          "description": "G = E + F, current financial indebtedness: the current parts of financial debt,\nintercompany financing and lease liabilities, in currency units; E and F are not\nseparable (`not_separable`).",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "liquidity": {
+          "description": "D, liquidity: A + B + C, in currency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "net_current_financial_indebtedness": {
+          "description": "H, net current financial indebtedness: G − D, in currency units, signed.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "non_current_financial_debt_and_debt_instruments": {
+          "description": "I + J, non-current financial debt and debt instruments: the non-current parts of the\nitems of G, in currency units; I and J are not separable (`not_separable`).",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "non_current_financial_indebtedness": {
+          "description": "L, non-current financial indebtedness: I + J + K, in currency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "non_current_trade_and_other_payables": {
+          "description": "K, non-current trade and other payables: the `non_current_trade_payables` entries, in\ncurrency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "not_separable": {
+          "description": "The lines the statutory aggregates cannot separate, reported as their sums.",
+          "items": {
+            "$ref": "#/$defs/NotSeparable"
+          },
+          "type": "array"
+        },
+        "other_current_financial_assets": {
+          "description": "C, other current financial assets: C.III less its non-operating parts and less the\nhedging derivative assets given, plus financial receivables within one year, in\ncurrency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reconciliation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EsmaReconciliation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "From the functional total to M (R32); null when a side is not computed."
+        },
+        "total_financial_indebtedness": {
+          "description": "M, total financial indebtedness: H + L (or, with a maturity split missing, every item of\nG and L whole less D), in currency units, signed, positive for net debt.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "cash",
+        "cash_equivalents",
+        "other_current_financial_assets",
+        "liquidity",
+        "current_financial_indebtedness",
+        "net_current_financial_indebtedness",
+        "non_current_financial_debt_and_debt_instruments",
+        "non_current_trade_and_other_payables",
+        "non_current_financial_indebtedness",
+        "total_financial_indebtedness",
+        "not_separable",
+        "reconciliation"
+      ],
+      "type": "object"
+    },
+    "Form": {
+      "description": "The form a year was given in (R6: every output states its form).",
+      "oneOf": [
+        {
+          "const": "statutory",
+          "description": "Aggregates of art. 2424 and 2425 (Appendix A).",
+          "type": "string"
+        },
+        {
+          "const": "reclassified",
+          "description": "Totals already reclassified (Appendix B).",
+          "type": "string"
+        }
+      ]
+    },
+    "IncomeStatement": {
+      "description": "The reorganised income statement (Appendix B.2; R16 to R20). Amounts named after a\nstatutory item are the core amounts that enter the layers: less the parts moved by\nadjustments, with lease depreciation and interest added (R21).",
+      "properties": {
+        "depreciation_and_amortisation": {
+          "description": "Depreciation and amortisation (B10 a and b, core, plus B10 c when it is operating, P1,\nplus lease depreciation), in currency units; the field of `FreeCashFlowLines`.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ebitda": {
+          "description": "EBITDA (margine operativo lordo, MOL): value added − personnel costs, in currency units,\nsigned.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ebitda_definition": {
+          "description": "The definition of `ebitda` in words, usable as `ebitda_definition` of SPEC-0007 (R18).",
+          "type": "string"
+        },
+        "external_costs": {
+          "description": "External costs: B6 + B7 + B8 + B11 + B14, core (E1), in currency units, signed.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "financing_result": {
+          "description": "C17-bis − C17 (core, with lease interest) − the interest cost of a debt-like employee\nseverance indemnity (P2), in currency units, signed.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "income_from_operating_investments": {
+          "description": "Income from operating investments: C15 (core) when financial fixed assets (B.III) are\nwholly `operating` for the year, zero otherwise (P2), in currency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "income_taxes": {
+          "description": "Item 20 as given, in currency units, signed (positive for a tax charge).",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "interest_and_other_financial_charges": {
+          "description": "C17 (core, plus lease interest), in currency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "investing_result": {
+          "description": "Investing result (risultato della gestione accessoria), in currency units, signed.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "materials_consumed": {
+          "description": "Materials consumed (B6 + B11, core), in currency units, signed.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "net_income": {
+          "description": "Profit before tax − income taxes, in currency units, signed.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "non_recurring_result": {
+          "description": "Σ non-recurring income − Σ non-recurring charges, in currency units, signed; zero when no\nitem is labelled non-recurring, null when the year gives no income statement (E6).",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "operating_profit": {
+          "description": "Operating profit of the core business (reddito operativo della gestione caratteristica,\nMON; IFRS 18 \"operating profit or loss\"): EBITDA − depreciation and amortisation − other\ncharges below EBITDA + income from operating investments, in currency units, signed.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "other_charges_below_ebitda": {
+          "description": "Other charges below EBITDA: B12 + B13 (+ B10 d with the treatment `operating`), core\n(E2), in currency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "personnel_costs": {
+          "description": "Personnel costs (B9, core), in currency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "profit_before_financing_and_taxes": {
+          "description": "Operating profit + investing result (reddito operativo aziendale, EBIT in Italian\npractice; IFRS 18 \"profit or loss before financing and income taxes\"), in currency\nunits, signed.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "profit_before_tax": {
+          "description": "Profit before financing and taxes + non-recurring result + financing result, in\ncurrency units, signed.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "purchases": {
+          "description": "Purchases (B6, core), in currency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reconciliations": {
+          "$ref": "#/$defs/Reconciliations",
+          "description": "The reconciliations of `operating_profit` and `profit_before_financing_and_taxes` with\nA − B (statutory form only)."
+        },
+        "revenue": {
+          "description": "Revenue (A1, core), in currency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "value_added": {
+          "description": "Value added: value of production − external costs, in currency units, signed.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "value_of_production": {
+          "description": "Value of production (A1 to A5, core), in currency units, signed.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "revenue",
+        "value_of_production",
+        "purchases",
+        "materials_consumed",
+        "external_costs",
+        "value_added",
+        "personnel_costs",
+        "ebitda",
+        "ebitda_definition",
+        "depreciation_and_amortisation",
+        "other_charges_below_ebitda",
+        "income_from_operating_investments",
+        "operating_profit",
+        "investing_result",
+        "profit_before_financing_and_taxes",
+        "non_recurring_result",
+        "financing_result",
+        "interest_and_other_financial_charges",
+        "profit_before_tax",
+        "income_taxes",
+        "net_income",
+        "reconciliations"
+      ],
+      "type": "object"
+    },
+    "Layout": {
+      "description": "The statutory layout, echoed in the result; no number depends on it.",
+      "oneOf": [
+        {
+          "const": "ordinary",
+          "description": "Ordinary layout, art. 2424 and 2425 of the Civil Code.",
+          "type": "string"
+        },
+        {
+          "const": "abridged",
+          "description": "Abridged layout, art. 2435-bis.",
+          "type": "string"
+        },
+        {
+          "const": "micro_entity",
+          "description": "Micro-entity layout, art. 2435-ter.",
+          "type": "string"
+        }
+      ]
+    },
+    "Line": {
+      "additionalProperties": false,
+      "description": "A labelled amount, for example an asset and its realisable value.",
+      "properties": {
+        "label": {
+          "description": "What the amount is, for example \"Land\" or \"Bank loan\". Not empty.",
+          "type": "string"
+        },
+        "value": {
+          "description": "Amount in currency units, zero or positive.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "value"
+      ],
+      "type": "object"
+    },
+    "MeasurementBasis": {
+      "description": "How the amount of a bridge claim was measured (Decision 21). Fairmark does not choose the\nbasis: the analyst states it and the result reports it next to the amount.",
+      "oneOf": [
+        {
+          "const": "book_value",
+          "description": "Book value per the accounts at the valuation date.",
+          "type": "string"
+        },
+        {
+          "const": "market_value",
+          "description": "Quoted market price at the valuation date.",
+          "type": "string"
+        },
+        {
+          "const": "fair_value",
+          "description": "Fair value as defined by IFRS 13.",
+          "type": "string"
+        },
+        {
+          "const": "present_value",
+          "description": "Present value of the obligation, for example unfunded pensions or provisions.",
+          "type": "string"
+        },
+        {
+          "const": "other",
+          "description": "Another basis, described in `basis_note` (required).",
+          "type": "string"
+        }
+      ]
+    },
+    "NetFinancialPosition": {
+      "additionalProperties": false,
+      "description": "The net financial position with its composition (SPEC-0007 R6). Fairmark adds what is\ngiven and does not choose which items are included.",
+      "properties": {
+        "cash": {
+          "description": "Cash and cash equivalents, in currency units, subtracted from the gross debt.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "gross_debt": {
+          "description": "Gross financial debt (bank loans, bonds and other borrowings), in currency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "other_items": {
+          "default": [],
+          "description": "Other items included by the analyst, each added with its sign; `[]` means none. Absent\nor null: none, the documented default `[]` (SPEC-0007 R13), listed in\n`meta.defaults_applied` by the method that reads the position, with no warning.",
+          "items": {
+            "$ref": "#/$defs/NfpItem"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "gross_debt",
+        "cash",
+        "other_items"
+      ],
+      "type": "object"
+    },
+    "NetFinancialPositionBlock": {
+      "description": "The net financial position in the SPEC-0007 type, with its total, maturities and\ncomposition (R13).",
+      "properties": {
+        "composition": {
+          "description": "Every component by source (statutory form).",
+          "items": {
+            "$ref": "#/$defs/NfpComponent"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "current": {
+          "description": "Part due within one year, in currency units, signed; null when the maturity split of a\ncomponent is not given and its amount is not zero.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "esma_view": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EsmaView"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The ESMA table of net financial indebtedness (ESMA32-382-1138, guideline 39, lines A to\nM), present only when `net_financial_position_views` asks for `esma` (R29, R30); null for\na reclassified year, which has no composition (R31). Never fed to another method."
+        },
+        "non_current": {
+          "description": "Part due beyond one year, in currency units, signed; null when the maturity split of a\ncomponent is not given and its amount is not zero.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "position": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NetFinancialPosition"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The SPEC-0007 object, accepted unchanged by `ratios.*` and `dcf.fcff`."
+        },
+        "total": {
+          "description": "Gross debt − cash + other items, positive for net debt, in currency units, signed.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "position",
+        "total",
+        "current",
+        "non_current",
+        "composition"
+      ],
+      "type": "object"
+    },
+    "NfpComponent": {
+      "description": "One component of the net financial position, with its source and maturities (R13).",
+      "properties": {
+        "amount": {
+          "description": "Amount added to the net financial position, in currency units, signed (negative for an\nasset).",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "current": {
+          "description": "Part due within one year, in currency units, signed; null when its maturity split is not\ngiven and its amount is not zero.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "description": "What the component is, for example \"Cash (C.IV)\".",
+          "type": "string"
+        },
+        "non_current": {
+          "description": "Part due beyond one year, in currency units, signed; null when its maturity split is not\ngiven and its amount is not zero.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source_pointer": {
+          "description": "JSON pointer of the input it comes from (an aggregate or an adjustment), from the root of\nthe input sent.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "source_pointer",
+        "amount",
+        "current",
+        "non_current"
+      ],
+      "type": "object"
+    },
+    "NfpItem": {
+      "additionalProperties": false,
+      "description": "One item of the net financial position other than gross debt and cash.",
+      "properties": {
+        "amount": {
+          "description": "Amount in currency units, added to the net financial position: positive for debt-like\nitems, negative for financial assets.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "name": {
+          "description": "What the item is, for example \"lease liabilities\" or \"derivative assets\".",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "amount"
+      ],
+      "type": "object"
+    },
+    "NotSeparable": {
+      "description": "Lines of the ESMA table reported as their sum (R30, Open question 5).",
+      "properties": {
+        "esma_lines": {
+          "description": "The lines, for example `[\"E\", \"F\"]`.",
+          "items": {
+            "$ref": "#/$defs/EsmaLineLetter"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "reason": {
+          "description": "Why the statutory aggregates cannot separate them.",
+          "type": "string"
+        },
+        "reported_in": {
+          "$ref": "#/$defs/EsmaSumField",
+          "description": "The field of `esma_view` that holds their sum."
+        }
+      },
+      "required": [
+        "esma_lines",
+        "reported_in",
+        "reason"
+      ],
+      "type": "object"
+    },
+    "OperatingBlock": {
+      "description": "The operating block (Appendix B.1).",
+      "properties": {
+        "invested_capital": {
+          "description": "Operating fixed assets + operating working capital − operating provisions, in currency\nunits, signed.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "operating_fixed_assets": {
+          "description": "Operating fixed assets, in currency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "operating_provisions": {
+          "description": "Provisions and employee severance indemnity treated as operating, in currency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "operating_working_capital": {
+          "description": "Operating working capital, in currency units, signed.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "trade_working_capital": {
+          "description": "Trade receivables + inventories − trade payables, in currency units, signed.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "operating_fixed_assets",
+        "operating_working_capital",
+        "trade_working_capital",
+        "operating_provisions",
+        "invested_capital"
+      ],
+      "type": "object"
+    },
+    "Origin": {
+      "description": "Who chose a destination (R11).",
+      "oneOf": [
+        {
+          "const": "mapping",
+          "description": "The fixed or default destination of Appendix A.",
+          "type": "string"
+        },
+        {
+          "const": "analyst",
+          "description": "A treatment or an override stated by the analyst.",
+          "type": "string"
+        }
+      ]
+    },
+    "Reconciliation": {
+      "description": "A subtotal reconciled with the statutory difference between value and costs of production\n(R19): `start` + Σ `lines` = `end`, exactly.",
+      "properties": {
+        "end": {
+          "description": "The subtotal reconciled, in currency units, signed.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "lines": {
+          "description": "Every amount moved, in the order: write-downs, then adjustments in the order given, then\nthe investing items.",
+          "items": {
+            "$ref": "#/$defs/ReconciliationLine"
+          },
+          "type": "array"
+        },
+        "start": {
+          "description": "A − B of the statutory income statement, in currency units, signed.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "start",
+        "lines",
+        "end"
+      ],
+      "type": "object"
+    },
+    "ReconciliationLine": {
+      "description": "One amount moved between A − B and a subtotal (R19).",
+      "properties": {
+        "amount": {
+          "description": "Amount added to A − B, in currency units, signed.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "label": {
+          "description": "What the amount is, for example \"B10 c, write-downs of fixed assets (investing result)\".",
+          "type": "string"
+        },
+        "source_pointers": {
+          "description": "JSON pointers of the inputs actually read for it: an aggregate (both D18 and D19 when\nboth are read; the B10 a to c group when B10 c is read as none, with B10 a, b when\nB10 c is derived from them), or the amount of an adjustment for the year\n(`/adjustments/<k>/amount`, its `payments` or `depreciation` for a lease,\n`/adjustments/<k>/interest_cost` for an interest cost).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "label",
+        "source_pointers",
+        "amount"
+      ],
+      "type": "object"
+    },
+    "Reconciliations": {
+      "description": "The reconciliations of the two IFRS 18 aligned subtotals with A − B (R19).",
+      "properties": {
+        "operating_profit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Reconciliation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A − B to `operating_profit`."
+        },
+        "profit_before_financing_and_taxes": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Reconciliation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A − B to `profit_before_financing_and_taxes`."
+        }
+      },
+      "required": [
+        "operating_profit",
+        "profit_before_financing_and_taxes"
+      ],
+      "type": "object"
+    },
+    "Sources": {
+      "description": "The sources (Appendix B.1).",
+      "properties": {
+        "debt_like_items": {
+          "description": "In the type of the `dcf.fcff` bridge, at carrying amount (`book_value`), amounts in\ncurrency units.",
+          "items": {
+            "$ref": "#/$defs/BridgeClaim"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "debt_like_items_total": {
+          "description": "Σ debt-like items, in currency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "equity": {
+          "description": "Equity after subscribed capital unpaid and dividends declared, in currency units,\nsigned.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "net_financial_position": {
+          "$ref": "#/$defs/NetFinancialPositionBlock",
+          "description": "The net financial position (SPEC-0007 type) with its total, parts and composition."
+        },
+        "quasi_equity_items": {
+          "description": "Quasi-equity items, each a label and an amount in currency units.",
+          "items": {
+            "$ref": "#/$defs/Line"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "quasi_equity_items_total": {
+          "description": "Σ quasi-equity items, in currency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "total_sources": {
+          "description": "Equity + quasi-equity + net financial position + debt-like items, in currency units,\nsigned.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "equity",
+        "quasi_equity_items",
+        "quasi_equity_items_total",
+        "net_financial_position",
+        "debt_like_items",
+        "debt_like_items_total",
+        "total_sources"
+      ],
+      "type": "object"
+    },
+    "YearChange": {
+      "description": "The changes between two consecutive years (R23, R37): each in currency units, the amount of\nthe later year − the amount of the earlier year, signed, positive for an increase; null when\nan amount of either year is not computed, with the change listed in\n`diagnostics.not_computed` (R38).",
+      "properties": {
+        "change_in_debt_like_items": {
+          "description": "Change in `sources.debt_like_items_total`, in currency units, signed.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "change_in_equity": {
+          "description": "Change in `sources.equity`, in currency units, signed.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "change_in_invested_capital": {
+          "description": "Change in `operating.invested_capital`, in currency units, signed.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "change_in_net_financial_position": {
+          "description": "Change in `sources.net_financial_position.total`, in currency units, signed, positive for\nmore net debt.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "change_in_non_operating_assets": {
+          "description": "Change in `non_operating_assets_total`, in currency units, signed.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "change_in_operating_fixed_assets": {
+          "description": "Change in `operating.operating_fixed_assets`, in currency units, signed.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "change_in_operating_provisions": {
+          "description": "Change in `operating.operating_provisions`, in currency units, signed, positive for an\nincrease of the provisions.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "change_in_operating_working_capital": {
+          "description": "Change in `operating.operating_working_capital`, in currency units, signed, positive for\nan increase (the sign of `change_in_net_working_capital` of `dcf.free_cash_flows`).",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "change_in_quasi_equity_items": {
+          "description": "Change in `sources.quasi_equity_items_total`, in currency units, signed.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "change_in_total_funds_invested": {
+          "description": "Change in `total_funds_invested`, in currency units, signed.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "change_in_total_sources": {
+          "description": "Change in `sources.total_sources`, in currency units, signed.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "from_date": {
+          "$ref": "#/$defs/Date",
+          "description": "Balance sheet date of the earlier year."
+        },
+        "from_label": {
+          "description": "Label of the earlier year as given; null when not given.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "to_date": {
+          "$ref": "#/$defs/Date",
+          "description": "Balance sheet date of the later year."
+        },
+        "to_label": {
+          "description": "Label of the later year as given; null when not given.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "from_date",
+        "to_date",
+        "from_label",
+        "to_label",
+        "change_in_operating_fixed_assets",
+        "change_in_operating_working_capital",
+        "change_in_operating_provisions",
+        "change_in_invested_capital",
+        "change_in_non_operating_assets",
+        "change_in_total_funds_invested",
+        "change_in_equity",
+        "change_in_quasi_equity_items",
+        "change_in_net_financial_position",
+        "change_in_debt_like_items",
+        "change_in_total_sources"
+      ],
+      "type": "object"
+    },
+    "YearOutput": {
+      "description": "One financial year reorganised.",
+      "properties": {
+        "adjustments_applied": {
+          "description": "Every adjustment applied to the year (R11).",
+          "items": {
+            "$ref": "#/$defs/AppliedAdjustment"
+          },
+          "type": "array"
+        },
+        "assignments": {
+          "description": "Every aggregate given, with its destination (R11).",
+          "items": {
+            "$ref": "#/$defs/Assignment"
+          },
+          "type": "array"
+        },
+        "balance_sheet": {
+          "$ref": "#/$defs/BalanceSheet",
+          "description": "The reorganised balance sheet (R12)."
+        },
+        "current_non_current": {
+          "$ref": "#/$defs/CurrentNonCurrent",
+          "description": "Current and non-current amounts for SPEC-0007 (R15)."
+        },
+        "date": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Date"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The balance sheet date, as given."
+        },
+        "form": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Form"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`statutory`, `reclassified`, or null when the entry gives neither."
+        },
+        "income_statement": {
+          "$ref": "#/$defs/IncomeStatement",
+          "description": "The reorganised income statement (R16)."
+        },
+        "input_pointer": {
+          "description": "JSON pointer of the year in the input, `/years/<i>` with the position given (SPEC-0014 R21).",
+          "type": "string"
+        },
+        "label": {
+          "description": "The year's label, as given.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "layout": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Layout"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The statutory layout, echoed."
+        }
+      },
+      "required": [
+        "input_pointer",
+        "label",
+        "date",
+        "form",
+        "layout",
+        "balance_sheet",
+        "income_statement",
+        "current_non_current",
+        "assignments",
+        "adjustments_applied"
+      ],
+      "type": "object"
+    }
+  },
+  "$id": "urn:fairmark:schema:statements.reorganise:v5:output",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Output of `statements.reorganise` (version 5). The relation of R39 of every pair, then the\nrelations of R7 and R12 of every year (pointer order, SPEC-0013 R9), are in\n`diagnostics.checks`, the outputs not computed in\n`diagnostics.not_computed` (SPEC-0012); their pointers into the result use the chronological\npositions (SPEC-0014 R21).",
+  "properties": {
+    "amounts_unit": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AmountsUnit"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The unit of every amount of the input and the result, as given in `amounts_unit`; null\nwhen not given. Never applied to a number (SPEC-0014 R25)."
+    },
+    "changes": {
+      "description": "One entry per pair of consecutive years, in chronological order: entry `p` compares\n`years[p]` with `years[p + 1]` (R23, R37); empty for one year. Amounts in currency units.",
+      "items": {
+        "$ref": "#/$defs/YearChange"
+      },
+      "type": "array"
+    },
+    "years": {
+      "description": "One entry per input year, in chronological order, oldest first (SPEC-0014 R20, R21).",
+      "items": {
+        "$ref": "#/$defs/YearOutput"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "years",
+    "changes",
+    "amounts_unit"
+  ],
+  "title": "ReorganiseOutput",
+  "type": "object",
+  "x-fairmark-method": "statements.reorganise",
+  "x-fairmark-method-version": "5"
+}

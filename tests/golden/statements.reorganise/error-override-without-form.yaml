@@ -1,0 +1,17 @@
+method: statements.reorganise
+description: 'AC54, R58 (review S6): treatment overrides for a year that gives neither form are FM-E001 requires,
+  as for a reclassified year'
+source: 'By hand from R9 and R58 of specs/0005-statements-reclassification/spec.md (amendment L).'
+input:
+  years:
+  - label: '2024'
+    date: '2024-12-31'
+    treatment_overrides:
+      financial_fixed_assets:
+        destination: operating
+expect_error: FM-E001
+expect_counts:
+  errors: '1'
+expect_errors:
+  FM-E001 /years/0/treatment_overrides:
+    /reason: requires

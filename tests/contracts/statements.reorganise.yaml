@@ -139,7 +139,7 @@ conventions:
   - 'default: `/years/0/statutory/balance_sheet/cash` assigned to'
   - 'Appendix A.1, C.IV: all cash in the net financial position (Decision 11)'
   - 'year 2024: statutory form'
-  - 'years in chronological order: `/years/0`, one year without a date (R19)'
+  - 'years in chronological order: `/years/0`, one year without a date (SPEC-0014 R19)'
   - 'amounts_unit not given: no unit of the amounts is stated'
   - 'layout `abridged` echoed; no number depends on it'
   - 'year 2024: financial fixed assets (B.III) are zero: no treatment is needed'
@@ -194,7 +194,7 @@ conventions:
     - {kind: debt_like_provision, label: Severance indemnity, reason: Treated as debt, aggregate: employee_severance_indemnity, date: '2024-12-31', amount: '30', interest_cost: '1'}
     - {kind: debt_like_provision, label: Severance indemnity, reason: Treated as debt, aggregate: employee_severance_indemnity, date: '2025-12-31', amount: '30'}
   expect:
-  - 'years in chronological order: 2024-12-31 (`/years/1`), 2025-12-31 (`/years/0`) (R20, R21)'
+  - 'years in chronological order: 2024-12-31 (`/years/1`), 2025-12-31 (`/years/0`) (SPEC-0014 R20, SPEC-0014 R21)'
   - 'amounts_unit not given: no unit of the amounts is stated'
   - 'year 2024: financial fixed assets (B.III) are operating: C15, income from equity investments, is income_from_operating_investments, below EBITDA and in operating profit (P2)'
   - 'year 2025: financial fixed assets (B.III) are split between destinations and the income of each part is not given: C15 stays in the investing result (P2)'
@@ -236,5 +236,5 @@ conventions:
           equity: '100'
           current_non_current: {fixed_assets: '60', current_assets: '40'}
   expect:
-  - 'amounts_unit `thousands`: every amount of the input and the result is in thousands of currency units, the unit stated; the engine scales none of them (R25)'
-  - 'year 2024-12-31: the amounts given in `/years/0/reclassified/balance_sheet/current_non_current` are the current and non-current amounts (R26)'
+  - 'amounts_unit `thousands`: every amount of the input and the result is in thousands of currency units, the unit stated; the engine scales none of them (SPEC-0014 R25)'
+  - 'year 2024-12-31: the amounts given in `/years/0/reclassified/balance_sheet/current_non_current` are the current and non-current amounts (SPEC-0014 R26)'

@@ -903,11 +903,11 @@ fn a_node_without_its_aggregate_lists_no_default_destination() {
     );
 }
 
-/// D1, D2 of 2026-11-08: item A and the "of which" parts not given are zero, each listed in
-/// `meta.defaults_applied` after the destinations and the input default, also when the parent
-/// node is absent.
+/// D1, D2 of 2026-11-08 as amended by R51 (decision L1 of 2026-12-23): item A and the "of
+/// which" parts not given are zero, also when the parent node is absent; each is stated in the
+/// conventions in the order of art. 2424, and none is listed in `meta.defaults_applied`.
 #[test]
-fn items_taken_as_zero_are_listed_also_without_their_parent() {
+fn items_taken_as_zero_are_stated_also_without_their_parent() {
     let input = json!({"years": [{"statutory": {"balance_sheet": {"cash": "100"}}}],
         "treatments": {"write_downs_of_receivables": "investing"}});
     let out = run(&input);
@@ -923,33 +923,39 @@ fn items_taken_as_zero_are_listed_also_without_their_parent() {
         })
         .collect();
     let b = "/years/0/statutory/balance_sheet";
-    let zero = |k: &str| (format!("{b}/{k}"), "0".to_owned());
     assert_eq!(
         fields,
-        // Input order (SPEC-0013 R9): the order of the balance sheet in the input schema.
-        [
-            zero("subscribed_capital_unpaid"),
-            zero("receivables/subscribed_capital_unpaid"),
-            zero("receivables/prepayments_and_accrued_income"),
-            (
-                format!("{b}/cash"),
-                "net_financial_position_cash".to_owned()
-            ),
-            zero("provisions/of_which_derivative_liabilities"),
-            zero("payables/accruals_and_deferred_income"),
-        ]
+        [(
+            format!("{b}/cash"),
+            "net_financial_position_cash".to_owned()
+        )]
     );
-    let conv = conventions(&out);
-    assert!(
-        conv.contains(&format!(
-            "default: `{b}/provisions/of_which_derivative_liabilities` not given, set to"
-        )),
-        "{conv}"
+    let conv: Vec<String> = out["explain"]["conventions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c.as_str().unwrap().to_owned())
+        .filter(|c| c.ends_with("(D2)") || c.contains("(D1); give it"))
+        .collect();
+    assert_eq!(
+        conv,
+        [
+            "year entry 0: subscribed capital unpaid (assets A) is not given: taken as zero (D1); \
+             give it to have total assets checked",
+            "year entry 0: the \"of which\" part subscribed capital unpaid is not given: none \
+             within receivables (C.II) (D2)",
+            "year entry 0: the \"of which\" part prepayments and accrued income is not given: \
+             none within receivables (C.II) (D2)",
+            "year entry 0: the \"of which\" part derivative liabilities is not given: none \
+             within provisions (B) (D2)",
+            "year entry 0: the \"of which\" part accruals and deferred income is not given: \
+             none within payables (D) (D2)",
+        ]
     );
 }
 
-/// D1: without item A, equity is computed with A = 0, and the same zero is used for the total
-/// assets of the current and non-current block.
+/// D1, R51: without item A, equity is computed with A = 0, and the same zero is used for the
+/// total assets of the current and non-current block; stated, not a default.
 #[test]
 fn item_a_not_given_is_zero_everywhere() {
     let mut input = golden_input("balance-sheet-ordinary");
@@ -971,7 +977,9 @@ fn item_a_not_given_is_zero_everywhere() {
         .iter()
         .map(|d| d["pointer"].as_str().unwrap())
         .collect();
-    assert!(fields.contains(&"/years/0/statutory/balance_sheet/subscribed_capital_unpaid"));
+    // R51: a convention, not a default.
+    assert!(!fields.contains(&"/years/0/statutory/balance_sheet/subscribed_capital_unpaid"));
+    assert!(conventions(&out).contains("subscribed capital unpaid (assets A) is not given"));
 }
 
 // ---------------------------------------------------------------- R7: only items given
@@ -1296,7 +1304,7 @@ fn conventions_state_the_order_assumed_and_the_treatment_not_needed() {
     let out = run(&input);
     let conv = conventions(&out);
     for text in [
-        "years in chronological order: `/years/0`, one year without a date (R19)",
+        "years in chronological order: `/years/0`, one year without a date (SPEC-0014 R19)",
         "financial fixed assets (B.III) are zero: no treatment is needed",
         "missing inputs are never taken as zero",
         "checks are exact, with no tolerance",
@@ -1343,8 +1351,9 @@ fn every_applicable_convention_is_stated() {
         "checks are exact, with no tolerance",
         "amounts as presented in the statutory layouts",
         // Defaults (R8, D1, D2, R17).
-        &format!("default: `{b}/subscribed_capital_unpaid` not given, set to"),
-        &format!("default: `{b}/receivables/prepayments_and_accrued_income` not given, set to"),
+        // R51: items taken as zero are stated per year, not listed as defaults.
+        "year 2023: subscribed capital unpaid (assets A) is not given: taken as zero (D1)",
+        "year 2023: the \\\"of which\\\" part prepayments and accrued income is not given",
         &format!("default: `{b}/provisions` assigned to"),
         "deducted from equity (Decision 14); not given, it is zero (D1)",
         // Net financial position and bridge items (Decisions 11, 15; D3; SPEC-0007).
@@ -1362,7 +1371,7 @@ fn every_applicable_convention_is_stated() {
         "year 2023: accruals and deferred income (liabilities E) read as current",
         // Adjustments (R10) and the reclassified form (R5).
         &format!(
-            "adjustment 0 'Minimum cash' not applied to 2023: its source `{b}/cash` is missing"
+            "adjustment 0 'Minimum cash' not applied to 2023: its source `{b}/cash` is not given"
         ),
         "treatments and adjustments do not apply to the reclassified entries: 2024",
         "year 2024: the current and non-current block is not given",
@@ -2572,12 +2581,14 @@ fn a_part_of_c17_bis_says_gain_or_loss() {
     );
 }
 
-/// R28, R35.3 (orchestrator decision of 2026-12-19): with both parts given and C17-bis not
-/// given, C17-bis is derived for the explain only; the financing result stays not computed.
+/// R53 (decision L3 of 2026-12-23, replacing the reading of 2026-12-19): with both parts given
+/// and C17-bis not given, C17-bis is derived and enters the financing result exactly as the same
+/// C17-bis given.
 #[test]
-fn c17_bis_derived_from_its_parts_is_for_the_explain_only() {
+fn c17_bis_derived_from_its_parts_enters_the_financing_result() {
     let mut input = golden_input("non-recurring-exchange-loss-within-net-gain");
     input["adjustments"] = json!([]);
+    let given = run(&input);
     let is = input["years"][0]["statutory"]["income_statement"]
         .as_object_mut()
         .unwrap();
@@ -2590,11 +2601,16 @@ fn c17_bis_derived_from_its_parts_is_for_the_explain_only() {
         Decimal::from(1000)
     );
     assert!(
-        conventions(&out).contains("for the explain only"),
+        conventions(&out)
+            .contains("it enters the financing result as a total derived from its parts (R53)"),
         "{}",
         conventions(&out)
     );
-    assert!(out["value"]["years"][0]["income_statement"]["financing_result"].is_null());
+    let layers = |o: &Value| o["value"]["years"][0]["income_statement"].clone();
+    for field in ["financing_result", "profit_before_tax", "net_income"] {
+        assert!(!layers(&out)[field].is_null(), "{field}");
+        assert_eq!(layers(&out)[field], layers(&given)[field], "{field}");
+    }
 }
 
 /// Review finding S5 of PR #497: a null element of the list of views is a `type` error at the

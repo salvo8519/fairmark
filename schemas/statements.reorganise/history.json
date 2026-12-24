@@ -1,5 +1,5 @@
 {
-  "current": "4",
+  "current": "5",
   "format": 1,
   "versions": {
     "1": {
@@ -29,6 +29,13 @@
       "output_file": "statements.reorganise/v4.output.json",
       "output_sha256": "dfbe44b93d48f753276d3c3ce13e69dc6ac2065b3972c91ee4ef47e98a379fc8",
       "sha256": "fe4f36570d80d987569e4d9ba4bc4a553cab61e68f304027a70f03d51a926bd7"
+    },
+    "5": {
+      "file": "statements.reorganise/v5.json",
+      "introduced_in": "unreleased",
+      "output_file": "statements.reorganise/v5.output.json",
+      "output_sha256": "9d0d4b6eb1870a3c6a1a704a12659e86e7e7eef88309b2a9a8ea1087052f122e",
+      "sha256": "fa098fa4f2175f2ace29d14b6904199912d980f2612d6ebfe2fea3e1d135c9f3"
     }
   }
 }

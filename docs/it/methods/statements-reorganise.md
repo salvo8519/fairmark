@@ -1,6 +1,6 @@
 ---
 source: methods/statements-reorganise.md
-source_hash: e35e8badade2
+source_hash: 6bbd5be11e10
 ---
 # Bilancio riclassificato (`statements.reorganise`)
 
@@ -22,10 +22,18 @@ utile netto), con la riconciliazione dei suoi due subtotali allineati a IFRS 18
 con A − B. Tra esercizi consecutivi restituisce le variazioni esatte degli importi dello stato
 patrimoniale (`changes`, si veda [Variazioni tra esercizi](#variazioni-tra-esercizi)).
 
-Versione del metodo: 4. La versione 4 aggiunge `changes` al risultato, la relazione di ogni
-coppia di esercizi a `diagnostics.checks` e le convenzioni e i passi delle variazioni; l'input è
-quello della versione 3 e nessun importo di un esercizio cambia. Vedi la
-[migrazione](../reference/migration.md#statementsreorganise-versione-4). La versione 3 chiede una data per ogni esercizio quando ce n'è più di
+Versione del metodo: 5. La versione 4, mai rilasciata, aggiunge `changes` al risultato, la
+relazione di ogni coppia di esercizi a `diagnostics.checks` e le convenzioni e i passi delle
+variazioni, e dà parti pari a zero a un importo fornito pari a zero senza la sua ripartizione e a
+una parte non fornita all'interno di un aggregato fornito pari a zero (emendamenti J e K). La
+versione 5 la sostituisce prima di ogni rilascio, quindi la 0.1.0 passa dalla versione 3 alla
+versione 5: un prospetto non fornito lascia `null` ogni output di quel prospetto; la C17-bis
+ricavata dagli utili e dalle perdite su cambi entra nel financing result; le quote oltre
+l'esercizio fornite senza il loro totale sono lette; e ogni incongruenza tra totali e parti di
+ogni esercizio è segnalata in una sola chiamata (emendamento L). Entrambe sono modifiche
+numeriche rispetto alla versione 3. Vedi la
+[migrazione](../reference/migration.md#statementsreorganise-versione-4) della versione 4 e quella
+della [versione 5](../reference/migration.md#statementsreorganise-versione-5). La versione 3 chiede una data per ogni esercizio quando ce n'è più di
 uno, accetta gli esercizi in qualsiasi ordine e li restituisce in ordine cronologico; le
 rettifiche sono una voce per rettifica ed esercizio, identificata dalla data dell'esercizio; un
 totale può essere scritto come un solo numero; il campo facoltativo `amounts_unit` indica l'unità
@@ -52,9 +60,11 @@ esercizio riclassificato senza capitale investito e senza capitale circolante op
 `[["/years/0/reclassified/balance_sheet/invested_capital"], ["/years/0/reclassified/balance_sheet/operating_working_capital"]]`.
 
 Alcune voci sono considerate pari a zero quando non sono fornite, così che gli schemi
-civilistici siano utilizzabili come depositati. Ciascuna pubblica `"default": "0"` nello schema
-di input, è elencata in `meta.defaults_applied` con il suo pointer e il valore `"0"`, ed è
-indicata nelle convenzioni:
+civilistici siano utilizzabili come depositati. Una voce non fornita e una voce fornita pari a
+zero sono diverse (decisione L1 del 2026-12-23): la prima è considerata pari a zero e indicata
+con una convenzione per esercizio e per voce, nell'ordine dell'art. 2424, e non è un valore
+predefinito dello schema (nulla in `meta.defaults_applied`, nessun `default` nello schema di
+input); la seconda è un dato ed entra in ogni verifica di cui fa parte. Le voci sono:
 
 - la voce A dell'attivo, crediti verso soci per versamenti ancora dovuti (decisione D1 del
   2026-11-08): lo stesso zero è dedotto dal patrimonio netto e dal totale attivo del blocco
@@ -67,8 +77,12 @@ indicata nelle convenzioni:
   del passivo all'interno di D (bilancio in forma abbreviata, art. 2435-bis; approvazione del
   maintainer del 2026-11-08).
 
-La voce A e le parti "di cui" considerate pari a zero non entrano mai in una verifica; una parte
-esposta all'interno di C.II o di D conta come fornita: si veda [Verifiche](#verifiche).
+La voce A e le parti "di cui" considerate pari a zero non entrano mai in una verifica, e un
+errore non le nomina mai nei suoi pointer; una parte esposta all'interno di C.II o di D conta
+come fornita: si veda [Verifiche](#verifiche). Una parte "di cui" ha il nome della sua voce
+(`trade`, `financial_debt`, `shareholder_loans`, `subscribed_capital_unpaid`); la parte in
+derivati dei fondi per rischi e oneri si chiama `of_which_derivative_liabilities`, perché il nome
+senza prefisso si leggerebbe come una voce separata.
 
 I debiti finanziari e i debiti verso soci per finanziamenti compresi nei debiti sono necessari
 per la posizione finanziaria netta e per l'operating working capital (Decision 4): senza di essi
@@ -103,6 +117,25 @@ pari a zero non richiedono un trattamento. Una parte fornita superiore a zero al
 aggregato pari a zero è `FM-E026` sotto `receivables_of_which` o `payables_of_which`. Un
 aggregato diverso da zero richiede ancora le sue parti: un output che ne attende una ne indica il
 puntatore, per esempio `receivables/trade`.
+
+Un prospetto non fornito lascia `null` ogni output di quel prospetto (decisione L2 del
+2026-12-23). Un esercizio senza conto economico elenca `income_from_operating_investments` in
+`diagnostics.not_computed` con il pointer del conto economico, come ogni altro livello; un
+esercizio senza stato patrimoniale elenca le attività non operative, i quasi-equity items, i
+debt-like items, i loro totali e la riga B della vista ESMA con il pointer dello stato
+patrimoniale. Nessuno di essi è mai restituito pari a zero per la mancanza di un prospetto, e
+non sono calcolate nemmeno le variazioni tra esercizi che li leggono.
+
+Le quote oltre l'esercizio successivo dei fondi per rischi e oneri (B), del trattamento di fine
+rapporto (C), dei ratei e risconti attivi (voce D dell'attivo) e dei ratei e risconti passivi
+(voce E del passivo) sono lette quando sono fornite senza il totale della loro voce, come quelle
+di C.II e D: le passività e le attività non correnti sono calcolate, e solo gli output che
+leggono il totale, come le passività correnti, lo attendono.
+
+Una rettifica la cui fonte non è fornita per un esercizio, o non è calcolata, non è applicata a
+quell'esercizio: gli output raggiunti dalla sua destinazione non sono calcolati, con il pointer
+della fonte in `missing_any_of`, e una convenzione indica la rettifica e la sua fonte. Il suo
+importo non è mai considerato pari a zero e non è mai verificato rispetto a una fonte mancante.
 
 ## Formula
 
@@ -216,8 +249,9 @@ Guideline 39; placement declared by the analyst" dove il testo tace).
 I limiti che restano: la riga B è zero; E ed F, e I e J, non sono separabili dagli aggregati
 civilistici (D.4 e D.5 non separano la parte corrente del debito non corrente; le obbligazioni
 D.1 e D.2 sono in `financial_debt`), quindi G e I + J sono le loro somme, dichiarate in
-`esma_view.not_separable`; le denominazioni italiane delle righe restano in inglese finché il
-testo ufficiale italiano non è verificato. Un esercizio riclassificato non ha la composizione:
+`esma_view.not_separable`; le righe mantengono i nomi inglesi nel codice e nello schema, e le
+denominazioni italiane compaiono solo nella documentazione italiana e nel glossario (decisione L4
+del 2026-12-23). Un esercizio riclassificato non ha la composizione:
 la sua `esma_view` è `null`, `not_applicable`. Senza richiesta il campo è assente e nulla viene
 elencato.
 
@@ -282,7 +316,8 @@ con, per un esercizio in forma civilistica:
   rettifiche `non_recurring`: zero, con la convenzione "no item labelled non-recurring", se
   assenti; nullo, ed elencato in `diagnostics.not_computed`, quando l'esercizio non fornisce il conto
   economico (E6);
-- financing result (risultato della gestione finanziaria) = C17-bis − C17 (C17 più gli
+- financing result (risultato della gestione finanziaria) = C17-bis (fornita, oppure utili su
+  cambi − perdite su cambi quando non è fornita e lo sono entrambi) − C17 (C17 più gli
   interessi dei beni in leasing, restituito come `interest_and_other_financial_charges`) − la
   rivalutazione del TFR (interest cost) considerato debt-like, quando fornita (P2). C16,
   che comprende gli interessi sulle disponibilità liquide e sui crediti finanziari della
@@ -736,7 +771,7 @@ definiti come differenze).
 | C.III.5 | `hedging_derivative_assets_within_current_financial_assets`, compresi in C.III; nessuno escluso se non forniti | PFN, componente corrente propria; fuori dalla riga C dell'ESMA | fissa |
 | C.IV | `cash` | PFN, disponibilità liquide | predefinita |
 | Attivo D | `prepayments_and_accrued_income` (o compresa in C.II) | operating working capital | predefinita |
-| Passivo A | `equity` (`total` oppure A.I-A.X) | patrimonio netto | fissa |
+| Passivo A | `equity` (`total`, oppure A.I `share_capital`, A.II `share_premium`, A.III `revaluation_reserves`, A.IV `legal_reserve`, A.V `statutory_reserves`, A.VI `other_reserves`, A.VII `cash_flow_hedge_reserve`, A.VIII `retained_earnings`, A.IX `profit_or_loss_for_the_year`, A.X `negative_reserve_for_own_shares`) | patrimonio netto | fissa |
 | B | `provisions` (`of_which_derivative_liabilities`, `beyond_one_year`) | operating provisions | predefinita |
 | B, derivati | `provisions.of_which_derivative_liabilities`; assente se non fornita | PFN (non corrente) oppure operating provisions | classificazione |
 | C | `employee_severance_indemnity` | operating provisions | predefinita |
@@ -870,7 +905,7 @@ quanto resta nella voce di origine è `FM-E026`.
 | `debt_like_provision` | B o C (operativi) | debt-like items | `aggregate`; `interest_cost` facoltativo (solo TFR) |
 | `dividends_declared` | patrimonio netto | debt-like items | nessuno |
 | `investing` | A5 o B14 | investing result | `aggregate`; `related_non_operating_asset` facoltativo (riportato) |
-| `non_recurring` | ogni aggregato del conto economico dell'Appendice A.2 salvo D18 e D19 | componenti non ricorrenti | `aggregate`; `amount` con segno per C17-bis |
+| `non_recurring` | A1, A5, B6, B7, B8, B9, B10 a e b, B10 c, B10 d, B12, B13, B14, C15, C16, C17, C17-bis (non A2 e A3, A4, B11, D18, D19, 20 o 21) | componenti non ricorrenti | `aggregate`; `amount` con segno per C17-bis |
 | `intercompany_financing` | debiti D (resto), entro la voce che indica | PFN, debiti finanziari lordi | `counterparty` (`subsidiaries`, `associates`, `parents`, `sister_companies`), `maturity` |
 | `lease` | scrittura doppia (sotto) | operating fixed assets, PFN, patrimonio netto; B8, B10, C17 | al posto di `amount`: `asset`, `liability`, `liability_current`, `prepayment`, `payments`, `depreciation`, `interest` |
 
@@ -918,6 +953,7 @@ dell'esercizio nell'input, `/years/<i>`), `form`, `layout`, poi:
 | --- | --- |
 | `balance_sheet.operating` | `operating_fixed_assets`, `operating_working_capital`, `trade_working_capital`, `operating_provisions`, `invested_capital` |
 | `balance_sheet.non_operating_assets` | Importi etichettati nel tipo di `dcf.fcff`, esclusi dal capitale investito; con il loro totale |
+| `balance_sheet.sources.debt_like_items` | Ogni `{label, value, measurement_basis, basis_note}` del bridge di `dcf.fcff`: `measurement_basis` `book_value` (il valore contabile), `basis_note` `null`, perché il valore contabile non richiede una nota |
 | `balance_sheet.total_funds_invested` | Capitale investito + attività non operative |
 | `balance_sheet.sources` | `equity`, `quasi_equity_items`, `net_financial_position`, `debt_like_items` (al valore contabile), `total_sources` |
 | `balance_sheet.sources.net_financial_position` | `position` (tipo di SPEC-0007), `total`, `current`, `non_current`, `composition` per origine; `esma_view` quando richiesta (si veda [ESMA view](#formula)) |
@@ -925,7 +961,7 @@ dell'esercizio nell'input, `/years/<i>`), `form`, `layout`, poi:
 | `current_non_current` | `fixed_assets`, `current_assets`, `inventories`, `cash`, `total_assets` (al netto della voce A), `current_liabilities`, `non_current_liabilities`; dai totali B, C e dal totale attivo quando forniti |
 | `income_statement` | I livelli dell'Appendice B.2 (si veda [Formula](#conto-economico-appendice-b2)), `ebitda_definition` e `reconciliations`; le voci che portano il nome di una voce civilistica (`revenue`, `purchases`, `materials_consumed`, `personnel_costs`, `depreciation_and_amortisation`, `interest_and_other_financial_charges`) sono importi della parte caratteristica, dopo le rettifiche |
 | `assignments` | Ogni aggregato fornito: riferimento, `aggregate_pointer`, importo, destinazione, origine (`mapping` o `analyst`) |
-| `adjustments_applied` | Ogni rettifica dell'esercizio: `input_pointer` (la sua voce, `/adjustments/<k>`), tipo, etichetta, importo, motivo, origine (`source_pointer`), destinazione; per un leasing, una voce per importo con la sua `line` |
+| `adjustments_applied` | Ogni rettifica dell'esercizio: `input_pointer` (la sua voce, `/adjustments/<k>`), `kind` (uno dei tipi di [Rettifiche](#rettifiche)), etichetta, importo, motivo, origine (`source_pointer`), destinazione; per un leasing, una voce per importo con la sua `line` (`asset`, `liability`, `prepayment`, `equity_effect`, `payments`, `depreciation`, `interest`), e `interest_cost` per la rivalutazione del TFR considerato debt-like. Una parte di una C17-bis ricavata dalle sue parti indica come origine `exchange_gains` (un utile) o `exchange_losses` (una perdita) |
 
 Alla radice, accanto a `years`, `changes` contiene una voce per ogni coppia di esercizi
 consecutivi (si veda [Variazioni tra esercizi](#variazioni-tra-esercizi)), vuota per un solo
@@ -978,12 +1014,11 @@ calcolo](../concepts/audit-trail.md)). I valori predefiniti sono:
    modifica F1); quando una di queste classificazioni predefinite colloca una B10 c o una B10 d
    diversa da zero, l'avvertenza `FM-W015` in `diagnostics.warnings`, al pointer della
    classificazione, indica il valore predefinito e il subtotale che sposta (ADR 0014, test 4 di
-   ammissione dei valori predefiniti);
-- ogni voce considerata pari a zero perché non fornita ([Calcolo sui dati
-   disponibili](#calcolo-sui-dati-disponibili)): `value` è `"0"` e la convenzione riporta "not
-   given, set to".
-
-Le destinazioni fisse non sono valori predefiniti e non sono elencate.
+   ammissione dei valori predefiniti).
+Le destinazioni fisse non sono valori predefiniti e non sono elencate, né lo sono le voci
+considerate pari a zero perché non fornite ([Calcolo sui dati
+disponibili](#calcolo-sui-dati-disponibili)): ciascuna è indicata in una convenzione del suo
+esercizio (decisione L1 del 2026-12-23).
 
 ## Convenzioni (esplicite, riportate in `explain.conventions`)
 
@@ -1007,13 +1042,15 @@ Le destinazioni fisse non sono valori predefiniti e non sono elencate.
 | Correnti e non correnti | importi esigibili oltre l'esercizio successivo di C.II e D, letti come dodici mesi; fondi e trattamento di fine rapporto non correnti, ratei e risconti correnti, salvo che sia fornita la loro parte oltre l'esercizio; non modificati dalle rettifiche | predefinito, ciascuno riportato |
 | Importo fornito pari a zero senza la parte oltre l'esercizio | entrambe le parti zero (una parte è zero o più e al massimo pari al suo importo); non è un valore predefinito, nulla in `meta.defaults_applied`; la verifica della parte resta `not_checked` | fisso, indicato per esercizio e per nodo (emendamento J) |
 | Debiti finanziari, debiti verso soci per finanziamenti o debiti commerciali non forniti all'interno di debiti D forniti pari a zero; crediti commerciali non forniti all'interno di crediti C.II forniti pari a zero | zero, i debiti finanziari e i finanziamenti con entrambe le parti zero (le parti di un aggregato sono zero o più e al massimo pari all'aggregato); non è un valore predefinito, nulla in `meta.defaults_applied`; i finanziamenti non richiedono un trattamento | fisso, indicato per esercizio e per parte (emendamento K) |
-| Voce A non fornita | zero, lo stesso importo per patrimonio netto e totale attivo | predefinito, elencato (D1) |
-| Parti "di cui" non fornite | assenti nel loro aggregato, anche quando l'aggregato non è fornito | predefinito, elencato (D2) |
+| Voce A non fornita | zero, lo stesso importo per patrimonio netto e totale attivo | fisso, indicato per esercizio (D1, L1) |
+| Parti "di cui" non fornite | assenti nel loro aggregato, anche quando l'aggregato non è fornito | fisso, indicato per esercizio e per parte (D2, L1) |
+| Prospetto non fornito | ogni output di quel prospetto `null`, elencato; nessuno restituito pari a zero | fisso (L2) |
+| C17-bis non fornita, entrambe le parti su cambi fornite | ricavata come utili − perdite, usata come se fornita in ogni livello e relazione | fisso, indicato (L3) |
 | Derivati | passivi classificati come finanziari: non correnti nella posizione finanziaria netta; attivi secondo B.III (non correnti) o C.III (correnti) | fisso, indicato (D3) |
 | A5, B14 | parte caratteristica; parti `investing` e non ricorrenti tramite rettifica | predefinito, elencato (Decision 7) |
 | C15 | investing result; income from operating investments quando B.III è fornita, diversa da zero e interamente `operating` per l'esercizio; attende la classificazione di B.III quando C15 e B.III sono fornite e diverse da zero e la classificazione manca | segue B.III (P2, A3, D2-IS) |
 | C16, D18, D19 | investing result | fisso |
-| C17, C17-bis | financing result | fisso |
+| C17, C17-bis | financing result; C17-bis fornita o ricavata dalle sue parti | fisso |
 | MOL | value added − costi per il personale, restituito come `ebitda_definition` | fisso (Decision 8) |
 | Svalutazioni e rivalutazioni | D18, D19 nell'investing result; B10 c e B10 d `operating` (sotto il MOL) oppure `investing` | `operating`, elencato (Decision 17, E3, P1) |
 | B10 a-c come importo unico | con B10 c `investing`: ammortamenti salvo che sia fornita la sua parte B10 c | fisso, indicato (Decision 8) |
@@ -1029,7 +1066,14 @@ Le destinazioni fisse non sono valori predefiniti e non sono elencate.
 ## Verifiche
 
 Ogni relazione è verificata in modo esatto quando entrambi i lati sono forniti, e `FM-E026`
-riporta i due importi, la differenza, i pointer e la correzione quando differiscono. Un lato è
+riporta i due importi, la differenza, i pointer e la correzione quando differiscono. Ogni
+relazione di ogni esercizio è verificata prima che la chiamata restituisca un errore, così una
+chiamata segnala ogni incongruenza tra totali e parti, ciascuna come voce di `error.errors`
+nell'ordine canonico (decisione L5 del 2026-12-23): due esercizi con un totale errato danno due
+voci. Un input non valido (`FM-E001`) in un qualsiasi esercizio è trovato dalla validazione
+dell'intera chiamata, prima che una relazione sia verificata, quindi interrompe gli `FM-E026` di
+ogni esercizio (ADR 0014 G5). Una rettifica
+superiore alla sua fonte interrompe solo il proprio esercizio. Un lato è
 costruito solo con voci fornite dall'utente: la voce A o una parte "di cui" considerate pari a
 zero non entrano mai in una verifica, e il messaggio e i `pointers` di una relazione verificata
 indicano solo voci fornite. Una parte esposta all'interno di C.II o di D conta come fornita: la
@@ -1071,7 +1115,9 @@ sono fornite, perché l'identità discende dalle relazioni precedenti. Quando di
 voci fornite non quadrano una volta contate le voci separate considerate pari a zero (la voce A,
 e le voci D ed E esposte all'interno di C.II o di D): il risultato è `FM-E026` (approvazione del
 maintainer del 2026-11-08), che indica solo quelle voci e la correzione: un importo fornito è
-diverso, oppure una di queste voci considerate pari a zero non è zero. Una parte "di cui" considerata
+diverso, oppure una di queste voci considerate pari a zero non è zero; quando il totale attivo o
+il totale passivo e patrimonio netto non sono forniti, la correzione indica anche questi, perché
+le loro relazioni individuano l'importo che differisce. Una parte "di cui" considerata
 assente sposta un importo all'interno di un solo lato e non è indicata. Con tutte le voci
 fornite, una differenza è un difetto (`FM-E012`). Questa relazione non indica pointer in
 `diagnostics.checks`: i suoi lati sono output calcolati, e il suo stato tiene conto delle voci considerate
@@ -1084,7 +1130,7 @@ riserve (A.VI), in modo che i totali quadrino esattamente.
 
 | Codice | Quando |
 | --- | --- |
-| `FM-E001` | Entrambe le forme in una voce; un esercizio senza data quando ce n'è più di uno (`missing`); due esercizi con la stessa data (`conflict`); esercizi consecutivi, in ordine di data, non distanti un esercizio; una voce di rettifica la cui `date` non corrisponde a nessun esercizio (`enum`), senza `date` quando gli esercizi sono datati (`missing`), con una `date` quando l'unico esercizio non ne ha (`conflict`), o che ripete `kind`, `label` e `date` di un'altra (`duplicate`); un importo negativo dove lo schema non lo prevede (compresi un importo di un leasing e ogni importo del blocco degli importi correnti e non correnti); un override di un altro aggregato; `beyond_one_year` su una parte `quasi_equity` di una ripartizione; un'etichetta, un motivo o un `related_non_operating_asset` vuoti; una rettifica su un esercizio riclassificato; una rettifica `non_recurring` di D18 o D19; una rettifica `investing` di un aggregato diverso da A5 o B14; un `interest_cost` su un fondo debt-like diverso dal TFR; una rettifica `intercompany_financing` senza `counterparty` o `maturity` (`missing`); un importo negativo di una rettifica `non_recurring` di un aggregato diverso da C17-bis; una vista di `net_financial_position_views` sconosciuta (`enum`) o ripetuta (`duplicate`); una voce di `esma_placements` senza la vista ESMA (`requires`), i ratei per interessi collocati in K, o debiti verso soci per finanziamenti o finanziamenti infragruppo collocati `excluded` (`enum`), o imposte rateizzate entro l'esercizio successivo collocate in K (`conflict`); un elemento `null` di una lista; un campo o un valore sconosciuti |
+| `FM-E001` | Entrambe le forme in una voce; un'etichetta `label` di esercizio vuota (`blank`) o che nomina un esercizio già nominato (`duplicate`: la stessa etichetta una volta tolti gli spazi attorno, o la data che nomina un altro esercizio); `treatment_overrides` per un esercizio senza nessuna delle due forme (`requires`); un esercizio senza data quando ce n'è più di uno (`missing`); due esercizi con la stessa data (`conflict`); esercizi consecutivi, in ordine di data, non distanti un esercizio; una voce di rettifica la cui `date` non corrisponde a nessun esercizio (`enum`), senza `date` quando gli esercizi sono datati (`missing`), con una `date` quando l'unico esercizio non ne ha (`conflict`), o che ripete `kind`, `label` e `date` di un'altra (`duplicate`); un importo negativo dove lo schema non lo prevede (compresi un importo di un leasing e ogni importo del blocco degli importi correnti e non correnti); un override di un altro aggregato; `beyond_one_year` su una parte `quasi_equity` di una ripartizione; un'etichetta, un motivo o un `related_non_operating_asset` vuoti; una rettifica su un esercizio riclassificato; una rettifica `non_recurring` di D18 o D19; una rettifica `investing` di un aggregato diverso da A5 o B14; un `interest_cost` su un fondo debt-like diverso dal TFR; una rettifica `intercompany_financing` senza `counterparty` o `maturity` (`missing`); un importo negativo di una rettifica `non_recurring` di un aggregato diverso da C17-bis; una vista di `net_financial_position_views` sconosciuta (`enum`) o ripetuta (`duplicate`); una voce di `esma_placements` senza la vista ESMA (`requires`), i ratei per interessi collocati in K, o debiti verso soci per finanziamenti o finanziamenti infragruppo collocati `excluded` (`enum`), o imposte rateizzate entro l'esercizio successivo collocate in K (`conflict`); un elemento `null` di una lista; un campo o un valore sconosciuti |
 | `FM-E008` | Overflow aritmetico (input molto al di fuori di un intervallo realistico) |
 | `FM-E009` | Una data inesistente o fuori dall'intervallo 1900-2199 |
 | `FM-E012` | Difetto: total funds invested diverso dalle fonti di un esercizio civilistico con tutte le voci fornite; una riconciliazione con A − B, o della vista ESMA, che non quadra; il risultato riclassificato diverso da quello civilistico per una causa diversa dai leasing; la variazione di total funds invested diversa da quella di total sources in una coppia; un importo di un esercizio usato da una variazione `null` senza la sua voce in `diagnostics.not_computed` |
@@ -1124,8 +1170,9 @@ riserve (A.VI), in modo che i totali quadrino esattamente.
 - **Differenze di cambio.** C17-bis è un importo netto. Una sua parte non ricorrente ha segno;
   per spostare una perdita una tantum dentro un utile netto, fornire `exchange_gains` ed
   `exchange_losses`. Quando l'esercizio non fornisce C17-bis ma ne fornisce entrambe le parti,
-  il C17-bis derivato da esse compare solo nell'explain: non entra nei livelli del conto
-  economico, che restano non calcolati come per un C17-bis mancante (R28, R35).
+  la C17-bis è ricavata da esse, con il suo passo e una convenzione, ed entra nel financing
+  result e nelle relazioni del totale C come una C17-bis fornita (decisione L3 del 2026-12-23;
+  R53).
 - **Leasing** sono rappresentati senza imposte differite (Decision 9): l'effetto fiscale della
   rappresentazione resta nella voce 20 come esposta.
 - **Variazioni tra esercizi: principi contabili e comparativi rideterminati.** Il motore non può
@@ -1178,7 +1225,9 @@ né rifiutata.
   fisso senza alcuna differenza, e una seconda verifica del 2026-12-20 ha ricalcolato senza
   differenze le regole cambiate dopo di essa (finanziamenti collocati in K per la parte oltre
   l'esercizio successivo, la collocazione dei finanziamenti infragruppo). Nessuna tabella ESMA
-  pubblicata è stata ancora ricostruita.
+  pubblicata è stata ricostruita: per la decisione L4 del 2026-12-23 la fonte indipendente della
+  vista ESMA è il riferimento scritto dalla sola SPEC-0005 nell'audit numerico di promozione del
+  2026-12-23, `scripts/audit/statements_reference.py`.
 - Emendamento I (variazioni tra esercizi, versione 4): golden case di tre esercizi forniti in
   ordine sparso, un esercizio senza data, due esercizi (l'impresa dell'AC27), il calcolo sui
   dati disponibili, una classificazione mancante, un esercizio senza forma, la forma
@@ -1226,6 +1275,20 @@ né rifiutata.
   di x la posizione finanziaria netta, i debiti finanziari lordi e l'operating working capital;
   le righe della vista ESMA quadrano, la sua riconciliazione termina in M, e la vista funzionale
   è la stessa con e senza la vista ESMA e l'input sui derivati di copertura.
+- Emendamento L (revisione e audit di promozione, issue #543): golden case di un esercizio senza
+  conto economico e di uno senza stato patrimoniale, della C17-bis ricavata dalle sue parti,
+  delle quote oltre l'esercizio dei fondi per rischi e oneri fornite senza il loro totale
+  (`non_current_liabilities` 860000, il valore del riferimento dell'audit di promozione), di due
+  esercizi ciascuno con un totale che differisce (due `FM-E026` in un solo rapporto), e di
+  un'etichetta di esercizio vuota o ripetuta e di un'eccezione per un esercizio senza forma,
+  ciascuno ricavato a mano nel proprio file; test Rust delle voci considerate pari a zero
+  indicate nelle convenzioni, di ogni incongruenza tra totali e parti segnalata in una sola
+  chiamata e di una rettifica la cui fonte manca; un golden case di due etichette che nominano lo
+  stesso esercizio una volta tolti gli spazi, ricavato a mano; e un test che confronta il motore
+  con il riferimento dell'audit di promozione (`scripts/audit/statements_reference.py`) sulle 600
+  chiamate con seme fisso di `scripts/audit/statements_requests.py`. Il motore e `scripts/reference_statements.py` sono stati
+  modificati dallo stesso autore, quindi la verifica indipendente è il riferimento dell'audit di
+  promozione.
 
 ## Fonti
 
