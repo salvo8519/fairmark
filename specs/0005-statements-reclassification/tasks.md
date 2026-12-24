@@ -436,5 +436,10 @@ audit's reference and the hand derivations of the golden files.
 - [ ] T96 Verification: every golden case and the audit's random comparison rerun after every fix
   round (AC57); the protected golden files whose expectations change listed for the maintainer;
   `uv run just check` green in pieces. Open until the maintainer approves the golden changes
-  named in the pull request and decides on the fixture of
-  `python/tests/test_statements_regression.py`, which amendment L changes by design
+  named in the pull request
+- [x] T97 Regression test: the closed list of the changes of amendment L, written back before
+  the comparison with the fixture, which is not rewritten; a test that a difference outside the
+  list fails (maintainer decision of 2026-12-24) [AC57]
+- [x] T98 The audit's reference in `scripts/audit/statements_reference.py`, with
+  `python/tests/test_statements_audit_reference.py` on two ESMA golden cases (decision L4,
+  2026-12-24) [AC58]

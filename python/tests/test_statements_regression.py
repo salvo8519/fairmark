@@ -25,6 +25,12 @@ Amendment I (R42 item 4) adds, for every input, `value.changes`, the relation an
 computed of each pair (below `/value/changes`), the steps of the changes and the conventions K1 to
 K7; they are removed before the digest, so that every other part of the result is compared with
 the base unchanged (AC32).
+
+Amendment L (issue #543, decisions of the maintainer of 2026-12-23 and 2026-12-24) changes
+results of existing inputs by design. The fixture is not rewritten: the closed list
+`AMENDMENT_L` names each change by its requirement and its pointer pattern, and `to_base`
+writes each back as the base recorded it. Any other difference still fails, and a test checks
+that the list excludes nothing else.
 """
 
 from __future__ import annotations
@@ -40,7 +46,7 @@ from typing import Any
 
 import pytest
 from golden_yaml import load_case
-from test_reference_statements import RNG, call, version_3
+from test_reference_statements import INPUT_SCHEMA, RNG, call, gs, version_3
 
 import fairmark as fm
 
@@ -68,6 +74,232 @@ ADDED_STEP = re.compile(
 )
 CHANGES = "/value/changes/"
 REPORT_FIELDS = ("code", "pointer", "pointers", "reason", "fix", "missing_any_of")
+
+
+# Amendment L: the closed list of the differences an existing input may show, each with the
+# requirement that makes it and the pattern of what it changes. `to_base` handles each and
+# nothing else.
+AMENDMENT_L = (
+    (
+        "R51",
+        "explain.conventions, meta.defaults_applied: an item taken as zero is stated per "
+        'year and no longer listed as a default with the value "0"',
+    ),
+    (
+        "R52",
+        "value and diagnostics.not_computed at /value/years/<j>/income_statement/"
+        "income_from_operating_investments and at the lists, totals and ESMA line B of a balance "
+        "sheet not given: null, listed with the pointer of the statement, where the base had zero",
+    ),
+    ("R54", "error.errors: every FM-E026 of the call, where the base had the first one only"),
+    (
+        "R55",
+        "/value/years/<j>/current_non_current/non_current_liabilities and its step: computed "
+        "from a part beyond one year given without its total",
+    ),
+    ("R60 item 1", 'explain.conventions: requirements of SPEC-0014 written "SPEC-0014 Rnn"'),
+    ("R60 item 2", "explain.conventions of R46 and R50: verb and possessive agree with the item"),
+    (
+        "R60 item 4",
+        "error fix of R12 (M1) naming the totals not given; pointers of "
+        "shareholder_loans_split_parts_beyond_one_year naming the parts to give",
+    ),
+)
+BALANCE_SHEET_ZERO = {
+    "balance_sheet/non_operating_assets": [],
+    "balance_sheet/non_operating_assets_total": "0",
+    "balance_sheet/sources/quasi_equity_items": [],
+    "balance_sheet/sources/quasi_equity_items_total": "0",
+    "balance_sheet/sources/debt_like_items": [],
+    "balance_sheet/sources/debt_like_items_total": "0",
+    "balance_sheet/sources/net_financial_position/esma_view/cash_equivalents": "0",
+}
+# R51: the conventions of the items taken as zero and the defaults the base listed for them.
+TAKEN_AS_ZERO = {
+    "subscribed capital unpaid (assets A) is not given: taken as zero (D1); give it to have "
+    "total assets checked": (
+        "subscribed_capital_unpaid",
+        "assets A, subscribed capital unpaid, not given: zero (SPEC-0005 D1); the same zero is "
+        "deducted from equity and from total assets",
+    ),
+    'the "of which" part subscribed capital unpaid is not given: none within receivables '
+    "(C.II) (D2)": (
+        "receivables/subscribed_capital_unpaid",
+        '"of which" part not given: none of item A is presented within receivables C.II '
+        "(SPEC-0005 D2)",
+    ),
+    'the "of which" part prepayments and accrued income is not given: none within '
+    "receivables (C.II) (D2)": (
+        "receivables/prepayments_and_accrued_income",
+        '"of which" part not given: none of assets D is presented within receivables C.II '
+        "(SPEC-0005 D2)",
+    ),
+    "assets D are presented within receivables (C.II): no separate line D, taken as zero (M2)": (
+        "prepayments_and_accrued_income/total",
+        "assets D presented within receivables C.II (art. 2435-bis), as given in "
+        "`receivables/prepayments_and_accrued_income`: no separate line D",
+    ),
+    'the "of which" part derivative liabilities is not given: none within provisions (B) (D2)': (
+        "provisions/of_which_derivative_liabilities",
+        '"of which" part not given: no derivative liabilities within provisions B (SPEC-0005 '
+        "D2, D3)",
+    ),
+    'the "of which" part accruals and deferred income is not given: none within payables (D) '
+    "(D2)": (
+        "payables/accruals_and_deferred_income",
+        '"of which" part not given: none of liabilities E is presented within payables D '
+        "(SPEC-0005 D2)",
+    ),
+    "liabilities E are presented within payables (D): no separate line E, taken as zero (M2)": (
+        "accruals_and_deferred_income/total",
+        "liabilities E presented within payables D (art. 2435-bis), as given in "
+        "`payables/accruals_and_deferred_income`: no separate line E",
+    ),
+}
+# R60 item 2: the plural forms of R46 and R50, and the singular forms the base had.
+GRAMMAR = (
+    (
+        " are given as zero without their part beyond one year: their parts within",
+        " is given as zero without its part beyond one year: its parts within",
+    ),
+    (
+        " are not given and payables (D) are given as zero: their amount and their parts",
+        " is not given and payables (D) are given as zero: its amount and its parts",
+    ),
+)
+MISSING_REASON = "an input it needs is not given; a missing input is never taken as zero"
+FIX_TOTALS = re.compile(
+    r"; give `[^`]+`(?: and `[^`]+`)?, whose relations of R7 locate the amount that differs$"
+)
+
+
+def pointer_key(pointer: str) -> list[tuple[int, int | str]]:
+    """RFC 6901 tokens, an array index compared as a number and before a name."""
+    return [(0, int(t)) if t.isdigit() else (1, t) for t in pointer.split("/")[1:]]
+
+
+def year_names(value: dict[str, Any]) -> dict[str, int]:
+    """The name of each year in the conventions, to its input position."""
+    names = {}
+    for y in value["years"]:
+        i = int(y["input_pointer"].rsplit("/", 1)[1])
+        names[y["label"] or y["date"] or f"entry {i}"] = i
+    return names
+
+
+def at(node: Any, path: str) -> tuple[Any, str]:
+    """The parent of `path` within `node` and the last key."""
+    *parents, last = path.split("/")
+    for k in parents:
+        node = node[k]
+    return node, last
+
+
+def to_base(got: dict[str, Any], sent: dict[str, Any]) -> list[dict[str, Any]]:
+    """The outcomes the base may have recorded for `got`: each change of `AMENDMENT_L` written
+    back, one candidate per `FM-E026` of a refusal (R54)."""
+    got = json.loads(json.dumps(got))
+    if "error" in got:
+        entries = got["errors"]
+        for e in entries:
+            if e["code"] == "FM-E026" and e["fix"]:
+                e["fix"] = FIX_TOTALS.sub("", e["fix"])  # R60 item 4
+        if len(entries) > 1 and all(e["code"] == "FM-E026" for e in entries):
+            return [{"error": e, "errors": [e]} for e in entries]  # R54
+        got["error"] = entries[0]
+        return [got]
+    value = got["value"]
+    names = year_names(value)
+    position = {int(y["input_pointer"].rsplit("/", 1)[1]): j for j, y in enumerate(value["years"])}
+    # R52: the outputs a statement not given left null, back to the zero of the base.
+    kept = []
+    for e in got["not_computed"]:
+        m = re.fullmatch(r"/value/years/(\d+)/(.+)", e["pointer"])
+        j, path = (int(m[1]), m[2]) if m else (-1, "")
+        given = value["years"][j]["input_pointer"] if m else ""
+        statement = f"{given}/statutory/{path.split('/')[0]}"
+        if (
+            m
+            and e["missing_any_of"] == [[statement]]
+            and (
+                path in BALANCE_SHEET_ZERO
+                or path == "income_statement/income_from_operating_investments"
+            )
+        ):
+            parent, last = at(value["years"][j], path)
+            parent[last] = BALANCE_SHEET_ZERO.get(path, "0")
+            continue
+        kept.append(e)
+    got["not_computed"] = kept
+    # R55: the non-current liabilities the base left null for a part given without its total.
+    for i, j in position.items():
+        bs = ((sent["years"][i].get("statutory") or {}).get("balance_sheet")) or {}
+        totals = sorted(
+            f"/years/{i}/statutory/balance_sheet/{k}/total"
+            for k in ("provisions", "employee_severance_indemnity", "accruals_and_deferred_income")
+            if isinstance(bs.get(k), dict) and "beyond_one_year" in bs[k] and "total" not in bs[k]
+        )
+        cnc = value["years"][j]["current_non_current"]
+        if totals and cnc["non_current_liabilities"] is not None:
+            cnc["non_current_liabilities"] = None
+            name = next(n for n, k in names.items() if k == i)
+            got["steps"] = [
+                s for s in got["steps"] if s["label"] != f"Non-current liabilities ({name})"
+            ]
+            got["not_computed"].append(
+                {
+                    "pointer": f"/value/years/{j}/current_non_current/non_current_liabilities",
+                    "reason_code": "missing_input",
+                    "reason": MISSING_REASON,
+                    "missing_any_of": [totals],
+                    "permitted": [],
+                }
+            )
+    got["not_computed"].sort(key=lambda e: pointer_key(e["pointer"]))
+    # R60 item 4: the parts of a split not given are not named by their relation.
+    for c in got["checks"]:
+        if c["id"] == "shareholder_loans_split_parts_beyond_one_year":
+            c["pointers"] = [p for p in c["pointers"] if _given(sent, p)]
+    # R51, R60 items 1 and 2: the conventions and the defaults of the base. The conventions of
+    # the defaults come first, one per default in its order (`Method::run_typed`).
+    lines = dict(
+        zip(
+            (d["pointer"] for d in got["defaults_applied"]),
+            got["conventions"][: len(got["defaults_applied"])],
+            strict=True,
+        )
+    )
+    defaults = list(got["defaults_applied"])
+    conventions = []
+    for c in got["conventions"][len(defaults) :]:
+        m = re.fullmatch(r"year (.+?): (.+)", c)
+        if m and m[2] in TAKEN_AS_ZERO and m[1] in names:
+            key, reason = TAKEN_AS_ZERO[m[2]]
+            pointer = f"/years/{names[m[1]]}/statutory/balance_sheet/{key}"
+            defaults.append({"pointer": pointer, "value": "0", "reason": reason})
+            lines[pointer] = f'default: `{pointer}` not given, set to "0": {reason}'
+            continue
+        c = c.replace("SPEC-0014 R", "R")
+        if c.endswith(("(R43)", "(R48)")):
+            for new, old in GRAMMAR:
+                c = c.replace(new, old)
+        conventions.append(c)
+    defaults.sort(key=lambda d: gs.input_order_key(INPUT_SCHEMA, d["pointer"]))
+    got["defaults_applied"] = defaults
+    got["conventions"] = [lines[d["pointer"]] for d in defaults] + conventions
+    return [got]
+
+
+def _given(sent: dict[str, Any], pointer: str) -> bool:
+    node: Any = sent
+    for k in pointer.split("/")[1:]:
+        if isinstance(node, list) and k.isdigit() and int(k) < len(node):
+            node = node[int(k)]
+        elif isinstance(node, dict) and k in node:
+            node = node[k]
+        else:
+            return False
+    return True
 
 
 def canonical(data: Any) -> str:
@@ -151,11 +383,16 @@ def test_every_golden_case_of_main_is_recorded(recorded: dict[str, Any]) -> None
         assert (GOLDEN / name).is_file(), f"{name}: a golden case of main is gone"
 
 
+def matches_the_base(sent: dict[str, Any], expected: str) -> bool:
+    """The outcome of `sent` is the base, once each change of `AMENDMENT_L` is written back."""
+    return any(digest(base) == expected for base in to_base(outcome(sent), sent))
+
+
 def test_no_golden_case_of_main_changes(recorded: dict[str, Any]) -> None:
     changed = [
         name
         for name, expected in recorded["golden"].items()
-        if digest(outcome(load_case(GOLDEN / name)["input"])) != expected
+        if not matches_the_base(load_case(GOLDEN / name)["input"], expected)
     ]
     assert changed == [], f"R34: results of existing golden inputs changed: {changed}"
 
@@ -168,7 +405,70 @@ def test_no_seeded_reference_call_changes(seed: int, recorded: dict[str, Any]) -
     assert digest(sent) == entry["input"], (
         "the seeded generator changed: the base no longer applies"
     )
-    assert digest(outcome(sent)) == entry["outcome"], f"R34: seed {seed} gives another result"
+    assert matches_the_base(sent, entry["outcome"]), f"R34: seed {seed} gives another result"
+
+
+def perturbed(got: dict[str, Any]) -> list[dict[str, Any]]:
+    """Copies of `got`, each with one difference that `AMENDMENT_L` does not list."""
+    out = []
+    if "error" in got:
+        for field in ("pointer", "reason"):
+            changed = json.loads(json.dumps(got))
+            for e in [changed["error"], *changed["errors"]]:
+                e[field] = "/other"
+            out.append(changed)
+        return out
+    changed = json.loads(json.dumps(got))
+    changed["value"]["years"][0]["balance_sheet"]["operating"]["invested_capital"] = "1"
+    out.append(changed)
+    changed = json.loads(json.dumps(got))
+    changed["conventions"].append("year 2024: a convention outside the list (D1)")
+    out.append(changed)
+    changed = json.loads(json.dumps(got))
+    changed["defaults_applied"] = changed["defaults_applied"][1:]
+    out.append(changed)
+    changed = json.loads(json.dumps(got))
+    changed["not_computed"].append(
+        {
+            "pointer": "/value/years/0/income_statement/revenue",
+            "reason_code": "missing_input",
+            "reason": MISSING_REASON,
+            "missing_any_of": [["/years/0/statutory/income_statement"]],
+            "permitted": [],
+        }
+    )
+    out.append(changed)
+    return out
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "abridged-aggregates.yaml",
+        "b10-c-derived-from-group-investing.yaml",
+        "not-checked-provisions-beyond-one-year.yaml",
+        "reconcile-depreciation-and-write-downs-total.yaml",
+    ],
+)
+def test_the_changes_of_amendment_l_exclude_nothing_else(
+    name: str, recorded: dict[str, Any]
+) -> None:
+    """Amendment L: each case shows one change of the list (R51, R52, R55, R54) and matches
+    the base once it is written back; a difference outside the list, added to it, still fails."""
+    sent = load_case(GOLDEN / name)["input"]
+    expected = recorded["golden"][name]
+    got = outcome(sent)
+    assert all(digest(b) != expected for b in [got]), f"{name}: no change of amendment L"
+    assert matches_the_base(sent, expected), name
+    for changed in perturbed(got):
+        assert all(digest(b) != expected for b in to_base(changed, sent)), name
+
+
+def test_every_change_of_amendment_l_names_its_requirement() -> None:
+    """Amendment L: the list is closed, one entry per requirement, each with its pattern."""
+    ids = [rule for rule, _ in AMENDMENT_L]
+    assert ids == ["R51", "R52", "R54", "R55", "R60 item 1", "R60 item 2", "R60 item 4"]
+    assert all(pattern for _, pattern in AMENDMENT_L)
 
 
 def test_the_counts_asserted_by_golden_files_of_main_hold_under_version_4(
@@ -199,6 +499,28 @@ def without_descriptions(node: Any) -> Any:
     return node
 
 
+def without_zero_defaults(node: Any) -> Any:
+    """`node` with every `"default": "0"` removed (R51)."""
+    if isinstance(node, dict):
+        return {
+            k: without_zero_defaults(v)
+            for k, v in node.items()
+            if not (k == "default" and v == "0")
+        }
+    if isinstance(node, list):
+        return [without_zero_defaults(v) for v in node]
+    return node
+
+
+def count_zero_defaults(node: Any) -> int:
+    if isinstance(node, dict):
+        own = 1 if node.get("default") == "0" else 0
+        return own + sum(count_zero_defaults(v) for v in node.values())
+    if isinstance(node, list):
+        return sum(count_zero_defaults(v) for v in node)
+    return 0
+
+
 def test_version_4_snapshots_are_those_of_r42() -> None:
     """R42 items 1, 2 and 5 as amended by R47 items 4 and 5, AC32, AC41: `v4.json` has the
     content of `v3.json` except descriptions (its identifier and version differ too),
@@ -219,14 +541,34 @@ def test_version_4_snapshots_are_those_of_r42() -> None:
 
     v3, v4 = read("v3.json"), read("v4.json")
     identity = ("$id", "x-fairmark-method-version")
-    assert without_descriptions({k: v for k, v in v3.items() if k not in identity}) == (
-        without_descriptions({k: v for k, v in v4.items() if k not in identity})
-    )
+    # R51 (amendment L): the seven items taken as zero lose their `"default": "0"`, the only
+    # keywords removed; `without_zero_defaults` would leave any other default in place.
+    assert count_zero_defaults(v3) == 7 and count_zero_defaults(v4) == 0
+    assert without_descriptions(
+        without_zero_defaults({k: v for k, v in v3.items() if k not in identity})
+    ) == (without_descriptions({k: v for k, v in v4.items() if k not in identity}))
     assert v4["x-fairmark-method-version"] == "4"
     old, new = read("v3.output.json"), read("v4.output.json")
-    assert snapshots.classify("output", old, new, output=True) == []
+    # R59 (amendment L): four closed lists become documented enumerations, in place while
+    # version 4 is unreleased; nothing else is retyped.
+    assert snapshots.classify("output", old, new, output=True) == [
+        "output.$defs.AppliedAdjustment.kind: 'type' changed",
+        "output.$defs.AppliedAdjustment.kind: '$ref' changed",
+        "output.$defs.AppliedAdjustment.line: 'type' changed",
+        "output.$defs.AppliedAdjustment.line: 'anyOf' changed",
+        "output.$defs.NotSeparable.esma_lines[]: 'type' changed",
+        "output.$defs.NotSeparable.esma_lines[]: '$ref' changed",
+        "output.$defs.NotSeparable.reported_in: 'type' changed",
+        "output.$defs.NotSeparable.reported_in: '$ref' changed",
+    ]
     assert new["properties"].keys() - old["properties"].keys() == {"changes"}
-    assert new["$defs"].keys() - old["$defs"].keys() == {"YearChange"}
+    assert new["$defs"].keys() - old["$defs"].keys() == {
+        "YearChange",
+        "AdjustmentKind",
+        "AdjustmentLine",
+        "EsmaLineLetter",
+        "EsmaSumField",
+    }
     history = snapshots.schema_history()["methods"]["statements.reorganise"]
     assert history["current"] == "4"
     assert history["versions"]["4"]["introduced_in"] == "unreleased"

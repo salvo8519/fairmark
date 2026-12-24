@@ -1,6 +1,6 @@
 ---
 source: methods/statements-reorganise.md
-source_hash: daf1eafbfbc2
+source_hash: 1dbef3966d91
 ---
 # Bilancio riclassificato (`statements.reorganise`)
 
@@ -1221,7 +1221,7 @@ né rifiutata.
   l'esercizio successivo, la collocazione dei finanziamenti infragruppo). Nessuna tabella ESMA
   pubblicata è stata ricostruita: per la decisione L4 del 2026-12-23 la fonte indipendente della
   vista ESMA è il riferimento scritto dalla sola SPEC-0005 nell'audit numerico di promozione del
-  2026-12-23.
+  2026-12-23, `scripts/audit/statements_reference.py`.
 - Emendamento I (variazioni tra esercizi, versione 4): golden case di tre esercizi forniti in
   ordine sparso, un esercizio senza data, due esercizi (l'impresa dell'AC27), il calcolo sui
   dati disponibili, una classificazione mancante, un esercizio senza forma, la forma

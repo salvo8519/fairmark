@@ -1152,7 +1152,8 @@ A change between years whose difference exceeds the decimal range is not compute
   changed after it (loans placed in K by their part beyond one year, the placement of
   intercompany financing) with no difference. No published ESMA table has been re-derived:
   by decision L4 of 2026-12-23 the independent source of the ESMA view is the reference
-  written from SPEC-0005 alone by the promotion numerical audit of 2026-12-23.
+  written from SPEC-0005 alone by the promotion numerical audit of 2026-12-23,
+  `scripts/audit/statements_reference.py`.
 - Amendment I (changes between years, version 4): golden cases of three years given out of
   order, one year without a date, two years (the AC27 company), best effort, a missing
   treatment, a year without a form, the reclassified form against the statutory form,

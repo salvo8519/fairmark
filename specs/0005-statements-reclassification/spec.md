@@ -1345,7 +1345,8 @@ Decisions of the maintainer of 2026-12-23:
   `provisions.of_which_derivative_liabilities` and `payables.accruals_and_deferred_income`; the
   schema publishes the keyword on two more, `prepayments_and_accrued_income.total` and
   `accruals_and_deferred_income.total` (the separate lines D and E, zero when presented within
-  C.II or D, M2), which are the same rule (`TAKEN_AS_ZERO` in the engine) and follow it.
+  C.II or D, M2), which are the same rule (`TAKEN_AS_ZERO` in the engine) and follow it
+  (confirmed by the maintainer on 2026-12-24: seven fields).
 - **L2** (D2) — A year without an income statement or without a balance sheet gives null, with
   its reason in `diagnostics.not_computed`, for every output of the statement it lacks,
   including `income_from_operating_investments`, the debt-like items, the quasi-equity items and
@@ -1395,7 +1396,8 @@ Decisions of the maintainer of 2026-12-23:
   pointers unchanged. The changes of R37 that read these outputs follow R38 unchanged (null,
   listed with the entries of the year). A year that gives an income statement without a balance
   sheet keeps the rule of D2-IS for `income_from_operating_investments` (zero when B.III is not
-  operating, not given, zero or absent with its balance sheet). Numerical change in place:
+  operating, not given, zero or absent with its balance sheet), confirmed by the maintainer on
+  2026-12-24: it stays computed from the income statement. Numerical change in place:
   outputs that were zero become null and listed.
 - **R53** — C17-bis derived from its parts (L3). WHEN C17-bis is not given and both
   `exchange_gains` and `exchange_losses` are given, THE ENGINE SHALL derive C17-bis = exchange
@@ -1474,8 +1476,8 @@ Decisions of the maintainer of 2026-12-23:
 - **R62** — Numbering of the payables to group companies (nit N11). The numbering D.9 to
   D.11-bis of art. 2424 is stated "to verify" until it is checked against the official text
   (Normattiva or Gazzetta Ufficiale); the reservation is removed, with the source, only when
-  verified. On 2026-12-23 neither site could be read from the implementation environment, so
-  the reservation stays.
+  verified. On 2026-12-23 and again on 2026-12-24 neither site could be read from the
+  implementation environment, so the reservation stays.
 
 ### Computability, defaults and checks (amendment L)
 Rows that amendment L changes. Pointers of outputs below `/value/years/<j>`; inputs below
@@ -2086,7 +2088,17 @@ derivations, not that script.
   round; a difference from the audit reference is only one that L1 to L5 or R55 decide, each
   listed in the pull request; the golden files on `origin/main` whose expectations these
   decisions change are listed for the maintainer, with file, line, old and new value, and are
-  not edited by the implementation.
+  not edited by the implementation. `python/tests/test_statements_regression.py` keeps its
+  fixture (decision of the maintainer of 2026-12-24): a closed list of the changes of this
+  amendment, by requirement and pointer pattern (R51, R52, R54, R55, R60 items 1, 2 and 4), is
+  written back before the comparison, any other difference still fails, and a test checks that
+  a difference outside the list fails.
+- **AC58** (L4) — The reference of the numerical audit of 2026-12-23 is in the repository,
+  `scripts/audit/statements_reference.py`, unchanged in behaviour (the same values as the
+  audit's copy on every golden input and on 600 seeded requests), and
+  `python/tests/test_statements_audit_reference.py` checks that it gives the values of the ESMA
+  lines of two ESMA golden cases. The `source` of the ESMA golden files on `origin/main` is
+  updated by the maintainer.
 
 ## Interfaces
 - **Method id:** `statements.reorganise`, preview, listed under `"0005"` in
@@ -2456,8 +2468,9 @@ keep their proposal.
 9. **Published example for the ESMA view (H3, Constitution VI). Decided by the maintainer on
    2026-12-23 (L4); closed.** No published ESMA table with its statutory (OIC) accounts was
    verified for this use. The independent source of the ESMA view is the reference written from
-   this spec alone by the promotion numerical audit of 2026-12-23, recorded in the `source` of
-   the ESMA golden cases added after the decision; the ESMA golden files already on `main` keep
+   this spec alone by the promotion numerical audit of 2026-12-23, kept in the repository as
+   `scripts/audit/statements_reference.py` and recorded in the `source` of the ESMA golden
+   cases; the ESMA golden files already on `main` keep
    their source and are listed for the maintainer (issue #543). AC20 to AC22 rest on that
    reference, the repository reference script and the figures re-derived by hand in this
    spec.
