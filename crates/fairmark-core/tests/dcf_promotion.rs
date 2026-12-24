@@ -993,3 +993,241 @@ fn versions_of_the_promotion() {
     assert_eq!(method("dcf.fcfe").unwrap().version, "4");
     assert_eq!(method("dcf.free_cash_flows").unwrap().version, "4");
 }
+
+// ---------------------------------------------------------------- mutants of the advisory run
+//
+// Run 51466951512 of pull request #541: one test per missed mutant, each on its boundary.
+// Every expected value is derived by hand in the comment beside it, from the rule of the spec.
+
+/// The entry of `code` at `pointer` of an error report.
+fn entry<'a>(report: &'a Value, code: &str, pointer: &str) -> &'a Value {
+    report["errors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["code"] == code && e["pointer"] == pointer)
+        .unwrap_or_else(|| panic!("no {code} at {pointer}: {report}"))
+}
+
+/// R25, R27: an amount of exactly zero is "zero or more" for an asset and for a claim; the
+/// equity value is the enterprise value, 110 / 1.1 = 100, less nothing.
+#[test]
+fn bridge_lines_of_exactly_zero_are_accepted() {
+    let claim = json!([{"label": "Nil claim", "value": "0", "measurement_basis": "book_value"}]);
+    let out = ok(
+        "dcf.fcff",
+        &json!({"stages": [{"flows": ["110"]}], "wacc": "0.1",
+                "net_financial_position": {"gross_debt": "0", "cash": "0", "other_items": []},
+                "non_operating_assets": [{"label": "Nil asset", "value": "0"}],
+                "debt_like_items": claim, "non_controlling_interests": claim}),
+    );
+    assert_eq!(out["value"]["equity_value"], "100");
+}
+
+/// R47: the canonical input that `meta.input_hash` covers writes a bridge list given with items
+/// and leaves out a list absent or empty, so an absent list and `[]` hash as in version 5.
+#[test]
+fn canonical_input_leaves_out_only_the_empty_bridge_lists() {
+    use fairmark_core::dcf::DcfFcffInput;
+    use fairmark_core::Method;
+    let canonical = |input: Value| {
+        let mut typed: DcfFcffInput = serde_json::from_value(input).unwrap();
+        fairmark_core::dcf::Fcff::run_typed(&mut typed).unwrap();
+        serde_json::to_value(&typed).unwrap()
+    };
+    let minimal = json!({"stages": [{"flows": ["110"]}], "wacc": "0.1"});
+    for input in [minimal.clone(), {
+        let mut empty = minimal.clone();
+        empty["non_operating_assets"] = json!([]);
+        empty
+    }] {
+        let c = canonical(input);
+        for list in [
+            "non_operating_assets",
+            "debt_like_items",
+            "non_controlling_interests",
+        ] {
+            assert!(c.get(list).is_none(), "{list}: {c}");
+        }
+    }
+    let mut given = minimal;
+    given["non_operating_assets"] = json!([{"label": "Land", "value": "5"}]);
+    assert_eq!(
+        canonical(given)["non_operating_assets"],
+        json!([{"label": "Land", "value": "5"}])
+    );
+}
+
+/// SPEC-0015 D27: a value beyond the decimal range in the equity bridge names the claims given
+/// and never the net financial position, which `dcf.fcff` does not have here. Hand
+/// computation: 110 / 1.1 = 100; 100 − 0 − M fits, 100 − M − M is below −M (M the largest
+/// decimal, 79228162514264337593543950335).
+#[test]
+fn bridge_beyond_the_range_names_only_the_lines_given() {
+    let max = "79228162514264337593543950335";
+    let claim = json!([{"label": "Large claim", "value": max, "measurement_basis": "book_value"}]);
+    let report = refused(
+        "dcf.fcff",
+        &json!({"stages": [{"flows": ["110"]}], "wacc": "0.1",
+                "debt_like_items": claim, "non_controlling_interests": claim}),
+    );
+    assert_eq!(report["code"], "FM-E008", "{report}");
+    let named = report.to_string();
+    assert!(named.contains("/debt_like_items"), "{report}");
+    assert!(named.contains("/non_controlling_interests"), "{report}");
+    assert!(!named.contains("/net_financial_position"), "{report}");
+}
+
+/// R26: an equity value of exactly zero is not negative: no `FM-W011`. Hand computation:
+/// 110 / 1.1 = 100 of enterprise value, less a net financial position of 100 − 0 = 100.
+#[test]
+fn equity_value_of_exactly_zero_raises_no_warning() {
+    let out = ok(
+        "dcf.fcff",
+        &json!({"stages": [{"flows": ["110"]}], "wacc": "0.1",
+                "net_financial_position": {"gross_debt": "100", "cash": "0", "other_items": []}}),
+    );
+    assert_eq!(out["value"]["equity_value"], "0");
+    assert_eq!(count_code(&out, "FM-W011"), 0, "{:?}", warnings(&out));
+}
+
+/// R43: a base flow given with a `given` first stage names the projection only when the
+/// analyst gave it; a projection left to its default is read, never named.
+#[test]
+fn misplaced_base_flow_names_the_projection_only_when_given() {
+    let input = |stage: Value| json!({"stages": [stage], "base_flow": "5", "wacc": "0.1"});
+    let defaulted = refused("dcf.fcff", &input(json!({"flows": ["10", "20"]})));
+    let e = entry(&defaulted, "FM-E025", "/base_flow");
+    assert!(!e.to_string().contains("/stages/0/projection\""), "{e}");
+    assert!(
+        !e["pointers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p == "/stages/0/projection"),
+        "{e}"
+    );
+    let explicit = refused(
+        "dcf.fcff",
+        &input(json!({"projection": "given", "flows": ["10", "20"]})),
+    );
+    let e = entry(&explicit, "FM-E025", "/base_flow");
+    assert_eq!(
+        e["pointers"],
+        json!(["/base_flow", "/stages/0/projection"]),
+        "{e}"
+    );
+}
+
+/// R10: growth applied to a flow of exactly zero is not growth on a negative flow: no
+/// `FM-W003`. Hand computation: 0 × 1.05 = 0 in period 2.
+#[test]
+fn growth_on_a_zero_flow_raises_no_warning() {
+    let out = ok(
+        "dcf.fcff",
+        &json!({"stages": [{"flows": ["0"]},
+                           {"periods": 1, "projection": "constant_growth", "growth": "0.05"}],
+                "wacc": "0.1"}),
+    );
+    assert_eq!(count_code(&out, "FM-W003"), 0, "{:?}", warnings(&out));
+    assert_eq!(out["value"]["periods"][1]["flow"], "0");
+}
+
+/// Decision 30: the report of a DCF without a discount rate names its method.
+#[test]
+fn no_discount_rate_names_the_method() {
+    for (id, field) in [("dcf.fcff", "/wacc"), ("dcf.fcfe", "/cost_of_equity")] {
+        let report = refused(id, &json!({"stages": [{"flows": ["100", "110"]}]}));
+        let message = report["message"].as_str().unwrap();
+        assert!(
+            message.starts_with(&format!("below the minimum input of `{id}`:")),
+            "{message}"
+        );
+        assert!(message.contains(field), "{message}");
+    }
+}
+
+/// Decision 29 on its boundaries, with a given terminal value at N = 1 and a WACC of 10%:
+/// flows 110 and a value of 0 give a weight of 0 / 100 = 0; flows 0 and a value of 110 give
+/// 100 / 100 = 1; neither raises `FM-W007`, nor does a given value of exactly 0 raise
+/// `FM-W006`. Flows −220 and a value of 110 give 100 / (−200 + 100) = −1: one `FM-W007`.
+#[test]
+fn terminal_value_weight_boundaries() {
+    let dcf = |flow: &str, value: &str| {
+        ok(
+            "dcf.fcff",
+            &json!({"stages": [{"flows": [flow]}], "wacc": "0.1",
+                    "terminal": {"given": {"value": value}}}),
+        )
+    };
+    let zero = dcf("110", "0");
+    assert_eq!(zero["value"]["terminal_value_weight"], "0");
+    assert_eq!(count_code(&zero, "FM-W007"), 0, "{:?}", warnings(&zero));
+    assert_eq!(count_code(&zero, "FM-W006"), 0, "{:?}", warnings(&zero));
+    let one = dcf("0", "110");
+    assert_eq!(one["value"]["terminal_value_weight"], "1");
+    assert_eq!(count_code(&one, "FM-W007"), 0, "{:?}", warnings(&one));
+    let negative = dcf("-220", "110");
+    assert_eq!(negative["value"]["terminal_value_weight"], "-1");
+    assert_eq!(
+        count_code(&negative, "FM-W007"),
+        1,
+        "{:?}",
+        warnings(&negative)
+    );
+}
+
+/// R2: one adjustment is its own step; only two or more get a sum step.
+#[test]
+fn adjustments_are_summed_only_when_more_than_one() {
+    let period = |adjustments: Value| {
+        let mut l = lines_without_adjustments("100");
+        l["other_adjustments"] = adjustments;
+        ok(
+            "dcf.free_cash_flows",
+            &json!({"notional_tax_rate": "0.25", "negative_ebit": "zero", "periods": [l]}),
+        )
+    };
+    let one = period(json!([{"label": "Disposal", "value": "7"}]));
+    assert!(step(&one, "Adjustment, period 1: Disposal").is_some());
+    assert!(step(&one, "Adjustments, period 1").is_none());
+    let two = period(json!([{"label": "Disposal", "value": "7"},
+                            {"label": "Provision", "value": "-2"}]));
+    // 7 + (−2) = 5 (hand computation).
+    assert_eq!(step(&two, "Adjustments, period 1").unwrap()["value"], "5");
+}
+
+/// Decision 22 on its boundary: an EBIT of exactly zero is not negative, so the shield is the
+/// limited one, 0.25 × min(10, max(0, 0)) = 0, not the shield of a negative EBIT.
+#[test]
+fn shield_on_an_ebit_of_exactly_zero_is_the_limited_one() {
+    let mut l = lines_without_adjustments("0");
+    l["interest_expense"] = json!("10");
+    l["net_borrowing"] = json!("0");
+    let out = ok(
+        "dcf.free_cash_flows",
+        &json!({"notional_tax_rate": "0.25", "negative_ebit": "zero", "periods": [l]}),
+    );
+    let s = step(&out, "Interest tax shield, period 1").unwrap();
+    assert_eq!(s["value"], "0");
+    let formula = s["formula"].as_str().unwrap();
+    assert!(
+        formula.starts_with("0.25 × min(10, max(0, 0))"),
+        "{formula}"
+    );
+    assert!(!formula.contains("negative"), "{formula}");
+}
+
+/// R42, Decision 16: with mid-period timing the terminal rate is used for the half-period
+/// shift only when the terminal value is discounted at N − 0.5; discounted at the horizon N, a
+/// given value takes none, so `wacc_per_period` without `terminal_wacc` is valued.
+#[test]
+fn mid_period_timing_at_the_horizon_takes_no_terminal_rate() {
+    let out = ok(
+        "dcf.fcff",
+        &json!({"stages": [{"flows": ["110"]}], "wacc_per_period": ["0.1"],
+                "timing": "mid_period", "terminal_discount_time": "horizon",
+                "terminal": {"given": {"value": "110"}}}),
+    );
+    assert_eq!(out["value"]["terminal"]["rate"], Value::Null);
+}
