@@ -1,4 +1,4 @@
-<!-- i18n source: README.md source_hash: 2cf123fdb1f9 -->
+<!-- i18n source: README.md source_hash: 188e2b1deb50 -->
 <div align="center">
 
 <a href="https://salvo8519.github.io/fairmark/it/">
@@ -114,8 +114,9 @@ Equity value                         1421.4876... − 200 − 0 − 0    1221.48
 ```
 (estratto)
 
-`dcf.fcff` è un metodo in anteprima: funziona ed è testato, e alcune sue evidenze sono ancora
-da registrare ([stato dei metodi](https://salvo8519.github.io/fairmark/project/releases/#method-status), in inglese).
+`dcf.fcff` è un metodo disponibile: le sue evidenze sono registrate (specifica approvata, casi
+di riferimento con fonti indipendenti, verifica numerica e revisione del codice); vedi lo
+[stato dei metodi](https://salvo8519.github.io/fairmark/project/releases/#method-status) (in inglese).
 
 > **Suggerimento.** Passa importi e tassi come stringhe o `Decimal` per mantenerli esatti. I
 > float sono accettati e convertiti tramite la rappresentazione più breve (`0.1` → `"0.1"`),

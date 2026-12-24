@@ -17,7 +17,7 @@ factor beyond the decimal range is `null` instead of an error, and a value beyon
 names the inputs to change. Version 2 changes the contract, not the numbers: `null` is read as not given,
 decimal strings follow the number grammar published in the input schema, the input schema
 publishes the defaults and it marks the amount fields with `x-fairmark-unit`. See the
-[migration from 0.1.0-alpha.1](../reference/migration.md). Status: preview.
+[migration from 0.1.0-alpha.1](../reference/migration.md).
 Since SPEC-0001 Decision 24 (issue #197), only the flows
 and the cost of equity are required: an additive change, every earlier input gives the same
 result.

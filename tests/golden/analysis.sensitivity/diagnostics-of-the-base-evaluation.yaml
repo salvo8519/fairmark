@@ -1,12 +1,12 @@
 method: analysis.sensitivity
 description: 'SPEC-0012 R14, decision 9 (T16): a one-way table of a dcf.fcff without a net financial
-  position reports the preview warning of the evaluated method (FM-W016 at /method) and the warning
-  of the base evaluation once (FM-W012 at /base_input/net_financial_position), whatever the number of
-  cells; the inner result is not returned, so nothing else is listed'
-source: 'Written by hand from the rules, not from the engine output. ADR 0012 (dcf.fcff is preview: an
-  analysis evaluating it warns), decision 2 of 2026-11-09 on SPEC-0001 (no net financial position:
+  position reports the warning of the base evaluation once (FM-W012 at
+  /base_input/net_financial_position), whatever the number of cells; the inner result is not
+  returned, so nothing else is listed'
+source: 'Written by hand from the rules, not from the engine output. ADR 0012 (dcf.fcff is
+  available since #548, so the analysis adds no FM-W016), decision 2 of 2026-11-09 on SPEC-0001 (no net financial position:
   zero is subtracted, with a warning), the warning catalogue of SPEC-0012 (codes, pointer roots) and
-  R9, R14 (the analysis writes FM-W016 first, then the warnings of the base evaluation, input
+  R9, R14 (the analysis writes the warnings of the base evaluation, input
   pointers under /base_input). Base value of operations: 100 / 1.09 + 110 / 1.09^2 + (110 × 1.02 /
   (0.09 − 0.02)) / 1.09^2 = 91.743119266 + 92.584799259 + 1349.092789207 = 1533.420707732 (to 9
   places), asserted as the base of the table; terms corrected and recomputed in Python decimal (50
@@ -39,7 +39,6 @@ tolerance: '0'
 expect_counts:
   checks: '0'
   not_computed: '0'
-  warnings: '2'
+  warnings: '1'
 expect_warnings:
   FM-W012 /base_input/net_financial_position: {}
-  FM-W016 /method: {}
