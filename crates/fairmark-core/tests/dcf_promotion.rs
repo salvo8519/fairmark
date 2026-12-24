@@ -602,10 +602,7 @@ fn absent_bridge_lists_are_reported_defaults() {
         ];
         if list.contains(&d["pointer"].as_str().unwrap()) {
             assert_eq!(d["value"], json!([]), "{d}");
-            assert_eq!(
-                d["reason"], "not given: no item of this kind enters the bridge",
-                "{d}"
-            );
+            assert_eq!(d["reason"], "no item of this kind enters the bridge", "{d}");
         }
     }
     let mut empty = minimal.clone();
@@ -666,7 +663,7 @@ fn absent_other_adjustments_are_reported_defaults() {
         assert_eq!(d["value"], json!([]), "{d}");
         assert_eq!(
             d["reason"],
-            "not given: no adjustment, the sum of the adjustments is 0"
+            "no adjustment, the sum of the adjustments is 0"
         );
     }
     assert!(warnings(&out).is_empty(), "{:?}", warnings(&out));
@@ -1230,4 +1227,45 @@ fn mid_period_timing_at_the_horizon_takes_no_terminal_rate() {
                 "terminal": {"given": {"value": "110"}}}),
     );
     assert_eq!(out["value"]["terminal"]["rate"], Value::Null);
+}
+
+/// R42 (final review of #539): a terminal rate given alone. Not used by the terminal value, it
+/// is refused with the fix "remove"; used, the fix offers the two forms that are accepted.
+/// Following each fix (and the set of `FM-E027` that names the rate) gives an accepted input.
+#[test]
+fn terminal_rate_given_alone_has_a_fix_that_is_accepted() {
+    let flows = json!([{"flows": ["100", "110"]}]);
+    let unused = refused(
+        "dcf.fcff",
+        &json!({"stages": flows, "terminal_wacc": "0.1"}),
+    );
+    let e = entry(&unused, "FM-E001", "/terminal_wacc");
+    assert_eq!(e["fix"], "remove `/terminal_wacc`", "{e}");
+    assert!(
+        e["message"].as_str().unwrap().contains("is not used"),
+        "{e}"
+    );
+    assert!(has_entry(&unused, "FM-E027", None), "{unused}");
+    ok("dcf.fcff", &json!({"stages": flows, "wacc": "0.1"}));
+
+    let gordon = json!({"tv.gordon": {"growth": "0.02", "first_flow": "last_flow_grown"}});
+    let used = refused(
+        "dcf.fcff",
+        &json!({"stages": flows, "terminal": gordon, "terminal_wacc": "0.1"}),
+    );
+    let e = entry(&used, "FM-E001", "/terminal_wacc");
+    assert_eq!(
+        e["fix"],
+        "give `/wacc_per_period` too, or replace `/terminal_wacc` with one value in `/wacc`",
+        "{e}"
+    );
+    ok(
+        "dcf.fcff",
+        &json!({"stages": flows, "terminal": gordon, "terminal_wacc": "0.1",
+                "wacc_per_period": ["0.1", "0.1"]}),
+    );
+    ok(
+        "dcf.fcff",
+        &json!({"stages": flows, "terminal": gordon, "wacc": "0.1"}),
+    );
 }

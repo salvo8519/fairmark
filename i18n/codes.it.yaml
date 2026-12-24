@@ -305,14 +305,15 @@ FM-W007:
     il peso non è significativo come quota del valore; dentro un'analisi diversa dal goal seek il pointer
     è `null`, perché il risultato che indica non è restituito
   fix: 'Nulla da correggere: considera il peso del valore terminale non significativo; il valore terminale
-    e il valore sono riportati come calcolati. Un peso fuori dall''intervallo da 0 a 1 nasce da un valore
-    attuale negativo dei flussi espliciti: controllane i segni'
-  source: f491b1fe760d
+    e il valore sono riportati come calcolati. Con un valore terminale pari a zero o positivo, un peso
+    fuori dall''intervallo da 0 a 1 nasce da un valore attuale negativo dei flussi espliciti: controllane
+    i segni'
+  source: 4e316fa33679
 FM-W008:
-  meaning: La crescita dell'ultimo periodo esplicito è diversa dalla crescita perpetua
+  meaning: La crescita di un'ultima fase generata è diversa dalla crescita perpetua
   fix: Allinea la crescita dell'ultimo periodo esplicito alla crescita perpetua, oppure estendi l'orizzonte
     esplicito finché la crescita è stabile
-  source: a4d42f8a6d12
+  source: 53b65119d8b4
 FM-W009:
   meaning: Un prezzo a una data (multiplo di uscita, liquidazione, valore residuo, valore fornito) è attualizzato
     a N − 0,5

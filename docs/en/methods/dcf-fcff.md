@@ -141,6 +141,7 @@ with a WACC that reflects it in those years, or state why the full shield is ass
 does not adjust the rate. `dcf.fcff` refuses the interest expense, so it cannot see those years
 and raises no warning: [`dcf.free_cash_flows`](dcf-free-cash-flows.md) with the financing lines
 reports each of them with warning `FM-W020`.
+
 **Limits of the shield.** The interest tax shield does not model the Italian limit of article 96
 TUIR (net interest expense deductible up to 30 percent of the gross operating result, ROL, with
 carry-forwards) nor tax loss carry-forwards: supply interest expense, taxes and rates consistent
@@ -185,8 +186,9 @@ under mid-period timing at N − 0.5 with the half-period shift at the terminal 
 technique that computes with it, or by that shift: `tv.liquidation` and `tv.exit_multiple`
 without `next_flow` take no rate, like a given value. When no terminal rate is used,
 `terminal_wacc` and `terminal_inflation` are refused, and `terminal.rate` and the terminal
-rates of `terms` are `null`, each listed in `diagnostics.not_computed` with its reason; so are
-the other fields of `terminal` that do not apply (the version and the output of a given value;
+rates of `terms` (`terminal_rate_given`, `terminal_rate_used`, `terminal_inflation`) are `null`.
+`terminal.rate` is listed in `diagnostics.not_computed` with its reason, and so are the other
+fields of `terminal` that do not apply (the version and the output of a given value;
 with `none`, also the discounting time and factor). With no terminal value, `terminal_discount_time` is
 refused too, since nothing is discounted. A given terminal value discounted at N − 0.5 carries
 the same warning as an exit multiple: it is the analyst's terminal value at the horizon N,

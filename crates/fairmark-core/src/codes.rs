@@ -642,8 +642,9 @@ pub const CATALOGUE: &[CodeEntry] = &[
     },
     CodeEntry {
         fix: "Nothing to correct: read the terminal value weight as not meaningful; the terminal \
-            value and the value are reported as computed. A weight outside 0 to 1 comes from a \
-            negative present value of the explicit flows: check their signs",
+            value and the value are reported as computed. With a terminal value of zero or more, a \
+            weight outside 0 to 1 comes from a negative present value of the explicit flows: \
+            check their signs",
         methods: methods!(analyses, "dcf.fcfe", "dcf.fcff"),
         unobserved: &[("analysis.*", INHERITED)],
         ..warning(WarningCode::TerminalValueWeightNotMeaningful)
@@ -1169,6 +1170,12 @@ mod tests {
         assert_eq!(found.reasons, [Reason::Enum]);
         assert_eq!(found.methods, Methods::Listed(&[]));
         assert_eq!(entry("FM-W018").unwrap().added_in, "0.1.0-alpha.2");
+    }
+
+    /// SPEC-0001 R38 (final audit of #539): `FM-W021` ships with milestone M2, in 0.1.0.
+    #[test]
+    fn the_code_of_decision_28_is_added_in_0_1_0() {
+        assert_eq!(entry("FM-W021").unwrap().added_in, "0.1.0");
     }
 
     /// SPEC-0016 (code review of #496, S5): `FM-W019` ships with milestone M1, in 0.1.0; 47

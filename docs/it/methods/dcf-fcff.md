@@ -1,6 +1,6 @@
 ---
 source: methods/dcf-fcff.md
-source_hash: 61b7bd10436f
+source_hash: b992a6acb00b
 ---
 # DCF, flussi di cassa operativi (`dcf.fcff`)
 
@@ -151,6 +151,7 @@ trattamento `zero` l'aliquota effettiva sugli oneri finanziari è più bassa, qu
 scudo pieno; Fairmark non rettifica il tasso. `dcf.fcff` rifiuta gli oneri finanziari, quindi
 non vede quegli anni e non emette avvertenze: [`dcf.free_cash_flows`](dcf-free-cash-flows.md)
 con le voci finanziarie segnala ciascuno di essi con l'avvertenza `FM-W020`.
+
 **Limiti dello scudo.** Lo scudo fiscale sugli oneri finanziari non modella il limite italiano
 dell'articolo 96 TUIR (interessi passivi netti deducibili fino al 30 per cento del risultato
 operativo lordo, ROL, con i riporti) né il riporto delle perdite fiscali: fornisci oneri
@@ -196,9 +197,9 @@ tasso terminale quando `terminal_discount_time` è `mid_period`. Il tasso termin
 soltanto a una tecnica che calcola con esso, o a quello spostamento: `tv.liquidation` e
 `tv.exit_multiple` senza `next_flow` non prendono alcun tasso, come un valore fornito. Quando
 non è usato alcun tasso terminale, `terminal_wacc` e `terminal_inflation` sono rifiutati, e
-`terminal.rate` e i tassi terminali di `terms` sono `null`, ciascuno elencato in
-`diagnostics.not_computed` con la sua ragione; lo sono anche gli altri campi di `terminal` che
-non si applicano (la versione e l'output di un valore fornito; con `none`, anche il momento e il
+`terminal.rate` e i tassi terminali di `terms` (`terminal_rate_given`, `terminal_rate_used`,
+`terminal_inflation`) sono `null`. `terminal.rate` è elencato in `diagnostics.not_computed` con
+la sua ragione, e lo sono anche gli altri campi di `terminal` che non si applicano (la versione e l'output di un valore fornito; con `none`, anche il momento e il
 fattore di attualizzazione). Senza valore
 terminale è rifiutato anche `terminal_discount_time`, perché non c'è nulla da attualizzare. Un
 valore terminale fornito attualizzato in N − 0.5 riceve la stessa avvertenza di un multiplo di

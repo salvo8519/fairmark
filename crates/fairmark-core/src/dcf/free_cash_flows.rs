@@ -87,7 +87,7 @@ impl FreeCashFlowLines {
 }
 
 /// The reason of the default `[]` of `other_adjustments` not given (R53).
-const NO_ADJUSTMENT: &str = "not given: no adjustment, the sum of the adjustments is 0";
+const NO_ADJUSTMENT: &str = "no adjustment, the sum of the adjustments is 0";
 
 /// SPEC-0001 R53 (ADR 0014 G3): the `other_adjustments` of each line not given take their
 /// documented default `[]`, filled in and listed in line order at `{at(i)}/other_adjustments`;

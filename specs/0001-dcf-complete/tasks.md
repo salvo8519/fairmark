@@ -426,8 +426,13 @@ J8; ticked when their own done condition holds and `just lint` and `just check-g
 ### Verification
 - [x] J12 Every golden case and the seeded random comparisons with the references pass;
   `uv run just check` [AC43, AC44]
-- [ ] T26 Promotion audit by `numerical-auditor` of `dcf.fcff` 6, `dcf.fcfe` 4 and
+- [x] T26 Promotion audit by `numerical-auditor` of `dcf.fcff` 6, `dcf.fcfe` 4 and
   `dcf.free_cash_flows` 4: every golden case against the independent references, a seeded
-  random sample, the conventions and determinism; its findings fixed in the same pull request
-- [ ] T27 Promotion review by `code-reviewer` of the whole branch of issue #539 against
-  AGENTS.md and the constitution; its findings fixed in the same pull request
+  random sample, the conventions and determinism; its findings fixed in the same pull request.
+  Done by `numerical-auditor` on 2026-12-24 at cc886e4: 163 golden cases and 3150 seeded
+  requests passed, every difference from `main` explained; its two findings (the `added_in` of
+  `FM-W021`, one wording of its message) fixed in the same pull request
+- [x] T27 Promotion review by `code-reviewer` of the whole branch of issue #539 against
+  AGENTS.md and the constitution; its findings fixed in the same pull request. Done by
+  `code-reviewer` on 2026-12-24 at cc886e4: no blocking defect; every should-fix and nit fixed
+  in the same pull request

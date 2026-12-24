@@ -974,7 +974,7 @@
           ]
         },
         "terminal_inflation": {
-          "description": "Expected inflation of the terminal phase, decimal fraction; `null` without inflation or\nwhen the terminal value uses no rate.",
+          "description": "Expected inflation of the terminal phase, decimal fraction; `null` without inflation or\nwhen the terminal value uses no terminal rate, as `terminal_rate_given`.",
           "pattern": "^-?\\d+(\\.\\d+)?$",
           "type": [
             "string",
@@ -982,7 +982,7 @@
           ]
         },
         "terminal_rate_given": {
-          "description": "Terminal rate as given (the single rate, or the terminal rate), decimal fraction; `null`\nwhen the terminal value uses no rate (no terminal value, or a given terminal value\ndiscounted at N).",
+          "description": "Terminal rate as given (the single rate, or the terminal rate), decimal fraction; `null`\nwhen the terminal value uses no terminal rate (`none`; `given`, `tv.liquidation` or\n`tv.exit_multiple` without `next_flow` discounted at N), as `terminal.rate` (SPEC-0001\nR42).",
           "pattern": "^-?\\d+(\\.\\d+)?$",
           "type": [
             "string",
@@ -990,7 +990,7 @@
           ]
         },
         "terminal_rate_used": {
-          "description": "Terminal rate used, in the terms of the cash flows, decimal fraction; `null` when the\nterminal value uses no rate.",
+          "description": "Terminal rate used, in the terms of the cash flows, decimal fraction; `null` when the\nterminal value uses no terminal rate, as `terminal_rate_given`.",
           "pattern": "^-?\\d+(\\.\\d+)?$",
           "type": [
             "string",

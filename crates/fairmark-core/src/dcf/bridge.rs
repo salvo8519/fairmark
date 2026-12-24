@@ -194,7 +194,7 @@ pub(crate) const NON_CONTROLLING_INTERESTS: &str = "/non_controlling_interests";
 pub(crate) const NET_FINANCIAL_POSITION: &str = "/net_financial_position";
 
 /// The reason of the default `[]` of a bridge list not given (R47).
-const NOT_GIVEN: &str = "not given: no item of this kind enters the bridge";
+const NOT_GIVEN: &str = "no item of this kind enters the bridge";
 
 /// True for a bridge list absent or empty: neither is written into the input that
 /// `meta.input_hash` reads, so an absent list and `[]` hash alike (R47). The schema states the

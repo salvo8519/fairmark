@@ -1147,7 +1147,7 @@ arithmetic allows, and code duplicated between the two bases.
   where the `zero` treatment applies to a negative EBIT, so it meant either the rate given or
   the rate applied. The approved golden change is recorded in commit a4d29d7 (five files of
   `tests/golden/dcf.free_cash_flows/`).
-- [x] **Decision 28 (D2). A `linear_decline` whose growth increases.** It is computed as given
+- [x] **Decision 28 (D2). A `linear_decline` whose growth rises.** It is computed as given
   (`to_growth` above `from_growth`), with a warning whose fix names the field to correct. No
   existing code has this meaning, so it takes the next free code, `FM-W021`.
 - [x] **Decision 29 (D3, revised by the maintainer on 2026-12-23).** `FM-W007` is raised also
@@ -1186,8 +1186,11 @@ arithmetic allows, and code duplicated between the two bases.
 - **R38** (Decision 28; amends R9, R11) — WHEN a `linear_decline` stage has `to_growth` greater
   than `from_growth`, THE ENGINE SHALL compute it as given and add warning `FM-W021` at
   `/stages/{i}/to_growth`, with the message naming the stage, both growths and the field to
-  correct; equal growths raise none (AC5). The catalogue entry: meaning "A `linear_decline`
-  stage has a growth that increases (`to_growth` above `from_growth`)", pointer root `input`,
+  correct: "stage {n} (`/stages/{i}`) is `linear_decline` but its growth rises, from {from} to
+  {to}; it is computed as given: correct `/stages/{i}/to_growth` (at or below
+  `/stages/{i}/from_growth`) for a declining growth, or use `constant_growth`"; equal growths
+  raise none (AC5). The catalogue entry: meaning "A `linear_decline` stage has a growth that
+  rises (`to_growth` above `from_growth`): it is computed as given", pointer root `input`,
   methods `analysis.*`, `dcf.fcfe`, `dcf.fcff`, fix "Correct `to_growth` or `from_growth` of the
   stage so that the growth declines (`to_growth` at or below `from_growth`), or use
   `constant_growth`; a growth meant to rise is computed as given", added in 0.1.0. The codes
@@ -1255,8 +1258,8 @@ arithmetic allows, and code duplicated between the two bases.
 - **R47** (Decision 21, R25; ADR 0014 G3) — The bridge lists (`non_operating_assets`,
   `debt_like_items`, `non_controlling_interests`) SHALL be optional with the documented default
   `[]` (none), declared in the schema `default` keyword and, when the list is absent, listed in
-  `meta.defaults_applied` (`pointer` the list, `value` `[]`, reason "not given: no item of this
-  kind enters the bridge") and in `explain.conventions` ("default: ..."), in input order after
+  `meta.defaults_applied` (`pointer` the list, `value` `[]`, reason "no item of this kind enters
+  the bridge") and in `explain.conventions` ("default: ..."), in input order after
   the defaults of Decision 24 and Decision 25. A list given, even `[]`, SHALL produce no entry.
   `meta.input_hash` SHALL be unchanged: an absent list and `[]` hash alike. G3 test 4 (a warning
   when the default determines a headline result) is not met by these defaults: an empty list adds
@@ -1293,7 +1296,7 @@ arithmetic allows, and code duplicated between the two bases.
   keyword and, when the list is absent, filled in and listed in `meta.defaults_applied`
   (`pointer` the list: `/periods/{i}/other_adjustments` in `dcf.free_cash_flows`,
   `/stages/{s}/lines/{i}/other_adjustments` in `dcf.fcff` and `dcf.fcfe`; `value` `[]`; reason
-  "not given: no adjustment, the sum of the adjustments is 0") and in `explain.conventions`, in
+  "no adjustment, the sum of the adjustments is 0") and in `explain.conventions`, in
   input order, with no warning (Decision 31). A list given, even `[]`, SHALL produce no entry;
   `meta.input_hash` and every value SHALL be those of `[]`.
 - **R54** (R23; SPEC-0007 R6, R13; ADR 0014 G3; Decision 31) — The `other_items` of the net
@@ -1403,8 +1406,9 @@ which share no code with the engine.
   `dcf.free_cash_flows` 4; `schemas/<method>/history.json` lists the earlier versions unchanged;
   `docs/en/reference/migration.md` gives the migration of each version.
 - **AC43** (every golden case) — Every golden case of `dcf.*` and `analysis.*` passes; besides the
-  seven files approved in commit a4d29d7 and the two descriptions approved in commit 2a2e92e
-  no golden file changes.
+  seven files approved in commit a4d29d7, the two descriptions approved in commit 2a2e92e and
+  the description and source note of `dcf.fcff/net-financial-position-given-zero.yaml`
+  approved on 2026-12-24 in commit c1539de no golden file changes.
 - **AC44** (R1) — The seeded random comparison of `python/tests/test_reference_dcf.py`,
   `test_reference_dcf_fcfe.py` and the build-up tests against the references passes.
 - **AC45** (evidence) — `specs/method-evidence.yaml` lists `dcf.fcff`, `dcf.fcfe` and
@@ -1436,8 +1440,10 @@ a4d29d7: `dcf.free_cash_flows/negative-ebit-zero.yaml`, `shield-negative-ebit-ze
 `dcf.fcff/entry-price-irr-two-rates.yaml` (R46, `not_computed` 6 → 11). The descriptions (line
 2) of `dcf.fcff/net-financial-position-default-minimal.yaml` and
 `net-financial-position-default-explicit.yaml`, approved by the maintainer on 2026-12-23 and
-made in commit 2a2e92e (R47: the bridge lists are now listed too). No other golden file
-changes. Every other value, error code and count of `tests/golden/` is unchanged; results gain
+made in commit 2a2e92e (R47: the bridge lists are now listed too). The description and the
+source note (lines 2 and 8 to 9) of `dcf.fcff/net-financial-position-given-zero.yaml`, approved
+by the maintainer on 2026-12-24 and made in commit c1539de (R47, R54: the empty-list defaults
+are listed; the default of zero and `FM-W012` stay absent). No other golden file changes. Every other value, error code and count of `tests/golden/` is unchanged; results gain
 only diagnostics (R38 to R40, R46), defaults (R47, R53, R54) and steps (R40).
 
 ### Interfaces (changes)

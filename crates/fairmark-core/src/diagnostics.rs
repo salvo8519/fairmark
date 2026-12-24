@@ -204,7 +204,7 @@ warning_codes! {
     /// meaningful as a share of the value; inside an analysis other than goal seek the pointer
     /// is `null`, because the result it names is not returned
     TerminalValueWeightNotMeaningful = "FM-W007",
-    /// The growth of the last explicit period differs from the perpetual growth
+    /// The growth of a generated last stage differs from the perpetual growth
     LastGrowthDiffersFromPerpetualGrowth = "FM-W008",
     /// A price at a date (exit multiple, liquidation, residual value, given value) is discounted at
     /// N − 0.5

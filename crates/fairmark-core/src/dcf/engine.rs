@@ -204,14 +204,15 @@ pub struct TermsOutput {
     /// `none`, `to_real` or `to_nominal`: the conversion applied to every discount rate.
     pub conversion: RateConversion,
     /// Terminal rate as given (the single rate, or the terminal rate), decimal fraction; `null`
-    /// when the terminal value uses no rate (no terminal value, or a given terminal value
-    /// discounted at N).
+    /// when the terminal value uses no terminal rate (`none`; `given`, `tv.liquidation` or
+    /// `tv.exit_multiple` without `next_flow` discounted at N), as `terminal.rate` (SPEC-0001
+    /// R42).
     pub terminal_rate_given: Option<Decimal>,
     /// Terminal rate used, in the terms of the cash flows, decimal fraction; `null` when the
-    /// terminal value uses no rate.
+    /// terminal value uses no terminal rate, as `terminal_rate_given`.
     pub terminal_rate_used: Option<Decimal>,
     /// Expected inflation of the terminal phase, decimal fraction; `null` without inflation or
-    /// when the terminal value uses no rate.
+    /// when the terminal value uses no terminal rate, as `terminal_rate_given`.
     pub terminal_inflation: Option<Decimal>,
     /// Perpetual growth stated by the terminal technique, in the terms of the cash flows,
     /// decimal fraction; `null` when the technique states none.
@@ -1130,7 +1131,9 @@ fn resolve_schedule(
     let decides_use = ["/terminal", "/timing", "/terminal_discount_time"];
     let mut form: Vec<FairmarkError> = Vec::new();
     match (r.single, r.per_period, r.terminal) {
-        (None, Some(_), Some(_)) if !used => form.push(
+        // With or without the list: a terminal rate that is not used is removed, whatever the
+        // other forms (review T27).
+        (None, _, Some(_)) if !used => form.push(
             FairmarkError::invalid(format!(
                 "`{terminal_at}` is not used: the terminal value uses no terminal rate (no \
                  terminal value, a given terminal value discounted at the horizon N, or a \
@@ -1173,15 +1176,20 @@ fn resolve_schedule(
             .reads([single.clone()])
             .reads(decides_use),
         ),
+        // The terminal value uses the terminal rate: either fix gives an accepted form.
         (None, None, Some(_)) => form.push(
             FairmarkError::invalid(format!(
                 "`{terminal_at}` is used only with `{per_period}`; give `{per_period}` too, or \
-                 give one {} in `{single}`",
+                 replace `{terminal_at}` with one {} in `{single}`",
                 f.what
             ))
             .at(terminal_at.clone(), Reason::Requires)
             .between([terminal_at.clone(), per_period.clone()])
-            .reads([single.clone()]),
+            .fix(format!(
+                "give `{per_period}` too, or replace `{terminal_at}` with one value in `{single}`"
+            ))
+            .reads([single.clone()])
+            .reads(decides_use),
         ),
         _ => {}
     }
@@ -2181,7 +2189,6 @@ pub(crate) fn validate(input: &EngineInput<'_>, found: Found) -> Result<()> {
     run_pass(input, &mut scratch, found, Pass::Validate).map(|_| ())
 }
 
-/// [`run`] and [`validate`]: `None` when `pass` is [`Pass::Validate`] and every check passed.
 /// The method id of the DCF on `basis`, for the report of an input below its minimum.
 fn method_of(basis: TerminalBasis) -> &'static str {
     match basis {
@@ -2190,6 +2197,7 @@ fn method_of(basis: TerminalBasis) -> &'static str {
     }
 }
 
+/// [`run`] and [`validate`]: `None` when `pass` is [`Pass::Validate`] and every check passed.
 fn run_pass(
     input: &EngineInput<'_>,
     ex: &mut Explain,
