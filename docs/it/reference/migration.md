@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: 2e73c4b9dfdf
+source_hash: 0a8dc33b0cde
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -38,9 +38,9 @@ release, nello stesso formato (ADR 0020). `schemas/index.json` non è più mante
 | `coc.beta_peers`, `coc.beta_relever`, `coc.cost_of_debt`, `coc.cost_of_equity`, `coc.wacc` | 1 | 2 | modificato | invariato |
 | `dates.schedule` | 1 | 2 | invariato | invariato |
 | `dates.year_fraction` | 1 | 2 | invariato | invariato |
-| `dcf.fcfe` | 1 | 3 | modificato | modificato (`discount_factor` di un periodo può essere `null`) |
-| `dcf.fcff` | 3 | 5 | modificato | modificato (`discount_factor` di un periodo può essere `null`) |
-| `dcf.free_cash_flows` | 2 | 3 | modificato | invariato |
+| `dcf.fcfe` | 1 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#metodi-dcf-pronti-per-la-promozione)) | modificato | modificato (`discount_factor` di un periodo può essere `null`) |
+| `dcf.fcff` | 3 | 5 (6 dopo la 0.1.0-alpha.2, [sotto](#metodi-dcf-pronti-per-la-promozione)) | modificato | modificato (`discount_factor` di un periodo può essere `null`) |
+| `dcf.free_cash_flows` | 2 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#metodi-dcf-pronti-per-la-promozione)) | modificato | invariato |
 | `loans.amortisation_schedule` | 1 | 4 | modificato | invariato (descrizioni corrette) |
 | `loans.instalment` | 1 | 4 | modificato | invariato |
 | `loans.number_of_instalments` | 1 | 3 | modificato | invariato |
@@ -49,7 +49,7 @@ release, nello stesso formato (ADR 0020). `schemas/index.json` non è più mante
 | `ratios.capital_structure`, `ratios.covenants`, `ratios.liquidity`, `ratios.profitability`, `ratios.working_capital` | 3 | 4 | modificato | invariato |
 | `ratios.debt_service` | 3 | 5 | modificato | invariato |
 | `series.project` | 1 | 3 | modificato | invariato |
-| `statements.reorganise` | 2 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#statementsreorganise-versione-4)) | modificato (modifica incompatibile) | modificato (modifica incompatibile) |
+| `statements.reorganise` | 2 | 3 (5 dopo la 0.1.0-alpha.2, [sotto](#statementsreorganise-versione-5); 4 mai rilasciata) | modificato (modifica incompatibile) | modificato (modifica incompatibile) |
 | `tv.compare` | 2 | 4 | modificato | invariato |
 | `tv.exit_multiple`, `tv.gordon`, `tv.h_model`, `tv.liquidation`, `tv.normalised_income`, `tv.value_driver` | 1 | 2 | modificato | invariato |
 | `tv.limited_horizon` | 1 | 3 | modificato | invariato |
@@ -262,6 +262,67 @@ seguito li salva di nuovo una volta. Un risultato di questi metodi salvato con l
 le cui ultime cifre sono cambiate non si verifica con `fairmark verify` rispetto alle nuove
 versioni: verificarlo con la release che lo ha prodotto.
 
+## Metodi DCF pronti per la promozione
+
+`dcf.fcff` versione 6, `dcf.fcfe` versione 4 e `dcf.free_cash_flows` versione 4 (SPEC-0001,
+emendamento del 2026-12-23, issue #539) correggono ogni rilievo della review e dell'audit di
+promozione, perché i tre metodi possano uscire dall'anteprima con contratti stabili. Cambia un
+solo valore di output; le altre modifiche sono modifiche del contratto, elencate con ciò che un
+client cambia. I tre metodi sono diventati disponibili con la issue #548 (decisione del
+maintainer del 2026-12-24).
+
+- **Aliquota dello scudo fiscale per periodo (numerica).** In `dcf.free_cash_flows`,
+  `periods[].interest_tax_rate` ripete ora l'aliquota t fornita in ogni periodo (l'aliquota
+  sull'EBIT, o `interest_tax_rate` con la forma a importi). La versione 3 scriveva 0 in un
+  periodo in cui il trattamento `zero` si applica a un EBIT negativo. Lo scudo applicato è
+  `interest_tax_shield`, come prima; nessun FCFF o FCFE cambia. Cosa cambiare: leggere lo scudo
+  applicato in `interest_tax_shield`, non dall'aliquota.
+- **Nessun tasso di attualizzazione: `FM-E027`.** `dcf.fcff` senza `wacc` e `wacc_per_period`,
+  e `dcf.fcfe` senza `cost_of_equity` e `cost_of_equity_per_period`, restituiscono `FM-E027` con
+  `missing_any_of` (la lista per periodo con il suo tasso terminale quando il valore terminale
+  ne usa uno), al posto di `FM-E001` in `/wacc` o `/cost_of_equity`. Cosa cambiare: un client
+  che riconosceva `FM-E001` per un tasso mancante riconosce `FM-E027`.
+- **Tasso terminale solo quando è usato.** `tv.liquidation`, e `tv.exit_multiple` senza
+  `next_flow`, non prendono alcun tasso: attualizzati all'orizzonte N, non richiedono più, e ora
+  rifiutano (`FM-E001` in `/terminal_wacc` o `/terminal_cost_of_equity`), un tasso terminale
+  accanto ai tassi per periodo, e `terminal.rate`, `terms.terminal_rate_given`,
+  `terms.terminal_rate_used` e `terms.terminal_inflation` sono `null`, anche con un solo tasso.
+  Attualizzati in N − 0.5 lo spostamento di mezzo periodo usa il tasso terminale, che resta
+  obbligatorio. Cosa cambiare: togliere il tasso terminale da un input di questo tipo.
+- **Enumerazioni.** `terminal.technique` e `acquisition.solver` sono enumerazioni; il valore
+  "grid (exact root)" del risolutore si scrive `grid_exact_root`. `terminal.output` riceve la
+  chiave `technique`, l'id del metodo della tecnica. Cosa cambiare: un client che confronta il
+  testo del risolutore legge `grid_exact_root`; un client che confronta `terminal.output` con
+  l'output del metodo `tv.*` eseguito da solo toglie prima la chiave `technique`.
+- **Output `null` spiegati.** `diagnostics.not_computed` riceve una voce per ogni campo `null`
+  di `terminal` (`not_applicable`), per un `terminal_value_weight` con denominatore zero
+  (`not_defined`) e, in `dcf.free_cash_flows` senza le voci finanziarie, per ogni output del
+  FCFE (`missing_input`, con gli oneri finanziari e il net borrowing di ogni periodo).
+- **Liste del bridge non fornite.** `non_operating_assets`, `debt_like_items` e
+  `non_controlling_interests` non forniti assumono il valore predefinito documentato `[]`,
+  elencato in `meta.defaults_applied`; `meta.input_hash` e `value` non cambiano. Lo schema di
+  `stages[].projection` non indica più `default`, perché il suo valore predefinito si applica
+  solo a uno stage con `flows` o `lines`.
+- **Altre liste non fornite.** `other_adjustments` non fornite, nelle voci di uno stage e nei
+  periodi di `dcf.free_cash_flows`, e le `other_items` di una posizione finanziaria netta fornita
+  senza di esse assumono il valore predefinito documentato `[]`, elencato in
+  `meta.defaults_applied` senza avvertenza; `meta.input_hash` e `value` non cambiano. La stessa
+  voce per `other_items` compare in `statements.reorganise` per la `position` di un anno
+  riclassificato.
+- **Avvertenze.** `FM-W021` per uno stage `linear_decline` la cui crescita sale; `FM-W007` anche
+  per un valore terminale negativo con qualunque opzione e per un peso del valore terminale
+  fuori dall'intervallo da 0 a 1, con il valore terminale e il peso nel messaggio. `FM-W008`
+  confronta ancora la crescita perpetua solo con un ultimo stage generato; per i flussi forniti
+  l'explain riporta come passo la crescita implicita dell'ultimo periodo fornito.
+- **Convalida in un solo passaggio.** Una posizione finanziaria netta fornita a `dcf.fcfe`
+  (`FM-E019`) e un base flow fornito con un primo stage `given` (`FM-E025`) sono riportati con
+  ogni altro rifiuto dell'input.
+- **Overflow localizzato.** Un valore di `dcf.free_cash_flows` oltre l'intervallo dei decimali è
+  `FM-E008` in `/periods`, con `expected` e una correzione.
+
+I risultati salvati con le versioni precedenti conservano il proprio `meta.method_version`; si
+verificano con la release che li ha prodotti.
+
 ## `loans.amortisation_schedule` versione 4
 
 La versione 4 aggiunge `rounding.applies_to` ([metodologia](../methods/loans-amortisation-schedule.md)):
@@ -419,14 +480,15 @@ predefinito, e come è riportato, non cambia.
 
 ## `statements.reorganise` versione 4
 
-La versione 4 segue la 0.1.0-alpha.2 e non è ancora rilasciata (`introduced_in` `unreleased`
-nella cronologia degli schemi). Aggiunge le variazioni esatte tra esercizi consecutivi
+La versione 4 segue la 0.1.0-alpha.2 e non è mai stata rilasciata: la versione 5 la sostituisce
+prima di ogni rilascio, quindi la 0.1.0 passa dalla versione 3 alla versione 5, e un client della
+0.1.0 legge insieme questa sezione e la [successiva](#statementsreorganise-versione-5). La
+versione 4 aggiunge le variazioni esatte tra esercizi consecutivi
 (SPEC-0005, emendamento I) e calcola le parti di un importo fornito pari a zero senza la sua
 ripartizione per scadenza (emendamento J, issue #503) e le parti "di cui" non fornite
 all'interno di crediti o debiti forniti pari a zero (emendamento K, issue #503). Nessun campo di
 input o di output diventa incompatibile; gli emendamenti J e K sono una modifica numerica rispetto
-alla versione 3 per gli input a cui si applicano, portata da questa versione non rilasciata (nessuna
-versione 5).
+alla versione 3 per gli input a cui si applicano, portata da questa versione non rilasciata.
 
 - **Input: invariato.** `schemas/statements.reorganise/v4.json` ha il contenuto di `v3.json`
   salvo le descrizioni: i nove campi `beyond_one_year`, `financial_debt` e `shareholder_loans`
@@ -478,6 +540,54 @@ pari a zero senza la sua ripartizione, o confronti `explain` riga per riga. Un c
 all'utente la parte oltre l'esercizio di un finanziamento o di un debito pari a zero, o le parti
 di crediti o debiti pari a zero, non ha più bisogno di farlo. Un client che calcolava le variazioni
 da `value.years` può leggere `value.changes`.
+
+## `statements.reorganise` versione 5
+
+La versione 5 segue la 0.1.0-alpha.2 e non è ancora rilasciata (`introduced_in` `unreleased`
+nella cronologia degli schemi). Porta i rilievi della revisione e dell'audit di promozione
+(SPEC-0005, emendamento L, issue #543). La versione 4 non è mai stata rilasciata, quindi la
+0.1.0 passa dalla versione 3 alla versione 5: le modifiche della
+[versione 4](#statementsreorganise-versione-4) e quelle che seguono si applicano insieme
+(decisione del maintainer del 2026-12-24). Nessun campo di input o di output è rimosso o
+rinominato; l'emendamento L è una modifica numerica rispetto alla versione 4 per gli input a cui
+si applica.
+
+- **Input: una parola chiave rimossa, due input rifiutati.** `schemas/statements.reorganise/v5.json`
+  ha il contenuto di `v4.json` salvo le descrizioni e il `"default": "0"` delle sette voci
+  considerate pari a zero quando non fornite (`subscribed_capital_unpaid`, le parti "di cui"
+  `receivables.subscribed_capital_unpaid`, `receivables.prepayments_and_accrued_income`,
+  `provisions.of_which_derivative_liabilities`, `payables.accruals_and_deferred_income`, e i
+  totali delle voci separate D ed E): una voce non fornita è ancora considerata pari a zero, ora
+  dichiarato nelle convenzioni. Un'etichetta `label` di esercizio vuota, o che nomina un esercizio
+  già nominato (due etichette uguali una volta tolti gli spazi attorno, o un'etichetta uguale alla
+  data che nomina un altro esercizio), e `treatment_overrides` per un esercizio senza alcuna
+  forma, sono rifiutati con `FM-E001`. Nessun campo o tipo cambia.
+- **Output: liste chiuse documentate.** `adjustments_applied[*].kind` e `line`, e
+  `esma_view.not_separable[*].esma_lines` e `reported_in`, sono enumerazioni documentate; i
+  valori scritti sono quelli della versione 4. Nulla è rimosso, rinominato o reso nullable.
+- **Valori.** Un esercizio senza conto economico restituisce `income_from_operating_investments`
+  `null`, elencato in `diagnostics.not_computed` con il pointer del prospetto, dove la
+  versione 4 dava zero. Un esercizio senza stato patrimoniale restituisce `null` le attività non
+  operative, i quasi-equity items, i debt-like items, i loro totali e la riga B della vista ESMA,
+  elencati allo stesso modo, dove la versione 4 dava zero o una lista vuota, e le variazioni che
+  li leggono sono `null`. La C17-bis non fornita, con `exchange_gains` ed `exchange_losses`
+  entrambi forniti, è ricavata ed entra nel risultato della gestione finanziaria, nel risultato
+  prima delle imposte e nell'utile netto, che la versione 4 lasciava `null`. Una parte oltre
+  l'esercizio successivo di B, C, attivo D o passivo E fornita senza il totale del suo nodo dà
+  ora gli importi non correnti. Le voci considerate pari a zero escono da `meta.defaults_applied`
+  e sono dichiarate nelle convenzioni. Un input con più incongruenze tra totali e parti è
+  rifiutato con ogni `FM-E026` in un solo rapporto, dove la versione 4 dava la prima.
+- **Che cos'altro vede un client.** `meta.method_version` è `"5"`. Una convenzione di una
+  rettifica non applicata dice se la sua fonte non è fornita o non è calcolata, e nomina gli
+  input che le mancano. I requisiti della SPEC-0014 nelle convenzioni sono scritti
+  `SPEC-0014 Rnn`.
+- **Snapshot.** `v4.json` e `v4.output.json` non sono modificati; la cronologia degli schemi
+  registra la versione 5 come `unreleased`.
+
+Che cosa modificare: nulla, salvo che un client legga le voci considerate pari a zero in
+`meta.defaults_applied`, conti le voci di `diagnostics.not_computed` di una chiamata con un
+prospetto non fornito, legga solo la prima voce di un rapporto di errore, fornisca
+un'etichetta di esercizio vuota o ripetuta, o confronti `explain` riga per riga.
 
 ## Analisi: dove puntano gli errori del metodo valutato
 

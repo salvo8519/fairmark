@@ -13,7 +13,7 @@ expect:
   /periods/0/free_cash_flow_to_equity: "12.755"
   /free_cash_flows_to_firm/0: "27.755"
   /free_cash_flows_to_equity/0: "12.755"
-  /periods/1/interest_tax_rate: "0"
+  /periods/1/interest_tax_rate: "0.279"
   /periods/1/operating_taxes: "0"
   /periods/1/ebit_after_taxes: "-20"
   /periods/1/free_cash_flow_to_firm: "-10.9"

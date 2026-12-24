@@ -14,7 +14,7 @@ expect:
   /periods/1/free_cash_flow_to_firm: "20.1425"
   /periods/1/interest_tax_shield: "11.8575"
   /periods/1/free_cash_flow_to_equity: "-17.7500"
-  /periods/2/interest_tax_rate: "0"
+  /periods/2/interest_tax_rate: "0.279"
   /periods/2/operating_taxes: "0"
   /periods/2/free_cash_flow_to_firm: "-28.85"
   /periods/2/interest_tax_shield: "0.000"

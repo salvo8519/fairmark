@@ -503,8 +503,9 @@ pub(crate) struct BuiltSchedule {
     days_changed: Option<(usize, Date)>,
 }
 
-/// Whether `d` is the last day of its month.
-fn is_month_end(d: Date) -> bool {
+/// Whether `d` is the last day of its month (also read by the end-of-month rule of the years of
+/// `statements.reorganise`, SPEC-0005 R2).
+pub(crate) fn is_month_end(d: Date) -> bool {
     d.day == days_in_month(d.year, d.month)
 }
 

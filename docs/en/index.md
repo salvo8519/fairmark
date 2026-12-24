@@ -40,8 +40,9 @@ r.equity_value        # Decimal('1221.4876033057851239669421487') — exact, rep
 r.steps               # every step with the numbers substituted, for your valuation report
 ```
 
-`dcf.fcff` is a preview method: it works and is tested, and some of its evidence is still to be
-recorded ([method status](project/releases.md#method-status)).
+`dcf.fcff` is an available method: its evidence is recorded (approved spec, golden cases with
+independent sources, numerical audit and code review); see
+[method status](project/releases.md#method-status).
 
 <div class="grid cards fm-features" markdown>
 

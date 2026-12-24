@@ -104,8 +104,9 @@ Equity value                         1421.4876... − 200 − 0 − 0    1221.48
 ```
 (excerpt)
 
-`dcf.fcff` is a preview method: it works and is tested, and some of its evidence is still to
-be recorded ([method status](https://salvo8519.github.io/fairmark/project/releases/#method-status)).
+`dcf.fcff` is an available method: its evidence is recorded (approved spec, golden cases with
+independent sources, numerical audit and code review); see
+[method status](https://salvo8519.github.io/fairmark/project/releases/#method-status).
 
 > **Tip.** Pass amounts and rates as strings or `Decimal` for exactness. Floats are accepted and
 > converted through their shortest representation (`0.1` → `"0.1"`), each with warning `FM-W017`.

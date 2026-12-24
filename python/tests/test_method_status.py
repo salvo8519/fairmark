@@ -99,6 +99,17 @@ def test_preview_methods_need_no_evidence(tmp_path: Path) -> None:
         (SPEC_OK, TASKS_OK.replace("(`code-reviewer`)", "(review)"), "code-reviewer"),
         (SPEC_OK, TASKS_OK.replace("T3 Code", "T5 Code"), "T3 is missing"),
         (SPEC_OK, TASKS_OK + "- [x] T3 Again (`code-reviewer`)\n", "defined 2 times"),
+        (
+            SPEC_OK + "1. **Labels of the lines (H3). Open.** Not verified yet.\n",
+            TASKS_OK,
+            "open question: Labels of the lines (H3). Open.",
+        ),
+        (
+            SPEC_OK + "9. **Published example (H3). Open for the implementation\n"
+            "   phase, to verify.** A filed table is needed.\n",
+            TASKS_OK,
+            "open question: Published example (H3). Open for the implementation phase, to verify.",
+        ),
     ],
 )
 def test_each_condition_blocks_promotion(
@@ -107,6 +118,21 @@ def test_each_condition_blocks_promotion(
     root = make_repo(tmp_path, spec, tasks)
     errors, _, _ = ms.evaluate(methods(ex_one="available"), EVIDENCE, root, NONE)
     assert len(errors) == 1 and expected in errors[0], errors
+
+
+def test_a_decided_question_and_one_outside_the_section_are_not_open(tmp_path: Path) -> None:
+    """SPEC-0005 R61: only an item of "Open questions" whose bold title says "Open" blocks."""
+    spec = (
+        SPEC_OK
+        + "1. **Lines of payables (H1). Decided by the maintainer on 2026-12-19.** Open points\n"
+        + "   are recorded elsewhere.\n"
+        + "2. **Opening balances (H2). Decided.** Opened later.\n"
+        + "\n## Appendix\n- **Note. Open.** Not a question.\n"
+    )
+    assert ms.open_questions(spec) == []
+    root = make_repo(tmp_path, spec)
+    errors, _, _ = ms.evaluate(methods(ex_one="available"), EVIDENCE, root, NONE)
+    assert errors == []
 
 
 def test_task_ids_inside_code_blocks_are_ignored(tmp_path: Path) -> None:

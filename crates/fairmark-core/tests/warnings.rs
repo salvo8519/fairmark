@@ -6,6 +6,9 @@ use std::path::Path;
 
 use serde_json::Value;
 
+#[allow(dead_code)]
+mod common;
+
 /// The input and method of the golden case `case` (`<folder>/<file>.yaml`).
 fn golden(case: &str) -> (String, Value) {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -36,7 +39,19 @@ fn conventions(out: &Value) -> Vec<&str> {
 /// its echo `warning <code>: <message>` exactly once in the conventions (R9).
 fn assert_warning(case: &str, code: &str, pointer: Option<&str>, message: &str) {
     let (method, input) = golden(case);
-    let out = run(&method, &input);
+    assert_warning_on(case, &method, &input, code, pointer, message);
+}
+
+/// [`assert_warning`] on the input `input` of `method`, named `case` in the messages.
+fn assert_warning_on(
+    case: &str,
+    method: &str,
+    input: &Value,
+    code: &str,
+    pointer: Option<&str>,
+    message: &str,
+) {
+    let out = run(method, input);
     let warnings = out["diagnostics"]["warnings"]
         .as_array()
         .unwrap_or_else(|| panic!("{case}: no diagnostics.warnings in {out}"));
@@ -150,8 +165,8 @@ fn fm_w007_a_terminal_value_weight_not_meaningful() {
         "dcf.fcff/terminal-given-negative-decommissioning.yaml",
         "FM-W007",
         Some("/value/terminal_value_weight"),
-        "the terminal value is negative, so the terminal value weight is not meaningful as a \
-         share of the value",
+        // SPEC-0001 Decision 29: the message states the terminal value and the weight.
+        "the terminal value is negative (-300), so the terminal value weight",
     );
 }
 
@@ -261,13 +276,34 @@ fn fm_w015_a_write_down_below_ebitda_by_default() {
     );
 }
 
+/// dcf.fcff became available with issue #548, so the analysis is run on the preview example
+/// (`common::preview_example`): a one-way table of its profitability index.
 #[test]
 fn fm_w016_the_evaluated_method_is_preview() {
-    assert_warning(
-        "analysis.goal_seek/dcf-implied-discount-rate.yaml",
+    let (method, base) = common::preview_example();
+    let input = serde_json::json!({"method": method, "base_input": base,
+        "output_pointer": "/profitability_index",
+        "rows": {"variable_pointer": "/rate", "values": ["0.08", "0.10"]}});
+    assert_warning_on(
+        &format!("analysis.sensitivity of {method}"),
+        "analysis.sensitivity",
+        &input,
         "FM-W016",
         Some("/method"),
-        "Evaluated method dcf.fcff is preview: its results have not been independently verified",
+        &format!(
+            "Evaluated method {method} is preview: its results have not been independently \
+             verified"
+        ),
+    );
+    let (method, input) = golden("analysis.goal_seek/dcf-implied-discount-rate.yaml");
+    let out = run(&method, &input);
+    assert!(
+        !out["diagnostics"]["warnings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|w| w["code"] == "FM-W016"),
+        "dcf.fcff is available: no FM-W016"
     );
 }
 
@@ -322,7 +358,7 @@ fn fm_w020_gives_way_to_a_convention_when_the_cost_of_equity_is_given_per_period
     };
     assert!(!codes(&out).contains(&"FM-W020".to_owned()), "{out}");
     assert_eq!(codes(&warned).iter().filter(|c| *c == "FM-W020").count(), 2);
-    let source = "free cash flow build-up (dcf.free_cash_flows v3): ";
+    let source = "free cash flow build-up (dcf.free_cash_flows v4): ";
     let consistent: Vec<&str> = conventions(&out)
         .into_iter()
         .filter(|c| c.contains("taken as consistent"))

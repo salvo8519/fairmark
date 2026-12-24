@@ -189,8 +189,8 @@ fn lease_prepayment_without_a_source_is_noted_and_not_computed() {
     assert!(
         conventions(&out).contains(
             &"adjustment 0 'Head office lease' not applied to 2024: its source \
-              `/years/0/statutory/balance_sheet/prepayments_and_accrued_income` is missing; the \
-              outputs it reaches are not computed"
+              `/years/0/statutory/balance_sheet/prepayments_and_accrued_income` is not given; \
+              the outputs it reaches are not computed"
                 .to_owned()
         ),
         "{:?}",

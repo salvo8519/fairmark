@@ -32,9 +32,9 @@ format (ADR 0020). `schemas/index.json` is no longer kept on `main`.
 | `coc.beta_peers`, `coc.beta_relever`, `coc.cost_of_debt`, `coc.cost_of_equity`, `coc.wacc` | 1 | 2 | changed | unchanged |
 | `dates.schedule` | 1 | 2 | unchanged | unchanged |
 | `dates.year_fraction` | 1 | 2 | unchanged | unchanged |
-| `dcf.fcfe` | 1 | 3 | changed | changed (`discount_factor` of a period nullable) |
-| `dcf.fcff` | 3 | 5 | changed | changed (`discount_factor` of a period nullable) |
-| `dcf.free_cash_flows` | 2 | 3 | changed | unchanged |
+| `dcf.fcfe` | 1 | 3 (4 after 0.1.0-alpha.2, [below](#dcf-methods-ready-for-promotion)) | changed | changed (`discount_factor` of a period nullable) |
+| `dcf.fcff` | 3 | 5 (6 after 0.1.0-alpha.2, [below](#dcf-methods-ready-for-promotion)) | changed | changed (`discount_factor` of a period nullable) |
+| `dcf.free_cash_flows` | 2 | 3 (4 after 0.1.0-alpha.2, [below](#dcf-methods-ready-for-promotion)) | changed | unchanged |
 | `loans.amortisation_schedule` | 1 | 4 | changed | unchanged (descriptions corrected) |
 | `loans.instalment` | 1 | 4 | changed | unchanged |
 | `loans.number_of_instalments` | 1 | 3 | changed | unchanged |
@@ -43,7 +43,7 @@ format (ADR 0020). `schemas/index.json` is no longer kept on `main`.
 | `ratios.capital_structure`, `ratios.covenants`, `ratios.liquidity`, `ratios.profitability`, `ratios.working_capital` | 3 | 4 | changed | unchanged |
 | `ratios.debt_service` | 3 | 5 | changed | unchanged |
 | `series.project` | 1 | 3 | changed | unchanged |
-| `statements.reorganise` | 2 | 3 (4 after 0.1.0-alpha.2, [below](#statementsreorganise-version-4)) | changed (breaking) | changed (breaking) |
+| `statements.reorganise` | 2 | 3 (5 after 0.1.0-alpha.2, [below](#statementsreorganise-version-5); 4 never released) | changed (breaking) | changed (breaking) |
 | `tv.compare` | 2 | 4 | changed | unchanged |
 | `tv.exit_multiple`, `tv.gordon`, `tv.h_model`, `tv.liquidation`, `tv.normalised_income`, `tv.value_driver` | 1 | 2 | changed | unchanged |
 | `tv.limited_horizon` | 1 | 3 | changed | unchanged |
@@ -246,6 +246,65 @@ stores them again once. A result of these methods saved with 0.1.0-alpha.1 whose
 moved does not pass `fairmark verify` against the new versions: verify it with the release that
 produced it.
 
+## DCF methods ready for promotion
+
+`dcf.fcff` version 6, `dcf.fcfe` version 4 and `dcf.free_cash_flows` version 4 (SPEC-0001,
+amendment of 2026-12-23, issue #539) fix every finding of the promotion review and audit, so
+that the three methods can leave preview with stable contracts. One output value changes; the
+other changes are contract changes, listed with what a client changes. The three methods
+became available with issue #548 (maintainer decision of 2026-12-24).
+
+- **Rate of the interest tax shield per period (numerical).** In `dcf.free_cash_flows`,
+  `periods[].interest_tax_rate` now repeats the rate t given in every period (the tax rate on
+  EBIT, or `interest_tax_rate` with the amounts form). Version 3 wrote 0 in a period where the
+  `zero` treatment applies to a negative EBIT. The shield applied is `interest_tax_shield`, as
+  before; no FCFF or FCFE changes. What to change: read the shield applied in
+  `interest_tax_shield`, not from the rate.
+- **No discount rate: `FM-E027`.** `dcf.fcff` without `wacc` and `wacc_per_period`, and
+  `dcf.fcfe` without `cost_of_equity` and `cost_of_equity_per_period`, return `FM-E027` with
+  `missing_any_of` (the list per period with its terminal rate when the terminal value uses
+  one), in place of `FM-E001` at `/wacc` or `/cost_of_equity`. What to change: a client that
+  matched `FM-E001` for a missing rate matches `FM-E027`.
+- **Terminal rate only when used.** `tv.liquidation`, and `tv.exit_multiple` without
+  `next_flow`, take no rate: discounted at the horizon N, they no longer require, and now refuse
+  (`FM-E001` at `/terminal_wacc` or `/terminal_cost_of_equity`), a terminal rate next to the
+  rates per period, and `terminal.rate`, `terms.terminal_rate_given`,
+  `terms.terminal_rate_used` and `terms.terminal_inflation` are `null`, also with one rate.
+  Discounted at N − 0.5 the half-period shift uses the terminal rate, which stays required.
+  What to change: remove the terminal rate from such an input.
+- **Enumerations.** `terminal.technique` and `acquisition.solver` are enumerations; the value
+  "grid (exact root)" of the solver is written `grid_exact_root`. `terminal.output` gains the
+  key `technique`, the method id of the technique. What to change: a client comparing the
+  solver text reads `grid_exact_root`; a client comparing `terminal.output` with the output of
+  the `tv.*` method run alone drops the key `technique` first.
+- **Null outputs explained.** `diagnostics.not_computed` gains an entry for each `null` field of
+  `terminal` (`not_applicable`), for a `terminal_value_weight` with a zero denominator
+  (`not_defined`) and, in `dcf.free_cash_flows` without the financing lines, for each FCFE
+  output (`missing_input`, naming the interest expense and the net borrowing of every period).
+- **Bridge lists not given.** `non_operating_assets`, `debt_like_items` and
+  `non_controlling_interests` not given are the documented default `[]`, listed in
+  `meta.defaults_applied`; `meta.input_hash` and `value` are unchanged. The schema of
+  `stages[].projection` no longer states `default`, because its default applies only to a stage
+  with `flows` or `lines`.
+- **Other lists not given.** `other_adjustments` not given, in the lines of a stage and in the
+  periods of `dcf.free_cash_flows`, and the `other_items` of a net financial position given
+  without them are the documented default `[]`, listed in `meta.defaults_applied` with no
+  warning; `meta.input_hash` and `value` are unchanged. The same `other_items` entry appears in
+  `statements.reorganise` for the `position` of a reclassified year.
+- **Warnings.** `FM-W021` for a `linear_decline` stage whose growth rises; `FM-W007` also for a
+  negative terminal value of any option and a terminal value weight outside 0 to 1, with the
+  terminal value and the weight in its message. `FM-W008` still compares the perpetual growth
+  only with a generated last stage; for given flows the explain reports the implied growth of
+  the last given period as a step.
+- **Validation in one pass.** A net financial position given to `dcf.fcfe` (`FM-E019`) and a
+  base flow given with a `given` first stage (`FM-E025`) are reported with every other refusal
+  of the input.
+- **Overflow located.** A value of `dcf.free_cash_flows` beyond the decimal range is `FM-E008`
+  at `/periods`, with `expected` and a fix.
+
+Results saved with the earlier versions keep their own `meta.method_version`; verify them with
+the release that produced them.
+
 ## `loans.amortisation_schedule` version 4
 
 Version 4 adds `rounding.applies_to` ([methodology](../methods/loans-amortisation-schedule.md)):
@@ -393,13 +452,14 @@ publish `"default": "0"`. When each default applies, and how it is reported, doe
 
 ## `statements.reorganise` version 4
 
-Version 4 follows 0.1.0-alpha.2 and is not yet released (`introduced_in` `unreleased` in the
-schema history). It adds the exact changes between consecutive years (SPEC-0005, amendment I),
+Version 4 follows 0.1.0-alpha.2 and was never released: version 5 replaces it before any
+release, so 0.1.0 goes from version 3 to version 5, and a client of 0.1.0 reads this section and
+the [next](#statementsreorganise-version-5) together. Version 4 adds the exact changes between consecutive years (SPEC-0005, amendment I),
 and computes the parts of an amount given as zero without its maturity split (amendment J,
 issue #503) and the "of which" parts not given within receivables or payables given as zero
 (amendment K, issue #503). No input or output field breaks; amendments J and K are a
 numerical change against version 3 for the inputs they apply to, carried by this unreleased
-version (no version 5).
+version.
 
 - **Input: unchanged.** `schemas/statements.reorganise/v4.json` has the content of `v3.json`
   except descriptions: the nine `beyond_one_year` fields, `financial_debt` and
@@ -448,6 +508,51 @@ without its split, or compares `explain` line by line. A client that asked the u
 part beyond one year of a zero loan or debt, or for the parts of zero receivables or payables,
 no longer needs to. A client that computed the changes from `value.years` can
 read `value.changes` instead.
+
+## `statements.reorganise` version 5
+
+Version 5 follows 0.1.0-alpha.2 and is not yet released (`introduced_in` `unreleased` in the
+schema history). It carries the findings of the promotion review and audit (SPEC-0005,
+amendment L, issue #543). Version 4 was never released, so 0.1.0 goes from version 3 to
+version 5: the changes of [version 4](#statementsreorganise-version-4) and those below apply
+together (maintainer decision of 2026-12-24). No input or output field is removed or renamed;
+amendment L is a numerical change against version 4 for the inputs it applies to.
+
+- **Input: one keyword removed, two inputs refused.** `schemas/statements.reorganise/v5.json`
+  has the content of `v4.json` except descriptions and the `"default": "0"` of the seven items
+  taken as zero when not given (`subscribed_capital_unpaid`, the "of which" parts
+  `receivables.subscribed_capital_unpaid`, `receivables.prepayments_and_accrued_income`,
+  `provisions.of_which_derivative_liabilities`, `payables.accruals_and_deferred_income`, and
+  the totals of the separate lines D and E): an item not given is still taken as zero, now
+  stated in the conventions. A year `label` that is blank, or that names a year already named
+  (two labels equal once the spaces around them are removed, or a label equal to the date that
+  names another year), and `treatment_overrides` for a year with neither form, are refused with
+  `FM-E001`. No field or type changes.
+- **Output: closed lists documented.** `adjustments_applied[*].kind` and `line`, and
+  `esma_view.not_separable[*].esma_lines` and `reported_in`, are documented enumerations; the
+  values written are those of version 4. Nothing is removed, renamed or made nullable.
+- **Values.** A year without an income statement returns `income_from_operating_investments`
+  `null`, listed in `diagnostics.not_computed` with the pointer of the statement, where
+  version 4 gave zero. A year without a balance sheet returns the non-operating assets,
+  quasi-equity items, debt-like items, their totals and line B of the ESMA view `null`, listed
+  likewise, where version 4 gave zero or an empty list, and the changes that read them are
+  `null`. C17-bis not given with both `exchange_gains` and `exchange_losses` given is derived
+  and enters the financing result, profit before tax and net income, which version 4 left
+  `null`. A part beyond one year of B, C, assets D or liabilities E given without the total of
+  its node now gives the non-current amounts. The items taken as zero leave
+  `meta.defaults_applied` and are stated in the conventions instead. An input with several
+  inconsistencies between totals and parts is refused with every `FM-E026` in one report,
+  where version 4 gave the first.
+- **What else a client sees.** `meta.method_version` is `"5"`. A convention of an adjustment
+  not applied says whether its source is not given or not computed, and names the inputs it
+  lacks. Requirements of SPEC-0014 in the conventions are written `SPEC-0014 Rnn`.
+- **Snapshots.** `v4.json` and `v4.output.json` are not edited; the schema history records
+  version 5 as `unreleased`.
+
+What to change: nothing, unless a client reads the items taken as zero in
+`meta.defaults_applied`, counts the entries of `diagnostics.not_computed` of a call with a
+statement not given, reads only the first entry of an error report, gives a blank or repeated
+year label, or compares `explain` line by line.
 
 ## Analyses: where the errors of the evaluated method point
 

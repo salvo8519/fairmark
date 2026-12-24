@@ -15,7 +15,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::diagnostics::{is_warning_text, NotComputed, Warning, WarningCode};
-use crate::error::{self, locate_overflow, FairmarkError, Found, Reason, Result};
+use crate::error::{self, locate_overflow, FairmarkError, Found, MinimumInput, Reason, Result};
 use crate::explain::{DefaultApplied, Explain};
 use crate::input_checks::{check_converted_rate, check_growth, check_rate, MAX_PERIODS};
 use crate::method::Method;
@@ -80,9 +80,10 @@ pub struct Stage {
     #[schemars(with = "u32", range(min = 1))]
     pub periods: Option<u32>,
     /// `given`, `constant_growth` or `linear_decline`. Default: `given` when the stage has
-    /// `flows` or `lines`; required otherwise.
+    /// `flows` or `lines`, reported; required otherwise. The schema states no `default`
+    /// keyword, because the default applies only to a stage with `flows` or `lines`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[schemars(with = "Projection", default = "given_projection")]
+    #[schemars(with = "Projection")]
     pub projection: Option<Projection>,
     /// For `given`: the flows of the stage in currency units, exactly one per period, in the
     /// terms of `cash_flow_terms`.
@@ -94,7 +95,8 @@ pub struct Stage {
     /// adjustments), exactly one per period, in currency units in the terms of
     /// `cash_flow_terms`; the flow of each period is built up as in `dcf.free_cash_flows`, with
     /// the tax fields of the method (SPEC-0001 R7). `interest_expense` and `net_borrowing` apply
-    /// only where FCFE is discounted: they are refused on the enterprise basis (`dcf.fcff`).
+    /// only where FCFE is discounted: `dcf.fcff` refuses them, because the enterprise DCF
+    /// discounts the FCFF, before financing; the financing lines belong to `dcf.fcfe`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lines: Option<Vec<FreeCashFlowLines>>,
     /// For `constant_growth`: growth per period, decimal fraction, greater than -1.
@@ -202,14 +204,15 @@ pub struct TermsOutput {
     /// `none`, `to_real` or `to_nominal`: the conversion applied to every discount rate.
     pub conversion: RateConversion,
     /// Terminal rate as given (the single rate, or the terminal rate), decimal fraction; `null`
-    /// when the terminal value uses no rate (no terminal value, or a given terminal value
-    /// discounted at N).
+    /// when the terminal value uses no terminal rate (`none`; `given`, `tv.liquidation` or
+    /// `tv.exit_multiple` without `next_flow` discounted at N), as `terminal.rate` (SPEC-0001
+    /// R42).
     pub terminal_rate_given: Option<Decimal>,
     /// Terminal rate used, in the terms of the cash flows, decimal fraction; `null` when the
-    /// terminal value uses no rate.
+    /// terminal value uses no terminal rate, as `terminal_rate_given`.
     pub terminal_rate_used: Option<Decimal>,
     /// Expected inflation of the terminal phase, decimal fraction; `null` without inflation or
-    /// when the terminal value uses no rate.
+    /// when the terminal value uses no terminal rate, as `terminal_rate_given`.
     pub terminal_inflation: Option<Decimal>,
     /// Perpetual growth stated by the terminal technique, in the terms of the cash flows,
     /// decimal fraction; `null` when the technique states none.
@@ -298,12 +301,12 @@ macro_rules! dcf_input {
             /// explicit period and for the terminal phase. Give this or `inflation_per_period`, or
             /// neither. With different terms it converts the discount rates by the exact Fisher
             /// relation; with equal terms it only restates the perpetual growth in the other terms.
-            /// Default: none.
+            /// Optional, no default.
             #[serde(default, skip_serializing_if = "Option::is_none")]
             pub inflation: Option<::rust_decimal::Decimal>,
             /// Expected inflation per period of the explicit horizon, decimal fractions, exactly N of
             /// them, each greater than -1; requires `terminal_inflation`. Give this or `inflation`,
-            /// not both. Default: none.
+            /// not both. Optional, no default.
             #[serde(default, skip_serializing_if = "Option::is_none")]
             pub inflation_per_period: Option<Vec<::rust_decimal::Decimal>>,
             /// Expected inflation of the terminal phase, decimal fraction per period, greater than -1;
@@ -373,19 +376,23 @@ macro_rules! dcf_input {
                     cash_flow_terms: self.cash_flow_terms.ok_or_else(missing)?,
                     discount_rate_terms: self.discount_rate_terms.ok_or_else(missing)?,
                     defaulted: $crate::dcf::engine::Defaulted::of(defaults),
-                    inflation: $crate::dcf::engine::InflationInput {
+                    inflation: $crate::dcf::engine::Schedule {
                         single: self.inflation,
                         per_period: self.inflation_per_period.as_deref(),
                         terminal: self.terminal_inflation,
+                        fields: $crate::dcf::engine::ScheduleFields::INFLATION,
                     },
-                    rates: $crate::dcf::engine::RateInput {
+                    rates: $crate::dcf::engine::Schedule {
                         single: self.$single,
                         per_period: self.$per_period.as_deref(),
                         terminal: self.$terminal_rate,
-                        fields: $crate::dcf::engine::RateFields {
+                        fields: $crate::dcf::engine::ScheduleFields {
                             single: stringify!($single),
                             per_period: stringify!($per_period),
                             terminal: stringify!($terminal_rate),
+                            what: "discount rate",
+                            terminal_what: "the rate of the terminal phase",
+                            values: "rates",
                         },
                     },
                     timing: self.timing.ok_or_else(missing)?,
@@ -462,11 +469,6 @@ pub struct Defaultable<'a> {
 // The documented defaults of the DCF input: each is declared as the schema `default` of its
 // field and filled in by `apply_defaults` (ADR 0014 G3, SPEC-0014 R6).
 
-/// `given`, the default projection of a stage with `flows` or `lines`.
-fn given_projection() -> Option<Projection> {
-    Some(Projection::Given)
-}
-
 /// `nominal`, the default of `cash_flow_terms` and `discount_rate_terms`.
 pub(crate) fn nominal_terms() -> Option<Terms> {
     Some(Terms::Nominal)
@@ -499,12 +501,18 @@ pub fn apply_defaults(d: Defaultable<'_>) -> Vec<DefaultApplied> {
             _ => None,
         };
         if s.projection.is_none() && amounts.is_some() {
-            s.projection = given_projection();
+            s.projection = Some(Projection::Given);
             out.push(DefaultApplied::new(
                 format!("/stages/{i}/projection"),
                 serde_json::json!("given"),
                 "a stage with flows or lines is a stage of given flows",
             ));
+        }
+        // R53: the `other_adjustments` not given of each line of the stage.
+        if let Some(lines) = s.lines.as_mut() {
+            out.extend(super::free_cash_flows::adjustment_defaults(lines, |k| {
+                format!("/stages/{i}/lines/{k}")
+            }));
         }
         if let (None, Some(Projection::Given), Some((n, what))) = (s.periods, s.projection, amounts)
         {
@@ -560,28 +568,46 @@ pub fn apply_defaults(d: Defaultable<'_>) -> Vec<DefaultApplied> {
 
 // ---------------------------------------------------------------- engine input and output
 
-/// JSON names of the rate fields of the calling method, for error messages.
-pub(crate) struct RateFields {
+/// The JSON names of the three fields of a [`Schedule`] (without the leading `/`) and the words
+/// of its messages (R27).
+#[derive(Clone, Copy)]
+pub(crate) struct ScheduleFields {
     pub single: &'static str,
     pub per_period: &'static str,
     pub terminal: &'static str,
+    /// What one value is, for example "discount rate".
+    pub what: &'static str,
+    /// What the terminal value is, for example "the rate of the terminal phase".
+    pub terminal_what: &'static str,
+    /// The plural of a value in a count, for example "rates".
+    pub values: &'static str,
 }
 
-/// The rates as given by the calling method; exactly one form is valid (R12).
-pub(crate) struct RateInput<'a> {
+impl ScheduleFields {
+    /// Expected inflation (R16): the same JSON names in every DCF method.
+    pub(crate) const INFLATION: Self = Self {
+        single: "inflation",
+        per_period: "inflation_per_period",
+        terminal: "terminal_inflation",
+        what: "expected inflation",
+        terminal_what: "the expected inflation of the terminal phase",
+        values: "values",
+    };
+
+    fn pointer(name: &str) -> String {
+        format!("/{name}")
+    }
+}
+
+/// A quantity given in one of two forms (R12, R16): one value for every period and for the
+/// terminal phase, or one value per period of the explicit horizon with a separate value for
+/// the terminal phase. The discount rate and the expected inflation are both schedules, read by
+/// one resolver ([`resolve_schedule`]).
+pub(crate) struct Schedule<'a> {
     pub single: Option<Decimal>,
     pub per_period: Option<&'a [Decimal]>,
     pub terminal: Option<Decimal>,
-    pub fields: RateFields,
-}
-
-/// Expected inflation as given (R16): one value, or one per period plus a terminal value; all
-/// `None` when not given. The JSON names are the same for every DCF method.
-#[derive(Default)]
-pub(crate) struct InflationInput<'a> {
-    pub single: Option<Decimal>,
-    pub per_period: Option<&'a [Decimal]>,
-    pub terminal: Option<Decimal>,
+    pub fields: ScheduleFields,
 }
 
 pub(crate) struct EngineInput<'a> {
@@ -593,8 +619,8 @@ pub(crate) struct EngineInput<'a> {
     /// Which choices took their default (Decision 24), for the messages of `FM-E024` and of
     /// the terminal discounting time.
     pub defaulted: Defaulted,
-    pub inflation: InflationInput<'a>,
-    pub rates: RateInput<'a>,
+    pub inflation: Schedule<'a>,
+    pub rates: Schedule<'a>,
     pub timing: Timing,
     pub terminal_discount_time: Option<TerminalDiscountTime>,
     pub terminal: &'a Terminal,
@@ -603,6 +629,9 @@ pub(crate) struct EngineInput<'a> {
 }
 
 pub(crate) struct EngineOutput {
+    /// JSON pointer of the discount rate field given: `/<single>` or `/<per_period>` (for
+    /// example `/wacc_per_period`), the field the acquisition names (SPEC-0001 R49).
+    pub rate_field: String,
     pub periods: Vec<PeriodRow>,
     pub pv_explicit: Decimal,
     pub terminal: TerminalOutput,
@@ -614,8 +643,8 @@ pub(crate) struct EngineOutput {
 }
 
 impl EngineOutput {
-    /// [`locate_overflow`] at the fields of [`Self::range_fields`] followed by `bridge`, the
-    /// lines of the bridge given that the sum adds.
+    /// An overflow located at the fields of [`Self::range_fields`] followed by `bridge`, the
+    /// lines of the bridge given that the sum adds, as [`locate_overflow`] does.
     pub(crate) fn beyond_range(&self, bridge: &[&str]) -> impl Fn(FairmarkError) -> FairmarkError {
         let fields: Vec<String> = self
             .range_fields
@@ -623,15 +652,15 @@ impl EngineOutput {
             .cloned()
             .chain(bridge.iter().map(|b| (*b).to_owned()))
             .collect();
-        move |e| {
-            let others: Vec<&str> = fields[1..].iter().map(String::as_str).collect();
-            let located = locate_overflow(&fields[0], &others)(e);
-            located
+        move |e| match e {
+            FairmarkError::Overflow(_) => {
+                let others: Vec<&str> = fields[1..].iter().map(String::as_str).collect();
+                error::beyond_range(&fields[0], &others)
+            }
+            other => other,
         }
     }
-}
 
-impl EngineOutput {
     /// The output fields every basis shares, with the terminal value weight of R22.
     pub(crate) fn discounted(self, terminal_value_weight: Option<Decimal>) -> DiscountedValue {
         DiscountedValue {
@@ -664,17 +693,27 @@ pub struct DiscountedValue {
     pub terminal: TerminalOutput,
 }
 
+/// JSON pointer, in the result, of the terminal value weight.
+const WEIGHT: &str = "/value/terminal_value_weight";
+
 /// R22: the terminal value weight, the present value of the terminal value divided by
 /// `denominator` (the present value of the explicit flows plus that of the terminal value),
-/// with its step; `None` and a convention stating `zero_reason` when the denominator is zero.
+/// with its step. When the denominator is zero it is `None`, with a convention stating
+/// `zero_reason` and its entry in `diagnostics.not_computed` (R46). A terminal value that is
+/// negative, or a weight outside 0 to 1, raises `FM-W007` once (Decision 29, R39).
 pub(crate) fn terminal_weight(
     ex: &mut Explain,
-    pv_terminal: Decimal,
+    terminal: &TerminalOutput,
     denominator: Decimal,
     zero_reason: &str,
 ) -> Result<Option<Decimal>> {
+    let pv_terminal = terminal.present_value;
     if denominator.is_zero() {
         ex.convention(format!("terminal value weight not defined: {zero_reason}"));
+        ex.not_computed([NotComputed::not_defined(
+            WEIGHT,
+            format!("the terminal value weight is not defined: {zero_reason}"),
+        )]);
         return Ok(None);
     }
     let w = div(pv_terminal, denominator)?;
@@ -687,6 +726,30 @@ pub(crate) fn terminal_weight(
         ),
         w,
     );
+    let tv = terminal.terminal_value;
+    let unusual = if tv < Decimal::ZERO {
+        Some(format!(
+            "the terminal value is negative ({tv}), so the terminal value weight is not \
+             meaningful as a share of the value (weight {w})",
+            tv = text(tv),
+            w = text(w)
+        ))
+    } else if w < Decimal::ZERO || w > Decimal::ONE {
+        Some(format!(
+            "the terminal value weight is not meaningful as a share of the value: it is {w}, \
+             outside 0 to 1, because the present value of the explicit flows is negative",
+            w = text(w)
+        ))
+    } else {
+        None
+    };
+    if let Some(message) = unusual {
+        ex.warn(
+            WarningCode::TerminalValueWeightNotMeaningful,
+            Some(WEIGHT.to_owned()),
+            message,
+        );
+    }
     Ok(Some(w))
 }
 
@@ -697,7 +760,6 @@ fn count(msg: String) -> FairmarkError {
 
 // ---------------------------------------------------------------- checks
 
-/// R6, R7, R8, R11, R29: stage count, horizon, the fields of each projection, base flow.
 /// A stage after validation: the projection with its own, present, fields (R7 to R9).
 enum StageKind<'a> {
     /// Given flows: as given in `flows`, or built up from `lines` by [`build_up_stages`].
@@ -719,35 +781,48 @@ struct ResolvedStage<'a> {
     built_up: Option<&'static str>,
 }
 
-fn check_stages(
-    stages: &[Stage],
+/// R6, R7, R8, R11, R29: the stage count, the fields of each projection, the horizon and the
+/// base flow. Every refusal goes to `found`; the stages are returned with the horizon when
+/// every stage is valid and the horizon is within its bound, also when the base flow is
+/// refused, so that the checks that need the horizon are made (ADR 0014 G5, SPEC-0001 R43).
+fn check_stages<'a>(
+    stages: &'a [Stage],
     base_flow: Option<Decimal>,
     projection_defaulted: bool,
-) -> Result<(Vec<ResolvedStage<'_>>, usize)> {
+    found: &mut Found,
+) -> Option<(Vec<ResolvedStage<'a>>, usize)> {
     if stages.is_empty() || stages.len() > MAX_STAGES {
-        return Err(FairmarkError::invalid(format!(
-            "`/stages` has {} stages; give one to {MAX_STAGES} explicit stages, each followed \
-             by the next and the last by the terminal value",
-            stages.len()
-        ))
-        .at("/stages", Reason::Length)
-        .expected([format!("1 to {MAX_STAGES} stages")]));
+        found.push(
+            FairmarkError::invalid(format!(
+                "`/stages` has {} stages; give one to {MAX_STAGES} explicit stages, each \
+                 followed by the next and the last by the terminal value",
+                stages.len()
+            ))
+            .at("/stages", Reason::Length)
+            .expected([format!("1 to {MAX_STAGES} stages")]),
+        );
+        return None;
     }
     let mut horizon: u64 = 0;
     let mut resolved = Vec::with_capacity(stages.len());
-    let mut found = Found::new();
+    let mut refused = false;
     for (i, s) in stages.iter().enumerate() {
         // Each stage is checked: the first refusal of a stage ends its checks, not the others.
         // A stage's checks follow one another (its projection decides which fields it takes,
         // its periods how many flows): every error of a stage reads the whole stage.
         let stage = check_stage(i, s).map_err(|e| e.reads([format!("/stages/{i}")]));
-        if let Some(stage) = found.take(stage) {
-            horizon += u64::from(stage.periods);
-            resolved.push(stage);
+        match found.take(stage) {
+            Some(stage) => {
+                horizon += u64::from(stage.periods);
+                resolved.push(stage);
+            }
+            None => refused = true,
         }
     }
-    found.finish()?;
-    finish_stages(resolved, horizon, base_flow, projection_defaulted)
+    if refused {
+        return None;
+    }
+    finish_stages(resolved, horizon, base_flow, projection_defaulted, found)
 }
 
 /// The checks of stage `i` (R7 to R9, Decision 24), in a fixed order.
@@ -764,15 +839,20 @@ fn check_stage(i: usize, s: &Stage) -> Result<ResolvedStage<'_>> {
         // Decision 24: the projection defaults to `given` only for a stage with flows or lines.
         // Decision 24 filled in `given` for a stage with exactly one of `flows` and `lines`:
         // without a projection, the stage has both of them, or neither.
+        // One refusal for `flows` and `lines` together, with or without a projection.
+        let both = || {
+            FairmarkError::invalid(format!(
+                "`{at}/flows` and `{at}/lines` are both given: give `flows` or `lines`, not \
+                 both; a `given` stage takes its flows as amounts (`flows`) or as line items \
+                 (`lines`)"
+            ))
+            .at(format!("{at}/flows"), Reason::Conflict)
+            .between([format!("{at}/flows"), format!("{at}/lines")])
+            .fix("give `flows` or `lines`, not both")
+        };
         let Some(projection) = s.projection else {
             if let (Some(_), Some(_)) = (&s.flows, &s.lines) {
-                return Err(FairmarkError::invalid(format!(
-                    "`{at}/flows` and `{at}/lines` are both given: give `flows` or `lines`, not \
-                     both"
-                ))
-                .at(format!("{at}/flows"), Reason::Conflict)
-                .between([format!("{at}/flows"), format!("{at}/lines")])
-                .fix("give `flows` or `lines`, not both"));
+                return Err(both());
             }
             return Err(FairmarkError::invalid(format!(
                 "`{at}/projection` is required: give `given` with `flows` or `lines`, \
@@ -784,15 +864,7 @@ fn check_stage(i: usize, s: &Stage) -> Result<ResolvedStage<'_>> {
         };
         if projection == Projection::Given {
             match (&s.flows, &s.lines) {
-                (Some(_), Some(_)) => {
-                    return Err(FairmarkError::invalid(format!(
-                        "`{at}/flows` and `{at}/lines` are both given; a `given` stage takes its \
-                         flows as amounts (`flows`) or as line items (`lines`), not both"
-                    ))
-                    .at(format!("{at}/flows"), Reason::Conflict)
-                    .between([format!("{at}/flows"), format!("{at}/lines")])
-                    .fix("give `flows` or `lines`, not both"))
-                }
+                (Some(_), Some(_)) => return Err(both()),
                 (None, None) => {
                     return Err(FairmarkError::invalid(format!(
                         "`{at}/flows` or `{at}/lines` is required by the projection `given`: \
@@ -936,124 +1008,167 @@ fn check_stage(i: usize, s: &Stage) -> Result<ResolvedStage<'_>> {
     }
 }
 
-/// R6, R29: the explicit horizon and the base flow, once every stage is valid.
-fn finish_stages(
-    resolved: Vec<ResolvedStage<'_>>,
+/// R6, R29: the explicit horizon and the base flow, once every stage is valid. A base flow
+/// missing or misplaced is refused in `found`, and the stages are still returned (R43).
+fn finish_stages<'a>(
+    resolved: Vec<ResolvedStage<'a>>,
     horizon: u64,
     base_flow: Option<Decimal>,
     projection_defaulted: bool,
-) -> Result<(Vec<ResolvedStage<'_>>, usize)> {
+    found: &mut Found,
+) -> Option<(Vec<ResolvedStage<'a>>, usize)> {
     // The explicit horizon is bounded as every number of periods: a guard against inputs that
     // would allocate without bound.
     if horizon > u64::from(MAX_PERIODS) {
-        return Err(FairmarkError::invalid(format!(
-            "`/stages` add up to {horizon} periods; the explicit horizon is at most \
-             {MAX_PERIODS} periods"
-        ))
-        .at("/stages", Reason::Range)
-        .expected([format!("at most {MAX_PERIODS} periods in all")]));
+        found.push(
+            FairmarkError::invalid(format!(
+                "`/stages` add up to {horizon} periods; the explicit horizon is at most \
+                 {MAX_PERIODS} periods"
+            ))
+            .at("/stages", Reason::Range)
+            .expected([format!("at most {MAX_PERIODS} periods in all")]),
+        );
+        return None;
     }
     let generated = resolved[0].projection != Projection::Given;
-    match (generated, base_flow) {
-        (true, None) => Err(count(format!(
+    let base = match (generated, base_flow) {
+        (true, None) => Some(
+            count(format!(
             "`/base_flow` is missing: the first stage (`/stages/0`) is `{}` and grows from the \
              base flow CF_0; give `/base_flow`",
             resolved[0].projection.label()
         ))
-        .at("/base_flow", Reason::Missing)
-        .between(["/base_flow", "/stages/0/projection"])
-        .fix("give `/base_flow`")),
-        (false, Some(_)) => Err(count(
-            "`/base_flow` is given but the first stage (`/stages/0`) is `given`; remove \
+            .at("/base_flow", Reason::Missing)
+            .between(["/base_flow", "/stages/0/projection"])
+            .fix("give `/base_flow`"),
+        ),
+        (false, Some(_)) => Some(
+            count(
+                "`/base_flow` is given but the first stage (`/stages/0`) is `given`; remove \
              `/base_flow`, or make the first stage a generated one"
-                .to_owned(),
-        )
-        .at("/base_flow", Reason::Requires)
-        // A projection left to its default (`given`, from the flows) is read, never named.
-        .between(
-            ["/base_flow", "/stages/0/projection"]
-                .into_iter()
-                .filter(|p| !(projection_defaulted && *p == "/stages/0/projection")),
-        )
-        .reads(["/stages/0/projection"])),
-        _ => Ok((resolved, horizon as usize)),
+                    .to_owned(),
+            )
+            .at("/base_flow", Reason::Requires)
+            // A projection left to its default (`given`, from the flows) is read, never named.
+            .between(
+                ["/base_flow", "/stages/0/projection"]
+                    .into_iter()
+                    .filter(|p| !(projection_defaulted && *p == "/stages/0/projection")),
+            )
+            .reads(["/stages/0/projection"]),
+        ),
+        _ => None,
+    };
+    if let Some(e) = base {
+        found.push(e);
+    }
+    Some((resolved, horizon as usize))
+}
+
+/// A [`Schedule`] after validation: the value of each explicit period, the value of the
+/// terminal phase when the terminal value uses one, and the form given.
+pub(crate) struct Resolved {
+    per_period: Vec<Decimal>,
+    /// `None` when the terminal value uses no terminal rate (Decision 24, R42).
+    terminal: Option<Decimal>,
+    /// True for the single form (one value for every period and the terminal phase).
+    single: bool,
+    fields: ScheduleFields,
+}
+
+impl Resolved {
+    /// JSON pointer of the value of period k (0-based), or of the terminal phase for `None`:
+    /// the single field for every period in the single form.
+    fn field(&self, k: Option<usize>) -> String {
+        let f = &self.fields;
+        match (self.single, k) {
+            (true, _) => ScheduleFields::pointer(f.single),
+            (false, Some(k)) => format!("/{}/{k}", f.per_period),
+            (false, None) => ScheduleFields::pointer(f.terminal),
+        }
+    }
+
+    /// JSON pointer of the field given: the single field, or the list per period.
+    fn given_field(&self) -> String {
+        let f = &self.fields;
+        ScheduleFields::pointer(if self.single { f.single } else { f.per_period })
+    }
+
+    /// The terminal value with the pointer of its field, when one is used.
+    fn terminal_with_field(&self) -> Option<(Decimal, String)> {
+        self.terminal.map(|t| (t, self.field(None)))
     }
 }
 
-/// The period rates and the terminal rate with the JSON pointer of its field, if one is used.
-type ResolvedRates = (Vec<Decimal>, Option<(Decimal, String)>);
-
-/// R12, R13: one rate for every period and the terminal value, or one per period plus a
-/// terminal rate. Returns the period rates and the terminal rate with its field name; no
-/// terminal rate when the terminal value uses none (`rate_use` not used, Decision 24),
-/// in which case a separate terminal rate is refused.
-/// `n` is the explicit horizon, `None` when the stages are refused: the rates are then checked
-/// on their own, without the count the horizon decides (ADR 0014 G5). Every error goes to
-/// `found`; the rates are returned when their form is valid and every rate is in range, also
-/// when a list does not have one rate per period, so that the checks against the rates are made.
-fn resolve_rates(
-    r: &RateInput<'_>,
+/// R12, R13, R16, Decisions 18, 19, 24 and 30, R41, R42: one resolver for the discount rates and
+/// the expected inflation. Exactly one form is valid; a terminal value is required with the
+/// form per period when the terminal value uses one (`rate_use`), refused when it uses none,
+/// and refused next to the single form; every value given is checked against its range
+/// (`FM-E003`). A list per period has one value per period of the horizon `n` (`FM-E025`); `n`
+/// is `None` when the stages are refused, and the count is then not checked (ADR 0014 G5).
+///
+/// `minimum` is `Some` for the discount rate, whose absence is below the minimum input of the
+/// method (`FM-E027`, Decision 30), and `None` for the expected inflation, which is optional.
+/// Every refusal goes to `found`, the form first, so that no refusal hides another (review
+/// round 6). Returns `None` when a refusal concerns the schedule, `Some(None)` when an
+/// optional schedule is not given, and the values otherwise, also when a list does not have
+/// one value per period, so that the checks against the values are made.
+fn resolve_schedule(
+    r: &Schedule<'_>,
     n: Option<usize>,
     rate_use: TerminalRateUse,
+    minimum: Option<&'static str>,
     found: &mut Found,
-) -> Option<ResolvedRates> {
-    let uses_terminal_rate = rate_use.is_used();
-    let f = &r.fields;
+) -> Option<Option<Resolved>> {
+    let used = rate_use.is_used();
+    let f = r.fields;
     let (single, per_period, terminal_at) = (
-        format!("/{}", f.single),
-        format!("/{}", f.per_period),
-        format!("/{}", f.terminal),
+        ScheduleFields::pointer(f.single),
+        ScheduleFields::pointer(f.per_period),
+        ScheduleFields::pointer(f.terminal),
     );
-    // Whether a terminal rate is used: the terminal option and the timing decide it.
+    // Whether a terminal value is used: the terminal option and the timing decide it.
     let decides_use = ["/terminal", "/timing", "/terminal_discount_time"];
-    // The form of the rates first, then every rate given against its range: no refusal hides
-    // another (ADR 0014 G5, review round 6).
-    if !uses_terminal_rate && r.single.is_none() && r.per_period.is_some() && r.terminal.is_some() {
-        found.push(
+    let mut form: Vec<FairmarkError> = Vec::new();
+    match (r.single, r.per_period, r.terminal) {
+        // With or without the list: a terminal rate that is not used is removed, whatever the
+        // other forms (review T27).
+        (None, _, Some(_)) if !used => form.push(
             FairmarkError::invalid(format!(
-                "`/{}` is not used: the terminal value takes no terminal rate (no terminal value, \
-                 or a given terminal value discounted at the horizon N); remove `/{}`",
-                f.terminal, f.terminal
+                "`{terminal_at}` is not used: the terminal value uses no terminal rate (no \
+                 terminal value, a given terminal value discounted at the horizon N, or a \
+                 technique that takes no rate: tv.liquidation, tv.exit_multiple without \
+                 `next_flow`); remove `{terminal_at}`"
             ))
             .at(terminal_at.clone(), Reason::Requires)
-            .fix(format!("remove `/{}`", f.terminal))
+            .fix(format!("remove `{terminal_at}`"))
             .reads([single.clone(), per_period.clone()])
             .reads(decides_use),
-        );
-    }
-    let form = match (r.single, r.per_period, r.terminal) {
-        (Some(_), Some(_), _) => Some(
+        ),
+        (Some(_), Some(_), _) => form.push(
             FairmarkError::invalid(format!(
-                "give exactly one of `/{}` and `/{}`, not both",
-                f.single, f.per_period
+                "give exactly one of `{single}` and `{per_period}`, not both: one {} for every \
+                 period, or one per period with `{terminal_at}`",
+                f.what
             ))
             .at(single.clone(), Reason::Conflict)
             .between([single.clone(), per_period.clone()]),
         ),
-        (None, None, _) => Some(
+        (Some(_), None, Some(_)) => form.push(
             FairmarkError::invalid(format!(
-                "give the discount rate: `/{}` for every period, or `/{}` with `/{}`",
-                f.single, f.per_period, f.terminal
-            ))
-            .at(single.clone(), Reason::Missing)
-            .between([single.clone(), per_period.clone()])
-            .fix(format!("give `/{}`", f.single)),
-        ),
-        (Some(_), None, Some(_)) => Some(
-            FairmarkError::invalid(format!(
-                "`/{}` is not accepted with `/{}`: one rate is used for every period and for \
-                 the terminal value; remove `/{}`, or give `/{}` instead",
-                f.terminal, f.single, f.terminal, f.per_period
+                "`{terminal_at}` is not accepted with `{single}`: one {} applies to every \
+                 period and to the terminal phase; remove `{terminal_at}`, or give \
+                 `{per_period}` instead",
+                f.what
             ))
             .at(terminal_at.clone(), Reason::Conflict)
             .between([terminal_at.clone(), single.clone()])
             .reads([per_period.clone()]),
         ),
-        (None, Some(_), None) if uses_terminal_rate => Some(
+        (None, Some(_), None) if used => form.push(
             FairmarkError::invalid(format!(
-                "`/{}` is required with `/{}`: give the rate of the terminal phase{}",
-                f.terminal,
-                f.per_period,
+                "`{terminal_at}` is required with `{per_period}`: give {}{}",
+                f.terminal_what,
                 rate_use.note()
             ))
             .at(terminal_at.clone(), Reason::Missing)
@@ -1061,196 +1176,94 @@ fn resolve_rates(
             .reads([single.clone()])
             .reads(decides_use),
         ),
-        _ => None,
-    };
-    let form_valid = form.is_none();
-    if let Some(e) = form {
+        // The terminal value uses the terminal rate: either fix gives an accepted form.
+        (None, None, Some(_)) => form.push(
+            FairmarkError::invalid(format!(
+                "`{terminal_at}` is used only with `{per_period}`; give `{per_period}` too, or \
+                 replace `{terminal_at}` with one {} in `{single}`",
+                f.what
+            ))
+            .at(terminal_at.clone(), Reason::Requires)
+            .between([terminal_at.clone(), per_period.clone()])
+            .fix(format!(
+                "give `{per_period}` too, or replace `{terminal_at}` with one value in `{single}`"
+            ))
+            .reads([single.clone()])
+            .reads(decides_use),
+        ),
+        _ => {}
+    }
+    // Decision 30: no discount rate is below the minimum input (ADR 0014 G10.1); the sets name
+    // the forms of the rate, the terminal rate with the list when the terminal value uses one.
+    if let (Some(method), None, None) = (minimum, r.single, r.per_period) {
+        let mut per_period_set = vec![per_period.clone()];
+        if used {
+            per_period_set.push(terminal_at.clone());
+        }
+        // It reads the three fields of the rate and what decides whether a terminal rate is
+        // used, so that a field refused elsewhere (a misspelt key that stands for the rate) is
+        // known to decide it.
+        form.push(
+            FairmarkError::BelowMinimumInput(Box::new(MinimumInput {
+                method,
+                missing_any_of: vec![vec![single.clone()], per_period_set],
+            }))
+            .reads([single.clone(), per_period.clone(), terminal_at.clone()])
+            .reads(decides_use),
+        );
+    }
+    let form_valid = form.is_empty();
+    for e in form {
         found.push(e);
     }
     if let (Some(list), Some(n)) = (r.per_period, n) {
         if list.len() != n {
             found.push(
                 count(format!(
-                    "`/{}` has {} rates for an explicit horizon of {n} periods (the sum of \
-                     `/stages/*/periods`); give exactly {n} rates",
-                    f.per_period,
-                    list.len()
+                    "`{per_period}` has {} {} for an explicit horizon of {n} periods (the sum of \
+                     `/stages/*/periods`); give exactly {n} {}",
+                    list.len(),
+                    f.values,
+                    f.values
                 ))
                 .at(per_period.clone(), Reason::Length)
-                .expected([format!("{n} rates")]),
+                .expected([format!("{n} {}", f.values)]),
             );
         }
     }
-    // Every rate given out of range is reported; one rate given is reported once.
+    // Every value given out of range is reported, one value given once (Decision 19: the code
+    // of `rates.real_nominal` for an inflation, FM-E003).
     let given = r
         .single
-        .map(|rate| (single.clone(), rate))
+        .map(|v| (single.clone(), v))
         .into_iter()
         .chain(
             r.per_period
                 .unwrap_or_default()
                 .iter()
                 .enumerate()
-                .map(|(k, rate)| (format!("{per_period}/{k}"), *rate)),
+                .map(|(k, v)| (format!("{per_period}/{k}"), *v)),
         )
-        .chain(r.terminal.map(|rate| (terminal_at.clone(), rate)));
-    let mut in_range = true;
-    for (field, rate) in given {
-        in_range &= found.check(check_rate(rate, &field));
-    }
-    let (rates, terminal, terminal_field) = match (form_valid && in_range, r.single, r.per_period) {
-        (true, Some(rate), None) => (vec![rate; n.unwrap_or(1)], Some(rate), single),
-        (true, None, Some(list)) => (list.to_vec(), r.terminal, terminal_at),
-        _ => return None,
-    };
-    let terminal = terminal.filter(|_| uses_terminal_rate);
-    Some((rates, terminal.map(|t| (t, terminal_field))))
-}
-
-/// Expected inflation after validation: the value of each explicit period, the value of the
-/// terminal phase and the JSON pointers that name them.
-struct Inflation {
-    per_period: Vec<Decimal>,
-    /// `None` when the terminal value uses no terminal rate (Decision 24).
-    terminal: Option<Decimal>,
-    /// True for one inflation (`/inflation`), false for the per-period form.
-    single: bool,
-}
-
-impl Inflation {
-    /// Pointer of the inflation of period k (0-based), or of the terminal phase for `None`.
-    fn field(&self, k: Option<usize>) -> String {
-        match (self.single, k) {
-            (true, _) => "/inflation".to_owned(),
-            (false, Some(k)) => format!("/inflation_per_period/{k}"),
-            (false, None) => "/terminal_inflation".to_owned(),
-        }
-    }
-}
-
-/// R16: one expected inflation for every period and the terminal phase, or one per period with
-/// a terminal inflation, or none; each greater than -1 (`FM-E003` otherwise, Decision 19).
-/// Checked whenever given (R18 too). A terminal inflation next to one inflation is refused
-/// (Decision 18).
-///
-/// `n` is the explicit horizon, `None` when the stages are refused: the values are then checked
-/// on their own, without the count the horizon decides (ADR 0014 G5).
-fn resolve_inflation(
-    i: &InflationInput<'_>,
-    n: Option<usize>,
-    rate_use: TerminalRateUse,
-    found: &mut Found,
-) -> Option<Option<Inflation>> {
-    let uses_terminal_rate = rate_use.is_used();
-    // Whether a terminal rate is used: the terminal option and the timing decide it.
-    let decides_use = ["/terminal", "/timing", "/terminal_discount_time"];
-    // The form first, then the count and every value given against its range: no refusal
-    // hides another (ADR 0014 G5, review round 6). The values are returned when their form is
-    // valid and every value is in range, also when the list does not have one value per period.
-    let form = match (i.single, i.per_period, i.terminal) {
-        (None, Some(_), Some(_)) if !uses_terminal_rate => Some(
-            FairmarkError::invalid(
-                "`/terminal_inflation` is not used: the terminal value takes no terminal rate \
-                 (no terminal value, or a given terminal value discounted at the horizon N); \
-                 remove `/terminal_inflation`"
-                    .to_owned(),
-            )
-            .at("/terminal_inflation", Reason::Requires)
-            .fix("remove `/terminal_inflation`")
-            .reads(["/inflation", "/inflation_per_period"])
-            .reads(decides_use),
-        ),
-        (Some(_), Some(_), _) => Some(
-            FairmarkError::invalid(
-                "give exactly one of `/inflation` and `/inflation_per_period`, not both: one \
-                 expected inflation for every period, or one per period with \
-                 `/terminal_inflation`"
-                    .to_owned(),
-            )
-            .at("/inflation", Reason::Conflict)
-            .between(["/inflation", "/inflation_per_period"]),
-        ),
-        (Some(_), None, Some(_)) => Some(
-            FairmarkError::invalid(
-                "`/terminal_inflation` is not accepted with `/inflation`: one expected inflation \
-                 applies to every period and to the terminal phase; remove \
-                 `/terminal_inflation`, or give `/inflation_per_period` instead"
-                    .to_owned(),
-            )
-            .at("/terminal_inflation", Reason::Conflict)
-            .between(["/terminal_inflation", "/inflation"])
-            .reads(["/inflation_per_period"]),
-        ),
-        (None, Some(_), None) if uses_terminal_rate => Some(
-            FairmarkError::invalid(format!(
-                "`/terminal_inflation` is required with `/inflation_per_period`: give the \
-                 expected inflation of the terminal phase{}",
-                rate_use.note()
-            ))
-            .at("/terminal_inflation", Reason::Missing)
-            .between(["/terminal_inflation", "/inflation_per_period"])
-            .reads(["/inflation"])
-            .reads(decides_use),
-        ),
-        (None, None, Some(_)) => Some(
-            FairmarkError::invalid(
-                "`/terminal_inflation` is used only with `/inflation_per_period`; give \
-                 `/inflation_per_period` too, or give one expected inflation in `/inflation`"
-                    .to_owned(),
-            )
-            .at("/terminal_inflation", Reason::Requires)
-            .between(["/terminal_inflation", "/inflation_per_period"])
-            .reads(["/inflation"]),
-        ),
-        _ => None,
-    };
-    let form_valid = form.is_none();
-    if let Some(e) = form {
-        found.push(e);
-    }
-    if let (Some(list), Some(n)) = (i.per_period, n) {
-        if list.len() != n {
-            found.push(
-                count(format!(
-                    "`/inflation_per_period` has {} values for an explicit horizon of {n} \
-                     periods (the sum of `/stages/*/periods`); give exactly {n} values",
-                    list.len()
-                ))
-                .at("/inflation_per_period", Reason::Length)
-                .expected([format!("{n} values")]),
-            );
-        }
-    }
-    // Every value given out of range is reported; Decision 19: the code of
-    // `rates.real_nominal` for the same value (FM-E003).
-    let given = i
-        .single
-        .map(|v| ("/inflation".to_owned(), v))
-        .into_iter()
-        .chain(
-            i.per_period
-                .unwrap_or_default()
-                .iter()
-                .enumerate()
-                .map(|(k, v)| (format!("/inflation_per_period/{k}"), *v)),
-        )
-        .chain(i.terminal.map(|v| ("/terminal_inflation".to_owned(), v)));
+        .chain(r.terminal.map(|v| (terminal_at.clone(), v)));
     let mut in_range = true;
     for (field, v) in given {
         in_range &= found.check(check_rate(v, &field));
     }
-    match (form_valid && in_range, i.single, i.per_period) {
-        (true, None, None) => Some(None),
-        (true, Some(one), None) => Some(Some(Inflation {
-            per_period: vec![one; n.unwrap_or(1)],
-            terminal: uses_terminal_rate.then_some(one),
-            single: true,
-        })),
-        (true, None, Some(list)) => Some(Some(Inflation {
-            per_period: list.to_vec(),
-            terminal: i.terminal,
-            single: false,
-        })),
+    if !(form_valid && in_range) {
+        return None;
+    }
+    let resolved = |per_period: Vec<Decimal>, terminal: Option<Decimal>, single: bool| {
+        Some(Some(Resolved {
+            per_period,
+            terminal: terminal.filter(|_| used),
+            single,
+            fields: f,
+        }))
+    };
+    match (r.single, r.per_period) {
+        (Some(one), None) => resolved(vec![one; n.unwrap_or(1)], Some(one), true),
+        (None, Some(list)) => resolved(list.to_vec(), r.terminal, false),
+        (None, None) if minimum.is_none() => Some(None),
         _ => None,
     }
 }
@@ -1371,13 +1384,16 @@ fn terms_mismatch(input: &EngineInput<'_>) -> FairmarkError {
 fn resolve_terms(
     ex: &mut Explain,
     input: &EngineInput<'_>,
-    rates: &[Decimal],
-    terminal: Option<(Decimal, &str)>,
-    inflation: Option<&Inflation>,
+    given_rates: &Resolved,
+    inflation: Option<&Resolved>,
 ) -> Result<RatesUsed> {
     let (flows, given) = (input.cash_flow_terms, input.discount_rate_terms);
-    let f = &input.rates.fields;
-    let terminal_field = terminal.map(|(_, f)| f).unwrap_or_default();
+    let rates = &given_rates.per_period;
+    let terminal = given_rates.terminal_with_field();
+    let terminal_field = terminal
+        .as_ref()
+        .map(|(_, f)| f.as_str())
+        .unwrap_or_default();
     match inflation {
         Some(i) if i.single => ex.convention(match i.terminal {
             Some(t) => format!(
@@ -1439,7 +1455,7 @@ fn resolve_terms(
         return Ok(RatesUsed {
             conversion: RateConversion::None,
             per_period: rates.iter().map(|r| (*r, None)).collect(),
-            terminal: terminal.map(|(r, _)| r),
+            terminal: terminal.as_ref().map(|(r, _)| *r),
             terminal_formula: None,
             terminal_field: terminal_field.to_owned(),
             terminal_converted_with: None,
@@ -1467,10 +1483,7 @@ fn resolve_terms(
     let mut found = Found::new();
     let mut per_period = Vec::with_capacity(rates.len());
     for (k, (rate, infl)) in rates.iter().zip(&inflation.per_period).enumerate() {
-        let field = match input.rates.single {
-            Some(_) => format!("/{}", f.single),
-            None => format!("/{}/{k}", f.per_period),
-        };
+        let field = given_rates.field(Some(k));
         let (used, formula) = fisher(*rate, *infl, flows, [&field, &inflation.field(Some(k))])?;
         found.check(check_converted_rate(
             used,
@@ -1483,7 +1496,7 @@ fn resolve_terms(
         Terms::Real => RateConversion::ToReal,
         Terms::Nominal => RateConversion::ToNominal,
     };
-    let Some((terminal_rate, _)) = terminal else {
+    let Some((terminal_rate, _)) = terminal.as_ref() else {
         found.finish()?;
         return Ok(RatesUsed {
             conversion,
@@ -1499,7 +1512,7 @@ fn resolve_terms(
     ))?;
     let converted_with = inflation.field(None);
     let (used, formula) = fisher(
-        terminal_rate,
+        *terminal_rate,
         terminal_inflation,
         flows,
         [terminal_field, &converted_with],
@@ -1527,7 +1540,7 @@ fn restate_growth(
     ex: &mut Explain,
     choice: TerminalChoice<'_>,
     flows: Terms,
-    inflation: Option<&Inflation>,
+    inflation: Option<&Resolved>,
 ) -> Result<(Option<Decimal>, Option<Decimal>)> {
     let growth = choice.perpetual_growth();
     let Some(inflation) = inflation else {
@@ -1708,6 +1721,24 @@ fn project(
                 to = text(to)
             ),
         });
+        // Decision 28: a growth that rises in a `linear_decline` stage is computed as given,
+        // with a warning that names the field to correct (R38).
+        if let StageKind::LinearDecline { from, to } = s.kind {
+            if to > from {
+                ex.warn(
+                    WarningCode::GrowthRisesInLinearDecline,
+                    Some(format!("{at}/to_growth")),
+                    format!(
+                        "stage {stage} (`{at}`) is `linear_decline` but its growth rises, from \
+                         {from} to {to}; it is computed as given: correct `{at}/to_growth` (at or \
+                         below `{at}/from_growth`) for a declining growth, or use \
+                         `constant_growth`",
+                        from = text(from),
+                        to = text(to)
+                    ),
+                );
+            }
+        }
         for j in 1..=s.periods {
             let k = first + j - 1;
             let growth = match s.kind {
@@ -1752,7 +1783,7 @@ fn project(
                     let prev = previous.ok_or(FairmarkError::Internal(
                         "generated stage without a previous flow",
                     ))?;
-                    if prev.is_sign_negative() && !prev.is_zero() {
+                    if prev < Decimal::ZERO {
                         ex.warn(
                             WarningCode::GrowthOnNegativeFlow,
                             Some(format!("/stages/{i}")),
@@ -1788,6 +1819,52 @@ fn project(
         first = last + 1;
     }
     Ok(out)
+}
+
+/// R40 (Decision 29): when the last explicit period is a given flow, the growth it implies,
+/// F_N / F_(N−1) − 1, as a step with the two flows, or a convention that says why it is not
+/// defined. FM-W008 compares the perpetual growth only with a generated last stage, whose
+/// growth is an input: the implied growth is reported, not compared.
+fn implied_last_growth(ex: &mut Explain, projected: &[Projected]) {
+    let Some(last) = projected
+        .last()
+        .filter(|p| p.projection == Projection::Given)
+    else {
+        return;
+    };
+    let label = "implied growth of the last given period";
+    let previous = projected.len().checked_sub(2).map(|k| projected[k].flow);
+    let not_defined = match previous {
+        None => Some(
+            "the explicit horizon has a single period, so there is no previous flow".to_owned(),
+        ),
+        Some(p) if p <= Decimal::ZERO => Some(format!(
+            "the previous flow F_(N−1) = {} is zero or below",
+            text(p)
+        )),
+        Some(p) => match div(last.flow, p).and_then(|q| sub(q, Decimal::ONE)) {
+            Ok(g) => {
+                ex.step(
+                    "Implied growth of the last given period",
+                    format!("{} / {} − 1", text(last.flow), text(p)),
+                    g,
+                );
+                None
+            }
+            Err(_) => Some(format!(
+                "the quotient F_N / F_(N−1) = {} / {} is beyond the decimal range",
+                text(last.flow),
+                text(p)
+            )),
+        },
+    };
+    if let Some(reason) = not_defined {
+        ex.convention(format!("{label} not defined: {reason}"));
+    }
+    ex.convention(
+        "FM-W008 compares the perpetual growth only with a generated last stage; the implied \
+         growth of the last given period is reported as a step, not compared",
+    );
 }
 
 /// R7: on the enterprise basis the DCF discounts FCFF, before financing: the first line of
@@ -1858,7 +1935,7 @@ fn build_up_stages(
     pass: Pass,
 ) -> Result<()> {
     let (_, positions) = stage_positions(input.stages);
-    lines_of_stages(stages, input, ex, pass, Some(&positions), true)
+    stage_lines(stages, input, ex, pass, Some(&positions), true)
 }
 
 /// The checks of the lines of the stages before the first refused stage, when the stages are
@@ -1871,7 +1948,7 @@ fn check_lines_before_refusal(input: &EngineInput<'_>) -> Result<()> {
     }
     let (mut known, positions) = stage_positions(input.stages);
     let mut scratch = Explain::new("");
-    lines_of_stages(
+    stage_lines(
         &mut known,
         input,
         &mut scratch,
@@ -1920,20 +1997,11 @@ fn stage_positions(stages: &[Stage]) -> (Vec<ResolvedStage<'_>>, Vec<Position>) 
 /// The index of a stage, its first period and the fields that decide its first period.
 type Position = (usize, u32, Vec<String>);
 
-fn lines_of_stages(
-    stages: &mut [ResolvedStage<'_>],
-    input: &EngineInput<'_>,
-    ex: &mut Explain,
-    pass: Pass,
-    positions: Option<&[Position]>,
-    every_stage: bool,
-) -> Result<()> {
-    // Each error declares what it read: the errors of a stage its stage and the periods of the
-    // stages before it (which number its periods); the tax fields given without lines every
-    // stage (which stages have lines).
-    stage_lines(stages, input, ex, pass, positions, every_stage)
-}
-
+/// R7: the lines of the `given` stages, checked or built up (`pass`), at the positions of the
+/// stages; with `every_stage` the tax fields given without any stage with lines are refused.
+/// Each error declares what it read: the errors of a stage its stage and the periods of the
+/// stages before it (which number its periods); the tax fields given without lines every
+/// stage (which stages have lines).
 fn stage_lines(
     stages: &mut [ResolvedStage<'_>],
     input: &EngineInput<'_>,
@@ -2121,6 +2189,14 @@ pub(crate) fn validate(input: &EngineInput<'_>, found: Found) -> Result<()> {
     run_pass(input, &mut scratch, found, Pass::Validate).map(|_| ())
 }
 
+/// The method id of the DCF on `basis`, for the report of an input below its minimum.
+fn method_of(basis: TerminalBasis) -> &'static str {
+    match basis {
+        TerminalBasis::Enterprise => <super::fcff::Fcff as Method>::ID,
+        TerminalBasis::Equity => <super::fcfe::Fcfe as Method>::ID,
+    }
+}
+
 /// [`run`] and [`validate`]: `None` when `pass` is [`Pass::Validate`] and every check passed.
 fn run_pass(
     input: &EngineInput<'_>,
@@ -2130,11 +2206,12 @@ fn run_pass(
 ) -> Result<Option<EngineOutput>> {
     // Refused stages leave the horizon unknown: the checks that need it are skipped, every other
     // check is made (ADR 0014 G5), and nothing is computed.
-    let mut stages = found.take(check_stages(
+    let mut stages = check_stages(
         input.stages,
         input.base_flow,
         input.defaulted.first_projection,
-    ));
+        &mut found,
+    );
     for e in financing_on_enterprise_basis(input.stages, input.basis) {
         found.push(e);
     }
@@ -2157,18 +2234,21 @@ fn run_pass(
         Err(_) => TerminalRateUse::Technique,
     };
     let no_terminal_value = matches!(choice, Ok(TerminalChoice::None));
-    let rates = resolve_rates(&input.rates, n, rate_use, &mut found);
-    let inflation = resolve_inflation(&input.inflation, n, rate_use, &mut found);
+    let rates = resolve_schedule(
+        &input.rates,
+        n,
+        rate_use,
+        Some(method_of(input.basis)),
+        &mut found,
+    )
+    .flatten();
+    let inflation = resolve_schedule(&input.inflation, n, rate_use, None, &mut found);
     // The rates in the terms of the flows, also without a horizon: the terminal rate does not
     // depend on it, and the per-period rates are converted as far as both lists go.
     let used = match (&rates, &inflation) {
-        (Some((given_rates, terminal_given)), Some(inflation)) => found.take(resolve_terms(
-            ex,
-            input,
-            given_rates,
-            terminal_given.as_ref().map(|(r, f)| (*r, f.as_str())),
-            inflation.as_ref(),
-        )),
+        (Some(given_rates), Some(inflation)) => {
+            found.take(resolve_terms(ex, input, given_rates, inflation.as_ref()))
+        }
         // Without the rates nothing is converted; terms that differ without expected inflation
         // are refused all the same.
         (_, Some(None)) if input.cash_flow_terms != input.discount_rate_terms => {
@@ -2228,17 +2308,12 @@ fn run_pass(
         }
         (None, _) => None,
     };
-    let (
-        Some(choice),
-        Some(used),
-        Some((given_rates, terminal_given)),
-        Some(inflation),
-        Some((stages, n)),
-        true,
-    ) = (choice, used, rates, inflation, stages, found.is_empty())
+    let (Some(choice), Some(used), Some(given), Some(inflation), Some((stages, n)), true) =
+        (choice, used, rates, inflation, stages, found.is_empty())
     else {
         return Err(found.into_error());
     };
+    let (given_rates, terminal_given) = (&given.per_period, given.terminal_with_field());
     if pass == Pass::Validate {
         return Ok(None);
     }
@@ -2297,10 +2372,7 @@ fn run_pass(
     let mut blocks = BuildingBlocks::default();
     // The discount rate field given: a value beyond the decimal range names it first, then
     // the inputs of the flows (SPEC-0015 decision D27); with one rate per period the list.
-    let rate_field = match input.rates.single {
-        Some(_) => format!("/{}", f.single),
-        None => format!("/{}", f.per_period),
-    };
+    let rate_field = given.given_field();
     let mut not_computed = Vec::new();
     for (k, (p, rate)) in projected.iter().zip(&rates).enumerate() {
         let period = k as u32 + 1;
@@ -2399,6 +2471,9 @@ fn run_pass(
     let (perpetual_growth, perpetual_growth_other_terms) =
         restate_growth(ex, choice, input.cash_flow_terms, inflation.as_ref())?;
 
+    if choice.perpetual_growth().is_some() {
+        implied_last_growth(ex, &projected);
+    }
     let last = &projected[n - 1];
     let context = TerminalContext {
         choice,
@@ -2422,11 +2497,12 @@ fn run_pass(
         ));
         ex.not_computed(not_computed);
     }
-    let range_fields = std::iter::once(rate_field.clone())
+    let range_fields: Vec<String> = std::iter::once(rate_field.clone())
         .chain(std::iter::once("/stages".to_owned()))
         .chain(context.terminal_pointer())
         .collect();
     Ok(Some(EngineOutput {
+        rate_field,
         range_fields,
         periods,
         pv_explicit,

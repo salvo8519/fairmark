@@ -1,6 +1,6 @@
 //! Financial statements reorganised into an operating and financing view (SPEC-0005).
 //!
-//! One method, `statements.reorganise` version 4, preview (ADR 0012). It takes one or more
+//! One method, `statements.reorganise` version 5, preview (ADR 0012). It takes one or more
 //! financial years, in any order and named by their dates, each in the `statutory` form
 //! (aggregates of art. 2424 and 2425) or in the `reclassified` form (totals already
 //! reorganised), any subset of the totals, and returns per year, oldest first, what they allow:
@@ -193,7 +193,7 @@ pub struct AppliedAdjustment {
     /// JSON pointer of the adjustment entry in the input, `/adjustments/<k>` (SPEC-0014 R23).
     pub input_pointer: String,
     /// The kind of Appendix C, for example `operating_cash`.
-    pub kind: &'static str,
+    pub kind: AdjustmentKind,
     /// The adjustment's label, as given.
     pub label: String,
     /// Amount moved, in currency units.
@@ -210,7 +210,7 @@ pub struct AppliedAdjustment {
     /// `debt_like_provision` of the employee severance indemnity, `interest_cost` on the entry
     /// that moves its interest cost out of B9 (P2); omitted otherwise.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub line: Option<&'static str>,
+    pub line: Option<AdjustmentLine>,
     /// Position of the entry in `adjustments`: the order of `adjustments_applied`.
     #[serde(skip)]
     #[schemars(skip)]
@@ -225,7 +225,7 @@ impl AppliedAdjustment {
         amount: Decimal,
         source: String,
         target: Destination,
-        line: Option<&'static str>,
+        line: Option<AdjustmentLine>,
     ) -> Self {
         Self {
             input_pointer: format!("/adjustments/{k}"),
@@ -344,11 +344,35 @@ pub struct EsmaView {
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct NotSeparable {
     /// The lines, for example `["E", "F"]`.
-    pub esma_lines: [&'static str; 2],
+    pub esma_lines: [EsmaLineLetter; 2],
     /// The field of `esma_view` that holds their sum.
-    pub reported_in: &'static str,
+    pub reported_in: EsmaSumField,
     /// Why the statutory aggregates cannot separate them.
     pub reason: &'static str,
+}
+
+/// A line of the ESMA table that the statutory aggregates cannot separate from another (R30,
+/// R59): its letter in ESMA32-382-1138, guideline 39.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+pub enum EsmaLineLetter {
+    /// Current financial debt.
+    E,
+    /// Current portion of non-current financial debt.
+    F,
+    /// Non-current financial debt.
+    I,
+    /// Debt instruments.
+    J,
+}
+
+/// A field of `esma_view` that holds the sum of two lines not separable (R30, R59).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum EsmaSumField {
+    /// G = E + F.
+    CurrentFinancialIndebtedness,
+    /// I + J.
+    NonCurrentFinancialDebtAndDebtInstruments,
 }
 
 /// From the functional net financial position to line M of the ESMA table (R32):
@@ -557,7 +581,7 @@ pub struct IncomeStatement {
 /// One financial year reorganised.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct YearOutput {
-    /// JSON pointer of the year in the input, `/years/<i>` with the position given (R21).
+    /// JSON pointer of the year in the input, `/years/<i>` with the position given (SPEC-0014 R21).
     pub input_pointer: String,
     /// The year's label, as given.
     pub label: Option<String>,
@@ -579,7 +603,7 @@ pub struct YearOutput {
     pub adjustments_applied: Vec<AppliedAdjustment>,
 }
 
-/// Output of `statements.reorganise` (version 4). The relation of R39 of every pair, then the
+/// Output of `statements.reorganise` (version 5). The relation of R39 of every pair, then the
 /// relations of R7 and R12 of every year (pointer order, SPEC-0013 R9), are in
 /// `diagnostics.checks`, the outputs not computed in
 /// `diagnostics.not_computed` (SPEC-0012); their pointers into the result use the chronological
@@ -626,7 +650,7 @@ const FORMULA: &str = "invested capital = operating fixed assets + operating wor
 fn year_name(input: &ReorganiseInput, i: usize) -> String {
     let y = &input.years[i];
     match (&y.label, y.date) {
-        (Some(l), _) => l.clone(),
+        (Some(l), _) => l.trim().to_owned(),
         (None, Some(d)) => d.to_string(),
         (None, None) => format!("entry {i}"),
     }
@@ -640,6 +664,29 @@ fn taken_by_default(defaults: &[DefaultApplied]) -> Vec<String> {
         .filter(|d| d.is_field())
         .map(|d| d.pointer.clone())
         .collect()
+}
+
+/// The fields an error never names: those filled in by default and the items taken as zero
+/// (R51 item 3), which the user did not give.
+fn unnamed(input: &ReorganiseInput, defaults: &[DefaultApplied]) -> Vec<String> {
+    let mut out = taken_by_default(defaults);
+    out.extend(input::taken_as_zero(input));
+    out
+}
+
+/// R51 (decision L1): the items of the statutory balance sheet of year `i` taken as zero because
+/// they are not given, one convention each, in the order of art. 2424.
+fn taken_as_zero_conventions(input: &ReorganiseInput, i: usize, name: &str, ex: &mut Explain) {
+    let Some(bs) = input.years[i]
+        .statutory
+        .as_ref()
+        .and_then(|s| s.balance_sheet.as_ref())
+    else {
+        return;
+    };
+    for row in TAKEN_AS_ZERO.iter().filter(|row| (row.applies)(bs)) {
+        ex.convention(format!("year {name}: {}", row.convention));
+    }
 }
 
 /// `statements.reorganise` through a typed call (ADR 0009): the documented defaults are filled
@@ -826,11 +873,11 @@ fn order_convention(input: &ReorganiseInput, order: &[usize]) -> String {
         .iter()
         .map(|&i| match input.years[i].date {
             Some(d) => format!("{d} (`/years/{i}`)"),
-            None => format!("`/years/{i}`, one year without a date (R19)"),
+            None => format!("`/years/{i}`, one year without a date (SPEC-0014 R19)"),
         })
         .collect();
     format!(
-        "years in chronological order: {} (R20, R21)",
+        "years in chronological order: {} (SPEC-0014 R20, SPEC-0014 R21)",
         years.join(", ")
     )
 }
@@ -841,7 +888,7 @@ fn unit_convention(unit: Option<AmountsUnit>) -> String {
     match unit {
         Some(u) => format!(
             "amounts_unit `{}`: every amount of the input and the result is in {}, the unit \
-             stated; the engine scales none of them (R25)",
+             stated; the engine scales none of them (SPEC-0014 R25)",
             u.id(),
             match u {
                 AmountsUnit::Units => "currency units",
@@ -850,7 +897,7 @@ fn unit_convention(unit: Option<AmountsUnit>) -> String {
             }
         ),
         None => "amounts_unit not given: no unit of the amounts is stated; amounts are read and \
-                 returned as given, and the engine scales none of them (R25)"
+                 returned as given, and the engine scales none of them (SPEC-0014 R25)"
             .to_owned(),
     }
 }
@@ -864,16 +911,10 @@ fn compute(input: &ReorganiseInput, stated: Stated) -> Result<(ReorganiseOutput,
     Ok((output, ex))
 }
 
-/// Every year, computed in chronological order (SPEC-0014 R20, R21).
-fn years(
-    input: &ReorganiseInput,
-    stated: Stated,
-    shorthand: &Shorthand,
-) -> Result<(ReorganiseOutput, Explain)> {
-    let order = validate::chronological(input);
-    let mut ex = Explain::new(FORMULA);
+/// The conventions that hold for the whole request, before those of each year.
+fn request_conventions(input: &ReorganiseInput, order: &[usize], ex: &mut Explain) {
     let statutory = input.years.iter().any(|y| y.statutory.is_some());
-    ex.convention(order_convention(input, &order));
+    ex.convention(order_convention(input, order));
     ex.convention(unit_convention(input.amounts_unit));
     ex.convention(
         "missing inputs are never taken as zero: an output whose inputs are missing is null and \
@@ -886,9 +927,9 @@ fn years(
     if statutory {
         ex.convention("amounts as presented in the statutory layouts (R3, Decision 3)");
     }
-    income_statement::conventions(input, &mut ex);
+    income_statement::conventions(input, ex);
     ex.convention(NFP_CONVENTION);
-    esma::conventions(input, &mut ex);
+    esma::conventions(input, ex);
     if statutory {
         ex.convention(
             "net financial position: C.III and all of C.IV inside, operating cash out only by an \
@@ -941,8 +982,56 @@ fn years(
             reclassified.join(", ")
         ));
     }
+}
+
+/// The balance sheet and income statement of year `i` in its form, or every error found in it
+/// (R54: both statements of a reclassified year are checked, so the errors of both are
+/// reported).
+fn year(
+    input: &ReorganiseInput,
+    i: usize,
+    name: &str,
+    form: Option<Form>,
+    stated: Stated,
+    ex: &mut Explain,
+    later: &mut Vec<String>,
+) -> std::result::Result<(YearBody, income_statement::IncomeStatementBody), Vec<crate::FairmarkError>>
+{
+    match form {
+        Some(Form::Reclassified) => match (
+            reclassified::reclassified(input, i, name, ex),
+            income_statement::reclassified(input, i, name, ex),
+        ) {
+            (Ok(bs), Ok(is)) => Ok((bs, is)),
+            (bs, is) => Err(bs.err().into_iter().chain(is.err()).collect()),
+        },
+        _ => {
+            zero_treatment_conventions(input, i, name, ex);
+            taken_as_zero_conventions(input, i, name, ex);
+            let mut notes = Notes(later);
+            balance_sheet::statutory(input, i, name, ex, &mut notes)
+                .and_then(|bs| {
+                    income_statement::statutory(input, i, name, stated, ex, &mut notes)
+                        .map(|is| (bs, is))
+                })
+                .map_err(|e| vec![e])
+        }
+    }
+}
+
+/// Every year, computed in chronological order (SPEC-0014 R20, R21).
+fn years(
+    input: &ReorganiseInput,
+    stated: Stated,
+    shorthand: &Shorthand,
+) -> Result<(ReorganiseOutput, Explain)> {
+    let order = validate::chronological(input);
+    let mut ex = Explain::new(FORMULA);
+    request_conventions(input, &order, &mut ex);
 
     let mut later = Vec::new();
+    // R54: the errors of every year, reported together.
+    let mut found = crate::error::Found::new();
     let mut years = Vec::with_capacity(input.years.len());
     // R38: the entries not computed of each balance sheet, kept for the changes.
     let mut kept = Vec::with_capacity(input.years.len());
@@ -971,19 +1060,13 @@ fn years(
                 l.id()
             ));
         }
-        let (mut body, income) = match form {
-            Some(Form::Reclassified) => (
-                reclassified::reclassified(input, i, &name, &mut ex)?,
-                income_statement::reclassified(input, i, &name, &mut ex)?,
-            ),
-            _ => {
-                zero_treatment_conventions(input, i, &name, &mut ex);
-                let mut notes = Notes(&mut later);
-                let bs = balance_sheet::statutory(input, i, &name, &mut ex, &mut notes)?;
-                (
-                    bs,
-                    income_statement::statutory(input, i, &name, stated, &mut ex, &mut notes)?,
-                )
+        // R54: an error of a year stops that year only; every year is computed, and every
+        // error found is reported in one call, in the canonical order (ADR 0014 G5).
+        let (mut body, income) = match year(input, i, &name, form, stated, &mut ex, &mut later) {
+            Ok(year) => year,
+            Err(errors) => {
+                errors.into_iter().for_each(|e| found.push(e));
+                continue;
             }
         };
         body.assignments.extend(income.assignments);
@@ -993,7 +1076,7 @@ fn years(
         body.not_computed.income_statement = income.not_computed;
         // SPEC-0012 R5, R7: the checks of the year, by relation id, located at the year's block;
         // its outputs not computed, by pointer when the envelope is built.
-        // Pointers into the result use the chronological position (R21).
+        // Pointers into the result use the chronological position (SPEC-0014 R21).
         let at = format!("/value/years/{position}");
         year_checks.extend(
             body.checks
@@ -1039,6 +1122,7 @@ fn years(
             adjustments_applied: body.adjustments_applied,
         });
     }
+    found.finish()?;
     for text in later {
         ex.convention(text);
     }
@@ -1130,15 +1214,14 @@ impl Method for Reorganise {
         the balance sheet amounts between consecutive years; best effort: each output is computed when its inputs are given, otherwise null and listed in \
         `diagnostics.not_computed` with the missing input pointers; totals are checked exactly \
         (FM-E026), every relation listed in `diagnostics.checks`.";
-    const VERSION: &'static str = "4";
+    const VERSION: &'static str = "5";
 
     type Input = ReorganiseInput;
     type Output = ReorganiseOutput;
 
     fn validate(input: &Self::Input, defaults: &[crate::explain::DefaultApplied]) -> Result<()> {
-        validate::validate(input).map_err(|e| {
-            Shorthand::of(input).error(e.without_defaulted(&taken_by_default(defaults)))
-        })
+        validate::validate(input)
+            .map_err(|e| Shorthand::of(input).error(e.without_defaulted(&unnamed(input, defaults))))
     }
 
     fn compute(input: &ReorganiseInput) -> Result<(ReorganiseOutput, Explain)> {
@@ -1167,18 +1250,18 @@ impl Method for Reorganise {
                     && !filled("/treatments/write_downs_of_fixed_assets"),
             },
         )
-        // An item taken as zero by default is read, never named (final review of #279).
-        .map_err(|e| e.without_defaulted(&taken_by_default(defaults)))
+        // An item taken as zero is read, never named (final review of #279; R51 item 3).
+        .map_err(|e| e.without_defaulted(&unnamed(input, defaults)))
     }
 
-    /// R8 as clarified on 2026-11-08, R17, R18, D1, D2, E3, F1, P1: by year, the `default`
-    /// destination of every statutory aggregate given (balance sheet, then A5, B14, B10 c and
-    /// B10 d of the income statement; one entry each, with the pointer of the item, the
-    /// destination and the reason; B10 c and B10 d only while their treatment is not given),
-    /// then the input defaults `write_downs_of_receivables = operating` and
-    /// `write_downs_of_fixed_assets = operating`, each filled in and listed only when a
-    /// statutory year gives its aggregate (F1), then every item taken as zero because it is not
-    /// given. `Method::run_typed` then lists them in input order (SPEC-0013 R9).
+    /// R8 as clarified on 2026-11-08, R17, R18, E3, F1, P1: by year, the `default` destination
+    /// of every statutory aggregate given (balance sheet, then A5, B14, B10 c and B10 d of the
+    /// income statement; one entry each, with the pointer of the item, the destination and the
+    /// reason; B10 c and B10 d only while their treatment is not given), then the input defaults
+    /// `write_downs_of_receivables = operating` and `write_downs_of_fixed_assets = operating`,
+    /// each filled in and listed only when a statutory year gives its aggregate (F1). The items
+    /// taken as zero are not defaults of the schema: they are stated in the conventions (R51).
+    /// `Method::run_typed` then lists them in input order (SPEC-0013 R9).
     fn apply_defaults(input: &mut ReorganiseInput) -> Vec<DefaultApplied> {
         let mut out = Vec::new();
         // A4 of 2026-11-09 (amends F1): the write-down treatments decide what is computed
@@ -1230,18 +1313,19 @@ impl Method for Reorganise {
                 WRITE_DOWNS_OF_FIXED_ASSETS_DEFAULT,
             ));
         }
-        // D1, D2: every item of a statutory balance sheet taken as zero because it is not
-        // given, also when its parent node is absent.
+        // SPEC-0001 R54: the `other_items` not given of the net financial position of a
+        // reclassified year, reported and not written into the input.
         for (i, y) in input.years.iter().enumerate() {
-            let Some(bs) = y.statutory.as_ref().and_then(|s| s.balance_sheet.as_ref()) else {
-                continue;
-            };
-            for row in TAKEN_AS_ZERO.iter().filter(|row| (row.applies)(bs)) {
-                out.push(DefaultApplied::new(
-                    format!("/years/{i}/statutory/balance_sheet/{}", row.key),
-                    serde_json::json!("0"),
-                    row.reason,
-                ));
+            let position = y
+                .reclassified
+                .as_ref()
+                .and_then(|r| r.balance_sheet.as_ref())
+                .and_then(|b| b.net_financial_position.as_ref())
+                .and_then(|n| n.position.as_ref());
+            if let Some(p) = position {
+                out.extend(p.other_items_default(&format!(
+                    "/years/{i}/reclassified/balance_sheet/net_financial_position/position"
+                )));
             }
         }
         out
@@ -1277,7 +1361,8 @@ mod tests {
         }
     }
 
-    /// True for a node with a total and parts (R24): a decimal branch beside an object branch.
+    /// True for a node with a total and parts (SPEC-0014 R24): a decimal branch beside an object
+    /// branch.
     fn total_or_parts(root: &Value, node: &Value) -> bool {
         let b = branches(node);
         b.iter().any(|x| {
@@ -1325,8 +1410,8 @@ mod tests {
         }
     }
 
-    /// R24: only a whole pointer `<node>/total` is renamed, never a longer field or path that
-    /// begins with it; conventions and steps are renamed with the result (mutants of PR #450).
+    /// SPEC-0014 R24: only a whole pointer `<node>/total` is renamed, never a longer field or path
+    /// that begins with it; conventions and steps are renamed with the result (mutants of PR #450).
     #[test]
     fn the_shorthand_renames_only_the_total_of_its_nodes() {
         let s = Shorthand(vec!["/n".to_owned()]);
@@ -1352,9 +1437,9 @@ mod tests {
         assert_eq!(ex.steps[0].formula, "`/n` = 1");
     }
 
-    /// Review of SPEC-0014 (R24): every node the published schema lets be given as one decimal
-    /// is found by [`Shorthand::of`], alone, at its pointer; the list of `Shorthand::of` cannot
-    /// miss a node the schema accepts.
+    /// Review of SPEC-0014 (SPEC-0014 R24): every node the published schema lets be given as one
+    /// decimal is found by [`Shorthand::of`], alone, at its pointer; the list of `Shorthand::of`
+    /// cannot miss a node the schema accepts.
     #[test]
     fn every_node_written_as_one_decimal_is_known_to_the_shorthand() {
         let root = crate::registry::input_schema(Reorganise::ID).unwrap();
@@ -1410,8 +1495,8 @@ mod tests {
         Shorthand(vec![node.to_owned()]).text(text)
     }
 
-    /// R24, AC16: for every node the schema lets be given as one decimal, the decimal and the
-    /// object with only `total` give the same envelope and hash, except that the pointers of
+    /// SPEC-0014 R24, AC16: for every node the schema lets be given as one decimal, the decimal and
+    /// the object with only `total` give the same envelope and hash, except that the pointers of
     /// the total name the node as sent.
     #[test]
     fn a_node_given_as_one_decimal_is_its_total() {

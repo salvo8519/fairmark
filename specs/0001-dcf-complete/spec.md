@@ -22,7 +22,8 @@ one discount rate, one terminal growth, `timing` (default `end_of_period`), `net
 (default 0) and `non_operating_assets` (default 0). It returns enterprise value, equity value,
 the present values, the Gordon terminal value on FCFF_n × (1 + g), its present value and the
 terminal value weight. The terminal value is always discounted at t = n, also under mid-period
-timing. Its methodology page and the README quickstart use it; its status is Preview.
+timing. Its methodology page and the README quickstart use it; its status was Preview
+then; issue #548 promoted it to available (maintainer decision of 2026-12-24).
 
 The building blocks it does not use yet are on main: `tv.*` (SPEC-0006, approved, all seven
 techniques plus `tv.compare`, with basis checks `FM-E019` and growth-cap reporting),
@@ -383,12 +384,18 @@ nominal before taxes; a leading exit multiple.
 - **AC13** (R22, R23, R24, R25) — An FCFF golden case with every item type matches the
   reference for `value_of_operations`, `enterprise_value` and `equity_value` and lists every
   label and amount in `explain`; property: `enterprise_value` − `value_of_operations` equals the
-  sum of the non-operating assets, and the terminal value weight is computed on
+  sum of the non-operating assets up to the last digit of `enterprise_value` (each value is
+  rounded once to the 28 significant digits of a decimal, `docs/en/concepts/determinism.md`,
+  "Totals"; amended 2026-12-23, issue #539), and the terminal value weight is computed on
   `value_of_operations`; an FCFE case returns `equity_value` only; a net financial position with
   FCFE returns `FM-E019`. Status: FCFF part met on 2026-11-08 (issue #44: golden cases
   `bridge-every-line.yaml`, `bridge-negative-equity-value.yaml`,
   `damodaran-segovia-consolidated.yaml`, property tests in `python/tests/test_reference_dcf.py`;
-  code review and numerical audit done); FCFE part open (`dcf.fcfe`, #165).
+  code review and numerical audit done); FCFE part met with issue #165 (golden cases of
+  `tests/golden/dcf.fcfe/`, among them `bridge-negative-equity-value.yaml` and
+  `error-net-financial-position.yaml`; property tests in
+  `python/tests/test_reference_dcf_fcfe.py`), confirmed by the promotion audit and review of
+  issue #539 (tasks T26 and T27).
 - **AC14** (R27, R28, R29) — Unit tests: every error message contains a JSON pointer; every
   convention of the table appears in `explain.conventions`; the schema has no boolean choice.
 - **AC15** (R30) — Every `dcf.fcff` version 2 golden case, re-expressed in the new input, gives
@@ -491,7 +498,7 @@ rows below.
 | Non-operating assets | `non_operating_assets` | attività non operative (surplus asset) | Koller et al. | glossary. English verified: [S1] Summary "Non-operating assets, such as excess cash and marketable securities"; [S5] IVS 200 120.04; [S12] "nonoperating assets". Italian to verify: not found in [S11] |
 | Non-controlling interests (minority interests) | `non_controlling_interests` | partecipazioni di minoranza | IFRS 10, Appendix A | Verified: [S6] IFRS 10 Appendix A "Equity in a subsidiary not attributable, directly or indirectly, to a parent"; Italian [S7] IAS 27 para. 4 (same definition) "La partecipazione di minoranza è il patrimonio netto di una controllata non attribuibile, direttamente o indirettamente, ad una controllante". Note: previous Italian "interessenze di minoranza (patrimonio netto di terzi)"; "patrimonio netto di terzi" is common practice but was not found on an official source. Italian "partecipazioni di minoranza" confirmed by terminology decision b |
 | From enterprise value to equity value | `bridge` | passaggio dall'enterprise value all'equity value | Koller et al. | Replacement proposed. [S12] ch. 16 "Moving from Enterprise Value to Value per Share": "subtract all nonequity claims from enterprise value"; [S5] IVS 200 130.01 and 130.05. Note: previous term "equity bridge", not found on a recognised source. In [S12] enterprise value already includes nonoperating assets ("add nonoperating assets to the value of core operations"); by terminology decision c this spec follows [S12]: `value_of_operations` is the value of core operations and `enterprise_value` = `value_of_operations` + non-operating assets (R23). Italian: [S11] 21.3 "capitale investito lordo (enterprise value)" and 16.8 "capitale netto (equity value)"; the phrase itself is to verify |
-| Value of operations (value of core operations) | `value_of_operations` | to verify | Koller et al. | English: [S12] "add nonoperating assets to the value of core operations" (terminology decision c). Italian to verify. Note for the translator: `i18n/glossary.yaml` renders "enterprise value" as "enterprise value (valore del capitale operativo)", which after decision c describes the value of operations rather than enterprise value; the glossary entry needs the maintainer's review before the Italian methodology page is written |
+| Value of operations (value of core operations) | `value_of_operations` | value of operations (valore delle attività operative) | Koller et al. | English: [S12] "add nonoperating assets to the value of core operations" (terminology decision c). Italian: glossary (`i18n/glossary.yaml`, "value of operations (valore delle attività operative)"; "enterprise value" is rendered there as "enterprise value (valore delle attività operative più le attività non operative)", consistent with decision c); updated on 2026-12-23, issue #539 |
 | Terminal discounting time | `terminal_discount_time`: `horizon`, `mid_period` | momento di attualizzazione del valore terminale | Practice (mid-year convention) | To verify. [S5] mentions a "mid-period adjustment" only for intangible assets (IVS 210 100.06(g)); no recognised source reached states when the terminal value is discounted under mid-period timing |
 | Normalised flow | `normalised_next_flow` | flusso normalizzato | PIV | Partly verified. Italian [S11] 16.3 "risultato economico normalizzato" and 16.4 "normalizzazione dei risultati aziendali attesi" (income method). English: [S5] IVS 103 A20.10 uses "stabilised level of growth and profits", not "normalised". To verify on the final PIV |
 
@@ -853,7 +860,7 @@ Status: **Approved** by the maintainer on 2026-12-23 (in chat), Decision 26: ope
 Approved. This amendment adds R32 to R36 and acceptance criteria AC17 to AC25 (R36 and AC25 by
 the maintainer's decision of 2026-12-23 that Decision 26 includes, "Decision 26: rates per
 period" in R36). It changes no
-number: no method version changes. It is written against `dcf.fcfe` version 1 and
+number: no method version changes. It is written against `dcf.fcfe` version 3 and
 `dcf.free_cash_flows` version 3 (the build-up of Decision 22). Commit scope: `dcf`. Roadmap
 task: issue #216 in the M2 epic "Free cash flows" (issue #37, `roadmap/roadmap.yaml`), which
 gains `spec: "0001"` with this amendment.
@@ -1069,7 +1076,7 @@ assumes the full shield every year and overstates the tax benefit of debt there.
 changes; the methodology pages explain how to reflect it."
 
 ### Interfaces (additions)
-- Methods: `dcf.fcfe` version 1 and `dcf.free_cash_flows` version 3, unchanged; input and output
+- Methods: `dcf.fcfe` version 3 and `dcf.free_cash_flows` version 3, unchanged; input and output
   schemas unchanged.
 - Warnings: `FM-W020`, the next free code after `FM-W019` (`diagnostics.rs`, checked on
   2026-12-23; no other branch or spec names it). No existing code covers this condition:
@@ -1110,3 +1117,373 @@ Decided by the maintainer on 2026-12-23: every question as recommended.
   shield implies a tax credit (methodology note of `dcf.free_cash_flows`). A warning for it
   would be new scope. Recommendation: not in this amendment; open an issue only if the
   maintainer wants it.
+
+## Amendment of 2026-12-23 — Ready for promotion: findings of the promotion review and audit (issue #539)
+
+Status: **Approved by the maintainer on 2026-12-23** (issue #539, roadmap task in the M2 epic
+"Free cash flows"). The text above stays Approved. This amendment records the maintainer
+decisions 27 to 32 and the defects found by the promotion review and the promotion audit of
+`dcf.fcff` version 5, `dcf.fcfe` version 3 and `dcf.free_cash_flows` version 3 (commit
+c17b4d2), so that the three methods can be promoted from preview to available with stable
+contracts. It adds R37 to R54 and AC26 to AC49 and amends R3, R9, R11, R12, R19, R25, R29 and
+AC13 where stated. Tier: numerical change (the three versions move: `dcf.fcff` 5 → 6,
+`dcf.fcfe` 3 → 4, `dcf.free_cash_flows` 3 → 4). Commit scope: `dcf`.
+
+### Problem
+The review and the audit found four questions only the maintainer could decide (an output with
+two meanings, a projection that contradicts its name, two warnings narrower than their meaning,
+a DCF with no discount rate refused as a missing field) and defects of contract and code:
+validation that stops at the first error in two places, a terminal rate required where no
+technique uses it, a hint that points a negative interest expense to the wrong field, null
+outputs without a reason, schema descriptions with a wrong version, a schema default that is
+not the real default, choices typed as free text, the acquisition convention naming a field
+that was not given, an overflow without its field, a sentence of AC13 stronger than the
+arithmetic allows, and code duplicated between the two bases.
+
+### Maintainer decisions of 2026-12-23
+- [x] **Decision 27 (D1). One meaning for `periods[].interest_tax_rate`.** The rate of each
+  period always repeats the rate t given (the tax rate on EBIT, or `interest_tax_rate` with the
+  amounts form); the shield applied stays in `interest_tax_shield`, and the convention of the
+  `zero` treatment explains a limited shield. Before this decision the field was 0 in a period
+  where the `zero` treatment applies to a negative EBIT, so it meant either the rate given or
+  the rate applied. The approved golden change is recorded in commit a4d29d7 (five files of
+  `tests/golden/dcf.free_cash_flows/`).
+- [x] **Decision 28 (D2). A `linear_decline` whose growth rises.** It is computed as given
+  (`to_growth` above `from_growth`), with a warning whose fix names the field to correct. No
+  existing code has this meaning, so it takes the next free code, `FM-W021`.
+- [x] **Decision 29 (D3, revised by the maintainer on 2026-12-23).** `FM-W007` is raised also
+  when the terminal value is negative (any terminal option) or its weight falls outside 0 to 1.
+  `FM-W008` is **not** extended to given flows: it still compares the perpetual growth only with
+  the growth of a generated last stage. Instead the explain reports the implied growth of the
+  last given period, F_N / F_(N−1) − 1, as a step with the numbers substituted, or states why
+  it is not defined (a previous flow of zero or below; a single period); the methodology pages
+  say where to read it. No golden count changes.
+- [x] **Decision 30 (D4). No discount rate.** A DCF with no discount rate is below the minimum
+  input of ADR 0014 G10.1 and returns `FM-E027`, whose `missing_any_of` lists the forms of the
+  rate: `[["/wacc"], ["/wacc_per_period"]]` for `dcf.fcff` and `[["/cost_of_equity"],
+  ["/cost_of_equity_per_period"]]` for `dcf.fcfe`, the second set gaining the terminal rate
+  (`/terminal_wacc`, `/terminal_cost_of_equity`) when the terminal value uses one (R42). The
+  approved golden change is `tests/golden/dcf.fcfe/error-no-cost-of-equity.yaml` (commit
+  a4d29d7).
+
+- [x] **Decision 31 (ADR 0014 G3, test 4). No warning for an absent list.** A bridge list not
+  given is reported in `meta.defaults_applied` and raises no warning: an empty list adds and
+  subtracts nothing (R47). The deviation is declared under "Interfaces (changes)". The same
+  decision sets two defects of G3 to fix in this amendment: `other_adjustments` not given is a
+  reported default like the bridge lists (R53), and the `other_items` of the net financial
+  position never read "Default: none" (R54).
+- [x] **Decision 32. Limits of the interest tax shield stated.** The methodology pages and the
+  limits of this spec say that the shield models neither the Italian limit on the deduction of
+  net interest expense (article 96 TUIR) nor tax loss carry-forwards.
+
+### Requirements (EARS)
+- **R37** (Decision 27; amends R3 and the output of amendment 14) — WHEN the financing lines are
+  given, THE ENGINE SHALL report in `periods[].interest_tax_rate` of `dcf.free_cash_flows` the
+  rate t of the interest tax shield given (the tax rate on EBIT in the rate form, the given
+  `interest_tax_rate` in the amounts form) in every period, the top-level `interest_tax_rate`
+  included; the shield applied SHALL be reported only in `periods[].interest_tax_shield`, zero
+  under the `zero` treatment with a negative EBIT and t × min(I_t, max(EBIT_t, 0)) otherwise
+  under `zero` (Decision 22). No FCFE changes.
+- **R38** (Decision 28; amends R9, R11) — WHEN a `linear_decline` stage has `to_growth` greater
+  than `from_growth`, THE ENGINE SHALL compute it as given and add warning `FM-W021` at
+  `/stages/{i}/to_growth`, with the message naming the stage, both growths and the field to
+  correct: "stage {n} (`/stages/{i}`) is `linear_decline` but its growth rises, from {from} to
+  {to}; it is computed as given: correct `/stages/{i}/to_growth` (at or below
+  `/stages/{i}/from_growth`) for a declining growth, or use `constant_growth`"; equal growths
+  raise none (AC5). The catalogue entry: meaning "A `linear_decline` stage has a growth that
+  rises (`to_growth` above `from_growth`): it is computed as given", pointer root `input`,
+  methods `analysis.*`, `dcf.fcfe`, `dcf.fcff`, fix "Correct `to_growth` or `from_growth` of the
+  stage so that the growth declines (`to_growth` at or below `from_growth`), or use
+  `constant_growth`; a growth meant to rise is computed as given", added in 0.1.0. The codes
+  schema version 2, still unreleased, gains the code.
+- **R39** (Decision 29; amends R19) — WHEN the terminal value weight is computed and the terminal
+  value is negative, or the weight is below 0 or above 1, THE ENGINE SHALL add warning `FM-W007`
+  at `/value/terminal_value_weight`, once, whatever the terminal option; the message states the
+  terminal value and the weight. A negative `given` value keeps `FM-W006`. WHEN the weight is
+  `null` (R46) no `FM-W007` is raised: the weight is not reported. The catalogue meaning
+  becomes "The terminal value is negative, or its weight falls outside 0 to 1, so the weight is
+  not meaningful as a share of the value".
+- **R40** (Decision 29; amends R11) — `FM-W008` SHALL compare the perpetual growth of the terminal
+  technique only with the growth of a generated last stage, as before. WHEN the last explicit
+  period is a given flow (`flows` or `lines`) and the terminal technique states a perpetual
+  growth (`tv.gordon`, `tv.h_model`, `tv.value_driver`, `tv.normalised_income`), THE ENGINE SHALL
+  add the step "Implied growth of the last given period" with formula
+  `F_N / F_(N−1) − 1` written with the two flows, and the convention "FM-W008 compares the
+  perpetual growth only with a generated last stage; the implied growth of the last given
+  period is reported as a step, not compared"; WHEN F_(N−1) is zero or below, or the horizon
+  has a single period, or the quotient is beyond the decimal range, it SHALL add instead a
+  convention that the implied growth is not defined, with the reason and the flows.
+- **R41** (Decision 30; amends R12) — IF neither the single rate nor the rates per period are
+  given, THEN THE ENGINE SHALL return `FM-E027` (pointer `null`, `reason` `missing`) with the
+  `missing_any_of` of Decision 30, reported with every other refusal of the input in canonical
+  order (ADR 0014 G5).
+- **R42** (amends R12) — THE ENGINE SHALL use, require and report a terminal rate only when the
+  terminal value uses it: a technique that computes with it (every technique but
+  `tv.liquidation` and `tv.exit_multiple` without `next_flow`), or the half-period shift of a
+  terminal value discounted at N − 0.5 (Decision 16), the given value and the two techniques
+  above included. WHEN the terminal rate is not used, `terminal.rate`,
+  `terms.terminal_rate_given`, `terms.terminal_rate_used` and `terms.terminal_inflation` SHALL be
+  `null`, and a separate terminal rate or terminal inflation SHALL be refused (`FM-E001`), as for
+  a given value at N.
+- **R43** (validation in one pass; amends R24, R8) — THE ENGINE SHALL report every refusal of the
+  input in one pass (ADR 0014 G5): in `dcf.fcfe` a net financial position (`FM-E019`) is reported
+  with every other refusal; a base flow given with a `given` first stage, or missing with a
+  generated one (`FM-E025`), SHALL keep the horizon of the valid stages, so that the checks that
+  need it (the count of the rates and of the inflation per period, the tax fields without
+  lines) are made too.
+- **R44** (overflow located) — WHEN a value of `dcf.free_cash_flows` exceeds the decimal range,
+  THE ENGINE SHALL return `FM-E008` with `reason` `range` at `/periods`, the list of the line
+  items, with `expected` and a fix, as the shared engine locates the lines of a stage at
+  `/stages/{i}/lines` (SPEC-0015 decision D27).
+- **R45** (hint) — IF an interest expense is negative, THEN the message of `FM-E001` SHALL say
+  that interest expense is given from zero up and that interest income on cash belongs with
+  the cash among the non-operating assets of the DCF; it SHALL NOT suggest `other_adjustments`.
+  The hint for D&A and capital expenditure is unchanged.
+- **R46** (null outputs; ADR 0014 G2) — Every output of the following that is `null` SHALL have
+  one entry in `diagnostics.not_computed` (in the order of their pointers, as every entry):
+  - `dcf.free_cash_flows` without the financing lines: `/value/free_cash_flows_to_equity` and
+    `/value/interest_tax_rate`, and for every period k `/value/periods/k/interest_tax_rate`,
+    `interest_tax_shield`, `interest_after_taxes` and `free_cash_flow_to_equity`, each
+    `missing_input` with one set of `missing_any_of` naming `interest_expense` and
+    `net_borrowing` of every period, in the order of the periods. The echoes
+    `periods[].interest_expense` and `periods[].net_borrowing` are not computed values: `null`
+    means not given, with no entry;
+  - `terminal_value_weight` when its denominator is zero: `not_defined`, with the reason of R22;
+  - the fields of `terminal` that are `null`: under `none`, `technique_version`, `rate`,
+    `discount_time`, `discount_factor` and `output` (`not_applicable`: no terminal value); under
+    `given`, `technique_version` and `output` (`not_applicable`: the value is the analyst's), and
+    `rate` when no terminal rate is used (R42); under a technique that uses no terminal rate,
+    `rate` (`not_applicable`). The entry of a discount factor beyond the decimal range
+    (`out_of_range`, SPEC-0015 decision D27) is unchanged.
+  The other nullable fields keep the meaning stated in their schema description.
+- **R47** (Decision 21, R25; ADR 0014 G3) — The bridge lists (`non_operating_assets`,
+  `debt_like_items`, `non_controlling_interests`) SHALL be optional with the documented default
+  `[]` (none), declared in the schema `default` keyword and, when the list is absent, listed in
+  `meta.defaults_applied` (`pointer` the list, `value` `[]`, reason "no item of this kind enters
+  the bridge") and in `explain.conventions` ("default: ..."), in input order after
+  the defaults of Decision 24 and Decision 25. A list given, even `[]`, SHALL produce no entry.
+  `meta.input_hash` SHALL be unchanged: an absent list and `[]` hash alike. G3 test 4 (a warning
+  when the default determines a headline result) is not met by these defaults: an empty list adds
+  or subtracts nothing, the headline is the value of the inputs given, and the net financial
+  position, the one bridge amount whose absence changes the reading of the equity value, keeps
+  its warning `FM-W012` (Decision 25). A field with no default SHALL be described "Optional, no
+  default" in its schema description, never "Default: none".
+- **R48** (R29; ADR 0014 G6, G8) — `terminal.technique` SHALL be an enumeration of the terminal
+  options (`tv.gordon`, `tv.h_model`, `tv.value_driver`, `tv.exit_multiple`,
+  `tv.limited_horizon`, `tv.normalised_income`, `tv.liquidation`, `given`, `none`), each value
+  documented; `acquisition.solver` SHALL be an enumeration of the solvers of the IRR (`newton`,
+  `bisection`, `grid_exact_root`, the last renaming the text "grid (exact root)"); values may be
+  added later (G8). `terminal.output` SHALL carry the discriminant `technique`, the method id of
+  the technique, so that its `oneOf` is decided by one field.
+- **R49** (SPEC-0016 R15) — The convention of the IRR of the acquisition SHALL name the discount
+  rate field actually given: `/wacc` or `/wacc_per_period` in `dcf.fcff`, `/cost_of_equity` or
+  `/cost_of_equity_per_period` in `dcf.fcfe`.
+- **R50** (schema descriptions) — No schema description SHALL state a method version. The schema
+  of `stages[].projection` SHALL carry no `default` keyword: its default applies only to a stage
+  with `flows` or `lines` (R6), which the description states.
+- **R51** (R19) — THE ENGINE SHALL carry into the result the diagnostics of the technique's own
+  method (`warnings`, `not_computed`, `checks`), as it carries its steps and conventions: an input
+  pointer moved to the field of the DCF input (`/terminal/<id>/...`, the terminal rate field for
+  the rate), a result pointer moved under `/value/terminal/output`, the message prefixed with
+  "terminal value (<id> v<N>): ".
+- **R52** (R7) — The schema descriptions of `interest_expense` and `net_borrowing` in the lines,
+  and the methodology page of `dcf.fcff`, SHALL say that `dcf.fcff` refuses them (the enterprise
+  DCF discounts FCFF, before financing) and that the financing lines belong to `dcf.fcfe`. The
+  fields stay in the schema of `dcf.fcff` (maintainer, 2026-12-23: public surface is not
+  removed), so that the refusal names the fix.
+
+- **R53** (R2, R4; ADR 0014 G3; Decision 31) — `other_adjustments` of the build-up lines SHALL be
+  optional with the documented default `[]` (no adjustment), declared in the schema `default`
+  keyword and, when the list is absent, filled in and listed in `meta.defaults_applied`
+  (`pointer` the list: `/periods/{i}/other_adjustments` in `dcf.free_cash_flows`,
+  `/stages/{s}/lines/{i}/other_adjustments` in `dcf.fcff` and `dcf.fcfe`; `value` `[]`; reason
+  "no adjustment, the sum of the adjustments is 0") and in `explain.conventions`, in
+  input order, with no warning (Decision 31). A list given, even `[]`, SHALL produce no entry;
+  `meta.input_hash` and every value SHALL be those of `[]`.
+- **R54** (R23; SPEC-0007 R6, R13; ADR 0014 G3; Decision 31) — The `other_items` of the net
+  financial position (the SPEC-0007 type read by `dcf.fcff` and by a reclassified year of
+  `statements.reorganise`) SHALL be optional with the documented default `[]` (none), declared in
+  the schema `default` keyword and described as such, never "Default: none". WHEN a net
+  financial position is given without `other_items`, the method that reads it SHALL list the
+  default in `meta.defaults_applied` (`pointer` the list: `/net_financial_position/other_items`
+  in `dcf.fcff`, `/years/{i}/reclassified/balance_sheet/net_financial_position/position/other_items`
+  in `statements.reorganise`; `value` `[]`; the reason of SPEC-0007 R13, "no other items of the
+  net financial position given: none, the net financial position is gross debt less cash") and
+  in `explain.conventions`, with no warning (Decision 31). A list given, even `[]`, SHALL
+  produce no entry; `meta.input_hash` and every value SHALL be those of `[]`. `dcf.fcfe` refuses
+  a net financial position (R43), so it lists no such default. The `ratios.*` methods read their
+  own type (`NfpComposition`) and keep `FM-W013` (SPEC-0007 R13): no `ratios.*` schema or result
+  changes.
+
+### Conventions and parameters (changes)
+| Convention | Options | Default | Source |
+| --- | --- | --- | --- |
+| Rate of the interest tax shield per period | the rate t given, in every period | fixed (Decision 27) | R3, Decision 22 |
+| Linear decline with a rising growth | computed as given, `FM-W021` | fixed (Decision 28) | R9 |
+| Implied growth of the last given period | step F_N / F_(N−1) − 1, or a convention that it is not defined | fixed (Decision 29) | R11 |
+| Terminal rate | used, required and reported only when the terminal value uses it | fixed (R42) | R12, Decision 16 |
+| Bridge lists not given | `[]`, listed in `meta.defaults_applied` | `[]` (R47) | ADR 0014 G3 |
+| `other_adjustments` not given | `[]`, listed in `meta.defaults_applied` | `[]` (R53) | ADR 0014 G3 |
+| `other_items` of the net financial position not given | `[]`, listed in `meta.defaults_applied` | `[]` (R54) | SPEC-0007 R13; ADR 0014 G3 |
+
+### Computability, defaults and checks (changes)
+| Output | Inputs it needs | When an input is missing | Checks it takes part in |
+| --- | --- | --- | --- |
+| Every output of `dcf.fcff` and `dcf.fcfe` | the stages and a discount rate | no discount rate: `FM-E027` (R41); no stages: refused by the schema | none |
+| FCFE of `dcf.free_cash_flows` | `interest_expense` and `net_borrowing` of every period | `null`, `not_computed` `missing_input` (R46) | none |
+| `terminal_value_weight` | a non-zero denominator | `null`, `not_computed` `not_defined` (R46) | none |
+| `terminal.rate` | a terminal technique or a shift that uses it | `null`, `not_computed` `not_applicable` (R42, R46) | none |
+| Bridge totals | the bridge lists | default `[]`, reported (R47) | none |
+| FCFF of a period | the lines of the period | `other_adjustments` absent: default `[]`, reported (R53) | none |
+| Net financial position of the bridge | gross debt, cash | `other_items` absent: default `[]`, reported (R54) | none |
+
+### Acceptance criteria (continued)
+Expected values come from the rules above applied by hand to the inputs, checked against the
+independent references `scripts/reference_dcf.py` and `scripts/reference_free_cash_flows.py`,
+which share no code with the engine.
+
+- **AC26** (R37) — The five approved golden files of Decision 27 pass;
+  `periods[].interest_tax_rate` equals the top-level `interest_tax_rate` in every period of every
+  golden case of `dcf.free_cash_flows` with financing lines; FCFE and `interest_tax_shield`
+  unchanged.
+- **AC27** (R38) — Unit tests: a `linear_decline` from 0.03 to 0.05 over 2 periods on a base flow
+  of 100 gives growths 0.04 and 0.05 and flows 104 and 109.2 (hand computation), with one
+  `FM-W021` at `/stages/0/to_growth` whose message names `to_growth`; equal growths and a
+  declining growth raise none; the catalogue test passes with the code declared, emitted and
+  documented.
+- **AC28** (R39) — Unit tests: a given terminal value of −100 raises `FM-W006` and one `FM-W007`;
+  explicit flows with a negative present value and a positive terminal value give a weight above
+  1 and one `FM-W007`; a technique with a negative terminal value (for example `tv.liquidation`
+  with liabilities above the assets) raises `FM-W007`; a weight in 0 to 1 raises none.
+- **AC29** (R40) — Unit tests: given flows 100 and 110 with `tv.gordon` give the step "Implied
+  growth of the last given period" = 0.1 with formula `110 / 100 − 1`; a previous flow of −24
+  and a single given flow each give the convention "not defined" with its reason; no `FM-W008`
+  in any of them; a generated last stage keeps `FM-W008` when its growth differs.
+- **AC30** (R41) — Golden `tests/golden/dcf.fcfe/error-no-cost-of-equity.yaml` returns `FM-E027`;
+  unit tests: the report of `dcf.fcff` with no rate has `missing_any_of`
+  `[["/wacc"], ["/wacc_per_period", "/terminal_wacc"]]` with a Gordon terminal value and
+  `[["/wacc"], ["/wacc_per_period"]]` with no terminal value; a stage error given beside it is
+  reported in the same report.
+- **AC31** (R42) — Unit tests: `wacc_per_period` with `tv.liquidation` at the horizon and no
+  `terminal_wacc` is valued, with `terminal.rate` and the terminal rates of `terms` `null`;
+  `terminal_wacc` given there is refused (`FM-E001` at `/terminal_wacc`); `tv.exit_multiple`
+  without `next_flow` likewise; under mid-period timing at N − 0.5 the terminal rate is required
+  for both; the AC11 property of the Python tests holds with the terminal rate given only when
+  used.
+- **AC32** (R43) — Unit tests: `dcf.fcfe` with a net financial position and a cost of equity of
+  −1 reports `FM-E019` and `FM-E003` in one report; the input
+  `{"stages":[{"flows":["10","20"]}],"base_flow":"5","wacc_per_period":["0.1","0.1","0.1"],
+  "notional_tax_rate":"0.2","negative_ebit":"zero"}` of `dcf.fcff` reports `FM-E025` at
+  `/base_flow`, `FM-E025` at `/wacc_per_period` and `FM-E001` at `/notional_tax_rate` and at
+  `/negative_ebit`, through `run` and through `validate` alike.
+- **AC33** (R44) — Unit test: EBIT and depreciation of 79228162514264337593543950335 give
+  `FM-E008` with `reason` `range`, `pointer` `/periods`, `expected` and `fix`;
+  `docs/en/reference/errors.md` lists `dcf.free_cash_flows` among the methods that locate the
+  value, no longer among the known gaps.
+- **AC34** (R45) — Unit test: the message for a negative interest expense names "from zero up" and
+  the non-operating assets and does not contain `other_adjustments`; the message for a negative
+  capital expenditure still does.
+- **AC35** (R46) — Golden `tests/golden/dcf.fcff/entry-price-irr-two-rates.yaml` counts 11
+  entries; unit tests: the five entries under `none` with reason code `not_applicable`; the
+  entries under `given` and for `tv.liquidation`; `terminal_value_weight` `null` with
+  `not_defined`; `dcf.free_cash_flows` without financing lists the entries of R46 with the
+  `missing_any_of` named.
+- **AC36** (R47) — Unit tests: with no bridge list the three defaults are listed after the
+  defaults of Decisions 24 and 25 in input order, each with value `[]`; a list given as `[]`
+  lists none; the hash of an input without the lists equals the hash with `[]`; values unchanged.
+- **AC37** (R48) — Schema tests: `terminal.technique` and `acquisition.solver` are enumerations
+  with one description per value; every `oneOf` branch of `terminal.output` requires the
+  constant `technique`; the AC11 property holds on the output without its discriminant.
+- **AC38** (R49) — Unit test: with `wacc_per_period` and an entry price the convention names
+  `/wacc_per_period`; with `cost_of_equity_per_period` it names `/cost_of_equity_per_period`.
+- **AC39** (R50) — Schema tests: no description of `schemas/dcf.fcff/v6.json`,
+  `schemas/dcf.fcfe/v4.json` or `schemas/dcf.free_cash_flows/v4.json` (input and output) matches
+  "version [0-9]"; `stages[].projection` has no `default`.
+- **AC40** (R51) — Unit test: a warning, a `not_computed` entry and a check in the explain of a
+  technique reach the result with their pointers moved and the prefix.
+- **AC41** (R52) — The descriptions of `interest_expense` and `net_borrowing` in the three
+  schemas name the refusal of `dcf.fcff`; the methodology page says it.
+- **AC42** (R1, versions) — The registry gives `dcf.fcff` 6, `dcf.fcfe` 4,
+  `dcf.free_cash_flows` 4; `schemas/<method>/history.json` lists the earlier versions unchanged;
+  `docs/en/reference/migration.md` gives the migration of each version.
+- **AC43** (every golden case) — Every golden case of `dcf.*` and `analysis.*` passes; besides the
+  seven files approved in commit a4d29d7, the two descriptions approved in commit 2a2e92e and
+  the description and source note of `dcf.fcff/net-financial-position-given-zero.yaml`
+  approved on 2026-12-24 in commit c1539de no golden file changes.
+- **AC44** (R1) — The seeded random comparison of `python/tests/test_reference_dcf.py`,
+  `test_reference_dcf_fcfe.py` and the build-up tests against the references passes.
+- **AC45** (evidence) — `specs/method-evidence.yaml` lists `dcf.fcff`, `dcf.fcfe` and
+  `dcf.free_cash_flows` under `"0001"` with the task ids of the promotion audit and review;
+  `scripts/method_status.py` finds every task id once in `tasks.md`.
+- **AC46** (R53) — Unit test: a build-up of two periods without `other_adjustments` lists
+  `/periods/0/other_adjustments` and `/periods/1/other_adjustments`, each with value `[]`, and
+  no warning; FCFF 70 and 85 (hand computation: 100 − 25 + 10 − 12 − 3 and
+  120 − 30 + 10 − 12 − 3); the same input with `[]` in every period lists none and has the same
+  value and `meta.input_hash`; a `dcf.fcff` stage of lines lists its defaults in line order.
+- **AC47** (R53) — Schema test: `other_adjustments` has the `default` `[]` and a description that
+  names `meta.defaults_applied`, in the three schemas that carry the lines.
+- **AC48** (R54) — Unit test: `dcf.fcff` with a net financial position of gross debt 50 and cash
+  20 and no `other_items` lists `/net_financial_position/other_items` (value `[]`, the reason of
+  SPEC-0007 R13) before the bridge lists, with no `FM-W012` and no `FM-W013`, and subtracts 30;
+  `[]` given lists none, with the same value and hash; a reclassified year of
+  `statements.reorganise` likewise at its pointer.
+- **AC49** (R54) — Schema test: in the input schemas of `dcf.fcff`, `dcf.fcfe` and
+  `statements.reorganise` and the output schema of `statements.reorganise`, `other_items` has the
+  `default` `[]` and a description that names `meta.defaults_applied` and does not contain
+  "Default: none".
+
+### Golden cases on `main`
+Changed, approved by the maintainer on 2026-12-23 and made by the orchestrator in commit
+a4d29d7: `dcf.free_cash_flows/negative-ebit-zero.yaml`, `shield-negative-ebit-zero.yaml`,
+`shield-zero-interest-zero.yaml`, `negative-ebit-zero-net-income-route.yaml` and
+`warning-shield-limited-zero.yaml` (Decision 27, one value each: the rate given in place of 0);
+`dcf.fcfe/error-no-cost-of-equity.yaml` (Decision 30, `FM-E001` → `FM-E027`);
+`dcf.fcff/entry-price-irr-two-rates.yaml` (R46, `not_computed` 6 → 11). The descriptions (line
+2) of `dcf.fcff/net-financial-position-default-minimal.yaml` and
+`net-financial-position-default-explicit.yaml`, approved by the maintainer on 2026-12-23 and
+made in commit 2a2e92e (R47: the bridge lists are now listed too). The description and the
+source note (lines 2 and 8 to 9) of `dcf.fcff/net-financial-position-given-zero.yaml`, approved
+by the maintainer on 2026-12-24 and made in commit c1539de (R47, R54: the empty-list defaults
+are listed; the default of zero and `FM-W012` stay absent). No other golden file changes. Every other value, error code and count of `tests/golden/` is unchanged; results gain
+only diagnostics (R38 to R40, R46), defaults (R47, R53, R54) and steps (R40).
+
+### Interfaces (changes)
+- Method versions: `dcf.fcff` 5 → 6, `dcf.fcfe` 3 → 4, `dcf.free_cash_flows` 3 → 4: an output
+  value changes (Decision 27), outputs change type (R48: `terminal.technique` and
+  `acquisition.solver` become enumerations, the solver value "grid (exact root)" becomes
+  `grid_exact_root`, `terminal.output` gains `technique`), inputs that were accepted are refused
+  (R42: a terminal rate that no technique uses) and the error of a missing rate changes code
+  (Decision 30). Earlier schema snapshots are not edited.
+- Warnings: `FM-W021`, the next free code after `FM-W020` (`diagnostics.rs`, checked on
+  2026-12-23); `FM-W007` widened (R39).
+- Errors: no new code. `FM-E027` gains `dcf.fcff` and `dcf.fcfe` among its methods;
+  `FM-E008` of `dcf.free_cash_flows` gains its pointer.
+- **Declared deviation from ADR 0014 G6 (positional lists).** `wacc_per_period`,
+  `cost_of_equity_per_period`, `inflation_per_period`, `stages[].flows` and `stages[].lines` are
+  aligned with the periods by position, not keyed by date or id. The periods of the explicit
+  horizon have no date (one period is one year from the valuation date, R6; dated periods are
+  deferred, Decision 11), so a key would be the period number, which the position already is;
+  every list is checked against the horizon (`FM-E025`, R7, R12, R16), so a misaligned list is
+  refused, never read by guesswork. A dated time axis, when added, keys the periods by date.
+- **Declared deviation from ADR 0014 G3, test 4 (Decision 31).** G3 asks for a warning when a
+  default determines a headline result. The defaults `[]` of the bridge lists (R47), of
+  `other_adjustments` (R53) and of the `other_items` of the net financial position (R54) raise
+  none: an empty list adds and subtracts nothing, so the result is the value of the inputs
+  given, and the default is reported in `meta.defaults_applied` and in `explain.conventions`.
+  The default of zero of a net financial position not given keeps its warning `FM-W012`
+  (Decision 25): there the absence changes the reading of the equity value. The `ratios.*`
+  methods keep `FM-W013` for their own type (SPEC-0007 R13), unchanged.
+- **Known limit of the interest tax shield (Decision 32).** The interest tax shield is t × I_t,
+  limited only to the taxable income of the period under the `zero` treatment (Decision 22). It
+  does not model the Italian limit of article 96 TUIR (net interest expense deductible up to
+  30 percent of the gross operating result, ROL, with carry-forwards of the excess interest and
+  of the unused capacity), nor tax loss carry-forwards; the analyst supplies interest expense,
+  taxes and rates consistent with them.
+- Out of scope: the examples of ADR 0014 G1 in the input schemas (issue #540).
+
+### Sources (amendment)
+| Source | Edition, section | Supports | Status |
+| --- | --- | --- | --- |
+| ADR 0014 G2, G3, G5, G6, G8, G10.1 | this repository | R41, R43, R46, R47, R48 and the declared deviation | verified in this repository |
+| SPEC-0015 decision D27 | this repository | R44 | verified in this repository |
+| A. Damodaran, *Investment Valuation*, 2nd edition, chapter 15 [S3], Illustration 15.3 | growth adjusted "to stable growth levels in linear increments" | R38: a transition stage declines towards stable growth | verified (Terminology table) |

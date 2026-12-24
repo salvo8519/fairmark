@@ -13,7 +13,7 @@ use super::input::{
     ReclassifiedIncomeStatement, ReorganiseInput, ShareholderLoansDestination,
     ShareholderLoansOverride, StatutoryBalanceSheet, StatutoryIncomeStatement,
 };
-use crate::dates::{days_in_month, Date};
+use crate::dates::{is_month_end, Date};
 use crate::error::{FairmarkError, Found, Reason, Reconciliation, Result};
 
 /// Every check of this module, in a fixed order: every refusal is collected (ADR 0014 G5), and
@@ -21,7 +21,21 @@ use crate::error::{FairmarkError, Found, Reason, Reconciliation, Result};
 pub(crate) fn validate(input: &ReorganiseInput) -> Result<()> {
     let mut f = Found::new();
     crate::input_checks::check_not_empty(input.years.is_empty(), "/years", "financial year")?;
+    labels(input, &mut f);
     for (i, y) in input.years.iter().enumerate() {
+        if y.statutory.is_none() && y.reclassified.is_none() && y.treatment_overrides.is_some() {
+            // R58 (review S6): as for a reclassified year, an override needs a statutory year.
+            f.push(
+                FairmarkError::invalid(format!(
+                    "`/years/{i}/treatment_overrides` is given for an entry with neither \
+                     `statutory` nor `reclassified`: overrides apply to the aggregates of a \
+                     statutory year (R9, R58); give the year's statutory aggregates, or remove \
+                     the overrides"
+                ))
+                .at(format!("/years/{i}/treatment_overrides"), Reason::Requires)
+                .fix("give the year's statutory aggregates, or remove the overrides"),
+            );
+        }
         if y.statutory.is_some() && y.reclassified.is_some() {
             f.push(
                 FairmarkError::invalid(format!(
@@ -184,6 +198,63 @@ pub(crate) fn current_tax_instalments(
     })
 }
 
+/// R57 (review S4, and review 2 of #545): a label names its year in messages and conventions, so
+/// it is not blank, and no two years have the same name: the label without its surrounding
+/// spaces, or the date of a year without a label (the name of `year_name`). A label that repeats
+/// another name is refused at that label, naming both sources.
+fn labels(input: &ReorganiseInput, f: &mut Found) {
+    let name_of = |i: usize| -> Option<(String, String)> {
+        let y = &input.years[i];
+        match (&y.label, y.date) {
+            (Some(l), _) if !l.trim().is_empty() => {
+                Some((l.trim().to_owned(), format!("/years/{i}/label")))
+            }
+            (None, Some(d)) => Some((d.to_string(), format!("/years/{i}/date"))),
+            _ => None,
+        }
+    };
+    for (i, y) in input.years.iter().enumerate() {
+        // A label that gives no name is blank: the one test of a blank label, shared with the
+        // names compared below.
+        let Some((name, source)) = name_of(i) else {
+            if let Some(label) = &y.label {
+                not_blank(
+                    &format!("/years/{i}/label"),
+                    label,
+                    "give the year a name, for example \"2024\", or leave out `label`",
+                    f,
+                );
+            }
+            continue;
+        };
+        let Some((first, earlier)) = (0..i).find_map(|j| {
+            name_of(j)
+                .filter(|(other, _)| *other == name)
+                .map(|(_, at)| (j, at))
+        }) else {
+            continue;
+        };
+        // The label that makes the names equal: this year's, or the earlier year's when this one
+        // is named by its date. Two years named by their dates are the `conflict` of their dates
+        // (SPEC-0014 R19), one condition with one code.
+        let at = match (&y.label, earlier.ends_with("/label")) {
+            (Some(_), _) => source.clone(),
+            (None, true) => earlier.clone(),
+            (None, false) => continue,
+        };
+        f.push(
+            FairmarkError::invalid(format!(
+                "`{at}` gives the name '{name}' of `/years/{first}` and `/years/{i}`: a label \
+                 names one year in messages and conventions, as does the date of a year without \
+                 a label (R57); give each year its own label, or leave it out"
+            ))
+            .at(at, Reason::Duplicate)
+            .between([earlier, source])
+            .fix("give each year its own label, or leave it out"),
+        );
+    }
+}
+
 /// R29: each view of the net financial position at most once (an unknown view is refused while
 /// the input is read).
 fn views(input: &ReorganiseInput, f: &mut Found) {
@@ -204,7 +275,7 @@ fn views(input: &ReorganiseInput, f: &mut Found) {
     }
 }
 
-/// The positions of the years in chronological order (R20): by date, ascending, a single
+/// The positions of the years in chronological order (SPEC-0014 R20): by date, ascending, a single
 /// undated year alone. Years with the same date keep the order given; they are refused by
 /// [`dates`].
 pub(crate) fn chronological(input: &ReorganiseInput) -> Vec<usize> {
@@ -213,9 +284,9 @@ pub(crate) fn chronological(input: &ReorganiseInput) -> Vec<usize> {
     order
 }
 
-/// R19, R20: with more than one year every year has a date; no two years have the same date;
-/// consecutive years in chronological order are one financial year apart. Returns whether the
-/// years can be told apart by date, so that adjustments can be matched to them.
+/// SPEC-0014 R19, SPEC-0014 R20: with more than one year every year has a date; no two years have
+/// the same date; consecutive years in chronological order are one financial year apart. Returns
+/// whether the years can be told apart by date, so that adjustments can be matched to them.
 fn dates(input: &ReorganiseInput, f: &mut Found) -> bool {
     let n = input.years.len();
     let undated: Vec<usize> = (0..n).filter(|&i| input.years[i].date.is_none()).collect();
@@ -224,8 +295,8 @@ fn dates(input: &ReorganiseInput, f: &mut Found) -> bool {
             f.push(
                 FairmarkError::invalid(format!(
                     "`/years/{i}/date` is missing: with more than one year, every year gives \
-                     its closing date, by which the years are ordered (R19); give the closing \
-                     date of every year"
+                     its closing date, by which the years are ordered (SPEC-0014 R19); give the \
+                     closing date of every year"
                 ))
                 .at(format!("/years/{i}/date"), Reason::Missing)
                 .fix("give the closing date of every year"),
@@ -260,7 +331,7 @@ fn dates(input: &ReorganiseInput, f: &mut Found) -> bool {
             FairmarkError::invalid(format!(
                 "`/years/{j}/date` is {b} and `/years/{i}/date` is {a}: {problem}; consecutive \
                  years are one financial year apart (same month and day one calendar year \
-                 later, or both the last day of their month) (R20)"
+                 later, or both the last day of their month) (SPEC-0014 R20)"
             ))
             .at(format!("/years/{j}/date"), Reason::Conflict)
             .between([format!("/years/{j}/date"), format!("/years/{i}/date")])
@@ -270,7 +341,7 @@ fn dates(input: &ReorganiseInput, f: &mut Found) -> bool {
     distinct
 }
 
-/// R22: each entry names a year by its date, and no two entries have the same `kind`,
+/// SPEC-0014 R22: each entry names a year by its date, and no two entries have the same `kind`,
 /// `label` and `date`.
 fn adjustment_dates(input: &ReorganiseInput, f: &mut Found) {
     let dates: Vec<Date> = chronological(input)
@@ -289,7 +360,7 @@ fn adjustment_dates(input: &ReorganiseInput, f: &mut Found) {
             None if !dates.is_empty() => f.push(
                 FairmarkError::invalid(format!(
                     "`{at}` is missing: the entry names its year by the year's closing date \
-                     (R22); give one of the dates of `years`"
+                     (SPEC-0014 R22); give one of the dates of `years`"
                 ))
                 .at(at, Reason::Missing)
                 .expected(expected.clone())
@@ -299,8 +370,8 @@ fn adjustment_dates(input: &ReorganiseInput, f: &mut Found) {
             Some(d) if dates.is_empty() => f.push(
                 FairmarkError::invalid(format!(
                     "`{at}` is {d}, but the single year has no date: an entry names its year \
-                     by the year's closing date (R22); give the date in `/years/0/date`, or \
-                     remove it from the entry"
+                     by the year's closing date (SPEC-0014 R22); give the date in \
+                     `/years/0/date`, or remove it from the entry"
                 ))
                 .at(at, Reason::Conflict)
                 .between([format!("/adjustments/{k}/date"), "/years/0/date".to_owned()])
@@ -309,7 +380,7 @@ fn adjustment_dates(input: &ReorganiseInput, f: &mut Found) {
             Some(d) if !dates.contains(&d) => f.push(
                 FairmarkError::invalid(format!(
                     "`{at}` is {d}, which is the date of no year: an entry names its year by \
-                     the year's closing date (R22); give one of the dates of `years`"
+                     the year's closing date (SPEC-0014 R22); give one of the dates of `years`"
                 ))
                 .at(at, Reason::Enum)
                 .expected(expected.clone())
@@ -326,8 +397,8 @@ fn adjustment_dates(input: &ReorganiseInput, f: &mut Found) {
                 FairmarkError::invalid(format!(
                     "`/adjustments/{k}` repeats `/adjustments/{first}`: the same kind `{}`, \
                      label '{}' and date ({when}); give one entry per adjustment and year, or \
-                     another label to a different adjustment (R22)",
-                    adj.kind(),
+                     another label to a different adjustment (SPEC-0014 R22)",
+                    adj.kind().id(),
                     adj.label()
                 ))
                 .at(format!("/adjustments/{k}"), Reason::Duplicate)
@@ -348,9 +419,7 @@ pub(crate) fn consecutive(a: Date, b: Date) -> bool {
     if b.day() == a.day() {
         return true;
     }
-    let a_end = a.day() == days_in_month(a.year(), a.month());
-    let b_end = b.day() == days_in_month(b.year(), b.month());
-    a_end && b_end
+    is_month_end(a) && is_month_end(b)
 }
 
 const SIGN_FIX: &str = "amounts are entered as presented in the statutory layouts, zero or more \
@@ -713,9 +782,9 @@ fn reclassified_income_statement(is: &ReclassifiedIncomeStatement, at: &str, f: 
     }
 }
 
-/// R5, R10, R21, R22: the label and reason, the signs, the current part of a lease liability
-/// within the liability, the interest cost of a severance indemnity only, and no entry for a
-/// reclassified year.
+/// R5, R10, R21, SPEC-0014 R22: the label and reason, the signs, the current part of a lease
+/// liability within the liability, the interest cost of a severance indemnity only, and no entry
+/// for a reclassified year.
 fn adjustment(input: &ReorganiseInput, k: usize, adj: &Adjustment, f: &mut Found) {
     let at = format!("/adjustments/{k}");
     not_blank(

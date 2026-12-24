@@ -7,12 +7,11 @@ every default is listed in ``result.conventions``.
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from decimal import Decimal
 from typing import Any, Literal
 
 from ._core import Result, run
+from ._types import Number
 
-Number = Decimal | int | str | float
 Formula = Literal["hamada", "harris_pringle"]
 
 

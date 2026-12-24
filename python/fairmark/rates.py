@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-from decimal import Decimal
 from typing import Literal
 
 from ._core import Result, run
+from ._types import Number
 from .dates import Compounding
-
-Number = Decimal | int | str | float
 
 
 def convert(

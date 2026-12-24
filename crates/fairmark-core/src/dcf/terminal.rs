@@ -11,7 +11,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::engine::TerminalDiscountTime;
-use crate::diagnostics::{NotComputed, WarningCode};
+use crate::diagnostics::{is_warning_text, NotComputed, WarningCode};
 use crate::error::{self, FairmarkError, Reason, Result};
 use crate::explain::Explain;
 use crate::method::Method;
@@ -65,8 +65,8 @@ pub struct GordonTerminal {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub normalised_next_flow: Option<Decimal>,
-    /// Upper bound for the perpetual growth, decimal fraction per period. Default: none,
-    /// reported as absent. A growth above the cap is reported, not refused.
+    /// Upper bound for the perpetual growth, decimal fraction per period. Optional, no
+    /// default: without it no cap is checked. A growth above the cap is reported, not refused.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub growth_cap: Option<Decimal>,
 }
@@ -93,8 +93,8 @@ pub struct HModelTerminal {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub normalised_base_flow: Option<Decimal>,
-    /// Upper bound for the long-term growth, decimal fraction per period. Default: none,
-    /// reported as absent. A growth above the cap is reported, not refused.
+    /// Upper bound for the long-term growth, decimal fraction per period. Optional, no
+    /// default: without it no cap is checked. A growth above the cap is reported, not refused.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub growth_cap: Option<Decimal>,
 }
@@ -112,8 +112,8 @@ pub struct ValueDriverTerminal {
     pub growth: Decimal,
     /// Return on new invested capital (RONIC), decimal fraction per period, greater than 0.
     pub ronic: Decimal,
-    /// Upper bound for the perpetual growth, decimal fraction per period. Default: none,
-    /// reported as absent. A growth above the cap is reported, not refused.
+    /// Upper bound for the perpetual growth, decimal fraction per period. Optional, no
+    /// default: without it no cap is checked. A growth above the cap is reported, not refused.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub growth_cap: Option<Decimal>,
 }
@@ -138,8 +138,8 @@ pub struct ExitMultipleTerminal {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub next_flow: Option<Decimal>,
-    /// Upper bound for the implied growth, decimal fraction per period. Default: none,
-    /// reported as absent. Needs `next_flow`. Exceeding it is reported, not refused.
+    /// Upper bound for the implied growth, decimal fraction per period. Optional, no
+    /// default: without it no cap is checked. Needs `next_flow`. Exceeding it is reported, not refused.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub growth_cap: Option<Decimal>,
 }
@@ -162,8 +162,8 @@ pub struct LimitedHorizonTerminal {
     /// flows; 0 for none.
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub residual_value: Decimal,
-    /// Upper bound for the growth, decimal fraction per period. Default: none, reported as
-    /// absent. A growth above the cap is reported, not refused.
+    /// Upper bound for the growth, decimal fraction per period. Optional, no default: without
+    /// it no cap is checked. A growth above the cap is reported, not refused.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub growth_cap: Option<Decimal>,
 }
@@ -206,8 +206,8 @@ pub struct NormalisedIncomeTerminal {
     /// Perpetual growth of the income, decimal fraction per period, greater than -1 and below
     /// the terminal rate, in the terms of the cash flows; 0 for none (R / i).
     pub growth: Decimal,
-    /// Upper bound for the growth, decimal fraction per period. Default: none, reported as
-    /// absent. A growth above the cap is reported, not refused.
+    /// Upper bound for the growth, decimal fraction per period. Optional, no default: without
+    /// it no cap is checked. A growth above the cap is reported, not refused.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub growth_cap: Option<Decimal>,
 }
@@ -327,46 +327,111 @@ impl Terminal {
 
 // ---------------------------------------------------------------- output types
 
-/// The output of the terminal technique, as its own method returns it.
+/// The output of the terminal technique, as its own method returns it, with the discriminant
+/// `technique`, the method id of the technique (SPEC-0001 R48). Each branch is the technique's
+/// output written in place, with the discriminant beside its fields, so that the branch is one
+/// object whose keys are all its own.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
-#[serde(untagged)]
+#[serde(tag = "technique")]
 pub enum TechniqueOutput {
+    /// The output of `tv.gordon`.
+    #[serde(rename = "tv.gordon")]
+    #[schemars(schema_with = "in_place::<GordonOutput>")]
     Gordon(GordonOutput),
+    /// The output of `tv.h_model`.
+    #[serde(rename = "tv.h_model")]
+    #[schemars(schema_with = "in_place::<HModelOutput>")]
     HModel(HModelOutput),
+    /// The output of `tv.value_driver`.
+    #[serde(rename = "tv.value_driver")]
+    #[schemars(schema_with = "in_place::<ValueDriverOutput>")]
     ValueDriver(ValueDriverOutput),
+    /// The output of `tv.exit_multiple`.
+    #[serde(rename = "tv.exit_multiple")]
+    #[schemars(schema_with = "in_place::<ExitMultipleOutput>")]
     ExitMultiple(ExitMultipleOutput),
+    /// The output of `tv.limited_horizon`.
+    #[serde(rename = "tv.limited_horizon")]
+    #[schemars(schema_with = "in_place::<LimitedHorizonOutput>")]
     LimitedHorizon(LimitedHorizonOutput),
+    /// The output of `tv.normalised_income`.
+    #[serde(rename = "tv.normalised_income")]
+    #[schemars(schema_with = "in_place::<NormalisedIncomeOutput>")]
     NormalisedIncome(NormalisedIncomeOutput),
+    /// The output of `tv.liquidation`.
+    #[serde(rename = "tv.liquidation")]
+    #[schemars(schema_with = "in_place::<LiquidationOutput>")]
     Liquidation(LiquidationOutput),
+}
+
+/// The schema of `T` written in place, not as a reference: a branch of [`TechniqueOutput`] adds
+/// its discriminant to the fields of the technique's output.
+fn in_place<T: JsonSchema>(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    T::json_schema(generator)
+}
+
+/// The terminal option that produced the terminal value (SPEC-0001 R48). Values may be added
+/// later, never renamed (ADR 0014 G8): a client accepts a value it does not know.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+pub enum TerminalTechnique {
+    /// Stable growth, `tv.gordon`.
+    #[serde(rename = "tv.gordon")]
+    Gordon,
+    /// Growth declining linearly to a stable rate, `tv.h_model`.
+    #[serde(rename = "tv.h_model")]
+    HModel,
+    /// Stable growth earned by reinvestment, `tv.value_driver`.
+    #[serde(rename = "tv.value_driver")]
+    ValueDriver,
+    /// A multiple of a metric at the horizon N, `tv.exit_multiple`.
+    #[serde(rename = "tv.exit_multiple")]
+    ExitMultiple,
+    /// A flow lasting a finite number of periods, then a residual value, `tv.limited_horizon`.
+    #[serde(rename = "tv.limited_horizon")]
+    LimitedHorizon,
+    /// A normalised income capitalised at the terminal rate, `tv.normalised_income`.
+    #[serde(rename = "tv.normalised_income")]
+    NormalisedIncome,
+    /// Assets realised and liabilities settled at N, `tv.liquidation`.
+    #[serde(rename = "tv.liquidation")]
+    Liquidation,
+    /// A terminal value at N given by the analyst.
+    #[serde(rename = "given")]
+    Given,
+    /// No terminal value: the value covers the explicit flows only.
+    #[serde(rename = "none")]
+    None,
 }
 
 /// The terminal value and its discounting (R19 to R22).
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct TerminalOutput {
-    /// Method id of the technique, for example `tv.gordon`; `given` for a terminal value given
-    /// by the analyst, `none` for no terminal value.
-    pub technique: String,
+    /// The terminal option: the method id of the technique, for example `tv.gordon`; `given`
+    /// for a terminal value given by the analyst, `none` for no terminal value.
+    pub technique: TerminalTechnique,
     /// Version of the technique's method that produced the value; `null` for `given` and
-    /// `none`.
+    /// `none`, listed in `diagnostics.not_computed`.
     pub technique_version: Option<String>,
     /// Rate of the terminal phase (the single rate, or the terminal rate given with rates per
-    /// period), decimal fraction per period, in the terms of the cash flows; the conventions
-    /// state whether the technique uses it. `null` when no terminal rate is used (`none`, or
-    /// `given` discounted at N).
+    /// period), decimal fraction per period, in the terms of the cash flows. `null` when the
+    /// terminal value uses no terminal rate (`none`; `given`, `tv.liquidation` or
+    /// `tv.exit_multiple` without `next_flow` discounted at N), listed in
+    /// `diagnostics.not_computed` (SPEC-0001 R42, R46).
     pub rate: Option<Decimal>,
     /// Terminal value at the horizon N, not discounted, in currency units.
     pub terminal_value: Decimal,
     /// Time at which the terminal value is discounted, in periods: N, or N − 0.5; `null` with
-    /// no terminal value (`none`).
+    /// no terminal value (`none`), listed in `diagnostics.not_computed`.
     pub discount_time: Option<Decimal>,
-    /// Discount factor applied to the terminal value; `null` with no terminal value (`none`),
-    /// and when the factor exceeds the decimal range, about 7.9 × 10^28, while the present
+    /// Discount factor applied to the terminal value; `null` with no terminal value (`none`,
+    /// listed in `diagnostics.not_computed`), and when the factor exceeds the decimal range, about 7.9 × 10^28, while the present
     /// value fits: it is then listed in `diagnostics.not_computed` with the reason code
     /// `out_of_range` (SPEC-0015 decision D27).
     pub discount_factor: Option<Decimal>,
     /// Present value of the terminal value, in currency units, computed from the exact factor.
     pub present_value: Decimal,
-    /// The technique's own output, with its implied assumptions; `null` for `given` and `none`.
+    /// The technique's own output, with its implied assumptions and its discriminant
+    /// `technique`; `null` for `given` and `none`, listed in `diagnostics.not_computed`.
     pub output: Option<TechniqueOutput>,
 }
 
@@ -394,6 +459,19 @@ impl Technique<'_> {
             Self::LimitedHorizon(_) => tv::LimitedHorizon::ID,
             Self::NormalisedIncome(_) => tv::NormalisedIncome::ID,
             Self::Liquidation(_) => tv::Liquidation::ID,
+        }
+    }
+
+    /// The value of `terminal.technique` for the technique.
+    fn kind(self) -> TerminalTechnique {
+        match self {
+            Self::Gordon(_) => TerminalTechnique::Gordon,
+            Self::HModel(_) => TerminalTechnique::HModel,
+            Self::ValueDriver(_) => TerminalTechnique::ValueDriver,
+            Self::ExitMultiple(_) => TerminalTechnique::ExitMultiple,
+            Self::LimitedHorizon(_) => TerminalTechnique::LimitedHorizon,
+            Self::NormalisedIncome(_) => TerminalTechnique::NormalisedIncome,
+            Self::Liquidation(_) => TerminalTechnique::Liquidation,
         }
     }
 
@@ -519,21 +597,29 @@ impl TerminalChoice<'_> {
         }
     }
 
-    /// Whether and why a terminal rate is used: by every technique; by a given value only for
-    /// the half-period shift (Decision 16); never with no terminal value (Decision 24).
+    /// Whether and why a terminal rate is used (SPEC-0001 R42): by a technique that computes
+    /// with it; by a value that takes none (a given value, `tv.liquidation`, `tv.exit_multiple`
+    /// without `next_flow`) only for the half-period shift (Decision 16); never with no
+    /// terminal value (Decision 24).
     pub(crate) fn terminal_rate_use(
         self,
         timing: Timing,
         time: Option<TerminalDiscountTime>,
     ) -> TerminalRateUse {
+        let shifted = timing == Timing::MidPeriod && time == Some(TerminalDiscountTime::MidPeriod);
         match self {
-            Self::Technique(_) => TerminalRateUse::Technique,
-            Self::Given(_)
-                if timing == Timing::MidPeriod && time == Some(TerminalDiscountTime::MidPeriod) =>
-            {
-                TerminalRateUse::HalfPeriodShift
-            }
-            Self::Given(_) | Self::None => TerminalRateUse::NotUsed,
+            Self::Technique(t) if t.uses_rate() => TerminalRateUse::Technique,
+            Self::Technique(_) | Self::Given(_) if shifted => TerminalRateUse::HalfPeriodShift,
+            Self::Technique(_) | Self::Given(_) | Self::None => TerminalRateUse::NotUsed,
+        }
+    }
+
+    /// The value of `terminal.technique` for the option.
+    fn kind(self) -> TerminalTechnique {
+        match self {
+            Self::Technique(t) => t.kind(),
+            Self::Given(_) => TerminalTechnique::Given,
+            Self::None => TerminalTechnique::None,
         }
     }
 }
@@ -545,7 +631,8 @@ pub(crate) enum TerminalRateUse {
     Technique,
     /// A given terminal value is discounted at N − 0.5 with the half-period shift (Decision 16).
     HalfPeriodShift,
-    /// No terminal value, or a given terminal value discounted at N.
+    /// No terminal value, or a terminal value that takes no rate (a given value,
+    /// `tv.liquidation`, `tv.exit_multiple` without `next_flow`) discounted at N.
     NotUsed,
 }
 
@@ -557,7 +644,7 @@ impl TerminalRateUse {
     /// Added to a message that requires the terminal rate, so that it says why.
     pub(crate) fn note(self) -> &'static str {
         match self {
-            Self::HalfPeriodShift => " (the half-period shift of the given terminal value uses it)",
+            Self::HalfPeriodShift => " (the half-period shift of the terminal value uses it)",
             _ => "",
         }
     }
@@ -605,16 +692,37 @@ enum TvInput {
     Liquidation(LiquidationInput),
 }
 
-/// The technique's terms with the terminal rate and the last explicit flow CF_N.
-fn tv_input(technique: Technique<'_>, rate: Decimal, last_flow: Decimal) -> TvInput {
-    match technique {
+/// What a [`TvInput`] is built for: the checks of the terms, before any flow is known, or the
+/// computation.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Purpose {
+    /// The technique's own checks: CF_N is not known and zero stands in for it, and for a
+    /// normalised base flow of the H-model that is not given, whose absence the DCF refuses
+    /// itself ([`dcf_checks`]); no technique checks the value of either.
+    Check,
+    /// The computation, on terms already checked.
+    Compute,
+}
+
+/// The technique's terms with the terminal rate and the last explicit flow CF_N. `rate` is
+/// `None` only for a technique that takes none ([`Technique::uses_rate`], R42); in the
+/// computation a technique that computes with the rate without one, or a normalised base flow
+/// of the H-model that is not given, is an internal error, never a value read as zero.
+fn tv_input(
+    technique: Technique<'_>,
+    rate: Option<Decimal>,
+    last_flow: Decimal,
+    purpose: Purpose,
+) -> Result<TvInput> {
+    let rate_used = || rate.ok_or(FairmarkError::Internal("technique without a terminal rate"));
+    Ok(match technique {
         Technique::Gordon(t) => {
             let (next_flow, last) = match t.first_flow {
                 FirstTerminalFlow::LastFlowGrown => (None, Some(last_flow)),
                 FirstTerminalFlow::NormalisedNextFlow => (t.normalised_next_flow, None),
             };
             TvInput::Gordon(GordonInput {
-                rate,
+                rate: rate_used()?,
                 growth: t.growth,
                 next_flow,
                 last_flow: last,
@@ -624,32 +732,41 @@ fn tv_input(technique: Technique<'_>, rate: Decimal, last_flow: Decimal) -> TvIn
         Technique::HModel(t) => TvInput::HModel(HModelInput {
             last_flow: match t.first_flow {
                 HModelFirstFlow::LastFlowGrown => last_flow,
-                HModelFirstFlow::NormalisedBaseFlow => t.normalised_base_flow.unwrap_or_default(),
+                HModelFirstFlow::NormalisedBaseFlow => match (t.normalised_base_flow, purpose) {
+                    (Some(flow), _) => flow,
+                    (None, Purpose::Check) => Decimal::ZERO,
+                    (None, Purpose::Compute) => {
+                        return Err(FairmarkError::Internal("normalised base flow not checked"))
+                    }
+                },
             },
             short_term_growth: t.short_term_growth,
             long_term_growth: t.long_term_growth,
             half_life: t.half_life,
-            rate,
+            rate: rate_used()?,
             growth_cap: t.growth_cap,
         }),
         Technique::ValueDriver(t) => TvInput::ValueDriver(ValueDriverInput {
             nopat_next: t.nopat_next,
             growth: t.growth,
             ronic: t.ronic,
-            rate,
+            rate: rate_used()?,
             growth_cap: t.growth_cap,
         }),
         Technique::ExitMultiple(t) => TvInput::ExitMultiple(ExitMultipleInput {
             multiple: t.multiple,
             metric: t.metric,
             metric_value: t.metric_value,
-            rate: t.next_flow.map(|_| rate),
+            rate: match t.next_flow {
+                Some(_) => Some(rate_used()?),
+                None => None,
+            },
             next_flow: t.next_flow,
             growth_cap: t.growth_cap,
         }),
         Technique::LimitedHorizon(t) => TvInput::LimitedHorizon(LimitedHorizonInput {
             flow: t.flow,
-            rate,
+            rate: rate_used()?,
             periods: t.periods,
             growth: Some(t.growth),
             residual_value: Some(t.residual_value),
@@ -657,7 +774,7 @@ fn tv_input(technique: Technique<'_>, rate: Decimal, last_flow: Decimal) -> TvIn
         }),
         Technique::NormalisedIncome(t) => TvInput::NormalisedIncome(NormalisedIncomeInput {
             income: t.income,
-            capitalisation_rate: rate,
+            capitalisation_rate: rate_used()?,
             basis: t.basis,
             growth: Some(t.growth),
             growth_cap: t.growth_cap,
@@ -669,7 +786,7 @@ fn tv_input(technique: Technique<'_>, rate: Decimal, last_flow: Decimal) -> TvIn
             tax_on_gains: t.tax_on_gains,
             basis: t.basis,
         }),
-    }
+    })
 }
 
 /// The checks of the technique's own method (SPEC-0006), each naming its field.
@@ -866,7 +983,6 @@ pub(crate) fn check<'a>(
     let TerminalChoice::Technique(technique) = choice else {
         return Ok(choice);
     };
-    let rate = rate.ok_or(FairmarkError::Internal("technique without a terminal rate"))?;
     let at = format!("/terminal/{}", technique.id());
     let at = at.as_str();
     // What only the DCF knows and the technique's own terms are checked apart: neither hides
@@ -877,7 +993,7 @@ pub(crate) fn check<'a>(
     found.check(dcf_only);
     // The terms, by the technique's own checks. CF_N is not known yet and no technique checks
     // its value: zero stands in for it.
-    if let Err(errors) = tv_check(&tv_input(technique, rate, Decimal::ZERO)) {
+    if let Err(errors) = tv_check(&tv_input(technique, rate, Decimal::ZERO, Purpose::Check)?) {
         for e in errors {
             let e = at_pointer(e, technique, rate_field, converted_with);
             // A first flow the DCF already refused is one condition, reported once.
@@ -991,7 +1107,7 @@ fn dcf_checks(technique: Technique<'_>, at: &str, basis: TerminalBasis) -> Resul
 fn compute(
     ex: &mut Explain,
     technique: Technique<'_>,
-    rate: Decimal,
+    rate: Option<Decimal>,
     last_flow: Decimal,
     basis: TerminalBasis,
 ) -> Result<(Decimal, TechniqueOutput, Explain)> {
@@ -1000,13 +1116,20 @@ fn compute(
         "terminal technique: {id} version {version} on the {} basis",
         basis.name()
     );
-    let at_rate = format!(
-        "{on}, at the terminal rate {rate}, in the terms of the cash flows",
-        rate = text(rate)
-    );
+    // The rate as written in a convention; only a technique that uses it names it (R42).
+    let rate_text = || {
+        rate.map(|r| text(r).to_string())
+            .ok_or(FairmarkError::Internal("technique without a terminal rate"))
+    };
+    let at_rate = || -> Result<String> {
+        Ok(format!(
+            "{on}, at the terminal rate {}, in the terms of the cash flows",
+            rate_text()?
+        ))
+    };
     match technique {
         Technique::Gordon(t) => {
-            ex.convention(at_rate);
+            ex.convention(at_rate()?);
             ex.convention(match t.first_flow {
                 FirstTerminalFlow::LastFlowGrown => {
                     "first terminal flow: the last explicit flow grown by the perpetual growth, \
@@ -1019,7 +1142,7 @@ fn compute(
             });
         }
         Technique::HModel(t) => {
-            ex.convention(at_rate);
+            ex.convention(at_rate()?);
             ex.convention(match t.first_flow {
                 HModelFirstFlow::LastFlowGrown => {
                     "first terminal flow: the last explicit flow CF_N, grown by the H-model, \
@@ -1033,7 +1156,7 @@ fn compute(
             });
         }
         Technique::ValueDriver(_) => {
-            ex.convention(at_rate);
+            ex.convention(at_rate()?);
             ex.convention(
                 "first terminal flow: NOPAT at N + 1 as given (`nopat_next`), less the \
                  reinvestment g / RONIC, in the terms of the cash flows",
@@ -1042,9 +1165,9 @@ fn compute(
         Technique::ExitMultiple(t) => {
             ex.convention(match t.next_flow {
                 Some(_) => format!(
-                    "{on}, in the terms of the cash flows; the terminal rate {rate} is used only \
-                     for the growth implied by the multiple",
-                    rate = text(rate)
+                    "{on}, in the terms of the cash flows; the terminal rate {} is used only for \
+                     the growth implied by the multiple",
+                    rate_text()?
                 ),
                 None => format!(
                     "{on}, in the terms of the cash flows; no next flow given: the terminal \
@@ -1061,7 +1184,7 @@ fn compute(
             }
         }
         Technique::LimitedHorizon(_) => {
-            ex.convention(at_rate);
+            ex.convention(at_rate()?);
             ex.convention(
                 "first terminal flow: as given (`flow`), at the end of period N + 1, in the \
                  terms of the cash flows",
@@ -1070,9 +1193,9 @@ fn compute(
         Technique::NormalisedIncome(_) => {
             ex.convention(format!(
                 "{on}, in the terms of the cash flows; capitalisation rate i = the terminal rate \
-                 {rate} (R19, Decision 13): no separate capitalisation rate is accepted inside \
-                 the DCF",
-                rate = text(rate)
+                 {} (R19, Decision 13): no separate capitalisation rate is accepted inside the \
+                 DCF",
+                rate_text()?
             ));
             ex.convention(
                 "first terminal flow: the normalised income at N + 1 as given (`income`), in the \
@@ -1088,7 +1211,7 @@ fn compute(
             );
         }
     }
-    match tv_input(technique, rate, last_flow) {
+    match tv_input(technique, rate, last_flow, Purpose::Compute)? {
         TvInput::Gordon(i) => {
             tv::gordon(&i).map(|(o, e)| (o.terminal_value, TechniqueOutput::Gordon(o), e))
         }
@@ -1201,8 +1324,8 @@ fn no_terminal_value(ex: &mut Explain, c: &TerminalContext<'_>) -> TerminalOutpu
         "none: no terminal value",
         Decimal::ZERO,
     );
-    TerminalOutput {
-        technique: "none".to_owned(),
+    let out = TerminalOutput {
+        technique: TerminalTechnique::None,
         technique_version: None,
         rate: None,
         terminal_value: Decimal::ZERO,
@@ -1210,7 +1333,58 @@ fn no_terminal_value(ex: &mut Explain, c: &TerminalContext<'_>) -> TerminalOutpu
         discount_factor: None,
         present_value: Decimal::ZERO,
         output: None,
-    }
+    };
+    ex.not_computed(null_fields(&out, c.choice));
+    out
+}
+
+/// R46: one entry of `diagnostics.not_computed` for every field of `terminal` that the option
+/// chosen leaves `null`; a discount factor beyond the decimal range has its own entry
+/// (`out_of_range`, SPEC-0015 decision D27), so it is not listed here.
+fn null_fields(out: &TerminalOutput, choice: TerminalChoice<'_>) -> Vec<NotComputed> {
+    let option = match choice {
+        TerminalChoice::None => {
+            "no terminal value is included (`/terminal` is none), so there is nothing to compute"
+                .to_owned()
+        }
+        TerminalChoice::Given(_) => "the terminal value is given by the analyst \
+            (`/terminal/given`), not computed by a technique"
+            .to_owned(),
+        TerminalChoice::Technique(t) => format!("{} states it", t.id()),
+    };
+    let rate = match choice {
+        TerminalChoice::Technique(t) => format!(
+            "{} takes no terminal rate and the terminal value is discounted at the horizon N, \
+             so no terminal rate is used",
+            t.id()
+        ),
+        TerminalChoice::Given(_) => "the given terminal value is discounted at the horizon N, \
+            so no terminal rate is used"
+            .to_owned(),
+        TerminalChoice::None => option.clone(),
+    };
+    let none = matches!(choice, TerminalChoice::None);
+    [
+        (
+            "technique_version",
+            out.technique_version.is_none(),
+            &option,
+        ),
+        ("rate", out.rate.is_none(), &rate),
+        ("discount_time", out.discount_time.is_none(), &option),
+        (
+            "discount_factor",
+            none && out.discount_factor.is_none(),
+            &option,
+        ),
+        ("output", out.output.is_none(), &option),
+    ]
+    .into_iter()
+    .filter(|(_, null, _)| *null)
+    .map(|(field, _, reason)| {
+        NotComputed::not_applicable(format!("/value/terminal/{field}"), reason.as_str())
+    })
+    .collect()
 }
 
 /// R19 to R22: the terminal value through the typed `tv` function, or given by the analyst
@@ -1237,7 +1411,9 @@ pub(crate) fn value(
                 c.basis.name(),
                 v = text(v)
             ));
-            if v.is_sign_negative() && !v.is_zero() {
+            // The weight of a negative terminal value is reported by FM-W007 with every option
+            // (Decision 29, `engine::terminal_weight`).
+            if v < Decimal::ZERO {
                 ex.warn(
                     WarningCode::NegativeGivenTerminalValue,
                     Some("/terminal/given/value".to_owned()),
@@ -1247,31 +1423,28 @@ pub(crate) fn value(
                         v = text(v)
                     ),
                 );
-                ex.warn(
-                    WarningCode::TerminalValueWeightNotMeaningful,
-                    Some("/value/terminal_value_weight".to_owned()),
-                    "the terminal value is negative, so the terminal value weight is not \
-                     meaningful as a share of the value",
-                );
             }
             ex.step("Terminal value at N", "as given", v);
             (v, None, "given", None)
         }
         TerminalChoice::Technique(technique) => {
             let (id, version) = (technique.id(), technique.version());
-            let rate = c
-                .rate
-                .ok_or(FairmarkError::Internal("technique without a terminal rate"))?;
-            let (tv_n, output, tv_ex) = compute(ex, technique, rate, c.last_flow, c.basis)
+            let (tv_n, output, tv_ex) = compute(ex, technique, c.rate, c.last_flow, c.basis)
                 .map_err(|e| c.technique_beyond_range(e, technique))?;
             report_technique(ex, c, technique, tv_ex);
             (tv_n, Some(output), id, Some(version))
         }
     };
-    discount(ex, c, tv_n, output, id, version, not_computed)
+    let out = discount(ex, c, tv_n, output, id, version, not_computed)?;
+    ex.not_computed(null_fields(&out, c.choice));
+    Ok(out)
 }
 
-/// The steps and conventions of the technique's own method, and the continuity warning (R11).
+/// JSON pointer, in the result, of the output of the technique.
+const OUTPUT: &str = "/value/terminal/output";
+
+/// The steps, conventions and diagnostics of the technique's own method, and the continuity
+/// warning (R11).
 fn report_technique(
     ex: &mut Explain,
     c: &TerminalContext<'_>,
@@ -1279,10 +1452,34 @@ fn report_technique(
     tv_ex: Explain,
 ) {
     let (id, version) = (technique.id(), technique.version());
+    let mut tv_ex = tv_ex;
+    let diagnostics = tv_ex.take_diagnostics();
     for s in tv_ex.steps {
         ex.step(format!("Terminal value: {}", s.label), s.formula, s.value);
     }
+    // R51: the diagnostics of the technique's own method, at their place in the DCF: an input
+    // pointer at the field of the DCF input, a result pointer under `/value/terminal/output`.
+    let input = |p: &str| match p {
+        "/last_flow" => c.last_flow_source.to_owned(),
+        p => technique.dcf_field(p, c.terminal_field),
+    };
+    let clause = format!("terminal value ({id} v{version}): ");
+    for w in &diagnostics.warnings {
+        let w = w.nested(&input, &clause, Some(OUTPUT));
+        ex.warn(w.code, w.pointer, w.message);
+    }
+    ex.not_computed(
+        diagnostics
+            .not_computed
+            .iter()
+            .map(|n| n.nested(&input, OUTPUT)),
+    );
+    ex.checks(diagnostics.checks.iter().map(|k| k.nested(&input, OUTPUT)));
     for conv in tv_ex.conventions {
+        // The echo of a warning is written again, once, by `ex.warn` above.
+        if is_warning_text(&conv) {
+            continue;
+        }
         let conv = match c.converted_with {
             Some(p)
                 if conv.starts_with("rate of the terminal phase")
@@ -1455,7 +1652,7 @@ fn discount(
         ));
     }
     Ok(TerminalOutput {
-        technique: id.to_owned(),
+        technique: c.choice.kind(),
         technique_version: version.map(str::to_owned),
         rate: c.rate,
         terminal_value: tv_n,
@@ -1982,5 +2179,83 @@ mod tests {
             c.contains("terminal rate r_T = 0.08 (R21, Decision 16)"),
             "{c}"
         );
+    }
+
+    /// SPEC-0001 R51 (AC40): the warnings, `not_computed` entries and checks of the technique's
+    /// own method reach the result, the input pointers at the fields of the DCF input, the
+    /// result pointers under `/value/terminal/output`, the message prefixed; the echo of a
+    /// warning in its conventions is written once.
+    #[test]
+    fn technique_diagnostics_reach_the_result() {
+        use super::*;
+        use crate::diagnostics::{Check, CheckStatus};
+        use crate::tvm::{period_curve, PeriodTiming};
+        let d = |v: &str| <Decimal as std::str::FromStr>::from_str(v).unwrap();
+        let terms = ExitMultipleTerminal {
+            multiple: d("7"),
+            metric: MultipleMetric::Ebitda,
+            metric_value: d("100"),
+            next_flow: Some(d("50")),
+            growth_cap: None,
+        };
+        let curve = period_curve(&[d("0.1")], PeriodTiming::EndOfPeriod).unwrap();
+        let technique = Technique::ExitMultiple(&terms);
+        let c = TerminalContext {
+            choice: TerminalChoice::Technique(technique),
+            basis: TerminalBasis::Enterprise,
+            timing: Timing::EndOfPeriod,
+            discount_time: None,
+            rate: Some(d("0.1")),
+            last_flow: d("100"),
+            last_growth: None,
+            periods: 1,
+            g_n: curve.end(),
+            converted_with: None,
+            rate_field: "/wacc",
+            terminal_field: "/wacc",
+            last_flow_source: "/stages/0/flows/0",
+        };
+        let mut own = Explain::new("");
+        own.warn(
+            WarningCode::NegativeBaseValue,
+            Some("/next_flow".to_owned()),
+            "a warning of the technique",
+        );
+        own.not_computed([NotComputed::missing_input(
+            "/value/implied_growth",
+            vec![vec!["/rate".to_owned()]],
+        )]);
+        own.checks([Check {
+            id: "a_relation".to_owned(),
+            status: CheckStatus::Reconciled,
+            pointer: "/value".to_owned(),
+            pointers: vec!["/multiple".to_owned()],
+        }]);
+        let mut ex = Explain::new("");
+        report_technique(&mut ex, &c, technique, own);
+        let diagnostics = ex.take_diagnostics();
+        let w = &diagnostics.warnings[0];
+        assert_eq!(w.code, WarningCode::NegativeBaseValue);
+        assert_eq!(
+            w.pointer.as_deref(),
+            Some("/terminal/tv.exit_multiple/next_flow")
+        );
+        let version = tv::ExitMultiple::VERSION;
+        assert_eq!(
+            w.message,
+            format!("terminal value (tv.exit_multiple v{version}): a warning of the technique")
+        );
+        let n = &diagnostics.not_computed[0];
+        assert_eq!(n.pointer, "/value/terminal/output/implied_growth");
+        assert_eq!(n.missing_any_of, [vec!["/wacc".to_owned()]]);
+        let k = &diagnostics.checks[0];
+        assert_eq!(k.pointer, "/value/terminal/output");
+        assert_eq!(k.pointers, ["/terminal/tv.exit_multiple/multiple"]);
+        let echoes = ex
+            .conventions
+            .iter()
+            .filter(|c| c.starts_with("warning FM-W002"))
+            .count();
+        assert_eq!(echoes, 1, "{:?}", ex.conventions);
     }
 }

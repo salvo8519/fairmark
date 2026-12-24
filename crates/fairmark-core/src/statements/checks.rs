@@ -50,10 +50,13 @@ impl Side {
 }
 
 /// The checks of one year, by relation id (sorted, so that a relation added later never
-/// moves another in the result).
+/// moves another in the result), and the relations found to differ: every one is reported, not
+/// only the first (R54, decision L5).
 pub(crate) struct Checks {
     pub map: BTreeMap<&'static str, Check>,
     year: String,
+    /// The `FM-E026` of the relations that differ, in the order found.
+    found: Vec<FairmarkError>,
 }
 
 impl Checks {
@@ -61,7 +64,27 @@ impl Checks {
         Self {
             map: BTreeMap::new(),
             year: year.to_owned(),
+            found: Vec::new(),
         }
+    }
+
+    /// Records a relation that differs; the checks go on, and [`Checks::stop`] reports it.
+    pub(crate) fn refuse(&mut self, error: FairmarkError) {
+        self.found.push(error);
+    }
+
+    /// R54: every relation that differs, in one error in the canonical order of ADR 0014 G5;
+    /// `Ok` when none does. Called once the relations between totals and parts of the year are
+    /// checked, before any output that reads them.
+    pub(crate) fn stop(&mut self) -> Result<()> {
+        if self.found.is_empty() {
+            return Ok(());
+        }
+        let mut found = crate::error::Found::new();
+        for e in self.found.drain(..) {
+            found.push(e);
+        }
+        found.finish()
     }
 
     fn record(&mut self, relation: &'static str, status: CheckStatus, a: &Side, b: &Side) {
@@ -113,7 +136,9 @@ impl Checks {
         match (left.value, right.value) {
             (Some(l), Some(r)) => {
                 if !holds(l, r) {
-                    return Err(self.error(&left, l, &right, r, fix)?);
+                    let error = self.error(&left, l, &right, r, fix)?;
+                    self.refuse(error);
+                    return Ok(());
                 }
                 self.record(relation, CheckStatus::Reconciled, &left, &right);
             }
@@ -292,10 +317,13 @@ const FIX_TOTAL: &str = "correct the total or the amount that differs among its 
     leave out the total to have the relation reported as not checked";
 const FIX_PART: &str = "a part cannot exceed its aggregate: correct the part or the aggregate";
 
+/// The pointer of a field below the balance sheet or the income statement.
+type At<'a> = &'a dyn Fn(&str) -> String;
+
 /// The relations of R7 on the statutory balance sheet (Appendix A.1), and the profit of A.IX
 /// against item 21. `base` is the pointer of the balance sheet; `is_base` of the income
 /// statement. Every side is read from items given only; a relation with a side that is not
-/// fully given is `not_checked`.
+/// fully given is `not_checked`. Every relation is checked, also after one that differs (R54).
 pub(crate) fn balance_sheet(
     c: &mut Checks,
     bs: &StatutoryBalanceSheet,
@@ -304,6 +332,58 @@ pub(crate) fn balance_sheet(
     is_base: &str,
 ) -> Result<()> {
     let p = |k: &str| format!("{base}/{k}");
+    let totals = totals_of_b_c_and_equity(c, bs, &p)?;
+    balance(c, bs, totals, &p)?;
+    parts_of_receivables_and_payables(c, bs, &p)?;
+    maturities(c, bs, &p)?;
+    let payables = bs.payables.clone().unwrap_or_default();
+    group_payables(c, &payables, &p)?;
+    if bs
+        .hedging_derivative_assets_within_current_financial_assets
+        .is_some()
+    {
+        c.at_most(
+            HEDGING,
+            Read::item(
+                p(HEDGING),
+                bs.hedging_derivative_assets_within_current_financial_assets,
+            )
+            .side("hedging derivative assets within C.III"),
+            Read::item(p("current_financial_assets"), bs.current_financial_assets)
+                .side("current financial assets C.III"),
+            FIX_PART,
+        )?;
+    }
+    let eq = bs.equity.clone().unwrap_or_default();
+    c.equal(
+        "profit_for_the_year",
+        Read::item(
+            p("equity/profit_or_loss_for_the_year"),
+            eq.profit_or_loss_for_the_year,
+        )
+        .side("profit (loss) for the year in equity, A.IX"),
+        Read::item(
+            format!("{is_base}/profit_or_loss_for_the_year"),
+            is.profit_or_loss_for_the_year,
+        )
+        .side("item 21 of the income statement"),
+        "the profit of equity A.IX and item 21 of the income statement are the same amount: \
+         correct the one that differs from the filing",
+    )
+}
+
+/// The totals B, C and equity, each as given and as derived from its parts.
+struct Totals {
+    b: Read,
+    b_given: Read,
+    cc: Read,
+    c_given: Read,
+    eq_total: Read,
+    eq_parts: Read,
+}
+
+/// The nets of B.I and B.II, and totals B, C and equity against their parts (R7).
+fn totals_of_b_c_and_equity(c: &mut Checks, bs: &StatutoryBalanceSheet, p: At) -> Result<Totals> {
     let item = |k: &str, v: Option<Decimal>| Read::item(p(k), v);
     let mut net_of = |key: &str, node: Option<&super::input::NetFixedAsset>, name: &str| {
         let n = node.cloned().unwrap_or_default();
@@ -368,20 +448,37 @@ pub(crate) fn balance_sheet(
         eq_parts.side("A.I + … + A.X"),
         FIX_TOTAL,
     )?;
-    // Item A as given only: taken as zero by default (D1) it never enters a check. Assets D
+    Ok(Totals {
+        b,
+        b_given,
+        cc,
+        c_given,
+        eq_total,
+        eq_parts,
+    })
+}
+
+/// Total assets against A + B + C + D, total liabilities and equity against their items, and
+/// the two totals against each other (R7).
+fn balance(c: &mut Checks, bs: &StatutoryBalanceSheet, t: Totals, p: At) -> Result<()> {
+    let item = |k: &str, v: Option<Decimal>| Read::item(p(k), v);
+    // Item A as given only: taken as zero when not given (D1, R51), it never enters a check;
+    // given, zero included, it does. Assets D
     // and liabilities E as separate lines: as given, or zero when their part is presented
     // within C.II or D, which the user gave (M2): that part is inside C or D already.
     let a = item("subscribed_capital_unpaid", bs.subscribed_capital_unpaid);
-    let within = |separate: Option<Decimal>, key: &str, within: Option<Decimal>, at: &str| match (
-        separate, within,
-    ) {
+    // M-1 of the audit of #545: a separate line is taken as zero only when its node is not
+    // given (R51); a node given without its total is the line with its total missing, so the
+    // relations that read it are not checked, as the outputs that read it are not computed.
+    let within = |separate: Option<Option<Decimal>>,
+                  key: &str,
+                  within: Option<Decimal>,
+                  at: &str| match (separate, within) {
         (None, Some(_)) => Read::item(p(at), Some(Decimal::ZERO)),
-        _ => item(key, separate),
+        (separate, _) => item(key, separate.flatten()),
     };
     let d = within(
-        bs.prepayments_and_accrued_income
-            .as_ref()
-            .and_then(|n| n.total),
+        bs.prepayments_and_accrued_income.as_ref().map(|n| n.total),
         "prepayments_and_accrued_income/total",
         bs.receivables
             .as_ref()
@@ -389,16 +486,19 @@ pub(crate) fn balance_sheet(
         "receivables/prepayments_and_accrued_income",
     );
     let e = within(
-        bs.accruals_and_deferred_income
-            .as_ref()
-            .and_then(|n| n.total),
+        bs.accruals_and_deferred_income.as_ref().map(|n| n.total),
         "accruals_and_deferred_income/total",
         bs.payables
             .as_ref()
             .and_then(|n| n.accruals_and_deferred_income),
         "payables/accruals_and_deferred_income",
     );
-    let assets = Read::sum(&[(1, &a), (1, &b_given.or(b)), (1, &c_given.or(cc)), (1, &d)])?;
+    let assets = Read::sum(&[
+        (1, &a),
+        (1, &t.b_given.or(t.b)),
+        (1, &t.c_given.or(t.cc)),
+        (1, &d),
+    ])?;
     let ta_given = item("total_assets", bs.total_assets);
     c.equal(
         "total_assets_total",
@@ -406,9 +506,8 @@ pub(crate) fn balance_sheet(
         assets.side("A + B + C + D"),
         FIX_TOTAL,
     )?;
-    let payables = bs.payables.clone().unwrap_or_default();
     let liabilities = Read::sum(&[
-        (1, &eq_total.or(eq_parts)),
+        (1, &t.eq_total.or(t.eq_parts)),
         (
             1,
             &item(
@@ -425,7 +524,10 @@ pub(crate) fn balance_sheet(
                     .and_then(|n| n.total),
             ),
         ),
-        (1, &item("payables/total", payables.total)),
+        (
+            1,
+            &item("payables/total", bs.payables.as_ref().and_then(|n| n.total)),
+        ),
         (1, &e),
     ])?;
     let tl_given = item(
@@ -447,6 +549,18 @@ pub(crate) fn balance_sheet(
         "the balance sheet does not balance: correct the item that differs from the filing; \
          for statements in euro units, give the rounding reserve within other reserves (A.VI)",
     )?;
+    Ok(())
+}
+
+/// C.II and D: their parts beyond one year and their "of which" parts within the total (R7).
+fn parts_of_receivables_and_payables(
+    c: &mut Checks,
+    bs: &StatutoryBalanceSheet,
+    p: At,
+) -> Result<()> {
+    let item = |k: &str, v: Option<Decimal>| Read::item(p(k), v);
+    let receivables = bs.receivables.clone().unwrap_or_default();
+    let payables = bs.payables.clone().unwrap_or_default();
     let rec_total = item("receivables/total", receivables.total);
     c.at_most(
         "receivables_beyond_one_year",
@@ -496,6 +610,16 @@ pub(crate) fn balance_sheet(
         pay_total.side("payables D"),
         FIX_PART,
     )?;
+    Ok(())
+}
+
+/// The parts beyond one year of the nodes with a split, and the derivative part of provisions,
+/// within their totals (R7, R44).
+fn maturities(c: &mut Checks, bs: &StatutoryBalanceSheet, p: At) -> Result<()> {
+    let item = |k: &str, v: Option<Decimal>| Read::item(p(k), v);
+    let payables = bs.payables.clone().unwrap_or_default();
+    let fd = payables.financial_debt.clone().unwrap_or_default();
+    let sl = payables.shareholder_loans.clone().unwrap_or_default();
     let prov = bs.provisions.clone().unwrap_or_default();
     let maturities = [
         (
@@ -555,38 +679,7 @@ pub(crate) fn balance_sheet(
         item("provisions/total", prov.total).side("provisions B"),
         FIX_PART,
     )?;
-    group_payables(c, &payables, &p)?;
-    if bs
-        .hedging_derivative_assets_within_current_financial_assets
-        .is_some()
-    {
-        c.at_most(
-            HEDGING,
-            item(
-                HEDGING,
-                bs.hedging_derivative_assets_within_current_financial_assets,
-            )
-            .side("hedging derivative assets within C.III"),
-            item("current_financial_assets", bs.current_financial_assets)
-                .side("current financial assets C.III"),
-            FIX_PART,
-        )?;
-    }
-    c.equal(
-        "profit_for_the_year",
-        item(
-            "equity/profit_or_loss_for_the_year",
-            eq.profit_or_loss_for_the_year,
-        )
-        .side("profit (loss) for the year in equity, A.IX"),
-        Read::item(
-            format!("{is_base}/profit_or_loss_for_the_year"),
-            is.profit_or_loss_for_the_year,
-        )
-        .side("item 21 of the income statement"),
-        "the profit of equity A.IX and item 21 of the income statement are the same amount: \
-         correct the one that differs from the filing",
-    )
+    Ok(())
 }
 
 /// The id of the relation of R36 and the field it checks, listed only for a year that gives it.
@@ -614,7 +707,8 @@ fn group_payables(c: &mut Checks, payables: &Payables, p: &dyn Fn(&str) -> Strin
         );
         if let Some(t) = payables.total {
             if *v > t {
-                return Err(c.error(&line, *v, &total, t, FIX_PART)?);
+                let error = c.error(&line, *v, &total, t, FIX_PART)?;
+                c.refuse(error);
             }
             status = CheckStatus::Reconciled;
         }
@@ -636,7 +730,8 @@ fn group_payables(c: &mut Checks, payables: &Payables, p: &dyn Fn(&str) -> Strin
                 pointers.clone(),
                 Some(sum),
             );
-            return Err(c.error(&side, sum, &total, t, FIX_PART)?);
+            let error = c.error(&side, sum, &total, t, FIX_PART)?;
+            c.refuse(error);
         }
     }
     pointers.push(p("payables/total"));
@@ -832,10 +927,7 @@ pub(crate) fn income_statement(
                 is.interest_and_other_financial_charges,
             ),
         ),
-        (
-            1,
-            &item("exchange_gains_and_losses", is.exchange_gains_and_losses),
-        ),
+        (1, &exchange_gains_and_losses(is, &p)?),
     ])?;
     let c_given = item(
         "financial_income_and_charges",
@@ -902,6 +994,24 @@ pub(crate) fn income_statement(
     exchange_parts(c, is, base).map(|_| ())
 }
 
+/// C17-bis as read by the relations (R53): as given, or the exchange gains less the exchange
+/// losses when it is not given and both are, as every other total derived from its parts.
+fn exchange_gains_and_losses(
+    is: &StatutoryIncomeStatement,
+    p: &dyn Fn(&str) -> String,
+) -> Result<Read> {
+    let given = Read::item(p("exchange_gains_and_losses"), is.exchange_gains_and_losses);
+    let parts = Read::sum(&[
+        (1, &Read::item(p("exchange_gains"), is.exchange_gains)),
+        (-1, &Read::item(p("exchange_losses"), is.exchange_losses)),
+    ])?;
+    Ok(if parts.value.is_some() {
+        given.or(parts)
+    } else {
+        given
+    })
+}
+
 /// The id of the relation of R35, listed only for a year that gives a part.
 pub(crate) const EXCHANGE_PARTS: &str = "exchange_gains_and_losses_of_which";
 
@@ -951,8 +1061,8 @@ pub(crate) fn exchange_parts(
     }
     let derived = match (gains, losses, net) {
         (Some(g), Some(l), net) => {
-            // With C17-bis missing it is derived for the explain only (R28, R35.3): it does not
-            // enter the layers, which treat C17-bis as missing (orchestrator, 2026-12-19).
+            // With C17-bis missing it is derived, and the layers and the relations read it as
+            // given (R53, decision L3 of 2026-12-23, which replaces the reading of 2026-12-19).
             let derived = match net {
                 Some(_) => None,
                 None => Some(("exchange_gains_and_losses", num::sub(g, l)?)),
@@ -979,7 +1089,7 @@ pub(crate) fn exchange_parts(
     };
     let (field, value, read) = derived;
     if value.is_sign_negative() && !value.is_zero() {
-        return Err(c.error(
+        let error = c.error(
             &Side::new(
                 format!(
                     "{} derived from the two amounts given",
@@ -993,7 +1103,10 @@ pub(crate) fn exchange_parts(
             Decimal::ZERO,
             "exchange gains and exchange losses are zero or more (R35): correct C17-bis or the \
              part given",
-        )?);
+        )?;
+        // R54: reported with the other relations of the year, which stops before the layers.
+        c.refuse(error);
+        return Ok(ExchangeParts::None);
     }
     let (g, l) = if field == "exchange_losses" {
         (gains.unwrap_or_default(), value)

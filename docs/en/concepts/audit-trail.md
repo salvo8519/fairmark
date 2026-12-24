@@ -14,7 +14,7 @@ Every result is an envelope with five parts, in this order (ADR 0014 G4; envelop
     "steps": [ { "label": "Period 1: present value", "formula": "120 / (1 + 0.1)", "value": "109.09…" } ]
   },
   "diagnostics": { "not_computed": [], "warnings": [], "checks": [] },
-  "meta": { "engine_version": "…", "envelope_version": 2, "method_version": "5", "method_status": "preview",
+  "meta": { "engine_version": "…", "envelope_version": 2, "method_version": "6", "method_status": "available",
             "input_hash": "b963…", "number_format": "standard", "arithmetic": "decimal, 96-bit mantissa…",
             "defaults_applied": [] }
 }

@@ -16,10 +16,16 @@ tax, income taxes and net income), with the reconciliation of its two IFRS 18 al
 with A − B. Between consecutive years it returns the exact changes of the balance sheet amounts
 (`changes`, see [Changes between years](#changes-between-years)).
 
-Method version: 4. Version 4 adds `changes` to the result, the relation of each pair of years
-to `diagnostics.checks` and the conventions and steps of the changes; the input is that of
-version 3 and no amount of a year changes. See the
-[migration](../reference/migration.md#statementsreorganise-version-4). Version 3 asks for a date on every year when there is more than one, takes
+Method version: 5. Version 4, never released, adds `changes` to the result, the relation of
+each pair of years to `diagnostics.checks` and the conventions and steps of the changes, and
+gives zero parts to a zero amount without its split and to a part not given within an aggregate
+given as zero (amendments J and K). Version 5 replaces it before any release, so 0.1.0 goes
+from version 3 to version 5: a statement not given leaves every output of that statement null;
+C17-bis derived from the exchange gains and losses enters the financing result; parts beyond
+one year given without their total are read; and every inconsistency between totals and parts
+of every year is reported in one call (amendment L). Both are numerical changes against
+version 3. See the [migration](../reference/migration.md#statementsreorganise-version-4) of
+version 4 and that of [version 5](../reference/migration.md#statementsreorganise-version-5). Version 3 asks for a date on every year when there is more than one, takes
 the years in any order and returns them in chronological order; adjustments are one entry per
 adjustment and year, keyed by the year's date; a total may be written as one number; the
 optional `amounts_unit` states the unit of the amounts; and a reclassified year may give its
@@ -45,8 +51,11 @@ without operating working capital lists
 `[["/years/0/reclassified/balance_sheet/invested_capital"], ["/years/0/reclassified/balance_sheet/operating_working_capital"]]`.
 
 A few items are taken as zero when they are not given, so that the statutory layouts can be
-used as filed. Each publishes `"default": "0"` in the input schema, is listed in
-`meta.defaults_applied` with its pointer and the value `"0"`, and is stated in the conventions:
+used as filed. An item not given and an item given as zero are different (decision L1 of
+2026-12-23): the first is taken as zero and stated in one convention per year and item, in the
+order of art. 2424, and is not a default of the schema (nothing in `meta.defaults_applied`, no
+`default` in the input schema); the second is a datum and enters every check it belongs to. The
+items are:
 
 - item A, subscribed capital unpaid (decision D1 of 2026-11-08): the same zero is deducted from
   equity and from the total assets of the current and non-current block;
@@ -56,8 +65,11 @@ used as filed. Each publishes `"default": "0"` in the input schema, is listed in
 - the separate line D or E, when assets D are given within C.II or liabilities E within D (the
   abridged layout, art. 2435-bis; maintainer approval of 2026-11-08).
 
-Item A and the "of which" parts taken as zero never enter a check; a part presented within C.II
-or D counts as given: see [Checks](#checks).
+Item A and the "of which" parts taken as zero never enter a check, and an error never names
+them in its pointers; a part presented within C.II or D counts as given: see
+[Checks](#checks). An "of which" part is named after its item (`trade`, `financial_debt`,
+`shareholder_loans`, `subscribed_capital_unpaid`); the derivative part of provisions is named
+`of_which_derivative_liabilities`, because its bare name would read as a separate item.
 
 Financial debt and shareholder loans within payables are needed for the net financial position
 and for operating working capital (Decision 4): without them both are not computed, and each
@@ -87,6 +99,25 @@ is written for a part not given. Loans taken as zero need no treatment. A part g
 within a zero aggregate is `FM-E026` under `receivables_of_which` or `payables_of_which`. An
 aggregate that is not zero still needs its parts: an output that waits for one names its
 pointer, for example `receivables/trade`.
+
+A statement not given leaves every output of that statement null (decision L2 of 2026-12-23).
+A year without an income statement lists `income_from_operating_investments` in
+`diagnostics.not_computed` with the pointer of the income statement, as every other layer; a
+year without a balance sheet lists the non-operating assets, the quasi-equity items, the
+debt-like items, their totals and line B of the ESMA view with the pointer of the balance
+sheet. None of them is ever returned as zero for want of a statement, and the changes between
+years that read them are not computed either.
+
+The parts beyond one year of provisions (B), of the employee severance indemnity (C), of
+prepayments and accrued income (assets D) and of accruals and deferred income (liabilities E)
+are read when they are given without the total of their node, as those of C.II and D: the
+non-current liabilities and assets are computed, and only the outputs that read the total, such
+as the current liabilities, wait for it.
+
+An adjustment whose source is not given for a year, or whose source is not computed, is not
+applied to that year: the outputs its destination reaches are not computed, with the pointer of
+the source in `missing_any_of`, and a convention names the adjustment and its source. Its amount
+is never taken as zero and never checked against a source that is missing.
 
 ## Formula
 
@@ -188,8 +219,9 @@ declared by the analyst" where the text is silent).
 The limits that remain: line B is zero; E and F, and I and J, cannot be separated from the
 statutory aggregates (D.4 and D.5 do not separate the current portion of non-current debt;
 bonds D.1 and D.2 are within `financial_debt`), so G and I + J are their sums, declared in
-`esma_view.not_separable`; the Italian names of the lines are kept in English until the
-official Italian text is verified. A reclassified year has no composition: its `esma_view` is
+`esma_view.not_separable`; the lines keep their English names in the code and the schema,
+and their Italian labels appear only in the Italian documentation and the glossary (decision L4
+of 2026-12-23). A reclassified year has no composition: its `esma_view` is
 `null`, `not_applicable`. Without the request the field is absent and nothing is listed.
 
 Source: ESMA32-382-1138 of 4 March 2021, Guideline 39 (paragraphs 175 to 189), applied in Italy
@@ -250,7 +282,8 @@ with, for a statutory year:
 - non-recurring result = Σ non-recurring income − Σ non-recurring charges, from the
   `non_recurring` adjustments: zero, with the convention "no item labelled non-recurring", when
   there are none; null, listed in `diagnostics.not_computed`, when the year gives no income statement (E6);
-- financing result = C17-bis − C17 (C17 plus lease interest, returned as
+- financing result = C17-bis (given, or exchange gains − exchange losses when it is not given and
+  both are) − C17 (C17 plus lease interest, returned as
   `interest_and_other_financial_charges`) − the interest cost of a debt-like employee severance
   indemnity, when given (P2). C16, which includes the interest on cash and on the
   financial receivables of the net financial position, is in the investing result (the IFRS 18
@@ -693,7 +726,7 @@ reclassified form defined as differences).
 | C.III.5 | `hedging_derivative_assets_within_current_financial_assets`, within C.III; none taken out when not given | net financial position, own current component; outside ESMA line C | fixed |
 | C.IV | `cash` | net financial position, cash | default |
 | Assets D | `prepayments_and_accrued_income` (or within C.II) | operating working capital | default |
-| Liabilities A | `equity` (`total` or A.I to A.X) | equity | fixed |
+| Liabilities A | `equity` (`total`, or A.I `share_capital`, A.II `share_premium`, A.III `revaluation_reserves`, A.IV `legal_reserve`, A.V `statutory_reserves`, A.VI `other_reserves`, A.VII `cash_flow_hedge_reserve`, A.VIII `retained_earnings`, A.IX `profit_or_loss_for_the_year`, A.X `negative_reserve_for_own_shares`) | equity | fixed |
 | B | `provisions` (`of_which_derivative_liabilities`, `beyond_one_year`) | operating provisions | default |
 | B, derivatives | `provisions.of_which_derivative_liabilities`; none when not given | net financial position (non-current) or operating provisions | treatment |
 | C | `employee_severance_indemnity` | operating provisions | default |
@@ -712,7 +745,8 @@ non-current block uses them in place of components that are missing.
 `inventories`, `other_operating_assets`, `trade_payables`, `other_operating_liabilities`),
 `operating_provisions`, `invested_capital`, `non_operating_assets` (labelled amounts),
 `total_funds_invested`, `equity`, `quasi_equity_items`, `net_financial_position` (`total`,
-`position` in the SPEC-0007 type, `current`, `non_current`), `debt_like_items` (the `dcf.fcff`
+`position` in the SPEC-0007 type, its `other_items` not given being the default `[]`, listed
+in `meta.defaults_applied`; `current`, `non_current`), `debt_like_items` (the `dcf.fcff`
 type, with `measurement_basis`) and `total_sources`. Every total its formula allows is derived
 from what is given; a total given is checked against its derived value. The net financial
 position total is, in this order, the total given, the total of `position`, or `current` +
@@ -824,7 +858,7 @@ source is `FM-E026`.
 | `debt_like_provision` | B or C (operating) | debt-like items | `aggregate`; optional `interest_cost` (employee severance indemnity only) |
 | `dividends_declared` | equity | debt-like items | none |
 | `investing` | A5 or B14 | investing result | `aggregate`; optional `related_non_operating_asset` (reported) |
-| `non_recurring` | any income statement aggregate of A.2 except D18 and D19 | non-recurring result | `aggregate`; `amount` signed for C17-bis |
+| `non_recurring` | A1, A5, B6, B7, B8, B9, B10 a and b, B10 c, B10 d, B12, B13, B14, C15, C16, C17, C17-bis (not A2 and A3, A4, B11, D18, D19, 20 or 21) | non-recurring result | `aggregate`; `amount` signed for C17-bis |
 | `intercompany_financing` | payables D (remainder), within the line it names | net financial position, gross debt | `counterparty` (`subsidiaries`, `associates`, `parents`, `sister_companies`), `maturity` |
 | `lease` | double entry (below) | operating fixed assets, net financial position, equity; B8, B10, C17 | in place of `amount`: `asset`, `liability`, `liability_current`, `prepayment`, `payments`, `depreciation`, `interest` |
 
@@ -870,6 +904,7 @@ of the year in the input, `/years/<i>`), `form`, `layout`, then:
 | --- | --- |
 | `balance_sheet.operating` | `operating_fixed_assets`, `operating_working_capital`, `trade_working_capital`, `operating_provisions`, `invested_capital` |
 | `balance_sheet.non_operating_assets` | Labelled amounts in the `dcf.fcff` type, outside invested capital; with their total |
+| `balance_sheet.sources.debt_like_items` | Each `{label, value, measurement_basis, basis_note}` of the `dcf.fcff` bridge: `measurement_basis` `book_value` (the carrying amount), `basis_note` `null`, since the carrying amount needs no note |
 | `balance_sheet.total_funds_invested` | Invested capital + non-operating assets |
 | `balance_sheet.sources` | `equity`, `quasi_equity_items`, `net_financial_position`, `debt_like_items` (at book value), `total_sources` |
 | `balance_sheet.sources.net_financial_position` | `position` (SPEC-0007 type), `total`, `current`, `non_current`, `composition` by source; `esma_view` when requested (see [ESMA view](#formula)) |
@@ -877,7 +912,7 @@ of the year in the input, `/years/<i>`), `form`, `layout`, then:
 | `current_non_current` | `fixed_assets`, `current_assets`, `inventories`, `cash`, `total_assets` (less item A), `current_liabilities`, `non_current_liabilities`; from total B, total C and total assets when given |
 | `income_statement` | The layers of Appendix B.2 (see [Formula](#income-statement-appendix-b2)), `ebitda_definition` and `reconciliations`; items named after a statutory item (`revenue`, `purchases`, `materials_consumed`, `personnel_costs`, `depreciation_and_amortisation`, `interest_and_other_financial_charges`) are core amounts, after the adjustments |
 | `assignments` | Each aggregate given: reference, `aggregate_pointer`, amount, destination, origin (`mapping` or `analyst`) |
-| `adjustments_applied` | Each adjustment of the year: `input_pointer` (its entry, `/adjustments/<k>`), kind, label, amount, reason, `source_pointer`, target; for a lease, one entry per amount with its `line` |
+| `adjustments_applied` | Each adjustment of the year: `input_pointer` (its entry, `/adjustments/<k>`), `kind` (one of the kinds of [Adjustments](#adjustments)), label, amount, reason, `source_pointer`, target; for a lease, one entry per amount with its `line` (`asset`, `liability`, `prepayment`, `equity_effect`, `payments`, `depreciation`, `interest`), and `interest_cost` for the interest cost of a debt-like employee severance indemnity. A part of a C17-bis derived from its parts names `exchange_gains` (a gain) or `exchange_losses` (a loss) as its source |
 
 At the root, beside `years`, `changes` holds one entry per pair of consecutive years (see
 [Changes between years](#changes-between-years)), empty for one year, and `amounts_unit` echoes
@@ -929,10 +964,9 @@ for every method ([audit trail](../concepts/audit-trail.md)). The defaults are:
    default places a B10 c or B10 d that is not zero, warning `FM-W015` in
    `diagnostics.warnings`, at the treatment's pointer, names the default and the subtotal it
    moves (ADR 0014, default admission test 4);
-- each item taken as zero because it is not given ([Best effort](#best-effort)): `value` is
-   `"0"` and the convention reads "not given, set to".
-
-Fixed destinations are not defaults and are not listed.
+Fixed destinations are not defaults and are not listed, nor are the items taken as zero because
+they are not given ([Best effort](#best-effort)): each is stated in a convention of its year
+(decision L1 of 2026-12-23).
 
 ## Conventions (explicit, reported in `explain.conventions`)
 
@@ -956,13 +990,15 @@ Fixed destinations are not defaults and are not listed.
 | Current and non-current | statutory amounts beyond one year of C.II and D, read as twelve months; provisions and the employee severance indemnity non-current, prepayments and accruals current, unless their part beyond one year is given; not changed by the adjustments | default, each reported |
 | Amount given as zero without its part beyond one year | both parts zero (a part is zero or more and at most its amount); not a default, nothing in `meta.defaults_applied`; the check of the part stays `not_checked` | fixed, stated per year and node (amendment J) |
 | Financial debt, shareholder loans or trade payables not given within payables D given as zero; trade receivables not given within receivables C.II given as zero | zero, financial debt and loans with both parts zero (the parts of an aggregate are zero or more and at most the aggregate); not a default, nothing in `meta.defaults_applied`; loans need no treatment | fixed, stated per year and part (amendment K) |
-| Item A not given | zero, the same amount for equity and total assets | default, listed (D1) |
-| "Of which" parts not given | none within their aggregate, also when the aggregate is not given | default, listed (D2) |
+| Item A not given | zero, the same amount for equity and total assets | fixed, stated per year (D1, L1) |
+| "Of which" parts not given | none within their aggregate, also when the aggregate is not given | fixed, stated per year and part (D2, L1) |
+| Statement not given | every output of that statement null, listed; none returned as zero | fixed (L2) |
+| C17-bis not given, both exchange parts given | derived as gains − losses, used as given in every layer and relation | fixed, stated (L3) |
 | Derivatives | liabilities treated as financial: non-current in the net financial position; assets follow B.III (non-current) or C.III (current) | fixed, stated (D3) |
 | A5, B14 | core; investing and non-recurring parts by adjustment | default, listed (Decision 7) |
 | C15 | investing result; income from operating investments when B.III is given, not zero and wholly `operating` for the year; waits for the treatment of B.III when C15 and B.III are given and not zero and the treatment is missing | follows B.III (P2, A3, D2-IS) |
 | C16, D18, D19 | investing result | fixed |
-| C17, C17-bis | financing result | fixed |
+| C17, C17-bis | financing result; C17-bis given or derived from its parts | fixed |
 | EBITDA | value added − personnel costs, returned as `ebitda_definition` | fixed (Decision 8) |
 | Write-downs and revaluations | D18, D19 in the investing result; B10 c and B10 d `operating` (below EBITDA) or `investing` | `operating`, listed (Decision 17, E3, P1) |
 | B10 a to c as one amount | with B10 c `investing`: depreciation and amortisation unless its B10 c part is given | fixed, stated (Decision 8) |
@@ -978,7 +1014,12 @@ Fixed destinations are not defaults and are not listed.
 ## Checks
 
 Each relation is checked exactly when both sides are given, and `FM-E026` gives both amounts,
-the difference, the pointers and the fix when they differ. A side is built only from items the
+the difference, the pointers and the fix when they differ. Every relation of every year is
+checked before the call returns an error, so one call reports every inconsistency between
+totals and parts, each as an entry of `error.errors` in the canonical order (decision L5 of
+2026-12-23): two years with a wrong total give two entries. An invalid input (`FM-E001`) in any
+year is found by the validation of the whole call, before any relation is checked, so it stops
+the `FM-E026` of every year (ADR 0014 G5). An adjustment larger than its source stops its own year only. A side is built only from items the
 user gave: item A or an "of which" part taken as zero never enters a check, and the message and
 the `pointers` of a checked relation name only items given. A part presented within C.II or D
 counts as given: its separate line is then zero, because the part is inside C or D.
@@ -1017,7 +1058,9 @@ because the identity follows from the relations above. When they differ, the ite
 balance once the separate lines taken as zero are counted (item A, and lines D and E presented
 within C.II or D): the result is `FM-E026` (maintainer approval of 2026-11-08), which names
 only those lines and states the fix: an amount given differs, or one of these items taken as
-zero is not zero. An "of which" part taken as none moves an amount within one side and is not named. With
+zero is not zero; when total assets or total liabilities and equity are not given, the fix
+also names them, since their relations locate the amount that differs. An "of which" part taken
+as none moves an amount within one side and is not named. With
 every item given, a difference is a defect (`FM-E012`). This relation names no pointer in
 `diagnostics.checks`: its sides are computed outputs, and its status counts the items taken as zero.
 
@@ -1028,7 +1071,7 @@ that the totals reconcile exactly.
 
 | Code | When |
 | --- | --- |
-| `FM-E001` | Both forms in one entry; a year without a date when there is more than one (`missing`); two years with the same date (`conflict`); consecutive years, in date order, not one year apart; an adjustment entry whose `date` matches no year (`enum`), without a `date` when the years are dated (`missing`), with a `date` when the single year has none (`conflict`), or repeating the `kind`, `label` and `date` of another (`duplicate`); a negative amount where the layout has none (a lease amount and every amount of the current and non-current block included); an override of another aggregate; `beyond_one_year` on a `quasi_equity` part of a split; a blank label, reason or `related_non_operating_asset`; an adjustment on a reclassified entry; a `non_recurring` adjustment of D18 or D19; an `investing` adjustment of an aggregate other than A5 or B14; an `interest_cost` on a debt-like provision other than the employee severance indemnity; an `intercompany_financing` without `counterparty` or `maturity` (`missing`); a negative amount of a `non_recurring` adjustment of an aggregate other than C17-bis; a view of `net_financial_position_views` that is unknown (`enum`) or repeated (`duplicate`); an `esma_placements` entry without the ESMA view (`requires`), accrued interest placed in K, or shareholder loans or intercompany financing placed `excluded` (`enum`), or tax instalments due within one year placed in K (`conflict`); a `null` element of a list; an unknown field or value |
+| `FM-E001` | Both forms in one entry; a year `label` that is blank (`blank`) or names a year already named (`duplicate`: the same label once the spaces around it are removed, or the date that names another year); `treatment_overrides` for a year with neither form (`requires`); a year without a date when there is more than one (`missing`); two years with the same date (`conflict`); consecutive years, in date order, not one year apart; an adjustment entry whose `date` matches no year (`enum`), without a `date` when the years are dated (`missing`), with a `date` when the single year has none (`conflict`), or repeating the `kind`, `label` and `date` of another (`duplicate`); a negative amount where the layout has none (a lease amount and every amount of the current and non-current block included); an override of another aggregate; `beyond_one_year` on a `quasi_equity` part of a split; a blank label, reason or `related_non_operating_asset`; an adjustment on a reclassified entry; a `non_recurring` adjustment of D18 or D19; an `investing` adjustment of an aggregate other than A5 or B14; an `interest_cost` on a debt-like provision other than the employee severance indemnity; an `intercompany_financing` without `counterparty` or `maturity` (`missing`); a negative amount of a `non_recurring` adjustment of an aggregate other than C17-bis; a view of `net_financial_position_views` that is unknown (`enum`) or repeated (`duplicate`); an `esma_placements` entry without the ESMA view (`requires`), accrued interest placed in K, or shareholder loans or intercompany financing placed `excluded` (`enum`), or tax instalments due within one year placed in K (`conflict`); a `null` element of a list; an unknown field or value |
 | `FM-E008` | Arithmetic overflow (inputs far outside a realistic range) |
 | `FM-E009` | A date that does not exist or is outside 1900 to 2199 |
 | `FM-E012` | Defect: total funds invested differ from the sources of a statutory year with every item given; a reconciliation with A − B, or of the ESMA view, does not add up; the reorganised profit differs from the statutory one other than by the lease restatements; the change in total funds invested differs from the change in total sources of a pair; a year amount of a change is `null` without its entry in `diagnostics.not_computed` |
@@ -1062,9 +1105,9 @@ that the totals reconcile exactly.
   the published text; no number depends on it.
 - **Exchange differences.** C17-bis is a net amount. A non-recurring part of it is signed; to
   move a one-off loss inside a net gain, give `exchange_gains` and `exchange_losses`. When the
-  year does not give C17-bis but gives both parts, C17-bis derived from them is shown in the
-  explain only: it does not enter the layers of the income statement, which stay not computed
-  as for a missing C17-bis (R28, R35).
+  year does not give C17-bis but gives both parts, C17-bis is derived from them, with its step
+  and a convention, and enters the financing result and the relations of total C like a C17-bis
+  given (decision L3 of 2026-12-23; R53).
 - **Leases** are restated without deferred taxes (Decision 9): the tax effect of the
   restatement stays in item 20 as reported.
 - **Changes between years: framework and restated comparatives.** The engine cannot see the
@@ -1112,8 +1155,10 @@ A change between years whose difference exceeds the decimal range is not compute
   an independent numerical audit of 2026-12-19 recomputed the golden cases and 4,700 values
   of seeded calls with no difference, and a second audit of 2026-12-20 recomputed the rules
   changed after it (loans placed in K by their part beyond one year, the placement of
-  intercompany financing) with no difference. No published ESMA table has been re-derived
-  yet.
+  intercompany financing) with no difference. No published ESMA table has been re-derived:
+  by decision L4 of 2026-12-23 the independent source of the ESMA view is the reference
+  written from SPEC-0005 alone by the promotion numerical audit of 2026-12-23,
+  `scripts/audit/statements_reference.py`.
 - Amendment I (changes between years, version 4): golden cases of three years given out of
   order, one year without a date, two years (the AC27 company), best effort, a missing
   treatment, a year without a form, the reclassified form against the statutory form,
@@ -1159,6 +1204,18 @@ A change between years whose difference exceeds the decimal range is not compute
   financial position, gross debt and operating working capital by x; the lines of the ESMA
   view add up, its reconciliation ends at M, and the functional view is the same with and
   without the ESMA view and the hedging input.
+- Amendment L (promotion review and audit, issue #543): golden cases of a year without an
+  income statement and of one without a balance sheet, of C17-bis derived from its parts, of the
+  parts beyond one year of provisions given without their total (`non_current_liabilities`
+  860000, the value of the promotion audit's reference), of two years each with a total that
+  differs (two `FM-E026` in one report), and of a blank or repeated year label and an override
+  of a year without a form, each derived by hand in its file; Rust tests of the items taken as
+  zero stated in the conventions, of every inconsistency between totals and parts reported in
+  one call and of an adjustment whose source is missing; a golden case of two labels that name
+  the same year once their spaces are removed, derived by hand; and a test that compares the
+  engine with the promotion audit's reference (`scripts/audit/statements_reference.py`) on the
+  600 seeded calls of `scripts/audit/statements_requests.py`. The engine and `scripts/reference_statements.py` were
+  changed by the same author, so the independent check is the promotion audit's reference.
 
 ## Sources
 

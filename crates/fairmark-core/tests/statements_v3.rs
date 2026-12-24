@@ -182,7 +182,7 @@ fn every_permutation_of_dated_years_gives_the_same_value() {
     assert_eq!(
         order_line(&reference),
         "years in chronological order: 2022-12-31 (`/years/1`), 2023-12-31 (`/years/2`), \
-         2024-12-31 (`/years/0`) (R20, R21)"
+         2024-12-31 (`/years/0`) (SPEC-0014 R20, SPEC-0014 R21)"
     );
     // The adjustment of each year is the one dated with it.
     let moved: Vec<&str> = years
@@ -753,7 +753,7 @@ fn inventories_taken_from_the_working_capital_are_stated() {
     );
     let line = format!(
         "inventories not given in `{BLOCK}/inventories`: those of the operating working capital, \
-         `{OWC_INVENTORIES}` (R26)"
+         `{OWC_INVENTORIES}` (SPEC-0014 R26)"
     );
     assert!(
         conventions(&out).iter().any(|c| c.contains(&line)),
@@ -798,7 +798,7 @@ fn one_convention_line_states_the_unit_and_no_scaling() {
         lines,
         [
             "amounts_unit `thousands`: every amount of the input and the result is in thousands \
-          of currency units, the unit stated; the engine scales none of them (R25)"
+          of currency units, the unit stated; the engine scales none of them (SPEC-0014 R25)"
         ],
     );
 }

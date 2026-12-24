@@ -376,9 +376,10 @@ keep_in_english:
   - total funds invested
   - quasi-equity items
   - excess cash
-  # SPEC-0005 amendment H: the Italian wording of the lines of the ESMA table is "to verify"
-  # against the published Italian text of ESMA32-382-1138 (not reachable from the environment of
-  # 2026-12-19); the lines are named by letter and by the field of `esma_view`, in English.
+  # SPEC-0005 amendment H and decision L4 of 2026-12-23: the lines of the ESMA table keep their
+  # English names in code and schema; the Italian wording of the published text of
+  # ESMA32-382-1138 is still to verify (not reachable from the environment of 2026-12-19), so the
+  # Italian pages name the lines by letter and by the field of `esma_view`.
   - ESMA view
   - not separable
   # IFRS 13 term, kept in English in Italian practice (SPEC-0001 Decision 21)

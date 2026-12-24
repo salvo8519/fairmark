@@ -6,8 +6,9 @@ source: 'scripts/reference_analysis.py, implied_perpetual_growth (Python decimal
   1e-30, dcf.fcff restated from its documented formula: EV = 100 / 1.09 + 110 / 1.09^2 + 110 × (1 + g)
   / (0.09 − g) / 1.09^2): 0.018338762214983713355048859934914884536980086652718, below the inflation
   0.02, hence FM-W004 (SPEC-0001 R17: a nominal perpetual growth below the expected inflation). Pointer
-  of the warning from SPEC-0008 R24 and R28 (a point inside the bracket: /bracket); FM-W016 at /method
-  because dcf.fcff is preview (ADR 0012). Written from the rules, not from the engine output.'
+  of the warning from SPEC-0008 R24 and R28 (a point inside the bracket: /bracket); no FM-W016,
+  because dcf.fcff is available since #548 (ADR 0012). Written from the rules, not from the engine
+  output.'
 input:
   method: dcf.fcff
   base_input:
@@ -27,7 +28,6 @@ expect:
   /solution: '0.018338762214983713355048859934914884536980086652718'
 tolerance: '0.000000000001'
 expect_counts:
-  warnings: '2'
+  warnings: '1'
 expect_warnings:
   FM-W004 /bracket: {}
-  FM-W016 /method: {}

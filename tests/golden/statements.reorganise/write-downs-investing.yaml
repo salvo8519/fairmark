@@ -114,5 +114,4 @@ expect:
   /years/0/income_statement/profit_before_financing_and_taxes: '275000'
 tolerance: '0'
 expect_defaults:
-  /years/0/statutory/balance_sheet/receivables/subscribed_capital_unpaid: {}
   /years/0/statutory/income_statement/other_operating_expenses: {}

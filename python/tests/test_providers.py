@@ -86,7 +86,10 @@ def test_methods_report_their_status() -> None:
     """ADR 0012: the registry reports the status; `fm.methods()` passes it through."""
     status = {m["id"]: m["status"] for m in fm.methods()}
     assert set(status.values()) == {"available", "preview"}
-    assert status["dcf.fcff"] == "preview"
+    assert status["tvm.profitability_index"] == "preview"
+    # Promoted by the maintainer on 2026-12-24 (issue #548).
+    for method_id in ("dcf.fcff", "dcf.fcfe", "dcf.free_cash_flows"):
+        assert status[method_id] == "available", method_id
     assert status["tvm.npv"] == "available"
     assert status["tv.gordon"] == "available"
 
@@ -160,7 +163,24 @@ def test_results_report_the_method_status() -> None:
     out = fm.tools.dispatch("fairmark_analysis_sensitivity", case["input"])
     assert "error" not in out, out
     assert out["meta"]["method_status"] == "available"
-    assert out["meta"]["evaluated_method_status"] == "preview"
-    assert "Evaluated method dcf.fcff is preview" in " ".join(out["explain"]["conventions"])
+    assert out["meta"]["evaluated_method_status"] == "available"
+    assert "is preview" not in " ".join(out["explain"]["conventions"])
     inner = fm.run("dcf.fcff", case["input"]["base_input"])
-    assert inner.meta["method_status"] == "preview" and inner.meta["method_version"] == "5"
+    assert inner.meta["method_status"] == "available" and inner.meta["method_version"] == "6"
+    # A method still preview: the analysis states it (FM-W016).
+    pi = yaml.safe_load(
+        (ROOT / "tests/golden/tvm.profitability_index/ten-percent.yaml").read_text(encoding="utf-8")
+    )
+    out = fm.tools.dispatch(
+        "fairmark_analysis_sensitivity",
+        {
+            "method": "tvm.profitability_index",
+            "base_input": pi["input"],
+            "output_pointer": "/profitability_index",
+            "rows": {"variable_pointer": "/rate", "values": ["0.08", "0.10"]},
+        },
+    )
+    assert "error" not in out, out
+    assert out["meta"]["evaluated_method_status"] == "preview"
+    conventions = " ".join(out["explain"]["conventions"])
+    assert "Evaluated method tvm.profitability_index is preview" in conventions

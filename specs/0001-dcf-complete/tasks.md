@@ -5,7 +5,10 @@ Status: active (SPEC-0001 approved on 2026-11-08). This list covers issue #110 (
 add their own sections.
 
 Rules: test first; one task per commit; `[P]` tasks touch disjoint files and can run in
-parallel; tick a task only when `just check` passes.
+parallel; tick a task only when `just check` passes. Every task id is unique in this file
+(`scripts/method_status.py` refuses a repeated id): on 2026-12-23 (issue #539) the tasks of
+issue #197 were renamed from F1 to F10 to V1 to V10, and the second H5 to H10, with what is
+ticked unchanged.
 
 ## Issue #110 — Parametric stages on the shared DCF engine
 
@@ -45,8 +48,10 @@ parallel; tick a task only when `just check` passes.
 - [x] T14 Findings of the code review and the numerical audit applied: present values by
   division at long horizons (golden cases X12, X13), mid-period Gordon warning, R26 warning,
   schema bounds of `terminal`, explain substitutions, docs; open question on R11 in plan.md
-- [ ] T13 `numerical-auditor` review, `code-reviewer` review, acceptance criteria of #110
-  ticked in spec.md (maintainer)
+- [x] T13 `numerical-auditor` review, `code-reviewer` review, acceptance criteria of #110
+  ticked in spec.md (maintainer). Superseded on 2026-12-23 (issue #539): the reviews per issue
+  are replaced by one promotion audit and one promotion review of the three methods, T26 and
+  T27, which cover the acceptance criteria of #110
 
 ## Issue #38: free cash flow build-up (`dcf.free_cash_flows`)
 
@@ -140,8 +145,9 @@ properties of the `terminal` object (additive to version 3).
   rate)
 
 ### Verification
-- [ ] T23 `numerical-auditor` review, `code-reviewer` review, open questions of plan.md
-  (issue #43) answered, acceptance criteria AC11 and AC12 ticked in spec.md (maintainer)
+- [x] T23 `numerical-auditor` review, `code-reviewer` review, open questions of plan.md
+  (issue #43) answered, acceptance criteria AC11 and AC12 ticked in spec.md (maintainer).
+  Superseded on 2026-12-23 (issue #539) by T26 and T27, which cover AC11 and AC12
 
 ## Issue #166 — Nominal and real terms: basis check and rate conversion
 
@@ -243,8 +249,13 @@ version 3 unchanged.
   driver on the equity basis) was recorded
 
 ### Verification
-- [ ] E10 Damodaran FCFE illustration re-derived as a golden case (pending the source text,
-  plan.md open questions)
+- [x] E10 Damodaran FCFE illustration re-derived as a golden case (pending the source text,
+  plan.md open questions). Closed on 2026-12-23 (issue #539) as not needed for the evidence:
+  `dcf.fcfe` is verified against the independent 50-digit reference (`scripts/reference_dcf.py`,
+  `dcf_fcfe`) in every golden case of `tests/golden/dcf.fcfe/`, and its FCFE build-up against
+  the net-income route of the CFA Institute curriculum and of Damodaran, *Investment
+  Valuation*, chapter 14 (golden cases of `tests/golden/dcf.free_cash_flows/`); constitution VI
+  is met. A published FCFE illustration can be added later as a further golden case
 - [x] E12 Findings of the code review and the numerical audit applied: shared input
   declaration (`dcf_input!`), terminal value weight and output fields, Python payload builder,
   equity-basis AC11 test, pointers and documentation nits; `dcf.fcff` v3 changed in
@@ -252,8 +263,9 @@ version 3 unchanged.
 - [x] E13 Decision 23 (maintainer, 2026-11-08): `tv.value_driver` refused on the equity basis
   with `FM-E019`, R19 and AC11 amended; code comments, schema description and documentation
   cite the decision; `bridge.pv_explicit_and_terminal` confirmed [R19; AC11]
-- [ ] E11 `numerical-auditor` review, `code-reviewer` review, open questions of plan.md
-  (issue #165) answered, the FCFE part of AC13 ticked in spec.md (maintainer)
+- [x] E11 `numerical-auditor` review, `code-reviewer` review, open questions of plan.md
+  (issue #165) answered, the FCFE part of AC13 ticked in spec.md (maintainer). Superseded on
+  2026-12-23 (issue #539) by T26 and T27; AC13 records the FCFE part as met
 
 ## Issue #197 — DCF from a vector of cash flows, with documented defaults
 
@@ -261,38 +273,40 @@ Decision 24 (maintainer, 2026-11-08). Additive to `dcf.fcff` version 3 and `dcf.
 version 1: required fields become optional; every earlier input gives a byte-identical result.
 
 ### Tests (write first, they must fail)
-- [x] F1 [P] Reference `scripts/reference_dcf.py`: `with_defaults`, terminal options `given`
+- [x] V1 [P] Reference `scripts/reference_dcf.py`: `with_defaults`, terminal options `given`
   and `none` [R6, R14, R19, R21, R31]
-- [x] F2 [P] Golden cases from the reference: minimal input (FCFF and FCFE), its explicit
+- [x] V2 [P] Golden cases from the reference: minimal input (FCFF and FCFE), its explicit
   equivalent, each default overridden, terminal value given (end of period, N − 0.5 with rates
   per period, negative, equity basis); `tvm.npv` cross-check; error cases; the approved
   replacement of `error-timing-missing.yaml`; `error-explicit-null-timing.yaml` [R6, R12,
   R15, R19, R21; AC16]
-- [x] F3 [P] `crates/fairmark-core/tests/dcf_defaults.rs`: `meta.defaults_applied`, conventions,
+- [x] V3 [P] `crates/fairmark-core/tests/dcf_defaults.rs`: `meta.defaults_applied`, conventions,
   warning, hash of the explicit equivalent, explicit fields prevail, `FM-E024` message, schema;
   `python/tests/test_dcf_defaults.py`; the typed call, explicit `null`, the messages of the
   review [R31; AC14, AC16]
 
 ### Implementation
-- [x] F4 `Method::apply_defaults` and `Method::compute_with_defaults`; `meta.defaults_applied`,
+- [x] V4 `Method::apply_defaults` and `Method::compute_with_defaults`; `meta.defaults_applied`,
   omitted when empty; `meta.input_hash` on the input with its defaults [R31]
-- [x] F5 `dcf_input!` and engine: optional fields with the schema of v3 kept (additive),
+- [x] V5 `dcf_input!` and engine: optional fields with the schema of v3 kept (additive),
   `apply_defaults` once in the engine, terminal options `given` and `none`, the terminal rate
   only when used [R6, R12, R14, R19, R21, R29]
 
 ### Adapters and docs
-- [x] F6 [P] Python `fm.dcf.fcff(flows=..., wacc=...)`, `fcfe(flows=...)`, `given_terminal`,
+- [x] V6 [P] Python `fm.dcf.fcff(flows=..., wacc=...)`, `fcfe(flows=...)`, `given_terminal`,
   `no_terminal`
-- [x] F7 [P] Methodology pages ("Minimal input"), audit trail, determinism, errors reference,
+- [x] V7 [P] Methodology pages ("Minimal input"), audit trail, determinism, errors reference,
   Italian edition, release note, roadmap #197 done
 
 ### Verification
-- [x] F8 Every golden input of main gives a byte-identical result except the approved case;
+- [x] V8 Every golden input of main gives a byte-identical result except the approved case;
   schema snapshots additive against main
-- [x] F9 `code-reviewer` review (no blocking items) and `numerical-auditor` audit
+- [x] V9 `code-reviewer` review (no blocking items) and `numerical-auditor` audit
   (numerically sound), 2026-11-08; their fixes applied
-- [ ] F10 Follow-up issue: refuse an explicit `null` for the other optional fields of the DCF
-  inputs (listed in the pull request)
+- [x] V10 Follow-up issue: refuse an explicit `null` for the other optional fields of the DCF
+  inputs (listed in the pull request). Superseded by SPEC-0014 R1 and R2 (2026-11-28): an
+  explicit `null` reads as absent in every field of every method, so no field refuses it and no
+  follow-up is needed (closed on 2026-12-23, issue #539)
 
 ## Issue #261 — Net financial position default reported, with a warning
 
@@ -341,7 +355,7 @@ ticked when their own done condition holds and `just lint` and `just check-gener
   (`schemas/codes/v2.json`, catalogue table of `warnings.md`) [R35; AC23]
 - [x] H5 `build_up` emits `FM-W020` per period and drops the two per-period conventions; the
   `dcf.fcfe` engine carries the warnings of each stage once [R32, R33, R34]
-- [x] H5b Tests first, then `build_up` takes the field of the rates per period from the engine:
+- [x] H10 Tests first, then `build_up` takes the field of the rates per period from the engine:
   with `cost_of_equity_per_period` one convention per limited period instead of `FM-W020`;
   message and fix of `FM-W020` name the rates per period; methodology pages [R36; AC25]
 
@@ -355,3 +369,75 @@ ticked when their own done condition holds and `just lint` and `just check-gener
 ### Verification
 - [x] H9 `uv run just check`; every golden case unchanged; `code-reviewer` pass; every AC of
   the amendment ticked
+
+## Issue #539 — Ready for promotion: findings of the promotion review and audit
+
+Status: Approved on 2026-12-23 with the amendment (R37 to R54, Decisions 27 to 32). Tier:
+numerical change (`dcf.fcff` 6, `dcf.fcfe` 4, `dcf.free_cash_flows` 4); `code-reviewer` and
+`numerical-auditor` before merge. Test first across tasks: J1 and J2 fail by design until J3 to
+J8; ticked when their own done condition holds and `just lint` and `just check-generated` pass.
+
+### Tests (write first, they must fail)
+- [x] J1 Approved golden changes of Decisions 27 and 30 and of R46, made by the orchestrator in
+  commit a4d29d7 [AC26, AC30, AC35]
+- [x] J2 `crates/fairmark-core/tests/dcf_promotion.rs`: one test per acceptance criterion and per
+  defect (AC27 to AC41); `free_cash_flows.rs` unit tests of R37 [R37 to R52]
+
+### Implementation
+- [x] J3 Decision 27 in `free_cash_flows.rs`; R44 overflow at `/periods`; R45 hint; R46 entries
+  of the build-up [R37, R44, R45, R46]
+- [x] J4 `FM-W021` declared and emitted (Decision 28); `FM-W007` widened (Decision 29);
+  catalogue and `schemas/codes/v2.json` [R38, R39]
+- [x] J5 Engine: one resolver for the rate and the inflation lists (`engine.rs`), `FM-E027`
+  for no rate (Decision 30), the terminal rate only when used (R42), stages kept with a
+  misplaced base flow (R43), implied growth of the last given period (R40), nits of the review
+  [R40 to R43]
+- [x] J6 Terminal: enumerations and discriminant (R48), diagnostics of the technique carried
+  (R51), `null` fields with their entries (R46), no hidden default of the H-model base flow
+  [R42, R46, R48, R51]
+- [x] J7 One equity bridge in `bridge.rs` for both bases, with the net financial position of
+  `dcf.fcfe` in the one-pass validation and the defaults of the bridge lists (R43, R47); rate
+  field of the acquisition (R49); solver enumeration (R48) [R43, R47, R48, R49]
+- [x] J8 Versions `dcf.fcff` 6, `dcf.fcfe` 4, `dcf.free_cash_flows` 4; schema descriptions
+  without versions and without the default of the projection (R50); `uv run just generate`
+  [R50, R52; AC39, AC42]
+
+### Adapters and docs
+- [x] J9 Python: one definition of `Number`, `Metric` and `Basis`; `dcf.py` docstring names
+  `diagnostics.warnings`; Python tests follow R42 and R48 [AC31, AC37]
+- [x] J10 Methodology pages `dcf-fcff.md`, `dcf-fcfe.md`, `dcf-free-cash-flows.md` (AC13
+  example true to the last digit, warnings in `diagnostics.warnings`, the implied growth, the
+  refused financing lines), `errors.md`, `warnings.md`, `migration.md`; release note
+  `changes/539.numerical.md` and its Italian translation; `/translate` for the Italian edition
+  [AC33, AC41, AC42]
+- [x] J11 `specs/method-evidence.yaml`: entry `"0001"` with the three methods, T26 and T27
+  [AC45]
+
+### Maintainer decisions of 2026-12-23 (Decisions 31 and 32)
+- [x] J13 Tests first: `dcf_promotion.rs` tests of R53 and R54, the description check of AC39
+  extended to the net financial position [AC46 to AC49]
+- [x] J14 `other_adjustments` and the `other_items` of the net financial position as reported
+  defaults `[]` in `dcf.free_cash_flows`, `dcf.fcff`, `dcf.fcfe` (lines) and
+  `statements.reorganise`; `uv run just generate` [R53, R54]
+- [x] J15 The declared deviation from ADR 0014 G3 test 4 and the limit of the interest tax
+  shield (article 96 TUIR, tax loss carry-forwards) in this spec, the methodology pages and the
+  Italian edition [Decisions 31, 32]
+
+### Verification
+- [x] J12 Every golden case and the seeded random comparisons with the references pass;
+  `uv run just check` [AC43, AC44]
+- [x] T26 Promotion audit by `numerical-auditor` of `dcf.fcff` 6, `dcf.fcfe` 4 and
+  `dcf.free_cash_flows` 4: every golden case against the independent references, a seeded
+  random sample, the conventions and determinism; its findings fixed in the same pull request.
+  Done by `numerical-auditor` on 2026-12-24 at cc886e4: 163 golden cases and 3150 seeded
+  requests passed, every difference from `main` explained; its two findings (the `added_in` of
+  `FM-W021`, one wording of its message) fixed in the same pull request
+- [x] T27 Promotion review by `code-reviewer` of the whole branch of issue #539 against
+  AGENTS.md and the constitution; its findings fixed in the same pull request. Done by
+  `code-reviewer` on 2026-12-24 at cc886e4: no blocking defect; every should-fix and nit fixed
+  in the same pull request
+
+### Promotion (issue #548)
+- [x] T28 Promotion of `dcf.fcff`, `dcf.fcfe` and `dcf.free_cash_flows` to available (ADR 0012),
+  maintainer decision of 2026-12-24 on the evidence of T26 and T27: one line each in `AVAILABLE`
+  of `crates/fairmark-core/src/registry.rs`, pull request #549

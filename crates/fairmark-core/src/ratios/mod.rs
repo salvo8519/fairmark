@@ -706,9 +706,12 @@ pub struct NetFinancialPosition {
     /// Cash and cash equivalents, in currency units, subtracted from the gross debt.
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub cash: Decimal,
-    /// Other items included by the analyst, each added with its sign. Default: none.
-    #[serde(default)]
-    pub other_items: Vec<NfpItem>,
+    /// Other items included by the analyst, each added with its sign; `[]` means none. Absent
+    /// or null: none, the documented default `[]` (SPEC-0007 R13), listed in
+    /// `meta.defaults_applied` by the method that reads the position, with no warning.
+    #[serde(default, serialize_with = "crate::types::list_or_empty")]
+    #[schemars(with = "Vec<NfpItem>", extend("default" = []))]
+    pub other_items: Option<Vec<NfpItem>>,
 }
 
 pub(crate) const NFP_CONVENTION: &str =
@@ -724,6 +727,7 @@ impl NetFinancialPosition {
             other_items: Some(
                 self.other_items
                     .iter()
+                    .flatten()
                     .map(|i| NfpOtherItem {
                         name: i.name.clone(),
                         amount: Some(i.amount),
@@ -732,6 +736,12 @@ impl NetFinancialPosition {
             ),
         };
         Ok(known(&composition.total(ex, when, "")?)?.value)
+    }
+
+    /// SPEC-0001 R54: the default `[]` of `other_items` not given, for the position at `at`;
+    /// `None` when the list is given, even `[]`.
+    pub(crate) fn other_items_default(&self, at: &str) -> Option<DefaultApplied> {
+        self.other_items.is_none().then(|| other_items_default(at))
     }
 }
 
@@ -770,23 +780,26 @@ pub struct NfpComposition {
     /// Other items included by the analyst, each added with its sign; `[]` means none. Absent
     /// or null: none, a documented default (SPEC-0007 R13) listed in `meta.defaults_applied`
     /// with a warning when the net financial position is computed with it.
-    #[serde(default, serialize_with = "items_or_none")]
+    // The canonical form for `meta.input_hash`: an absent list and `[]` hash alike, as in
+    // version 1 (SPEC-0001 R31).
+    #[serde(default, serialize_with = "crate::types::list_or_empty")]
     pub other_items: Option<Vec<NfpOtherItem>>,
-}
-
-/// The canonical form of `other_items` for `meta.input_hash`: the default filled in, so an
-/// absent list and `[]` hash alike, as in version 1 (SPEC-0001 R31).
-fn items_or_none<S: serde::Serializer>(
-    items: &Option<Vec<NfpOtherItem>>,
-    serializer: S,
-) -> std::result::Result<S::Ok, S::Error> {
-    serializer.collect_seq(items.iter().flatten())
 }
 
 /// The reason of the `other_items` default (R13).
 pub(crate) const OTHER_ITEMS_REASON: &str =
     "no other items of the net financial position given: none, the net financial position is \
      gross debt less cash";
+
+/// The entry of the `other_items` default of the net financial position at `at` (R13), for
+/// both types of the position.
+fn other_items_default(at: &str) -> DefaultApplied {
+    DefaultApplied::new(
+        format!("{at}/other_items"),
+        serde_json::json!([]),
+        OTHER_ITEMS_REASON,
+    )
+}
 
 /// The `other_items` defaults of the balance sheets the ratios read (R13): one per sheet whose
 /// net financial position gives gross debt and cash but no `other_items`.
@@ -797,15 +810,8 @@ pub(crate) fn other_items_defaults<'a>(
         .into_iter()
         .filter_map(|(sheet, nfp)| {
             let nfp = nfp?;
-            (nfp.gross_debt.is_some() && nfp.cash.is_some() && nfp.other_items.is_none()).then(
-                || {
-                    DefaultApplied::new(
-                        format!("/{sheet}/net_financial_position/other_items"),
-                        serde_json::json!([]),
-                        OTHER_ITEMS_REASON,
-                    )
-                },
-            )
+            (nfp.gross_debt.is_some() && nfp.cash.is_some() && nfp.other_items.is_none())
+                .then(|| other_items_default(&format!("/{sheet}/net_financial_position")))
         })
         .collect()
 }

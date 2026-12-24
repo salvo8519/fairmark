@@ -11,7 +11,9 @@ use rust_decimal::Decimal;
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use super::{BalanceSheet, NotComputedEntry, Permitted, ReorganiseInput, YearOutput};
+use super::{
+    AdjustmentKind, BalanceSheet, NotComputedEntry, Permitted, ReorganiseInput, YearOutput,
+};
 use crate::dates::Date;
 use crate::diagnostics::{Check, CheckStatus, NotComputed, ReasonCode};
 use crate::error::{FairmarkError, Result};
@@ -490,13 +492,13 @@ fn differences(input: &ReorganiseInput, a: &YearRead<'_>, b: &YearRead<'_>) -> O
             }
         }
     }
-    let applies = |kind: &str, label: &str, y: &YearRead<'_>| {
+    let applies = |kind: AdjustmentKind, label: &str, y: &YearRead<'_>| {
         input
             .adjustments
             .iter()
             .any(|e| e.kind() == kind && e.label() == label && e.date() == y.output.date)
     };
-    let mut seen: Vec<(&str, &str)> = Vec::new();
+    let mut seen: Vec<(AdjustmentKind, &str)> = Vec::new();
     for e in &input.adjustments {
         let id = (e.kind(), e.label());
         if seen.contains(&id) {
@@ -508,7 +510,9 @@ fn differences(input: &ReorganiseInput, a: &YearRead<'_>, b: &YearRead<'_>) -> O
             let year = if in_a { a } else { b };
             one_year.push(format!(
                 "the `{}` adjustment \"{}\" ({})",
-                id.0, id.1, year.name
+                id.0.id(),
+                id.1,
+                year.name
             ));
         }
     }

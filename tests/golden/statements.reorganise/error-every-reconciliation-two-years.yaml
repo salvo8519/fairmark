@@ -1,0 +1,41 @@
+method: statements.reorganise
+description: 'AC51, R54 (decision L5, review F2): two years each with a total that differs from its parts,
+  total B in 2023 and equity in 2024: both FM-E026 are reported in one call, in the canonical order'
+source: 'By hand from R7 and R54 of specs/0005-statements-reclassification/spec.md (amendment L): 2023 total
+  B 1170001 against B.I + B.II + B.III = 120000 + 900000 + 150000 = 1170000 (difference 1); 2024 equity
+  900000 against A.I to A.X = 100000 + 20000 + 380000 + 250000 + 149999 = 899999 (difference 1). Each
+  relation is an entry of error.errors; the entries of /years/0 come first (ADR 0014 G5).'
+input:
+  years:
+  - label: '2023'
+    date: '2023-12-31'
+    statutory:
+      balance_sheet:
+        intangible_assets: '120000'
+        tangible_assets: '900000'
+        financial_fixed_assets: '150000'
+        fixed_assets: '1170001'
+  - label: '2024'
+    date: '2024-12-31'
+    statutory:
+      balance_sheet:
+        equity:
+          total: '900000'
+          share_capital: '100000'
+          share_premium: '0'
+          revaluation_reserves: '0'
+          legal_reserve: '20000'
+          statutory_reserves: '0'
+          other_reserves: '380000'
+          cash_flow_hedge_reserve: '0'
+          retained_earnings: '250000'
+          profit_or_loss_for_the_year: '149999'
+          negative_reserve_for_own_shares: '0'
+expect_error: FM-E026
+expect_counts:
+  errors: '2'
+expect_errors:
+  FM-E026 /years/0/statutory/balance_sheet/fixed_assets:
+    /reason: reconcile
+  FM-E026 /years/1/statutory/balance_sheet/equity/total:
+    /reason: reconcile
