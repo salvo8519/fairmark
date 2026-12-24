@@ -426,7 +426,10 @@ fn the_fix_of_the_identity_names_the_totals_not_given() {
     let mut input = golden_input("reconcile-funds-invested-equals-sources-statutory");
     let given = refused(&input);
     assert!(
-        !given["fix"].as_str().unwrap().contains("total_liabilities_and_equity`"),
+        !given["fix"]
+            .as_str()
+            .unwrap()
+            .contains("total_liabilities_and_equity`"),
         "{given}"
     );
     let bs = input["years"][0]["statutory"]["balance_sheet"]
@@ -491,4 +494,84 @@ fn the_conventions_of_a_zero_amount_agree_in_number() {
     ] {
         assert!(conv.contains(&text.to_owned()), "missing {text}: {conv:?}");
     }
+}
+
+// ---------------------------------------------------------------- AC49, AC52: entries
+
+/// The entry of `diagnostics.not_computed` at `pointer`: its reason code and its ways.
+fn entry(out: &Value, pointer: &str) -> (String, Vec<Vec<String>>) {
+    let e = out["diagnostics"]["not_computed"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["pointer"] == pointer)
+        .unwrap_or_else(|| panic!("no entry at {pointer}"));
+    let ways = e["missing_any_of"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|w| {
+            w.as_array()
+                .unwrap()
+                .iter()
+                .map(|p| p.as_str().unwrap().to_owned())
+                .collect()
+        })
+        .collect();
+    (e["reason_code"].as_str().unwrap().to_owned(), ways)
+}
+
+/// AC49 (R52): a year without an income statement lists `income_from_operating_investments`
+/// with the pointer of the income statement; a year without a balance sheet lists the lists and
+/// totals that were zero with the pointer of the balance sheet.
+#[test]
+fn a_statement_not_given_names_itself_for_the_outputs_that_were_zero() {
+    let out = run(&golden_input("year-without-income-statement"));
+    assert_eq!(
+        entry(
+            &out,
+            "/value/years/0/income_statement/income_from_operating_investments"
+        ),
+        (
+            "missing_input".to_owned(),
+            vec![vec!["/years/0/statutory/income_statement".to_owned()]]
+        )
+    );
+    let out = run(&golden_input("year-without-balance-sheet"));
+    for at in [
+        "balance_sheet/non_operating_assets",
+        "balance_sheet/non_operating_assets_total",
+        "balance_sheet/sources/quasi_equity_items",
+        "balance_sheet/sources/quasi_equity_items_total",
+        "balance_sheet/sources/debt_like_items",
+        "balance_sheet/sources/debt_like_items_total",
+        "balance_sheet/sources/net_financial_position/esma_view/cash_equivalents",
+    ] {
+        assert_eq!(
+            entry(&out, &format!("/value/years/0/{at}")),
+            ("missing_input".to_owned(), vec![vec![BS.to_owned()]]),
+            "{at}"
+        );
+    }
+}
+
+/// AC52 (R55): with the part beyond one year of provisions given without their total, only the
+/// current liabilities wait, for the total of provisions alone.
+#[test]
+fn only_the_outputs_that_read_the_total_wait_for_it() {
+    let out = run(&golden_input("provisions-beyond-one-year-without-total"));
+    assert_eq!(
+        entry(
+            &out,
+            "/value/years/0/current_non_current/current_liabilities"
+        ),
+        (
+            "missing_input".to_owned(),
+            vec![vec![format!("{BS}/provisions/total")]]
+        )
+    );
+    assert_eq!(
+        out["value"]["years"][0]["current_non_current"]["non_current_liabilities"],
+        "860000"
+    );
 }

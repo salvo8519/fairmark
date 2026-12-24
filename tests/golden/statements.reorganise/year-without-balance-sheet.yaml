@@ -30,16 +30,3 @@ expect:
   /years/0/balance_sheet/sources/net_financial_position/esma_view/cash_equivalents: 'null'
   /years/0/income_statement/income_from_operating_investments: '0'
 tolerance: '0'
-expect_not_computed:
-  /value/years/0/balance_sheet/non_operating_assets_total:
-    /reason_code: missing_input
-    /missing_any_of/0/0: /years/0/statutory/balance_sheet
-  /value/years/0/balance_sheet/sources/quasi_equity_items_total:
-    /reason_code: missing_input
-    /missing_any_of/0/0: /years/0/statutory/balance_sheet
-  /value/years/0/balance_sheet/sources/debt_like_items_total:
-    /reason_code: missing_input
-    /missing_any_of/0/0: /years/0/statutory/balance_sheet
-  /value/years/0/balance_sheet/sources/net_financial_position/esma_view/cash_equivalents:
-    /reason_code: missing_input
-    /missing_any_of/0/0: /years/0/statutory/balance_sheet

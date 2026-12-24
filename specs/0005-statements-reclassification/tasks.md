@@ -408,31 +408,33 @@ T86 to T88 fail until T89 to T93. The same author writes the engine and
 `scripts/reference_statements.py` in this amendment, so the independent check is the promotion
 audit's reference and the hand derivations of the golden files.
 
-- [ ] T85 Spec: amendment L (R51 to R62, AC48 to AC57), Open questions 9 and 10 closed, the
+- [x] T85 Spec: amendment L (R51 to R62, AC48 to AC57), Open questions 9 and 10 closed, the
   superseded texts of R1, R10, R28, Interfaces and Appendix C rewritten, Status; tasks
-- [ ] T86 [P] Golden cases, new files only (AC49 to AC52, AC54), sources noted in each file
+- [x] T86 [P] Golden cases, new files only (AC49 to AC52, AC54), sources noted in each file
   [R52, R53, R54, R55, R57, R58]
-- [ ] T87 [P] Rust tests in `crates/fairmark-core/tests/statements_promotion.rs` and unit tests (AC48,
+- [x] T87 [P] Rust tests in `crates/fairmark-core/tests/statements_promotion.rs` and unit tests (AC48,
   AC51, AC53, AC55) [R51, R54, R56, R59]
-- [ ] T88 [P] Test of `scripts/method_status.py` for an open question (AC56) [R61]
-- [ ] T89 Engine, L1: no `default` keyword on the items taken as zero; conventions of R51
+- [x] T88 [P] Test of `scripts/method_status.py` for an open question (AC56) [R61]
+- [x] T89 Engine, L1: no `default` keyword on the items taken as zero; conventions of R51
   instead of `meta.defaults_applied`; errors still never name them [R51]
-- [ ] T90 Engine, L2 and L3: statements not given leave every output of the statement null;
+- [x] T90 Engine, L2 and L3: statements not given leave every output of the statement null;
   C17-bis derived from its parts used in the layers and the relations [R52, R53]
-- [ ] T91 Engine, L5: every relation between totals and parts of every year checked before an
+- [x] T91 Engine, L5: every relation between totals and parts of every year checked before an
   error is returned, every input error of every year in one report [R54]
-- [ ] T92 Engine, findings: R55 (parts beyond one year without their total), R56 (missing
+- [x] T92 Engine, findings: R55 (parts beyond one year without their total), R56 (missing
   source), R57 and R58 (labels, overrides without a form), R59 (enums), R60 (texts, grammar,
   references "SPEC-0014 Rnn", fix of the M1 error, pointers of the split parts),
   `dates::is_month_end` reused, `with_maturity!` built on `maturing!`, long functions split
   without behaviour change; `uv run just generate`. Commit trailer
   `Numerical-change: statements.reorganise v3 -> v4` [R51 to R60]
-- [ ] T93 `scripts/reference_statements.py` follows R51 to R55, so that the random comparison of
+- [x] T93 `scripts/reference_statements.py` follows R51 to R55, so that the random comparison of
   `python/tests/test_reference_statements.py` holds [R51 to R55]
-- [ ] T94 [P] `scripts/method_status.py`: an open question is missing evidence [R61]
-- [ ] T95 [P] Methodology page, determinism concept, error reference and migration section,
+- [x] T94 [P] `scripts/method_status.py`: an open question is missing evidence [R61]
+- [x] T95 [P] Methodology page, determinism concept, error reference and migration section,
   English and Italian; glossary; docstrings of `python/fairmark/statements.py`; release note
   `changes/543.numerical.md` and its Italian translation [R60, L1 to L5]
 - [ ] T96 Verification: every golden case and the audit's random comparison rerun after every fix
   round (AC57); the protected golden files whose expectations change listed for the maintainer;
-  `uv run just check` green in pieces
+  `uv run just check` green in pieces. Open until the maintainer approves the golden changes
+  named in the pull request and decides on the fixture of
+  `python/tests/test_statements_regression.py`, which amendment L changes by design

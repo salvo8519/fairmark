@@ -57,10 +57,6 @@ expect:
   /years/0/current_non_current/non_current_liabilities: '860000'
   /years/0/current_non_current/current_liabilities: 'null'
 tolerance: '0'
-expect_not_computed:
-  /value/years/0/current_non_current/current_liabilities:
-    /missing_any_of#count: '1'
-    /missing_any_of/0/0: /years/0/statutory/balance_sheet/provisions/total
 expect_checks:
   /value/years/0 provisions_beyond_one_year:
     /status: not_checked

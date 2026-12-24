@@ -3816,9 +3816,8 @@ mod tests {
         assert!(checked.len() > pick(10, 3), "{checked:?}");
         // The write-down treatments of the statements are covered; the items taken as zero are
         // not defaults of the schema (SPEC-0005 R51).
-        for path in ["statements.reorganise /treatments/write_downs_of_receivables"] {
-            assert!(checked.contains(path), "{path} not checked: {checked:?}");
-        }
+        let path = "statements.reorganise /treatments/write_downs_of_receivables";
+        assert!(checked.contains(path), "{path} not checked: {checked:?}");
         assert!(
             failures.is_empty(),
             "{} failures:\n{}",
