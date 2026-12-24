@@ -7,7 +7,12 @@ changes the value is an input: the stages and how their flows are obtained, the 
 flows and of the rates, the timing, the terminal value and when it is discounted. A choice not
 given takes a documented default, reported in the result.
 
-Method version: 5. Version 5 computes every present value and every reported discount factor
+Method version: 6. Version 6 fixes the findings of the promotion review and audit: no
+discount rate is `FM-E027`; a terminal rate is accepted only when the terminal value uses it;
+`terminal.technique` and `acquisition.solver` are enumerations and `terminal.output` names its
+technique; every `null` field of `terminal` and an undefined terminal value weight are listed
+in `diagnostics.not_computed`; bridge lists not given are reported defaults; new warnings
+`FM-W021` and a widened `FM-W007` (see the [migration guide](../reference/migration.md#dcf-methods-ready-for-promotion)). Version 5 computes every present value and every reported discount factor
 from the exact compounding factor, rounded once: the correctly rounded value at every horizon,
 also where the earlier division lost digits (long horizons, negative rates, mid-period timing).
 Results can move in their last digits, towards the exact value. With a rate per period the
@@ -53,10 +58,15 @@ calculation:
 | `timing` | `end_of_period` | each flow at the end of its period, as in [`tvm.npv`](tvm-npv.md) |
 | `terminal` | `none`: no terminal value | the value covers the given flows only; give a terminal value to add one |
 | `net_financial_position` | zero, with a warning | the valuation is always computed; give the net financial position to value the equity |
+| `non_operating_assets`, `debt_like_items`, `non_controlling_interests` | `[]`, none | a list not given has no item; give the items to add or subtract them |
+| `net_financial_position.other_items` | `[]`, none | a position given as gross debt and cash has no other item; give the items to add them |
+| `stages[].lines[].other_adjustments` | `[]`, no adjustment | a line without adjustments adds none; give them to add them |
 
 Each default applied is listed in `meta.defaults_applied` (the field's JSON pointer, the value
 filled in and the reason), in input order (within a stage, `periods` before `projection`), and
-stated first in `explain.conventions`, starting with "default:".
+stated first in `explain.conventions`, starting with "default:". The defaults `[]` of the lists
+raise no warning: an empty list adds and subtracts nothing, so the result is the value of the
+inputs given (SPEC-0001 Decision 31); the net financial position not given keeps its warning.
 A field given explicitly always prevails and is not listed. A default is asked for by leaving
 the field out or by giving it as `null`, which is the same as absent (ADR 0014 G3). With no
 terminal value the
@@ -115,14 +125,14 @@ stage and $g_{to}$ is reached in the last period: "from 10% to 3% over 5 years" 
 
 A `given` stage can take its flows as line items instead of amounts: `lines` holds one object
 per period with `ebit`, `depreciation_and_amortisation`, `capital_expenditure`,
-`change_in_net_working_capital`, optional `other_adjustments` and, in the amounts form,
-`operating_taxes`. The FCFF of each period is built up as in
+`change_in_net_working_capital`, optional `other_adjustments` (default `[]`, listed in
+`meta.defaults_applied`) and, in the amounts form, `operating_taxes`. The FCFF of each period is built up as in
 [`dcf.free_cash_flows`](dcf-free-cash-flows.md), with the taxes on EBIT from
 `notional_tax_rate` and `negative_ebit`, or from `operating_taxes` in every line. Interest
 expense and net borrowing are refused: FCFF is before financing; the equity DCF
 [`dcf.fcfe`](dcf-fcfe.md) takes them and discounts the FCFE at the cost of equity. Every step
 of the build-up is in the explain, prefixed "Build-up:", and its conventions name the version
-of the build-up (`dcf.free_cash_flows v3`). Under `zero`, the build-up limits the interest tax
+of the build-up (`dcf.free_cash_flows v4`). Under `zero`, the build-up limits the interest tax
 shield to the taxable income available (since its version 2); the FCFF excludes the interest, so
 the flows and values of `dcf.fcff` do not change. The WACC carries the tax benefit of debt
 instead: a cost of debt Kd × (1 − t) assumes the full shield every year. In years with a negative
@@ -131,6 +141,11 @@ with a WACC that reflects it in those years, or state why the full shield is ass
 does not adjust the rate. `dcf.fcff` refuses the interest expense, so it cannot see those years
 and raises no warning: [`dcf.free_cash_flows`](dcf-free-cash-flows.md) with the financing lines
 reports each of them with warning `FM-W020`.
+
+**Limits of the shield.** The interest tax shield does not model the Italian limit of article 96
+TUIR (net interest expense deductible up to 30 percent of the gross operating result, ROL, with
+carry-forwards) nor tax loss carry-forwards: supply interest expense, taxes and rates consistent
+with them.
 
 Under mid-period timing the flow of period k is discounted half a period earlier,
 $DF_k = DF_{k-1} (1 + r_k)^{-0.5}$. The terminal value $TV_N$ is computed by the terminal
@@ -162,14 +177,19 @@ decision of 2026-11-17).
 | Option | Written | Terminal value at N |
 | --- | --- | --- |
 | A technique | `{"tv.gordon": {...}}` and the others below | computed by the technique |
-| Given by the analyst | `{"given": {"value": "2000"}}` | the amount as given: the value of operations at N, on the enterprise basis, in the terms of the cash flows; any sign, a negative amount (for example a decommissioning cost) is reported as a warning, with a second warning that the terminal value weight is then not meaningful |
+| Given by the analyst | `{"given": {"value": "2000"}}` | the amount as given: the value of operations at N, on the enterprise basis, in the terms of the cash flows; any sign, a negative amount (for example a decommissioning cost) is reported as a warning (`FM-W006`), with a second warning that the terminal value weight is then not meaningful (`FM-W007`) |
 | None | `{"none": {}}`, the default | zero; the value covers the explicit flows only, with a warning; nothing is discounted, so the discounting time and factor are `null` |
 
 A given terminal value is discounted like the value of a technique: with the factor $DF_N$, or
 under mid-period timing at N − 0.5 with the half-period shift at the terminal rate when
 `terminal_discount_time` is `mid_period`. The terminal rate is therefore needed only by a
-technique or by that shift: otherwise `terminal_wacc` and `terminal_inflation` are refused and
-the terminal rate is reported as `null`. With no terminal value, `terminal_discount_time` is
+technique that computes with it, or by that shift: `tv.liquidation` and `tv.exit_multiple`
+without `next_flow` take no rate, like a given value. When no terminal rate is used,
+`terminal_wacc` and `terminal_inflation` are refused, and `terminal.rate` and the terminal
+rates of `terms` (`terminal_rate_given`, `terminal_rate_used`, `terminal_inflation`) are `null`.
+`terminal.rate` is listed in `diagnostics.not_computed` with its reason, and so are the other
+fields of `terminal` that do not apply (the version and the output of a given value;
+with `none`, also the discounting time and factor). With no terminal value, `terminal_discount_time` is
 refused too, since nothing is discounted. A given terminal value discounted at N − 0.5 carries
 the same warning as an exit multiple: it is the analyst's terminal value at the horizon N,
 brought forward half a period.
@@ -313,8 +333,9 @@ The optional `basis_note` qualifies the basis, for example "net of tax" or "49% 
 value of equity of the subsidiary"; with `other` it is required. The basis and the note are
 reported next to the amount in `explain` and are never used in the calculation. An item
 given among the `other_items` of the net financial position (for example lease liabilities) must
-not be repeated in `debt_like_items`: the engine does not check for double counting. Lists that
-are not given are reported as "none given". A net financial position that is not given is
+not be repeated in `debt_like_items`: the engine does not check for double counting. A list
+that is not given takes the documented default `[]`, none, listed in `meta.defaults_applied`
+and reported as "none given"; a list given as `[]` is not a default. A net financial position that is not given is
 taken as zero, a documented default reported in `meta.defaults_applied` with a warning (see
 [Minimal input](#minimal-input)). Each line is an `explain` step with its label, each
 list has a total step, and the equity value step shows every term subtracted.
@@ -367,8 +388,9 @@ a value of zero:
   the DCF computed at its own rate, never recomputed at a trial rate.
 
 The other reading of the return, the discount rate at which the DCF value with its terminal
-value recomputed equals the price, is [`analysis.goal_seek`](analysis-goal-seek.md) on
-`/wacc`; the conventions say so, and, when `cash_flow_terms` and `discount_rate_terms`
+value recomputed equals the price, is [`analysis.goal_seek`](analysis-goal-seek.md) on the
+discount rate given (`/wacc`, or `/wacc_per_period`, whose periods it then varies one by one);
+the conventions name that field, and, when `cash_flow_terms` and `discount_rate_terms`
 differ, that it gives a rate in the terms of `discount_rate_terms`. The solver is that of [`tvm.irr`](tvm-irr.md) (fixed grid,
 Newton's method, bisection, tolerance $10^{-18}$, 200 iterations, uniqueness rule); at end of
 period the IRR equals that of `tvm.irr` on the same flows, digit for digit; its starting point,
@@ -406,6 +428,8 @@ A plan with three given years, then four years in which growth declines in linea
 from 12% to 3%, then stable growth of 3%:
 
 ```python
+from decimal import Decimal
+
 import fairmark as fm
 
 r = fm.dcf.fcff(
@@ -426,7 +450,10 @@ print(r.value_of_operations)    # 1985.96014516242602644247722...
 print(r.enterprise_value)       # value of operations + 60
 print(r.equity_value)           # enterprise value − (500 − 120)
 print(r.terminal_value_weight)  # share of the value of operations from the terminal value
-assert r.enterprise_value - r.value_of_operations == 60
+# Each value is rounded once to 28 significant digits: the difference equals the sum of the
+# non-operating assets up to the last digit of the enterprise value (here exactly 60).
+step = Decimal(1).scaleb(r.enterprise_value.adjusted() - 27)
+assert abs(r.enterprise_value - r.value_of_operations - 60) <= step
 ```
 
 With rates per period, give `wacc_per_period` (one rate per period of the explicit horizon)
@@ -485,10 +512,10 @@ print(r.terminal["output"]["implied_growth"])  # 0.1 − 260 / 3075 = 0.01544...
 | `timing` | `end_of_period` or `mid_period` | `end_of_period`, reported |
 | `terminal_discount_time` | `horizon` (t = N) or `mid_period` (t = N − 0.5) | required with `mid_period` timing and a terminal value; refused with `end_of_period` and with no terminal value |
 | `terminal` | One technique written with its method id, for example `{"tv.gordon": {"growth", "first_flow", "normalised_next_flow", "growth_cap"}}`, a given amount `{"given": {"value"}}`, or `{"none": {}}`; see "Terminal techniques" | `none`, reported with a warning |
-| `net_financial_position` | `{"gross_debt", "cash", "other_items"}` as in [`ratios.debt_service`](ratios-debt-service.md), positive for net debt | none, reported |
-| `non_operating_assets` | List of `{"label", "value"}`, values zero or more | none, reported |
-| `debt_like_items` | List of `{"label", "value", "measurement_basis", "basis_note"}`, values zero or more, subtracted from enterprise value; `measurement_basis` required, `basis_note` required with `other` | none, reported |
-| `non_controlling_interests` | List of `{"label", "value", "measurement_basis", "basis_note"}`, values zero or more, subtracted from enterprise value; `measurement_basis` required, `basis_note` required with `other` | none, reported |
+| `net_financial_position` | `{"gross_debt", "cash", "other_items"}` as in [`ratios.debt_service`](ratios-debt-service.md), positive for net debt | zero subtracted, reported with a warning; `other_items` not given: `[]`, listed in `meta.defaults_applied` |
+| `non_operating_assets` | List of `{"label", "value"}`, values zero or more | `[]`, listed in `meta.defaults_applied` |
+| `debt_like_items` | List of `{"label", "value", "measurement_basis", "basis_note"}`, values zero or more, subtracted from enterprise value; `measurement_basis` required, `basis_note` required with `other` | `[]`, listed in `meta.defaults_applied` |
+| `non_controlling_interests` | List of `{"label", "value", "measurement_basis", "basis_note"}`, values zero or more, subtracted from enterprise value; `measurement_basis` required, `basis_note` required with `other` | `[]`, listed in `meta.defaults_applied` |
 | `entry_price` | Price of the acquisition at the valuation date, in currency units, greater than 0 | none: no `acquisition` |
 | `entry_price_basis` | `enterprise` or `equity`: what the price buys; requires `entry_price` | none: the NPV and the IRR of the acquisition wait for it |
 
@@ -500,12 +527,12 @@ print(r.terminal["output"]["implied_growth"])  # 0.1 − 260 / 3075 = 0.01544...
 | `enterprise_value` | Value of operations plus the non-operating assets |
 | `equity_value` | Enterprise value minus the net financial position, the debt-like items and the non-controlling interests |
 | `pv_explicit_period` | Present value of the explicit FCFF |
-| `terminal_value_weight` | Present value of the terminal value divided by the value of operations |
+| `terminal_value_weight` | Present value of the terminal value divided by the value of operations; `null` when the value of operations is zero, listed in `diagnostics.not_computed` (`not_defined`) |
 | `periods` | Per period: stage, projection, growth applied, flow, discount rate given, rate used (in the terms of the cash flows), inflation used to convert it (`null` without conversion), discount factor (`null` when it exceeds the decimal range, see Errors), present value |
 | `terms` | Terms of the flows and of the rates, the conversion (`none`, `to_real`, `to_nominal`), terminal rate given and used, inflation of the terminal phase, perpetual growth in the terms of the flows and in the other terms |
-| `terminal` | Technique (`given` or `none` for the other options; with `none` the discounting time and factor are `null`) and its method version, terminal rate, value at N, discounting time, factor, present value, the technique's own output (for example the implied growth of an exit multiple); the version, the rate and the output are `null` when they do not apply |
+| `terminal` | Technique (an enumeration: the method id, or `given` or `none` for the other options; with `none` the discounting time and factor are `null`) and its method version, terminal rate, value at N, discounting time, factor, present value, the technique's own output with its discriminant `technique` (for example the implied growth of an exit multiple); the version, the rate and the output are `null` when they do not apply, each listed in `diagnostics.not_computed` (`not_applicable`); the warnings, `not_computed` entries and checks of the technique's own method are carried into the result |
 | `bridge` | Every line from value of operations to equity value, with labels and measurement bases, and the total of each list |
-| `acquisition` | With `entry_price`: the price, its basis, the value compared, the NPV and the IRR of the acquisition and the solver fields (`uniqueness_verified`, `npv_at_irr`, `solver`, `iterations`, `tolerance`); `null` without a price; a field not computed is `null` and listed in `diagnostics.not_computed` |
+| `acquisition` | With `entry_price`: the price, its basis, the value compared, the NPV and the IRR of the acquisition and the solver fields (`uniqueness_verified`, `npv_at_irr`, `solver`, one of `newton`, `bisection` or `grid_exact_root`, `iterations`, `tolerance`); `null` without a price; a field not computed is `null` and listed in `diagnostics.not_computed` |
 
 ## Conventions (explicit, reported in `explain.conventions`)
 
@@ -524,17 +551,23 @@ print(r.terminal["output"]["implied_growth"])  # 0.1 − 260 / 3075 = 0.01544...
 | Terminal discounting time | `horizon`, `mid_period` (with mid-period timing only; the half period at the terminal rate) | required with a terminal value under mid-period timing |
 | Terminal option | `tv.gordon`, `tv.h_model`, `tv.value_driver`, `tv.exit_multiple`, `tv.limited_horizon`, `tv.normalised_income`, `tv.liquidation`, at the terminal rate, on the enterprise basis; `given`, an amount at N on the enterprise basis; `none` | `none` |
 | First terminal flow (`tv.gordon`, `tv.h_model`) | last flow grown; or a normalised flow at N + 1 (`tv.gordon`), a normalised base flow at N (`tv.h_model`) | required |
-| Bridge items | measured at the valuation date as given; a list not given means none | none |
+| Bridge items | measured at the valuation date as given; a list not given is none | `[]`, listed in `meta.defaults_applied` |
 | Net financial position | as given, positive for net debt | zero, listed in `meta.defaults_applied`, with a warning |
 | Bridge signs | non-operating assets added; net financial position (positive for net debt), debt-like items and non-controlling interests subtracted | fixed |
 | Measurement basis of debt-like items and non-controlling interests | `book_value`, `market_value`, `fair_value`, `present_value`, `other` (with `basis_note`); stated by the analyst, reported, not used in the calculation | required per item |
 | Entry price | compared with the enterprise value or the equity value, as `entry_price_basis` states | none: a choice |
 | IRR of the acquisition | the price and the bridge lines at $t = 0$, each flow at its discounting time, the terminal value a fixed inflow; the other reading is `analysis.goal_seek` | fixed |
 
-Warnings are reported in `explain.conventions` and never refuse the input: a growth applied to
-a negative flow; a growth of the last explicit period that differs from the perpetual growth
-of the terminal value (`growth`, or `long_term_growth` for `tv.h_model`; the growth implied
-by an exit multiple is reported, not compared); under mid-period timing, a perpetual-growth
+Warnings are reported in `diagnostics.warnings`, each with its code and pointer and echoed in
+`explain.conventions` ([warning reference](../reference/warnings.md)), and never refuse the
+input: a growth applied to a negative flow (`FM-W003`); a `linear_decline` stage whose growth
+rises (`to_growth` above `from_growth`, `FM-W021`), computed as given; a growth of a generated
+last stage that differs from the perpetual growth of the terminal value (`growth`, or
+`long_term_growth` for `tv.h_model`; `FM-W008`). For given flows `FM-W008` is not raised: the
+explain reports the implied growth of the last given period, $F_N / F_{N-1} - 1$, as the step
+"Implied growth of the last given period", or a convention that says why it is not defined (a
+previous flow of zero or below, a single period); the growth implied by an exit multiple is
+reported, not compared. Under mid-period timing, a perpetual-growth
 terminal value (`tv.gordon`, `tv.h_model`, `tv.value_driver`, `tv.normalised_income`)
 discounted at the horizon N, where practice commonly discounts it at N − 0.5; under mid-period
 timing, an exit multiple, a liquidation, a limited horizon or a given terminal value
@@ -544,21 +577,25 @@ nominal flows and expected inflation, a perpetual growth below the inflation of 
 phase (a real decline); no net financial position given, so that the equity value equals
 the enterprise value (less the debt-like items and non-controlling interests given); a negative
 equity value, which is reported as computed and never floored at zero; no terminal value (`none`), the value covering the explicit flows only; a
-negative terminal value given by the analyst, discounted as given. A high
-`terminal_value_weight` signals that the valuation depends mostly on long-term assumptions.
+negative terminal value given by the analyst, discounted as given (`FM-W006`); a negative
+terminal value of any option, or a terminal value weight outside 0 to 1 (the present value of
+the explicit flows is then negative), whose weight is not meaningful as a share of the value
+(`FM-W007`). A high `terminal_value_weight` signals that the valuation depends mostly on
+long-term assumptions.
 
 ## Errors
 
 | Code | When |
 | --- | --- |
-| `FM-E001` | A field is missing (or given as `null` when it is required), unknown or not used by the chosen option; both `inflation` and `inflation_per_period`, `inflation_per_period` without `terminal_inflation`, `terminal_inflation` without `inflation_per_period`, `terminal_inflation` with `inflation`; no stage or more than three; stages adding up to more than 10,000 periods; a growth of −100% or lower; a terminal rate with one rate, or none with rates per period when the terminal value uses one; a terminal rate or a terminal inflation when the terminal value uses none; a terminal discounting time missing under mid-period timing with a terminal value, or given at end of period or with no terminal value; no terminal option or more than one (for example `given` with a technique); a stage with neither a projection nor `flows` or `lines`; a generated stage without `periods`; a `normalised_base_flow` of `tv.h_model` missing with `first_flow` = `normalised_base_flow` or given otherwise; a growth cap of an exit multiple without `next_flow`; a liquidation without assets or with an unlabelled line; a negative non-operating asset, or one with an empty label; a negative debt-like item or non-controlling interest, or one with an empty label; a measurement basis missing or not one of the options; `other` without a `basis_note`, or an empty `basis_note` (for example `/non_controlling_interests/0/basis_note`); a `given` stage with both or neither of `flows` and `lines`, `lines` on a generated stage, tax fields without `lines`, interest expense or net borrowing in `lines` (the message names only the fields given, each by pointer), and every refusal of [`dcf.free_cash_flows`](dcf-free-cash-flows.md) for the lines, named by pointer (for example `/stages/0/lines/2/capital_expenditure`) |
+| `FM-E001` | A field is missing (or given as `null` when it is required), unknown or not used by the chosen option; both `inflation` and `inflation_per_period`, `inflation_per_period` without `terminal_inflation`, `terminal_inflation` without `inflation_per_period`, `terminal_inflation` with `inflation`; no stage or more than three; stages adding up to more than 10,000 periods; a growth of −100% or lower; a terminal rate with one rate, or none with rates per period when the terminal value uses one; a terminal rate or a terminal inflation when the terminal value uses none (no terminal value, a given value, `tv.liquidation` or `tv.exit_multiple` without `next_flow`, discounted at N); a terminal discounting time missing under mid-period timing with a terminal value, or given at end of period or with no terminal value; no terminal option or more than one (for example `given` with a technique); a stage with neither a projection nor `flows` or `lines`; a generated stage without `periods`; a `normalised_base_flow` of `tv.h_model` missing with `first_flow` = `normalised_base_flow` or given otherwise; a growth cap of an exit multiple without `next_flow`; a liquidation without assets or with an unlabelled line; a negative non-operating asset, or one with an empty label; a negative debt-like item or non-controlling interest, or one with an empty label; a measurement basis missing or not one of the options; `other` without a `basis_note`, or an empty `basis_note` (for example `/non_controlling_interests/0/basis_note`); a `given` stage with both or neither of `flows` and `lines`, `lines` on a generated stage, tax fields without `lines`, interest expense or net borrowing in `lines` (the message names only the fields given, each by pointer; the fields are in the schema of the lines, shared with `dcf.fcfe`, and `dcf.fcff` refuses them because it discounts the FCFF, before financing: give the financing lines to `dcf.fcfe`), and every refusal of [`dcf.free_cash_flows`](dcf-free-cash-flows.md) for the lines, named by pointer (for example `/stages/0/lines/2/capital_expenditure`) |
 | `FM-E003` | A discount rate, given or converted, or an expected inflation is −100% or lower; the message names the field and the period (the same code as [`rates.real_nominal`](rates-real-nominal.md) for the same value) |
 | `FM-E004` | The perpetual growth (`growth`, or `long_term_growth` for `tv.h_model`) is equal to or greater than the terminal rate in the terms of the cash flows (after conversion, when the terms differ) |
 | `FM-E008` | A value beyond the decimal range, about $7.9 \times 10^{28}$, with `reason` `range` and the inputs to change in `pointers`: a present value of a flow at the discount rate given (`/wacc` or `/wacc_per_period`), then the input of the flow; the present value of the explicit flows, the value of operations, the enterprise value and the equity value at the discount rate, with `/stages`, the terminal value and the bridge lines given; a terminal value of a technique at the terminal rate, then the fields of the technique; a rate whose base $1 + r$ exceeds the decimal range at the rate |
 | `FM-E018` | A term of the terminal technique outside its domain: a return on new invested capital, multiple or metric of zero or below, a terminal rate of zero or below with `tv.normalised_income`, a finite horizon outside 1 to 10,000 periods, a negative half-life, a negative liquidation line or tax on gains |
 | `FM-E019` | The terminal technique is on the equity basis: an exit multiple on `earnings` (P/E) or `book_value` (P/BV), or a normalised income or a liquidation with `basis` equity |
 | `FM-E024` | `cash_flow_terms` and `discount_rate_terms` differ and no expected inflation is given; the message states both fixes and, when one of the terms was not given, that it took its default (`nominal`) and how to state it |
-| `FM-E025` | A `given` stage with more or fewer flows or lines than its periods, rates or expected inflation per period not one per period, a base flow missing for a generated first stage or given for a `given` one |
+| `FM-E025` | A `given` stage with more or fewer flows or lines than its periods, rates or expected inflation per period not one per period, a base flow missing for a generated first stage or given for a `given` one; a misplaced base flow is reported with every other refusal, the count of the rates per period included |
+| `FM-E027` | No discount rate: neither `wacc` nor `wacc_per_period`; `missing_any_of` lists `["/wacc"]` and `["/wacc_per_period"]`, with `/terminal_wacc` in the second set when the terminal value uses a terminal rate |
 | `FM-E001` | `entry_price` zero or negative (`reason` `range`), or `entry_price_basis` without `entry_price` (`reason` `requires`) |
 
 Every error names the field by its JSON pointer, for example `/stages/1/flows`, and states

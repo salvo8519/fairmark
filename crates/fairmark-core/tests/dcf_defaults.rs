@@ -55,7 +55,11 @@ fn minimal_input_reports_every_default() {
             "/discount_rate_terms",
             "/timing",
             "/terminal",
-            "/net_financial_position"
+            "/net_financial_position",
+            // SPEC-0001 R47: the bridge lists not given, in input order.
+            "/non_operating_assets",
+            "/debt_like_items",
+            "/non_controlling_interests"
         ]
     );
     let defaults = out["meta"]["defaults_applied"].as_array().unwrap();
@@ -105,12 +109,21 @@ fn no_terminal_value_is_a_warning() {
 
 /// R31: explicit inputs prevail and produce no default entry; the hash covers the input with
 /// its defaults, so the minimal input and its explicit equivalent hash identically and give
-/// the same value. Neither gives a net financial position, so both keep that default only
-/// (Decision 25): it is not written into the input, and a given zero is not its equivalent.
+/// the same value. Neither gives a net financial position nor the bridge lists, so both keep
+/// those defaults only (Decision 25, R47): the net financial position is not written into the
+/// input, and a given zero is not its equivalent.
 #[test]
 fn explicit_equivalent_has_the_same_hash_and_no_default_entry() {
     let (a, b) = (ok("dcf.fcff", &minimal()), ok("dcf.fcff", &explicit()));
-    assert_eq!(defaulted_fields(&b), ["/net_financial_position"]);
+    assert_eq!(
+        defaulted_fields(&b),
+        [
+            "/net_financial_position",
+            "/non_operating_assets",
+            "/debt_like_items",
+            "/non_controlling_interests"
+        ]
+    );
     assert_eq!(a["meta"]["input_hash"], b["meta"]["input_hash"]);
     assert_eq!(a["value"], b["value"]);
     let without_defaults: Vec<String> = conventions(&a)
@@ -149,7 +162,8 @@ fn each_explicit_field_prevails_alone() {
         }
         let out = ok("dcf.fcff", &v);
         let fields = defaulted_fields(&out);
-        assert_eq!(fields.len(), 6, "{field}: {fields:?}");
+        // The seven defaults of the minimal input but its own, and the three bridge lists (R47).
+        assert_eq!(fields.len(), 9, "{field}: {fields:?}");
         assert!(!fields.iter().any(|f| f == field), "{field}");
         assert_eq!(
             out["meta"]["input_hash"],
@@ -195,7 +209,8 @@ fn fcfe_minimal_input() {
         "dcf.fcfe",
         &json!({"stages": [{"flows": ["80", "85"]}], "cost_of_equity": "0.11"}),
     );
-    assert_eq!(defaulted_fields(&out).len(), 6);
+    // The six defaults of Decision 24 and the three bridge lists (R47).
+    assert_eq!(defaulted_fields(&out).len(), 9);
     assert_eq!(out["value"]["terminal"]["technique"], "none");
 }
 
@@ -426,7 +441,10 @@ fn typed_call_lists_the_defaults_first() {
     assert!(ex.conventions[1].starts_with("default: `/stages/0/projection`"));
     assert!(ex.conventions[5].starts_with("default: `/terminal`"));
     assert!(ex.conventions[6].starts_with("default: `/net_financial_position`"));
-    assert!(!ex.conventions[7].starts_with("default: "));
+    // SPEC-0001 R47: the bridge lists not given.
+    assert!(ex.conventions[7].starts_with("default: `/non_operating_assets`"));
+    assert!(ex.conventions[9].starts_with("default: `/non_controlling_interests`"));
+    assert!(!ex.conventions[10].starts_with("default: "));
     let registry = ok("dcf.fcff", &minimal());
     assert_eq!(conventions(&registry), ex.conventions);
     assert_eq!(
@@ -460,7 +478,7 @@ fn terminal_option_details() {
     v["terminal_discount_time"] = json!("mid_period");
     let m = run("dcf.fcff", &v.to_string()).unwrap_err().to_string();
     assert!(
-        m.contains("(the half-period shift of the given terminal value uses it)"),
+        m.contains("(the half-period shift of the terminal value uses it)"),
         "{m}"
     );
 }

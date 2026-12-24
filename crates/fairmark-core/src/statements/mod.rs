@@ -1313,6 +1313,21 @@ impl Method for Reorganise {
                 WRITE_DOWNS_OF_FIXED_ASSETS_DEFAULT,
             ));
         }
+        // SPEC-0001 R54: the `other_items` not given of the net financial position of a
+        // reclassified year, reported and not written into the input.
+        for (i, y) in input.years.iter().enumerate() {
+            let position = y
+                .reclassified
+                .as_ref()
+                .and_then(|r| r.balance_sheet.as_ref())
+                .and_then(|b| b.net_financial_position.as_ref())
+                .and_then(|n| n.position.as_ref());
+            if let Some(p) = position {
+                out.extend(p.other_items_default(&format!(
+                    "/years/{i}/reclassified/balance_sheet/net_financial_position/position"
+                )));
+            }
+        }
         out
     }
 }

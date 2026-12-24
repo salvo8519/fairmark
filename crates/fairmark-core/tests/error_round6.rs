@@ -370,6 +370,8 @@ fn an_analysis_variable_is_not_checked_against_a_refused_value() {
         (&refused, vec![entry("/base_input/wacc", "type")]),
         (
             &misspelt,
+            // The rate the misspelt key stands for: the minimum input of dcf.fcff (SPEC-0001
+            // Decision 30, FM-E027), at the field and the key, with the rename as its fix.
             vec![
                 entry("/base_input/wac", "unknown_field"),
                 entry("/base_input/wacc", "missing"),

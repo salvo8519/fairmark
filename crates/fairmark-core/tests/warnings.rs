@@ -150,8 +150,8 @@ fn fm_w007_a_terminal_value_weight_not_meaningful() {
         "dcf.fcff/terminal-given-negative-decommissioning.yaml",
         "FM-W007",
         Some("/value/terminal_value_weight"),
-        "the terminal value is negative, so the terminal value weight is not meaningful as a \
-         share of the value",
+        // SPEC-0001 Decision 29: the message states the terminal value and the weight.
+        "the terminal value is negative (-300), so the terminal value weight",
     );
 }
 
@@ -322,7 +322,7 @@ fn fm_w020_gives_way_to_a_convention_when_the_cost_of_equity_is_given_per_period
     };
     assert!(!codes(&out).contains(&"FM-W020".to_owned()), "{out}");
     assert_eq!(codes(&warned).iter().filter(|c| *c == "FM-W020").count(), 2);
-    let source = "free cash flow build-up (dcf.free_cash_flows v3): ";
+    let source = "free cash flow build-up (dcf.free_cash_flows v4): ";
     let consistent: Vec<&str> = conventions(&out)
         .into_iter()
         .filter(|c| c.contains("taken as consistent"))

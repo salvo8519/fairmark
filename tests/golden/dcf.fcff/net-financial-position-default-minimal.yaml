@@ -1,5 +1,5 @@
 method: dcf.fcff
-description: "No net financial position given: zero is subtracted as a documented default, listed last in meta.defaults_applied; the equity value equals the enterprise value of flows-only-single-wacc (Decision 25, R23)"
+description: "No net financial position given: zero is subtracted as a documented default, listed in meta.defaults_applied before the empty lists of the equity bridge; the equity value equals the enterprise value of flows-only-single-wacc (Decision 25, R23)"
 source: >
   Hand computation from SPEC-0001 Decision 25 (approved 2026-11-09, issue #261): equity value =
   enterprise value - 0 (default) - 0 (no debt-like items) - 0 (no non-controlling interests).

@@ -562,15 +562,16 @@ pub const CATALOGUE: &[CodeEntry] = &[
     },
     CodeEntry {
         meaning: "Below the minimum input of a method (ADR 0014 G10.1; `ratios.*`, SPEC-0007 \
-            R12): no output has every input it needs (for `ratios.covenants`, no covenant can be \
-            tested or decided by its rule), so the result would be made only of nulls; the \
-            message names the method and lists the alternative sets of inputs, any one of which \
-            is enough, for example ``give at least one of these sets of inputs: \
-            [`/closing/cash`] or [`/closing/current_assets`]``",
+            R12; `dcf.fcff` and `dcf.fcfe` without a discount rate, SPEC-0001 Decision 30): no \
+            output has every input it needs (for `ratios.covenants`, no covenant can be tested \
+            or decided by its rule), so the result would be made only of nulls; the message \
+            names the method and lists the alternative sets of inputs, any one of which is \
+            enough, for example ``give at least one of these sets of inputs: [`/closing/cash`] \
+            or [`/closing/current_assets`]``",
         reasons: &[Reason::Missing],
         fix: "Give every input of one of the sets listed; the method choices alone compute \
             nothing",
-        methods: methods!(analyses, "ratios.capital_structure", "ratios.covenants", "ratios.debt_service", "ratios.liquidity", "ratios.profitability", "ratios.working_capital"),
+        methods: methods!(analyses, "dcf.fcfe", "dcf.fcff", "ratios.capital_structure", "ratios.covenants", "ratios.debt_service", "ratios.liquidity", "ratios.profitability", "ratios.working_capital"),
         unobserved: &[("analysis.*", INHERITED)],
         ..error("FM-E027")
     },
@@ -641,7 +642,9 @@ pub const CATALOGUE: &[CodeEntry] = &[
     },
     CodeEntry {
         fix: "Nothing to correct: read the terminal value weight as not meaningful; the terminal \
-            value and the value are reported as computed",
+            value and the value are reported as computed. With a terminal value of zero or more, a \
+            weight outside 0 to 1 comes from a negative present value of the explicit flows: \
+            check their signs",
         methods: methods!(analyses, "dcf.fcfe", "dcf.fcff"),
         unobserved: &[("analysis.*", INHERITED)],
         ..warning(WarningCode::TerminalValueWeightNotMeaningful)
@@ -784,6 +787,15 @@ pub const CATALOGUE: &[CodeEntry] = &[
         unobserved: &[("analysis.*", INHERITED)],
         added_in: MILESTONE_ONE,
         ..warning(WarningCode::LimitedInterestTaxShield)
+    },
+    CodeEntry {
+        fix: "Correct `to_growth` or `from_growth` of the stage so that the growth declines \
+            (`to_growth` at or below `from_growth`), or use `constant_growth`; a growth meant to \
+            rise is computed as given",
+        methods: methods!(analyses, "dcf.fcfe", "dcf.fcff"),
+        unobserved: &[("analysis.*", INHERITED)],
+        added_in: MILESTONE_ONE,
+        ..warning(WarningCode::GrowthRisesInLinearDecline)
     },
 ];
 
@@ -1160,6 +1172,12 @@ mod tests {
         assert_eq!(entry("FM-W018").unwrap().added_in, "0.1.0-alpha.2");
     }
 
+    /// SPEC-0001 R38 (final audit of #539): `FM-W021` ships with milestone M2, in 0.1.0.
+    #[test]
+    fn the_code_of_decision_28_is_added_in_0_1_0() {
+        assert_eq!(entry("FM-W021").unwrap().added_in, "0.1.0");
+    }
+
     /// SPEC-0016 (code review of #496, S5): `FM-W019` ships with milestone M1, in 0.1.0; 47
     /// codes in all, in version 2 of the catalogue schema (version 1 is released).
     #[test]
@@ -1187,8 +1205,9 @@ mod tests {
                 "dcf.free_cash_flows"
             ])
         );
-        // 48 codes with FM-W020; 49 with FM-E029 (ADR 0022), in the same unreleased version.
-        assert_eq!(CATALOGUE.len(), 49);
+        // 48 codes with FM-W020; 49 with FM-E029 (ADR 0022) and 50 with FM-W021 (SPEC-0001
+        // Decision 28), in the same unreleased version.
+        assert_eq!(CATALOGUE.len(), 50);
         assert_eq!(CODES_SCHEMA_VERSION, 2);
         let schema = codes_schema();
         assert!(schema["$defs"]["WarningCode"]["enum"]

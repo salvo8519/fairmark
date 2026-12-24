@@ -27,15 +27,15 @@
       "file": "statements.reorganise/v4.json",
       "introduced_in": "unreleased",
       "output_file": "statements.reorganise/v4.output.json",
-      "output_sha256": "8483638a3da9c28165e27cc09a48232275ba52d7e50123439f3c84ba1b8ed2e1",
-      "sha256": "e10682330870b4996d70dde7958025569a858566c7a7d73a6ffb966aa14a5cb9"
+      "output_sha256": "dfbe44b93d48f753276d3c3ce13e69dc6ac2065b3972c91ee4ef47e98a379fc8",
+      "sha256": "fe4f36570d80d987569e4d9ba4bc4a553cab61e68f304027a70f03d51a926bd7"
     },
     "5": {
       "file": "statements.reorganise/v5.json",
       "introduced_in": "unreleased",
       "output_file": "statements.reorganise/v5.output.json",
-      "output_sha256": "fc0b039db4185fae7766f1f5099c46cbdb269ea78dce801e38b05517d077116d",
-      "sha256": "c04d53af6aeeb4e28e8beb2fc9b4b74a022ce35c10e52899bcb290758ebbf892"
+      "output_sha256": "9d0d4b6eb1870a3c6a1a704a12659e86e7e7eef88309b2a9a8ea1087052f122e",
+      "sha256": "fa098fa4f2175f2ace29d14b6904199912d980f2612d6ebfe2fea3e1d135c9f3"
     }
   }
 }

@@ -24,3 +24,14 @@ impl Timing {
         }
     }
 }
+
+/// The canonical form of an optional list whose documented default is `[]` (ADR 0014 G3): the
+/// list as given, `[]` when not given. An absent list and `[]` are written alike, so
+/// `meta.input_hash` reads them alike, while the field keeps telling the method whether the
+/// list was given, to report the default.
+pub(crate) fn list_or_empty<T: Serialize, S: serde::Serializer>(
+    items: &Option<Vec<T>>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    serializer.collect_seq(items.iter().flatten())
+}

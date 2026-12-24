@@ -159,7 +159,9 @@ def test_fcfe_equals_the_net_income_route() -> None:
                 total_taxes = row["operating_taxes"] - row["interest_tax_shield"]
                 assert total_taxes >= 0, (p, row)
                 if lines.ebit < 0:
-                    assert row["interest_tax_rate"] == 0
+                    # SPEC-0001 Decision 27: the rate repeats the rate given; no shield applies.
+                    assert row["interest_tax_rate"] == rate
+                    assert row["interest_tax_shield"] == 0
                 elif lines.ebit < lines.interest_expense:  # type: ignore[operator]
                     assert total_taxes == 0, (p, row)
                     limited += 1

@@ -26,6 +26,10 @@ def test_minimal_call_works_and_reports_its_defaults() -> None:
         "/timing",
         "/terminal",
         "/net_financial_position",
+        # SPEC-0001 R47: the bridge lists not given, `[]` each.
+        "/non_operating_assets",
+        "/debt_like_items",
+        "/non_controlling_interests",
     ]
     assert any(c.startswith("warning FM-W005: no terminal value") for c in r.conventions)
     # Decision 25 (#261): no net financial position, a reported default of zero and a warning.
@@ -49,8 +53,14 @@ def test_explicit_choices_prevail_and_hash_like_the_minimal_call() -> None:
         terminal=fm.dcf.no_terminal(),
         wacc="0.09",
     )
-    # Only the net financial position, not given in either call, keeps its default.
-    assert [d["pointer"] for d in explicit.meta["defaults_applied"]] == ["/net_financial_position"]
+    # Only the net financial position and the bridge lists, not given in either call, keep their
+    # defaults (Decision 25, R47).
+    assert [d["pointer"] for d in explicit.meta["defaults_applied"]] == [
+        "/net_financial_position",
+        "/non_operating_assets",
+        "/debt_like_items",
+        "/non_controlling_interests",
+    ]
     assert explicit.meta["input_hash"] == minimal.meta["input_hash"]
     assert explicit.value == minimal.value
 
@@ -61,7 +71,12 @@ def test_net_financial_position_given_as_zero_is_a_true_zero() -> None:
     assert "/net_financial_position" not in [
         d["pointer"] for d in r.meta.get("defaults_applied", [])
     ]
-    assert not any("net financial position given" in c for c in r.conventions)
+    # No default of zero and no FM-W012; only the default `[]` of its other items (R54).
+    assert not any("net financial position not given" in c for c in r.conventions)
+    assert "FM-W012" not in [w["code"] for w in r.warnings]
+    assert "/net_financial_position/other_items" in [
+        d["pointer"] for d in r.meta.get("defaults_applied", [])
+    ]
     assert r.equity_value == r.enterprise_value
 
 

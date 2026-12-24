@@ -1013,7 +1013,7 @@
         },
         "other_items": {
           "default": [],
-          "description": "Other items included by the analyst, each added with its sign. Default: none.",
+          "description": "Other items included by the analyst, each added with its sign; `[]` means none. Absent\nor null: none, the documented default `[]` (SPEC-0007 R13), listed in\n`meta.defaults_applied` by the method that reads the position, with no warning.",
           "items": {
             "$ref": "#/$defs/NfpItem"
           },

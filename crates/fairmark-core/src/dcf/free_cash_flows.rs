@@ -14,9 +14,9 @@ use rust_decimal::Decimal;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::diagnostics::WarningCode;
-use crate::error::{FairmarkError, Found, Reason, Result};
-use crate::explain::Explain;
+use crate::diagnostics::{NotComputed, WarningCode};
+use crate::error::{locate_overflow, FairmarkError, Found, Reason, Result};
+use crate::explain::{DefaultApplied, Explain};
 use crate::input_checks::{check_fraction_below_one, check_not_empty};
 use crate::method::Method;
 use crate::num::{add, mul, sub, text};
@@ -42,7 +42,7 @@ pub struct FreeCashFlowLines {
     pub ebit: Decimal,
     /// Taxes on EBIT of the period, in currency units, positive for a tax paid (amounts form).
     /// Give it for every period and omit `notional_tax_rate`, or omit it everywhere and give
-    /// `notional_tax_rate`. Default: none.
+    /// `notional_tax_rate`. Optional, no default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub operating_taxes: Option<Decimal>,
@@ -57,20 +57,57 @@ pub struct FreeCashFlowLines {
     /// increase, which absorbs cash and is subtracted; negative for a decrease.
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub change_in_net_working_capital: Decimal,
-    /// Other labelled adjustments, each positive for an inflow and negative for an outflow.
-    /// Default: none.
-    #[serde(default)]
-    pub other_adjustments: Vec<Adjustment>,
+    /// Other labelled adjustments, each positive for an inflow and negative for an outflow;
+    /// `[]` means none. Default: `[]`, no adjustment (the sum of the adjustments is 0), listed
+    /// in `meta.defaults_applied` when the list is not given.
+    #[serde(default, serialize_with = "crate::types::list_or_empty")]
+    #[schemars(with = "Vec<Adjustment>", extend("default" = []))]
+    pub other_adjustments: Option<Vec<Adjustment>>,
     /// Interest expense of the period, in currency units, zero or more. Give it with
-    /// `net_borrowing`, for every period or for none, to obtain the FCFE. Default: none.
+    /// `net_borrowing`, for every period or for none, to obtain the FCFE. Optional, no default:
+    /// without it no FCFE is computed. `dcf.fcff` refuses it: the enterprise DCF discounts the
+    /// FCFF, before financing, so the financing lines belong to `dcf.fcfe`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub interest_expense: Option<Decimal>,
     /// Net borrowing of the period, in currency units: positive for new borrowing, negative for
-    /// net repayment. Give it with `interest_expense`. Default: none.
+    /// net repayment. Give it with `interest_expense`. Optional, no default. `dcf.fcff` refuses
+    /// it: the enterprise DCF discounts the FCFF, before financing, so the financing lines
+    /// belong to `dcf.fcfe`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub net_borrowing: Option<Decimal>,
+}
+
+impl FreeCashFlowLines {
+    /// The labelled adjustments of the period; none when the list is not given (R53).
+    pub fn adjustments(&self) -> &[Adjustment] {
+        self.other_adjustments.as_deref().unwrap_or_default()
+    }
+}
+
+/// The reason of the default `[]` of `other_adjustments` not given (R53).
+const NO_ADJUSTMENT: &str = "no adjustment, the sum of the adjustments is 0";
+
+/// SPEC-0001 R53 (ADR 0014 G3): the `other_adjustments` of each line not given take their
+/// documented default `[]`, filled in and listed in line order at `{at(i)}/other_adjustments`;
+/// a list given, even `[]`, is left as it is.
+pub(crate) fn adjustment_defaults(
+    lines: &mut [FreeCashFlowLines],
+    at: impl Fn(usize) -> String,
+) -> Vec<DefaultApplied> {
+    let mut out = Vec::new();
+    for (i, l) in lines.iter_mut().enumerate() {
+        if l.other_adjustments.is_none() {
+            l.other_adjustments = Some(Vec::new());
+            out.push(DefaultApplied::new(
+                format!("{}/other_adjustments", at(i)),
+                serde_json::json!([]),
+                NO_ADJUSTMENT,
+            ));
+        }
+    }
+    out
 }
 
 /// Tax on a negative EBIT when the taxes are computed from a rate (SPEC-0001 R4).
@@ -109,7 +146,7 @@ pub struct FreeCashFlowsInput {
     /// Line items of periods 1..n, in order; at least one period.
     pub periods: Vec<FreeCashFlowLines>,
     /// Tax rate applied to EBIT, decimal fraction from 0 to below 1 (0.24 = 24%) (rate form).
-    /// Give this or `operating_taxes` in every period, not both. Default: none.
+    /// Give this or `operating_taxes` in every period, not both. Optional, no default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notional_tax_rate: Option<Decimal>,
     /// Treatment of a negative EBIT in the rate form: `credit` (taxes = rate × EBIT) or `zero`
@@ -151,10 +188,11 @@ pub struct FreeCashFlowPeriod {
     pub free_cash_flow_to_firm: Decimal,
     /// Interest expense as given; `null` without financing lines.
     pub interest_expense: Option<Decimal>,
-    /// Rate t of the interest tax shield applied in this period: 0 where the `zero` treatment
-    /// of a negative EBIT applies (SPEC-0001 amendment 14); `null` without financing lines.
-    /// The shield applied is `interest_tax_shield`: under `zero` it can be below
-    /// t × interest expense, when EBIT is below the interest (SPEC-0001 Decision 22).
+    /// Rate t of the interest tax shield, decimal fraction, as given: the tax rate on EBIT, or
+    /// `interest_tax_rate` with the amounts form; the same in every period (SPEC-0001
+    /// Decision 27). `null` without financing lines. The shield applied is
+    /// `interest_tax_shield`: under the `zero` treatment it is below t × interest expense when
+    /// EBIT is below the interest, and zero when EBIT is negative (SPEC-0001 Decision 22).
     pub interest_tax_rate: Option<Decimal>,
     /// Interest tax shield of the period: t × interest expense; under the `zero` treatment
     /// t × min(interest expense, max(EBIT, 0)), the deduction limited to the taxable income
@@ -181,9 +219,10 @@ pub struct FreeCashFlowsOutput {
     pub tax_form: TaxForm,
     /// Negative EBIT treatment of the rate form; `null` in the amounts form.
     pub negative_ebit: Option<NegativeEbit>,
-    /// Rate t of the interest tax shield of the tax form: the tax rate on EBIT, or the given
-    /// `interest_tax_rate`; `null` without financing lines. The rate applied in each period is
-    /// `periods[].interest_tax_rate`, 0 where the `zero` treatment applies.
+    /// Rate t of the interest tax shield of the tax form, decimal fraction: the tax rate on
+    /// EBIT, or the given `interest_tax_rate`; `null` without financing lines. Every
+    /// `periods[].interest_tax_rate` repeats it; the shield applied in each period is
+    /// `periods[].interest_tax_shield`.
     pub interest_tax_rate: Option<Decimal>,
 }
 
@@ -257,14 +296,25 @@ const FULL_SHIELD_CONSISTENCY: &str = "a discount rate that assumes the full shi
     discount rates per period (`cost_of_equity_per_period` in `dcf.fcfe`) reflecting the shield \
     applied";
 
-/// R5: D&A, capex and interest are amounts of zero or more.
+/// R5: D&A, capex and interest are amounts of zero or more. The hint follows the field: a
+/// disposal is an adjustment, while interest income on cash belongs with the cash among the
+/// non-operating assets of the DCF (SPEC-0001 R45).
 fn check_not_negative(value: Decimal, at: &Location, index: usize, field: &str) -> Result<()> {
     if value < Decimal::ZERO {
+        let hint = if field == "interest_expense" {
+            "interest expense is given from zero up; interest income on cash is not a negative \
+             interest expense: value the interest-bearing cash among the non-operating assets of \
+             the DCF"
+                .to_owned()
+        } else {
+            format!(
+                "enter disposals and other inflows in `{}` with a positive sign",
+                at.pointer(index, "other_adjustments")
+            )
+        };
         return Err(FairmarkError::invalid(format!(
-            "{} must be zero or more (got {value}); enter disposals and other inflows in `{}` \
-             with a positive sign",
+            "{} must be zero or more (got {value}); {hint}",
             at.field(index, field)?,
-            at.pointer(index, "other_adjustments"),
             value = text(value)
         ))
         .at(at.pointer(index, field), Reason::Sign)
@@ -392,7 +442,7 @@ fn validate(
         if let Some(interest) = lines.interest_expense {
             found.check(check_not_negative(interest, at, i, "interest_expense"));
         }
-        for (k, a) in lines.other_adjustments.iter().enumerate() {
+        for (k, a) in lines.adjustments().iter().enumerate() {
             if a.label.trim().is_empty() {
                 found.push(
                     FairmarkError::invalid(format!(
@@ -473,7 +523,7 @@ fn validate(
             (true, _, Some(_)) => {
                 shield_found.push(FairmarkError::invalid(
                 "`/interest_tax_rate` is not accepted with `/notional_tax_rate`: the interest tax \
-                 shield uses the tax rate on EBIT (SPEC-0001 R3); remove `interest_tax_rate`",
+                 shield uses the tax rate on EBIT; remove `interest_tax_rate`",
             )
             .at("/interest_tax_rate", Reason::Conflict)
             .between(["/interest_tax_rate", "/notional_tax_rate"])
@@ -533,16 +583,51 @@ pub fn free_cash_flows(input: &FreeCashFlowsInput) -> Result<(FreeCashFlowsOutpu
         pointer_prefix: "/periods",
         first_period: 1,
     };
-    let out = build_up(&input.periods, &choice, at, None, &mut ex)?;
+    // A value beyond the decimal range names the line items, as the shared engine names the
+    // lines of a stage (SPEC-0001 R44, SPEC-0015 decision D27).
+    let out = build_up(&input.periods, &choice, at, None, &mut ex)
+        .map_err(locate_overflow(at.pointer_prefix, &[]))?;
     // Reported by the standalone method only: inside a DCF the flows are discounted, and the
     // basis decides which flow is used.
     if out.free_cash_flows_to_equity.is_some() {
         ex.formula = format!("{FORMULA_FCFF};  {FORMULA_FCFE}");
     } else {
         ex.convention("FCFE: not computed (no interest expense and net borrowing given)");
+        ex.not_computed(fcfe_not_computed(&at, input.periods.len()));
     }
     ex.convention("amounts in currency units per period, not discounted");
     Ok((out, ex))
+}
+
+/// R46: the entries of the FCFE outputs without the financing lines, each naming the interest
+/// expense and the net borrowing of every period, the inputs that make them computable.
+fn fcfe_not_computed(at: &Location, periods: usize) -> Vec<NotComputed> {
+    let set: Vec<String> = (0..periods)
+        .flat_map(|k| {
+            [
+                at.pointer(k, "interest_expense"),
+                at.pointer(k, "net_borrowing"),
+            ]
+        })
+        .collect();
+    let outputs = [
+        "/value/free_cash_flows_to_equity",
+        "/value/interest_tax_rate",
+    ]
+    .map(str::to_owned)
+    .into_iter()
+    .chain((0..periods).flat_map(|k| {
+        [
+            "interest_tax_rate",
+            "interest_tax_shield",
+            "interest_after_taxes",
+            "free_cash_flow_to_equity",
+        ]
+        .map(|f| format!("/value/periods/{k}/{f}"))
+    }));
+    outputs
+        .map(|p| NotComputed::missing_input(p, vec![set.clone()]))
+        .collect()
 }
 
 /// The checks of the build-up alone, without computing a flow (the validate-only path,
@@ -678,7 +763,7 @@ pub fn build_up(
             after,
         );
         let mut adjustments = Decimal::ZERO;
-        for a in &l.other_adjustments {
+        for a in l.adjustments() {
             ex.step(
                 format!("Adjustment, period {n}: {}", a.label),
                 format!("{} (given)", term(a.value)),
@@ -686,8 +771,8 @@ pub fn build_up(
             );
             adjustments = add(adjustments, a.value)?;
         }
-        if l.other_adjustments.len() > 1 {
-            let terms: Vec<String> = l.other_adjustments.iter().map(|a| term(a.value)).collect();
+        if l.adjustments().len() > 1 {
+            let terms: Vec<String> = l.adjustments().iter().map(|a| term(a.value)).collect();
             ex.step(
                 format!("Adjustments, period {n}"),
                 terms.join(" + "),
@@ -744,7 +829,9 @@ pub fn build_up(
                             },
                         ));
                     }
-                    let (t, tax_shield) = if zero && ebit < Decimal::ZERO {
+                    // Decision 27: the rate of every period is the rate given; the shield applied
+                    // is what the treatment allows.
+                    let tax_shield = if zero && ebit < Decimal::ZERO {
                         // Amendment 14: no shield where the `zero` treatment applies.
                         ex.step(
                             format!("Interest tax shield, period {n}"),
@@ -754,7 +841,7 @@ pub fn build_up(
                             ),
                             Decimal::ZERO,
                         );
-                        (Decimal::ZERO, Decimal::ZERO)
+                        Decimal::ZERO
                     } else if zero {
                         // Decision 22: the deduction is limited to the taxable income available.
                         let deductible = interest.min(ebit);
@@ -770,7 +857,7 @@ pub fn build_up(
                             ),
                             tax_shield,
                         );
-                        (shield_rate, tax_shield)
+                        tax_shield
                     } else {
                         let tax_shield = mul(shield_rate, interest)?;
                         ex.step(
@@ -782,7 +869,7 @@ pub fn build_up(
                             ),
                             tax_shield,
                         );
-                        (shield_rate, tax_shield)
+                        tax_shield
                     };
                     let after_tax = sub(interest, tax_shield)?;
                     ex.step(
@@ -796,7 +883,12 @@ pub fn build_up(
                         format!("{} − {} + {}", term(fcff), term(after_tax), term(borrowing)),
                         fcfe,
                     );
-                    (Some(t), Some(tax_shield), Some(after_tax), Some(fcfe))
+                    (
+                        Some(shield_rate),
+                        Some(tax_shield),
+                        Some(after_tax),
+                        Some(fcfe),
+                    )
                 }
                 _ => (None, None, None, None),
             };
@@ -808,7 +900,7 @@ pub fn build_up(
             depreciation_and_amortisation: da,
             capital_expenditure: capex,
             change_in_net_working_capital: dnwc,
-            other_adjustments: l.other_adjustments.clone(),
+            other_adjustments: l.adjustments().to_vec(),
             other_adjustments_total: adjustments,
             free_cash_flow_to_firm: fcff,
             // `validate` has checked that every period or none carries the financing lines.
@@ -879,12 +971,13 @@ impl Method for FreeCashFlows {
         adjustments; FCFE when interest expense and net borrowing are given. Not discounted.";
     // Version 2: the interest tax shield of the `zero` treatment is limited to the taxable income
     // available (SPEC-0001 Decision 22). Version 3: the contract window of SPEC-0014, no value
-    // changed.
-    const VERSION: &'static str = "3";
+    // changed. Version 4: the rate of the interest tax shield of every period is the rate given
+    // (Decision 27), and the null outputs carry their entries (R46).
+    const VERSION: &'static str = "4";
     type Input = FreeCashFlowsInput;
     type Output = FreeCashFlowsOutput;
 
-    fn validate(input: &Self::Input, _defaults: &[crate::explain::DefaultApplied]) -> Result<()> {
+    fn validate(input: &Self::Input, _defaults: &[DefaultApplied]) -> Result<()> {
         let choice = TaxChoice {
             notional_tax_rate: input.notional_tax_rate,
             negative_ebit: input.negative_ebit,
@@ -899,6 +992,10 @@ impl Method for FreeCashFlows {
 
     fn compute(input: &Self::Input) -> Result<(Self::Output, Explain)> {
         free_cash_flows(input)
+    }
+
+    fn apply_defaults(input: &mut Self::Input) -> Vec<DefaultApplied> {
+        adjustment_defaults(&mut input.periods, |i| format!("/periods/{i}"))
     }
 }
 
@@ -918,7 +1015,7 @@ mod tests {
             depreciation_and_amortisation: d("10"),
             capital_expenditure: d("12"),
             change_in_net_working_capital: d("3"),
-            other_adjustments: Vec::new(),
+            other_adjustments: None,
             interest_expense: None,
             net_borrowing: None,
         }
@@ -936,7 +1033,7 @@ mod tests {
     #[test]
     fn fcff_formula_with_every_component() {
         let mut l = lines("100");
-        l.other_adjustments = vec![
+        l.other_adjustments = Some(vec![
             Adjustment {
                 label: "Disposal".into(),
                 value: d("7"),
@@ -945,7 +1042,7 @@ mod tests {
                 label: "Provision".into(),
                 value: d("-2"),
             },
-        ];
+        ]);
         let (out, ex) = free_cash_flows(&rate_form(vec![l], NegativeEbit::Credit)).unwrap();
         // 100 − 24 + 10 − 12 − 3 + 5
         assert_eq!(out.free_cash_flows_to_firm, [d("76")]);
@@ -1043,7 +1140,14 @@ mod tests {
             let msg = err.to_string();
             assert!(msg.contains(pointer), "{msg}");
             assert!(msg.contains("period 2"), "{msg}");
-            assert!(msg.contains("other_adjustments"), "{msg}");
+            // R45: a disposal is an adjustment; interest income on cash is not, it goes with the
+            // cash among the non-operating assets of the DCF.
+            if field == "interest_expense" {
+                assert!(!msg.contains("other_adjustments"), "{msg}");
+                assert!(msg.contains("non-operating assets"), "{msg}");
+            } else {
+                assert!(msg.contains("other_adjustments"), "{msg}");
+            }
         }
     }
 
@@ -1088,10 +1192,10 @@ mod tests {
         i.periods.push(lines("1"));
         cases.push(i);
         let mut i = base();
-        i.periods[0].other_adjustments = vec![Adjustment {
+        i.periods[0].other_adjustments = Some(vec![Adjustment {
             label: String::new(),
             value: d("1"),
-        }];
+        }]);
         cases.push(i);
         let amounts = || {
             let mut l = lines("100");
@@ -1160,7 +1264,9 @@ mod tests {
         l.net_borrowing = Some(d("20"));
         let (zero, ex) = free_cash_flows(&rate_form(vec![l.clone()], NegativeEbit::Zero)).unwrap();
         let p = &zero.periods[0];
-        assert_eq!(p.interest_tax_rate, Some(Decimal::ZERO));
+        // Decision 27: the rate of the period repeats the rate given; the shield applied is zero.
+        assert_eq!(p.interest_tax_rate, Some(d("0.24")));
+        assert_eq!(p.interest_tax_shield, Some(Decimal::ZERO));
         assert_eq!(p.interest_after_taxes, Some(d("50")));
         // Net income −170 + 10 − 12 − 3 + 20.
         assert_eq!(p.free_cash_flow_to_equity, Some(d("-155")));
