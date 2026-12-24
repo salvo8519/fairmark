@@ -88,8 +88,8 @@ def test_methods_report_their_status() -> None:
     assert set(status.values()) == {"available", "preview"}
     assert status["tvm.profitability_index"] == "preview"
     # Promoted by the maintainer on 2026-12-24 (issue #548).
-    for id in ("dcf.fcff", "dcf.fcfe", "dcf.free_cash_flows"):
-        assert status[id] == "available", id
+    for method_id in ("dcf.fcff", "dcf.fcfe", "dcf.free_cash_flows"):
+        assert status[method_id] == "available", method_id
     assert status["tvm.npv"] == "available"
     assert status["tv.gordon"] == "available"
 

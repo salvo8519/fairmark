@@ -6,6 +6,9 @@ use std::path::Path;
 
 use serde_json::Value;
 
+#[allow(dead_code)]
+mod common;
+
 /// The input and method of the golden case `case` (`<folder>/<file>.yaml`).
 fn golden(case: &str) -> (String, Value) {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -273,22 +276,24 @@ fn fm_w015_a_write_down_below_ebitda_by_default() {
     );
 }
 
-/// dcf.fcff is available since issue #548, so the analysis is run on a method still preview:
-/// a one-way table of the profitability index of `tvm.profitability_index/ten-percent.yaml`.
+/// dcf.fcff became available with issue #548, so the analysis is run on the preview example
+/// (`common::preview_example`): a one-way table of its profitability index.
 #[test]
 fn fm_w016_the_evaluated_method_is_preview() {
-    let (method, base) = golden("tvm.profitability_index/ten-percent.yaml");
+    let (method, base) = common::preview_example();
     let input = serde_json::json!({"method": method, "base_input": base,
         "output_pointer": "/profitability_index",
         "rows": {"variable_pointer": "/rate", "values": ["0.08", "0.10"]}});
     assert_warning_on(
-        "analysis.sensitivity of tvm.profitability_index",
+        &format!("analysis.sensitivity of {method}"),
         "analysis.sensitivity",
         &input,
         "FM-W016",
         Some("/method"),
-        "Evaluated method tvm.profitability_index is preview: its results have not been \
-         independently verified",
+        &format!(
+            "Evaluated method {method} is preview: its results have not been independently \
+             verified"
+        ),
     );
     let (method, input) = golden("analysis.goal_seek/dcf-implied-discount-rate.yaml");
     let out = run(&method, &input);

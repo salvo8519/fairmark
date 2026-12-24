@@ -18,6 +18,19 @@ pub fn repository(relative: &str) -> PathBuf {
         .join(relative)
 }
 
+/// The golden case that the tests use as their example of a method still preview (ADR 0012):
+/// `tests/golden/tvm.profitability_index/ten-percent.yaml`. Returns its method id and input.
+/// One example in one place, so a later promotion changes one line (issue #548).
+pub fn preview_example() -> (String, Value) {
+    let path = repository("tests/golden/tvm.profitability_index/ten-percent.yaml");
+    let case: Value = serde_norway::from_str(&std::fs::read_to_string(&path).unwrap())
+        .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    (
+        case["method"].as_str().unwrap().to_owned(),
+        case["input"].clone(),
+    )
+}
+
 /// Every golden case file, `tests/golden/**.yaml`, in path order.
 pub fn golden_files() -> Vec<PathBuf> {
     fn walk(dir: &Path, out: &mut Vec<PathBuf>) {

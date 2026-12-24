@@ -16,7 +16,7 @@ period, also where the `zero` treatment leaves no shield (the shield applied is
 [migration guide](../reference/migration.md#dcf-methods-ready-for-promotion)). Version 3 changes the contract, not the numbers: `null` is read as not given,
 decimal strings follow the number grammar published in the input schema, the input schema
 publishes the defaults and it marks the amount fields with `x-fairmark-unit`. See the
-[migration from 0.1.0-alpha.1](../reference/migration.md). Status: available.
+[migration from 0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 

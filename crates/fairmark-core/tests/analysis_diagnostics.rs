@@ -4,6 +4,9 @@
 
 use serde_json::{json, Value};
 
+#[allow(dead_code)]
+mod common;
+
 fn run(method: &str, input: &Value) -> Value {
     fairmark_core::run(method, &input.to_string()).unwrap()
 }
@@ -39,7 +42,7 @@ fn a_table_reports_the_warnings_of_its_base_evaluation_once() {
         .collect();
     assert_eq!(fm_w012.len(), 1, "{fm_w012:?}");
     assert_eq!(fm_w012[0]["pointer"], "/base_input/net_financial_position");
-    // dcf.fcff is available (issue #548): the analysis adds no preview warning (FM-W016).
+    // dcf.fcff became available with issue #548: the analysis adds no preview warning (FM-W016).
     assert!(!warnings(&out).iter().any(|w| w["code"] == "FM-W016"));
     let echoes = out["explain"]["conventions"]
         .as_array()
@@ -135,6 +138,7 @@ fn table_warnings(
         .collect()
 }
 
+/// `expected` as owned pairs of code and pointer, to compare with [`table_warnings`].
 fn pairs(expected: &[(&str, &str)]) -> Vec<(String, String)> {
     expected
         .iter()
@@ -158,16 +162,11 @@ fn warnings_are_ordered_method_first_then_reading() {
             ("FM-W017", "/rows/values/0"),
         ])
     );
-    // tvm.profitability_index, preview: the analysis's FM-W016 comes before everything else.
-    let base = json!({"rate": "0.10",
-        "cash_flows": ["-1000.00000000000000000000000000001", "800", "-200", "700"]});
+    // The preview example: the analysis's FM-W016 comes before everything else.
+    let (method, mut base) = common::preview_example();
+    base["cash_flows"][0] = json!("-1000.00000000000000000000000000001");
     assert_eq!(
-        table_warnings(
-            "tvm.profitability_index",
-            base,
-            "/rate",
-            "/profitability_index"
-        ),
+        table_warnings(&method, base, "/rate", "/profitability_index"),
         pairs(&[
             ("FM-W016", "/method"),
             ("FM-W001", "/base_input/cash_flows/0"),

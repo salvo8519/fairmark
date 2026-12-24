@@ -952,8 +952,10 @@ mod tests {
         assert_eq!(json["status"], "available");
     }
 
-    /// A `tvm.profitability_index` input: a method still preview, for the status tests.
-    const PI_PREVIEW: &str = r#"{"rate": "0.10", "cash_flows": ["-1000", "800", "-200", "700"]}"#;
+    /// The preview example of the integration tests (`tests/common/mod.rs`, `preview_example`):
+    /// the input of `tests/golden/tvm.profitability_index/ten-percent.yaml`.
+    const PI_PREVIEW: &str =
+        r#"{"rate": "0.10", "cash_flows": ["-1000", "300", "400", "500", "200"]}"#;
 
     /// A two-period dcf.fcff version 3 input, valued with a Gordon terminal value.
     const DCF_V3: &str = r#"{"stages": [{"periods": 2, "projection": "given", "flows": [100, 110]}], "cash_flow_terms": "nominal", "discount_rate_terms": "nominal", "wacc": "0.09", "timing": "end_of_period", "terminal": {"tv.gordon": {"growth": "0.02", "first_flow": "last_flow_grown"}}, "net_financial_position": {"gross_debt": 0, "cash": 0}}"#;

@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: 8088f35c0d62
+source_hash: 0332b22f4b0e
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -268,8 +268,8 @@ versioni: verificarlo con la release che lo ha prodotto.
 emendamento del 2026-12-23, issue #539) correggono ogni rilievo della review e dell'audit di
 promozione, perché i tre metodi possano uscire dall'anteprima con contratti stabili. Cambia un
 solo valore di output; le altre modifiche sono modifiche del contratto, elencate con ciò che un
-client cambia. I tre metodi sono disponibili dalla issue #548 (decisione del maintainer del
-2026-12-24).
+client cambia. I tre metodi sono diventati disponibili con la issue #548 (decisione del
+maintainer del 2026-12-24).
 
 - **Aliquota dello scudo fiscale per periodo (numerica).** In `dcf.free_cash_flows`,
   `periods[].interest_tax_rate` ripete ora l'aliquota t fornita in ogni periodo (l'aliquota
