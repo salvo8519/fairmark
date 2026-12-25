@@ -103,7 +103,7 @@ Test first: T17 is written before T18 to T23 and fails until they are done; each
 ticked when its own done condition holds and `just lint` and `just check-generated` pass; the full
 gate is T13, ticked last with T14 to T16.
 
-- [ ] T17 Tests first, `crates/fairmark-core/tests/capital_budgeting_promotion.rs`: AC25 to
+- [x] T17 Tests first, `crates/fairmark-core/tests/capital_budgeting_promotion.rs`: AC25 to
       AC36 (netting by instant, the growth before the rounding, the cumulative values rounded
       once, every error of XMIRR in one report, the located `FM-E008`, the messages of the index
       and the annuity, the bound of R29, the descriptions and fields of R30 and R34, the sums
@@ -111,31 +111,31 @@ gate is T13, ticked last with T14 to T16.
       of `tvm.mirr` version 4 (the amendment of 2026-12-25 of SPEC-0015); expected values from
       `scripts/reference_capital_budgeting.py` and closed forms. Done: the file compiles and its
       tests fail on the engine of `8acb85f`.
-- [ ] T18 Shared netting by instant in `tvm.rs`, used by `tvm.xirr` (no output change) and
+- [x] T18 Shared netting by instant in `tvm.rs`, used by `tvm.xirr` (no output change) and
       `tvm.xmirr` (R23); every error of XMIRR in one report and the fix of R32 (R26). Done: AC25,
       AC29 and the `FM-E006` and zero-horizon parts of AC35 pass.
-- [ ] T19 Sums before their rounding in the shared present value function, `tvm.mirr` version 4
+- [x] T19 Sums before their rounding in the shared present value function, `tvm.mirr` version 4
       and `tvm.xmirr` (R24, SPEC-0015 R20, R21); errors of the range located (R27, R28). Done:
       AC26, AC27, AC30, AC31 and the reproducers of SPEC-0015 AC22 to AC24 pass; the golden cases of
       `tvm.mirr` and the R10 equalities pass unchanged.
-- [ ] T20 Cumulative values of `tvm.payback` rounded once from the exact values, at the fixed
+- [x] T20 Cumulative values of `tvm.payback` rounded once from the exact values, at the fixed
       width with the exact fallback (R25), and the conventions of R35. Done: AC28 (unit test)
       and AC35 pass; the golden files whose values change are listed for the maintainer
       (protected files, never edited by the implementation).
-- [ ] T21 Explain sums through one helper (R31), the bound of R29 in the convention, the output
+- [x] T21 Explain sums through one helper (R31), the bound of R29 in the convention, the output
       fields of R34 and the descriptions of R30, the defaults of N1 and the unit of N2 (R36);
       `uv run just generate`. Done: AC32, AC33 and AC34 pass.
-- [ ] T22 Reference script: the reproducers of AC25 to AC27 and of the amendment of 2026-12-25 of SPEC-0015 and the
+- [x] T22 Reference script: the reproducers of AC25 to AC27 and of the amendment of 2026-12-25 of SPEC-0015 and the
       exact cumulative values of AC28 printed by `scripts/reference_capital_budgeting.py`. Done:
       its output agrees with the tests.
-- [ ] T23 Python helper `xmirr` Examples (N4) and the field names of R34 in
+- [x] T23 Python helper `xmirr` Examples (N4) and the field names of R34 in
       `python/fairmark/tvm.py`; Python tests. Done: `uv run pytest` passes.
-- [ ] T24 [P] English pages (`tvm-payback.md`, `tvm-profitability-index.md`,
+- [x] T24 [P] English pages (`tvm-payback.md`, `tvm-profitability-index.md`,
       `tvm-equivalent-annual-annuity.md`, `tvm-xmirr.md`, `tvm-mirr.md`), the migration guide
       (`tvm.mirr` version 4), the release note fragment `changes/556.numerical.md`; R33 in
       `specs/method-evidence.yaml`. Done: `docs_sync.py coverage` and `impact` pass,
       `uv run just docs` builds.
-- [ ] T25 [P] Italian edition of T24, with `i18n/glossary.yaml`. Done: `uv run just i18n`
+- [x] T25 [P] Italian edition of T24, with `i18n/glossary.yaml`. Done: `uv run just i18n`
       reports nothing stale or missing.
 - [ ] T26 Golden changes authorised by the maintainer, applied by the orchestrator with git
       (AGENTS.md, "How an approved golden change is made"). Done: the authorisation (files and

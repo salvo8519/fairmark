@@ -743,12 +743,12 @@ first by the `test-engineer` and failing, then the code. Each task from T8g on e
   by the maintainer; the third pass found nothing. Every acceptance criterion is verified.
 
 ## Amendment of 2026-12-25 (issue #556, approved by the maintainer on 2026-12-25)
-- [ ] T21 Tests first: AC22 to AC24 in `crates/fairmark-core/tests/capital_budgeting_promotion.rs`,
+- [x] T21 Tests first: AC22 to AC24 in `crates/fairmark-core/tests/capital_budgeting_promotion.rs`,
       expected values from `scripts/reference_capital_budgeting.py`. Done: they fail on the
       engine of `8acb85f`.
-- [ ] T22 `tvm.mirr` version 4: the growth from the sums before their rounding through one
+- [x] T22 `tvm.mirr` version 4: the growth from the sums before their rounding through one
       function shared with `tvm.xmirr` (R20), the outcomes below the precision and beyond the
       range kept apart (R21), registry version 4, `uv run just generate`. Done: AC22 to AC24 and
       the golden cases of `tvm.mirr` and `tvm.xmirr` pass.
-- [ ] T23 Documentation: `docs/en/methods/tvm-mirr.md`, the migration guide and the release note
+- [x] T23 Documentation: `docs/en/methods/tvm-mirr.md`, the migration guide and the release note
       fragment, both editions. Done: `docs_sync.py impact` and `i18n.py check` pass.

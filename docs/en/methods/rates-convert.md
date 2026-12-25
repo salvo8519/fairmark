@@ -166,7 +166,9 @@ $(1 + r/m)^{k} - 1$ rounded once for a whole ratio, the equivalent rate divided 
 payments a year otherwise. The root $m' (G^{1/m'} - 1)$ is the one root of the engine: the same
 function gives the rate of [`tvm.mirr`](tvm-mirr.md) over whole periods and of
 [`tvm.xmirr`](tvm-xmirr.md) over the exact year fraction of a day count, with the same
-guarantee.
+guarantee. For those two methods $G$ is the quotient of two sums held before their rounding
+(`tvm.mirr` version 4), within $2^{-196}$ of the exact quotient, an error the guarantee admits;
+their rate below the decimal precision is 0, stated in their explain, never an error.
 A conversion followed by its inverse returns the original rate to within $10^{-20}$. The golden
 cases are checked to $10^{-19}$.
 
